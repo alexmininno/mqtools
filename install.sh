@@ -7,19 +7,20 @@ echo "=========================================="
 echo "    Installing mqtools (via bash)         "
 echo "=========================================="
 
-echo "Creating virtual environment: mqtools_venv..."
-# Attempting to use python3 first, then python
-if [ -x "/opt/homebrew/bin/python3.10" ]; then
-    PYTHON_CMD="/opt/homebrew/bin/python3.10"
+# Resolve Python via pyenv shims (preferred) or fallback to python3
+if command -v python &>/dev/null; then
+    PYTHON_CMD="python"
 elif command -v python3 &>/dev/null; then
     PYTHON_CMD="python3"
-elif command -v python &>/dev/null; then
-    PYTHON_CMD="python"
 else
-    echo "Python not found. Please install Python 3.9+."
+    echo "Python not found. Please ensure pyenv is installed and configured."
+    echo "Run: brew install pyenv && pyenv install 3.13.3 && pyenv global 3.13.3"
     exit 1
 fi
 
+echo "Using Python: $($PYTHON_CMD --version) at $(which $PYTHON_CMD)"
+
+echo "Creating virtual environment: mqtools_venv..."
 $PYTHON_CMD -m venv mqtools_venv
 echo "Virtual environment created."
 
@@ -31,7 +32,7 @@ pip install --upgrade pip
 
 echo "Installing requirements..."
 if [ -f "requirements.txt" ]; then
-    pip install -r requirements.txt || echo "Some specific versions in requirements.txt failed. Try 'pip install networkx numpy sympy matplotlib scipy' manually."
+    pip install -r requirements.txt || echo "Some packages failed. Try 'pip install networkx numpy sympy matplotlib scipy' manually."
 else
     echo "requirements.txt not found! Installing base dependencies..."
     pip install numpy scipy networkx sympy matplotlib
@@ -56,19 +57,23 @@ add_alias_if_missing() {
             echo "$ALIAS_CMD" >> "$rc_file"
             echo "Added 'mqtools_env' alias to $rc_file"
         else
-            echo "'mqtools_env' alias already exists in $rc_file"
+            # Update the alias in case the path changed
+            sed -i '' "s|alias mqtools_env=.*|$ALIAS_CMD|" "$rc_file"
+            echo "Updated 'mqtools_env' alias in $rc_file"
         fi
     fi
 }
 
 echo "Setting up global terminal commands..."
+add_alias_if_missing "$HOME/.zshrc"
 add_alias_if_missing "$HOME/.bashrc"
 add_alias_if_missing "$HOME/.bash_profile"
-add_alias_if_missing "$HOME/.zshrc"
 
-source ~/.zshrc
+source ~/.zshrc 2>/dev/null || true
 
 echo ""
 echo "You can now open a new terminal anywhere on your Mac and type:"
 echo "    mqtools_env"
 echo "to activate the mqtools environment globally!"
+echo ""
+echo "Python version in use: $($PYTHON_CMD --version)"
