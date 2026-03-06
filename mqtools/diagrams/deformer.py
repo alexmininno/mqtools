@@ -1,0 +1,126 @@
+from typing import Optional
+import networkx as nx
+
+from ..deformation.deformer import QuiverDeformer
+from .base import BaseDiagram
+
+
+class DeformerDiagram(BaseDiagram):
+    """
+    Constructs a diagram of quiver deformations.
+    """
+
+    def _get_quiver_hash(self, q) -> str:
+        """
+        Generates a Weisfeiler-Lehman graph hash for a quiver, ignoring is_rebalancing.
+        """
+        g = q.graph.copy()
+        for i, data in g.nodes(data=True):
+            node_data = data["data"]
+            # Exclude is_rebalancing from label
+            label = f"{node_data.rank}_{node_data.is_flavor}"
+            g.nodes[i]["label"] = label
+
+        return nx.weisfeiler_lehman_graph_hash(g, node_attr="label", edge_attr="weight")
+
+    def _are_isomorphic(self, q1, q2) -> bool:
+        """
+        Override to ignore is_rebalancing in node matching, as physically
+        quivers with same rank/flavor structure are identical even if
+        rebalancing flag differs (though rebalancing is property of how node was added).
+        Actually, DeformerDiagram logic seemed to explicitly ignore it.
+        """
+        if q1.n != q2.n:
+            return False
+
+        def node_match(d1, d2):
+            n1, n2 = d1["data"], d2["data"]
+            return (
+                n1.rank == n2.rank
+                and n1.is_flavor == n2.is_flavor
+                # Ignore is_rebalancing for isomorphism in Deformation Diagram
+            )
+
+        def edge_match(d1, d2):
+            return d1.get("weight", 1) == d2.get("weight", 1)
+
+        nm = nx.isomorphism.GraphMatcher(
+            q1.graph, q2.graph, node_match=node_match, edge_match=edge_match
+        )
+        return nm.is_isomorphic()
+
+    def build(self, max_depth: Optional[int] = None, rank_limit: int = 10):
+        """
+        Recursively builds the diagram using QuiverDeformer.
+        Constraints: Connected, Good, Same HB Dimension, Not Scaled Affine.
+        """
+        root_id = self._add_quiver_node(self.parent_quiver)
+        target_hb = self.parent_quiver.dimHB()
+
+        queue = [(root_id, 0)]
+        processed = set()
+
+        while queue:
+            current_id, depth = queue.pop(0)
+
+            if max_depth is not None and depth >= max_depth:
+                continue
+
+            if current_id in processed:
+                continue
+
+            current_quiver = self.theory_store[current_id]
+            # Additional stopping condition: single node
+            if current_quiver.n <= 1:
+                processed.add(current_id)
+                continue
+
+            processed.add(current_id)
+
+            deformer = QuiverDeformer(current_quiver)
+
+            for (
+                name,
+                _,
+                _,
+                multiplier,
+                result_quiver,
+            ) in deformer.find_subtractions(check_hb=True, rank_limit=rank_limit):
+
+                # Check constraints
+
+                # 1. Connected
+                if not nx.is_connected(result_quiver.graph):
+                    continue
+
+                # 2. Good
+                if result_quiver.classify_quiver() != "Good":
+                    continue
+
+                # 3. Same HB Dimension (Double check)
+                if result_quiver.dimHB() != target_hb:
+                    continue
+
+                # 4. Not Scaled Affine
+                if result_quiver.is_scaled_affine():
+                    continue
+
+                result_id = self._add_quiver_node(result_quiver)
+                edge_label = f"{name} (x{multiplier})"
+
+                if not self.graph.has_edge(current_id, result_id):
+                    self.graph.add_edge(current_id, result_id, types=[edge_label])
+                else:
+                    edge_data = self.graph.get_edge_data(current_id, result_id)
+                    if edge_label not in edge_data["types"]:
+                        edge_data["types"].append(edge_label)
+
+                if result_id not in processed:
+                    queue.append((result_id, depth + 1))
+
+    def plot(self, **kwargs):
+        if "title" not in kwargs:
+            kwargs["title"] = "Deformer Diagram of Quiver Deformations"
+        if "node_color" not in kwargs:
+            kwargs["node_color"] = "lightgreen"
+        super().plot(**kwargs)

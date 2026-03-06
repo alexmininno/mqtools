@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mqtools"
+version = "0.1.0"
+description = "A package containing tools for magnetic quiver manipulations."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    # Add your required packages here, e.g.,
+    # "numpy",
+    # "scipy",
+    # "networkx"
+]
+
+[project.urls]
+Homepage = "https://github.com/..." # REPLACE THIS
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["mqtools*", "ml*"]

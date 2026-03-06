@@ -1,0 +1,51 @@
+# ── Python ──────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+.eggs/
+
+# ── Virtual environments ─────────────────────────────────────────────────
+mqtools_venv/
+.venv/
+venv/
+env/
+.env/
+
+# ── Jupyter ──────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb_meta
+
+# ── Databases / large data files ─────────────────────────────────────────
+databases/
+*.pkl
+*.pickle
+*.h5
+*.hdf5
+
+# ── Notebooks (personal research, not part of the package) ───────────────
+notebooks/
+
+# ── macOS ────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ── PyTest / coverage ─────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ── Editor metadata ───────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*~
+
+# ── Backup copy ────────────────────────────────────────────────────────────
+Alessandro_backup/
