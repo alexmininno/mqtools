@@ -66,6 +66,8 @@ add_alias_if_missing "$HOME/.bashrc"
 add_alias_if_missing "$HOME/.bash_profile"
 add_alias_if_missing "$HOME/.zshrc"
 
+source ~/.zshrc
+
 echo ""
 echo "You can now open a new terminal anywhere on your Mac and type:"
 echo "    mqtools_env"
