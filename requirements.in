@@ -1,0 +1,31 @@
+# mqtools direct dependencies
+# Generate/update requirements.txt with:
+#   pip-compile requirements.in
+# Upgrade all pins with:
+#   pip-compile --upgrade requirements.in
+
+# Core math & science
+numpy
+scipy
+sympy
+
+# Graph library
+networkx
+
+# Plotting
+matplotlib
+
+# Data
+pandas
+
+# ML
+scikit-learn
+torch
+torch_geometric
+
+# Utilities
+tqdm
+
+# Jupyter / interactive
+ipykernel
+ipywidgets
