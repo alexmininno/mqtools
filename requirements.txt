@@ -202,6 +202,7 @@ xxhash==3.6.0
     # via torch-geometric
 yarl==1.23.0
     # via aiohttp
+symengine==0.14.1
 
 # The following packages are considered to be unsafe in a requirements file:
 # setuptools

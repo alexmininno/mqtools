@@ -8,6 +8,7 @@
 numpy
 scipy
 sympy
+symengine
 
 # Graph library
 networkx
