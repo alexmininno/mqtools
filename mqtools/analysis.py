@@ -88,31 +88,63 @@ def get_legs_lengths(quiver: Quiver) -> List[int]:
     return sorted(lengths)
 
 
+def _wl_hash(quiver: Quiver) -> str:
+    """Compute a Weisfeiler-Lehman graph hash using node ranks and edge weights."""
+    g = quiver.graph.copy()
+    for i, data in g.nodes(data=True):
+        g.nodes[i]["rank_label"] = str(data["data"].rank)
+    return nx.weisfeiler_lehman_graph_hash(g, node_attr="rank_label", edge_attr="weight")
+
+
 def is_scaled_affine(quiver: Quiver) -> bool:
     """
-    Checks if the quiver is a scaled version of an Affine Dynkin diagram
-    (D4, E6, E7, E8).
+    Checks if the quiver is a non-trivially scaled version of *any* affine
+    Dynkin diagram (An, Bn, Cn, Dn, E6, E7, E8, F4, G2).
+
+    Strategy:
+    1. Compute GCD of all node ranks. If GCD <= 1, it is not scaled.
+    2. Divide every rank by the GCD to obtain the normalised quiver.
+    3. Check whether the normalised quiver is isomorphic (same graph topology,
+       edge weights, and node ranks) to any affine Dynkin template with the
+       same number of nodes, using a Weisfeiler-Lehman hash for efficiency.
     """
+    # Import locally to avoid circular import: analysis -> dynkin -> quiver -> analysis
+    from .generation.dynkin import AffineDynkinQuivers
+
     ranks = [node.rank for node in quiver.nodes]
     if not ranks:
         return False
 
-    # Compute GCD of all ranks
-    common_factor = ranks[0]
+    # Step 1 – compute GCD of all ranks
+    common_factor = int(ranks[0])
     for r in ranks[1:]:
-        common_factor = np.gcd(common_factor, r)
+        common_factor = int(np.gcd(common_factor, int(r)))
 
     if common_factor <= 1:
         return False
 
-    lengths = get_legs_lengths(quiver)
-    affine_signatures = [
-        [1, 1, 1, 1],  # D4
-        [2, 2, 2],  # E6
-        [1, 3, 3],  # E7
-        [1, 2, 5],  # E8
-    ]
-    return lengths in affine_signatures
+    # Step 2 – build the rank-normalised quiver for hashing
+    # We temporarily mutate ranks, hash, then restore.
+    original_ranks = [node.rank for node in quiver.nodes]
+    for node in quiver.nodes:
+        node.rank = node.rank // common_factor
+    normalised_hash = _wl_hash(quiver)
+    # Restore
+    for node, r in zip(quiver.nodes, original_ranks):
+        node.rank = r
+
+    # Step 3 – compare against every affine Dynkin template with the same
+    # number of nodes.  rank_limit = n_nodes is sufficient because the
+    # largest template rank equals the node count for simply-laced types.
+    n_nodes = quiver.n
+    rank_limit = max(n_nodes, 8)  # ensure E6/E7/E8 are always included
+    for _, template in AffineDynkinQuivers.get_templates(rank_limit=rank_limit):
+        if template.n != n_nodes:
+            continue
+        if _wl_hash(template) == normalised_hash:
+            return True
+
+    return False
 
 
 def is_e_shaped(quiver: Quiver, series: str) -> bool:
