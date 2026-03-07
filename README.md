@@ -1,95 +1,108 @@
-# QuiverFI: ML & Graph Analysis for Quiver Gauge Theories
+# mqtools
 
-**QuiverFI** is a Python framework designed for the generation, deformation, and analysis of **Quiver Gauge Theories** in high-energy physics. It provides tools to classify quivers, perform physical deformations (subtractions), and visualize the relationships between different theories using **Hasse** and **Deformer** diagrams.
+Python toolkit for studying **3d 𝒩=4 quiver gauge theories**: building quivers, computing Hilbert series (Coulomb and Higgs branches), generating deformation diagrams, and training ML models on quiver data.
 
-## 🚀 Features
+## Installation
 
-- **Quiver Representation**: core `Quiver` and `QuiverNode` classes with support for ranks, flavors, and edges.
-- **Physical Classification**: automatic classification of quivers as "Good", "Bad", or "Ugly".
-- **Database Generation**:
-  - `StarQuiverDatabase`: generate star-shaped quivers with partitions.
-  - `E8QuiverDatabase`, `E7QuiverDatabase`: specific databases for exceptional algebras.
-- **Deformation Logic**:
-  - `QuiverSubtraction`: subtract finite/affine subquivers (Higgs Branch RG flows).
-  - `QuiverDeformer`: general deformation engine supporting multipliers.
-- **Visualizations**:
-  - `HasseDiagram`: visualize the hierarchy of theories under subtraction.
-  - `DeformerDiagram`: explore the space of deformations.
-  - Interactive plots using `matplotlib` and `networkx`.
+```bash
+# Activate the dedicated environment (adds mqtools to PYTHONPATH automatically)
+mqtools_env
 
-## 📦 Installation
+# Or install manually into any venv:
+pip install -e .
+```
 
-This package is designed to be used as a local Python module.
+The `mqtools_env` shell function is set up by `install.sh` and activates the pre-built virtual environment from anywhere on the system.
 
-1.  **Clone the repository**:
-    ```bash
-    git clone https://github.com/yourusername/mqtools.git
-    cd mqtools/Code/Alessandro
-    ```
-
-2.  **Run the automated installer**:
-    ```bash
-    bash install.sh
-    ```
-    *This creates the `mqtools_venv` virtual environment and installs all required dependencies.*
-
-3.  **Activate the environment**:
-    ```bash
-    source mqtools_venv/bin/activate
-    ```
-
-## 🛠 Usage
-
-### 1. Basic Quiver Creation
+## Quick start
 
 ```python
 from mqtools import Quiver, QuiverNode
+from mqtools.hilbert_series import hilbert_series_coulomb, hilbert_series_higgs
+import sympy as sp
 
-# Define nodes with ranks
-nodes = [QuiverNode(1), QuiverNode(2), QuiverNode(1)]
-# Define edges (u, v, weight)
-edges = [(0, 1, 1), (1, 2, 1)]
-
+# D4-shaped quiver: central U(2) node, four U(1) legs
+nodes = [QuiverNode(rank=1)]*4 + [QuiverNode(rank=2)]
+edges = [(0,4,1),(1,4,1),(2,4,1),(3,4,1)]
 q = Quiver(nodes, edges)
-print(q.classify_quiver())  # Output: 'Good', 'Bad', or 'Ugly'
-q.plot()
+
+print(q.dimCB(), q.dimHB(), q.classify_quiver())
+
+t = sp.Symbol("t")
+hs = hilbert_series_coulomb(q, max_flux=3, t=t, gauge_fix=True)
+series = sp.series(sp.cancel(hs), t, 0, 8)
+print([int(series.coeff(t, k)) for k in range(8)])
 ```
 
-### 2. Using Databases
+## Package layout
+
+```
+mqtools/
+├── core.py              # QuiverNode, base Quiver (networkx-backed)
+├── quiver.py            # Full Quiver (physics + analysis + plotting mix-ins)
+├── physics.py           # dimCB, dimHB, excess, good/bad/ugly classification
+├── analysis.py          # Star-shape, leg lengths, scaling, connectivity
+├── plotting.py          # plot_quiver
+├── deformation/         # QuiverDeformer, QuiverSubtraction, SubQuiver
+├── generation/          # TSU, TSUMerger, StarQuiverDatabase, E8/E7Database
+├── generation_worker.py # Parallel BFS expansion worker
+├── diagrams/            # HasseDiagram, DeformerDiagram
+├── hilbert_series/
+│   ├── branches/
+│   │   ├── coulomb.py   # hilbert_series_coulomb, delta_contribution
+│   │   └── higgs.py     # hilbert_series_higgs
+│   ├── algebra/
+│   │   ├── general.py   # U(N) prefactors, weights, Casimir degrees
+│   │   ├── group_theory.py
+│   │   └── lieart.py    # Root systems, Weyl characters
+│   └── utils/
+│       └── plethystics.py  # PE, PL, PEF, PLF
+├── ml/                  # ML utilities / Siamese network helpers
+└── queue.py             # DiskQueue for large parallel BFS
+```
+
+## Coulomb branch Hilbert series
 
 ```python
-from mqtools.generation.dynkin import AffineDynkinQuivers
-
-# Get Affine E8 Quiver
-e8 = AffineDynkinQuivers.get_e8()
-print(f"E8 dimHB: {e8.dimHB()}")
+hs = hilbert_series_coulomb(
+    quiver,
+    max_flux=3,       # monopole charge cutoff |m_i| <= max_flux
+    t=sp.Symbol("t"),
+    fugacities=None,  # list/dict of topological symmetry fugacities
+    gauge_fix=True,   # remove decoupled overall U(1); multiply by (1-t)
+)
 ```
 
-### 3. Hasse Diagram
+The function implements the **monopole formula**:
 
-```python
-from mqtools import HasseDiagram
+$$\text{HS}(t) = \sum_{m \in \mathcal{M}} t^{\Delta(m)} \prod_i P_i(t, m_i)$$
 
-hd = HasseDiagram(e8)
-hd.build(rank_limit=8, max_depth=3)
-hd.plot(layout="hierarchical")
+where
+- $\Delta(m) = \sum_{\text{edges }(i,j)} A_{ij}\sum_{a,b}|m_{ia}-m_{jb}| - \sum_i\sum_{a<b}|m_{ia}-m_{ib}|$ (computed by `delta_contribution`)
+- $P_i(t, m_i)$ is the Casimir prefactor for gauge node $i$ (computed by `prefactor`)
+- the sum runs over Weyl-ordered flux vectors for each gauge node
+
+### Convergence note
+
+The HS is a formal power series in $t$. Each coefficient $[\text{HS}]_k$ converges to its exact value once `max_flux` is large enough to include all monopole operators with $\Delta = k$. Increase `max_flux` for higher-order coefficients.
+
+## Tests
+
+```
+tests/
+└── quiver_db.json   # 131 quivers with reference HS_coulomb, PL_coulomb, dimCB, dimHB
 ```
 
-## 📂 Project Structure
+The DB contains all-gauge quivers (no flavor nodes). HS values were computed with Mathematica. The `gauge_fix=True` flag is required when calling `hilbert_series_coulomb` to match the DB convention (overall U(1) decoupled).
 
-- `mqtools/`: Main package source code.
-    - `core.py`: Basic `QuiverNode` definitions.
-    - `quiver.py`: Main `Quiver` class and physics logic.
-    - `generation/`: Modules for `StarQuiverDatabase`, `TSU`, `Dynkin` factories.
-    - `deformation/`: Logic for `QuiverSubtraction` and `QuiverDeformer`.
-    - `diagrams/`: `HasseDiagram` and `DeformerDiagram` implementations.
-    - `ml/`: Machine Learning models, training scripts, and datasets.
-- `notebooks/`: Jupyter Notebooks (`.ipynb`) and Mathematica (`.nb`) files.
-- `scripts/`: Standalone utilities (e.g. `generate_star_db.py`).
-- `databases/`: Raw JSON/Pickle databases.
+## Known limitations / changelog
 
-## 📄 Documentation
+### Bug fix – `hilbert_series_coulomb` (2025-03)
 
-For more detailed documentation, checking the `docs/` folder:
-- [Workflow Guide](docs/ml_workflow.md)
-- [Code Reference](docs/code_reference.md)
+The previous implementation used a tree-contraction optimisation that had two bugs:
+
+1. **Wrong ½ factor in gauge-gauge mixing**: the mixing term used `t^((1/2)·pair_sum)` instead of `t^(pair_sum)`, inconsistent with how `delta_contribution` counts bifundamental edge weights. This caused HS coefficients to be wrong for all quivers with gauge nodes of rank ≥ 2.
+
+2. **Lost edges in cyclic quivers**: when eliminating a non-leaf node the algorithm silently dropped its other adjacency edges, effectively computing the wrong topology.
+
+The fix replaces the contraction with a correct direct summation over all Weyl-chamber flux configurations using `delta_contribution` as the exact dimension oracle. All 16 previously broken rank-2 entries in `quiver_db.json` now start at `HS[0] = 1`.

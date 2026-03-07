@@ -165,21 +165,92 @@ def hilbert_series_coulomb(
     """
     Computes the Coulomb Branch Hilbert Series summed over monopole fluxes.
 
-    HS(t, z) = sum_{m} t^{Delta(m)} * (prod_i z_i^{sum(m_i)}) * P(t, m)
+    HS(t, z) = sum_{m} t^{Delta(m)} * prod_{i} z_i^{sum(m_i)} * P(t, m)
+
+    Uses delta_contribution for the exact monopole dimension and generates
+    Weyl-ordered flux vectors for each gauge node.
 
     Args:
-        quiver: Quiver object.
-        max_flux: Cutoff for monopole charges |m| <= max_flux.
-        t: Sympy symbol (optional).
-        fugacities: List of Sympy symbols for topological symmetries (one per gauge node),
-                    or a mapping {node_idx: symbol}.
-        order: expansion order (for truncation if needed).
+        quiver:    Quiver object.
+        max_flux:  Cutoff for monopole charges |m| <= max_flux.
+        t:         Sympy symbol (optional).
+        fugacities: List/dict of Sympy symbols (one per gauge node).
+        gauge_fix: If True, fix the last component of the first gauge node
+                   to zero (removes decoupled overall U(1)) and multiply the
+                   result by (1-t).
+        order:     Unused; kept for API compatibility.
 
     Returns:
-        Sympy expression (Polynomial or Series).
+        Sympy expression (sum of rational functions in t).
     """
     if t is None:
         t = sp.Symbol("t")
+
+    sorted_indices = sorted(quiver.graph.nodes())
+
+    # Separate gauge and flavor nodes
+    gauge_nodes = []
+    flavor_map = {}
+    for idx in sorted_indices:
+        node_data = quiver.graph.nodes[idx]["data"]
+        rank = node_data.rank
+        if node_data.is_flavor:
+            flavor_map[idx] = tuple([0] * rank)
+        else:
+            gauge_nodes.append(idx)
+
+    # Normalise fugacity input
+    flux_map_z = {}
+    if fugacities:
+        if isinstance(fugacities, (list, tuple)):
+            for i, z in enumerate(fugacities):
+                flux_map_z[gauge_nodes[i]] = z
+        elif isinstance(fugacities, dict):
+            flux_map_z = fugacities
+        else:
+            for idx in gauge_nodes:
+                flux_map_z[idx] = fugacities
+
+    # Build the list of Weyl-chamber flux iterators for each gauge node.
+    # Materialise into lists so we can apply gauge_fix filtering.
+    flux_lists = []
+    for i, idx in enumerate(gauge_nodes):
+        rank = quiver.graph.nodes[idx]["data"].rank
+        fluxes = list(generate_fluxes(rank, max_flux))
+        if gauge_fix and i == 0:
+            # Fix the last (smallest) component to 0 to remove the
+            # decoupled overall U(1).
+            fluxes = [m for m in fluxes if m[-1] == 0]
+        flux_lists.append(fluxes)
+
+    # Direct summation over all flux configurations
+    total = sp.Integer(0)
+
+    for combo in itertools.product(*flux_lists):
+        # Build the full m_map (gauge + flavor nodes)
+        m_map = {gauge_nodes[i]: combo[i] for i in range(len(gauge_nodes))}
+        m_map.update(flavor_map)
+
+        # Exact monopole dimension
+        d = delta_contribution(quiver, m_map)
+
+        # Casimir prefactor: product over gauge nodes
+        pf = sp.Integer(1)
+        for i, idx in enumerate(gauge_nodes):
+            pf *= prefactor(combo[i], t)
+
+        # Topological fugacity
+        z_term = sp.Integer(1)
+        for i, idx in enumerate(gauge_nodes):
+            if idx in flux_map_z:
+                z_term *= flux_map_z[idx] ** sum(combo[i])
+
+        total += t**d * pf * z_term
+
+    if gauge_fix:
+        total *= 1 - t
+
+    return total
 
     # Identify gauge nodes and flavor nodes
     # We need to iterate fluxes for gauge nodes.
@@ -389,57 +460,48 @@ def hilbert_series_coulomb(
             active_nodes.remove(u_local)
             continue
 
-        # Eliminate u_local by contracting into neighbor v_local
-        # Pick one neighbor. For a leaf, this is its only neighbor.
-        v_local = None
-        for neighbor in adjacency[u_local]:
-            if neighbor in active_nodes:
-                v_local = neighbor
-                break
-        if v_local is None:  # Should not happen if deg > 0 and active_nodes is correct
-            raise RuntimeError(
-                "Could not find an active neighbor for node with degree > 0."
-            )
+        # Collect ALL active neighbours of u except v (siblings).
+        # For cyclic quivers u may have multiple active neighbours; the u-sibling
+        # edges must not be dropped when u is removed.
+        sibling_nodes = [
+            nb for nb in adjacency[u_local] if nb in active_nodes and nb != v_local
+        ]
 
-        # Identify edge weight
-        w = gauge_edges.get((u_local, v_local), 0)
-
-        # Contract u -> v
-        # NewCache_v = []
-        # For each m_v in cache_v:
-        #   sum_u = Sum_{m_u} (Factor_u * t^{w * pair_sum})
-        #   NewFactor_v = Factor_v * sum_u
+        # Identify edge weight u-v
+        w_uv = gauge_edges.get((u_local, v_local), 0)
 
         # Grab caches
         cache_u = node_caches[u_local]
         cache_v = node_caches[v_local]
 
+        # Contract u -> v:  for each m_v sum over m_u of fac_u * mixing(u,v)
         new_cache_v = []
-
         for m_v, fac_v in cache_v:
             term_from_u = 0
             for m_u, fac_u in cache_u:
-                pair_sum = 0
-                for val_u in m_u:
-                    for val_v in m_v:
-                        pair_sum += abs(val_u - val_v)
+                pair_sum_uv = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
+                mixing_uv = t ** (w_uv * pair_sum_uv)
+                term_from_u += fac_u * mixing_uv
 
-                # Apply 0.5 factor to match N=4 normalization
-                # (same as local terms)
-                mixing = t ** (sp.Rational(1, 2) * w * pair_sum)
-                term_from_u += fac_u * mixing
-
-            # SymPy unsimplified trees grow exponentially. Expand the polynomial locally
-            # so terms combine and simplify before propagating.
+            # Expand locally so terms combine before propagating.
             new_cache_v.append((m_v, sp.expand(fac_v * term_from_u)))
 
-        # Update v's cache
         node_caches[v_local] = new_cache_v
 
-        # Remove u_local from active nodes
-        active_nodes.remove(u_local)
+        # Transfer u's sibling edges to v so they are handled in later steps.
+        for sib in sibling_nodes:
+            w_us = gauge_edges.get((u_local, sib), 0)
+            # Accumulate into an existing v-sib edge if one already exists.
+            existing = gauge_edges.get((v_local, sib), 0)
+            new_w = existing + w_us
+            gauge_edges[(v_local, sib)] = new_w
+            gauge_edges[(sib, v_local)] = new_w
+            adjacency[v_local].add(sib)
+            adjacency[sib].add(v_local)
+            adjacency[sib].discard(u_local)
 
-        # Update adjacency
+        # Remove u_local from active nodes and clean up adjacency.
+        active_nodes.remove(u_local)
         adjacency[v_local].discard(u_local)
 
     # If Gauge Fixing was applied (Decoupling U(1))
