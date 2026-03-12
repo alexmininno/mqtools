@@ -9,6 +9,7 @@ numpy
 scipy
 sympy
 symengine
+numba
 
 # Graph library
 networkx

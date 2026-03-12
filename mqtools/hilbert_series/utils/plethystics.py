@@ -157,3 +157,61 @@ def PLF(f, vars, order=10):
         res += term
 
     return res.series(main_var, 0, order + 1).removeO()
+
+def plethystic_logarithm_list(hs_list):
+    """
+    Computes the Plethystic Logarithm directly from a list of coefficients.
+    
+    Given the Hilbert Series HS(t) = 1 + sum_{n=1}^N a_n t^{n/2},
+    computes the PL coefficients PL(t) = sum_{n=1}^N b_n t^{n/2}.
+    
+    Args:
+        hs_list: A list of length N+1 where hs_list[k] is the coeff of t^{k/2}.
+                 Must have hs_list[0] == 1.
+                 
+    Returns:
+        List of length N+1 where the k-th entry is the PL coeff of t^{k/2}.
+    """
+    if not hs_list or hs_list[0] != 1:
+        raise ValueError("HS list must start with 1 (the constant term).")
+        
+    N = len(hs_list) - 1
+    if N == 0:
+        return [0]
+        
+    # We will expand log(HS(t)) using the Taylor series of log(1+x)
+    # let x(t) = HW(t) - 1 = sum_{n=1}^N a_n t^{n/2}
+    # log(1+x) = sum_{k=1}^N (-1)^{k+1}/k x^k + O(t^{(N+1)/2})
+    
+    # First, compute log_list which are coefficients of log(HS(t))
+    # Using the derivative formula: L(t) = log(HS(t)) => L'(t) = HS'(t)/HS(t)
+    # L'(t) HS(t) = HS'(t)
+    # Sum_{k=1}^n (k/2) L_k a_{n-k} = (n/2) a_n
+    # => n L_n = n a_n - sum_{k=1}^{n-1} k L_k a_{n-k} (since a_0 = 1)
+    
+    L_list = [0] * (N + 1)
+    for n in range(1, N + 1):
+        term = n * hs_list[n]
+        for k in range(1, n):
+            term -= k * L_list[k] * hs_list[n - k]
+        # L_list is exact integers or rationals if input is so.
+        # But generally it's symbolic or floats. 
+        # Actually L_list will have rational coefficients. We use Sympy if needed, 
+        # or pure Python fractions if we want to avoid sympy. 
+        # Since we use this with exact integers, we use sp.Rational.
+        L_list[n] = sp.Rational(term, n) if isinstance(term, int) else term / n
+        
+    # Now, PL(t) = sum_{k=1}^N mu(k)/k L(t^k)
+    # L(t^k) means the coefficient L_m for t^{m/2} becomes the coefficient for t^{k*m/2}.
+    # So PL_n = sum_{k divides n} mu(k)/k L_{n/k}
+    
+    pl_list = [0] * (N + 1)
+    for n in range(1, N + 1):
+        pl_n = 0
+        # proper divisors k of n
+        for k in range(1, n + 1):
+            if n % k == 0:
+                pl_n += sp.Rational(mobius(k), k) * L_list[n // k]
+        pl_list[n] = sp.expand(pl_n) # simplify just in case
+        
+    return pl_list

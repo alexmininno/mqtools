@@ -78,6 +78,8 @@ jupyterlab-widgets==3.0.16
     # via ipywidgets
 kiwisolver==1.4.9
     # via matplotlib
+llvmlite==0.46.0
+    # via numba
 markupsafe==3.0.3
     # via jinja2
 matplotlib==3.10.8
@@ -98,11 +100,14 @@ networkx==3.6.1
     # via
     #   -r requirements.in
     #   torch
+numba==0.64.0
+    # via -r requirements.in
 numpy==2.4.2
     # via
     #   -r requirements.in
     #   contourpy
     #   matplotlib
+    #   numba
     #   pandas
     #   scikit-learn
     #   scipy
@@ -164,6 +169,8 @@ six==1.17.0
     # via python-dateutil
 stack-data==0.6.3
     # via ipython
+symengine==0.14.1
+    # via -r requirements.in
 sympy==1.14.0
     # via
     #   -r requirements.in
@@ -202,7 +209,6 @@ xxhash==3.6.0
     # via torch-geometric
 yarl==1.23.0
     # via aiohttp
-symengine==0.14.1
 
 # The following packages are considered to be unsafe in a requirements file:
 # setuptools

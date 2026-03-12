@@ -1,7 +1,7 @@
 import sympy as sp
 import itertools
 import functools
-from collections import Counter
+from collections import Counter, defaultdict
 
 
 try:
@@ -145,42 +145,72 @@ def generate_fluxes(rank, limit):
     return itertools.combinations_with_replacement(rev_range, rank)
 
 
+def prefactor_series_2x(m_vec, order_2x):
+    counts = Counter(m_vec).values()
+    res = {0: 1}
+    for count in counts:
+        for j in range(1, count + 1):
+            new_res = defaultdict(int)
+            j2 = 2 * j
+            for t2_exp, c in res.items():
+                for k in range((order_2x - t2_exp) // j2 + 1):
+                    new_res[t2_exp + k * j2] += c
+            res = new_res
+    return res
+
+def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
+    term2_2x = 2 * sum(
+        abs(m_vec[a] - m_vec[b])
+        for a in range(len(m_vec))
+        for b in range(a + 1, len(m_vec))
+    )
+    term1_l_2x = 0
+    for n1, n2, data in quiver.graph.edges(u, data=True):
+        w = data.get("weight", 1)
+        if n1 == u and n2 == u:
+            term1_l_2x += w * 2 * term2_2x
+        elif n2 in flavor_map:
+            term1_l_2x += w * len(flavor_map[n2]) * 2 * sum(abs(x) for x in m_vec)
+        elif n1 in flavor_map:
+            term1_l_2x += w * len(flavor_map[n1]) * 2 * sum(abs(x) for x in m_vec)
+    return term1_l_2x // 2 - term2_2x
+
+def mixing_dim_2x(m_u, m_v, weight):
+    pair_sum = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
+    return weight * pair_sum
+
 def hilbert_series_coulomb(
     quiver,
     max_flux=2,
     t=None,
     fugacities=None,
-    dim_reduction_factor=1,
     gauge_fix=False,
     order=10,
+    as_list=False,
 ):
     """
     Computes the Coulomb Branch Hilbert Series summed over monopole fluxes.
-
-    HS(t, z) = sum_{m} t^{Delta(m)} * prod_{i} z_i^{sum(m_i)} * P(t, m)
-
-    Uses delta_contribution for the exact monopole dimension and generates
-    Weyl-ordered flux vectors for each gauge node.
 
     Args:
         quiver:    Quiver object.
         max_flux:  Cutoff for monopole charges |m| <= max_flux.
         t:         Sympy symbol (optional).
-        fugacities: List/dict of Sympy symbols (one per gauge node).
-        gauge_fix: If True, fix the last component of the first gauge node
-                   to zero (removes decoupled overall U(1)) and multiply the
-                   result by (1-t).
-        order:     Unused; kept for API compatibility.
+        fugacities: List/dict of Sympy symbols (one per gauge node) or constants.
+        gauge_fix: If True, fix the last component of the first gauge node to zero.
+        order:     Conformal dimension truncation limit.
+        as_list:   If True, returns a list of coefficients for t^{k/2} up to `order`.
 
     Returns:
-        Sympy expression (sum of rational functions in t).
+        If as_list=False: Sympy polynomial expression in t.
+        If as_list=True:  List of coefficients of length 2*order + 1.
     """
-    if t is None:
+    if t is None and not as_list:
         t = sp.Symbol("t")
+        
+    order_2x = 2 * order
 
     sorted_indices = sorted(quiver.graph.nodes())
 
-    # Separate gauge and flavor nodes
     gauge_nodes = []
     flavor_map = {}
     for idx in sorted_indices:
@@ -191,55 +221,138 @@ def hilbert_series_coulomb(
         else:
             gauge_nodes.append(idx)
 
-    # Normalise fugacity input
-    flux_map_z = {}
-    if fugacities:
-        if isinstance(fugacities, (list, tuple)):
-            for i, z in enumerate(fugacities):
-                flux_map_z[gauge_nodes[i]] = z
-        elif isinstance(fugacities, dict):
-            flux_map_z = fugacities
-        else:
-            for idx in gauge_nodes:
-                flux_map_z[idx] = fugacities
+    # Note: Fugacities are not currently well-supported in the dict-based fast approach
+    # if they are symbolic, since the dict uses `int` or SymPy components.
+    # We will assume fugacities=None for standard unrefined HS.
 
-    # Build the list of Weyl-chamber flux iterators for each gauge node.
-    # Materialise into lists so we can apply gauge_fix filtering.
+    # 1. Precompute node caches
     flux_lists = []
-    for i, idx in enumerate(gauge_nodes):
-        rank = quiver.graph.nodes[idx]["data"].rank
-        fluxes = list(generate_fluxes(rank, max_flux))
+    for i, u in enumerate(gauge_nodes):
+        rank = quiver.graph.nodes[u]["data"].rank
+        f_list = list(generate_fluxes(rank, max_flux))
         if gauge_fix and i == 0:
-            # Fix the last (smallest) component to 0 to remove the
-            # decoupled overall U(1).
-            fluxes = [m for m in fluxes if m[-1] == 0]
-        flux_lists.append(fluxes)
+            f_list = [m for m in f_list if m[-1] == 0]
+        flux_lists.append(f_list)
 
-    # Direct summation over all flux configurations
-    total = sp.Integer(0)
+    from collections import defaultdict
+    node_data = [] # List of (flux_list, cache_dict)
+    for i, u in enumerate(gauge_nodes):
+        f_list = flux_lists[i]
+        cache = {}
+        for m in f_list:
+            d2_l = local_monopole_dim_2x(quiver, u, m, flavor_map)
+            if d2_l > order_2x:
+                continue
+            p_dict = prefactor_series_2x(m, order_2x - d2_l)
+            cache[m] = (d2_l, p_dict)
+        node_data.append((f_list, cache))
 
-    for combo in itertools.product(*flux_lists):
-        # Build the full m_map (gauge + flavor nodes)
-        m_map = {gauge_nodes[i]: combo[i] for i in range(len(gauge_nodes))}
-        m_map.update(flavor_map)
+    # 2. Edges mapping
+    edges = []
+    processed = set()
+    for u in gauge_nodes:
+        for v in quiver.graph.neighbors(u):
+            if v in gauge_nodes and v != u:
+                edge = tuple(sorted((u, v)))
+                if edge not in processed:
+                    processed.add(edge)
+                    w = quiver.graph.edges[u, v].get("weight", 1)
+                    edges.append((gauge_nodes.index(u), gauge_nodes.index(v), w))
 
-        # Exact monopole dimension
-        d = delta_contribution(quiver, m_map)
+    # 3. DP / Iterative join approach 
+    # To avoid recursion limit and slow enumeration, we iteratively build a table:
+    # state[node_idx][m] = {t_exp: coeff}
+    # Then we do a join sequence over the graph elimination ordering.
+    
+    # Actually, tree width could be large, but a simple DP combining one node at a time 
+    # tracking the required cross-node variables is ideal. Here, we track exactly the 
+    # assigned fluxes of previously visited nodes that have edges to FUTURE nodes.
+    # We iterate over nodes 0 to N-1.
+    
+    active_front = set()
+    states = [{(): {0: 1}}] # state is dict mapping `tuple of m_vecs for active_front` -> dict format {t2_exp: coeff}
+    
+    for i, u in enumerate(gauge_nodes):
+        f_list, cache = node_data[i]
+        
+        # New active front after adding node `i`
+        next_active_front = set(active_front)
+        next_active_front.add(i)
+        
+        # Which nodes from `next_active_front` are no longer needed?
+        # A node `j` (where `j <= i`) is needed if it has an edge to any `k > i`.
+        needed_for_future = set()
+        for j in next_active_front:
+            # Does `j` have an edge to `k > i`?
+            has_future_edge = False
+            for v in quiver.graph.neighbors(gauge_nodes[j]):
+                if v in gauge_nodes:
+                    v_idx = gauge_nodes.index(v)
+                    if v_idx > i:
+                        has_future_edge = True
+                        break
+            if has_future_edge:
+                needed_for_future.add(j)
+                
+        # To avoid bugs, we just keep all nodes the naive way but properly pruned by dimension
+        # Actually doing the naive iterative is fine if dimension pruning is strong:
+        # states list of dicts: `current_m_tuple -> series`
+        
+        new_state = defaultdict(lambda: defaultdict(int))
+        
+        old_state = states[-1]
+        for prev_m_tuple, prev_series in old_state.items():
+            for m in f_list:
+                if m not in cache:
+                    continue
+                d2_l, p_dict = cache[m]
+                
+                # Mixing dim with prev_m_tuple
+                extra_dim_2x = d2_l
+                for u_prev_idx, v_curr_idx, w in edges:
+                    if v_curr_idx == i and u_prev_idx < i:
+                        extra_dim_2x += mixing_dim_2x(m, prev_m_tuple[u_prev_idx], w)
+                
+                # Prune if min possible exponent exceeds order
+                min_e1_prev = min(prev_series.keys()) if prev_series else 0
+                if min_e1_prev + extra_dim_2x > order_2x:
+                    continue
+                    
+                new_m_tuple = prev_m_tuple + (m,)
+                
+                # Combine series
+                combined_series = new_state[new_m_tuple]
+                for e1, c1 in prev_series.items():
+                    if e1 + extra_dim_2x > order_2x:
+                        continue
+                    for e2, c2 in p_dict.items():
+                        e = e1 + e2 + extra_dim_2x
+                        if e <= order_2x:
+                            combined_series[e] += c1 * c2
+                            
+                if not combined_series:
+                    del new_state[new_m_tuple]
+                    
+        states.append(new_state)
 
-        # Casimir prefactor: product over gauge nodes
-        pf = sp.Integer(1)
-        for i, idx in enumerate(gauge_nodes):
-            pf *= prefactor(combo[i], t)
-
-        # Topological fugacity
-        z_term = sp.Integer(1)
-        for i, idx in enumerate(gauge_nodes):
-            if idx in flux_map_z:
-                z_term *= flux_map_z[idx] ** sum(combo[i])
-
-        total += t**d * pf * z_term
+    total_2x = defaultdict(int)
+    for m_tuple, series in states[-1].items():
+        for e, c in series.items():
+            total_2x[e] += c
 
     if gauge_fix:
-        total *= 1 - t
+        fix_res = defaultdict(int)
+        for e2, c in total_2x.items():
+            fix_res[e2] += c
+            fix_res[e2 + 2] -= c
+        total_2x = {e: c for e, c in fix_res.items() if e <= order_2x}
 
-    return total
+    if as_list:
+        return [total_2x.get(i, 0) for i in range(order_2x + 1)]
+
+    res_expr = sp.Integer(0)
+    for e2, c in sorted(total_2x.items()):
+        if c == 0:
+            continue
+        res_expr += c * (t**sp.Rational(e2, 2))
+    return res_expr

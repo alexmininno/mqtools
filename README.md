@@ -95,6 +95,21 @@ tests/
 
 The DB contains all-gauge quivers (no flavor nodes). HS values were computed with Mathematica. The `gauge_fix=True` flag is required when calling `hilbert_series_coulomb` to match the DB convention (overall U(1) decoupled).
 
+## Numba-Accelerated Coulomb Branch
+
+For large quivers or high ranks, a Numba-accelerated solver is available in `tests/new_coulomb.py`. It uses a Dynamic Programming (DP) and Depth-First Search (DFS) hybrid approach to handle complex monopole sums efficiently.
+
+### Refined Hilbert Series
+The Numba solver supports **refined Hilbert Series** (tracking all node fugacities $z_i$):
+
+```python
+from tests.new_coulomb import hs_numba
+hs = hs_numba(quiver, max_flux=5, order=5, refined=True)
+```
+
+- **Automated $U(1)$ Decoupling**: If the quiver is purely gauge nodes, the solver automatically solves the constraint $\prod z_i^{r_i} = 1$ and applies the decoupling series correction $(1-t^2)$.
+- **Flavor Nodes**: If flavor nodes are present, the solver automatically skips gauge fixing and computes the full series.
+
 ## Known limitations / changelog
 
 ### Bug fix – `hilbert_series_coulomb` (2025-03)
