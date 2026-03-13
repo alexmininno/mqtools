@@ -50,6 +50,8 @@ idna==3.11
     # via
     #   requests
     #   yarl
+iniconfig==2.3.0
+    # via pytest
 ipykernel==7.2.0
     # via -r requirements.in
 ipython==9.11.0
@@ -116,6 +118,7 @@ packaging==26.0
     # via
     #   ipykernel
     #   matplotlib
+    #   pytest
 pandas==3.0.1
     # via -r requirements.in
 parso==0.8.6
@@ -126,6 +129,8 @@ pillow==12.1.1
     # via matplotlib
 platformdirs==4.9.4
     # via jupyter-core
+pluggy==1.6.0
+    # via pytest
 prompt-toolkit==3.0.52
     # via ipython
 propcache==0.4.1
@@ -144,10 +149,15 @@ pygments==2.19.2
     # via
     #   ipython
     #   ipython-pygments-lexers
+    #   pytest
+pynauty==2.8.8.1
+    # via -r requirements.in
 pyparsing==3.3.2
     # via
     #   matplotlib
     #   torch-geometric
+pytest==9.0.2
+    # via -r requirements.in
 python-dateutil==2.9.0.post0
     # via
     #   jupyter-client
@@ -209,12 +219,6 @@ xxhash==3.6.0
     # via torch-geometric
 yarl==1.23.0
     # via aiohttp
-iniconfig==2.3.0
-    # via pytest
-pluggy==1.6.0
-    # via pytest
-pytest==9.0.2
-    # via -r requirements.in
 
 # The following packages are considered to be unsafe in a requirements file:
 # setuptools
