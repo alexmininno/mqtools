@@ -50,8 +50,7 @@ mqtools/
 ├── hilbert_series/
 │   ├── branches/
 │   │   ├── coulomb.py      # hilbert_series_coulomb, delta_contribution
-│   │   ├── higgs.py        # hilbert_series_higgs
-│   │   └── higgs_fast.py   # Optimized Higgs HS with SU(2) flavor enhancement
+│   │   └── higgs.py        # Optimized hilbert_series_higgs
 │   ├── algebra/
 │   │   ├── general.py   # U(N) prefactors, weights, Casimir degrees
 │   │   ├── group_theory.py
@@ -111,13 +110,25 @@ hs = hs_numba(quiver, max_flux=5, order=5, refined=True)
 - **Automated $U(1)$ Decoupling**: If the quiver is purely gauge nodes, the solver automatically solves the constraint $\prod z_i^{r_i} = 1$ and applies the decoupling series correction $(1-t^2)$.
 - **Flavor Nodes**: If flavor nodes are present, the solver automatically skips gauge fixing and computes the full series.
 
+## Database Generation (NEW)
+
+The toolkit provides a comprehensive database generation script in `scripts/generate_quiver_db_2.py`. It generates a JSON database containing:
+- Quiver ranks and adjacency matrix
+- DimCB and DimHB
+- Coulomb Branch HS and PL
+- Higgs Branch HS and PL (unrefined)
+
+```bash
+python scripts/generate_quiver_db_2.py --max_nodes 3 --max_rank 1 --max_edges 1 --max_order 10
+```
+
 ## Higgs Branch Hilbert Series (Optimized)
 
 For large quivers or refined results, use the optimized Higgs Branch solver:
 
 ```python
-from mqtools.hilbert_series.branches.higgs_fast import hilbert_series_higgs_fast
-hs = hilbert_series_higgs_fast(quiver, order=10, refined=True)
+from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
+hs = hilbert_series_higgs(quiver, order=10, as_list=True)
 ```
 
 - **$SU(2)$ Flavor Enhancement**: Implements the physics rule that $N_f$ flavors of $SU(2)$ gauge nodes form an $SO(2N_f)$ flavor symmetry.

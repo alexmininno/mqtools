@@ -145,23 +145,32 @@ if found:
     name, sub, template = found[0]
     # Subtract and rebalance
     q_new = sub_tool.apply_subtraction(sub, template)
-## 8. Refined Higgs Hilbert Series (NEW)
+## 8. Higgs Branch Hilbert Series (Optimized)
 
-The toolkit now supports high-performance refined Higgs Branch computations with automatic physical symmetry enhancement.
+The toolkit supports high-performance Higgs Branch computations using an optimized algorithm based on `FastLaurentPolynomial`.
 
 ```python
-from mqtools.hilbert_series.branches.higgs_fast import hilbert_series_higgs_fast
+from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
 
-# Compute refined HS with SU(2) flavor enhancement
-hs = hilbert_series_higgs_fast(q, order=10, refined=True)
+# Compute HS with SU(2) flavor enhancement
+hs = hilbert_series_higgs(q, order=10, as_list=True)
 ```
 
 ### Key Features:
 - **SU(2) Enhancement**: Automatically detects $SU(2)$ gauge nodes and maps $N_f$ flavors to the correct $SO(2N_f)$ symmetry variables.
-- **Fast PE**: Integrated `FastLaurentPolynomial` acceleration.
-- **Character Mapping**: Integrated support for mapping results to Lie algebra characters.
+- **Fast Laurent Logic**: Uses `FastLaurentPolynomial` to accelerate Plethystic Exponential (PE) and residue integration.
+- **Multiprocessing**: Supports `n_jobs` for parallelized integration.
 
-## 9. Lie Algebra Identification and Weyl Mapping (NEW)
+## 9. Database Generation (NEW)
+
+You can generate comprehensive databases of quivers with their Coulomb and Higgs branch Hilbert Series and Plethystic Logarithms.
+
+```bash
+# Generate a database including CB and HB HS/PL
+python scripts/generate_quiver_db_2.py --max_nodes 3 --max_rank 2 --max_edges 1 --output my_quivers.json
+```
+
+## 10. Lie Algebra Identification and Weyl Mapping
 
 Automatically identify the global symmetry of a theory from its Hilbert Series.
 
