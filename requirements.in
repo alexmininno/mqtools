@@ -27,6 +27,7 @@ torch_geometric
 
 # Utilities
 tqdm
+pytest
 
 # Jupyter / interactive
 ipykernel

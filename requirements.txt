@@ -209,6 +209,12 @@ xxhash==3.6.0
     # via torch-geometric
 yarl==1.23.0
     # via aiohttp
+iniconfig==2.3.0
+    # via pytest
+pluggy==1.6.0
+    # via pytest
+pytest==9.0.2
+    # via -r requirements.in
 
 # The following packages are considered to be unsafe in a requirements file:
 # setuptools
