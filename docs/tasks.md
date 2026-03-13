@@ -13,7 +13,9 @@
 - [x] **Deformation Logic**: Finalized `QuiverDeformer` and `QuiverSubtraction` with recursion and multipliers.
 - [x] **Code Polish**: Cleaned up repository, removed temporary scripts, and standardized imports.
 - [x] **Environment**: Created `setup_env.sh` and `requirements.txt` for reproducible builds.
-- [x] **Documentation**: Updated `README.md` and `docs/` to reflect current API.
+- [x] **Documentation**: Updated `README.md` and `docs/` with refined Higgs Brach and Character Identification APIs.
+- [x] **Higgs Branch Optimization**: Implemented `higgs_fast.py` with $SU(2)$ flavor enhancement ($SO(2N_f)$ scaling).
+- [x] **Character Identification**: Added automated Lie Algebra mapping and Weyl character decomposition logic.
 
 ## Future Tasks
 

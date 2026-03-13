@@ -2,13 +2,19 @@ import sympy as sp
 import itertools
 import functools
 from collections import Counter, defaultdict
+import numpy as np
 
+# Numba imports
+import numba
+from numba import njit, types, prange
+from numba.typed import Dict, List
+import networkx as nx
 
+# We keep the imports for Quiver if needed for type checking or internal logic
 try:
     from mqtools.quiver import Quiver
+    from mqtools.core import QuiverNode
 except ImportError:
-    # Fallback to verify structure without package if needed,
-    # or assume user will run from correct root.
     pass
 
 
@@ -61,17 +67,6 @@ def delta_contribution(quiver, m_map):
     term1 = 0
     # Iterate over all edges
     # quiver.graph.edges(data=True) returns (u, v, data)
-    # Since graph is undirected, edges are unique.
-    # Formula assumes sum over ALL roots/weights.
-    # For A_ij (bifundamentals), we have fields (N_i, \bar{N_j}) + (\bar{N_i}, N_j) usually in N=4?
-    # In 3d N=4, edges are hypermultiplets = bifundamental + conjugate.
-    # The sum is over weights of the representation.
-    # Weights are m_i_a - m_j_b and m_j_b - m_i_a.
-    # |x| = |-x|, so we just sum |m_i_a - m_j_b| for all pairings.
-    # Note: If graph is undirected, we process pair (u, v) once.
-    # We need to sum |m_u_a - m_v_b| for all a, b.
-    # A_uv is the weight of the edge (number of hypers).
-
     for u, v, data in quiver.graph.edges(data=True):
         weight = data.get("weight", 1)
         m_u = m_map[u]
@@ -86,30 +81,10 @@ def delta_contribution(quiver, m_map):
         term1 += weight * pair_sum
 
     # Term 2: Vector multiplets (correction)
-    # Sum_{nodes i} sum_{a<b} |m_ia - m_ib|
-    # Note: The formula usually has a factor of 2?
-    # Monopole formula: Delta = 1/2 ( Sum_Reps |rho(m)| - Sum_Roots |alpha(m)| )
-    # Roots of U(N): +/- (e_a - e_b).
-    # Sum |m_a - m_b| (for all a!=b) = 2 * sum_{a<b} |m_a - m_b|.
-    # So 1/2 * Sum_Roots = sum_{a<b} |m_a - m_b|.
-    # This matches the simplified formula: Term1 (reps) - Term2 (vectors).
-    # Note: Term 1 already has factor 1/2 outside?
-    # Let's check:
-    # Hyper (N, N) -> weights +/-(m_a - m_b) ?? No, m_a - m'_b.
-    # If standard hyper, weights are m_a - m'_b.
-    # Sum |m_a - m'_b|. If self-adjoint or real, might differ.
-    # Assuming standard complex bifundamental:
-    # Contribution is 1/2 * Sum_{a,b} |m_a - m'_b|.
-    # Since we have N=4, we have full hyper.
-    # Formula in 1309.2657 Eq 2.6:
-    # Delta(m) = 1/2 sum_{i,j} A_{ij} sum_{a,b} |m_{i,a} - m_{j,b}| - sum_i sum_{a<b} |m_{i,a} - m_{i,b}|
-    # Confirmed.
-
     term2 = 0
     for i in quiver.graph.nodes():
         m_vec = m_map[i]
         # Sum |val_a - val_b| for a < b
-        # m_vec is usually sorted, but abs handles any order.
         node_term = 0
         for idx_a in range(len(m_vec)):
             for idx_b in range(idx_a + 1, len(m_vec)):
@@ -120,32 +95,21 @@ def delta_contribution(quiver, m_map):
     return sp.Rational(1, 2) * term1 - term2
 
 
-
 def generate_fluxes(rank, limit):
     """
     Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN)
     with |mi| <= limit.
     """
-    # Range of values: -limit to +limit
-    # We need combinations with replacement, then filter/sort?
-    # Or simplified generation:
-    # It's better to iterate generic tuples and filter, OR use combinations_with_replacement directly?
-    # m1 >= m2 ... >= mN
-    # values in range [-limit, limit].
-    # equivalent to picking N values from range [-limit, limit] and sorting them descending.
-
-    val_range = range(-limit, limit + 1)
-
-    # combinations_with_replacement gives sorted tuples if input is sorted?
-    # itertools.combinations_with_replacement(iterable, r)
-    # "The combination tuples are emitted in lexicographic ordering according to the order of the input iterable."
-    # If we pass reversed range (limit down to -limit), we get m1 >= m2 ...
-
     rev_range = range(limit, -limit - 1, -1)
     return itertools.combinations_with_replacement(rev_range, rank)
 
 
+def mixing_dim_2x(m_u, m_v, weight):
+    pair_sum = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
+    return weight * pair_sum
+
 def prefactor_series_2x(m_vec, order_2x):
+    """Legacy prefactor series computation."""
     counts = Counter(m_vec).values()
     res = {0: 1}
     for count in counts:
@@ -159,6 +123,7 @@ def prefactor_series_2x(m_vec, order_2x):
     return res
 
 def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
+    """Legacy local monopole dimension computation."""
     term2_2x = 2 * sum(
         abs(m_vec[a] - m_vec[b])
         for a in range(len(m_vec))
@@ -175,80 +140,643 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
             term1_l_2x += w * len(flavor_map[n1]) * 2 * sum(abs(x) for x in m_vec)
     return term1_l_2x // 2 - term2_2x
 
-def mixing_dim_2x(m_u, m_v, weight):
-    pair_sum = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
+@njit
+def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v):
+    pair_sum = 0
+    for i in range(rank_u):
+        for j in range(rank_v):
+            val = m_u[i] - m_v[j]
+            pair_sum += val if val > 0 else -val
     return weight * pair_sum
 
-def hilbert_series_coulomb(
-    quiver,
-    max_flux=2,
-    t=None,
-    fugacities=None,
-    gauge_fix=False,
-    order=10,
-    as_list=False,
-):
-    """
-    Computes the Coulomb Branch Hilbert Series summed over monopole fluxes.
+@njit
+def compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, max_mem_gb, bits_arr):
+    # Calculate shifts and masks for variable bit-packing
+    shifts = np.zeros(num_nodes, dtype=np.int64)
+    masks = np.zeros(num_nodes, dtype=np.int64)
+    curr_shift = np.int64(0)
+    for i in range(num_nodes):
+        shifts[i] = curr_shift
+        masks[i] = (np.int64(1) << np.int64(bits_arr[i])) - 1
+        curr_shift += np.int64(bits_arr[i])
 
-    Args:
-        quiver:    Quiver object.
-        max_flux:  Cutoff for monopole charges |m| <= max_flux.
-        t:         Sympy symbol (optional).
-        fugacities: List/dict of Sympy symbols (one per gauge node) or constants.
-        gauge_fix: If True, fix the last component of the first gauge node to zero.
-        order:     Conformal dimension truncation limit.
-        as_list:   If True, returns a list of coefficients for t^{k/2} up to `order`.
+    # Determine the required active front per step
+    active_masks_bits = np.zeros(num_nodes, dtype=np.int64)
+    for i in range(num_nodes):
+        mask = np.int64(0)
+        for j in range(i + 1):
+            has_future = False
+            for e_idx in range(len(edge_u)):
+                u = edge_u[e_idx]
+                v = edge_v[e_idx]
+                if (u == j and v > i) or (v == j and u > i):
+                    has_future = True
+                    break
+            if has_future:
+                mask |= (masks[j] << shifts[j])
+        active_masks_bits[i] = mask
 
-    Returns:
-        If as_list=False: Sympy polynomial expression in t.
-        If as_list=True:  List of coefficients of length 2*order + 1.
-    """
-    if t is None and not as_list:
-        t = sp.Symbol("t")
+    # initialize DP states
+    states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
+    ARR_SIZE = order_2x + offset + 1
+    init_series = np.zeros(ARR_SIZE, dtype=np.int64)
+    init_series[offset] = 1
+    states[0] = init_series
+    
+    BYTES_PER_STATE = ARR_SIZE * 8 + 128
+    MAX_BYTES = max_mem_gb * 1024 * 1024 * 1024
+    
+    for i in range(num_nodes):
+        new_states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
+        flux_count = num_fluxes[i]
+        rank_i = np.int32(ranks[i])
         
+        # Pre-extract mask information for this step
+        mask_ff = active_masks_bits[i]
+
+        for prev_key, prev_series in states.items():
+            for f_idx in range(flux_count):
+                d2 = dim2_arr[i, f_idx]
+                if d2 > order_2x: continue
+                
+                extra_dim = d2
+                for e_idx in range(len(edge_u)):
+                    u = edge_u[e_idx]
+                    v = edge_v[e_idx]
+                    w = edge_w[e_idx]
+                    prev_node = -1
+                    if v == i and u < i: prev_node = u
+                    elif u == i and v < i: prev_node = v
+                    if prev_node != -1:
+                        prev_f_idx = np.int32((prev_key >> shifts[prev_node]) & masks[prev_node])
+                        extra_dim += mixing_dim_2x_numba(flux_arr[i, f_idx], flux_arr[prev_node, prev_f_idx], w, rank_i, ranks[prev_node])
+                
+                current_full_key = prev_key | (np.int64(f_idx) << shifts[i])
+                new_key = current_full_key & mask_ff
+                
+                # Convolution
+                if new_key not in new_states:
+                    new_states[new_key] = np.zeros(ARR_SIZE, dtype=np.int64)
+                
+                target = new_states[new_key]
+                p_coeffs = coeff_arr[i, f_idx]
+                
+                for e1 in range(ARR_SIZE):
+                    c1 = prev_series[e1]
+                    if c1 == 0: continue
+                    for e2 in range(order_2x + 1):
+                        c2 = p_coeffs[e2]
+                        if c2 == 0: continue
+                        e_final = e1 + e2 + extra_dim
+                        if 0 <= e_final < ARR_SIZE:
+                            target[e_final] += c1 * c2
+        states = new_states
+        if len(states) * BYTES_PER_STATE > MAX_BYTES:
+             raise MemoryError("DP states exceeded memory limit")
+
+    total_res = np.zeros(order_2x + 1, dtype=np.int64)
+    for series in states.values():
+        for e in range(order_2x + 1):
+            if e + offset < ARR_SIZE:
+                total_res[e] += series[e + offset]
+    return total_res
+
+@njit
+def compute_dfs_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset):
+    """Sequential DFS HS."""
+    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    total_res = np.zeros(order_2x + 1, dtype=np.int64)
+    
+    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series[0, offset] = 1
+    
+    flux_indices = np.zeros(num_nodes, dtype=np.int32)
+    dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
+    dim_stack[0] = 0
+    node_idx = 0
+    f_idx = 0
+    
+    while True:
+        if node_idx == num_nodes:
+            for i in range(order_2x + 1):
+                total_res[i] += depth_series[num_nodes, i + offset]
+            node_idx -= 1
+            if node_idx < 0: break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+            
+        if f_idx >= num_fluxes[node_idx]:
+            node_idx -= 1
+            if node_idx < 0: break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+            
+        d2 = dim2_arr[node_idx, f_idx]
+        if d2 > order_2x:
+            f_idx += 1
+            continue
+            
+        extra_dim = d2
+        ri = ranks[node_idx]
+        for e_idx in range(len(edge_u)):
+            u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
+            other = -1
+            if v == node_idx and u < node_idx: other = u
+            elif u == node_idx and v < node_idx: other = v
+            if other != -1:
+                extra_dim += mixing_dim_2x_numba(flux_arr[node_idx, f_idx], flux_arr[other, flux_indices[other]], w, ri, ranks[other])
+        
+        acc_dim = dim_stack[node_idx] + extra_dim
+        if acc_dim > order_2x:
+            f_idx += 1
+            continue
+        
+        dim_stack[node_idx + 1] = acc_dim
+        flux_indices[node_idx] = f_idx
+        prev_s = depth_series[node_idx]
+        curr_s = depth_series[node_idx + 1]
+        curr_s[:] = 0 
+        p_coeffs = coeff_arr[node_idx, f_idx]
+        
+        for e1 in range(SERIES_SIZE):
+            c1 = prev_s[e1]
+            if c1 == 0: continue
+            for e2 in range(order_2x + 1):
+                c2 = p_coeffs[e2]
+                if c2 == 0: continue
+                e_final = e1 + e2 + extra_dim
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
+        
+        node_idx += 1
+        f_idx = 0
+    return total_res
+
+@njit(parallel=True)
+def compute_dfs_parallel_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset):
+    """Parallel version of DFS HS."""
+    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    
+    n0_fluxes = np.int64(num_fluxes[0])
+    n1_fluxes = np.int64(num_fluxes[1]) if num_nodes > 1 else np.int64(1)
+    total_tasks = n0_fluxes * n1_fluxes
+    
+    per_task_res = np.zeros((total_tasks, order_2x + 1), dtype=np.int64)
+    
+    for task_idx in prange(total_tasks):
+        f0_idx = np.int32(task_idx // n1_fluxes)
+        f1_idx = np.int32(task_idx % n1_fluxes)
+        
+        branch_res_buffer = np.zeros(order_2x + 1, dtype=np.int64)
+        depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+        depth_series[0, offset] = 1
+        flux_indices = np.zeros(num_nodes, dtype=np.int32)
+        dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
+        
+        flux_indices[0] = f0_idx
+        d2_0 = dim2_arr[0, f0_idx]
+        if d2_0 > order_2x: continue
+        
+        curr_s0 = depth_series[1]
+        p0_coeffs = coeff_arr[0, f0_idx]
+        for e in range(SERIES_SIZE):
+            c = p0_coeffs[e]
+            if c != 0:
+                e_final = offset + e + d2_0
+                if e_final >= 0 and e_final < SERIES_SIZE:
+                    curr_s0[e_final] = c
+        dim_stack[1] = d2_0
+                
+        if num_nodes > 1:
+            flux_indices[1] = f1_idx
+            d2_1 = dim2_arr[1, f1_idx]
+            if d2_1 > order_2x: continue
+            
+            extra_dim_1 = d2_1
+            r1 = ranks[1]
+            for e_idx in range(len(edge_u)):
+                u_idx, v_idx, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
+                if (u_idx == 1 and v_idx == 0) or (v_idx == 1 and u_idx == 0):
+                    extra_dim_1 += mixing_dim_2x_numba(flux_arr[1, f1_idx], flux_arr[0, f0_idx], w, r1, ranks[0])
+            
+            if d2_0 + extra_dim_1 > order_2x: continue
+            
+            curr_s1 = depth_series[2]
+            p1_coeffs = coeff_arr[1, f1_idx]
+            for e1 in range(SERIES_SIZE):
+                c1 = curr_s0[e1]
+                if c1 == 0: continue
+                
+                for e2 in range(order_2x + 1):
+                    c2 = p1_coeffs[e2]
+                    if c2 == 0: continue
+                    e_final = e1 + e2 + extra_dim_1
+                    if e_final >= 0 and e_final < SERIES_SIZE:
+                        curr_s1[e_final] += c1 * c2
+            dim_stack[2] = d2_0 + extra_dim_1
+            start_node = 2
+        else:
+            start_node = 1
+            
+        if start_node < num_nodes:
+            node_idx = start_node
+            f_idx = 0
+            while True:
+                if node_idx == num_nodes:
+                    for i in range(order_2x + 1):
+                        branch_res_buffer[i] += depth_series[num_nodes, i + offset]
+                    node_idx -= 1
+                    if node_idx < start_node: break
+                    f_idx = flux_indices[node_idx] + 1
+                    continue
+                if f_idx >= num_fluxes[node_idx]:
+                    node_idx -= 1
+                    if node_idx < start_node: break
+                    f_idx = flux_indices[node_idx] + 1
+                    continue
+                d2 = dim2_arr[node_idx, f_idx]
+                if d2 > order_2x:
+                    f_idx += 1
+                    continue
+                extra_dim = d2
+                ri = ranks[node_idx]
+                for e_idx in range(len(edge_u)):
+                    u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
+                    other = -1
+                    if v == node_idx and u < node_idx: other = u
+                    elif u == node_idx and v < node_idx: other = v
+                    if other != -1:
+                        extra_dim += mixing_dim_2x_numba(flux_arr[node_idx, f_idx], flux_arr[other, flux_indices[other]], w, ri, ranks[other])
+                
+                acc_dim = dim_stack[node_idx] + extra_dim
+                if acc_dim > order_2x:
+                    f_idx += 1
+                    continue
+                dim_stack[node_idx + 1] = acc_dim
+                
+                flux_indices[node_idx] = f_idx
+                prev_s = depth_series[node_idx]
+                curr_s = depth_series[node_idx + 1]
+                curr_s[:] = 0
+                p_coeffs = coeff_arr[node_idx, f_idx]
+                for e1 in range(SERIES_SIZE):
+                    c1 = prev_s[e1]
+                    if c1 == 0: continue
+                    for e2 in range(order_2x + 1):
+                        c2 = p_coeffs[e2]
+                        if c2 == 0: continue
+                        e_final = e1 + e2 + extra_dim
+                        if e_final >= 0 and e_final < SERIES_SIZE:
+                            curr_s[e_final] += c1 * c2
+                node_idx += 1
+                f_idx = 0
+        else:
+            for i in range(order_2x + 1):
+                branch_res_buffer[i] += depth_series[num_nodes, i + offset]
+                
+        per_task_res[task_idx] = branch_res_buffer
+        
+    total_res_all = np.zeros(order_2x + 1, dtype=np.int64)
+    for t in range(total_tasks):
+        total_res_all += per_task_res[t]
+    return total_res_all
+
+@njit
+def compute_dfs_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, weight_shifts, weight_offsets):
+    """Refined DFS HS returning a dict of packed_weight -> series."""
+    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
+    
+    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series[0, offset] = 1
+    
+    flux_indices = np.zeros(num_nodes, dtype=np.int32)
+    dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
+    dim_stack[0] = 0
+    node_idx = 0
+    f_idx = 0
+    
+    while True:
+        if node_idx == num_nodes:
+            packed_w = np.int64(0)
+            for i in range(num_nodes):
+                m_vec = flux_arr[i, flux_indices[i]]
+                net_flux = 0
+                for r_idx in range(ranks[i]):
+                    net_flux += m_vec[r_idx]
+                packed_w |= (np.int64(net_flux + weight_offsets[i]) << weight_shifts[i])
+            
+            if packed_w not in total_res:
+                total_res[packed_w] = np.zeros(order_2x + 1, dtype=np.int64)
+            
+            target = total_res[packed_w]
+            for i in range(order_2x + 1):
+                target[i] += depth_series[num_nodes, i + offset]
+            
+            node_idx -= 1
+            if node_idx < 0: break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+            
+        if f_idx >= num_fluxes[node_idx]:
+            node_idx -= 1
+            if node_idx < 0: break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+            
+        d2 = dim2_arr[node_idx, f_idx]
+        if d2 > order_2x:
+            f_idx += 1
+            continue
+            
+        extra_dim = d2
+        ri = ranks[node_idx]
+        for e_idx in range(len(edge_u)):
+            u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
+            other = -1
+            if v == node_idx and u < node_idx: other = u
+            elif u == node_idx and v < node_idx: other = v
+            if other != -1:
+                extra_dim += mixing_dim_2x_numba(flux_arr[node_idx, f_idx], flux_arr[other, flux_indices[other]], w, ri, ranks[other])
+        
+        acc_dim = dim_stack[node_idx] + extra_dim
+        if acc_dim > order_2x:
+            f_idx += 1
+            continue
+        
+        dim_stack[node_idx + 1] = acc_dim
+        flux_indices[node_idx] = f_idx
+        prev_s = depth_series[node_idx]
+        curr_s = depth_series[node_idx + 1]
+        curr_s[:] = 0 
+        p_coeffs = coeff_arr[node_idx, f_idx]
+        
+        for e1 in range(SERIES_SIZE):
+            c1 = prev_s[e1]
+            if c1 == 0: continue
+            for e2 in range(order_2x + 1):
+                c2 = p_coeffs[e2]
+                if c2 == 0: continue
+                e_final = e1 + e2 + extra_dim
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
+        node_idx += 1
+        f_idx = 0
+    return total_res
+
+@njit(parallel=True)
+def compute_dfs_parallel_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, weight_shifts, weight_offsets):
+    """Parallel refined DFS HS."""
+    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    
+    n0_fluxes = np.int64(num_fluxes[0])
+    n1_fluxes = np.int64(num_fluxes[1]) if num_nodes > 1 else np.int64(1)
+    total_tasks = n0_fluxes * n1_fluxes
+    
+    per_task_results = List()
+    for _ in range(total_tasks):
+        per_task_results.append(Dict.empty(key_type=types.int64, value_type=types.int64[:]))
+    
+    for task_idx in prange(total_tasks):
+        f0_idx = np.int32(task_idx // n1_fluxes)
+        f1_idx = np.int32(task_idx % n1_fluxes)
+        
+        local_total_res = per_task_results[task_idx]
+        depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+        depth_series[0, offset] = 1
+        flux_indices = np.zeros(num_nodes, dtype=np.int32)
+        dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
+        
+        flux_indices[0] = f0_idx
+        d2_0 = dim2_arr[0, f0_idx]
+        if d2_0 > order_2x: continue
+        
+        curr_s0 = depth_series[1]
+        p0_coeffs = coeff_arr[0, f0_idx]
+        for e in range(SERIES_SIZE):
+            c = p0_coeffs[e]
+            if c != 0:
+                e_final = offset + e + d2_0
+                if e_final >= 0 and e_final < SERIES_SIZE:
+                    curr_s0[e_final] = c
+        dim_stack[1] = d2_0
+                
+        if num_nodes > 1:
+            flux_indices[1] = f1_idx
+            d2_1 = dim2_arr[1, f1_idx]
+            if d2_1 > order_2x: continue
+            
+            extra_dim_1 = d2_1
+            r1 = ranks[1]
+            for e_idx in range(len(edge_u)):
+                u_idx, v_idx, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
+                if (u_idx == 1 and v_idx == 0) or (v_idx == 1 and u_idx == 0):
+                    extra_dim_1 += mixing_dim_2x_numba(flux_arr[1, f1_idx], flux_arr[0, f0_idx], w, r1, ranks[0])
+            
+            if d2_0 + extra_dim_1 > order_2x: continue
+            
+            curr_s1 = depth_series[2]
+            p1_coeffs = coeff_arr[1, f1_idx]
+            for e1 in range(SERIES_SIZE):
+                c1 = curr_s0[e1]
+                if c1 == 0: continue
+                for e2 in range(order_2x + 1):
+                    c2 = p1_coeffs[e2]
+                    if c2 == 0: continue
+                    e_final = e1 + e2 + extra_dim_1
+                    if e_final >= 0 and e_final < SERIES_SIZE:
+                        curr_s1[e_final] += c1 * c2
+            dim_stack[2] = d2_0 + extra_dim_1
+            start_node = 2
+        else:
+            start_node = 1
+            
+        if start_node < num_nodes:
+            node_idx = start_node
+            f_idx = 0
+            while True:
+                if node_idx == num_nodes:
+                    packed_w = np.int64(0)
+                    for i in range(num_nodes):
+                        m_vec = flux_arr[i, flux_indices[i]]
+                        net_flux = 0
+                        for r_idx in range(ranks[i]): net_flux += m_vec[r_idx]
+                        packed_w |= (np.int64(net_flux + weight_offsets[i]) << weight_shifts[i])
+                    
+                    if packed_w not in local_total_res:
+                        local_total_res[packed_w] = np.zeros(order_2x + 1, dtype=np.int64)
+                    target = local_total_res[packed_w]
+                    for i in range(order_2x + 1):
+                        target[i] += depth_series[num_nodes, i + offset]
+                    
+                    node_idx -= 1
+                    if node_idx < start_node: break
+                    f_idx = flux_indices[node_idx] + 1
+                    continue
+                if f_idx >= num_fluxes[node_idx]:
+                    node_idx -= 1
+                    if node_idx < start_node: break
+                    f_idx = flux_indices[node_idx] + 1
+                    continue
+                d2 = dim2_arr[node_idx, f_idx]
+                if d2 > order_2x:
+                    f_idx += 1
+                    continue
+                extra_dim = d2
+                ri = ranks[node_idx]
+                for e_idx in range(len(edge_u)):
+                    u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
+                    other = -1
+                    if v == node_idx and u < node_idx: other = u
+                    elif u == node_idx and v < node_idx: other = v
+                    if other != -1:
+                        extra_dim += mixing_dim_2x_numba(flux_arr[node_idx, f_idx], flux_arr[other, flux_indices[other]], w, ri, ranks[other])
+                
+                acc_dim = dim_stack[node_idx] + extra_dim
+                if acc_dim > order_2x:
+                    f_idx += 1
+                    continue
+                dim_stack[node_idx + 1] = acc_dim
+                flux_indices[node_idx] = f_idx
+                prev_s = depth_series[node_idx]
+                curr_s = depth_series[node_idx + 1]
+                curr_s[:] = 0
+                p_coeffs = coeff_arr[node_idx, f_idx]
+                for e1 in range(SERIES_SIZE):
+                    c1 = prev_s[e1]
+                    if c1 == 0: continue
+                    for e2 in range(order_2x + 1):
+                        c2 = p_coeffs[e2]
+                        if c2 == 0: continue
+                        e_final = e1 + e2 + extra_dim
+                        if e_final >= 0 and e_final < SERIES_SIZE:
+                            curr_s[e_final] += c1 * c2
+                node_idx += 1
+                f_idx = 0
+        else:
+            packed_w = np.int64(0)
+            for i in range(num_nodes):
+                m_vec = flux_arr[i, flux_indices[i]]
+                net_flux = 0
+                for r_idx in range(ranks[i]): net_flux += m_vec[r_idx]
+                packed_w |= (np.int64(net_flux + weight_offsets[i]) << weight_shifts[i])
+            if packed_w not in local_total_res:
+                local_total_res[packed_w] = np.zeros(order_2x + 1, dtype=np.int64)
+            target = local_total_res[packed_w]
+            for i in range(order_2x + 1):
+                target[i] += depth_series[num_nodes, i + offset]
+                
+    final_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
+    for task_idx in range(total_tasks):
+        local_res = per_task_results[task_idx]
+        for w_key, series in local_res.items():
+            if w_key not in final_res:
+                final_res[w_key] = np.zeros(order_2x + 1, dtype=np.int64)
+            final_res[w_key] += series
+    return final_res
+
+def hilbert_series_coulomb(quiver, max_flux=10, order=10, gauge_fix=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False):
+    """
+    Numba-optimized Coulomb Branch Hilbert Series computation.
+    """
+    # Quality check: Good, Bad, or Ugly
+    # We use an optimized check first to avoid overhead on huge quivers
+    try:
+        quality = quiver.classify_quiver()
+        if quality != "Good":
+            # Only do the detailed scan if the quiver is Bad or Ugly
+            bad_nodes = []
+            ugly_nodes = []
+            max_report = 10 # Cap the number of nodes reported
+            
+            for i, node in quiver.graph.nodes(data=True):
+                exc = node["data"].excess_number
+                if exc is not None and not node["data"].is_flavor:
+                    if exc < -1:
+                        if len(bad_nodes) < max_report:
+                            bad_nodes.append((i, exc))
+                    elif exc == -1:
+                        if len(ugly_nodes) < max_report:
+                            ugly_nodes.append((i, exc))
+            
+            if quality == "Bad":
+                node_str = ", ".join([f"#{n} (e={e})" for n, e in bad_nodes])
+                if len(bad_nodes) == max_report: node_str += ", ..."
+                print(f"WARNING: Nodes {node_str} are 'Bad'.")
+                confirm = input("Do you want to proceed with the computation? (y/n): ")
+                if confirm.lower() != 'y':
+                    print("Computation aborted by user.")
+                    return None
+            elif quality == "Ugly":
+                node_str = ", ".join([f"#{n} (e={e})" for n, e in ugly_nodes])
+                if len(ugly_nodes) == max_report: node_str += ", ..."
+                print(f"WARNING: Nodes {node_str} are 'Ugly'. Proceeding...")
+    except Exception:
+        pass
+
     order_2x = 2 * order
-
-    sorted_indices = sorted(quiver.graph.nodes())
-
     gauge_nodes = []
     flavor_map = {}
+    has_flavor = False
+    
+    sorted_indices = sorted(quiver.graph.nodes())
     for idx in sorted_indices:
         node_data = quiver.graph.nodes[idx]["data"]
         rank = node_data.rank
         if node_data.is_flavor:
             flavor_map[idx] = tuple([0] * rank)
+            has_flavor = True
         else:
             gauge_nodes.append(idx)
-
-    # Note: Fugacities are not currently well-supported in the dict-based fast approach
-    # if they are symbolic, since the dict uses `int` or SymPy components.
-    # We will assume fugacities=None for standard unrefined HS.
-
-    # 1. Precompute node caches
+            
+    if gauge_fix is None:
+        gauge_fix = not has_flavor
+            
+    gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
+    if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
+        rcm_order = list(nx.utils.reverse_cuthill_mckee_ordering(gauge_subgraph))
+        gauge_nodes = rcm_order
+    else:
+        gauge_nodes = list(gauge_nodes)
+        gauge_nodes.sort(key=lambda u: quiver.graph.nodes[u]["data"].rank)
+            
+    num_nodes = len(gauge_nodes)
+    
     flux_lists = []
     for i, u in enumerate(gauge_nodes):
         rank = quiver.graph.nodes[u]["data"].rank
-        f_list = list(generate_fluxes(rank, max_flux))
+        f_list = list(itertools.combinations_with_replacement(range(max_flux, -max_flux - 1, -1), rank))
         if gauge_fix and i == 0:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
-
-    from collections import defaultdict
-    node_data = [] # List of (flux_list, cache_dict)
+        
+    max_fluxes_per_node = max(len(fl) for fl in flux_lists)
+    max_rank = max(len(fl[0]) for fl in flux_lists)
+    
+    offset = max(200, 10 * order)
+    
+    ranks = np.zeros(num_nodes, dtype=np.int32)
+    num_fluxes = np.zeros(num_nodes, dtype=np.int32)
+    flux_arr = np.zeros((num_nodes, max_fluxes_per_node, max_rank), dtype=np.int32)
+    dim2_arr = np.full((num_nodes, max_fluxes_per_node), 999999, dtype=np.int32)
+    COEFF_SIZE = order_2x + offset + 1
+    coeff_arr = np.zeros((num_nodes, max_fluxes_per_node, COEFF_SIZE), dtype=np.int64)
+    
     for i, u in enumerate(gauge_nodes):
-        f_list = flux_lists[i]
-        cache = {}
-        for m in f_list:
+        ranks[i] = quiver.graph.nodes[u]["data"].rank
+        fl = flux_lists[i]
+        num_fluxes[i] = len(fl)
+        for f_idx, m in enumerate(fl):
+            flux_arr[i, f_idx, :len(m)] = m
             d2_l = local_monopole_dim_2x(quiver, u, m, flavor_map)
-            if d2_l > order_2x:
-                continue
-            p_dict = prefactor_series_2x(m, order_2x - d2_l)
-            cache[m] = (d2_l, p_dict)
-        node_data.append((f_list, cache))
-
-    # 2. Edges mapping
-    edges = []
+            dim2_arr[i, f_idx] = d2_l
+            if d2_l <= order_2x:
+                p_dict = prefactor_series_2x(m, order_2x - d2_l)
+                for e2, c in p_dict.items():
+                    if e2 < COEFF_SIZE:
+                        coeff_arr[i, f_idx, e2] = c
+                        
+    edge_u, edge_v, edge_w = [], [], []
     processed = set()
     for u in gauge_nodes:
         for v in quiver.graph.neighbors(u):
@@ -257,102 +785,133 @@ def hilbert_series_coulomb(
                 if edge not in processed:
                     processed.add(edge)
                     w = quiver.graph.edges[u, v].get("weight", 1)
-                    edges.append((gauge_nodes.index(u), gauge_nodes.index(v), w))
-
-    # 3. DP / Iterative join approach 
-    # To avoid recursion limit and slow enumeration, we iteratively build a table:
-    # state[node_idx][m] = {t_exp: coeff}
-    # Then we do a join sequence over the graph elimination ordering.
-    
-    # Actually, tree width could be large, but a simple DP combining one node at a time 
-    # tracking the required cross-node variables is ideal. Here, we track exactly the 
-    # assigned fluxes of previously visited nodes that have edges to FUTURE nodes.
-    # We iterate over nodes 0 to N-1.
-    
-    active_front = set()
-    states = [{(): {0: 1}}] # state is dict mapping `tuple of m_vecs for active_front` -> dict format {t2_exp: coeff}
-    
-    for i, u in enumerate(gauge_nodes):
-        f_list, cache = node_data[i]
-        
-        # New active front after adding node `i`
-        next_active_front = set(active_front)
-        next_active_front.add(i)
-        
-        # Which nodes from `next_active_front` are no longer needed?
-        # A node `j` (where `j <= i`) is needed if it has an edge to any `k > i`.
-        needed_for_future = set()
-        for j in next_active_front:
-            # Does `j` have an edge to `k > i`?
-            has_future_edge = False
-            for v in quiver.graph.neighbors(gauge_nodes[j]):
-                if v in gauge_nodes:
-                    v_idx = gauge_nodes.index(v)
-                    if v_idx > i:
-                        has_future_edge = True
-                        break
-            if has_future_edge:
-                needed_for_future.add(j)
-                
-        # To avoid bugs, we just keep all nodes the naive way but properly pruned by dimension
-        # Actually doing the naive iterative is fine if dimension pruning is strong:
-        # states list of dicts: `current_m_tuple -> series`
-        
-        new_state = defaultdict(lambda: defaultdict(int))
-        
-        old_state = states[-1]
-        for prev_m_tuple, prev_series in old_state.items():
-            for m in f_list:
-                if m not in cache:
-                    continue
-                d2_l, p_dict = cache[m]
-                
-                # Mixing dim with prev_m_tuple
-                extra_dim_2x = d2_l
-                for u_prev_idx, v_curr_idx, w in edges:
-                    if v_curr_idx == i and u_prev_idx < i:
-                        extra_dim_2x += mixing_dim_2x(m, prev_m_tuple[u_prev_idx], w)
-                
-                # Prune if min possible exponent exceeds order
-                min_e1_prev = min(prev_series.keys()) if prev_series else 0
-                if min_e1_prev + extra_dim_2x > order_2x:
-                    continue
+                    edge_u.append(gauge_nodes.index(u))
+                    edge_v.append(gauge_nodes.index(v))
+                    edge_w.append(w)
                     
-                new_m_tuple = prev_m_tuple + (m,)
+    edge_u = np.array(edge_u, dtype=np.int32)
+    edge_v = np.array(edge_v, dtype=np.int32)
+    edge_w = np.array(edge_w, dtype=np.int32)
+    
+    max_width = 0
+    for i in range(num_nodes):
+        width = 0
+        for j in range(i + 1):
+            has_future = False
+            for u_idx, v_idx, _ in zip(edge_u, edge_v, edge_w):
+                if (u_idx == j and v_idx > i) or (v_idx == j and u_idx > i):
+                    has_future = True
+                    break
+            if has_future:
+                width += 1
+        max_width = max(max_width, width)
+        
+    avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
+    expected_states = avg_fluxes ** max_width
+    
+    use_dfs = force_dfs or (expected_states > dp_state_threshold) or (max_width > dp_width_threshold)
+    
+    if use_dfs:
+        if num_cpus > 1:
+            numba.set_num_threads(num_cpus)
+            total_res = compute_dfs_parallel_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset)
+        else:
+            total_res = compute_dfs_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset)
+    else:
+        bits_arr = np.zeros(num_nodes, dtype=np.int32)
+        total_bits = 0
+        for idx in range(num_nodes):
+            nf = num_fluxes[idx]
+            b = int(np.ceil(np.log2(nf + 1)))
+            bits_arr[idx] = b
+            total_bits += b
+        
+        if total_bits > 64:
+            if num_cpus > 1:
+                numba.set_num_threads(num_cpus)
+                total_res = compute_dfs_parallel_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset)
+            else:
+                total_res = compute_dfs_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset)
+        else:
+            total_res = compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, max_mem_gb, bits_arr)
+            
+    if refined:
+        weight_shifts = np.zeros(num_nodes + 1, dtype=np.int64)
+        weight_offsets = np.zeros(num_nodes, dtype=np.int64)
+        curr_shift = 0
+        for i in range(num_nodes):
+            r = ranks[i]
+            bits = int(np.ceil(np.log2(2 * r * order + 2)))
+            weight_shifts[i] = curr_shift
+            weight_offsets[i] = r * order
+            curr_shift += bits
+        weight_shifts[num_nodes] = curr_shift
+            
+        if curr_shift > 64:
+            raise ValueError("Refined HS weight packing exceeds 64 bits")
+            
+        if num_cpus > 1:
+            numba.set_num_threads(num_cpus)
+            res_dict = compute_dfs_parallel_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, weight_shifts[:-1], weight_offsets)
+        else:
+            res_dict = compute_dfs_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, weight_shifts[:-1], weight_offsets)
+            
+        import sympy as sp
+        all_nodes = sorted(quiver.graph.nodes())
+        z_map = {node_idx: sp.Symbol(f"z{node_idx}") for node_idx in all_nodes}
+        t_sym = sp.Symbol("t")
+        final_poly = sp.Integer(0)
+        
+        sub_map = {}
+        if gauge_fix:
+            node0_idx = gauge_nodes[0]
+            r0 = quiver.graph.nodes[node0_idx]["data"].rank
+            rhs = 1
+            for i in range(1, num_nodes):
+                u_idx = gauge_nodes[i]
+                ri = quiver.graph.nodes[u_idx]["data"].rank
+                rhs *= z_map[u_idx]**(ri)
+            sub_map[z_map[node0_idx]] = rhs**sp.Rational(-1, r0)
+
+        for w_key, series in res_dict.items():
+            term_weight = sp.Integer(1)
+            for i in range(num_nodes):
+                net_flux = ((w_key >> weight_shifts[i]) & ((1 << (weight_shifts[i+1] - weight_shifts[i])) - 1)) - weight_offsets[i]
+                term_weight *= z_map[gauge_nodes[i]]**int(net_flux)
+            
+            if sub_map:
+                term_weight = sp.simplify(term_weight.subs(sub_map))
+            
+            if gauge_fix:
+                fix_series = np.zeros(order_2x + 1, dtype=np.int64)
+                for e in range(order_2x + 1):
+                    if e == 0: fix_series[e] = series[e]
+                    elif e >= 2: fix_series[e] = series[e] - series[e-2]
+                series = fix_series
                 
-                # Combine series
-                combined_series = new_state[new_m_tuple]
-                for e1, c1 in prev_series.items():
-                    if e1 + extra_dim_2x > order_2x:
-                        continue
-                    for e2, c2 in p_dict.items():
-                        e = e1 + e2 + extra_dim_2x
-                        if e <= order_2x:
-                            combined_series[e] += c1 * c2
-                            
-                if not combined_series:
-                    del new_state[new_m_tuple]
-                    
-        states.append(new_state)
-
-    total_2x = defaultdict(int)
-    for m_tuple, series in states[-1].items():
-        for e, c in series.items():
-            total_2x[e] += c
-
+            for e in range(0, order_2x + 1, 2):
+                if series[e] != 0:
+                    final_poly += series[e] * term_weight * t_sym**int(e//2)
+        return final_poly
+    
     if gauge_fix:
-        fix_res = defaultdict(int)
-        for e2, c in total_2x.items():
-            fix_res[e2] += c
-            fix_res[e2 + 2] -= c
-        total_2x = {e: c for e, c in fix_res.items() if e <= order_2x}
-
+        fix_res = np.zeros(order_2x + 1, dtype=np.int64)
+        for e in range(order_2x + 1):
+            if e == 0:
+                fix_res[e] = total_res[e]
+            elif e >= 2:
+                fix_res[e] = total_res[e] - total_res[e - 2]
+            else:
+                fix_res[e] = 0
+        total_res = fix_res
+        
     if as_list:
-        return [total_2x.get(i, 0) for i in range(order_2x + 1)]
-
+        return [int(total_res[i]) for i in range(0, order_2x + 1, 2)]
+    
+    import sympy as sp
+    t_sym = sp.Symbol("t")
     res_expr = sp.Integer(0)
-    for e2, c in sorted(total_2x.items()):
-        if c == 0:
-            continue
-        res_expr += c * (t**sp.Rational(e2, 2))
+    for e in range(0, order_2x + 1, 2):
+        if total_res[e] != 0:
+            res_expr += int(total_res[e]) * (t_sym**(e // 2))
     return res_expr

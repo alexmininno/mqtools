@@ -49,8 +49,9 @@ mqtools/
 ├── diagrams/            # HasseDiagram, DeformerDiagram
 ├── hilbert_series/
 │   ├── branches/
-│   │   ├── coulomb.py   # hilbert_series_coulomb, delta_contribution
-│   │   └── higgs.py     # hilbert_series_higgs
+│   │   ├── coulomb.py      # hilbert_series_coulomb, delta_contribution
+│   │   ├── higgs.py        # hilbert_series_higgs
+│   │   └── higgs_fast.py   # Optimized Higgs HS with SU(2) flavor enhancement
 │   ├── algebra/
 │   │   ├── general.py   # U(N) prefactors, weights, Casimir degrees
 │   │   ├── group_theory.py
@@ -109,6 +110,40 @@ hs = hs_numba(quiver, max_flux=5, order=5, refined=True)
 
 - **Automated $U(1)$ Decoupling**: If the quiver is purely gauge nodes, the solver automatically solves the constraint $\prod z_i^{r_i} = 1$ and applies the decoupling series correction $(1-t^2)$.
 - **Flavor Nodes**: If flavor nodes are present, the solver automatically skips gauge fixing and computes the full series.
+
+## Higgs Branch Hilbert Series (Optimized)
+
+For large quivers or refined results, use the optimized Higgs Branch solver:
+
+```python
+from mqtools.hilbert_series.branches.higgs_fast import hilbert_series_higgs_fast
+hs = hilbert_series_higgs_fast(quiver, order=10, refined=True)
+```
+
+- **$SU(2)$ Flavor Enhancement**: Implements the physics rule that $N_f$ flavors of $SU(2)$ gauge nodes form an $SO(2N_f)$ flavor symmetry.
+- **Fast PE and Integration**: Uses `FastLaurentPolynomial` and dictionary-based constant term extraction for significant speedups.
+- **Parallelization**: Supports multi-core integration via the `n_jobs` parameter.
+
+## Lie Algebra Identification and Mapping
+
+The toolkit can automatically identify the global symmetry algebra of a computed Hilbert Series and find the explicit mapping to its weight system.
+
+```python
+from mqtools.hilbert_series.algebra.lieart import IdentifyAndMap
+
+# poly: a refined Hilbert Series polynomial (order 1)
+# vars_source: fugacities in the polynomial
+# vars_target: target variables (e.g., y1, y2, ...)
+result = IdentifyAndMap(poly, vars_source, vars_target)
+
+if isinstance(result, dict):
+    print(f"Symmetry: {result['config']}")
+    print(f"Mapping: {result['mapping']}")
+```
+
+- **Isomorphism Detection**: Robust identification of $A_n, B_n, C_n, D_n, E_n, F_4, G_2$ symmetries.
+- **Weyl Mapping**: Uses a high-performance heuristic to find the integer mapping $M$ between source fugacities and target simple roots.
+- **Character Basis**: Allows expressing the Hilbert Series in terms of adjoint characters $\chi_{Adj}$ for simplified physical interpretation.
 
 ## Known limitations / changelog
 

@@ -1,5 +1,6 @@
 import sympy as sp
 from sympy.functions.combinatorial.numbers import mobius
+from .laurent import FastLaurentPolynomial
 
 
 def PE(f, vars, order=10):
@@ -215,3 +216,61 @@ def plethystic_logarithm_list(hs_list):
         pl_list[n] = sp.expand(pl_n) # simplify just in case
         
     return pl_list
+
+def PE_fast(f_list, order=10):
+    """
+    Fast version of PE that works on a list of FastLaurentPolynomials.
+    f_list[n] is the coefficient of t^n in f.
+    
+    Returns A_list where A_list[n] is the coefficient of t^n in PE[f].
+    """
+    if not f_list:
+        return [FastLaurentPolynomial({(0,): 1}, {})]
+        
+    # Variables are the same for all polys in f_list
+    # Find first non-empty poly to get var_map
+    var_map = None
+    for p in f_list:
+        if p and p.var_map:
+            var_map = p.var_map
+            break
+    
+    if var_map is None:
+        # Trivial case: all coefficients are constants (or list only has one entry)
+        # But we still need a var_map for the result.
+        var_map = {}
+
+    # L_m = sum_{k|m} (1/k) * f_{m/k}(z^k)
+    L_list = [None] * (order + 1)
+    for m in range(1, order + 1):
+        res_m = None
+        for k in range(1, m + 1):
+            if m % k == 0:
+                idx = m // k
+                if idx < len(f_list) and f_list[idx] is not None:
+                    term = f_list[idx].subst_vars_k(k) * sp.Rational(1, k)
+                    if res_m is None:
+                        res_m = term
+                    else:
+                        res_m += term
+        L_list[m] = res_m
+
+    # A_n = (1/n) * sum_{k=1}^n k * L_k * A_{n-k}
+    A_list = [None] * (order + 1)
+    A_list[0] = FastLaurentPolynomial({(0,) * len(var_map): 1}, var_map)
+    
+    for n in range(1, order + 1):
+        sum_n = None
+        for k in range(1, n + 1):
+            if L_list[k] is not None and A_list[n-k] is not None:
+                term = L_list[k] * A_list[n-k] * k
+                if sum_n is None:
+                    sum_n = term
+                else:
+                    sum_n += term
+        if sum_n is not None:
+            A_list[n] = sum_n * sp.Rational(1, n)
+        else:
+            A_list[n] = None # or zero poly
+            
+    return A_list

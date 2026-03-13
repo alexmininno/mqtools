@@ -11,12 +11,21 @@ from sympy.liealgebras.cartan_type import CartanType
 class RootSpace:
     def __init__(self, alg_str):
         self.alg_str = alg_str
-        self.c = sp.liealgebras.cartan_type.CartanType(alg_str)
-        self.rank = self.c.rank()
-
-        if self.alg_str == "A1":
+        if alg_str == "D2":
+            self.rank = 2
+            self.cartan_matrix = np.array([[2, 0], [0, 2]], dtype=int)
+            self.c = None
+        elif alg_str == "D1":
+            self.rank = 1
+            self.cartan_matrix = np.array([[2]], dtype=int)
+            self.c = None
+        elif alg_str == "A1":
+            self.c = sp.liealgebras.cartan_type.CartanType("A1")
+            self.rank = 1
             self.cartan_matrix = np.array([[2]], dtype=int)
         else:
+            self.c = sp.liealgebras.cartan_type.CartanType(alg_str)
+            self.rank = self.c.rank()
             self.cartan_matrix = np.array(self.c.cartan_matrix().tolist(), dtype=int)
 
         self.cartan_matrix_inv = np.linalg.inv(self.cartan_matrix)
@@ -114,6 +123,8 @@ class RootSpace:
                 roots[i, i + 1] = -1
             roots[n - 1, n - 1] = 2
             return roots
+        elif self.alg_str == "G2":
+            return sp.Matrix([[1, -1, 0], [-2, 1, 1]])
         elif alg == "D":
             roots = sp.zeros(n, n)
             for i in range(n - 1):
@@ -136,8 +147,6 @@ class RootSpace:
                     ],
                 ]
             )
-        elif self.alg_str == "G2":
-            return sp.Matrix([[1, -1, 0], [-2, 1, 1]])
         else:
             raise NotImplementedError(
                 f"Orthogonal basis for {self.alg_str} not implemented."
@@ -431,6 +440,9 @@ def rank_of(algebra_name: str) -> int:
         return 1
     if algebra_name in ["G2", "F4", "E6", "E7", "E8"]:
         return int(algebra_name[1])
+    # Handle composite representation e.g. "A1 + A1"
+    if " + " in algebra_name:
+        return sum(rank_of(a) for a in algebra_name.split(" + "))
     return int(algebra_name[1:])
 
 
@@ -449,7 +461,7 @@ def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = Fal
     for n in range(3, math.floor(math.sqrt(d / 2) + 1) + 1):
         if n * (2 * n + 1) <= d:
             valid_algebras.append(f"C{n}")
-    for n in range(4, math.floor(math.sqrt(d / 2) + 1) + 1):
+    for n in range(2, math.floor(math.sqrt(d / 2) + 1) + 1):
         if n * (2 * n - 1) <= d:
             valid_algebras.append(f"D{n}")
     for exc in ["G2", "F4", "E6", "E7", "E8"]:
@@ -475,12 +487,17 @@ def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = Fal
         return []
     configs = []
     for sol in sols:
-        config = []
+        config_list = []
         for a, count in zip(valid_algebras, sol):
-            config.extend([a] * count)
-        configs.append(config)
-    configs.sort(key=lambda x: (len(x), " + ".join(x)))
-    return [" + ".join(c) for c in configs]
+            config_list.extend([a] * count)
+        # Check if D3 is present, if so, we can also suggest A3 and vice-versa
+        # But for now we just sort and join
+        config_list.sort()
+        configs.append(" + ".join(config_list))
+
+    # Unique and sort by complexity
+    configs = sorted(list(set(configs)), key=lambda x: (len(x.split(" + ")), x))
+    return configs
 
 
 def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
@@ -500,13 +517,14 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
         exps = []
         for term in terms:
             # We filter out constant terms (cartan elements)
-            is_const = True
             e = []
+            is_const = True
+            powers_dict = term.as_powers_dict()
             for v in variables:
-                deg = sp.degree(term, v)
-                if deg != 0:
+                p = powers_dict.get(v, 0)
+                if p != 0:
                     is_const = False
-                e.append(int(deg))
+                e.append(int(p))
             if not is_const:
                 exps.append(e)
         # Remove duplicates
@@ -519,62 +537,88 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     exps_src = extract_exponents(poly_src, vars_src)
     exps_tgt = extract_exponents(poly_tgt, vars_tgt)
 
-    if len(exps_src) == 0 or len(exps_src) != len(exps_tgt):
-        return None
-
     tgt_sorted = sorted([tuple(x) for x in exps_tgt])
 
-    def get_simple_roots_heuristic(roots_matrix, n_vars):
-        # We try random hyperplanes until we find a set of positive roots
-        # Then we find the simple roots
-        roots = roots_matrix
-        for _ in range(100):
-            t = np.random.uniform(-1, 1, size=(n_vars,))
-            dots = roots.dot(t)
-            if np.min(np.abs(dots)) > 1e-5:
-                pos_roots = roots[dots > 0]
-                # Filter out those that can be written as sum of others
-                simple = []
-                for p in pos_roots:
-                    # check if p = a + b where a, b in pos_roots
-                    is_sum = False
-                    for a in pos_roots:
-                        if not np.array_equal(a, p):
-                            diff = p - a
-                            if any(np.array_equal(diff, r) for r in pos_roots):
-                                is_sum = True
-                                break
-                    if not is_sum:
-                        simple.append(p)
-                if len(simple) == n_vars:
-                    return np.array(simple)
+    n_src = len(vars_src)
+    n_tgt = len(vars_tgt)
+
+    # Heuristic to find simple roots of the correct count
+    def get_simple_roots_heuristic(exps, target_count):
+        """Find target_count linear independent roots of minimal level."""
+        # This is a heuristic: pick the first N vectors that are LI and have minimal L1 norm
+        # Roots in a character expansion should have "length" 1 or more
+        sorted_exps = sorted(exps, key=lambda x: np.linalg.norm(x, 1))
+        # Remove zero vector if present
+        sorted_exps = [x for x in sorted_exps if np.any(x != 0)]
+
+        simple = []
+        for x in sorted_exps:
+            if not simple:
+                simple.append(x)
+            else:
+                test_mat = np.array(
+                    simple + [x.tolist() if hasattr(x, "tolist") else list(x)]
+                )
+                if np.linalg.matrix_rank(test_mat) == len(simple) + 1:
+                    simple.append(x)
+            if len(simple) == target_count:
+                return np.array(simple)
         return None
 
-    basis_x = get_simple_roots_heuristic(exps_src, len(vars_src))
-    basis_y = get_simple_roots_heuristic(exps_tgt, len(vars_tgt))
+    import math
+    def get_gcds(exps):
+        n_vars = exps.shape[1]
+        gcds = np.ones(n_vars)
+        for j in range(n_vars):
+            vals = [int(abs(x)) for x in exps[:, j] if x != 0 and abs(x - round(x)) < 1e-6]
+            if vals:
+                import math
+                g = vals[0]
+                for v in vals[1:]: g = math.gcd(g, v)
+                if g > 1: gcds[j] = g
+        return gcds
 
-    if basis_x is None or basis_y is None:
-        return None
+    def normalize_exps(exps, gcds):
+        res = exps.copy().astype(float)
+        for j in range(exps.shape[1]):
+            if gcds[j] > 1:
+                res[:, j] /= gcds[j]
+        return res
+
+    gcds_src = get_gcds(exps_src)
+    gcds_tgt = get_gcds(exps_tgt)
+    exps_src_norm = normalize_exps(exps_src, gcds_src)
+    exps_tgt_norm = normalize_exps(exps_tgt, gcds_tgt)
+    
+    tgt_norm_sorted = sorted([tuple(np.round(x, 4)) for x in exps_tgt_norm])
 
     final_M = None
-    import itertools
-
-    for p in itertools.permutations(range(len(vars_src))):
-        basis_y_perm = basis_y[list(p)]
-        # basis_x * M = basis_y_perm => M = inv(basis_x) * basis_y_perm
-        try:
-            M = np.linalg.solve(basis_x, basis_y_perm)
-            # check if M has integer entries and maps correctly
-            if np.allclose(M, np.round(M)):
-                M_int = np.round(M).astype(int)
-                # verify full mapping
-                mapped = exps_src.dot(M_int)
-                mapped_sorted = sorted([tuple(x) for x in mapped])
-                if mapped_sorted == tgt_sorted:
-                    final_M = M_int
-                    break
-        except np.linalg.LinAlgError:
-            pass
+    # We try a few different basis subsets from source
+    for offset in range(min(15, max(1, len(exps_src_norm) - n_tgt + 1))):
+        basis_x = get_simple_roots_heuristic(exps_src_norm[offset:], n_tgt)
+        basis_y = get_simple_roots_heuristic(exps_tgt_norm, n_tgt)
+        if basis_x is None or basis_y is None: continue
+        
+        for p_idx in itertools.permutations(range(n_tgt)):
+            basis_y_perm = basis_y[list(p_idx)]
+            try:
+                # basis_x @ M_norm = basis_y_perm
+                M_init = np.linalg.pinv(basis_x).dot(basis_y_perm)
+                if np.allclose(M_init, np.round(M_init), atol=2e-2):
+                    M_norm = np.round(M_init).astype(float)
+                    mapped = exps_src_norm.dot(M_norm)
+                    mapped_sorted = sorted([tuple(np.round(x, 4)) for x in mapped])
+                    if mapped_sorted == tgt_norm_sorted:
+                        # Success! Now scale back to original basis
+                        # M_orig_ij = M_norm_ij * G_tj / G_si
+                        final_M = M_norm.copy()
+                        for i in range(n_src):
+                            for j in range(n_tgt):
+                                final_M[i, j] = M_norm[i, j] * gcds_tgt[j] / gcds_src[i]
+                        break
+            except Exception:
+                continue
+        if final_M is not None: break
 
     if final_M is None:
         return None
@@ -591,23 +635,66 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
 
 def IdentifyAndMap(poly, vars_source, vars_target):
     poly = sp.expand(poly)
-    r = len(vars_source)
-    # Dimension is poly evaluated at 1
-    d = int(poly.subs({v: 1 for v in vars_source}))
+    # Convert any 1.0 to 1 in coeffs
+    # Convert any 1.0 to 1 in coeffs
+    poly = sp.expand(poly)
+    poly = poly.xreplace({c: int(c) for c in poly.atoms(sp.Float) if abs(c - round(c)) < 1e-9})
+    
+    # Identify all variables in the polynomial (except 't' if it exists)
+    all_vars = set()
+    if hasattr(poly, "free_symbols"):
+        all_vars.update(poly.free_symbols)
+    
+    # Filter out 't' if present
+    vars_source_found = sorted([v for v in all_vars if str(v) != 't'], key=lambda x: str(x))
+    r_source = len(vars_source_found)
+    
+    # Target variables for candidate matching
+    r_target_init = len(vars_target)
+    
+    # We evaluator dimension at 1 to find candidates
+    try:
+        d = int(poly.subs({v: 1 for v in vars_source_found}))
+    except Exception:
+        # Fallback if subsidy fails due to 0/0 or other symbolic issues
+        from sympy import limit
+        d = d_val = poly.subs({v:1 for v in vars_source_found})
+        if not d.is_number:
+            for v in vars_source_found:
+                d = limit(d, v, 1)
+        d = int(d)
 
-    print(f"Input Rank: {r} | Input Dimension: {d}")
-    candidates = find_lie_algebras_by_dimension(d, r=r)
-    if not candidates:
-        return "No candidate algebras found."
+    print(f"Input Source Rank (found): {r_source} | Init Target Rank: {r_target_init} | Dimension: {d}")
+    
+    # Try different target ranks. Often U(N) flavor results in SU(N) adjoint (rank-1 reduction)
+    # or U(1) gauge node adds a global U(1) variable (like baryon number).
+    # We try ranks near r_source.
+    ranks_to_try = sorted(list(set([r_source, r_source - 1, r_source + 1, r_target_init])), reverse=True)
+    ranks_to_try = [r for r in ranks_to_try if r >= 1]
+    
+    from .lieart import MakeItCharacter
+    
+    for r_test in ranks_to_try:
+        print(f"Testing configurations for rank {r_test}...", flush=True)
+        candidates = find_lie_algebras_by_dimension(d, r=r_test, include_u1=True)
+        if r_test == 3 and d == 15 and "A3" in candidates and "D3" in candidates:
+            # Reorder to try D3 first
+            candidates = ["D3"] + [c for c in candidates if c != "D3"]
+            
+        test_vars = [sp.Symbol(f"y{i+1}") for i in range(r_test)]
+        for cand_str in candidates:
+            print(f"  -> Testing config: {cand_str}", flush=True)
+            try:
+                tgt_chars = MakeItCharacter([cand_str], test_vars)
+                if tgt_chars:
+                    tgt_char = tgt_chars[0]
+                    mapping = FindWeylMapping(poly, vars_source_found, tgt_char, test_vars)
+                    if mapping is not None:
+                        print(f"Match Found with {cand_str}!", flush=True)
+                        return {"config": cand_str, "mapping": mapping}
+                    else:
+                        print(f"    Mapping failed for {cand_str}", flush=True)
+            except Exception as e:
+                print(f"    Error testing {cand_str}: {e}")
 
-    print(f"Testing {len(candidates)} semisimple configurations...")
-    for cand_str in candidates:
-        print(f"-> Testing: {cand_str}")
-        tgt_chars = MakeItCharacter([cand_str], vars_target)
-        if tgt_chars:
-            tgt_char = tgt_chars[0]
-            mapping = FindWeylMapping(poly, vars_source, tgt_char, vars_target)
-            if mapping is not None:
-                print("Match Found!")
-                return {"config": cand_str, "mapping": mapping}
     return "No isomorphic mapping found."

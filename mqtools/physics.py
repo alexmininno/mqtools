@@ -77,16 +77,17 @@ def validate_excess(quiver: Quiver, strict: bool = False):
 def classify_quiver(quiver: Quiver) -> str:
     """
     Classify the quiver as 'Good', 'Bad', or 'Ugly'.
-      - 'Good' if no underbalanced nodes (excess >= 0)
-      - 'Bad' if there are underbalanced nodes (excess < 0)
+      - 'Bad' if there is at least one node with excess < -1 (Short-circuits).
+      - 'Ugly' if there are nodes with excess = -1 and no nodes with excess < -1.
+      - 'Good' if no underbalanced nodes (all excess >= 0).
     """
-    ub_nodes = [
-        i
-        for i, node in quiver.graph.nodes(data=True)
-        if node["data"].excess_number is not None
-        and node["data"].excess_number < 0
-        and not node["data"].is_flavor
-    ]
-    if ub_nodes:
-        return "Bad"
-    return "Good"
+    has_ugly = False
+    for i, node in quiver.graph.nodes(data=True):
+        exc = node["data"].excess_number
+        if exc is not None and not node["data"].is_flavor:
+            if exc < -1:
+                return "Bad"
+            if exc == -1:
+                has_ugly = True
+    
+    return "Ugly" if has_ugly else "Good"

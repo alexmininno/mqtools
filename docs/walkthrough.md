@@ -145,5 +145,31 @@ if found:
     name, sub, template = found[0]
     # Subtract and rebalance
     q_new = sub_tool.apply_subtraction(sub, template)
-    q_new.plot()
+## 8. Refined Higgs Hilbert Series (NEW)
+
+The toolkit now supports high-performance refined Higgs Branch computations with automatic physical symmetry enhancement.
+
+```python
+from mqtools.hilbert_series.branches.higgs_fast import hilbert_series_higgs_fast
+
+# Compute refined HS with SU(2) flavor enhancement
+hs = hilbert_series_higgs_fast(q, order=10, refined=True)
+```
+
+### Key Features:
+- **SU(2) Enhancement**: Automatically detects $SU(2)$ gauge nodes and maps $N_f$ flavors to the correct $SO(2N_f)$ symmetry variables.
+- **Fast PE**: Integrated `FastLaurentPolynomial` acceleration.
+- **Character Mapping**: Integrated support for mapping results to Lie algebra characters.
+
+## 9. Lie Algebra Identification and Weyl Mapping (NEW)
+
+Automatically identify the global symmetry of a theory from its Hilbert Series.
+
+```python
+from mqtools.hilbert_series.algebra.lieart import IdentifyAndMap
+
+# Identify and find the mapping to the simple roots of SO(6) (D3)
+result = IdentifyAndMap(poly, vars_source, vars_target)
+print(f"Identified: {result['config']}")
+print(f"Mapping: {result['mapping']}")
 ```

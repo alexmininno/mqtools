@@ -10,10 +10,12 @@ from typing import List, Tuple, Dict, Any
 from tqdm import tqdm
 
 import sys
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from mqtools import QuiverNode, Quiver
-from tests.numba_coulomb import hs_numba as hilbert_series_coulomb
+from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb
+from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
 from mqtools.hilbert_series.utils.plethystics import plethystic_logarithm_list
 import sympy as sp
 
@@ -80,16 +82,22 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     hb_dim = task_data.get("dimHB", q.dimHB())
 
     hs_coeffs = hilbert_series_coulomb(
-        q, 
-        max_flux=max_order, 
-        gauge_fix=True, 
-        order=max_order, 
+        q,
+        max_flux=max_order,
+        gauge_fix=True,
+        order=max_order,
         as_list=True,
         num_cpus=task_data.get("num_cpus", 1),
-        force_dfs=task_data.get("force_dfs", False)
+        force_dfs=task_data.get("force_dfs", False),
     )
 
-    # Compute PL exactly over the length of the list 
+    hs_higgs_coeffs = hilbert_series_higgs(
+        q,
+        order=max_order,
+        as_list=True,
+    )
+
+    # Compute PL exactly over the length of the list
     try:
         pl_coeffs = [int(p) for p in plethystic_logarithm_list(hs_coeffs)]
     except Exception as e:
@@ -99,9 +107,11 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
             print(f"HS Coeffs: {hs_coeffs}")
             raise e
         else:
-            print(f"\n[WARNING] Quiver skipped (HS doesn't start with 1). Ranks: {ranks} | Adj: {adj}")
+            print(
+                f"\n[WARNING] Quiver skipped (HS doesn't start with 1). Ranks: {ranks} | Adj: {adj}"
+            )
             return None
-        
+
     hs_coeffs = [int(h) for h in hs_coeffs]
 
     return {
@@ -110,17 +120,24 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
         "dimCB": cb_dim,
         "dimHB": hb_dim,
         "HS_coulomb": hs_coeffs,
+        "HS_higgs": hs_higgs_coeffs,
         "PL_coulomb": pl_coeffs,
     }
 
 
 def generate_quiver_tasks_for_n(
-    n: int, max_rank: int, max_edges: int, max_order: int, strict_hs: bool, num_cpus: int, force_dfs: bool
+    n: int,
+    max_rank: int,
+    max_edges: int,
+    max_order: int,
+    strict_hs: bool,
+    num_cpus: int,
+    force_dfs: bool,
 ) -> List[dict]:
     """Generates all unique valid quiver tasks for a specific number of nodes."""
     print(f"Generating topologies for {n} nodes...")
     topologies = generate_connected_graphs(n, max_edges)
-    
+
     n_node_quivers = {}
     tasks = []
 
@@ -171,7 +188,7 @@ def generate_quiver_tasks_for_n(
                             "force_dfs": force_dfs,
                         }
                     )
-    
+
     # Sort tasks for this node count
     tasks.sort(key=lambda t: (t["dimCB"], t["dimHB"], tuple(sorted(t["ranks"]))))
     return tasks
@@ -190,44 +207,55 @@ def generate_quiver_db(
 ) -> int:
     temp_fd, temp_path = tempfile.mkstemp(suffix=".json")
     print(f"Incremental results being saved to: {temp_path}")
-    
+
     import gc
+
     total_processed = 0
-    
+
     try:
         with os.fdopen(temp_fd, "w") as f_temp:
             f_temp.write("[\n")
             first = True
-            
+
             # 0. Set pool size (1 if nested parallel, else num_cpus)
             pool_procs = 1 if parallelize_hs else num_cpus
             with multiprocessing.Pool(processes=pool_procs, maxtasksperchild=1) as pool:
                 for n in range(1, max_nodes + 1):
                     # 1. Generate tasks for this n nodes ONLY
                     tasks = generate_quiver_tasks_for_n(
-                        n, max_rank, max_edges, max_order, strict_hs,
+                        n,
+                        max_rank,
+                        max_edges,
+                        max_order,
+                        strict_hs,
                         num_cpus if parallelize_hs else 1,
-                        force_dfs
+                        force_dfs,
                     )
-                    
+
                     if not tasks:
                         gc.collect()
                         continue
-                        
+
                     if parallelize_hs:
-                        print(f"--- Computing n={n} quivers sequentially (Internal Parallelism: {num_cpus} CPUs) ---")
+                        print(
+                            f"--- Computing n={n} quivers sequentially (Internal Parallelism: {num_cpus} CPUs) ---"
+                        )
                     else:
-                        print(f"--- Computing n={n} quivers in parallel ({num_cpus} processes) ---")
-                        
+                        print(
+                            f"--- Computing n={n} quivers in parallel ({num_cpus} processes) ---"
+                        )
+
                     print(f"Processing {len(tasks)} unique quivers...")
-                    
+
                     # 2. Process tasks for this n nodes
                     if parallelize_hs:
                         # Serial loop over quivers, parallel HS within each
                         for t in tqdm(tasks, desc=f"HS & PL (n={n})", leave=False):
                             result = process_quiver_task(t)
-                            if result is None: continue
-                            if not first: f_temp.write(",\n")
+                            if result is None:
+                                continue
+                            if not first:
+                                f_temp.write(",\n")
                             json.dump(result, f_temp, indent=4)
                             f_temp.flush()
                             first = False
@@ -238,24 +266,24 @@ def generate_quiver_db(
                             pool.imap(process_quiver_task, tasks, chunksize=2),
                             total=len(tasks),
                             desc=f"HS & PL (n={n})",
-                            leave=False
+                            leave=False,
                         ):
                             if result is None:
                                 continue
-                                
+
                             if not first:
                                 f_temp.write(",\n")
                             json.dump(result, f_temp, indent=4)
                             f_temp.flush()
                             first = False
                             total_processed += 1
-                    
+
                     # 3. Aggressive cleanup after each node count
                     del tasks
                     gc.collect()
-                    
+
             f_temp.write("\n]")
-        
+
         shutil.move(temp_path, output_path)
         return total_processed
     except Exception as e:

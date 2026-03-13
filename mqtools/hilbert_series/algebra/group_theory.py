@@ -1,5 +1,6 @@
 import sympy as sp
 from .lieart import RootSpace, StarProduct
+from ..utils.laurent import FastLaurentPolynomial, fast_constant_term_product
 
 
 def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):
@@ -21,17 +22,18 @@ def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):
     vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
 
     if group_type == "U" or group_type == "SU":
-        # U(N) is conceptually SU(N) x U(1) for our purposes.
-        # Haar measure of U(N) is the same as SU(N) because Haar(U(1)) = 1.
-        # However, SU(N) corresponds to Lie Algebra A_{N-1}. We need rank-1 variables for the SU(N) part
-        # and one extra variable for U(1).
-        if group_type == "U":
-            su_rank = rank - 1
-        else:
-            su_rank = rank
+        # U(N) and SU(N) both have an SU(N) factor which corresponds to A_{N-1}.
+        # For our Molien integration, we use the character of the SU(N) adjoint/fundamental reps.
+        su_rank = rank - 1
 
         if su_rank == 0:
             # U(1) case
+            if group_type == "U":
+                # U(1) case, one variable
+                if any(isinstance(v, FastLaurentPolynomial) for v in vars_list):
+                   # Should not happen as input, but just for safety
+                   pass
+                return 1, vars_list
             return 1, vars_list
 
         rs = RootSpace(f"A{su_rank}")
@@ -117,3 +119,46 @@ def complex_integration(integrand_series, vars_list):
 
     print("DEBUG: [complex_integration] Finished integration.")
     return integrated_result
+
+def complex_integration_fast(haar_polys, pe_list, integrate_vars=None):
+    """
+    Fast version of complex integration using FastLaurentPolynomials.
+    If integrate_vars is None, it integrates over ALL variables in haar_polys.
+    Otherwise, it integrates only over the specified variables.
+    """
+    from ..utils.laurent import fast_constant_term_product, fast_partial_constant_term_product
+    
+    # haar_polys is typically a single poly if we pre-multiplied them.
+    if isinstance(haar_polys, (list, tuple)):
+        total_haar = haar_polys[0]
+        for h in haar_polys[1:]:
+            total_haar = total_haar * h
+    else:
+        total_haar = haar_polys
+        
+    if integrate_vars is None:
+        integrate_vars = total_haar.vars
+        
+    # Get indices of variables to integrate over
+    integrate_indices = [total_haar.var_map[v] for v in integrate_vars if v in total_haar.var_map]
+
+    res_list = []
+    for pe_n in pe_list:
+        if pe_n is None:
+            res_list.append(0)
+        else:
+            if len(integrate_indices) == len(total_haar.vars):
+                val = fast_constant_term_product(total_haar, pe_n)
+                # Final sanity check for lingering symbols if any
+                if hasattr(val, 'free_symbols'):
+                    lingering = [s for s in val.free_symbols if s in integrate_vars]
+                    if lingering:
+                        for s in lingering:
+                            val = sp.expand(val).coeff(s, 0)
+            else:
+                # Partial integration
+                val = fast_partial_constant_term_product(total_haar, pe_n, integrate_indices)
+                
+            res_list.append(val)
+            
+    return res_list

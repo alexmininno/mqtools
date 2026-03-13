@@ -8,7 +8,7 @@ from tqdm import tqdm
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from mqtools.generation.dynkin import AffineDynkinQuivers
-from tests.numba_coulomb import hs_numba
+from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb as hs_numba
 from mqtools.hilbert_series.algebra.lieart import dim_of
 
 def main():
