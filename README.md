@@ -110,16 +110,20 @@ hs = hs_numba(quiver, max_flux=5, order=5, refined=True)
 - **Automated $U(1)$ Decoupling**: If the quiver is purely gauge nodes, the solver automatically solves the constraint $\prod z_i^{r_i} = 1$ and applies the decoupling series correction $(1-t^2)$.
 - **Flavor Nodes**: If flavor nodes are present, the solver automatically skips gauge fixing and computes the full series.
 
-## Database Generation (NEW)
+## Database Generation
 
-The toolkit provides a comprehensive database generation script in `scripts/generate_quiver_db_2.py`. It generates a JSON database containing:
-- Quiver ranks and adjacency matrix
+The toolkit provides a comprehensive database generation script in `scripts/generate_quiver_db.py`. It utilizes a highly optimized `multiprocessing` architecture, grouping tasks by simple (DP) and complex (DFS) computations. It generates a JSON database containing:
+- Quiver configs/ranks and adjacency matrix
 - DimCB and DimHB
 - Coulomb Branch HS and PL
-- Higgs Branch HS and PL (unrefined)
+- Higgs Branch HS and PL (when explicitly enabled)
 
 ```bash
-python scripts/generate_quiver_db_2.py --max_nodes 3 --max_rank 1 --max_edges 1 --max_order 10
+# Generate databases for node range 1-3 with Higgs branch enabled:
+python scripts/generate_quiver_db.py --max_nodes 3 --max_rank 1 --max_edges 1 --max_order 10 --higgs
+
+# Generate quivers for specific node counts natively incorporating flavor nodes:
+python scripts/generate_quiver_db.py --nodes 2 4 --max_rank 2 --max_edges 1 --max_order 5 --with_flavors
 ```
 
 ## Higgs Branch Hilbert Series (Optimized)

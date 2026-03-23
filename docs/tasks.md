@@ -16,7 +16,7 @@
 - [x] **Documentation**: Updated `README.md` and `docs/` with refined Higgs Branch and Character Identification APIs.
 - [x] **Higgs Branch Optimization**: Fully integrated optimized Higgs algorithm into `higgs.py` with $SU(2)$ flavor enhancement.
 - [x] **Character Identification**: Added automated Lie Algebra mapping and Weyl character decomposition logic.
-- [x] **Database Generation**: Created `scripts/generate_quiver_db_2.py` for comprehensive CB/HB HS and PL database generation.
+- [x] **Database Generation**: Refactored `scripts/generate_quiver_db.py` for comprehensive multiprocessed CB/HB HS and PL database generation, handling exact nodes, flavor rules, and complex DFS/DP task balancing.
 
 ## Future Tasks
 

@@ -675,10 +675,102 @@ def compute_dfs_parallel_refined_numba(num_nodes, order_2x, ranks, num_fluxes, f
             final_res[w_key] += series
     return final_res
 
-def hilbert_series_coulomb(quiver, max_flux=10, order=10, gauge_fix=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False):
+
+def estimate_hs_complexity(quiver, max_flux=10, force_dfs=False, gauge_fix=None, dp_width_threshold=5, dp_state_threshold=1000000):
+    """
+    Estimates if the Coulomb Branch HS computation for the given quiver will use the DFS (parallelizable) method 
+    or the DP (non-parallelizable) method.
+
+    Returns:
+        bool: True if it will use DFS, False if it will use DP.
+    """
+    if force_dfs:
+        return True
+
+    gauge_nodes = []
+    has_flavor = False
+    
+    sorted_indices = sorted(quiver.graph.nodes())
+    for idx in sorted_indices:
+        node_data = quiver.graph.nodes[idx]["data"]
+        if node_data.is_flavor:
+            has_flavor = True
+        else:
+            gauge_nodes.append(idx)
+            
+    if gauge_fix is None:
+        gauge_fix = not has_flavor
+            
+    gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
+    if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
+        rcm_order = list(nx.utils.reverse_cuthill_mckee_ordering(gauge_subgraph))
+        gauge_nodes = rcm_order
+    else:
+        gauge_nodes = list(gauge_nodes)
+        gauge_nodes.sort(key=lambda u: quiver.graph.nodes[u]["data"].rank)
+            
+    num_nodes = len(gauge_nodes)
+    if num_nodes == 0:
+        return False
+    
+    num_fluxes = []
+    for i, u in enumerate(gauge_nodes):
+        rank = quiver.graph.nodes[u]["data"].rank
+        f_list = list(itertools.combinations_with_replacement(range(max_flux, -max_flux - 1, -1), rank))
+        if gauge_fix and i == 0:
+            f_list = [m for m in f_list if m[-1] == 0]
+        num_fluxes.append(len(f_list))
+        
+    edge_u, edge_v, edge_w = [], [], []
+    processed = set()
+    for u in gauge_nodes:
+        for v in quiver.graph.neighbors(u):
+            if v in gauge_nodes and v != u:
+                edge = tuple(sorted((u, v)))
+                if edge not in processed:
+                    processed.add(edge)
+                    w = quiver.graph.edges[u, v].get("weight", 1)
+                    edge_u.append(gauge_nodes.index(u))
+                    edge_v.append(gauge_nodes.index(v))
+                    edge_w.append(w)
+                    
+    max_width = 0
+    for i in range(num_nodes):
+        width = 0
+        for j in range(i + 1):
+            has_future = False
+            for u_idx, v_idx, _ in zip(edge_u, edge_v, edge_w):
+                if (u_idx == j and v_idx > i) or (v_idx == j and u_idx > i):
+                    has_future = True
+                    break
+            if has_future:
+                width += 1
+        max_width = max(max_width, width)
+        
+    avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
+    expected_states = avg_fluxes ** max_width
+    
+    use_dfs = (expected_states > dp_state_threshold) or (max_width > dp_width_threshold)
+    
+    if use_dfs:
+        return True
+        
+    total_bits = 0
+    for nf in num_fluxes:
+        b = int(np.ceil(np.log2(nf + 1)))
+        total_bits += b
+        
+    if total_bits > 64:
+        return True
+        
+    return False
+
+def hilbert_series_coulomb(quiver, max_flux=None, order=10, gauge_fix=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False):
     """
     Numba-optimized Coulomb Branch Hilbert Series computation.
     """
+    if max_flux is None:
+        max_flux = order
     # Quality check: Good, Bad, or Ugly
     # We use an optimized check first to avoid overhead on huge quivers
     try:
@@ -809,7 +901,7 @@ def hilbert_series_coulomb(quiver, max_flux=10, order=10, gauge_fix=None, as_lis
     avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
     expected_states = avg_fluxes ** max_width
     
-    use_dfs = force_dfs or (expected_states > dp_state_threshold) or (max_width > dp_width_threshold)
+    use_dfs = estimate_hs_complexity(quiver, max_flux, force_dfs, gauge_fix, dp_width_threshold, dp_state_threshold)
     
     if use_dfs:
         if num_cpus > 1:
@@ -885,24 +977,25 @@ def hilbert_series_coulomb(quiver, max_flux=10, order=10, gauge_fix=None, as_lis
             if gauge_fix:
                 fix_series = np.zeros(order_2x + 1, dtype=np.int64)
                 for e in range(order_2x + 1):
-                    if e == 0: fix_series[e] = series[e]
-                    elif e >= 2: fix_series[e] = series[e] - series[e-2]
+                    if e < 2:
+                        fix_series[e] = series[e]
+                    else:
+                        fix_series[e] = series[e] - series[e-2]
                 series = fix_series
                 
-            for e in range(0, order_2x + 1, 2):
+            for e in range(0, order_2x + 1):
                 if series[e] != 0:
-                    final_poly += series[e] * term_weight * t_sym**int(e//2)
+                    final_poly += series[e] * term_weight * (t_sym**(sp.Rational(e, 2)))
         return final_poly
     
     if gauge_fix:
         fix_res = np.zeros(order_2x + 1, dtype=np.int64)
         for e in range(order_2x + 1):
-            if e == 0:
+            if e < 2:
                 fix_res[e] = total_res[e]
-            elif e >= 2:
-                fix_res[e] = total_res[e] - total_res[e - 2]
             else:
-                fix_res[e] = 0
+                fix_res[e] = total_res[e] - total_res[e - 2]
+        total_res = fix_res
         total_res = fix_res
         
     if as_list:
@@ -911,7 +1004,7 @@ def hilbert_series_coulomb(quiver, max_flux=10, order=10, gauge_fix=None, as_lis
     import sympy as sp
     t_sym = sp.Symbol("t")
     res_expr = sp.Integer(0)
-    for e in range(0, order_2x + 1, 2):
+    for e in range(0, order_2x + 1):
         if total_res[e] != 0:
-            res_expr += int(total_res[e]) * (t_sym**(e // 2))
+            res_expr += int(total_res[e]) * (t_sym**(sp.Rational(e, 2)))
     return res_expr

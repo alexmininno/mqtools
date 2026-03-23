@@ -207,7 +207,7 @@ def hilbert_series_higgs(quiver, order=10, as_list=True, force_decouple_idx=None
             h_expr, _ = haar_measure("SU", rank, vars_prefix=f"y{idx}")
             if h_expr != 1:
                 h_final = sp.expand(h_expr).subs(decouple_subs).subs(unrefined_subs)
-                h_fast = FastLaurentPolynomial.from_sympy(sp.expand(h_final), all_poly_vars)
+                h_fast = FastLaurentPolynomial.from_sympy(h_final, all_poly_vars)
                 full_haar = full_haar * h_fast
 
     # 3. Compute characters
@@ -263,7 +263,7 @@ def hilbert_series_higgs(quiver, order=10, as_list=True, force_decouple_idx=None
             combined = a_i * term1 + (1/a_i) * term2
             
         char_expanded = sp.expand(combined * weight).subs(decouple_subs).subs(unrefined_subs)
-        hypers_poly += FastLaurentPolynomial.from_sympy(sp.expand(char_expanded), all_poly_vars)
+        hypers_poly += FastLaurentPolynomial.from_sympy(char_expanded, all_poly_vars)
 
     vectors_poly = FastLaurentPolynomial({}, all_poly_vars)
     for idx in gauge_node_indices:
@@ -275,7 +275,7 @@ def hilbert_series_higgs(quiver, order=10, as_list=True, force_decouple_idx=None
             adj_dynkin = get_su_dynkin("adjoint", su_rank)
             adj_char = TFRep(f"A{su_rank}", adj_dynkin, y_vars)
             adj_exp = sp.expand(adj_char).subs(decouple_subs).subs(unrefined_subs)
-            vectors_poly += FastLaurentPolynomial.from_sympy(sp.expand(adj_exp), all_poly_vars)
+            vectors_poly += FastLaurentPolynomial.from_sympy(adj_exp, all_poly_vars)
             
         if idx != decouple_u1_idx and gauge_groups.get(idx, "U") != "SU":
             # We gauge the U(1) factor as well (except for the decoupled one or SU nodes).
