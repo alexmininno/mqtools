@@ -148,7 +148,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
             hs_higgs_coeffs = hilbert_series_higgs(
                 q,
                 order=max_order,
-                mem_limit=task_data.get("mem_limit", 8),
+                mem_limit=task_data.get("mem_limit", 0.0),
                 refined=False,
                 as_list=True,
                 verbose=False,
@@ -358,7 +358,7 @@ def generate_quiver_db(
     force_dfs: bool = False,
     with_flavors: bool = False,
     compute_higgs: bool = False,
-    mem_limit: float = 8.0,
+    mem_limit: float = 0.0,
 ) -> int:
     if num_cpus is None:
         num_cpus = multiprocessing.cpu_count()
@@ -525,8 +525,8 @@ def main():
     parser.add_argument(
         "--mem_limit",
         type=float,
-        default=8.0,
-        help="Free memory limit in GB (aborts HB HS computation if available RAM drops below this threshold)",
+        default=0.0,
+        help="Minimum free system RAM in GB (set to 0 to disable check)",
     )
 
     args = parser.parse_args()

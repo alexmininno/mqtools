@@ -40,7 +40,7 @@ class ResPoly:
             expr += term
         return expr
 
-def hilbert_series_higgs(quiver, order=10, mem_limit=8, gauge_groups=None, refined=True, as_list=False, verbose=False):
+def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, refined=True, as_list=False, verbose=False):
     """
     High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
     """

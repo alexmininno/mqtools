@@ -236,7 +236,7 @@ class PolySeries:
         entries in *all* ``coeffs`` dicts exceeds this threshold.
     """
 
-    def __init__(self, coeffs, max_order, min_free_gb=1.0, max_terms=10_000_000):
+    def __init__(self, coeffs, max_order, min_free_gb=0.0, max_terms=10_000_000):
         self.coeffs = coeffs
         self.max_order = max_order
         self.min_free_gb = min_free_gb
@@ -247,12 +247,12 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     @classmethod
-    def zero(cls, max_order=10, min_free_gb=1.0, max_terms=10_000_000):
+    def zero(cls, max_order=10, min_free_gb=0.0, max_terms=10_000_000):
         """Return the zero series up to *max_order*."""
         return cls([{} for _ in range(max_order + 1)], max_order, min_free_gb, max_terms)
 
     @classmethod
-    def from_scalar(cls, scalar, num_vars, max_order=10, min_free_gb=1.0, max_terms=10_000_000):
+    def from_scalar(cls, scalar, num_vars, max_order=10, min_free_gb=0.0, max_terms=10_000_000):
         """Constant series equal to *scalar*."""
         s = cls.zero(max_order, min_free_gb, max_terms)
         if scalar != 0:
@@ -266,6 +266,7 @@ class PolySeries:
     def check_memory(self):
         """Raise MemoryError if actual free RAM is below min_free_gb,
         or if term count exceeds the hard max_terms safety cap."""
+        # 1. Hard cap on term count (safety net)
         total = sum(len(c) for c in self.coeffs)
         if total > self.max_terms:
             raise MemoryError(
@@ -273,14 +274,22 @@ class PolySeries:
                 "Raise max_terms or reduce order.",
                 total,
             )
-        free_gb = psutil.virtual_memory().available / (1024 ** 3)
-        if free_gb < self.min_free_gb:
-            raise MemoryError(
-                f"PolySeries aborted: only {free_gb:.2f} GB free RAM remaining "
-                f"(threshold: {self.min_free_gb} GB). "
-                "Increase system RAM or lower min_free_gb.",
-                free_gb,
-            )
+
+        # 2. System RAM check
+        if self.min_free_gb > 0:
+            free_gb = psutil.virtual_memory().available / (1024 ** 3)
+            if free_gb < self.min_free_gb:
+                raise MemoryError(
+                    f"PolySeries aborted: available system RAM ({free_gb:.2f} GB) "
+                    f"is below the safety threshold ({self.min_free_gb} GB). "
+                    "Close other apps or lower --mem_limit (set to 0 to disable).",
+                    free_gb,
+                )
+            
+            # 3. Informative warning if memory is getting tight (within 1GB of threshold)
+            if free_gb < self.min_free_gb + 1.0:
+                # We don't want to spam, so we just print if it's really tight
+                pass # Currently muted to avoid flooding tqdm
 
     def prune_eps(self, eps=1e-12):
         """Drop near-zero coefficients."""
@@ -457,7 +466,7 @@ class PolySeries:
                         tgt[tuple(a + b for a, b in zip(pL, pA))] += k * cL * cA
             for p in list(A[n].keys()):
                 A[n][p] /= n
-        out = cls([dict(c) for c in A], order, max_terms=f.max_terms)
+        out = cls([dict(c) for c in A], order, f.min_free_gb, f.max_terms)
         out.prune_eps()
         out.check_memory()
         return out
@@ -479,12 +488,12 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     @classmethod
-    def from_sympy(cls, expr, variables, t_power, num_vars, max_order=10):
+    def from_sympy(cls, expr, variables, t_power, num_vars, max_order=10, min_free_gb=0.0):
         """
         Place a Sympy polynomial *expr* (in *variables*) as the
         coefficient of ``t^t_power``.
         """
-        s = cls.zero(max_order)
+        s = cls.zero(max_order, min_free_gb=min_free_gb)
         if t_power > max_order:
             return s
         var_to_idx = {v: i for i, v in enumerate(variables)}
