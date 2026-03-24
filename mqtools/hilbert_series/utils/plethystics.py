@@ -1,4 +1,5 @@
 import sympy as sp
+import psutil
 from collections import defaultdict
 from sympy.functions.combinatorial.numbers import mobius
 
@@ -235,9 +236,10 @@ class PolySeries:
         entries in *all* ``coeffs`` dicts exceeds this threshold.
     """
 
-    def __init__(self, coeffs, max_order, max_terms=500000):
+    def __init__(self, coeffs, max_order, min_free_gb=1.0, max_terms=10_000_000):
         self.coeffs = coeffs
         self.max_order = max_order
+        self.min_free_gb = min_free_gb
         self.max_terms = max_terms
 
     # ------------------------------------------------------------------
@@ -245,14 +247,14 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     @classmethod
-    def zero(cls, max_order=10):
+    def zero(cls, max_order=10, min_free_gb=1.0, max_terms=10_000_000):
         """Return the zero series up to *max_order*."""
-        return cls([{} for _ in range(max_order + 1)], max_order)
+        return cls([{} for _ in range(max_order + 1)], max_order, min_free_gb, max_terms)
 
     @classmethod
-    def from_scalar(cls, scalar, num_vars, max_order=10):
+    def from_scalar(cls, scalar, num_vars, max_order=10, min_free_gb=1.0, max_terms=10_000_000):
         """Constant series equal to *scalar*."""
-        s = cls.zero(max_order)
+        s = cls.zero(max_order, min_free_gb, max_terms)
         if scalar != 0:
             s.coeffs[0][tuple([0] * num_vars)] = scalar
         return s
@@ -262,12 +264,22 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     def check_memory(self):
+        """Raise MemoryError if actual free RAM is below min_free_gb,
+        or if term count exceeds the hard max_terms safety cap."""
         total = sum(len(c) for c in self.coeffs)
         if total > self.max_terms:
             raise MemoryError(
-                f"PolySeries exceeded {self.max_terms} terms ({total}). "
-                "Reduce quiver size or increase mem_limit.",
+                f"PolySeries hard cap exceeded ({total} > {self.max_terms} terms). "
+                "Raise max_terms or reduce order.",
                 total,
+            )
+        free_gb = psutil.virtual_memory().available / (1024 ** 3)
+        if free_gb < self.min_free_gb:
+            raise MemoryError(
+                f"PolySeries aborted: only {free_gb:.2f} GB free RAM remaining "
+                f"(threshold: {self.min_free_gb} GB). "
+                "Increase system RAM or lower min_free_gb.",
+                free_gb,
             )
 
     def prune_eps(self, eps=1e-12):
@@ -287,7 +299,7 @@ class PolySeries:
         for n in range(min(self.max_order, other.max_order) + 1):
             for k, v in other.coeffs[n].items():
                 res[n][k] = res[n].get(k, 0) + v
-        out = PolySeries(res, self.max_order, self.max_terms)
+        out = PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
         out.prune_eps()
         return out
 
@@ -306,11 +318,8 @@ class PolySeries:
                     for k2, v2 in c2.items():
                         tgt[tuple(a + b for a, b in zip(k1, k2))] += v1 * v2
         res = [dict(c) for c in res]
-        out = PolySeries(res, self.max_order, self.max_terms)
+        out = PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
         out.prune_eps()
-        total = sum(len(c) for c in out.coeffs)
-        if total > 10000:
-            print(f"[PolySeries] Multiplication resulted in {total} terms.")
         out.check_memory()
         return out
 
@@ -330,7 +339,7 @@ class PolySeries:
         for c in self.coeffs:
             res.append({k: v for k, v in c.items()
                         if all(k[i] == 0 for i in var_indices)})
-        return PolySeries(res, self.max_order, self.max_terms)
+        return PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
 
     def get_constant_term_series(self):
         """List of scalar constants (one per ``t^n``) at zero exponent."""
@@ -382,11 +391,8 @@ class PolySeries:
             for p in list(A[n].keys()):
                 A[n][p] /= n
 
-        out = cls([dict(c) for c in A], order, max_terms=f.max_terms)
+        out = cls([dict(c) for c in A], order, f.min_free_gb, f.max_terms)
         out.prune_eps()
-        total = sum(len(c) for c in out.coeffs)
-        if total > 10000:
-            print(f"[PolySeries] PE generated {total} terms.")
         out.check_memory()
         return out
 
@@ -415,7 +421,7 @@ class PolySeries:
                         L[n][tuple(a + b for a, b in zip(pL, pA))] -= k * cL * cA
             for p in list(L[n].keys()):
                 L[n][p] /= n
-        out = cls([dict(c) for c in L], order, max_terms=f.max_terms)
+        out = cls([dict(c) for c in L], order, f.min_free_gb, f.max_terms)
         out.prune_eps()
         return out
 

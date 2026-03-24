@@ -144,14 +144,23 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     )
 
     if compute_higgs:
-        hs_higgs_coeffs = hilbert_series_higgs(
-            q,
-            order=max_order,
-            mem_limit=task_data.get("mem_limit", 8),
-            refined=False,
-            as_list=True,
-            verbose=False,
-        )
+        try:
+            hs_higgs_coeffs = hilbert_series_higgs(
+                q,
+                order=max_order,
+                mem_limit=task_data.get("mem_limit", 8),
+                refined=False,
+                as_list=True,
+                verbose=False,
+            )
+        except MemoryError as me:
+            if task_data.get("strict_hs", False):
+                raise me
+            print(
+                f"\n[HB HS] MemoryError on quiver {configs} — "
+                "too many intermediate terms; skipping HB HS."
+            )
+            hs_higgs_coeffs = []
     else:
         hs_higgs_coeffs = []
 
@@ -206,6 +215,7 @@ def _process_single_topology(args):
         force_dfs,
         with_flavors,
         compute_higgs,
+        mem_limit,
     ) = args
     n_node_quivers = {}
     tasks = []
@@ -279,6 +289,7 @@ def _process_single_topology(args):
                         "num_cpus": num_cpus,
                         "force_dfs": force_dfs,
                         "compute_higgs": compute_higgs,
+                        "mem_limit": mem_limit,
                         "with_flavors": with_flavors,
                         "is_complex": estimate_hs_complexity(
                             q, max_order, force_dfs, gauge_fix=True
@@ -298,6 +309,7 @@ def generate_quiver_tasks_for_n(
     force_dfs: bool,
     with_flavors: bool,
     compute_higgs: bool,
+    mem_limit: float,
     pool=None,
 ) -> List[dict]:
     """Generates all unique valid quiver tasks for a specific number of nodes."""
@@ -316,6 +328,7 @@ def generate_quiver_tasks_for_n(
             force_dfs,
             with_flavors,
             compute_higgs,
+            mem_limit,
         )
         for topo in topologies
     ]
@@ -345,6 +358,7 @@ def generate_quiver_db(
     force_dfs: bool = False,
     with_flavors: bool = False,
     compute_higgs: bool = False,
+    mem_limit: float = 8.0,
 ) -> int:
     if num_cpus is None:
         num_cpus = multiprocessing.cpu_count()
@@ -377,6 +391,7 @@ def generate_quiver_db(
                         force_dfs,
                         with_flavors,
                         compute_higgs,
+                        mem_limit,
                         pool=gen_pool,
                     )
 
@@ -507,6 +522,12 @@ def main():
         action="store_true",
         help="Attribute every node optionally as flavor flag (connected nodes cannot both be flavors)",
     )
+    parser.add_argument(
+        "--mem_limit",
+        type=float,
+        default=8.0,
+        help="Free memory limit in GB (aborts HB HS computation if available RAM drops below this threshold)",
+    )
 
     args = parser.parse_args()
 
@@ -533,6 +554,7 @@ def main():
         force_dfs=args.force_dfs,
         with_flavors=args.with_flavors,
         compute_higgs=args.higgs,
+        mem_limit=args.mem_limit,
     )
 
     print(f"Found and saved {num_found} unique good connected quivers to {args.output}")

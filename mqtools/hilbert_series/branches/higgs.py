@@ -1,19 +1,8 @@
-import time
 import os
-import psutil
-import numpy as np
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 from mqtools.hilbert_series.algebra.lieart import TFRep
 from mqtools.hilbert_series.algebra.group_theory import haar_measure
-
-def memory_fail_safe(limit_gb=8):
-    """Checks the current RSS and exits if it exceeds the limit."""
-    process = psutil.Process(os.getpid())
-    current_mem_gb = process.memory_info().rss / (1024 ** 3)
-    if current_mem_gb > limit_gb:
-        print(f"\n[CRITICAL] Memory usage ({current_mem_gb:.2f} GB) exceeded limit ({limit_gb} GB). Terminating.")
-        os._exit(1)
 
 def get_su_dynkin(rep_type, rank):
     if rank == 0: return []
@@ -138,10 +127,8 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=8, gauge_groups=None, refin
             expr = expr.subs({v: 1 for v in flavor_vars})
         return expr
 
-    memory_fail_safe(mem_limit)
-    
-    # max_terms limit. 1.0 GB is roughly ~2,000,000 minimal items, but polynomial dicts are hefty
-    poly_terms_limit = 2000000 
+    # PolySeries RAM threshold: abort if available RAM drops below mem_limit GB
+    poly_min_free_gb = float(mem_limit)
     
     # 2. Local Factors
     factors = []
@@ -179,8 +166,9 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=8, gauge_groups=None, refin
         edge_expr = prepare_expr(edge_expr)
         if edge_expr != 0:
             f_hyper = PolySeries.from_sympy(edge_expr, actual_vars, t_power=1, num_vars=num_vars, max_order=2*order)
-            f_hyper.max_terms = poly_terms_limit
+            f_hyper.min_free_gb = poly_min_free_gb
             pe_hyper = PolySeries._plethystic_exp(f_hyper, 2*order, num_vars)
+            pe_hyper.min_free_gb = poly_min_free_gb
             factors.append(pe_hyper)
 
     # Nodes (Vector multiplets & Haar)
@@ -196,11 +184,12 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=8, gauge_groups=None, refin
             
         vectors_expr = prepare_expr(vectors_expr)
         pe_node = PolySeries.from_scalar(1.0, num_vars, max_order=2*order)
-        pe_node.max_terms = poly_terms_limit
+        pe_node.min_free_gb = poly_min_free_gb
         if vectors_expr != 0:
             f_vector = PolySeries.from_sympy(-vectors_expr, actual_vars, t_power=2, num_vars=num_vars, max_order=2*order)
-            f_vector.max_terms = poly_terms_limit
+            f_vector.min_free_gb = poly_min_free_gb
             pe_vector = PolySeries._plethystic_exp(f_vector, 2*order, num_vars)
+            pe_vector.min_free_gb = poly_min_free_gb
             pe_node = pe_node * pe_vector
             
         haar_expr = sp.Integer(1)
@@ -215,7 +204,6 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=8, gauge_groups=None, refin
             
         factors.append(pe_node)
 
-    memory_fail_safe(mem_limit)
 
     # 3. Variable Elimination (DP)
     for v in gauge_vars:
@@ -252,6 +240,7 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=8, gauge_groups=None, refin
             res = res * f
     else:
         res = PolySeries.from_scalar(1.0, num_vars, 2*order)
+        res.min_free_gb = poly_min_free_gb
 
     res_orders = []
     for n in range(0, 2*order + 1, 2):
