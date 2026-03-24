@@ -21,6 +21,27 @@ from mqtools.hilbert_series.branches.coulomb import (
 from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
 from mqtools.hilbert_series.utils.plethystics import plethystic_logarithm_list
 import sympy as sp
+import shutil
+
+
+def checkpoint_results(temp_path: str, output_path: str):
+    """Saves the current progress from the temporary file to the output path as valid JSON."""
+    if not os.path.exists(temp_path):
+        return
+
+    # We want to keep the temp file open and unchanged, so we work on a copy.
+    # The temp file is in format: [ \n result1, \n result2, \n ... (no closing bracket)
+    checkpoint_path = output_path + ".tmp"
+    try:
+        shutil.copy2(temp_path, checkpoint_path)
+        with open(checkpoint_path, "a") as f:
+            f.write("\n]")
+        # Atomic move to the final output path
+        os.replace(checkpoint_path, output_path)
+    except Exception as e:
+        print(f"\n[WARNING] Failed to save checkpoint to {output_path}: {e}")
+        if os.path.exists(checkpoint_path):
+            os.remove(checkpoint_path)
 
 
 def _generate_connected_graphs_worker(args):
@@ -152,6 +173,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
                 q,
                 order=max_order,
                 mem_limit=task_data.get("mem_limit", 0.0),
+                max_terms=task_data.get("max_terms", 10_000_000),
                 refined=False,
                 as_list=True,
                 verbose=False,
@@ -220,6 +242,7 @@ def _process_single_topology(args):
         with_flavors,
         compute_higgs,
         mem_limit,
+        max_terms,
     ) = args
     n_node_quivers = {}
     tasks = []
@@ -294,6 +317,7 @@ def _process_single_topology(args):
                         "force_dfs": force_dfs,
                         "compute_higgs": compute_higgs,
                         "mem_limit": mem_limit,
+                        "max_terms": max_terms,
                         "with_flavors": with_flavors,
                         "is_complex": estimate_hs_complexity(
                             q, max_order, force_dfs, gauge_fix=True
@@ -314,6 +338,7 @@ def generate_quiver_tasks_for_n(
     with_flavors: bool,
     compute_higgs: bool,
     mem_limit: float,
+    max_terms: int,
     pool=None,
 ) -> List[dict]:
     """Generates all unique valid quiver tasks for a specific number of nodes."""
@@ -333,6 +358,7 @@ def generate_quiver_tasks_for_n(
             with_flavors,
             compute_higgs,
             mem_limit,
+            max_terms,
         )
         for topo in topologies
     ]
@@ -363,6 +389,7 @@ def generate_quiver_db(
     with_flavors: bool = False,
     compute_higgs: bool = False,
     mem_limit: float = 0.0,
+    max_terms: int = 10_000_000,
 ) -> int:
     if num_cpus is None:
         num_cpus = multiprocessing.cpu_count()
@@ -396,6 +423,7 @@ def generate_quiver_db(
                         with_flavors,
                         compute_higgs,
                         mem_limit,
+                        max_terms,
                         pool=gen_pool,
                     )
 
@@ -448,13 +476,23 @@ def generate_quiver_db(
                     del complex_tasks
                     gc.collect()
 
+                    # Checkpoint after each node count batch
+                    f_temp.flush()
+                    checkpoint_results(temp_path, output_path)
+                    if total_processed > 0:
+                        print(
+                            f"Checkpoint saved to {output_path} ({total_processed} quivers total)"
+                        )
+
             f_temp.write("\n]")
 
         shutil.move(temp_path, output_path)
         return total_processed
     except Exception as e:
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
+        print(f"\n[CRASH] Exception occurred! Attempting final checkpoint...")
+        checkpoint_results(temp_path, output_path)
+        print(f"Partial results preserved in: {output_path}")
+        print(f"Original temporary file remains at: {temp_path}")
         raise e
 
 
@@ -532,8 +570,21 @@ def main():
         default=0.0,
         help="Minimum free system RAM in GB (set to 0 to disable check)",
     )
+    parser.add_argument(
+        "--max_terms",
+        type=int,
+        default=None,
+        help="Hard cap on total term count in PolySeries (default: 10M, or 0 if mem_limit is 0.0)",
+    )
 
     args = parser.parse_args()
+
+    # If mem_limit is 0.0 and max_terms is not explicitly given, disable it (max_terms=0)
+    if args.max_terms is None:
+        if args.mem_limit == 0.0:
+            args.max_terms = 0
+        else:
+            args.max_terms = 10_000_000
 
     if args.nodes:
         nodes_list = sorted(args.nodes)
@@ -559,6 +610,7 @@ def main():
         with_flavors=args.with_flavors,
         compute_higgs=args.higgs,
         mem_limit=args.mem_limit,
+        max_terms=args.max_terms,
     )
 
     print(f"Found and saved {num_found} unique good connected quivers to {args.output}")

@@ -40,7 +40,7 @@ class ResPoly:
             expr += term
         return expr
 
-def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, refined=True, as_list=False, verbose=False):
+def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, max_terms=10_000_000, gauge_groups=None, refined=True, as_list=False, verbose=False):
     """
     High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
     """
@@ -165,7 +165,7 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, ref
             
         edge_expr = prepare_expr(edge_expr)
         if edge_expr != 0:
-            f_hyper = PolySeries.from_sympy(edge_expr, actual_vars, t_power=1, num_vars=num_vars, max_order=2*order)
+            f_hyper = PolySeries.from_sympy(edge_expr, actual_vars, t_power=1, num_vars=num_vars, max_order=2*order, max_terms=max_terms)
             f_hyper.min_free_gb = poly_min_free_gb
             pe_hyper = PolySeries._plethystic_exp(f_hyper, 2*order, num_vars)
             pe_hyper.min_free_gb = poly_min_free_gb
@@ -183,10 +183,10 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, ref
             vectors_expr += 1
             
         vectors_expr = prepare_expr(vectors_expr)
-        pe_node = PolySeries.from_scalar(1.0, num_vars, max_order=2*order)
+        pe_node = PolySeries.from_scalar(1.0, num_vars, max_order=2*order, max_terms=max_terms)
         pe_node.min_free_gb = poly_min_free_gb
         if vectors_expr != 0:
-            f_vector = PolySeries.from_sympy(-vectors_expr, actual_vars, t_power=2, num_vars=num_vars, max_order=2*order)
+            f_vector = PolySeries.from_sympy(-vectors_expr, actual_vars, t_power=2, num_vars=num_vars, max_order=2*order, max_terms=max_terms)
             f_vector.min_free_gb = poly_min_free_gb
             pe_vector = PolySeries._plethystic_exp(f_vector, 2*order, num_vars)
             pe_vector.min_free_gb = poly_min_free_gb
@@ -199,7 +199,7 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, ref
             
         haar_expr = prepare_expr(haar_expr)
         if haar_expr != 1:
-            p_haar = PolySeries.from_sympy(haar_expr, actual_vars, t_power=0, num_vars=num_vars, max_order=2*order)
+            p_haar = PolySeries.from_sympy(haar_expr, actual_vars, t_power=0, num_vars=num_vars, max_order=2*order, max_terms=max_terms)
             pe_node = pe_node * p_haar
             
         factors.append(pe_node)
@@ -239,7 +239,7 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, ref
         for f in factors[1:]:
             res = res * f
     else:
-        res = PolySeries.from_scalar(1.0, num_vars, 2*order)
+        res = PolySeries.from_scalar(1.0, num_vars, 2*order, max_terms=max_terms)
         res.min_free_gb = poly_min_free_gb
 
     res_orders = []

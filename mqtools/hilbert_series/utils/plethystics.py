@@ -275,13 +275,14 @@ class PolySeries:
         """Raise MemoryError if actual free RAM is below min_free_gb,
         or if term count exceeds the hard max_terms safety cap."""
         # 1. Hard cap on term count (safety net)
-        total = sum(len(c) for c in self.coeffs)
-        if total > self.max_terms:
-            raise MemoryError(
-                f"PolySeries hard cap exceeded ({total} > {self.max_terms} terms). "
-                "Raise max_terms or reduce order.",
-                total,
-            )
+        if self.max_terms > 0:
+            total = sum(len(c) for c in self.coeffs)
+            if total > self.max_terms:
+                raise MemoryError(
+                    f"PolySeries hard cap exceeded ({total} > {self.max_terms} terms). "
+                    "Raise max_terms or reduce order.",
+                    total,
+                )
 
         # 2. System RAM check
         if self.min_free_gb > 0:
@@ -496,12 +497,12 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     @classmethod
-    def from_sympy(cls, expr, variables, t_power, num_vars, max_order=10, min_free_gb=0.0):
+    def from_sympy(cls, expr, variables, t_power, num_vars, max_order=10, min_free_gb=0.0, max_terms=10_000_000):
         """
         Place a Sympy polynomial *expr* (in *variables*) as the
         coefficient of ``t^t_power``.
         """
-        s = cls.zero(max_order, min_free_gb=min_free_gb)
+        s = cls.zero(max_order, min_free_gb=min_free_gb, max_terms=max_terms)
         if t_power > max_order:
             return s
         var_to_idx = {v: i for i, v in enumerate(variables)}
