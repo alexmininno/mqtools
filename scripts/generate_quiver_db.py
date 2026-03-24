@@ -143,6 +143,9 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
         force_dfs=task_data.get("force_dfs", False),
     )
 
+    # Classification: Good, Ugly, Bad
+    classification = q.classify_quiver()
+
     if compute_higgs:
         try:
             hs_higgs_coeffs = hilbert_series_higgs(
@@ -195,6 +198,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     return {
         "ranks": [[c[0], c[1]] for c in configs],
         "adjacency_matrix": adj,
+        "classification": classification,
         "dimCB": cb_dim,
         "dimHB": hb_dim,
         "HS_coulomb": hs_coeffs,
