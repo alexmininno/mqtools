@@ -18,7 +18,7 @@ from mqtools.hilbert_series.branches.coulomb import (
     hilbert_series_coulomb,
     estimate_hs_complexity,
 )
-from mqtools.hilbert_series.branches.higgs_numba import hilbert_series_higgs_numba
+from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
 from mqtools.hilbert_series.utils.plethystics import plethystic_logarithm_list
 import sympy as sp
 
@@ -144,20 +144,14 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     )
 
     if compute_higgs:
-        hs_higgs_polys = hilbert_series_higgs_numba(
+        hs_higgs_coeffs = hilbert_series_higgs(
             q,
             order=max_order,
             mem_limit=task_data.get("mem_limit", 8),
             refined=False,
+            as_list=True,
             verbose=False,
         )
-        hs_higgs_coeffs = []
-        for poly in hs_higgs_polys:
-            if poly is None:
-                hs_higgs_coeffs.append(0)
-            else:
-                val = poly.get_constant_term()
-                hs_higgs_coeffs.append(int(complex(val).real))
     else:
         hs_higgs_coeffs = []
 
@@ -506,7 +500,7 @@ def main():
     parser.add_argument(
         "--higgs",
         action="store_true",
-        help="Include Higgs Branch Hilbert Series computation using higgs_numba.py",
+        help="Include Higgs Branch Hilbert Series computation using higgs.py",
     )
     parser.add_argument(
         "--with_flavors",

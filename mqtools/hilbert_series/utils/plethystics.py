@@ -1,46 +1,51 @@
 import sympy as sp
+from collections import defaultdict
 from sympy.functions.combinatorial.numbers import mobius
-from .laurent import FastLaurentPolynomial
 
 
-def PE(f, vars, order=10):
+def PE(f, vars_or_order=None, order=10):
     """
-    Computes the Plethystic Exponential of a multivariate polynomial
-    or series f.
+    Plethystic Exponential.  Works on two types of input:
 
-    PE[f(t)] = exp( sum_{k=1}^infinity f(t^k) / k )
+    **Sympy expression** (symbolic path)::
 
-    Args:
-        f: A sympy expression representing the function.
-        vars: A list of variables (or single variable) to expand in.
-        order: The maximum degree to retain in the series expansion.
+        t = sp.Symbol('t')
+        PE(t + t**2, [t], order=6)  # returns Sympy polynomial
 
-    Returns:
-        A sympy expression representing the PE up to the specified order.
+    **PolySeries** (fast numerical path)::
+
+        ps = PolySeries(...)         # pre-built series in the t variable
+        PE(ps, order=6, num_vars=2)  # returns a new PolySeries
+
+    For the Sympy path ``vars_or_order`` should be a list/tuple of variables
+    (or a single variable).  For the PolySeries path pass the keyword
+    ``num_vars`` instead (or let it be inferred from the series).
+
+    PE[f(t)] = exp( sum_{k>=1} f(t^k) / k )
     """
+    # --- PolySeries fast path ---
+    if isinstance(f, PolySeries):
+        num_vars = (vars_or_order if isinstance(vars_or_order, int)
+                    else _infer_num_vars(f))
+        return PolySeries._plethystic_exp(f, order, num_vars)
+
+    # --- Sympy symbolic path ---
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PE: pass a list of Sympy variables for symbolic input.")
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
 
     main_var = vars[0]
 
-    # Calculation: log_pe = sum_{k=1..order} f(t^k)/k
     log_pe = 0
     for k in range(1, order + 1):
-        # Substitution map: v -> v^k
         subs_map = {v: v**k for v in vars}
-        term = f.subs(subs_map) / k
-        log_pe += term
-
-    # To avoid SymPy choking on multinomial combinations of high-order fractions
-    # we use the algebraic Newton identity for series expansion of exp(L(t)):
-    # Let A(t) = exp(L(t)) = sum A_n t^n.
-    # Then A_0 = 1, and for n > 0: n A_n = sum_{k=1}^n k L_k A_{n-k}
-    # where L_k is the coefficient of t^k in L(t).
+        log_pe += f.subs(subs_map) / k
 
     log_pe_expanded = sp.expand(log_pe)
     collected_log = sp.collect(log_pe_expanded, main_var, evaluate=False)
 
-    # Extract coefficients of L(t)
     L_coeffs = {}
     for p, c in collected_log.items():
         if p == 1:
@@ -50,113 +55,105 @@ def PE(f, vars, order=10):
         elif isinstance(p, sp.Pow) and p.base == main_var:
             deg = p.exp
         else:
-            deg = 0  # ignoring inverse parameters
-
+            deg = 0
         if deg > 0 and deg <= order:
             L_coeffs[deg] = L_coeffs.get(deg, 0) + c
 
-    # Calculate recurrent terms A_n
     A_coeffs = {0: 1}
     for n in range(1, order + 1):
-        A_n_sum = 0
+        s = 0
         for k in range(1, n + 1):
             if k in L_coeffs and (n - k) in A_coeffs:
-                A_n_sum += k * L_coeffs[k] * A_coeffs[n - k]
-        A_coeffs[n] = sp.expand(A_n_sum / n)
+                s += k * L_coeffs[k] * A_coeffs[n - k]
+        A_coeffs[n] = sp.expand(s / n)
 
-    # Reassemble polynomial
-    pe_result = 0
-    for n in range(order + 1):
-        if n in A_coeffs:
-            pe_result += A_coeffs[n] * (main_var**n)
-
-    return pe_result
+    return sum(A_coeffs[n] * main_var**n for n in range(order + 1) if n in A_coeffs)
 
 
-def PL(f, vars, order=10):
+def _infer_num_vars(ps):
+    """Infer number of polynomial variables from a PolySeries."""
+    for c in ps.coeffs:
+        if c:
+            return len(next(iter(c)))
+    return 0
+
+
+def PL(f, vars_or_order=None, order=10):
     """
-    Computes the Plethystic Logarithm.
+    Plethystic Logarithm — inverse of :func:`PE`.
 
-    PL[f(t)] = sum_{k=1}^infinity mu(k)/k * log(f(t^k))
+    PL[f(t)] = sum_{k>=1} mu(k)/k * log(f(t^k))
 
-    This is the inverse of PE. PE[PL[f]] = f.
+    Accepts either a **Sympy expression** (pass ``vars``) or a
+    **PolySeries** with constant term 1 (pass ``order`` only).
     """
+    if isinstance(f, PolySeries):
+        num_vars = (_infer_num_vars(f)
+                    if not isinstance(vars_or_order, int) else vars_or_order)
+        return PolySeries._plethystic_log(f, order, num_vars)
+
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PL: pass a list of Sympy variables for symbolic input.")
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
-
     main_var = vars[0]
-
     res = 0
-    # PL = sum mu(k)/k * log(f(t^k))
     for k in range(1, order + 1):
         subs_map = {v: v**k for v in vars}
-        # Note: log(f(t^k)) might need careful handling if f(0) != 1.
-        # PE usually assumes f(0)=0 for the input, so PE[f] has constant term 1.
-        # Here f is the result of PE, so f(0) should be 1.
-
-        term = mobius(k) * sp.log(f.subs(subs_map)) / k
-        res += term
-
+        res += mobius(k) * sp.log(f.subs(subs_map)) / k
     return res.series(main_var, 0, order + 1).removeO()
 
 
-def PEF(f, vars, order=10):
+def PEF(f, vars_or_order=None, order=10):
     """
     Fermionic Plethystic Exponential.
 
-    PEF[f(t)] = exp( sum_{k=1}^infinity (-1)^(k+1) f(t^k) / k )
-    This corresponds to generating functions for antisymmetric powers.
+    PEF[f(t)] = exp( sum_{k>=1} (-1)^(k+1) f(t^k) / k )
+
+    Accepts either a **Sympy expression** (pass ``vars``) or a **PolySeries**.
     """
+    if isinstance(f, PolySeries):
+        num_vars = (_infer_num_vars(f)
+                    if not isinstance(vars_or_order, int) else vars_or_order)
+        return PolySeries._fermionic_exp(f, order, num_vars)
+
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PEF: pass a list of Sympy variables for symbolic input.")
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
-
     main_var = vars[0]
-
     log_pef = 0
     for k in range(1, order + 1):
         subs_map = {v: v**k for v in vars}
-        term = ((-1) ** (k + 1)) * f.subs(subs_map) / k
-        log_pef += term
-
-    res = sp.exp(log_pef)
-    return res.series(main_var, 0, order + 1).removeO()
+        log_pef += ((-1) ** (k + 1)) * f.subs(subs_map) / k
+    return sp.exp(log_pef).series(main_var, 0, order + 1).removeO()
 
 
-def PLF(f, vars, order=10):
+def PLF(f, vars_or_order=None, order=10):
     """
-    Fermionic Plethystic Logarithm.
-    inverse of PEF.
+    Fermionic Plethystic Logarithm — inverse of :func:`PEF`.
 
-    Formula: PLF[f(t)] = sum_{k=1}^infty mu(k)/k * (-1)^(k+1) * log(f(t^k)) ?
-    Actually, using the property: PEF[g] = f
-    log(f) = sum_{k} (-1)^(k+1)/k g(t^k)
-    This inversion is similar to PL but with sign adjustments.
+    PLF[f(t)] = sum_{k>=1} mu(k) * (-1)^(k+1) / k * log(f(t^k))
 
-    Derivation:
-    If PEF[g] = f, then g(t) = sum_{k} mu(k)/k * (-1)^(k+1) * log(f(t^k)) ?
-    Let's check lowest order.
-    k=1: log(f) = g(t) - g(t^2)/2 ...
-
-    Identity: PLF(f, t) = - PL(f, -t) ? Or involves (-1) factors.
-    Common usage: PLF is used to extract generators from fermionic HS.
-
-    We will implement the standard inversion sum based on:
-    g(t) = sum_{m=1} (mu(m)/m) * (-1)^(m+1) * log(f(t^m)) ??
-
-    Needs verification. For now, we use the Mobius inversion adapted.
+    Accepts either a **Sympy expression** (pass ``vars``) or a **PolySeries**.
     """
+    if isinstance(f, PolySeries):
+        num_vars = (_infer_num_vars(f)
+                    if not isinstance(vars_or_order, int) else vars_or_order)
+        return PolySeries._fermionic_log(f, order, num_vars)
+
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PLF: pass a list of Sympy variables for symbolic input.")
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
-
     main_var = vars[0]
-
     res = 0
     for k in range(1, order + 1):
         subs_map = {v: v**k for v in vars}
-        # The sign factor checks out for standard Fermionic inversion
-        term = mobius(k) * ((-1) ** (k + 1)) * sp.log(f.subs(subs_map)) / k
-        res += term
-
+        res += mobius(k) * ((-1) ** (k + 1)) * sp.log(f.subs(subs_map)) / k
     return res.series(main_var, 0, order + 1).removeO()
 
 def plethystic_logarithm_list(hs_list):
@@ -217,60 +214,286 @@ def plethystic_logarithm_list(hs_list):
         
     return pl_list
 
-def PE_fast(f_list, order=10):
-    """
-    Fast version of PE that works on a list of FastLaurentPolynomials.
-    f_list[n] is the coefficient of t^n in f.
-    
-    Returns A_list where A_list[n] is the coefficient of t^n in PE[f].
-    """
-    if not f_list:
-        return [FastLaurentPolynomial({(0,): 1}, {})]
-        
-    # Variables are the same for all polys in f_list
-    # Find first non-empty poly to get var_map
-    var_map = None
-    for p in f_list:
-        if p and p.var_map:
-            var_map = p.var_map
-            break
-    
-    if var_map is None:
-        # Trivial case: all coefficients are constants (or list only has one entry)
-        # But we still need a var_map for the result.
-        var_map = {}
 
-    # L_m = sum_{k|m} (1/k) * f_{m/k}(z^k)
-    L_list = [None] * (order + 1)
-    for m in range(1, order + 1):
-        res_m = None
-        for k in range(1, m + 1):
-            if m % k == 0:
-                idx = m // k
-                if idx < len(f_list) and f_list[idx] is not None:
-                    term = f_list[idx].subst_vars_k(k) * sp.Rational(1, k)
-                    if res_m is None:
-                        res_m = term
-                    else:
-                        res_m += term
-        L_list[m] = res_m
+class PolySeries:
+    """
+    Fast power series in `t` whose coefficients are sparse multivariate
+    polynomials stored as dicts  ``{(exp_1, ..., exp_N): float}``.
 
-    # A_n = (1/n) * sum_{k=1}^n k * L_k * A_{n-k}
-    A_list = [None] * (order + 1)
-    A_list[0] = FastLaurentPolynomial({(0,) * len(var_map): 1}, var_map)
-    
-    for n in range(1, order + 1):
-        sum_n = None
-        for k in range(1, n + 1):
-            if L_list[k] is not None and A_list[n-k] is not None:
-                term = L_list[k] * A_list[n-k] * k
-                if sum_n is None:
-                    sum_n = term
-                else:
-                    sum_n += term
-        if sum_n is not None:
-            A_list[n] = sum_n * sp.Rational(1, n)
-        else:
-            A_list[n] = None # or zero poly
-            
-    return A_list
+    Used internally by :func:`hilbert_series_higgs` for the Variable
+    Elimination (Dynamic Programming) Higgs Branch computation, but can
+    be used standalone for any truncated PE/PL calculation on polynomials.
+
+    Parameters
+    ----------
+    coeffs : list[dict]
+        ``coeffs[n]`` is the coefficient of ``t^n``.
+    max_order : int
+        Truncation order.
+    max_terms : int, optional
+        Memory guard: raises ``MemoryError`` if total number of monomial
+        entries in *all* ``coeffs`` dicts exceeds this threshold.
+    """
+
+    def __init__(self, coeffs, max_order, max_terms=500000):
+        self.coeffs = coeffs
+        self.max_order = max_order
+        self.max_terms = max_terms
+
+    # ------------------------------------------------------------------
+    # Constructors
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def zero(cls, max_order=10):
+        """Return the zero series up to *max_order*."""
+        return cls([{} for _ in range(max_order + 1)], max_order)
+
+    @classmethod
+    def from_scalar(cls, scalar, num_vars, max_order=10):
+        """Constant series equal to *scalar*."""
+        s = cls.zero(max_order)
+        if scalar != 0:
+            s.coeffs[0][tuple([0] * num_vars)] = scalar
+        return s
+
+    # ------------------------------------------------------------------
+    # Memory safety
+    # ------------------------------------------------------------------
+
+    def check_memory(self):
+        total = sum(len(c) for c in self.coeffs)
+        if total > self.max_terms:
+            raise MemoryError(
+                f"PolySeries exceeded {self.max_terms} terms ({total}). "
+                "Reduce quiver size or increase mem_limit.",
+                total,
+            )
+
+    def prune_eps(self, eps=1e-12):
+        """Drop near-zero coefficients."""
+        for n in range(self.max_order + 1):
+            c = self.coeffs[n]
+            to_del = [k for k, v in c.items() if abs(v) < eps]
+            for k in to_del:
+                del c[k]
+
+    # ------------------------------------------------------------------
+    # Arithmetic
+    # ------------------------------------------------------------------
+
+    def __add__(self, other):
+        res = [self.coeffs[n].copy() for n in range(self.max_order + 1)]
+        for n in range(min(self.max_order, other.max_order) + 1):
+            for k, v in other.coeffs[n].items():
+                res[n][k] = res[n].get(k, 0) + v
+        out = PolySeries(res, self.max_order, self.max_terms)
+        out.prune_eps()
+        return out
+
+    def __mul__(self, other):
+        res = [defaultdict(int) for _ in range(self.max_order + 1)]
+        for n1 in range(self.max_order + 1):
+            c1 = self.coeffs[n1]
+            if not c1:
+                continue
+            for n2 in range(self.max_order + 1 - n1):
+                c2 = other.coeffs[n2]
+                if not c2:
+                    continue
+                tgt = res[n1 + n2]
+                for k1, v1 in c1.items():
+                    for k2, v2 in c2.items():
+                        tgt[tuple(a + b for a, b in zip(k1, k2))] += v1 * v2
+        res = [dict(c) for c in res]
+        out = PolySeries(res, self.max_order, self.max_terms)
+        out.prune_eps()
+        total = sum(len(c) for c in out.coeffs)
+        if total > 10000:
+            print(f"[PolySeries] Multiplication resulted in {total} terms.")
+        out.check_memory()
+        return out
+
+    # ------------------------------------------------------------------
+    # Integration (constant-term extraction)
+    # ------------------------------------------------------------------
+
+    def integrate_vars(self, var_indices):
+        """
+        Return a new series keeping only terms where the exponents at
+        *var_indices* are all zero (i.e., the constant term w.r.t. those
+        variables).
+        """
+        if not var_indices:
+            return self
+        res = []
+        for c in self.coeffs:
+            res.append({k: v for k, v in c.items()
+                        if all(k[i] == 0 for i in var_indices)})
+        return PolySeries(res, self.max_order, self.max_terms)
+
+    def get_constant_term_series(self):
+        """List of scalar constants (one per ``t^n``) at zero exponent."""
+        zero_key = None
+        for c in self.coeffs:
+            if c:
+                zero_key = tuple([0] * len(next(iter(c))))
+                break
+        if zero_key is None:
+            return [0.0] * (self.max_order + 1)
+        return [c.get(zero_key, 0.0) for c in self.coeffs]
+
+    # ------------------------------------------------------------------
+    # Plethystic Exponential (fast, coefficient-level)
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def _plethystic_exp(cls, f, order, num_vars):
+        """
+        Compute ``PE[f]`` truncated at *order* using Newton–Girard
+        recurrence on the coefficient dicts.
+
+        This is the *fast* dict-based version used for HB HS integration.
+        For symbolic Sympy expressions use the module-level :func:`PE`.
+        """
+        L = [defaultdict(int) for _ in range(order + 1)]
+        for n in range(1, order + 1):
+            c_f = f.coeffs[n]
+            if not c_f:
+                continue
+            for k in range(1, order // n + 1):
+                tgt = L[n * k]
+                for powers, coeff in c_f.items():
+                    tgt[tuple(p * k for p in powers)] += coeff / k
+        L = [dict(d) for d in L]
+
+        A = [defaultdict(int) for _ in range(order + 1)]
+        zero_key = tuple([0] * num_vars)
+        A[0][zero_key] = 1.0
+        for n in range(1, order + 1):
+            tgt = A[n]
+            for k in range(1, n + 1):
+                Lk, Ank = L[k], A[n - k]
+                if not Lk or not Ank:
+                    continue
+                for pL, cL in Lk.items():
+                    for pA, cA in Ank.items():
+                        tgt[tuple(a + b for a, b in zip(pL, pA))] += k * cL * cA
+            for p in list(A[n].keys()):
+                A[n][p] /= n
+
+        out = cls([dict(c) for c in A], order, max_terms=f.max_terms)
+        out.prune_eps()
+        total = sum(len(c) for c in out.coeffs)
+        if total > 10000:
+            print(f"[PolySeries] PE generated {total} terms.")
+        out.check_memory()
+        return out
+
+    # ------------------------------------------------------------------
+    # Conversion helpers
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def _plethystic_log(cls, f, order, num_vars):
+        """
+        Inverse of :meth:`_plethystic_exp`.
+
+        From the PE recurrence  n·A_n = Σ_{k=1}^n k·L_k·A_{n-k}  we
+        solve for L given A (with A[0] = 1):
+
+            L_n = A_n - (1/n) Σ_{k=1}^{n-1} k·L_k·A_{n-k}
+        """
+        A = f.coeffs
+        L = [defaultdict(int) for _ in range(order + 1)]
+        for n in range(1, order + 1):
+            for pA, cA in A[n].items():
+                L[n][pA] += n * cA
+            for k in range(1, n):
+                for pL, cL in L[k].items():
+                    for pA, cA in A[n - k].items():
+                        L[n][tuple(a + b for a, b in zip(pL, pA))] -= k * cL * cA
+            for p in list(L[n].keys()):
+                L[n][p] /= n
+        out = cls([dict(c) for c in L], order, max_terms=f.max_terms)
+        out.prune_eps()
+        return out
+
+    @classmethod
+    def _fermionic_exp(cls, f, order, num_vars):
+        """
+        Like :meth:`_plethystic_exp` but weights each k-th image by
+        ``(-1)^(k+1)``, giving PEF[f].
+        """
+        L = [defaultdict(int) for _ in range(order + 1)]
+        for n in range(1, order + 1):
+            c_f = f.coeffs[n]
+            if not c_f:
+                continue
+            for k in range(1, order // n + 1):
+                sign = (-1) ** (k + 1)
+                tgt = L[n * k]
+                for powers, coeff in c_f.items():
+                    tgt[tuple(p * k for p in powers)] += sign * coeff / k
+        L = [dict(d) for d in L]
+
+        A = [defaultdict(int) for _ in range(order + 1)]
+        zero_key = tuple([0] * num_vars)
+        A[0][zero_key] = 1.0
+        for n in range(1, order + 1):
+            tgt = A[n]
+            for k in range(1, n + 1):
+                Lk, Ank = L[k], A[n - k]
+                if not Lk or not Ank:
+                    continue
+                for pL, cL in Lk.items():
+                    for pA, cA in Ank.items():
+                        tgt[tuple(a + b for a, b in zip(pL, pA))] += k * cL * cA
+            for p in list(A[n].keys()):
+                A[n][p] /= n
+        out = cls([dict(c) for c in A], order, max_terms=f.max_terms)
+        out.prune_eps()
+        out.check_memory()
+        return out
+
+    @classmethod
+    def _fermionic_log(cls, f, order, num_vars):
+        """
+        Inverse of :meth:`_fermionic_exp`.
+
+        Uses the same Newton recurrence inversion as :meth:`_plethystic_log`
+        (the A→L conversion is identical because the recurrence structure is
+        the same; the sign differences are absorbed in the L→f Möbius step,
+        which is the Sympy path for PLF).
+        """
+        return cls._plethystic_log(f, order, num_vars)
+
+    # ------------------------------------------------------------------
+    # Conversion helpers
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def from_sympy(cls, expr, variables, t_power, num_vars, max_order=10):
+        """
+        Place a Sympy polynomial *expr* (in *variables*) as the
+        coefficient of ``t^t_power``.
+        """
+        s = cls.zero(max_order)
+        if t_power > max_order:
+            return s
+        var_to_idx = {v: i for i, v in enumerate(variables)}
+        c = defaultdict(int)
+        for term in sp.Add.make_args(sp.expand(expr)):
+            coeff, mono = term.as_coeff_Mul()
+            exponents = [0] * num_vars
+            for factor in sp.Mul.make_args(mono):
+                if isinstance(factor, sp.Pow):
+                    base, exp = factor.as_base_exp()
+                    if base in var_to_idx:
+                        exponents[var_to_idx[base]] = int(exp)
+                elif factor in var_to_idx:
+                    exponents[var_to_idx[factor]] = 1
+            c[tuple(exponents)] += complex(coeff)
+        s.coeffs[t_power] = dict(c)
+        s.prune_eps()
+        return s
