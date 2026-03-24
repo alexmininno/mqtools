@@ -999,7 +999,7 @@ def hilbert_series_coulomb(quiver, max_flux=None, order=10, gauge_fix=None, as_l
         total_res = fix_res
         
     if as_list:
-        return [int(total_res[i]) for i in range(0, order_2x + 1, 2)]
+        return [int(total_res[i]) for i in range(0, order_2x + 1)]
     
     import sympy as sp
     t_sym = sp.Symbol("t")

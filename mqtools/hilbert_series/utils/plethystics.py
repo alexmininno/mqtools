@@ -61,14 +61,18 @@ def PE(f, vars_or_order=None, order=10):
             L_coeffs[deg] = L_coeffs.get(deg, 0) + c
 
     A_coeffs = {0: 1}
-    for n in range(1, order + 1):
+    # Iterate in steps of 1/2 up to order to support half-integer powers
+    for n_2x in range(1, 2 * order + 1):
+        n = sp.Rational(n_2x, 2)
         s = 0
-        for k in range(1, n + 1):
+        for k_2x in range(1, n_2x + 1):
+            k = sp.Rational(k_2x, 2)
             if k in L_coeffs and (n - k) in A_coeffs:
                 s += k * L_coeffs[k] * A_coeffs[n - k]
-        A_coeffs[n] = sp.expand(s / n)
+        if s != 0:
+            A_coeffs[n] = sp.expand(s / n)
 
-    return sum(A_coeffs[n] * main_var**n for n in range(order + 1) if n in A_coeffs)
+    return sum(A_coeffs[n] * main_var**n for n in A_coeffs)
 
 
 def _infer_num_vars(ps):

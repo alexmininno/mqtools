@@ -243,7 +243,7 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, ref
         res.min_free_gb = poly_min_free_gb
 
     res_orders = []
-    for n in range(0, 2*order + 1, 2):
+    for n in range(0, 2*order + 1):
         if n <= res.max_order and res.coeffs[n]:
             res_orders.append(ResPoly(res.coeffs[n], actual_vars))
         else:
@@ -266,12 +266,13 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, gauge_groups=None, ref
     for i, p in enumerate(res_orders):
         if not p:
             continue
+        t_pow = sp.Rational(i, 2)
         if not refined:
             val = p.get_constant_term()
             coeff = int(round(val.real)) if isinstance(val, complex) else int(round(val))
-            res_expr += coeff * (t_sym**i)
+            res_expr += coeff * (t_sym**t_pow)
         else:
             coeff = sp.expand(p.to_sympy())
-            res_expr += coeff * (t_sym**i)
+            res_expr += coeff * (t_sym**t_pow)
             
     return res_expr
