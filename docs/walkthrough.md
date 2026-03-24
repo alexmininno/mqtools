@@ -145,20 +145,19 @@ if found:
     name, sub, template = found[0]
     # Subtract and rebalance
     q_new = sub_tool.apply_subtraction(sub, template)
-## 8. Higgs Branch Hilbert Series (Optimized)
-
-The toolkit supports high-performance Higgs Branch computations using an optimized algorithm based on `FastLaurentPolynomial`.
+The toolkit supports high-performance Higgs Branch computations using an optimized algorithm based on `PolySeries`.
 
 ```python
 from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
 
-# Compute HS with SU(2) flavor enhancement
+# Compute HS (all terms up to t^10 in steps of 1/2)
 hs = hilbert_series_higgs(q, order=10, as_list=True)
 ```
 
 ### Key Features:
 - **SU(2) Enhancement**: Automatically detects $SU(2)$ gauge nodes and maps $N_f$ flavors to the correct $SO(2N_f)$ symmetry variables.
-- **Fast Laurent Logic**: Uses `FastLaurentPolynomial` to accelerate Plethystic Exponential (PE) and residue integration.
+- **PolySeries Logic**: Uses the `PolySeries` engine to accelerate Plethystic Exponential (PE) and residue integration.
+- **Unified List Format**: Both Higgs and Coulomb branch Hilbert Series return a list of length $2 \cdot \text{order} + 1$, where index $k$ corresponds to the coefficient of $t^{k/2}$.
 - **Multiprocessing**: Supports `n_jobs` for parallelized integration.
 
 ## 9. Database Generation (NEW)

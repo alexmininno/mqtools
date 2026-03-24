@@ -40,7 +40,8 @@ def PE(f, vars_or_order=None, order=10):
     main_var = vars[0]
 
     log_pe = 0
-    for k in range(1, order + 1):
+    # Use 2 * order to capture half-integer power contributions up to order
+    for k in range(1, 2 * order + 1):
         subs_map = {v: v**k for v in vars}
         log_pe += f.subs(subs_map) / k
 
@@ -104,7 +105,8 @@ def PL(f, vars_or_order=None, order=10):
         vars = [vars]
     main_var = vars[0]
     res = 0
-    for k in range(1, order + 1):
+    # Use 2 * order to capture half-integer power contributions up to order
+    for k in range(1, 2 * order + 1):
         subs_map = {v: v**k for v in vars}
         res += mobius(k) * sp.log(f.subs(subs_map)) / k
     return res.series(main_var, 0, order + 1).removeO()
@@ -130,7 +132,8 @@ def PEF(f, vars_or_order=None, order=10):
         vars = [vars]
     main_var = vars[0]
     log_pef = 0
-    for k in range(1, order + 1):
+    # Use 2 * order to capture half-integer power contributions up to order
+    for k in range(1, 2 * order + 1):
         subs_map = {v: v**k for v in vars}
         log_pef += ((-1) ** (k + 1)) * f.subs(subs_map) / k
     return sp.exp(log_pef).series(main_var, 0, order + 1).removeO()
@@ -156,7 +159,8 @@ def PLF(f, vars_or_order=None, order=10):
         vars = [vars]
     main_var = vars[0]
     res = 0
-    for k in range(1, order + 1):
+    # Use 2 * order to capture half-integer power contributions up to order
+    for k in range(1, 2 * order + 1):
         subs_map = {v: v**k for v in vars}
         res += mobius(k) * ((-1) ** (k + 1)) * sp.log(f.subs(subs_map)) / k
     return res.series(main_var, 0, order + 1).removeO()
@@ -175,8 +179,8 @@ def plethystic_logarithm_list(hs_list):
     Returns:
         List of length N+1 where the k-th entry is the PL coeff of t^{k/2}.
     """
-    if not hs_list or hs_list[0] != 1:
-        raise ValueError("HS list must start with 1 (the constant term).")
+    if not hs_list or abs(float(hs_list[0]) - 1) > 1e-12:
+        raise ValueError(f"HS list must start with 1 (the constant term), got {hs_list[0]}.")
         
     N = len(hs_list) - 1
     if N == 0:

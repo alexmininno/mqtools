@@ -27,11 +27,12 @@ q = Quiver(nodes, edges)
 
 print(q.dimCB(), q.dimHB(), q.classify_quiver())
 
-# Coulomb Branch HS (as list of integer coefficients)
+# Coulomb Branch HS (as list of integer coefficients for t^{k/2})
 hs_cb = hilbert_series_coulomb(q, order=10, as_list=True)
+# returns list of length 2*order + 1 = 21
 print(hs_cb)
 
-# Higgs Branch HS (as Sympy polynomial or list)
+# Higgs Branch HS (as Sympy polynomial or list for t^{k/2})
 hs_hb = hilbert_series_higgs(q, order=10, as_list=True)
 print(hs_hb)
 ```
@@ -69,11 +70,13 @@ mqtools/
 ```python
 hs = hilbert_series_coulomb(
     quiver,
-    order=10,          # truncation order
+    order=10,          # physical truncation order
     gauge_fix=True,    # remove decoupled overall U(1)
-    as_list=True,      # return list of integer coefficients
+    as_list=True,      # return list of integer coefficients for t^{k/2}
 )
 ```
+
+The `as_list=True` argument returns a list of length **$2 \cdot \text{order} + 1$**, where the entry at index $k$ is the coefficient of $t^{k/2}$.
 
 Implements the **monopole formula**:
 
@@ -92,12 +95,14 @@ Returns a Sympy polynomial in $t$ and node fugacities $z_i$.
 ```python
 hs = hilbert_series_higgs(
     quiver,
-    order=10,          # truncation order
+    order=10,          # physical truncation order
     mem_limit=8,       # memory cap in GB for intermediate PolySeries
     refined=False,     # if True, keep gauge fugacities in coefficients
-    as_list=True,      # return list of integer coefficients (unrefined)
+    as_list=True,      # return list of integer coefficients for t^{k/2}
 )
 ```
+
+Consistency with the Coulomb branch is maintained: `as_list=True` returns a list of length **$2 \cdot \text{order} + 1$**, indexed by $t^{k/2}$.
 
 Uses a **Variable Elimination (Dynamic Programming)** strategy:
 1. For each gauge node, builds the local character as a `PolySeries` in gauge fugacities.
@@ -125,9 +130,11 @@ from mqtools.hilbert_series.utils.plethystics import plethystic_logarithm_list
 pe = PE(f, [t], order=10)
 pl = PL(g, [t], order=10)
 
-# Fast integer PL from a coefficient list
+# Fast integer PL from a coefficient list [a_0, a_1, ...] for t^{k/2}
 pl_coeffs = plethystic_logarithm_list(hs_list)
 ```
+
+**Truncation Consistency**: The internal summation limits for `PE`, `PL`, `PEF`, and `PLF` are unified to `2 * order`. This ensures that all contributions to the physical order (including half-integer powers) are correctly captured in the result.
 
 ## Database Generation
 

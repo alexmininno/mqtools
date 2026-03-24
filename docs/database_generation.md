@@ -55,15 +55,15 @@ python scripts/generate_quiver_db.py --nodes 2 4 6 --max_rank 2 --max_edges 1 --
     "adjacency_matrix": [[0,1,0],[1,0,1],[0,1,0]],
     "dimCB": 3,
     "dimHB": 2,
-    "HS_coulomb": [1, 1, 3, 4, 7, 9, 14, 17, 23, 27, 35],
-    "PL_coulomb": [0, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0],
-    "HS_higgs":  [1, 0, 2, 0, 3, 0, 5, 0, 7, 0, 10],
-    "PL_higgs":  [0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0]
+    "HS_coulomb": [1, 0, 1, 0, 3, 0, 4, 0, 7, 0, 9, 0, 14, 0, 17, 0, 23, 0, 27, 0, 35],
+    "PL_coulomb": [0, 0, 1, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "HS_higgs":  [1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 5, 0, 0, 0, 7, 0, 0, 0, 10],
+    "PL_higgs":  [0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   }
 ]
 ```
 
-HS and PL lists have `order + 1` entries. Each entry `k` is the coefficient of $t^k$.
+HS and PL lists have **$2 \cdot \text{order} + 1$** entries. Each entry `k` is the coefficient of **$t^{k/2}$**.
 
 ### Parallelization strategy
 
