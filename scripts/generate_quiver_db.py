@@ -4,8 +4,10 @@ import json
 import multiprocessing
 import os
 import shutil
+import subprocess
 import tempfile
 import networkx as nx
+import pynauty
 from typing import List, Tuple, Dict, Any
 from tqdm import tqdm
 
@@ -44,89 +46,140 @@ def checkpoint_results(temp_path: str, output_path: str):
             os.remove(checkpoint_path)
 
 
-def _generate_connected_graphs_worker(args):
-    prefix, n_nodes, max_edges, remaining_pairs = args
-    valid_graphs = []
-    seen_hashes = set()
-    for suffix in itertools.product(range(max_edges + 1), repeat=remaining_pairs):
-        weights = prefix + suffix
-        g = nx.Graph()
-        g.add_nodes_from(range(n_nodes))
+# ---------------------------------------------------------------------------
+# Nauty-based connected multigraph generation
+# ---------------------------------------------------------------------------
 
-        edge_idx = 0
-        for i in range(n_nodes):
-            for j in range(i + 1, n_nodes):
-                w = weights[edge_idx]
-                if w > 0:
-                    g.add_edge(i, j, weight=w)
-                edge_idx += 1
+def _adj_to_nauty(adj, n):
+    """Encode a weighted adjacency matrix as a vertex-colored simple pynauty.Graph.
 
-        if nx.is_connected(g):
-            h = nx.weisfeiler_lehman_graph_hash(g, edge_attr="weight")
-            if h not in seen_hashes:
-                seen_hashes.add(h)
-                valid_graphs.append(g)
+    Since pynauty only supports simple graphs, each weighted edge (i, j) with
+    weight w is represented by w auxiliary "subdivision" vertices, each connected
+    to both i and j.  A vertex coloring partitions original nodes from auxiliary
+    nodes so that automorphisms respect the distinction.
+    """
+    edge_info = []
+    aux_count = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            w = adj[i][j]
+            if w > 0:
+                edge_info.append((i, j, w))
+                aux_count += w
 
-    return valid_graphs, seen_hashes
+    total = n + aux_count
+    g = pynauty.Graph(total)
+
+    aux_idx = n
+    aux_set = set()
+    for i, j, w in edge_info:
+        for _ in range(w):
+            g.connect_vertex(aux_idx, [i, j])
+            aux_set.add(aux_idx)
+            aux_idx += 1
+
+    coloring = [set(range(n))]
+    if aux_set:
+        coloring.append(aux_set)
+    g.set_vertex_coloring(coloring)
+    return g
+
+
+def _get_simple_connected_topologies(n_nodes):
+    """Return all non-isomorphic connected simple graphs on *n_nodes* vertices.
+
+    Uses nauty's ``geng -c -q`` (canonical augmentation — never produces
+    duplicates).  Falls back to ``nx.graph_atlas_g()`` for n ≤ 7 if geng is
+    not found.
+    """
+    geng_path = shutil.which("geng")
+
+    if geng_path is not None:
+        result = subprocess.run(
+            [geng_path, "-c", "-q", str(n_nodes)],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return [
+                nx.from_graph6_bytes(line.encode())
+                for line in result.stdout.strip().split("\n")
+                if line
+            ]
+
+    # Fallback: NetworkX graph atlas (covers n ≤ 7)
+    if n_nodes <= 7:
+        from networkx.generators.atlas import graph_atlas_g
+
+        return [
+            g
+            for g in graph_atlas_g()
+            if len(g) == n_nodes and nx.is_connected(g)
+        ]
+
+    raise RuntimeError(
+        f"Cannot enumerate simple connected graphs for n={n_nodes}: "
+        "'geng' binary not found and NetworkX atlas only covers n ≤ 7.  "
+        "Install nauty (conda install -c conda-forge nauty)."
+    )
 
 
 def generate_connected_graphs(
     n_nodes: int, max_edges: int, pool=None
 ) -> List[nx.Graph]:
-    """Generates all connected unlabeled multigraphs with up to max_edges between any pair of nodes."""
+    """Generate all non-isomorphic connected multigraphs on *n_nodes* vertices.
+
+    Each pair of nodes may be connected by 0 to *max_edges* edges.
+
+    Algorithm (two-step):
+      1. Enumerate all non-isomorphic connected *simple* topologies using
+         nauty's ``geng`` (canonical augmentation — no duplicates generated).
+      2. For each simple topology with E edges, iterate over weight
+         assignments (1 … max_edges)^E and deduplicate using exact canonical
+         certificates from ``pynauty.certificate()``.
+
+    This replaces the previous brute-force approach that iterated over
+    (max_edges+1)^(N(N-1)/2) weight vectors and used the heuristic
+    Weisfeiler–Lehman hash for deduplication.
+    """
     if n_nodes == 1:
         g = nx.Graph()
         g.add_node(0)
         return [g]
 
-    # Number of possible edges in a simple graph
-    num_pairs = n_nodes * (n_nodes - 1) // 2
+    # Step 1 — non-isomorphic connected simple topologies
+    simple_topologies = _get_simple_connected_topologies(n_nodes)
 
-    if pool is None or num_pairs <= 6:
-        # All possible weight assignments for the complete graph
-        weight_combinations = itertools.product(range(max_edges + 1), repeat=num_pairs)
+    # Step 2 — assign edge weights and deduplicate with exact certificates
+    seen_certs = set()
+    valid_graphs = []
 
-        valid_graphs = []
-        seen_hashes = set()
+    for topo in simple_topologies:
+        edges = list(topo.edges())
+        num_edges = len(edges)
 
-        for weights in weight_combinations:
+        for weights in itertools.product(range(1, max_edges + 1), repeat=num_edges):
+            # Build adjacency matrix (lightweight — no nx.Graph yet)
+            adj = [[0] * n_nodes for _ in range(n_nodes)]
+            for (ei, ej), w in zip(edges, weights):
+                adj[ei][ej] = w
+                adj[ej][ei] = w
+
+            # Exact canonical certificate via pynauty
+            ng = _adj_to_nauty(adj, n_nodes)
+            cert = pynauty.certificate(ng)
+            if cert in seen_certs:
+                continue
+            seen_certs.add(cert)
+
+            # Only create the nx.Graph for accepted candidates
             g = nx.Graph()
             g.add_nodes_from(range(n_nodes))
+            for (ei, ej), w in zip(edges, weights):
+                g.add_edge(ei, ej, weight=w)
+            valid_graphs.append(g)
 
-            edge_idx = 0
-            for i in range(n_nodes):
-                for j in range(i + 1, n_nodes):
-                    w = weights[edge_idx]
-                    if w > 0:
-                        g.add_edge(i, j, weight=w)
-                    edge_idx += 1
-
-            if nx.is_connected(g):
-                h = nx.weisfeiler_lehman_graph_hash(g, edge_attr="weight")
-                if h not in seen_hashes:
-                    seen_hashes.add(h)
-                    valid_graphs.append(g)
-
-        return valid_graphs
-    else:
-        prefix_len = min(6, num_pairs)
-        remaining_pairs = num_pairs - prefix_len
-        prefixes = list(itertools.product(range(max_edges + 1), repeat=prefix_len))
-        args_list = [(p, n_nodes, max_edges, remaining_pairs) for p in prefixes]
-
-        valid_graphs = []
-        seen_hashes = set()
-
-        for res_graphs, res_hashes in pool.imap_unordered(
-            _generate_connected_graphs_worker, args_list
-        ):
-            for g in res_graphs:
-                h = nx.weisfeiler_lehman_graph_hash(g, edge_attr="weight")
-                if h not in seen_hashes:
-                    seen_hashes.add(h)
-                    valid_graphs.append(g)
-
-        return valid_graphs
+    return valid_graphs
 
 
 def check_isomorphism(q1: Quiver, q2: Quiver) -> bool:
