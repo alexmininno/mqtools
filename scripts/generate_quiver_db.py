@@ -38,7 +38,7 @@ def checkpoint_results(temp_path: str, output_path: str):
         shutil.copy2(temp_path, checkpoint_path)
         with open(checkpoint_path, "a") as f:
             f.write("\n]")
-        # Atomic move to the final output path
+    # Atomic move to the final output path
         os.replace(checkpoint_path, output_path)
     except Exception as e:
         print(f"\n[WARNING] Failed to save checkpoint to {output_path}: {e}")
@@ -296,6 +296,7 @@ def _process_single_topology(args):
         compute_higgs,
         mem_limit,
         max_terms,
+        include_ugly,
     ) = args
     n_node_quivers = {}
     tasks = []
@@ -332,8 +333,9 @@ def _process_single_topology(args):
         q = Quiver(nodes, edges)
         q.compute_excess()
 
+        classification = q.classify_quiver()
         if (
-            q.classify_quiver() == "Good" or q.classify_quiver() == "Ugly"
+            classification == "Good" or (include_ugly and classification == "Ugly")
         ) and not q.is_scaled_affine():
             cb_dim = q.dimCB()
             hb_dim = q.dimHB()
@@ -375,6 +377,7 @@ def _process_single_topology(args):
                         "is_complex": estimate_hs_complexity(
                             q, max_order, force_dfs, gauge_fix=True
                         ),
+                        "include_ugly": include_ugly,
                     }
                 )
     return tasks
@@ -392,6 +395,7 @@ def generate_quiver_tasks_for_n(
     compute_higgs: bool,
     mem_limit: float,
     max_terms: int,
+    include_ugly: bool = False,
     pool=None,
 ) -> List[dict]:
     """Generates all unique valid quiver tasks for a specific number of nodes."""
@@ -412,6 +416,7 @@ def generate_quiver_tasks_for_n(
             compute_higgs,
             mem_limit,
             max_terms,
+            include_ugly,
         )
         for topo in topologies
     ]
@@ -443,6 +448,7 @@ def generate_quiver_db(
     compute_higgs: bool = False,
     mem_limit: float = 0.0,
     max_terms: int = 10_000_000,
+    include_ugly: bool = False,
 ) -> int:
     if num_cpus is None:
         num_cpus = multiprocessing.cpu_count()
@@ -477,6 +483,7 @@ def generate_quiver_db(
                         compute_higgs,
                         mem_limit,
                         max_terms,
+                        include_ugly=include_ugly,
                         pool=gen_pool,
                     )
 
@@ -629,6 +636,11 @@ def main():
         default=None,
         help="Hard cap on total term count in PolySeries (default: 10M, or 0 if mem_limit is 0.0)",
     )
+    parser.add_argument(
+        "--ugly",
+        action="store_true",
+        help="Include 'Ugly' quivers in the database (otherwise only 'Good' ones)",
+    )
 
     args = parser.parse_args()
 
@@ -664,9 +676,11 @@ def main():
         compute_higgs=args.higgs,
         mem_limit=args.mem_limit,
         max_terms=args.max_terms,
+        include_ugly=args.ugly,
     )
 
-    print(f"Found and saved {num_found} unique good connected quivers to {args.output}")
+    quiver_type_str = "good and ugly" if args.ugly else "good"
+    print(f"Found and saved {num_found} unique {quiver_type_str} connected quivers to {args.output}")
 
 
 if __name__ == "__main__":
