@@ -24,14 +24,7 @@ class Quiver(CoreQuiver):
         super().__init__(node_list, edges_list, strict_validation)
         self.compute_excess()
         self.compute_connection()
-        # compute twice as in original code?
-        # Original: compute_excess, compute_connection, compute_excess, compute_connection.
-        # This was likely due to some dependency or just paranoia.
-        # Let's do it once, unless there's a reason (e.g. cluster affects excess? No. Excess affects cluster? No.)
-        # Wait, verify original code.
-        # Original lines 42-45: excess, connection, excess, connection.
-        # This is weird. But let's stick to safe side and do it once.
-        # If something breaks, we'll know.
+
         self.validate_excess(strict=strict_validation)
 
     def validate_excess(self, strict: bool = False):

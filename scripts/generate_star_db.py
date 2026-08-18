@@ -160,170 +160,167 @@ def main():
                 # Initialize DiskQueue
                 # Use local temp dir to avoid Google Drive sync timeouts
                 queue_dir = os.path.expanduser("~/.cache/mqtools_temp")
-                disk_queue = DiskQueue(directory=queue_dir, n_val=n_val, hb=hb)
+                with DiskQueue(directory=queue_dir, n_val=n_val, hb=hb) as disk_queue:
 
-                # Enqueue Seeds AND Existing Quivers
-                enqueued_ids = set()
+                    # Enqueue Seeds AND Existing Quivers
+                    enqueued_ids = set()
 
-                # 1. Fresh Seeds
-                for q in seeds:
-                    qid = get_quiver_id(q)
-                    if qid not in visited_ids:
-                        db_graph.add_node(
-                            qid,
-                            adj=q.get_adj_matrix(),
-                            ranks=[n.rank for n in q.nodes],
-                            dimHB=hb,
-                        )
-                        visited_ids.add(qid)
+                    # 1. Fresh Seeds
+                    for q in seeds:
+                        qid = get_quiver_id(q)
+                        if qid not in visited_ids:
+                            db_graph.add_node(
+                                qid,
+                                adj=q.get_adj_matrix(),
+                                ranks=[n.rank for n in q.nodes],
+                                dimHB=hb,
+                            )
+                            visited_ids.add(qid)
 
-                    if qid not in enqueued_ids:
-                        disk_queue.enqueue((q, 0, qid, ""))
-                        enqueued_ids.add(qid)
+                        if qid not in enqueued_ids:
+                            disk_queue.enqueue((q, 0, qid, ""))
+                            enqueued_ids.add(qid)
 
-                # 2. Existing Quivers (Resume/Expand)
-                for q in existing_quivers:
-                    qid = get_quiver_id(q)
-                    if qid not in enqueued_ids:
-                        # Treat existing stars as new starting points (depth 0) for tunnels
-                        disk_queue.enqueue((q, 0, qid, ""))
-                        enqueued_ids.add(qid)
+                    # 2. Existing Quivers (Resume/Expand)
+                    for q in existing_quivers:
+                        qid = get_quiver_id(q)
+                        if qid not in enqueued_ids:
+                            # Treat existing stars as new starting points (depth 0) for tunnels
+                            disk_queue.enqueue((q, 0, qid, ""))
+                            enqueued_ids.add(qid)
 
-                # Clear existing_quivers to free memory
-                del existing_quivers
+                    # Clear existing_quivers to free memory
+                    del existing_quivers
 
-                # Initial Save for Seeds
-                merge_and_save(db_graph, filename)
-                db_graph.clear()  # Clear memory
+                    # Initial Save for Seeds
+                    merge_and_save(db_graph, filename)
+                    db_graph.clear()  # Clear memory
 
-                # Prepare for BFS by swapping 'next' (seeds) to 'current'
-                if not disk_queue.swap_layers():
-                    print(f"  HB={hb}: No seeds to process.")
-                    disk_queue.cleanup()
-                    continue
+                    # Prepare for BFS by swapping 'next' (seeds) to 'current'
+                    if not disk_queue.swap_layers():
+                        print(f"  HB={hb}: No seeds to process.")
+                        continue
 
-                # BFS Loop
-                layer_count = 0
-                with ProcessPoolExecutor(max_workers=MAX_WORKERS) as executor:
-                    # We use a manual loop instead of queue boolean check because of disk swapping
+                    # BFS Loop
+                    layer_count = 0
+                    with ProcessPoolExecutor(max_workers=MAX_WORKERS) as executor:
+                        # We use a manual loop instead of queue boolean check because of disk swapping
 
-                    while True:  # layer loop
-                        layer_count += 1
-                        # Initialize progress bar for this layer
-                        total_items = len(disk_queue)
-                        with tqdm(
-                            total=total_items,
-                            desc=f"    Layer {layer_count}",
-                            unit="quivers",
-                        ) as pbar:
-                            # Process current layer from disk until empty
-                            while True:
-                                DISK_CHUNK_SIZE = 100000
+                        while True:  # layer loop
+                            layer_count += 1
+                            # Initialize progress bar for this layer
+                            total_items = len(disk_queue)
+                            with tqdm(
+                                total=total_items,
+                                desc=f"    Layer {layer_count}",
+                                unit="quivers",
+                            ) as pbar:
+                                # Process current layer from disk until empty
+                                while True:
+                                    DISK_CHUNK_SIZE = 100000
 
-                                chunk = disk_queue.fetch_batch(DISK_CHUNK_SIZE)
-                                if not chunk:
-                                    # Layer done
-                                    break
+                                    chunk = disk_queue.fetch_batch(DISK_CHUNK_SIZE)
+                                    if not chunk:
+                                        # Layer done
+                                        break
 
-                                # Update progress bar
-                                pbar.update(len(chunk))
+                                    # Update progress bar
+                                    pbar.update(len(chunk))
 
-                                # Process this chunk
-                                # Split chunk into batches for workers
-                                batches = []
-                                for i in range(0, len(chunk), BATCH_SIZE):
-                                    batch = chunk[i : i + BATCH_SIZE]
-                                    # Pack arguments for worker: (batch, n_val, hb, max_depth)
-                                    # Note: batch now contains tuples of 4 elements
-                                    batches.append(
-                                        (batch, n_val, hb, current_max_depth)
-                                    )
-
-                                # Execute
-                                all_results = executor.map(expand_batch, batches)
-
-                                # Process Results
-                                for batch_results in all_results:
-                                    for res in batch_results:
-                                        res_type = res["type"]
-                                        res_q = res["res_q"]
-                                        res_id = get_quiver_id(res_q)
-
-                                        if res_type == "star":
-                                            # It's a star quiver (either found directly or via tunnel)
-                                            if res_id not in visited_ids:
-                                                # New Node
-                                                db_graph.add_node(
-                                                    res_id,
-                                                    adj=res_q.get_adj_matrix(),
-                                                    ranks=[n.rank for n in res_q.nodes],
-                                                    dimHB=hb,
-                                                )
-                                                visited_ids.add(res_id)
-
-                                                # Recurse: It's a new star, so it becomes the ancestor for next steps
-                                                disk_queue.enqueue(
-                                                    (res_q, 0, res_id, "")
-                                                )
-
-                                            # Edges
-                                            # We always try to add edge if we have info
-                                            # If parent_id is not in db_graph (because it was flushed),
-                                            # NetworkX adds it as a bare node. 'update' handles this correctly.
-                                            if res["edge_info"]:
-                                                parent_id = res["parent_id"]
-                                                # We only add edge if parent is known (visited) and edge doesn't exist
-                                                # But we can't easily check 'has_edge' on disk without loading.
-                                                # We accept that we might overwrite edges or add them again.
-                                                # Since NetworkX MultiDiGraph/DiGraph handles same-edge overwrites/duplicates (for DiGraph),
-                                                # we assume duplicates are fine or effectively ignored during merge if identical.
-                                                # However, we should try to avoid adding if we know it exists.
-                                                # For now, we add it to delta.
-
-                                                deformation_name, multiplier = res[
-                                                    "edge_info"
-                                                ]
-                                                db_graph.add_edge(
-                                                    parent_id,
-                                                    res_id,
-                                                    deformation=deformation_name,
-                                                    multiplier=multiplier,
-                                                )
-
-                                        elif res_type == "tunnel":
-                                            # It's a non-star intermediate
-                                            # Keep recursing with updated metadata
-                                            disk_queue.enqueue(
-                                                (
-                                                    res_q,
-                                                    res["new_depth"],
-                                                    res["ancestor_id"],
-                                                    res["new_path_str"],
-                                                )
-                                            )
-
-                                    # INCREMENTAL SAVE: Prevent RAM saturation.
-                                    # Avoids saving per result or per layer.
-                                    if len(db_graph) > 5000:
-                                        tqdm.write(
-                                            f"      Saving intermediate {len(db_graph)} items..."
+                                    # Process this chunk
+                                    # Split chunk into batches for workers
+                                    batches = []
+                                    for i in range(0, len(chunk), BATCH_SIZE):
+                                        batch = chunk[i : i + BATCH_SIZE]
+                                        # Pack arguments for worker: (batch, n_val, hb, max_depth)
+                                        # Note: batch now contains tuples of 4 elements
+                                        batches.append(
+                                            (batch, n_val, hb, current_max_depth)
                                         )
-                                        merge_and_save(db_graph, filename)
-                                        db_graph.clear()
 
-                        # End of Layer: Check if we have items for next layer
-                        # Flush pending graph updates
-                        merge_and_save(db_graph, filename)
-                        db_graph.clear()
+                                    # Execute
+                                    all_results = executor.map(expand_batch, batches)
 
-                        # Swap layers
-                        has_next = disk_queue.swap_layers()
-                        if not has_next:
-                            print(f"    BFS Complete for HB={hb}.")
-                            break
+                                    # Process Results
+                                    for batch_results in all_results:
+                                        for res in batch_results:
+                                            res_type = res["type"]
+                                            res_q = res["res_q"]
+                                            res_id = get_quiver_id(res_q)
 
-                # Cleanup Disk Queue for this HB
-                disk_queue.cleanup()
+                                            if res_type == "star":
+                                                # It's a star quiver (either found directly or via tunnel)
+                                                if res_id not in visited_ids:
+                                                    # New Node
+                                                    db_graph.add_node(
+                                                        res_id,
+                                                        adj=res_q.get_adj_matrix(),
+                                                        ranks=[n.rank for n in res_q.nodes],
+                                                        dimHB=hb,
+                                                    )
+                                                    visited_ids.add(res_id)
+
+                                                    # Recurse: It's a new star, so it becomes the ancestor for next steps
+                                                    disk_queue.enqueue(
+                                                        (res_q, 0, res_id, "")
+                                                    )
+
+                                                # Edges
+                                                # We always try to add edge if we have info
+                                                # If parent_id is not in db_graph (because it was flushed),
+                                                # NetworkX adds it as a bare node. 'update' handles this correctly.
+                                                if res["edge_info"]:
+                                                    parent_id = res["parent_id"]
+                                                    # We only add edge if parent is known (visited) and edge doesn't exist
+                                                    # But we can't easily check 'has_edge' on disk without loading.
+                                                    # We accept that we might overwrite edges or add them again.
+                                                    # Since NetworkX MultiDiGraph/DiGraph handles same-edge overwrites/duplicates (for DiGraph),
+                                                    # we assume duplicates are fine or effectively ignored during merge if identical.
+                                                    # However, we should try to avoid adding if we know it exists.
+                                                    # For now, we add it to delta.
+
+                                                    deformation_name, multiplier = res[
+                                                        "edge_info"
+                                                    ]
+                                                    db_graph.add_edge(
+                                                        parent_id,
+                                                        res_id,
+                                                        deformation=deformation_name,
+                                                        multiplier=multiplier,
+                                                    )
+
+                                            elif res_type == "tunnel":
+                                                # It's a non-star intermediate
+                                                # Keep recursing with updated metadata
+                                                disk_queue.enqueue(
+                                                    (
+                                                        res_q,
+                                                        res["new_depth"],
+                                                        res["ancestor_id"],
+                                                        res["new_path_str"],
+                                                    )
+                                                )
+
+                                        # INCREMENTAL SAVE: Prevent RAM saturation.
+                                        # Avoids saving per result or per layer.
+                                        if len(db_graph) > 5000:
+                                            tqdm.write(
+                                                f"      Saving intermediate {len(db_graph)} items..."
+                                            )
+                                            merge_and_save(db_graph, filename)
+                                            db_graph.clear()
+
+                            # End of Layer: Check if we have items for next layer
+                            # Flush pending graph updates
+                            merge_and_save(db_graph, filename)
+                            db_graph.clear()
+
+                            # Swap layers
+                            has_next = disk_queue.swap_layers()
+                            if not has_next:
+                                print(f"    BFS Complete for HB={hb}.")
+                                break
+
 
                 # Final Cleanup / Deduplication for this HB
                 # Ensure the file is clean and has no duplicate edges

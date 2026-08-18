@@ -794,11 +794,7 @@ def hilbert_series_coulomb(quiver, max_flux=None, order=10, gauge_fix=None, as_l
             if quality == "Bad":
                 node_str = ", ".join([f"#{n} (e={e})" for n, e in bad_nodes])
                 if len(bad_nodes) == max_report: node_str += ", ..."
-                print(f"WARNING: Nodes {node_str} are 'Bad'.")
-                confirm = input("Do you want to proceed with the computation? (y/n): ")
-                if confirm.lower() != 'y':
-                    print("Computation aborted by user.")
-                    return None
+                print(f"WARNING: Nodes {node_str} are 'Bad'. Proceeding...")
             elif quality == "Ugly":
                 node_str = ", ".join([f"#{n} (e={e})" for n, e in ugly_nodes])
                 if len(ugly_nodes) == max_report: node_str += ", ..."

@@ -211,8 +211,9 @@ class StarQuiverDatabase:
                     q = TSUMerger.merge(list(tail_config))
                     if q.is_scaled_affine():
                         continue
-                except Exception:
-                    # If merging fails (shouldn't if check_config passed), ignore
+                except Exception as e:
+                    # If merging fails (shouldn't if check_config passed), ignore but log it
+                    print(f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}")
                     pass
 
                 yield list(tail_config)
@@ -264,7 +265,8 @@ class E8QuiverDatabase(StarQuiverDatabase):
                             q = TSUMerger.merge(list(tail_config))
                             if q.is_scaled_affine():
                                 continue
-                        except Exception:
+                        except Exception as e:
+                            print(f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}")
                             pass
 
                         yield list(tail_config)
@@ -306,7 +308,8 @@ class E7QuiverDatabase(StarQuiverDatabase):
                         q = TSUMerger.merge(list(tail_config))
                         if q.is_scaled_affine():
                             continue
-                    except Exception:
+                    except Exception as e:
+                        print(f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}")
                         pass
 
                     yield list(tail_config)

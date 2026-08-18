@@ -33,7 +33,7 @@ def checkpoint_results(temp_path: str, output_path: str):
 
     # We want to keep the temp file open and unchanged, so we work on a copy.
     # The temp file is in format: [ \n result1, \n result2, \n ... (no closing bracket)
-    checkpoint_path = output_path + ".tmp"
+    checkpoint_path = output_path + f".tmp.{os.getpid()}"
     try:
         shutil.copy2(temp_path, checkpoint_path)
         with open(checkpoint_path, "a") as f:
@@ -488,7 +488,6 @@ def generate_quiver_db(
                     )
 
                     if not tasks:
-                        gc.collect()
                         continue
 
                     simple_tasks = [t for t in tasks if not t["is_complex"]]
@@ -531,10 +530,7 @@ def generate_quiver_db(
                             first = False
                             total_processed += 1
 
-                    del tasks
-                    del simple_tasks
-                    del complex_tasks
-                    gc.collect()
+
 
                     # Checkpoint after each node count batch
                     f_temp.flush()

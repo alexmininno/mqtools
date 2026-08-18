@@ -14,9 +14,6 @@ conda activate mqtools
 if [ -f requirements.txt ]; then
     echo "Installing requirements from requirements.txt..."
     pip install -r requirements.txt
-elif [ -f requirements.in ]; then
-    echo "Installing requirements from requirements.in..."
-    pip install -r requirements.in
 else
     echo "No requirements files found!"
 fi

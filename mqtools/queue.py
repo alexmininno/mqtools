@@ -125,3 +125,9 @@ class DiskQueue:
     def __len__(self):
         """Return total items pending (current + next)."""
         return self.current_count + self.next_count
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.cleanup()

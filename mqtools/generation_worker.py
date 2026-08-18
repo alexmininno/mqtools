@@ -16,7 +16,7 @@ def get_quiver_id(q: Quiver) -> str:
 
 def save_database_graph(graph: nx.DiGraph, filename: str):
     data = nx.node_link_data(graph)
-    temp_filename = filename + ".tmp"
+    temp_filename = filename + f".tmp.{os.getpid()}"
     with open(temp_filename, "w") as f:
         json.dump(data, f, indent=2)
     os.replace(temp_filename, filename)
