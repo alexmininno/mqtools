@@ -1,0 +1,359 @@
+from typing import List, Tuple, Optional
+import math
+
+from ..quiver import Quiver, QuiverNode
+
+def dual_partition(partition: List[int]) -> List[int]:
+    """
+    Computes the dual (conjugate) partition.
+    """
+    if not partition:
+        return []
+
+    dual = []
+    max_val = partition[0]
+    for i in range(1, max_val + 1):
+        count = sum(1 for x in partition if x >= i)
+        dual.append(count)
+    return dual
+
+def r_o_even(a: int) -> int:
+    return a + 1 if a % 2 != 0 else a
+
+def r_o_odd(a: int) -> int:
+    return a + 1 if a % 2 == 0 else a
+
+def r_usp(a: int) -> int:
+    return a - 1 if a % 2 != 0 else a
+
+def t_su_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[int, int]]:
+    """
+    Computes the gauge and flavor ranks for T^sigma_rho[SU(N)].
+    """
+    n = sum(rho)
+    if sig is None:
+        sig = [1] * n
+
+    lsig = len(sig)
+    lrho = len(rho)
+    sigt = dual_partition(sig)
+    lsigt = len(sigt)
+    LL = max(lsig, lrho, lsigt)
+
+    sigp = sig + [0] * (LL - lsig)
+    rhop = rho + [0] * (LL - lrho)
+    sigtp = sigt + [0] * (LL - lsigt)
+
+    lsflv = []
+    for j in range(lrho - 1):
+        lsflv.append(sigtp[j] - sigtp[j + 1])
+
+    lsgauge = []
+    for j in range(lrho - 1):
+        # gauge[j_] := lsig - rho[[1]] + Sum[sigtp[[i + 1]] - rhop[[i + 1]], {i, 1, j - 1}];
+        s = sum(sigtp[i] - rhop[i] for i in range(1, j + 1))
+        gauge_val = lsig - rho[0] + s
+        lsgauge.append(gauge_val)
+
+    # Note: the Mathematica code returns a Table of {gauge[i], flavor[i]} for i=1 to lrho-1
+    result = []
+    for i in range(lrho - 1):
+        if lsgauge[i] > 0:
+            result.append((lsgauge[i], lsflv[i]))
+        else:
+            break
+
+    # We return reversed so that the smallest node is first (tail)
+    return list(reversed(result))
+
+
+def t_so_even_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+    """
+    Computes ranks for T^sigma_rho[SO(2N)].
+    Returns list of ((gauge_alg, gauge_N), (flavor_alg, flavor_N)).
+    """
+    n2 = sum(rho)
+    if sig is None:
+        sig = [1] * n2
+
+    lsig = len(sig)
+    lrho = len(rho)
+    sigt = dual_partition(sig)
+    lsigt = len(sigt)
+    LL = max(lsig, lrho, lsigt) + 4
+    
+    sigp = sig + [0] * (LL - lsig)
+    rhop = rho + [0] * (LL - lrho)
+    sigtp = sigt + [0] * (LL - lsigt)
+
+    # diff[j_] := sigtp[[j]] - sigtp[[j + 1]];
+    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+
+    limit = lrho // 2
+    lsflv = []
+    for j in range(1, limit + 1):
+        lsflv.append(("SO", diff[2*j - 2]))  # diff[2j-1] in 1-idx -> 2j-2 in 0-idx
+        lsflv.append(("USp", diff[2*j - 1]))
+
+    # Usig1[j_] := Sum[rho[[b]], {b, j + 1, Length[rho]}];
+    def Usig1(j_idx):
+        return sum(rho[b] for b in range(j_idx, lrho))
+
+    UOsig1 = []
+    for j in range(1, limit + 1):
+        UOsig1.append(r_usp(Usig1(2*j - 1)))
+        UOsig1.append(r_o_even(Usig1(2*j)))
+
+    lsgauge = []
+    for j in range(len(UOsig1)):
+        # gauge[j_] := UOsig1[[j]] - Sum[sigt[[i]], {i, j + 1, lsigt}];
+        # i runs from j+1 to lsigt in 1-indexed. In python, from j+1 to lsigt-1
+        s = sum(sigt[i] for i in range(j + 1, lsigt))
+        gauge_val = UOsig1[j] - s
+        alg = "USp" if j % 2 == 0 else "SO"
+        lsgauge.append((alg, gauge_val))
+
+    result = []
+    for i in range(len(lsflv) - 1):
+        g_alg, g_N = lsgauge[i]
+        f_alg, f_N = lsflv[i]
+        if g_N <= 0 and f_N <= 0:
+            continue
+        result.append(((g_alg, g_N), (f_alg, f_N)))
+
+    return list(reversed(result))
+
+
+def t_usp_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+    """
+    Computes ranks for T^sigma_rho[USp(2N)].
+    """
+    n2 = sum(rho)
+    if sig is None:
+        sig = [1] * n2
+
+    lsig = len(sig)
+    lrho = len(rho)
+    sigt = dual_partition(sig)
+    lsigt = len(sigt)
+    LL = max(lsig, lrho, lsigt)
+    
+    sigtp = sigt + [0] * (LL - lsigt)
+    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+
+    limit = lrho // 2
+    lsflv = []
+    for j in range(1, limit + 1):
+        lsflv.append(("USp", diff[2*j - 2]))
+        lsflv.append(("SO", diff[2*j - 1]))
+
+    def Usig1(j_idx):
+        return sum(rho[b] for b in range(j_idx, lrho))
+
+    USpsig1 = []
+    for j in range(1, limit + 1):
+        USpsig1.append(r_o_even(Usig1(2*j - 1)))
+        USpsig1.append(r_usp(Usig1(2*j)))
+
+    lsgauge = []
+    for j in range(len(USpsig1)):
+        s = sum(sigt[i] for i in range(j + 1, lsigt))
+        gauge_val = USpsig1[j] - s
+        alg = "SO" if j % 2 == 0 else "USp"
+        lsgauge.append((alg, gauge_val))
+
+    result = []
+    for i in range(len(lsflv)):
+        g_alg, g_N = lsgauge[i]
+        f_alg, f_N = lsflv[i]
+        if g_N <= 0 and f_N <= 0:
+            continue
+        result.append(((g_alg, g_N), (f_alg, f_N)))
+
+    return list(reversed(result))
+
+
+def t_so_odd_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+    """
+    Computes ranks for T^sigma_rho[SO(2N+1)].
+    """
+    # rho partition of 2N+1, sig partition of 2N
+    n2 = sum(rho) - 1
+    if sig is None:
+        sig = [1] * n2
+
+    lsig = len(sig)
+    lrho = len(rho)
+    sigt = dual_partition(sig)
+    lsigt = len(sigt)
+    LL = max(lsig, lrho, lsigt) + 4
+    
+    sigtp = sigt + [0] * (LL - lsigt)
+    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+
+    limit = lrho // 2
+    lsflv = []
+    for j in range(1, limit + 1):
+        lsflv.append(("SO", diff[2*j - 2]))
+        lsflv.append(("USp", diff[2*j - 1]))
+
+    def Usig1(j_idx):
+        return 1 + sum(rho[b] for b in range(j_idx, lrho))
+
+    UOsig1 = []
+    for j in range(1, limit + 1):
+        UOsig1.append(r_usp(Usig1(2*j - 1)))
+        UOsig1.append(r_o_odd(Usig1(2*j)))
+
+    lsgauge = []
+    for j in range(len(UOsig1)):
+        s = sum(sigt[i] for i in range(j + 1, lsigt))
+        gauge_val = UOsig1[j] - s
+        alg = "USp" if j % 2 == 0 else "SO"
+        lsgauge.append((alg, gauge_val))
+
+    result = []
+    for i in range(len(lsflv)):
+        g_alg, g_N = lsgauge[i]
+        f_alg, f_N = lsflv[i]
+        if g_N <= 0 and f_N <= 0:
+            continue
+        result.append(((g_alg, g_N), (f_alg, f_N)))
+
+    return list(reversed(result))
+
+
+def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, int]]]) -> Quiver:
+    quiver_nodes = []
+    quiver_edges = []
+    gauge_indices = []
+
+    for (g_alg, g_N), (f_alg, f_N) in ranks:
+        # Gauge Node
+        g_rank = g_N // 2 if g_alg in ["SO", "USp"] else g_N
+        node = QuiverNode(rank=g_rank, algebra=g_alg)
+        node.N = g_N
+        quiver_nodes.append(node)
+        g_idx = len(quiver_nodes) - 1
+        gauge_indices.append(g_idx)
+
+        # Flavor Node
+        if f_N > 0:
+            f_rank = f_N // 2 if f_alg in ["SO", "USp"] else f_N
+            fnode = QuiverNode(rank=f_rank, is_flavor=True, algebra=f_alg)
+            fnode.N = f_N
+            quiver_nodes.append(fnode)
+            f_idx = len(quiver_nodes) - 1
+            quiver_edges.append((g_idx, f_idx, 1))
+
+    # Connect gauge nodes linearly
+    for k in range(len(gauge_indices) - 1):
+        u = gauge_indices[k]
+        v = gauge_indices[k + 1]
+        quiver_edges.append((u, v, 1))
+
+    return Quiver(quiver_nodes, quiver_edges)
+
+
+def TSU(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+    """Generates the Quiver for T^sigma_rho[SU(N)]."""
+    ranks = t_su_ranks(rho, sig)
+    quiver_nodes = []
+    quiver_edges = []
+    gauge_indices = []
+
+    for g_rank, f_rank in ranks:
+        node = QuiverNode(rank=g_rank, algebra="U")
+        quiver_nodes.append(node)
+        g_idx = len(quiver_nodes) - 1
+        gauge_indices.append(g_idx)
+
+        if f_rank > 0:
+            fnode = QuiverNode(rank=f_rank, is_flavor=True, algebra="U")
+            quiver_nodes.append(fnode)
+            f_idx = len(quiver_nodes) - 1
+            quiver_edges.append((g_idx, f_idx, 1))
+
+    for k in range(len(gauge_indices) - 1):
+        u = gauge_indices[k]
+        v = gauge_indices[k + 1]
+        quiver_edges.append((u, v, 1))
+
+    return Quiver(quiver_nodes, quiver_edges)
+
+def TSO_even(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+    """Generates the Quiver for T^sigma_rho[SO(2N)]."""
+    ranks = t_so_even_ranks(rho, sig)
+    return _build_orthosymplectic_quiver(ranks)
+
+def TUSp(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+    """Generates the Quiver for T^sigma_rho[USp(2N)]."""
+    ranks = t_usp_ranks(rho, sig)
+    return _build_orthosymplectic_quiver(ranks)
+
+def TSO_odd(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+    """Generates the Quiver for T^sigma_rho[SO(2N+1)]."""
+    ranks = t_so_odd_ranks(rho, sig)
+    return _build_orthosymplectic_quiver(ranks)
+
+def t_usp_prime_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+    n2 = sum(rho)
+    if sig is None:
+        sig = [1] * n2
+
+    lsig = len(sig)
+    lrho = len(rho)
+    sigt = dual_partition(sig)
+    lsigt = len(sigt)
+    LL = max(lsig, lrho, lsigt) + 4
+    
+    sigtp = sigt + [0] * (LL - lsigt)
+    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+
+    L = lrho - 1 if lrho % 2 == 0 else lrho
+
+    lsflv = []
+    for j in range(1, L + 1):
+        if j % 2 != 0:
+            lsflv.append(("USp", diff[j - 1]))
+        else:
+            lsflv.append(("SO", diff[j - 1]))
+
+    def Usig1(j_idx):
+        return sum(rho[b] for b in range(j_idx, lrho))
+
+    UOsig1 = []
+    for j in range(1, L + 1):
+        if lrho % 2 == 0:
+            if j % 2 != 0:
+                UOsig1.append(r_o_odd(1 + Usig1(j)))
+            else:
+                UOsig1.append(r_usp(Usig1(j)))
+        else:
+            if j % 2 != 0:
+                UOsig1.append(r_o_odd(Usig1(j)))
+            else:
+                UOsig1.append(r_o_even(Usig1(j)))
+
+    lsgauge = []
+    for j in range(L):
+        s = sum(sigt[i] for i in range(j + 1, lsigt))
+        gauge_val = UOsig1[j] - s
+        alg = "SO" if (j + 1) % 2 != 0 else "USp"
+        lsgauge.append((alg, gauge_val))
+
+    result = []
+    for i in range(L):
+        g_alg, g_N = lsgauge[i]
+        f_alg, f_N = lsflv[i]
+        if g_N <= 0 and f_N <= 0:
+            continue
+        result.append(((g_alg, g_N), (f_alg, f_N)))
+
+    return list(reversed(result))
+
+def TUSp_prime(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+    """Generates the Quiver for T^sigma_rho[USp'(2N)]."""
+    ranks = t_usp_prime_ranks(rho, sig)
+    return _build_orthosymplectic_quiver(ranks)
+

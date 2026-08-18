@@ -1,4 +1,4 @@
-from .tsu import TSU, dual_partition, tsu_ranks
+from .t_rho_sigma import TSU, dual_partition, t_su_ranks, TSO_even, TSO_odd, TUSp, TUSp_prime
 from .merging import TSUMerger
 from .dynkin import AffineDynkinQuivers, DynkinDiagram
 from .search import (
@@ -11,7 +11,7 @@ from .search import (
 __all__ = [
     "TSU",
     "dual_partition",
-    "tsu_ranks",
+    "t_su_ranks, TSO_even, TSO_odd, TUSp, TUSp_prime",
     "TSUMerger",
     "AffineDynkinQuivers",
     "DynkinDiagram",

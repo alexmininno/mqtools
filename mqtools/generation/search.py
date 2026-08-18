@@ -3,7 +3,7 @@ from typing import List, Tuple, Generator, Union
 
 # Clean imports from new structure
 from ..quiver import Quiver
-from .tsu import TSU
+from .t_rho_sigma import TSU
 from .merging import TSUMerger
 
 

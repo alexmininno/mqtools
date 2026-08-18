@@ -1,6 +1,6 @@
 from typing import List
 from ..quiver import Quiver, QuiverNode
-from .tsu import TSU
+from .t_rho_sigma import TSU
 
 
 class TSUMerger:
