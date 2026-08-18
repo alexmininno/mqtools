@@ -15,6 +15,7 @@ class QuiverNode:
     is_rebalancing: bool = False
     excess_number: Optional[int] = None
     cluster: Optional[str] = None
+    algebra: str = "U"  # "U", "SO", "USp"
 
     def __hash__(self):
         # Allow usage as dictionary key if needed, though usually we use index

@@ -3,17 +3,29 @@ from .core import Quiver
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
     """
-    Compute excess number for a single node.
-    Excess_i = (sum_{j} A_ij * rank_j) - 2 * rank_i
+    Compute excess number for a single node based on its algebra.
+    For U(N): N_f - 2N
+    For SO(N): N_f - N + 1
+    For USp(2N): N_f - 2N - 1
+    (Where N_f is the sum of neighbor ranks)
     """
-    node_rank = quiver.graph.nodes[node_idx]["data"].rank
-    xcs = 0
+    node_data = quiver.graph.nodes[node_idx]["data"]
+    node_rank = node_data.rank
+    node_algebra = getattr(node_data, "algebra", "U")
+
+    n_f = 0
     for neighbor in quiver.graph.neighbors(node_idx):
         w = quiver.graph.edges[node_idx, neighbor].get("weight", 1)
         neigh_rank = quiver.graph.nodes[neighbor]["data"].rank
-        xcs += w * neigh_rank
+        n_f += w * neigh_rank
 
-    return xcs - 2 * node_rank
+    if node_algebra == "SO":
+        return n_f - node_rank + 1
+    elif node_algebra == "USp":
+        return n_f - 2 * node_rank - 1
+    else:
+        # Default is U
+        return n_f - 2 * node_rank
 
 
 def compute_excess(quiver: Quiver):

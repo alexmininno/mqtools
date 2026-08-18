@@ -59,3 +59,18 @@ class HasseDiagram(BaseDiagram):
         if "node_color" not in kwargs:
             kwargs["node_color"] = "lightblue"
         super().plot(**kwargs)
+
+    def identify_nilpotent_orbit(self, algebra_str: str) -> List[str]:
+        """
+        Attempts to identify the nilpotent orbit that this Hasse diagram represents.
+        It does this by calculating the complex dimension of the Coulomb branch
+        (which is the dimension of the orbit closure) and searching the catalog.
+        
+        Args:
+            algebra_str: The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4', 'D5', 'E6', 'F4').
+        Returns:
+            A list of matching partitions or Bala-Carter labels.
+        """
+        from ..nilpotent_orbits.catalog import NilpotentOrbitCatalog
+        target_dim = self.parent_quiver.dimCB()
+        return NilpotentOrbitCatalog.identify_orbit(algebra_str, target_dim)
