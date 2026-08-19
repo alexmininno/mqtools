@@ -18,5 +18,8 @@ else
     echo "No requirements files found!"
 fi
 
+echo "Installing mqtools package in editable mode..."
+pip install -e .
+
 echo "Environment setup complete!"
 echo "To activate it in the future, use: conda activate mqtools"

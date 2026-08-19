@@ -23,7 +23,6 @@ from concurrent.futures import ProcessPoolExecutor
 from tqdm import tqdm
 
 # Ensure local imports work
-sys.path.append(os.getcwd())
 
 from mqtools.generation.search import E8QuiverDatabase
 from mqtools.generation.merging import TSUMerger
