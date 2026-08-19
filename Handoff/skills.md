@@ -50,3 +50,17 @@ For $A_{\text{odd}}$ edge-bisecting, the constraint $\prod z_i = 1$ enforces a f
 - When evaluating the twisted/wreathed Hilbert Series of a quiver over a non-trivial subgroup action, the overall $U(1)$ gauge symmetry must be carefully decoupled to prevent divergence.
 - The correct procedure requires applying the gauge-fixing (e.g. setting $m = 0$) specifically to a node that is **left invariant** by the symmetry group action (a cycle of length 1). Applying it to an arbitrary mixed node breaks the symmetry evaluation.
 - Additionally, the unrefined $U(1)$ decoupling step (multiplying by $1-t^2$) must be actively applied to the final unrefined result just as it is in the normal Coulomb branch evaluation.
+
+## 2026-08-19: Wreathed Hilbert Series Format Consistency
+- When returning wreathed/twisted Hilbert series lists, they must include every half-integer dimension power of $t^{n/2}$ up to `2 * order`, strictly following the normal `_evaluate_hs_coulomb` standard output list formatting.
+- Dropping odd indices assumes all wreathed monopole dimensions are integer, which falsely truncates lists for ugly theories containing free hypermultiplets of dimension $1/2$.
+- The resulting list contains strictly alternating zeroes for "good" theories, and the SymPy polynomial mapping requires `t**(e/2)` instead of `t**(2e)`.
+
+## 2026-08-19: Pure-Python Subgroup Discovery Lattice
+- Due to the limited size of graph automorphism groups for common affine/star quivers (e.g., $S_3, S_4, D_{10}$), it is highly efficient to build the complete subgroup lattice directly in Python without bridging to GAP or SageMath.
+- The algorithm `find_all_subgroups` inside `mqtools/analysis.py` achieves this by representing permutations as disjoint cycles, converting them to index arrays, generating all cyclic subgroups via repeated application, and then iteratively closing subsets under group composition (BFS) until the subgroup lattice stops growing.
+- This allows the user to call `Quiver.get_subgroups()`, retrieving a complete set of wreathed configurations that can be automatically filtered by length (e.g., length 2 for $\mathbb{Z}_2$) to isolate and apply wreathed subgroups.
+
+## 2026-08-19: Wreathed Hilbert Series API Refactor
+- Hilbert Series computations are mathematically heavy and structurally separate from Quiver topology. To uphold proper separation of concerns, `Quiver` objects must never have direct computation methods (e.g., `q.wreathed_HS()`).
+- The wreathed Coulomb branch computation must be called via the standalone `hilbert_series_wreathed_coulomb(quiver, ...)` function within the `mqtools.hilbert_series` module, matching the existing `hilbert_series_coulomb` and `hilbert_series_higgs` conventions.

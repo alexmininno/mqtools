@@ -92,11 +92,11 @@ Returns a Sympy polynomial in $t$ and node fugacities $z_i$.
 
 ## Wreathed Hilbert Series
 
-You can compute the wreathed (discrete gauged) Hilbert Series over the quiver's structural symmetries.
+You can compute the wreathed (discrete gauged) Coulomb Branch Hilbert Series over the quiver's structural symmetries.
 
 ```python
 from mqtools import Quiver, QuiverNode
-from mqtools.analysis import generate_subgroup
+from mqtools.hilbert_series import hilbert_series_wreathed_coulomb
 
 # Define E4 quiver (A_4 affine, cycle of 5 nodes)
 nodes = [QuiverNode(rank=1)] * 5
@@ -104,17 +104,76 @@ edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (4, 0, 1)]
 q = Quiver(nodes, edges)
 
 # 1. Full symmetry group (E4 wr D_10)
-# By default, wreathed_HS automatically finds and gauges the full automorphism group
-hs_d10 = q.wreathed_HS(order=12, gauge_fix=True, as_list=True)
+# By default, hilbert_series_wreathed_coulomb automatically finds and gauges the full automorphism group
+hs_d10 = hilbert_series_wreathed_coulomb(q, order=12, gauge_fix=True, as_list=True)
 print("E4 wr D10 HS:", hs_d10)
 
 # 2. Subgroup (E4 wr Z_2)
-# Pass specific generators to `generate_subgroup` to restrict the gauged symmetry
-z2_generators = [[(1, 4), (2, 3)]]  # A single reflection element
-z2_group = generate_subgroup(z2_generators, list(q.graph.nodes()))
+# You can find all possible subgroups of the quiver's symmetry group using `get_subgroups()`.
+# The method `Quiver.get_symmetries()` internally returns the *entire* symmetry group, 
+# and `get_subgroups()` efficiently computes the complete subgroup lattice from it.
+all_subgroups = q.get_subgroups()
 
-hs_z2 = q.wreathed_HS(group=z2_group, order=12, gauge_fix=True, as_list=True)
+# The subgroups are returned as lists of disjoint cycle permutations, sorted by their order.
+# For D_10 (order 10), there are 5 conjugate Z_2 subgroups (the 5 reflections).
+# Since they are conjugate, wreathing over any of them yields the same physical HS. 
+# We can just pick the first one we find of order 2:
+z2_group = next(sg for sg in all_subgroups if len(sg) == 2)
+
+hs_z2 = hilbert_series_wreathed_coulomb(q, group=z2_group, order=12, gauge_fix=True, as_list=True)
 print("E4 wr Z2 HS:", hs_z2)
+
+# 3. Comprehensive Example: E5 Affine Quiver (D_8 Symmetry Lattice)
+# The E5 theory (affine D5 quiver) has a D_8 symmetry group with non-isomorphic subgroups.
+# Let's define the quiver and isolate its Z_4 and Z_2 x Z_2 subgroups.
+
+# Nodes: A2 (rank 2), A3 (rank 2), Al1 (rank 1), Al2 (rank 1), Ar1 (rank 1), Ar2 (rank 1)
+nodes_e5 = [
+    QuiverNode(rank=2), QuiverNode(rank=2), 
+    QuiverNode(rank=1), QuiverNode(rank=1), 
+    QuiverNode(rank=1), QuiverNode(rank=1)
+]
+edges_e5 = [(0, 1, 1), (2, 0, 1), (3, 0, 1), (4, 1, 1), (5, 1, 1)]
+q_e5 = Quiver(nodes_e5, edges_e5)
+
+e5_subgroups = q_e5.get_subgroups()
+# >>> [
+# >>>   [()], # Order 1 (Trivial)
+# >>>   [(), [(2, 3), (4,5)]], # Order 2 (Z_2)
+# >>>   [(), [(4, 5)]], # Order 2 (Z_2)
+# >>>   [(), [(2, 3)]], # Order 2 (Z_2)
+# >>>   [(), [(0, 1), (2, 4), (3, 5)]], # Order 2 (Z_2)
+# >>>   [(), [(0, 1), (2, 5), (3, 4)]], # Order 2 (Z_2)
+# >>>   [(), [(2, 3)], [(4, 5)], [(2, 3), (4, 5)]],  # Order 4 (Z_2 x Z_2)
+# >>>   [(), [(2, 3), (4, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 1), (2, 5), (3, 4)]],  # Order 4 (Z_2 x Z_2)
+# >>>   [(), [(2, 3), (4, 5)], [(0, 1), (2, 4, 3, 5)], [(0, 1), (2, 5, 3, 4)]], # Order 4 (Z_4)
+# >>>   [(), [(2, 3)], [(4, 5)], [(2, 3), (4, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 1), (2, 5), (3, 4)], [(0, 1), (2, 4, 3, 5)], [(0, 1), (2, 5, 3, 4)]] # Order 8 (D_8)
+# >>> ]
+
+def max_cycle_len(perm):
+    return max([len(cycle) for cycle in perm] + [1])
+
+# Z_4 subgroup: Contains an element of order 4 (a 4-cycle)
+z4_group = next(sg for sg in e5_subgroups if len(sg) == 4 and any(max_cycle_len(p) == 4 for p in sg))
+# >>> [(), [(2, 3), (4, 5)], [(0, 1), (2, 4, 3, 5)], [(0, 1), (2, 5, 3, 4)]]
+
+# Z_2^(1) x Z_2^(2) subgroup: Order 4, all non-trivial elements have order 2.
+# This subgroup flips the left and right legs independently (no left-right A2/A3 exchange, meaning no (0, 1) cycle)
+z2xz2_1 = next(
+    sg for sg in e5_subgroups 
+    if len(sg) == 4 and all(max_cycle_len(p) <= 2 for p in sg) and not any((0, 1) in p for p in sg)
+)
+# >>> [(), [(2, 3)], [(4, 5)], [(2, 3), (4, 5)]]
+
+# Z_2^DT x Z_2^(3) subgroup: Order 4, all elements have order 2, but includes left-right exchange (0, 1 cycle)
+z2xz2_2 = next(
+    sg for sg in e5_subgroups 
+    if len(sg) == 4 and all(max_cycle_len(p) <= 2 for p in sg) and any((0, 1) in p for p in sg)
+)
+# >>> [(), [(2, 3), (4, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 1), (2, 5), (3, 4)]]
+
+# You can then compute their distinct wreathed Hilbert series
+hs_z4 = hilbert_series_wreathed_coulomb(q_e5, group=z4_group, order=12, gauge_fix=True, as_list=True)
 ```
 
 

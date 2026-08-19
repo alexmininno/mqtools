@@ -88,14 +88,14 @@ class Quiver(CoreQuiver):
             self, label=label, ax=ax, node_size=node_size, font_size=font_size
         )
 
-    def wreathed_HS(self, group=None, generators=None, **kwargs):
-        from .analysis import get_symmetries, generate_subgroup
-        from .hilbert_series import compute_twisted_hs_coulomb
+    def get_subgroups(self):
+        """
+        Computes the structural automorphism group of the quiver and returns
+        a list of all possible subgroups. Each subgroup is represented as a list
+        of permutations (disjoint cycle tuples), sorted by subgroup order.
+        """
+        from .analysis import get_symmetries, find_all_subgroups
         
-        if group is None:
-            if generators is None:
-                generators = get_symmetries(self)
-            nodes = list(self.graph.nodes())
-            group = generate_subgroup(generators, nodes)
-            
-        return compute_twisted_hs_coulomb(self, group, **kwargs)
+        group_cycles = get_symmetries(self)
+        nodes = list(self.graph.nodes())
+        return find_all_subgroups(group_cycles, nodes)

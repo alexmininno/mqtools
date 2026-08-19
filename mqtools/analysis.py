@@ -317,3 +317,86 @@ def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int])
                 queue.append(next_state)
                 
     return [perm_to_cycles(p) for p in subgroup_perms]
+
+
+def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[List[Tuple[int, ...]]]]:
+    """
+    Given the full symmetry group (as a list of disjoint cycle tuples), computes
+    and returns all possible subgroups. Each subgroup is returned as a list of its permutations.
+    """
+    n_nodes = len(nodes)
+    node_to_idx = {n: i for i, n in enumerate(nodes)}
+    idx_to_node = {i: n for i, n in enumerate(nodes)}
+    
+    def cycles_to_perm(cycles):
+        perm = list(range(n_nodes))
+        for cycle in cycles:
+            for i in range(len(cycle)):
+                curr_idx = node_to_idx[cycle[i]]
+                next_idx = node_to_idx[cycle[(i + 1) % len(cycle)]]
+                perm[curr_idx] = next_idx
+        return tuple(perm)
+        
+    def perm_to_cycles(perm):
+        visited = set()
+        cycles = []
+        for i in range(n_nodes):
+            if i not in visited:
+                curr = i
+                cycle = []
+                while curr not in visited:
+                    visited.add(curr)
+                    cycle.append(idx_to_node[curr])
+                    curr = perm[curr]
+                if len(cycle) > 1:
+                    cycles.append(tuple(cycle))
+        return cycles
+
+    # Convert all group elements to permutations
+    perms = [cycles_to_perm(g) for g in group_cycles]
+    id_perm = tuple(range(n_nodes))
+    
+    # Precompute cyclic subgroups for every element
+    cyclic_subgroups = []
+    for p in perms:
+        curr = p
+        subgroup = {id_perm}
+        while curr != id_perm:
+            subgroup.add(curr)
+            curr = tuple(p[curr[i]] for i in range(n_nodes))
+        cyclic_subgroups.append(frozenset(subgroup))
+        
+    # Start with cyclic subgroups
+    all_subgroups = set(cyclic_subgroups)
+    queue = list(all_subgroups)
+    
+    # Iteratively join subgroups to find all closures
+    while queue:
+        curr_subgroup = queue.pop(0)
+        for cyc in cyclic_subgroups:
+            # We want to find the closure of curr_subgroup U cyc
+            if not cyc.issubset(curr_subgroup):
+                new_subgroup_set = set(curr_subgroup)
+                q = list(cyc)
+                while q:
+                    elem = q.pop(0)
+                    for existing in list(new_subgroup_set):
+                        # Compose elem * existing
+                        new_elem = tuple(elem[existing[i]] for i in range(n_nodes))
+                        if new_elem not in new_subgroup_set:
+                            new_subgroup_set.add(new_elem)
+                            q.append(new_elem)
+                        # Compose existing * elem
+                        new_elem2 = tuple(existing[elem[i]] for i in range(n_nodes))
+                        if new_elem2 not in new_subgroup_set:
+                            new_subgroup_set.add(new_elem2)
+                            q.append(new_elem2)
+                
+                new_fs = frozenset(new_subgroup_set)
+                if new_fs not in all_subgroups:
+                    all_subgroups.add(new_fs)
+                    queue.append(new_fs)
+
+    # Convert back to cycle notation and sort by order
+    result = [[perm_to_cycles(p) for p in sg] for sg in all_subgroups]
+    return sorted(result, key=len)

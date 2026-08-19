@@ -1157,9 +1157,18 @@ def _evaluate_hs_coulomb(quiver, max_flux=None, order=10, gauge_fix=None, as_lis
             res_expr += int(total_res[e]) * (t_sym**(sp.Rational(e, 2)))
     return res_expr
 
-def compute_twisted_hs_coulomb(quiver, group_elements, max_flux=None, order=10, gauge_fix=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False):
+def hilbert_series_wreathed_coulomb(quiver, group=None, generators=None, max_flux=None, order=10, gauge_fix=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False):
     import sympy as sp
     from collections import defaultdict
+    from ..analysis import get_symmetries, generate_subgroup
+    
+    if group is None:
+        if generators is None:
+            generators = get_symmetries(quiver)
+        nodes = list(quiver.graph.nodes())
+        group = generate_subgroup(generators, nodes)
+        
+    group_elements = group
     
     if max_flux is None:
         max_flux = order
@@ -1464,10 +1473,10 @@ def _evaluate_hs_twisted_element(quiver, g, max_flux, order, gauge_fix, as_list,
             if gauge_fix:
                 term_z = term_z.subs(sub_map)
                 
-            for e in range(order + 1):
-                c = series[2 * e]
+            for e in range(0, order_2x + 1):
+                c = series[e]
                 if c != 0:
-                    final_poly += c * term_z * (t_sym**(2 * e))
+                    final_poly += c * term_z * (t_sym**(sp.Rational(e, 2)))
                     
         return final_poly
     else:
@@ -1481,15 +1490,12 @@ def _evaluate_hs_twisted_element(quiver, g, max_flux, order, gauge_fix, as_list,
             total_res = fix_res
             
         if as_list:
-            res = [0] * (order + 1)
-            for i in range(order + 1):
-                res[i] = total_res[2 * i]
-            return res
+            return [int(total_res[e]) for e in range(0, order_2x + 1)]
         else:
             t_sym = sp.Symbol("t")
             poly = sp.Integer(0)
-            for i in range(order + 1):
-                c = total_res[2 * i]
+            for e in range(0, order_2x + 1):
+                c = total_res[e]
                 if c != 0:
-                    poly += c * (t_sym**(2 * i))
+                    poly += c * (t_sym**(sp.Rational(e, 2)))
             return poly

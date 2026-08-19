@@ -66,3 +66,34 @@
 - **Current State**: `mqtools` is now fully capable of evaluating wreathed Hilbert series that correctly decouple overall $U(1)$ and insert correct parity signs.
 - **Pending Blockers**: None.
 - **Next Steps**: Await further guidance or continue theoretical evaluations and drafts.
+
+### Date: 2026-08-19 (Afternoon)
+- **Work Completed**:
+  - Investigated and fixed a bug in the output format of the wreathed Coulomb branch Hilbert series (`_evaluate_hs_twisted_element`) in `mqtools/hilbert_series/branches/coulomb.py`.
+  - The previous implementation incorrectly truncated odd indices corresponding to half-integer powers of the fugacity ($t^{n/2}$), resulting in a list without alternating zeros for good theories, and discarding free hypermultiplet dimensions for ugly theories.
+  - The code was updated to iterate up to `order_2x + 1` returning the components in exact alignment with the untwisted `_evaluate_hs_coulomb` format.
+  - The SymPy polynomial branch was also corrected to use exponents of $t^{e/2}$ instead of $t^{2e}$.
+  - Verified the changes on nilpotent orbits for $E_3 \wr \mathbb{Z}_3$, $E_3 \wr S_3$, $E_4 \wr D_{10}$, and $E_5 \wr D_8$. The mathematical coefficients remain perfectly intact, but they are now spaced properly in the list with `0` entries for half-integer powers (since they are good theories).
+- **Current State**: `coulomb.py` now calculates wreathed Hilbert series robustly, properly supporting free hypers in ugly quivers.
+- **Pending Blockers**: None.
+- **Next Steps**: Continue resolving any remaining discrepancies or start drafting the results into the manuscript.
+
+## [2026-08-19] Wreathed Hilbert Series Subgroup Discovery
+- **Work Completed**:
+  - Implemented `find_all_subgroups` in `mqtools/analysis.py` to efficiently compute the complete subgroup lattice from the full quiver automorphism group. It uses a BFS approach over the cyclic subgroups to iteratively compute the group closures.
+  - Added a `get_subgroups()` helper method directly on the `Quiver` object in `mqtools/quiver.py`.
+  - Updated `README.md` to clarify that `get_symmetries()` returns the full automorphism group, and provided an example of using `get_subgroups()` to easily isolate specific subgroups (like $\mathbb{Z}_2$) by length for wreathing.
+- **Current State**: Subgroups can now be fully discovered and enumerated purely in Python without relying on GAP or SageMath.
+- **Pending Blockers**: None.
+- **Next Steps**: Apply this new `get_subgroups()` helper in any subsequent evaluations or scripts that require looping over specific wreathed symmetries.
+
+## [2026-08-19] Wreathed Hilbert Series API Refactoring
+- **Work Completed**:
+  - Removed `wreathed_HS` method from the `Quiver` class in `mqtools/quiver.py` to keep the class purely topological.
+  - Moved the automated subgroup generation wrapper logic directly into `mqtools/hilbert_series/branches/coulomb.py`.
+  - Renamed the underlying computation function from `compute_twisted_hs_coulomb` to `hilbert_series_wreathed_coulomb` for API parity with `hilbert_series_coulomb`.
+  - Exported `hilbert_series_wreathed_coulomb` in `mqtools/hilbert_series/__init__.py`.
+  - Updated `README.md` to reflect the new standalone function syntax `hilbert_series_wreathed_coulomb(q, ...)`.
+- **Current State**: The `Quiver` class no longer computes its own wreathed Hilbert Series. All computation methods now appropriately live inside the `hilbert_series` module.
+- **Pending Blockers**: None.
+- **Next Steps**: Continue writing the manuscript draft.
