@@ -19,10 +19,19 @@ class RootSpace:
             self.rank = 1
             self.cartan_matrix = np.array([[2]], dtype=int)
             self.c = None
-        elif alg_str == "A1":
+        elif alg_str in ["A1", "B1", "C1"]:
             self.c = sp.liealgebras.cartan_type.CartanType("A1")
             self.rank = 1
             self.cartan_matrix = np.array([[2]], dtype=int)
+        elif alg_str == "C2":
+            self.c = sp.liealgebras.cartan_type.CartanType("B2")
+            self.rank = 2
+            # C2 is the transpose of B2
+            self.cartan_matrix = np.array(self.c.cartan_matrix().tolist(), dtype=int).T
+        elif alg_str == "D3":
+            self.c = sp.liealgebras.cartan_type.CartanType("A3")
+            self.rank = 3
+            self.cartan_matrix = np.array([[2, -1, 0], [-1, 2, -1], [0, -1, 2]], dtype=int)
         else:
             self.c = sp.liealgebras.cartan_type.CartanType(alg_str)
             self.rank = self.c.rank()

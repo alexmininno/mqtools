@@ -96,6 +96,8 @@ ENV/
 # mkdocs documentation
 /site
 /drafts
+/tests
+/Handoff
 
 # Mypy
 .mypy_cache/

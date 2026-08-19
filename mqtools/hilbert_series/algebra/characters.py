@@ -175,3 +175,101 @@ def higgs_bifundamental_character(
     # or just use the Character!
     # For now, just expose the LieART equivalents.
     return char_u, char_v
+
+def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
+    """
+    Finds an isomorphic variable mapping between two characters by aligning
+    their simple roots using Weyl permutations.
+    """
+    import sympy as sp
+    import numpy as np
+    import itertools
+
+    poly_src = sp.expand(poly_src)
+    poly_tgt = sp.expand(poly_tgt)
+
+    def extract_exponents(poly, variables):
+        if poly.is_Add:
+            terms = poly.args
+        else:
+            terms = [poly]
+        exps = []
+        for term in terms:
+            powers = term.as_powers_dict()
+            exp_vec = [int(powers.get(v, 0)) for v in variables]
+            if any(e != 0 for e in exp_vec):
+                exps.append(exp_vec)
+        # Remove duplicates
+        unique_exps = []
+        for e in exps:
+            if e not in unique_exps:
+                unique_exps.append(e)
+        return np.array(unique_exps)
+
+    exps_src = extract_exponents(poly_src, vars_src)
+    exps_tgt = extract_exponents(poly_tgt, vars_tgt)
+
+    if len(exps_src) == 0 or len(exps_tgt) == 0:
+        return "Failed: Extracted empty root systems."
+
+    target_sorted = sorted([tuple(x) for x in exps_tgt])
+
+    def get_simple_roots(roots):
+        k = roots.shape[1]
+        while True:
+            t = np.random.uniform(-1, 1, k)
+            projections = roots @ t
+            if np.min(np.abs(projections)) > 1e-5:
+                break
+        
+        pos_roots = roots[projections > 0]
+        
+        simple_roots = []
+        for v in pos_roots:
+            is_simple = True
+            for r in pos_roots:
+                if not np.array_equal(v, r):
+                    diff = v - r
+                    # Check if diff is in pos_roots
+                    if any(np.array_equal(diff, pr) for pr in pos_roots):
+                        is_simple = False
+                        break
+            if is_simple:
+                simple_roots.append(v)
+        return np.array(simple_roots)
+
+    basisX = get_simple_roots(exps_src)
+    basisY = get_simple_roots(exps_tgt)
+
+    if len(basisX) != len(vars_src) or len(basisY) != len(vars_tgt):
+        return f"Failed: Extracted {len(basisX)} and {len(basisY)} simple roots instead of {len(vars_src)}."
+
+    final_M = None
+    for p in itertools.permutations(range(len(basisY))):
+        basisY_perm = basisY[list(p)]
+        try:
+            M = np.linalg.solve(basisX, basisY_perm)
+        except np.linalg.LinAlgError:
+            continue
+            
+        M_round = np.round(M)
+        if np.allclose(M, M_round, atol=1e-5):
+            M_int = M_round.astype(int)
+            mapped_src = exps_src @ M_int
+            mapped_sorted = sorted([tuple(x) for x in mapped_src])
+            if mapped_sorted == target_sorted:
+                final_M = M_int
+                break
+
+    if final_M is None:
+        return "Failed: No isomorphic mapping found between the root systems."
+
+    rules = {}
+    for i in range(len(vars_src)):
+        mapped_val = 1
+        for j in range(len(vars_tgt)):
+            if final_M[i, j] != 0:
+                mapped_val *= vars_tgt[j] ** int(final_M[i, j])
+        rules[vars_src[i]] = mapped_val
+
+    return rules
