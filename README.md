@@ -90,6 +90,34 @@ hs = hilbert_series_coulomb(quiver, order=5, refined=True)
 ```
 Returns a Sympy polynomial in $t$ and node fugacities $z_i$.
 
+## Wreathed Hilbert Series
+
+You can compute the wreathed (discrete gauged) Hilbert Series over the quiver's structural symmetries.
+
+```python
+from mqtools import Quiver, QuiverNode
+from mqtools.analysis import generate_subgroup
+
+# Define E4 quiver (A_4 affine, cycle of 5 nodes)
+nodes = [QuiverNode(rank=1)] * 5
+edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (4, 0, 1)]
+q = Quiver(nodes, edges)
+
+# 1. Full symmetry group (E4 wr D_10)
+# By default, wreathed_HS automatically finds and gauges the full automorphism group
+hs_d10 = q.wreathed_HS(order=12, gauge_fix=True, as_list=True)
+print("E4 wr D10 HS:", hs_d10)
+
+# 2. Subgroup (E4 wr Z_2)
+# Pass specific generators to `generate_subgroup` to restrict the gauged symmetry
+z2_generators = [[(1, 4), (2, 3)]]  # A single reflection element
+z2_group = generate_subgroup(z2_generators, list(q.graph.nodes()))
+
+hs_z2 = q.wreathed_HS(group=z2_group, order=12, gauge_fix=True, as_list=True)
+print("E4 wr Z2 HS:", hs_z2)
+```
+
+
 ## Higgs Branch Hilbert Series
 
 ```python

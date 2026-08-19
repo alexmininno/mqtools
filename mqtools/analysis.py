@@ -1,4 +1,4 @@
-from typing import List, Union, Optional
+from typing import List, Union, Optional, Tuple
 import networkx as nx
 import numpy as np
 from .core import Quiver
@@ -222,3 +222,98 @@ def get_generating_partitions(quiver: Quiver) -> List[List[int]]:
         partitions.append(rho)
 
     return partitions
+
+
+def get_symmetries(quiver: Quiver) -> List[List[Tuple[int, ...]]]:
+    """
+    Returns the graph automorphism group of the quiver as a list of permutations.
+    Each permutation is represented by its disjoint cycle tuples.
+    """
+    from networkx.algorithms import isomorphism
+
+    def node_match(n1, n2):
+        d1 = n1.get("data")
+        d2 = n2.get("data")
+        if not d1 or not d2:
+            return True
+        return (d1.rank == d2.rank and 
+                getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U") and 
+                d1.is_flavor == d2.is_flavor)
+
+    def edge_match(e1, e2):
+        return e1.get("weight", 1) == e2.get("weight", 1)
+
+    matcher = isomorphism.GraphMatcher(
+        quiver.graph, quiver.graph, node_match=node_match, edge_match=edge_match
+    )
+    
+    group_cycles = []
+    nodes = list(quiver.graph.nodes())
+    for mapping in matcher.isomorphisms_iter():
+        visited = set()
+        cycles = []
+        for n in nodes:
+            if n not in visited:
+                curr = n
+                cycle = []
+                while curr not in visited:
+                    visited.add(curr)
+                    cycle.append(curr)
+                    curr = mapping[curr]
+                if len(cycle) > 1:
+                    cycles.append(tuple(cycle))
+        group_cycles.append(cycles)
+        
+    return group_cycles
+
+
+def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[Tuple[int, ...]]]:
+    """
+    Generates the closed subgroup from a list of generators.
+    Each generator is a list of disjoint cycle tuples.
+    `nodes` is the list of node identifiers that are permuted.
+    """
+    n_nodes = len(nodes)
+    node_to_idx = {n: i for i, n in enumerate(nodes)}
+    idx_to_node = {i: n for i, n in enumerate(nodes)}
+    
+    def cycles_to_perm(cycles):
+        perm = list(range(n_nodes))
+        for cycle in cycles:
+            for i in range(len(cycle)):
+                curr_idx = node_to_idx[cycle[i]]
+                next_idx = node_to_idx[cycle[(i + 1) % len(cycle)]]
+                perm[curr_idx] = next_idx
+        return tuple(perm)
+        
+    def perm_to_cycles(perm):
+        visited = set()
+        cycles = []
+        for i in range(n_nodes):
+            if i not in visited:
+                curr = i
+                cycle = []
+                while curr not in visited:
+                    visited.add(curr)
+                    cycle.append(idx_to_node[curr])
+                    curr = perm[curr]
+                if len(cycle) > 1:
+                    cycles.append(tuple(cycle))
+        return cycles
+        
+    gen_perms = [cycles_to_perm(g) for g in generators]
+    
+    id_perm = tuple(range(n_nodes))
+    subgroup_perms = {id_perm}
+    queue = [id_perm]
+    
+    while queue:
+        curr = queue.pop(0)
+        for g in gen_perms:
+            # Composition: next_state[i] = g[curr[i]]
+            next_state = tuple(g[curr[i]] for i in range(n_nodes))
+            if next_state not in subgroup_perms:
+                subgroup_perms.add(next_state)
+                queue.append(next_state)
+                
+    return [perm_to_cycles(p) for p in subgroup_perms]

@@ -39,3 +39,14 @@ For $A_{\text{odd}}$ edge-bisecting, the constraint $\prod z_i = 1$ enforces a f
 - In 3d $\mathcal{N}=4$ quiver gauge theories, the topological symmetry $U(1)^N$ of the quiver dictates the refinement fugacities of the Hilbert Series.
 - When the true isometry of the moduli space enhances (e.g., $SO(2k)$ instead of $SO(2k-1)$), the physical quiver only provides enough refined fugacities ($k-1$) to parameterize the maximal torus of the embedded subgroup.
 - For $A_{2k-1}$ edge-bisecting, the fugacities exactly map to the fundamental simple roots of the embedded $B_{k-1}$ subgroup, mapping $z_i = y_i / y_{i+1}$ (for $1 \le i \le k-2$) and $z_{k-1} = y_{k-1}$.
+
+## [2026-08-19] Wreathed/Twisted Hilbert Series (coulomb branch)
+- **Tooling updated**: Added `compute_twisted_hs_coulomb` in `coulomb.py` handling dynamic quiver folding based on permutation cycle length scaling and crossed-edge tracking.
+- **Numba Logic modified**: Core DP and DFS algorithms adapted to process `cycle_lengths` and missing arguments `edge_t`, `half_int_flag`.
+- **API Change**: `wreathed_HS()` attached directly to the `Quiver` object in `quiver.py`, automatically resolving the subgroup generation over input generators through `get_symmetries`.
+
+
+## 2026-08-19: Wreathed Hilbert Series Gauge Fixing & Decoupling
+- When evaluating the twisted/wreathed Hilbert Series of a quiver over a non-trivial subgroup action, the overall $U(1)$ gauge symmetry must be carefully decoupled to prevent divergence.
+- The correct procedure requires applying the gauge-fixing (e.g. setting $m = 0$) specifically to a node that is **left invariant** by the symmetry group action (a cycle of length 1). Applying it to an arbitrary mixed node breaks the symmetry evaluation.
+- Additionally, the unrefined $U(1)$ decoupling step (multiplying by $1-t^2$) must be actively applied to the final unrefined result just as it is in the normal Coulomb branch evaluation.

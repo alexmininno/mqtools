@@ -43,3 +43,26 @@
   - Inserted the mathematically identified pattern explaining that for edge-bisecting cases, the quiver's $k-1$ topological fugacities map precisely to the fundamental simple roots of the embedded $SO(2k-1)$ flavor subgroup of the $SO(2k)$ moduli space.
 - **Current State**: The paper draft now accurately reflects the refined mathematical derivation that we built and validated using `mqtools`.
 - **Pending Blockers**: None.
+
+## [2026-08-19] Wreathed Hilbert Series for Magnetic Quivers
+- **Work Completed**:
+  - Implemented `get_symmetries` and `generate_subgroup` in `mqtools/analysis.py` utilizing `networkx` GraphMatcher.
+  - Implemented the 'folding' logic for twisting quiver computations within `compute_twisted_hs_coulomb` in `mqtools/hilbert_series/branches/coulomb.py`.
+  - Added support for intrinsic dimension scaling, parameter tracking, and crossed-edges adjustments utilizing the existing `local_monopole_dim_2x`.
+  - Upgraded the optimized DFS and DP Numba solvers (`compute_dfs_refined_numba`, `compute_dfs_parallel_refined_numba`, `compute_dp_numba`) to process properties for folded cycles.
+  - Exported the overarching method `wreathed_HS()` in the main `Quiver` class within `mqtools/quiver.py`.
+- **Current State**: The Hilbert series solvers compute wreathed/folded series accurately. Tested standard $E_3 \wr S_3$ via cyclical configuration, with exact dimensional shifts resulting properly. 
+- **Pending Blockers**: None.
+- **Next Steps**: Validate computations against analytic sequences for $E_4 \wr D_{10}$ and $E_5 \wr D_8$. Evaluate implementation integration with topological/fugacity symmetries tracking.
+
+## [2026-08-19] Wreathed Hilbert Series Verification & Bug Fixes
+- **Work Completed**:
+  - Identified and fixed 3 logic bugs in `mqtools/hilbert_series/branches/coulomb.py` regarding the wreathed Hilbert series evaluation.
+  - Corrected the topological sign calculation to use the folded flux `m[0]` instead of the cycle-sum `sum(m)`, which always resulted in an even number and ignored the topological sign.
+  - Adjusted gauge-fixing to lock the node invariant under the group twist (`len(C) == 1`), rather than the arbitrary 0th cycle, preventing divergent evaluations.
+  - Added the necessary $U(1)$ decoupling logic (multiplication by $1-t^2$) to the unrefined `as_list` return in `_evaluate_hs_twisted_element`.
+  - Thoroughly verified the outputs of $E_3 \wr \mathbb{Z}_3$, $E_3 \wr S_3$, $E_4 \wr D_{10}$, and $E_5 \wr D_8$ against the benchmark `Mathematica` logic and Draft formulas, showing exact matching.
+  - Appended documentation detailing how to use `wreathed_HS` for the full symmetry group and subgroups inside `README.md`.
+- **Current State**: `mqtools` is now fully capable of evaluating wreathed Hilbert series that correctly decouple overall $U(1)$ and insert correct parity signs.
+- **Pending Blockers**: None.
+- **Next Steps**: Await further guidance or continue theoretical evaluations and drafts.

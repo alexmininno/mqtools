@@ -213,7 +213,7 @@ def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
     return weight * pair_sum
 
 @njit
-def compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, max_mem_gb, bits_arr):
+def compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset, half_int_flag, max_mem_gb, bits_arr):
     # Calculate shifts and masks for variable bit-packing
     shifts = np.zeros(num_nodes, dtype=np.int64)
     masks = np.zeros(num_nodes, dtype=np.int64)
@@ -799,7 +799,14 @@ def estimate_hs_complexity(quiver, max_flux=10, force_dfs=False, gauge_fix=None,
                         if m[-2] >= abs(m[-1]):
                             f_list.append(m)
                             
-        if gauge_fix and i == 0:
+        # Find the cycle to gauge fix: preferably a cycle of length 1
+        cycle_to_fix = 0
+        for idx, C_test in enumerate(cycles):
+            if len(C_test) == 1:
+                cycle_to_fix = idx
+                break
+                
+        if gauge_fix and i == cycle_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         num_fluxes.append(len(f_list))
         
@@ -961,7 +968,14 @@ def _evaluate_hs_coulomb(quiver, max_flux=None, order=10, gauge_fix=None, as_lis
                         if m[-2] >= abs(m[-1]):
                             f_list.append(m)
                             
-        if gauge_fix and i == 0:
+        # Find the cycle to gauge fix: preferably a cycle of length 1
+        cycle_to_fix = 0
+        for idx, C_test in enumerate(cycles):
+            if len(C_test) == 1:
+                cycle_to_fix = idx
+                break
+                
+        if gauge_fix and i == cycle_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
         
@@ -1142,3 +1156,340 @@ def _evaluate_hs_coulomb(quiver, max_flux=None, order=10, gauge_fix=None, as_lis
         if total_res[e] != 0:
             res_expr += int(total_res[e]) * (t_sym**(sp.Rational(e, 2)))
     return res_expr
+
+def compute_twisted_hs_coulomb(quiver, group_elements, max_flux=None, order=10, gauge_fix=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False):
+    import sympy as sp
+    from collections import defaultdict
+    
+    if max_flux is None:
+        max_flux = order
+        
+    has_ortho = False
+    for n in quiver.graph.nodes():
+        node_data = quiver.graph.nodes[n]["data"]
+        if not getattr(node_data, "is_flavor", False):
+            alg = getattr(node_data, "algebra", "U")
+            if alg in ("SO", "USp"):
+                has_ortho = True
+                break
+                
+    if has_ortho:
+        if gauge_fix is None:
+            gauge_fix = False
+        hs_int = _average_twisted_hs(quiver, group_elements, max_flux, order, gauge_fix, as_list, max_mem_gb, dp_width_threshold, dp_state_threshold, num_cpus, force_dfs, refined, False)
+        hs_half = _average_twisted_hs(quiver, group_elements, max_flux, order, gauge_fix, as_list, max_mem_gb, dp_width_threshold, dp_state_threshold, num_cpus, force_dfs, refined, True)
+        return (hs_int, hs_half)
+    else:
+        return _average_twisted_hs(quiver, group_elements, max_flux, order, gauge_fix, as_list, max_mem_gb, dp_width_threshold, dp_state_threshold, num_cpus, force_dfs, refined, False)
+
+def _average_twisted_hs(quiver, group_elements, max_flux, order, gauge_fix, as_list, max_mem_gb, dp_width_threshold, dp_state_threshold, num_cpus, force_dfs, refined, half_integer):
+    import sympy as sp
+    
+    total_series = None
+    for g in group_elements:
+        res = _evaluate_hs_twisted_element(quiver, g, max_flux, order, gauge_fix, as_list, max_mem_gb, dp_width_threshold, dp_state_threshold, num_cpus, force_dfs, refined, half_integer)
+        if total_series is None:
+            total_series = res
+        else:
+            if refined or not as_list:
+                total_series += res
+            else:
+                total_series = [total_series[i] + res[i] for i in range(len(res))]
+    
+    if refined or not as_list:
+        return sp.expand(total_series / len(group_elements))
+    else:
+        return [c // len(group_elements) for c in total_series]
+
+def _evaluate_hs_twisted_element(quiver, g, max_flux, order, gauge_fix, as_list, max_mem_gb, dp_width_threshold, dp_state_threshold, num_cpus, force_dfs, refined, half_integer):
+    import sympy as sp
+    order_2x = 2 * order
+    gauge_nodes = []
+    flavor_map = {}
+    has_flavor = False
+    
+    sorted_indices = sorted(quiver.graph.nodes())
+    for idx in sorted_indices:
+        node_data = quiver.graph.nodes[idx]["data"]
+        rank = node_data.rank
+        if node_data.is_flavor:
+            flavor_map[idx] = tuple([0] * rank)
+            has_flavor = True
+        else:
+            gauge_nodes.append(idx)
+            
+    if gauge_fix is None:
+        gauge_fix = not has_flavor
+
+    node_to_cycle = {}
+    cycles = []
+    
+    for cycle in g:
+        g_cycle = [u for u in cycle if u in gauge_nodes]
+        if g_cycle:
+            cycles.append(g_cycle)
+            for u in g_cycle:
+                node_to_cycle[u] = len(cycles) - 1
+                
+    for u in gauge_nodes:
+        if u not in node_to_cycle:
+            cycles.append([u])
+            node_to_cycle[u] = len(cycles) - 1
+            
+    num_cycles = len(cycles)
+    
+    flux_lists = []
+    for i, C in enumerate(cycles):
+        u = C[0]
+        rank = quiver.graph.nodes[u]["data"].rank
+        algebra = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+        if half_integer:
+            f_list_raw = list(itertools.combinations_with_replacement(range(2*max_flux - 1, -2*max_flux - 1, -2), rank))
+        else:
+            f_list_raw = list(itertools.combinations_with_replacement(range(max_flux, -max_flux - 1, -1), rank))
+            
+        f_list = []
+        for m in f_list_raw:
+            if algebra == "U":
+                f_list.append(m)
+            elif algebra == "USp":
+                if m[-1] >= 0: f_list.append(m)
+            elif algebra == "SO":
+                N = quiver.graph.nodes[u]["data"].N if hasattr(quiver.graph.nodes[u]["data"], "N") else 2 * rank
+                if N % 2 == 1:
+                    if m[-1] >= 0: f_list.append(m)
+                else:
+                    if rank == 1:
+                        f_list.append(m)
+                    else:
+                        if m[-2] >= abs(m[-1]):
+                            f_list.append(m)
+                            
+        # Find the cycle to gauge fix: preferably a cycle of length 1
+        cycle_to_fix = 0
+        for idx, C_test in enumerate(cycles):
+            if len(C_test) == 1:
+                cycle_to_fix = idx
+                break
+                
+        if gauge_fix and i == cycle_to_fix:
+            f_list = [m for m in f_list if m[-1] == 0]
+        flux_lists.append(f_list)
+        
+    max_fluxes_per_node = max(len(fl) for fl in flux_lists) if flux_lists else 0
+    max_rank = max(len(fl[0]) for fl in flux_lists) if flux_lists else 0
+    
+    offset = max(200, 10 * order)
+    ranks = np.zeros(num_cycles, dtype=np.int32)
+    num_fluxes = np.zeros(num_cycles, dtype=np.int32)
+    flux_arr = np.zeros((num_cycles, max_fluxes_per_node, max_rank), dtype=np.int32)
+    dim2_arr = np.full((num_cycles, max_fluxes_per_node), 999999, dtype=np.int32)
+    COEFF_SIZE = order_2x + offset + 1
+    coeff_arr = np.zeros((num_cycles, max_fluxes_per_node, COEFF_SIZE), dtype=np.int64)
+    cycle_lengths = np.zeros(num_cycles, dtype=np.int64)
+    
+    cut_weights = np.zeros(num_cycles, dtype=np.int32)
+    
+    g_map = {}
+    for cycle in g:
+        for idx in range(len(cycle)):
+            g_map[cycle[idx]] = cycle[(idx + 1) % len(cycle)]
+    
+    for u in gauge_nodes:
+        if u not in g_map:
+            g_map[u] = u
+            
+    for u in gauge_nodes:
+        for v in quiver.graph.neighbors(u):
+            if v in gauge_nodes and u < v:
+                w = quiver.graph.edges[u, v].get("weight", 1)
+                c_u = node_to_cycle[u]
+                if g_map[u] == v and g_map[v] == u:
+                    cut_weights[c_u] += w
+                    
+    for i, C in enumerate(cycles):
+        u_rep = C[0]
+        L = len(C)
+        cycle_lengths[i] = L
+        ranks[i] = quiver.graph.nodes[u_rep]["data"].rank
+        fl = flux_lists[i]
+        num_fluxes[i] = len(fl)
+        
+        internal_w = 0
+        for u in C:
+            for v in quiver.graph.neighbors(u):
+                if v in C and u < v:
+                    internal_w += quiver.graph.edges[u, v].get("weight", 1)
+                    
+        for f_idx, m in enumerate(fl):
+            flux_arr[i, f_idx, :len(m)] = m
+            
+            d2_base = sum(local_monopole_dim_2x(quiver, u, m, flavor_map) for u in C)
+            
+            alg = getattr(quiver.graph.nodes[u_rep]["data"], "algebra", "U")
+            edge_t_val = 1 if alg in ("SO", "USp") else 0
+            int_edge_dim = 0
+            if internal_w > 0:
+                rank_rep = ranks[i]
+                for a in range(rank_rep):
+                    for b in range(rank_rep):
+                        v1 = m[a] - m[b]
+                        int_edge_dim += abs(v1)
+                        if edge_t_val == 1:
+                            v2 = m[a] + m[b]
+                            int_edge_dim += abs(v2)
+                int_edge_dim *= internal_w
+                
+            d2_l = d2_base + int_edge_dim
+            if half_integer:
+                d2_l = d2_l // 2
+            dim2_arr[i, f_idx] = d2_l
+            
+            if d2_l <= order_2x:
+                N_u = getattr(quiver.graph.nodes[u_rep]["data"], "N", 2*ranks[i]) if alg == "SO" else None
+                p_dict = prefactor_series_2x(m, order_2x - d2_l, alg, N_u)
+                
+                p_scaled = {}
+                for e, c in p_dict.items():
+                    if e * L <= order_2x - d2_l:
+                        p_scaled[e * L] = c
+                
+                if cut_weights[i] > 0:
+                    if (cut_weights[i] * m[0]) % 2 != 0:
+                        for e in p_scaled:
+                            p_scaled[e] = -p_scaled[e]
+                            
+                for e2, c in p_scaled.items():
+                    if e2 < COEFF_SIZE:
+                        coeff_arr[i, f_idx, e2] = c
+
+    edge_u, edge_v, edge_w, edge_t = [], [], [], []
+    for i, C_i in enumerate(cycles):
+        for j, C_j in enumerate(cycles):
+            if i < j:
+                weight = 0
+                for u in C_i:
+                    for v in C_j:
+                        if quiver.graph.has_edge(u, v):
+                            weight += quiver.graph.edges[u, v].get("weight", 1)
+                if weight > 0:
+                    edge_u.append(i)
+                    edge_v.append(j)
+                    edge_w.append(weight)
+                    u_rep = C_i[0]
+                    v_rep = C_j[0]
+                    alg_u = getattr(quiver.graph.nodes[u_rep]["data"], "algebra", "U")
+                    alg_v = getattr(quiver.graph.nodes[v_rep]["data"], "algebra", "U")
+                    is_ortho_edge = 1 if (alg_u in ("SO", "USp") or alg_v in ("SO", "USp")) else 0
+                    edge_t.append(is_ortho_edge)
+
+    edge_u = np.array(edge_u, dtype=np.int32)
+    edge_v = np.array(edge_v, dtype=np.int32)
+    edge_w = np.array(edge_w, dtype=np.int32)
+    edge_t = np.array(edge_t, dtype=np.int32)
+
+    if num_cycles == 0:
+        if refined:
+            return sp.Integer(1)
+        else:
+            res = [0] * (order + 1)
+            res[0] = 1
+            return res
+
+    bits_arr = np.zeros(num_cycles, dtype=np.int32)
+    total_bits = 0
+    for idx in range(num_cycles):
+        nf = num_fluxes[idx]
+        b = int(np.ceil(np.log2(nf + 1)))
+        bits_arr[idx] = b
+        total_bits += b
+
+    if total_bits > 64:
+        if num_cpus > 1:
+            import numba
+            numba.set_num_threads(num_cpus)
+            total_res = compute_dfs_parallel_numba(num_cycles, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, half_integer)
+        else:
+            total_res = compute_dfs_numba(num_cycles, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, half_integer)
+    else:
+        total_res = compute_dp_numba(num_cycles, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset, half_integer, max_mem_gb, bits_arr)
+
+    if refined:
+        weight_shifts = np.zeros(num_cycles + 1, dtype=np.int64)
+        weight_offsets = np.zeros(num_cycles, dtype=np.int64)
+        curr_shift = 0
+        for i in range(num_cycles):
+            r = ranks[i]
+            bits = int(np.ceil(np.log2(2 * r * max_flux * cycle_lengths[i] + 2)))
+            weight_shifts[i] = curr_shift
+            weight_offsets[i] = r * max_flux * cycle_lengths[i]
+            curr_shift += bits
+        weight_shifts[num_cycles] = curr_shift
+            
+        if curr_shift > 64:
+            raise ValueError("Refined HS weight packing exceeds 64 bits")
+            
+        if num_cpus > 1:
+            import numba
+            numba.set_num_threads(num_cpus)
+            res_dict = compute_dfs_parallel_refined_numba(num_cycles, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, weight_shifts[:-1], weight_offsets, half_integer, cycle_lengths)
+        else:
+            res_dict = compute_dfs_refined_numba(num_cycles, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, offset, weight_shifts[:-1], weight_offsets, half_integer, cycle_lengths)
+            
+        all_nodes = sorted(quiver.graph.nodes())
+        z_map = {node_idx: sp.Symbol(f"z{node_idx}") for node_idx in all_nodes}
+        t_sym = sp.Symbol("t")
+        final_poly = sp.Integer(0)
+        
+        sub_map = {}
+        if gauge_fix:
+            node0_idx = cycles[0][0]
+            r0 = quiver.graph.nodes[node0_idx]["data"].rank
+            rhs = 1
+            for i in range(1, num_cycles):
+                u_idx = cycles[i][0]
+                ri = quiver.graph.nodes[u_idx]["data"].rank
+                rhs *= z_map[u_idx]**(ri)
+            sub_map[z_map[node0_idx]] = rhs**sp.Rational(-1, r0)
+            
+        for packed_w, series in res_dict.items():
+            term_z = sp.Integer(1)
+            for i in range(num_cycles):
+                net_flux = (packed_w >> weight_shifts[i]) & ((1 << (weight_shifts[i+1] - weight_shifts[i])) - 1)
+                net_flux -= weight_offsets[i]
+                if net_flux != 0:
+                    u_idx = cycles[i][0]
+                    term_z *= z_map[u_idx]**net_flux
+            
+            if gauge_fix:
+                term_z = term_z.subs(sub_map)
+                
+            for e in range(order + 1):
+                c = series[2 * e]
+                if c != 0:
+                    final_poly += c * term_z * (t_sym**(2 * e))
+                    
+        return final_poly
+    else:
+        if gauge_fix:
+            fix_res = np.zeros(order_2x + 1, dtype=np.int64)
+            for e in range(order_2x + 1):
+                if e < 2:
+                    fix_res[e] = total_res[e]
+                else:
+                    fix_res[e] = total_res[e] - total_res[e - 2]
+            total_res = fix_res
+            
+        if as_list:
+            res = [0] * (order + 1)
+            for i in range(order + 1):
+                res[i] = total_res[2 * i]
+            return res
+        else:
+            t_sym = sp.Symbol("t")
+            poly = sp.Integer(0)
+            for i in range(order + 1):
+                c = total_res[2 * i]
+                if c != 0:
+                    poly += c * (t_sym**(2 * i))
+            return poly

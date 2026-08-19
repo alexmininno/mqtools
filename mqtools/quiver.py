@@ -87,3 +87,15 @@ class Quiver(CoreQuiver):
         plotting.plot_quiver(
             self, label=label, ax=ax, node_size=node_size, font_size=font_size
         )
+
+    def wreathed_HS(self, group=None, generators=None, **kwargs):
+        from .analysis import get_symmetries, generate_subgroup
+        from .hilbert_series import compute_twisted_hs_coulomb
+        
+        if group is None:
+            if generators is None:
+                generators = get_symmetries(self)
+            nodes = list(self.graph.nodes())
+            group = generate_subgroup(generators, nodes)
+            
+        return compute_twisted_hs_coulomb(self, group, **kwargs)

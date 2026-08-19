@@ -1,6 +1,6 @@
 from .utils.plethystics import PolySeries, PE, PL, PEF, PLF, plethystic_logarithm_list
 from .algebra.group_theory import haar_measure
-from .branches.coulomb import hilbert_series_coulomb, delta_contribution
+from .branches.coulomb import hilbert_series_coulomb, delta_contribution, compute_twisted_hs_coulomb
 from .branches.higgs import hilbert_series_higgs
 
 __all__ = [
@@ -14,4 +14,5 @@ __all__ = [
     "hilbert_series_coulomb",
     "delta_contribution",
     "hilbert_series_higgs",
+    "compute_twisted_hs_coulomb",
 ]
