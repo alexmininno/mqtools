@@ -4,13 +4,20 @@ from typing import List
 
 def sort_algebra_labels(labels: List[str]) -> List[str]:
     """
-    Sorts algebra labels (A1, D4, E6^(1), etc.) based on standard priority:
-    A, D, E, C, B, F, G.
+    Sorts algebra labels (e.g., A1, D4, E6^(1)) based on standard priority.
 
-    Sorting key:
-    1. Algebra Priority (A=1, D=2, E=3, C=4, B=5, F=6, G=7)
-    2. Finite before Affine (Finite=0, Affine=1)
-    3. Label string (A1, A2...)
+    The priority order is: A, D, E, C, B, F, G.
+
+    Sorting key criteria:
+        1. Algebra Priority (A=1, D=2, E=3, C=4, B=5, F=6, G=7)
+        2. Finite before Affine (Finite=0, Affine=1)
+        3. Lexicographical string sorting for labels (e.g., A1, A2...)
+
+    Args:
+        labels (List[str]): A list of algebra labels to sort.
+
+    Returns:
+        List[str]: The sorted list of algebra labels.
     """
     priority = {"A": 1, "D": 2, "E": 3, "C": 4, "B": 5, "F": 6, "G": 7}
 

@@ -14,6 +14,9 @@ def dual_partition(partition: List[int]) -> List[int]:
 class NilpotentOrbitCatalog:
     """
     Catalog of nilpotent orbits and their properties.
+    
+    Provides methods to calculate dimensions of nilpotent orbits for classical 
+    and exceptional algebras, and to identify orbits from their Higgs Branch dimensions.
     """
 
     @staticmethod
@@ -69,13 +72,19 @@ class NilpotentOrbitCatalog:
     @staticmethod
     def identify_classical(algebra_type: str, n: int, target_dim: int) -> List[List[int]]:
         """
-        Returns a list of partitions corresponding to nilpotent orbits
-        of the specified algebra ('A', 'B', 'C', 'D') and rank/size `n`
-        that match the `target_dim`.
-        For A, size is N+1 for su(N+1).
-        For B, size is 2N+1 for so(2N+1).
-        For C, size is 2N for usp(2N).
-        For D, size is 2N for so(2N).
+        Identifies classical nilpotent orbits by their dimension.
+
+        Args:
+            algebra_type (str): The classical algebra family ('A', 'B', 'C', 'D').
+            n (int): The parameter characterizing the rank/size.
+                - For A: size is N+1 for su(N+1).
+                - For B: size is 2N+1 for so(2N+1).
+                - For C: size is 2N for usp(2N).
+                - For D: size is 2N for so(2N).
+            target_dim (int): The target complex dimension of the orbit.
+
+        Returns:
+            List[List[int]]: A list of partitions corresponding to the matching orbits.
         """
         candidates = []
         partitions = NilpotentOrbitCatalog.get_classical_partitions(n)
@@ -161,8 +170,14 @@ class NilpotentOrbitCatalog:
     @staticmethod
     def identify_orbit(algebra_str: str, target_dim: int) -> List[str]:
         """
-        Main entry point. Algebra_str examples: 'A2', 'B3', 'C4', 'D5', 'E6', 'F4'
-        Returns a list of strings representing the candidate partitions or labels.
+        Main entry point for identifying nilpotent orbits.
+        
+        Args:
+            algebra_str (str): The algebra name (e.g., 'A2', 'B3', 'C4', 'D5', 'E6', 'F4').
+            target_dim (int): The complex dimension of the orbit closure (often the Coulomb Branch dimension).
+
+        Returns:
+            List[str]: A list of strings representing the candidate partitions or Bala-Carter labels.
         """
         fam = algebra_str[0].upper()
         if fam in ['G', 'F', 'E']:

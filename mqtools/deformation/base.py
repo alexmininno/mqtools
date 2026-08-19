@@ -10,7 +10,10 @@ from .subquiver import SubQuiver, SubQuiverIterator
 class BaseDeformer:
     """
     Base class for Quiver deformations and subtractions.
-    Provides shared logic for finding subquivers and matching templates.
+
+    This class provides shared logic for identifying subquivers and matching them 
+    against finite or affine Dynkin templates. It is intended to be subclassed by 
+    specific deformation implementations (e.g., `QuiverSubtraction`, `QuiverDeformer`).
     """
 
     def __init__(self, quiver: Quiver):
@@ -24,7 +27,17 @@ class BaseDeformer:
         include_finite: bool = False,
     ) -> List[Tuple[str, Quiver]]:
         """
-        Retrieves and sorts templates based on criteria.
+        Retrieves and sorts Dynkin quiver templates based on the specified criteria.
+
+        Args:
+            rank_limit (int): The maximum rank (size) of the templates to generate.
+            algebra (Union[str, List[str]], optional): Specific algebra families to include 
+                (e.g., 'A', 'D', 'E'). If None, all are included.
+            include_affine (bool): Whether to include affine Dynkin diagrams. Defaults to True.
+            include_finite (bool): Whether to include finite Dynkin diagrams. Defaults to False.
+
+        Returns:
+            List[Tuple[str, Quiver]]: A sorted list of tuples containing the template name and the `Quiver` object.
         """
         templates = []
         if include_finite:
@@ -42,8 +55,16 @@ class BaseDeformer:
         self, sub: SubQuiver, template: Quiver
     ) -> Generator[dict, None, None]:
         """
-        Yields all isomorphic mappings from subquiver nodes to template nodes.
-        Mapping: {parent_node_idx: template_node_idx}
+        Yields all isomorphic mappings from the subquiver's nodes to the template's nodes.
+
+        The matching considers the graph connectivity and numerical edge weights.
+
+        Args:
+            sub (SubQuiver): The subquiver to match.
+            template (Quiver): The Dynkin template to match against.
+
+        Yields:
+            dict: A mapping dictionary of the form `{parent_node_idx: template_node_idx}`.
         """
         # Match by connectivity and edge weights
         em = nx.isomorphism.numerical_edge_match("weight", 1)
@@ -58,6 +79,15 @@ class BaseDeformer:
     def _is_physically_valid(self, sub: SubQuiver) -> bool:
         """
         Checks if the subquiver contains at least one physical (non-rebalancing) node.
+
+        A subquiver consisting entirely of rebalancing nodes (U(1) gauge nodes added 
+        during previous subtractions) is usually not physically meaningful to subtract again.
+
+        Args:
+            sub (SubQuiver): The subquiver to check.
+
+        Returns:
+            bool: True if it contains at least one physical node, False otherwise.
         """
         for q_idx in sub.node_indices:
             q_node = self.quiver.graph.nodes[q_idx]["data"]

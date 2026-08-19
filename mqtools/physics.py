@@ -3,11 +3,20 @@ from .core import Quiver
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
     """
-    Compute excess number for a single node based on its algebra.
-    For U(N): N_f - 2N
-    For SO(N): N_f - N + 1
-    For USp(2N): N_f - 2N - 1
-    (Where N_f is the sum of neighbor ranks)
+    Compute the excess number for a single node based on its algebra and neighbors.
+
+    The excess number represents the balance of flavors:
+        - For U(N): N_f - 2N
+        - For SO(N): N_f - N + 1
+        - For USp(2N): N_f - 2N - 1
+    (Where N_f is the sum of neighbor ranks connected to the node, weighted by edge multiplicity).
+
+    Args:
+        quiver (Quiver): The quiver object.
+        node_idx (int): The index of the node in the quiver graph.
+
+    Returns:
+        int: The computed excess number for the node.
     """
     node_data = quiver.graph.nodes[node_idx]["data"]
     node_rank = node_data.rank
@@ -28,8 +37,16 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
         return n_f - 2 * node_rank
 
 
-def compute_excess(quiver: Quiver):
-    """Computes and assigns excess numbers to all nodes in the quiver."""
+def compute_excess(quiver: Quiver) -> None:
+    """
+    Computes and assigns excess numbers to all nodes in the quiver.
+    
+    This function iterates through all nodes in the quiver and updates their
+    `excess_number` attribute in place.
+
+    Args:
+        quiver (Quiver): The quiver object to update.
+    """
     for i in quiver.graph.nodes():
         excess = _compute_node_excess(quiver, i)
         quiver.graph.nodes[i]["data"].excess_number = excess
@@ -37,7 +54,16 @@ def compute_excess(quiver: Quiver):
 
 def dim_hb(quiver: Quiver) -> int:
     """
-    Compute dimension of Higgs Branch.
+    Compute the dimension of the Higgs Branch of the quiver.
+
+    Formula: sum(weight * rank_u * rank_v for all edges) - sum(rank_v^2 for gauge nodes) - decouple
+    (Where decouple is -1 if there are no flavor nodes).
+
+    Args:
+        quiver (Quiver): The quiver object.
+
+    Returns:
+        int: The dimension of the Higgs Branch.
     """
     if quiver.n == 0:
         return 0
@@ -59,7 +85,18 @@ def dim_hb(quiver: Quiver) -> int:
 
 
 def dim_cb(quiver: Quiver) -> int:
-    """Compute dimension of Coulomb Branch."""
+    """
+    Compute the dimension of the Coulomb Branch of the quiver.
+
+    Formula: sum(rank_v for gauge nodes) - decouple
+    (Where decouple is 1 if there are no flavor nodes).
+
+    Args:
+        quiver (Quiver): The quiver object.
+
+    Returns:
+        int: The dimension of the Coulomb Branch.
+    """
     if quiver.n == 0:
         return 0
 
@@ -71,8 +108,14 @@ def dim_cb(quiver: Quiver) -> int:
 
 def validate_excess(quiver: Quiver, strict: bool = False):
     """
-    Checks if any node has negative excess (underbalanced).
-    Raises ValueError if strict is True.
+    Validates if any gauge node in the quiver has a negative excess (underbalanced).
+
+    Args:
+        quiver (Quiver): The quiver object.
+        strict (bool): If True, raises a ValueError when underbalanced nodes are found. Defaults to False.
+
+    Raises:
+        ValueError: If strict is True and the quiver is underbalanced.
     """
     ub_nodes = [
         i
@@ -88,10 +131,18 @@ def validate_excess(quiver: Quiver, strict: bool = False):
 
 def classify_quiver(quiver: Quiver) -> str:
     """
-    Classify the quiver as 'Good', 'Bad', or 'Ugly'.
-      - 'Bad' if there is at least one node with excess < -1 (Short-circuits).
-      - 'Ugly' if there are nodes with excess = -1 and no nodes with excess < -1.
-      - 'Good' if no underbalanced nodes (all excess >= 0).
+    Classifies the quiver balance based on the excess numbers of its gauge nodes.
+
+    Classes:
+        - 'Good': No underbalanced nodes (all gauge nodes have excess >= 0).
+        - 'Ugly': At least one node has excess == -1, but no node has excess < -1.
+        - 'Bad': At least one node has excess < -1.
+
+    Args:
+        quiver (Quiver): The quiver object to classify.
+
+    Returns:
+        str: The classification string ('Good', 'Bad', or 'Ugly').
     """
     has_ugly = False
     for i, node in quiver.graph.nodes(data=True):

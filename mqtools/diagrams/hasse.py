@@ -7,6 +7,10 @@ from .base import BaseDiagram
 class HasseDiagram(BaseDiagram):
     """
     Constructs a Hasse diagram of quiver subtractions.
+
+    This diagram represents the partially ordered set of theories reachable via 
+    affine Dynkin quiver subtractions. It is often used to map out the symplectic 
+    leaves of the moduli space (e.g., nilpotent orbit closures).
     """
 
     def build(
@@ -16,7 +20,16 @@ class HasseDiagram(BaseDiagram):
         max_depth: Optional[int] = None,
     ):
         """
-        Recursively builds the Hasse diagram using QuiverSubtraction.
+        Recursively builds the Hasse diagram by applying `QuiverSubtraction`.
+
+        It starts with the parent quiver at the root and recursively finds all valid 
+        affine subtractions. The result is a directed acyclic graph mapping the 
+        hierarchy of accessible quivers.
+
+        Args:
+            rank_limit (int): The maximum rank of affine Dynkin templates to consider. Defaults to 10.
+            algebra (List[str], optional): Specific algebra families to restrict the search to.
+            max_depth (int, optional): The maximum recursion depth for diagram generation.
         """
         root_id = self._add_quiver_node(self.parent_quiver)
         queue = [(root_id, 0)]

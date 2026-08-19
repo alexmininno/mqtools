@@ -48,6 +48,13 @@ def get_partitions(n: int) -> List[List[int]]:
 
 
 class StarQuiverDatabase:
+    """
+    Generator for creating databases of star-shaped quivers.
+    
+    A star-shaped quiver consists of a central U(N) gauge node with `k` 
+    T_rho(SU(N)) tails attached. This class generates configurations that satisfy 
+    given Coulomb Branch and Higgs Branch dimension constraints.
+    """
     def __init__(
         self,
         N: int,
@@ -63,8 +70,10 @@ class StarQuiverDatabase:
         Args:
             N (int): Rank of the central node.
             k (int): Number of T[SU(N)] tails to attach.
-            min_hb, max_hb (int): Higgs Branch range (inclusive).
-            min_cb, max_cb (int): Coulomb Branch range (inclusive).
+            min_hb (int, optional): Minimum Higgs Branch dimension (inclusive).
+            max_hb (int, optional): Maximum Higgs Branch dimension (inclusive).
+            min_cb (int, optional): Minimum Coulomb Branch dimension (inclusive).
+            max_cb (int, optional): Maximum Coulomb Branch dimension (inclusive).
         """
         self.N = N
         self.k = k
@@ -228,6 +237,9 @@ class StarQuiverDatabase:
 
 
 class E8QuiverDatabase(StarQuiverDatabase):
+    """
+    Specialized generator for E8-type star-shaped quivers.
+    """
     def __init__(
         self,
         N: int,
@@ -238,11 +250,19 @@ class E8QuiverDatabase(StarQuiverDatabase):
     ):
         """
         Initialize the E8 Quiver Database for a central rank N.
-        Constraints:
-        - k = 3 tails.
-        - Tail 1: length 1 (rho size 2).
-        - Tail 2: length 2 (rho size 3).
-        - Tail 3: length >= 5 (rho size >= 6).
+        
+        E8 constraints:
+        - Exactly k = 3 tails.
+        - Tail 1: Partition length 1 (rho size 2).
+        - Tail 2: Partition length 2 (rho size 3).
+        - Tail 3: Partition length >= 5 (rho size >= 6).
+        
+        Args:
+            N (int): Rank of the central node.
+            min_hb (int, optional): Minimum Higgs Branch dimension.
+            max_hb (int, optional): Maximum Higgs Branch dimension.
+            min_cb (int, optional): Minimum Coulomb Branch dimension.
+            max_cb (int, optional): Maximum Coulomb Branch dimension.
         """
         super().__init__(
             N, k=3, min_hb=min_hb, max_hb=max_hb, min_cb=min_cb, max_cb=max_cb
@@ -273,6 +293,9 @@ class E8QuiverDatabase(StarQuiverDatabase):
 
 
 class E7QuiverDatabase(StarQuiverDatabase):
+    """
+    Specialized generator for E7-type star-shaped quivers.
+    """
     def __init__(
         self,
         N: int,
@@ -283,11 +306,19 @@ class E7QuiverDatabase(StarQuiverDatabase):
     ):
         """
         Initialize the E7 Quiver Database for a central rank N.
-        Constraints:
-        - k = 3 tails.
-        - Tail 1: length 1 (rho size 2).
-        - Tail 2: length >= 3 (rho size >= 4).
-        - Tail 3: length >= 3 (rho size >= 4).
+        
+        E7 constraints:
+        - Exactly k = 3 tails.
+        - Tail 1: Partition length 1 (rho size 2).
+        - Tail 2: Partition length >= 3 (rho size >= 4).
+        - Tail 3: Partition length >= 3 (rho size >= 4).
+        
+        Args:
+            N (int): Rank of the central node.
+            min_hb (int, optional): Minimum Higgs Branch dimension.
+            max_hb (int, optional): Maximum Higgs Branch dimension.
+            min_cb (int, optional): Minimum Coulomb Branch dimension.
+            max_cb (int, optional): Maximum Coulomb Branch dimension.
         """
         super().__init__(
             N, k=3, min_hb=min_hb, max_hb=max_hb, min_cb=min_cb, max_cb=max_cb

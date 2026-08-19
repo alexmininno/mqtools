@@ -8,6 +8,9 @@ from ..quiver import Quiver, QuiverNode
 class AffineDynkinQuivers:
     """
     Database of Affine Dynkin Quivers up to a given algebra rank.
+    
+    This class generates `Quiver` objects representing affine Dynkin diagrams 
+    for families A, B, C, D, E, F, and G.
     """
 
     def __init__(
@@ -20,6 +23,18 @@ class AffineDynkinQuivers:
         algebra: Union[str, List[str]] = None,
         unique: bool = True,
     ):
+        """
+        Initialize the affine Dynkin quiver generator.
+
+        Args:
+            rank_algebra (int): Maximum rank of the algebras to generate.
+            min_hb (int, optional): Minimum Higgs Branch dimension.
+            max_hb (int, optional): Maximum Higgs Branch dimension.
+            min_cb (int, optional): Minimum Coulomb Branch dimension.
+            max_cb (int, optional): Maximum Coulomb Branch dimension.
+            algebra (Union[str, List[str]], optional): Specific algebra families to include.
+            unique (bool): If True, filters out isomorphic quivers using Weisfeiler-Lehman hashes.
+        """
         self.rank_algebra = rank_algebra
         self.min_hb = min_hb
         self.max_hb = max_hb
@@ -278,7 +293,9 @@ class AffineDynkinQuivers:
 class DynkinDiagram:
     """
     Database of Finite Dynkin Diagrams.
-    Derived from Affine Dynkin diagrams by removing the affine extension node.
+    
+    Finite Dynkin diagrams are derived from Affine Dynkin diagrams by 
+    removing the affine extension node.
     """
 
     @staticmethod

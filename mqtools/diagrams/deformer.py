@@ -7,7 +7,11 @@ from .base import BaseDiagram
 
 class DeformerDiagram(BaseDiagram):
     """
-    Constructs a diagram of quiver deformations.
+    Constructs a directed graph of valid quiver deformations (transitions).
+
+    This diagram represents the flow from a parent quiver to smaller quivers 
+    via scaled Dynkin subtractions. The resulting diagram maps the landscape 
+    of accessible Good theories with matching Higgs Branch dimensions.
     """
 
     def _get_quiver_hash(self, q) -> str:
@@ -51,8 +55,17 @@ class DeformerDiagram(BaseDiagram):
 
     def build(self, max_depth: Optional[int] = None, rank_limit: int = 10):
         """
-        Recursively builds the diagram using QuiverDeformer.
-        Constraints: Connected, Good, Same HB Dimension, Not Scaled Affine.
+        Recursively builds the deformation diagram by applying `QuiverDeformer`.
+
+        Valid transitions are retained only if the resulting quiver is:
+        1. Connected.
+        2. Classified as a 'Good' theory.
+        3. Possesses the exact same Higgs Branch dimension as the original parent quiver.
+        4. Is not a scaled affine quiver (to prevent infinite looping or trivial deformations).
+
+        Args:
+            max_depth (int, optional): The maximum depth to traverse in the deformation tree.
+            rank_limit (int): The maximum rank of Dynkin templates to consider for subtraction.
         """
         root_id = self._add_quiver_node(self.parent_quiver)
         target_hb = self.parent_quiver.dimHB()

@@ -1,3 +1,10 @@
+"""
+Lie algebra and representation theory toolkit.
+
+This module implements root systems, Weyl reflections, weight generation, and 
+character computation for semi-simple Lie algebras. It mirrors much of the 
+functionality found in the Mathematica LieART package.
+"""
 import numpy as np
 import collections
 import sympy as sp

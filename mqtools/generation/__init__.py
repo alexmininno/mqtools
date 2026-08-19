@@ -1,3 +1,11 @@
+"""
+Quiver generation algorithms.
+
+This module provides tools for generating finite and affine Dynkin quivers, 
+constructing T^sigma_rho(G) theories, and searching through configuration 
+spaces of star-shaped quivers for valid theories.
+"""
+
 from .t_rho_sigma import TSU, dual_partition, t_su_ranks, TSO_even, TSO_odd, TUSp, TUSp_prime
 from .merging import TSUMerger
 from .dynkin import AffineDynkinQuivers, DynkinDiagram
@@ -11,7 +19,11 @@ from .search import (
 __all__ = [
     "TSU",
     "dual_partition",
-    "t_su_ranks, TSO_even, TSO_odd, TUSp, TUSp_prime",
+    "t_su_ranks",
+    "TSO_even",
+    "TSO_odd",
+    "TUSp",
+    "TUSp_prime",
     "TSUMerger",
     "AffineDynkinQuivers",
     "DynkinDiagram",

@@ -5,7 +5,7 @@ from ..quiver import Quiver, QuiverNode
 
 def dual_partition(partition: List[int]) -> List[int]:
     """
-    Computes the dual (conjugate) partition.
+    Computes the dual (conjugate) partition (the transpose of the Young tableau).
     """
     if not partition:
         return []
@@ -256,7 +256,16 @@ def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, 
 
 
 def TSU(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
-    """Generates the Quiver for T^sigma_rho[SU(N)]."""
+    """
+    Generates the Quiver for the T^sigma_rho[SU(N)] theory.
+    
+    Args:
+        rho (List[int]): Partition of N.
+        sig (List[int], optional): Dual partition of N. Defaults to [1]*N if None.
+        
+    Returns:
+        Quiver: The constructed linear quiver for the T[SU(N)] family.
+    """
     ranks = t_su_ranks(rho, sig)
     quiver_nodes = []
     quiver_edges = []
@@ -282,17 +291,44 @@ def TSU(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
     return Quiver(quiver_nodes, quiver_edges)
 
 def TSO_even(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
-    """Generates the Quiver for T^sigma_rho[SO(2N)]."""
+    """
+    Generates the Quiver for the T^sigma_rho[SO(2N)] theory.
+    
+    Args:
+        rho (List[int]): Partition of 2N (even parts must have even multiplicity).
+        sig (List[int], optional): Dual partition. Defaults to [1]*2N if None.
+        
+    Returns:
+        Quiver: The constructed orthosymplectic linear quiver.
+    """
     ranks = t_so_even_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
 
 def TUSp(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
-    """Generates the Quiver for T^sigma_rho[USp(2N)]."""
+    """
+    Generates the Quiver for the T^sigma_rho[USp(2N)] theory.
+    
+    Args:
+        rho (List[int]): Partition of 2N (odd parts must have even multiplicity).
+        sig (List[int], optional): Dual partition. Defaults to [1]*2N if None.
+        
+    Returns:
+        Quiver: The constructed orthosymplectic linear quiver.
+    """
     ranks = t_usp_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
 
 def TSO_odd(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
-    """Generates the Quiver for T^sigma_rho[SO(2N+1)]."""
+    """
+    Generates the Quiver for the T^sigma_rho[SO(2N+1)] theory.
+    
+    Args:
+        rho (List[int]): Partition of 2N+1 (even parts must have even multiplicity).
+        sig (List[int], optional): Partition of 2N. Defaults to [1]*2N if None.
+        
+    Returns:
+        Quiver: The constructed orthosymplectic linear quiver.
+    """
     ranks = t_so_odd_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
 
@@ -353,7 +389,16 @@ def t_usp_prime_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[T
     return list(reversed(result))
 
 def TUSp_prime(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
-    """Generates the Quiver for T^sigma_rho[USp'(2N)]."""
+    """
+    Generates the Quiver for the T^sigma_rho[USp'(2N)] theory.
+    
+    Args:
+        rho (List[int]): Partition of 2N.
+        sig (List[int], optional): Dual partition. Defaults to [1]*2N if None.
+        
+    Returns:
+        Quiver: The constructed orthosymplectic linear quiver.
+    """
     ranks = t_usp_prime_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
 

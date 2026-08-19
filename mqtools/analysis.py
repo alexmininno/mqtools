@@ -4,8 +4,19 @@ import numpy as np
 from .core import Quiver
 
 
-def compute_connection(quiver: Quiver):
-    """Assign cluster IDs to connected components."""
+def compute_connection(quiver: Quiver) -> int:
+    """
+    Assigns string cluster IDs to all connected components of the quiver graph.
+
+    Nodes within the same connected component receive the same cluster ID.
+    The `cluster` attribute of each node is updated in place.
+
+    Args:
+        quiver (Quiver): The quiver object.
+
+    Returns:
+        int: The total number of connected components.
+    """
     # Reset clusters
     for _, node_data in quiver.graph.nodes(data=True):
         node_data["data"].cluster = None
@@ -27,10 +38,18 @@ def compute_connection(quiver: Quiver):
 def find_center_node(quiver: Quiver) -> Optional[int]:
     """
     Identifies the central node of a star-shaped quiver.
-    Criteria:
-    1. Node with degree >= 3.
-    2. If multiple nodes have degree >= 3, return None.
-    3. If linear, return node with max rank.
+
+    Criteria for central node:
+        1. A node with degree >= 3.
+        2. If multiple nodes have degree >= 3, returns None (not a simple star).
+        3. If the graph is linear (maximum degree <= 2), returns the node with the maximum rank.
+           In case of a tie in rank, degree is used as a secondary tie-breaker.
+
+    Args:
+        quiver (Quiver): The quiver object.
+
+    Returns:
+        Optional[int]: The index of the center node, or None if the quiver does not meet the criteria.
     """
     deg_map = dict(quiver.graph.degree())
     candidates = [n for n, d in deg_map.items() if d >= 3]
@@ -55,7 +74,18 @@ def find_center_node(quiver: Quiver) -> Optional[int]:
 
 def is_star_shaped(quiver: Quiver) -> bool:
     """
-    Checks if the quiver is star-shaped (Tree, Simply Laced, At most one center).
+    Checks if the quiver graph topology forms a valid star shape.
+
+    A quiver is star-shaped if:
+        1. The underlying graph is a tree (connected and acyclic).
+        2. It is simply laced (all edge weights are exactly 1).
+        3. It has at most one central branching node (degree >= 3).
+
+    Args:
+        quiver (Quiver): The quiver object.
+
+    Returns:
+        bool: True if the quiver is star-shaped, False otherwise.
     """
     # 1. Check for Tree structure (Connected + Acyclic)
     if quiver.n > 0 and not nx.is_tree(quiver.graph):
@@ -72,7 +102,18 @@ def is_star_shaped(quiver: Quiver) -> bool:
 
 
 def get_legs_lengths(quiver: Quiver) -> List[int]:
-    """Returns a sorted list of the lengths of the legs connected to the central node."""
+    """
+    Computes the lengths of the legs (branches) connected to the central node.
+
+    This function isolates the central node and counts the number of nodes in 
+    each resulting connected component.
+
+    Args:
+        quiver (Quiver): The star-shaped quiver object.
+
+    Returns:
+        List[int]: A sorted list of leg lengths in ascending order.
+    """
     center = find_center_node(quiver)
     if center is None:
         return []
@@ -102,11 +143,17 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     Dynkin diagram (An, Bn, Cn, Dn, E6, E7, E8, F4, G2).
 
     Strategy:
-    1. Compute GCD of all node ranks. If GCD <= 1, it is not scaled.
-    2. Divide every rank by the GCD to obtain the normalised quiver.
-    3. Check whether the normalised quiver is isomorphic (same graph topology,
-       edge weights, and node ranks) to any affine Dynkin template with the
-       same number of nodes, using a Weisfeiler-Lehman hash for efficiency.
+        1. Compute the Greatest Common Divisor (GCD) of all node ranks. If GCD <= 1, it is not scaled.
+        2. Divide every rank by the GCD to obtain the normalised quiver.
+        3. Check whether the normalised quiver is isomorphic (same graph topology,
+           edge weights, and node ranks) to any affine Dynkin template with the
+           same number of nodes, using a Weisfeiler-Lehman hash for efficiency.
+
+    Args:
+        quiver (Quiver): The quiver object to check.
+
+    Returns:
+        bool: True if the quiver is a non-trivially scaled affine Dynkin diagram, False otherwise.
     """
     # Import locally to avoid circular import: analysis -> dynkin -> quiver -> analysis
     from .generation.dynkin import AffineDynkinQuivers
@@ -148,7 +195,16 @@ def is_scaled_affine(quiver: Quiver) -> bool:
 
 
 def is_e_shaped(quiver: Quiver, series: str) -> bool:
-    """Checks if the quiver matches E6, E7, E8 structure based on leg lengths."""
+    """
+    Checks if the star-shaped quiver matches the leg-length structure of an E-series Dynkin diagram.
+
+    Args:
+        quiver (Quiver): The star-shaped quiver.
+        series (str): The E-series type to check against ("E6", "E7", or "E8").
+
+    Returns:
+        bool: True if the leg lengths match the requested series, False otherwise.
+    """
     lengths = get_legs_lengths(quiver)
     if series == "E6":
         return lengths == [1, 2, 2]
@@ -160,7 +216,18 @@ def is_e_shaped(quiver: Quiver, series: str) -> bool:
 
 
 def get_generating_partitions(quiver: Quiver) -> List[List[int]]:
-    """Recovers the partitions rho that generate the tails."""
+    """
+    Recovers the partitions rho that generate the tails (legs) of the quiver.
+    
+    A partition is generated for each leg starting from the central node and 
+    moving outward, tracking the differences in rank.
+
+    Args:
+        quiver (Quiver): The star-shaped quiver.
+
+    Returns:
+        List[List[int]]: A list of partitions, where each partition represents a leg.
+    """
     center = find_center_node(quiver)
     if center is None:
         return []
@@ -226,8 +293,17 @@ def get_generating_partitions(quiver: Quiver) -> List[List[int]]:
 
 def get_symmetries(quiver: Quiver) -> List[List[Tuple[int, ...]]]:
     """
-    Returns the graph automorphism group of the quiver as a list of permutations.
-    Each permutation is represented by its disjoint cycle tuples.
+    Computes the structural automorphism group of the quiver.
+
+    The group is returned as a list of permutations, where each permutation
+    is represented by its disjoint cycle tuples. Nodes are matched based on
+    rank, algebra, and flavor status, while edges are matched by weight.
+
+    Args:
+        quiver (Quiver): The quiver object.
+
+    Returns:
+        List[List[Tuple[int, ...]]]: The automorphism group elements.
     """
     from networkx.algorithms import isomorphism
 
@@ -269,9 +345,17 @@ def get_symmetries(quiver: Quiver) -> List[List[Tuple[int, ...]]]:
 
 def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[Tuple[int, ...]]]:
     """
-    Generates the closed subgroup from a list of generators.
-    Each generator is a list of disjoint cycle tuples.
-    `nodes` is the list of node identifiers that are permuted.
+    Generates the closed subgroup from a list of permutation generators.
+    
+    This function iteratively applies group composition starting from the identity
+    permutation to find the complete subgroup closure.
+
+    Args:
+        generators (List[List[Tuple[int, ...]]]): A list of generators, where each is a list of disjoint cycle tuples.
+        nodes (List[int]): The list of node identifiers being permuted.
+
+    Returns:
+        List[List[Tuple[int, ...]]]: The generated subgroup, formatted as disjoint cycle tuples.
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
@@ -321,8 +405,18 @@ def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int])
 
 def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[List[Tuple[int, ...]]]]:
     """
-    Given the full symmetry group (as a list of disjoint cycle tuples), computes
-    and returns all possible subgroups. Each subgroup is returned as a list of its permutations.
+    Computes all possible subgroups of a given symmetry group.
+
+    Given the full symmetry group (as a list of disjoint cycle tuples), this
+    function computes and returns all closed subgroups by finding the closure
+    of all combinations of cyclic subgroups.
+
+    Args:
+        group_cycles (List[List[Tuple[int, ...]]]): The full group elements in cycle notation.
+        nodes (List[int]): The list of node identifiers.
+
+    Returns:
+        List[List[List[Tuple[int, ...]]]]: A list of subgroups, sorted by their order (size).
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}

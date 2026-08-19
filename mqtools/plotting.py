@@ -10,7 +10,21 @@ def plot_quiver(
     node_size: int = 500,
     font_size: int = 12,
 ):
-    """Plot the quiver graph."""
+    """
+    Plots the quiver graph using NetworkX and Matplotlib.
+
+    Visualizes the quiver structure with nodes labeled by the specified attribute
+    and edge weights displayed if they are greater than 1.
+
+    Args:
+        quiver (Quiver): The quiver object to plot.
+        label (str): The node attribute to display as the label. Options include:
+            'rank', 'excess_number', 'cluster', 'count' (node index). Defaults to 'rank'.
+        ax (matplotlib.axes.Axes, optional): The Matplotlib axes to plot on. 
+            If None, a new figure is created and displayed using `plt.show()`.
+        node_size (int): The display size of the nodes. Defaults to 500.
+        font_size (int): The font size for labels and edge weights. Defaults to 12.
+    """
     labels = {}
     for i, data in quiver.graph.nodes(data=True):
         node = data["data"]

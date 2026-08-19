@@ -8,7 +8,12 @@ from ..utils import sort_algebra_labels
 
 class BaseDiagram:
     """
-    Base class for Hasse and Deformer diagrams.
+    Base class for hierarchical diagram generation (e.g., Hasse and Deformer diagrams).
+
+    This class provides the core engine for maintaining a directed graph of `Quiver` 
+    objects (theories). It handles isomorphism checking, Weisfeiler-Lehman hashing 
+    for fast node lookups, and provides robust layout and plotting capabilities 
+    (hierarchical, dimensional, circular, spring).
     """
 
     def __init__(self, parent_quiver: Quiver):
@@ -171,7 +176,18 @@ class BaseDiagram:
         node_color: str = "lightblue",
     ):
         """
-        Plots the diagram.
+        Plots the directed graph diagram of theories.
+
+        Args:
+            filename (str, optional): If provided, saves the plot to this file path. 
+                Otherwise, displays the plot interactively.
+            layout (str): The graph layout algorithm to use. Options are 'hierarchical', 
+                'dimension', 'circular', or 'spring'. Defaults to 'hierarchical'.
+            draw_quivers (bool): If True, draws mini quiver plots inside the diagram nodes.
+            quiver_size (float): The relative size of the mini quivers when `draw_quivers=True`.
+            hide_nodes (bool): If True, hides the underlying networkx nodes when drawing quivers.
+            title (str): The title of the plot.
+            node_color (str): The color of the networkx nodes.
         """
         if layout == "hierarchical":
             pos = self._hierarchical_layout()
@@ -235,9 +251,23 @@ class BaseDiagram:
             plt.show()
 
     def get_minimal_theories(self) -> List[int]:
+        """
+        Returns the node IDs of the minimal theories in the diagram.
+        A minimal theory is defined as a node with no outgoing edges (out-degree 0).
+
+        Returns:
+            List[int]: A list of node IDs corresponding to minimal theories.
+        """
         return [n for n in self.graph.nodes() if self.graph.out_degree(n) == 0]
 
     def plot_theory_gallery(self, cols: int = 3, filename: Optional[str] = None):
+        """
+        Plots a grid gallery of all the distinct theory quivers discovered in the diagram.
+
+        Args:
+            cols (int): The number of columns in the gallery grid. Defaults to 3.
+            filename (str, optional): If provided, saves the gallery to this file.
+        """
         node_ids = sorted(self.theory_store.keys())
         num_theories = len(node_ids)
         rows = (num_theories + cols - 1) // cols

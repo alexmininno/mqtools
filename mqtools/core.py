@@ -7,7 +7,15 @@ import numpy as np
 @dataclass
 class QuiverNode:
     """
-    Data class for a node in the quiver.
+    Data class representing a single node in a quiver.
+
+    Attributes:
+        rank (int): The rank of the node (e.g., N in U(N)).
+        is_flavor (bool): True if the node is a flavor node (typically denoted with a square). Defaults to False.
+        is_rebalancing (bool): True if the node is used for rebalancing. Defaults to False.
+        excess_number (Optional[int]): The excess number of the node, computed based on its neighbors and algebra. Defaults to None.
+        cluster (Optional[str]): The identifier of the cluster the node belongs to. Defaults to None.
+        algebra (str): The gauge algebra associated with the node. Defaults to "U" (options: "U", "SO", "USp").
     """
 
     rank: int
@@ -25,6 +33,10 @@ class QuiverNode:
 class Quiver:
     """
     Core Quiver class handling graph structure and basic operations.
+
+    This class serves as the foundational data structure for a quiver, represented
+    as a `networkx` Graph where nodes contain `QuiverNode` instances and edges 
+    have a `weight` attribute representing the multiplicity.
     """
 
     def __init__(
@@ -36,9 +48,11 @@ class Quiver:
         """
         Initialize the Quiver.
 
-            node_list: List of QuiverNode objects.
-            edges_list: List of edges.
-                Each edge can be (u, v) or (u, v, weight).
+        Args:
+            node_list (List[QuiverNode]): List of `QuiverNode` objects or integers (which will be cast to ranks).
+            edges_list (List[Union[Tuple[int, int], Tuple[int, int, int]]]): List of edges.
+                Each edge can be a tuple `(u, v)` (default weight 1) or `(u, v, weight)`.
+            strict_validation (bool): If True, triggers strict validation of the quiver properties (implemented in subclasses). Defaults to False.
         """
         self.nodes_data = node_list
         # We use a Graph where 'weight' represents the number of edges
@@ -63,16 +77,29 @@ class Quiver:
 
     @property
     def n(self) -> int:
+        """
+        int: The number of nodes currently in the quiver.
+        """
         return self.graph.number_of_nodes()
 
     @property
     def nodes(self) -> List[QuiverNode]:
+        """
+        List[QuiverNode]: The list of QuiverNode objects ordered by their graph indices.
+        """
         # Return nodes in order of indices 0..n-1
         return [self.graph.nodes[i]["data"] for i in sorted(self.graph.nodes())]
 
-    def get_adj_matrix(self):
-        """Returns the adjacency matrix as expected by legacy code
-        (inf for no edge)."""
+    def get_adj_matrix(self) -> List[List[float]]:
+        """
+        Returns the adjacency matrix representation of the quiver.
+
+        Legacy convention is maintained: absent edges are represented by `np.inf` 
+        instead of `0`, and the diagonal elements are `0`.
+
+        Returns:
+            List[List[float]]: A 2D list representing the adjacency matrix.
+        """
         n = self.n
         # Initialize with infinity per legacy convention
         adj = np.full((n, n), np.inf)
@@ -85,8 +112,14 @@ class Quiver:
             adj[v][u] = w
         return adj.tolist()
 
-    def drop_zeros(self):
-        """Remove nodes with rank 0 and re-index the graph."""
+    def drop_zeros(self) -> None:
+        """
+        Remove nodes with rank 0 from the graph and continuously re-index the remaining nodes.
+
+        Note:
+            This method does NOT automatically recompute excess or connection properties.
+            Subclasses may override this to include those computations.
+        """
         nodes_to_remove = [
             n for n, data in self.graph.nodes(data=True) if data["data"].rank == 0
         ]

@@ -8,7 +8,15 @@ from ..quiver import Quiver, QuiverNode
 @dataclass
 class SubQuiver:
     """
-    Represents a connected subgraph of a parent Quiver.
+    Represents a connected subgraph of a parent `Quiver`.
+
+    This dataclass holds the indices of the parent quiver's nodes that make up 
+    the subgraph, as well as the induced `networkx.Graph` itself.
+
+    Attributes:
+        parent_quiver (Quiver): The original quiver from which this subquiver was extracted.
+        node_indices (List[int]): The original node indices from the parent quiver.
+        graph (nx.Graph): The induced subgraph containing the subquiver topology.
     """
 
     parent_quiver: Quiver
@@ -21,16 +29,22 @@ class SubQuiver:
 
     def get_quiver(self, ranks: Union[int, List[int]] = None) -> Quiver:
         """
-        Converts the subgraph into a standalone Quiver object.
-        Preserves ranks and types from parent by default.
+        Converts the subgraph into a standalone `Quiver` object.
+        
+        By default, it preserves the node ranks, algebras, and flavor status from the parent.
 
         Args:
             ranks (Union[int, List[int]], optional):
                 New ranks to assign to the subquiver nodes.
-                If int: assigned to all nodes.
-                If list: assigned individually (order matches sorted
-                    node_indices).
-                If None: original ranks from parent are preserved.
+                - If int: the same rank is assigned to all nodes.
+                - If list: assigned individually (order must match the sorted `node_indices`).
+                - If None: original ranks from the parent are preserved.
+
+        Returns:
+            Quiver: A new standalone Quiver instance.
+
+        Raises:
+            ValueError: If `ranks` is a list and its length does not match the number of nodes.
         """
         # Mapping from old index (in parent) to new index (0..n-1)
         mapping = {
@@ -90,7 +104,13 @@ class SubQuiverIterator:
 
     def __iter__(self) -> Generator[SubQuiver, None, None]:
         """
-        Yields SubQuiver objects ordered by size.
+        Yields `SubQuiver` objects representing connected subgraphs, ordered by size.
+
+        The generation is performed using a breadth-first search (BFS) approach over 
+        subsets of nodes, ensuring that all subquivers of size `k` are yielded before `k+1`.
+
+        Yields:
+            SubQuiver: A connected subgraph of the parent quiver.
         """
         # We use a set of frozensets to keep track of visited node combinations
         # to avoid duplicates.

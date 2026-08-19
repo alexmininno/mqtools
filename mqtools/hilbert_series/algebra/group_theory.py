@@ -1,3 +1,9 @@
+"""
+Group Theory utilities for Haar measures and group integration.
+
+This module provides functions to construct the Haar measures for classical groups
+used in Molien integration.
+"""
 import sympy as sp
 from .lieart import RootSpace, StarProduct
 
