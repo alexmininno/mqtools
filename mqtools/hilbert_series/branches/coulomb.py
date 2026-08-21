@@ -799,14 +799,14 @@ def estimate_hs_complexity(quiver, max_flux=10, force_dfs=False, gauge_fix=None,
                         if m[-2] >= abs(m[-1]):
                             f_list.append(m)
                             
-        # Find the cycle to gauge fix: preferably a cycle of length 1
-        cycle_to_fix = 0
-        for idx, C_test in enumerate(cycles):
-            if len(C_test) == 1:
-                cycle_to_fix = idx
+        # Find the node to gauge fix: preferably a node of rank 1
+        node_to_fix = 0
+        for idx, u_test in enumerate(gauge_nodes):
+            if quiver.graph.nodes[u_test]["data"].rank == 1:
+                node_to_fix = idx
                 break
                 
-        if gauge_fix and i == cycle_to_fix:
+        if gauge_fix and i == node_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         num_fluxes.append(len(f_list))
         
@@ -996,14 +996,14 @@ def _evaluate_hs_coulomb(quiver, max_flux=None, order=10, gauge_fix=None, as_lis
                         if m[-2] >= abs(m[-1]):
                             f_list.append(m)
                             
-        # Find the cycle to gauge fix: preferably a cycle of length 1
-        cycle_to_fix = 0
-        for idx, C_test in enumerate(cycles):
-            if len(C_test) == 1:
-                cycle_to_fix = idx
+        # Find the node to gauge fix: preferably a node of rank 1
+        node_to_fix = 0
+        for idx, u_test in enumerate(gauge_nodes):
+            if quiver.graph.nodes[u_test]["data"].rank == 1:
+                node_to_fix = idx
                 break
                 
-        if gauge_fix and i == cycle_to_fix:
+        if gauge_fix and i == node_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
         
@@ -1302,6 +1302,24 @@ def _evaluate_hs_twisted_element(quiver, g, max_flux, order, gauge_fix, as_list,
             
     num_cycles = len(cycles)
     
+    import networkx as nx
+    cycle_graph = nx.Graph()
+    cycle_graph.add_nodes_from(range(num_cycles))
+    for u, v in quiver.graph.edges():
+        if u in gauge_nodes and v in gauge_nodes:
+            cu = node_to_cycle[u]
+            cv = node_to_cycle[v]
+            if cu != cv:
+                cycle_graph.add_edge(cu, cv)
+                
+    if num_cycles > 1:
+        rcm_order = list(nx.utils.reverse_cuthill_mckee_ordering(cycle_graph))
+        cycles = [cycles[i] for i in rcm_order]
+        node_to_cycle = {}
+        for i, C in enumerate(cycles):
+            for u in C:
+                node_to_cycle[u] = i
+                
     flux_lists = []
     for i, C in enumerate(cycles):
         u = C[0]
@@ -1336,6 +1354,7 @@ def _evaluate_hs_twisted_element(quiver, g, max_flux, order, gauge_fix, as_list,
                 cycle_to_fix = idx
                 break
                 
+        print(f"Cycle {i} BEFORE gauge fix: {f_list}")
         if gauge_fix and i == cycle_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)

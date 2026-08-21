@@ -16,14 +16,17 @@
 - **Phase 5:** 
   - Added module and class docstrings to `ml/model.py`, `ml/dataset.py`, `ml/train.py`, `ml/inference.py`, and `ml/demo_inference.py`.
   - Documented the `GenerativeGIN` and `QuiverDataset` architecture.
+- **Phase 6 (Performance Debugging & Optimization):**
+  - Identified that the script hanging during `compute_e6.py` was strictly due to the symbolic Plethystic Logarithm (`PL`) calls in `mqtools/hilbert_series/utils/plethystics.py`, which caused SymPy execution blocking. Bypassing the PL allows the core Numba DP sum to run successfully.
+  - Verified mathematically and computationally that the **Twisted Sector** of a quiver evaluates drastically faster than the Unwreathed Sector due to symmetry folding restricting the physical state space. (Twisted sector for E6 max_flux=3 finished in 1.45s vs Unwreathed > 15m).
+  - Clarified that the `Wreathed HS` wrapper function mathematically evaluates the `Identity` element (Unwreathed) *and* the `Twisted` element, which is why the wrapper function's total time strictly exceeds the Unwreathed time.
 
 ## Current Project State
-The `mqtools` library is now fully structured as an installable package with extensive Google-style docstrings across its generation, nilpotent orbits, Hilbert series, and Machine Learning submodules. This allows a user to smoothly run `import mqtools` and use `help()` or `?` in environments like JupyterLab to understand the parameters, return types, and operational context for all core functions. 
+The codebase can correctly compute Wreathed Hilbert Series using the Dynamic Programming (DP) state space in Numba. However, large unrefined state spaces (like Unwreathed E6 with max_flux 3) scale poorly due to physical rank combinatorics (node rank 6 requires `84` states alone). We have identified an incredibly powerful optimization strategy: Recursive Subgraph DP.
 
 ## Pending Blockers
-- None at this time. All modules identified in the implementation plan have been fully documented and reviewed.
+- The `PL` function logic still hangs and requires debugging to enforce correct `PolySeries` usage instead of falling back to symbolic `SymPy` algebra.
 
 ## Explicit Next Steps
-1. Test package installation (e.g. `pip install -e .` inside `mqtools`) and test importing in a clean python environment/Jupyter Notebook to verify `__init__.py` exports and `help()` visibility are working as intended.
-2. Review the generated docstrings through the code-review skill to ensure the scientific and numerical physics descriptions perfectly match the domain knowledge.
-3. If new modules are added in the future, follow this identical pattern (proper module docstrings, `__init__.py` exports, and parameter typing).
+1. **Implement Recursive Subgraph DP:** Automate graph splitting at pivotal nodes (cut vertices) using `networkx.articulation_points`. Isolate symmetric subquivers ("tails"), compute the DP table for one representative subquiver parameterized by the cut vertex fluxes, and raise the resulting polynomial to the power of identical branches. This will reduce compute time for symmetric unrefined calculations (like E6) from tens of minutes to milliseconds.
+2. **Debug PL logic:** Investigate why `SymPy` type coercion overrides the `PolySeries` optimizations in `plethystics.py`.

@@ -38,6 +38,48 @@ def PE(f, vars_or_order=None, order=10):
         vars = [vars]
 
     main_var = vars[0]
+    
+    u = sp.Symbol('u', positive=True)
+    f_u = sp.expand(f.subs(main_var, u**2))
+    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
+    
+    pe_list = plethystic_exponential_list(pl_list)
+    return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pe_list))
+
+def _deprecated_PE(f, vars_or_order=None, order=10):
+    """
+    Plethystic Exponential.  Works on two types of input:
+
+    **Sympy expression** (symbolic path)::
+
+        t = sp.Symbol('t')
+        PE(t + t**2, [t], order=6)  # returns Sympy polynomial
+
+    **PolySeries** (fast numerical path)::
+
+        ps = PolySeries(...)         # pre-built series in the t variable
+        PE(ps, order=6, num_vars=2)  # returns a new PolySeries
+
+    For the Sympy path ``vars_or_order`` should be a list/tuple of variables
+    (or a single variable).  For the PolySeries path pass the keyword
+    ``num_vars`` instead (or let it be inferred from the series).
+
+    PE[f(t)] = exp( sum_{k>=1} f(t^k) / k )
+    """
+    # --- PolySeries fast path ---
+    if isinstance(f, PolySeries):
+        num_vars = (vars_or_order if isinstance(vars_or_order, int)
+                    else _infer_num_vars(f))
+        return PolySeries._plethystic_exp(f, order, num_vars)
+
+    # --- Sympy symbolic path ---
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PE: pass a list of Sympy variables for symbolic input.")
+    if not isinstance(vars, (list, tuple)):
+        vars = [vars]
+
+    main_var = vars[0]
 
     log_pe = 0
     # Use 2 * order to capture half-integer power contributions up to order
@@ -103,8 +145,37 @@ def PL(f, vars_or_order=None, order=10):
         raise TypeError("PL: pass a list of Sympy variables for symbolic input.")
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
+        
     main_var = vars[0]
-    res = 0
+    
+    u = sp.Symbol('u', positive=True)
+    f_u = sp.expand(f.subs(main_var, u**2))
+    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
+    
+    pl_list = plethystic_logarithm_list(hs_list)
+    return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pl_list))
+
+def _deprecated_PL(f, vars_or_order=None, order=10):
+    """
+    Plethystic Logarithm — inverse of :func:`PE`.
+
+    PL[f(t)] = sum_{k>=1} mu(k)/k * log(f(t^k))
+
+    Accepts either a **Sympy expression** (pass ``vars``) or a
+    **PolySeries** with constant term 1 (pass ``order`` only).
+    """
+    if isinstance(f, PolySeries):
+        num_vars = (_infer_num_vars(f)
+                    if not isinstance(vars_or_order, int) else vars_or_order)
+        return PolySeries._plethystic_log(f, order, num_vars)
+
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PL: pass a list of Sympy variables for symbolic input.")
+    if not isinstance(vars, (list, tuple)):
+        vars = [vars]
+    main_var = vars[0]
+    res = sp.Integer(0)
     # Use 2 * order to capture half-integer power contributions up to order
     for k in range(1, 2 * order + 1):
         subs_map = {v: v**k for v in vars}
@@ -113,6 +184,34 @@ def PL(f, vars_or_order=None, order=10):
 
 
 def PEF(f, vars_or_order=None, order=10):
+    """
+    Fermionic Plethystic Exponential.
+
+    PEF[f(t)] = exp( sum_{k>=1} (-1)^(k+1) f(t^k) / k )
+
+    Accepts either a **Sympy expression** (pass ``vars``) or a **PolySeries**.
+    """
+    if isinstance(f, PolySeries):
+        num_vars = (_infer_num_vars(f)
+                    if not isinstance(vars_or_order, int) else vars_or_order)
+        return PolySeries._fermionic_exp(f, order, num_vars)
+
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PEF: pass a list of Sympy variables for symbolic input.")
+    if not isinstance(vars, (list, tuple)):
+        vars = [vars]
+        
+    main_var = vars[0]
+    
+    u = sp.Symbol('u', positive=True)
+    f_u = sp.expand(f.subs(main_var, u**2))
+    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
+    
+    pe_list = fermionic_exponential_list(pl_list)
+    return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pe_list))
+
+def _deprecated_PEF(f, vars_or_order=None, order=10):
     """
     Fermionic Plethystic Exponential.
 
@@ -157,6 +256,34 @@ def PLF(f, vars_or_order=None, order=10):
         raise TypeError("PLF: pass a list of Sympy variables for symbolic input.")
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
+        
+    main_var = vars[0]
+    
+    u = sp.Symbol('u', positive=True)
+    f_u = sp.expand(f.subs(main_var, u**2))
+    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
+    
+    pl_list = fermionic_logarithm_list(hs_list)
+    return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pl_list))
+
+def _deprecated_PLF(f, vars_or_order=None, order=10):
+    """
+    Fermionic Plethystic Logarithm — inverse of :func:`PEF`.
+
+    PLF[f(t)] = sum_{k>=1} mu(k) * (-1)^(k+1) / k * log(f(t^k))
+
+    Accepts either a **Sympy expression** (pass ``vars``) or a **PolySeries**.
+    """
+    if isinstance(f, PolySeries):
+        num_vars = (_infer_num_vars(f)
+                    if not isinstance(vars_or_order, int) else vars_or_order)
+        return PolySeries._fermionic_log(f, order, num_vars)
+
+    vars = vars_or_order
+    if vars is None:
+        raise TypeError("PLF: pass a list of Sympy variables for symbolic input.")
+    if not isinstance(vars, (list, tuple)):
+        vars = [vars]
     main_var = vars[0]
     res = 0
     # Use 2 * order to capture half-integer power contributions up to order
@@ -179,8 +306,12 @@ def plethystic_logarithm_list(hs_list):
     Returns:
         List of length N+1 where the k-th entry is the PL coeff of t^{k/2}.
     """
-    if not hs_list or abs(float(hs_list[0]) - 1) > 1e-12:
-        raise ValueError(f"HS list must start with 1 (the constant term), got {hs_list[0]}.")
+    if not hs_list:
+        raise ValueError("HS list is empty.")
+    c0 = sp.simplify(hs_list[0])
+    if c0 != 1:
+        raise ValueError(f"HS list must start with 1 (the constant term), got {c0}.")
+    hs_list[0] = c0
         
     N = len(hs_list) - 1
     if N == 0:
@@ -521,3 +652,67 @@ class PolySeries:
         s.coeffs[t_power] = dict(c)
         s.prune_eps()
         return s
+
+
+def fermionic_exponential_list(hs_list):
+    N = len(hs_list) - 1
+    if N < 0: return []
+    P_list = [0] * (N + 1)
+    for n in range(1, N + 1):
+        P_n = 0
+        for k in range(1, n + 1):
+            if n % k == 0:
+                sign = -1 if k % 2 == 0 else 1
+                P_n += sp.Rational(sign, k) * hs_list[n // k]
+        P_list[n] = sp.expand(P_n)
+        
+    A_list = [0] * (N + 1)
+    A_list[0] = 1
+    for n in range(1, N + 1):
+        term = 0
+        for k in range(1, n + 1):
+            term += sp.expand(k * P_list[k] * A_list[n - k])
+        A_list[n] = sp.expand(term / n)
+    return A_list
+
+def fermionic_logarithm_list(hs_list):
+    from sympy.functions.combinatorial.numbers import mobius
+    N = len(hs_list) - 1
+    if N < 0: return []
+    L_list = [0] * (N + 1)
+    L_list[0] = 0
+    for n in range(1, N + 1):
+        term = n * hs_list[n]
+        for k in range(1, n):
+            term -= k * L_list[k] * hs_list[n - k]
+        L_list[n] = sp.expand(sp.Rational(term, n) if isinstance(term, int) else term / n)
+        
+    pl_list = [0] * (N + 1)
+    for n in range(1, N + 1):
+        pl_n = 0
+        for k in range(1, n + 1):
+            if n % k == 0:
+                sign = -1 if k % 2 == 0 else 1
+                pl_n += sign * sp.Rational(mobius(k), k) * L_list[n // k]
+        pl_list[n] = sp.expand(pl_n)
+    return pl_list
+
+def plethystic_exponential_list(hs_list):
+    N = len(hs_list) - 1
+    if N < 0: return []
+    P_list = [0] * (N + 1)
+    for n in range(1, N + 1):
+        P_n = 0
+        for k in range(1, n + 1):
+            if n % k == 0:
+                P_n += sp.Rational(1, k) * hs_list[n // k]
+        P_list[n] = sp.expand(P_n)
+        
+    A_list = [0] * (N + 1)
+    A_list[0] = 1
+    for n in range(1, N + 1):
+        term = 0
+        for k in range(1, n + 1):
+            term += sp.expand(k * P_list[k] * A_list[n - k])
+        A_list[n] = sp.expand(term / n)
+    return A_list
