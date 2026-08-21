@@ -93,10 +93,18 @@ def delta_contribution(quiver, m_map):
         else:
             # Self-loop
             if alg_u == "U":
-                self_sum = sum(abs(m_u[a] - m_u[b]) for a in range(len(m_u)) for b in range(a + 1, len(m_u)))
+                self_sum = sum(
+                    abs(m_u[a] - m_u[b])
+                    for a in range(len(m_u))
+                    for b in range(a + 1, len(m_u))
+                )
                 total += w * self_sum
             else:
-                self_sum = sum(abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b]) for a in range(len(m_u)) for b in range(a + 1, len(m_u)))
+                self_sum = sum(
+                    abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b])
+                    for a in range(len(m_u))
+                    for b in range(a + 1, len(m_u))
+                )
                 term = w * self_sum
                 if eps_u == 1:
                     term += w * sum(abs(x) for x in m_u)
@@ -113,10 +121,16 @@ def delta_contribution(quiver, m_map):
         eps = getattr(node, "epsilon", 0)
 
         if alg == "U":
-            vec_sum = sum(abs(m[a] - m[b]) for a in range(len(m)) for b in range(a + 1, len(m)))
+            vec_sum = sum(
+                abs(m[a] - m[b]) for a in range(len(m)) for b in range(a + 1, len(m))
+            )
             total -= vec_sum
         else:
-            vec_sum = sum(abs(m[a] - m[b]) + abs(m[a] + m[b]) for a in range(len(m)) for b in range(a + 1, len(m)))
+            vec_sum = sum(
+                abs(m[a] - m[b]) + abs(m[a] + m[b])
+                for a in range(len(m))
+                for b in range(a + 1, len(m))
+            )
             term = -vec_sum
             if alg == "USp":
                 term -= 2 * sum(abs(x) for x in m)
@@ -1924,7 +1938,6 @@ def _evaluate_hs_twisted_element(
                 if quiver.graph.nodes[u_test]["data"].rank == 1:
                     cycle_to_fix = idx
                     break
-
 
         if gauge_fix and i == cycle_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
