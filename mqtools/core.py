@@ -24,6 +24,29 @@ class QuiverNode:
     excess_number: Optional[int] = None
     cluster: Optional[str] = None
     algebra: str = "U"  # "U", "SO", "USp"
+    epsilon: int = 0
+
+    def __post_init__(self):
+        if self.epsilon not in (0, 1):
+            raise ValueError(f"epsilon must be 0 or 1, got {self.epsilon}")
+        if self.epsilon == 1 and self.algebra != "SO":
+            raise ValueError("epsilon can only be 1 for SO gauge groups (SO(odd))")
+
+    @property
+    def N(self) -> int:
+        """
+        Returns the fundamental representation dimension N.
+        For U(r), N = r.
+        For SO(2r+e), N = 2r + e.
+        For USp(2r), N = 2r.
+        """
+        if self.algebra == "U":
+            return self.rank
+        elif self.algebra == "USp":
+            return 2 * self.rank
+        elif self.algebra == "SO":
+            return 2 * self.rank + self.epsilon
+        return self.rank
 
     def __hash__(self):
         # Allow usage as dictionary key if needed, though usually we use index

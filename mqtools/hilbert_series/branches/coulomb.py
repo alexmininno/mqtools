@@ -52,8 +52,8 @@ def delta_contribution(quiver, m_map):
     """
     Computes the monopole dimension Delta(m).
 
-    Delta(m) = 1/2 * sum_{edges i-j} A_ij * sum_{a,b} |m_ia - m_jb|
-             - sum_{nodes i} sum_{a<b} |m_ia - m_ib|
+    Supports Unitary (U) and Orthosymplectic (SO/USp) gauge nodes,
+    including epsilon parity indicators for SO(odd).
 
     Args:
         quiver: Quiver object.
@@ -63,36 +63,68 @@ def delta_contribution(quiver, m_map):
     Returns:
         Integer or Float (dimension).
     """
-    # Term 1: Bifundamentals
-    term1 = 0
-    # Iterate over all edges
-    # quiver.graph.edges(data=True) returns (u, v, data)
+    total = 0
+
+    # Iterate over all edges (including self-loops)
     for u, v, data in quiver.graph.edges(data=True):
-        weight = data.get("weight", 1)
+        w = data.get("weight", 1)
         m_u = m_map[u]
         m_v = m_map[v]
 
-        # Sum |m_u_a - m_v_b|
-        pair_sum = 0
-        for val_u in m_u:
-            for val_v in m_v:
-                pair_sum += abs(val_u - val_v)
+        node_u = quiver.graph.nodes[u]["data"]
+        node_v = quiver.graph.nodes[v]["data"]
+        alg_u = node_u.algebra
+        alg_v = node_v.algebra
+        eps_u = getattr(node_u, "epsilon", 0)
+        eps_v = getattr(node_v, "epsilon", 0)
 
-        term1 += weight * pair_sum
+        if u != v:
+            if alg_u == "U" and alg_v == "U":
+                pair_sum = sum(abs(x - y) for x in m_u for y in m_v)
+                total += sp.Rational(1, 2) * w * pair_sum
+            else:
+                pair_sum = sum(abs(x - y) + abs(x + y) for x in m_u for y in m_v)
+                term = sp.Rational(1, 2) * w * pair_sum
+                if eps_u == 1:
+                    term += sp.Rational(1, 2) * w * sum(abs(y) for y in m_v)
+                if eps_v == 1:
+                    term += sp.Rational(1, 2) * w * sum(abs(x) for x in m_u)
+                total += term
+        else:
+            # Self-loop
+            if alg_u == "U":
+                self_sum = sum(abs(m_u[a] - m_u[b]) for a in range(len(m_u)) for b in range(a + 1, len(m_u)))
+                total += w * self_sum
+            else:
+                self_sum = sum(abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b]) for a in range(len(m_u)) for b in range(a + 1, len(m_u)))
+                term = w * self_sum
+                if eps_u == 1:
+                    term += w * sum(abs(x) for x in m_u)
+                total += term
 
-    # Term 2: Vector multiplets (correction)
-    term2 = 0
+    # Vector multiplets
     for i in quiver.graph.nodes():
-        m_vec = m_map[i]
-        # Sum |val_a - val_b| for a < b
-        node_term = 0
-        for idx_a in range(len(m_vec)):
-            for idx_b in range(idx_a + 1, len(m_vec)):
-                node_term += abs(m_vec[idx_a] - m_vec[idx_b])
-        term2 += node_term
+        node = quiver.graph.nodes[i]["data"]
+        if node.is_flavor:
+            continue
 
-    # Each hypermultiplet contributes 1/2 of the sum of weights.
-    return sp.Rational(1, 2) * term1 - term2
+        m = m_map[i]
+        alg = node.algebra
+        eps = getattr(node, "epsilon", 0)
+
+        if alg == "U":
+            vec_sum = sum(abs(m[a] - m[b]) for a in range(len(m)) for b in range(a + 1, len(m)))
+            total -= vec_sum
+        else:
+            vec_sum = sum(abs(m[a] - m[b]) + abs(m[a] + m[b]) for a in range(len(m)) for b in range(a + 1, len(m)))
+            term = -vec_sum
+            if alg == "USp":
+                term -= 2 * sum(abs(x) for x in m)
+            elif alg == "SO" and eps == 1:
+                term -= sum(abs(x) for x in m)
+            total += term
+
+    return total
 
 
 def generate_fluxes(rank, limit):

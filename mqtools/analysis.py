@@ -63,10 +63,10 @@ def find_center_node(quiver: Quiver) -> Optional[int]:
     if quiver.n == 0:
         return None
 
-    # Sort by rank descending
+    # Sort by N descending
     nodes_by_rank = sorted(
         quiver.graph.nodes(data=True),
-        key=lambda x: (x[1]["data"].rank, quiver.graph.degree(x[0])),
+        key=lambda x: (x[1]["data"].N, quiver.graph.degree(x[0])),
         reverse=True,
     )
     return nodes_by_rank[0][0]
@@ -91,12 +91,7 @@ def is_star_shaped(quiver: Quiver) -> bool:
     if quiver.n > 0 and not nx.is_tree(quiver.graph):
         return False
 
-    # 2. Check for Simply Laced (all weights == 1)
-    for u, v, data in quiver.graph.edges(data=True):
-        if data.get("weight", 1) != 1:
-            return False
-
-    # 3. Check for single center
+    # 2. Check for single center
     center = find_center_node(quiver)
     return center is not None
 
@@ -130,10 +125,11 @@ def get_legs_lengths(quiver: Quiver) -> List[int]:
 
 
 def _wl_hash(quiver: Quiver) -> str:
-    """Compute a Weisfeiler-Lehman graph hash using node ranks and edge weights."""
+    """Compute a Weisfeiler-Lehman graph hash using node N and algebra, plus edge weights."""
     g = quiver.graph.copy()
     for i, data in g.nodes(data=True):
-        g.nodes[i]["rank_label"] = str(data["data"].rank)
+        node = data["data"]
+        g.nodes[i]["rank_label"] = f"{node.N}_{node.algebra}"
     return nx.weisfeiler_lehman_graph_hash(g, node_attr="rank_label", edge_attr="weight")
 
 
@@ -158,11 +154,11 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     # Import locally to avoid circular import: analysis -> dynkin -> quiver -> analysis
     from .generation.dynkin import AffineDynkinQuivers
 
-    ranks = [node.rank for node in quiver.nodes]
+    ranks = [node.N for node in quiver.nodes]
     if not ranks:
         return False
 
-    # Step 1 – compute GCD of all ranks
+    # Step 1 – compute GCD of all N values
     common_factor = int(ranks[0])
     for r in ranks[1:]:
         common_factor = int(np.gcd(common_factor, int(r)))
@@ -232,7 +228,11 @@ def get_generating_partitions(quiver: Quiver) -> List[List[int]]:
     if center is None:
         return []
 
-    center_rank = quiver.graph.nodes[center]["data"].rank
+    # TODO: This logic currently only correctly recovers partitions for Unitary (A-type) quivers.
+    # To fully support orthosymplectic quivers, this function needs to reverse the 
+    # B, C, D partition construction rules defined in mqtools.generation.t_rho_sigma.
+    # Currently it just does simple differences of rank, which is invalid for SO/USp.
+    center_rank = quiver.graph.nodes[center]["data"].N
     partitions = []
 
     # Traverse each leg
