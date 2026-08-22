@@ -35,3 +35,9 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 **Next Steps:**
 - Clean up any temporary files or diagnostics if no longer needed.
 - Optimize the core Numba loop in `compute_dp_numba_branch` if higher $M$ terms (like `--M 5` or above) require further memory optimizations.
+
+### Date: 2026-08-22
+**Completed Work:**
+- Modified `coulomb.py` to allow passing explicit node IDs (like 0) to `gauge_fix`.
+- Updated `if gauge_fix:` checks to `if gauge_fix is not False and gauge_fix is not None:` ensuring falsy node IDs (e.g., 0) don't silently disable gauge fixing.
+- Fixed a bug in refined Hilbert series computation where gauge substitution always used `gauge_nodes[0]` regardless of which node had actually been gauge fixed. It now correctly identifies `node_to_fix` or `cycle_to_fix` and substitutes the matching node's fugacity.

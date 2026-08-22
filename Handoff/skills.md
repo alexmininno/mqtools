@@ -7,3 +7,7 @@
 ## Sub-component Initialization Offset Debugging
 - **Technique**: In Numba algorithms dealing with isolated initial states for branching arrays (i.e. isolated `sub_coeff_arr[cut_vertex]`), zero-degree coefficients must be injected strictly at index `0`, NOT `offset`. The `offset` padding parameter manages the array space to accommodate negative polynomial elements at convolution stages and is not to be conflated with natural degrees in initial coefficients.
 
+
+## Flexible Parameter Type Handling for Gauge Fixing
+- **Technique**: When allowing a parameter to act as a flag (e.g., a boolean `gauge_fix` to activate gauge fixing on a heuristically chosen node) but also as a specific index identifier (e.g., node `0`), one must avoid simple falsy checks like `if gauge_fix:`. 
+- **Solution**: Use explicit type checks `isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool)` and explicitly ensure `gauge_fix is not False and gauge_fix is not None` when activating the condition, resolving cases where an index of `0` is passed but mistaken for a disabled flag.

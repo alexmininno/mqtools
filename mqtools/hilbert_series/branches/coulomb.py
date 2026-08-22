@@ -1070,12 +1070,16 @@ def estimate_hs_complexity(
 
         # Find the node to gauge fix: preferably a node of rank 1
         node_to_fix = 0
-        for idx, u_test in enumerate(gauge_nodes):
-            if quiver.graph.nodes[u_test]["data"].rank == 1:
-                node_to_fix = idx
-                break
+        if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+            if gauge_fix in gauge_nodes:
+                node_to_fix = gauge_nodes.index(gauge_fix)
+        else:
+            for idx, u_test in enumerate(gauge_nodes):
+                if quiver.graph.nodes[u_test]["data"].rank == 1:
+                    node_to_fix = idx
+                    break
 
-        if gauge_fix and i == node_to_fix:
+        if gauge_fix is not False and gauge_fix is not None and i == node_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         num_fluxes.append(len(f_list))
 
@@ -1349,12 +1353,16 @@ def _evaluate_hs_coulomb(
 
         # Find the node to gauge fix: preferably a node of rank 1
         node_to_fix = 0
-        for idx, u_test in enumerate(gauge_nodes):
-            if quiver.graph.nodes[u_test]["data"].rank == 1:
-                node_to_fix = idx
-                break
+        if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+            if gauge_fix in gauge_nodes:
+                node_to_fix = gauge_nodes.index(gauge_fix)
+        else:
+            for idx, u_test in enumerate(gauge_nodes):
+                if quiver.graph.nodes[u_test]["data"].rank == 1:
+                    node_to_fix = idx
+                    break
 
-        if gauge_fix and i == node_to_fix:
+        if gauge_fix is not False and gauge_fix is not None and i == node_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
@@ -1591,11 +1599,23 @@ def _evaluate_hs_coulomb(
         final_poly = sp.Integer(0)
 
         sub_map = {}
-        if gauge_fix:
-            node0_idx = gauge_nodes[0]
+        if gauge_fix is not False and gauge_fix is not None:
+            node_to_fix = 0
+            if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+                if gauge_fix in gauge_nodes:
+                    node_to_fix = gauge_nodes.index(gauge_fix)
+            else:
+                for idx, u_test in enumerate(gauge_nodes):
+                    if quiver.graph.nodes[u_test]["data"].rank == 1:
+                        node_to_fix = idx
+                        break
+
+            node0_idx = gauge_nodes[node_to_fix]
             r0 = quiver.graph.nodes[node0_idx]["data"].rank
             rhs = 1
-            for i in range(1, num_nodes):
+            for i in range(num_nodes):
+                if i == node_to_fix:
+                    continue
                 u_idx = gauge_nodes[i]
                 ri = quiver.graph.nodes[u_idx]["data"].rank
                 rhs *= z_map[u_idx] ** (ri)
@@ -1613,7 +1633,7 @@ def _evaluate_hs_coulomb(
             if sub_map:
                 term_weight = sp.simplify(term_weight.subs(sub_map))
 
-            if gauge_fix:
+            if gauge_fix is not False and gauge_fix is not None:
                 fix_series = np.zeros(order_2x + 1, dtype=np.int64)
                 for e in range(order_2x + 1):
                     if e < 2:
@@ -1629,7 +1649,7 @@ def _evaluate_hs_coulomb(
                     )
         return final_poly
 
-    if gauge_fix:
+    if gauge_fix is not False and gauge_fix is not None:
         fix_res = np.zeros(order_2x + 1, dtype=np.int64)
         for e in range(order_2x + 1):
             if e < 2:
@@ -1932,14 +1952,20 @@ def _evaluate_hs_twisted_element(
 
         # Find the cycle to gauge fix: preferably a cycle of length 1 and node rank 1
         cycle_to_fix = 0
-        for idx, C_test in enumerate(cycles):
-            if len(C_test) == 1:
-                u_test = C_test[0]
-                if quiver.graph.nodes[u_test]["data"].rank == 1:
+        if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+            for idx, C_test in enumerate(cycles):
+                if gauge_fix in C_test:
                     cycle_to_fix = idx
                     break
+        else:
+            for idx, C_test in enumerate(cycles):
+                if len(C_test) == 1:
+                    u_test = C_test[0]
+                    if quiver.graph.nodes[u_test]["data"].rank == 1:
+                        cycle_to_fix = idx
+                        break
 
-        if gauge_fix and i == cycle_to_fix:
+        if gauge_fix is not False and gauge_fix is not None and i == cycle_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
@@ -2191,11 +2217,27 @@ def _evaluate_hs_twisted_element(
         final_poly = sp.Integer(0)
 
         sub_map = {}
-        if gauge_fix:
-            node0_idx = cycles[0][0]
+        if gauge_fix is not False and gauge_fix is not None:
+            cycle_to_fix = 0
+            if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+                for idx, C_test in enumerate(cycles):
+                    if gauge_fix in C_test:
+                        cycle_to_fix = idx
+                        break
+            else:
+                for idx, C_test in enumerate(cycles):
+                    if len(C_test) == 1:
+                        u_test = C_test[0]
+                        if quiver.graph.nodes[u_test]["data"].rank == 1:
+                            cycle_to_fix = idx
+                            break
+
+            node0_idx = cycles[cycle_to_fix][0]
             r0 = quiver.graph.nodes[node0_idx]["data"].rank
             rhs = 1
-            for i in range(1, num_cycles):
+            for i in range(num_cycles):
+                if i == cycle_to_fix:
+                    continue
                 u_idx = cycles[i][0]
                 ri = quiver.graph.nodes[u_idx]["data"].rank
                 rhs *= z_map[u_idx] ** (ri)
@@ -2212,7 +2254,7 @@ def _evaluate_hs_twisted_element(
                     u_idx = cycles[i][0]
                     term_z *= z_map[u_idx] ** net_flux
 
-            if gauge_fix:
+            if gauge_fix is not False and gauge_fix is not None:
                 term_z = term_z.subs(sub_map)
 
             for e in range(0, order_2x + 1):
@@ -2222,7 +2264,7 @@ def _evaluate_hs_twisted_element(
 
         return final_poly
     else:
-        if gauge_fix:
+        if gauge_fix is not False and gauge_fix is not None:
             fix_res = np.zeros(order_2x + 1, dtype=np.int64)
             for e in range(order_2x + 1):
                 if e < 2:
