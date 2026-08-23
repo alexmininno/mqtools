@@ -179,7 +179,9 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
             if fzeros > 0:
                 degrees.extend([4 * j for j in range(1, fzeros + 1)])
         elif algebra == "SO":
-            if fzeros > 0:
+            if N is not None and N == 2:
+                degrees.append(2)
+            elif fzeros > 0:
                 if N is not None and N % 2 == 1:
                     # SO(2r+1) PB = PC
                     degrees.extend([4 * j for j in range(1, fzeros + 1)])
@@ -244,11 +246,11 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
                 if alg in ("SO", "USp") or f_alg in ("SO", "USp"):
                     # Flavor contribution for orthosymplectic:
                     # (1/2) * 2 * floor(N_f / 2) * sum|m| + (1/2) * (N_f mod 2) * sum|m| = (N_f / 2) sum|m|
-                    # So in 2x: N_f * sum|m|
-                    term1_l_2x += w * f_N * sum(abs(x) for x in m_vec)
+                    # So in 2x: N_f * sum|m| -> Wait, N_f * sum|m| in 2x units requires adding 2 * f_N * sum|m| here.
+                    term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
                 else:
-                    # U(N) flavor: N_f * sum|m|
-                    term1_l_2x += w * f_N * sum(abs(x) for x in m_vec)
+                    # U(N) flavor: N_f * sum|m| in 2x units requires adding 2 * f_N * sum|m| here.
+                    term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
 
     return term1_l_2x // 2 - term2_2x
 
@@ -314,7 +316,7 @@ def compute_dp_numba(
 
     # initialize DP states
     states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
-    ARR_SIZE = order_2x + offset + 1
+    ARR_SIZE = order_2x + offset + 201
     init_series = np.zeros(ARR_SIZE, dtype=np.int64)
     init_series[offset] = 1
     states[0] = init_series
@@ -333,8 +335,6 @@ def compute_dp_numba(
         for prev_key, prev_series in states.items():
             for f_idx in range(flux_count):
                 d2 = dim2_arr[i, f_idx]
-                if d2 > order_2x:
-                    continue
 
                 extra_dim = d2
                 for e_idx in range(len(edge_u)):
@@ -376,7 +376,7 @@ def compute_dp_numba(
                     c1 = prev_series[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + 1):
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
@@ -442,9 +442,6 @@ def compute_dfs_numba(
             continue
 
         d2 = dim2_arr[node_idx, f_idx]
-        if d2 > order_2x:
-            f_idx += 1
-            continue
 
         extra_dim = d2
         ri = ranks[node_idx]
@@ -469,9 +466,6 @@ def compute_dfs_numba(
                 )
 
         acc_dim = dim_stack[node_idx] + extra_dim
-        if acc_dim > order_2x:
-            f_idx += 1
-            continue
 
         dim_stack[node_idx + 1] = acc_dim
         flux_indices[node_idx] = f_idx
@@ -484,7 +478,7 @@ def compute_dfs_numba(
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
-            for e2 in range(order_2x + 1):
+            for e2 in range(order_2x + offset + 201):
                 c2 = p_coeffs[e2]
                 if c2 == 0:
                     continue
@@ -580,7 +574,7 @@ def compute_dfs_parallel_numba(
                 if c1 == 0:
                     continue
 
-                for e2 in range(order_2x + 1):
+                for e2 in range(order_2x + offset + 201):
                     c2 = p1_coeffs[e2]
                     if c2 == 0:
                         continue
@@ -611,9 +605,6 @@ def compute_dfs_parallel_numba(
                     f_idx = flux_indices[node_idx] + 1
                     continue
                 d2 = dim2_arr[node_idx, f_idx]
-                if d2 > order_2x:
-                    f_idx += 1
-                    continue
                 extra_dim = d2
                 ri = ranks[node_idx]
                 for e_idx in range(len(edge_u)):
@@ -637,9 +628,6 @@ def compute_dfs_parallel_numba(
                         )
 
                 acc_dim = dim_stack[node_idx] + extra_dim
-                if acc_dim > order_2x:
-                    f_idx += 1
-                    continue
                 dim_stack[node_idx + 1] = acc_dim
 
                 flux_indices[node_idx] = f_idx
@@ -651,7 +639,7 @@ def compute_dfs_parallel_numba(
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + 1):
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
@@ -732,9 +720,6 @@ def compute_dfs_refined_numba(
             continue
 
         d2 = dim2_arr[node_idx, f_idx]
-        if d2 > order_2x:
-            f_idx += 1
-            continue
 
         extra_dim = d2
         ri = ranks[node_idx]
@@ -759,9 +744,6 @@ def compute_dfs_refined_numba(
                 )
 
         acc_dim = dim_stack[node_idx] + extra_dim
-        if acc_dim > order_2x:
-            f_idx += 1
-            continue
 
         dim_stack[node_idx + 1] = acc_dim
         flux_indices[node_idx] = f_idx
@@ -774,7 +756,7 @@ def compute_dfs_refined_numba(
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
-            for e2 in range(order_2x + 1):
+            for e2 in range(order_2x + offset + 201):
                 c2 = p_coeffs[e2]
                 if c2 == 0:
                     continue
@@ -872,7 +854,7 @@ def compute_dfs_parallel_refined_numba(
                 c1 = curr_s0[e1]
                 if c1 == 0:
                     continue
-                for e2 in range(order_2x + 1):
+                for e2 in range(order_2x + offset + 201):
                     c2 = p1_coeffs[e2]
                     if c2 == 0:
                         continue
@@ -919,9 +901,6 @@ def compute_dfs_parallel_refined_numba(
                     f_idx = flux_indices[node_idx] + 1
                     continue
                 d2 = dim2_arr[node_idx, f_idx]
-                if d2 > order_2x:
-                    f_idx += 1
-                    continue
                 extra_dim = d2
                 ri = ranks[node_idx]
                 for e_idx in range(len(edge_u)):
@@ -945,9 +924,6 @@ def compute_dfs_parallel_refined_numba(
                         )
 
                 acc_dim = dim_stack[node_idx] + extra_dim
-                if acc_dim > order_2x:
-                    f_idx += 1
-                    continue
                 dim_stack[node_idx + 1] = acc_dim
                 flux_indices[node_idx] = f_idx
                 prev_s = depth_series[node_idx]
@@ -958,7 +934,7 @@ def compute_dfs_parallel_refined_numba(
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + 1):
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
@@ -1375,7 +1351,7 @@ def _evaluate_hs_coulomb(
     num_fluxes = np.zeros(num_nodes, dtype=np.int32)
     flux_arr = np.zeros((num_nodes, max_fluxes_per_node, max_rank), dtype=np.int32)
     dim2_arr = np.full((num_nodes, max_fluxes_per_node), 999999, dtype=np.int32)
-    COEFF_SIZE = order_2x + offset + 1
+    COEFF_SIZE = order_2x + offset + 201
     coeff_arr = np.zeros((num_nodes, max_fluxes_per_node, COEFF_SIZE), dtype=np.int64)
 
     for i, u in enumerate(gauge_nodes):
@@ -1977,7 +1953,7 @@ def _evaluate_hs_twisted_element(
     num_fluxes = np.zeros(num_cycles, dtype=np.int32)
     flux_arr = np.zeros((num_cycles, max_fluxes_per_node, max_rank), dtype=np.int32)
     dim2_arr = np.full((num_cycles, max_fluxes_per_node), 999999, dtype=np.int32)
-    COEFF_SIZE = order_2x + offset + 1
+    COEFF_SIZE = order_2x + offset + 201
     coeff_arr = np.zeros((num_cycles, max_fluxes_per_node, COEFF_SIZE), dtype=np.int64)
     cycle_lengths = np.zeros(num_cycles, dtype=np.int64)
 
