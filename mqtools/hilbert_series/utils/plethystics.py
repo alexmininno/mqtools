@@ -43,7 +43,8 @@ def PE(f, vars_or_order=None, order=10):
     f_u = sp.expand(f.subs(main_var, u**2))
     pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
     
-    pe_list = plethystic_exponential_list(pl_list)
+    fugacities = list(f.free_symbols - {main_var})
+    pe_list = plethystic_exponential_list(pl_list, fugacities)
     return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pe_list))
 
 def _deprecated_PE(f, vars_or_order=None, order=10):
@@ -152,7 +153,8 @@ def PL(f, vars_or_order=None, order=10):
     f_u = sp.expand(f.subs(main_var, u**2))
     hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
     
-    pl_list = plethystic_logarithm_list(hs_list)
+    fugacities = list(f.free_symbols - {main_var})
+    pl_list = plethystic_logarithm_list(hs_list, fugacities)
     return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pl_list))
 
 def _deprecated_PL(f, vars_or_order=None, order=10):
@@ -208,7 +210,8 @@ def PEF(f, vars_or_order=None, order=10):
     f_u = sp.expand(f.subs(main_var, u**2))
     pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
     
-    pe_list = fermionic_exponential_list(pl_list)
+    fugacities = list(f.free_symbols - {main_var})
+    pe_list = fermionic_exponential_list(pl_list, fugacities)
     return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pe_list))
 
 def _deprecated_PEF(f, vars_or_order=None, order=10):
@@ -263,7 +266,8 @@ def PLF(f, vars_or_order=None, order=10):
     f_u = sp.expand(f.subs(main_var, u**2))
     hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
     
-    pl_list = fermionic_logarithm_list(hs_list)
+    fugacities = list(f.free_symbols - {main_var})
+    pl_list = fermionic_logarithm_list(hs_list, fugacities)
     return sum(sp.expand(c) * (main_var**(sp.Rational(n, 2))) for n, c in enumerate(pl_list))
 
 def _deprecated_PLF(f, vars_or_order=None, order=10):
@@ -292,7 +296,7 @@ def _deprecated_PLF(f, vars_or_order=None, order=10):
         res += mobius(k) * ((-1) ** (k + 1)) * sp.log(f.subs(subs_map)) / k
     return res.series(main_var, 0, order + 1).removeO()
 
-def plethystic_logarithm_list(hs_list):
+def plethystic_logarithm_list(hs_list, fugacities=None):
     """
     Computes the Plethystic Logarithm directly from a list of coefficients.
     
@@ -349,7 +353,11 @@ def plethystic_logarithm_list(hs_list):
         # proper divisors k of n
         for k in range(1, n + 1):
             if n % k == 0:
-                pl_n += sp.Rational(mobius(k), k) * L_list[n // k]
+                term = L_list[n // k]
+                if fugacities and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in fugacities}
+                    term = term.subs(subs_map)
+                pl_n += sp.Rational(mobius(k), k) * term
         pl_list[n] = sp.expand(pl_n) # simplify just in case
         
     return pl_list
@@ -654,7 +662,7 @@ class PolySeries:
         return s
 
 
-def fermionic_exponential_list(hs_list):
+def fermionic_exponential_list(hs_list, fugacities=None):
     N = len(hs_list) - 1
     if N < 0: return []
     P_list = [0] * (N + 1)
@@ -663,7 +671,11 @@ def fermionic_exponential_list(hs_list):
         for k in range(1, n + 1):
             if n % k == 0:
                 sign = -1 if k % 2 == 0 else 1
-                P_n += sp.Rational(sign, k) * hs_list[n // k]
+                term = hs_list[n // k]
+                if fugacities and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in fugacities}
+                    term = term.subs(subs_map)
+                P_n += sp.Rational(sign, k) * term
         P_list[n] = sp.expand(P_n)
         
     A_list = [0] * (N + 1)
@@ -675,7 +687,7 @@ def fermionic_exponential_list(hs_list):
         A_list[n] = sp.expand(term / n)
     return A_list
 
-def fermionic_logarithm_list(hs_list):
+def fermionic_logarithm_list(hs_list, fugacities=None):
     from sympy.functions.combinatorial.numbers import mobius
     N = len(hs_list) - 1
     if N < 0: return []
@@ -693,11 +705,15 @@ def fermionic_logarithm_list(hs_list):
         for k in range(1, n + 1):
             if n % k == 0:
                 sign = -1 if k % 2 == 0 else 1
-                pl_n += sign * sp.Rational(mobius(k), k) * L_list[n // k]
+                term = L_list[n // k]
+                if fugacities and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in fugacities}
+                    term = term.subs(subs_map)
+                pl_n += sign * sp.Rational(mobius(k), k) * term
         pl_list[n] = sp.expand(pl_n)
     return pl_list
 
-def plethystic_exponential_list(hs_list):
+def plethystic_exponential_list(hs_list, fugacities=None):
     N = len(hs_list) - 1
     if N < 0: return []
     P_list = [0] * (N + 1)
@@ -705,7 +721,11 @@ def plethystic_exponential_list(hs_list):
         P_n = 0
         for k in range(1, n + 1):
             if n % k == 0:
-                P_n += sp.Rational(1, k) * hs_list[n // k]
+                term = hs_list[n // k]
+                if fugacities and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in fugacities}
+                    term = term.subs(subs_map)
+                P_n += sp.Rational(1, k) * term
         P_list[n] = sp.expand(P_n)
         
     A_list = [0] * (N + 1)

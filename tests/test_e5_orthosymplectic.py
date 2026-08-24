@@ -25,27 +25,30 @@ edges = [
 
 q = Quiver(nodes, edges)
 
-hs_int, hs_half = hilbert_series_coulomb(q, order=5, force_dfs=True)
-
-print("HS int:", hs_int)
-print("HS half:", hs_half)
+hs_int, hs_half = hilbert_series_coulomb(q, order=6, as_list=False, force_dfs=True, double_charge=True)
 
 # Plethystic Logarithm
 t = sympy.Symbol('t')
 omega = sympy.Symbol('omega')
 
-H = 0
-for i in range(len(hs_int)):
-    H += hs_int[i] * t**i
-for i in range(len(hs_half)):
-    H += hs_half[i] * omega * t**i
+H = hs_int + omega * hs_half
 
 print("H(t, w) =", H)
 
-from utils.plethystics import PL
+from mqtools.hilbert_series.utils.plethystics import PL
+from mqtools.hilbert_series.utils.utils import collect_expansion, omega_Z2_replace
+
+print("Computing PL...")
 try:
-    pl_H = PL(H, vars_or_order=[t], order=10)
+    pl_H = PL(H, [t], order=6)
     print("PL(H) =", sympy.expand(pl_H))
+    
+    pl_z2 = omega_Z2_replace(pl_H, omega)
+    pl_collected = collect_expansion(pl_z2, t)
+
+    print("\nAfter Z2 replacement and Collect[%, t]:")
+    print("PL(t, w) =", pl_collected)
+
 except Exception as e:
     print("PL failed:", e)
 

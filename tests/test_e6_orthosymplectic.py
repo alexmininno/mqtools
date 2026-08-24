@@ -2,6 +2,8 @@ from mqtools.quiver import Quiver
 from mqtools.core import QuiverNode
 from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb
 import sympy
+from mqtools.hilbert_series.utils.plethystics import PL
+from mqtools.hilbert_series.utils.utils import collect_expansion, omega_Z2_replace
 
 nodes = [
     QuiverNode(rank=1, algebra="SO"),  # 0: SO(2) left
@@ -19,17 +21,26 @@ edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (3, 7)]
 
 q = Quiver(nodes, edges)
 
-hs_int, hs_half = hilbert_series_coulomb(q, order=3, force_dfs=True)
-
 from mqtools.hilbert_series.utils.plethystics import PL
+import sympy
 
 t = sympy.Symbol("t")
 omega = sympy.Symbol("omega")
 
-H = sum(hs_int[i] * (t**sympy.Rational(i, 2)) for i in range(len(hs_int))) + sum(
-    hs_half[i] * omega * (t**sympy.Rational(i, 2)) for i in range(len(hs_half))
-)
+hs_int, hs_half = hilbert_series_coulomb(q, order=4, as_list=False, force_dfs=True, double_charge=True)
 
+H = hs_int + omega * hs_half
+
+# Output the original result
 print("Computing PL...")
-pl = PL(H, [t, omega], order=3)
+pl = PL(H, [t], order=5)
 print("PL(t, w) =", sympy.expand(pl))
+
+# Apply the Z2 omega transformation
+pl_z2 = omega_Z2_replace(pl, omega)
+
+# Collect with respect to t for a cleaner output
+pl_collected = collect_expansion(pl_z2, t)
+
+print("\nAfter Z2 replacement and Collect[%, t]:")
+print("PL(t, w) =", pl_collected)

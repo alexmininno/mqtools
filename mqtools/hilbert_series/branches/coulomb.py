@@ -170,28 +170,31 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
         fnonzeros = [abs(x) for x in m_vec if x != 0]
         counts = Counter(fnonzeros).values()
         degrees = []
-        # Non-zero fluxes contribute U(count) factors
-        for count in counts:
-            degrees.extend([2 * j for j in range(1, count + 1)])
+        
+        if algebra == "SO" and N == 2:
+            # SO(2) is abelian, Weyl group is trivial, gauge group is always unbroken U(1)
+            degrees.append(2)
+        else:
+            # Non-zero fluxes contribute U(count) factors
+            for count in counts:
+                degrees.extend([2 * j for j in range(1, count + 1)])
 
-        # Zero fluxes contribute the unbroken group Z
-        if algebra == "USp":
-            if fzeros > 0:
-                degrees.extend([4 * j for j in range(1, fzeros + 1)])
-        elif algebra == "SO":
-            if N is not None and N == 2:
-                degrees.append(2)
-            elif fzeros > 0:
-                if N is not None and N % 2 == 1:
-                    # SO(2r+1) PB = PC
+            # Zero fluxes contribute the unbroken group Z
+            if algebra == "USp":
+                if fzeros > 0:
                     degrees.extend([4 * j for j in range(1, fzeros + 1)])
-                else:
-                    # SO(2r) PD
-                    if fzeros == 1:
-                        degrees.append(2)
+            elif algebra == "SO":
+                if fzeros > 0:
+                    if N is not None and N % 2 == 1:
+                        # SO(2r+1) PB = PC
+                        degrees.extend([4 * j for j in range(1, fzeros + 1)])
                     else:
-                        degrees.append(2 * fzeros)
-                        degrees.extend([4 * j for j in range(1, fzeros)])
+                        # SO(2r) PD
+                        if fzeros == 1:
+                            degrees.append(2)
+                        else:
+                            degrees.append(2 * fzeros)
+                            degrees.extend([4 * j for j in range(1, fzeros)])
 
     for d in degrees:
         new_res = defaultdict(int)
@@ -1108,8 +1111,9 @@ def hilbert_series_coulomb(
     quiver,
     max_flux=None,
     order=10,
-    gauge_fix=None,
+    decoupling_node=None,
     as_list=True,
+    double_charge=False,
     max_mem_gb=40,
     dp_width_threshold=5,
     dp_state_threshold=1000000,
@@ -1148,6 +1152,7 @@ def hilbert_series_coulomb(
     if max_flux is None:
         max_flux = order
     order_2x = 2 * order
+    gauge_fix = decoupling_node
 
     has_ortho = False
     for n in quiver.graph.nodes():
@@ -1174,6 +1179,7 @@ def hilbert_series_coulomb(
             force_dfs,
             refined,
             half_integer=False,
+            double_charge=double_charge,
         )
         hs_half = _evaluate_hs_coulomb(
             quiver,
@@ -1188,6 +1194,7 @@ def hilbert_series_coulomb(
             force_dfs,
             refined,
             half_integer=True,
+            double_charge=double_charge,
         )
         return (hs_int, hs_half)
     else:
@@ -1204,6 +1211,7 @@ def hilbert_series_coulomb(
             force_dfs,
             refined,
             half_integer=False,
+            double_charge=double_charge,
         )
 
 
@@ -1220,6 +1228,7 @@ def _evaluate_hs_coulomb(
     force_dfs=False,
     refined=False,
     half_integer=False,
+    double_charge=False,
 ):
     """
     Numba-optimized Coulomb Branch Hilbert Series computation.
@@ -1343,7 +1352,10 @@ def _evaluate_hs_coulomb(
         flux_lists.append(f_list)
 
     max_fluxes_per_node = max(len(fl) for fl in flux_lists)
-    max_rank = max(len(fl[0]) for fl in flux_lists)
+    max_rank = 0
+    for fl in flux_lists:
+        if fl:
+            max_rank = max(max_rank, len(fl[0]))
 
     offset = max(200, 10 * order)
 
@@ -1620,8 +1632,9 @@ def _evaluate_hs_coulomb(
 
             for e in range(0, order_2x + 1):
                 if series[e] != 0:
+                    power = e if double_charge else sp.Rational(e, 2)
                     final_poly += (
-                        series[e] * term_weight * (t_sym ** (sp.Rational(e, 2)))
+                        series[e] * term_weight * (t_sym ** power)
                     )
         return final_poly
 
@@ -1644,7 +1657,8 @@ def _evaluate_hs_coulomb(
     res_expr = sp.Integer(0)
     for e in range(0, order_2x + 1):
         if total_res[e] != 0:
-            res_expr += int(total_res[e]) * (t_sym ** (sp.Rational(e, 2)))
+            power = e if double_charge else sp.Rational(e, 2)
+            res_expr += int(total_res[e]) * (t_sym ** power)
     return res_expr
 
 
@@ -1654,7 +1668,7 @@ def hilbert_series_wreathed_coulomb(
     generators=None,
     max_flux=None,
     order=10,
-    gauge_fix=None,
+    decoupling_node=None,
     as_list=True,
     max_mem_gb=40,
     dp_width_threshold=5,
@@ -1662,6 +1676,7 @@ def hilbert_series_wreathed_coulomb(
     num_cpus=1,
     force_dfs=False,
     refined=False,
+    double_charge=False,
 ):
     """
     Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
@@ -1675,7 +1690,7 @@ def hilbert_series_wreathed_coulomb(
         generators (list, optional): Group generators to construct the group if not provided.
         max_flux (int, optional): The maximum flux value. Defaults to `order`.
         order (int): The maximum order of the t expansion. Defaults to 10.
-        gauge_fix (bool, optional): Whether to apply U(1) gauge fixing. Automatically determined if None.
+        decoupling_node (bool, optional): Whether to apply U(1) gauge fixing. Automatically determined if None.
         as_list (bool): If True, returns a list of coefficients. If False, returns a sympy expression. Defaults to True.
         max_mem_gb (int): Maximum memory in GB allowed for the DP state space. Defaults to 40.
         dp_width_threshold (int): Max dependency width before switching to DFS. Defaults to 5.
@@ -1715,14 +1730,14 @@ def hilbert_series_wreathed_coulomb(
                 break
 
     if has_ortho:
-        if gauge_fix is None:
-            gauge_fix = False
+        if decoupling_node is None:
+            decoupling_node = False
         hs_int = _average_twisted_hs(
             quiver,
             group_elements,
             max_flux,
             order,
-            gauge_fix,
+            decoupling_node,
             as_list,
             max_mem_gb,
             dp_width_threshold,
@@ -1731,13 +1746,14 @@ def hilbert_series_wreathed_coulomb(
             force_dfs,
             refined,
             False,
+            double_charge,
         )
         hs_half = _average_twisted_hs(
             quiver,
             group_elements,
             max_flux,
             order,
-            gauge_fix,
+            decoupling_node,
             as_list,
             max_mem_gb,
             dp_width_threshold,
@@ -1746,6 +1762,7 @@ def hilbert_series_wreathed_coulomb(
             force_dfs,
             refined,
             True,
+            double_charge,
         )
         return (hs_int, hs_half)
     else:
@@ -1754,7 +1771,7 @@ def hilbert_series_wreathed_coulomb(
             group_elements,
             max_flux,
             order,
-            gauge_fix,
+            decoupling_node,
             as_list,
             max_mem_gb,
             dp_width_threshold,
@@ -1763,6 +1780,7 @@ def hilbert_series_wreathed_coulomb(
             force_dfs,
             refined,
             False,
+            double_charge,
         )
 
 
@@ -1771,7 +1789,7 @@ def _average_twisted_hs(
     group_elements,
     max_flux,
     order,
-    gauge_fix,
+    decoupling_node,
     as_list,
     max_mem_gb,
     dp_width_threshold,
@@ -1780,6 +1798,7 @@ def _average_twisted_hs(
     force_dfs,
     refined,
     half_integer,
+    double_charge,
 ):
     import sympy as sp
 
@@ -1790,7 +1809,7 @@ def _average_twisted_hs(
             g,
             max_flux,
             order,
-            gauge_fix,
+            decoupling_node,
             as_list,
             max_mem_gb,
             dp_width_threshold,
@@ -1799,6 +1818,7 @@ def _average_twisted_hs(
             force_dfs,
             refined,
             half_integer,
+            double_charge,
         )
         if total_series is None:
             total_series = res
@@ -1819,7 +1839,7 @@ def _evaluate_hs_twisted_element(
     g,
     max_flux,
     order,
-    gauge_fix,
+    decoupling_node,
     as_list,
     max_mem_gb,
     dp_width_threshold,
@@ -1828,6 +1848,7 @@ def _evaluate_hs_twisted_element(
     force_dfs,
     refined,
     half_integer,
+    double_charge,
 ):
     import sympy as sp
 
@@ -1846,8 +1867,8 @@ def _evaluate_hs_twisted_element(
         else:
             gauge_nodes.append(idx)
 
-    if gauge_fix is None:
-        gauge_fix = not has_flavor
+    if decoupling_node is None:
+        decoupling_node = not has_flavor
 
     node_to_cycle = {}
     cycles = []
@@ -1928,9 +1949,9 @@ def _evaluate_hs_twisted_element(
 
         # Find the cycle to gauge fix: preferably a cycle of length 1 and node rank 1
         cycle_to_fix = 0
-        if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+        if isinstance(decoupling_node, int) and not isinstance(decoupling_node, bool):
             for idx, C_test in enumerate(cycles):
-                if gauge_fix in C_test:
+                if decoupling_node in C_test:
                     cycle_to_fix = idx
                     break
         else:
@@ -1941,7 +1962,7 @@ def _evaluate_hs_twisted_element(
                         cycle_to_fix = idx
                         break
 
-        if gauge_fix is not False and gauge_fix is not None and i == cycle_to_fix:
+        if decoupling_node is not False and decoupling_node is not None and i == cycle_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
@@ -2193,11 +2214,11 @@ def _evaluate_hs_twisted_element(
         final_poly = sp.Integer(0)
 
         sub_map = {}
-        if gauge_fix is not False and gauge_fix is not None:
+        if decoupling_node is not False and decoupling_node is not None:
             cycle_to_fix = 0
-            if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+            if isinstance(decoupling_node, int) and not isinstance(decoupling_node, bool):
                 for idx, C_test in enumerate(cycles):
-                    if gauge_fix in C_test:
+                    if decoupling_node in C_test:
                         cycle_to_fix = idx
                         break
             else:
@@ -2230,17 +2251,18 @@ def _evaluate_hs_twisted_element(
                     u_idx = cycles[i][0]
                     term_z *= z_map[u_idx] ** net_flux
 
-            if gauge_fix is not False and gauge_fix is not None:
+            if decoupling_node is not False and decoupling_node is not None:
                 term_z = term_z.subs(sub_map)
 
             for e in range(0, order_2x + 1):
                 c = series[e]
                 if c != 0:
-                    final_poly += c * term_z * (t_sym ** (sp.Rational(e, 2)))
+                    power = e if double_charge else sp.Rational(e, 2)
+                    final_poly += c * term_z * (t_sym ** power)
 
         return final_poly
     else:
-        if gauge_fix is not False and gauge_fix is not None:
+        if decoupling_node is not False and decoupling_node is not None:
             fix_res = np.zeros(order_2x + 1, dtype=np.int64)
             for e in range(order_2x + 1):
                 if e < 2:
