@@ -1511,8 +1511,9 @@ def _evaluate_hs_coulomb(
                     node_to_fix = idx
                     break
 
-        if gauge_fix is not False and gauge_fix is not None and i == node_to_fix:
-            f_list = [m for m in f_list if m[-1] == 0]
+        if gauge_fix is not False and gauge_fix is not None and not is_branch_eval:
+            if i == node_to_fix:
+                f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
     max_fluxes_per_node = max(len(fl) for fl in flux_lists)
@@ -1657,6 +1658,8 @@ def _evaluate_hs_coulomb(
 
         cv = get_best_cut_vertex(quiver)
         if cv is not None:
+            if gauge_fix is not False and gauge_fix is not None:
+                gauge_fix = cv
             branches = decompose_branches(quiver, cv)
             
             # Note: group_isomorphic_branches returns a list of tuples (branch_nodes, multiplicity)
@@ -1702,6 +1705,11 @@ def _evaluate_hs_coulomb(
             final_res = np.zeros(order_2x + 1, dtype=object)
             for k, poly in combined_table.items():
                 m = flux_lists[cv_idx][k]
+                
+                if gauge_fix is not False and gauge_fix is not None:
+                    if gauge_fix == cv and m[-1] != 0:
+                        continue
+                        
                 vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
                 vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
                 
@@ -1727,7 +1735,16 @@ def _evaluate_hs_coulomb(
                 for e in range(order_2x + 1):
                     if e + offset < len(final_poly):
                         final_res[e] += final_poly[e + offset]
-            
+                        
+            if gauge_fix is not False and gauge_fix is not None:
+                fix_res = np.zeros(order_2x + 1, dtype=np.int64)
+                for e in range(order_2x + 1):
+                    if e < 2:
+                        fix_res[e] = final_res[e]
+                    else:
+                        fix_res[e] = final_res[e] - final_res[e - 2]
+                final_res = fix_res
+
             total_res = final_res
             if as_list:
                 return [int(total_res[i]) for i in range(0, order_2x + 1)]
@@ -1983,6 +2000,7 @@ def hilbert_series_wreathed_coulomb(
     force_dfs=False,
     refined=False,
     double_charge=False,
+    recursive_dp=False,
 ):
     """
     Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
@@ -2053,6 +2071,7 @@ def hilbert_series_wreathed_coulomb(
             refined,
             False,
             double_charge,
+            recursive_dp=recursive_dp,
         )
         hs_half = _average_twisted_hs(
             quiver,
@@ -2069,6 +2088,7 @@ def hilbert_series_wreathed_coulomb(
             refined,
             True,
             double_charge,
+            recursive_dp=recursive_dp,
         )
         return (hs_int, hs_half)
     else:
@@ -2087,6 +2107,7 @@ def hilbert_series_wreathed_coulomb(
             refined,
             False,
             double_charge,
+            recursive_dp=recursive_dp,
         )
 
 
@@ -2111,23 +2132,47 @@ def _average_twisted_hs(
 
     total_series = None
     for g in group_elements:
-        res = _evaluate_hs_twisted_element(
-            quiver,
-            g,
-            max_flux,
-            order,
-            decoupling_node,
-            as_list,
-            max_mem_gb,
-            dp_width_threshold,
-            dp_state_threshold,
-            num_cpus,
-            force_dfs,
-            refined,
-            half_integer,
-            double_charge,
-            recursive_dp=recursive_dp,
-        )
+        is_identity = True
+        for cycle in g:
+            if len(cycle) > 1:
+                is_identity = False
+                break
+
+        if is_identity and recursive_dp:
+            res = _evaluate_hs_coulomb(
+                quiver,
+                max_flux=max_flux,
+                order=order,
+                gauge_fix=decoupling_node,
+                as_list=as_list,
+                max_mem_gb=max_mem_gb,
+                dp_width_threshold=dp_width_threshold,
+                dp_state_threshold=dp_state_threshold,
+                num_cpus=num_cpus,
+                force_dfs=force_dfs,
+                refined=refined,
+                half_integer=half_integer,
+                double_charge=double_charge,
+                recursive_dp=True,
+            )
+        else:
+            res = _evaluate_hs_twisted_element(
+                quiver,
+                g,
+                max_flux,
+                order,
+                decoupling_node,
+                as_list,
+                max_mem_gb,
+                dp_width_threshold,
+                dp_state_threshold,
+                num_cpus,
+                force_dfs,
+                refined,
+                half_integer,
+                double_charge,
+                recursive_dp=recursive_dp,
+            )
         if total_series is None:
             total_series = res
         else:
@@ -2590,5 +2635,6 @@ def _evaluate_hs_twisted_element(
             for e in range(0, order_2x + 1):
                 c = total_res[e]
                 if c != 0:
-                    poly += c * (t_sym ** (sp.Rational(e, 2)))
+                    power = e if double_charge else sp.Rational(e, 2)
+                    poly += c * (t_sym ** power)
             return poly
