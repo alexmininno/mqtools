@@ -26,3 +26,15 @@
 ## Topological Shift Conventions (double_charge)
 - **Technique**: For orthosymplectic quivers or generalized quiver setups, physical variables $t_{phys}$ and array representations $t_{code}$ often undergo basis shifts. Setting `double_charge=True` establishes the relation $t_{code} = t_{phys}^{1/2}$. 
 - **Solution**: Fractional flux variables naturally resolve up to half-integers in unitary groups, manifesting as true physical square roots. Wreathed logic functions dynamically intercept this via checking `e if double_charge else sp.Rational(e, 2)`, preserving combinatorial integrity up through deep symmetric twisted trace calculations.
+
+## Graph Articulation Optimization in DP
+- **Technique**: When evaluating a sequence of subgraphs dynamically, selecting the cut vertex (articulation point) that maximizes the number of resulting connected components provides the highest degree of theoretical factorization.
+- **Solution**: Avoid arbitrary cut vertex choices (`list(cut_vertices)[0]`) provided by hash sets in graph-theory toolkits. Define a maximization function (`get_best_cut_vertex`) that evaluates branch yields for each candidate node, significantly accelerating subsequent disjoint sub-component evaluations.
+
+## Isomorphic Recursive Convolution Iterables
+- **Technique**: During complex multi-branch subgraph convolution combinations, caching combinations across identical topological branches yields huge speed-ups.
+- **Solution**: Isolate components with `nx.algorithms.isomorphism.GraphMatcher` incorporating exact state-checking functions (`node_match`, `edge_match`) and compute evaluations ONCE per topological class. Use a `zip(branch_keys, pow_vals)` iteration that ensures Numba return values explicitly index by their computed `cv_flux_idx` index mapped inside the parent tree instead of relying on array ordinal sorting.
+
+## Vector Multiplet Polynomial Shifting in Recursive Convolutions
+- **Technique**: When evaluating branches of a graph dynamically, the `vector_dim` dimension corresponding to the cut vertex is removed during individual branch evaluations to prevent it from being erroneously subtracted multiple times during the combinatorial convolution of $K$ branches.
+- **Solution**: The vector multiplet dimension MUST be subtracted exactly once at the top level after all branches are convolved. Since the cut-vertex's vector multiplet dimension contributes negatively to the topological dimension $\Delta(m) - \Delta_{vector}(m)$, the overall polynomial array must be shifted to the **LEFT** (e.g. `shifted_poly[:-vector_dim] = poly[vector_dim:]` when `vector_dim > 0`). Shifting right erroneously adds degree.

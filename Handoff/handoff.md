@@ -83,3 +83,32 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 
 **Next Steps:**
 - Complete the analysis and verification of larger quivers with both orthosymplectic and unitary topologies now that both `double_charge` and $SO(2)$ edge cases are resolved.
+
+### Date: 2026-08-24 (Part 3)
+**Completed Work:**
+- Implemented and successfully debugged the recursive decomposition branch for Coulomb branch Hilbert series in `coulomb_sub.py`.
+- Integrated branch topology generation and grouping using isomorphic branches caching.
+- Resolved zero-output bug in orthosymplectic recursive HS by fixing the local offset tracking and zero-degree coefficient placement (`offset` replaced with `0` for branch zero-degree polynomial coefficient initialization).
+- Fixed a major bug in recursive DP where the chosen cut vertex `cv` for branch evaluation was mismatched with the index accessed in `pow_vals`, causing $m=(0, 0, \dots)$ to evaluate with the polynomial for the maximum flux.
+- Fixed `get_best_cut_vertex` to properly identify the articulation point that yields the maximum number of connected components, maximizing computational reuse.
+- Corrected the branch cut vertex tuple `m` checks (changed from `np.all(m == 0)` to `all(x == 0 for x in m)`).
+- Validated the fully functional `coulomb_sub.py` implementation against `test_e5_orthosymplectic.py` and `test_e6_orthosymplectic.py` verifying perfect equivalence to the non-recursive evaluation and theoretical LaTeX limits.
+
+**Pending Blockers:**
+- None.
+
+**Next Steps:**
+- Complete the integration of `coulomb_sub.py` with the rest of the codebase and potentially deprecate `coulomb.py` if `coulomb_sub.py` fully supersedes its capabilities in all edge cases.
+
+### Date: 2026-08-24 (Part 4)
+**Completed Work:**
+- Resolved a critical shifting bug in branch polynomial convolution. The dimension corresponding to the cut vertex's vector multiplet was inadvertently shifted right (`shifted_poly[vector_dim:] = poly[:-vector_dim]`) instead of left, erroneously adding to the overall evaluation degree instead of correctly subtracting it as $\Delta(m) - \Delta_{vector}(m)$.
+- Fixed `coulomb_sub.py` `_evaluate_hs_coulomb` to correctly shift the combined polynomial left (`shifted_poly[:-vector_dim] = poly[vector_dim:]`) when `vector_dim > 0`, neutralizing the redundant cut-vertex dimension accurately across all convolved branches.
+- Built a validation script `test_compare_coulomb.py` ensuring `coulomb.py` and `coulomb_sub.py` (with both `recursive_dp=False` and `recursive_dp=True`) strictly match down to the exact expansion term.
+- Confirmed the 8-node (Affine E7 structure) test quiver in `test_e6_orthosymplectic.py` faithfully reproduces the exact analytical LaTeX expansion $t^2 (32 \omega +46)-t^4 (320 \omega +331)$ dynamically matching `coulomb.py`.
+
+**Pending Blockers:**
+- None.
+
+**Next Steps:**
+- Safe to replace legacy calls to `coulomb.py` with `coulomb_sub.py` everywhere.

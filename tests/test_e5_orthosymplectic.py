@@ -1,6 +1,6 @@
 from mqtools.quiver import Quiver
 from mqtools.core import QuiverNode
-from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb
+from mqtools.hilbert_series.branches.coulomb_sub import hilbert_series_coulomb
 import sympy
 
 # SO(2) - USp(2) - SO(4) - USp(2) - SO(2)
@@ -25,7 +25,7 @@ edges = [
 
 q = Quiver(nodes, edges)
 
-hs_int, hs_half = hilbert_series_coulomb(q, order=6, as_list=False, force_dfs=True, double_charge=True)
+hs_int, hs_half = hilbert_series_coulomb(q, order=6, as_list=False, recursive_dp=True, force_dfs=False, double_charge=True)
 
 # Plethystic Logarithm
 t = sympy.Symbol('t')

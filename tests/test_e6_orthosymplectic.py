@@ -1,6 +1,6 @@
 from mqtools.quiver import Quiver
 from mqtools.core import QuiverNode
-from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb
+from mqtools.hilbert_series.branches.coulomb_sub import hilbert_series_coulomb
 import sympy
 from mqtools.hilbert_series.utils.plethystics import PL
 from mqtools.hilbert_series.utils.utils import collect_expansion, omega_Z2_replace
@@ -27,7 +27,7 @@ import sympy
 t = sympy.Symbol("t")
 omega = sympy.Symbol("omega")
 
-hs_int, hs_half = hilbert_series_coulomb(q, order=4, as_list=False, force_dfs=True, double_charge=True)
+hs_int, hs_half = hilbert_series_coulomb(q, order=6, as_list=False, recursive_dp=True, force_dfs=False, double_charge=True)
 
 H = hs_int + omega * hs_half
 
