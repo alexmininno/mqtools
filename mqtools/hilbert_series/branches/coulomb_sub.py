@@ -297,7 +297,7 @@ def compute_dp_numba_branch(
     half_int_flag,
     max_mem_gb,
     bits_arr,
-    keep_last_node_flux=True,
+    keep_node_flux=-1,
 ):
     # Calculate shifts and masks for variable bit-packing
     shifts = np.zeros(num_nodes, dtype=np.int64)
@@ -324,8 +324,9 @@ def compute_dp_numba_branch(
                 mask |= masks[j] << shifts[j]
         active_masks_bits[i] = mask
 
-    if keep_last_node_flux and num_nodes > 0:
-        active_masks_bits[num_nodes - 1] |= masks[num_nodes - 1] << shifts[num_nodes - 1]
+    if keep_node_flux != -1 and num_nodes > 0:
+        for i in range(keep_node_flux, num_nodes):
+            active_masks_bits[i] |= masks[keep_node_flux] << shifts[keep_node_flux]
 
     # initialize DP states
     states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
@@ -1355,6 +1356,7 @@ def hilbert_series_coulomb(
             refined,
             half_integer=False,
             double_charge=double_charge,
+            recursive_dp=recursive_dp,
         )
 def _get_vector_dim_2x(m_vec, alg, N):
     term2_2x = 0
@@ -1635,7 +1637,7 @@ def _evaluate_hs_coulomb(
             half_integer,
             max_mem_gb,
             bits_arr,
-            keep_last_node_flux=True,
+            keep_node_flux=gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1,
         )
 
     if recursive_dp and len(gauge_nodes) > 1 and not refined:
