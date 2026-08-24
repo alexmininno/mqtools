@@ -38,3 +38,9 @@
 ## Vector Multiplet Polynomial Shifting in Recursive Convolutions
 - **Technique**: When evaluating branches of a graph dynamically, the `vector_dim` dimension corresponding to the cut vertex is removed during individual branch evaluations to prevent it from being erroneously subtracted multiple times during the combinatorial convolution of $K$ branches.
 - **Solution**: The vector multiplet dimension MUST be subtracted exactly once at the top level after all branches are convolved. Since the cut-vertex's vector multiplet dimension contributes negatively to the topological dimension $\Delta(m) - \Delta_{vector}(m)$, the overall polynomial array must be shifted to the **LEFT** (e.g. `shifted_poly[:-vector_dim] = poly[vector_dim:]` when `vector_dim > 0`). Shifting right erroneously adds degree.
+
+## 2026-08-24: Wreathed Recursive DP Debugging Technique
+
+- **Recursive DP Sub-Quiver Truncation Trap**: When evaluating branches across cut vertices recursively, it's essential to never prematurely filter out partial flux states (e.g., setting `m[-1] = 0` inside the branch). Even if the entire quiver targets a decoupled gauge mode, the branch evaluation must map the *complete* domain of the cut vertex. The gauge fixing constraint must only be enforced at the final composition loop to prevent mapping mismatches across state indices.
+- **Wreathed Validation**: A good invariant check for symmetric wreathed quivers is that the unwreathed `recursive_dp=True` results must perfectly trace back to the DFS baseline. If the constant term diverges massively (e.g. `758050318`), you have misaligned the state index table between the branches and the central node.
+

@@ -112,3 +112,17 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 
 **Next Steps:**
 - Safe to replace legacy calls to `coulomb.py` with `coulomb_sub.py` everywhere.
+
+## 2026-08-24: Fixed Recursive DP for Unitary Quivers
+
+- **Current State**: The `recursive_dp` branch decomposition technique is now fully functional for Unitary quivers with overall gauge-fixing decouple logic. Tested successfully against both `E6` quiver and Wreathed Star quivers. 
+- **Completed Work**:
+  - Uncovered that `hilbert_series_coulomb` was silently defaulting to `recursive_dp=False` in Unitary mode, hiding broken logic.
+  - Resolved catastrophic flux index misalignment in `recursive_dp` branch computations where the evaluation logic stripped the cut-vertex's non-zero fluxes but the main DP loop continued to expect a 1:1 index pairing.
+  - Placed the correct gauge decoupling (`m[-1] == 0`) constraint strictly inside the main DP summation block rather than prematurely truncating branch state space.
+  - Fixed `double_charge` flag handling in twisted Hilbert series generation `_evaluate_hs_twisted_element`.
+- **Pending Blockers**: None currently. The unwreathed and wreathed components successfully match the baseline single-DP output.
+- **Next Steps**: Validate if the performance of `recursive_dp=True` is satisfactory now that we evaluate the full state space for branch overlaps, or if further pruning optimizations are required. Merge `coulomb_sub.py` back into `coulomb.py` once fully cleared.
+
+> **Reminder**: Always refer to the rules in this file (`Handoff/handoff.md`) and `Handoff/skills.md` at the start of every session!
+
