@@ -2279,5 +2279,6 @@ def _evaluate_hs_twisted_element(
             for e in range(0, order_2x + 1):
                 c = total_res[e]
                 if c != 0:
-                    poly += c * (t_sym ** (sp.Rational(e, 2)))
+                    power = e if double_charge else sp.Rational(e, 2)
+                    poly += c * (t_sym ** power)
             return poly
