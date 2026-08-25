@@ -155,10 +155,12 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 - Created `scripts/generate_star_wreathed_db.py` to systematically generate databases of wreathed star-shaped quivers.
 - This script processes all valid unique multisets of partitions, generates all possible wreathing symmetry subgroups (including the identity), and evaluates their polynomial Hilbert series and Plethystic Logarithms.
 - Computations are thoroughly parallelized using `ProcessPoolExecutor` and incrementally saved for easy resuming.
-- Verified on a small 3-tail $N=3$ case.
+- Fixed a bug where `double_charge=True` implicitly doubled the degree of the returned polynomial, leading to expansion mismatches with the Plethystic Logarithm. Truncated output to exact `max_order` degree using sympy `removeO`.
+- Fixed `ProcessPoolExecutor` deadlock on `KeyboardInterrupt` by actively shutting down tasks and explicitly exiting with `os._exit(130)`.
+- Fixed `coulomb_sub.py` to properly forward `edge_t` into DFS branches (`compute_dfs_parallel_numba`, `compute_dfs_numba`) during fallback wreathed computations (e.g. for `N=5`, `T=3`), rectifying a `expected 13, got 12` compilation crash.
 
 **Pending Blockers:**
 - None.
 
 **Next Steps:**
-- Execute the script on large queries (e.g. $N=8$, $T=3$) as intended by the user.
+- Run the star wreathed db scripts for the heavy targets.

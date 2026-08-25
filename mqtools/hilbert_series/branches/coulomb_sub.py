@@ -2472,6 +2472,7 @@ def _evaluate_hs_twisted_element(
                 edge_u,
                 edge_v,
                 edge_w,
+                edge_t,
                 offset,
                 half_integer,
             )
@@ -2487,6 +2488,7 @@ def _evaluate_hs_twisted_element(
                 edge_u,
                 edge_v,
                 edge_w,
+                edge_t,
                 offset,
                 half_integer,
             )
