@@ -112,6 +112,9 @@ def main():
     parser.add_argument(
         "--workers", type=int, default=os.cpu_count(), help="Number of parallel workers"
     )
+    parser.add_argument(
+        "--only_full", action="store_true", help="Only consider the full partition [1...1] for all tails"
+    )
     args = parser.parse_args()
 
     os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
@@ -139,9 +142,14 @@ def main():
     partitions = get_partitions(args.N, ptype="D")
     print(f"Found {len(partitions)} D-type partitions for N={args.N}")
 
-    # 3. Generate all combinations of T tails
-    tail_configs = list(itertools.combinations_with_replacement(partitions, args.T))
-    print(f"Found {len(tail_configs)} unique combinations of {args.T} tails.")
+    if args.only_full:
+        full_partition = [1] * args.N
+        tail_configs = [tuple([full_partition] * args.T)]
+        print(f"Restricted to only full partitions. Found 1 unique combination.")
+    else:
+        # 3. Generate all combinations of T tails
+        tail_configs = list(itertools.combinations_with_replacement(partitions, args.T))
+        print(f"Found {len(tail_configs)} unique combinations of {args.T} tails.")
 
     # 4. Prepare tasks
     tasks_to_run = []
