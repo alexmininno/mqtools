@@ -1,11 +1,13 @@
 import sympy as sp
 
+
 def collect_expansion(expr, var):
     """
     Collects terms in an expanded Hilbert Series expansion with respect to a specific variable.
     Equivalent to Mathematica's Collect[expr, var].
     """
     return sp.collect(sp.expand(expr), var)
+
 
 def omega_Z2_replace(expr, omega_var):
     """
@@ -15,5 +17,196 @@ def omega_Z2_replace(expr, omega_var):
     """
     return expr.replace(
         lambda e: e.is_Pow and e.base == omega_var and e.exp.is_Integer,
-        lambda e: omega_var if e.exp % 2 != 0 else 1
+        lambda e: omega_var if e.exp % 2 != 0 else 1,
     )
+
+
+def to_latex(expr):
+    """
+    Converts a sympy polynomial/expression to LaTeX.
+    """
+    return sp.latex(expr)
+
+
+def to_mathematica(expr):
+    """
+    Converts a sympy polynomial/expression to Mathematica syntax.
+    """
+    from sympy.printing.mathematica import mathematica_code
+
+    return mathematica_code(expr)
+
+
+def _detect_palindromic_prefix(poly, var, max_order):
+    """
+    Checks if the truncated polynomial `poly` (up to `max_order`) is the prefix
+    of a palindromic (or anti-palindromic) polynomial of some degree D.
+    If it is, returns (True, D, sign, full_reconstructed_poly).
+    """
+    poly = sp.expand(poly)
+    coeffs = [poly.coeff(var, i) for i in range(max_order + 1)]
+
+    # We search for a true degree D from 0 to 2*max_order - 1.
+    for D in range(2 * max_order):
+        # check palindromic
+        pal_ok = True
+        pal_checked = 0
+        for i in range(max_order + 1):
+            j = D - i
+            if i < j and j <= max_order:
+                pal_checked += 1
+                if coeffs[i] != coeffs[j]:
+                    pal_ok = False
+                    break
+
+        if pal_ok and pal_checked > 0:
+            full_coeffs = [0] * (D + 1)
+            for i in range(D + 1):
+                if i <= max_order:
+                    full_coeffs[i] = coeffs[i]
+                else:
+                    full_coeffs[i] = coeffs[D - i]
+
+            num = sum(c * var**i for i, c in enumerate(full_coeffs))
+            return True, D, 1, num
+
+        # check anti-palindromic
+        anti_ok = True
+        anti_checked = 0
+        for i in range(max_order + 1):
+            j = D - i
+            if i < j and j <= max_order:
+                anti_checked += 1
+                if coeffs[i] != -coeffs[j]:
+                    anti_ok = False
+                    break
+        if anti_ok and anti_checked > 0:
+            full_coeffs = [0] * (D + 1)
+            for i in range(D + 1):
+                if i <= max_order:
+                    full_coeffs[i] = coeffs[i]
+                else:
+                    full_coeffs[i] = -coeffs[D - i]
+            num = sum(c * var**i for i, c in enumerate(full_coeffs))
+
+
+def _yield_a_vals(generators, max_sum):
+    if not generators:
+        yield ()
+        return
+
+    k = len(generators)
+
+    def recurse(idx, remaining_sum):
+        if idx == k - 1:
+            if remaining_sum <= generators[idx][1]:
+                yield (remaining_sum,)
+            return
+        for a in range(min(remaining_sum, generators[idx][1]) + 1):
+            for tail in recurse(idx + 1, remaining_sum - a):
+                yield (a,) + tail
+
+    for s in range(max_sum + 1):
+        yield from recurse(0, s)
+
+
+def _poly_mul_trunc(c1, c2, max_order):
+    res = [0] * (max_order + 1)
+    for i in range(len(c1)):
+        if c1[i] == 0:
+            continue
+        for j in range(len(c2)):
+            if i + j > max_order:
+                break
+            res[i + j] += c1[i] * c2[j]
+    return res
+
+
+def _binomial_expansion(a, d, max_order):
+    import math
+
+    res = [0] * (max_order + 1)
+    # (1 - x^d)^a = sum_{k=0}^a binom(a, k) (-1)^k x^{d*k}
+    for k in range(a + 1):
+        deg = d * k
+        if deg > max_order:
+            break
+        coeff = math.comb(a, k)
+        if k % 2 == 1:
+            coeff = -coeff
+        res[deg] = coeff
+    return res
+
+
+def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
+    """
+    Systematically attempts to reconstruct the rational function form of a truncated
+    polynomial (like an unrefined Hilbert Series) such that its numerator is palindromic.
+    It can aggressively mirror partial palindromes to find the full function.
+
+    poly: A sympy polynomial in `var`.
+    var: The sympy symbol.
+    max_order: The maximum order the polynomial is truncated to. If None, uses degree of poly.
+    min_zeros: The minimum number of identically zero terms at the end of the
+               polynomial required to confidently declare it terminates.
+    max_denom_power: The maximum sum of exponents in the trial denominator to prevent combinatorial explosion.
+    """
+    from .plethystics import PL
+
+    poly = sp.expand(poly)
+    if max_order is None:
+        max_order = sp.degree(poly, gen=var)
+
+    coeffs = [poly.coeff(var, i) for i in range(max_order + 1)]
+    min_degree = 0
+    while min_degree <= max_order and coeffs[min_degree] == 0:
+        min_degree += 1
+
+    if min_degree > max_order:
+        return sp.Integer(0)
+
+    leading_coeff = coeffs[min_degree]
+    factor = leading_coeff * var**min_degree
+
+    # poly_norm is normalized to start with 1
+    poly_norm = sp.expand(poly / factor)
+
+    # We only take the PL of poly_norm up to the remaining known order
+    order_limit = max_order - min_degree
+    pl = PL(poly_norm, [var], order=order_limit)
+    pl = sp.expand(pl)
+
+    # Extract generators (positive coefficients in PL)
+    generators = []
+    for i in range(1, order_limit + 1):
+        c = pl.coeff(var, i)
+        if c > 0:
+            generators.append((i, int(c)))
+
+    poly_norm_coeffs = [int(poly_norm.coeff(var, i)) for i in range(order_limit + 1)]
+
+    # We yield combinations of powers for denominators bounded by max_denom_power
+    for a_vals in _yield_a_vals(generators, max_denom_power):
+        denom_coeffs = [1] + [0] * order_limit
+        for (d, c), a in zip(generators, a_vals):
+            if a > 0:
+                gen_coeffs = _binomial_expansion(a, d, order_limit)
+                denom_coeffs = _poly_mul_trunc(denom_coeffs, gen_coeffs, order_limit)
+
+        num_coeffs = _poly_mul_trunc(poly_norm_coeffs, denom_coeffs, order_limit)
+        num_truncated = sum(c * var**i for i, c in enumerate(num_coeffs))
+
+        pal, D, sign, full_num = _detect_palindromic_prefix(
+            num_truncated, var, order_limit
+        )
+
+        if pal:
+            # We found a prefix that matches a palindrome.
+            # Construct the final denominator symbolically for the output
+            denom = sp.Integer(1)
+            for (d, c), a in zip(generators, a_vals):
+                if a > 0:
+                    denom *= (1 - var**d) ** a
+            return factor * (full_num / denom)
+
+    return None

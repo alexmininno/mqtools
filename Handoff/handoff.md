@@ -126,3 +126,27 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 
 > **Reminder**: Always refer to the rules in this file (`Handoff/handoff.md`) and `Handoff/skills.md` at the start of every session!
 
+
+### Date: 2026-08-24 (Part 5)
+**Completed Work:**
+- Resolved a massive performance bug where `recursive_dp=True` was silently defaulting to `False` for purely Unitary quivers. The `recursive_dp` flag was missing from the `_evaluate_hs_coulomb` wrapper call in the `else` block (around line 1359). Passing it explicitly restored the branch decomposition optimization.
+- Fixed the underlying DP mask initialization for branch evaluations in `compute_dp_numba_branch`. Added the `keep_node_flux` parameter, which forces the DP state to permanently retain the flux variables of the gauge fixing node (the cut vertex). This accurately maps the correct boundary state variables across isolated branches.
+- Tested `compute_star_quiver_sub.py` with orders up to `M=5`. Performance for unwreathed and wreathed components went from ~35 seconds per calculation down to <5 seconds for `M=2` and completed successfully for higher orders thanks to proper $O(N)$ branch composition instead of monolithic evaluation.
+
+**Pending Blockers:**
+- None.
+
+**Next Steps:**
+- Complete final verification of the changes in `coulomb_sub.py` (including the `keep_node_flux` logic and `recursive_dp` argument fix). Once the user confirms the code is fully validated, merge these changes back into the main `coulomb.py` file and delete the `_sub.py` versions.
+
+### Date: 2026-08-24 (Part 6)
+**Completed Work:**
+- Added `to_latex` and `to_mathematica` utility functions to `mqtools/hilbert_series/utils/utils.py` using native SymPy methods (`sympy.latex` and `sympy.printing.mathematica.mathematica_code`).
+- Implemented `resume_it` in `utils.py`. This function systematically reconstructs the rational function form of a truncated Hilbert series polynomial. It factors out the lowest degree term, extracts generators from the Plethystic Logarithm, and iterates through possible combinations of denominators to find a cleanly terminating, palindromic numerator.
+
+**Pending Blockers:**
+- None.
+
+**Next Steps:**
+- Merge the modifications in `coulomb_sub.py` to `coulomb.py`.
+
