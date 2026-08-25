@@ -61,3 +61,11 @@
 
 ## 2026-08-25: Orthosymplectic Quiver Additivity in Metrics
 - **Additive Dimension Extraction**: When evaluating properties of a tail in a merged star quiver (such as excess numbers, Coulomb branch, and Higgs branch dimensions), one can cleanly decouple the tail contributions from the central node without breaking formulas. By subtracting the evaluated metric of the isolated central node from the merged single-tail quiver, we perfectly isolate the tail's additive contribution. This generalizes elegantly to unitary and orthosymplectic quivers alike, natively respecting gauge multiplet dimensions and anomaly decouple terms without hardcoding formula branches.
+
+
+### 2026-08-25: LaTeX Generation and Sympy Formatting
+
+- **Procedural Logic - Sympy LaTeX Printing:** To format long polynomial series correctly for publication, use `sp.latex(sp.collect(expr, t), order='rev-lex')`. This collects the terms by the variable `t` and prints them from the lowest power to the highest, rather than the Sympy default of highest to lowest.
+- **New Script - `scripts/generate_tables.py`:** A dedicated utility for transforming our `.json` databases into structured `longtable` LaTeX environments. 
+- **Gotcha - LaTeX Array Newline with Brackets:** When using `\begin{array}` inside LaTeX and utilizing `\\` for newlines, if the subsequent row begins with a `[` character (such as `[1^4]`), LaTeX misinterprets it as an optional vertical spacing dimension (e.g. `\\[1cm]`). To prevent this and safely print arrays of partitions, wrap the bracketed element in curly braces like `{ [1^4] }`.
+- **Procedural Logic - Central Node Rank:** In our script generation CLI parameters, `--N` maps directly to `n_val = sum(rho)`. For C/D-type, the central node rank is `n_val // 2`. So passing `--N 8` generates partitions of 8, which results in a central node of $SO(16)$ or $USp(16)$ (rank 8).

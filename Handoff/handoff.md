@@ -177,3 +177,25 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 
 **Next Steps:**
 - Validate large-scale search on the updated StarQuiverDatabase with various orthosymplectic constraints.
+
+
+### 2026-08-25: Orthosymplectic Quiver DB & LaTeX Tables
+
+**Completed Work:**
+- Resolved `excess` calculation bugs in `physics.py` for orthosymplectic quivers. Dividing $n_f$ by 2 for SO/USp gauge nodes correctly identifies Ugly/Bad quivers.
+- Verified that orthosymplectic magnetic quivers can legitimately have $\dim_{HB} = 0$, as expected from physics.
+- Completed the generation of D-type star-shaped wreathed quiver database for `N=6, T=3, O=4`.
+- Duplicated and adapted D-type generator to `scripts/generate_C_star_wreathed_db.py`. Fixed list index boundary bug in `t_usp_ranks` of `t_rho_sigma.py` to allow C-type tails to generate properly.
+- Generated C-type star-shaped wreathed quiver database for `N=4, T=3, O=7` (`C_trinion_db_N4T3O7.json`).
+- Created `scripts/generate_tables.py` to automatically ingest `.json` database files and output fully formatted LaTeX `\longtable` code for the paper.
+- Fixed LaTeX array spacing bug where `\\ [` was interpreted as an optional dimension argument by wrapping partitions in `{}`.
+- Modified `mqtools.hilbert_series.utils.utils.to_latex` to automatically format polynomials using reverse lexicographical order (lowest power to highest) after collecting the $t$ variable (`sp.latex(sp.collect(expr, t), order='rev-lex')`).
+- Automatically re-generated `trinion_db_N*.json` tables with the updated LaTeX and `{}` fixes.
+
+**Current Project State:**
+- The theoretical foundation, tail construction logic, merging, and Hilbert Series logic works soundly across A-type, D-type, and C-type theories.
+- We have the infrastructure in place to generate massive databases and instantly pipe the results directly into publication-ready LaTeX tables.
+
+**Pending Blockers / Next Steps:**
+- The $N=8, T=3, O=7$ D-type database generation task (`D_trinion_db_N8T3O7.json`) was cancelled by the user. This needs to be run again or split across more workers if the computation is too heavy.
+- Expand DB generation to larger `N` and `T` values as necessary.
