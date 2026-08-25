@@ -544,6 +544,110 @@ def compute_dp_numba(
                 total_res[e] += series[e + offset]
     return total_res
 
+@njit
+def compute_dfs_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset,
+    half_int_flag,
+    keep_node_flux=-1,
+):
+    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    if keep_node_flux == -1:
+        keep_node_flux = num_nodes - 1
+    
+    kf_size = num_fluxes[keep_node_flux]
+    out_keys = np.zeros(kf_size, dtype=np.int64)
+    for i in range(kf_size):
+        out_keys[i] = i
+        
+    out_vals = np.zeros((kf_size, SERIES_SIZE), dtype=np.int64)
+
+    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series[0, offset] = 1
+
+    flux_indices = np.zeros(num_nodes, dtype=np.int32)
+    dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
+    dim_stack[0] = 0
+    node_idx = 0
+    f_idx = 0
+
+    while True:
+        if node_idx == num_nodes:
+            key_idx = flux_indices[keep_node_flux]
+            for i in range(order_2x + 1):
+                out_vals[key_idx, i + offset] += depth_series[num_nodes, i + offset]
+            node_idx -= 1
+            if node_idx < 0:
+                break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+
+        if f_idx >= num_fluxes[node_idx]:
+            node_idx -= 1
+            if node_idx < 0:
+                break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+
+        d2 = dim2_arr[node_idx, f_idx]
+
+        extra_dim = d2
+        ri = ranks[node_idx]
+        for e_idx in range(len(edge_u)):
+            u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
+            other = -1
+            if v == node_idx and u < node_idx:
+                other = u
+            elif u == node_idx and v < node_idx:
+                other = v
+            if other != -1:
+                extra_dim += (
+                    mixing_dim_2x_numba(
+                        flux_arr[node_idx, f_idx],
+                        flux_arr[other, flux_indices[other]],
+                        w,
+                        ri,
+                        ranks[other],
+                        edge_t[e_idx],
+                    )
+                    >> half_int_flag
+                )
+
+        acc_dim = dim_stack[node_idx] + extra_dim
+
+        dim_stack[node_idx + 1] = acc_dim
+        flux_indices[node_idx] = f_idx
+        prev_s = depth_series[node_idx]
+        curr_s = depth_series[node_idx + 1]
+        curr_s[:] = 0
+        p_coeffs = coeff_arr[node_idx, f_idx]
+
+        for e1 in range(SERIES_SIZE):
+            c1 = prev_s[e1]
+            if c1 == 0:
+                continue
+            for e2 in range(order_2x + offset + 201):
+                c2 = p_coeffs[e2]
+                if c2 == 0:
+                    continue
+                e_final = e1 + e2 + extra_dim
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
+
+        node_idx += 1
+        f_idx = 0
+
+    return out_keys, out_vals
 
 @njit
 def compute_dfs_numba(
@@ -1626,30 +1730,46 @@ def _evaluate_hs_coulomb(
             b = int(np.ceil(np.log2(nf + 1)))
             bits_arr[idx] = b
             total_bits += b
-        if total_bits > 64:
-            raise ValueError(
-                "Total bits for DP state exceed 64-bit integer limit in branch."
+        if total_bits > 64 or use_dfs:
+            return compute_dfs_numba_branch(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                offset,
+                half_integer,
+                keep_node_flux=(
+                    gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
+                ),
             )
-        return compute_dp_numba_branch(
-            num_nodes,
-            order_2x,
-            ranks,
-            num_fluxes,
-            flux_arr,
-            dim2_arr,
-            coeff_arr,
-            edge_u,
-            edge_v,
-            edge_w,
-            edge_t,
-            offset,
-            half_integer,
-            max_mem_gb,
-            bits_arr,
-            keep_node_flux=(
-                gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
-            ),
-        )
+        else:
+            return compute_dp_numba_branch(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                offset,
+                half_integer,
+                max_mem_gb,
+                bits_arr,
+                keep_node_flux=(
+                    gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
+                ),
+            )
 
     if recursive_dp and len(gauge_nodes) > 1 and not refined:
         from mqtools.quiver import Quiver
