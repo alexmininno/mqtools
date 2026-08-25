@@ -150,3 +150,15 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 **Next Steps:**
 - Merge the modifications in `coulomb_sub.py` to `coulomb.py`.
 
+### Date: 2026-08-24 (Part 7)
+**Completed Work:**
+- Created `scripts/generate_star_wreathed_db.py` to systematically generate databases of wreathed star-shaped quivers.
+- This script processes all valid unique multisets of partitions, generates all possible wreathing symmetry subgroups (including the identity), and evaluates their polynomial Hilbert series and Plethystic Logarithms.
+- Computations are thoroughly parallelized using `ProcessPoolExecutor` and incrementally saved for easy resuming.
+- Verified on a small 3-tail $N=3$ case.
+
+**Pending Blockers:**
+- None.
+
+**Next Steps:**
+- Execute the script on large queries (e.g. $N=8$, $T=3$) as intended by the user.

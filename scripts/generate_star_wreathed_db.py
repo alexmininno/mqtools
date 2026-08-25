@@ -1,0 +1,197 @@
+"""
+Script: generate_star_wreathed_db.py
+Description:
+    Generates a database of star-shaped quivers with a central node N and T tails.
+    For each unique combination of partitions (tails), computes all possible wreathing
+    subgroups and computes the wreathed Coulomb Branch Hilbert Series.
+
+Usage:
+    python generate_star_wreathed_db.py --N 8 --T 3 --max_order 8 --output databases/star_wreathed_N8_T3.json
+"""
+
+import argparse
+import json
+import os
+import itertools
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import sympy as sp
+from tqdm import tqdm
+
+from mqtools.generation.search import get_partitions
+from mqtools.generation.merging import TSUMerger
+from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
+from mqtools.hilbert_series.branches.coulomb_sub import hilbert_series_wreathed_coulomb
+from mqtools.hilbert_series.utils.plethystics import PL
+
+def get_subgroup_hash(subgroup_cycles):
+    """
+    Creates a unique hashable string representation for a subgroup to track resumed progress.
+    subgroup_cycles is a List[List[Tuple[int, ...]]]
+    """
+    elements = []
+    for elem in subgroup_cycles:
+        # Sort the cycles within the element
+        sorted_elem = tuple(sorted(elem))
+        elements.append(sorted_elem)
+    # Sort the elements to uniquely identify the set (the subgroup)
+    return str(sorted(elements))
+
+def process_wreathing(args):
+    """
+    Worker function to process a single quiver and subgroup combination.
+    """
+    tail_config, subgroup_cycles, max_order = args
+    
+    try:
+        # Reconstruct the quiver in the worker process
+        q = TSUMerger.merge(list(tail_config))
+    except Exception as e:
+        return {"error": f"Failed to merge partitions {tail_config}: {e}"}
+        
+    t = sp.Symbol('t')
+    
+    try:
+        # Compute Hilbert series as a polynomial (as_list=False)
+        hs = hilbert_series_wreathed_coulomb(
+            q,
+            group=subgroup_cycles,
+            order=max_order,
+            as_list=False,
+            double_charge=True,
+            recursive_dp=True
+        )
+        
+        # Truncate to max_order
+        hs = sp.series(hs, t, 0, max_order + 1).removeO()
+        
+        # Compute Plethystic Logarithm
+        pl = PL(hs, vars_or_order=[t], order=max_order)
+        
+        return {
+            "partitions": tail_config,
+            "dim_CB": q.dimCB(),
+            "dim_HB": q.dimHB(),
+            "wreathing_group_order": len(subgroup_cycles),
+            "wreathing_group": subgroup_cycles,
+            "hilbert_series": str(sp.expand(hs)),
+            "pl": str(sp.expand(pl))
+        }
+    except Exception as e:
+        return {"error": f"Failed to compute HS for {tail_config} with subgroup size {len(subgroup_cycles)}: {e}"}
+
+def main():
+    parser = argparse.ArgumentParser(description="Generate Wreathed Star Quiver Database")
+    parser.add_argument("--N", type=int, required=True, help="Rank of the central node")
+    parser.add_argument("--T", type=int, required=True, help="Number of tails")
+    parser.add_argument("--max_order", type=int, default=8, help="Maximum order for t expansion")
+    parser.add_argument("--output", type=str, default="databases/wreathed_star_db.json", help="Output JSON file path")
+    parser.add_argument("--workers", type=int, default=os.cpu_count(), help="Number of parallel workers")
+    args = parser.parse_args()
+    
+    os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
+    
+    # 1. Load existing results for resuming
+    existing_results = []
+    processed_hashes = set()
+    
+    if os.path.exists(args.output):
+        print(f"Loading existing database from {args.output} to resume...")
+        try:
+            with open(args.output, "r") as f:
+                existing_results = json.load(f)
+            
+            for res in existing_results:
+                part_tuple = tuple(tuple(p) for p in res["partitions"])
+                sg_hash = get_subgroup_hash(res["wreathing_group"])
+                processed_hashes.add((part_tuple, sg_hash))
+            print(f"Loaded {len(existing_results)} existing configurations.")
+        except Exception as e:
+            print(f"Warning: Failed to load existing database: {e}")
+            existing_results = []
+
+    # 2. Get all partitions
+    partitions = get_partitions(args.N)
+    print(f"Found {len(partitions)} partitions for N={args.N}")
+    
+    # 3. Generate all combinations of T tails (combinations_with_replacement naturally avoids permutations)
+    tail_configs = list(itertools.combinations_with_replacement(partitions, args.T))
+    print(f"Found {len(tail_configs)} unique combinations of {args.T} tails.")
+    
+    # 4. Prepare tasks
+    tasks_to_run = []
+    
+    print("Preparing tasks and computing symmetries...")
+    for config in tqdm(tail_configs, desc="Validating quivers and extracting subgroups"):
+        # We need to construct the quiver once to check if it's Good and not scaled affine,
+        # and to find its full symmetry group.
+        try:
+            q = TSUMerger.merge(list(config))
+        except Exception:
+            continue
+            
+        if q.classify_quiver() != "Good":
+            continue
+        if q.is_scaled_affine():
+            continue
+            
+        # Get symmetries
+        generators = get_symmetries(q)
+        nodes = list(q.graph.nodes())
+        full_group = generate_subgroup(generators, nodes)
+        
+        # Get all possible subgroups
+        all_subgroups = find_all_subgroups(full_group, nodes)
+        
+        part_tuple = tuple(tuple(p) for p in config)
+        
+        for subgroup in all_subgroups:
+            sg_hash = get_subgroup_hash(subgroup)
+            if (part_tuple, sg_hash) not in processed_hashes:
+                tasks_to_run.append((list(config), subgroup, args.max_order))
+                
+    print(f"Total wreathing tasks to compute: {len(tasks_to_run)}")
+    
+    if not tasks_to_run:
+        print("No new tasks to run. Exiting.")
+        return
+
+    # 5. Execute in parallel and save incrementally
+    print(f"Starting parallel computation with {args.workers} workers...")
+    
+    executor = ProcessPoolExecutor(max_workers=args.workers)
+    try:
+        # Submit all tasks
+        future_to_task = {executor.submit(process_wreathing, task): task for task in tasks_to_run}
+        
+        # Save every N completions to avoid massive memory usage and I/O overhead
+        SAVE_INTERVAL = max(1, len(tasks_to_run) // 20) 
+        completions = 0
+        
+        for future in tqdm(as_completed(future_to_task), total=len(tasks_to_run), desc="Computing HS"):
+            res = future.result()
+            if "error" in res:
+                print(f"Error in worker: {res['error']}")
+            else:
+                existing_results.append(res)
+                completions += 1
+                
+                # Incremental save
+                if completions % SAVE_INTERVAL == 0:
+                    with open(args.output, "w") as f:
+                        json.dump(existing_results, f, indent=2)
+                        
+        # Final save
+        print(f"Saving final database to {args.output}...")
+        with open(args.output, "w") as f:
+            json.dump(existing_results, f, indent=2)
+            
+        print("Done!")
+    except KeyboardInterrupt:
+        print("\nInterrupted by user! Shutting down workers and saving progress...")
+        executor.shutdown(wait=False, cancel_futures=True)
+        with open(args.output, "w") as f:
+            json.dump(existing_results, f, indent=2)
+        os._exit(130)
+
+if __name__ == "__main__":
+    main()
