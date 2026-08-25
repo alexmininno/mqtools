@@ -37,15 +37,12 @@ def to_mathematica(expr):
     return mathematica_code(expr)
 
 
-def _detect_palindromic_prefix(poly, var, max_order):
+def _detect_palindromic_prefix(coeffs, max_order):
     """
-    Checks if the truncated polynomial `poly` (up to `max_order`) is the prefix
-    of a palindromic (or anti-palindromic) polynomial of some degree D.
-    If it is, returns (True, D, sign, full_reconstructed_poly).
+    Checks if the truncated coefficient array `coeffs` (up to `max_order`) is the prefix
+    of a palindromic (or anti-palindromic) array of some degree D.
+    If it is, returns (True, D, sign, full_reconstructed_coeffs).
     """
-    poly = sp.expand(poly)
-    coeffs = [poly.coeff(var, i) for i in range(max_order + 1)]
-
     # We search for a true degree D from 0 to 2*max_order - 1.
     for D in range(2 * max_order):
         # check palindromic
@@ -67,8 +64,7 @@ def _detect_palindromic_prefix(poly, var, max_order):
                 else:
                     full_coeffs[i] = coeffs[D - i]
 
-            num = sum(c * var**i for i, c in enumerate(full_coeffs))
-            return True, D, 1, num
+            return True, D, 1, full_coeffs
 
         # check anti-palindromic
         anti_ok = True
@@ -87,7 +83,9 @@ def _detect_palindromic_prefix(poly, var, max_order):
                     full_coeffs[i] = coeffs[i]
                 else:
                     full_coeffs[i] = -coeffs[D - i]
-            num = sum(c * var**i for i, c in enumerate(full_coeffs))
+            return True, D, -1, full_coeffs
+            
+    return False, 0, 0, None
 
 
 def _yield_a_vals(generators, max_sum):
@@ -194,14 +192,16 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
                 denom_coeffs = _poly_mul_trunc(denom_coeffs, gen_coeffs, order_limit)
 
         num_coeffs = _poly_mul_trunc(poly_norm_coeffs, denom_coeffs, order_limit)
-        num_truncated = sum(c * var**i for i, c in enumerate(num_coeffs))
-
-        pal, D, sign, full_num = _detect_palindromic_prefix(
-            num_truncated, var, order_limit
+        
+        pal, D, sign, full_coeffs = _detect_palindromic_prefix(
+            num_coeffs, order_limit
         )
 
         if pal:
             # We found a prefix that matches a palindrome.
+            # Reconstruct the numerator symbolically
+            full_num = sum(c * var**i for i, c in enumerate(full_coeffs))
+            
             # Construct the final denominator symbolically for the output
             denom = sp.Integer(1)
             for (d, c), a in zip(generators, a_vals):
