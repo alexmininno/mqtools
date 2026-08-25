@@ -138,8 +138,8 @@ def t_usp_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[T
     lsigt = len(sigt)
     LL = max(lsig, lrho, lsigt)
     
-    sigtp = sigt + [0] * (LL - lsigt)
-    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+    sigtp = sigt + [0] * (LL - lsigt + 1)
+    diff = [sigtp[j] - sigtp[j+1] for j in range(LL)]
 
     limit = lrho // 2
     lsflv = []
@@ -231,8 +231,8 @@ def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, 
     for (g_alg, g_N), (f_alg, f_N) in ranks:
         # Gauge Node
         g_rank = g_N // 2 if g_alg in ["SO", "USp"] else g_N
-        node = QuiverNode(rank=g_rank, algebra=g_alg)
-        node.N = g_N
+        g_eps = g_N % 2 if g_alg == "SO" else 0
+        node = QuiverNode(rank=g_rank, algebra=g_alg, epsilon=g_eps)
         quiver_nodes.append(node)
         g_idx = len(quiver_nodes) - 1
         gauge_indices.append(g_idx)
@@ -240,8 +240,8 @@ def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, 
         # Flavor Node
         if f_N > 0:
             f_rank = f_N // 2 if f_alg in ["SO", "USp"] else f_N
-            fnode = QuiverNode(rank=f_rank, is_flavor=True, algebra=f_alg)
-            fnode.N = f_N
+            f_eps = f_N % 2 if f_alg == "SO" else 0
+            fnode = QuiverNode(rank=f_rank, is_flavor=True, algebra=f_alg, epsilon=f_eps)
             quiver_nodes.append(fnode)
             f_idx = len(quiver_nodes) - 1
             quiver_edges.append((g_idx, f_idx, 1))

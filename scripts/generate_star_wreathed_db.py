@@ -18,7 +18,7 @@ import sympy as sp
 from tqdm import tqdm
 
 from mqtools.generation.search import get_partitions
-from mqtools.generation.merging import TSUMerger
+from mqtools.generation.merging import TRhoSigmaMerger
 from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
 from mqtools.hilbert_series.branches.coulomb_sub import hilbert_series_wreathed_coulomb
 from mqtools.hilbert_series.utils.plethystics import PL
@@ -46,7 +46,7 @@ def process_wreathing(args):
 
     try:
         # Reconstruct the quiver in the worker process
-        q = TSUMerger.merge(list(tail_config))
+        q = TRhoSigmaMerger.merge(list(tail_config))
     except Exception as e:
         return {"error": f"Failed to merge partitions {tail_config}: {e}"}
 
@@ -143,7 +143,7 @@ def main():
         # We need to construct the quiver once to check if it's Good and not scaled affine,
         # and to find its full symmetry group.
         try:
-            q = TSUMerger.merge(list(config))
+            q = TRhoSigmaMerger.merge(list(config))
         except Exception:
             continue
 

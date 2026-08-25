@@ -25,7 +25,9 @@ def to_latex(expr):
     """
     Converts a sympy polynomial/expression to LaTeX.
     """
-    return sp.latex(expr)
+    import sympy as sp
+    t = sp.Symbol('t')
+    return sp.latex(sp.collect(expr, t), order='rev-lex')
 
 
 def to_mathematica(expr):

@@ -164,3 +164,16 @@ Always follow the global handoff rules. Make sure `handoff.md` and `skills.md` a
 
 **Next Steps:**
 - Run the star wreathed db scripts for the heavy targets.
+
+### Date: 2026-08-25
+**Completed Work:**
+- Fixed `QuiverNode.N` setter bug in `mqtools/generation/t_rho_sigma.py` (`_build_orthosymplectic_quiver`) by calculating `epsilon` properly for `SO` and passing it to the `QuiverNode` constructor instead of attempting to overwrite the readonly property `N`.
+- Generalized `TSUMerger` into `TRhoSigmaMerger` in `mqtools/generation/merging.py` to support orthosymplectic central nodes (`SO_even`, `USp`, `SO_odd`).
+- Extended partition generation in `mqtools/generation/search.py` (`get_partitions`) to support constrained partition types: `B` (for `SO_odd`), `C` (for `USp`), and `D` (for `SO_even`), enforcing proper multiplicity rules for even and odd parts.
+- Updated `StarQuiverDatabase` and its descendants to dynamically handle generic central node types, automatically fetching correct partitions and computing valid orthosymplectic Higgs Branch and Coulomb Branch metrics using the generalized exact merger.
+
+**Pending Blockers:**
+- None.
+
+**Next Steps:**
+- Validate large-scale search on the updated StarQuiverDatabase with various orthosymplectic constraints.

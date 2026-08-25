@@ -27,9 +27,9 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
         n_f += w * neigh_node.N
 
     if node_data.algebra == "SO":
-        return n_f - node_data.N + 1
+        return (n_f // 2) - node_data.N + 1
     elif node_data.algebra == "USp":
-        return n_f - node_data.N - 1
+        return (n_f // 2) - node_data.N - 1
     else:
         # Default is U
         return n_f - 2 * node_data.N

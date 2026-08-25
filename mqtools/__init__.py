@@ -9,7 +9,7 @@ Modules and Classes:
     - Quiver: Core structure representing a quiver graph.
     - QuiverNode: Data structure for individual gauge nodes.
     - QuiverDeformer: Engine for computing quiver subtractions and transitions.
-    - TSU, TSUMerger: Generation tools for star-shaped quivers.
+    - TSU, TRhoSigmaMerger: Generation tools for star-shaped quivers.
     - HasseDiagram: Structure for mapping deformation transitions.
 """
 
@@ -18,7 +18,7 @@ from .quiver import Quiver
 from .deformation import QuiverDeformer, QuiverSubtraction, SubQuiver, SubQuiverIterator
 from .generation import (
     TSU,
-    TSUMerger,
+    TRhoSigmaMerger,
     StarQuiverDatabase,
     E8QuiverDatabase,
     E7QuiverDatabase,
@@ -33,7 +33,7 @@ __all__ = [
     "SubQuiver",
     "SubQuiverIterator",
     "TSU",
-    "TSUMerger",
+    "TRhoSigmaMerger",
     "StarQuiverDatabase",
     "E8QuiverDatabase",
     "E7QuiverDatabase",

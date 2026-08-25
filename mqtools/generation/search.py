@@ -4,17 +4,18 @@ from typing import List, Tuple, Generator, Union
 # Clean imports from new structure
 from ..quiver import Quiver
 from .t_rho_sigma import TSU
-from .merging import TSUMerger
+from .merging import TRhoSigmaMerger
 
 
-def get_partitions(n: int) -> List[List[int]]:
+def get_partitions(n: int, ptype: str = "A") -> List[List[int]]:
     """
-    Generates all integer partitions of n.
-    Returns: List of partitions (each partition is a list of ints).
+    Generates integer partitions of n subject to constraints based on ptype.
+    ptype "A": all integer partitions of n (for SU(N))
+    ptype "B": partitions of n (where n=2N+1) where even parts have even multiplicity (for SO(2N+1))
+    ptype "C": partitions of n (where n=2N) where odd parts have even multiplicity (for USp(2N))
+    ptype "D": partitions of n (where n=2N) where even parts have even multiplicity (for SO(2N))
     """
     partitions = []
-    # Implementation of a partition generator
-    # A standard algorithm to generate partitions n = p1 + p2 + ... + pk
 
     def accel_asc(n):
         a = [0 for i in range(n + 1)]
@@ -40,11 +41,26 @@ def get_partitions(n: int) -> List[List[int]]:
 
     # Convert generator to list of lists, sort descending for standard form
     for p in accel_asc(n):
-        # p is typically ascending in this algo, let's reverse to standard
-        # descending
         partitions.append(sorted(p, reverse=True))
 
-    return partitions
+    valid_partitions = []
+    for p in partitions:
+        if ptype == "A":
+            valid_partitions.append(p)
+        elif ptype in ["B", "D"]:
+            counts = {}
+            for x in p:
+                counts[x] = counts.get(x, 0) + 1
+            if all(counts[x] % 2 == 0 for x in counts if x % 2 == 0):
+                valid_partitions.append(p)
+        elif ptype == "C":
+            counts = {}
+            for x in p:
+                counts[x] = counts.get(x, 0) + 1
+            if all(counts[x] % 2 == 0 for x in counts if x % 2 != 0):
+                valid_partitions.append(p)
+
+    return valid_partitions
 
 
 class StarQuiverDatabase:
@@ -63,6 +79,7 @@ class StarQuiverDatabase:
         max_hb: int = None,
         min_cb: int = None,
         max_cb: int = None,
+        central_node_type: str = "U",
     ):
         """
         Initialize the database iterator for star-shaped quivers.
@@ -81,7 +98,18 @@ class StarQuiverDatabase:
         self.max_hb = max_hb
         self.min_cb = min_cb
         self.max_cb = max_cb
-        self.partitions = get_partitions(N)
+        self.central_node_type = central_node_type
+        
+        if central_node_type == "SO_even":
+            ptype = "D"
+        elif central_node_type == "USp":
+            ptype = "C"
+        elif central_node_type == "SO_odd":
+            ptype = "B"
+        else:
+            ptype = "A"
+            
+        self.partitions = get_partitions(N, ptype=ptype)
 
         # Pre-calculate metrics for each partition
         # Stores (excess_contrib, hb_contrib, cb_contrib)
@@ -91,76 +119,51 @@ class StarQuiverDatabase:
 
     def _calculate_metrics(self, rho: List[int]) -> Tuple[int, int, int]:
         """
-        Calculates contributions of a tail TSU(rho) to central Excess, HB,
+        Calculates contributions of a tail T_rho[G] to central Excess, HB,
         and CB.
         Returns: (excess_contrib, hb_contrib, cb_contrib)
-
-        excess_contrib: weight * neighbor_rank
-        hb_contrib: N_h_tail - N_v_tail
-        cb_contrib: Sum of gauge ranks in tail
         """
-        # Generate TSU
-        q = TSU(rho)
-        n_val = sum(rho)
+        q = TRhoSigmaMerger.merge([rho], central_node_type=self.central_node_type)
 
         # 1. Excess Contrib
-        # Find flavor node of rank N
-        flavor_nodes = [n for n in q.nodes if n.is_flavor and n.rank == n_val]
-
-        if not flavor_nodes:
-            # Should not happen for valid TSU
-            return 0, 0, 0
-
-        # Find index of flavor node in graph
-        flavor_idx = -1
-        for i, node in q.graph.nodes(data=True):
-            if node["data"] is flavor_nodes[0]:
-                flavor_idx = i
-                break
-
-        if flavor_idx == -1:
-            return 0, 0, 0
-
-        neighbors = list(q.graph.neighbors(flavor_idx))
-        if not neighbors:
-            excess_contrib = 0
-        else:
-            neighbor_idx = neighbors[0]
-            neighbor_rank = q.graph.nodes[neighbor_idx]["data"].rank
-            weight = q.graph.edges[flavor_idx, neighbor_idx].get("weight", 1)
-            excess_contrib = neighbor_rank * weight
+        excess_contrib = 0
+        for neighbor in q.graph.neighbors(0):
+            w = q.graph.edges[0, neighbor].get("weight", 1)
+            neighbor_node = q.graph.nodes[neighbor]["data"]
+            excess_contrib += w * getattr(neighbor_node, 'N', neighbor_node.rank)
 
         # 2. HB Contrib
-        # HB dim = sum(Nh_tail - Nv_tail) - N^2 + 1
-        # NH_tail: sum of r_i * r_j for all edges in tail + connection
-        # to flavor.
-        # Nv_tail: sum of r_i^2 for all gauge nodes in tail.
-        # Note: We include the edge to the flavor node in Nh_tail because
-        # that edge persists (connecting to Central N).
+        is_orthosymplectic = any(node.algebra in ("SO", "USp") for node in q.nodes)
 
-        nv_tail = 0
-        nh_tail = 0
-
-        # Iterate nodes to find GAUGE nodes
-        for i, node_data in q.graph.nodes(data=True):
-            node = node_data["data"]
-            if not node.is_flavor:
-                nv_tail += node.rank**2
-
-        # Iterate edges
-        # Count all edges in TSU(rho) as contributing to Nh_tail
-        for u, v, data in q.graph.edges(data=True):
-            node_u = q.graph.nodes[u]["data"]
-            node_v = q.graph.nodes[v]["data"]
-            w = data.get("weight", 1)
-            nh_tail += (node_u.rank * node_v.rank) * w
-
-        hb_contrib = nh_tail - nv_tail
+        if not is_orthosymplectic:
+            # Unitary
+            nv_tail = sum(node.rank**2 for i, node in enumerate(q.nodes) if not node.is_flavor and i != 0)
+            nh_tail = sum(q.graph.nodes[u]["data"].rank * q.graph.nodes[v]["data"].rank * data.get("weight", 1) for u, v, data in q.graph.edges(data=True))
+            hb_contrib = nh_tail - nv_tail
+        else:
+            dim_H_contrib = 0.0
+            for u, v, data in q.graph.edges(data=True):
+                if u != v:
+                    w = data.get("weight", 1)
+                    node_u = q.graph.nodes[u]["data"]
+                    node_v = q.graph.nodes[v]["data"]
+                    e_u = getattr(node_u, "epsilon", 0)
+                    e_v = getattr(node_v, "epsilon", 0)
+                    dim_H_contrib += 0.5 * w * (2 * node_u.rank + e_u) * (2 * node_v.rank + e_v)
+                    
+            for i, node_data in q.graph.nodes(data=True):
+                if i == 0: continue
+                node = node_data["data"]
+                if not node.is_flavor:
+                    A_ii = q.graph.edges[i, i].get("weight", 1) if q.graph.has_edge(i, i) else 0
+                    e_i = getattr(node, "epsilon", 0)
+                    s_i = 1 if node.algebra == "USp" else -1
+                    dim_H_contrib += (A_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
+            
+            hb_contrib = int(dim_H_contrib)
 
         # 3. CB Contrib
-        # Dim CB = N + sum(CB_tail_contrib) - 1
-        # CB_tail_contrib = sum of gauge ranks in tail
-        cb_contrib = sum(n.rank for n in q.nodes if not n.is_flavor)
+        cb_contrib = sum(n.rank for i, n in enumerate(q.nodes) if not n.is_flavor and i != 0)
 
         return excess_contrib, hb_contrib, cb_contrib
 
@@ -177,14 +180,30 @@ class StarQuiverDatabase:
             total_cb_contrib += c
 
         # Excess >= 0
-        excess = total_excess_contrib - 2 * self.N
+        if self.central_node_type == "U":
+            excess = total_excess_contrib - 2 * self.N
+        elif self.central_node_type == "SO_even":
+            excess = total_excess_contrib - self.N + 1
+        elif self.central_node_type == "USp":
+            excess = total_excess_contrib - self.N - 1
+        elif self.central_node_type == "SO_odd":
+            excess = total_excess_contrib - self.N + 1
+        else:
+            excess = 0
+
         if excess < 0:
             return False
 
         # Check HB
         if self.min_hb is not None or self.max_hb is not None:
-            # HB = sum(Nh-Nv) - N^2 + 1
-            hb_val = total_hb_contrib - (self.N**2) + 1
+            if self.central_node_type == "U":
+                hb_val = total_hb_contrib - (self.N**2) + 1
+            else:
+                central_N = self.N // 2
+                e_i = 1 if self.central_node_type == "SO_odd" else 0
+                s_i = 1 if self.central_node_type == "USp" else -1
+                hb_val = total_hb_contrib - central_N * (2 * central_N + s_i + 2 * e_i)
+                
             if self.min_hb is not None and hb_val < self.min_hb:
                 return False
             if self.max_hb is not None and hb_val > self.max_hb:
@@ -192,8 +211,11 @@ class StarQuiverDatabase:
 
         # Check CB
         if self.min_cb is not None or self.max_cb is not None:
-            # CB = N + sum(gauge_ranks) - 1
-            cb_val = self.N + total_cb_contrib - 1
+            if self.central_node_type == "U":
+                cb_val = self.N + total_cb_contrib - 1
+            else:
+                cb_val = (self.N // 2) + total_cb_contrib
+                
             if self.min_cb is not None and cb_val < self.min_cb:
                 return False
             if self.max_cb is not None and cb_val > self.max_cb:
@@ -217,7 +239,7 @@ class StarQuiverDatabase:
                 # Additional check for scaled affine
                 # Construct the quiver to check its shape/ranks
                 try:
-                    q = TSUMerger.merge(list(tail_config))
+                    q = TRhoSigmaMerger.merge(list(tail_config), central_node_type=self.central_node_type)
                     if q.is_scaled_affine():
                         continue
                 except Exception as e:
@@ -247,6 +269,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
         max_hb: int = None,
         min_cb: int = None,
         max_cb: int = None,
+        central_node_type: str = "U",
     ):
         """
         Initialize the E8 Quiver Database for a central rank N.
@@ -265,7 +288,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
             max_cb (int, optional): Maximum Coulomb Branch dimension.
         """
         super().__init__(
-            N, k=3, min_hb=min_hb, max_hb=max_hb, min_cb=min_cb, max_cb=max_cb
+            N, k=3, min_hb=min_hb, max_hb=max_hb, min_cb=min_cb, max_cb=max_cb, central_node_type=central_node_type
         )
 
         # Filter partitions
@@ -282,7 +305,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
                     if self._check_config(tail_config):
                         # Additional check for scaled affine
                         try:
-                            q = TSUMerger.merge(list(tail_config))
+                            q = TRhoSigmaMerger.merge(list(tail_config), central_node_type=self.central_node_type)
                             if q.is_scaled_affine():
                                 continue
                         except Exception as e:
@@ -303,6 +326,7 @@ class E7QuiverDatabase(StarQuiverDatabase):
         max_hb: int = None,
         min_cb: int = None,
         max_cb: int = None,
+        central_node_type: str = "U",
     ):
         """
         Initialize the E7 Quiver Database for a central rank N.
@@ -321,7 +345,7 @@ class E7QuiverDatabase(StarQuiverDatabase):
             max_cb (int, optional): Maximum Coulomb Branch dimension.
         """
         super().__init__(
-            N, k=3, min_hb=min_hb, max_hb=max_hb, min_cb=min_cb, max_cb=max_cb
+            N, k=3, min_hb=min_hb, max_hb=max_hb, min_cb=min_cb, max_cb=max_cb, central_node_type=central_node_type
         )
 
         self.s1 = [p for p in self.partitions if len(p) == 2]
@@ -336,7 +360,7 @@ class E7QuiverDatabase(StarQuiverDatabase):
                 if self._check_config(tail_config):
                     # Additional check for scaled affine
                     try:
-                        q = TSUMerger.merge(list(tail_config))
+                        q = TRhoSigmaMerger.merge(list(tail_config), central_node_type=self.central_node_type)
                         if q.is_scaled_affine():
                             continue
                     except Exception as e:
