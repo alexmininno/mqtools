@@ -2824,7 +2824,13 @@ def _average_twisted_hs(
     from tqdm import tqdm
     import logging
 
-    if isinstance(decoupling_node, int) and not isinstance(decoupling_node, bool):
+    user_provided_node = decoupling_node is not None and decoupling_node is not True
+
+    if not user_provided_node:
+        from mqtools.hilbert_series.branches.coulomb_sub import get_best_cut_vertex
+        decoupling_node = get_best_cut_vertex(quiver)
+
+    if user_provided_node and isinstance(decoupling_node, int) and not isinstance(decoupling_node, bool):
         breaks_symmetry = False
         for g in group_elements:
             for cycle in g:
@@ -2835,6 +2841,7 @@ def _average_twisted_hs(
                 break
 
         if breaks_symmetry:
+            from mqtools.hilbert_series.branches.coulomb_sub import get_best_cut_vertex
             cv = get_best_cut_vertex(quiver)
             logging.warning(
                 f"Decoupling node {decoupling_node} breaks the symmetry of the wreathed group. "
@@ -2929,9 +2936,7 @@ def _average_twisted_hs(
                         if rep_sym != cv_rep:
                             rhs *= rep_sym ** sp.Rational(-R_rep, R_cv)
 
-                    print(
-                        f"DEBUG DECOUPLING: cv={cv}, cv_rep={cv_rep}, orbit_ranks={orbit_ranks}, rhs={rhs}"
-                    )
+
                     total_series = sp.simplify(total_series.subs({cv_rep: rhs}))
 
         return total_series
