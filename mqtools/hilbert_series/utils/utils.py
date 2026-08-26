@@ -4,9 +4,23 @@ import sympy as sp
 def collect_expansion(expr, var):
     """
     Collects terms in an expanded Hilbert Series expansion with respect to a specific variable.
+    Simplifies powers (including fractional and negative), expands coefficients, and collects the variable.
     Equivalent to Mathematica's Collect[expr, var].
     """
-    return sp.collect(sp.expand(expr), var)
+    import sympy as sp
+
+    expr = sp.powsimp(expr)
+    collected = sp.collect(expr, var, evaluate=False)
+    
+    if isinstance(collected, dict):
+        res = sp.Integer(0)
+        for p, coeff in collected.items():
+            res += sp.expand(coeff) * p
+    else:
+        # If collect didn't return a dict (e.g. if there's no var), just expand
+        res = sp.expand(collected)
+        
+    return res
 
 
 def omega_Z2_replace(expr, omega_var):
@@ -24,19 +38,69 @@ def omega_Z2_replace(expr, omega_var):
 def to_latex(expr):
     """
     Converts a sympy polynomial/expression to LaTeX.
+    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted with subscripts.
     """
     import sympy as sp
+    import re
+    
     t = sp.Symbol('t')
-    return sp.latex(sp.collect(expr, t), order='rev-lex')
+    
+    expr = sp.powsimp(expr)
+    collected = sp.collect(expr, t, evaluate=False)
+    
+    if isinstance(collected, dict):
+        res = sp.Integer(0)
+        for p, coeff in collected.items():
+            res += sp.expand(coeff) * p
+    else:
+        res = sp.expand(collected)
+
+    replacements = {}
+    for sym in res.free_symbols:
+        match = re.fullmatch(r'([a-zA-Z]+)_?(\d+)', sym.name)
+        if match:
+            new_name = f"{match.group(1)}_{match.group(2)}"
+            if new_name != sym.name:
+                replacements[sym] = sp.Symbol(new_name)
+    
+    if replacements:
+        res = res.subs(replacements)
+
+    return sp.latex(res, order='rev-lex')
 
 
 def to_mathematica(expr):
     """
     Converts a sympy polynomial/expression to Mathematica syntax.
+    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted as arrays (e.g., z[0]).
     """
+    import sympy as sp
     from sympy.printing.mathematica import mathematica_code
+    import re
+    
+    t = sp.Symbol('t')
+    
+    expr = sp.powsimp(expr)
+    collected = sp.collect(expr, t, evaluate=False)
+    
+    if isinstance(collected, dict):
+        res = sp.Integer(0)
+        for p, coeff in collected.items():
+            res += sp.expand(coeff) * p
+    else:
+        res = sp.expand(collected)
 
-    return mathematica_code(expr)
+    replacements = {}
+    for sym in res.free_symbols:
+        match = re.fullmatch(r'([a-zA-Z]+)_?(\d+)', sym.name)
+        if match:
+            func = sp.Function(match.group(1))
+            replacements[sym] = func(int(match.group(2)))
+            
+    if replacements:
+        res = res.subs(replacements)
+
+    return mathematica_code(res)
 
 
 def _detect_palindromic_prefix(coeffs, max_order):

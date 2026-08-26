@@ -19,3 +19,21 @@
 ## Explicit Next Steps
 * Implement integration of these specific calculations directly into any UI elements or broader data pipelines if needed.
 * Standardize similar decoupling_node default fallback loops across other branches if applicable.
+
+## [2026-08-26] Updated Hilbert Series Formatting Utilities
+
+### Completed Work
+- Modified `collect_expansion`, `to_latex`, and `to_mathematica` in `mqtools/hilbert_series/utils/utils.py`.
+- Ensured all functions now simplify powers (including fractional and negative) using `sp.powsimp`.
+- Re-implemented polynomial collection with `sp.collect(expr, t, evaluate=False)` followed by coefficient expansion using `sp.expand`.
+- For LaTeX generation: Substituted variables with numbers (e.g., `z1`, `x_1`) into underscore variants (e.g., `z_1`) to force SymPy's LaTeX printer to render them as subscripts (`z_{1}`).
+- For Mathematica generation: Used `expr.free_symbols` and SymPy `Function` definitions (e.g. `z(1)`) prior to running `mathematica_code(res)` to properly output Mathematica array syntaxes (e.g., `z[1]`).
+
+### Current Project State
+- The utility formatting tools are correctly tailored for refined Hilbert Series handling fractional/negative powers and subscripted fugacities.
+
+### Pending Blockers
+- None currently.
+
+### Explicit Next Steps
+- Verify if any other utilities dealing with refined Hilbert Series expressions need similar robustness applied to them.
