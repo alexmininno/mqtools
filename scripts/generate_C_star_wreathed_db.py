@@ -6,13 +6,15 @@ Description:
     subgroups and computes the wreathed Coulomb Branch Hilbert Series.
 
 Usage:
-    python generate_C_star_wreathed_db.py --N 4 --T 3 --max_order 8 --output databases/C_star_wreathed_N4_T3.json
+    python generate_C_star_wreathed_db.py --N 4 6 --T 3 --max_order 8 --out_dir databases/
 """
 
 import argparse
 import json
 import os
 import itertools
+import signal
+import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import sympy as sp
 from tqdm import tqdm
@@ -22,28 +24,19 @@ from mqtools.generation.merging import TRhoSigmaMerger
 from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
 from mqtools.hilbert_series.branches.coulomb import hilbert_series_wreathed_coulomb
 from mqtools.hilbert_series.utils.plethystics import PL
-from mqtools.hilbert_series.utils.utils import omega_Z2_replace
+from mqtools.hilbert_series.utils.utils import omega_Z2_replace, collect_expansion
 
 
-def get_subgroup_hash(subgroup_cycles):
-    """
-    Creates a unique hashable string representation for a subgroup to track resumed progress.
-    subgroup_cycles is a List[List[Tuple[int, ...]]]
-    """
-    elements = []
-    for elem in subgroup_cycles:
-        # Sort the cycles within the element
-        sorted_elem = tuple(sorted(elem))
-        elements.append(sorted_elem)
-    # Sort the elements to uniquely identify the set (the subgroup)
-    return str(sorted(elements))
+def init_worker():
+    """Ignore SIGINT in workers so the parent can handle it and cleanly terminate them."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
 def process_wreathing(args):
     """
     Worker function to process a single quiver and subgroup combination.
     """
-    tail_config, subgroup_cycles, max_order = args
+    tail_config, subgroup_cycles, max_order, refine = args
 
     try:
         # Reconstruct the quiver in the worker process
@@ -55,38 +48,64 @@ def process_wreathing(args):
     w = sp.Symbol("w")
 
     try:
-        # Compute Hilbert series as a polynomial (as_list=False)
-        hs_result = hilbert_series_wreathed_coulomb(
-            q,
-            group=subgroup_cycles,
-            order=max_order,
-            as_list=False,
-            double_charge=True,
-        )
+        if refine:
+            hs_ref_result = hilbert_series_wreathed_coulomb(
+                q,
+                group=subgroup_cycles,
+                order=max_order,
+                as_list=False,
+                double_charge=True,
+                refined=True,
+            )
 
-        if isinstance(hs_result, tuple):
-            hs = hs_result[0] + w * hs_result[1]
+            if isinstance(hs_ref_result, tuple):
+                hs_ref = hs_ref_result[0] + w * hs_ref_result[1]
+            else:
+                hs_ref = hs_ref_result
+
+            hs_ref = sp.series(hs_ref, t, 0, 2 * max_order).removeO()
+            pl_ref = PL(hs_ref, vars_or_order=[t], order=2 * max_order - 1)
+
+            if isinstance(hs_ref_result, tuple):
+                pl_ref = omega_Z2_replace(pl_ref, w)
+
+            fugacities = hs_ref.free_symbols - {t, w}
+            hs = hs_ref.subs({f: 1 for f in fugacities}) if fugacities else hs_ref
         else:
-            hs = hs_result
+            hs_result = hilbert_series_wreathed_coulomb(
+                q,
+                group=subgroup_cycles,
+                order=max_order,
+                as_list=False,
+                double_charge=True,
+                refined=False,
+            )
 
-        # Truncate to 2 * max_order (because double_charge=True gives reliable terms up to 2M)
-        hs = sp.series(hs, t, 0, 2 * max_order).removeO()
+            if isinstance(hs_result, tuple):
+                hs = hs_result[0] + w * hs_result[1]
+            else:
+                hs = hs_result
 
-        # Compute Plethystic Logarithm
+            hs = sp.series(hs, t, 0, 2 * max_order).removeO()
+
         pl = PL(hs, vars_or_order=[t], order=2 * max_order - 1)
-        
-        if isinstance(hs_result, tuple):
+
+        if w in hs.free_symbols:
             pl = omega_Z2_replace(pl, w)
 
-        return {
+        result = {
             "partitions": tail_config,
             "dim_CB": q.dimCB(),
             "dim_HB": q.dimHB(),
             "wreathing_group_order": len(subgroup_cycles),
             "wreathing_group": subgroup_cycles,
-            "hilbert_series": str(sp.expand(hs)),
-            "pl": str(sp.expand(pl)),
+            "hs": str(collect_expansion(hs, t)),
+            "pl": str(collect_expansion(pl, t)),
+            "hs_refined": str(collect_expansion(hs_ref, t)) if refine else "",
+            "pl_refined": str(collect_expansion(pl_ref, t)) if refine else "",
         }
+
+        return result
     except Exception as e:
         return {
             "error": f"Failed to compute HS for {tail_config} with subgroup size {len(subgroup_cycles)}: {e}"
@@ -94,135 +113,146 @@ def process_wreathing(args):
 
 
 def main():
+    def sigterm_handler(signum, frame):
+        raise KeyboardInterrupt()
+
+    signal.signal(signal.SIGTERM, sigterm_handler)
+
     parser = argparse.ArgumentParser(
         description="Generate Wreathed C-type Star Quiver Database"
     )
-    parser.add_argument("--N", type=int, required=True, help="Parameter N (2N is the central node rank)")
-    parser.add_argument("--T", type=int, required=True, help="Number of tails")
+    parser.add_argument(
+        "--N",
+        type=int,
+        nargs="+",
+        required=True,
+        help="List of N parameters (2N is the central node rank)",
+    )
+    parser.add_argument(
+        "--T", type=int, nargs="+", required=True, help="List of number of tails"
+    )
     parser.add_argument(
         "--max_order", type=int, default=8, help="Maximum order for t expansion"
     )
     parser.add_argument(
-        "--output",
+        "--out_dir",
         type=str,
-        default="databases/C_wreathed_star_db.json",
-        help="Output JSON file path",
+        default="databases/",
+        help="Output directory path",
     )
     parser.add_argument(
         "--workers", type=int, default=os.cpu_count(), help="Number of parallel workers"
     )
     parser.add_argument(
-        "--only_full", action="store_true", help="Only consider the full partition [1...1] for all tails"
+        "--only_full",
+        action="store_true",
+        help="Only consider the full partition [1...1] for all tails",
+    )
+    parser.add_argument(
+        "--refine", action="store_true", help="Compute refined Hilbert Series and PL"
     )
     args = parser.parse_args()
 
-    os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
+    os.makedirs(args.out_dir, exist_ok=True)
 
-    # 1. Load existing results for resuming
-    existing_results = []
-    processed_hashes = set()
+    executor = ProcessPoolExecutor(max_workers=args.workers, initializer=init_worker)
 
-    if os.path.exists(args.output):
-        print(f"Loading existing database from {args.output} to resume...")
-        try:
-            with open(args.output, "r") as f:
-                existing_results = json.load(f)
-
-            for res in existing_results:
-                part_tuple = tuple(tuple(p) for p in res["partitions"])
-                sg_hash = get_subgroup_hash(res["wreathing_group"])
-                processed_hashes.add((part_tuple, sg_hash))
-            print(f"Loaded {len(existing_results)} existing configurations.")
-        except Exception as e:
-            print(f"Warning: Failed to load existing database: {e}")
-            existing_results = []
-
-    # 2. Get all C-type partitions (odd parts have even multiplicity)
-    partitions = get_partitions(args.N, ptype="C")
-    print(f"Found {len(partitions)} C-type partitions for N={args.N}")
-
-    if args.only_full:
-        full_partition = [1] * args.N
-        tail_configs = [tuple([full_partition] * args.T)]
-        print(f"Restricted to only full partitions. Found 1 unique combination.")
-    else:
-        # 3. Generate all combinations of T tails
-        tail_configs = list(itertools.combinations_with_replacement(partitions, args.T))
-        print(f"Found {len(tail_configs)} unique combinations of {args.T} tails.")
-
-    # 4. Prepare tasks
-    tasks_to_run = []
-
-    print("Preparing tasks and computing symmetries...")
-    for config in tqdm(
-        tail_configs, desc="Validating quivers and extracting subgroups"
-    ):
-        try:
-            q = TRhoSigmaMerger.merge(list(config), central_node_type="USp")
-        except Exception:
-            continue
-
-        if q.classify_quiver() != "Good":
-            continue
-
-        # Get symmetries
-        generators = get_symmetries(q)
-        nodes = list(q.graph.nodes())
-        full_group = generate_subgroup(generators, nodes)
-
-        # Get all possible subgroups
-        all_subgroups = find_all_subgroups(full_group, nodes)
-
-        part_tuple = tuple(tuple(p) for p in config)
-
-        for subgroup in all_subgroups:
-            sg_hash = get_subgroup_hash(subgroup)
-            if (part_tuple, sg_hash) not in processed_hashes:
-                tasks_to_run.append((list(config), subgroup, args.max_order))
-
-    print(f"Total wreathing tasks to compute: {len(tasks_to_run)}")
-
-    if not tasks_to_run:
-        print("No new tasks to run. Exiting.")
-        return
-
-    # 5. Execute in parallel and save incrementally
-    print(f"Starting parallel computation with {args.workers} workers...")
-
-    executor = ProcessPoolExecutor(max_workers=args.workers)
     try:
-        future_to_task = {
-            executor.submit(process_wreathing, task): task for task in tasks_to_run
-        }
+        for n in args.N:
+            for t_tails in args.T:
+                output_file = os.path.join(
+                    args.out_dir,
+                    f"C_star_N{n}_T{t_tails}_O{2 * args.max_order - 1}.json",
+                )
+                print(f"\nProcessing N={n}, T={t_tails}")
 
-        SAVE_INTERVAL = max(1, len(tasks_to_run) // 20)
-        completions = 0
+                partitions = get_partitions(n, ptype="C")
+                print(f"Found {len(partitions)} C-type partitions for N={n}")
 
-        for future in tqdm(
-            as_completed(future_to_task), total=len(tasks_to_run), desc="Computing HS"
-        ):
-            res = future.result()
-            if "error" in res:
-                print(f"Error in worker: {res['error']}")
-            else:
-                existing_results.append(res)
-                completions += 1
+                if args.only_full:
+                    full_partition = [1] * n
+                    tail_configs = [tuple([full_partition] * t_tails)]
+                    print(
+                        f"Restricted to only full partitions. Found 1 unique combination."
+                    )
+                else:
+                    tail_configs = list(
+                        itertools.combinations_with_replacement(partitions, t_tails)
+                    )
+                    print(
+                        f"Found {len(tail_configs)} unique combinations of {t_tails} tails."
+                    )
 
-                if completions % SAVE_INTERVAL == 0:
-                    with open(args.output, "w") as f:
-                        json.dump(existing_results, f, indent=2)
+                tasks_to_run = []
+                for config in tqdm(
+                    tail_configs, desc="Validating quivers and extracting subgroups"
+                ):
+                    try:
+                        q = TRhoSigmaMerger.merge(list(config), central_node_type="USp")
+                    except Exception:
+                        continue
 
-        print(f"Saving final database to {args.output}...")
-        with open(args.output, "w") as f:
-            json.dump(existing_results, f, indent=2)
+                    if q.classify_quiver() != "Good":
+                        continue
 
-        print("Done!")
+                    generators = get_symmetries(q)
+                    nodes = list(q.graph.nodes())
+                    full_group = generate_subgroup(generators, nodes)
+                    all_subgroups = find_all_subgroups(full_group, nodes)
+
+                    for subgroup in all_subgroups:
+                        tasks_to_run.append(
+                            (list(config), subgroup, args.max_order, args.refine)
+                        )
+
+                print(f"Total wreathing tasks to compute: {len(tasks_to_run)}")
+                if not tasks_to_run:
+                    print("No tasks for this combination. Skipping.")
+                    continue
+
+                print(f"Computing HS for N={n}, T={t_tails}...")
+                results = []
+                future_to_task = {
+                    executor.submit(process_wreathing, task): task
+                    for task in tasks_to_run
+                }
+
+                for future in tqdm(
+                    as_completed(future_to_task),
+                    total=len(tasks_to_run),
+                    desc="Computing HS",
+                ):
+                    res = future.result()
+                    if "error" in res:
+                        print(f"Error in worker: {res['error']}")
+                    else:
+                        results.append(res)
+
+                print(f"Sorting database for N={n}, T={t_tails}...")
+                results.sort(
+                    key=lambda x: (
+                        -x["dim_CB"],
+                        x["partitions"],
+                        x["wreathing_group_order"],
+                    )
+                )
+
+                print(f"Saving final database to {output_file}...")
+                with open(output_file, "w") as f:
+                    json.dump(results, f, indent=2)
+                print("Done with current combination!")
+
     except KeyboardInterrupt:
-        print("\nInterrupted by user! Shutting down workers and saving progress...")
+        print("\nInterrupted by user! Terminating workers forcefully...")
         executor.shutdown(wait=False, cancel_futures=True)
-        with open(args.output, "w") as f:
-            json.dump(existing_results, f, indent=2)
+        for p in executor._processes.values():
+            try:
+                os.kill(p.pid, signal.SIGKILL)
+            except Exception:
+                pass
         os._exit(130)
+    finally:
+        executor.shutdown(wait=True)
 
 
 if __name__ == "__main__":

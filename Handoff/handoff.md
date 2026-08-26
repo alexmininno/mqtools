@@ -16,15 +16,28 @@
 - **Verification:** Ran `tests/test_wreathed_parity.py` against both integer and half-integer flux sectors (up to Affine E6 subgroups) at order 1 and verified that the Hilbert series output matches successfully.
   - **Database Generators:** Verified that the generation scripts `scripts/generate_star_wreathed_db.py`, `scripts/generate_D_star_wreathed_db.py`, and `scripts/generate_C_star_wreathed_db.py` work cleanly and output the JSON databases for N=4, T=3 up to order=4.
 
+---
+
+**Date:** 2026-08-26 (Later session)
+**Agent:** Antigravity
+
+## Completed Work
+- **Database Scripts Revamp:** Substantially modified the A, D, and C star wreathed generation scripts (`scripts/generate_star_wreathed_db.py`, `scripts/generate_D_star_wreathed_db.py`, `scripts/generate_C_star_wreathed_db.py`).
+  - Added support for running multiple parameters at once by accepting lists for `--N` and `--T` using `nargs='+'`.
+  - Modified the naming convention to generate dynamic separate files per combination: e.g. `[A/D/C]_star_N{n}_T{t}_O{2*order-1}.json`.
+  - Added a `--refine` flag which triggers the computation of a refined Hilbert Series and Plethystic Logarithm (`hs_refined`, `pl_refined`).
+  - Implemented proper `Ctrl+C` handling to forcefully kill workers without hanging the console.
+  - Replaced the resuming logic so the output database is strictly regenerated on each run.
+  - Added JSON result sorting by: Largest Coulomb branch, lexicographical partitioning, and wreathing group order.
+
 ## Current Project State
-The Wreathed Coulomb branch evaluation logic is now maintainable, correctly modularized, fully linted (black/ruff), and functionally identical to the legacy monolith. All transitional and backup files have been cleaned up.
+The Wreathed Coulomb branch evaluation logic is now maintainable, correctly modularized, fully linted (black/ruff), and functionally identical to the legacy monolith. All transitional and backup files have been cleaned up. The database generation scripts are updated to process combinations of parameters efficiently and cleanly handle graceful shutdowns.
 
 ## Pending Blockers
-None currently. The temporary timeout issue with `test_wreathed_parity.py` failing to write to Google Drive was resolved by dumping test output to `/tmp/wreathed_refined_results_tmp.md` for verification. The test file was safely reverted afterwards. 
+None currently.
 
 ## Next Steps
-- Verify if any additional tests need to be run for the Hilbert Series components.
-- The `generate_star_wreathed_db.py` scripts can continue to execute using multiple processes and will benefit from the new modular structure in the event future changes are needed.
+- Run the modified database generation scripts in the `mqtools` conda environment with large workloads to populate the `databases/` output.
 
 ---
 > **Reminder**: Always refer to the user rules specified in this handoff folder and verify code meticulously through AST or diff generation before finalizing large structural changes.
