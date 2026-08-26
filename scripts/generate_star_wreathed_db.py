@@ -20,7 +20,7 @@ from tqdm import tqdm
 from mqtools.generation.search import get_partitions
 from mqtools.generation.merging import TRhoSigmaMerger
 from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
-from mqtools.hilbert_series.branches.coulomb_sub import hilbert_series_wreathed_coulomb
+from mqtools.hilbert_series.branches.coulomb import hilbert_series_wreathed_coulomb
 from mqtools.hilbert_series.utils.plethystics import PL
 
 
