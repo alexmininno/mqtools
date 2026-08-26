@@ -743,11 +743,9 @@ def _evaluate_hs_coulomb(
         t_sym = sp.Symbol("t")
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
-            final_poly = np.zeros(kf_size, dtype=object)
-            for i in range(kf_size):
-                final_poly[i] = sp.Integer(0)
+            terms_to_add = [[] for _ in range(kf_size)]
         else:
-            final_poly = sp.Integer(0)
+            terms_to_add = []
 
         sub_map = {}
         if gauge_fix is not False and gauge_fix is not None:
@@ -805,19 +803,22 @@ def _evaluate_hs_coulomb(
                     for e in range(order_2x + 1):
                         if series[kf_idx, e] != 0:
                             power = e if double_charge else sp.Rational(e, 2)
-                            final_poly[kf_idx] += (
+                            terms_to_add[kf_idx].append(
                                 series[kf_idx, e] * term_weight * (t_sym**power)
                             )
             else:
                 for e in range(order_2x + 1):
                     if series[e] != 0:
                         power = e if double_charge else sp.Rational(e, 2)
-                        final_poly += series[e] * term_weight * (t_sym**power)
+                        terms_to_add.append(series[e] * term_weight * (t_sym**power))
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
+            final_poly = np.zeros(kf_size, dtype=object)
+            for i in range(kf_size):
+                final_poly[i] = sp.Add(*terms_to_add[i]) if terms_to_add[i] else sp.Integer(0)
             out_keys = np.arange(kf_size, dtype=np.int64)
             return out_keys, final_poly
-        return final_poly
+        return sp.Add(*terms_to_add) if terms_to_add else sp.Integer(0)
 
     if gauge_fix is not False and gauge_fix is not None:
         fix_res = np.zeros(order_2x + 1, dtype=np.int64)
@@ -1770,11 +1771,9 @@ def _evaluate_hs_twisted_element(
         t_sym = sp.Symbol("t")
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
-            final_poly = np.zeros(kf_size, dtype=object)
-            for i in range(kf_size):
-                final_poly[i] = sp.Integer(0)
+            terms_to_add = [[] for _ in range(kf_size)]
         else:
-            final_poly = sp.Integer(0)
+            terms_to_add = []
 
         sub_map = {}
         if decoupling_node is not False and decoupling_node is not None:
@@ -1845,7 +1844,7 @@ def _evaluate_hs_twisted_element(
                     for e in range(order_2x + 1):
                         if series[kf_idx, e] != 0:
                             power = e if double_charge else sp.Rational(e, 2)
-                            final_poly[kf_idx] += (
+                            terms_to_add[kf_idx].append(
                                 series[kf_idx, e] * term_z * (t_sym**power)
                             )
             else:
@@ -1853,13 +1852,16 @@ def _evaluate_hs_twisted_element(
                     c = series[e]
                     if c != 0:
                         power = e if double_charge else sp.Rational(e, 2)
-                        final_poly += c * term_z * (t_sym**power)
+                        terms_to_add.append(c * term_z * (t_sym**power))
 
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
+            final_poly = np.zeros(kf_size, dtype=object)
+            for i in range(kf_size):
+                final_poly[i] = sp.Add(*terms_to_add[i]) if terms_to_add[i] else sp.Integer(0)
             out_keys = np.arange(kf_size, dtype=np.int64)
             return out_keys, final_poly
-        return final_poly
+        return sp.Add(*terms_to_add) if terms_to_add else sp.Integer(0)
     else:
         if decoupling_node is not False and decoupling_node is not None:
             fix_res = np.zeros(order_2x + 1, dtype=np.int64)

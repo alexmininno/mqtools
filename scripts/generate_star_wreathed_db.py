@@ -56,8 +56,8 @@ def process_wreathing(args):
                 double_charge=True,
                 refined=True,
             )
-            hs_ref = sp.series(hs_ref, t, 0, 2 * max_order).removeO()
-            pl_ref = PL(hs_ref, vars_or_order=[t], order=2 * max_order - 1)
+            hs_ref = sp.series(hs_ref, t, 0, 2 * max_order + 1).removeO()
+            pl_ref = PL(hs_ref, vars_or_order=[t], order=2 * max_order)
 
             fugacities = hs_ref.free_symbols - {t}
             hs = hs_ref.subs({f: 1 for f in fugacities}) if fugacities else hs_ref
@@ -70,9 +70,17 @@ def process_wreathing(args):
                 double_charge=True,
                 refined=False,
             )
-            hs = sp.series(hs, t, 0, 2 * max_order).removeO()
+            hs = sp.series(hs, t, 0, 2 * max_order + 1).removeO()
 
-        pl = PL(hs, vars_or_order=[t], order=2 * max_order - 1)
+        try:
+            pl = PL(hs, vars_or_order=[t], order=2 * max_order)
+        except ValueError as ve:
+            if "must start with 1 (the constant term)" in str(ve):
+                return {
+                    "secretly_bad": True,
+                    "error": f"Quiver is secretly bad (flat directions at t^0). Skipping.",
+                }
+            raise
 
         result = {
             "partitions": tail_config,
@@ -143,7 +151,7 @@ def main():
             for t_tails in args.T:
                 output_file = os.path.join(
                     args.out_dir,
-                    f"A_star_N{n}_T{t_tails}_O{2 * args.max_order - 1}.json",
+                    f"A_star_N{n}_T{t_tails}_O{2 * args.max_order}.json",
                 )
                 print(f"\nProcessing N={n}, T={t_tails}")
 
@@ -206,7 +214,9 @@ def main():
                     desc="Computing HS",
                 ):
                     res = future.result()
-                    if "error" in res:
+                    if "secretly_bad" in res:
+                        print(f"Warning: {res['error']}")
+                    elif "error" in res:
                         print(f"Error in worker: {res['error']}")
                     else:
                         results.append(res)

@@ -9,18 +9,24 @@ def collect_expansion(expr, var):
     """
     import sympy as sp
 
+    # Ensure fractional powers over topological fugacities are simplified
+    expr, reps = sp.posify(expr)
+    expr = expr.subs(reps)
+    
     expr = sp.powsimp(expr)
     collected = sp.collect(expr, var, evaluate=False)
     
     if isinstance(collected, dict):
-        res = sp.Integer(0)
+        terms = []
         for p, coeff in collected.items():
-            res += sp.expand(coeff) * p
+            terms.append(sp.expand(coeff) * p)
+        res = sp.Add(*terms) if terms else sp.Integer(0)
     else:
         # If collect didn't return a dict (e.g. if there's no var), just expand
         res = sp.expand(collected)
         
     return res
+
 
 
 def omega_Z2_replace(expr, omega_var):
