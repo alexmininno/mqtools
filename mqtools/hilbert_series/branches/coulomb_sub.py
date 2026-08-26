@@ -3133,7 +3133,7 @@ def _evaluate_hs_twisted_element(
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
-    if num_cycles > 1 and not is_branch_eval:
+    if num_cycles > 1 and not is_branch_eval and not refined:
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
         if cut_cycles_indices:
             from mqtools.quiver import Quiver
