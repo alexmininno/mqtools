@@ -1,0 +1,448 @@
+import functools
+import itertools
+from collections import Counter, defaultdict
+
+import networkx as nx
+
+# Numba imports
+import numpy as np
+import sympy as sp
+
+# We keep the imports for Quiver if needed for type checking or internal logic
+try:
+    from mqtools.core import QuiverNode
+    from mqtools.quiver import Quiver
+except ImportError:
+    pass
+
+
+
+
+@functools.cache
+def prefactor(m_vec, t):
+    """
+    Computes the Casimir prefactor P(t, m) for a single U(N) node.
+
+    If m_vec breaks U(N) -> prod U(n_k),
+    P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j)
+
+    Args:
+        m_vec: tuple of integers (fluxes), assumed sorted or not (Counter handles it).
+        t: sympy symbol.
+
+    Returns:
+        Sympy expression.
+    """
+    # Count multiplicities of each flux value
+    counts = Counter(m_vec).values()
+
+    res = 1
+    for count in counts:
+        # For each block of size 'count', we have a U(count) factor
+        # Contribution is 1 / prod_{j=1}^{count} (1 - t^j)
+        term = 1
+        for j in range(1, count + 1):
+            term *= 1 - t**j
+        res *= 1 / term
+
+    return res
+
+def delta_contribution(quiver, m_map):
+    """
+    Computes the monopole dimension Delta(m).
+
+    Supports Unitary (U) and Orthosymplectic (SO/USp) gauge nodes,
+    including epsilon parity indicators for SO(odd).
+
+    Args:
+        quiver: Quiver object.
+        m_map: Dictionary mapping node_index (int) -> tuple of fluxes.
+               Flavor nodes should map to tuple of 0s.
+
+    Returns:
+        Integer or Float (dimension).
+    """
+    total = 0
+
+    # Iterate over all edges (including self-loops)
+    for u, v, data in quiver.graph.edges(data=True):
+        w = data.get("weight", 1)
+        m_u = m_map[u]
+        m_v = m_map[v]
+
+        node_u = quiver.graph.nodes[u]["data"]
+        node_v = quiver.graph.nodes[v]["data"]
+        alg_u = node_u.algebra
+        alg_v = node_v.algebra
+        eps_u = getattr(node_u, "epsilon", 0)
+        eps_v = getattr(node_v, "epsilon", 0)
+
+        if u != v:
+            if alg_u == "U" and alg_v == "U":
+                pair_sum = sum(abs(x - y) for x in m_u for y in m_v)
+                total += sp.Rational(1, 2) * w * pair_sum
+            else:
+                pair_sum = sum(abs(x - y) + abs(x + y) for x in m_u for y in m_v)
+                term = sp.Rational(1, 2) * w * pair_sum
+                if eps_u == 1:
+                    term += sp.Rational(1, 2) * w * sum(abs(y) for y in m_v)
+                if eps_v == 1:
+                    term += sp.Rational(1, 2) * w * sum(abs(x) for x in m_u)
+                total += term
+        else:
+            # Self-loop
+            if alg_u == "U":
+                self_sum = sum(
+                    abs(m_u[a] - m_u[b])
+                    for a in range(len(m_u))
+                    for b in range(a + 1, len(m_u))
+                )
+                total += w * self_sum
+            else:
+                self_sum = sum(
+                    abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b])
+                    for a in range(len(m_u))
+                    for b in range(a + 1, len(m_u))
+                )
+                term = w * self_sum
+                if eps_u == 1:
+                    term += w * sum(abs(x) for x in m_u)
+                total += term
+
+    # Vector multiplets
+    for i in quiver.graph.nodes():
+        node = quiver.graph.nodes[i]["data"]
+        if node.is_flavor:
+            continue
+
+        m = m_map[i]
+        alg = node.algebra
+        eps = getattr(node, "epsilon", 0)
+
+        if alg == "U":
+            vec_sum = sum(
+                abs(m[a] - m[b]) for a in range(len(m)) for b in range(a + 1, len(m))
+            )
+            total -= vec_sum
+        else:
+            vec_sum = sum(
+                abs(m[a] - m[b]) + abs(m[a] + m[b])
+                for a in range(len(m))
+                for b in range(a + 1, len(m))
+            )
+            term = -vec_sum
+            if alg == "USp":
+                term -= 2 * sum(abs(x) for x in m)
+            elif alg == "SO" and eps == 1:
+                term -= sum(abs(x) for x in m)
+            total += term
+
+    return total
+
+def generate_fluxes(rank, limit):
+    """
+    Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN)
+    with |mi| <= limit.
+    """
+    rev_range = range(limit, -limit - 1, -1)
+    return itertools.combinations_with_replacement(rev_range, rank)
+
+def mixing_dim_2x(m_u, m_v, weight):
+    pair_sum = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
+    return weight * pair_sum
+
+def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
+    from collections import Counter
+
+    res = {0: 1}
+
+    if algebra == "U":
+        counts = Counter(m_vec).values()
+        degrees = []
+        for count in counts:
+            degrees.extend([2 * j for j in range(1, count + 1)])
+    elif algebra in ("USp", "SO"):
+        fzeros = sum(1 for x in m_vec if x == 0)
+        fnonzeros = [abs(x) for x in m_vec if x != 0]
+        counts = Counter(fnonzeros).values()
+        degrees = []
+
+        if algebra == "SO" and N == 2:
+            # SO(2) is abelian, Weyl group is trivial, gauge group is always unbroken U(1)
+            degrees.append(2)
+        else:
+            # Non-zero fluxes contribute U(count) factors
+            for count in counts:
+                degrees.extend([2 * j for j in range(1, count + 1)])
+
+            # Zero fluxes contribute the unbroken group Z
+            if algebra == "USp":
+                if fzeros > 0:
+                    degrees.extend([4 * j for j in range(1, fzeros + 1)])
+            elif algebra == "SO":
+                if fzeros > 0:
+                    if N is not None and N % 2 == 1:
+                        # SO(2r+1) PB = PC
+                        degrees.extend([4 * j for j in range(1, fzeros + 1)])
+                    else:
+                        # SO(2r) PD
+                        if fzeros == 1:
+                            degrees.append(2)
+                        else:
+                            degrees.append(2 * fzeros)
+                            degrees.extend([4 * j for j in range(1, fzeros)])
+
+    for d in degrees:
+        new_res = defaultdict(int)
+        for t2_exp, c in res.items():
+            for k in range((order_2x - t2_exp) // d + 1):
+                new_res[t2_exp + k * d] += c
+        res = new_res
+    return res
+
+def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
+    """Legacy local monopole dimension computation."""
+    alg = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+    rank = quiver.graph.nodes[u]["data"].rank
+    N = (
+        quiver.graph.nodes[u]["data"].N
+        if hasattr(quiver.graph.nodes[u]["data"], "N")
+        else 2 * rank
+    )
+    if alg == "SO" and hasattr(quiver.graph.nodes[u]["data"], "N"):
+        N = quiver.graph.nodes[u]["data"].N
+    elif alg == "SO":
+        # we can guess N from rank, but SO(2r) vs SO(2r+1) is tricky.
+        # mqtools QuiverNode sets N.
+        N = getattr(quiver.graph.nodes[u]["data"], "N", 2 * rank)
+
+    term2_2x = 0
+    for a in range(len(m_vec)):
+        for b in range(a + 1, len(m_vec)):
+            if alg in ("SO", "USp"):
+                term2_2x += 2 * (abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b]))
+            else:
+                term2_2x += 2 * abs(m_vec[a] - m_vec[b])
+
+    if alg == "USp":
+        term2_2x += 2 * sum(abs(2 * x) for x in m_vec)
+    elif alg == "SO" and (N % 2 == 1):
+        term2_2x += 2 * sum(abs(x) for x in m_vec)
+
+    term1_l_2x = 0
+    for n1, n2, data in quiver.graph.edges(u, data=True):
+        w = data.get("weight", 1)
+        if n1 == u and n2 == u:
+            term1_l_2x += w * 2 * term2_2x
+        else:
+            flavor_n = n2 if n2 in flavor_map else (n1 if n1 in flavor_map else None)
+            if flavor_n is not None:
+                f_alg = getattr(quiver.graph.nodes[flavor_n]["data"], "algebra", "U")
+                f_rank = quiver.graph.nodes[flavor_n]["data"].rank
+                f_N = getattr(quiver.graph.nodes[flavor_n]["data"], "N", 2 * f_rank)
+
+                if alg in ("SO", "USp") or f_alg in ("SO", "USp"):
+                    # Flavor contribution for orthosymplectic:
+                    # (1/2) * 2 * floor(N_f / 2) * sum|m| + (1/2) * (N_f mod 2) * sum|m| = (N_f / 2) sum|m|
+                    # So in 2x: N_f * sum|m| -> Wait, N_f * sum|m| in 2x units requires adding 2 * f_N * sum|m| here.
+                    term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
+                else:
+                    # U(N) flavor: N_f * sum|m| in 2x units requires adding 2 * f_N * sum|m| here.
+                    term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
+
+    return term1_l_2x // 2 - term2_2x
+
+def estimate_hs_complexity(
+    quiver,
+    max_flux=10,
+    force_dfs=False,
+    gauge_fix=None,
+    dp_width_threshold=5,
+    dp_state_threshold=1000000,
+):
+    """
+    Estimates if the Coulomb Branch HS computation for the given quiver will use the DFS (parallelizable) method
+    or the DP (non-parallelizable) method.
+
+    Returns:
+        bool: True if it will use DFS, False if it will use DP.
+    """
+    if force_dfs:
+        return True
+
+    gauge_nodes = []
+    has_flavor = False
+
+    sorted_indices = sorted(quiver.graph.nodes())
+    for idx in sorted_indices:
+        node_data = quiver.graph.nodes[idx]["data"]
+        if node_data.is_flavor:
+            has_flavor = True
+        else:
+            gauge_nodes.append(idx)
+
+    if gauge_fix is None:
+        gauge_fix = not has_flavor
+
+    gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
+    if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
+        rcm_order = list(nx.utils.reverse_cuthill_mckee_ordering(gauge_subgraph))
+        gauge_nodes = rcm_order
+    else:
+        gauge_nodes = list(gauge_nodes)
+        gauge_nodes.sort(key=lambda u: quiver.graph.nodes[u]["data"].rank)
+
+    num_nodes = len(gauge_nodes)
+    if num_nodes == 0:
+        return False
+
+    num_fluxes = []
+    for i, u in enumerate(gauge_nodes):
+        rank = quiver.graph.nodes[u]["data"].rank
+        algebra = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+        f_list_raw = list(
+            itertools.combinations_with_replacement(
+                range(max_flux, -max_flux - 1, -1), rank
+            )
+        )
+
+        f_list = []
+        for m in f_list_raw:
+            if algebra == "U":
+                f_list.append(m)
+            elif algebra == "USp":
+                if m[-1] >= 0:
+                    f_list.append(m)
+            elif algebra == "SO":
+                N = (
+                    quiver.graph.nodes[u]["data"].N
+                    if hasattr(quiver.graph.nodes[u]["data"], "N")
+                    else 2 * rank
+                )
+                if N % 2 == 1:
+                    if m[-1] >= 0:
+                        f_list.append(m)
+                else:
+                    if rank == 1:
+                        f_list.append(m)
+                    else:
+                        if m[-2] >= abs(m[-1]):
+                            f_list.append(m)
+
+        # Find the node to gauge fix: preferably a node of rank 1
+        node_to_fix = 0
+        if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
+            if gauge_fix in gauge_nodes:
+                node_to_fix = gauge_nodes.index(gauge_fix)
+        else:
+            for idx, u_test in enumerate(gauge_nodes):
+                if quiver.graph.nodes[u_test]["data"].rank == 1:
+                    node_to_fix = idx
+                    break
+
+        if gauge_fix is not False and gauge_fix is not None and i == node_to_fix:
+            f_list = [m for m in f_list if m[-1] == 0]
+        num_fluxes.append(len(f_list))
+
+    edge_u, edge_v, edge_w = [], [], []
+    processed = set()
+    for u in gauge_nodes:
+        for v in quiver.graph.neighbors(u):
+            if v in gauge_nodes and v != u:
+                edge = tuple(sorted((u, v)))
+                if edge not in processed:
+                    processed.add(edge)
+                    w = quiver.graph.edges[u, v].get("weight", 1)
+                    edge_u.append(gauge_nodes.index(u))
+                    edge_v.append(gauge_nodes.index(v))
+                    edge_w.append(w)
+
+    max_width = 0
+    for i in range(num_nodes):
+        width = 0
+        for j in range(i + 1):
+            has_future = False
+            for u_idx, v_idx, _ in zip(edge_u, edge_v, edge_w):
+                if (u_idx == j and v_idx > i) or (v_idx == j and u_idx > i):
+                    has_future = True
+                    break
+            if has_future:
+                width += 1
+        max_width = max(max_width, width)
+
+    avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
+    expected_states = avg_fluxes**max_width
+
+    use_dfs = (expected_states > dp_state_threshold) or (max_width > dp_width_threshold)
+
+    if use_dfs:
+        return True
+
+    total_bits = 0
+    for nf in num_fluxes:
+        b = int(np.ceil(np.log2(nf + 1)))
+        total_bits += b
+
+    if total_bits > 64:
+        return True
+
+    return False
+
+def _get_vector_dim_2x(m_vec, alg, N):
+    term2_2x = 0
+    for a in range(len(m_vec)):
+        for b in range(a + 1, len(m_vec)):
+            if alg in ("SO", "USp"):
+                term2_2x += 2 * (abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b]))
+            else:
+                term2_2x += 2 * abs(m_vec[a] - m_vec[b])
+    if alg == "USp":
+        term2_2x += 2 * sum(abs(2 * x) for x in m_vec)
+    elif alg == "SO" and (N % 2 == 1):
+        term2_2x += 2 * sum(abs(x) for x in m_vec)
+    return term2_2x
+
+def get_best_cut_vertex(quiver):
+    from mqtools.hilbert_series.utils.factorization import decompose_branches
+
+    gauge_nodes = [
+        n
+        for n, d in quiver.graph.nodes(data=True)
+        if not getattr(d.get("data"), "is_flavor", False)
+    ]
+    best_cv = None
+    max_components = 0
+    for u in gauge_nodes:
+        branches = decompose_branches(quiver, u)
+        if len(branches) > max_components:
+            max_components = len(branches)
+            best_cv = u
+    return best_cv if max_components > 1 else None
+
+def _truncate_poly(expr, t_sym, max_power):
+    import sympy as sp
+
+    expr = sp.expand(expr)
+    if expr == 0:
+        return sp.Integer(0)
+
+    collected = sp.collect(expr, t_sym, evaluate=False)
+    res = sp.Integer(0)
+    for term, coeff in collected.items():
+        if term == 1:
+            power = 0
+        elif term == t_sym:
+            power = 1
+        elif isinstance(term, sp.Pow) and term.base == t_sym:
+            power = term.exp
+        else:
+            if not term.has(t_sym):
+                power = 0
+            else:
+                continue
+
+        if power >= 0 and power <= max_power:
+            res += coeff * term
+
+    return res
+
