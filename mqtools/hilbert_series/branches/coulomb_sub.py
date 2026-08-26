@@ -2671,7 +2671,7 @@ def _average_twisted_hs(
                 f"Decoupling node {decoupling_node} breaks the symmetry of the wreathed group. "
                 f"Defaulting to decoupling at the pivotal node {cv}."
             )
-            decoupling_node = False
+            decoupling_node = cv
 
     total_series = None
     for i_g, g in enumerate(tqdm(group_elements, desc="Evaluating group elements")):
@@ -2699,8 +2699,38 @@ def _average_twisted_hs(
             else:
                 total_series = [total_series[i] + res[i] for i in range(len(res))]
 
+    # Compute global orbits for fugacity identification
+    nodes = list(quiver.graph.nodes())
+    global_orbits = []
+    visited = set()
+    for u in nodes:
+        if u not in visited:
+            orbit = set([u])
+            queue = [u]
+            while queue:
+                curr = queue.pop(0)
+                for g in group_elements:
+                    for cycle in g:
+                        if curr in cycle:
+                            for v in cycle:
+                                if v not in orbit:
+                                    orbit.add(v)
+                                    queue.append(v)
+            global_orbits.append(sorted(list(orbit)))
+            visited.update(orbit)
+
+    global_z_map = {}
+    for orbit in global_orbits:
+        rep = min(orbit)
+        sym = sp.Symbol(f"z{rep}")
+        for u in orbit:
+            global_z_map[sp.Symbol(f"z{u}")] = sym
+
     if refined or not as_list:
-        return sp.expand(total_series / len(group_elements))
+        total_series = sp.expand(total_series / len(group_elements))
+        if refined:
+            total_series = sp.simplify(total_series.subs(global_z_map))
+        return total_series
     else:
         return [c // len(group_elements) for c in total_series]
 

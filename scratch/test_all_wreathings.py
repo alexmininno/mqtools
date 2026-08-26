@@ -63,6 +63,9 @@ def process_quiver(name, q, md_file):
             hs_ref = hilbert_series_wreathed_coulomb(
                 q, subgroup, order=order, refined=True, as_list=False, double_charge=False
             )
+            hs_ref, reps = sp.posify(hs_ref)
+            hs_ref = hs_ref.subs(reps)
+            hs_ref = sp.collect(sp.expand(hs_ref), t)
             hs_ref_str = str(hs_ref)
             
             # Evaluate at z=1
