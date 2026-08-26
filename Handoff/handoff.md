@@ -9,16 +9,19 @@
 - **Bug 1 (Missing `half_integer` argument):** Fixed `_evaluate_hs_twisted_element` in `coulomb_sub.py`. When delegating to the base function `_evaluate_hs_coulomb` for the identity element, the `half_integer` argument was being dropped, causing the half-integer sector to mistakenly compute integer fluxes (yielding a minimal dimension of 0).
 - **Bug 2 (USp orthosymplectic trigger):** Restored the `USp` check in `has_ortho` inside `_average_twisted_hs` after confirming its physics definition in the codebase framework.
 - **Bug 3 (Refined DP Gauge Fixing):** Fixed the bug in `coulomb_sub.py` where Refined HS lost its constant term. The `gauge_fix` (subtraction of $1 - t^2$) was incorrectly being applied *inside* the branch evaluation for Refined HS. It is now applied at the very end (after branches are merged), matching the Unrefined logic. D5 test now correctly produces `45*t + 1` for Refined HS.
-- Wrote validation scripts (`compare_json2.py`) to systematically verify database parity.
-- Confirmed that the newly generated databases (`test_C_trinion_db_N4T3O7.json`, `test_D_trinion_db_N6T3O7.json`, `test_trinion_db_N4T3O7.json`) are a 100% mathematical and structural match with the original databases. The only acceptable diff is the `wreathing_group` node indices due to non-deterministic node ID numbering inside `networkx`. All subgroups are correctly computed and explicitly stored.
+- **Bug 4 (Refined Wreathed Fugacities):** Fixed fugacity identification in `_average_twisted_hs`. Previously, $z_i$ fugacities were mapped according to each group element's disjoint cycles in isolation, leaving 5 uncollapsed fugacities. Now, fugacities are mapped using the `global_wreathing_group` orbits *after* summing over all elements, ensuring the final Refined HS has the correct reduced number of variables (e.g., 2 variables for an Order 8 $D_5$ subgroup) without breaking the gauge-fixing sequence.
+- Validated all 16 subgroups of Affine D5 and E6 using `scratch/test_all_wreathings.py`, obtaining 0 mismatches between `Unrefined` and `Refined(z=1)`.
+- Investigated the origin of fractional coefficients (e.g., $1/2, 1/8$) in the refined generating functions. Confirmed they strictly arise from the refined integration over the continuous gauge group (vector multiplet Haar measure) combined with the discrete outer automorphism averaging ($1/|G|$). Evaluated the fully unrefined measure ($z_i=1$) and proved all fractions exactly cancel to yield the verified integer Wreathed Coulomb Branch series.
 
 ### Current Project State
 - `coulomb_sub.py` is fully functional and gracefully handles wreathed Coulomb branch evaluations for A, C, and D type trinions without mathematical crashes.
 - The wreathed database generator scripts (`generate_star_wreathed_db.py`, etc.) properly parse symmetric components and extract cyclic/permutation subgroups.
+- The Refined wreathed series successfully folds global symmetries according to permutation orbits, retaining explicit dependence on Laurent polynomial variables.
 
 ### Pending Blockers
-- None at this time. The debugging of the wreathed Hilbert series has successfully concluded.
+- **Theoretical/Physics:** The final Refined polynomial still contains fractional coefficients for some folded representations (e.g., $1/(8z_0)$). This implies the need for a change of basis (redefining fugacities, such as setting one fugacity to the inverse of another) into the correct Cartan basis of the folded Lie algebra to extract integer-multiplicity representation characters. This is a known next step but doesn't block the automated computational flow.
 
 ### Explicit Next Steps
+- Research and implement the correct theoretical redefinition of fugacities for the folded algebra representations to eliminate fractional coefficients.
 - Implement ML-ready dataset exporters (if needed) using the generated JSON files.
 - Further optimize the dynamic programming cache in `_average_twisted_hs` if larger quivers are run.
