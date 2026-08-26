@@ -1371,7 +1371,6 @@ def hilbert_series_coulomb(
     num_cpus=1,
     force_dfs=False,
     refined=False,
-    recursive_dp=False,
 ):
     """
     Computes the Coulomb Branch Hilbert Series of the given quiver theory.
@@ -1432,7 +1431,6 @@ def hilbert_series_coulomb(
             refined,
             half_integer=False,
             double_charge=double_charge,
-            recursive_dp=recursive_dp,
         )
         hs_half = _evaluate_hs_coulomb(
             quiver,
@@ -1448,7 +1446,6 @@ def hilbert_series_coulomb(
             refined,
             half_integer=True,
             double_charge=double_charge,
-            recursive_dp=recursive_dp,
         )
         return (hs_int, hs_half)
     else:
@@ -1466,7 +1463,6 @@ def hilbert_series_coulomb(
             refined,
             half_integer=False,
             double_charge=double_charge,
-            recursive_dp=recursive_dp,
         )
 
 
@@ -1485,6 +1481,23 @@ def _get_vector_dim_2x(m_vec, alg, N):
     return term2_2x
 
 
+def get_best_cut_vertex(quiver):
+    from mqtools.hilbert_series.utils.factorization import decompose_branches
+    gauge_nodes = [
+        n
+        for n, d in quiver.graph.nodes(data=True)
+        if not getattr(d.get("data"), "is_flavor", False)
+    ]
+    best_cv = None
+    max_components = 0
+    for u in gauge_nodes:
+        branches = decompose_branches(quiver, u)
+        if len(branches) > max_components:
+            max_components = len(branches)
+            best_cv = u
+    return best_cv if max_components > 1 else None
+
+
 def _evaluate_hs_coulomb(
     quiver,
     max_flux=None,
@@ -1499,7 +1512,6 @@ def _evaluate_hs_coulomb(
     refined=False,
     half_integer=False,
     double_charge=False,
-    recursive_dp=False,
     is_branch_eval=False,
     cut_vertex=None,
 ):
@@ -1557,7 +1569,26 @@ def _evaluate_hs_coulomb(
             gauge_nodes.append(idx)
 
     if gauge_fix is None:
-        gauge_fix = not has_flavor
+        if not has_flavor:
+            # We must fix a node. Let's pick the pivotal node first!
+            cv_test = get_best_cut_vertex(quiver)
+            if cv_test is not None:
+                gauge_fix = cv_test
+            else:
+                for u_test in gauge_nodes:
+                    if quiver.graph.nodes[u_test]["data"].rank == 1:
+                        gauge_fix = u_test
+                        break
+                if gauge_fix is None:
+                    if len(gauge_nodes) > 0:
+                        gauge_fix = gauge_nodes[0]
+                    else:
+                        gauge_fix = False
+        else:
+            gauge_fix = False
+
+    if gauge_fix is True:
+        gauge_fix = gauge_nodes[0] if len(gauge_nodes) > 0 else False
 
     gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
     if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
@@ -1613,18 +1644,13 @@ def _evaluate_hs_coulomb(
                         if m[-2] >= abs(m[-1]):
                             f_list.append(m)
 
-        # Find the node to gauge fix: preferably a node of rank 1
-        node_to_fix = 0
+        # Find the node to gauge fix
+        node_to_fix = -1
         if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
             if gauge_fix in gauge_nodes:
                 node_to_fix = gauge_nodes.index(gauge_fix)
-        else:
-            for idx, u_test in enumerate(gauge_nodes):
-                if quiver.graph.nodes[u_test]["data"].rank == 1:
-                    node_to_fix = idx
-                    break
 
-        if gauge_fix is not False and gauge_fix is not None and not is_branch_eval:
+        if node_to_fix != -1:
             if i == node_to_fix:
                 f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
@@ -1771,7 +1797,7 @@ def _evaluate_hs_coulomb(
                 ),
             )
 
-    if recursive_dp and len(gauge_nodes) > 1 and not refined:
+    if len(gauge_nodes) > 1 and not refined and not is_branch_eval:
         from mqtools.quiver import Quiver
         from mqtools.hilbert_series.utils.factorization import (
             find_cut_vertices,
@@ -1779,30 +1805,22 @@ def _evaluate_hs_coulomb(
             group_isomorphic_branches,
         )
 
-        def get_best_cut_vertex(quiver: Quiver) -> int:
-            gauge_nodes = [
-                n
-                for n, d in quiver.graph.nodes(data=True)
-                if not getattr(d.get("data"), "is_flavor", False)
-            ]
-            best_cv = None
-            max_components = 0
-            for u in gauge_nodes:
-                branches = decompose_branches(quiver, u)
-                if len(branches) > max_components:
-                    max_components = len(branches)
-                    best_cv = u
-            return best_cv if max_components > 1 else None
-
         cv = get_best_cut_vertex(quiver)
         if cv is not None:
-            if gauge_fix is not False and gauge_fix is not None:
-                gauge_fix = cv
             branches = decompose_branches(quiver, cv)
 
+            # If gauge_fix is a specific node, it breaks symmetry for isomorphic branches!
+            # Temporarily mark the gauge_fixed node so it doesn't match other nodes
+            if gauge_fix is not False and gauge_fix is not None:
+                if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
+                    quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"] = True
+
             # Note: group_isomorphic_branches returns a list of tuples (branch_nodes, multiplicity)
-            # but my previous code assumed it returned a dict. Let me fix that.
             grouped_branches_list = group_isomorphic_branches(quiver, branches)
+
+            if gauge_fix is not False and gauge_fix is not None:
+                if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
+                    del quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"]
 
             cv_idx = gauge_nodes.index(cv)
             cv_alg = getattr(quiver.graph.nodes[cv]["data"], "algebra", "U")
@@ -1834,7 +1852,6 @@ def _evaluate_hs_coulomb(
                     refined,
                     half_integer,
                     double_charge,
-                    recursive_dp=False,
                     is_branch_eval=True,
                     cut_vertex=cv,
                 )
@@ -1894,7 +1911,7 @@ def _evaluate_hs_coulomb(
                     if e + offset < len(final_poly):
                         final_res[e] += final_poly[e + offset]
 
-            if gauge_fix is not False and gauge_fix is not None:
+            if (gauge_fix is not False and gauge_fix is not None) and not is_branch_eval:
                 fix_res = np.zeros(order_2x + 1, dtype=np.int64)
                 for e in range(order_2x + 1):
                     if e < 2:
@@ -2158,7 +2175,6 @@ def hilbert_series_wreathed_coulomb(
     force_dfs=False,
     refined=False,
     double_charge=False,
-    recursive_dp=False,
 ):
     """
     Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
@@ -2229,7 +2245,6 @@ def hilbert_series_wreathed_coulomb(
             refined,
             False,
             double_charge,
-            recursive_dp=recursive_dp,
         )
         hs_half = _average_twisted_hs(
             quiver,
@@ -2246,7 +2261,6 @@ def hilbert_series_wreathed_coulomb(
             refined,
             True,
             double_charge,
-            recursive_dp=recursive_dp,
         )
         return (hs_int, hs_half)
     else:
@@ -2265,7 +2279,6 @@ def hilbert_series_wreathed_coulomb(
             refined,
             False,
             double_charge,
-            recursive_dp=recursive_dp,
         )
 
 
@@ -2284,54 +2297,47 @@ def _average_twisted_hs(
     refined,
     half_integer,
     double_charge,
-    recursive_dp=False,
 ):
     import sympy as sp
     from tqdm import tqdm
+    import logging
+
+    if isinstance(decoupling_node, int) and not isinstance(decoupling_node, bool):
+        breaks_symmetry = False
+        for g in group_elements:
+            for cycle in g:
+                if decoupling_node in cycle and len(cycle) > 1:
+                    breaks_symmetry = True
+                    break
+            if breaks_symmetry:
+                break
+        
+        if breaks_symmetry:
+            cv = get_best_cut_vertex(quiver)
+            logging.warning(
+                f"Decoupling node {decoupling_node} breaks the symmetry of the wreathed group. "
+                f"Defaulting to decoupling at the pivotal node {cv}."
+            )
+            decoupling_node = False
 
     total_series = None
     for i_g, g in enumerate(tqdm(group_elements, desc="Evaluating group elements")):
-        is_identity = True
-        for cycle in g:
-            if len(cycle) > 1:
-                is_identity = False
-                break
-
-        if is_identity and recursive_dp:
-            res = _evaluate_hs_coulomb(
-                quiver,
-                max_flux=max_flux,
-                order=order,
-                gauge_fix=decoupling_node,
-                as_list=as_list,
-                max_mem_gb=max_mem_gb,
-                dp_width_threshold=dp_width_threshold,
-                dp_state_threshold=dp_state_threshold,
-                num_cpus=num_cpus,
-                force_dfs=force_dfs,
-                refined=refined,
-                half_integer=half_integer,
-                double_charge=double_charge,
-                recursive_dp=True,
-            )
-        else:
-            res = _evaluate_hs_twisted_element(
-                quiver,
-                g,
-                max_flux,
-                order,
-                decoupling_node,
-                as_list,
-                max_mem_gb,
-                dp_width_threshold,
-                dp_state_threshold,
-                num_cpus,
-                force_dfs,
-                refined,
-                half_integer,
-                double_charge,
-                recursive_dp=recursive_dp,
-            )
+        res = _evaluate_hs_twisted_element(
+            quiver,
+            g,
+            max_flux,
+            order,
+            decoupling_node,
+            as_list,
+            max_mem_gb,
+            dp_width_threshold,
+            dp_state_threshold,
+            num_cpus,
+            force_dfs,
+            refined,
+            half_integer,
+            double_charge,
+        )
         if total_series is None:
             total_series = res
         else:
@@ -2361,7 +2367,6 @@ def _evaluate_hs_twisted_element(
     refined,
     half_integer,
     double_charge,
-    recursive_dp=False,
     is_branch_eval=False,
     cut_cycle_nodes=None,
 ):
@@ -2414,7 +2419,7 @@ def _evaluate_hs_twisted_element(
             num_cpus=num_cpus,
             force_dfs=force_dfs,
             refined=refined,
-            recursive_dp=recursive_dp,
+            half_integer=half_integer,
         )
 
     num_cycles = len(cycles)
@@ -2504,31 +2509,44 @@ def _evaluate_hs_twisted_element(
                         if m[-2] >= abs(m[-1]):
                             f_list.append(m)
 
-        # Find the cycle to gauge fix: preferably a cycle of length 1 and node rank 1
-        cycle_to_fix = 0
+        cycle_to_fix = -1
         if isinstance(decoupling_node, int) and not isinstance(decoupling_node, bool):
             for idx, C_test in enumerate(cycles):
                 if decoupling_node in C_test:
                     cycle_to_fix = idx
                     break
-        else:
-            for idx, C_test in enumerate(cycles):
-                if len(C_test) == 1:
-                    u_test = C_test[0]
-                    if quiver.graph.nodes[u_test]["data"].rank == 1:
-                        cycle_to_fix = idx
-                        break
+        elif decoupling_node is not False:
+            # Pick the pivotal cycle if possible
+            cut_cycles_indices = list(nx.articulation_points(cycle_graph))
+            best_cv_idx = None
+            best_score = (-1, -float("inf"))
+            for cv_idx in cut_cycles_indices:
+                cg_copy = cycle_graph.copy()
+                cg_copy.remove_node(cv_idx)
+                comps = list(nx.connected_components(cg_copy))
+                max_comp_size = max(len(comp) for comp in comps)
+                score = (len(comps), -max_comp_size)
+                if score > best_score:
+                    best_score = score
+                    best_cv_idx = cv_idx
+            
+            if best_cv_idx is not None:
+                cycle_to_fix = best_cv_idx
+            else:
+                for idx, C_test in enumerate(cycles):
+                    if len(C_test) == 1:
+                        u_test = C_test[0]
+                        if quiver.graph.nodes[u_test]["data"].rank == 1:
+                            cycle_to_fix = idx
+                            break
+                if cycle_to_fix == -1 and len(cycles) > 0:
+                    cycle_to_fix = 0
 
-        if (
-            decoupling_node is not False
-            and decoupling_node is not None
-            and i == cycle_to_fix
-            and not is_branch_eval
-        ):
+        if cycle_to_fix != -1 and i == cycle_to_fix and not is_branch_eval:
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
-    if recursive_dp and num_cycles > 1 and not refined and not is_branch_eval:
+    if num_cycles > 1 and not refined and not is_branch_eval:
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
         if cut_cycles_indices:
             from mqtools.quiver import Quiver
@@ -2553,11 +2571,6 @@ def _evaluate_hs_twisted_element(
             if best_cv_idx is not None:
                 cut_nodes = tuple(cycles[best_cv_idx])
                 combined_table = None
-
-                # NOTE: For a future extension, we could group isomorphic branches
-                # in the cycle graph to avoid evaluating structurally identical folded tails
-                # multiple times. Since evaluating single independent folded tails is very fast,
-                # we skip grouping for now.
 
                 offset = max(200, 10 * order)
 
@@ -2654,7 +2667,6 @@ def _evaluate_hs_twisted_element(
                         refined=refined,
                         half_integer=half_integer,
                         double_charge=double_charge,
-                        recursive_dp=False,
                         is_branch_eval=True,
                         cut_cycle_nodes=cut_nodes,
                     )
@@ -2704,8 +2716,12 @@ def _evaluate_hs_twisted_element(
                 edge_t_val = 1 if cv_alg in ("SO", "USp") else 0
 
                 fl = flux_lists[best_cv_idx]
+                fl_tuples = [tuple(m) for m in fl]
 
-                for k, poly in combined_table.items():
+                for k_tuple, poly in combined_table.items():
+                    if k_tuple not in fl_tuples:
+                        continue
+                    k = fl_tuples.index(k_tuple)
                     m = fl[k]
 
                     if decoupling_node is not False and decoupling_node is not None:
@@ -2990,7 +3006,7 @@ def _evaluate_hs_twisted_element(
                     keep_idx = idx_c
                     break
 
-            return compute_dp_numba_branch(
+            valid_keys, valid_arrays = compute_dp_numba_branch(
                 num_cycles,
                 order_2x,
                 ranks,
@@ -3008,6 +3024,9 @@ def _evaluate_hs_twisted_element(
                 bits_arr,
                 keep_node_flux=keep_idx,
             )
+            fl_keep = flux_lists[keep_idx]
+            valid_keys_tuples = [tuple(fl_keep[k]) for k in valid_keys]
+            return valid_keys_tuples, valid_arrays
         else:
             total_res = compute_dp_numba(
                 num_cycles,

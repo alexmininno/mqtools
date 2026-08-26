@@ -62,7 +62,6 @@ def process_wreathing(args):
             order=max_order,
             as_list=False,
             double_charge=True,
-            recursive_dp=True,
         )
 
         if isinstance(hs_result, tuple):

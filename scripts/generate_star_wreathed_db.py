@@ -60,7 +60,6 @@ def process_wreathing(args):
             order=max_order,
             as_list=False,
             double_charge=True,
-            recursive_dp=True,
         )
 
         # Truncate to 2 * max_order (because double_charge=True gives reliable terms up to 2M)
