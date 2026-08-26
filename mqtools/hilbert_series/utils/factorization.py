@@ -34,10 +34,11 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> List[Set[int]]:
         
     return branches
 
-def group_isomorphic_branches(quiver: Quiver, branches: List[Set[int]]) -> List[Tuple[Set[int], int]]:
+def group_isomorphic_branches(quiver: Quiver, branches: List[Set[int]]) -> List[Tuple[Set[int], List[Dict[int, int]]]]:
     """
     Groups branches that are structurally identical (isomorphic).
-    Returns a list of tuples: (branch_nodes, multiplicity).
+    Returns a list of tuples: (branch_nodes, list_of_mappings).
+    Each mapping in list_of_mappings maps a node in the isomorphic branch to the corresponding node in the representative branch.
     """
     # Create subgraphs for each branch
     branch_subgraphs = [quiver.graph.subgraph(b) for b in branches]
@@ -73,20 +74,22 @@ def group_isomorphic_branches(quiver: Quiver, branches: List[Set[int]]) -> List[
             )
             if matcher.is_isomorphic():
                 eq_class["branches"].append(branches[i])
+                eq_class["mappings"].append(matcher.mapping)
                 matched = True
                 break
         
         if not matched:
             equivalence_classes.append({
                 "rep_index": i,
-                "branches": [branches[i]]
+                "branches": [branches[i]],
+                "mappings": [{n: n for n in branches[i]}]
             })
             
-    # Format the output as (representative_branch, multiplicity)
+    # Format the output as (representative_branch, list_of_mappings)
     grouped = []
     for eq_class in equivalence_classes:
         rep_branch = eq_class["branches"][0]
-        multiplicity = len(eq_class["branches"])
-        grouped.append((rep_branch, multiplicity))
+        mappings = eq_class["mappings"]
+        grouped.append((rep_branch, mappings))
         
     return grouped

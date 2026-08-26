@@ -926,9 +926,11 @@ def compute_dfs_refined_numba(
     edge_u,
     edge_v,
     edge_w,
+    edge_t,
     offset,
     weight_shifts,
     weight_offsets,
+    half_int_flag,
 ):
     """Refined DFS HS returning a dict of packed_weight -> series."""
     SERIES_SIZE = np.int64(order_2x + offset + 1)
@@ -1034,9 +1036,11 @@ def compute_dfs_parallel_refined_numba(
     edge_u,
     edge_v,
     edge_w,
+    edge_t,
     offset,
     weight_shifts,
     weight_offsets,
+    half_int_flag,
 ):
     """Parallel refined DFS HS."""
     SERIES_SIZE = np.int64(order_2x + offset + 1)
@@ -1358,6 +1362,321 @@ def estimate_hs_complexity(
     return False
 
 
+@njit
+def compute_dfs_refined_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset,
+    weight_shifts,
+    weight_offsets,
+    half_int_flag,
+    keep_node_flux=-1,
+):
+    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    if keep_node_flux == -1:
+        keep_node_flux = num_nodes - 1
+    
+    kf_size = num_fluxes[keep_node_flux]
+
+    total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:, :])
+
+    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series[0, offset] = 1
+
+    flux_indices = np.zeros(num_nodes, dtype=np.int32)
+    dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
+    dim_stack[0] = 0
+    node_idx = 0
+    f_idx = 0
+
+    while True:
+        if node_idx == num_nodes:
+            packed_w = np.int64(0)
+            for i in range(num_nodes):
+                m_vec = flux_arr[i, flux_indices[i]]
+                net_flux = 0
+                for r_idx in range(ranks[i]):
+                    net_flux += m_vec[r_idx]
+                packed_w |= np.int64(net_flux + weight_offsets[i]) << weight_shifts[i]
+
+            if packed_w not in total_res:
+                total_res[packed_w] = np.zeros((kf_size, order_2x + 1), dtype=np.int64)
+
+            target = total_res[packed_w]
+            key_idx = flux_indices[keep_node_flux]
+            for i in range(order_2x + 1):
+                target[key_idx, i] += depth_series[num_nodes, i + offset]
+
+            node_idx -= 1
+            if node_idx < 0:
+                break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+
+        if f_idx >= num_fluxes[node_idx]:
+            node_idx -= 1
+            if node_idx < 0:
+                break
+            f_idx = flux_indices[node_idx] + 1
+            continue
+
+        d2 = dim2_arr[node_idx, f_idx]
+
+        extra_dim = d2
+        ri = ranks[node_idx]
+        for e_idx in range(len(edge_u)):
+            u, v, w, e_tt = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx], edge_t[e_idx]
+            other = -1
+            if v == node_idx and u < node_idx:
+                other = u
+            elif u == node_idx and v < node_idx:
+                other = v
+            if other != -1:
+                extra_dim += (
+                    mixing_dim_2x_numba(
+                        flux_arr[node_idx, f_idx],
+                        flux_arr[other, flux_indices[other]],
+                        w,
+                        ri,
+                        ranks[other],
+                        e_tt,
+                    )
+                    >> half_int_flag
+                )
+
+        acc_dim = dim_stack[node_idx] + extra_dim
+
+        dim_stack[node_idx + 1] = acc_dim
+        flux_indices[node_idx] = f_idx
+        prev_s = depth_series[node_idx]
+        curr_s = depth_series[node_idx + 1]
+        curr_s[:] = 0
+        p_coeffs = coeff_arr[node_idx, f_idx]
+
+        for e1 in range(SERIES_SIZE):
+            c1 = prev_s[e1]
+            if c1 == 0:
+                continue
+            for e2 in range(order_2x + offset + 201):
+                c2 = p_coeffs[e2]
+                if c2 == 0:
+                    continue
+                e_final = e1 + e2 + extra_dim
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
+        node_idx += 1
+        f_idx = 0
+    return total_res
+
+
+@njit(parallel=True)
+def compute_dfs_parallel_refined_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset,
+    weight_shifts,
+    weight_offsets,
+    half_int_flag,
+    keep_node_flux=-1,
+):
+    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    if keep_node_flux == -1:
+        keep_node_flux = num_nodes - 1
+    kf_size = num_fluxes[keep_node_flux]
+
+    n0_fluxes = np.int64(num_fluxes[0])
+    n1_fluxes = np.int64(num_fluxes[1]) if num_nodes > 1 else np.int64(1)
+    total_tasks = n0_fluxes * n1_fluxes
+
+    per_task_results = List()
+    for _ in range(total_tasks):
+        per_task_results.append(
+            Dict.empty(key_type=types.int64, value_type=types.int64[:, :])
+        )
+
+    for task_idx in prange(total_tasks):
+        f0_idx = np.int32(task_idx // n1_fluxes)
+        f1_idx = np.int32(task_idx % n1_fluxes)
+
+        local_total_res = per_task_results[task_idx]
+        depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+        depth_series[0, offset] = 1
+        flux_indices = np.zeros(num_nodes, dtype=np.int32)
+        dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
+
+        flux_indices[0] = f0_idx
+        d2_0 = dim2_arr[0, f0_idx]
+        if d2_0 > order_2x:
+            continue
+
+        curr_s0 = depth_series[1]
+        p0_coeffs = coeff_arr[0, f0_idx]
+        for e in range(SERIES_SIZE):
+            c = p0_coeffs[e]
+            if c != 0:
+                e_final = offset + e + d2_0
+                if e_final >= 0 and e_final < SERIES_SIZE:
+                    curr_s0[e_final] = c
+        dim_stack[1] = d2_0
+
+        if num_nodes > 1:
+            flux_indices[1] = f1_idx
+            d2_1 = dim2_arr[1, f1_idx]
+            if d2_1 > order_2x:
+                continue
+
+            extra_dim_1 = d2_1
+            r1 = ranks[1]
+            for e_idx in range(len(edge_u)):
+                u_idx, v_idx, w, e_tt = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx], edge_t[e_idx]
+                if (u_idx == 1 and v_idx == 0) or (v_idx == 1 and u_idx == 0):
+                    extra_dim_1 += (
+                        mixing_dim_2x_numba(
+                            flux_arr[1, f1_idx],
+                            flux_arr[0, f0_idx],
+                            w,
+                            r1,
+                            ranks[0],
+                            e_tt,
+                        )
+                        >> half_int_flag
+                    )
+
+            if d2_0 + extra_dim_1 > order_2x:
+                continue
+
+            curr_s1 = depth_series[2]
+            p1_coeffs = coeff_arr[1, f1_idx]
+            for e1 in range(SERIES_SIZE):
+                c1 = curr_s0[e1]
+                if c1 == 0:
+                    continue
+                for e2 in range(order_2x + offset + 201):
+                    c2 = p1_coeffs[e2]
+                    if c2 == 0:
+                        continue
+                    e_final = e1 + e2 + extra_dim_1
+                    if e_final >= 0 and e_final < SERIES_SIZE:
+                        curr_s1[e_final] += c1 * c2
+            dim_stack[2] = d2_0 + extra_dim_1
+            start_node = 2
+        else:
+            start_node = 1
+
+        if start_node < num_nodes:
+            node_idx = start_node
+            f_idx = 0
+            while True:
+                if node_idx == num_nodes:
+                    packed_w = np.int64(0)
+                    for i in range(num_nodes):
+                        m_vec = flux_arr[i, flux_indices[i]]
+                        net_flux = 0
+                        for r_idx in range(ranks[i]):
+                            net_flux += m_vec[r_idx]
+                        packed_w |= (
+                            np.int64(net_flux + weight_offsets[i]) << weight_shifts[i]
+                        )
+
+                    if packed_w not in local_total_res:
+                        local_total_res[packed_w] = np.zeros(
+                            (kf_size, order_2x + 1), dtype=np.int64
+                        )
+                    target = local_total_res[packed_w]
+                    key_idx = flux_indices[keep_node_flux]
+                    for i in range(order_2x + 1):
+                        target[key_idx, i] += depth_series[num_nodes, i + offset]
+
+                    node_idx -= 1
+                    if node_idx < start_node:
+                        break
+                    f_idx = flux_indices[node_idx] + 1
+                    continue
+
+                if f_idx >= num_fluxes[node_idx]:
+                    node_idx -= 1
+                    if node_idx < start_node:
+                        break
+                    f_idx = flux_indices[node_idx] + 1
+                    continue
+
+                d2 = dim2_arr[node_idx, f_idx]
+                extra_dim = d2
+                ri = ranks[node_idx]
+                for e_idx in range(len(edge_u)):
+                    u, v, w, e_tt = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx], edge_t[e_idx]
+                    other = -1
+                    if v == node_idx and u < node_idx:
+                        other = u
+                    elif u == node_idx and v < node_idx:
+                        other = v
+                    if other != -1:
+                        extra_dim += (
+                            mixing_dim_2x_numba(
+                                flux_arr[node_idx, f_idx],
+                                flux_arr[other, flux_indices[other]],
+                                w,
+                                ri,
+                                ranks[other],
+                                e_tt,
+                            )
+                            >> half_int_flag
+                        )
+
+                acc_dim = dim_stack[node_idx] + extra_dim
+                dim_stack[node_idx + 1] = acc_dim
+                flux_indices[node_idx] = f_idx
+
+                prev_s = depth_series[node_idx]
+                curr_s = depth_series[node_idx + 1]
+                curr_s[:] = 0
+                p_coeffs = coeff_arr[node_idx, f_idx]
+
+                for e1 in range(SERIES_SIZE):
+                    c1 = prev_s[e1]
+                    if c1 == 0:
+                        continue
+                    for e2 in range(order_2x + offset + 201):
+                        c2 = p_coeffs[e2]
+                        if c2 == 0:
+                            continue
+                        e_final = e1 + e2 + extra_dim
+                        if e_final >= 0 and e_final < SERIES_SIZE:
+                            curr_s[e_final] += c1 * c2
+                node_idx += 1
+                f_idx = 0
+
+    merged_res = Dict.empty(key_type=types.int64, value_type=types.int64[:, :])
+    for task_res in per_task_results:
+        for k, v in task_res.items():
+            if k not in merged_res:
+                merged_res[k] = np.copy(v)
+            else:
+                target = merged_res[k]
+                for i in range(kf_size):
+                    for j in range(order_2x + 1):
+                        target[i, j] += v[i, j]
+    return merged_res
+
+
 def hilbert_series_coulomb(
     quiver,
     max_flux=None,
@@ -1498,6 +1817,33 @@ def get_best_cut_vertex(quiver):
     return best_cv if max_components > 1 else None
 
 
+
+def _truncate_poly(expr, t_sym, max_power):
+    import sympy as sp
+    expr = sp.expand(expr)
+    if expr == 0:
+        return sp.Integer(0)
+    
+    collected = sp.collect(expr, t_sym, evaluate=False)
+    res = sp.Integer(0)
+    for term, coeff in collected.items():
+        if term == 1:
+            power = 0
+        elif term == t_sym:
+            power = 1
+        elif isinstance(term, sp.Pow) and term.base == t_sym:
+            power = term.exp
+        else:
+            if not term.has(t_sym):
+                power = 0
+            else:
+                continue
+                
+        if power >= 0 and power <= max_power:
+            res += coeff * term
+            
+    return res
+
 def _evaluate_hs_coulomb(
     quiver,
     max_flux=None,
@@ -1567,6 +1913,10 @@ def _evaluate_hs_coulomb(
             has_flavor = True
         else:
             gauge_nodes.append(idx)
+            
+    if is_branch_eval:
+        if quiver.graph.nodes[cut_vertex]["data"].is_flavor:
+            raise ValueError("Cut vertex cannot be a flavor node")
 
     if gauge_fix is None:
         if not has_flavor:
@@ -1748,56 +2098,29 @@ def _evaluate_hs_coulomb(
         quiver, max_flux, force_dfs, gauge_fix, dp_width_threshold, dp_state_threshold
     )
 
-    if is_branch_eval:
-        bits_arr = np.zeros(num_nodes, dtype=np.int32)
-        total_bits = 0
-        for idx in range(num_nodes):
-            nf = num_fluxes[idx]
-            b = int(np.ceil(np.log2(nf + 1)))
-            bits_arr[idx] = b
-            total_bits += b
-        if total_bits > 64 or use_dfs:
-            return compute_dfs_numba_branch(
-                num_nodes,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-                keep_node_flux=(
-                    gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
-                ),
-            )
-        else:
-            return compute_dp_numba_branch(
-                num_nodes,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-                max_mem_gb,
-                bits_arr,
-                keep_node_flux=(
-                    gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
-                ),
-            )
+    if not refined:
+        if is_branch_eval:
+            bits_arr = np.zeros(num_nodes, dtype=np.int32)
+            total_bits = 0
+            for idx in range(num_nodes):
+                nf = num_fluxes[idx]
+                b = int(np.ceil(np.log2(nf + 1)))
+                bits_arr[idx] = b
+                total_bits += b
+            if total_bits > 64 or use_dfs:
+                return compute_dfs_numba_branch(
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, half_integer,
+                    keep_node_flux=(gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1)
+                )
+            else:
+                return compute_dp_numba_branch(
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, half_integer, max_mem_gb, bits_arr,
+                    keep_node_flux=(gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1)
+                )
 
-    if len(gauge_nodes) > 1 and not refined and not is_branch_eval:
+    if len(gauge_nodes) > 1 and not is_branch_eval:
         from mqtools.quiver import Quiver
         from mqtools.hilbert_series.utils.factorization import (
             find_cut_vertices,
@@ -1833,7 +2156,7 @@ def _evaluate_hs_coulomb(
 
             combined_table = None
 
-            for branch_nodes, multiplicity in grouped_branches_list:
+            for group_idx, (branch_nodes, mappings) in enumerate(grouped_branches_list):
                 branch_graph = quiver.graph.subgraph(branch_nodes).copy()
                 branch_quiver = Quiver([], [])
                 branch_quiver.graph = branch_graph
@@ -1856,181 +2179,194 @@ def _evaluate_hs_coulomb(
                     cut_vertex=cv,
                 )
 
-                arr_size = branch_vals.shape[1]
-                pow_vals = np.zeros_like(branch_vals)
-                for i in range(len(branch_keys)):
-                    poly = branch_vals[i]
-                    for _ in range(multiplicity - 1):
-                        poly = np.convolve(poly, branch_vals[i])[
-                            offset : offset + arr_size
-                        ]
-                    pow_vals[i] = poly
-
-                if combined_table is None:
-                    combined_table = {k: v for k, v in zip(branch_keys, pow_vals)}
+                if refined:
+                    import sympy as sp
+                    pow_vals = np.zeros_like(branch_vals)
+                    for i in range(len(branch_keys)):
+                        poly = branch_vals[i]
+                        for mapping in mappings[1:]:
+                            inv_map = {}
+                            for iso_n, rep_n in mapping.items():
+                                if rep_n in branch_graph.nodes:
+                                    inv_map[sp.Symbol(f"z{rep_n}")] = sp.Symbol(f"z{iso_n}")
+                            poly = sp.expand(poly * branch_vals[i].subs(inv_map))
+                        pow_vals[i] = poly
+                        
+                    if combined_table is None:
+                        combined_table = {k: v for k, v in zip(branch_keys, pow_vals)}
+                    else:
+                        new_table = {}
+                        for i, k in enumerate(branch_keys):
+                            if k in combined_table:
+                                new_table[k] = sp.expand(combined_table[k] * pow_vals[i])
+                        combined_table = new_table
                 else:
-                    new_table = {}
-                    for i, k in enumerate(branch_keys):
-                        if k in combined_table:
-                            new_table[k] = np.convolve(combined_table[k], pow_vals[i])[
+                    arr_size = branch_vals.shape[1]
+                    pow_vals = np.zeros_like(branch_vals)
+                    for i in range(len(branch_keys)):
+                        poly = branch_vals[i]
+                        for _ in range(len(mappings) - 1):
+                            poly = np.convolve(poly, branch_vals[i])[
                                 offset : offset + arr_size
                             ]
-                    combined_table = new_table
+                        pow_vals[i] = poly
 
-            final_res = np.zeros(order_2x + 1, dtype=object)
-            for k, poly in combined_table.items():
-                m = flux_lists[cv_idx][k]
-
-                if gauge_fix is not False and gauge_fix is not None:
-                    if gauge_fix == cv and m[-1] != 0:
-                        continue
-
-                vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
-                vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
-
-                p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_N)
-
-                shifted_poly = np.zeros_like(poly)
-                if vector_dim < len(poly):
-                    if vector_dim > 0:
-                        # Shift left to subtract vector_dim
-                        shifted_poly[:-vector_dim] = poly[vector_dim:]
-                    elif vector_dim < 0:
-                        # Shift right
-                        shifted_poly[-vector_dim:] = poly[:vector_dim]
+                    if combined_table is None:
+                        combined_table = {k: v for k, v in zip(branch_keys, pow_vals)}
                     else:
-                        shifted_poly = poly
+                        new_table = {}
+                        for i, k in enumerate(branch_keys):
+                            if k in combined_table:
+                                new_table[k] = np.convolve(combined_table[k], pow_vals[i])[
+                                    offset : offset + arr_size
+                                ]
+                        combined_table = new_table
 
-                p_arr = np.zeros(order_2x + offset + 201, dtype=np.int64)
-                for e2, c in p_dict.items():
-                    if e2 < len(p_arr):
-                        p_arr[e2] = c
+            if refined:
+                import sympy as sp
+                t_sym = sp.Symbol("t")
+                
+                # Debug Refined combined_table sum at z=1
+                refined_sum = sp.Integer(0)
+                for k, poly in combined_table.items():
+                    m = flux_lists[cv_idx][k]
+                    if gauge_fix is not False and gauge_fix is not None:
+                        if gauge_fix == cv and m[-1] != 0:
+                            continue
+                    poly_at_1 = poly.subs({s: 1 for s in poly.free_symbols if str(s).startswith('z')})
+                    refined_sum += poly_at_1
 
-                final_poly = np.convolve(shifted_poly, p_arr)[: len(poly)]
-                for e in range(order_2x + 1):
-                    if e + offset < len(final_poly):
-                        final_res[e] += final_poly[e + offset]
+                res_expr = sp.Integer(0)
+                for k, poly in combined_table.items():
+                    m = flux_lists[cv_idx][k]
+                    if gauge_fix is not False and gauge_fix is not None:
+                        if gauge_fix == cv and m[-1] != 0:
+                            continue
 
-            if (gauge_fix is not False and gauge_fix is not None) and not is_branch_eval:
-                fix_res = np.zeros(order_2x + 1, dtype=np.int64)
-                for e in range(order_2x + 1):
-                    if e < 2:
-                        fix_res[e] = final_res[e]
-                    else:
-                        fix_res[e] = final_res[e] - final_res[e - 2]
-                final_res = fix_res
+                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                    vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
 
-            total_res = final_res
+                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_N)
+                    p_expr = sp.Integer(0)
+                    for e2, c in p_dict.items():
+                        power = e2 if double_charge else sp.Rational(e2, 2)
+                        p_expr += c * (t_sym**power)
+                    
+                    shift_power = vector_dim if double_charge else sp.Rational(vector_dim, 2)
+                    term = sp.expand(poly * p_expr * (t_sym ** (-shift_power)))
+                    
+                    # Truncate term using _truncate_poly
+                    max_power = order_2x if double_charge else sp.Rational(order_2x, 2)
+                    term = _truncate_poly(term, t_sym, max_power)
+                    res_expr += term
+                    
+                if gauge_fix is not False and gauge_fix is not None and not is_branch_eval:
+                    fix_multiplier = (1 - t_sym**2) if double_charge else (1 - t_sym)
+                    res_expr = sp.expand(res_expr * fix_multiplier)
+                    
+                # Truncate final result
+                max_power = order_2x if double_charge else sp.Rational(order_2x, 2)
+                res_expr = _truncate_poly(res_expr, t_sym, max_power)
+                
+                return res_expr
+            else:
+                final_res = np.zeros(order_2x + 1, dtype=object)
+                for k, poly in combined_table.items():
+                    m = flux_lists[cv_idx][k]
 
-            if as_list:
-                return [int(total_res[i]) for i in range(0, order_2x + 1)]
-            import sympy as sp
+                    if gauge_fix is not False and gauge_fix is not None:
+                        if gauge_fix == cv and m[-1] != 0:
+                            continue
 
-            t_sym = sp.Symbol("t")
-            res_expr = sp.Integer(0)
-            for e in range(0, order_2x + 1):
-                if total_res[e] != 0:
-                    power = e if double_charge else sp.Rational(e, 2)
-                    res_expr += int(total_res[e]) * (t_sym**power)
-            return res_expr
+                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                    vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
 
-    if use_dfs:
-        if num_cpus > 1:
-            numba.set_num_threads(num_cpus)
-            total_res = compute_dfs_parallel_numba(
-                num_nodes,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-            )
-        else:
-            total_res = compute_dfs_numba(
-                num_nodes,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-            )
-    else:
-        bits_arr = np.zeros(num_nodes, dtype=np.int32)
-        total_bits = 0
-        for idx in range(num_nodes):
-            nf = num_fluxes[idx]
-            b = int(np.ceil(np.log2(nf + 1)))
-            bits_arr[idx] = b
-            total_bits += b
+                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_N)
 
-        if total_bits > 64:
+                    shifted_poly = np.zeros_like(poly)
+                    if vector_dim < len(poly):
+                        if vector_dim > 0:
+                            shifted_poly[:-vector_dim] = poly[vector_dim:]
+                        elif vector_dim < 0:
+                            shifted_poly[-vector_dim:] = poly[:vector_dim]
+                        else:
+                            shifted_poly = poly
+
+                    p_arr = np.zeros(order_2x + offset + 201, dtype=np.int64)
+                    for e2, c in p_dict.items():
+                        if e2 < len(p_arr):
+                            p_arr[e2] = c
+
+                    final_poly = np.convolve(shifted_poly, p_arr)[: len(poly)]
+                    for e in range(order_2x + 1):
+                        if e + offset < len(final_poly):
+                            final_res[e] += final_poly[e + offset]
+
+                if (gauge_fix is not False and gauge_fix is not None) and not is_branch_eval:
+                    fix_res = np.zeros(order_2x + 1, dtype=np.int64)
+                    for e in range(order_2x + 1):
+                        if e < 2:
+                            fix_res[e] = final_res[e]
+                        else:
+                            fix_res[e] = final_res[e] - final_res[e - 2]
+                    final_res = fix_res
+
+                total_res = final_res
+
+                if as_list:
+                    return [int(total_res[i]) for i in range(0, order_2x + 1)]
+                import sympy as sp
+
+                t_sym = sp.Symbol("t")
+                res_expr = sp.Integer(0)
+                for e in range(0, order_2x + 1):
+                    if total_res[e] != 0:
+                        power = e if double_charge else sp.Rational(e, 2)
+                        res_expr += int(total_res[e]) * (t_sym**power)
+                return res_expr
+
+    if not refined:
+        if use_dfs:
             if num_cpus > 1:
                 numba.set_num_threads(num_cpus)
                 total_res = compute_dfs_parallel_numba(
-                    num_nodes,
-                    order_2x,
-                    ranks,
-                    num_fluxes,
-                    flux_arr,
-                    dim2_arr,
-                    coeff_arr,
-                    edge_u,
-                    edge_v,
-                    edge_w,
-                    edge_t,
-                    offset,
-                    half_integer,
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, half_integer,
                 )
             else:
                 total_res = compute_dfs_numba(
-                    num_nodes,
-                    order_2x,
-                    ranks,
-                    num_fluxes,
-                    flux_arr,
-                    dim2_arr,
-                    coeff_arr,
-                    edge_u,
-                    edge_v,
-                    edge_w,
-                    edge_t,
-                    offset,
-                    half_integer,
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, half_integer,
                 )
         else:
-            total_res = compute_dp_numba(
-                num_nodes,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-                max_mem_gb,
-                bits_arr,
-            )
+            bits_arr = np.zeros(num_nodes, dtype=np.int32)
+            total_bits = 0
+            for idx in range(num_nodes):
+                nf = num_fluxes[idx]
+                b = int(np.ceil(np.log2(nf + 1)))
+                bits_arr[idx] = b
+                total_bits += b
+
+            if total_bits > 64:
+                if num_cpus > 1:
+                    numba.set_num_threads(num_cpus)
+                    total_res = compute_dfs_parallel_numba(
+                        num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                        edge_u, edge_v, edge_w, edge_t, offset, half_integer,
+                    )
+                else:
+                    total_res = compute_dfs_numba(
+                        num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                        edge_u, edge_v, edge_w, edge_t, offset, half_integer,
+                    )
+            else:
+                total_res = compute_dp_numba(
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, half_integer, max_mem_gb, bits_arr,
+                )
 
     if refined:
+        keep_node_flux = gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
         weight_shifts = np.zeros(num_nodes + 1, dtype=np.int64)
         weight_offsets = np.zeros(num_nodes, dtype=np.int64)
         curr_shift = 0
@@ -2045,46 +2381,47 @@ def _evaluate_hs_coulomb(
         if curr_shift > 64:
             raise ValueError("Refined HS weight packing exceeds 64 bits")
 
-        if num_cpus > 1:
-            numba.set_num_threads(num_cpus)
-            res_dict = compute_dfs_parallel_refined_numba(
-                num_nodes,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                offset,
-                weight_shifts[:-1],
-                weight_offsets,
-            )
+        if is_branch_eval:
+            if num_cpus > 1:
+                numba.set_num_threads(num_cpus)
+                res_dict = compute_dfs_parallel_refined_numba_branch(
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, weight_shifts[:-1], weight_offsets,
+                    half_integer, keep_node_flux
+                )
+            else:
+                res_dict = compute_dfs_refined_numba_branch(
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, weight_shifts[:-1], weight_offsets,
+                    half_integer, keep_node_flux
+                )
         else:
-            res_dict = compute_dfs_refined_numba(
-                num_nodes,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                offset,
-                weight_shifts[:-1],
-                weight_offsets,
-            )
+            if num_cpus > 1:
+                numba.set_num_threads(num_cpus)
+                res_dict = compute_dfs_parallel_refined_numba(
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, weight_shifts[:-1], weight_offsets,
+                    half_integer,
+                )
+            else:
+                res_dict = compute_dfs_refined_numba(
+                    num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr,
+                    edge_u, edge_v, edge_w, edge_t, offset, weight_shifts[:-1], weight_offsets,
+                    half_integer,
+                )
 
         import sympy as sp
 
         all_nodes = sorted(quiver.graph.nodes())
         z_map = {node_idx: sp.Symbol(f"z{node_idx}") for node_idx in all_nodes}
         t_sym = sp.Symbol("t")
-        final_poly = sp.Integer(0)
+        if is_branch_eval:
+            kf_size = num_fluxes[keep_node_flux]
+            final_poly = np.zeros(kf_size, dtype=object)
+            for i in range(kf_size):
+                final_poly[i] = sp.Integer(0)
+        else:
+            final_poly = sp.Integer(0)
 
         sub_map = {}
         if gauge_fix is not False and gauge_fix is not None:
@@ -2099,19 +2436,24 @@ def _evaluate_hs_coulomb(
                         break
 
             node0_idx = gauge_nodes[node_to_fix]
-            r0 = quiver.graph.nodes[node0_idx]["data"].rank
-            rhs = 1
-            for i in range(num_nodes):
-                if i == node_to_fix:
-                    continue
-                u_idx = gauge_nodes[i]
-                ri = quiver.graph.nodes[u_idx]["data"].rank
-                rhs *= z_map[u_idx] ** (ri)
-            sub_map[z_map[node0_idx]] = rhs ** sp.Rational(-1, r0)
+            if quiver.graph.nodes[node0_idx]["data"].algebra == "U":
+                r0 = quiver.graph.nodes[node0_idx]["data"].rank
+                rhs = 1
+                for i in range(num_nodes):
+                    if i == node_to_fix:
+                        continue
+                    u_idx = gauge_nodes[i]
+                    if quiver.graph.nodes[u_idx]["data"].algebra != "U":
+                        continue
+                    ri = quiver.graph.nodes[u_idx]["data"].rank
+                    rhs *= z_map[u_idx] ** (ri)
+                sub_map[z_map[node0_idx]] = rhs ** sp.Rational(-1, r0)
 
         for w_key, series in res_dict.items():
             term_weight = sp.Integer(1)
             for i in range(num_nodes):
+                if quiver.graph.nodes[gauge_nodes[i]]["data"].algebra != "U":
+                    continue
                 net_flux = (
                     (w_key >> weight_shifts[i])
                     & ((1 << (weight_shifts[i + 1] - weight_shifts[i])) - 1)
@@ -2121,8 +2463,8 @@ def _evaluate_hs_coulomb(
             if sub_map:
                 term_weight = sp.simplify(term_weight.subs(sub_map))
 
-            if gauge_fix is not False and gauge_fix is not None:
-                fix_series = np.zeros(order_2x + 1, dtype=np.int64)
+            if (gauge_fix is not False and gauge_fix is not None) and not is_branch_eval:
+                fix_series = np.zeros_like(series)
                 for e in range(order_2x + 1):
                     if e < 2:
                         fix_series[e] = series[e]
@@ -2130,10 +2472,21 @@ def _evaluate_hs_coulomb(
                         fix_series[e] = series[e] - series[e - 2]
                 series = fix_series
 
-            for e in range(0, order_2x + 1):
-                if series[e] != 0:
-                    power = e if double_charge else sp.Rational(e, 2)
-                    final_poly += series[e] * term_weight * (t_sym**power)
+            if is_branch_eval:
+                for kf_idx in range(num_fluxes[keep_node_flux]):
+                    for e in range(0, order_2x + 1):
+                        if series[kf_idx, e] != 0:
+                            power = e if double_charge else sp.Rational(e, 2)
+                            final_poly[kf_idx] += series[kf_idx, e] * term_weight * (t_sym**power)
+            else:
+                for e in range(0, order_2x + 1):
+                    if series[e] != 0:
+                        power = e if double_charge else sp.Rational(e, 2)
+                        final_poly += series[e] * term_weight * (t_sym**power)
+        if is_branch_eval:
+            kf_size = num_fluxes[keep_node_flux]
+            out_keys = np.arange(kf_size, dtype=np.int64)
+            return out_keys, final_poly
         return final_poly
 
     if gauge_fix is not False and gauge_fix is not None:
@@ -2546,7 +2899,7 @@ def _evaluate_hs_twisted_element(
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
-    if num_cycles > 1 and not refined and not is_branch_eval:
+    if num_cycles > 1 and not is_branch_eval:
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
         if cut_cycles_indices:
             from mqtools.quiver import Quiver
@@ -3076,11 +3429,11 @@ def _evaluate_hs_twisted_element(
                 edge_u,
                 edge_v,
                 edge_w,
+                edge_t,
                 offset,
                 weight_shifts[:-1],
                 weight_offsets,
                 half_integer,
-                cycle_lengths,
             )
         else:
             res_dict = compute_dfs_refined_numba(
@@ -3094,17 +3447,28 @@ def _evaluate_hs_twisted_element(
                 edge_u,
                 edge_v,
                 edge_w,
+                edge_t,
                 offset,
                 weight_shifts[:-1],
                 weight_offsets,
                 half_integer,
-                cycle_lengths,
             )
 
         all_nodes = sorted(quiver.graph.nodes())
-        z_map = {node_idx: sp.Symbol(f"z{node_idx}") for node_idx in all_nodes}
+        z_map = {}
+        for C in cycles:
+            rep_node = min(C)
+            sym = sp.Symbol(f"z{rep_node}")
+            for u in C:
+                z_map[u] = sym
         t_sym = sp.Symbol("t")
-        final_poly = sp.Integer(0)
+        if is_branch_eval:
+            kf_size = num_fluxes[keep_node_flux]
+            final_poly = np.zeros(kf_size, dtype=object)
+            for i in range(kf_size):
+                final_poly[i] = sp.Integer(0)
+        else:
+            final_poly = sp.Integer(0)
 
         sub_map = {}
         if decoupling_node is not False and decoupling_node is not None:
@@ -3125,15 +3489,19 @@ def _evaluate_hs_twisted_element(
                             break
 
             node0_idx = cycles[cycle_to_fix][0]
-            r0 = quiver.graph.nodes[node0_idx]["data"].rank
-            rhs = 1
-            for i in range(num_cycles):
-                if i == cycle_to_fix:
-                    continue
-                u_idx = cycles[i][0]
-                ri = quiver.graph.nodes[u_idx]["data"].rank
-                rhs *= z_map[u_idx] ** (ri)
-            sub_map[z_map[node0_idx]] = rhs ** sp.Rational(-1, r0)
+            # Ensure the decoupled cycle has a U node
+            has_u = any(quiver.graph.nodes[u]["data"].algebra == "U" for u in cycles[cycle_to_fix])
+            if has_u:
+                r0_total = sum(quiver.graph.nodes[u]["data"].rank for u in cycles[cycle_to_fix])
+                rhs = 1
+                for i in range(num_cycles):
+                    if i == cycle_to_fix:
+                        continue
+                    # Only U nodes contribute to topological fugacity
+                    ri_total = sum(quiver.graph.nodes[u]["data"].rank for u in cycles[i] if quiver.graph.nodes[u]["data"].algebra == "U")
+                    if ri_total > 0:
+                        rhs *= z_map[cycles[i][0]] ** (ri_total)
+                sub_map[z_map[node0_idx]] = rhs ** sp.Rational(-1, r0_total)
 
         for packed_w, series in res_dict.items():
             term_z = sp.Integer(1)
@@ -3143,18 +3511,37 @@ def _evaluate_hs_twisted_element(
                 )
                 net_flux -= weight_offsets[i]
                 if net_flux != 0:
-                    u_idx = cycles[i][0]
-                    term_z *= z_map[u_idx] ** net_flux
+                    for u in cycles[i]:
+                        if quiver.graph.nodes[u]["data"].algebra == "U":
+                            term_z *= z_map[u] ** int(net_flux)
 
             if decoupling_node is not False and decoupling_node is not None:
-                term_z = term_z.subs(sub_map)
+                term_z = sp.simplify(term_z.subs(sub_map))
+                fix_series = np.zeros(order_2x + 1, dtype=np.int64)
+                for e in range(order_2x + 1):
+                    if e < 2:
+                        fix_series[e] = series[e]
+                    else:
+                        fix_series[e] = series[e] - series[e - 2]
+                series = fix_series
 
-            for e in range(0, order_2x + 1):
-                c = series[e]
-                if c != 0:
-                    power = e if double_charge else sp.Rational(e, 2)
-                    final_poly += c * term_z * (t_sym**power)
-
+            if is_branch_eval:
+                for kf_idx in range(num_fluxes[keep_node_flux]):
+                    for e in range(0, order_2x + 1):
+                        if series[kf_idx, e] != 0:
+                            power = e if double_charge else sp.Rational(e, 2)
+                            final_poly[kf_idx] += series[kf_idx, e] * term_z * (t_sym**power)
+            else:
+                for e in range(0, order_2x + 1):
+                    c = series[e]
+                    if c != 0:
+                        power = e if double_charge else sp.Rational(e, 2)
+                        final_poly += c * term_z * (t_sym**power)
+                        
+        if is_branch_eval:
+            kf_size = num_fluxes[keep_node_flux]
+            out_keys = np.arange(kf_size, dtype=np.int64)
+            return out_keys, final_poly
         return final_poly
     else:
         if decoupling_node is not False and decoupling_node is not None:
