@@ -654,11 +654,11 @@ def compute_dfs_parallel_numba(
             for i in range(order_2x + 1):
                 branch_res_buffer[i] += depth_series[num_nodes, i + offset]
 
-        per_task_res[task_idx] = branch_res_buffer
+        per_task_res[np.int64(task_idx)] = branch_res_buffer
 
     total_res_all = np.zeros(order_2x + 1, dtype=np.int64)
     for t in range(total_tasks):
-        total_res_all += per_task_res[t]
+        total_res_all += per_task_res[np.int64(t)]
     return total_res_all
 
 @njit
@@ -805,7 +805,7 @@ def compute_dfs_parallel_refined_numba(
         f0_idx = np.int32(task_idx // n1_fluxes)
         f1_idx = np.int32(task_idx % n1_fluxes)
 
-        local_total_res = per_task_results[task_idx]
+        local_total_res = per_task_results[np.int64(task_idx)]
         depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
         depth_series[0, offset] = 1
         flux_indices = np.zeros(num_nodes, dtype=np.int32)
@@ -963,7 +963,7 @@ def compute_dfs_parallel_refined_numba(
 
     final_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
     for task_idx in range(total_tasks):
-        local_res = per_task_results[task_idx]
+        local_res = per_task_results[np.int64(task_idx)]
         for w_key, series in local_res.items():
             if w_key not in final_res:
                 final_res[w_key] = np.zeros(order_2x + 1, dtype=np.int64)
@@ -1123,7 +1123,7 @@ def compute_dfs_parallel_refined_numba_branch(
         f0_idx = np.int32(task_idx // n1_fluxes)
         f1_idx = np.int32(task_idx % n1_fluxes)
 
-        local_total_res = per_task_results[task_idx]
+        local_total_res = per_task_results[np.int64(task_idx)]
         depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
         depth_series[0, offset] = 1
         flux_indices = np.zeros(num_nodes, dtype=np.int32)
