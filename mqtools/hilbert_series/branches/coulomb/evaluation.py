@@ -815,7 +815,9 @@ def _evaluate_hs_coulomb(
             kf_size = num_fluxes[keep_node_flux]
             final_poly = np.zeros(kf_size, dtype=object)
             for i in range(kf_size):
-                final_poly[i] = sp.Add(*terms_to_add[i]) if terms_to_add[i] else sp.Integer(0)
+                final_poly[i] = (
+                    sp.Add(*terms_to_add[i]) if terms_to_add[i] else sp.Integer(0)
+                )
             out_keys = np.arange(kf_size, dtype=np.int64)
             return out_keys, final_poly
         return sp.Add(*terms_to_add) if terms_to_add else sp.Integer(0)
@@ -843,6 +845,7 @@ def _evaluate_hs_coulomb(
             res_expr += int(total_res[e]) * (t_sym**power)
     return res_expr
 
+
 def _average_twisted_hs(
     quiver,
     group_elements,
@@ -868,7 +871,11 @@ def _average_twisted_hs(
     if not user_provided_node:
         decoupling_node = get_best_cut_vertex(quiver)
 
-    if user_provided_node and isinstance(decoupling_node, int) and not isinstance(decoupling_node, bool):
+    if (
+        user_provided_node
+        and isinstance(decoupling_node, int)
+        and not isinstance(decoupling_node, bool)
+    ):
         breaks_symmetry = False
         for g in group_elements:
             for cycle in g:
@@ -942,7 +949,7 @@ def _average_twisted_hs(
     if refined or not as_list:
         total_series = sp.expand(total_series / len(group_elements))
         if refined:
-            total_series = sp.simplify(total_series.subs(global_z_map))
+            total_series = sp.expand(total_series.subs(global_z_map))
             if decoupling_node is not False:
                 # Resolve the residual overall U(1) constraint of the folded theory
                 # The constraint is \prod_O z_O^{R_O} = 1 where R_O is the sum of ranks in orbit O
@@ -954,7 +961,6 @@ def _average_twisted_hs(
                     )
 
                 if decoupling_node is None or isinstance(decoupling_node, bool):
-
 
                     cv = get_best_cut_vertex(quiver)
                 else:
@@ -971,12 +977,12 @@ def _average_twisted_hs(
                         if rep_sym != cv_rep:
                             rhs *= rep_sym ** sp.Rational(-R_rep, R_cv)
 
-
-                    total_series = sp.simplify(total_series.subs({cv_rep: rhs}))
+                    total_series = sp.expand(total_series.subs({cv_rep: rhs}))
 
         return total_series
     else:
         return [c // len(group_elements) for c in total_series]
+
 
 def _evaluate_hs_twisted_element(
     quiver,
@@ -1858,7 +1864,9 @@ def _evaluate_hs_twisted_element(
             kf_size = num_fluxes[keep_node_flux]
             final_poly = np.zeros(kf_size, dtype=object)
             for i in range(kf_size):
-                final_poly[i] = sp.Add(*terms_to_add[i]) if terms_to_add[i] else sp.Integer(0)
+                final_poly[i] = (
+                    sp.Add(*terms_to_add[i]) if terms_to_add[i] else sp.Integer(0)
+                )
             out_keys = np.arange(kf_size, dtype=np.int64)
             return out_keys, final_poly
         return sp.Add(*terms_to_add) if terms_to_add else sp.Integer(0)
@@ -1883,4 +1891,3 @@ def _evaluate_hs_twisted_element(
                     power = e if double_charge else sp.Rational(e, 2)
                     poly += c * (t_sym**power)
             return poly
-
