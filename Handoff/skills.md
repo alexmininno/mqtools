@@ -8,3 +8,7 @@
 
 ### Constraints
 - Never attempt to manually enforce gauge choice constraints (like `apply_fugacity_sub`) differently across `is_branch_eval` disconnected components versus full twisted elements without an exact conformal weight mapping, as it breaks gauge invariance and causes fractional coefficients even in the purely unrefined polynomial sums.
+## 2026-09-02
+- Discovered and addressed optimization bottleneck in sparse polynomial convolution logic for Hilbert Series using `max_p` dynamic bound.
+- The `generate_star_wreathed_db.py` script outputs `O{2*max_order}.json` when `double_charge=True`, so passing `--max_order 5` corresponds to `O10.json`.
+- `tests/test_wreathed_parity.py` was generating `t**1` terms for `order=1` correctly, but the previous reference file `wreathed_refined_results.md` had terms up to `t**2` (which correspond to `order=2`).

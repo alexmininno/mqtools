@@ -17,3 +17,10 @@
 ### Explicit Next Steps
 - Re-evaluate the fundamental representation theory behind the substitution of topological fugacities for wreathed quivers.
 - Do not attempt to automatically patch this via early/deferred substitution without a formal mathematical proof for how to handle nodes whose cycle lengths mismatch across twisted components.
+## 2026-09-02
+- **Work Completed**: Implemented O(N) dynamic upper bounds for convolution loops in `mqtools/hilbert_series/branches/coulomb/numba_compute.py`, completely resolving the performance bottleneck. Replaced O(N^2) loops over sparse arrays with exact upper bounds `max_p` calculation which ignores trailing zeros while safely retaining true polynomials even when subjected to negative monopole dimension shifts (`d2_l < 0`).
+- **Project State**: `numba_compute.py` has been patched. Verification tests (refined parity and unrefined database generation) run perfectly and show mathematically exact matching polynomials when compared up to the identical order.
+- **Pending Blockers**: None.
+- **Next Steps**: Merge changes, run large database generations using `mqtools`.
+> [!IMPORTANT]
+> REMINDER: Always follow the rules specified in this file and in the user_global rules.
