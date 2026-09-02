@@ -24,3 +24,10 @@
 - **Next Steps**: Merge changes, run large database generations using `mqtools`.
 > [!IMPORTANT]
 > REMINDER: Always follow the rules specified in this file and in the user_global rules.
+
+## 2026-09-02: B-type Star Wreathed Quivers DB Generator
+- Created `scripts/generate_B_star_wreathed_db.py` adapted from C-type.
+- Updated `TRhoSigmaMerger.merge` for `SO_odd` central node to fix a bug in the matching of the flavor node (needed `flavor_n_val = n_val - 1` because `TSO_odd` returns an `SO(2N)` flavor node for an `SO(2N+1)` partition).
+- Relaxed the quiver validation check in the generation script to allow `Ugly` quivers, as B-type star quivers often have excess -1.
+
+- Reverted the script to only accept `Good` quivers, identical to the behaviour in the C-type and D-type scripts. For =3$ and =5$, all combinations are inherently Ugly and generate empty JSON files, which is expected. The first `Good` quivers for B-type start appearing at  \ge 7$.

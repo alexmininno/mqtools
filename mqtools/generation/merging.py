@@ -51,7 +51,7 @@ class TRhoSigmaMerger:
             tail_func = TUSp
         elif central_node_type == "SO_odd":
             central_node = QuiverNode(rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=1)
-            flavor_n_val = n_val
+            flavor_n_val = n_val - 1
             flavor_alg = "SO"
             tail_func = TSO_odd
         else:

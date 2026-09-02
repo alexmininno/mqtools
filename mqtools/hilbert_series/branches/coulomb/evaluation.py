@@ -240,9 +240,16 @@ def _evaluate_hs_coulomb(
                     w = quiver.graph.edges[u, v].get("weight", 1)
                     alg_u = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
                     alg_v = getattr(quiver.graph.nodes[v]["data"], "algebra", "U")
-                    is_ortho_edge = (
-                        1 if (alg_u in ("SO", "USp") or alg_v in ("SO", "USp")) else 0
-                    )
+                    is_ortho_edge = 0
+                    if alg_u in ("SO", "USp") or alg_v in ("SO", "USp"):
+                        eps_u = getattr(quiver.graph.nodes[u]["data"], "epsilon", 0)
+                        eps_v = getattr(quiver.graph.nodes[v]["data"], "epsilon", 0)
+                        if eps_u == 1:
+                            is_ortho_edge = 2
+                        elif eps_v == 1:
+                            is_ortho_edge = 3
+                        else:
+                            is_ortho_edge = 1
 
                     edge_u.append(gauge_nodes.index(u))
                     edge_v.append(gauge_nodes.index(v))
@@ -1559,9 +1566,16 @@ def _evaluate_hs_twisted_element(
                     v_rep = C_j[0]
                     alg_u = getattr(quiver.graph.nodes[u_rep]["data"], "algebra", "U")
                     alg_v = getattr(quiver.graph.nodes[v_rep]["data"], "algebra", "U")
-                    is_ortho_edge = (
-                        1 if (alg_u in ("SO", "USp") or alg_v in ("SO", "USp")) else 0
-                    )
+                    is_ortho_edge = 0
+                    if alg_u in ("SO", "USp") or alg_v in ("SO", "USp"):
+                        eps_u = getattr(quiver.graph.nodes[u_rep]["data"], "epsilon", 0)
+                        eps_v = getattr(quiver.graph.nodes[v_rep]["data"], "epsilon", 0)
+                        if eps_u == 1:
+                            is_ortho_edge = 2
+                        elif eps_v == 1:
+                            is_ortho_edge = 3
+                        else:
+                            is_ortho_edge = 1
                     edge_t.append(is_ortho_edge)
 
     edge_u = np.array(edge_u, dtype=np.int32)

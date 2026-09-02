@@ -28,6 +28,16 @@ def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
                 pair_sum += (val1 if val1 > 0 else -val1) + (
                     val2 if val2 > 0 else -val2
                 )
+    
+    if edge_t == 2:
+        for j in range(rank_v):
+            val = m_v[j]
+            pair_sum += val if val > 0 else -val
+    elif edge_t == 3:
+        for i in range(rank_u):
+            val = m_u[i]
+            pair_sum += val if val > 0 else -val
+            
     return weight * pair_sum
 
 @njit
