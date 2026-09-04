@@ -28,17 +28,8 @@ def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
                 pair_sum += (val1 if val1 > 0 else -val1) + (
                     val2 if val2 > 0 else -val2
                 )
-    
-    if edge_t == 2:
-        for j in range(rank_v):
-            val = m_v[j]
-            pair_sum += val if val > 0 else -val
-    elif edge_t == 3:
-        for i in range(rank_u):
-            val = m_u[i]
-            pair_sum += val if val > 0 else -val
-            
     return weight * pair_sum
+
 
 @njit
 def compute_dp_numba_branch(
@@ -146,73 +137,17 @@ def compute_dp_numba_branch(
                 target = new_states[new_key]
                 p_coeffs = coeff_arr[i, f_idx]
 
-                max_p = p_coeffs.shape[0] - 1
-
-
-                while max_p >= 0 and p_coeffs[max_p] == 0:
-
-
-                    max_p -= 1
-
-
-                
-
-
                 for e1 in range(ARR_SIZE):
-
-
                     c1 = prev_series[e1]
-
-
                     if c1 == 0:
-
-
                         continue
-
-
-                
-
-
-                    e2_min = -e1 - extra_dim
-
-
-                    if e2_min < 0:
-
-
-                        e2_min = 0
-
-
-                
-
-
-                    e2_max = ARR_SIZE - e1 - extra_dim
-
-
-                    if e2_max > max_p + 1:
-
-
-                        e2_max = max_p + 1
-
-
-                
-
-
-                    for e2 in range(e2_min, e2_max):
-
-
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
-
-
                         if c2 == 0:
-
-
                             continue
-
-
                         e_final = e1 + e2 + extra_dim
-
-
-                        target[e_final] += c1 * c2
+                        if 0 <= e_final < ARR_SIZE:
+                            target[e_final] += c1 * c2
         states = new_states
         if len(states) * BYTES_PER_STATE > MAX_BYTES:
             raise MemoryError("DP states exceeded memory limit")
@@ -235,6 +170,7 @@ def compute_dp_numba_branch(
         idx += 1
 
     return out_keys, out_vals
+
 
 @njit
 def compute_dp_numba(
@@ -337,73 +273,17 @@ def compute_dp_numba(
                 target = new_states[new_key]
                 p_coeffs = coeff_arr[i, f_idx]
 
-                max_p = p_coeffs.shape[0] - 1
-
-
-                while max_p >= 0 and p_coeffs[max_p] == 0:
-
-
-                    max_p -= 1
-
-
-                
-
-
                 for e1 in range(ARR_SIZE):
-
-
                     c1 = prev_series[e1]
-
-
                     if c1 == 0:
-
-
                         continue
-
-
-                
-
-
-                    e2_min = -e1 - extra_dim
-
-
-                    if e2_min < 0:
-
-
-                        e2_min = 0
-
-
-                
-
-
-                    e2_max = ARR_SIZE - e1 - extra_dim
-
-
-                    if e2_max > max_p + 1:
-
-
-                        e2_max = max_p + 1
-
-
-                
-
-
-                    for e2 in range(e2_min, e2_max):
-
-
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
-
-
                         if c2 == 0:
-
-
                             continue
-
-
                         e_final = e1 + e2 + extra_dim
-
-
-                        target[e_final] += c1 * c2
+                        if 0 <= e_final < ARR_SIZE:
+                            target[e_final] += c1 * c2
         states = new_states
         if len(states) * BYTES_PER_STATE > MAX_BYTES:
             raise MemoryError("DP states exceeded memory limit")
@@ -414,6 +294,7 @@ def compute_dp_numba(
             if e + offset < ARR_SIZE:
                 total_res[e] += series[e + offset]
     return total_res
+
 
 @njit
 def compute_dfs_numba_branch(
@@ -503,78 +384,23 @@ def compute_dfs_numba_branch(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        max_p = p_coeffs.shape[0] - 1
-
-
-        while max_p >= 0 and p_coeffs[max_p] == 0:
-
-
-            max_p -= 1
-
-
-        
-
-
         for e1 in range(SERIES_SIZE):
-
-
             c1 = prev_s[e1]
-
-
             if c1 == 0:
-
-
                 continue
-
-
-        
-
-
-            e2_min = -e1 - extra_dim
-
-
-            if e2_min < 0:
-
-
-                e2_min = 0
-
-
-        
-
-
-            e2_max = SERIES_SIZE - e1 - extra_dim
-
-
-            if e2_max > max_p + 1:
-
-
-                e2_max = max_p + 1
-
-
-        
-
-
-            for e2 in range(e2_min, e2_max):
-
-
+            for e2 in range(order_2x + offset + 201):
                 c2 = p_coeffs[e2]
-
-
                 if c2 == 0:
-
-
                     continue
-
-
                 e_final = e1 + e2 + extra_dim
-
-
-                curr_s[e_final] += c1 * c2
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
 
         node_idx += 1
         f_idx = 0
 
     return out_keys, out_vals
+
 
 @njit
 def compute_dfs_numba(
@@ -655,77 +481,22 @@ def compute_dfs_numba(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        max_p = p_coeffs.shape[0] - 1
-
-
-        while max_p >= 0 and p_coeffs[max_p] == 0:
-
-
-            max_p -= 1
-
-
-        
-
-
         for e1 in range(SERIES_SIZE):
-
-
             c1 = prev_s[e1]
-
-
             if c1 == 0:
-
-
                 continue
-
-
-        
-
-
-            e2_min = -e1 - extra_dim
-
-
-            if e2_min < 0:
-
-
-                e2_min = 0
-
-
-        
-
-
-            e2_max = SERIES_SIZE - e1 - extra_dim
-
-
-            if e2_max > max_p + 1:
-
-
-                e2_max = max_p + 1
-
-
-        
-
-
-            for e2 in range(e2_min, e2_max):
-
-
+            for e2 in range(order_2x + offset + 201):
                 c2 = p_coeffs[e2]
-
-
                 if c2 == 0:
-
-
                     continue
-
-
                 e_final = e1 + e2 + extra_dim
-
-
-                curr_s[e_final] += c1 * c2
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
 
         node_idx += 1
         f_idx = 0
     return total_res
+
 
 @njit(parallel=True)
 def compute_dfs_parallel_numba(
@@ -769,22 +540,11 @@ def compute_dfs_parallel_numba(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        max_p = p0_coeffs.shape[0] - 1
-
-        while max_p >= 0 and p0_coeffs[max_p] == 0:
-
-            max_p -= 1
-
-        for e in range(max_p + 1):
-
+        for e in range(SERIES_SIZE):
             c = p0_coeffs[e]
-
             if c != 0:
-
                 e_final = offset + e + d2_0
-
                 if e_final >= 0 and e_final < SERIES_SIZE:
-
                     curr_s0[e_final] = c
         dim_stack[1] = d2_0
 
@@ -816,51 +576,18 @@ def compute_dfs_parallel_numba(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
-            max_p = p1_coeffs.shape[0] - 1
-
-            while max_p >= 0 and p1_coeffs[max_p] == 0:
-
-                max_p -= 1
-
-            
-
             for e1 in range(SERIES_SIZE):
-
                 c1 = curr_s0[e1]
-
                 if c1 == 0:
-
                     continue
 
-            
-
-                e2_min = -e1 - extra_dim_1
-
-                if e2_min < 0:
-
-                    e2_min = 0
-
-            
-
-                e2_max = SERIES_SIZE - e1 - extra_dim_1
-
-                if e2_max > max_p + 1:
-
-                    e2_max = max_p + 1
-
-            
-
-                for e2 in range(e2_min, e2_max):
-
+                for e2 in range(order_2x + offset + 201):
                     c2 = p1_coeffs[e2]
-
                     if c2 == 0:
-
                         continue
-
                     e_final = e1 + e2 + extra_dim_1
-
-                    curr_s1[e_final] += c1 * c2
+                    if e_final >= 0 and e_final < SERIES_SIZE:
+                        curr_s1[e_final] += c1 * c2
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
         else:
@@ -915,51 +642,17 @@ def compute_dfs_parallel_numba(
                 curr_s = depth_series[node_idx + 1]
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
-                max_p = p_coeffs.shape[0] - 1
-
-                while max_p >= 0 and p_coeffs[max_p] == 0:
-
-                    max_p -= 1
-
-                
-
                 for e1 in range(SERIES_SIZE):
-
                     c1 = prev_s[e1]
-
                     if c1 == 0:
-
                         continue
-
-                
-
-                    e2_min = -e1 - extra_dim
-
-                    if e2_min < 0:
-
-                        e2_min = 0
-
-                
-
-                    e2_max = SERIES_SIZE - e1 - extra_dim
-
-                    if e2_max > max_p + 1:
-
-                        e2_max = max_p + 1
-
-                
-
-                    for e2 in range(e2_min, e2_max):
-
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
-
                         if c2 == 0:
-
                             continue
-
                         e_final = e1 + e2 + extra_dim
-
-                        curr_s[e_final] += c1 * c2
+                        if e_final >= 0 and e_final < SERIES_SIZE:
+                            curr_s[e_final] += c1 * c2
                 node_idx += 1
                 f_idx = 0
         else:
@@ -972,6 +665,7 @@ def compute_dfs_parallel_numba(
     for t in range(total_tasks):
         total_res_all += per_task_res[np.int64(t)]
     return total_res_all
+
 
 @njit
 def compute_dfs_refined_numba(
@@ -1067,76 +761,21 @@ def compute_dfs_refined_numba(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        max_p = p_coeffs.shape[0] - 1
-
-
-        while max_p >= 0 and p_coeffs[max_p] == 0:
-
-
-            max_p -= 1
-
-
-        
-
-
         for e1 in range(SERIES_SIZE):
-
-
             c1 = prev_s[e1]
-
-
             if c1 == 0:
-
-
                 continue
-
-
-        
-
-
-            e2_min = -e1 - extra_dim
-
-
-            if e2_min < 0:
-
-
-                e2_min = 0
-
-
-        
-
-
-            e2_max = SERIES_SIZE - e1 - extra_dim
-
-
-            if e2_max > max_p + 1:
-
-
-                e2_max = max_p + 1
-
-
-        
-
-
-            for e2 in range(e2_min, e2_max):
-
-
+            for e2 in range(order_2x + offset + 201):
                 c2 = p_coeffs[e2]
-
-
                 if c2 == 0:
-
-
                     continue
-
-
                 e_final = e1 + e2 + extra_dim
-
-
-                curr_s[e_final] += c1 * c2
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
         node_idx += 1
         f_idx = 0
     return total_res
+
 
 @njit(parallel=True)
 def compute_dfs_parallel_refined_numba(
@@ -1186,22 +825,11 @@ def compute_dfs_parallel_refined_numba(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        max_p = p0_coeffs.shape[0] - 1
-
-        while max_p >= 0 and p0_coeffs[max_p] == 0:
-
-            max_p -= 1
-
-        for e in range(max_p + 1):
-
+        for e in range(SERIES_SIZE):
             c = p0_coeffs[e]
-
             if c != 0:
-
                 e_final = offset + e + d2_0
-
                 if e_final >= 0 and e_final < SERIES_SIZE:
-
                     curr_s0[e_final] = c
         dim_stack[1] = d2_0
 
@@ -1233,51 +861,17 @@ def compute_dfs_parallel_refined_numba(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
-            max_p = p1_coeffs.shape[0] - 1
-
-            while max_p >= 0 and p1_coeffs[max_p] == 0:
-
-                max_p -= 1
-
-            
-
             for e1 in range(SERIES_SIZE):
-
                 c1 = curr_s0[e1]
-
                 if c1 == 0:
-
                     continue
-
-            
-
-                e2_min = -e1 - extra_dim_1
-
-                if e2_min < 0:
-
-                    e2_min = 0
-
-            
-
-                e2_max = SERIES_SIZE - e1 - extra_dim_1
-
-                if e2_max > max_p + 1:
-
-                    e2_max = max_p + 1
-
-            
-
-                for e2 in range(e2_min, e2_max):
-
+                for e2 in range(order_2x + offset + 201):
                     c2 = p1_coeffs[e2]
-
                     if c2 == 0:
-
                         continue
-
                     e_final = e1 + e2 + extra_dim_1
-
-                    curr_s1[e_final] += c1 * c2
+                    if e_final >= 0 and e_final < SERIES_SIZE:
+                        curr_s1[e_final] += c1 * c2
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
         else:
@@ -1347,51 +941,17 @@ def compute_dfs_parallel_refined_numba(
                 curr_s = depth_series[node_idx + 1]
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
-                max_p = p_coeffs.shape[0] - 1
-
-                while max_p >= 0 and p_coeffs[max_p] == 0:
-
-                    max_p -= 1
-
-                
-
                 for e1 in range(SERIES_SIZE):
-
                     c1 = prev_s[e1]
-
                     if c1 == 0:
-
                         continue
-
-                
-
-                    e2_min = -e1 - extra_dim
-
-                    if e2_min < 0:
-
-                        e2_min = 0
-
-                
-
-                    e2_max = SERIES_SIZE - e1 - extra_dim
-
-                    if e2_max > max_p + 1:
-
-                        e2_max = max_p + 1
-
-                
-
-                    for e2 in range(e2_min, e2_max):
-
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
-
                         if c2 == 0:
-
                             continue
-
                         e_final = e1 + e2 + extra_dim
-
-                        curr_s[e_final] += c1 * c2
+                        if e_final >= 0 and e_final < SERIES_SIZE:
+                            curr_s[e_final] += c1 * c2
                 node_idx += 1
                 f_idx = 0
         else:
@@ -1416,6 +976,7 @@ def compute_dfs_parallel_refined_numba(
                 final_res[w_key] = np.zeros(order_2x + 1, dtype=np.int64)
             final_res[w_key] += series
     return final_res
+
 
 @njit
 def compute_dfs_refined_numba_branch(
@@ -1517,76 +1078,21 @@ def compute_dfs_refined_numba_branch(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        max_p = p_coeffs.shape[0] - 1
-
-
-        while max_p >= 0 and p_coeffs[max_p] == 0:
-
-
-            max_p -= 1
-
-
-        
-
-
         for e1 in range(SERIES_SIZE):
-
-
             c1 = prev_s[e1]
-
-
             if c1 == 0:
-
-
                 continue
-
-
-        
-
-
-            e2_min = -e1 - extra_dim
-
-
-            if e2_min < 0:
-
-
-                e2_min = 0
-
-
-        
-
-
-            e2_max = SERIES_SIZE - e1 - extra_dim
-
-
-            if e2_max > max_p + 1:
-
-
-                e2_max = max_p + 1
-
-
-        
-
-
-            for e2 in range(e2_min, e2_max):
-
-
+            for e2 in range(order_2x + offset + 201):
                 c2 = p_coeffs[e2]
-
-
                 if c2 == 0:
-
-
                     continue
-
-
                 e_final = e1 + e2 + extra_dim
-
-
-                curr_s[e_final] += c1 * c2
+                if 0 <= e_final < SERIES_SIZE:
+                    curr_s[e_final] += c1 * c2
         node_idx += 1
         f_idx = 0
     return total_res
+
 
 @njit(parallel=True)
 def compute_dfs_parallel_refined_numba_branch(
@@ -1639,22 +1145,11 @@ def compute_dfs_parallel_refined_numba_branch(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        max_p = p0_coeffs.shape[0] - 1
-
-        while max_p >= 0 and p0_coeffs[max_p] == 0:
-
-            max_p -= 1
-
-        for e in range(max_p + 1):
-
+        for e in range(SERIES_SIZE):
             c = p0_coeffs[e]
-
             if c != 0:
-
                 e_final = offset + e + d2_0
-
                 if e_final >= 0 and e_final < SERIES_SIZE:
-
                     curr_s0[e_final] = c
         dim_stack[1] = d2_0
 
@@ -1691,51 +1186,17 @@ def compute_dfs_parallel_refined_numba_branch(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
-            max_p = p1_coeffs.shape[0] - 1
-
-            while max_p >= 0 and p1_coeffs[max_p] == 0:
-
-                max_p -= 1
-
-            
-
             for e1 in range(SERIES_SIZE):
-
                 c1 = curr_s0[e1]
-
                 if c1 == 0:
-
                     continue
-
-            
-
-                e2_min = -e1 - extra_dim_1
-
-                if e2_min < 0:
-
-                    e2_min = 0
-
-            
-
-                e2_max = SERIES_SIZE - e1 - extra_dim_1
-
-                if e2_max > max_p + 1:
-
-                    e2_max = max_p + 1
-
-            
-
-                for e2 in range(e2_min, e2_max):
-
+                for e2 in range(order_2x + offset + 201):
                     c2 = p1_coeffs[e2]
-
                     if c2 == 0:
-
                         continue
-
                     e_final = e1 + e2 + extra_dim_1
-
-                    curr_s1[e_final] += c1 * c2
+                    if e_final >= 0 and e_final < SERIES_SIZE:
+                        curr_s1[e_final] += c1 * c2
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
         else:
@@ -1815,73 +1276,17 @@ def compute_dfs_parallel_refined_numba_branch(
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
 
-                max_p = p_coeffs.shape[0] - 1
-
-
-                while max_p >= 0 and p_coeffs[max_p] == 0:
-
-
-                    max_p -= 1
-
-
-                
-
-
                 for e1 in range(SERIES_SIZE):
-
-
                     c1 = prev_s[e1]
-
-
                     if c1 == 0:
-
-
                         continue
-
-
-                
-
-
-                    e2_min = -e1 - extra_dim
-
-
-                    if e2_min < 0:
-
-
-                        e2_min = 0
-
-
-                
-
-
-                    e2_max = SERIES_SIZE - e1 - extra_dim
-
-
-                    if e2_max > max_p + 1:
-
-
-                        e2_max = max_p + 1
-
-
-                
-
-
-                    for e2 in range(e2_min, e2_max):
-
-
+                    for e2 in range(order_2x + offset + 201):
                         c2 = p_coeffs[e2]
-
-
                         if c2 == 0:
-
-
                             continue
-
-
                         e_final = e1 + e2 + extra_dim
-
-
-                        curr_s[e_final] += c1 * c2
+                        if e_final >= 0 and e_final < SERIES_SIZE:
+                            curr_s[e_final] += c1 * c2
                 node_idx += 1
                 f_idx = 0
 
@@ -1896,4 +1301,3 @@ def compute_dfs_parallel_refined_numba_branch(
                     for j in range(order_2x + 1):
                         target[i, j] += v[i, j]
     return merged_res
-
