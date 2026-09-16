@@ -23,3 +23,8 @@
 
 **Date: 2026-09-16 (Update 1)**
 - Migrated environment from Conda (`setup_env.sh` and `requirements.txt`) to `uv` (`pyproject.toml` and `uv.lock`). Dependencies are now managed via `uv sync` and scripts can be run via `uv run`. Missing development dependencies (`black`, `flake8`, `isort`, `py-spy`, `ruff`) that were present in Conda were added to `[dependency-groups] dev`.
+
+**Date: 2026-09-16 (Update 2)**
+- Tested the `uv` environment explicitly by running `uv run scripts/generate_tables.py databases_unrefined`. The execution completed successfully, outputting `generated_tables.tex`.
+- Removed the obsolete Conda environment `mqtools` to fully commit to the `uv` ecosystem and clean up local resources.
+- Updated `README.md` to document the installation process for both end users (global install/dependency) and developers (local setup) via `uv`.

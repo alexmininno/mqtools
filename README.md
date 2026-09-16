@@ -4,17 +4,41 @@ Python toolkit for studying **3d 𝒩=4 quiver gauge theories**: building quiver
 
 ## Installation
 
-We use [`uv`](https://github.com/astral-sh/uv) for fast, reproducible dependency management. To set up the virtual environment and install the package:
+We recommend using [`uv`](https://github.com/astral-sh/uv) for fast, reproducible Python dependency management, though standard `pip` is also supported.
+
+### Using as a library (End Users)
+
+You can add `mqtools` as a dependency to your own Python projects directly from this Git repository. 
+
+If you are using `uv`:
+```bash
+# Add mqtools to your project's dependencies
+uv add git+https://github.com/alexmininno/mqtools.git
+```
+
+Or using standard `pip`:
+```bash
+pip install git+https://github.com/alexmininno/mqtools.git
+```
+
+Once installed, you can write and run your own Python scripts from anywhere on your machine by importing the `mqtools` module (see **Quick start** below).
+
+### Developing from source (Contributors)
+
+To set up the virtual environment and install the package to modify the source code or contribute:
 
 ```bash
+git clone https://github.com/alexmininno/mqtools.git
+cd mqtools
+
 # Creates the .venv and installs all dependencies (including dev tools)
 uv sync
 ```
 
-You can then run scripts directly within the environment without needing to manually activate it:
+You can then modify the codebase and test your changes by running the repository's internal scripts within the environment:
 
 ```bash
-uv run python scripts/generate_tables.py
+uv run python scripts/generate_tables.py databases_unrefined
 ```
 
 Alternatively, you can activate the environment and work normally:
