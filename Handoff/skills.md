@@ -1,19 +1,12 @@
-# Skills and Workflows Discovered
+# Skills Document
+**Date:** 2026-09-15
 
-## Date: 2026-08-27
+## Newly Developed Logic
+- Introduced polar coordinate based dynamic quiver rendering within Python using `mqtools.generation.merging.TRhoSigmaMerger` and Tkiz representations.
+- Handled distance logic specific for horizontal (0.6), vertical (0.4) and diagonal (0.5) placements.
+- Enabled auto table grouping based on regex parsing of number of tails `T` from `JSON` database filenames.
+- Refactored `scripts/generate_tables.py` to support dynamic multi-file collection, nested sections based on `T` groups, and custom sequential processing of subsections for A, D, C, and B types.
+- Discovered and addressed LaTeX compiler limitations (`TeX capacity exceeded` / 5M words) on massive `longtable` documents (4000+ TikZ node objects) by adopting a chunking mechanism (50-rows limits separated by `\clearpage`) within the generator script.
 
-### Wreathed Hilbert Series Parity Checking
-- Discovered that when computing wreathed Hilbert Series on cyclic permutations, the local topological fugacities within branches scale to the power of the cycle length when substituting the sub-map, leading to severe discrepancies with the overall un-wreathed constraint if early substitution is combined with group averaging.
-- A script was used in `tests/test_wreathed_parity.py` to systematically iterate through all generated subgroups of `get_symmetries` and compare the unrefined HS against the refined HS evaluated at `z=1`.
-
-### Constraints
-- Never attempt to manually enforce gauge choice constraints (like `apply_fugacity_sub`) differently across `is_branch_eval` disconnected components versus full twisted elements without an exact conformal weight mapping, as it breaks gauge invariance and causes fractional coefficients even in the purely unrefined polynomial sums.
-## 2026-09-02
-- Discovered and addressed optimization bottleneck in sparse polynomial convolution logic for Hilbert Series using `max_p` dynamic bound.
-- The `generate_star_wreathed_db.py` script outputs `O{2*max_order}.json` when `double_charge=True`, so passing `--max_order 5` corresponds to `O10.json`.
-- `tests/test_wreathed_parity.py` was generating `t**1` terms for `order=1` correctly, but the previous reference file `wreathed_refined_results.md` had terms up to `t**2` (which correspond to `order=2`).
-
-## 2026-09-02: B-type Star Wreathed Quivers DB Generator
-- Natively, orthosymplectic B-type (SO_odd central node) star quivers frequently contain gauge nodes with excess -1, categorizing them as 'Ugly' in the codebase. Generation scripts for B-type quivers must allow `Ugly` quivers, otherwise no results will be computed.
-
-- Note: The previous observation about allowing Ugly quivers has been overridden. The standard behavior of filtering for strictly `Good` quivers applies universally across all classical groups. For B-type quivers, the first `Good` quivers start manifesting at  \ge 7$.
+**Date: 2026-09-16 (Update 1)**
+- Switched dependency management to `uv`, adopting `uv sync` to manage `.venv` and resolving dependencies with `uv.lock`. Standardized `pyproject.toml` configurations for `dev` dependencies.
