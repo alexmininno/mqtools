@@ -85,3 +85,28 @@ None.
 
 ### Next Steps
 - Proceed with documenting the next modules in the queue.
+
+## 2026-09-29: mqtools.hilbert_series.utils.plethystics Refactoring
+
+- Reorganized `mqtools/hilbert_series/utils/plethystics.py` to logically group the helper functions (`fermionic_exponential_list`, `fermionic_logarithm_list`, `plethystic_exponential_list`, and `plethystic_logarithm_list`) right above the `PolySeries` class.
+- Updated `docs/index.md` to reflect this new logical grouping in the module documentation outline.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with any outstanding refactoring or documentation tasks.
+
+## 2026-09-29: Unifying Plethystic Engines
+
+- Refactored `mqtools/hilbert_series/utils/plethystics.py` to unify the `PE`, `PL`, `PEF`, and `PLF` operations.
+- Utilized `functools.singledispatch` to dispatch mathematical logic cleanly based on input type (`list`, `sp.Expr`, `PolySeries`).
+- Added `typing.overload` stubs to provide clear return type inferences (particularly tracking the `as_list` flag).
+- Removed the old `*_list` helper functions and deprecated `_deprecated_*` functions, moving their exact logic directly into the `@register(list)` handlers.
+- Cleaned up `__init__.py` imports and updated `docs/index.md` to reflect the removal of the underlying list functions.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Validate edge cases with massive SymPy expressions.

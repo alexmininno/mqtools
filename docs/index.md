@@ -58,7 +58,6 @@
 - **Function** `PL`:
 - **Function** `PEF`:
 - **Function** `PLF`:
-- **Function** `plethystic_logarithm_list`:
 
 - **Class** `PolySeries`:
   - `__init__`:
@@ -69,9 +68,6 @@
   - `integrate_vars`:
   - `get_constant_term_series`:
   - `from_sympy`:
-- **Function** `fermionic_exponential_list`:
-- **Function** `fermionic_logarithm_list`:
-- **Function** `plethystic_exponential_list`:
 
 
 ## Module: `mqtools.hilbert_series.algebra.lieart`

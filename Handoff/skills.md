@@ -39,3 +39,7 @@
 ## 2026-09-29: mqtools.nilpotent_orbits.catalog Documentation
 
 - Successfully documented the nilpotent orbits catalog functions by extracting the mathematical definitions of dimensions and mapping them to their explicit partition formulas.
+
+## 2026-09-29: Unifying Plethystic Engines
+
+- Applied `functools.singledispatch` combined with `typing.overload` for clean, type-safe API refactoring of mathematical engines. By isolating the list-based operations inside `@register(list)` blocks, we abstract the low-level loops away from the end user while maintaining optimal static typing.
