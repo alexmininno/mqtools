@@ -99,6 +99,7 @@ ENV/
 /tests
 /ml
 /Handoff
+/scratch
 
 # Mypy
 .mypy_cache/

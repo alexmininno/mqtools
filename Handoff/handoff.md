@@ -33,3 +33,4 @@
 - Regenerated `docs/index.md` by parsing the package AST rather than hallucinating paths.
 - Documented the `mqtools.quiver` module (`docs/mqtools_quiver.md`) utilizing the rigorous anti-ai-writing workflow, extracting the underlying physics, executing live verification scripts, and maintaining the user's scientific tone.
 - Documented the `mqtools.physics` module (`docs/mqtools_physics.md`), detailing the physical properties computations (balance/excess, Coulomb branch dimension, Higgs branch dimension, classification) using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
+- Documented the `mqtools.core` module (`docs/mqtools_core.md`), detailing the `QuiverNode` and `Quiver` classes using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
