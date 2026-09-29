@@ -34,3 +34,15 @@
 - Documented the `mqtools.quiver` module (`docs/mqtools_quiver.md`) utilizing the rigorous anti-ai-writing workflow, extracting the underlying physics, executing live verification scripts, and maintaining the user's scientific tone.
 - Documented the `mqtools.physics` module (`docs/mqtools_physics.md`), detailing the physical properties computations (balance/excess, Coulomb branch dimension, Higgs branch dimension, classification) using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
 - Documented the `mqtools.core` module (`docs/mqtools_core.md`), detailing the `QuiverNode` and `Quiver` classes using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
+- Documented the `mqtools.generation_worker` module (`docs/mqtools_generation_worker.md`), detailing functions such as `process_hb_seeds` and `expand_batch` using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
+- Documented the `mqtools.analysis` module (`docs/mqtools_analysis.md`), detailing the structural and topological properties (connected components, scaled affine shapes, subgroups) using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
+- Documented the `mqtools.plotting` module (`docs/mqtools_plotting.md`), detailing the visual representation of physical data (gauge/flavor differentiation and color-coding by algebra) using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
+
+## 2026-09-29 - mqtools/docs/index.md restructuring
+- **Completed Work**: 
+  - Extracted inter-module dependencies across all `mqtools` Python files.
+  - Calculated topological sort of the modules to order them hierarchically from standalone to dependent.
+  - Restructured `docs/index.md` to reflect this order and injected a **Required Modules:** section before each module's function lists.
+- **Current Project State**: `docs/index.md` is successfully reorganized and updated with module dependency metadata.
+- **Pending Blockers**: None.
+- **Next Steps**: Continue updating or generating documentation for remaining individual modules as requested by the user.

@@ -20,3 +20,9 @@
 - Added a procedural logic for generating modular class documentation using AST parsing for structure generation and `@anti-ai-writing` for rigorous scientific text.
 - Successfully applied the `@anti-ai-writing` Chain-of-Thought constraints (Physicist, Editor, Reviewer) and live execution tests via `uv run` to generate the documentation for the `mqtools.physics` module.
 - Successfully documented the core internal data structures (`QuiverNode`, `Quiver`) in `mqtools.core` by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style.
+- Successfully documented the generation worker logic in `mqtools.generation_worker` (`docs/mqtools_generation_worker.md`) by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style, maintaining the strict formulation of variables like $d_H$ and $N$.
+- Successfully documented the topological analysis functions in `mqtools.analysis` (`docs/mqtools_analysis.md`) by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style, exposing implicit physical logic (like computing graph Laplacians for connectivity and symmetries).
+- Successfully documented the plotting and visualization functions in `mqtools.plotting` (`docs/mqtools_plotting.md`) by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style, mapping graphical structures (Kamada-Kawai layout, geometric shapes, node colors) back to their physical meaning.
+
+## 2026-09-29 - Dependency Extraction and Topological Sorting
+- **Procedural Logic**: Developed a robust Python AST parser script (`scratch/process_docs.py`) to accurately resolve relative and absolute internal imports within the `mqtools` codebase without triggering Google Drive recursive traversal timeouts. Used `networkx` to handle and break cyclic dependencies for topological sorting.
