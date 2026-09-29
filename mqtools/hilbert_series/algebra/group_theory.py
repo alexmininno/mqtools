@@ -5,7 +5,8 @@ This module provides functions to construct the Haar measures for classical grou
 used in Molien integration.
 """
 import sympy as sp
-from .lieart import RootSpace, StarProduct
+from .lieart import RootSpace
+from .characters import StarProduct
 
 
 def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):

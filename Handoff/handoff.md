@@ -128,3 +128,29 @@ None.
 ## 2026-09-29: Added API Parameters to Remaining Module Documentation
 - Retrofitted all remaining module documentation files in the `docs/` directory (`mqtools_analysis.md`, `mqtools_core.md`, `mqtools_generation_worker.md`, `mqtools_nilpotent_orbits.md`, `mqtools_physics.md`, `mqtools_plotting.md`, `mqtools_queue.md`, `mqtools_quiver.md`, `mqtools_utils.md`).
 - Explicitly injected the **Arguments** sections and a note about `help()` accessibility to match the rigorous format established for the plethystics module.
+
+## 2026-09-29: mqtools.hilbert_series.algebra.lieart Documentation
+
+- Successfully documented the LieART engine in `mqtools.hilbert_series.algebra.lieart` (`docs/mqtools.hilbert_series.algebra.lieart.md`).
+- Extracted mathematical formulations for RootSpaces (Weyl reflections, weight systems, orthogonal mappings) and Characters (FugRoots, FugRep, GetAdjointChar).
+- Applied `@anti-ai-writing` checks and ran live scripts to generate example blocks for exact outputs.
+- Included exact API signatures, arguments, and a clear directive about the `help()` native docstrings accessibility for all functions and classes.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with documenting the remaining modules.
+
+## 2026-09-29: mqtools.hilbert_series.utils.utils Documentation
+
+- Successfully documented the utility functions in `mqtools.hilbert_series.utils.utils` (`docs/mqtools_hilbert_series_utils_utils.md`).
+- Extracted mathematical formulations for algebraic operations (`collect_expansion`, `omega_Z2_replace`, `resume_it`).
+- Applied `@anti-ai-writing` checks and ran live scripts to generate example blocks for exact outputs.
+- Included exact API signatures, arguments, and a clear directive about the `help()` native docstrings accessibility for all functions.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with documenting the remaining modules.

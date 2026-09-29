@@ -1,7 +1,7 @@
 import os
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
-from mqtools.hilbert_series.algebra.lieart import TFRep
+from mqtools.hilbert_series.algebra.characters import TFRep
 from mqtools.hilbert_series.algebra.group_theory import haar_measure
 
 def get_su_dynkin(rep_type, rank):

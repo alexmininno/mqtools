@@ -53,3 +53,9 @@
 
 ## 2026-09-29: Added API Parameters to Remaining Module Documentation
 - Extended the API signature extraction (exact typing hints, default variable resolutions, `help()` directives) systematically across all remaining `.md` files in `docs/` to ensure uniformity and rigor throughout the package documentation.
+
+## 2026-09-29: mqtools.hilbert_series.algebra.lieart Documentation
+- Extracted and formalized the underlying mathematical formulations for the LieART algorithmic root space implementation, turning loop-based inner products and weight mappings into transparent matrix formulations and Weyl reflection formulas.
+
+## 2026-09-29: mqtools.hilbert_series.utils.utils Documentation
+- Formally mapped symbolic polynomial truncation operations and combinatorial subset selections into rigorous rational function representation reconstructions in the plethystic context.
