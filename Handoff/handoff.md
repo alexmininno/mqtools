@@ -28,3 +28,7 @@
 - Tested the `uv` environment explicitly by running `uv run scripts/generate_tables.py databases_unrefined`. The execution completed successfully, outputting `generated_tables.tex`.
 - Removed the obsolete Conda environment `mqtools` to fully commit to the `uv` ecosystem and clean up local resources.
 - Updated `README.md` to document the installation process for both end users (global install/dependency) and developers (local setup) via `uv`.
+
+**Date: 2026-09-29**
+- Regenerated `docs/index.md` by parsing the package AST rather than hallucinating paths.
+- Documented the `mqtools.quiver` module (`docs/mqtools_quiver.md`) utilizing the rigorous anti-ai-writing workflow, extracting the underlying physics, executing live verification scripts, and maintaining the user's scientific tone.

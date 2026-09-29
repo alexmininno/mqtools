@@ -15,3 +15,6 @@
 - Verified execution of project scripts via `uv run`, ensuring that the environment resolution through `uv.lock` correctly supports the LaTeX table generation workflow without the need to manually activate virtual environments.
 - Cleaned up obsolete local Conda environments (`conda env remove -n mqtools`) to finalize the migration to `uv`.
 - Documented `uv` installation instructions distinguishing between end users and developers in the project's README.
+
+**Date: 2026-09-29**
+- Added a procedural logic for generating modular class documentation using AST parsing for structure generation and `@anti-ai-writing` for rigorous scientific text.
