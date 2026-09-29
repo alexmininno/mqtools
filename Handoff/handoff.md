@@ -72,3 +72,16 @@ None.
 
 ### Next Steps
 - Continue with any outstanding refactoring or documentation tasks.
+
+## 2026-09-29: mqtools.nilpotent_orbits.catalog Documentation
+
+- Drafted the mathematical and physical documentation for mqtools.nilpotent_orbits.catalog.
+- Successfully documented dual_partition and NilpotentOrbitCatalog methods with strict mathematical formatting.
+- Ensured formatting compliance via @anti-ai-writing skill.
+- Verified correct behavior using a temporary execution script.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Proceed with documenting the next modules in the queue.

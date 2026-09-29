@@ -35,3 +35,7 @@
 ## 2026-09-29: Refactoring node.py
 
 - No new skills added. Performed standard file structure refactoring for legacy components.
+
+## 2026-09-29: mqtools.nilpotent_orbits.catalog Documentation
+
+- Successfully documented the nilpotent orbits catalog functions by extracting the mathematical definitions of dimensions and mapping them to their explicit partition formulas.
