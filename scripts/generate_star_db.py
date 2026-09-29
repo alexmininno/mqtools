@@ -25,7 +25,7 @@ from tqdm import tqdm
 # Ensure local imports work
 
 from mqtools.generation.search import E8QuiverDatabase
-from mqtools.generation.merging import TSUMerger
+from mqtools.generation.merging import TRhoSigmaMerger
 from mqtools.quiver import Quiver
 
 # Import the worker function from the external module
@@ -72,7 +72,7 @@ def main():
         seeds_by_hb = {}
         seed_count = 0
         for rhos in e8_db:
-            q = TSUMerger.merge(rhos)
+            q = TRhoSigmaMerger.merge(rhos)
 
             # Validation Checks for Seeds
             if q.classify_quiver() != "Good":

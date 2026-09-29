@@ -924,7 +924,10 @@ def _average_twisted_hs(
             if refined or not as_list:
                 total_series += res
             else:
-                total_series = [total_series[i] + res[i] for i in range(len(res))]
+                if len(res) > len(total_series):
+                    total_series.extend([0] * (len(res) - len(total_series)))
+                for i in range(len(res)):
+                    total_series[i] += res[i]
 
     # Compute global orbits for fugacity identification
     nodes = list(quiver.graph.nodes())

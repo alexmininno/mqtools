@@ -84,16 +84,18 @@ mqtools/
 ├── diagrams/            # HasseDiagram, DeformerDiagram
 ├── hilbert_series/
 │   ├── branches/
-│   │   ├── coulomb.py      # hilbert_series_coulomb, delta_contribution
-│   │   └── higgs.py        # hilbert_series_higgs (DP/variable-elimination)
+│   │   ├── coulomb/        # core, evaluation, numba_compute, utils
+│   │   └── higgs/          # core, evaluation, utils
 │   ├── algebra/
+│   │   ├── characters.py   # IdentifyAndMap, representation characters
 │   │   ├── general.py      # U(N) prefactors, weights, Casimir degrees
 │   │   ├── group_theory.py # haar_measure
-│   │   └── lieart.py       # Root systems, Weyl characters, IdentifyAndMap
+│   │   └── lieart.py       # Root systems, Weyl characters
 │   └── utils/
 │       ├── poly_series.py  # PolySeries — fast dict-based power series engine
-│       └── plethystics.py  # PE, PL, PEF, PLF, plethystic_logarithm_list
-├── ml/                  # ML utilities / Siamese network helpers
+│       └── plethystics.py  # PE, PL, PEF, PLF
+├── nilpotent_orbits/    # Nilpotent orbit catalog
+├── utils.py             # Miscellaneous helper functions
 └── queue.py             # DiskQueue for large parallel BFS
 ```
 
@@ -118,7 +120,7 @@ where $\Delta(m)$ is the monopole dimension computed by `delta_contribution` and
 
 ### Refined Hilbert Series
 ```python
-hs = hilbert_series_coulomb(quiver, order=5, refined=True)
+hs = hilbert_series_coulomb(quiver, order=3, refined=True)
 ```
 Returns a Sympy polynomial in $t$ and node fugacities $z_i$.
 
@@ -137,7 +139,7 @@ q = Quiver(nodes, edges)
 
 # 1. Full symmetry group (E4 wr D_10)
 # By default, hilbert_series_wreathed_coulomb automatically finds and gauges the full automorphism group
-hs_d10 = hilbert_series_wreathed_coulomb(q, order=12, gauge_fix=True, as_list=True)
+hs_d10 = hilbert_series_wreathed_coulomb(q, order=12, decoupling_node=True, as_list=True)
 print("E4 wr D10 HS:", hs_d10)
 
 # 2. Subgroup (E4 wr Z_2)
@@ -152,7 +154,7 @@ all_subgroups = q.get_subgroups()
 # We can just pick the first one we find of order 2:
 z2_group = next(sg for sg in all_subgroups if len(sg) == 2)
 
-hs_z2 = hilbert_series_wreathed_coulomb(q, group=z2_group, order=12, gauge_fix=True, as_list=True)
+hs_z2 = hilbert_series_wreathed_coulomb(q, group=z2_group, order=12, decoupling_node=True, as_list=True)
 print("E4 wr Z2 HS:", hs_z2)
 
 # 3. Comprehensive Example: E5 Affine Quiver (D_8 Symmetry Lattice)
@@ -205,7 +207,7 @@ z2xz2_2 = next(
 # >>> [(), [(2, 3), (4, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 1), (2, 5), (3, 4)]]
 
 # You can then compute their distinct wreathed Hilbert series
-hs_z4 = hilbert_series_wreathed_coulomb(q_e5, group=z4_group, order=12, gauge_fix=True, as_list=True)
+hs_z4 = hilbert_series_wreathed_coulomb(q_e5, group=z4_group, order=12, decoupling_node=True, as_list=True)
 ```
 
 
@@ -214,8 +216,8 @@ hs_z4 = hilbert_series_wreathed_coulomb(q_e5, group=z4_group, order=12, gauge_fi
 ```python
 hs = hilbert_series_higgs(
     quiver,
-    order=10,          # physical truncation order
-    mem_limit=8,       # memory cap in GB for intermediate PolySeries
+    order=5,           # physical truncation order
+    mem_limit=0,       # memory cap in GB for intermediate PolySeries
     refined=False,     # if True, keep gauge fugacities in coefficients
     as_list=True,      # return list of integer coefficients for t^{k/2}
 )
@@ -227,7 +229,7 @@ Uses a **Variable Elimination (Dynamic Programming)** strategy:
 1. For each gauge node, builds the local character as a `PolySeries` in gauge fugacities.
 2. Expands the local Plethystic Exponential truncated to `order`.
 3. Integrates out one gauge variable at a time (extracts constant term in that variable).
-4. Applies gauge fixing: removes the overall $U(1)$ by the $(1-t^2)$ correction.
+4. Applies gauge fixing: removes the overall $U(1)$ by the $(1-t)$ correction.
 
 The `as_list=False` default returns a Sympy integer polynomial `1 + 4*t + 22*t**2 + ...`.
 
@@ -243,19 +245,42 @@ The `as_list=False` default returns a Sympy integer polynomial `1 + 4*t + 22*t**
 
 ```python
 from mqtools.hilbert_series.utils.plethystics import PE, PL, PEF, PLF
-from mqtools.hilbert_series.utils.plethystics import plethystic_logarithm_list
 
 # Sympy-based PE/PL for symbolic expressions
 pe = PE(f, [t], order=10)
 pl = PL(g, [t], order=10)
 
 # Fast integer PL from a coefficient list [a_0, a_1, ...] for t^{k/2}
-pl_coeffs = plethystic_logarithm_list(hs_list)
+pl_coeffs = PL(hs_list, order=10, as_list=True)
 ```
 
 **Truncation Consistency**: The internal summation limits for `PE`, `PL`, `PEF`, and `PLF` are unified to `2 * order`. This ensures that all contributions to the physical order (including half-integer powers) are correctly captured in the result.
 
+## Lie Algebra Identification
+
+```python
+from mqtools.hilbert_series.algebra.characters import IdentifyAndMap
+import sympy
+
+z1, z2 = sympy.symbols('z1 z2')
+poly = z1 + 1/z1 + z2 + 1/z2 + 2
+# The target list length sets the initial target rank; internal variables y1, y2 are used.
+result = IdentifyAndMap(poly, [z1, z2], ['y1', 'y2'])
+if isinstance(result, dict):
+    print(f"Symmetry: {result['config']}")
+    # Output: Symmetry: D2
+    print(f"Mapping:  {result['mapping']}")
+    # Output: Mapping:  {z1: y1**(-2), z2: y2**(-2)}
+```
+
+Detects $A_n, B_n, C_n, D_n, E_n, F_4, G_2$ symmetries and maps source fugacities to simple roots.
+
 ## Database Generation
+
+The repository contains scripts for automated generation of quiver gauge theories and evaluation of their Hilbert series. All generation scripts leverage multiprocessing and output results as a JSON list.
+
+### 1. Legacy Quiver Generator
+This script exhaustively generates general quiver topologies based on node counts, ranks, and edges.
 
 ```bash
 # All-gauge quivers, up to 5 nodes (CB + HB HS):
@@ -267,36 +292,32 @@ python scripts/generate_quiver_db.py \
     --nodes 2 4 --max_rank 2 --max_edges 1 --max_order 5 --with_flavors
 ```
 
-Output is a JSON list. Each entry contains:
-- `ranks`, `adjacency_matrix` — quiver structure
+### 2. Star-Shaped Quiver Generator
+Generates $T_{\\rho}^{\\sigma}[G]$ theories combined into star-shaped quivers with a central gauge node.
+
+```bash
+# Generate star quivers for central node U(N)
+uv run python scripts/generate_star_db.py
+```
+*(This script does not use command-line arguments. Instead, you must edit the hard-coded `MIN_CENTRAL_NODE_N`, `MAX_CENTRAL_NODE_N`, and `MAX_HB_DIM` variables directly inside `scripts/generate_star_db.py` prior to running it. By default, it evaluates the Coulomb branch for $N=8$.)*
+
+### 3. Wreathed Star Quiver Generators
+Generates specialized star-shaped databases where the central node is a wreathed node (e.g. $A_N \\wr S_k$, $B_N \\wr S_k$, $C_N \\wr S_k$, $D_N \\wr S_k$).
+
+```bash
+# Example: Generate wreathed quivers with central node rank N=2 and 4 tails
+uv run python scripts/generate_A_star_wreathed_db.py --N 2 --T 4
+uv run python scripts/generate_B_star_wreathed_db.py --N 2 --T 4
+uv run python scripts/generate_C_star_wreathed_db.py --N 2 --T 4
+uv run python scripts/generate_D_star_wreathed_db.py --N 2 --T 4
+```
+*(These scripts require the `--N` and `--T` flags to specify the list of defining representation ranks and the number of tails, respectively).*
+
+### Output Format
+Database scripts output JSON containing (depending on the exact script):
+- `ranks`, `adjacency_matrix`, `rho_list` — quiver structure and representations
 - `dimCB`, `dimHB` — branch dimensions
 - `HS_coulomb`, `PL_coulomb` — Coulomb Branch coefficients
-- `HS_higgs`, `PL_higgs` — Higgs Branch coefficients (when `--higgs` is passed)
+- `HS_higgs`, `PL_higgs` — Higgs Branch coefficients (when enabled)
 
-## Lie Algebra Identification
 
-```python
-from mqtools.hilbert_series.algebra.lieart import IdentifyAndMap
-
-result = IdentifyAndMap(poly, vars_source, vars_target)
-if isinstance(result, dict):
-    print(f"Symmetry: {result['config']}")
-    print(f"Mapping:  {result['mapping']}")
-```
-
-Detects $A_n, B_n, C_n, D_n, E_n, F_4, G_2$ symmetries and maps source fugacities to simple roots.
-
-## Known limitations / changelog
-
-### Bug fix – `hilbert_series_coulomb` (2025-03)
-
-Two bugs in the previous tree-contraction optimisation were fixed:
-
-1. **Wrong ½ factor** in gauge–gauge mixing: used `t^((1/2)·pair_sum)` instead of `t^(pair_sum)`, giving wrong coefficients for rank ≥ 2 nodes.
-2. **Lost edges** in cyclic quivers: non-leaf node elimination silently dropped adjacency edges.
-
-The fix replaces contraction with correct direct summation over Weyl-chamber flux configurations.
-
-### Architecture update – `hilbert_series_higgs` (2026-03)
-
-Replaced the global Plethystic Exponential approach with a **Variable Elimination** strategy driven by `PolySeries`. The old `higgs_numba.py` is now the canonical `higgs.py`. `plethystics.py` is retained for general-purpose symbolic PE/PL operations; the internal `PE_fast` helper (which depended on the now-removed `laurent.py`) has been removed.

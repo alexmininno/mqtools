@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import tempfile
 import networkx as nx
-import pynauty
 from typing import List, Tuple, Dict, Any
 from tqdm import tqdm
 
@@ -16,12 +15,10 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from mqtools import QuiverNode, Quiver
-from mqtools.hilbert_series.branches.coulomb import (
-    hilbert_series_coulomb,
-    estimate_hs_complexity,
-)
+from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb
+from mqtools.hilbert_series.branches.coulomb.utils import estimate_hs_complexity
 from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
-from mqtools.hilbert_series.utils.plethystics import plethystic_logarithm_list
+from mqtools.hilbert_series.utils.plethystics import PL
 import sympy as sp
 import shutil
 
@@ -50,77 +47,22 @@ def checkpoint_results(temp_path: str, output_path: str):
 # Nauty-based connected multigraph generation
 # ---------------------------------------------------------------------------
 
-def _adj_to_nauty(adj, n):
-    """Encode a weighted adjacency matrix as a vertex-colored simple pynauty.Graph.
-
-    Since pynauty only supports simple graphs, each weighted edge (i, j) with
-    weight w is represented by w auxiliary "subdivision" vertices, each connected
-    to both i and j.  A vertex coloring partitions original nodes from auxiliary
-    nodes so that automorphisms respect the distinction.
-    """
-    edge_info = []
-    aux_count = 0
-    for i in range(n):
-        for j in range(i + 1, n):
-            w = adj[i][j]
-            if w > 0:
-                edge_info.append((i, j, w))
-                aux_count += w
-
-    total = n + aux_count
-    g = pynauty.Graph(total)
-
-    aux_idx = n
-    aux_set = set()
-    for i, j, w in edge_info:
-        for _ in range(w):
-            g.connect_vertex(aux_idx, [i, j])
-            aux_set.add(aux_idx)
-            aux_idx += 1
-
-    coloring = [set(range(n))]
-    if aux_set:
-        coloring.append(aux_set)
-    g.set_vertex_coloring(coloring)
-    return g
-
-
 def _get_simple_connected_topologies(n_nodes):
     """Return all non-isomorphic connected simple graphs on *n_nodes* vertices.
-
-    Uses nauty's ``geng -c -q`` (canonical augmentation — never produces
-    duplicates).  Falls back to ``nx.graph_atlas_g()`` for n ≤ 7 if geng is
-    not found.
+    
+    Relies on NetworkX graph atlas which covers up to 7 nodes.
     """
-    geng_path = shutil.which("geng")
-
-    if geng_path is not None:
-        result = subprocess.run(
-            [geng_path, "-c", "-q", str(n_nodes)],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            return [
-                nx.from_graph6_bytes(line.encode())
-                for line in result.stdout.strip().split("\n")
-                if line
-            ]
-
-    # Fallback: NetworkX graph atlas (covers n ≤ 7)
     if n_nodes <= 7:
         from networkx.generators.atlas import graph_atlas_g
-
         return [
             g
             for g in graph_atlas_g()
             if len(g) == n_nodes and nx.is_connected(g)
         ]
-
+    
     raise RuntimeError(
         f"Cannot enumerate simple connected graphs for n={n_nodes}: "
-        "'geng' binary not found and NetworkX atlas only covers n ≤ 7.  "
-        "Install nauty (conda install -c conda-forge nauty)."
+        "NetworkX atlas only covers n <= 7."
     )
 
 
@@ -150,8 +92,8 @@ def generate_connected_graphs(
     # Step 1 — non-isomorphic connected simple topologies
     simple_topologies = _get_simple_connected_topologies(n_nodes)
 
-    # Step 2 — assign edge weights and deduplicate with exact certificates
-    seen_certs = set()
+    # Step 2 — assign edge weights and deduplicate
+    seen_certs = {}
     valid_graphs = []
 
     for topo in simple_topologies:
@@ -159,24 +101,26 @@ def generate_connected_graphs(
         num_edges = len(edges)
 
         for weights in itertools.product(range(1, max_edges + 1), repeat=num_edges):
-            # Build adjacency matrix (lightweight — no nx.Graph yet)
-            adj = [[0] * n_nodes for _ in range(n_nodes)]
-            for (ei, ej), w in zip(edges, weights):
-                adj[ei][ej] = w
-                adj[ej][ei] = w
-
-            # Exact canonical certificate via pynauty
-            ng = _adj_to_nauty(adj, n_nodes)
-            cert = pynauty.certificate(ng)
-            if cert in seen_certs:
-                continue
-            seen_certs.add(cert)
-
-            # Only create the nx.Graph for accepted candidates
             g = nx.Graph()
             g.add_nodes_from(range(n_nodes))
             for (ei, ej), w in zip(edges, weights):
                 g.add_edge(ei, ej, weight=w)
+
+            # Hash for quick checking, rigorous isomorphism for collisions
+            h = nx.weisfeiler_lehman_graph_hash(g, edge_attr='weight')
+            if h in seen_certs:
+                is_iso = False
+                for existing_g in seen_certs[h]:
+                    if nx.is_isomorphic(g, existing_g, edge_match=lambda e1, e2: e1['weight'] == e2['weight']):
+                        is_iso = True
+                        break
+                if is_iso:
+                    continue
+                seen_certs[h].append(g)
+            else:
+                seen_certs[h] = [g]
+
+            # Already created nx.Graph for WL hash and isomorphism check
             valid_graphs.append(g)
 
     return valid_graphs
@@ -210,7 +154,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     hs_coeffs = hilbert_series_coulomb(
         q,
         max_flux=max_order,
-        gauge_fix=True,
+        decoupling_node=not task_data.get("with_flavors", False),
         order=max_order,
         as_list=True,
         num_cpus=task_data.get("num_cpus", 1),
@@ -244,7 +188,8 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
 
     if compute_higgs:
         try:
-            pl_higgs = [int(p) for p in plethystic_logarithm_list(hs_higgs_coeffs)]
+            pl_higgs = PL(hs_higgs_coeffs, order=max_order, as_list=True)
+            pl_higgs = [int(p) for p in pl_higgs]
         except Exception as e:
             if task_data.get("strict_hs", False):
                 raise e
@@ -255,7 +200,8 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
 
     # Compute PL exactly over the length of the list
     try:
-        pl_coeffs = [int(p) for p in plethystic_logarithm_list(hs_coeffs)]
+        pl_coeffs = PL(hs_coeffs, order=max_order, as_list=True)
+        pl_coeffs = [int(p) for p in pl_coeffs]
     except Exception as e:
         if task_data.get("strict_hs", False):
             print(f"\nCRASH on Quiver! Ranks: {configs}")
@@ -375,7 +321,7 @@ def _process_single_topology(args):
                         "max_terms": max_terms,
                         "with_flavors": with_flavors,
                         "is_complex": estimate_hs_complexity(
-                            q, max_order, force_dfs, gauge_fix=True
+                            q, max_order, force_dfs, gauge_fix=not with_flavors
                         ),
                         "include_ugly": include_ugly,
                     }
