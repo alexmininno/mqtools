@@ -11,6 +11,12 @@ We consider a Lie algebra $\mathfrak{g}$ of rank $r$. Its root system is specifi
 **Arguments:**
 - `alg_str` (`str`): A string identifying the Lie algebra, e.g., `"A2"`, `"B3"`, `"G2"`.
 
+**Note on LieART Representation indexing (especially D-family):** 
+The construction of the Cartan matrix in `RootSpace` follows a specific labeling convention that can impact the location of the vector representation for $D_r$ families:
+- For $D_r$ with $r \ge 4$, the nodes are labeled such that node `0` is an end node, corresponding to the vector representation (`[1, 0, ..., 0]`).
+- For $D_3$ ($SO(6) \simeq SU(4)$), the nodes are labeled such that node `0` is the **central** node connecting the other two. As a result, the vector representation is actually on node `1`, corresponding to the Dynkin label `[0, 1, 0]`.
+- For $D_2$ ($SO(4) \simeq SU(2) \times SU(2)$), the vector representation splits into two representations and maps to Dynkin labels `[1, 1]`.
+
 **Example Usage:**
 ```python
 from mqtools.hilbert_series.algebra.lieart import RootSpace

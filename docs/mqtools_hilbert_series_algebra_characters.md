@@ -336,8 +336,9 @@ $$ \prod_{\alpha \in \Phi^+} \left(1 - \prod_i z_i^{\alpha_i}\right) $$
 Constructs the SymPy product over positive roots.
 
 **Arguments:**
-- `group_type` (`str`): The Lie group identifier (e.g., `"U"`, `"SU"`, `"Sp"`, `"SO"`).
+- `group_type` (`str`): The Lie group identifier (e.g., `"U"`, `"SU"`, `"USp"`, `"SO"`).
 - `rank` (`int`): The rank of the group.
+- `epsilon` (`int`, optional): Topology paramenter used primarily for distinguishing $B_r$ and $D_r$ families for SO groups (e.g., epsilon=1 corresponds to $B$, epsilon=-1 corresponds to $D$). Default is 0.
 - `vars_prefix` (`str`, optional): The prefix for the generated variables (default is `"z"`).
 
 **Example Usage:**
@@ -345,9 +346,7 @@ Constructs the SymPy product over positive roots.
 import sympy as sp
 from mqtools.hilbert_series.algebra.characters import haar_measure
 
-measure, vars = haar_measure("SU", 3, "z")
-print("Variables:", vars)
-print("Measure:", sp.expand(measure))
+measure, vars = haar_measure("USp", 2, vars_prefix="z")
 ```
 **Output:**
 ```text

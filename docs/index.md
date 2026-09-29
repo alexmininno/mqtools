@@ -96,6 +96,16 @@
 - **Function** `find_lie_algebras_by_dimension`:
 
 
+## Module: `mqtools.hilbert_series.branches.higgs.utils`
+
+**Required Modules:** None
+
+- **Function** `get_dynkin`:
+- **Class** `ResPoly`:
+  - `__init__`:
+  - `get_constant_term`:
+  - `to_sympy`:
+  
 ## Module: `mqtools.physics`
 
 **Required Modules:** `mqtools.core`
@@ -166,16 +176,18 @@
   - `get_subgroups`:
 
 
-## Module: `mqtools.hilbert_series.branches.higgs`
+## Module: `mqtools.hilbert_series.branches.higgs.core`
 
-**Required Modules:** `mqtools.hilbert_series.utils.plethystics`, `mqtools.hilbert_series.algebra.lieart`, `mqtools.hilbert_series.algebra.characters`
+**Required Modules:** `mqtools.hilbert_series.branches.higgs.evaluation`
 
-- **Function** `get_su_dynkin`:
-- **Class** `ResPoly`:
-  - `__init__`:
-  - `get_constant_term`:
-  - `to_sympy`:
 - **Function** `hilbert_series_higgs`:
+
+
+## Module: `mqtools.hilbert_series.branches.higgs.evaluation`
+
+**Required Modules:** `mqtools.hilbert_series.utils.plethystics`, `mqtools.hilbert_series.algebra.characters`, `mqtools.hilbert_series.branches.higgs.utils`
+
+- **Function** `_evaluate_hs_higgs`:
 
 
 ## Module: `mqtools.deformation.subquiver`

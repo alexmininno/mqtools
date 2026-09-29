@@ -474,14 +474,15 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     return rules
 
 
-def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):
+def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str = "z"):
     """
     Returns the Haar measure and the variables for the specified group.
     Implementation matches LieART positive roots mapping.
 
     Args:
-        group_type: "U", "SU", "Sp", "SO" (case insensitive).
+        group_type: "U", "SU", "USp", "SO" (case insensitive).
         rank: Rank of the group (N).
+        epsilon: 0 for SO(2N), 1 for SO(2N+1). Ignored for other groups.
         vars_prefix: Prefix for the fugacities (default 'z').
 
     Returns:
@@ -489,19 +490,14 @@ def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):
     """
     group_type = group_type.upper()
 
-    # Create variables z_1 ... z_N
-    vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
-
     if group_type == "U" or group_type == "SU":
+        # Create variables z_1 ... z_N
+        vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
         # U(N) and SU(N) both have an SU(N) factor which corresponds to A_{N-1}.
-        # For our Molien integration, we use the character of the SU(N) adjoint/fundamental reps.
         su_rank = rank - 1
 
         if su_rank == 0:
-            # U(1) case
-            if group_type == "U":
-                # U(1) case, one variable
-                return 1, vars_list
+            # U(1) case, one variable
             return 1, vars_list
 
         rs = RootSpace(f"A{su_rank}")
@@ -518,6 +514,37 @@ def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):
         for fr in fugroots:
             measure *= 1 - fr
 
+        return measure, vars_list
+
+    elif group_type == "USP":
+        vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
+        if rank == 0:
+            return 1, vars_list
+        
+        rs = RootSpace(f"C{rank}")
+        pos_roots = rs.get_positive_roots_dynkin()
+        fugroots = StarProduct(pos_roots, vars_list)
+        
+        measure = 1
+        for fr in fugroots:
+            measure *= 1 - fr
+            
+        return measure, vars_list
+        
+    elif group_type == "SO":
+        vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
+        if rank == 0:
+            return 1, vars_list
+            
+        alg_fam = "B" if epsilon == 1 else "D"
+        rs = RootSpace(f"{alg_fam}{rank}")
+        pos_roots = rs.get_positive_roots_dynkin()
+        fugroots = StarProduct(pos_roots, vars_list)
+        
+        measure = 1
+        for fr in fugroots:
+            measure *= 1 - fr
+            
         return measure, vars_list
 
     raise NotImplementedError(
