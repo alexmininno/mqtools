@@ -23,6 +23,15 @@
 - Successfully documented the generation worker logic in `mqtools.generation_worker` (`docs/mqtools_generation_worker.md`) by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style, maintaining the strict formulation of variables like $d_H$ and $N$.
 - Successfully documented the topological analysis functions in `mqtools.analysis` (`docs/mqtools_analysis.md`) by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style, exposing implicit physical logic (like computing graph Laplacians for connectivity and symmetries).
 - Successfully documented the plotting and visualization functions in `mqtools.plotting` (`docs/mqtools_plotting.md`) by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style, mapping graphical structures (Kamada-Kawai layout, geometric shapes, node colors) back to their physical meaning.
+- Successfully documented the disk-based queue system in `mqtools.queue` (`docs/mqtools_queue.md`) by generating live execution tests (`uv run`) and adhering to the `@anti-ai-writing` physicist style, phrasing the breadth-first search mechanics natively in set notation.
 
 ## 2026-09-29 - Dependency Extraction and Topological Sorting
 - **Procedural Logic**: Developed a robust Python AST parser script (`scratch/process_docs.py`) to accurately resolve relative and absolute internal imports within the `mqtools` codebase without triggering Google Drive recursive traversal timeouts. Used `networkx` to handle and break cyclic dependencies for topological sorting.
+
+## 2026-09-29: mqtools.utils Documentation
+
+- Applied strict mathematically formal definition to sorting algorithms, turning algorithmic heuristics (like sorting priority keys) into clean piecewise mathematical functions.
+
+## 2026-09-29: Refactoring node.py
+
+- No new skills added. Performed standard file structure refactoring for legacy components.

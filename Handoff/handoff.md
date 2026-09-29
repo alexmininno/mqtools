@@ -37,6 +37,7 @@
 - Documented the `mqtools.generation_worker` module (`docs/mqtools_generation_worker.md`), detailing functions such as `process_hb_seeds` and `expand_batch` using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
 - Documented the `mqtools.analysis` module (`docs/mqtools_analysis.md`), detailing the structural and topological properties (connected components, scaled affine shapes, subgroups) using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
 - Documented the `mqtools.plotting` module (`docs/mqtools_plotting.md`), detailing the visual representation of physical data (gauge/flavor differentiation and color-coding by algebra) using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
+- Documented the `mqtools.queue` module (`docs/mqtools_queue.md`), detailing the disk-backed breadth-first search state-space management (`DiskQueue`) using the rigorous `@anti-ai-writing` workflow and executing live verification via a test script.
 
 ## 2026-09-29 - mqtools/docs/index.md restructuring
 - **Completed Work**: 
@@ -46,3 +47,28 @@
 - **Current Project State**: `docs/index.md` is successfully reorganized and updated with module dependency metadata.
 - **Pending Blockers**: None.
 - **Next Steps**: Continue updating or generating documentation for remaining individual modules as requested by the user.
+
+## 2026-09-29: mqtools.utils Documentation
+
+- Drafted the mathematical and physical documentation for `mqtools.utils`.
+- Successfully documented `sort_algebra_labels` with LaTeX formatting for priority evaluation and affine/finite classification.
+- Ensured formatting compliance via `@anti-ai-writing` skill.
+- Verified correct behavior using a temporary execution script.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Proceed with documenting the next modules in the queue.
+
+## 2026-09-29: Refactoring node.py
+
+- Analyzed the purpose of `mqtools/node.py` and identified it as a backward-compatibility alias for `QuiverNode`.
+- Traced its usage exclusively to legacy modules in `mqtools/_legacy/`.
+- Moved `node.py` to `mqtools/_legacy/node.py` and updated its import from `from .core` to `from ..core` to reflect the new structure and consolidate legacy code.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with any outstanding refactoring or documentation tasks.

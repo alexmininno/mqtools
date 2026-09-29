@@ -1,4 +1,4 @@
-from .core import QuiverNode
+from ..core import QuiverNode
 
 """
 This module provides a backward-compatibility alias for the `QuiverNode` class.
