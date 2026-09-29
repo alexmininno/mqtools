@@ -1,6 +1,8 @@
 # Module: `mqtools.deformation.subtraction`
 
 ## Required Modules
+**Required Modules:** `mqtools.deformation.subtraction`, `mqtools.quiver`, `mqtools.generation.dynkin`
+
 This module requires `mqtools.deformation.subquiver`, `mqtools.quiver`, and `mqtools.deformation.base`. The `mqtools.quiver` module provides the core `Quiver` data structure representing the gauge theory. The `mqtools.deformation.subquiver` module implements the iterators necessary to locate and match sub-diagrams within the parent quiver. The `mqtools.deformation.base` module provides the abstract base class `BaseDeformer` that orchestrates the overall deformation framework.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

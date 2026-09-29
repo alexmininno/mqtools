@@ -1,6 +1,6 @@
 # Module: `mqtools.diagrams.base`
 
-**Required Modules:** `mqtools.utils`, `mqtools.quiver`
+**Required Modules:** `mqtools.diagrams.base`, `mqtools.quiver`, `mqtools.generation.dynkin`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 

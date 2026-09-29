@@ -1,5 +1,7 @@
 # Analysis
 
+**Required Modules:** `mqtools.analysis`, `mqtools.core`
+
 The `mqtools.analysis` module evaluates the structural and topological properties of a quiver $\mathcal{Q}$.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

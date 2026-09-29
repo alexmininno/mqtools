@@ -1,5 +1,7 @@
 # `mqtools.core`
 
+**Required Modules:** `mqtools.core`
+
 This module provides the core data structures for representing quiver gauge theories. It defines `QuiverNode`, which encapsulates the physical data of a single gauge or flavor node, and `Quiver`, which implements the graph structure of the theory.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

@@ -1,6 +1,6 @@
 # `mqtools.nilpotent_orbits.catalog`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.nilpotent_orbits.catalog`
 
 The `mqtools.nilpotent_orbits.catalog` module catalogs nilpotent orbits for classical and exceptional algebras, computes their complex dimensions, and identifies specific orbits based on their dimensions.
 

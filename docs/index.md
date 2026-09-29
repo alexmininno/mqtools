@@ -3,7 +3,7 @@
 
 ## Module: `mqtools.core`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.core`
 
 - **Class** `QuiverNode`:
   - `N`:
@@ -17,7 +17,7 @@
 
 ## Module: `mqtools.queue`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.queue`, `os`, `tempfile`
 
 - **Class** `DiskQueue`:
   - `__init__`:
@@ -29,14 +29,14 @@
 
 ## Module: `mqtools.utils`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.utils`
 
 - **Function** `sort_algebra_labels`:
 
 
 ## Module: `mqtools.nilpotent_orbits.catalog`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.nilpotent_orbits.catalog`
 
 - **Class** `NilpotentOrbitCatalog`:
   - `dim_su`:
@@ -51,7 +51,7 @@
 
 ## Module: `mqtools.hilbert_series.utils.plethystics`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.hilbert_series.utils.plethystics`, `sympy`
 
 - **Function** `PE`:
 - **Function** `PL`:
@@ -71,7 +71,7 @@
 
 ## Module: `mqtools.hilbert_series.algebra.lieart`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.hilbert_series.algebra.lieart`
 
 - **Class** `RootSpace`:
   - `__init__`:
@@ -97,7 +97,7 @@
 
 ## Module: `mqtools.hilbert_series.branches.higgs.utils`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.hilbert_series.branches.higgs.utils`, `sympy`
 
 - **Function** `get_dynkin`:
 - **Class** `ResPoly`:
@@ -107,7 +107,7 @@
   
 ## Module: `mqtools.physics`
 
-**Required Modules:** `mqtools.core`
+**Required Modules:** `mqtools.physics`, `mqtools.core`
 
 - **Function** `compute_excess`:
 - **Function** `dim_cb`:
@@ -118,14 +118,14 @@
 
 ## Module: `mqtools.plotting`
 
-**Required Modules:** `mqtools.core`
+**Required Modules:** `mqtools.plotting`, `mqtools.generation.dynkin`, `mqtools.core`, `matplotlib`
 
 - **Function** `plot_quiver`:
 
 
 ## Module: `mqtools.hilbert_series.utils.utils`
 
-**Required Modules:** `mqtools.hilbert_series.utils.plethystics`
+**Required Modules:** `mqtools.hilbert_series.utils.utils`, `mqtools.hilbert_series.utils.plethystics`, `sympy`
 
 - **Function** `collect_expansion`:
 - **Function** `omega_Z2_replace`:
@@ -136,7 +136,7 @@
 
 ## Module: `mqtools.hilbert_series.algebra.characters`
 
-**Required Modules:** `mqtools.hilbert_series.algebra.lieart`
+**Required Modules:** `mqtools.hilbert_series.algebra.characters`, `sympy`
 
 - **Function** `StarProduct`:
 - **Function** `FugRoots`:
@@ -155,7 +155,7 @@
 
 ## Module: `mqtools.quiver`
 
-**Required Modules:** `mqtools.core`, `mqtools.physics`, `mqtools.plotting`, `mqtools.analysis`
+**Required Modules:** `mqtools.quiver`
 
 - **Class** `Quiver`:
   - `__init__`:
@@ -177,7 +177,7 @@
 
 ## Module: `mqtools.hilbert_series.branches.higgs.core`
 
-**Required Modules:** `mqtools.hilbert_series.branches.higgs.evaluation`
+**Required Modules:** `mqtools.hilbert_series.branches.higgs.core`, `mqtools.core`, `mqtools.quiver`
 
 - **Function** `hilbert_series_higgs`:
 
@@ -191,7 +191,7 @@
 
 ## Module: `mqtools.deformation.subquiver`
 
-**Required Modules:** `mqtools.quiver`
+**Required Modules:** `mqtools.deformation.subquiver`, `mqtools.quiver`, `networkx`
 
 - **Class** `SubQuiver`:
   - `n`:
@@ -204,7 +204,7 @@
 
 ## Module: `mqtools.diagrams.base`
 
-**Required Modules:** `mqtools.utils`, `mqtools.quiver`
+**Required Modules:** `mqtools.diagrams.base`, `mqtools.quiver`, `mqtools.generation.dynkin`
 
 - **Class** `BaseDiagram`:
   - `__init__`:
@@ -216,7 +216,7 @@
 
 ## Module: `mqtools.hilbert_series.utils.factorization`
 
-**Required Modules:** `mqtools.quiver`
+**Required Modules:** `mqtools.hilbert_series.utils.factorization`, `mqtools.core`, `mqtools.quiver`
 
 - **Function** `find_cut_vertices`:
 - **Function** `decompose_branches`:
@@ -225,7 +225,7 @@
 
 ## Module: `mqtools.generation.dynkin`
 
-**Required Modules:** `mqtools.quiver`
+**Required Modules:** `mqtools.generation.dynkin`
 
 - **Class** `AffineDynkinQuivers`:
   - `__init__`:
@@ -276,7 +276,7 @@
 
 ## Module: `mqtools.hilbert_series.branches.coulomb.utils`
 
-**Required Modules:** `mqtools.core`, `mqtools.quiver`, `mqtools.hilbert_series.utils.factorization`
+**Required Modules:** `mqtools.hilbert_series.branches.coulomb.utils`, `mqtools.core`, `mqtools.quiver`, `sympy`
 
 - **Function** `prefactor`:
 - **Function** `delta_contribution`:
@@ -290,7 +290,7 @@
 
 ## Module: `mqtools.analysis`
 
-**Required Modules:** `mqtools.core`, `mqtools.generation.dynkin`
+**Required Modules:** `mqtools.analysis`, `mqtools.core`
 
 - **Function** `compute_connection`:
 - **Function** `find_center_node`:
@@ -306,7 +306,7 @@
 
 ## Module: `mqtools.deformation.base`
 
-**Required Modules:** `mqtools.deformation.subquiver`, `mqtools.utils`, `mqtools.quiver`, `mqtools.generation.dynkin`
+**Required Modules:** `mqtools.deformation.base`, `mqtools.quiver`
 
 - **Class** `BaseDeformer`:
   - `__init__`:
@@ -314,7 +314,7 @@
 
 ## Module: `mqtools.generation.merging`
 
-**Required Modules:** `mqtools.generation.t_rho_sigma`, `mqtools.quiver`
+**Required Modules:** `mqtools.generation.merging`
 
 - **Class** `TRhoSigmaMerger`:
   - `merge`:
@@ -322,7 +322,7 @@
 
 ## Module: `mqtools.hilbert_series.branches.coulomb.numba_compute`
 
-**Required Modules:** `mqtools.core`, `mqtools.hilbert_series.branches.coulomb.utils`, `mqtools.quiver`
+**Required Modules:** `mqtools.hilbert_series.branches.coulomb.numba_compute`, `numpy`
 
 - **Function** `mixing_dim_2x_numba`:
 - **Function** `compute_dp_numba_branch`:
@@ -338,7 +338,7 @@
 
 ## Module: `mqtools.deformation.deformer`
 
-**Required Modules:** `mqtools.deformation.subquiver`, `mqtools.quiver`, `mqtools.deformation.base`
+**Required Modules:** `mqtools.deformation.deformer`, `mqtools.quiver`, `mqtools.core`
 
 - **Class** `QuiverDeformer`:
   - `find_subtractions`:
@@ -347,7 +347,7 @@
 
 ## Module: `mqtools.deformation.subtraction`
 
-**Required Modules:** `mqtools.deformation.subquiver`, `mqtools.quiver`, `mqtools.deformation.base`
+**Required Modules:** `mqtools.deformation.subtraction`, `mqtools.quiver`, `mqtools.generation.dynkin`
 
 - **Class** `QuiverSubtraction`:
   - `find_subtractions`:
@@ -356,7 +356,7 @@
 
 ## Module: `mqtools.generation.search`
 
-**Required Modules:** `mqtools.generation.merging`, `mqtools.generation.t_rho_sigma`, `mqtools.quiver`
+**Required Modules:** `mqtools.generation.search`
 
 - **Function** `get_partitions`:
 - **Class** `StarQuiverDatabase`:
@@ -371,7 +371,7 @@
 
 ## Module: `mqtools.hilbert_series.branches.coulomb.core`
 
-**Required Modules:** `mqtools.core`, `mqtools.hilbert_series.branches.coulomb.utils`, `mqtools.hilbert_series.branches.coulomb.numba_compute`, `mqtools.quiver`, `mqtools.analysis`
+**Required Modules:** `mqtools.hilbert_series.branches.coulomb.core`, `mqtools.core`, `mqtools.quiver`
 
 - **Function** `hilbert_series_coulomb`:
 - **Function** `hilbert_series_wreathed_coulomb`:
@@ -391,7 +391,7 @@
 
 ## Module: `mqtools.diagrams.deformer`
 
-**Required Modules:** `mqtools.deformation.deformer`, `mqtools.diagrams.base`
+**Required Modules:** `mqtools.diagrams.deformer`, `mqtools.generation.dynkin`
 
 - **Class** `DeformerDiagram`:
   - `build`:
@@ -400,7 +400,7 @@
 
 ## Module: `mqtools.diagrams.hasse`
 
-**Required Modules:** `mqtools.deformation.subtraction`, `mqtools.nilpotent_orbits.catalog`, `mqtools.diagrams.base`
+**Required Modules:** `mqtools.diagrams.hasse`, `mqtools.generation.dynkin`, `mqtools.generation.t_rho_sigma`
 
 - **Class** `HasseDiagram`:
   - `build`:

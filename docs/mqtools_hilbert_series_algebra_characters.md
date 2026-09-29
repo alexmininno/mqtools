@@ -1,6 +1,6 @@
 # `mqtools.hilbert_series.algebra.characters`
 
-**Required Modules:** `mqtools.hilbert_series.algebra.lieart`
+**Required Modules:** `mqtools.hilbert_series.algebra.characters`, `sympy`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 

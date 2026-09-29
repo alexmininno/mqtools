@@ -2,7 +2,7 @@
 
 This module provides the core functionalities for constructing the $T_{\rho}^{\sigma}(G)$ family of linear quiver gauge theories, particularly for $G \in \{\text{SU}(N), \text{SO}(2N), \text{USp}(2N), \text{SO}(2N+1), \text{USp}'(2N)\}$. These theories are engineered via D3-branes stretching between NS5 and D5 branes, incorporating orientifold planes for the orthosymplectic groups. 
 
-**Required Modules:**
+**Required Modules:** `mqtools.generation.t_rho_sigma`
 - `mqtools.quiver`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

@@ -1,6 +1,6 @@
 # Module: `mqtools.utils`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.utils`
 
 This module provides utility functions used throughout the `mqtools` package. 
 

@@ -1,6 +1,6 @@
 # `mqtools.hilbert_series.branches.coulomb.numba_compute`
 
-**Required Modules:** `mqtools.core`, `mqtools.hilbert_series.branches.coulomb.utils`, `mqtools.quiver`
+**Required Modules:** `mqtools.hilbert_series.branches.coulomb.numba_compute`, `numpy`
 
 The `mqtools.core`, `mqtools.hilbert_series.branches.coulomb.utils`, and `mqtools.quiver` modules are fundamental dependencies for the `numba_compute` module. They provide the core class structures (`QuiverNode`, `Quiver`) and the utility functions that prepare the serialized node, flux, and edge arrays consumed by the Numba JIT-compiled algorithmic routines.
 

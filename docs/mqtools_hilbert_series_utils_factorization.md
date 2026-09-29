@@ -1,6 +1,6 @@
 # `mqtools.hilbert_series.utils.factorization`
 
-**Required Modules:** `mqtools.quiver`
+**Required Modules:** `mqtools.hilbert_series.utils.factorization`, `mqtools.core`, `mqtools.quiver`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 

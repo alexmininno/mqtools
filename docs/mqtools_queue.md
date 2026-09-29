@@ -1,6 +1,6 @@
 # Module: `mqtools.queue`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.queue`, `os`, `tempfile`
 
 The `mqtools.queue` module implements the disk-backed data structures for large-scale breadth-first search (BFS) state-space exploration. It manages serialized states directly on disk to bypass memory limitations when evaluating states at fixed $N$ and $\text{dim}(\mathcal{H}_{H})$.
 

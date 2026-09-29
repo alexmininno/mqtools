@@ -1,6 +1,8 @@
 # `mqtools.hilbert_series.utils.plethystics`
 
 ## Required Modules
+**Required Modules:** `mqtools.hilbert_series.utils.plethystics`, `sympy`
+
 There are no required modules for `mqtools.hilbert_series.utils.plethystics`.
 
 ## Functions and Methods

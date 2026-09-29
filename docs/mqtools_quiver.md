@@ -1,5 +1,7 @@
 # Module: `mqtools.quiver`
 
+**Required Modules:** `mqtools.quiver`
+
 The `Quiver` class encapsulates the physical representation of quiver gauge theories. It extends foundational graph structures with physical observables like moduli space dimensions and gauge node balances.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

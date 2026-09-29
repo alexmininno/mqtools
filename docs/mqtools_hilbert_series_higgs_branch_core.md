@@ -1,6 +1,6 @@
 # Module: `mqtools.hilbert_series.branches.higgs.core`
 
-**Required Modules:** `mqtools.hilbert_series.branches.higgs.evaluation`
+**Required Modules:** `mqtools.hilbert_series.branches.higgs.core`, `mqtools.core`, `mqtools.quiver`
 The `evaluation` module implements the character integration routines and the variable elimination scheme required to execute the dynamic programming calculation.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

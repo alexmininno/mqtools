@@ -1,6 +1,6 @@
 # Higgs Branch Evaluation
 
-**Required Modules:**
+**Required Modules:** `mqtools.hilbert_series.branches.higgs.evaluation`, `mqtools.core`, `mqtools.quiver`, `sympy`
 - `mqtools.hilbert_series.utils.plethystics`: Provides the `PolySeries` implementation for polynomial ring arithmetic and plethystic exponentials.
 - `mqtools.hilbert_series.algebra.characters`: Computes the characters of fundamental, bifundamental, and adjoint representations, along with Haar measure integration.
 - `mqtools.hilbert_series.branches.higgs.utils`: Supplies the utility structures for dynkin label extraction and polynomial residual extraction.

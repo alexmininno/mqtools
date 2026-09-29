@@ -1,6 +1,8 @@
 # Module: `mqtools.diagrams.hasse`
 
 ## Required Modules
+**Required Modules:** `mqtools.diagrams.hasse`, `mqtools.generation.dynkin`, `mqtools.generation.t_rho_sigma`
+
 - `mqtools.deformation.subtraction`: Provides the core algorithms to subtract affine Dynkin subquivers.
 - `mqtools.nilpotent_orbits.catalog`: Supplies the catalog of nilpotent orbits and their dimensions for identification.
 - `mqtools.diagrams.base`: Defines the base diagram infrastructure.

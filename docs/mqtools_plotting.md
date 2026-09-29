@@ -1,5 +1,7 @@
 # Module: `mqtools.plotting`
 
+**Required Modules:** `mqtools.plotting`, `mqtools.generation.dynkin`, `mqtools.core`, `matplotlib`
+
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
 ## Functions

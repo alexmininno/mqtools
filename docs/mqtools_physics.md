@@ -1,5 +1,7 @@
 # `mqtools.physics`
 
+**Required Modules:** `mqtools.physics`, `mqtools.core`
+
 The `mqtools.physics` module computes physical properties of quiver gauge theories: node balance, Coulomb branch dimension, Higgs branch dimension, and global classification.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

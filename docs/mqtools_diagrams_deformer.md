@@ -1,6 +1,6 @@
 # Module: `mqtools.diagrams.deformer`
 
-**Required Modules:** `mqtools.deformation.deformer`, `mqtools.diagrams.base`
+**Required Modules:** `mqtools.diagrams.deformer`, `mqtools.generation.dynkin`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 

@@ -1,6 +1,6 @@
 # `mqtools.deformation.base`
 
-**Required Modules:**
+**Required Modules:** `mqtools.deformation.base`, `mqtools.quiver`
 - `mqtools.deformation.subquiver`: Provides subquiver iterator structures.
 - `mqtools.utils`: Utility functions, specifically for algebraic labels sorting.
 - `mqtools.quiver`: Core `Quiver` representation.

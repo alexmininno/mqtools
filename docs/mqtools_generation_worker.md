@@ -1,5 +1,7 @@
 # Module: `mqtools.generation_worker`
 
+**Required Modules:** `mqtools.generation.worker`, `mqtools.core`, `mqtools.quiver`, `networkx`
+
 The `mqtools.generation_worker` module provides the routines required to generate and persist the landscape of quiver gauge theories through Kraft--Procesi subtractions. It implements parallelizable search algorithms that iterate over candidate quivers, apply deformations, and record the resulting network of theories into a directed graph database.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

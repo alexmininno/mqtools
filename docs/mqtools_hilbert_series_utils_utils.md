@@ -1,6 +1,8 @@
 # `mqtools.hilbert_series.utils.utils`
 
 ## Required Modules
+**Required Modules:** `mqtools.hilbert_series.utils.utils`, `mqtools.hilbert_series.utils.plethystics`, `sympy`
+
 - `mqtools.hilbert_series.utils.plethystics`: Provides core plethystic exponential logic, specifically the `PL` function required by the `resume_it` implementation to extract algebraic generators from truncated series expansions.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

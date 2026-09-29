@@ -1,6 +1,6 @@
 # `mqtools.hilbert_series.branches.higgs.utils`
 
-**Required Modules:** None
+**Required Modules:** `mqtools.hilbert_series.branches.higgs.utils`, `sympy`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 

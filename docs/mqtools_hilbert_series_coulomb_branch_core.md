@@ -1,6 +1,6 @@
 # `mqtools.hilbert_series.branches.coulomb.core`
 
-**Required Modules:** `mqtools.core`, `mqtools.hilbert_series.branches.coulomb.utils`, `mqtools.hilbert_series.branches.coulomb.numba_compute`, `mqtools.quiver`, `mqtools.analysis`
+**Required Modules:** `mqtools.hilbert_series.branches.coulomb.core`, `mqtools.core`, `mqtools.quiver`
 These modules provide the foundational data structures for quivers (`mqtools.core`, `mqtools.quiver`), the algorithms for evaluating conformal dimensions and classical factors (`mqtools.hilbert_series.branches.coulomb.utils`, `mqtools.hilbert_series.branches.coulomb.numba_compute`), and symmetry analysis utilities for wreathed series (`mqtools.analysis`).
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

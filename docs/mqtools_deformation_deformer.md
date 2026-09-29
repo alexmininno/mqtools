@@ -1,6 +1,8 @@
 # Module `mqtools.deformation.deformer`
 
 ## Required Modules
+**Required Modules:** `mqtools.deformation.deformer`, `mqtools.quiver`, `mqtools.core`
+
 This module requires `mqtools.deformation.subquiver`, `mqtools.quiver`, and `mqtools.deformation.base`. These dependencies provide the foundational `Quiver` objects, the iterator routines for non-trivial subgraphs, and the base deformer structure.
 
 *Note: All functions and classes include native Python docstrings accessible via the \`help()\` function.*

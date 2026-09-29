@@ -1,6 +1,8 @@
 # `mqtools.generation.search`
 
 ## Required Modules
+**Required Modules:** `mqtools.generation.search`
+
 - `mqtools.generation.merging`
 - `mqtools.generation.t_rho_sigma`
 - `mqtools.quiver`

@@ -3,6 +3,8 @@
 This module provides the core algebraic subroutines necessary for evaluating the Coulomb branch Hilbert series, specifically implementing the monopole dimension calculations, classical Casimir prefactors, and topological factorization criteria.
 
 ## Required Modules
+**Required Modules:** `mqtools.hilbert_series.branches.coulomb.utils`, `mqtools.core`, `mqtools.quiver`, `sympy`
+
 
 The module relies on the following components:
 - `mqtools.core`: For underlying node configuration and data structures.

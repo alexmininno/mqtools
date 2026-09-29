@@ -1,6 +1,6 @@
 # Module: `mqtools.generation.dynkin`
 
-**Required Modules:** `mqtools.quiver`
+**Required Modules:** `mqtools.generation.dynkin`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 

@@ -1,6 +1,6 @@
 # `mqtools.deformation.subquiver`
 
-**Required Modules:** `mqtools.quiver`
+**Required Modules:** `mqtools.deformation.subquiver`, `mqtools.quiver`, `networkx`
 
 The `mqtools.deformation.subquiver` module provides the foundational algebraic logic for evaluating induced connected subgraphs within a parent quiver architecture. It handles the structural decomposition and reconstruction of subquivers, requiring the `mqtools.quiver` module to parse the foundational `Quiver` object classes and their respective adjacency geometries.
 
