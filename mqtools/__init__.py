@@ -1,8 +1,8 @@
 """
-mqtools - Machine Learning for Quiver Gauge Theories
+mqtools - Magnetic Quiver Tools
 
-This package provides a comprehensive set of tools for generating, analyzing, 
-and computing the properties (such as Hilbert Series, Higgs/Coulomb branch dimensions) 
+This package provides a comprehensive set of tools for generating, analyzing,
+and computing the properties (such as Hilbert Series, Higgs/Coulomb branch dimensions)
 of quiver gauge theories, alongside machine learning integrations.
 
 Modules and Classes:
@@ -25,6 +25,57 @@ from .generation import (
 )
 from .diagrams import HasseDiagram, DeformerDiagram
 
+# Import analysis functions
+from .analysis import (
+    compute_connection,
+    find_center_node,
+    is_star_shaped,
+    get_legs_lengths,
+    is_scaled_affine,
+    is_e_shaped,
+    get_generating_partitions,
+    get_symmetries,
+    generate_subgroup,
+    find_all_subgroups,
+)
+
+# Import physics functions
+from .physics import compute_excess, dim_cb, dim_hb, validate_excess, classify_quiver
+
+# Import plotting functions
+from .plotting import plot_quiver
+
+# Import hilbert series tools
+from .hilbert_series import (
+    PolySeries,
+    PE,
+    PL,
+    PEF,
+    PLF,
+    haar_measure,
+    hilbert_series_coulomb,
+    delta_contribution,
+    hilbert_series_higgs,
+    hilbert_series_wreathed_coulomb,
+)
+
+# Import nilpotent orbits tools
+from .nilpotent_orbits import NilpotentOrbitCatalog
+
+# Import modules so they are accessible as mqtools.submodule
+from . import (
+    core,
+    quiver,
+    deformation,
+    generation,
+    diagrams,
+    analysis,
+    physics,
+    plotting,
+    hilbert_series,
+    nilpotent_orbits,
+)
+
 __all__ = [
     "QuiverNode",
     "Quiver",
@@ -39,4 +90,41 @@ __all__ = [
     "E7QuiverDatabase",
     "HasseDiagram",
     "DeformerDiagram",
+    "compute_connection",
+    "find_center_node",
+    "is_star_shaped",
+    "get_legs_lengths",
+    "is_scaled_affine",
+    "is_e_shaped",
+    "get_generating_partitions",
+    "get_symmetries",
+    "generate_subgroup",
+    "find_all_subgroups",
+    "compute_excess",
+    "dim_cb",
+    "dim_hb",
+    "validate_excess",
+    "classify_quiver",
+    "plot_quiver",
+    "PolySeries",
+    "PE",
+    "PL",
+    "PEF",
+    "PLF",
+    "haar_measure",
+    "hilbert_series_coulomb",
+    "delta_contribution",
+    "hilbert_series_higgs",
+    "hilbert_series_wreathed_coulomb",
+    "NilpotentOrbitCatalog",
+    "core",
+    "quiver",
+    "deformation",
+    "generation",
+    "diagrams",
+    "analysis",
+    "physics",
+    "plotting",
+    "hilbert_series",
+    "nilpotent_orbits",
 ]

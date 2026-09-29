@@ -1,0 +1,44 @@
+# mqtools LLM API Reference
+This file contains the top-level API surface of the mqtools package.
+Use these functions and classes by importing them directly from mqtools (e.g., `mqtools.Quiver`).
+
+class QuiverNode(rank: int, is_flavor: bool = False, is_rebalancing: bool = False, excess_number: Optional[int] = None, cluster: Optional[str] = None, algebra: str = 'U', epsilon: int = 0) -> None: Data class representing a single node in a quiver.
+class Quiver(node_list: List[mqtools.core.QuiverNode], edges_list: List[Union[Tuple[int, int], Tuple[int, int, int]]], strict_validation: bool = False): Full-featured Quiver class providing analytical, physical, and visual operations.
+class QuiverDeformer(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Quiver Deformations (Transitions).
+class QuiverSubtraction(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Affine Dynkin Quiver Subtractions.
+class SubQuiver(parent_quiver: mqtools.quiver.Quiver, node_indices: List[int], graph: networkx.classes.graph.Graph) -> None: Represents a connected subgraph of a parent `Quiver`.
+class SubQuiverIterator(quiver: mqtools.quiver.Quiver, min_nodes: int = 2, max_nodes: int = None): 
+def TSU(rho: List[int], sig: Optional[List[int]] = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[SU(N)] theory.
+class TRhoSigmaMerger(): Utility for merging multiple T^sigma_rho[G] quivers into a single star-shaped quiver.
+class StarQuiverDatabase(N: int, k: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Generator for creating databases of star-shaped quivers.
+class E8QuiverDatabase(N: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Specialized generator for E8-type star-shaped quivers.
+class E7QuiverDatabase(N: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Specialized generator for E7-type star-shaped quivers.
+class HasseDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
+class DeformerDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a directed graph of valid quiver deformations (transitions).
+def compute_connection(quiver: mqtools.core.Quiver) -> int: Assigns string cluster IDs to all connected components of the quiver graph.
+def find_center_node(quiver: mqtools.core.Quiver) -> Optional[int]: Identifies the central node of a star-shaped quiver.
+def is_star_shaped(quiver: mqtools.core.Quiver) -> bool: Checks if the quiver graph topology forms a valid star shape.
+def get_legs_lengths(quiver: mqtools.core.Quiver) -> List[int]: Computes the lengths of the legs (branches) connected to the central node.
+def is_scaled_affine(quiver: mqtools.core.Quiver) -> bool: Checks if the quiver is a non-trivially scaled version of *any* affine
+def is_e_shaped(quiver: mqtools.core.Quiver, series: str) -> bool: Checks if the star-shaped quiver matches the leg-length structure of an E-series Dynkin diagram.
+def get_generating_partitions(quiver: mqtools.core.Quiver) -> List[List[int]]: Recovers the partitions rho that generate the tails (legs) of the quiver.
+def get_symmetries(quiver: mqtools.core.Quiver) -> List[List[Tuple[int, ...]]]: Computes the structural automorphism group of the quiver.
+def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[Tuple[int, ...]]]: Generates the closed subgroup from a list of permutation generators.
+def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[List[Tuple[int, ...]]]]: Computes all possible subgroups of a given symmetry group.
+def compute_excess(quiver: mqtools.core.Quiver) -> None: Computes and assigns excess numbers to all nodes in the quiver.
+def dim_cb(quiver: mqtools.core.Quiver) -> int: Compute the dimension of the Coulomb Branch of the quiver.
+def dim_hb(quiver: mqtools.core.Quiver) -> int: Compute the dimension of the Higgs Branch of the quiver.
+def validate_excess(quiver: mqtools.core.Quiver, strict: bool = False): Validates if any gauge node in the quiver has a negative excess (underbalanced).
+def classify_quiver(quiver: mqtools.core.Quiver) -> str: Classifies the quiver balance based on the excess numbers of its gauge nodes.
+def plot_quiver(quiver: mqtools.core.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
+class PolySeries(coeffs, max_order, min_free_gb=0.0, max_terms=10000000): Fast power series in `t` whose coefficients are sparse multivariate
+def PE(f, vars_or_order=None, order=10, as_list=False, fugacities=None): Plethystic Exponential.
+def PL(f, vars_or_order=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
+def PEF(f, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
+def PLF(f, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
+def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str = 'z'): Returns the Haar measure and the variables for the specified group.
+def hilbert_series_coulomb(quiver, max_flux=None, order=10, decoupling_node=None, as_list=True, double_charge=False, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False): Computes the Coulomb Branch Hilbert Series of the given quiver theory.
+def delta_contribution(quiver, m_map): Computes the monopole dimension Delta(m).
+def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, max_terms=10000000, refined=True, as_list=False, verbose=False): High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
+def hilbert_series_wreathed_coulomb(quiver, group=None, generators=None, max_flux=None, order=10, decoupling_node=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False, double_charge=False): Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
+class NilpotentOrbitCatalog(): Catalog of nilpotent orbits and their properties.
