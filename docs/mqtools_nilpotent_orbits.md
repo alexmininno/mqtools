@@ -6,28 +6,6 @@ The `mqtools.nilpotent_orbits.catalog` module catalogs nilpotent orbits for clas
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
-### `dual_partition`
-
-The `dual_partition` function computes the dual partition $\lambda^D$ for a given integer partition $\lambda$. The components of the dual partition $\lambda^D_i$ count the number of parts in $\lambda$ that are greater than or equal to $i$.
-
-The dual partition components are
-\begin{equation}
-    \lambda^D_i = \sum_{j \mid \lambda_j \ge i} 1 \,.
-\end{equation}
-
-**Arguments:**
-- `partition` (`List[int]`): The integer partition to process.
-
-**Example Usage:**
-```python
-from mqtools.nilpotent_orbits.catalog import dual_partition
-
-p = [3, 2, 1]
-print(dual_partition(p))
-```
-```text
-[3, 2, 1]
-```
 
 ### `NilpotentOrbitCatalog.dim_su`
 

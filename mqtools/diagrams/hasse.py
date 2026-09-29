@@ -66,6 +66,18 @@ class HasseDiagram(BaseDiagram):
                     queue.append((result_id, depth + 1))
 
     def plot(self, **kwargs):
+        """
+        Renders the topological structure of the computed Hasse diagram.
+
+        This method visually instantiates the partially ordered set of theories 
+        computed via quiver subtraction. It inherits the graph generation 
+        routines from the base diagram class while enforcing the standard 
+        topological presentation properties characteristic of Hasse diagrams.
+
+        Args:
+            **kwargs: Arbitrary keyword arguments parsed to the underlying 
+                plotting backend. Overrides default title and color if specified.
+        """
         # Default title and color for Hasse
         if "title" not in kwargs:
             kwargs["title"] = "Hasse Diagram of Quiver Subtractions"

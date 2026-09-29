@@ -17,6 +17,12 @@ class BaseDeformer:
     """
 
     def __init__(self, quiver: Quiver):
+        """
+        Initializes the `BaseDeformer` with a specified `Quiver` instance, establishing the topological structure of the gauge theory for subsequent deformation evaluations.
+
+        Args:
+            quiver (Quiver): The physical quiver defining the gauge and flavor nodes of the theory.
+        """
         self.quiver = quiver
 
     def _get_templates(

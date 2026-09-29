@@ -123,8 +123,12 @@ class StarQuiverDatabase:
         and CB.
         Returns: (excess_contrib, hb_contrib, cb_contrib)
         """
-        q = TRhoSigmaMerger.merge([rho], central_node_type=self.central_node_type)
-
+        try:
+            q = TRhoSigmaMerger.merge([rho], central_node_type=self.central_node_type)
+        except ValueError as e:
+            if "Cannot gauge" in str(e):
+                return 0, 0, 0
+            raise e
         # 1. Excess Contrib
         excess_contrib = 0
         for neighbor in q.graph.neighbors(0):

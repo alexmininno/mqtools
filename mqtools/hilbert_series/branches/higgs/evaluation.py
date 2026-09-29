@@ -13,6 +13,21 @@ def _evaluate_hs_higgs(
     as_list=False,
     verbose=False,
 ):
+    """
+    Evaluates the Higgs branch Hilbert series of a quiver gauge theory via the Molien--Weyl integral. Edges correspond to matter transforming in bifundamental or fundamental representations, while nodes dictate gauge vector multiplet contributions and Haar measures. The series is expanded up to a specified order in the highest weight fugacities.
+
+    Arguments:
+        quiver (Quiver): The quiver gauge theory.
+        order (int): The polynomial expansion order. Defaults to 10.
+        mem_limit (float): Memory limit for Plethystic expansion. Defaults to 0.0.
+        max_terms (int): Maximum terms to keep in the polynomial series. Defaults to 10_000_000.
+        refined (bool): Whether to keep the flavor fugacities unrefined. Defaults to True.
+        as_list (bool): Whether to return the series as a list of coefficients. Defaults to False.
+        verbose (bool): Whether to print progress. Defaults to False.
+
+    Returns:
+        sympy.Expr or list: The Hilbert series evaluated as a formal expansion in the fugacity t.
+    """
     sorted_indices = sorted(quiver.graph.nodes())
 
     # Identify variables

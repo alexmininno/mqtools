@@ -132,6 +132,15 @@ class DeformerDiagram(BaseDiagram):
                     queue.append((result_id, depth + 1))
 
     def plot(self, **kwargs):
+        """
+        Renders the directed graph of valid quiver deformations.
+        
+        Nodes are labelled by their respective quiver geometries and connected by directed edges 
+        that correspond to the applied scaled Dynkin subtractions.
+        
+        Arguments:
+            **kwargs: Arbitrary keyword arguments passed directly to the `BaseDiagram.plot` method.
+        """
         if "title" not in kwargs:
             kwargs["title"] = "Deformer Diagram of Quiver Deformations"
         if "node_color" not in kwargs:

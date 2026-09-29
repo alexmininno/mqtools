@@ -61,7 +61,7 @@ def get_dynkin(algebra_fam, rank, rep_type="fundamental"):
 
 class ResPoly:
     """
-    Utility class to manage polynomials in character parameters for Higgs Branch Hilbert Series.
+    A dictionary-backed representation of multivariate polynomials over character fugacities. It stores polynomial expansions as mappings from exponent tuples to numerical coefficients, used to track terms prior to constant-term extraction in Higgs branch contour integrals.
     """
 
     def __init__(self, data_dict, actual_vars):
@@ -70,12 +70,18 @@ class ResPoly:
         self.vals = list(data_dict.values())
 
     def get_constant_term(self):
+        """
+        Evaluates and returns the constant term (zero-weight coefficient) of the polynomial, corresponding to the gauge-invariant residue evaluated over the maximal torus.
+        """
         if not self.actual_vars:
             return sum(self.data_dict.values())
         zero_key = tuple([0] * len(self.actual_vars))
         return self.data_dict.get(zero_key, 0.0)
 
     def to_sympy(self):
+        """
+        Converts the dictionary-based polynomial into a `sympy` algebraic expression, applying exact integer casting for numerical coefficients evaluated within machine precision bounds.
+        """
         expr = 0
         for k, v in self.data_dict.items():
             term = v

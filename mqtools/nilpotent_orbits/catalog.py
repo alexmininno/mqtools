@@ -1,15 +1,7 @@
 import math
 from typing import List, Dict, Union, Tuple
 
-def dual_partition(partition: List[int]) -> List[int]:
-    if not partition:
-        return []
-    dual = []
-    max_val = partition[0]
-    for i in range(1, max_val + 1):
-        count = sum(1 for x in partition if x >= i)
-        dual.append(count)
-    return dual
+from ..generation.t_rho_sigma import dual_partition
 
 class NilpotentOrbitCatalog:
     """

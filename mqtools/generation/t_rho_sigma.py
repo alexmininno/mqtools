@@ -18,12 +18,24 @@ def dual_partition(partition: List[int]) -> List[int]:
     return dual
 
 def r_o_even(a: int) -> int:
+    """
+    Computes the rank shift for even orthogonal algebras.
+    Returns the smallest even integer greater than or equal to the input value.
+    """
     return a + 1 if a % 2 != 0 else a
 
 def r_o_odd(a: int) -> int:
+    """
+    Computes the rank shift for odd orthogonal algebras.
+    Returns the smallest odd integer greater than or equal to the input value.
+    """
     return a + 1 if a % 2 == 0 else a
 
 def r_usp(a: int) -> int:
+    """
+    Computes the rank shift for unitary symplectic algebras.
+    Returns the largest even integer less than or equal to the input value.
+    """
     return a - 1 if a % 2 != 0 else a
 
 def t_su_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[int, int]]:
@@ -224,6 +236,9 @@ def t_so_odd_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tupl
 
 
 def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, int]]]) -> Quiver:
+    """
+    Constructs a linear quiver diagram with alternating orthogonal and symplectic gauge nodes.
+    """
     quiver_nodes = []
     quiver_edges = []
     gauge_indices = []
@@ -333,6 +348,9 @@ def TSO_odd(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
     return _build_orthosymplectic_quiver(ranks)
 
 def t_usp_prime_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+    """
+    Computes the gauge and flavor ranks for the T^sigma_rho[USp'(2N)] theory configuration.
+    """
     n2 = sum(rho)
     if sig is None:
         sig = [1] * n2

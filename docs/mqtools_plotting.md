@@ -38,24 +38,33 @@ Nodes are labeled by evaluating the property $\lambda(v)$ specified by the `labe
 import matplotlib.pyplot as plt
 from mqtools.core import Quiver, QuiverNode
 from mqtools.plotting import plot_quiver
+from mqtools.generation.dynkin import AffineDynkinQuivers
 
+# Left Quiver: Affine E6 (unitary)
+q_left = AffineDynkinQuivers(6).get_e6()
+
+# Right Quiver: Orthosymplectic dual
 nodes = [
-    QuiverNode(2, algebra="U", is_flavor=True),
-    QuiverNode(3, algebra="SU"),
-    QuiverNode(4, algebra="SO"),
-    QuiverNode(5, algebra="USp")
+    QuiverNode(4, algebra="USp"), # 0: Center
+    QuiverNode(4, algebra="SO"),  # 1: Branch 1
+    QuiverNode(2, algebra="USp"), # 2: Branch 1
+    QuiverNode(2, algebra="SO"),  # 3: Branch 1
+    QuiverNode(4, algebra="SO"),  # 4: Branch 2
+    QuiverNode(2, algebra="USp"), # 5: Branch 2
+    QuiverNode(2, algebra="SO"),  # 6: Branch 2
+    QuiverNode(2, algebra="SO")   # 7: Branch 3
 ]
-edges = [(0, 1, 1), (1, 2, 2), (2, 3, 1)]
-q = Quiver(nodes, edges)
+edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (0, 4, 1), (4, 5, 1), (5, 6, 1), (0, 7, 1)]
+q_right = Quiver(nodes, edges)
 
-fig, ax = plt.subplots(figsize=(6, 4))
-plot_quiver(q, label="rank", ax=ax)
-fig.savefig("scratch/test_plot.png")
+fig, axes = plt.subplots(1, 2, figsize=(12, 6))
+plot_quiver(q_left, label="rank", ax=axes[0])
+plot_quiver(q_right, label="rank", ax=axes[1])
+fig.savefig("docs/images/mqtools_quiver_Quiver_plot_dual.png")
 ```
 
 **Output:**
-```
-Testing plot_quiver...
-Plot saved to scratch/test_plot.png
-```
-The function outputs a graphical plot displaying the quiver with node ranks $2, 3, 4, 5$. The first node (flavor) is rendered as a square, while the remaining nodes (gauge) are rendered as circles. An edge multiplicity of $2$ is displayed between the $SU(3)$ and $SO(4)$ nodes.
+
+![Dual Quiver Plot](images/mqtools_quiver_Quiver_plot_dual.png)
+
+The function outputs a graphical plot displaying two quivers side-by-side. The left plot visualizes an Affine E6 unitary quiver (light blue circles), while the right plot visualizes its orthosymplectic counterpart mapping $SO$ (red circles) and $USp$ (dark blue circles) gauge groups.

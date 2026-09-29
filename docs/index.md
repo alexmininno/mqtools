@@ -38,7 +38,6 @@
 
 **Required Modules:** None
 
-- **Function** `dual_partition`:
 - **Class** `NilpotentOrbitCatalog`:
   - `dim_su`:
   - `dim_so`:

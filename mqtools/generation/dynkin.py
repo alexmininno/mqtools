@@ -45,6 +45,15 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_an(n: int) -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type A.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to A_n^(1).
+        """
         if n == 1:
             nodes = [QuiverNode(rank=1), QuiverNode(rank=1)]
             edges = [(0, 1, 2)]
@@ -56,6 +65,15 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_bn(n: int) -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type B.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to B_n^(1).
+        """
         if n < 3:
             return None
         # B_n^(1) has n+1 nodes. Marks: 1, 1, 2, ..., 2, 1
@@ -71,6 +89,15 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_cn(n: int) -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type C.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to C_n^(1).
+        """
         if n < 2:
             return None
         # C_n^(1) has n+1 nodes.
@@ -85,6 +112,15 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_dn(n: int) -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type D.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to D_n^(1).
+        """
         if n < 4:
             return None
         # D_n^(1) marks: 1, 1 at ends, 2 in middle.
@@ -99,6 +135,12 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_e6() -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type E6.
+        
+        Returns:
+            Quiver: The quiver object corresponding to E_6^(1).
+        """
         ranks = [1, 2, 3, 2, 1, 2, 1]
         nodes = [QuiverNode(rank=r) for r in ranks]
         edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (2, 5, 1), (5, 6, 1)]
@@ -106,6 +148,12 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_e7() -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type E7.
+        
+        Returns:
+            Quiver: The quiver object corresponding to E_7^(1).
+        """
         ranks = [1, 2, 3, 4, 3, 2, 1, 2]
         nodes = [QuiverNode(rank=r) for r in ranks]
         edges = [
@@ -121,6 +169,12 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_e8() -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type E8.
+        
+        Returns:
+            Quiver: The quiver object corresponding to E_8^(1).
+        """
         # User requested numbering:
         # (0,1), (1,2), (2,3), (3,4), (4,5), (5,6), (6,4), (7,2)
         # and (8,3) attached to (5,6)
@@ -140,6 +194,12 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_f4() -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type F4.
+        
+        Returns:
+            Quiver: The quiver object corresponding to F_4^(1).
+        """
         ranks = [1, 2, 3, 2, 1]
         nodes = [QuiverNode(rank=r) for r in ranks]
         edges = [(0, 1, 1), (1, 2, 1), (2, 3, 2), (3, 4, 1)]
@@ -147,6 +207,12 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_g2() -> Quiver:
+        """
+        Generate the affine Dynkin quiver of type G2.
+        
+        Returns:
+            Quiver: The quiver object corresponding to G_2^(1).
+        """
         ranks = [1, 2, 1]
         nodes = [QuiverNode(rank=r) for r in ranks]
         edges = [(0, 1, 1), (1, 2, 3)]
@@ -284,9 +350,21 @@ class AffineDynkinQuivers:
             yield "G2^(1)", cls.get_g2()
 
     def count(self) -> int:
+        """
+        Count the total number of quivers in the database.
+        
+        Returns:
+            int: Number of generated quivers.
+        """
         return sum(1 for _ in self)
 
     def to_list(self) -> List[Quiver]:
+        """
+        Convert the database generator into a list.
+        
+        Returns:
+            List[Quiver]: A list of all generated quivers.
+        """
         return list(self)
 
 
@@ -319,6 +397,15 @@ class DynkinDiagram:
 
     @staticmethod
     def get_an(n: int) -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type A.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to A_n.
+        """
         # Finite A_n is a line of n nodes, ranks all 1
         nodes = [QuiverNode(rank=1) for _ in range(n)]
         edges = [(i, i + 1, 1) for i in range(n - 1)]
@@ -326,6 +413,15 @@ class DynkinDiagram:
 
     @staticmethod
     def get_bn(n: int) -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type B.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to B_n.
+        """
         # B_n finite. Affine B_n has n+1 nodes.
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_bn(n), node_idx=0
@@ -333,6 +429,15 @@ class DynkinDiagram:
 
     @staticmethod
     def get_cn(n: int) -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type C.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to C_n.
+        """
         # C_n finite.
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_cn(n), node_idx=0
@@ -340,6 +445,15 @@ class DynkinDiagram:
 
     @staticmethod
     def get_dn(n: int) -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type D.
+        
+        Args:
+            n (int): The rank of the algebra.
+            
+        Returns:
+            Quiver: The quiver object corresponding to D_n.
+        """
         # D_n finite.
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_dn(n), node_idx=0
@@ -347,18 +461,36 @@ class DynkinDiagram:
 
     @staticmethod
     def get_e6() -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type E6.
+        
+        Returns:
+            Quiver: The quiver object corresponding to E_6.
+        """
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_e6(), node_idx=0
         )
 
     @staticmethod
     def get_e7() -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type E7.
+        
+        Returns:
+            Quiver: The quiver object corresponding to E_7.
+        """
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_e7(), node_idx=0
         )
 
     @staticmethod
     def get_e8() -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type E8.
+        
+        Returns:
+            Quiver: The quiver object corresponding to E_8.
+        """
         # Affine node is index 0 (rank 1)
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_e8(), node_idx=0
@@ -366,6 +498,12 @@ class DynkinDiagram:
 
     @staticmethod
     def get_f4() -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type F4.
+        
+        Returns:
+            Quiver: The quiver object corresponding to F_4.
+        """
         # Affine Node in F4^(1) is the first U(1) (index 0)
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_f4(), node_idx=0
@@ -373,6 +511,12 @@ class DynkinDiagram:
 
     @staticmethod
     def get_g2() -> Quiver:
+        """
+        Generate the finite Dynkin quiver of type G2.
+        
+        Returns:
+            Quiver: The quiver object corresponding to G_2.
+        """
         # Affine Node in G2^(1) is the U(1) with single weight (index 0)
         return DynkinDiagram._remove_affine_node(
             AffineDynkinQuivers.get_g2(), node_idx=0

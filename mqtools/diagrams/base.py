@@ -17,6 +17,12 @@ class BaseDiagram:
     """
 
     def __init__(self, parent_quiver: Quiver):
+        """
+        Initializes the diagram engine for a given parent quiver.
+
+        Args:
+            parent_quiver (Quiver): The initial quiver defining the parent theory.
+        """
         self.parent_quiver = parent_quiver
         self.graph = nx.DiGraph()
         # theory_store: {node_id: Quiver}
@@ -103,9 +109,28 @@ class BaseDiagram:
         return node_id
 
     def build(self, **kwargs):
+        """
+        Constructs the hierarchical directed graph of theories.
+
+        This method must be overridden by subclasses to define the specific generation algorithm.
+
+        Args:
+            **kwargs: Additional parameters for diagram generation.
+
+        Raises:
+            NotImplementedError: Subclasses must implement this method.
+        """
         raise NotImplementedError("Subclasses must implement build.")
 
     def _get_levels(self) -> Dict[int, int]:
+        """
+        Computes the topological level of each node in the directed graph.
+
+        The level corresponds to the longest path from the source node (node 0). In the presence of a cycle, the computation falls back to the shortest path length from the source.
+
+        Returns:
+            Dict[int, int]: A dictionary mapping node IDs to their topological level.
+        """
         levels = {0: 0}
         try:
             for node in nx.topological_sort(self.graph):
@@ -122,6 +147,14 @@ class BaseDiagram:
         return levels
 
     def _hierarchical_layout(self) -> Dict[int, List[float]]:
+        """
+        Computes a hierarchical layout for the directed graph.
+
+        Nodes are arranged into horizontal layers according to their topological level.
+
+        Returns:
+            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$ coordinates.
+        """
         levels = self._get_levels()
         level_map = {}
         for node, level in levels.items():
@@ -141,6 +174,14 @@ class BaseDiagram:
         return pos
 
     def _dimension_layout(self) -> Dict[int, List[float]]:
+        r"""
+        Computes a layout for the directed graph based on the Higgs branch dimension.
+
+        Nodes are arranged into horizontal layers corresponding to $\dim_{\mathbb{H}} \mathcal{H}$.
+
+        Returns:
+            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$ coordinates.
+        """
         pos = {}
         dims = {i: q.dimHB() for i, q in self.theory_store.items()}
         # Handle empty case
