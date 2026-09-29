@@ -91,17 +91,9 @@
   - `generate_full_weight_system`:
   - `generate_orthogonal_weight_system`:
 - **Function** `parse_algebra`:
-- **Function** `StarProduct`:
-- **Function** `FugRoots`:
-- **Function** `FugRep`:
-- **Function** `TFRep`:
-- **Function** `GetAdjointChar`:
-- **Function** `MakeItCharacter`:
 - **Function** `dim_of`:
 - **Function** `rank_of`:
 - **Function** `find_lie_algebras_by_dimension`:
-- **Function** `FindWeylMapping`:
-- **Function** `IdentifyAndMap`:
 
 
 ## Module: `mqtools.physics`
@@ -137,44 +129,19 @@
 
 **Required Modules:** `mqtools.hilbert_series.algebra.lieart`
 
+- **Function** `StarProduct`:
+- **Function** `FugRoots`:
+- **Function** `FugRep`:
+- **Function** `TFRep`:
+- **Function** `GetAdjointChar`:
+- **Function** `MakeItCharacter`:
+- **Function** `IdentifyAndMap`:
 - **Function** `monomial_coefficient`:
-- **Function** `char`:
 - **Function** `highest_weights_from`:
 - **Function** `character_decomposition`:
 - **Function** `higgs_bifundamental_character`:
 - **Function** `FindWeylMapping`:
-
-
-## Module: `mqtools.hilbert_series.algebra.general`
-
-**Required Modules:** `mqtools.hilbert_series.algebra.lieart`
-
-- **Function** `positive_roots_un`:
-- **Function** `get_weights_un`:
-- **Function** `get_weights`:
-- **Function** `vector_dim`:
-- **Function** `hyper_dim_single`:
-- **Function** `hyper_dim_product`:
-- **Function** `prefactor_U`:
-- **Function** `casimir_degrees`:
-- **Function** `recognize_component`:
-- **Function** `build_general_casimir_rule`:
-- **Function** `prefactor_general`:
-- **Function** `prefactor`:
-
-
-## Module: `mqtools.hilbert_series.algebra.group_theory`
-
-**Required Modules:** `mqtools.hilbert_series.algebra.lieart`
-
 - **Function** `haar_measure`:
-
-
-## Module: `mqtools.hall_littlewood_series.nilpotent_orbits`
-
-**Required Modules:** `mqtools.hilbert_series.utils.plethystics`, `mqtools.hilbert_series.algebra.lieart`
-
-- **Function** `algebraic_hs_nilpotent_orbit`:
 
 
 ## Module: `mqtools.quiver`
@@ -201,7 +168,7 @@
 
 ## Module: `mqtools.hilbert_series.branches.higgs`
 
-**Required Modules:** `mqtools.hilbert_series.utils.plethystics`, `mqtools.hilbert_series.algebra.lieart`, `mqtools.hilbert_series.algebra.group_theory`
+**Required Modules:** `mqtools.hilbert_series.utils.plethystics`, `mqtools.hilbert_series.algebra.lieart`, `mqtools.hilbert_series.algebra.characters`
 
 - **Function** `get_su_dynkin`:
 - **Class** `ResPoly`:

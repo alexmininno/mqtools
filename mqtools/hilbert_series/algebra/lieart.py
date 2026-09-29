@@ -16,7 +16,15 @@ from sympy.liealgebras.cartan_type import CartanType
 
 
 class RootSpace:
+    """
+    Provides the algebraic structure of semi-simple Lie algebras, encapsulating 
+    their Cartan matrix, simple roots, positive roots, and Weyl reflections.
+    """
     def __init__(self, alg_str):
+        """
+        Initializes the root space of a semi-simple Lie algebra specified by a 
+        Cartan type string, constructing its Cartan matrix.
+        """
         self.alg_str = alg_str
         if alg_str == "D2":
             self.rank = 2
@@ -49,6 +57,10 @@ class RootSpace:
         self._positive_roots_dynkin = None
 
     def get_positive_roots_simple(self):
+        """
+        Constructs the positive roots expressed in the basis of simple roots by 
+        iteratively adding simple roots and verifying containment within the root system.
+        """
         if self._positive_roots_simple is not None:
             return self._positive_roots_simple
 
@@ -78,6 +90,10 @@ class RootSpace:
         return self._positive_roots_simple
 
     def get_positive_roots_dynkin(self):
+        """
+        Constructs the positive roots expressed in Dynkin labels via the inner product 
+        with the simple coroots.
+        """
         if self._positive_roots_dynkin is not None:
             return self._positive_roots_dynkin
 
@@ -95,11 +111,19 @@ class RootSpace:
         return self._positive_roots_dynkin
 
     def weyl_reflect(self, weight, i):
+        """
+        Applies the Weyl reflection corresponding to the i-th simple root on a given 
+        weight represented in Dynkin labels.
+        """
         w = np.array(weight)
         res = w - w[i] * self.cartan_matrix[i]
         return tuple(res.tolist())
 
     def dominant_weight_system(self, highest_weight):
+        """
+        Constructs the system of dominant weights bounded by a highest weight by 
+        iteratively subtracting positive roots.
+        """
         pos_roots_d = self.get_positive_roots_dynkin()
         dominant_weights = {tuple(highest_weight)}
         queue = collections.deque([tuple(highest_weight)])
@@ -116,6 +140,9 @@ class RootSpace:
         return list(dominant_weights)
 
     def get_orthogonal_simple_roots(self):
+        """
+        Constructs an explicit matrix of simple roots embedded in an orthogonal basis.
+        """
         n = self.rank
         alg = self.alg_str[0]
 
@@ -169,6 +196,10 @@ class RootSpace:
             )
 
     def get_omega_matrix(self):
+        """
+        Computes the Omega matrix mapping weights from the Dynkin basis to the 
+        orthogonal basis.
+        """
         roots = self.get_orthogonal_simple_roots()
         n = self.rank
         coroots = sp.zeros(roots.rows, roots.cols)
@@ -180,6 +211,9 @@ class RootSpace:
         return coroots.pinv().T
 
     def get_orthogonal_positive_roots(self):
+        """
+        Returns the set of positive roots evaluated in the orthogonal basis.
+        """
         pos_simple = self.get_positive_roots_simple()
         simple_ort = self.get_orthogonal_simple_roots()
         roots_ort = []
@@ -191,7 +225,15 @@ class RootSpace:
 
 
 class Representation:
+    """
+    Implements the computation of weights and their multiplicities for a 
+    finite-dimensional representation of a Lie algebra.
+    """
     def __init__(self, root_space: RootSpace, highest_weight: list):
+        """
+        Initializes a representation defined by its highest weight, constructing 
+        the associated inner product metric.
+        """
         self.rs = root_space
         self.highest_weight = tuple(highest_weight)
         self._multiplicities = {}
@@ -229,11 +271,19 @@ class Representation:
         self.G = A_sp.inv() * D_sp
 
     def inner_product(self, w1, w2):
+        """
+        Computes the inner product between two weights in the Dynkin basis using 
+        the Cartan metric.
+        """
         v1 = sp.Matrix(w1).T
         v2 = sp.Matrix(w2)
         return (v1 * self.G * v2)[0, 0]
 
     def reflect_to_dominant(self, w):
+        """
+        Sequentially applies Weyl reflections on coordinates with negative Dynkin 
+        labels until the resulting weight lies in the dominant Weyl chamber.
+        """
         curr = tuple(w)
         while not all(x >= 0 for x in curr):
             for i in range(self.rs.rank):
@@ -242,6 +292,10 @@ class Representation:
         return curr
 
     def weight_multiplicity_dominant(self, dom_w):
+        """
+        Computes the multiplicity of a dominant weight using Freudenthal's 
+        multiplicity formula evaluated recursively.
+        """
         if dom_w in self._multiplicities:
             return self._multiplicities[dom_w]
 
@@ -281,6 +335,10 @@ class Representation:
         return mult
 
     def generate_full_weight_system(self):
+        """
+        Generates the complete set of weights and their associated multiplicities 
+        by constructing the full Weyl orbits of the dominant weights.
+        """
         system = []
         for dom_w in self.dominant_weights:
             m = self.weight_multiplicity_dominant(dom_w)
@@ -300,6 +358,10 @@ class Representation:
         return system
 
     def generate_orthogonal_weight_system(self):
+        """
+        Maps the full weight system from the Dynkin basis to the orthogonal basis 
+        using the Omega matrix.
+        """
         system = self.generate_full_weight_system()
         omega = self.rs.get_omega_matrix()
         ort_system = []
@@ -314,7 +376,9 @@ class Representation:
 
 
 def parse_algebra(alg_str):
-    """E.g. A2 -> RootSpace("A2")"""
+    """
+    Instantiates a RootSpace object given the standard string name of the algebra.
+    """
     if alg_str == "U1":
         return None  # U1 handler
     return RootSpace(alg_str)
@@ -322,6 +386,9 @@ def parse_algebra(alg_str):
 
 
 def dim_of(algebra_name: str) -> int:
+    """
+    Returns the adjoint dimension of the specified Lie algebra.
+    """
     import math
 
     if algebra_name == "U1":
@@ -353,6 +420,9 @@ def dim_of(algebra_name: str) -> int:
 
 
 def rank_of(algebra_name: str) -> int:
+    """
+    Returns the rank of the specified Lie algebra or a direct sum of Lie algebras.
+    """
     if algebra_name == "U1":
         return 1
     if algebra_name in ["G2", "F4", "E6", "E7", "E8"]:
@@ -364,6 +434,10 @@ def rank_of(algebra_name: str) -> int:
 
 
 def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = False):
+    """
+    Identifies combinations of semi-simple Lie algebras (and optionally u(1) factors) 
+    such that their total adjoint dimension equals the target d.
+    """
     import math
 
     valid_algebras = []

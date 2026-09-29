@@ -59,3 +59,17 @@
 
 ## 2026-09-29: mqtools.hilbert_series.utils.utils Documentation
 - Formally mapped symbolic polynomial truncation operations and combinatorial subset selections into rigorous rational function representation reconstructions in the plethystic context.
+
+## 2026-09-29: mqtools.hilbert_series.algebra.lieart Refactoring and Documentation
+- Refined LieART root space representations by correctly organizing documentation across modules and formalizing loop-based matrix formulations and Weyl reflection formulas.
+
+## 2026-09-29: mqtools.hilbert_series.algebra.characters Documentation
+- Translated complex character expansions and Weyl permutation mapping algorithms into formal, representation-theoretic formulas, enforcing explicit variable notation over algorithmic loops.
+
+## 2026-09-29: general.py Archiving
+
+- Safely archived legacy `general.py` dead code that was superseded by direct combinatoric implementations of monopole formulas and proper reductive group treatment natively.
+
+## 2026-09-29: group_theory.py Archiving
+
+- Extracted Molien integration measure formulas (`haar_measure`) and merged them into the characters module, consolidating all SymPy polynomial construction from abstract Lie algebra representations into a single domain.

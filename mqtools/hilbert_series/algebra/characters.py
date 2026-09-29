@@ -18,15 +18,14 @@ __all__ = [
     "monomial_coefficient",
     "highest_weights_from",
     "character_decomposition",
+    "haar_measure",
 ]
 
 
 def StarProduct(A_matrix, T_vars):
-    """
-    Computes Inner[Power, T, #, Times] & /@ A
-    Basically, for each row in A (which is a root or a weight),
-    computes the product T_i^A_i.
-    Returns a list of these products.
+    r"""
+    Given a matrix `A_matrix` where each row corresponds to a root or weight vector $\alpha$, this function computes the monomial $\prod_i T_i^{\alpha_i}$ for each row.
+    It returns a list of these monomials.
     """
     if not isinstance(T_vars, (list, tuple)):
         T_vars = [T_vars]
@@ -42,9 +41,8 @@ def StarProduct(A_matrix, T_vars):
 
 def FugRoots(G, x_vars):
     r"""
-    Computes \sum_{\alpha \in \Phi} \prod x_i^{\alpha_i}
-    excluding the Cartan elements (which evaluate to 1).
-    Matches Mathematica: DeleteCases[StarProduct[roots, fug], 1]
+    Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
+    Cartan elements (which evaluate to 1) are explicitly excluded from the summation.
     """
     if isinstance(G, str):
         if G == "U1":
@@ -64,6 +62,10 @@ def FugRoots(G, x_vars):
 
 
 def FugRep(G, dynkin, x_vars):
+    r"""
+    Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`.
+    The weights are expanded according to their multiplicities.
+    """
     if isinstance(G, str):
         if G == "U1":
             charge = dynkin[0]
@@ -87,6 +89,10 @@ def FugRep(G, dynkin, x_vars):
 
 
 def TFRep(G, dynkin, vars=None):
+    r"""
+    Computes the character $\chi_R = \sum_{w \in R} \dim(w) \prod_i z_i^{w_i}$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`.
+    If no variables are provided, generic variables $z_i$ are generated.
+    """
     if vars is None:
         import sympy as sp
         rank = len(dynkin)
@@ -95,6 +101,10 @@ def TFRep(G, dynkin, vars=None):
 
 
 def GetAdjointChar(alg_str, x_vars):
+    r"""
+    Computes the character of the adjoint representation for the Lie algebra `alg_str`.
+    It evaluates the sum over all roots and includes the Cartan elements by adding the rank of the algebra.
+    """
     if alg_str == "U1":
         return 1
     rs = RootSpace(alg_str)
@@ -103,10 +113,9 @@ def GetAdjointChar(alg_str, x_vars):
 
 
 def MakeItCharacter(configs, vars_list):
-    """
-    Takes configs e.g. ["A2 + B2", "G2"]
-    and a list of sympy variables, flat.
-    Returns composite polynomial string/expr.
+    r"""
+    Evaluates the composite adjoint character for a list of algebra configurations (e.g., `["A2 + B2"]`).
+    It partitions the flattened list `vars_list` according to the rank of each component algebra and sums the individual adjoint characters.
     """
     results = []
     for config in configs:
@@ -126,6 +135,10 @@ def MakeItCharacter(configs, vars_list):
 
 
 def IdentifyAndMap(poly, vars_source, vars_target):
+    r"""
+    Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`.
+    It determines the dimension by evaluating the character at $1$, determines candidate algebras, and attempts to find a matching simple root basis.
+    """
     import sympy as sp
     poly = sp.expand(poly)
     # Convert any 1.0 to 1 in coeffs
@@ -192,9 +205,8 @@ def IdentifyAndMap(poly, vars_source, vars_target):
 
 
 def monomial_coefficient(expr, vars, exponents):
-    """
-    Extracts the coefficient of the monomial product(vars[i]**exponents[i]) from expr.
-    Matches Mathematica's MonomialCoefficient.
+    r"""
+    Extracts the coefficient of the monomial $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial expression `expr`.
     """
     if len(vars) != len(exponents):
         raise ValueError(f"Length of variables ({len(vars)}) and exponents ({len(exponents)}) do not match.")
@@ -209,9 +221,9 @@ def monomial_coefficient(expr, vars, exponents):
 
 
 def highest_weights_from(expr, vars, algebra="A"):
-    """
-    Identifies the highest weights of a polynomial given the algebra.
-    Matches Mathematica's HighestWeightsFrom.
+    r"""
+    Identifies the highest weights of the character polynomial `expr` for the specified `algebra`.
+    It extracts all weight vectors and determines the maximal elements under the partial ordering induced by the simple roots.
     """
     expr = sp.expand(expr)
 
@@ -277,10 +289,9 @@ def highest_weights_from(expr, vars, algebra="A"):
 
 
 def character_decomposition(expr, vars, algebra="A", max_iter=30):
-    """
-    Decomposes a polynomial into a sum of characters of the given algebra.
-    Returns an association (dictionary) of {weight: multiplicity}.
-    Matches Mathematica's CharacterDecomposition.
+    r"""
+    Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
+    It iteratively identifies highest weights, extracts their coefficients, and subtracts the corresponding irreducible characters. Returns a dictionary mapping highest weights to their multiplicities.
     """
     expr = sp.expand(expr)
     chars = {}
@@ -315,10 +326,8 @@ def higgs_bifundamental_character(
     u_rep_str, u_dynkin, v_rep_str, v_dynkin, x_vars_u, x_vars_v
 ):
     r"""
-    Computes \sum_a \sum_b (u_a/v_b + v_b/u_a)
-    using the characters FugRep.
-    Actually, character of Bifundamental is Character(U) * Character(V_bar)
-    For hypermultiplet it is T * (Char(U)Char(Vbar) + Char(Ubar)Char(V)).
+    Evaluates the character lists for the representations of $U$ and $V$.
+    For a bifundamental hypermultiplet, the character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$. This function exposes the individual character lists for further manipulation.
     """
     char_u = FugRep(u_rep_str, u_dynkin, x_vars_u)
     char_v = FugRep(v_rep_str, v_dynkin, x_vars_v)
@@ -329,9 +338,9 @@ def higgs_bifundamental_character(
     return char_u, char_v
 
 def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
-    """
-    Finds a mapping from vars_src to vars_tgt that equates poly_src to poly_tgt.
-    This reconstructs the exponent matrices and simple root bases to find permutations.
+    r"""
+    Determines the variable transformation from `vars_src` to `vars_tgt` that maps the character polynomial `poly_src` to `poly_tgt`.
+    It extracts the exponent matrices for both polynomials and reconstructs the corresponding simple root bases to identify the permutation matrix.
     """
     import sympy as sp
     import numpy as np
@@ -463,3 +472,55 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
             val *= vars_tgt[j] ** int(final_M[i, j])
         rules[vars_src[i]] = val
     return rules
+
+
+def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):
+    """
+    Returns the Haar measure and the variables for the specified group.
+    Implementation matches LieART positive roots mapping.
+
+    Args:
+        group_type: "U", "SU", "Sp", "SO" (case insensitive).
+        rank: Rank of the group (N).
+        vars_prefix: Prefix for the fugacities (default 'z').
+
+    Returns:
+        (measure_expr, variables_list)
+    """
+    group_type = group_type.upper()
+
+    # Create variables z_1 ... z_N
+    vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
+
+    if group_type == "U" or group_type == "SU":
+        # U(N) and SU(N) both have an SU(N) factor which corresponds to A_{N-1}.
+        # For our Molien integration, we use the character of the SU(N) adjoint/fundamental reps.
+        su_rank = rank - 1
+
+        if su_rank == 0:
+            # U(1) case
+            if group_type == "U":
+                # U(1) case, one variable
+                return 1, vars_list
+            return 1, vars_list
+
+        rs = RootSpace(f"A{su_rank}")
+        pos_roots = rs.get_positive_roots_dynkin()
+
+        # We need su_rank variables for the Haar measure
+        su_vars = vars_list[:su_rank]
+
+        # fugroots = StarProduct[roots, fug]
+        fugroots = StarProduct(pos_roots, su_vars)
+
+        # result = Product[1 - fugroots[[i]]]
+        measure = 1
+        for fr in fugroots:
+            measure *= 1 - fr
+
+        return measure, vars_list
+
+    raise NotImplementedError(
+        f"Haar measure for {group_type} not yet supported in this way."
+    )
+

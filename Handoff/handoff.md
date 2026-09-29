@@ -154,3 +154,50 @@ None.
 
 ### Next Steps
 - Continue with documenting the remaining modules.
+
+## 2026-09-29: mqtools.hilbert_series.algebra.lieart Refactoring and Documentation
+
+- Identified that `docs/index.md` incorrectly listed functions in `mqtools.hilbert_series.algebra.lieart` that had been moved to `mqtools.hilbert_series.algebra.characters`.
+- Updated `docs/index.md` to correctly distribute the functions between the two modules.
+- Successfully documented the updated `mqtools.hilbert_series.algebra.lieart` module (`docs/mqtools_hilbert_series_algebra_lieart.md`).
+- Extracted mathematical formulations for RootSpaces (Weyl reflections, weight systems, orthogonal mappings).
+- Applied `@anti-ai-writing` checks and ran live scripts to generate example blocks for exact outputs.
+- Included exact API signatures, arguments, and a clear directive about the `help()` native docstrings accessibility for all functions and classes.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with documenting the remaining modules.
+
+## 2026-09-29: mqtools.hilbert_series.algebra.characters Documentation
+
+- Successfully documented the characters engine in `mqtools.hilbert_series.algebra.characters` (`docs/mqtools_hilbert_series_algebra_characters.md`).
+- Formally mapped character algebraic expressions for representation evaluations (`FugRep`, `TFRep`, `higgs_bifundamental_character`), adjoint derivations, and Weyl permutations mapping (`FindWeylMapping`).
+- Applied `@anti-ai-writing` checks to inject new native Python docstrings directly into the `.py` source file and generated the markdown documentation.
+- Executed live testing script to generate exact output blocks.
+- Included exact API signatures, arguments, and a clear directive about the `help()` native docstrings accessibility.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with documenting the remaining modules.
+
+## 2026-09-29: general.py Archiving
+
+- Checked the `mqtools` codebase for imports and usages of `mqtools.hilbert_series.algebra.general` and its specific physics evaluation functions (e.g., `vector_dim`, `prefactor_U`) and U(N) definitions.
+- Confirmed that the `general.py` module is unreferenced dead code, superseded by `lieart.py` and `characters.py` for algebra logic, and by `coulomb/utils.py` and `coulomb/evaluation.py` for monopole dimension formulas.
+- Safely moved `general.py` to `mqtools/_legacy/general.py` to clean up the active algebra package.
+
+## 2026-09-29: group_theory.py Archiving
+
+- Identified that `mqtools.hilbert_series.algebra.group_theory.haar_measure` structurally belongs in `characters.py` as it computes SymPy polynomials from abstract roots.
+- Relocated `haar_measure` to `characters.py`, updated dependent imports in `higgs.py` and `__init__.py`.
+- Archived `group_theory.py` to `mqtools/_legacy/` and updated the documentation index accordingly.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with outstanding tasks and remaining documentation.

@@ -7,7 +7,7 @@ for plethystic exponentials, integration over Haar measures, and branch-specific
 integrations.
 """
 from .utils.plethystics import PolySeries, PE, PL, PEF, PLF
-from .algebra.group_theory import haar_measure
+from .algebra.characters import haar_measure
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
 
