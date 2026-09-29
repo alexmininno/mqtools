@@ -2,6 +2,8 @@
 
 The `mqtools.generation_worker` module provides the routines required to generate and persist the landscape of quiver gauge theories through Kraft--Procesi subtractions. It implements parallelizable search algorithms that iterate over candidate quivers, apply deformations, and record the resulting network of theories into a directed graph database.
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ### `get_quiver_id`
 
 Generates a unique string identifier for a given quiver $\mathcal{Q}$ using the Weisfeiler--Lehman graph hashing algorithm.
@@ -10,6 +12,9 @@ The identifier is evaluated on the underlying quiver graph $G = (\mathcal{V}, \m
 \begin{equation}
     \text{id}(\mathcal{Q}) = \text{WL-Hash}\Big(G, \{N_v\}_{v \in \mathcal{V}}, \{w_e\}_{e \in \mathcal{E}}\Big)
 \end{equation}
+
+**Arguments:**
+- `q` (`Quiver`): The quiver object.
 
 **Example Usage:**
 ```python
@@ -37,6 +42,10 @@ Quiver ID: 18accab9f60333a80c422eea3800ea33
 
 Persists a directed graph containing the explored quiver network into a JSON file. The function writes the graph data $G$ to a temporary file before atomically replacing the target destination file to prevent corruption from concurrent access.
 
+**Arguments:**
+- `graph` (`nx.DiGraph`): The directed graph to save.
+- `filename` (`str`): The path for the output JSON file.
+
 **Example Usage:**
 ```python
 import networkx as nx
@@ -55,6 +64,9 @@ Saved DB to test_db.json
 ### `load_database_graph`
 
 Retrieves a directed graph representation of the quiver network from a JSON database file. If the requested file does not exist, it initializes and returns an empty directed graph.
+
+**Arguments:**
+- `filename` (`str`): The path to the input JSON file.
 
 **Example Usage:**
 ```python
@@ -75,6 +87,9 @@ Extracts the set of all unique quiver identifiers (node IDs) previously processe
 \begin{equation}
     \mathcal{I}_{\text{visited}} = \{ \text{id}(\mathcal{Q}_i) \,|\, \mathcal{Q}_i \in \text{database} \}
 \end{equation}
+
+**Arguments:**
+- `filename` (`str`): The path to the input JSON file.
 
 **Example Usage:**
 ```python
@@ -97,6 +112,13 @@ The search imposes a strict condition that any daughter quiver $\widetilde{\math
 \begin{equation}
     \mathcal{Q}_{k+1} \in \text{Deform}(\mathcal{Q}_k) \quad \text{subject to} \quad d_H(\mathcal{Q}_{k+1}) = d_H \quad \text{and} \quad \text{class}(\mathcal{Q}_{k+1}) = \text{Good}
 \end{equation}
+
+**Arguments:**
+- `n_val` (`int`): Central node rank.
+- `hb` (`int`): Higgs branch dimension.
+- `seeds` (`List[Quiver]`): List of seed quivers.
+- `current_max_depth` (`int`): Maximum recursion depth for non-star quivers.
+- `output_dir` (`str`): Directory to save database files.
 
 **Example Usage:**
 ```python
@@ -125,6 +147,9 @@ The resulting records distinguish between transitions that immediately arrive at
 \begin{equation}
     \Delta(\mathcal{Q}) = \{ \widetilde{\mathcal{Q}} \mid \widetilde{\mathcal{Q}} \leftarrow \mathcal{Q}, \, d_H(\widetilde{\mathcal{Q}}) = d_H, \, \text{depth}(\widetilde{\mathcal{Q}}) < D_{\text{max}} \}
 \end{equation}
+
+**Arguments:**
+- `batch_data` (`Tuple`): Data packet containing `(quivers_with_meta, n_val, hb_val, max_depth)`.
 
 **Example Usage:**
 ```python

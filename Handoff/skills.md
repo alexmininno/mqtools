@@ -43,3 +43,13 @@
 ## 2026-09-29: Unifying Plethystic Engines
 
 - Applied `functools.singledispatch` combined with `typing.overload` for clean, type-safe API refactoring of mathematical engines. By isolating the list-based operations inside `@register(list)` blocks, we abstract the low-level loops away from the end user while maintaining optimal static typing.
+
+## 2026-09-29: mqtools.hilbert_series.utils.plethystics Documentation
+
+- Extracted continuous integration properties from the discrete array indices algorithm used by `integrate_vars` by mapping them mathematically to complex contour integrals over $U(1)$ Haar measures.
+
+## 2026-09-29: Added API Parameters to mqtools.hilbert_series.utils.plethystics
+- Enforced completeness of technical documentation by extracting exact API typing hints and default variable resolutions, keeping the document rigorous without sacrificing practical coding context.
+
+## 2026-09-29: Added API Parameters to Remaining Module Documentation
+- Extended the API signature extraction (exact typing hints, default variable resolutions, `help()` directives) systematically across all remaining `.md` files in `docs/` to ensure uniformity and rigor throughout the package documentation.

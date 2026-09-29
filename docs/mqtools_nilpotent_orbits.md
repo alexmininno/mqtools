@@ -4,6 +4,8 @@
 
 The `mqtools.nilpotent_orbits.catalog` module catalogs nilpotent orbits for classical and exceptional algebras, computes their complex dimensions, and identifies specific orbits based on their dimensions.
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ### `dual_partition`
 
 The `dual_partition` function computes the dual partition $\lambda^D$ for a given integer partition $\lambda$. The components of the dual partition $\lambda^D_i$ count the number of parts in $\lambda$ that are greater than or equal to $i$.
@@ -12,6 +14,9 @@ The dual partition components are
 \begin{equation}
     \lambda^D_i = \sum_{j \mid \lambda_j \ge i} 1 \,.
 \end{equation}
+
+**Arguments:**
+- `partition` (`List[int]`): The integer partition to process.
 
 **Example Usage:**
 ```python
@@ -33,6 +38,10 @@ The dimension of the nilpotent orbit $\mathcal{O}_\lambda \subset \mathfrak{su}(
     \dim_{\mathbb{C}}(\mathcal{O}_\lambda) = N^2 - \sum_{i} (\lambda^D_i)^2 \,,
 \end{equation}
 where $\lambda^D$ is the dual partition of $\lambda$.
+
+**Arguments:**
+- `n` (`int`): The algebra rank parameter $N$ for $\mathfrak{su}(N)$.
+- `partition` (`List[int]`): The partition of $N$.
 
 **Example Usage:**
 ```python
@@ -56,6 +65,10 @@ The dimension of the nilpotent orbit $\mathcal{O}_\lambda \subset \mathfrak{so}(
 \end{equation}
 where $\lambda^D$ is the dual partition of $\lambda$ and $n_{\text{odd}} = \sum_{j \mid \lambda_j \pmod 2 \neq 0} 1$ is the number of odd parts in $\lambda$.
 
+**Arguments:**
+- `n` (`int`): The algebra rank parameter $N$ for $\mathfrak{so}(N)$.
+- `partition` (`List[int]`): The partition of $N$.
+
 **Example Usage:**
 ```python
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
@@ -78,6 +91,10 @@ The dimension of the nilpotent orbit $\mathcal{O}_\lambda \subset \mathfrak{usp}
 \end{equation}
 where $\lambda^D$ is the dual partition of $\lambda$ and $n_{\text{odd}} = \sum_{j \mid \lambda_j \pmod 2 \neq 0} 1$ is the number of odd parts in $\lambda$.
 
+**Arguments:**
+- `n_2` (`int`): The parameter $2N$ for $\mathfrak{usp}(2N)$.
+- `partition` (`List[int]`): The partition of $2N$.
+
 **Example Usage:**
 ```python
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
@@ -99,6 +116,9 @@ The constructed set is
     \mathcal{P}(N) = \left\{ \lambda = (\lambda_1, \dots, \lambda_k) \mid \sum_{i=1}^k \lambda_i = N, \lambda_1 \ge \lambda_2 \ge \dots \ge \lambda_k > 0 \right\} \,.
 \end{equation}
 
+**Arguments:**
+- `n` (`int`): The integer to partition.
+
 **Example Usage:**
 ```python
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
@@ -119,6 +139,11 @@ The method isolates the subset
     \{ \lambda \in \mathcal{P}(N) \mid \dim_{\mathbb{C}}(\mathcal{O}_\lambda) = d_{\text{target}} \text{ and } \lambda \text{ satisfies constraints} \} \,,
 \end{equation}
 by generating all partitions via `get_classical_partitions` and filtering them based on the algebraic dimension formulas in `dim_su`, `dim_so`, or `dim_usp`.
+
+**Arguments:**
+- `algebra_type` (`str`): The classical algebra family (`'A'`, `'B'`, `'C'`, `'D'`).
+- `n` (`int`): The parameter characterizing the rank/size.
+- `target_dim` (`int`): The target complex dimension of the orbit.
 
 **Example Usage:**
 ```python
@@ -160,6 +185,10 @@ The labels are selected via
 \end{equation}
 using the dictionary provided by `get_exceptional_orbits`.
 
+**Arguments:**
+- `algebra` (`str`): The exceptional algebra name.
+- `target_dim` (`int`): The target complex dimension of the orbit.
+
 **Example Usage:**
 ```python
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
@@ -181,6 +210,10 @@ For an algebra $\mathfrak{g}$ with rank $r$, the method returns the string repre
     \{ \mathcal{L} \mid D_{\mathfrak{g}}(\mathcal{L}) = d_{\text{target}} \} & \mathfrak{g} \in \{E_r, F_4, G_2\}
     \end{cases} \,.
 \end{equation}
+
+**Arguments:**
+- `algebra_str` (`str`): The algebra name (e.g., `'A2'`, `'B3'`, `'E6'`).
+- `target_dim` (`int`): The complex dimension of the orbit closure.
 
 **Example Usage:**
 ```python

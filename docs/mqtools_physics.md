@@ -2,6 +2,8 @@
 
 The `mqtools.physics` module computes physical properties of quiver gauge theories: node balance, Coulomb branch dimension, Higgs branch dimension, and global classification.
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ### `compute_excess`
 
 `compute_excess` evaluates the balance of flavors at each node of a quiver and assigns this value to the `excess_number` attribute of the node data.
@@ -16,6 +18,9 @@ The excess $e_v$ for a gauge node $v$ measures the number of flavors minus the f
     \end{cases}
 \end{equation}
 where $N_f$ is the sum of fundamental dimensions of all neighboring nodes, weighted by edge multiplicities.
+
+**Arguments:**
+- `quiver` (`Quiver`): The quiver object to update.
 
 **Example Usage:**
 
@@ -48,6 +53,9 @@ For purely unitary quivers with at least one flavor node, the dimension is given
     \dim \mathcal{C}(\mathcal{T}) = \sum_{v \in \text{gauge}} \text{rank}(v)\,.
 \end{equation}
 If the theory contains no flavor nodes, an overall $\text{U}(1)$ decouples, yielding $\dim \mathcal{C}(\mathcal{T}) = \sum \text{rank}(v) - 1$. For orthosymplectic quivers, no such decoupling occurs.
+
+**Arguments:**
+- `quiver` (`Quiver`): The quiver object.
 
 **Example Usage:**
 
@@ -95,6 +103,9 @@ For $\text{SO}/\text{USp}$ gauge groups, the multiplets are specified using the 
 \end{equation}
 The codebase evaluates the net combination $(n_H - n_V)$ directly to rigorously track half-hypermultiplets, raising an exception for anomalous theories that yield fractional dimensions.
 
+**Arguments:**
+- `quiver` (`Quiver`): The quiver object.
+
 **Example Usage:**
 
 ```python
@@ -117,6 +128,10 @@ Higgs branch dimension: 4
 ### `validate_excess`
 
 `validate_excess` scans the quiver to ensure no gauge node is underbalanced (i.e., has an excess strictly less than $0$). If the argument `strict` is set to `True`, it raises a `ValueError` upon detecting an underbalanced node.
+
+**Arguments:**
+- `quiver` (`Quiver`): The quiver object.
+- `strict` (`bool`, optional): If True, raises a ValueError when underbalanced nodes are found. Defaults to False.
 
 **Example Usage:**
 
@@ -147,6 +162,9 @@ Exception: This is an underbalanced quiver. See nodes: [0]
 - `Good`: All gauge nodes have $e_v \ge 0$.
 - `Ugly`: At least one gauge node has $e_v = -1$, and none have $e_v < -1$.
 - `Bad`: At least one gauge node has $e_v < -1$.
+
+**Arguments:**
+- `quiver` (`Quiver`): The quiver object to classify.
 
 **Example Usage:**
 

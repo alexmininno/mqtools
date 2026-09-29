@@ -4,6 +4,8 @@
 
 The `mqtools.queue` module implements the disk-backed data structures for large-scale breadth-first search (BFS) state-space exploration. It manages serialized states directly on disk to bypass memory limitations when evaluating states at fixed $N$ and $\text{dim}(\mathcal{H}_{H})$.
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ## Class: `DiskQueue`
 
 The `DiskQueue` class implements a disk-backed queue for BFS level-order traversals.
@@ -16,6 +18,11 @@ The initialization establishes the discrete state-space levels governed by fixed
 \begin{equation}
 \mathcal{Q}_{\text{next}} = \emptyset, \quad \mathcal{Q}_{\text{current}} = \emptyset \, .
 \end{equation}
+
+**Arguments:**
+- `directory` (`str`): The directory to store the queue files.
+- `n_val` (`int`): Central node rank.
+- `hb` (`int`): Higgs branch dimension.
 
 **Example Usage:**
 ```python
@@ -43,6 +50,9 @@ For a generated state $s$, the method performs the union operation into the desc
 \mathcal{Q}^{(d+1)}_{\text{next}} \to \mathcal{Q}^{(d+1)}_{\text{next}} \cup \{ s \} \, .
 \end{equation}
 The internal state tracks the cardinality $|\mathcal{Q}^{(d+1)}_{\text{next}}|$.
+
+**Arguments:**
+- `item` (`Any`): The item to add to the next layer queue.
 
 **Example Usage:**
 ```python
@@ -86,6 +96,9 @@ Let $b$ denote the batch size. We extract a subset $\mathcal{B} \subset \mathcal
 \begin{equation}
 \mathcal{Q}^{(d)}_{\text{current}} \to \mathcal{Q}^{(d)}_{\text{current}} \setminus \mathcal{B} \, .
 \end{equation}
+
+**Arguments:**
+- `batch_size` (`int`): The maximum number of items to fetch.
 
 **Example Usage:**
 ```python

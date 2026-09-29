@@ -4,6 +4,8 @@
 
 This module provides utility functions used throughout the `mqtools` package. 
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ### `sort_algebra_labels`
 
 The function `sort_algebra_labels` orders Lie algebra labels (e.g., A1, D4, E6^(1)) according to standard mathematical conventions. The algorithm maps each algebra family to a priority rank $p$, assigns a binary index $a$ to separate finite and affine algebras, and resolves remaining degeneracies via lexicographical string comparison.
@@ -33,6 +35,9 @@ a(\lambda) = \begin{cases}
 \end{cases}
 \end{equation}
 The labels are ordered according to the standard lexicographical ordering of the tuple $K(\lambda)$.
+
+**Arguments:**
+- `labels` (`List[str]`): A list of algebra labels to sort.
 
 #### Example Usage
 

@@ -2,6 +2,8 @@
 
 This module provides the core data structures for representing quiver gauge theories. It defines `QuiverNode`, which encapsulates the physical data of a single gauge or flavor node, and `Quiver`, which implements the graph structure of the theory.
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ### `QuiverNode`
 
 The `QuiverNode` class stores the rank, gauge algebra (such as $\text{U}$, $\text{SO}$, or $\text{USp}$), and physical characteristics such as flavor labels.
@@ -45,6 +47,11 @@ The `Quiver` class implements the quiver graph, leveraging `networkx.Graph` for 
 #### `__init__`
 
 Initializes the quiver structure from a list of `QuiverNode` objects (or integer ranks, which default to $\text{U}(r)$ nodes) and a list of weighted edges. The edges specify the number of hypermultiplets transforming in the bifundamental representation of the adjacent nodes.
+
+**Arguments:**
+- `node_list` (`List[QuiverNode]`): List of `QuiverNode` objects or integers (which will be cast to ranks).
+- `edges_list` (`List[Union[Tuple[int, int], Tuple[int, int, int]]]`): List of edges. Each edge can be a tuple `(u, v)` (default weight 1) or `(u, v, weight)`.
+- `strict_validation` (`bool`, optional): If True, triggers strict validation of the quiver properties (implemented in subclasses). Defaults to False.
 
 #### `n`
 

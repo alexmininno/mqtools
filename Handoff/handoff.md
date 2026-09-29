@@ -110,3 +110,21 @@ None.
 
 ### Next Steps
 - Validate edge cases with massive SymPy expressions.
+
+## 2026-09-29: mqtools.hilbert_series.utils.plethystics Documentation
+
+- Successfully documented the plethystic algebra engines (`PE`, `PL`, `PEF`, `PLF`) and `PolySeries` methods by translating code implementations into proper physical formulations (e.g. Möbius inversion formulas, fermionic antisymmetrization, complex contour integration).
+- Applied `@anti-ai-writing` checks and ran live scripts to generate example blocks for exact outputs.
+
+### Pending Blockers
+None.
+
+### Next Steps
+- Continue with documenting the remaining modules.
+
+## 2026-09-29: Added API Parameters to mqtools.hilbert_series.utils.plethystics
+- Performed a follow-up pass on the generated documentation to inject strict API signatures, including exact types, default values, and a clear directive about the `help()` native docstrings accessibility for all functions and classes.
+
+## 2026-09-29: Added API Parameters to Remaining Module Documentation
+- Retrofitted all remaining module documentation files in the `docs/` directory (`mqtools_analysis.md`, `mqtools_core.md`, `mqtools_generation_worker.md`, `mqtools_nilpotent_orbits.md`, `mqtools_physics.md`, `mqtools_plotting.md`, `mqtools_queue.md`, `mqtools_quiver.md`, `mqtools_utils.md`).
+- Explicitly injected the **Arguments** sections and a note about `help()` accessibility to match the rigorous format established for the plethystics module.

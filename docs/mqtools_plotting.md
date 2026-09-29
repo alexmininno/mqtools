@@ -1,5 +1,7 @@
 # Module: `mqtools.plotting`
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ## Functions
 
 ### `plot_quiver`
@@ -22,6 +24,13 @@ Nodes are labeled by evaluating the property $\lambda(v)$ specified by the `labe
 - **Excess Number (`"excess_number"`)**: The conformal imbalance $e_v = \sum_{w \in \mathcal{V}} A_{vw} N_w - 2N_v$.
 - **Cluster (`"cluster"`)**: The partition index $c_v$.
 - **Node Index (`"count"`)**: The integer identifier $v$.
+
+**Arguments:**
+- `quiver` (`Quiver`): The quiver object to plot.
+- `label` (`str`, optional): The node attribute to display as the label (`"rank"`, `"excess_number"`, `"cluster"`, `"count"`). Defaults to `"rank"`.
+- `ax` (`matplotlib.axes.Axes`, optional): The Matplotlib axes to plot on. If `None`, a new figure is created.
+- `node_size` (`int`, optional): The display size of the nodes. Defaults to 1200.
+- `font_size` (`int`, optional): The font size for labels and edge weights. Defaults to 12.
 
 **Example Usage:**
 

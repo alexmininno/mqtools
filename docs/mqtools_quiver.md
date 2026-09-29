@@ -2,10 +2,17 @@
 
 The `Quiver` class encapsulates the physical representation of quiver gauge theories. It extends foundational graph structures with physical observables like moduli space dimensions and gauge node balances.
 
+*Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
+
 ## Initialization
 
 ### `__init__(self, node_list, edges_list, strict_validation=False)`
 Initializes the quiver configuration from a list of `QuiverNode` objects and edges.
+
+**Arguments:**
+- `node_list` (`List[QuiverNode]`): List of `QuiverNode` objects.
+- `edges_list` (`List[Union[Tuple[int, int], Tuple[int, int, int]]]`): List of edges.
+- `strict_validation` (`bool`, optional): If True, triggers strict validation of the quiver properties. Defaults to False.
 
 **Example Usage:**
 ```python
@@ -68,6 +75,9 @@ print(f"Classification: {q.classify_quiver()}")
 
 ### `validate_excess(self, strict=False)`
 Validates if the quiver contains underbalanced gauge nodes. If `strict=True`, it raises an exception when underbalanced nodes are detected.
+
+**Arguments:**
+- `strict` (`bool`, optional): If True, raises a ValueError when underbalanced nodes are present. Defaults to False.
 
 **Example Usage:**
 ```python
