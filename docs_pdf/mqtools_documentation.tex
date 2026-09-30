@@ -400,46 +400,47 @@ modular architecture of the package:
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  \textbf{Core Components} (\cref{mqtools.core}): Fundamental
+  \textbf{Core Components} (\cref{core_components}): Fundamental
   classes such as the \texttt{Quiver} object, basic graph operations,
   and multi-processing queue utilities.
 \item
-  \textbf{Physical Properties \&
-  Analysis} (\cref{mqtools.physics}): Functions to compute and analyze physical quantities
-  associated with magnetic quivers, as well as plotting tools.
+  \textbf{Physical Properties} (\cref{physical_properties}): Functions to compute and analyze physical quantities
+  associated with magnetic quivers.
+\item \textbf{Analysis} (\cref{analysis}): Functions to analyze the shape of the quiver as well as plotting tools.
 \item
-  \textbf{Quiver Generation} (\cref{module-mqtools.generation.dynkin}):
+  \textbf{Quiver Generation} (\cref{quiver_generation}):
   Automated generation of databases of magnetic quivers using varied
   algorithms (e.g., merging, nilpotent orbit searches).
 \item
-  \textbf{Quiver Deformations} (\cref{mqtools.deformation.base}):
+  \textbf{Quiver Deformations} (\cref{quiver_deformations}):
   Tools to apply quiver subtractions and phase deformations to magnetic
   quivers.
 \item
-  \textbf{Hasse Diagrams} (\cref{module-mqtools.diagrams.hasse}): Classes and
+  \textbf{Hasse Diagrams} (\cref{hasse_diagrams}): Classes and
   functions to map out the partially ordered set of phases and
   transitions.
 \item
-  \textbf{Hilbert Series} (\cref{mqtools.hilbert_series.branches.coulomb.core}):
+  \textbf{Hilbert Series} (\cref{hilbert_series}):
   Computations of the Coulomb branch and Higgs branch Hilbert series.
+  \item
+  \textbf{Index Computation} (\cref{index_computation}):
+  Utility functions for indices, plethystic exponentials, and
+  factorization operations.
 \item
-  \textbf{Lie Algebras} (\cref{mqtools.hilbert_series.algebra.characters}): Group theory
+  \textbf{Lie Algebras \& Group Theory} (\cref{lie_algebras}): Group theory
   and algebraic structures required for character manipulations and
   representation theory.
 \item
-  \textbf{Nilpotent Orbits} (\cref{mqtools.nilpotent_orbits.catalog}): Mathematical tools specifically tailored for the
+  \textbf{Nilpotent Orbits} (\cref{nilpotent_orbits}): Mathematical tools specifically tailored for the
   classification and handling of nilpotent orbits.
-\item
-  \textbf{Index Computation} (\cref{mqtools.hilbert_series.utils.plethystics}):
-  Utility functions for indices, plethystic exponentials, and
-  factorization operations.
 \end{enumerate}
 
-Navigate using the sidebar to dive deep into each topic.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.core}}{mqtools.core}}\label{mqtools.core}
+\section{Core Components}\label{core_components}
+
+\subsection{\texorpdfstring{\texttt{mqtools.core}}{mqtools.core}}\label{mqtools.core}
 
 \textbf{Required Modules:} \texttt{mqtools.core}
 
@@ -652,7 +653,7 @@ Output:
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.quiver}}{Module: mqtools.quiver}}\label{module-mqtools.quiver}
 
 \textbf{Required Modules:} \texttt{mqtools.quiver}
@@ -662,9 +663,9 @@ quiver gauge theories. It extends foundational graph structures with
 physical observables like moduli space dimensions and gauge node
 balances.
 
-\subsection{Initialization}\label{initialization}
+\subsubsection{Initialization}\label{initialization}
 
-\subsubsection{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__self-node_list-edges_list-strict_validationfalse}
+\paragraph{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__self-node_list-edges_list-strict_validationfalse}
 
 Initializes the quiver configuration from a list of \texttt{QuiverNode}
 objects and edges.
@@ -693,9 +694,9 @@ to False.
 \end{Highlighting}
 \end{Shaded}
 
-\subsection{Physical Observables}\label{physical-observables}
+\subsubsection{Physical Observables}\label{physical-observables}
 
-\subsubsection{\texorpdfstring{\texttt{dimHB(self)}}{dimHB(self)}}\label{dimhbself}
+\paragraph{\texorpdfstring{\texttt{dimHB(self)}}{dimHB(self)}}\label{dimhbself}
 
 A convenient wrapper around \texttt{physics.dim\_hb(self)}. Computes the dimension of the Higgs Branch \(\dim \mathcal{H}\).
 For the full mathematical formulation, including differences between unitary and orthosymplectic quivers, please refer to the \texttt{physics} documentation (Section \ref{dim_hb}).
@@ -709,7 +710,7 @@ For the full mathematical formulation, including differences between unitary and
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{dimCB(self)}}{dimCB(self)}}\label{dimcbself}
+\paragraph{\texorpdfstring{\texttt{dimCB(self)}}{dimCB(self)}}\label{dimcbself}
 
 A convenient wrapper around \texttt{physics.dim\_cb(self)}. Computes the dimension of the Coulomb Branch \(\dim \mathcal{C}\).
 For the full mathematical formulation and decoupling rules, please refer to the \texttt{physics} documentation (Section \ref{dim_cb}).
@@ -723,7 +724,7 @@ For the full mathematical formulation and decoupling rules, please refer to the 
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{compute\_excess(self)}}{compute\_excess(self)}}\label{compute_excessself}
+\paragraph{\texorpdfstring{\texttt{compute\_excess(self)}}{compute\_excess(self)}}\label{compute_excessself}
 
 Assigns the balance (excess) number \(e\) to all gauge nodes. For a node
 of rank \(N_c\) and fundamental flavor rank
@@ -741,7 +742,7 @@ of rank \(N_c\) and fundamental flavor rank
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{classify\_quiver(self)}}{classify\_quiver(self)}}\label{classify_quiverself}
+\paragraph{\texorpdfstring{\texttt{classify\_quiver(self)}}{classify\_quiver(self)}}\label{classify_quiverself}
 
 Returns the classification of the quiver based on excess numbers:
 \texttt{Good} (\(e \ge 0\)), \texttt{Ugly} (\(e = -1\)), or \texttt{Bad}
@@ -756,7 +757,7 @@ Returns the classification of the quiver based on excess numbers:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{validate\_excess(self,\ strict=False)}}{validate\_excess(self, strict=False)}}\label{validate_excessself-strictfalse}
+\paragraph{\texorpdfstring{\texttt{validate\_excess(self,\ strict=False)}}{validate\_excess(self, strict=False)}}\label{validate_excessself-strictfalse}
 
 Validates if the quiver contains underbalanced gauge nodes. If
 \texttt{strict=True}, it raises an exception when underbalanced nodes
@@ -778,9 +779,9 @@ to False.
 \end{Highlighting}
 \end{Shaded}
 
-\subsection{Graph Operations}\label{graph-operations}
+\subsubsection{Graph Operations}\label{graph-operations}
 
-\subsubsection{\texorpdfstring{\texttt{compute\_connection(self)}}{compute\_connection(self)}}\label{compute_connectionself}
+\paragraph{\texorpdfstring{\texttt{compute\_connection(self)}}{compute\_connection(self)}}\label{compute_connectionself}
 
 Evaluates and assigns the number of connected components in the quiver
 graph to \texttt{self.ncc}.
@@ -795,7 +796,7 @@ graph to \texttt{self.ncc}.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{drop\_zeros(self)}}{drop\_zeros(self)}}\label{drop_zerosself}
+\paragraph{\texorpdfstring{\texttt{drop\_zeros(self)}}{drop\_zeros(self)}}\label{drop_zerosself}
 
 Purges rank-zero nodes and re-evaluates connectivity and excess numbers.
 
@@ -815,7 +816,7 @@ Purges rank-zero nodes and re-evaluates connectivity and excess numbers.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{is\_star\_shaped(self)}}{is\_star\_shaped(self)}}\label{is_star_shapedself}
+\paragraph{\texorpdfstring{\texttt{is\_star\_shaped(self)}}{is\_star\_shaped(self)}}\label{is_star_shapedself}
 
 Performs a structural check to determine if the quiver topology is
 star-shaped.
@@ -834,7 +835,7 @@ star-shaped.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_generating\_partitions(self)}}{get\_generating\_partitions(self)}}\label{get_generating_partitionsself}
+\paragraph{\texorpdfstring{\texttt{get\_generating\_partitions(self)}}{get\_generating\_partitions(self)}}\label{get_generating_partitionsself}
 
 Recovers the partitions \(\rho\) that generate the tails (legs)
 connected to the central node for star-shaped quivers.
@@ -849,7 +850,7 @@ connected to the central node for star-shaped quivers.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_subgroups(self)}}{get\_subgroups(self)}}\label{get_subgroupsself}
+\paragraph{\texorpdfstring{\texttt{get\_subgroups(self)}}{get\_subgroups(self)}}\label{get_subgroupsself}
 
 Computes the structural automorphism group of the quiver and returns a
 list of all closed subgroups (permutations).
@@ -869,7 +870,7 @@ list of all closed subgroups (permutations).
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.queue}}{Module: mqtools.queue}}\label{module-mqtools.queue}
 
 \textbf{Required Modules:} \texttt{mqtools.queue}, \texttt{os},
@@ -881,13 +882,13 @@ exploration. It manages serialized states directly on disk to bypass
 memory limitations when evaluating states at fixed \(N\) and
 \(\text{dim}(\mathcal{H}_{H})\).
 
-\subsection{\texorpdfstring{Class:
+\subsubsection{\texorpdfstring{Class:
 \texttt{DiskQueue}}{Class: DiskQueue}}\label{class-diskqueue}
 
 The \texttt{DiskQueue} class implements a disk-backed queue for BFS
 level-order traversals.
 
-\subsubsection{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__-1}
+\paragraph{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__-1}
 
 The constructor allocates binary files within a specified directory: one
 representing the current level of exploration and one for accumulating
@@ -928,7 +929,7 @@ Queue directory created: True
 Initial length: 0
 \end{verbatim}
 
-\subsubsection{\texorpdfstring{\texttt{enqueue}}{enqueue}}\label{enqueue}
+\paragraph{\texorpdfstring{\texttt{enqueue}}{enqueue}}\label{enqueue}
 
 This method writes a new state into the subsequent BFS layer. It
 serializes the state to disk and increments the internal state counter.
@@ -961,7 +962,7 @@ the next layer queue.
 Length after enqueue: 5
 \end{verbatim}
 
-\subsubsection{\texorpdfstring{\texttt{swap\_layers}}{swap\_layers}}\label{swap_layers}
+\paragraph{\texorpdfstring{\texttt{swap\_layers}}{swap\_layers}}\label{swap_layers}
 
 This method advances the BFS depth. It rotates the file handles,
 deleting the exhausted current layer and renaming the subsequent layer
@@ -989,7 +990,7 @@ traversal continues.
 Swap successful (items exist): True
 \end{verbatim}
 
-\subsubsection{\texorpdfstring{\texttt{fetch\_batch}}{fetch\_batch}}\label{fetch_batch}
+\paragraph{\texorpdfstring{\texttt{fetch\_batch}}{fetch\_batch}}\label{fetch_batch}
 
 This method retrieves a continuous subset of states from the current
 processing layer. It sequentially reads the current file until an
@@ -1028,7 +1029,7 @@ Batch 2 (size 2): [{'node': 3, 'data': 'C'}, {'node': 4, 'data': 'D'}]
 Batch 3 (size 2, only 1 left): [{'node': 5, 'data': 'E'}]
 \end{verbatim}
 
-\subsubsection{\texorpdfstring{\texttt{cleanup}}{cleanup}}\label{cleanup}
+\paragraph{\texorpdfstring{\texttt{cleanup}}{cleanup}}\label{cleanup}
 
 This method closes all file handles and deletes the binary files from
 the disk.
@@ -1055,7 +1056,7 @@ Done.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.utils}}{Module: mqtools.utils}}\label{module-mqtools.utils}
 
 \textbf{Required Modules:} \texttt{mqtools.utils}
@@ -1126,7 +1127,9 @@ of algebra labels to sort.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.physics}}{mqtools.physics}}\label{mqtools.physics}
+\section{Physical Properties}\label{physical_properties}
+
+\subsection{\texorpdfstring{\texttt{mqtools.physics}}{mqtools.physics}}\label{mqtools.physics}
 
 \textbf{Required Modules:} \texttt{mqtools.physics},
 \texttt{mqtools.core}
@@ -1720,16 +1723,16 @@ The list of node identifiers.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.plotting}}{Module: mqtools.plotting}}\label{module-mqtools.plotting}
 
 \textbf{Required Modules:} \texttt{mqtools.plotting},
 \texttt{mqtools.generation.dynkin}, \texttt{mqtools.core},
 \texttt{matplotlib}
 
-\subsection{Functions}\label{functions}
+\subsubsection{Functions}\label{functions}
 
-\subsubsection{\texorpdfstring{\texttt{plot\_quiver}}{plot\_quiver}}\label{plot_quiver}
+\paragraph{\texorpdfstring{\texttt{plot\_quiver}}{plot\_quiver}}\label{plot_quiver}
 
 The \texttt{plot\_quiver} function generates a graphical representation
 of the quiver \(\mathcal{Q} = (\mathcal{V}, \mathcal{E})\) associated to
@@ -1827,12 +1830,14 @@ orthosymplectic counterpart mapping \(SO\) (red circles) and \(USp\)
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\section{Quiver Generation}\label{quiver_generation}
+
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.generation.dynkin}}{Module: mqtools.generation.dynkin}}\label{module-mqtools.generation.dynkin}
 
 \textbf{Required Modules:} \texttt{mqtools.generation.dynkin}
 
-\subsection{\texorpdfstring{Class
+\subsubsection{\texorpdfstring{Class
 \texttt{AffineDynkinQuivers}}{Class AffineDynkinQuivers}}\label{class-affinedynkinquivers}
 
 Generates quiver objects representing affine Dynkin diagrams. In the
@@ -1840,7 +1845,7 @@ context of 3d \(\mathcal{N}=4\) gauge theories, nodes map to gauge
 groups and edges to bifundamental matter. The quiver topologies reflect
 the extended root systems of simple Lie algebras.
 
-\subsubsection{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__-2}
+\paragraph{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__-2}
 
 Initializes the database of affine Dynkin quivers up to a specified
 algebra rank, with optional filters for Higgs and Coulomb branch
@@ -1896,7 +1901,7 @@ dimensions, specific algebra families, and non-isomorphic topologies.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_an}}{get\_an}}\label{get_an}
+\paragraph{\texorpdfstring{\texttt{get\_an}}{get\_an}}\label{get_an}
 
 Generates the affine Dynkin quiver \(\widehat{A}_n\). For \(n \geq 2\),
 the topology is a cyclic graph of \(n+1\) nodes. For \(n=1\), it
@@ -1937,7 +1942,7 @@ E = \{(i, (i+1)\text{ mod } (n+1), 1) \mid i \in V \}
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_bn}}{get\_bn}}\label{get_bn}
+\paragraph{\texorpdfstring{\texttt{get\_bn}}{get\_bn}}\label{get_bn}
 
 Generates the affine Dynkin quiver \(\widehat{B}_n\) for \(n \geq 3\).
 The topology is a central spine ending in a fork on one side and a
@@ -1977,7 +1982,7 @@ r_v = \begin{cases} 1 & v \in \{0, 1, n\} \\ 2 & v \in \{2, \dots, n-1\} \end{ca
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_cn}}{get\_cn}}\label{get_cn}
+\paragraph{\texorpdfstring{\texttt{get\_cn}}{get\_cn}}\label{get_cn}
 
 Generates the affine Dynkin quiver \(\widehat{C}_n\) for \(n \geq 2\).
 The topology is a linear chain with multiplicity-2 edges at both ends.
@@ -2016,7 +2021,7 @@ r_v = \begin{cases} 1 & v \in \{0, n\} \\ 2 & v \in \{1, \dots, n-1\} \end{cases
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_dn}}{get\_dn}}\label{get_dn}
+\paragraph{\texorpdfstring{\texttt{get\_dn}}{get\_dn}}\label{get_dn}
 
 Generates the affine Dynkin quiver \(\widehat{D}_n\) for \(n \geq 4\).
 The topology is a central spine with forks at both ends.
@@ -2056,7 +2061,7 @@ the fork edges \((0,2,1)\), \((1,2,1)\), \((n-2, n-1, 1)\),
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_e6}}{get\_e6}}\label{get_e6}
+\paragraph{\texorpdfstring{\texttt{get\_e6}}{get\_e6}}\label{get_e6}
 
 Generates the affine Dynkin quiver \(\widehat{E}_6\).
 
@@ -2086,7 +2091,7 @@ The node ranks \(r_v\) are given by the array
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_e7}}{get\_e7}}\label{get_e7}
+\paragraph{\texorpdfstring{\texttt{get\_e7}}{get\_e7}}\label{get_e7}
 
 Generates the affine Dynkin quiver \(\widehat{E}_7\).
 
@@ -2116,7 +2121,7 @@ The node ranks \(r_v\) are given by the array
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_e8}}{get\_e8}}\label{get_e8}
+\paragraph{\texorpdfstring{\texttt{get\_e8}}{get\_e8}}\label{get_e8}
 
 Generates the affine Dynkin quiver \(\widehat{E}_8\).
 
@@ -2146,7 +2151,7 @@ The node ranks \(r_v\) are given by the array
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_f4}}{get\_f4}}\label{get_f4}
+\paragraph{\texorpdfstring{\texttt{get\_f4}}{get\_f4}}\label{get_f4}
 
 Generates the affine Dynkin quiver \(\widehat{F}_4\).
 
@@ -2177,7 +2182,7 @@ The node ranks \(r_v\) are given by the array
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_g2}}{get\_g2}}\label{get_g2}
+\paragraph{\texorpdfstring{\texttt{get\_g2}}{get\_g2}}\label{get_g2}
 
 Generates the affine Dynkin quiver \(\widehat{G}_2\).
 
@@ -2207,7 +2212,7 @@ with a multiplicity-3 edge \((1, 2, 3)\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_templates}}{get\_templates}}\label{get_templates}
+\paragraph{\texorpdfstring{\texttt{get\_templates}}{get\_templates}}\label{get_templates}
 
 Generates tuples of \texttt{(name,\ quiver)} for the minimal affine
 quivers up to \texttt{rank\_limit}.
@@ -2246,7 +2251,7 @@ quivers up to \texttt{rank\_limit}.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{count}}{count}}\label{count}
+\paragraph{\texorpdfstring{\texttt{count}}{count}}\label{count}
 
 Returns the total number of quivers generated by the database.
 
@@ -2273,7 +2278,7 @@ Returns the total number of quivers generated by the database.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{to\_list}}{to\_list}}\label{to_list}
+\paragraph{\texorpdfstring{\texttt{to\_list}}{to\_list}}\label{to_list}
 
 Returns a list of all quivers generated by the database.
 
@@ -2300,14 +2305,14 @@ Returns a list of all quivers generated by the database.
 \end{Highlighting}
 \end{Shaded}
 
-\subsection{\texorpdfstring{Class
+\subsubsection{\texorpdfstring{Class
 \texttt{DynkinDiagram}}{Class DynkinDiagram}}\label{class-dynkindiagram}
 
 Generates quiver objects representing finite Dynkin diagrams. The finite
 topologies are derived by deleting the affine extension node (index 0)
 from the corresponding affine Dynkin quiver.
 
-\subsubsection{\texorpdfstring{\texttt{get\_an}}{get\_an}}\label{get_an-1}
+\paragraph{\texorpdfstring{\texttt{get\_an}}{get\_an}}\label{get_an-1}
 
 Generates the finite Dynkin quiver \(A_n\). The topology is a linear
 chain. \[
@@ -2345,7 +2350,7 @@ E = \{(i, i+1, 1) \mid 0 \leq i < n-1\}
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_bn}}{get\_bn}}\label{get_bn-1}
+\paragraph{\texorpdfstring{\texttt{get\_bn}}{get\_bn}}\label{get_bn-1}
 
 Generates the finite Dynkin quiver \(B_n\).
 
@@ -2378,7 +2383,7 @@ Generates the finite Dynkin quiver \(B_n\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_cn}}{get\_cn}}\label{get_cn-1}
+\paragraph{\texorpdfstring{\texttt{get\_cn}}{get\_cn}}\label{get_cn-1}
 
 Generates the finite Dynkin quiver \(C_n\).
 
@@ -2411,7 +2416,7 @@ Generates the finite Dynkin quiver \(C_n\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_dn}}{get\_dn}}\label{get_dn-1}
+\paragraph{\texorpdfstring{\texttt{get\_dn}}{get\_dn}}\label{get_dn-1}
 
 Generates the finite Dynkin quiver \(D_n\).
 
@@ -2444,7 +2449,7 @@ Generates the finite Dynkin quiver \(D_n\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_e6}}{get\_e6}}\label{get_e6-1}
+\paragraph{\texorpdfstring{\texttt{get\_e6}}{get\_e6}}\label{get_e6-1}
 
 Generates the finite Dynkin quiver \(E_6\).
 
@@ -2471,7 +2476,7 @@ Generates the finite Dynkin quiver \(E_6\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_e7}}{get\_e7}}\label{get_e7-1}
+\paragraph{\texorpdfstring{\texttt{get\_e7}}{get\_e7}}\label{get_e7-1}
 
 Generates the finite Dynkin quiver \(E_7\).
 
@@ -2498,7 +2503,7 @@ Generates the finite Dynkin quiver \(E_7\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_e8}}{get\_e8}}\label{get_e8-1}
+\paragraph{\texorpdfstring{\texttt{get\_e8}}{get\_e8}}\label{get_e8-1}
 
 Generates the finite Dynkin quiver \(E_8\).
 
@@ -2525,7 +2530,7 @@ Generates the finite Dynkin quiver \(E_8\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_f4}}{get\_f4}}\label{get_f4-1}
+\paragraph{\texorpdfstring{\texttt{get\_f4}}{get\_f4}}\label{get_f4-1}
 
 Generates the finite Dynkin quiver \(F_4\).
 
@@ -2552,7 +2557,7 @@ Generates the finite Dynkin quiver \(F_4\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_g2}}{get\_g2}}\label{get_g2-1}
+\paragraph{\texorpdfstring{\texttt{get\_g2}}{get\_g2}}\label{get_g2-1}
 
 Generates the finite Dynkin quiver \(G_2\).
 
@@ -2579,7 +2584,7 @@ Generates the finite Dynkin quiver \(G_2\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{get\_templates}}{get\_templates}}\label{get_templates-1}
+\paragraph{\texorpdfstring{\texttt{get\_templates}}{get\_templates}}\label{get_templates-1}
 
 Generates tuples of \texttt{(name,\ quiver)} for the minimal finite
 Dynkin quivers up to \texttt{rank\_limit}.
@@ -2620,9 +2625,9 @@ Dynkin quivers up to \texttt{rank\_limit}.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{mqtools.generation.merging}\label{mqtools.generation.merging}
+\subsection{mqtools.generation.merging}\label{mqtools.generation.merging}
 
-\subsection{Required Modules}\label{required-modules}
+\subsubsection{Required Modules}\label{required-modules}
 
 \textbf{Required Modules:} \texttt{mqtools.generation.merging}
 
@@ -2638,7 +2643,7 @@ Dynkin quivers up to \texttt{rank\_limit}.
   connect the nodes of the merged quiver.
 \end{itemize}
 
-\subsubsection{TRhoSigmaMerger.merge}\label{trhosigmamerger.merge}
+\paragraph{TRhoSigmaMerger.merge}\label{trhosigmamerger.merge}
 
 The \texttt{merge} method constructs a star-shaped quiver by gauging the
 flavor symmetries of a collection of \(T_{\rho^{(i)}}^\sigma[G]\) tails.
@@ -2724,9 +2729,9 @@ of the central node. Options: \texttt{"U"}, \texttt{"SO\_even"},
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.generation.search}}{mqtools.generation.search}}\label{mqtools.generation.search}
+\subsection{\texorpdfstring{\texttt{mqtools.generation.search}}{mqtools.generation.search}}\label{mqtools.generation.search}
 
-\subsection{Required Modules}\label{required-modules-1}
+\subsubsection{Required Modules}\label{required-modules-1}
 
 \textbf{Required Modules:} \texttt{mqtools.generation.search}
 
@@ -2740,7 +2745,7 @@ of the central node. Options: \texttt{"U"}, \texttt{"SO\_even"},
   \texttt{mqtools.quiver}
 \end{itemize}
 
-\subsubsection{get\_partitions}\label{get_partitions}
+\paragraph{get\_partitions}\label{get_partitions}
 
 We generate integer partitions of \(n\) subject to algebraic constraints
 associated with classical Lie groups. The elements are ordered in
@@ -2772,7 +2777,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{StarQuiverDatabase}\label{starquiverdatabase}
+\paragraph{StarQuiverDatabase}\label{starquiverdatabase}
 
 We construct databases of star-shaped quivers by generating valid
 combinations of \(k\) tails of the form \(T_\rho(G)\) attached to a
@@ -2841,7 +2846,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{E8QuiverDatabase}\label{e8quiverdatabase}
+\paragraph{E8QuiverDatabase}\label{e8quiverdatabase}
 
 We specialize the enumeration of star-shaped quivers for \(E_8\)-type
 theories. This restricts the partitions assigned to the three tails to
@@ -2883,7 +2888,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{E7QuiverDatabase}\label{e7quiverdatabase}
+\paragraph{E7QuiverDatabase}\label{e7quiverdatabase}
 
 We specialize the enumeration for \(E_7\)-type star-shaped quivers. We
 restrict the multiset of \(k=3\) partitions to satisfy the \(E_7\) leg
@@ -2924,7 +2929,7 @@ Output:
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Generation of \(T_{\rho}^{\sigma}(G)\)
+\subsection{\texorpdfstring{Generation of \(T_{\rho}^{\sigma}(G)\)
 Quivers}{Generation of T\_\{\textbackslash rho\}\^{}\{\textbackslash sigma\}(G) Quivers}}\label{generation-of-t_rhosigmag-quivers}
 
 This module provides the core functionalities for constructing the
@@ -3320,7 +3325,7 @@ Output:
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.generation\_worker}}{Module: mqtools.generation\_worker}}\label{module-mqtools.generation_worker}
 
 \textbf{Required Modules:} \texttt{mqtools.generation.worker},
@@ -3566,7 +3571,9 @@ containing
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.deformation.base}}{mqtools.deformation.base}}\label{mqtools.deformation.base}
+\section{Quiver Deformations}\label{quiver_deformations}
+
+\subsection{\texorpdfstring{\texttt{mqtools.deformation.base}}{mqtools.deformation.base}}\label{mqtools.deformation.base}
 
 \textbf{Required Modules:} \texttt{mqtools.deformation.base},
 \texttt{mqtools.quiver} - \texttt{mqtools.deformation.subquiver}:
@@ -3576,10 +3583,10 @@ Utility functions, specifically for algebraic labels sorting. -
 \texttt{mqtools.generation.dynkin}: Generators for finite and affine
 Dynkin templates.
 
-\subsection{\texorpdfstring{Class
+\subsubsection{\texorpdfstring{Class
 \texttt{BaseDeformer}}{Class BaseDeformer}}\label{class-basedeformer}
 
-\subsubsection{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__-3}
+\paragraph{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__-3}
 
 Initializes the \texttt{BaseDeformer} with a specified \texttt{Quiver}
 instance, establishing the topological structure of the gauge theory for
@@ -3633,10 +3640,10 @@ quiver defining the gauge and flavor nodes of the theory.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module
+\subsection{\texorpdfstring{Module
 \texttt{mqtools.deformation.deformer}}{Module mqtools.deformation.deformer}}\label{module-mqtools.deformation.deformer}
 
-\subsection{Required Modules}\label{required-modules-2}
+\subsubsection{Required Modules}\label{required-modules-2}
 
 \textbf{Required Modules:} \texttt{mqtools.deformation.deformer},
 \texttt{mqtools.quiver}, \texttt{mqtools.core}
@@ -3650,7 +3657,7 @@ structure.
 \emph{Note: All functions and classes include native Python docstrings
 accessible via the `help()` function.}
 
-\subsection{\texorpdfstring{Class
+\subsubsection{\texorpdfstring{Class
 \texttt{QuiverDeformer}}{Class QuiverDeformer}}\label{class-quiverdeformer}
 
 The \texttt{QuiverDeformer} computes quiver deformations (transitions).
@@ -3659,7 +3666,7 @@ scales its ranks by a multiplier \(m\), and subtracts it from the
 original quiver. A rebalancing \(U(m)\) node is added to conserve the
 excess configurations.
 
-\subsubsection{\texorpdfstring{\texttt{find\_subtractions}}{find\_subtractions}}\label{find_subtractions}
+\paragraph{\texorpdfstring{\texttt{find\_subtractions}}{find\_subtractions}}\label{find_subtractions}
 
 The \texttt{find\_subtractions} generator yields valid quiver
 deformations. It iterates over connected subquivers of the parent quiver
@@ -3716,7 +3723,7 @@ Output:
 Algebra: A3, Multiplier: 4, Resulting nodes: 6
 \end{verbatim}
 
-\subsubsection{\texorpdfstring{\texttt{apply\_subtraction}}{apply\_subtraction}}\label{apply_subtraction}
+\paragraph{\texorpdfstring{\texttt{apply\_subtraction}}{apply\_subtraction}}\label{apply_subtraction}
 
 The \texttt{apply\_subtraction} method executes the subtraction of the
 Dynkin template and rebalances the system. The resulting deformed ranks
@@ -3760,7 +3767,7 @@ Resulting nodes: 6, Ranks: [2, 2, 2, 4, 2, 4]
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.deformation.subquiver}}{mqtools.deformation.subquiver}}\label{mqtools.deformation.subquiver}
+\subsection{\texorpdfstring{\texttt{mqtools.deformation.subquiver}}{mqtools.deformation.subquiver}}\label{mqtools.deformation.subquiver}
 
 \textbf{Required Modules:} \texttt{mqtools.deformation.subquiver},
 \texttt{mqtools.quiver}, \texttt{networkx}
@@ -4025,10 +4032,10 @@ operating subquiver iterator stream instance.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.deformation.subtraction}}{Module: mqtools.deformation.subtraction}}\label{module-mqtools.deformation.subtraction}
 
-\subsection{Required Modules}\label{required-modules-3}
+\subsubsection{Required Modules}\label{required-modules-3}
 
 \textbf{Required Modules:} \texttt{mqtools.deformation.subtraction},
 \texttt{mqtools.quiver}, \texttt{mqtools.generation.dynkin}
@@ -4043,7 +4050,7 @@ necessary to locate and match sub-diagrams within the parent quiver. The
 class \texttt{BaseDeformer} that orchestrates the overall deformation
 framework.
 
-\subsubsection{QuiverSubtraction.find\_subtractions}\label{quiversubtraction.find_subtractions}
+\paragraph{QuiverSubtraction.find\_subtractions}\label{quiversubtraction.find_subtractions}
 
 The \texttt{find\_subtractions} method identifies all valid affine
 Dynkin subquivers within a parent quiver \(\mathcal{Q}\) that can be
@@ -4111,7 +4118,7 @@ quiver graph upon subtraction.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{QuiverSubtraction.apply\_subtraction}\label{quiversubtraction.apply_subtraction}
+\paragraph{QuiverSubtraction.apply\_subtraction}\label{quiversubtraction.apply_subtraction}
 
 The \texttt{apply\_subtraction} method performs the quiver subtraction
 transition, mapping the parent quiver \(\mathcal{Q}\) to a new quiver
@@ -4181,7 +4188,9 @@ affine Dynkin quiver template to subtract from the parent quiver.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\section{Hasse Diagrams}\label{hasse_diagrams}
+
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.diagrams.base}}{Module: mqtools.diagrams.base}}\label{module-mqtools.diagrams.base}
 
 \textbf{Required Modules:} \texttt{mqtools.diagrams.base},
@@ -4361,7 +4370,7 @@ Theory gallery saved to test_gallery.png
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.diagrams.deformer}}{Module: mqtools.diagrams.deformer}}\label{module-mqtools.diagrams.deformer}
 
 \textbf{Required Modules:} \texttt{mqtools.diagrams.deformer},
@@ -4473,10 +4482,10 @@ parent \texttt{BaseDiagram.plot} method.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.diagrams.hasse}}{Module: mqtools.diagrams.hasse}}\label{module-mqtools.diagrams.hasse}
 
-\subsection{Required Modules}\label{required-modules-4}
+\subsubsection{Required Modules}\label{required-modules-4}
 
 \textbf{Required Modules:} \texttt{mqtools.diagrams.hasse},
 \texttt{mqtools.generation.dynkin},
@@ -4495,7 +4504,7 @@ parent \texttt{BaseDiagram.plot} method.
   infrastructure.
 \end{itemize}
 
-\subsubsection{HasseDiagram.build}\label{hassediagram.build}
+\paragraph{HasseDiagram.build}\label{hassediagram.build}
 
 This method constructs a directed acyclic graph mapping the hierarchy of
 quiver subtractions. It initializes the diagram with a parent quiver at
@@ -4548,7 +4557,7 @@ default: None): The maximum recursion depth for diagram generation.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{HasseDiagram.plot}\label{hassediagram.plot}
+\paragraph{HasseDiagram.plot}\label{hassediagram.plot}
 
 This method visualizes the Hasse diagram using the underlying plotting
 backend inherited from \texttt{BaseDiagram}.
@@ -4592,7 +4601,7 @@ color if specified.
 \caption{Hasse Diagram}
 \end{figure}
 
-\subsubsection{HasseDiagram.identify\_nilpotent\_orbit}\label{hassediagram.identify_nilpotent_orbit}
+\paragraph{HasseDiagram.identify\_nilpotent\_orbit}\label{hassediagram.identify_nilpotent_orbit}
 
 This method identifies the specific nilpotent orbit corresponding to the
 parent quiver of the Hasse diagram. It computes the complex dimension of
@@ -4642,7 +4651,9 @@ algebra (e.g.~`A2', `B3', `C4', `D5', `E6', `F4').
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.coulomb.core}}{mqtools.hilbert\_series.branches.coulomb.core}}\label{mqtools.hilbert_series.branches.coulomb.core}
+\section{Hilbert Series}\label{hilbert_series}
+
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.coulomb.core}}{mqtools.hilbert\_series.branches.coulomb.core}}\label{mqtools.hilbert_series.branches.coulomb.core}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.branches.coulomb.core},
@@ -4798,7 +4809,7 @@ Output:
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.coulomb.numba\_compute}}{mqtools.hilbert\_series.branches.coulomb.numba\_compute}}\label{mqtools.hilbert_series.branches.coulomb.numba_compute}
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.coulomb.numba\_compute}}{mqtools.hilbert\_series.branches.coulomb.numba\_compute}}\label{mqtools.hilbert_series.branches.coulomb.numba_compute}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.branches.coulomb.numba\_compute},
@@ -5273,14 +5284,14 @@ for half-integer dimension adjustments. - \texttt{keep\_node\_flux}
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.coulomb.utils}}{mqtools.hilbert\_series.branches.coulomb.utils}}\label{mqtools.hilbert_series.branches.coulomb.utils}
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.coulomb.utils}}{mqtools.hilbert\_series.branches.coulomb.utils}}\label{mqtools.hilbert_series.branches.coulomb.utils}
 
 This module provides the core algebraic subroutines necessary for
 evaluating the Coulomb branch Hilbert series, specifically implementing
 the monopole dimension calculations, classical Casimir prefactors, and
 topological factorization criteria.
 
-\subsection{Required Modules}\label{required-modules-5}
+\subsubsection{Required Modules}\label{required-modules-5}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.branches.coulomb.utils},
@@ -5294,12 +5305,12 @@ articulation protocols.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{prefactor}}{prefactor}}\label{prefactor}
+\paragraph{\texorpdfstring{\texttt{prefactor}}{prefactor}}\label{prefactor}
 
 Computes the classical Casimir prefactor \(P(t, m)\) for a single gauge
 node in the presence of a magnetic flux configuration.
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 The insertion of magnetic flux \(m = (m_1, \dots, m_N)\) breaks the
 gauge symmetry \(G \to H_m \subset G\). For a unitary gauge node
@@ -5334,12 +5345,12 @@ integers representing the magnetic flux vector. - \texttt{t}
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{delta\_contribution}}{delta\_contribution}}\label{delta_contribution}
+\paragraph{\texorpdfstring{\texttt{delta\_contribution}}{delta\_contribution}}\label{delta_contribution}
 
 Evaluates the exact conformal dimension \(\Delta(m)\) of the monopole
 operators defined over the entire quiver gauge theory.
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 The conformal dimension isolates the one-loop shift induced by the BPS
 monopoles. The implementation exactly follows the split into vector
@@ -5399,12 +5410,12 @@ magnetic flux tuples \(m_u\).
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{generate\_fluxes}}{generate\_fluxes}}\label{generate_fluxes}
+\paragraph{\texorpdfstring{\texttt{generate\_fluxes}}{generate\_fluxes}}\label{generate_fluxes}
 
 Generates Weyl-ordered magnetic flux vectors constrained by a maximum
 cutoff limit.
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 The monopole summation over the weight lattice is truncated for
 numerical evaluation. To avoid double-counting equivalent sectors in the
@@ -5435,12 +5446,12 @@ absolute truncation bound \(m_{\text{limit}}\).
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{mixing\_dim\_2x}}{mixing\_dim\_2x}}\label{mixing_dim_2x}
+\paragraph{\texorpdfstring{\texttt{mixing\_dim\_2x}}{mixing\_dim\_2x}}\label{mixing_dim_2x}
 
 Computes the 2x rescaled mixing dimension contribution from a
 bifundamental hypermultiplet.
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 In local computations for dynamic programming evaluation, fractional
 exponents are avoided by universally rescaling the dimension by a factor
@@ -5474,12 +5485,12 @@ The multiplicity (number of edges) \(w_{uv}\) between \(u\) and \(v\).
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{prefactor\_series\_2x}}{prefactor\_series\_2x}}\label{prefactor_series_2x}
+\paragraph{\texorpdfstring{\texttt{prefactor\_series\_2x}}{prefactor\_series\_2x}}\label{prefactor_series_2x}
 
 Generates the Taylor expansion of the Casimir prefactor \(P(t, m)\)
 rescaled in terms of \(t^2\).
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 To interface with the \(2\Delta(m)\) dimension rescaling, the Casimir
 invariant \(P(t, m)\) must be evaluated dynamically in terms of the
@@ -5514,12 +5525,12 @@ fundamental dimension for SO algebras. Defaults to \texttt{None}.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{local\_monopole\_dim\_2x}}{local\_monopole\_dim\_2x}}\label{local_monopole_dim_2x}
+\paragraph{\texorpdfstring{\texttt{local\_monopole\_dim\_2x}}{local\_monopole\_dim\_2x}}\label{local_monopole_dim_2x}
 
 Evaluates the localized monopole conformal dimension contribution
 isolated to a specific gauge node \(u\), rescaled by 2.
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 This function localizes \(\Delta(m)\) strictly to the terms structurally
 tied to node \(u\), evaluating the negative vector contribution directly
@@ -5563,13 +5574,13 @@ mapping adjacent node indices to flavor configurations.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{estimate\_hs\_complexity}}{estimate\_hs\_complexity}}\label{estimate_hs_complexity}
+\paragraph{\texorpdfstring{\texttt{estimate\_hs\_complexity}}{estimate\_hs\_complexity}}\label{estimate_hs_complexity}
 
 Estimates if the Coulomb branch Hilbert series computation will deploy
 the depth-first search (DFS) algorithm or the dynamic programming (DP)
 algorithm.
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 The choice of evaluation algorithm is structurally tied to the graph
 topology. By analyzing the maximum graph width constraint and traversing
@@ -5614,12 +5625,12 @@ True
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsubsection{\texorpdfstring{\texttt{get\_best\_cut\_vertex}}{get\_best\_cut\_vertex}}\label{get_best_cut_vertex}
+\paragraph{\texorpdfstring{\texttt{get\_best\_cut\_vertex}}{get\_best\_cut\_vertex}}\label{get_best_cut_vertex}
 
 Identifies the optimal gauge node for articulation to dynamically
 factorize the Coulomb branch.
 
-\textbf{Physical Description}
+\subparagraph{Physical Description}
 
 For generic star-shaped or dynamically reducible topologies, separating
 the graph at a specific node \(u_{cut}\) systematically decomposes the
@@ -5660,7 +5671,7 @@ object to analyze.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{Module:
+\subsection{\texorpdfstring{Module:
 \texttt{mqtools.hilbert\_series.branches.higgs.core}}{Module: mqtools.hilbert\_series.branches.higgs.core}}\label{module-mqtools.hilbert_series.branches.higgs.core}
 
 \textbf{Required Modules:}
@@ -5743,7 +5754,7 @@ returns a list of coefficients per \(t^n\). Defaults to \texttt{False}.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{Higgs Branch Evaluation}\label{higgs-branch-evaluation}
+\subsection{Higgs Branch Evaluation}\label{higgs-branch-evaluation}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.branches.higgs.evaluation},
@@ -5853,7 +5864,7 @@ progress. Defaults to \texttt{False}.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.higgs.utils}}{mqtools.hilbert\_series.branches.higgs.utils}}\label{mqtools.hilbert_series.branches.higgs.utils}
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.higgs.utils}}{mqtools.hilbert\_series.branches.higgs.utils}}\label{mqtools.hilbert_series.branches.higgs.utils}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.branches.higgs.utils}, \texttt{sympy}
@@ -6008,7 +6019,879 @@ deviation from integers drops below the threshold.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.characters}}{mqtools.hilbert\_series.algebra.characters}}\label{mqtools.hilbert_series.algebra.characters}
+\section{Index Computations}\label{index_computation}
+
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.utils.factorization}}{mqtools.hilbert\_series.utils.factorization}}\label{mqtools.hilbert_series.utils.factorization}
+
+\textbf{Required Modules:}
+\texttt{mqtools.hilbert\_series.utils.factorization},
+\texttt{mqtools.core}, \texttt{mqtools.quiver}
+
+This module identifies factorizable sub-structures within quiver gauge
+theories.
+
+\subsubsection{\texorpdfstring{\texttt{find\_cut\_vertices}}{find\_cut\_vertices}}\label{find_cut_vertices}
+
+The algorithm isolates gauge nodes and determines the set of
+articulation points (cut vertices) within the gauge graph. Removing an
+articulation point disconnects the gauge graph, indicating that the
+moduli space geometry factorizes over this node.
+
+The set of cut vertices \(V_{\text{cut}}\) is defined as:
+
+\begin{equation}
+V_{\text{cut}} = \{ v \in V_{\text{gauge}} \mid \pi_0(G \setminus \{v\}) > \pi_0(G) \}
+\end{equation}
+
+where \(G = (V_{\text{gauge}}, E_{\text{gauge}})\) is the induced
+subgraph of gauge nodes and \(\pi_0\) counts the number of connected
+components.
+
+\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
+gauge theory.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
+\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.factorization }\ImportTok{import}\NormalTok{ find\_cut\_vertices}
+
+\NormalTok{node\_list }\OperatorTok{=}\NormalTok{ [}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{]}
+\NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{3}\NormalTok{), (}\DecValTok{3}\NormalTok{, }\DecValTok{4}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{5}\NormalTok{), (}\DecValTok{5}\NormalTok{, }\DecValTok{6}\NormalTok{)]}
+\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(node\_list, edges)}
+
+\NormalTok{cuts }\OperatorTok{=}\NormalTok{ find\_cut\_vertices(q)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Cut vertices:"}\NormalTok{, cuts)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Cut vertices: \{2\}}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{decompose\_branches}}{decompose\_branches}}\label{decompose_branches}
+
+This function takes a cut vertex and partitions the quiver into disjoint
+branches that meet only at the cut vertex. Each branch represents an
+independent sector of the geometry.
+
+For a cut vertex \(v \in V_{\text{cut}}\), the gauge graph
+\(G = (V_{\text{gauge}}, E_{\text{gauge}})\) is split into connected
+components \(\mathcal{C}_i\) of \(G \setminus \{v\}\). The \(i\)-th
+branch is defined as:
+
+\begin{equation}
+B_i = \mathcal{C}_i \cup \{v\}
+\end{equation}
+
+\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
+gauge theory. - \texttt{cut\_vertex} (\texttt{int}): The index of the
+cut vertex.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
+\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.factorization }\ImportTok{import}\NormalTok{ decompose\_branches}
+
+\NormalTok{node\_list }\OperatorTok{=}\NormalTok{ [}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{]}
+\NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{3}\NormalTok{), (}\DecValTok{3}\NormalTok{, }\DecValTok{4}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{5}\NormalTok{), (}\DecValTok{5}\NormalTok{, }\DecValTok{6}\NormalTok{)]}
+\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(node\_list, edges)}
+
+\NormalTok{branches }\OperatorTok{=}\NormalTok{ decompose\_branches(q, }\DecValTok{2}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Branches:"}\NormalTok{, branches)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Branches: [\{1, 2\}, \{2, 3\}, \{2, 5\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{group\_isomorphic\_branches}}{group\_isomorphic\_branches}}\label{group_isomorphic_branches}
+
+To optimize Hilbert series computations, we group structurally identical
+branches. Two branches \(B_i\) and \(B_j\) are isomorphic if there
+exists a graph isomorphism \(\phi: B_i \to B_j\) that preserves node
+ranks, algebras, flavor properties, background fluxes, and edge weights.
+
+The function identifies equivalence classes \([B_k]\) of isomorphic
+branches and returns the representative branch along with the explicit
+isomorphism mappings.
+
+\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
+gauge theory. - \texttt{branches} (\texttt{List{[}Set{[}int{]}{]}}): The
+list of branch nodes.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
+\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.factorization }\ImportTok{import}\NormalTok{ decompose\_branches, group\_isomorphic\_branches}
+
+\NormalTok{node\_list }\OperatorTok{=}\NormalTok{ [}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
+\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
+\NormalTok{]}
+\NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{3}\NormalTok{), (}\DecValTok{3}\NormalTok{, }\DecValTok{4}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{5}\NormalTok{), (}\DecValTok{5}\NormalTok{, }\DecValTok{6}\NormalTok{)]}
+\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(node\_list, edges)}
+
+\NormalTok{branches }\OperatorTok{=}\NormalTok{ decompose\_branches(q, }\DecValTok{2}\NormalTok{)}
+\NormalTok{grouped }\OperatorTok{=}\NormalTok{ group\_isomorphic\_branches(q, branches)}
+\ControlFlowTok{for}\NormalTok{ rep, mappings }\KeywordTok{in}\NormalTok{ grouped:}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Rep: }\SpecialCharTok{\{}\NormalTok{rep}\SpecialCharTok{\}}\SpecialStringTok{ Mappings: }\SpecialCharTok{\{}\NormalTok{mappings}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Rep: \{1, 2\} Mappings: [\{1: 1, 2: 2\}, \{2: 1, 3: 2\}, \{2: 1, 5: 2\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.utils.plethystics}}{mqtools.hilbert\_series.utils.plethystics}}\label{mqtools.hilbert_series.utils.plethystics}
+
+\subsubsection{Required Modules}\label{required-modules-6}
+
+\textbf{Required Modules:}
+\texttt{mqtools.hilbert\_series.utils.plethystics}, \texttt{sympy}
+
+There are no required modules for
+\texttt{mqtools.hilbert\_series.utils.plethystics}.
+
+\subsubsection{Functions and Methods}\label{functions-and-methods}
+
+\emph{Note: All functions and the \texttt{PolySeries} class include
+native Python docstrings accessible via the \texttt{help()} function.}
+
+\paragraph{\texorpdfstring{\texttt{PE}}{PE}}\label{pe}
+
+The function \texttt{PE} computes the plethystic exponential of a given
+function \(f(t)\). The plethystic exponential is defined as:
+\begin{equation}
+\text{PE}[f(t)] = \exp\left( \sum_{k=1}^{\infty} \frac{1}{k} f(t^k) \right)
+\end{equation} The implementation supports multiple input types via
+single dispatch: lists of series coefficients, symbolic
+\texttt{sympy.Expr} functions, and \texttt{PolySeries} objects. For list
+inputs, the code uses a Newton--Girard recurrence relation on the
+coefficients \(c_n\) to compute the plethystic exponential up to a given
+order \(N\). For symbolic expressions, it extracts the Taylor series
+coefficients up to the desired order and delegates to the list
+implementation, subsequently recombining the series into a polynomial in
+the main variable. For \texttt{PolySeries}, it leverages sparse
+dictionary representations of multivariate polynomials and computes the
+recurrence relation on the coefficient dictionaries.
+
+\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
+\texttt{PolySeries}): The input function \(f(t)\) to transform. -
+\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
+\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
+\texttt{sympy} variables where the first element is the main expansion
+variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
+optionally specify the number of variables. - \texttt{order} (int,
+default: \texttt{10}): The truncation order \(N\) for the series
+expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
+\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
+of coefficients instead of a recombined symbolic expression. -
+\texttt{fugacities} (list, default: \texttt{None}): An optional list of
+fugacity variables to scale as \(v \to v^k\) during the plethystic
+substitution. Automatically inferred from \texttt{sympy.Expr} free
+symbols if not provided.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PE}
+
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
+\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PE list:"}\NormalTok{, PE(f\_list))}
+
+\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PE expr:"}\NormalTok{, PE(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{PE list: [1, 1, 2, 3]}
+\NormalTok{PE expr: 2*t**3 + 2*t**2 + t + 1}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PL}}{PL}}\label{pl}
+
+The function \texttt{PL} evaluates the plethystic logarithm, which is
+the inverse of the plethystic exponential. The plethystic logarithm is
+given by: \begin{equation}
+\text{PL}[f(t)] = \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log(f(t^k))
+\end{equation} where \(\mu(k)\) denotes the Möbius function. The
+implementation requires the constant term of the series to be non-zero
+(theoretically \(1\)). It computes the formal logarithm of the series
+using the recurrence
+\(L_n = A_n - \frac{1}{n} \sum_{k=1}^{n-1} k L_k A_{n-k}\) and
+subsequently applies the Möbius inversion to obtain the plethystic
+logarithm coefficients. This operation applies across list,
+\texttt{sympy.Expr}, and \texttt{PolySeries} types.
+
+\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
+\texttt{PolySeries}): The input function \(f(t)\) to transform. -
+\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
+\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
+\texttt{sympy} variables where the first element is the main expansion
+variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
+optionally specify the number of variables. - \texttt{order} (int,
+default: \texttt{10}): The truncation order \(N\) for the series
+expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
+\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
+of coefficients instead of a recombined symbolic expression. -
+\texttt{fugacities} (list, default: \texttt{None}): An optional list of
+fugacity variables to scale as \(v \to v^k\) during the plethystic
+substitution. Automatically inferred from \texttt{sympy.Expr} free
+symbols if not provided.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PE, PL}
+
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
+\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PL list:"}\NormalTok{, PL(PE(f\_list)))}
+
+\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PL expr:"}\NormalTok{, PL(PE(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{PL list: [0, 1, 1, 1]}
+\NormalTok{PL expr: t**2 + t}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PEF}}{PEF}}\label{pef}
+
+The function \texttt{PEF} computes the fermionic plethystic exponential
+of a function \(f(t)\). The fermionic plethystic exponential is defined
+with an alternating sign: \begin{equation}
+\text{PEF}[f(t)] = \exp\left( \sum_{k=1}^{\infty} \frac{(-1)^{k+1}}{k} f(t^k) \right)
+\end{equation} The implementation mirrors that of \texttt{PE}, but
+weights the \(k\)-th term in the exponent by a factor of \((-1)^{k+1}\).
+This operation incorporates Fermi statistics, which dictate
+antisymmetrization, when enumerating invariants involving fermionic
+operators. The code supports lists, \texttt{sympy.Expr}, and
+\texttt{PolySeries} inputs.
+
+\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
+\texttt{PolySeries}): The input function \(f(t)\) to transform. -
+\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
+\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
+\texttt{sympy} variables where the first element is the main expansion
+variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
+optionally specify the number of variables. - \texttt{order} (int,
+default: \texttt{10}): The truncation order \(N\) for the series
+expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
+\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
+of coefficients instead of a recombined symbolic expression. -
+\texttt{fugacities} (list, default: \texttt{None}): An optional list of
+fugacity variables to scale as \(v \to v^k\) during the plethystic
+substitution. Automatically inferred from \texttt{sympy.Expr} free
+symbols if not provided.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PEF}
+
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
+\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PEF list:"}\NormalTok{, PEF(f\_list))}
+
+\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PEF expr:"}\NormalTok{, PEF(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{PEF list: [1, 1, 1, 2]}
+\NormalTok{PEF expr: t**3 + t**2 + t + 1}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PLF}}{PLF}}\label{plf}
+
+The function \texttt{PLF} evaluates the fermionic plethystic logarithm,
+which is the inverse of \texttt{PEF}. The formula for the fermionic
+plethystic logarithm is: \begin{equation}
+\text{PLF}[f(t)] = \sum_{k=1}^{\infty} \frac{\mu(k) (-1)^{k+1}}{k} \log(f(t^k))
+\end{equation} The code calculates the formal logarithm \(L_n\) via the
+standard recurrence relation and subsequently applies the Möbius
+inversion equipped with the alternating sign factor \((-1)^{k+1}\). It
+supports inputs of type list, \texttt{sympy.Expr}, and
+\texttt{PolySeries}.
+
+\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
+\texttt{PolySeries}): The input function \(f(t)\) to transform. -
+\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
+\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
+\texttt{sympy} variables where the first element is the main expansion
+variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
+optionally specify the number of variables. - \texttt{order} (int,
+default: \texttt{10}): The truncation order \(N\) for the series
+expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
+\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
+of coefficients instead of a recombined symbolic expression. -
+\texttt{fugacities} (list, default: \texttt{None}): An optional list of
+fugacity variables to scale as \(v \to v^k\) during the plethystic
+substitution. Automatically inferred from \texttt{sympy.Expr} free
+symbols if not provided.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PEF, PLF}
+
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
+\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PLF list:"}\NormalTok{, PLF(PEF(f\_list)))}
+
+\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PLF expr:"}\NormalTok{, PLF(PEF(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{PLF list: [0, 1, 1, 1]}
+\NormalTok{PLF expr: t**2 + t}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.\_\_init\_\_}}{PolySeries.\_\_init\_\_}}\label{polyseries.__init__}
+
+The \texttt{PolySeries} class represents a truncated power series in a
+formal variable \(t\), where the coefficient at order \(n\) is a sparse
+multivariate polynomial. The series is represented as: \begin{equation}
+P(t; x_1, \dots, x_N) = \sum_{n=0}^{n_{\text{max}}} c_n(x_1, \dots, x_N) t^n
+\end{equation} where each coefficient \(c_n(x_1, \dots, x_N)\) is stored
+as a dictionary mapping a tuple of exponents \((k_1, \dots, k_N)\) to
+its numerical coefficient. The \texttt{\_\_init\_\_} method instantiates
+the object with a list of these coefficient dictionaries, the maximum
+truncation order \texttt{max\_order}, a memory guard parameter
+\texttt{min\_free\_gb}, and a maximum term limit \texttt{max\_terms}.
+
+\textbf{Arguments:} - \texttt{coeffs} (list{[}dict{]}): A list of length
+\(n_{\text{max}} + 1\), where the \(n\)-th element is a dictionary
+representing the sparse multivariate polynomial coefficient
+\(c_n(x_1, \dots, x_N)\). - \texttt{max\_order} (int): The truncation
+order \(n_{\text{max}}\). - \texttt{min\_free\_gb} (float, default:
+\texttt{0.0}): The minimum free system RAM (in GB) required before
+raising a \texttt{MemoryError}. - \texttt{max\_terms} (int, default:
+\texttt{10\_000\_000}): The maximum allowed sum of all non-zero terms
+across all coefficient dictionaries before raising a
+\texttt{MemoryError}.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries([\{\}, \{(}\DecValTok{0}\NormalTok{,): }\FloatTok{1.0}\NormalTok{, (}\DecValTok{1}\NormalTok{,): }\FloatTok{2.0}\NormalTok{\}], max\_order}\OperatorTok{=}\DecValTok{1}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"PolySeries coeffs:"}\NormalTok{, ps.coeffs)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{PolySeries coeffs: [\{\}, \{(0,): 1.0, (1,): 2.0\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.zero}}{PolySeries.zero}}\label{polyseries.zero}
+
+The \texttt{zero} class method instantiates a \texttt{PolySeries} object
+representing the zero series up to a specified maximum order. The
+mathematical definition is: \begin{equation}
+P(t; x_1, \dots, x_N) = \sum_{n=0}^{n_{\text{max}}} 0 \cdot t^n = 0
+\end{equation} The code constructs a list of \texttt{max\_order\ +\ 1}
+empty dictionaries and returns the corresponding \texttt{PolySeries}
+instance.
+
+\textbf{Arguments:} - \texttt{max\_order} (int, default: \texttt{10}):
+The truncation order \(n_{\text{max}}\). - \texttt{min\_free\_gb}
+(float, default: \texttt{0.0}): Memory guard parameter. -
+\texttt{max\_terms} (int, default: \texttt{10\_000\_000}): Memory guard
+parameter.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{ps\_zero }\OperatorTok{=}\NormalTok{ PolySeries.zero(max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_zero:"}\NormalTok{, ps\_zero.coeffs)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{ps\_zero: [\{\}, \{\}, \{\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.from\_scalar}}{PolySeries.from\_scalar}}\label{polyseries.from_scalar}
+
+The \texttt{from\_scalar} class method initializes a \texttt{PolySeries}
+object representing a constant scalar value. The generated series takes
+the form: \begin{equation}
+P(t; x_1, \dots, x_N) = c_0 + \sum_{n=1}^{n_{\text{max}}} 0 \cdot t^n
+\end{equation} where the coefficient \(c_0\) is mapped to the
+zero-exponent tuple \((0, \dots, 0)\) of length \texttt{num\_vars}.
+
+\textbf{Arguments:} - \texttt{scalar} (float/complex): The constant
+value \(c_0\). - \texttt{num\_vars} (int): The number of formal
+variables \(N\) in the polynomial ring. - \texttt{max\_order} (int,
+default: \texttt{10}): The truncation order \(n_{\text{max}}\). -
+\texttt{min\_free\_gb} (float, default: \texttt{0.0}): Memory guard
+parameter. - \texttt{max\_terms} (int, default: \texttt{10\_000\_000}):
+Memory guard parameter.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{ps\_scalar }\OperatorTok{=}\NormalTok{ PolySeries.from\_scalar(}\FloatTok{1.5}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{2}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_scalar:"}\NormalTok{, ps\_scalar.coeffs)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{ps\_scalar: [\{(0, 0): 1.5\}, \{\}, \{\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.check\_memory}}{PolySeries.check\_memory}}\label{polyseries.check_memory}
+
+The \texttt{check\_memory} method ensures that the memory footprint of
+the \texttt{PolySeries} object remains within specified boundaries. It
+evaluates the total number of non-zero terms across all coefficient
+dictionaries, \(\sum_{n=0}^{n_{\text{max}}} |c_n|\), and checks it
+against \texttt{max\_terms}. It also queries the system for available
+RAM and ensures it exceeds \texttt{min\_free\_gb}. If either condition
+is violated, a \texttt{MemoryError} is raised.
+
+\textbf{Arguments:} None.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries.from\_scalar(}\FloatTok{1.5}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{2}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
+\NormalTok{ps.check\_memory() }\CommentTok{\# Returns silently if memory is sufficient}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Memory check passed."}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Memory check passed.}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.prune\_eps}}{PolySeries.prune\_eps}}\label{polyseries.prune_eps}
+
+The \texttt{prune\_eps} method truncates elements from the sparse
+coefficient dictionaries whose absolute values are below a given
+threshold \(\epsilon\). For a given coefficient tuple
+\(k = (k_1, \dots, k_N)\) at order \(n\), the element is removed if:
+\begin{equation}
+|c_n(k_1, \dots, k_N)| < \epsilon
+\end{equation} This procedure removes negligible floating-point
+artifacts during algebraic manipulations.
+
+\textbf{Arguments:} - \texttt{eps} (float, default: \texttt{1e-12}): The
+numerical threshold \(\epsilon\).
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries([\{(}\DecValTok{0}\NormalTok{,): }\FloatTok{1.0}\NormalTok{, (}\DecValTok{1}\NormalTok{,): }\FloatTok{1e{-}15}\NormalTok{\}], max\_order}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{ps.prune\_eps(eps}\OperatorTok{=}\FloatTok{1e{-}12}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"ps pruned:"}\NormalTok{, ps.coeffs)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{ps pruned: [\{(0,): 1.0\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.integrate\_vars}}{PolySeries.integrate\_vars}}\label{polyseries.integrate_vars}
+
+The \texttt{integrate\_vars} method extracts the constant term of the
+series with respect to a specified subset of variables. Given a subset
+of variable indices \(I = \{i_1, \dots, i_m\}\), the integration
+corresponds to extracting terms where the respective exponents \(k_i\)
+are zero: \begin{equation}
+c_n'(x_1, \dots, x_N) = \oint \left( \prod_{i \in I} \frac{dx_i}{2 \pi i x_i} \right) c_n(x_1, \dots, x_N)
+\end{equation} In the implementation, this is achieved by filtering the
+sparse dictionaries at each order, retaining only the keys
+\((k_1, \dots, k_N)\) satisfying \(k_i = 0\) for all \(i \in I\).
+
+\textbf{Arguments:} - \texttt{var\_indices} (list{[}int{]}): A list of
+integer indices corresponding to the variables \(x_i\) to integrate over
+(i.e., extracting the zero-exponent terms).
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}x\textquotesingle{}}\NormalTok{)}
+\NormalTok{ps\_sympy }\OperatorTok{=}\NormalTok{ PolySeries.from\_sympy(x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+} \DecValTok{2}\OperatorTok{*}\NormalTok{x }\OperatorTok{+} \DecValTok{1}\NormalTok{, variables}\OperatorTok{=}\NormalTok{[x], t\_power}\OperatorTok{=}\DecValTok{1}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{1}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
+\NormalTok{ps\_integrated }\OperatorTok{=}\NormalTok{ ps\_sympy.integrate\_vars([}\DecValTok{0}\NormalTok{])}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_integrated:"}\NormalTok{, ps\_integrated.coeffs)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{ps\_integrated: [\{\}, \{(0,): (1+0j)\}, \{\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.get\_constant\_term\_series}}{PolySeries.get\_constant\_term\_series}}\label{polyseries.get_constant_term_series}
+
+The \texttt{get\_constant\_term\_series} method extracts the fully
+unrefined Hilbert series from the \texttt{PolySeries} object. It
+isolates the coefficients associated with the zero-exponent tuple for
+all variables: \begin{equation}
+c_n' = c_n(0, \dots, 0)
+\end{equation} The method returns a list of these scalar coefficients
+\([c_0', c_1', \dots, c_{n_{\text{max}}}']\).
+
+\textbf{Arguments:} None.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}x\textquotesingle{}}\NormalTok{)}
+\NormalTok{ps\_sympy }\OperatorTok{=}\NormalTok{ PolySeries.from\_sympy(x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+} \DecValTok{2}\OperatorTok{*}\NormalTok{x }\OperatorTok{+} \DecValTok{1}\NormalTok{, variables}\OperatorTok{=}\NormalTok{[x], t\_power}\OperatorTok{=}\DecValTok{1}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{1}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_constant\_term\_series:"}\NormalTok{, ps\_sympy.get\_constant\_term\_series())}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{ps\_constant\_term\_series: [0.0, (1+0j), 0.0]}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texorpdfstring{\texttt{PolySeries.from\_sympy}}{PolySeries.from\_sympy}}\label{polyseries.from_sympy}
+
+The \texttt{from\_sympy} class method converts a symbolic \texttt{sympy}
+expression into a sparse dictionary representation within a
+\texttt{PolySeries} object. Given an expression \(E(x_1, \dots, x_N)\),
+the method decomposes it into monomials: \begin{equation}
+E(x_1, \dots, x_N) = \sum_{k_1, \dots, k_N} a_{k_1, \dots, k_N} \prod_{i=1}^{N} x_i^{k_i}
+\end{equation} It assigns this polynomial as the coefficient of
+\(t^{n_{\text{power}}}\) in the constructed \texttt{PolySeries}.
+
+\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The symbolic
+polynomial \(E(x_1, \dots, x_N)\). - \texttt{variables} (list): The list
+of \texttt{sympy} variables corresponding to \(x_1, \dots, x_N\). -
+\texttt{t\_power} (int): The exponent \(n_{\text{power}}\) of \(t\) for
+which this polynomial is the coefficient. - \texttt{num\_vars} (int):
+The total number of variables \(N\). - \texttt{max\_order} (int,
+default: \texttt{10}): The truncation order \(n_{\text{max}}\). -
+\texttt{min\_free\_gb} (float, default: \texttt{0.0}): Memory guard
+parameter. - \texttt{max\_terms} (int, default: \texttt{10\_000\_000}):
+Memory guard parameter.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}x\textquotesingle{}}\NormalTok{)}
+\NormalTok{ps\_sympy }\OperatorTok{=}\NormalTok{ PolySeries.from\_sympy(x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+} \DecValTok{2}\OperatorTok{*}\NormalTok{x }\OperatorTok{+} \DecValTok{1}\NormalTok{, variables}\OperatorTok{=}\NormalTok{[x], t\_power}\OperatorTok{=}\DecValTok{1}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{1}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_sympy:"}\NormalTok{, ps\_sympy.coeffs)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{ps\_sympy: [\{\}, \{(0,): (1+0j), (2,): (1+0j), (1,): (2+0j)\}, \{\}]}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.utils.utils}}{mqtools.hilbert\_series.utils.utils}}\label{mqtools.hilbert_series.utils.utils}
+
+\subsubsection{Required Modules}\label{required-modules-7}
+
+\textbf{Required Modules:} \texttt{mqtools.hilbert\_series.utils.utils},
+\texttt{mqtools.hilbert\_series.utils.plethystics}, \texttt{sympy}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{mqtools.hilbert\_series.utils.plethystics}: Provides core
+  plethystic exponential logic, specifically the \texttt{PL} function
+  required by the \texttt{resume\_it} implementation to extract
+  algebraic generators from truncated series expansions.
+\end{itemize}
+
+\paragraph{collect\_expansion}\label{collect_expansion}
+
+Regroups the terms of a generic Hilbert series expansion with respect to
+a specific fugacity variable. The function resolves fractional powers
+over topological fugacities and simplifies the overall expression.
+
+For a series \(\mathcal{H}(t, \mathbf{x})\), the implementation extracts
+the coefficients for each polynomial order in \(t\), performing the
+decomposition: \begin{equation}
+\mathcal{H}(t, \mathbf{x}) = \sum_{k=0}^{\infty} c_k(\mathbf{x}) t^k
+\end{equation} where \(c_k(\mathbf{x})\) are polynomials in the
+remaining fugacities \(\mathbf{x}\).
+
+\textbf{Arguments:} - \texttt{expr}: The SymPy expression or polynomial
+to collect. - \texttt{var}: The SymPy symbol with respect to which the
+expression should be collected (e.g., \(t\)).
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ collect\_expansion}
+
+\NormalTok{t, x }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t x\textquotesingle{}}\NormalTok{)}
+\NormalTok{expr }\OperatorTok{=}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+}\NormalTok{ t }\OperatorTok{*}\NormalTok{ x }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\NormalTok{(sp.Rational(}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{)) }\OperatorTok{*}\NormalTok{ x}
+\BuiltInTok{print}\NormalTok{(collect\_expansion(expr, t))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{sqrt(t)*x + t**2*(x**2 + x) + t*x}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{omega\_Z2\_replace}\label{omega_z2_replace}
+
+Implements a \(\mathbb{Z}_2\) symmetry reduction on a polynomial
+expression by restricting integer powers of a selected parity fugacity,
+denoted as \(\omega\).
+
+Physically, \(\omega\) tracks a \(\mathbb{Z}_2\) topological symmetry,
+such as the \(\mathbb{Z}_2\) center of a gauge group. The function
+iteratively enforces the relation: \begin{equation}
+\omega^n \to \begin{cases} 1 & n \text{ is even} \\ \omega & n \text{ is odd} \end{cases}
+\end{equation}
+
+\textbf{Arguments:} - \texttt{expr}: The SymPy expression on which to
+apply the reduction. - \texttt{omega\_var}: The SymPy symbol
+corresponding to the \(\mathbb{Z}_2\) fugacity.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ omega\_Z2\_replace}
+
+\NormalTok{t, omega }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t omega\textquotesingle{}}\NormalTok{)}
+\NormalTok{expr2 }\OperatorTok{=}\NormalTok{ omega}\OperatorTok{**}\DecValTok{4} \OperatorTok{+}\NormalTok{ omega}\OperatorTok{**}\DecValTok{3}\OperatorTok{*}\NormalTok{t}\OperatorTok{**}\DecValTok{2} \OperatorTok{+}\NormalTok{ omega}\OperatorTok{**}\DecValTok{2}\OperatorTok{*}\NormalTok{t }\OperatorTok{+}\NormalTok{ omega}\OperatorTok{*}\NormalTok{t}\OperatorTok{**}\DecValTok{3}
+\BuiltInTok{print}\NormalTok{(omega\_Z2\_replace(expr2, omega))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{omega*t**3 + omega*t**2 + t + 1}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{to\_latex}\label{to_latex}
+
+Converts a SymPy expression or polynomial into a LaTeX formatted string.
+The function ensures that numbered fugacity variables (e.g.,
+\(x_1, z_0\)) are rendered with proper subscript formatting in the
+mathematical output.
+
+\textbf{Arguments:} - \texttt{expr}: The SymPy expression to convert to
+LaTeX.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ to\_latex}
+
+\NormalTok{t, x\_1, z\_0 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t x\_1 z\_0\textquotesingle{}}\NormalTok{)}
+\NormalTok{expr3 }\OperatorTok{=}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x\_1 }\OperatorTok{+} \DecValTok{3} \OperatorTok{*}\NormalTok{ z\_0}\OperatorTok{**}\DecValTok{2}
+\BuiltInTok{print}\NormalTok{(to\_latex(expr3))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{3 z\_\{0\}\^{}\{2\} + t\^{}\{2\} x\_\{1\}}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{to\_mathematica}\label{to_mathematica}
+
+Converts a SymPy expression or polynomial into a format directly
+parsable by Mathematica. The function transforms indexed fugacity
+variables into Mathematica array syntax (e.g., \(z_0 \to z[0]\)).
+
+\textbf{Arguments:} - \texttt{expr}: The SymPy expression to convert to
+Mathematica syntax.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ to\_mathematica}
+
+\NormalTok{t, x\_1, z\_0 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t x\_1 z\_0\textquotesingle{}}\NormalTok{)}
+\NormalTok{expr3 }\OperatorTok{=}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x\_1 }\OperatorTok{+} \DecValTok{3} \OperatorTok{*}\NormalTok{ z\_0}\OperatorTok{**}\DecValTok{2}
+\BuiltInTok{print}\NormalTok{(to\_mathematica(expr3))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{t\^{}2*x[1] + 3*z[0]\^{}2}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{resume\_it}\label{resume_it}
+
+Reconstructs the exact rational function representation of a truncated
+Hilbert series expansion. The algorithm relies on the assumption that
+the unrefined Hilbert series evaluates to a rational function whose
+numerator is palindromic.
+
+The algorithm factors out the leading non-zero term and extracts the
+algebraic generators by computing the plethystic logarithm of the
+normalized series up to the truncation order. Letting the normalized,
+truncated series be \(\mathcal{H}_{\text{trunc}}(t)\), the function
+tests candidate denominators constructed from subsets of the generators
+\(\{(d_i, c_i)\}\), where \(d_i\) is the degree and \(c_i>0\) the
+coefficient in the plethystic logarithm. For a chosen set of denominator
+exponents \(a_i\), it computes the tentative numerator: \begin{equation}
+\mathcal{N}_{\text{trunc}}(t) = \mathcal{H}_{\text{trunc}}(t) \prod_i \left( 1 - t^{d_i} \right)^{a_i}
+\end{equation} The algorithm searches for a palindromic (or
+anti-palindromic) prefix of degree \(D\) within the coefficients of
+\(\mathcal{N}_{\text{trunc}}(t)\). If such a structure is detected, it
+symbolically reconstructs the full rational function \(\mathcal{H}(t)\).
+
+\textbf{Arguments:} - \texttt{poly}: A SymPy polynomial in \texttt{var}
+representing the truncated series. - \texttt{var}: The SymPy symbol with
+respect to which the series is expanded. - \texttt{max\_order} (Default:
+\texttt{None}): The maximum order to which the polynomial is truncated.
+If \texttt{None}, the degree of the polynomial is used. -
+\texttt{min\_zeros} (Default: \texttt{0}): The minimum number of
+identically zero terms required at the tail of the polynomial to declare
+termination. - \texttt{max\_denom\_power} (Default: \texttt{50}): The
+maximum sum of exponents in the trial denominator to restrict the
+combinatorial search space.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ resume\_it}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PL}
+
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
+\NormalTok{f }\OperatorTok{=}\NormalTok{ (}\DecValTok{1} \OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{3}\NormalTok{) }\OperatorTok{/}\NormalTok{ ((}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t) }\OperatorTok{*}\NormalTok{ (}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}\NormalTok{))}
+\NormalTok{poly }\OperatorTok{=}\NormalTok{ sp.series(f, t, }\DecValTok{0}\NormalTok{, }\DecValTok{10}\NormalTok{).removeO()}
+
+\BuiltInTok{print}\NormalTok{(resume\_it(poly, t, max\_order}\OperatorTok{=}\DecValTok{9}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{t + 1}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\section{Lie Algebras \& Group Theory} \label{lie_algebras}
+
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.characters}}{mqtools.hilbert\_series.algebra.characters}}\label{mqtools.hilbert_series.algebra.characters}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.algebra.characters}, \texttt{sympy}
@@ -6497,7 +7380,7 @@ prefix for the generated variables (default is \texttt{"z"}).
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.algebra.lieart}
@@ -7014,7 +7897,9 @@ Output:
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.nilpotent\_orbits.catalog}}{mqtools.nilpotent\_orbits.catalog}}\label{mqtools.nilpotent_orbits.catalog}
+\section{Nilpotent Orbits}\label{nilpotent_orbits}
+
+\subsection{\texorpdfstring{\texttt{mqtools.nilpotent\_orbits.catalog}}{mqtools.nilpotent\_orbits.catalog}}\label{mqtools.nilpotent_orbits.catalog}
 
 \textbf{Required Modules:} \texttt{mqtools.nilpotent\_orbits.catalog}
 
@@ -7303,872 +8188,6 @@ name (e.g., \texttt{\textquotesingle{}A2\textquotesingle{}},
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.utils.factorization}}{mqtools.hilbert\_series.utils.factorization}}\label{mqtools.hilbert_series.utils.factorization}
 
-\textbf{Required Modules:}
-\texttt{mqtools.hilbert\_series.utils.factorization},
-\texttt{mqtools.core}, \texttt{mqtools.quiver}
-
-This module identifies factorizable sub-structures within quiver gauge
-theories.
-
-\subsubsection{\texorpdfstring{\texttt{find\_cut\_vertices}}{find\_cut\_vertices}}\label{find_cut_vertices}
-
-The algorithm isolates gauge nodes and determines the set of
-articulation points (cut vertices) within the gauge graph. Removing an
-articulation point disconnects the gauge graph, indicating that the
-moduli space geometry factorizes over this node.
-
-The set of cut vertices \(V_{\text{cut}}\) is defined as:
-
-\begin{equation}
-V_{\text{cut}} = \{ v \in V_{\text{gauge}} \mid \pi_0(G \setminus \{v\}) > \pi_0(G) \}
-\end{equation}
-
-where \(G = (V_{\text{gauge}}, E_{\text{gauge}})\) is the induced
-subgraph of gauge nodes and \(\pi_0\) counts the number of connected
-components.
-
-\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
-gauge theory.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
-\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.factorization }\ImportTok{import}\NormalTok{ find\_cut\_vertices}
-
-\NormalTok{node\_list }\OperatorTok{=}\NormalTok{ [}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{]}
-\NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{3}\NormalTok{), (}\DecValTok{3}\NormalTok{, }\DecValTok{4}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{5}\NormalTok{), (}\DecValTok{5}\NormalTok{, }\DecValTok{6}\NormalTok{)]}
-\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(node\_list, edges)}
-
-\NormalTok{cuts }\OperatorTok{=}\NormalTok{ find\_cut\_vertices(q)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"Cut vertices:"}\NormalTok{, cuts)}
-\end{Highlighting}
-\end{Shaded}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Cut vertices: \{2\}}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{decompose\_branches}}{decompose\_branches}}\label{decompose_branches}
-
-This function takes a cut vertex and partitions the quiver into disjoint
-branches that meet only at the cut vertex. Each branch represents an
-independent sector of the geometry.
-
-For a cut vertex \(v \in V_{\text{cut}}\), the gauge graph
-\(G = (V_{\text{gauge}}, E_{\text{gauge}})\) is split into connected
-components \(\mathcal{C}_i\) of \(G \setminus \{v\}\). The \(i\)-th
-branch is defined as:
-
-\begin{equation}
-B_i = \mathcal{C}_i \cup \{v\}
-\end{equation}
-
-\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
-gauge theory. - \texttt{cut\_vertex} (\texttt{int}): The index of the
-cut vertex.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
-\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.factorization }\ImportTok{import}\NormalTok{ decompose\_branches}
-
-\NormalTok{node\_list }\OperatorTok{=}\NormalTok{ [}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{]}
-\NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{3}\NormalTok{), (}\DecValTok{3}\NormalTok{, }\DecValTok{4}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{5}\NormalTok{), (}\DecValTok{5}\NormalTok{, }\DecValTok{6}\NormalTok{)]}
-\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(node\_list, edges)}
-
-\NormalTok{branches }\OperatorTok{=}\NormalTok{ decompose\_branches(q, }\DecValTok{2}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"Branches:"}\NormalTok{, branches)}
-\end{Highlighting}
-\end{Shaded}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Branches: [\{1, 2\}, \{2, 3\}, \{2, 5\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{group\_isomorphic\_branches}}{group\_isomorphic\_branches}}\label{group_isomorphic_branches}
-
-To optimize Hilbert series computations, we group structurally identical
-branches. Two branches \(B_i\) and \(B_j\) are isomorphic if there
-exists a graph isomorphism \(\phi: B_i \to B_j\) that preserves node
-ranks, algebras, flavor properties, background fluxes, and edge weights.
-
-The function identifies equivalence classes \([B_k]\) of isomorphic
-branches and returns the representative branch along with the explicit
-isomorphism mappings.
-
-\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
-gauge theory. - \texttt{branches} (\texttt{List{[}Set{[}int{]}{]}}): The
-list of branch nodes.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
-\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.factorization }\ImportTok{import}\NormalTok{ decompose\_branches, group\_isomorphic\_branches}
-
-\NormalTok{node\_list }\OperatorTok{=}\NormalTok{ [}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{),}
-\NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{),}
-\NormalTok{]}
-\NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{3}\NormalTok{), (}\DecValTok{3}\NormalTok{, }\DecValTok{4}\NormalTok{), (}\DecValTok{2}\NormalTok{, }\DecValTok{5}\NormalTok{), (}\DecValTok{5}\NormalTok{, }\DecValTok{6}\NormalTok{)]}
-\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(node\_list, edges)}
-
-\NormalTok{branches }\OperatorTok{=}\NormalTok{ decompose\_branches(q, }\DecValTok{2}\NormalTok{)}
-\NormalTok{grouped }\OperatorTok{=}\NormalTok{ group\_isomorphic\_branches(q, branches)}
-\ControlFlowTok{for}\NormalTok{ rep, mappings }\KeywordTok{in}\NormalTok{ grouped:}
-    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Rep: }\SpecialCharTok{\{}\NormalTok{rep}\SpecialCharTok{\}}\SpecialStringTok{ Mappings: }\SpecialCharTok{\{}\NormalTok{mappings}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Rep: \{1, 2\} Mappings: [\{1: 1, 2: 2\}, \{2: 1, 3: 2\}, \{2: 1, 5: 2\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.utils.plethystics}}{mqtools.hilbert\_series.utils.plethystics}}\label{mqtools.hilbert_series.utils.plethystics}
-
-\subsection{Required Modules}\label{required-modules-6}
-
-\textbf{Required Modules:}
-\texttt{mqtools.hilbert\_series.utils.plethystics}, \texttt{sympy}
-
-There are no required modules for
-\texttt{mqtools.hilbert\_series.utils.plethystics}.
-
-\subsection{Functions and Methods}\label{functions-and-methods}
-
-\emph{Note: All functions and the \texttt{PolySeries} class include
-native Python docstrings accessible via the \texttt{help()} function.}
-
-\subsubsection{\texorpdfstring{\texttt{PE}}{PE}}\label{pe}
-
-The function \texttt{PE} computes the plethystic exponential of a given
-function \(f(t)\). The plethystic exponential is defined as:
-\begin{equation}
-\text{PE}[f(t)] = \exp\left( \sum_{k=1}^{\infty} \frac{1}{k} f(t^k) \right)
-\end{equation} The implementation supports multiple input types via
-single dispatch: lists of series coefficients, symbolic
-\texttt{sympy.Expr} functions, and \texttt{PolySeries} objects. For list
-inputs, the code uses a Newton--Girard recurrence relation on the
-coefficients \(c_n\) to compute the plethystic exponential up to a given
-order \(N\). For symbolic expressions, it extracts the Taylor series
-coefficients up to the desired order and delegates to the list
-implementation, subsequently recombining the series into a polynomial in
-the main variable. For \texttt{PolySeries}, it leverages sparse
-dictionary representations of multivariate polynomials and computes the
-recurrence relation on the coefficient dictionaries.
-
-\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
-\texttt{PolySeries}): The input function \(f(t)\) to transform. -
-\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
-\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
-\texttt{sympy} variables where the first element is the main expansion
-variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
-optionally specify the number of variables. - \texttt{order} (int,
-default: \texttt{10}): The truncation order \(N\) for the series
-expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
-\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
-of coefficients instead of a recombined symbolic expression. -
-\texttt{fugacities} (list, default: \texttt{None}): An optional list of
-fugacity variables to scale as \(v \to v^k\) during the plethystic
-substitution. Automatically inferred from \texttt{sympy.Expr} free
-symbols if not provided.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PE}
-
-\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
-\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PE list:"}\NormalTok{, PE(f\_list))}
-
-\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PE expr:"}\NormalTok{, PE(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{PE list: [1, 1, 2, 3]}
-\NormalTok{PE expr: 2*t**3 + 2*t**2 + t + 1}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PL}}{PL}}\label{pl}
-
-The function \texttt{PL} evaluates the plethystic logarithm, which is
-the inverse of the plethystic exponential. The plethystic logarithm is
-given by: \begin{equation}
-\text{PL}[f(t)] = \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log(f(t^k))
-\end{equation} where \(\mu(k)\) denotes the Möbius function. The
-implementation requires the constant term of the series to be non-zero
-(theoretically \(1\)). It computes the formal logarithm of the series
-using the recurrence
-\(L_n = A_n - \frac{1}{n} \sum_{k=1}^{n-1} k L_k A_{n-k}\) and
-subsequently applies the Möbius inversion to obtain the plethystic
-logarithm coefficients. This operation applies across list,
-\texttt{sympy.Expr}, and \texttt{PolySeries} types.
-
-\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
-\texttt{PolySeries}): The input function \(f(t)\) to transform. -
-\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
-\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
-\texttt{sympy} variables where the first element is the main expansion
-variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
-optionally specify the number of variables. - \texttt{order} (int,
-default: \texttt{10}): The truncation order \(N\) for the series
-expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
-\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
-of coefficients instead of a recombined symbolic expression. -
-\texttt{fugacities} (list, default: \texttt{None}): An optional list of
-fugacity variables to scale as \(v \to v^k\) during the plethystic
-substitution. Automatically inferred from \texttt{sympy.Expr} free
-symbols if not provided.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PE, PL}
-
-\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
-\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PL list:"}\NormalTok{, PL(PE(f\_list)))}
-
-\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PL expr:"}\NormalTok{, PL(PE(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{PL list: [0, 1, 1, 1]}
-\NormalTok{PL expr: t**2 + t}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PEF}}{PEF}}\label{pef}
-
-The function \texttt{PEF} computes the fermionic plethystic exponential
-of a function \(f(t)\). The fermionic plethystic exponential is defined
-with an alternating sign: \begin{equation}
-\text{PEF}[f(t)] = \exp\left( \sum_{k=1}^{\infty} \frac{(-1)^{k+1}}{k} f(t^k) \right)
-\end{equation} The implementation mirrors that of \texttt{PE}, but
-weights the \(k\)-th term in the exponent by a factor of \((-1)^{k+1}\).
-This operation incorporates Fermi statistics, which dictate
-antisymmetrization, when enumerating invariants involving fermionic
-operators. The code supports lists, \texttt{sympy.Expr}, and
-\texttt{PolySeries} inputs.
-
-\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
-\texttt{PolySeries}): The input function \(f(t)\) to transform. -
-\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
-\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
-\texttt{sympy} variables where the first element is the main expansion
-variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
-optionally specify the number of variables. - \texttt{order} (int,
-default: \texttt{10}): The truncation order \(N\) for the series
-expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
-\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
-of coefficients instead of a recombined symbolic expression. -
-\texttt{fugacities} (list, default: \texttt{None}): An optional list of
-fugacity variables to scale as \(v \to v^k\) during the plethystic
-substitution. Automatically inferred from \texttt{sympy.Expr} free
-symbols if not provided.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PEF}
-
-\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
-\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PEF list:"}\NormalTok{, PEF(f\_list))}
-
-\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PEF expr:"}\NormalTok{, PEF(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{PEF list: [1, 1, 1, 2]}
-\NormalTok{PEF expr: t**3 + t**2 + t + 1}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PLF}}{PLF}}\label{plf}
-
-The function \texttt{PLF} evaluates the fermionic plethystic logarithm,
-which is the inverse of \texttt{PEF}. The formula for the fermionic
-plethystic logarithm is: \begin{equation}
-\text{PLF}[f(t)] = \sum_{k=1}^{\infty} \frac{\mu(k) (-1)^{k+1}}{k} \log(f(t^k))
-\end{equation} The code calculates the formal logarithm \(L_n\) via the
-standard recurrence relation and subsequently applies the Möbius
-inversion equipped with the alternating sign factor \((-1)^{k+1}\). It
-supports inputs of type list, \texttt{sympy.Expr}, and
-\texttt{PolySeries}.
-
-\textbf{Arguments:} - \texttt{f} (list, \texttt{sympy.Expr}, or
-\texttt{PolySeries}): The input function \(f(t)\) to transform. -
-\texttt{vars\_or\_order} (list or int, default: \texttt{None}): If
-\texttt{f} is a symbolic \texttt{sympy.Expr}, this must be a list of
-\texttt{sympy} variables where the first element is the main expansion
-variable \(t\). If \texttt{f} is a \texttt{PolySeries}, this can
-optionally specify the number of variables. - \texttt{order} (int,
-default: \texttt{10}): The truncation order \(N\) for the series
-expansion. - \texttt{as\_list} (bool, default: \texttt{False}): If
-\texttt{True} when \texttt{f} is a \texttt{sympy.Expr}, returns the list
-of coefficients instead of a recombined symbolic expression. -
-\texttt{fugacities} (list, default: \texttt{None}): An optional list of
-fugacity variables to scale as \(v \to v^k\) during the plethystic
-substitution. Automatically inferred from \texttt{sympy.Expr} free
-symbols if not provided.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PEF, PLF}
-
-\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
-\NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PLF list:"}\NormalTok{, PLF(PEF(f\_list)))}
-
-\NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PLF expr:"}\NormalTok{, PLF(PEF(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{PLF list: [0, 1, 1, 1]}
-\NormalTok{PLF expr: t**2 + t}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.\_\_init\_\_}}{PolySeries.\_\_init\_\_}}\label{polyseries.__init__}
-
-The \texttt{PolySeries} class represents a truncated power series in a
-formal variable \(t\), where the coefficient at order \(n\) is a sparse
-multivariate polynomial. The series is represented as: \begin{equation}
-P(t; x_1, \dots, x_N) = \sum_{n=0}^{n_{\text{max}}} c_n(x_1, \dots, x_N) t^n
-\end{equation} where each coefficient \(c_n(x_1, \dots, x_N)\) is stored
-as a dictionary mapping a tuple of exponents \((k_1, \dots, k_N)\) to
-its numerical coefficient. The \texttt{\_\_init\_\_} method instantiates
-the object with a list of these coefficient dictionaries, the maximum
-truncation order \texttt{max\_order}, a memory guard parameter
-\texttt{min\_free\_gb}, and a maximum term limit \texttt{max\_terms}.
-
-\textbf{Arguments:} - \texttt{coeffs} (list{[}dict{]}): A list of length
-\(n_{\text{max}} + 1\), where the \(n\)-th element is a dictionary
-representing the sparse multivariate polynomial coefficient
-\(c_n(x_1, \dots, x_N)\). - \texttt{max\_order} (int): The truncation
-order \(n_{\text{max}}\). - \texttt{min\_free\_gb} (float, default:
-\texttt{0.0}): The minimum free system RAM (in GB) required before
-raising a \texttt{MemoryError}. - \texttt{max\_terms} (int, default:
-\texttt{10\_000\_000}): The maximum allowed sum of all non-zero terms
-across all coefficient dictionaries before raising a
-\texttt{MemoryError}.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries([\{\}, \{(}\DecValTok{0}\NormalTok{,): }\FloatTok{1.0}\NormalTok{, (}\DecValTok{1}\NormalTok{,): }\FloatTok{2.0}\NormalTok{\}], max\_order}\OperatorTok{=}\DecValTok{1}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PolySeries coeffs:"}\NormalTok{, ps.coeffs)}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{PolySeries coeffs: [\{\}, \{(0,): 1.0, (1,): 2.0\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.zero}}{PolySeries.zero}}\label{polyseries.zero}
-
-The \texttt{zero} class method instantiates a \texttt{PolySeries} object
-representing the zero series up to a specified maximum order. The
-mathematical definition is: \begin{equation}
-P(t; x_1, \dots, x_N) = \sum_{n=0}^{n_{\text{max}}} 0 \cdot t^n = 0
-\end{equation} The code constructs a list of \texttt{max\_order\ +\ 1}
-empty dictionaries and returns the corresponding \texttt{PolySeries}
-instance.
-
-\textbf{Arguments:} - \texttt{max\_order} (int, default: \texttt{10}):
-The truncation order \(n_{\text{max}}\). - \texttt{min\_free\_gb}
-(float, default: \texttt{0.0}): Memory guard parameter. -
-\texttt{max\_terms} (int, default: \texttt{10\_000\_000}): Memory guard
-parameter.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{ps\_zero }\OperatorTok{=}\NormalTok{ PolySeries.zero(max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_zero:"}\NormalTok{, ps\_zero.coeffs)}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{ps\_zero: [\{\}, \{\}, \{\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.from\_scalar}}{PolySeries.from\_scalar}}\label{polyseries.from_scalar}
-
-The \texttt{from\_scalar} class method initializes a \texttt{PolySeries}
-object representing a constant scalar value. The generated series takes
-the form: \begin{equation}
-P(t; x_1, \dots, x_N) = c_0 + \sum_{n=1}^{n_{\text{max}}} 0 \cdot t^n
-\end{equation} where the coefficient \(c_0\) is mapped to the
-zero-exponent tuple \((0, \dots, 0)\) of length \texttt{num\_vars}.
-
-\textbf{Arguments:} - \texttt{scalar} (float/complex): The constant
-value \(c_0\). - \texttt{num\_vars} (int): The number of formal
-variables \(N\) in the polynomial ring. - \texttt{max\_order} (int,
-default: \texttt{10}): The truncation order \(n_{\text{max}}\). -
-\texttt{min\_free\_gb} (float, default: \texttt{0.0}): Memory guard
-parameter. - \texttt{max\_terms} (int, default: \texttt{10\_000\_000}):
-Memory guard parameter.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{ps\_scalar }\OperatorTok{=}\NormalTok{ PolySeries.from\_scalar(}\FloatTok{1.5}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{2}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_scalar:"}\NormalTok{, ps\_scalar.coeffs)}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{ps\_scalar: [\{(0, 0): 1.5\}, \{\}, \{\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.check\_memory}}{PolySeries.check\_memory}}\label{polyseries.check_memory}
-
-The \texttt{check\_memory} method ensures that the memory footprint of
-the \texttt{PolySeries} object remains within specified boundaries. It
-evaluates the total number of non-zero terms across all coefficient
-dictionaries, \(\sum_{n=0}^{n_{\text{max}}} |c_n|\), and checks it
-against \texttt{max\_terms}. It also queries the system for available
-RAM and ensures it exceeds \texttt{min\_free\_gb}. If either condition
-is violated, a \texttt{MemoryError} is raised.
-
-\textbf{Arguments:} None.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries.from\_scalar(}\FloatTok{1.5}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{2}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
-\NormalTok{ps.check\_memory() }\CommentTok{\# Returns silently if memory is sufficient}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"Memory check passed."}\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Memory check passed.}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.prune\_eps}}{PolySeries.prune\_eps}}\label{polyseries.prune_eps}
-
-The \texttt{prune\_eps} method truncates elements from the sparse
-coefficient dictionaries whose absolute values are below a given
-threshold \(\epsilon\). For a given coefficient tuple
-\(k = (k_1, \dots, k_N)\) at order \(n\), the element is removed if:
-\begin{equation}
-|c_n(k_1, \dots, k_N)| < \epsilon
-\end{equation} This procedure removes negligible floating-point
-artifacts during algebraic manipulations.
-
-\textbf{Arguments:} - \texttt{eps} (float, default: \texttt{1e-12}): The
-numerical threshold \(\epsilon\).
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries([\{(}\DecValTok{0}\NormalTok{,): }\FloatTok{1.0}\NormalTok{, (}\DecValTok{1}\NormalTok{,): }\FloatTok{1e{-}15}\NormalTok{\}], max\_order}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
-\NormalTok{ps.prune\_eps(eps}\OperatorTok{=}\FloatTok{1e{-}12}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"ps pruned:"}\NormalTok{, ps.coeffs)}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{ps pruned: [\{(0,): 1.0\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.integrate\_vars}}{PolySeries.integrate\_vars}}\label{polyseries.integrate_vars}
-
-The \texttt{integrate\_vars} method extracts the constant term of the
-series with respect to a specified subset of variables. Given a subset
-of variable indices \(I = \{i_1, \dots, i_m\}\), the integration
-corresponds to extracting terms where the respective exponents \(k_i\)
-are zero: \begin{equation}
-c_n'(x_1, \dots, x_N) = \oint \left( \prod_{i \in I} \frac{dx_i}{2 \pi i x_i} \right) c_n(x_1, \dots, x_N)
-\end{equation} In the implementation, this is achieved by filtering the
-sparse dictionaries at each order, retaining only the keys
-\((k_1, \dots, k_N)\) satisfying \(k_i = 0\) for all \(i \in I\).
-
-\textbf{Arguments:} - \texttt{var\_indices} (list{[}int{]}): A list of
-integer indices corresponding to the variables \(x_i\) to integrate over
-(i.e., extracting the zero-exponent terms).
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}x\textquotesingle{}}\NormalTok{)}
-\NormalTok{ps\_sympy }\OperatorTok{=}\NormalTok{ PolySeries.from\_sympy(x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+} \DecValTok{2}\OperatorTok{*}\NormalTok{x }\OperatorTok{+} \DecValTok{1}\NormalTok{, variables}\OperatorTok{=}\NormalTok{[x], t\_power}\OperatorTok{=}\DecValTok{1}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{1}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
-\NormalTok{ps\_integrated }\OperatorTok{=}\NormalTok{ ps\_sympy.integrate\_vars([}\DecValTok{0}\NormalTok{])}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_integrated:"}\NormalTok{, ps\_integrated.coeffs)}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{ps\_integrated: [\{\}, \{(0,): (1+0j)\}, \{\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.get\_constant\_term\_series}}{PolySeries.get\_constant\_term\_series}}\label{polyseries.get_constant_term_series}
-
-The \texttt{get\_constant\_term\_series} method extracts the fully
-unrefined Hilbert series from the \texttt{PolySeries} object. It
-isolates the coefficients associated with the zero-exponent tuple for
-all variables: \begin{equation}
-c_n' = c_n(0, \dots, 0)
-\end{equation} The method returns a list of these scalar coefficients
-\([c_0', c_1', \dots, c_{n_{\text{max}}}']\).
-
-\textbf{Arguments:} None.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}x\textquotesingle{}}\NormalTok{)}
-\NormalTok{ps\_sympy }\OperatorTok{=}\NormalTok{ PolySeries.from\_sympy(x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+} \DecValTok{2}\OperatorTok{*}\NormalTok{x }\OperatorTok{+} \DecValTok{1}\NormalTok{, variables}\OperatorTok{=}\NormalTok{[x], t\_power}\OperatorTok{=}\DecValTok{1}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{1}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_constant\_term\_series:"}\NormalTok{, ps\_sympy.get\_constant\_term\_series())}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{ps\_constant\_term\_series: [0.0, (1+0j), 0.0]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{PolySeries.from\_sympy}}{PolySeries.from\_sympy}}\label{polyseries.from_sympy}
-
-The \texttt{from\_sympy} class method converts a symbolic \texttt{sympy}
-expression into a sparse dictionary representation within a
-\texttt{PolySeries} object. Given an expression \(E(x_1, \dots, x_N)\),
-the method decomposes it into monomials: \begin{equation}
-E(x_1, \dots, x_N) = \sum_{k_1, \dots, k_N} a_{k_1, \dots, k_N} \prod_{i=1}^{N} x_i^{k_i}
-\end{equation} It assigns this polynomial as the coefficient of
-\(t^{n_{\text{power}}}\) in the constructed \texttt{PolySeries}.
-
-\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The symbolic
-polynomial \(E(x_1, \dots, x_N)\). - \texttt{variables} (list): The list
-of \texttt{sympy} variables corresponding to \(x_1, \dots, x_N\). -
-\texttt{t\_power} (int): The exponent \(n_{\text{power}}\) of \(t\) for
-which this polynomial is the coefficient. - \texttt{num\_vars} (int):
-The total number of variables \(N\). - \texttt{max\_order} (int,
-default: \texttt{10}): The truncation order \(n_{\text{max}}\). -
-\texttt{min\_free\_gb} (float, default: \texttt{0.0}): Memory guard
-parameter. - \texttt{max\_terms} (int, default: \texttt{10\_000\_000}):
-Memory guard parameter.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}x\textquotesingle{}}\NormalTok{)}
-\NormalTok{ps\_sympy }\OperatorTok{=}\NormalTok{ PolySeries.from\_sympy(x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+} \DecValTok{2}\OperatorTok{*}\NormalTok{x }\OperatorTok{+} \DecValTok{1}\NormalTok{, variables}\OperatorTok{=}\NormalTok{[x], t\_power}\OperatorTok{=}\DecValTok{1}\NormalTok{, num\_vars}\OperatorTok{=}\DecValTok{1}\NormalTok{, max\_order}\OperatorTok{=}\DecValTok{2}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"ps\_sympy:"}\NormalTok{, ps\_sympy.coeffs)}
-\end{Highlighting}
-\end{Shaded}
-
-Output:
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{ps\_sympy: [\{\}, \{(0,): (1+0j), (2,): (1+0j), (1,): (2+0j)\}, \{\}]}
-\end{Highlighting}
-\end{Shaded}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
-
-\section{\texorpdfstring{\texttt{mqtools.hilbert\_series.utils.utils}}{mqtools.hilbert\_series.utils.utils}}\label{mqtools.hilbert_series.utils.utils}
-
-\subsection{Required Modules}\label{required-modules-7}
-
-\textbf{Required Modules:} \texttt{mqtools.hilbert\_series.utils.utils},
-\texttt{mqtools.hilbert\_series.utils.plethystics}, \texttt{sympy}
-
-\begin{itemize}
-\tightlist
-\item
-  \texttt{mqtools.hilbert\_series.utils.plethystics}: Provides core
-  plethystic exponential logic, specifically the \texttt{PL} function
-  required by the \texttt{resume\_it} implementation to extract
-  algebraic generators from truncated series expansions.
-\end{itemize}
-
-\subsubsection{collect\_expansion}\label{collect_expansion}
-
-Regroups the terms of a generic Hilbert series expansion with respect to
-a specific fugacity variable. The function resolves fractional powers
-over topological fugacities and simplifies the overall expression.
-
-For a series \(\mathcal{H}(t, \mathbf{x})\), the implementation extracts
-the coefficients for each polynomial order in \(t\), performing the
-decomposition: \begin{equation}
-\mathcal{H}(t, \mathbf{x}) = \sum_{k=0}^{\infty} c_k(\mathbf{x}) t^k
-\end{equation} where \(c_k(\mathbf{x})\) are polynomials in the
-remaining fugacities \(\mathbf{x}\).
-
-\textbf{Arguments:} - \texttt{expr}: The SymPy expression or polynomial
-to collect. - \texttt{var}: The SymPy symbol with respect to which the
-expression should be collected (e.g., \(t\)).
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ collect\_expansion}
-
-\NormalTok{t, x }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t x\textquotesingle{}}\NormalTok{)}
-\NormalTok{expr }\OperatorTok{=}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x}\OperatorTok{**}\DecValTok{2} \OperatorTok{+}\NormalTok{ t }\OperatorTok{*}\NormalTok{ x }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\NormalTok{(sp.Rational(}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{)) }\OperatorTok{*}\NormalTok{ x}
-\BuiltInTok{print}\NormalTok{(collect\_expansion(expr, t))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{sqrt(t)*x + t**2*(x**2 + x) + t*x}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{omega\_Z2\_replace}\label{omega_z2_replace}
-
-Implements a \(\mathbb{Z}_2\) symmetry reduction on a polynomial
-expression by restricting integer powers of a selected parity fugacity,
-denoted as \(\omega\).
-
-Physically, \(\omega\) tracks a \(\mathbb{Z}_2\) topological symmetry,
-such as the \(\mathbb{Z}_2\) center of a gauge group. The function
-iteratively enforces the relation: \begin{equation}
-\omega^n \to \begin{cases} 1 & n \text{ is even} \\ \omega & n \text{ is odd} \end{cases}
-\end{equation}
-
-\textbf{Arguments:} - \texttt{expr}: The SymPy expression on which to
-apply the reduction. - \texttt{omega\_var}: The SymPy symbol
-corresponding to the \(\mathbb{Z}_2\) fugacity.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ omega\_Z2\_replace}
-
-\NormalTok{t, omega }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t omega\textquotesingle{}}\NormalTok{)}
-\NormalTok{expr2 }\OperatorTok{=}\NormalTok{ omega}\OperatorTok{**}\DecValTok{4} \OperatorTok{+}\NormalTok{ omega}\OperatorTok{**}\DecValTok{3}\OperatorTok{*}\NormalTok{t}\OperatorTok{**}\DecValTok{2} \OperatorTok{+}\NormalTok{ omega}\OperatorTok{**}\DecValTok{2}\OperatorTok{*}\NormalTok{t }\OperatorTok{+}\NormalTok{ omega}\OperatorTok{*}\NormalTok{t}\OperatorTok{**}\DecValTok{3}
-\BuiltInTok{print}\NormalTok{(omega\_Z2\_replace(expr2, omega))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{omega*t**3 + omega*t**2 + t + 1}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{to\_latex}\label{to_latex}
-
-Converts a SymPy expression or polynomial into a LaTeX formatted string.
-The function ensures that numbered fugacity variables (e.g.,
-\(x_1, z_0\)) are rendered with proper subscript formatting in the
-mathematical output.
-
-\textbf{Arguments:} - \texttt{expr}: The SymPy expression to convert to
-LaTeX.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ to\_latex}
-
-\NormalTok{t, x\_1, z\_0 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t x\_1 z\_0\textquotesingle{}}\NormalTok{)}
-\NormalTok{expr3 }\OperatorTok{=}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x\_1 }\OperatorTok{+} \DecValTok{3} \OperatorTok{*}\NormalTok{ z\_0}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(to\_latex(expr3))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{3 z\_\{0\}\^{}\{2\} + t\^{}\{2\} x\_\{1\}}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{to\_mathematica}\label{to_mathematica}
-
-Converts a SymPy expression or polynomial into a format directly
-parsable by Mathematica. The function transforms indexed fugacity
-variables into Mathematica array syntax (e.g., \(z_0 \to z[0]\)).
-
-\textbf{Arguments:} - \texttt{expr}: The SymPy expression to convert to
-Mathematica syntax.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ to\_mathematica}
-
-\NormalTok{t, x\_1, z\_0 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t x\_1 z\_0\textquotesingle{}}\NormalTok{)}
-\NormalTok{expr3 }\OperatorTok{=}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x\_1 }\OperatorTok{+} \DecValTok{3} \OperatorTok{*}\NormalTok{ z\_0}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(to\_mathematica(expr3))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{t\^{}2*x[1] + 3*z[0]\^{}2}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{resume\_it}\label{resume_it}
-
-Reconstructs the exact rational function representation of a truncated
-Hilbert series expansion. The algorithm relies on the assumption that
-the unrefined Hilbert series evaluates to a rational function whose
-numerator is palindromic.
-
-The algorithm factors out the leading non-zero term and extracts the
-algebraic generators by computing the plethystic logarithm of the
-normalized series up to the truncation order. Letting the normalized,
-truncated series be \(\mathcal{H}_{\text{trunc}}(t)\), the function
-tests candidate denominators constructed from subsets of the generators
-\(\{(d_i, c_i)\}\), where \(d_i\) is the degree and \(c_i>0\) the
-coefficient in the plethystic logarithm. For a chosen set of denominator
-exponents \(a_i\), it computes the tentative numerator: \begin{equation}
-\mathcal{N}_{\text{trunc}}(t) = \mathcal{H}_{\text{trunc}}(t) \prod_i \left( 1 - t^{d_i} \right)^{a_i}
-\end{equation} The algorithm searches for a palindromic (or
-anti-palindromic) prefix of degree \(D\) within the coefficients of
-\(\mathcal{N}_{\text{trunc}}(t)\). If such a structure is detected, it
-symbolically reconstructs the full rational function \(\mathcal{H}(t)\).
-
-\textbf{Arguments:} - \texttt{poly}: A SymPy polynomial in \texttt{var}
-representing the truncated series. - \texttt{var}: The SymPy symbol with
-respect to which the series is expanded. - \texttt{max\_order} (Default:
-\texttt{None}): The maximum order to which the polynomial is truncated.
-If \texttt{None}, the degree of the polynomial is used. -
-\texttt{min\_zeros} (Default: \texttt{0}): The minimum number of
-identically zero terms required at the tail of the polynomial to declare
-termination. - \texttt{max\_denom\_power} (Default: \texttt{50}): The
-maximum sum of exponents in the trial denominator to restrict the
-combinatorial search space.
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.utils }\ImportTok{import}\NormalTok{ resume\_it}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PL}
-
-\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
-\NormalTok{f }\OperatorTok{=}\NormalTok{ (}\DecValTok{1} \OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{3}\NormalTok{) }\OperatorTok{/}\NormalTok{ ((}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t) }\OperatorTok{*}\NormalTok{ (}\DecValTok{1} \OperatorTok{{-}}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}\NormalTok{))}
-\NormalTok{poly }\OperatorTok{=}\NormalTok{ sp.series(f, t, }\DecValTok{0}\NormalTok{, }\DecValTok{10}\NormalTok{).removeO()}
-
-\BuiltInTok{print}\NormalTok{(resume\_it(poly, t, max\_order}\OperatorTok{=}\DecValTok{9}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{t + 1}
-\end{Highlighting}
-\end{Shaded}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 \end{document}
