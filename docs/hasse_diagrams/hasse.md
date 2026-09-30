@@ -65,13 +65,13 @@ diagram.plot(
     title="Hasse Diagram of Affine D4", 
     draw_quivers=True, 
     quiver_size=0.15, 
-    filename="docs/images/mqtools_hasse_diagram.png"
+    filename="docs/../images/mqtools_hasse_diagram.png"
 )
 ```
 
 **Output:**
 
-![Hasse Diagram](images/mqtools_hasse_diagram.png)
+![Hasse Diagram](../images/mqtools_hasse_diagram.png)
 
 
 ### HasseDiagram.identify_nilpotent_orbit

@@ -62,11 +62,11 @@ q_right = Quiver(nodes, edges)
 fig, axes = plt.subplots(1, 2, figsize=(12, 6))
 plot_quiver(q_left, label="rank", ax=axes[0])
 plot_quiver(q_right, label="rank", ax=axes[1])
-fig.savefig("docs/images/mqtools_quiver_Quiver_plot_dual.png")
+fig.savefig("docs/../images/mqtools_quiver_Quiver_plot_dual.png")
 ```
 
 **Output:**
 
-![Dual Quiver Plot](images/mqtools_quiver_Quiver_plot_dual.png)
+![Dual Quiver Plot](../images/mqtools_quiver_Quiver_plot_dual.png)
 
 The function outputs a graphical plot displaying two quivers side-by-side. The left plot visualizes an Affine E6 unitary quiver (light blue circles), while the right plot visualizes its orthosymplectic counterpart mapping $SO$ (red circles) and $USp$ (dark blue circles) gauge groups.

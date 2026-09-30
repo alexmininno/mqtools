@@ -1,0 +1,50 @@
+site_name: mqtools
+site_description: Magnetic Quiver Tools for physics and mathematics.
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+nav:
+  - Home: index.md
+  - Core Components:
+    - Core: core_components/core.md
+    - Quiver: core_components/quiver.md
+    - Queue: core_components/queue.md
+    - Utils: core_components/utils.md
+  - Physical Properties:
+    - Physics: physical_properties/physics.md
+    - Analysis: physical_properties/analysis.md
+    - Plotting: physical_properties/plotting.md
+  - Quiver Generation:
+    - Dynkin: quiver_generation/dynkin.md
+    - Merging: quiver_generation/merging.md
+    - Search: quiver_generation/search.md
+    - T(ρ,σ): quiver_generation/t_rho_sigma.md
+    - Worker: quiver_generation/worker.md
+  - Quiver Deformations:
+    - Base: quiver_deformations/base.md
+    - Deformer: quiver_deformations/deformer.md
+    - Subquiver: quiver_deformations/subquiver.md
+    - Subtraction: quiver_deformations/subtraction.md
+  - Hasse Diagrams:
+    - Base: hasse_diagrams/base.md
+    - Deformer: hasse_diagrams/deformer.md
+    - Hasse: hasse_diagrams/hasse.md
+  - Hilbert Series:
+    - Coulomb Branch Core: hilbert_series/coulomb_branch_core.md
+    - Coulomb Branch Numba: hilbert_series/coulomb_branch_numba_compute.md
+    - Coulomb Branch Utils: hilbert_series/coulomb_branch_utils.md
+    - Higgs Branch Core: hilbert_series/higgs_branch_core.md
+    - Higgs Branch Evaluation: hilbert_series/higgs_branch_evaluation.md
+    - Higgs Branch Utils: hilbert_series/higgs_branch_utils.md
+  - Lie Algebras:
+    - Characters: lie_algebras/characters.md
+    - LieART: lie_algebras/lieart.md
+  - Nilpotent Orbits:
+    - Nilpotent Orbits: nilpotent_orbits/nilpotent_orbits.md
+  - Index Computation:
+    - Factorization: index_computation/factorization.md
+    - Plethystics: index_computation/plethystics.md
+    - Utils: index_computation/utils.md

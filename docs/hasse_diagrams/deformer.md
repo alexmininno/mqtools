@@ -70,10 +70,10 @@ diagram.plot(
     title="Deformer Diagram (Affine E6)", 
     draw_quivers=True, 
     quiver_size=0.15,
-    filename="docs/images/mqtools_deformer_diagram.png"
+    filename="docs/../images/mqtools_deformer_diagram.png"
 )
 ```
 
 **Output:**
 
-![Deformer Diagram](images/mqtools_deformer_diagram.png)
+![Deformer Diagram](../images/mqtools_deformer_diagram.png)
