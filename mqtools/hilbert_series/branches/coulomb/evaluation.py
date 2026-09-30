@@ -399,8 +399,8 @@ def _evaluate_hs_coulomb(
                             inv_map = {}
                             for iso_n, rep_n in mapping.items():
                                 if rep_n in branch_graph.nodes:
-                                    inv_map[sp.Symbol(f"z{rep_n}")] = sp.Symbol(
-                                        f"z{iso_n}"
+                                    inv_map[sp.Symbol(f"z{rep_n}", positive=True)] = sp.Symbol(
+                                        f"z{iso_n}", positive=True
                                     )
                             poly = sp.expand(poly * branch_vals[i].subs(inv_map))
                         pow_vals[i] = poly
@@ -440,7 +440,7 @@ def _evaluate_hs_coulomb(
             if refined:
                 import sympy as sp
 
-                t_sym = sp.Symbol("t")
+                t_sym = sp.Symbol("t", positive=True)
 
                 # Debug Refined combined_table sum at z=1
                 refined_sum = sp.Integer(0)
@@ -543,7 +543,7 @@ def _evaluate_hs_coulomb(
                     return [int(total_res[i]) for i in range(order_2x + 1)]
                 import sympy as sp
 
-                t_sym = sp.Symbol("t")
+                t_sym = sp.Symbol("t", positive=True)
                 res_expr = sp.Integer(0)
                 for e in range(order_2x + 1):
                     if total_res[e] != 0:
@@ -746,8 +746,8 @@ def _evaluate_hs_coulomb(
         import sympy as sp
 
         all_nodes = sorted(quiver.graph.nodes())
-        z_map = {node_idx: sp.Symbol(f"z{node_idx}") for node_idx in all_nodes}
-        t_sym = sp.Symbol("t")
+        z_map = {node_idx: sp.Symbol(f"z{node_idx}", positive=True) for node_idx in all_nodes}
+        t_sym = sp.Symbol("t", positive=True)
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
             terms_to_add = [[] for _ in range(kf_size)]
@@ -844,7 +844,7 @@ def _evaluate_hs_coulomb(
 
     import sympy as sp
 
-    t_sym = sp.Symbol("t")
+    t_sym = sp.Symbol("t", positive=True)
     res_expr = sp.Integer(0)
     for e in range(order_2x + 1):
         if total_res[e] != 0:
@@ -952,9 +952,9 @@ def _average_twisted_hs(
     global_z_map = {}
     for orbit in global_orbits:
         rep = min(orbit)
-        sym = sp.Symbol(f"z{rep}")
+        sym = sp.Symbol(f"z{rep}", positive=True)
         for u in orbit:
-            global_z_map[sp.Symbol(f"z{u}")] = sym
+            global_z_map[sp.Symbol(f"z{u}", positive=True)] = sym
 
     if refined or not as_list:
         total_series = sp.expand(total_series / len(group_elements))
@@ -966,7 +966,7 @@ def _average_twisted_hs(
                 orbit_ranks = {}
                 for orbit in global_orbits:
                     rep = min(orbit)
-                    orbit_ranks[sp.Symbol(f"z{rep}")] = sum(
+                    orbit_ranks[sp.Symbol(f"z{rep}", positive=True)] = sum(
                         quiver.nodes[n].rank for n in orbit
                     )
 
@@ -976,7 +976,7 @@ def _average_twisted_hs(
                 else:
                     cv = decoupling_node
 
-                cv_sym = sp.Symbol(f"z{cv}")
+                cv_sym = sp.Symbol(f"z{cv}", positive=True)
                 cv_rep = cv_sym if cv_sym not in global_z_map else global_z_map[cv_sym]
 
                 if cv_rep in orbit_ranks:
@@ -1440,7 +1440,7 @@ def _evaluate_hs_twisted_element(
                         res_final.append(final_res[e])
                     return res_final
                 else:
-                    t = sp.Symbol("t")
+                    t = sp.Symbol("t", positive=True)
                     ans = 0
                     for e in range(order_2x + 1):
                         if final_res[e] != 0:
@@ -1788,10 +1788,10 @@ def _evaluate_hs_twisted_element(
         z_map = {}
         for C in cycles:
             rep_node = min(C)
-            sym = sp.Symbol(f"z{rep_node}")
+            sym = sp.Symbol(f"z{rep_node}", positive=True)
             for u in C:
                 z_map[u] = sym
-        t_sym = sp.Symbol("t")
+        t_sym = sp.Symbol("t", positive=True)
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
             terms_to_add = [[] for _ in range(kf_size)]
@@ -1853,7 +1853,6 @@ def _evaluate_hs_twisted_element(
                             term_z *= z_map[u] ** int(net_flux)
 
             if decoupling_node is not False and decoupling_node is not None:
-                term_z = sp.simplify(term_z.subs(sub_map))
                 fix_series = np.zeros(order_2x + 1, dtype=np.int64)
                 for e in range(order_2x + 1):
                     if e < 2:
@@ -1900,7 +1899,7 @@ def _evaluate_hs_twisted_element(
         if as_list:
             return [int(total_res[e]) for e in range(order_2x + 1)]
         else:
-            t_sym = sp.Symbol("t")
+            t_sym = sp.Symbol("t", positive=True)
             poly = sp.Integer(0)
             for e in range(order_2x + 1):
                 c = total_res[e]
