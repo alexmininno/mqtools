@@ -32,10 +32,8 @@ print(f"Number of nodes: {q.n}")
 ## Physical Observables
 
 ### `dimHB(self)`
-Computes the dimension of the Higgs Branch $\dim \mathcal{H}$. This counts the number of hypermultiplets minus the dimension of the gauge group, adjusting for the overall decoupled $U(1)$ when flavors are present. 
-For purely unitary quivers with flavors:
-$$ \dim \mathcal{H} = \sum_{e = (u,v)} w_{uv} N_u N_v - \sum_{v \in \text{gauge}} N_v^2 $$
-For orthosymplectic quivers, the dimension explicitly tracks half-hypermultiplets, symmetric/antisymmetric representations, and the associated sign shifts per algebra.
+A convenient wrapper around `physics.dim_hb(self)`. Computes the dimension of the Higgs Branch $\dim \mathcal{H}$.
+For the full mathematical formulation, including differences between unitary and orthosymplectic quivers, please refer to the [`physics` documentation](../physical_properties/physics.md#dim_hb).
 
 **Example Usage:**
 ```python
@@ -44,8 +42,8 @@ print(f"dimHB: {q.dimHB()}")
 ```
 
 ### `dimCB(self)`
-Computes the dimension of the Coulomb Branch $\dim \mathcal{C}$. This measures the rank of the global gauge group, accounting for $U(1)$ center decoupling if no flavors couple to the theory:
-$$ \dim \mathcal{C} = \sum_{v \in \text{gauge}} \text{rank}(v) - \delta_{\text{decouple}} $$
+A convenient wrapper around `physics.dim_cb(self)`. Computes the dimension of the Coulomb Branch $\dim \mathcal{C}$.
+For the full mathematical formulation and decoupling rules, please refer to the [`physics` documentation](../physical_properties/physics.md#dim_cb).
 
 **Example Usage:**
 ```python

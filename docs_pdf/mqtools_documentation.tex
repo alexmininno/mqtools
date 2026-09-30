@@ -242,7 +242,7 @@
 
 \usepackage{xcolor}
 \usepackage{amsmath,amssymb}
-\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+%\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
 \usepackage{iftex}
 \ifPDFTeX
   \usepackage[T1]{fontenc}
@@ -381,12 +381,14 @@ Currently under active development, \texttt{mqtools} is structured modularly to 
 \setcounter{tocdepth}{3}
 \tableofcontents
 }
-\section{Welcome to mqtools}\label{welcome-to-mqtools}
+\section{Introduction}\label{introduction}
 
 \texttt{mqtools} is a Python package designed for working with magnetic
 quivers, their deformations, and the computation of their physical and
 mathematical properties (such as Hilbert Series, Hasse diagrams, and
 nilpotent orbit classifications).
+
+\emph{Note: All functions and classes include native Python docstrings accessible via the \texttt{help()} function.}
 
 \subsection{Structure of the
 Documentation}\label{structure-of-the-documentation}
@@ -398,38 +400,37 @@ modular architecture of the package:
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  \textbf{\href{core_components/core.md}{Core Components}}: Fundamental
+  \textbf{Core Components} (\cref{mqtools.core}): Fundamental
   classes such as the \texttt{Quiver} object, basic graph operations,
   and multi-processing queue utilities.
 \item
-  \textbf{\href{physical_properties/physics.md}{Physical Properties \&
-  Analysis}}: Functions to compute and analyze physical quantities
+  \textbf{Physical Properties \&
+  Analysis} (\cref{mqtools.physics}): Functions to compute and analyze physical quantities
   associated with magnetic quivers, as well as plotting tools.
 \item
-  \textbf{\href{quiver_generation/dynkin.md}{Quiver Generation}}:
+  \textbf{Quiver Generation} (\cref{module-mqtools.generation.dynkin}):
   Automated generation of databases of magnetic quivers using varied
   algorithms (e.g., merging, nilpotent orbit searches).
 \item
-  \textbf{\href{quiver_deformations/base.md}{Quiver Deformations}}:
+  \textbf{Quiver Deformations} (\cref{mqtools.deformation.base}):
   Tools to apply quiver subtractions and phase deformations to magnetic
   quivers.
 \item
-  \textbf{\href{hasse_diagrams/base.md}{Hasse Diagrams}}: Classes and
+  \textbf{Hasse Diagrams} (\cref{module-mqtools.diagrams.hasse}): Classes and
   functions to map out the partially ordered set of phases and
   transitions.
 \item
-  \textbf{\href{hilbert_series/coulomb_branch_core.md}{Hilbert Series}}:
+  \textbf{Hilbert Series} (\cref{mqtools.hilbert_series.branches.coulomb.core}):
   Computations of the Coulomb branch and Higgs branch Hilbert series.
 \item
-  \textbf{\href{lie_algebras/characters.md}{Lie Algebras}}: Group theory
+  \textbf{Lie Algebras} (\cref{mqtools.hilbert_series.algebra.characters}): Group theory
   and algebraic structures required for character manipulations and
   representation theory.
 \item
-  \textbf{\href{nilpotent_orbits/nilpotent_orbits.md}{Nilpotent
-  Orbits}}: Mathematical tools specifically tailored for the
+  \textbf{Nilpotent Orbits} (\cref{mqtools.nilpotent_orbits.catalog}): Mathematical tools specifically tailored for the
   classification and handling of nilpotent orbits.
 \item
-  \textbf{\href{index_computation/plethystics.md}{Index Computation}}:
+  \textbf{Index Computation} (\cref{mqtools.hilbert_series.utils.plethystics}):
   Utility functions for indices, plethystic exponentials, and
   factorization operations.
 \end{enumerate}
@@ -446,9 +447,6 @@ This module provides the core data structures for representing quiver
 gauge theories. It defines \texttt{QuiverNode}, which encapsulates the
 physical data of a single gauge or flavor node, and \texttt{Quiver},
 which implements the graph structure of the theory.
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{\texorpdfstring{\texttt{QuiverNode}}{QuiverNode}}\label{quivernode}
 
@@ -664,12 +662,9 @@ quiver gauge theories. It extends foundational graph structures with
 physical observables like moduli space dimensions and gauge node
 balances.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsection{Initialization}\label{initialization}
 
-\subsubsection{\texorpdfstring{\texttt{\_\_init\_\_(self,\ node\_list,\ edges\_list,\ strict\_validation=False)}}{\_\_init\_\_(self, node\_list, edges\_list, strict\_validation=False)}}\label{init__self-node_list-edges_list-strict_validationfalse}
+\subsubsection{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__self-node_list-edges_list-strict_validationfalse}
 
 Initializes the quiver configuration from a list of \texttt{QuiverNode}
 objects and edges.
@@ -702,14 +697,8 @@ to False.
 
 \subsubsection{\texorpdfstring{\texttt{dimHB(self)}}{dimHB(self)}}\label{dimhbself}
 
-Computes the dimension of the Higgs Branch \(\dim \mathcal{H}\). This
-counts the number of hypermultiplets minus the dimension of the gauge
-group, adjusting for the overall decoupled \(U(1)\) when flavors are
-present. For purely unitary quivers with flavors:
-\[ \dim \mathcal{H} = \sum_{e = (u,v)} w_{uv} N_u N_v - \sum_{v \in \text{gauge}} N_v^2 \]
-For orthosymplectic quivers, the dimension explicitly tracks
-half-hypermultiplets, symmetric/antisymmetric representations, and the
-associated sign shifts per algebra.
+A convenient wrapper around \texttt{physics.dim\_hb(self)}. Computes the dimension of the Higgs Branch \(\dim \mathcal{H}\).
+For the full mathematical formulation, including differences between unitary and orthosymplectic quivers, please refer to the \texttt{physics} documentation (Section \ref{dim_hb}).
 
 \textbf{Example Usage:}
 
@@ -722,10 +711,8 @@ associated sign shifts per algebra.
 
 \subsubsection{\texorpdfstring{\texttt{dimCB(self)}}{dimCB(self)}}\label{dimcbself}
 
-Computes the dimension of the Coulomb Branch \(\dim \mathcal{C}\). This
-measures the rank of the global gauge group, accounting for \(U(1)\)
-center decoupling if no flavors couple to the theory:
-\[ \dim \mathcal{C} = \sum_{v \in \text{gauge}} \text{rank}(v) - \delta_{\text{decouple}} \]
+A convenient wrapper around \texttt{physics.dim\_cb(self)}. Computes the dimension of the Coulomb Branch \(\dim \mathcal{C}\).
+For the full mathematical formulation and decoupling rules, please refer to the \texttt{physics} documentation (Section \ref{dim_cb}).
 
 \textbf{Example Usage:}
 
@@ -893,9 +880,6 @@ structures for large-scale breadth-first search (BFS) state-space
 exploration. It manages serialized states directly on disk to bypass
 memory limitations when evaluating states at fixed \(N\) and
 \(\text{dim}(\mathcal{H}_{H})\).
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsection{\texorpdfstring{Class:
 \texttt{DiskQueue}}{Class: DiskQueue}}\label{class-diskqueue}
@@ -1079,9 +1063,6 @@ Done.
 This module provides utility functions used throughout the
 \texttt{mqtools} package.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsubsection{\texorpdfstring{\texttt{sort\_algebra\_labels}}{sort\_algebra\_labels}}\label{sort_algebra_labels}
 
 The function \texttt{sort\_algebra\_labels} orders Lie algebra labels
@@ -1153,9 +1134,6 @@ of algebra labels to sort.
 The \texttt{mqtools.physics} module computes physical properties of
 quiver gauge theories: node balance, Coulomb branch dimension, Higgs
 branch dimension, and global classification.
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{\texorpdfstring{\texttt{compute\_excess}}{compute\_excess}}\label{compute_excess}
 
@@ -1390,9 +1368,6 @@ object to classify.
 
 The \texttt{mqtools.analysis} module evaluates the structural and
 topological properties of a quiver \(\mathcal{Q}\).
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{compute\_connection}\label{compute_connection}
 
@@ -1752,9 +1727,6 @@ The list of node identifiers.
 \texttt{mqtools.generation.dynkin}, \texttt{mqtools.core},
 \texttt{matplotlib}
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsection{Functions}\label{functions}
 
 \subsubsection{\texorpdfstring{\texttt{plot\_quiver}}{plot\_quiver}}\label{plot_quiver}
@@ -1859,9 +1831,6 @@ orthosymplectic counterpart mapping \(SO\) (red circles) and \(USp\)
 \texttt{mqtools.generation.dynkin}}{Module: mqtools.generation.dynkin}}\label{module-mqtools.generation.dynkin}
 
 \textbf{Required Modules:} \texttt{mqtools.generation.dynkin}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsection{\texorpdfstring{Class
 \texttt{AffineDynkinQuivers}}{Class AffineDynkinQuivers}}\label{class-affinedynkinquivers}
@@ -2669,9 +2638,6 @@ Dynkin quivers up to \texttt{rank\_limit}.
   connect the nodes of the merged quiver.
 \end{itemize}
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsubsection{TRhoSigmaMerger.merge}\label{trhosigmamerger.merge}
 
 The \texttt{merge} method constructs a star-shaped quiver by gauging the
@@ -2773,9 +2739,6 @@ of the central node. Options: \texttt{"U"}, \texttt{"SO\_even"},
 \item
   \texttt{mqtools.quiver}
 \end{itemize}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{get\_partitions}\label{get_partitions}
 
@@ -2974,9 +2937,6 @@ groups.
 
 \textbf{Required Modules:} \texttt{mqtools.generation.t\_rho\_sigma} -
 \texttt{mqtools.quiver}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{\texorpdfstring{\texttt{dual\_partition}}{dual\_partition}}\label{dual_partition}
 
@@ -3372,9 +3332,6 @@ through Kraft--Procesi subtractions. It implements parallelizable search
 algorithms that iterate over candidate quivers, apply deformations, and
 record the resulting network of theories into a directed graph database.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsubsection{\texorpdfstring{\texttt{get\_quiver\_id}}{get\_quiver\_id}}\label{get_quiver_id}
 
 Generates a unique string identifier for a given quiver \(\mathcal{Q}\)
@@ -3619,9 +3576,6 @@ Utility functions, specifically for algebraic labels sorting. -
 \texttt{mqtools.generation.dynkin}: Generators for finite and affine
 Dynkin templates.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsection{\texorpdfstring{Class
 \texttt{BaseDeformer}}{Class BaseDeformer}}\label{class-basedeformer}
 
@@ -3817,9 +3771,6 @@ within a parent quiver architecture. It handles the structural
 decomposition and reconstruction of subquivers, requiring the
 \texttt{mqtools.quiver} module to parse the foundational \texttt{Quiver}
 object classes and their respective adjacency geometries.
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
@@ -4092,9 +4043,6 @@ necessary to locate and match sub-diagrams within the parent quiver. The
 class \texttt{BaseDeformer} that orchestrates the overall deformation
 framework.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsubsection{QuiverSubtraction.find\_subtractions}\label{quiversubtraction.find_subtractions}
 
 The \texttt{find\_subtractions} method identifies all valid affine
@@ -4238,9 +4186,6 @@ affine Dynkin quiver template to subtract from the parent quiver.
 
 \textbf{Required Modules:} \texttt{mqtools.diagrams.base},
 \texttt{mqtools.quiver}, \texttt{mqtools.generation.dynkin}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 The \texttt{BaseDiagram} class provides the foundational engine for
 constructing hierarchical directed graphs of theories, such as Hasse
@@ -4422,9 +4367,6 @@ Theory gallery saved to test_gallery.png
 \textbf{Required Modules:} \texttt{mqtools.diagrams.deformer},
 \texttt{mqtools.generation.dynkin}
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 The \texttt{mqtools.diagrams.deformer} module constructs the directed
 graph of allowed quiver deformations. It maps RG flows between
 interacting superconformal field theories induced by scaled Dynkin
@@ -4552,9 +4494,6 @@ parent \texttt{BaseDiagram.plot} method.
   \texttt{mqtools.diagrams.base}: Defines the base diagram
   infrastructure.
 \end{itemize}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{HasseDiagram.build}\label{hassediagram.build}
 
@@ -4716,9 +4655,6 @@ dimensions and classical factors
 symmetry analysis utilities for wreathed series
 (\texttt{mqtools.analysis}).
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsubsection{\texorpdfstring{\texttt{hilbert\_series\_coulomb}}{hilbert\_series\_coulomb}}\label{hilbert_series_coulomb}
 
 Computes the unrefined and refined Coulomb branch Hilbert series of a 3d
@@ -4875,9 +4811,6 @@ The \texttt{mqtools.core},
 (\texttt{QuiverNode}, \texttt{Quiver}) and the utility functions that
 prepare the serialized node, flux, and edge arrays consumed by the Numba
 JIT-compiled algorithmic routines.
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{mixing\_dim\_2x\_numba}\label{mixing_dim_2x_numba}
 
@@ -5359,9 +5292,6 @@ For underlying node configuration and data structures. -
 \texttt{mqtools.hilbert\_series.utils.factorization}: For cut-vertex
 articulation protocols.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 \subsubsection{\texorpdfstring{\texttt{prefactor}}{prefactor}}\label{prefactor}
@@ -5740,9 +5670,6 @@ module implements the character integration routines and the variable
 elimination scheme required to execute the dynamic programming
 calculation.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsubsection{\texorpdfstring{\texttt{hilbert\_series\_higgs}}{hilbert\_series\_higgs}}\label{hilbert_series_higgs}
 
 This function evaluates the Higgs branch Hilbert series of a quiver
@@ -5830,9 +5757,6 @@ along with Haar measure integration. -
 \texttt{mqtools.hilbert\_series.branches.higgs.utils}: Supplies the
 utility structures for dynkin label extraction and polynomial residual
 extraction.
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{\texorpdfstring{\texttt{\_evaluate\_hs\_higgs}}{\_evaluate\_hs\_higgs}}\label{evaluate_hs_higgs}
 
@@ -5933,9 +5857,6 @@ progress. Defaults to \texttt{False}.
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.branches.higgs.utils}, \texttt{sympy}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{get\_dynkin}\label{get_dynkin}
 
@@ -6091,9 +6012,6 @@ deviation from integers drops below the threshold.
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.algebra.characters}, \texttt{sympy}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{\texorpdfstring{\texttt{StarProduct}}{StarProduct}}\label{starproduct}
 
@@ -6583,9 +6501,6 @@ prefix for the generated variables (default is \texttt{"z"}).
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.algebra.lieart}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{RootSpace}\label{rootspace}
 
@@ -7107,9 +7022,6 @@ The \texttt{mqtools.nilpotent\_orbits.catalog} module catalogs nilpotent
 orbits for classical and exceptional algebras, computes their complex
 dimensions, and identifies specific orbits based on their dimensions.
 
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
-
 \subsubsection{\texorpdfstring{\texttt{NilpotentOrbitCatalog.dim\_su}}{NilpotentOrbitCatalog.dim\_su}}\label{nilpotentorbitcatalog.dim_su}
 
 The \texttt{dim\_su} method computes the complex dimension of a
@@ -7396,9 +7308,6 @@ name (e.g., \texttt{\textquotesingle{}A2\textquotesingle{}},
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.utils.factorization},
 \texttt{mqtools.core}, \texttt{mqtools.quiver}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 This module identifies factorizable sub-structures within quiver gauge
 theories.
@@ -8077,9 +7986,6 @@ Output:
   required by the \texttt{resume\_it} implementation to extract
   algebraic generators from truncated series expansions.
 \end{itemize}
-
-\emph{Note: All functions and classes include native Python docstrings
-accessible via the \texttt{help()} function.}
 
 \subsubsection{collect\_expansion}\label{collect_expansion}
 
