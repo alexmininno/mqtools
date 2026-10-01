@@ -10,6 +10,12 @@ from .subquiver import SubQuiver, SubQuiverIterator
 from .base import BaseDeformer
 from .subtraction import QuiverSubtraction
 from .deformer import QuiverDeformer
+from .quotient import (
+    BaseQuotientSubtraction,
+    UnitaryQuotientSubtraction,
+    ClassicalQuotientSubtraction,
+    OrthosymplecticQuotientSubtraction,
+)
 
 __all__ = [
     "SubQuiver",
@@ -17,4 +23,8 @@ __all__ = [
     "BaseDeformer",
     "QuiverSubtraction",
     "QuiverDeformer",
+    "BaseQuotientSubtraction",
+    "UnitaryQuotientSubtraction",
+    "ClassicalQuotientSubtraction",
+    "OrthosymplecticQuotientSubtraction",
 ]

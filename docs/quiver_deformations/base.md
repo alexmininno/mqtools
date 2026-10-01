@@ -50,3 +50,35 @@ Successfully instantiated BaseDeformer.
 Stored Quiver instance: Quiver
 Quiver node count: 2
 ```
+
+### `_find_external_legs`
+
+The method `_find_external_legs` traces the topological structure of the quiver graph to extract all external legs. An external leg constitutes a one-dimensional sub-quiver extending from a leaf node to the nearest junction node. We initiate a depth-first search starting from every node $n_i$ with degree $\text{deg}(n_i) = 1$. The walk proceeds strictly along adjacent nodes $n_j$ satisfying $\text{deg}(n_j) \leq 2$. It terminates immediately upon intersecting a junction node $n_k$ where $\text{deg}(n_k) > 2$.
+
+**Returns:**
+- `List[List[int]]`: A collection of paths, explicitly delineating the topological sequence $n_i \to \dots \to n_k$ for each leg.
+
+**Example Usage:**
+```python
+from mqtools.core import Quiver, QuiverNode
+from mqtools.deformation.base import BaseDeformer
+
+# Construct a D4 affine-like star quiver (1 central node, 4 legs)
+nodes = [QuiverNode(rank=2) for _ in range(5)]
+edges = [(0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]
+q = Quiver(node_list=nodes, edges_list=edges)
+
+deformer = BaseDeformer(quiver=q)
+legs = deformer._find_external_legs()
+
+for leg in legs:
+    print(leg)
+```
+
+**Output:**
+```text
+[1, 0]
+[2, 0]
+[3, 0]
+[4, 0]
+```

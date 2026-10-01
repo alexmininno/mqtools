@@ -253,7 +253,13 @@ class BaseDiagram:
             )
             nx.draw_networkx_labels(self.graph, pos)
 
-        nx.draw_networkx_edges(self.graph, pos, arrowstyle="->", arrowsize=20)
+        solid_edges = [(u, v) for u, v, d in self.graph.edges(data=True) if d.get("style", "solid") == "solid"]
+        dashed_edges = [(u, v) for u, v, d in self.graph.edges(data=True) if d.get("style", "solid") == "dashed"]
+
+        if solid_edges:
+            nx.draw_networkx_edges(self.graph, pos, edgelist=solid_edges, arrowstyle="->", arrowsize=20, style="solid")
+        if dashed_edges:
+            nx.draw_networkx_edges(self.graph, pos, edgelist=dashed_edges, arrowstyle="->", arrowsize=20, style="dashed")
         edge_labels = {
             (u, v): ", ".join(sort_algebra_labels(d.get("types", [])))
             for u, v, d in self.graph.edges(data=True)

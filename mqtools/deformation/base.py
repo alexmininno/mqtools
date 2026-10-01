@@ -100,3 +100,44 @@ class BaseDeformer:
             if not q_node.is_rebalancing:
                 return True
         return False
+
+    def _find_external_legs(self) -> List[List[int]]:
+        r"""
+        Traces the topological structure of the quiver graph to extract all external legs. 
+        An external leg constitutes a one-dimensional sub-quiver extending from a leaf node 
+        to the nearest junction node. We initiate a depth-first search starting from every 
+        node $n_i$ with degree $\text{deg}(n_i) = 1$. The walk proceeds strictly along adjacent 
+        nodes $n_j$ satisfying $\text{deg}(n_j) \leq 2$. It terminates immediately upon 
+        intersecting a junction node $n_k$ where $\text{deg}(n_k) > 2$.
+
+        Returns:
+            List[List[int]]: A collection of paths, explicitly delineating the topological 
+            sequence $n_i \to \dots \to n_k$ for each leg.
+        """
+        legs = []
+        g = self.quiver.graph
+        
+        leaf_nodes = [n for n in g.nodes() if g.degree(n) == 1]
+        
+        for leaf in leaf_nodes:
+            current = leaf
+            path = [current]
+            visited = {current}
+            
+            while True:
+                neighbors = [n for n in g.neighbors(current) if n not in visited]
+                if not neighbors:
+                    break
+                
+                next_node = neighbors[0]
+                path.append(next_node)
+                visited.add(next_node)
+                
+                if g.degree(next_node) > 2:
+                    break
+                
+                current = next_node
+                
+            legs.append(path)
+            
+        return legs

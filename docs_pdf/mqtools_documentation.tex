@@ -816,6 +816,34 @@ Purges rank-zero nodes and re-evaluates connectivity and excess numbers.
 \end{Highlighting}
 \end{Shaded}
 
+\paragraph{\texorpdfstring{\texttt{unframe(self)}}{unframe(self)}}\label{unframeself}
+
+The \texttt{unframe} method maps a framed magnetic quiver $\mathcal{Q}$ to its unframed form $\widetilde{\mathcal{Q}}$. This operation substitutes the non-compact flavor symmetries with a compact, decoupled center-of-mass $\text{U}(1)$ gauge node. The algorithm preserves all internal gauge nodes in their original sequence. Flavor nodes are excised. In their place, a single $\text{U}(1)$ gauge node is introduced. To preserve the total number of hypermultiplets in the moduli space, the algorithm rescales the incident edge weights. An edge of weight $w$ terminating on a flavor node of rank $r_f$ becomes an edge of weight $w r_f$ connected to the new $\text{U}(1)$ node. This rescaling ensures the hypermultiplet count $w r_g r_f$ is strictly conserved in the unframed limit. If $\mathcal{Q}$ is already unframed, the method returns a deep copy.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
+\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
+
+\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(}
+\NormalTok{    node\_list}\OperatorTok{=}\NormalTok{[}
+\NormalTok{        QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{, algebra}\OperatorTok{=}\StringTok{"U"}\NormalTok{),}
+\NormalTok{        QuiverNode(rank}\OperatorTok{=}\DecValTok{3}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{, algebra}\OperatorTok{=}\StringTok{"U"}\NormalTok{)}
+\NormalTok{    ],}
+\NormalTok{    edges\_list}\OperatorTok{=}\NormalTok{[(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{)]}
+\NormalTok{)}
+\NormalTok{q\_unframed }\OperatorTok{=}\NormalTok{ q.unframe()}
+
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Unframed Nodes: }\SpecialCharTok{\{}\NormalTok{[node.rank }\ControlFlowTok{for}\NormalTok{ node }\KeywordTok{in}\NormalTok{ q\_unframed.nodes]}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Unframed Edges: }\SpecialCharTok{\{}\BuiltInTok{list}\NormalTok{(q\_unframed.graph.edges(data}\OperatorTok{=}\VariableTok{True}\NormalTok{))}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\CommentTok{\# Output: }
+\CommentTok{\# Unframed Nodes: [2, 1]}
+\CommentTok{\# Unframed Edges: [(0, 1, \{'weight': 3\})]}
+\end{Highlighting}
+\end{Shaded}
+
 \paragraph{\texorpdfstring{\texttt{is\_star\_shaped(self)}}{is\_star\_shaped(self)}}\label{is_star_shapedself}
 
 Performs a structural check to determine if the quiver topology is
@@ -2625,6 +2653,140 @@ Dynkin quivers up to \texttt{rank\_limit}.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
+\subsection{\texttt{mqtools.generation.quotients}}\label{module-mqtools.generation.quotients}
+
+\textbf{Required Modules:} \texttt{mqtools.generation.quotients}
+
+The \texttt{mqtools.generation.quotients} module constructs quotient quiver templates for hyper-K\"ahler quotient subtraction along the Coulomb branch. These structures encode localized moduli space singularities associated with exceptional transitions. They act as subtraction templates against physical quivers to enforce Kraft--Procesi rebalancing rules and derive degenerate phases.
+
+\paragraph{\texttt{QuotientQuivers.get\_su\_n}}\label{quotientquivers.get_su_n}
+
+Constructs the unframed $\text{SU}(n)$ quotient quiver. The quiver forms a one-dimensional chain of $2n-1$ nodes with ranks $[1, 2, \ldots, n, \ldots, 2, 1]$. The connecting edges represent bifundamental hypermultiplets carrying unit weight.
+
+\textbf{Parameters:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{n} (\texttt{int}): The rank $n$ determining the $\text{SU}(n)$ algebra.
+\end{itemize}
+
+\textbf{Returns:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{Quiver}: The $\text{SU}(n)$ quotient quiver template.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.generation.quotients }\ImportTok{import}\NormalTok{ QuotientQuivers}
+
+\NormalTok{q\_su }\OperatorTok{=}\NormalTok{ QuotientQuivers.get\_su\_n(}\DecValTok{3}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"SU(3) Nodes: }\SpecialCharTok{\{}\NormalTok{[n.rank }\ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in}\NormalTok{ q\_su.nodes]}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"SU(3) Edges: }\SpecialCharTok{\{}\BuiltInTok{list}\NormalTok{(q\_su.graph.edges(data}\OperatorTok{=}\VariableTok{True}\NormalTok{))}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{SU(3) Nodes: [1, 2, 3, 2, 1]}
+\NormalTok{SU(3) Edges: [(0, 1, \{}\StringTok{\textquotesingle{}weight\textquotesingle{}}\NormalTok{: 1\}), (1, 2, \{}\StringTok{\textquotesingle{}weight\textquotesingle{}}\NormalTok{: 1\}), (2, 3, \{}\StringTok{\textquotesingle{}weight\textquotesingle{}}\NormalTok{: 1\}), (3, 4, \{}\StringTok{\textquotesingle{}weight\textquotesingle{}}\NormalTok{: 1\})]}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{\texttt{QuotientQuivers.get\_usp\_2n}}\label{quotientquivers.get_usp_2n}
+
+Constructs the unframed $\text{USp}(2n)$ quotient quiver. This linear chain comprises $2n$ unitary nodes. The node ranks follow the sequence $[1, 2, \ldots, 2n]$. It serves as the subtraction template associated with $C_n$ singularities in the moduli space.
+
+\textbf{Parameters:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{n} (\texttt{int}): The Cartan rank $n$ of the $\text{USp}(2n)$ algebra.
+\end{itemize}
+
+\textbf{Returns:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{Quiver}: The $\text{USp}(2n)$ quotient quiver template.
+\end{itemize}
+
+\paragraph{\texttt{QuotientQuivers.get\_so\_2n}}\label{quotientquivers.get_so_2n}
+
+Constructs the unframed $\text{SO}(2n)$ quotient quiver. The topology is a linear chain of $2n-1$ unitary nodes. The ranks monotonically increase as $[1, 2, \ldots, 2n-1]$. This template dictates the localized subtraction mechanics for $D_n$ singularities.
+
+\textbf{Parameters:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{n} (\texttt{int}): The Cartan rank $n$ of the $\text{SO}(2n)$ algebra.
+\end{itemize}
+
+\textbf{Returns:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{Quiver}: The $\text{SO}(2n)$ quotient quiver template.
+\end{itemize}
+
+\paragraph{\texttt{QuotientQuivers.get\_so\_2n\_plus\_1}}\label{quotientquivers.get_so_2n_plus_1}
+
+Constructs the unframed $\text{SO}(2n+1)$ quotient quiver. The structure forms a linear array of $2n$ unitary nodes. The rank distribution follows $[1, 2, \ldots, 2n]$. It governs the subtraction rules for $B_n$ type singularities.
+
+\textbf{Parameters:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{n} (\texttt{int}): The integer parameter $n$ defining the $\text{SO}(2n+1)$ algebra.
+\end{itemize}
+
+\textbf{Returns:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{Quiver}: The $\text{SO}(2n+1)$ quotient quiver template.
+\end{itemize}
+
+\paragraph{\texttt{QuotientQuivers.get\_orthosymplectic}}\label{quotientquivers.get_orthosymplectic}
+
+Constructs orthosymplectic quotient quivers corresponding to specific exceptional subgroups. Unlike standard classical quotients, orthosymplectic quivers mandate an alternating sequence of $\text{SO}$ and $\text{USp}$ gauge nodes. The generated structures instantiate the \texttt{graph\_type="OS"} property, enforcing orthosymplectic rebalancing mechanisms during Kraft--Procesi transitions. Supported configurations restrict to $\text{SU}(2)$, $\text{SU}(3)$, $G_2$, and $\text{SO}(7)$.
+
+\textbf{Parameters:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{group} (\texttt{str}): The identifier string specifying the exceptional subgroup (e.g., \texttt{'SU(2)'}, \texttt{'G2'}).
+\end{itemize}
+
+\textbf{Returns:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{Quiver}: The corresponding orthosymplectic quotient quiver template.
+\end{itemize}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{q\_os }\OperatorTok{=}\NormalTok{ QuotientQuivers.get\_orthosymplectic(}\StringTok{"SU(2)"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"OS SU(2) Nodes: }\SpecialCharTok{\{}\NormalTok{[(n.algebra, n.rank) }\ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in}\NormalTok{ q\_os.nodes]}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"OS SU(2) Graph Type: }\SpecialCharTok{\{}\NormalTok{q\_os.graph\_type}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{OS SU(2) Nodes: [(\textquotesingle{}SO\textquotesingle{}, 1), (\textquotesingle{}USp\textquotesingle{}, 1), (\textquotesingle{}SO\textquotesingle{}, 1), (\textquotesingle{}USp\textquotesingle{}, 1)]}
+\NormalTok{OS SU(2) Graph Type: OS}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
 \subsection{mqtools.generation.merging}\label{mqtools.generation.merging}
 
 \subsubsection{Required Modules}\label{required-modules}
@@ -3638,6 +3800,48 @@ quiver defining the gauge and flavor nodes of the theory.
 \end{Highlighting}
 \end{Shaded}
 
+\paragraph{\texorpdfstring{\texttt{\_find\_external\_legs(self)}}{\_find\_external\_legs(self)}}\label{_find_external_legsself}
+
+The method \texttt{\_find\_external\_legs} traces the topological structure of the quiver graph to extract all external legs. An external leg constitutes a one-dimensional sub-quiver extending from a leaf node to the nearest junction node. We initiate a depth-first search starting from every node \(n_i\) with degree \(\text{deg}(n_i) = 1\). The walk proceeds strictly along adjacent nodes \(n_j\) satisfying \(\text{deg}(n_j) \leq 2\). It terminates immediately upon intersecting a junction node \(n_k\) where \(\text{deg}(n_k) > 2\).
+
+\textbf{Returns:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{List{[}List{[}int{]}{]}}: A collection of paths, explicitly delineating the topological sequence \(n_i \to \dots \to n_k\) for each leg.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ Quiver, QuiverNode}
+\ImportTok{from}\NormalTok{ mqtools.deformation.base }\ImportTok{import}\NormalTok{ BaseDeformer}
+
+\CommentTok{\# Construct a D4 affine{-}like star quiver (1 central node, 4 legs)}
+\NormalTok{nodes }\OperatorTok{=}\NormalTok{ [QuiverNode(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{) }\ControlFlowTok{for}\NormalTok{ \_ }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{5}\NormalTok{)]}
+\NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{0}\NormalTok{, }\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{0}\NormalTok{, }\DecValTok{3}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{0}\NormalTok{, }\DecValTok{4}\NormalTok{, }\DecValTok{1}\NormalTok{)]}
+\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(node\_list}\OperatorTok{=}\NormalTok{nodes, edges\_list}\OperatorTok{=}\NormalTok{edges)}
+
+\NormalTok{deformer }\OperatorTok{=}\NormalTok{ BaseDeformer(quiver}\OperatorTok{=}\NormalTok{q)}
+\NormalTok{legs }\OperatorTok{=}\NormalTok{ deformer.\_find\_external\_legs()}
+
+\ControlFlowTok{for}\NormalTok{ leg }\KeywordTok{in}\NormalTok{ legs:}
+    \BuiltInTok{print}\NormalTok{(leg)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[1, 0]}
+\NormalTok{[2, 0]}
+\NormalTok{[3, 0]}
+\NormalTok{[4, 0]}
+\end{Highlighting}
+\end{Shaded}
+
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 \subsection{\texorpdfstring{Module
@@ -4186,6 +4390,157 @@ affine Dynkin quiver template to subtract from the parent quiver.
 \end{Highlighting}
 \end{Shaded}
 
+\paragraph{QuiverSubtraction.\_rebalance}\label{quiversubtraction._rebalance}
+
+The \texttt{\_rebalance} method restores the excess invariants of the nodes surviving the quiver subtraction. An affine Dynkin subtraction reduces the ranks of selected gauge nodes, inherently altering the topological excess \(e_i\) of the adjacent remaining nodes. A new rebalancing gauge node is introduced to strictly restore this original excess configuration.
+
+The chosen gauge algebra depends on the overarching structure of the parent quiver. For standard unitary graphs, the algorithm attaches a \(\text{U}(1)\) gauge node. For orthosymplectic (OS) quivers undergoing standard Kraft--Procesi transitions, preserving the OS algebra mandates the insertion of a \(C_1 \simeq \text{USp}(2)\) gauge node. The method computes the rank-depleted excess and links weighted edges from the surviving nodes to the rebalancing node such that \(\Delta e_i = 0\).
+
+\textbf{Arguments:} - \texttt{result} (\texttt{Quiver}): The active quiver undergoing subtraction. - \texttt{remaining\_nodes} (\texttt{List{[}int{]}}): The indices of the nodes that survive the subtraction. - \texttt{original\_excess} (\texttt{dict}): A mapping of node indices to their pre-subtraction excess values.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver, QuiverNode}
+\ImportTok{from}\NormalTok{ mqtools.deformation.subtraction }\ImportTok{import}\NormalTok{ QuiverSubtraction}
+\ImportTok{from}\NormalTok{ mqtools.generation.dynkin }\ImportTok{import}\NormalTok{ AffineDynkinQuivers}
+
+\NormalTok{q }\OperatorTok{=}\NormalTok{ AffineDynkinQuivers.get\_dn(}\DecValTok{4}\NormalTok{)}
+\NormalTok{subtractor }\OperatorTok{=}\NormalTok{ QuiverSubtraction(q)}
+\NormalTok{subtractions }\OperatorTok{=} \BuiltInTok{list}\NormalTok{(subtractor.find\_subtractions())}
+\NormalTok{name, subquiver, template }\OperatorTok{=}\NormalTok{ subtractions[}\DecValTok{0}\NormalTok{]}
+
+\NormalTok{res }\OperatorTok{=}\NormalTok{ subtractor.apply\_subtraction(subquiver, template)}
+\NormalTok{rebalance\_node }\OperatorTok{=}\NormalTok{ res.graph.nodes[res.n }\OperatorTok{{-}} \DecValTok{1}\NormalTok{][}\StringTok{"data"}\NormalTok{]}
+
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Rebalancing Node: Rank }\SpecialCharTok{\{}\NormalTok{rebalance\_node}\SpecialCharTok{.}\NormalTok{rank}\SpecialCharTok{\}}\SpecialStringTok{, Algebra }\SpecialCharTok{\{}\NormalTok{rebalance\_node}\SpecialCharTok{.}\NormalTok{algebra}\SpecialCharTok{\}}\SpecialStringTok{, Is Rebalancing: }\SpecialCharTok{\{}\NormalTok{rebalance\_node}\SpecialCharTok{.}\NormalTok{is\_rebalancing}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Rebalancing Node: Rank 1, Algebra U, Is Rebalancing: True}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{\texorpdfstring{Module:
+\texttt{mqtools.deformation.quotient}}{Module: mqtools.deformation.quotient}}\label{module-mqtools.deformation.quotient}
+
+\textbf{Required Modules:} \texttt{mqtools.deformation.quotient}, \texttt{mqtools.quiver}, \texttt{mqtools.core}, \texttt{mqtools.generation.quotients}
+
+This module requires \texttt{mqtools.quiver} and \texttt{mqtools.deformation.subquiver} to provide the fundamental graph structures and mapping logic.
+
+\emph{Note: All functions and classes include native Python docstrings accessible via the \texttt{help()} function.}
+
+\subsubsection{\texorpdfstring{Class
+\texttt{BaseQuotientSubtraction}}{Class BaseQuotientSubtraction}}\label{class-basequotientsubtraction}
+The \texttt{BaseQuotientSubtraction} class provides the foundational framework for evaluating quotient quiver subtractions on the moduli space. It implements topological matching algorithms---specifically the External Leg Rule and the Junction Rule---which govern how singular or negative-rank configurations intersect with the parent quiver topology.
+
+\paragraph{\texorpdfstring{\texttt{\_match\_quotient\_subgraph}}{\_match\_quotient\_subgraph}}\label{match_quotient_subgraph_quotient}
+Subtracting a quotient quiver \(\mathcal{Q}\) from a parent quiver \(\mathcal{G}\) requires aligning \(\mathcal{Q}\) along the external topological boundaries of \(\mathcal{G}\). Assuming \(\mathcal{Q}\) possesses a linear topology (e.g. \(\text{SU}(n)\) or classical strings), we first extract the leaf nodes \(n \in \mathcal{Q}\) satisfying \(\text{deg}(n) \le 1\). We trace the external legs of \(\mathcal{G}\) via depth-first search. Alignment demands mapping the leaf of \(\mathcal{Q}\) to a corresponding leaf in \(\mathcal{G}\). If the path intersects a junction \(v \in \mathcal{G}\) with \(\text{deg}(v) > 2\), the Junction Rule dictates that the mapped node \(u \in \mathcal{Q}\) carries rank \(\text{rank}(u) \le 2\). We yield valid mappings as dictionaries.
+
+\textbf{Arguments:} - \texttt{sub} (\texttt{SubQuiver}): Deprecated internal subgraph reference (passed as \texttt{None}). - \texttt{template} (\texttt{Quiver}): The linear quotient quiver \(\mathcal{Q}\) acting as the subtraction template.
+
+\textbf{Yields:} - \texttt{Generator{[}dict, None, None{]}}: An iterator producing valid index mappings from parent nodes to template nodes.
+
+\paragraph{\texorpdfstring{\texttt{find\_paths}}{find\_paths}}\label{find_paths_quotient}
+Executes a depth-first search tracing paths in the parent quiver matching the template length. This topological trace enforces two strict conditions. Edges traversed between parent nodes have unit weight, restricting paths to simply-laced connections. The trace also enforces the Junction Rule: if a parent node \(q\) is a junction (\(\text{deg}(q) > 2\)), the corresponding template node \(t\) must satisfy \(\text{rank}(t) \le 2\).
+
+\textbf{Arguments:} - \texttt{current\_q} (\texttt{int}): The current node index in the parent quiver. - \texttt{path\_idx} (\texttt{int}): The current index along the template path sequence. - \texttt{current\_mapping} (\texttt{dict}): The actively constructed dictionary mapping parent indices to template indices. - \texttt{visited} (\texttt{set}): Set of parent nodes already visited to prevent cycles.
+
+\textbf{Yields:} - \texttt{Generator{[}dict, None, None{]}}: Completed mapping dictionaries once the sequence reaches full template length.
+
+\paragraph{\texorpdfstring{\texttt{\_rebalance}}{\_rebalance}}\label{rebalance_quotient}
+Hook defining gauge node rebalancing post-subtraction. Subtracting a quotient subgraph leaves remaining nodes \(\mathcal{N} \subset \mathcal{G}\) with an excess deficit. We rebalance the quiver to restore the original excess configuration \(\mathcal{E}\) for non-flavor nodes. Subclasses override this method to inject appropriate gauge nodes (e.g. \(\text{U}(1)\) or \(C_1\)) and add edges to absorb the deficit.
+
+\textbf{Arguments:} - \texttt{result} (\texttt{Quiver}): The intermediate quiver object post-rank subtraction. - \texttt{remaining\_nodes} (\texttt{List{[}int{]}}): List of integer indices corresponding to the surviving non-flavor gauge nodes. - \texttt{original\_excess} (\texttt{dict}): Mapping from gauge node index to its initial topological excess before subtraction.
+
+\paragraph{\texorpdfstring{\texttt{find\_subtractions}}{find\_subtractions}}\label{find_subtractions_quotient}
+The \texttt{find\_subtractions} generator yields valid quotient quiver deformations. The mapping process aligns the quotient template \(T\) onto an external leg of the parent quiver \(Q\). Following the Union Rule, multiple valid branchings traversing a junction point produce a disjoint union of moduli spaces. The algorithm returns this union as a \texttt{List{[}SubQuiver{]}}.
+
+\textbf{Arguments:} - \texttt{templates} (\texttt{List{[}Tuple{[}str,\ Quiver{]}{]}}): A list of tuples containing the name and template of the quotient quiver. - \texttt{keep\_connected} (\texttt{bool}): If \texttt{True}, filters deformations that fragment the parent quiver. Defaults to \texttt{False}.
+
+\paragraph{\texorpdfstring{\texttt{apply\_subtraction}}{apply\_subtraction}}\label{apply_subtraction_quotient}
+The \texttt{apply\_subtraction} method executes the subtraction of the quotient template and rebalances the system. The resulting deformed ranks \(r_{q_i}'\) are determined by: \[
+r_{q_i}' = r_{q_i} - r_{t_i} \,. \tag{1}
+\]
+To rebalance the configuration, subclasses implement specific \texttt{\_rebalance} engines targeting the excess configuration: \[
+e_{q_i}' = e_{q_i} - \Delta e_i \,. \tag{2}
+\]
+
+\textbf{Arguments:} - \texttt{subs} (\texttt{List{[}SubQuiver{]}}): The matched subquivers retaining the mapping signatures. - \texttt{template} (\texttt{Quiver}): The quotient template targeted for subtraction.
+
+\subsubsection{\texorpdfstring{Class
+\texttt{UnitaryQuotientSubtraction}}{Class UnitaryQuotientSubtraction}}\label{class-unitaryquotientsubtraction}
+Implements \(\text{SU}(n)\) quotient quiver subtraction. To rebalance the configuration, the algorithm connects a single \(\text{U}(1)\) gauge node to restore the original excess configuration of the surviving junction nodes.
+
+\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The parent quiver.
+
+\subsubsection{\texorpdfstring{Class
+\texttt{ClassicalQuotientSubtraction}}{Class ClassicalQuotientSubtraction}}\label{class-classicalquotientsubtraction}
+Implements quotient quiver subtractions for \(\text{USp}(2n)\), \(\text{SO}(2n)\), and \(\text{SO}(2n+1)\) configurations. For \(\text{USp}\) subtractions, the junction gauge node \(\text{U}(j)\) splits into \(\text{U}(\lceil j/2 \rceil)\) and \(\text{U}(\lfloor j/2 \rfloor)\), preserving all incident edges. For \(\text{SO}\) subtractions, the connecting edge weights \(w_{ij}\) double, identifying the junction as a long root: \[
+w_{ij}' = 2 w_{ij} \,. \tag{3}
+\]
+
+\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The parent quiver. - \texttt{target\_graph\_type} (\texttt{str}): The algebraic type of the resulting graph (e.g., "B", "C"). - \texttt{subtraction\_type} (\texttt{str}, optional): The specific classical algebra subtraction operation to perform. Defaults to "SO".
+
+\subsubsection{\texorpdfstring{Class
+\texttt{OrthosymplecticQuotientSubtraction}}{Class OrthosymplecticQuotientSubtraction}}\label{class-orthosymplecticquotientsubtraction}
+Implements quotient quiver subtraction for orthosymplectic theories. To rebalance the configuration and preserve the alternating algebra, the engine connects a \(C_1\) (i.e., \(\text{USp}(2)\)) gauge node to the surviving junction nodes.
+
+\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The parent quiver.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.generation.quotients }\ImportTok{import}\NormalTok{ QuotientQuivers}
+\ImportTok{from}\NormalTok{ mqtools.generation.merging }\ImportTok{import}\NormalTok{ TRhoSigmaMerger}
+\ImportTok{from}\NormalTok{ mqtools.deformation.quotient }\ImportTok{import}\NormalTok{ UnitaryQuotientSubtraction, OrthosymplecticQuotientSubtraction}
+
+\CommentTok{\# Test SU(2) quotient on min.E8{-}like star}
+\NormalTok{q\_e8 }\OperatorTok{=}\NormalTok{ TRhoSigmaMerger.merge([[}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{]], central\_node\_type}\OperatorTok{=}\StringTok{"U"}\NormalTok{)}
+\NormalTok{su2\_template }\OperatorTok{=}\NormalTok{ QuotientQuivers.get\_su\_n(}\DecValTok{2}\NormalTok{)}
+\NormalTok{subtractor }\OperatorTok{=}\NormalTok{ UnitaryQuotientSubtraction(q\_e8)}
+
+\NormalTok{subs }\OperatorTok{=} \BuiltInTok{list}\NormalTok{(subtractor.find\_subtractions([(}\StringTok{"SU(2)"}\NormalTok{, su2\_template)]))}
+\ControlFlowTok{if}\NormalTok{ subs:}
+\NormalTok{    name, mappings, template }\OperatorTok{=}\NormalTok{ subs[}\DecValTok{0}\NormalTok{]}
+\NormalTok{    res }\OperatorTok{=}\NormalTok{ subtractor.apply\_subtraction(mappings, template)}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Unitary Quotient: }\SpecialCharTok{\{}\NormalTok{name}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Result Nodes: }\SpecialCharTok{\{}\NormalTok{res}\SpecialCharTok{.}\NormalTok{n}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+
+\CommentTok{\# Test SU(2)\_OS quotient on Orthosymplectic E6}
+\NormalTok{e6\_os }\OperatorTok{=}\NormalTok{ TRhoSigmaMerger.merge([[}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{]], central\_node\_type}\OperatorTok{=}\StringTok{"USp"}\NormalTok{)}
+\NormalTok{e6\_os.graph\_type }\OperatorTok{=} \StringTok{"OS"}
+\NormalTok{su2\_os }\OperatorTok{=}\NormalTok{ QuotientQuivers.get\_orthosymplectic(}\StringTok{"SU(2)"}\NormalTok{)}
+\NormalTok{os\_subtractor }\OperatorTok{=}\NormalTok{ OrthosymplecticQuotientSubtraction(e6\_os)}
+
+\NormalTok{subs\_os }\OperatorTok{=} \BuiltInTok{list}\NormalTok{(os\_subtractor.find\_subtractions([(}\StringTok{"SU(2)\_OS"}\NormalTok{, su2\_os)]))}
+\ControlFlowTok{if}\NormalTok{ subs\_os:}
+\NormalTok{    name\_os, mappings\_os, template\_os }\OperatorTok{=}\NormalTok{ subs\_os[}\DecValTok{0}\NormalTok{]}
+\NormalTok{    res\_os }\OperatorTok{=}\NormalTok{ os\_subtractor.apply\_subtraction(mappings\_os, template\_os)}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Orthosymplectic Quotient: }\SpecialCharTok{\{}\NormalTok{name\_os}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Result Nodes: }\SpecialCharTok{\{}\NormalTok{res\_os}\SpecialCharTok{.}\NormalTok{n}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Unitary Quotient: SU(2)}
+\NormalTok{Result Nodes: 5}
+\NormalTok{Orthosymplectic Quotient: SU(2)\_OS}
+\NormalTok{Result Nodes: 7}
+\end{Highlighting}
+\end{Shaded}
+
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 \section{Hasse Diagrams}\label{hasse_diagrams}
@@ -4648,6 +5003,158 @@ algebra (e.g.~`A2', `B3', `C4', `D5', `E6', `F4').
 \NormalTok{Identified Orbit: [\textquotesingle{}[2, 1, 1]\textquotesingle{}]}
 \end{Highlighting}
 \end{Shaded}
+
+\paragraph{HasseDiagram.get\_spines}\label{hassediagram.get_spines}
+
+This method extracts the maximal totally ordered sub-chains (spines) from the Hasse diagram of quiver subtractions. 
+
+It isolates the primary physical decay sequence generated by standard Kraft-Procesi (KP) transitions, which are mapped to solid edges in the directed acyclic graph (DAG). For moduli space jumps governed by hyper-K\"ahler quotient subtractions (mapped to dashed edges), the algorithm computes the longest linear transition sequence originating from the ultraviolet (UV) root quiver, traversing the quotient jump, and cascading down to the infrared (IR) trivial theory.
+
+Topologically, the primary KP spine is computed as the longest path of the edge-induced solid subgraph. For quotient spines, the algorithm identifies the shortest path from the root to the pre-jump state within the solid subgraph, concatenates the quotient transition, and appends the longest directed path within the sub-DAG accessible from the post-jump state.
+
+\textbf{Returns:}
+\begin{itemize}
+    \item \texttt{dict}: A dictionary mapping branch identifiers to an ordered list of elementary transition labels.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.generation }\ImportTok{import}\NormalTok{ AffineDynkinQuivers, QuotientQuivers}
+\ImportTok{from}\NormalTok{ mqtools.diagrams.hasse }\ImportTok{import}\NormalTok{ HasseDiagram}
+
+\CommentTok{\# Generate the initial parent quiver (e.g., E6)}
+\NormalTok{parent\_quiver }\OperatorTok{=}\NormalTok{ AffineDynkinQuivers.get\_e6()}
+
+\CommentTok{\# Initialize the Hasse Diagram}
+\NormalTok{diagram }\OperatorTok{=}\NormalTok{ HasseDiagram(parent\_quiver)}
+
+\CommentTok{\# Define the quotient templates to branch into}
+\NormalTok{quotient\_templates }\OperatorTok{=}\NormalTok{ [}
+\NormalTok{    (}\StringTok{"SU(2)"}\NormalTok{, QuotientQuivers.get\_su\_n(}\DecValTok{2}\NormalTok{))}
+\NormalTok{]}
+
+\CommentTok{\# Build the DAG, allowing both standard KP transitions and Unitary quotient jumps}
+\NormalTok{diagram.build(}
+\NormalTok{    rank\_limit}\OperatorTok{=}\DecValTok{10}\NormalTok{, }
+\NormalTok{    algebra}\OperatorTok{=}\NormalTok{[}\StringTok{"A"}\NormalTok{, }\StringTok{"D"}\NormalTok{, }\StringTok{"E"}\NormalTok{],}
+\NormalTok{    quotient\_templates}\OperatorTok{=}\NormalTok{quotient\_templates,}
+\NormalTok{    quotient\_depth\_limit}\OperatorTok{=}\DecValTok{3}\NormalTok{,}
+\NormalTok{    allowed\_transitions}\OperatorTok{=}\NormalTok{[}\StringTok{"kraft\_procesi"}\NormalTok{, }\StringTok{"unitary"}\NormalTok{]}
+\NormalTok{)}
+
+\CommentTok{\# Extract and print the topological spines}
+\NormalTok{spines }\OperatorTok{=}\NormalTok{ diagram.get\_spines()}
+
+\ControlFlowTok{for}\NormalTok{ branch\_name, transitions }\KeywordTok{in}\NormalTok{ spines.items():}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Branch: }\SpecialCharTok{\{}\NormalTok{branch\_name}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Transitions: }\SpecialCharTok{\{}\NormalTok{transitions}\SpecialCharTok{\}}\SpecialStringTok{\textbackslash{}n"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Branch: Main KP Branch}
+\NormalTok{Transitions: [\textquotesingle{}E6\^{}(1)\textquotesingle{}]}
+
+\NormalTok{Branch: Quotient Jump: SU(2) (from node 0)}
+\NormalTok{Transitions: [\textquotesingle{}SU(2)\textquotesingle{}, \textquotesingle{}SU(2)\textquotesingle{}, \textquotesingle{}A1\^{}(1)\textquotesingle{}, \textquotesingle{}A1\^{}(1)\textquotesingle{}, \textquotesingle{}A3\^{}(1)\textquotesingle{}]}
+
+\NormalTok{Branch: Quotient Jump: SU(2) (from node 2)}
+\NormalTok{Transitions: [\textquotesingle{}SU(2)\textquotesingle{}, \textquotesingle{}A1\^{}(1)\textquotesingle{}, \textquotesingle{}A1\^{}(1)\textquotesingle{}, \textquotesingle{}A3\^{}(1)\textquotesingle{}]}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{\texorpdfstring{\texttt{mqtools.diagrams.cli}}{mqtools.diagrams.cli}}\label{mqtools.diagrams.cli}
+
+\textbf{Required Modules:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.diagrams.cli }\ImportTok{import}\NormalTok{ interactive\_spine\_plot}
+\end{Highlighting}
+\end{Shaded}
+
+\paragraph{Physical Description}
+
+The \texttt{interactive\_spine\_plot} function provides an automated command-line interface for projecting maximal totally ordered topological sub-chains (spines) out of a directed acyclic moduli space graph (Hasse diagram).
+
+When querying non-trivial representation phases (such as quotient sequences), overlapping topological branches often obscure sequential physics transitions (e.g., alternating Kraft-Procesi and quotient jumps). This function performs a depth-first search (DFS) initiated at the maximal ultraviolet (UV) state, filtering the multi-graph to isolate a single continuous transition sequence, effectively pruning all orthogonal hyper-K\"ahler branches.
+
+\paragraph{interactive\_spine\_plot}\label{interactive_spine_plot}
+
+Extracts and visually renders a maximal totally ordered topological spine from the \texttt{HasseDiagram}.
+
+\textbf{Arguments:}
+\begin{itemize}
+    \item \texttt{hasse\_diagram} (\emph{HasseDiagram}): The populated moduli space graph from which the topological sub-chain is extracted.
+    \item \texttt{output\_filename} (\emph{str, optional}): The file path for the resulting PNG rendering. Defaults to \texttt{"spine\_plot.png"}.
+    \item \texttt{spine\_choice} (\emph{int, optional}): An integer (1-indexed) dictating the exact topological spine to extract, bypassing the interactive terminal prompt.
+    \item \texttt{**kwargs}: Additional rendering configuration passed to \texttt{HasseDiagram.plot()}, such as \texttt{layout}, \texttt{title}, and \texttt{draw\_quivers}.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.generation.dynkin }\ImportTok{import}\NormalTok{ AffineDynkinQuivers}
+\ImportTok{from}\NormalTok{ mqtools.diagrams.hasse }\ImportTok{import}\NormalTok{ HasseDiagram}
+\ImportTok{from}\NormalTok{ mqtools.diagrams.cli }\ImportTok{import}\NormalTok{ interactive\_spine\_plot}
+
+\CommentTok{\# Generate the initial parent quiver (e.g., E6)}
+\NormalTok{parent\_quiver }\OperatorTok{=}\NormalTok{ AffineDynkinQuivers.get\_e6()}
+
+\CommentTok{\# Initialize and build the Hasse Diagram}
+\NormalTok{diagram }\OperatorTok{=}\NormalTok{ HasseDiagram(parent\_quiver)}
+\NormalTok{diagram.build(rank\_limit}\OperatorTok{=}\DecValTok{10}\NormalTok{, allowed\_transitions}\OperatorTok{=}\NormalTok{[}\StringTok{"kraft\_procesi"}\NormalTok{], max\_depth}\OperatorTok{=}\DecValTok{3}\NormalTok{)}
+
+\CommentTok{\# Extract and render the first topological spine programmatically}
+\NormalTok{interactive\_spine\_plot(diagram, output\_filename}\OperatorTok{=}\StringTok{"e6\_spine.png"}\NormalTok{, spine\_choice}\OperatorTok{=}\DecValTok{1}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Extracting spine: Main KP Branch}
+\NormalTok{Spine extracted. Plotting to e6\_spine.png...}
+\NormalTok{Spine: Main KP Branch saved to e6\_spine.png}
+\NormalTok{Done!}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texttt{find\_path()}}
+\textbf{Physical Description:}
+The \texttt{find\_path} function is an internal depth-first search (DFS) algorithm implemented within \texttt{interactive\_spine\_plot}. It is responsible for recursively tracing a specified physical transition sequence through the Hasse diagram multigraph. By traversing the directed edges of the moduli space diagram, it matches the topological transitions encoded in the edge metadata against the expected sequence array (e.g., $A_5^{(1)}$, $d_6$). The function reconstructs the exact physical spine corresponding to the maximal totally ordered sub-chain of quiver transitions, isolating the linear physical moduli space transitions.
+
+\textbf{Mathematical Formulation:}
+\begin{itemize}
+    \item \texttt{current\_node} (\texttt{int}): The current quiver node index in the DFS traversal.
+    \item \texttt{sequence\_idx} (\texttt{int}): The index mapping to the current expected transition string in the physical sequence array.
+    \item \texttt{current\_path\_nodes} (\texttt{List[int]}): The accumulated sequence of visited node indices forming the topological trace.
+    \item \texttt{current\_path\_edges} (\texttt{List[Tuple[int, int]]}): The accumulated sequence of traversed directed edges representing the transition sequence.
+\end{itemize}
+
+\textbf{Output Type:} \texttt{Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]} \\
+The completed sequence of nodes and directed edges forming the physical spine. Returns \texttt{(None, None)} if the topological trace terminates without satisfying the expected sequence.
+
+\textbf{Example DFS Trace:}
+\begin{verbatim}
+Generating Min E6 Quiver...
+Building Hasse Diagram...
+Executing interactive_spine_plot (testing find_path DFS)...
+
+Extracting spine: Main KP Branch
+Spine extracted. Plotting to scratch/test_spine.png...
+Spine: Main KP Branch saved to scratch/test_spine.png
+Done!
+\end{verbatim}
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 

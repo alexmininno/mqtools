@@ -6,6 +6,9 @@ class QuiverNode(rank: int, is_flavor: bool = False, is_rebalancing: bool = Fals
 class Quiver(node_list: List[mqtools.core.QuiverNode], edges_list: List[Union[Tuple[int, int], Tuple[int, int, int]]], strict_validation: bool = False): Full-featured Quiver class providing analytical, physical, and visual operations.
 class QuiverDeformer(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Quiver Deformations (Transitions).
 class QuiverSubtraction(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Affine Dynkin Quiver Subtractions.
+def QuiverSubtraction._rebalance(self, result: mqtools.quiver.Quiver, remaining_nodes: List[int], original_excess: dict) -> None: Restores the excess invariants of the nodes surviving the quiver subtraction.
+class BaseDeformer(quiver: mqtools.quiver.Quiver): Base class for Quiver deformations and subtractions.
+def BaseDeformer._find_external_legs(self) -> List[List[int]]: Traces the topological structure of the quiver graph to extract all external legs.
 class SubQuiver(parent_quiver: mqtools.quiver.Quiver, node_indices: List[int], graph: networkx.classes.graph.Graph) -> None: Represents a connected subgraph of a parent `Quiver`.
 class SubQuiverIterator(quiver: mqtools.quiver.Quiver, min_nodes: int = 2, max_nodes: int = None): 
 def TSU(rho: List[int], sig: Optional[List[int]] = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[SU(N)] theory.
@@ -14,7 +17,9 @@ class StarQuiverDatabase(N: int, k: int, min_hb: int = None, max_hb: int = None,
 class E8QuiverDatabase(N: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Specialized generator for E8-type star-shaped quivers.
 class E7QuiverDatabase(N: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Specialized generator for E7-type star-shaped quivers.
 class HasseDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
+def HasseDiagram.get_spines(self) -> dict: Extracts the maximal totally ordered sub-chains (spines) from the Hasse diagram of quiver subtractions.
 class DeformerDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a directed graph of valid quiver deformations (transitions).
+def interactive_spine_plot(hasse_diagram: HasseDiagram, output_filename: str = "spine_plot.png", spine_choice: int = None, **kwargs): Extracts and visually renders a maximal totally ordered topological sub-chain (spine) from the directed acyclic moduli space graph (Hasse diagram).
 def compute_connection(quiver: mqtools.core.Quiver) -> int: Assigns string cluster IDs to all connected components of the quiver graph.
 def find_center_node(quiver: mqtools.core.Quiver) -> Optional[int]: Identifies the central node of a star-shaped quiver.
 def is_star_shaped(quiver: mqtools.core.Quiver) -> bool: Checks if the quiver graph topology forms a valid star shape.
@@ -42,3 +47,9 @@ def delta_contribution(quiver, m_map): Computes the monopole dimension Delta(m).
 def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, max_terms=10000000, refined=True, as_list=False, verbose=False): High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
 def hilbert_series_wreathed_coulomb(quiver, group=None, generators=None, max_flux=None, order=10, decoupling_node=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False, double_charge=False): Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
 class NilpotentOrbitCatalog(): Catalog of nilpotent orbits and their properties.
+class QuotientQuivers(): Constructs quotient quiver templates for hyper-Kähler quotient subtraction along the Coulomb branch.
+def Quiver.unframe(self) -> 'Quiver': Maps a framed magnetic quiver to its unframed form by decoupling flavor symmetries into a U(1) gauge node.class BaseQuotientSubtraction(quiver: mqtools.quiver.Quiver): Base class for evaluating quotient quiver subtractions on the moduli space.
+def BaseQuotientSubtraction._match_quotient_subgraph(self, sub: mqtools.deformation.subquiver.SubQuiver, template: mqtools.quiver.Quiver) -> Generator[dict, None, None]: Yields valid graph mappings obeying the External Leg Rule and Junction Rule for quotient subtractions.
+def BaseQuotientSubtraction.find_paths(current_q: int, path_idx: int, current_mapping: dict, visited: set) -> Generator[dict, None, None]: Executes a depth-first search tracing paths in the parent quiver matching the template length.
+def BaseQuotientSubtraction._rebalance(self, result: mqtools.quiver.Quiver, remaining_nodes: List[int], original_excess: dict) -> None: Hook defining gauge node rebalancing post-subtraction.
+def find_path(current_node: int, sequence_idx: int, current_path_nodes: List[int], current_path_edges: List[Tuple[int, int]]) -> Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]: Recursively traces a specified physical transition sequence through the Hasse diagram multigraph via depth-first search (DFS).

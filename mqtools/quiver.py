@@ -23,8 +23,9 @@ class Quiver(CoreQuiver):
         node_list: List[QuiverNode],
         edges_list: List[Union[Tuple[int, int], Tuple[int, int, int]]],
         strict_validation: bool = False,
+        graph_type: str = "A",
     ):
-        super().__init__(node_list, edges_list, strict_validation)
+        super().__init__(node_list, edges_list, strict_validation, graph_type)
         self.compute_excess()
         self.compute_connection()
 
@@ -94,6 +95,58 @@ class Quiver(CoreQuiver):
         super().drop_zeros()
         self.compute_excess()
         self.compute_connection()
+
+    def unframe(self):
+        r"""
+        Maps a framed magnetic quiver $\mathcal{Q}$ to its unframed form $\widetilde{\mathcal{Q}}$.
+        
+        This operation substitutes the non-compact flavor symmetries with a compact, 
+        decoupled center-of-mass $\text{U}(1)$ gauge node. The algorithm preserves all 
+        internal gauge nodes in their original sequence. Flavor nodes are excised. 
+        In their place, a single $\text{U}(1)$ gauge node is introduced. 
+        
+        To preserve the total number of hypermultiplets in the moduli space, the 
+        algorithm rescales the incident edge weights. An edge of weight $w$ terminating 
+        on a flavor node of rank $r_f$ becomes an edge of weight $w r_f$ connected 
+        to the new $\text{U}(1)$ node. This rescaling ensures the hypermultiplet 
+        count $w r_g r_f$ is strictly conserved in the unframed limit.
+        
+        If $\mathcal{Q}$ is already unframed, the method returns a deep copy.
+        
+        Returns:
+            Quiver: A new Quiver instance representing the unframed moduli space.
+        """
+        import copy
+        new_nodes = []
+        gauge_mapping = {}
+        
+        for i, node in enumerate(self.nodes):
+            if not node.is_flavor:
+                gauge_mapping[i] = len(new_nodes)
+                new_nodes.append(copy.deepcopy(node))
+                
+        # If there are no flavor nodes, return a copy of self
+        if len(new_nodes) == len(self.nodes):
+            return copy.deepcopy(self)
+            
+        u1_node = QuiverNode(rank=1, is_flavor=False, algebra="U")
+        u1_idx = len(new_nodes)
+        new_nodes.append(u1_node)
+        
+        new_edges = []
+        for u, v, data in self.graph.edges(data=True):
+            w = data.get("weight", 1)
+            u_node = self.nodes[u]
+            v_node = self.nodes[v]
+            
+            if not u_node.is_flavor and not v_node.is_flavor:
+                new_edges.append((gauge_mapping[u], gauge_mapping[v], w))
+            elif u_node.is_flavor and not v_node.is_flavor:
+                new_edges.append((u1_idx, gauge_mapping[v], w * u_node.rank))
+            elif v_node.is_flavor and not u_node.is_flavor:
+                new_edges.append((gauge_mapping[u], u1_idx, w * v_node.rank))
+                
+        return self.__class__(new_nodes, new_edges, graph_type=self.graph_type)
 
     def _find_center_node(self) -> Union[int, None]:
         """Identifies the central node of a star-shaped quiver."""

@@ -15,15 +15,25 @@ Modules and Classes:
 
 from .core import QuiverNode
 from .quiver import Quiver
-from .deformation import QuiverDeformer, QuiverSubtraction, SubQuiver, SubQuiverIterator
+from .deformation import (
+    QuiverDeformer, 
+    QuiverSubtraction, 
+    SubQuiver, 
+    SubQuiverIterator,
+    BaseQuotientSubtraction,
+    UnitaryQuotientSubtraction,
+    ClassicalQuotientSubtraction,
+    OrthosymplecticQuotientSubtraction
+)
 from .generation import (
     TSU,
     TRhoSigmaMerger,
     StarQuiverDatabase,
     E8QuiverDatabase,
     E7QuiverDatabase,
+    QuotientQuivers
 )
-from .diagrams import HasseDiagram, DeformerDiagram
+from .diagrams import HasseDiagram, DeformerDiagram, interactive_spine_plot
 
 # Import analysis functions
 from .analysis import (
@@ -83,13 +93,19 @@ __all__ = [
     "QuiverSubtraction",
     "SubQuiver",
     "SubQuiverIterator",
+    "BaseQuotientSubtraction",
+    "UnitaryQuotientSubtraction",
+    "ClassicalQuotientSubtraction",
+    "OrthosymplecticQuotientSubtraction",
     "TSU",
     "TRhoSigmaMerger",
     "StarQuiverDatabase",
     "E8QuiverDatabase",
     "E7QuiverDatabase",
+    "QuotientQuivers",
     "HasseDiagram",
     "DeformerDiagram",
+    "interactive_spine_plot",
     "compute_connection",
     "find_center_node",
     "is_star_shaped",

@@ -96,3 +96,36 @@ Node 5: rank=2, rebalancing=False
 Node 6: rank=1, rebalancing=False
 Node 7: rank=1, rebalancing=True
 ```
+
+
+### QuiverSubtraction._rebalance
+
+The `_rebalance` method restores the excess invariants of the nodes surviving the quiver subtraction. An affine Dynkin subtraction reduces the ranks of selected gauge nodes, inherently altering the topological excess $e_i$ of the adjacent remaining nodes. A new rebalancing gauge node is introduced to strictly restore this original excess configuration.
+
+The chosen gauge algebra depends on the overarching structure of the parent quiver. For standard unitary graphs, the algorithm attaches a $\text{U}(1)$ gauge node. For orthosymplectic (OS) quivers undergoing standard Kraft--Procesi transitions, preserving the OS algebra mandates the insertion of a $C_1 \simeq \text{USp}(2)$ gauge node. The method computes the rank-depleted excess and links weighted edges from the surviving nodes to the rebalancing node such that $\Delta e_i = 0$.
+
+**Arguments:**
+- `result` (`Quiver`): The active quiver undergoing subtraction.
+- `remaining_nodes` (`List[int]`): The indices of the nodes that survive the subtraction.
+- `original_excess` (`dict`): A mapping of node indices to their pre-subtraction excess values.
+
+**Example Usage:**
+```python
+from mqtools.quiver import Quiver, QuiverNode
+from mqtools.deformation.subtraction import QuiverSubtraction
+from mqtools.generation.dynkin import AffineDynkinQuivers
+
+q = AffineDynkinQuivers.get_dn(4)
+subtractor = QuiverSubtraction(q)
+subtractions = list(subtractor.find_subtractions())
+name, subquiver, template = subtractions[0]
+
+res = subtractor.apply_subtraction(subquiver, template)
+rebalance_node = res.graph.nodes[res.n - 1]["data"]
+
+print(f"Rebalancing Node: Rank {rebalance_node.rank}, Algebra {rebalance_node.algebra}, Is Rebalancing: {rebalance_node.is_rebalancing}")
+```
+**Output:**
+```text
+Rebalancing Node: Rank 1, Algebra U, Is Rebalancing: True
+```

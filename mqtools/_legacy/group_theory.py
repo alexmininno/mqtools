@@ -15,7 +15,7 @@ def haar_measure(group_type: str, rank: int, vars_prefix: str = "z"):
     Implementation matches LieART positive roots mapping.
 
     Args:
-        group_type: "U", "SU", "Sp", "SO" (case insensitive).
+        group_type: "U", "SU", "USp", "SO" (case insensitive).
         rank: Rank of the group (N).
         vars_prefix: Prefix for the fugacities (default 'z').
 

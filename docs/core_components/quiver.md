@@ -116,6 +116,30 @@ print(f"Nodes after: {q2.n}")
 # Nodes after: 2
 ```
 
+### `unframe(self)`
+The `unframe` method maps a framed magnetic quiver $\mathcal{Q}$ to its unframed form $\widetilde{\mathcal{Q}}$. This operation substitutes the non-compact flavor symmetries with a compact, decoupled center-of-mass $\text{U}(1)$ gauge node. The algorithm preserves all internal gauge nodes in their original sequence. Flavor nodes are excised. In their place, a single $\text{U}(1)$ gauge node is introduced. To preserve the total number of hypermultiplets in the moduli space, the algorithm rescales the incident edge weights. An edge of weight $w$ terminating on a flavor node of rank $r_f$ becomes an edge of weight $w r_f$ connected to the new $\text{U}(1)$ node. This rescaling ensures the hypermultiplet count $w r_g r_f$ is strictly conserved in the unframed limit. If $\mathcal{Q}$ is already unframed, the method returns a deep copy.
+
+**Example Usage:**
+```python
+from mqtools.quiver import Quiver
+from mqtools.core import QuiverNode
+
+q = Quiver(
+    node_list=[
+        QuiverNode(rank=2, is_flavor=False, algebra="U"),
+        QuiverNode(rank=3, is_flavor=True, algebra="U")
+    ],
+    edges_list=[(0, 1, 1)]
+)
+q_unframed = q.unframe()
+
+print(f"Unframed Nodes: {[node.rank for node in q_unframed.nodes]}")
+print(f"Unframed Edges: {list(q_unframed.graph.edges(data=True))}")
+# Output: 
+# Unframed Nodes: [2, 1]
+# Unframed Edges: [(0, 1, {'weight': 3})]
+```
+
 ### `is_star_shaped(self)`
 Performs a structural check to determine if the quiver topology is star-shaped.
 

@@ -23,6 +23,7 @@ nav:
     - Search: quiver_generation/search.md
     - T(ρ,σ): quiver_generation/t_rho_sigma.md
     - Worker: quiver_generation/worker.md
+    - Quotients: quiver_generation/quotients.md
   - Quiver Deformations:
     - Base: quiver_deformations/base.md
     - Deformer: quiver_deformations/deformer.md
@@ -32,6 +33,7 @@ nav:
     - Base: hasse_diagrams/base.md
     - Deformer: hasse_diagrams/deformer.md
     - Hasse: hasse_diagrams/hasse.md
+    - CLI: hasse_diagrams/cli.md
   - Hilbert Series:
     - Coulomb Branch Core: hilbert_series/coulomb_branch_core.md
     - Coulomb Branch Numba: hilbert_series/coulomb_branch_numba_compute.md

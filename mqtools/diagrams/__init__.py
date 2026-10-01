@@ -9,9 +9,11 @@ Deformer diagrams (for scaled quiver deformations).
 from .base import BaseDiagram
 from .hasse import HasseDiagram
 from .deformer import DeformerDiagram
+from .cli import interactive_spine_plot
 
 __all__ = [
     "BaseDiagram",
     "HasseDiagram",
     "DeformerDiagram",
+    "interactive_spine_plot",
 ]

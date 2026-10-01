@@ -18,19 +18,34 @@ class HasseDiagram(BaseDiagram):
         rank_limit: int = 10,
         algebra: Optional[List[str]] = None,
         max_depth: Optional[int] = None,
+        include_quotients: bool = False,
+        quotient_templates: Optional[List[tuple]] = None,
+        quotient_depth_limit: int = 0,
+        allowed_transitions: Optional[List[str]] = None,
     ):
         """
         Recursively builds the Hasse diagram by applying `QuiverSubtraction`.
 
         It starts with the parent quiver at the root and recursively finds all valid 
         affine subtractions. The result is a directed acyclic graph mapping the 
-        hierarchy of accessible quivers.
+        hierarchy of accessible quivers. If `include_quotients` is True, it will 
+        also evaluate and branch the graph using `UnitaryQuotientSubtraction` for 
+        the provided `quotient_templates`, represented visually by dashed edges.
 
         Args:
             rank_limit (int): The maximum rank of affine Dynkin templates to consider. Defaults to 10.
             algebra (List[str], optional): Specific algebra families to restrict the search to.
             max_depth (int, optional): The maximum recursion depth for diagram generation.
+            include_quotients (bool): Deprecated. Use allowed_transitions=["kraft_procesi", "unitary"] instead.
+            quotient_templates (List[tuple], optional): Templates required for quotient subtractions.
+            quotient_depth_limit (int): Maximum depth to apply quotient subtractions.
+            allowed_transitions (List[str], optional): List of allowed transitions, e.g., ["kraft_procesi", "unitary", "classical", "orthosymplectic"].
         """
+        if allowed_transitions is None:
+            allowed_transitions = ["kraft_procesi"]
+            if include_quotients:
+                allowed_transitions.append("unitary")
+
         root_id = self._add_quiver_node(self.parent_quiver)
         queue = [(root_id, 0)]
         processed = set()
@@ -47,23 +62,60 @@ class HasseDiagram(BaseDiagram):
             processed.add(current_id)
             current_quiver = self.theory_store[current_id]
 
-            sub_tool = QuiverSubtraction(current_quiver)
-            for name, sub, template in sub_tool.find_subtractions(
-                rank_limit=rank_limit, algebra=algebra
-            ):
-                result_quiver = sub_tool.apply_subtraction(sub, template)
-                result_id = self._add_quiver_node(result_quiver)
+            # 1. Standard Quiver Subtraction (KP Transitions -> Solid lines)
+            if "kraft_procesi" in allowed_transitions:
+                sub_tool = QuiverSubtraction(current_quiver)
+                for name, sub, template in sub_tool.find_subtractions(
+                    rank_limit=rank_limit, algebra=algebra
+                ):
+                    result_quiver = sub_tool.apply_subtraction(sub, template)
+                    result_id = self._add_quiver_node(result_quiver)
 
-                # Add edge with subtraction type
-                if not self.graph.has_edge(current_id, result_id):
-                    self.graph.add_edge(current_id, result_id, types=[name])
-                else:
-                    edge_data = self.graph.get_edge_data(current_id, result_id)
-                    if name not in edge_data["types"]:
-                        edge_data["types"].append(name)
+                    # Add edge with subtraction type
+                    if not self.graph.has_edge(current_id, result_id):
+                        self.graph.add_edge(current_id, result_id, types=[name], style="solid")
+                    else:
+                        edge_data = self.graph.get_edge_data(current_id, result_id)
+                        if name not in edge_data["types"]:
+                            edge_data["types"].append(name)
 
-                if result_id not in processed:
-                    queue.append((result_id, depth + 1))
+                    if result_id not in processed:
+                        queue.append((result_id, depth + 1))
+            
+            # 2. Quotient Quiver Subtraction (HKQ Transitions -> Dashed lines)
+            # Only apply quotient jumps up to the allowed depth limit to prevent unphysical infinite recursion
+            if quotient_templates and depth <= quotient_depth_limit:
+                from ..deformation.quotient import UnitaryQuotientSubtraction, ClassicalQuotientSubtraction, OrthosymplecticQuotientSubtraction
+                
+                for name, template in quotient_templates:
+                    q_tools = []
+                    
+                    if "unitary" in allowed_transitions and "SU" in name and not name.endswith("_OS"):
+                        q_tools.append(UnitaryQuotientSubtraction(current_quiver))
+                        
+                    if "classical" in allowed_transitions:
+                        if name.startswith("USp"):
+                            q_tools.append(ClassicalQuotientSubtraction(current_quiver, target_graph_type="C", subtraction_type="USp"))
+                        elif name.startswith("SO"):
+                            q_tools.append(ClassicalQuotientSubtraction(current_quiver, target_graph_type="B", subtraction_type="SO"))
+                            
+                    if "orthosymplectic" in allowed_transitions and name.endswith("_OS"):
+                        q_tools.append(OrthosymplecticQuotientSubtraction(current_quiver))
+                        
+                    for q_tool in q_tools:
+                        for sub_name, union_subs, match_template in q_tool.find_subtractions([(name, template)]):
+                            result_quiver = q_tool.apply_subtraction(union_subs, match_template)
+                            result_id = self._add_quiver_node(result_quiver)
+                            
+                            if not self.graph.has_edge(current_id, result_id):
+                                self.graph.add_edge(current_id, result_id, types=[sub_name], style="dashed")
+                            else:
+                                edge_data = self.graph.get_edge_data(current_id, result_id)
+                                if sub_name not in edge_data["types"]:
+                                    edge_data["types"].append(sub_name)
+                            
+                            if result_id not in processed:
+                                queue.append((result_id, depth + 1))
 
     def plot(self, **kwargs):
         """
@@ -99,3 +151,75 @@ class HasseDiagram(BaseDiagram):
         from ..nilpotent_orbits.catalog import NilpotentOrbitCatalog
         target_dim = self.parent_quiver.dimCB()
         return NilpotentOrbitCatalog.identify_orbit(algebra_str, target_dim)
+
+    def get_spines(self) -> dict:
+        r"""
+        Extracts the maximal totally ordered sub-chains (spines) from the Hasse diagram of quiver subtractions.
+
+        Isolates the primary physical decay sequence generated by standard Kraft-Procesi (KP) transitions, mapped to solid edges in the directed acyclic graph (DAG). For moduli space jumps governed by quotient subtractions (mapped to dashed edges), the algorithm computes the longest linear transition sequence originating from the ultraviolet (UV) root, traversing the quotient jump, and cascading down to the infrared (IR) trivial theory.
+
+        Topologically, the primary KP spine is computed as the longest path of the edge-induced solid subgraph. For quotient spines, the algorithm identifies the shortest path from the root to the pre-jump state within the solid subgraph, concatenates the quotient transition, and appends the longest directed path within the sub-DAG accessible from the post-jump state.
+
+        Returns:
+            dict: A dictionary mapping branch identifiers to an ordered list of elementary transition labels (e.g., ``['a_5', 'd_4', 'SU(2)']``).
+        """
+        import networkx as nx
+        
+        roots = [n for n, d in self.graph.in_degree() if d == 0]
+        if not roots:
+            return {}
+        main_root = roots[0]
+        
+        spines = {}
+        
+        # 1. Main KP Branch (solid edges only)
+        solid_edges = [(u, v) for u, v, d in self.graph.edges(data=True) if d.get('style', 'solid') == 'solid']
+        trunk_dag = self.graph.edge_subgraph(solid_edges)
+        
+        if trunk_dag.number_of_nodes() > 0 and main_root in trunk_dag:
+            try:
+                # Restrict to nodes reachable from main_root
+                reachable = nx.descendants(trunk_dag, main_root) | {main_root}
+                sub_trunk = trunk_dag.subgraph(reachable)
+                longest_trunk = nx.dag_longest_path(sub_trunk)
+                path_labels = []
+                for i in range(len(longest_trunk)-1):
+                    edge_data = self.graph.get_edge_data(longest_trunk[i], longest_trunk[i+1])
+                    path_labels.append(edge_data.get('types', [''])[0])
+                if path_labels:
+                    spines['Main KP Branch'] = path_labels
+            except nx.NetworkXUnfeasible:
+                pass
+            
+        # 2. Paths for each Quotient branch (dashed edges)
+        dashed_edges = [(u, v, d) for u, v, d in self.graph.edges(data=True) if d.get('style') == 'dashed']
+        for u, v, d in dashed_edges:
+            branch_name = d.get('types', ['Unknown'])[0]
+            
+            # Subgraph starting from v
+            branch_reachable = nx.descendants(self.graph, v) | {v}
+            branch_dag = self.graph.subgraph(branch_reachable)
+            
+            try:
+                # Prepend the solid transition path from root to u
+                try:
+                    path_to_u = nx.shortest_path(trunk_dag, main_root, u)
+                    root_to_u_labels = []
+                    for i in range(len(path_to_u)-1):
+                        e_data = self.graph.get_edge_data(path_to_u[i], path_to_u[i+1])
+                        root_to_u_labels.append(e_data.get('types', [''])[0])
+                except (nx.NetworkXNoPath, nx.NodeNotFound):
+                    root_to_u_labels = []
+                    
+                longest_path = nx.dag_longest_path(branch_dag)
+                path_labels = root_to_u_labels + [branch_name] # Path to jump + jump label
+                
+                for i in range(len(longest_path)-1):
+                    e_data = self.graph.get_edge_data(longest_path[i], longest_path[i+1])
+                    path_labels.append(e_data.get('types', [''])[0])
+                    
+                spines[f"Quotient Jump: {branch_name} (from node {u})"] = path_labels
+            except nx.NetworkXUnfeasible:
+                continue
+            
+        return spines

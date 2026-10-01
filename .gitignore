@@ -101,6 +101,7 @@ ENV/
 /Handoff
 /scratch
 /docs_old
+/references
 
 # Mypy
 .mypy_cache/
