@@ -345,6 +345,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     import sympy as sp
     import numpy as np
     import itertools
+    import random
 
     poly_src = sp.expand(poly_src)
     poly_tgt = sp.expand(poly_tgt)
@@ -357,7 +358,6 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
 
         exps = []
         for term in terms:
-            # We filter out constant terms (cartan elements)
             e = []
             is_const = True
             powers_dict = term.as_powers_dict()
@@ -365,101 +365,81 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
                 p = powers_dict.get(v, 0)
                 if p != 0:
                     is_const = False
-                e.append(int(p))
+                e.append(float(p))
             if not is_const:
                 exps.append(e)
+                
         # Remove duplicates
         unique_exps = []
         for e in exps:
-            if e not in unique_exps:
+            found = False
+            for ue in unique_exps:
+                if np.allclose(e, ue):
+                    found = True
+                    break
+            if not found:
                 unique_exps.append(e)
         return np.array(unique_exps)
 
     exps_src = extract_exponents(poly_src, vars_src)
     exps_tgt = extract_exponents(poly_tgt, vars_tgt)
 
-    tgt_sorted = sorted([tuple(x) for x in exps_tgt])
+    if len(exps_src) == 0 or len(exps_tgt) == 0:
+        return None
+
+    tgt_sorted = sorted([tuple(np.round(x, 6)) for x in exps_tgt])
 
     n_src = len(vars_src)
     n_tgt = len(vars_tgt)
 
-    # Heuristic to find simple roots of the correct count
-    def get_simple_roots_heuristic(exps, target_count):
-        """Find target_count linear independent roots of minimal level."""
-        # This is a heuristic: pick the first N vectors that are LI and have minimal L1 norm
-        # Roots in a character expansion should have "length" 1 or more
-        sorted_exps = sorted(exps, key=lambda x: np.linalg.norm(x, 1))
-        # Remove zero vector if present
-        sorted_exps = [x for x in sorted_exps if np.any(x != 0)]
-
+    def get_simple_roots(roots):
+        # Generate random t vector
+        while True:
+            t = np.array([random.uniform(-1, 1) for _ in range(roots.shape[1])])
+            projs = roots.dot(t)
+            if np.min(np.abs(projs)) >= 1e-5:
+                break
+        
+        pos_roots = roots[projs > 0]
+        
+        # A root v is simple if it cannot be written as a sum of two positive roots.
+        # i.e., there is no u in pos_roots such that v - u is also in pos_roots.
         simple = []
-        for x in sorted_exps:
-            if not simple:
-                simple.append(x)
-            else:
-                test_mat = np.array(
-                    simple + [x.tolist() if hasattr(x, "tolist") else list(x)]
-                )
-                if np.linalg.matrix_rank(test_mat) == len(simple) + 1:
-                    simple.append(x)
-            if len(simple) == target_count:
-                return np.array(simple)
+        for v in pos_roots:
+            is_simple = True
+            for u in pos_roots:
+                if not np.allclose(u, v):
+                    diff = v - u
+                    # check if diff is in pos_roots
+                    for pr in pos_roots:
+                        if np.allclose(diff, pr):
+                            is_simple = False
+                            break
+                if not is_simple:
+                    break
+            if is_simple:
+                simple.append(v)
+        return np.array(simple)
+
+    basis_x = get_simple_roots(exps_src)
+    basis_y = get_simple_roots(exps_tgt)
+
+    if len(basis_x) != n_src or len(basis_y) != n_tgt:
         return None
 
-    import math
-    def get_gcds(exps):
-        n_vars = exps.shape[1]
-        gcds = np.ones(n_vars)
-        for j in range(n_vars):
-            vals = [int(abs(x)) for x in exps[:, j] if x != 0 and abs(x - round(x)) < 1e-6]
-            if vals:
-                import math
-                g = vals[0]
-                for v in vals[1:]: g = math.gcd(g, v)
-                if g > 1: gcds[j] = g
-        return gcds
-
-    def normalize_exps(exps, gcds):
-        res = exps.copy().astype(float)
-        for j in range(exps.shape[1]):
-            if gcds[j] > 1:
-                res[:, j] /= gcds[j]
-        return res
-
-    gcds_src = get_gcds(exps_src)
-    gcds_tgt = get_gcds(exps_tgt)
-    exps_src_norm = normalize_exps(exps_src, gcds_src)
-    exps_tgt_norm = normalize_exps(exps_tgt, gcds_tgt)
-    
-    tgt_norm_sorted = sorted([tuple(np.round(x, 4)) for x in exps_tgt_norm])
-
     final_M = None
-    # We try a few different basis subsets from source
-    for offset in range(min(15, max(1, len(exps_src_norm) - n_tgt + 1))):
-        basis_x = get_simple_roots_heuristic(exps_src_norm[offset:], n_tgt)
-        basis_y = get_simple_roots_heuristic(exps_tgt_norm, n_tgt)
-        if basis_x is None or basis_y is None: continue
-        
-        for p_idx in itertools.permutations(range(n_tgt)):
-            basis_y_perm = basis_y[list(p_idx)]
-            try:
-                # basis_x @ M_norm = basis_y_perm
-                M_init = np.linalg.pinv(basis_x).dot(basis_y_perm)
-                if np.allclose(M_init, np.round(M_init), atol=2e-2):
-                    M_norm = np.round(M_init).astype(float)
-                    mapped = exps_src_norm.dot(M_norm)
-                    mapped_sorted = sorted([tuple(np.round(x, 4)) for x in mapped])
-                    if mapped_sorted == tgt_norm_sorted:
-                        # Success! Now scale back to original basis
-                        # M_orig_ij = M_norm_ij * G_tj / G_si
-                        final_M = M_norm.copy()
-                        for i in range(n_src):
-                            for j in range(n_tgt):
-                                final_M[i, j] = M_norm[i, j] * gcds_tgt[j] / gcds_src[i]
-                        break
-            except Exception:
-                continue
-        if final_M is not None: break
+    for p_idx in itertools.permutations(range(n_tgt)):
+        basis_y_perm = basis_y[list(p_idx)]
+        try:
+            M = np.linalg.solve(basis_x, basis_y_perm)
+            # check if M maps exps_src to exps_tgt
+            mapped = exps_src.dot(M)
+            mapped_sorted = sorted([tuple(np.round(x, 6)) for x in mapped])
+            if mapped_sorted == tgt_sorted:
+                final_M = M
+                break
+        except np.linalg.LinAlgError:
+            continue
 
     if final_M is None:
         return None
@@ -469,7 +449,12 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     for i in range(len(vars_src)):
         val = 1
         for j in range(len(vars_tgt)):
-            val *= vars_tgt[j] ** int(final_M[i, j])
+            power = final_M[i, j]
+            if abs(power - round(power)) < 1e-6:
+                power = int(round(power))
+            else:
+                power = sp.Rational(str(np.round(power, 6))).limit_denominator(100)
+            val *= vars_tgt[j] ** power
         rules[vars_src[i]] = val
     return rules
 
