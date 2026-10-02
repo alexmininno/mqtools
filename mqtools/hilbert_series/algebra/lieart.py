@@ -460,19 +460,36 @@ def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = Fal
             valid_algebras.append(exc)
 
     dims = [dim_of(a) for a in valid_algebras]
-    bounds = [range(d // dim + 1) for dim in dims]
+    rks = [rank_of(a) for a in valid_algebras]
+    
     sols = []
-    for test_mults in itertools.product(*bounds):
-        if sum(m * dim for m, dim in zip(test_mults, dims)) == d:
-            if (
-                r is None
-                or sum(
-                    m * rk
-                    for m, rk in zip(test_mults, [rank_of(a) for a in valid_algebras])
-                )
-                == r
-            ):
-                sols.append(test_mults)
+    
+    # Recursive backtracking to find combinations that exactly sum to d
+    def find_combinations(idx, current_dim_sum, current_rank_sum, current_mults):
+        if current_dim_sum == d:
+            if r is None or current_rank_sum == r:
+                # We reached the end of valid_algebras but found a valid sum earlier
+                # Pad the rest with 0s
+                full_mults = current_mults + [0] * (len(valid_algebras) - len(current_mults))
+                sols.append(full_mults)
+            return
+        
+        if idx >= len(valid_algebras) or current_dim_sum > d:
+            return
+            
+        dim = dims[idx]
+        rk = rks[idx]
+        max_mult = (d - current_dim_sum) // dim
+        
+        for m in range(max_mult + 1):
+            find_combinations(
+                idx + 1, 
+                current_dim_sum + m * dim, 
+                current_rank_sum + m * rk, 
+                current_mults + [m]
+            )
+
+    find_combinations(0, 0, 0, [])
 
     if not sols:
         return []

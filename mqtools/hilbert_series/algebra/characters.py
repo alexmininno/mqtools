@@ -146,13 +146,8 @@ def IdentifyAndMap(poly, vars_source, vars_target):
     poly = sp.expand(poly)
     poly = poly.xreplace({c: int(c) for c in poly.atoms(sp.Float) if abs(c - round(c)) < 1e-9})
     
-    # Identify all variables in the polynomial (except 't' if it exists)
-    all_vars = set()
-    if hasattr(poly, "free_symbols"):
-        all_vars.update(poly.free_symbols)
-    
-    # Filter out 't' if present
-    vars_source_found = sorted([v for v in all_vars if str(v) != 't'], key=lambda x: str(x))
+    # Use the explicitly provided vars_source. Filter out 't' if it's there.
+    vars_source_found = sorted([v for v in vars_source if str(v) != 't'], key=lambda x: str(x))
     r_source = len(vars_source_found)
     
     # Target variables for candidate matching
@@ -178,6 +173,8 @@ def IdentifyAndMap(poly, vars_source, vars_target):
     ranks_to_try = sorted(list(set([r_source, r_source - 1, r_source + 1, r_target_init])), reverse=True)
     ranks_to_try = [r for r in ranks_to_try if r >= 1]
     
+    successful_matches = []
+    
     for r_test in ranks_to_try:
         print(f"Testing configurations for rank {r_test}...", flush=True)
         candidates = find_lie_algebras_by_dimension(d, r=r_test, include_u1=True)
@@ -194,13 +191,16 @@ def IdentifyAndMap(poly, vars_source, vars_target):
                     tgt_char = tgt_chars[0]
                     mapping = FindWeylMapping(poly, vars_source_found, tgt_char, test_vars)
                     if mapping is not None:
-                        print(f"Match Found with {cand_str}!", flush=True)
-                        return {"config": cand_str, "mapping": mapping}
+                        print(f"Match Found with {cand_str}! Mapping: {mapping}", flush=True)
+                        successful_matches.append({"config": cand_str, "mapping": mapping})
                     else:
                         print(f"    Mapping failed for {cand_str}", flush=True)
             except Exception as e:
                 print(f"    Error testing {cand_str}: {e}")
 
+    if successful_matches:
+        return successful_matches
+    
     return "No isomorphic mapping found."
 
 
