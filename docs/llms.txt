@@ -49,7 +49,8 @@ def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, max_terms=10000000, re
 def hilbert_series_wreathed_coulomb(quiver, group=None, generators=None, max_flux=None, order=10, decoupling_node=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False, double_charge=False): Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
 def rewrite_in_fugacities(series, fugacity_map): Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of
 def decompose_series_characters(series, fugacities, algebra, grading_var=None): Decomposes a graded series (or single polynomial) order by order into representations
-def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None): Constructs the Highest Weight Generating (HWG) function polynomial from a decomposed graded series.
+def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None): Constructs the unrefined Highest Weight Generating (HWG) function from a graded representation series.
+def hwg_to_hs(expr, algebras, hw_vars, char_vars=None, grading_var=None, order=10, as_list=False): Inverts the Highest Weight Generating (HWG) mapping to reconstruct the algebraic Hilbert series.
 def FugRoots(G, x_vars): Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
 def FugRep(G, dynkin, x_vars): Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`.
 def TFRep(G, dynkin, vars=None): Computes the character $\chi_R = \sum_{w \in R} \dim(w) \prod_i z_i^{w_i}$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`.

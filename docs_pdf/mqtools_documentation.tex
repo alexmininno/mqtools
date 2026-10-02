@@ -313,6 +313,7 @@
 \newcommand{\VerbatimStringTok}[1]{\textcolor[rgb]{0.25,0.44,0.63}{#1}}
 \newcommand{\WarningTok}[1]{\textcolor[rgb]{0.38,0.63,0.69}{\textbf{\textit{#1}}}}
 \usepackage{graphicx}
+\graphicspath{{docs_pdf/}{./}}
 \makeatletter
 \newsavebox\pandoc@box
 \newcommand*\pandocbounded[1]{% scales image to fit in text height/width
@@ -6365,7 +6366,87 @@ progress. Defaults to \texttt{False}.
 \begin{Shaded}
 \begin{Highlighting}[]
 \NormalTok{Unrefined HS: 1925*t**3 + 300*t**2 + 28*t + 1}
-\NormalTok{Refined HS: t**2*(yf1\_1**4/yf1\_2**2 + yf1\_1**3/(yf1\_3*yf1\_4) + yf1\_1**3*yf1\_3/(yf1\_2*yf1\_4) + yf1\_1**3*yf1\_4/(yf1\_2*yf1\_3) + yf1\_1**3/(yf1\_2*yf1\_3*yf1\_4) + yf1\_1**3*yf1\_3*yf1\_4/yf1\_2**2 + yf1\_1**3*yf1\_3/(yf1\_2**2*yf1\_4) + yf1\_1**3*yf1\_4/(yf1\_2**2*yf1\_3) + yf1\_1**3*yf1\_3*yf1\_4/yf1\_2**3 + yf1\_1**2*yf1\_2**2/(yf1\_3**2*yf1\_4**2) + yf1\_1**2*yf1\_2/yf1\_4**2 + yf1\_1**2*yf1\_2/yf1\_3**2 + yf1\_1**2*yf1\_2/(yf1\_3**2*yf1\_4**2) + yf1\_1**2*yf1\_3**2/yf1\_4**2 + 2*yf1\_1**2 + 2*yf1\_1**2/yf1\_4**2 + yf1\_1**2*yf1\_4**2/yf1\_3**2 + 2*yf1\_1**2/yf1\_3**2 + yf1\_1**2/(yf1\_3**2*yf1\_4**2) + yf1\_1**2*yf1\_3**2/yf1\_2 + yf1\_1**2*yf1\_3**2/(yf1\_2*yf1\_4**2) + yf1\_1**2*yf1\_4**2/yf1\_2 + 5*yf1\_1**2/yf1\_2 + yf1\_1**2/(yf1\_2*yf1\_4**2) + yf1\_1**2*yf1\_4**2/(yf1\_2*yf1\_3**2) + yf1\_1**2/(yf1\_2*yf1\_3**2) + yf1\_1**2*yf1\_3**2*yf1\_4**2/yf1\_2**2 + 2*yf1\_1**2*yf1\_3**2/yf1\_2**2 + yf1\_1**2*yf1\_3**2/(yf1\_2**2*yf1\_4**2) + 2*yf1\_1**2*yf1\_4**2/yf1\_2**2 + 2*yf1\_1**2/yf1\_2**2 + yf1\_1**2*yf1\_4**2/(yf1\_2**2*yf1\_3**2) + yf1\_1**2*yf1\_3**2*yf1\_4**2/yf1\_2**3 + yf1\_1**2*yf1\_3**2/yf1\_2**3 + yf1\_1**2*yf1\_4**2/yf1\_2**3 + yf1\_1**2*yf1\_3**2*yf1\_4**2/yf1\_2**4 + yf1\_1*yf1\_2**2/(yf1\_3*yf1\_4) + yf1\_1*yf1\_2**2/(yf1\_3*yf1\_4**3) + yf1\_1*yf1\_2**2/(yf1\_3**3*yf1\_4) + yf1\_1*yf1\_2*yf1\_3/yf1\_4 + yf1\_1*yf1\_2*yf1\_3/yf1\_4**3 + yf1\_1*yf1\_2*yf1\_4/yf1\_3 + 5*yf1\_1*yf1\_2/(yf1\_3*yf1\_4) + yf1\_1*yf1\_2/(yf1\_3*yf1\_4**3) + yf1\_1*yf1\_2*yf1\_4/yf1\_3**3 + yf1\_1*yf1\_2/(yf1\_3**3*yf1\_4) + yf1\_1*yf1\_3*yf1\_4 + 5*yf1\_1*yf1\_3/yf1\_4 + yf1\_1*yf1\_3/yf1\_4**3 + 5*yf1\_1*yf1\_4/yf1\_3 + 5*yf1\_1/(yf1\_3*yf1\_4) + yf1\_1*yf1\_4/yf1\_3**3 + yf1\_1*yf1\_3**3/(yf1\_2*yf1\_4) + 5*yf1\_1*yf1\_3*yf1\_4/yf1\_2 + 5*yf1\_1*yf1\_3/(yf1\_2*yf1\_4) + yf1\_1*yf1\_4**3/(yf1\_2*yf1\_3) + 5*yf1\_1*yf1\_4/(yf1\_2*yf1\_3) + yf1\_1/(yf1\_2*yf1\_3*yf1\_4) + yf1\_1*yf1\_3**3*yf1\_4/yf1\_2**2 + yf1\_1*yf1\_3**3/(yf1\_2**2*yf1\_4) + yf1\_1*yf1\_3*yf1\_4**3/yf1\_2**2 + 5*yf1\_1*yf1\_3*yf1\_4/yf1\_2**2 + yf1\_1*yf1\_3/(yf1\_2**2*yf1\_4) + yf1\_1*yf1\_4**3/(yf1\_2**2*yf1\_3) + yf1\_1*yf1\_4/(yf1\_2**2*yf1\_3) + yf1\_1*yf1\_3**3*yf1\_4/yf1\_2**3 + yf1\_1*yf1\_3*yf1\_4**3/yf1\_2**3 + yf1\_1*yf1\_3*yf1\_4/yf1\_2**3 + yf1\_2**3/(yf1\_3**2*yf1\_4**2) + yf1\_2**2 + 2*yf1\_2**2/yf1\_4**2 + yf1\_2**2/yf1\_4**4 + 2*yf1\_2**2/yf1\_3**2 + 2*yf1\_2**2/(yf1\_3**2*yf1\_4**2) + yf1\_2**2/yf1\_3**4 + yf1\_2*yf1\_3**2/yf1\_4**2 + 5*yf1\_2 + 5*yf1\_2/yf1\_4**2 + yf1\_2*yf1\_4**2/yf1\_3**2 + 5*yf1\_2/yf1\_3**2 + yf1\_2/(yf1\_3**2*yf1\_4**2) + 2*yf1\_3**2 + 2*yf1\_3**2/yf1\_4**2 + 2*yf1\_4**2 + 12 + 2/yf1\_4**2 + 2*yf1\_4**2/yf1\_3**2 + 2/yf1\_3**2 + yf1\_3**2*yf1\_4**2/yf1\_2 + 5*yf1\_3**2/yf1\_2 + yf1\_3**2/(yf1\_2*yf1\_4**2) + 5*yf1\_4**2/yf1\_2 + 5/yf1\_2 + yf1\_4**2/(yf1\_2*yf1\_3**2) + yf1\_3**4/yf1\_2**2 + 2*yf1\_3**2*yf1\_4**2/yf1\_2**2 + 2*yf1\_3**2/yf1\_2**2 + yf1\_4**4/yf1\_2**2 + 2*yf1\_4**2/yf1\_2**2 + yf1\_2**({-}2) + yf1\_3**2*yf1\_4**2/yf1\_2**3 + yf1\_2**3/(yf1\_1*yf1\_3*yf1\_4) + yf1\_2**3/(yf1\_1*yf1\_3*yf1\_4**3) + yf1\_2**3/(yf1\_1*yf1\_3**3*yf1\_4) + yf1\_2**2*yf1\_3/(yf1\_1*yf1\_4) + yf1\_2**2*yf1\_3/(yf1\_1*yf1\_4**3) + yf1\_2**2*yf1\_4/(yf1\_1*yf1\_3) + 5*yf1\_2**2/(yf1\_1*yf1\_3*yf1\_4) + yf1\_2**2/(yf1\_1*yf1\_3*yf1\_4**3) + yf1\_2**2*yf1\_4/(yf1\_1*yf1\_3**3) + yf1\_2**2/(yf1\_1*yf1\_3**3*yf1\_4) + yf1\_2*yf1\_3*yf1\_4/yf1\_1 + 5*yf1\_2*yf1\_3/(yf1\_1*yf1\_4) + yf1\_2*yf1\_3/(yf1\_1*yf1\_4**3) + 5*yf1\_2*yf1\_4/(yf1\_1*yf1\_3) + 5*yf1\_2/(yf1\_1*yf1\_3*yf1\_4) + yf1\_2*yf1\_4/(yf1\_1*yf1\_3**3) + yf1\_3**3/(yf1\_1*yf1\_4) + 5*yf1\_3*yf1\_4/yf1\_1 + 5*yf1\_3/(yf1\_1*yf1\_4) + yf1\_4**3/(yf1\_1*yf1\_3) + 5*yf1\_4/(yf1\_1*yf1\_3) + 1/(yf1\_1*yf1\_3*yf1\_4) + yf1\_3**3*yf1\_4/(yf1\_1*yf1\_2) + yf1\_3**3/(yf1\_1*yf1\_2*yf1\_4) + yf1\_3*yf1\_4**3/(yf1\_1*yf1\_2) + 5*yf1\_3*yf1\_4/(yf1\_1*yf1\_2) + yf1\_3/(yf1\_1*yf1\_2*yf1\_4) + yf1\_4**3/(yf1\_1*yf1\_2*yf1\_3) + yf1\_4/(yf1\_1*yf1\_2*yf1\_3) + yf1\_3**3*yf1\_4/(yf1\_1*yf1\_2**2) + yf1\_3*yf1\_4**3/(yf1\_1*yf1\_2**2) + yf1\_3*yf1\_4/(yf1\_1*yf1\_2**2) + yf1\_2**4/(yf1\_1**2*yf1\_3**2*yf1\_4**2) + yf1\_2**3/(yf1\_1**2*yf1\_4**2) + yf1\_2**3/(yf1\_1**2*yf1\_3**2) + yf1\_2**3/(yf1\_1**2*yf1\_3**2*yf1\_4**2) + yf1\_2**2*yf1\_3**2/(yf1\_1**2*yf1\_4**2) + 2*yf1\_2**2/yf1\_1**2 + 2*yf1\_2**2/(yf1\_1**2*yf1\_4**2) + yf1\_2**2*yf1\_4**2/(yf1\_1**2*yf1\_3**2) + 2*yf1\_2**2/(yf1\_1**2*yf1\_3**2) + yf1\_2**2/(yf1\_1**2*yf1\_3**2*yf1\_4**2) + yf1\_2*yf1\_3**2/yf1\_1**2 + yf1\_2*yf1\_3**2/(yf1\_1**2*yf1\_4**2) + yf1\_2*yf1\_4**2/yf1\_1**2 + 5*yf1\_2/yf1\_1**2 + yf1\_2/(yf1\_1**2*yf1\_4**2) + yf1\_2*yf1\_4**2/(yf1\_1**2*yf1\_3**2) + yf1\_2/(yf1\_1**2*yf1\_3**2) + yf1\_3**2*yf1\_4**2/yf1\_1**2 + 2*yf1\_3**2/yf1\_1**2 + yf1\_3**2/(yf1\_1**2*yf1\_4**2) + 2*yf1\_4**2/yf1\_1**2 + 2/yf1\_1**2 + yf1\_4**2/(yf1\_1**2*yf1\_3**2) + yf1\_3**2*yf1\_4**2/(yf1\_1**2*yf1\_2) + yf1\_3**2/(yf1\_1**2*yf1\_2) + yf1\_4**2/(yf1\_1**2*yf1\_2) + yf1\_3**2*yf1\_4**2/(yf1\_1**2*yf1\_2**2) + yf1\_2**3/(yf1\_1**3*yf1\_3*yf1\_4) + yf1\_2**2*yf1\_3/(yf1\_1**3*yf1\_4) + yf1\_2**2*yf1\_4/(yf1\_1**3*yf1\_3) + yf1\_2**2/(yf1\_1**3*yf1\_3*yf1\_4) + yf1\_2*yf1\_3*yf1\_4/yf1\_1**3 + yf1\_2*yf1\_3/(yf1\_1**3*yf1\_4) + yf1\_2*yf1\_4/(yf1\_1**3*yf1\_3) + yf1\_3*yf1\_4/yf1\_1**3 + yf1\_2**2/yf1\_1**4) + t*(yf1\_1**2/yf1\_2 + yf1\_1*yf1\_2/(yf1\_3*yf1\_4) + yf1\_1*yf1\_3/yf1\_4 + yf1\_1*yf1\_4/yf1\_3 + yf1\_1/(yf1\_3*yf1\_4) + yf1\_1*yf1\_3*yf1\_4/yf1\_2 + yf1\_1*yf1\_3/(yf1\_2*yf1\_4) + yf1\_1*yf1\_4/(yf1\_2*yf1\_3) + yf1\_1*yf1\_3*yf1\_4/yf1\_2**2 + yf1\_2 + yf1\_2/yf1\_4**2 + yf1\_2/yf1\_3**2 + 4 + yf1\_3**2/yf1\_2 + yf1\_4**2/yf1\_2 + 1/yf1\_2 + yf1\_2**2/(yf1\_1*yf1\_3*yf1\_4) + yf1\_2*yf1\_3/(yf1\_1*yf1\_4) + yf1\_2*yf1\_4/(yf1\_1*yf1\_3) + yf1\_2/(yf1\_1*yf1\_3*yf1\_4) + yf1\_3*yf1\_4/yf1\_1 + yf1\_3/(yf1\_1*yf1\_4) + yf1\_4/(yf1\_1*yf1\_3) + yf1\_3*yf1\_4/(yf1\_1*yf1\_2) + yf1\_2/yf1\_1**2) + 1}
+\NormalTok{Refined HS: t**2*(yf1\_1**4/yf1\_2**2 + yf1\_1**3/(yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_1**3*yf1\_3/(yf1\_2*yf1\_4) + yf1\_1**3*yf1\_4/(yf1\_2*yf1\_3) +}
+\NormalTok{yf1\_1**3/(yf1\_2*yf1\_3*yf1\_4) + yf1\_1**3*yf1\_3*yf1\_4/yf1\_2**2 +}
+\NormalTok{yf1\_1**3*yf1\_3/(yf1\_2**2*yf1\_4) + yf1\_1**3*yf1\_4/(yf1\_2**2*yf1\_3) +}
+\NormalTok{yf1\_1**3*yf1\_3*yf1\_4/yf1\_2**3 + yf1\_1**2*yf1\_2**2/(yf1\_3**2*yf1\_4**2) +}
+\NormalTok{yf1\_1**2*yf1\_2/yf1\_4**2 + yf1\_1**2*yf1\_2/yf1\_3**2 +}
+\NormalTok{yf1\_1**2*yf1\_2/(yf1\_3**2*yf1\_4**2) + yf1\_1**2*yf1\_3**2/yf1\_4**2 + 2*yf1\_1**2 +}
+\NormalTok{2*yf1\_1**2/yf1\_4**2 + yf1\_1**2*yf1\_4**2/yf1\_3**2 + 2*yf1\_1**2/yf1\_3**2 +}
+\NormalTok{yf1\_1**2/(yf1\_3**2*yf1\_4**2) + yf1\_1**2*yf1\_3**2/yf1\_2 +}
+\NormalTok{yf1\_1**2*yf1\_3**2/(yf1\_2*yf1\_4**2) + yf1\_1**2*yf1\_4**2/yf1\_2 + 5*yf1\_1**2/yf1\_2 +}
+\NormalTok{yf1\_1**2/(yf1\_2*yf1\_4**2) + yf1\_1**2*yf1\_4**2/(yf1\_2*yf1\_3**2) +}
+\NormalTok{yf1\_1**2/(yf1\_2*yf1\_3**2) + yf1\_1**2*yf1\_3**2*yf1\_4**2/yf1\_2**2 +}
+\NormalTok{2*yf1\_1**2*yf1\_3**2/yf1\_2**2 + yf1\_1**2*yf1\_3**2/(yf1\_2**2*yf1\_4**2) +}
+\NormalTok{2*yf1\_1**2*yf1\_4**2/yf1\_2**2 + 2*yf1\_1**2/yf1\_2**2 +}
+\NormalTok{yf1\_1**2*yf1\_4**2/(yf1\_2**2*yf1\_3**2) + yf1\_1**2*yf1\_3**2*yf1\_4**2/yf1\_2**3 +}
+\NormalTok{yf1\_1**2*yf1\_3**2/yf1\_2**3 + yf1\_1**2*yf1\_4**2/yf1\_2**3 +}
+\NormalTok{yf1\_1**2*yf1\_3**2*yf1\_4**2/yf1\_2**4 + yf1\_1*yf1\_2**2/(yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_1*yf1\_2**2/(yf1\_3*yf1\_4**3) + yf1\_1*yf1\_2**2/(yf1\_3**3*yf1\_4) +}
+\NormalTok{yf1\_1*yf1\_2*yf1\_3/yf1\_4 + yf1\_1*yf1\_2*yf1\_3/yf1\_4**3 +}
+\NormalTok{yf1\_1*yf1\_2*yf1\_4/yf1\_3 + 5*yf1\_1*yf1\_2/(yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_1*yf1\_2/(yf1\_3*yf1\_4**3) + yf1\_1*yf1\_2*yf1\_4/yf1\_3**3 +}
+\NormalTok{yf1\_1*yf1\_2/(yf1\_3**3*yf1\_4) + yf1\_1*yf1\_3*yf1\_4 + 5*yf1\_1*yf1\_3/yf1\_4 +}
+\NormalTok{yf1\_1*yf1\_3/yf1\_4**3 + 5*yf1\_1*yf1\_4/yf1\_3 + 5*yf1\_1/(yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_1*yf1\_4/yf1\_3**3 + yf1\_1*yf1\_3**3/(yf1\_2*yf1\_4) +}
+\NormalTok{5*yf1\_1*yf1\_3*yf1\_4/yf1\_2 + 5*yf1\_1*yf1\_3/(yf1\_2*yf1\_4) +}
+\NormalTok{yf1\_1*yf1\_4**3/(yf1\_2*yf1\_3) + 5*yf1\_1*yf1\_4/(yf1\_2*yf1\_3) +}
+\NormalTok{yf1\_1/(yf1\_2*yf1\_3*yf1\_4) + yf1\_1*yf1\_3**3*yf1\_4/yf1\_2**2 +}
+\NormalTok{yf1\_1*yf1\_3**3/(yf1\_2**2*yf1\_4) + yf1\_1*yf1\_3*yf1\_4**3/yf1\_2**2 +}
+\NormalTok{5*yf1\_1*yf1\_3*yf1\_4/yf1\_2**2 + yf1\_1*yf1\_3/(yf1\_2**2*yf1\_4) +}
+\NormalTok{yf1\_1*yf1\_4**3/(yf1\_2**2*yf1\_3) + yf1\_1*yf1\_4/(yf1\_2**2*yf1\_3) +}
+\NormalTok{yf1\_1*yf1\_3**3*yf1\_4/yf1\_2**3 + yf1\_1*yf1\_3*yf1\_4**3/yf1\_2**3 +}
+\NormalTok{yf1\_1*yf1\_3*yf1\_4/yf1\_2**3 + yf1\_2**3/(yf1\_3**2*yf1\_4**2) + yf1\_2**2 +}
+\NormalTok{2*yf1\_2**2/yf1\_4**2 + yf1\_2**2/yf1\_4**4 + 2*yf1\_2**2/yf1\_3**2 +}
+\NormalTok{2*yf1\_2**2/(yf1\_3**2*yf1\_4**2) + yf1\_2**2/yf1\_3**4 + yf1\_2*yf1\_3**2/yf1\_4**2 +}
+\NormalTok{5*yf1\_2 + 5*yf1\_2/yf1\_4**2 + yf1\_2*yf1\_4**2/yf1\_3**2 + 5*yf1\_2/yf1\_3**2 +}
+\NormalTok{yf1\_2/(yf1\_3**2*yf1\_4**2) + 2*yf1\_3**2 + 2*yf1\_3**2/yf1\_4**2 + 2*yf1\_4**2 + 12 +}
+\NormalTok{2/yf1\_4**2 + 2*yf1\_4**2/yf1\_3**2 + 2/yf1\_3**2 + yf1\_3**2*yf1\_4**2/yf1\_2 +}
+\NormalTok{5*yf1\_3**2/yf1\_2 + yf1\_3**2/(yf1\_2*yf1\_4**2) + 5*yf1\_4**2/yf1\_2 + 5/yf1\_2 +}
+\NormalTok{yf1\_4**2/(yf1\_2*yf1\_3**2) + yf1\_3**4/yf1\_2**2 + 2*yf1\_3**2*yf1\_4**2/yf1\_2**2 +}
+\NormalTok{2*yf1\_3**2/yf1\_2**2 + yf1\_4**4/yf1\_2**2 + 2*yf1\_4**2/yf1\_2**2 + yf1\_2**({-}2) +}
+\NormalTok{yf1\_3**2*yf1\_4**2/yf1\_2**3 + yf1\_2**3/(yf1\_1*yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_2**3/(yf1\_1*yf1\_3*yf1\_4**3) + yf1\_2**3/(yf1\_1*yf1\_3**3*yf1\_4) +}
+\NormalTok{yf1\_2**2*yf1\_3/(yf1\_1*yf1\_4) + yf1\_2**2*yf1\_3/(yf1\_1*yf1\_4**3) +}
+\NormalTok{yf1\_2**2*yf1\_4/(yf1\_1*yf1\_3) + 5*yf1\_2**2/(yf1\_1*yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_2**2/(yf1\_1*yf1\_3*yf1\_4**3) + yf1\_2**2*yf1\_4/(yf1\_1*yf1\_3**3) +}
+\NormalTok{yf1\_2**2/(yf1\_1*yf1\_3**3*yf1\_4) + yf1\_2*yf1\_3*yf1\_4/yf1\_1 +}
+\NormalTok{5*yf1\_2*yf1\_3/(yf1\_1*yf1\_4) + yf1\_2*yf1\_3/(yf1\_1*yf1\_4**3) +}
+\NormalTok{5*yf1\_2*yf1\_4/(yf1\_1*yf1\_3) + 5*yf1\_2/(yf1\_1*yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_2*yf1\_4/(yf1\_1*yf1\_3**3) + yf1\_3**3/(yf1\_1*yf1\_4) + 5*yf1\_3*yf1\_4/yf1\_1 +}
+\NormalTok{5*yf1\_3/(yf1\_1*yf1\_4) + yf1\_4**3/(yf1\_1*yf1\_3) + 5*yf1\_4/(yf1\_1*yf1\_3) +}
+\NormalTok{1/(yf1\_1*yf1\_3*yf1\_4) + yf1\_3**3*yf1\_4/(yf1\_1*yf1\_2) +}
+\NormalTok{yf1\_3**3/(yf1\_1*yf1\_2*yf1\_4) + yf1\_3*yf1\_4**3/(yf1\_1*yf1\_2) +}
+\NormalTok{5*yf1\_3*yf1\_4/(yf1\_1*yf1\_2) + yf1\_3/(yf1\_1*yf1\_2*yf1\_4) +}
+\NormalTok{yf1\_4**3/(yf1\_1*yf1\_2*yf1\_3) + yf1\_4/(yf1\_1*yf1\_2*yf1\_3) +}
+\NormalTok{yf1\_3**3*yf1\_4/(yf1\_1*yf1\_2**2) + yf1\_3*yf1\_4**3/(yf1\_1*yf1\_2**2) +}
+\NormalTok{yf1\_3*yf1\_4/(yf1\_1*yf1\_2**2) + yf1\_2**4/(yf1\_1**2*yf1\_3**2*yf1\_4**2) +}
+\NormalTok{yf1\_2**3/(yf1\_1**2*yf1\_4**2) + yf1\_2**3/(yf1\_1**2*yf1\_3**2) +}
+\NormalTok{yf1\_2**3/(yf1\_1**2*yf1\_3**2*yf1\_4**2) + yf1\_2**2*yf1\_3**2/(yf1\_1**2*yf1\_4**2) +}
+\NormalTok{2*yf1\_2**2/yf1\_1**2 + 2*yf1\_2**2/(yf1\_1**2*yf1\_4**2) +}
+\NormalTok{yf1\_2**2*yf1\_4**2/(yf1\_1**2*yf1\_3**2) + 2*yf1\_2**2/(yf1\_1**2*yf1\_3**2) +}
+\NormalTok{yf1\_2**2/(yf1\_1**2*yf1\_3**2*yf1\_4**2) + yf1\_2*yf1\_3**2/yf1\_1**2 +}
+\NormalTok{yf1\_2*yf1\_3**2/(yf1\_1**2*yf1\_4**2) + yf1\_2*yf1\_4**2/yf1\_1**2 + 5*yf1\_2/yf1\_1**2 +}
+\NormalTok{yf1\_2/(yf1\_1**2*yf1\_4**2) + yf1\_2*yf1\_4**2/(yf1\_1**2*yf1\_3**2) +}
+\NormalTok{yf1\_2/(yf1\_1**2*yf1\_3**2) + yf1\_3**2*yf1\_4**2/yf1\_1**2 + 2*yf1\_3**2/yf1\_1**2 +}
+\NormalTok{yf1\_3**2/(yf1\_1**2*yf1\_4**2) + 2*yf1\_4**2/yf1\_1**2 + 2/yf1\_1**2 +}
+\NormalTok{yf1\_4**2/(yf1\_1**2*yf1\_3**2) + yf1\_3**2*yf1\_4**2/(yf1\_1**2*yf1\_2) +}
+\NormalTok{yf1\_3**2/(yf1\_1**2*yf1\_2) + yf1\_4**2/(yf1\_1**2*yf1\_2) +}
+\NormalTok{yf1\_3**2*yf1\_4**2/(yf1\_1**2*yf1\_2**2) + yf1\_2**3/(yf1\_1**3*yf1\_3*yf1\_4) +}
+\NormalTok{yf1\_2**2*yf1\_3/(yf1\_1**3*yf1\_4) + yf1\_2**2*yf1\_4/(yf1\_1**3*yf1\_3) +}
+\NormalTok{yf1\_2**2/(yf1\_1**3*yf1\_3*yf1\_4) + yf1\_2*yf1\_3*yf1\_4/yf1\_1**3 +}
+\NormalTok{yf1\_2*yf1\_3/(yf1\_1**3*yf1\_4) + yf1\_2*yf1\_4/(yf1\_1**3*yf1\_3) +}
+\NormalTok{yf1\_3*yf1\_4/yf1\_1**3 + yf1\_2**2/yf1\_1**4) + t*(yf1\_1**2/yf1\_2 +}
+\NormalTok{yf1\_1*yf1\_2/(yf1\_3*yf1\_4) + yf1\_1*yf1\_3/yf1\_4 + yf1\_1*yf1\_4/yf1\_3 +}
+\NormalTok{yf1\_1/(yf1\_3*yf1\_4) + yf1\_1*yf1\_3*yf1\_4/yf1\_2 + yf1\_1*yf1\_3/(yf1\_2*yf1\_4) +}
+\NormalTok{yf1\_1*yf1\_4/(yf1\_2*yf1\_3) + yf1\_1*yf1\_3*yf1\_4/yf1\_2**2 + yf1\_2 +}
+\NormalTok{yf1\_2/yf1\_4**2 + yf1\_2/yf1\_3**2 + 4 + yf1\_3**2/yf1\_2 + yf1\_4**2/yf1\_2 + 1/yf1\_2 +}
+\NormalTok{yf1\_2**2/(yf1\_1*yf1\_3*yf1\_4) + yf1\_2*yf1\_3/(yf1\_1*yf1\_4) +}
+\NormalTok{yf1\_2*yf1\_4/(yf1\_1*yf1\_3) + yf1\_2/(yf1\_1*yf1\_3*yf1\_4) + yf1\_3*yf1\_4/yf1\_1 +}
+\NormalTok{yf1\_3/(yf1\_1*yf1\_4) + yf1\_4/(yf1\_1*yf1\_3) + yf1\_3*yf1\_4/(yf1\_1*yf1\_2) +}
+\NormalTok{yf1\_2/yf1\_1**2) + 1}
+
 \end{Highlighting}
 \end{Shaded}
 
@@ -7458,11 +7539,15 @@ combinatorial search space.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.utils.hwg}}{mqtools.hilbert\_series.utils.hwg}}\label{mqtools.hilbert_series.utils.hwg}
 
-\subsection{Highest Weight Generating Function}\label{highest_weight_generating_function}
+\subsubsection{highest\_weight\_generating\_function}\label{highest_weight_generating_function}
 
-The highest weight generating function (HWG) rewrites the Hilbert series by trading the characters of representations for their Dynkin labels. Given a Hilbert series decomposed in terms of characters of a symmetry group $\mathcal{G}$, the highest weight generating function projects out the characters and substitutes highest weight fugacities $\mu_i$, raised to powers corresponding to the representation's Dynkin labels.
+The Highest Weight Generating (HWG) function acts as a projection that maps standard Lie algebra characters to scalar monomials spanned by highest weight fugacities $\mu_i$. Given a Hilbert series decomposed into irreducible representations $\mathcal{H}(t) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \chi_\lambda t^k$, the HWG constructs the scalar polynomial generating function:
+\begin{equation}
+\text{HWG}(t, \bm{\mu}) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \left( \prod_{i=1}^{r} \mu_i^{\lambda_i} \right) t^k
+\end{equation}
+where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The resulting HWG is mathematically vital because executing the Plethystic Logarithm directly on this scalar polynomial trivially yields the highest weight representations governing the moduli space's free generators and relations without incurring the heavy combinatorial overhead of evaluating discrete algebraic tensor plethystics.
 
 \begin{Shaded}
 \begin{Highlighting}[]
@@ -7503,7 +7588,32 @@ The highest weight generating function (HWG) rewrites the Hilbert series by trad
 \end{Highlighting}
 \end{Shaded}
 
-The HWG yields a polynomial capturing the spectrum of representations. The HWG itself is not a Hilbert series, meaning generators and relations of the moduli space cannot be directly read from it. Nevertheless, taking the Plethystic Logarithm of the HWG polynomial extracts the highest weight representations generating the variety.
+\subsubsection{hwg\_to\_hs}\label{hwg_to_hs}
+
+Because the character homomorphism does not distribute multiplicatively ($\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho$), reconstructing the physical Hilbert series requires isolating the exact tuple representation $\lambda = (\lambda_1, \ldots, \lambda_r)$ from the scalar HWG monomials $\prod \mu_i^{\lambda_i}$ before execution. The \texttt{hwg\_to\_hs} algorithm systematically partitions the combined exponents back into discrete Dynkin label tuples and evaluates them as standard Weyl character polynomials $\chi_{\lambda}(\bm{z})$ for the specified semisimple product algebras $\mathcal{G} = \bigotimes \mathcal{G}_a$.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ hwg\_to\_hs}
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
+\NormalTok{u1, u4 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}u1 u4\textquotesingle{}}\NormalTok{)}
+\NormalTok{y1, y2, y3, y4 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}y1 y2 y3 y4\textquotesingle{}}\NormalTok{)}
+
+\CommentTok{\# Given an HWG for F4}
+\NormalTok{hwg\_expr }\OperatorTok{=}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ u1}\OperatorTok{**}\DecValTok{2} \OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ u4}\OperatorTok{**}\DecValTok{2} \OperatorTok{+}\NormalTok{ t }\OperatorTok{*}\NormalTok{ u1 }\OperatorTok{+} \DecValTok{1}
+
+\CommentTok{\# Convert back to character Hilbert Series}
+\NormalTok{hs\_reconstructed }\OperatorTok{=}\NormalTok{ hwg\_to\_hs(}
+\NormalTok{    hwg\_expr, }
+    \StringTok{"F4"}\NormalTok{, }
+\NormalTok{    hw\_vars}\OperatorTok{=}\NormalTok{[u1, sp.Symbol(}\StringTok{\textquotesingle{}u2\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}u3\textquotesingle{}}\NormalTok{), u4], }
+\NormalTok{    char\_vars}\OperatorTok{=}\NormalTok{[y1, y2, y3, y4], }
+\NormalTok{    grading\_var}\OperatorTok{=}\NormalTok{t}
+\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
 
 \section{Lie Algebras \& Group Theory} \label{lie_algebras}
 

@@ -10,59 +10,59 @@
 \contentsline {paragraph}{\texttt {nodes}}{9}{section*.5}%
 \contentsline {paragraph}{\texttt {get\_adj\_matrix}}{9}{section*.6}%
 \contentsline {paragraph}{\texttt {drop\_zeros}}{10}{section*.7}%
-\contentsline {subsection}{\numberline {2.2}Module: \texttt {mqtools.quiver}}{10}{subsection.2.2}%
-\contentsline {subsubsection}{\numberline {2.2.1}Initialization}{10}{subsubsection.2.2.1}%
-\contentsline {paragraph}{\texttt {\_\_init\_\_}}{10}{section*.8}%
+\contentsline {subsection}{\numberline {2.2}Module: \texttt {mqtools.quiver}}{11}{subsection.2.2}%
+\contentsline {subsubsection}{\numberline {2.2.1}Initialization}{11}{subsubsection.2.2.1}%
+\contentsline {paragraph}{\texttt {\_\_init\_\_}}{11}{section*.8}%
 \contentsline {subsubsection}{\numberline {2.2.2}Physical Observables}{11}{subsubsection.2.2.2}%
 \contentsline {paragraph}{\texttt {dimHB(self)}}{11}{section*.9}%
 \contentsline {paragraph}{\texttt {dimCB(self)}}{11}{section*.10}%
-\contentsline {paragraph}{\texttt {compute\_excess(self)}}{11}{section*.11}%
+\contentsline {paragraph}{\texttt {compute\_excess(self)}}{12}{section*.11}%
 \contentsline {paragraph}{\texttt {classify\_quiver(self)}}{12}{section*.12}%
 \contentsline {paragraph}{\texttt {validate\_excess(self,\ strict=False)}}{12}{section*.13}%
 \contentsline {subsubsection}{\numberline {2.2.3}Graph Operations}{12}{subsubsection.2.2.3}%
 \contentsline {paragraph}{\texttt {compute\_connection(self)}}{12}{section*.14}%
-\contentsline {paragraph}{\texttt {drop\_zeros(self)}}{12}{section*.15}%
+\contentsline {paragraph}{\texttt {drop\_zeros(self)}}{13}{section*.15}%
 \contentsline {paragraph}{\texttt {unframe(self)}}{13}{section*.16}%
-\contentsline {paragraph}{\texttt {is\_star\_shaped(self)}}{13}{section*.17}%
+\contentsline {paragraph}{\texttt {is\_star\_shaped(self)}}{14}{section*.17}%
 \contentsline {paragraph}{\texttt {get\_generating\_partitions(self)}}{14}{section*.18}%
 \contentsline {paragraph}{\texttt {get\_subgroups(self)}}{14}{section*.19}%
-\contentsline {subsection}{\numberline {2.3}Module: \texttt {mqtools.queue}}{14}{subsection.2.3}%
-\contentsline {subsubsection}{\numberline {2.3.1}Class: \texttt {DiskQueue}}{14}{subsubsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3}Module: \texttt {mqtools.queue}}{15}{subsection.2.3}%
+\contentsline {subsubsection}{\numberline {2.3.1}Class: \texttt {DiskQueue}}{15}{subsubsection.2.3.1}%
 \contentsline {paragraph}{\texttt {\_\_init\_\_}}{15}{section*.20}%
-\contentsline {paragraph}{\texttt {enqueue}}{15}{section*.21}%
+\contentsline {paragraph}{\texttt {enqueue}}{16}{section*.21}%
 \contentsline {paragraph}{\texttt {swap\_layers}}{16}{section*.22}%
 \contentsline {paragraph}{\texttt {fetch\_batch}}{16}{section*.23}%
 \contentsline {paragraph}{\texttt {cleanup}}{17}{section*.24}%
 \contentsline {subsection}{\numberline {2.4}Module: \texttt {mqtools.utils}}{17}{subsection.2.4}%
-\contentsline {subsubsection}{\numberline {2.4.1}\texttt {sort\_algebra\_labels}}{17}{subsubsection.2.4.1}%
+\contentsline {subsubsection}{\numberline {2.4.1}\texttt {sort\_algebra\_labels}}{18}{subsubsection.2.4.1}%
 \contentsline {paragraph}{Example Usage}{18}{section*.25}%
 \contentsline {section}{\numberline {3}Physical Properties}{19}{section.3}%
 \contentsline {subsection}{\numberline {3.1}\texttt {mqtools.physics}}{19}{subsection.3.1}%
 \contentsline {subsubsection}{\numberline {3.1.1}\texttt {compute\_excess}}{19}{subsubsection.3.1.1}%
 \contentsline {subsubsection}{\numberline {3.1.2}\texttt {dim\_cb}}{20}{subsubsection.3.1.2}%
 \contentsline {subsubsection}{\numberline {3.1.3}\texttt {dim\_hb}}{20}{subsubsection.3.1.3}%
-\contentsline {subsubsection}{\numberline {3.1.4}\texttt {validate\_excess}}{21}{subsubsection.3.1.4}%
+\contentsline {subsubsection}{\numberline {3.1.4}\texttt {validate\_excess}}{22}{subsubsection.3.1.4}%
 \contentsline {subsubsection}{\numberline {3.1.5}\texttt {classify\_quiver}}{22}{subsubsection.3.1.5}%
 \contentsline {section}{\numberline {4}Analysis}{23}{section.4}%
 \contentsline {subsubsection}{\numberline {4.0.1}compute\_connection}{23}{subsubsection.4.0.1}%
-\contentsline {subsubsection}{\numberline {4.0.2}find\_center\_node}{23}{subsubsection.4.0.2}%
+\contentsline {subsubsection}{\numberline {4.0.2}find\_center\_node}{24}{subsubsection.4.0.2}%
 \contentsline {subsubsection}{\numberline {4.0.3}is\_star\_shaped}{24}{subsubsection.4.0.3}%
-\contentsline {subsubsection}{\numberline {4.0.4}get\_legs\_lengths}{24}{subsubsection.4.0.4}%
+\contentsline {subsubsection}{\numberline {4.0.4}get\_legs\_lengths}{25}{subsubsection.4.0.4}%
 \contentsline {subsubsection}{\numberline {4.0.5}is\_scaled\_affine}{25}{subsubsection.4.0.5}%
-\contentsline {subsubsection}{\numberline {4.0.6}is\_e\_shaped}{25}{subsubsection.4.0.6}%
+\contentsline {subsubsection}{\numberline {4.0.6}is\_e\_shaped}{26}{subsubsection.4.0.6}%
 \contentsline {subsubsection}{\numberline {4.0.7}Functional vs.~Object-Oriented Interfaces}{26}{subsubsection.4.0.7}%
 \contentsline {subsubsection}{\numberline {4.0.8}get\_generating\_partitions}{26}{subsubsection.4.0.8}%
 \contentsline {subsubsection}{\numberline {4.0.9}get\_symmetries}{27}{subsubsection.4.0.9}%
 \contentsline {subsubsection}{\numberline {4.0.10}generate\_subgroup}{27}{subsubsection.4.0.10}%
 \contentsline {subsubsection}{\numberline {4.0.11}find\_all\_subgroups}{28}{subsubsection.4.0.11}%
 \contentsline {subsection}{\numberline {4.1}Module: \texttt {mqtools.plotting}}{28}{subsection.4.1}%
-\contentsline {subsubsection}{\numberline {4.1.1}Functions}{28}{subsubsection.4.1.1}%
-\contentsline {paragraph}{\texttt {plot\_quiver}}{28}{section*.26}%
+\contentsline {subsubsection}{\numberline {4.1.1}Functions}{29}{subsubsection.4.1.1}%
+\contentsline {paragraph}{\texttt {plot\_quiver}}{29}{section*.26}%
 \contentsline {section}{\numberline {5}Quiver Generation}{31}{section.5}%
 \contentsline {subsection}{\numberline {5.1}Module: \texttt {mqtools.generation.dynkin}}{31}{subsection.5.1}%
 \contentsline {subsubsection}{\numberline {5.1.1}Class \texttt {AffineDynkinQuivers}}{31}{subsubsection.5.1.1}%
 \contentsline {paragraph}{\texttt {\_\_init\_\_}}{31}{section*.28}%
-\contentsline {paragraph}{\texttt {get\_an}}{31}{section*.29}%
+\contentsline {paragraph}{\texttt {get\_an}}{32}{section*.29}%
 \contentsline {paragraph}{\texttt {get\_bn}}{32}{section*.30}%
 \contentsline {paragraph}{\texttt {get\_cn}}{32}{section*.31}%
 \contentsline {paragraph}{\texttt {get\_dn}}{33}{section*.32}%
@@ -72,104 +72,104 @@
 \contentsline {paragraph}{\texttt {get\_f4}}{34}{section*.36}%
 \contentsline {paragraph}{\texttt {get\_g2}}{35}{section*.37}%
 \contentsline {paragraph}{\texttt {get\_templates}}{35}{section*.38}%
-\contentsline {paragraph}{\texttt {count}}{35}{section*.39}%
+\contentsline {paragraph}{\texttt {count}}{36}{section*.39}%
 \contentsline {paragraph}{\texttt {to\_list}}{36}{section*.40}%
 \contentsline {subsubsection}{\numberline {5.1.2}Class \texttt {DynkinDiagram}}{36}{subsubsection.5.1.2}%
 \contentsline {paragraph}{\texttt {get\_an}}{36}{section*.41}%
-\contentsline {paragraph}{\texttt {get\_bn}}{36}{section*.42}%
+\contentsline {paragraph}{\texttt {get\_bn}}{37}{section*.42}%
 \contentsline {paragraph}{\texttt {get\_cn}}{37}{section*.43}%
 \contentsline {paragraph}{\texttt {get\_dn}}{37}{section*.44}%
-\contentsline {paragraph}{\texttt {get\_e6}}{37}{section*.45}%
+\contentsline {paragraph}{\texttt {get\_e6}}{38}{section*.45}%
 \contentsline {paragraph}{\texttt {get\_e7}}{38}{section*.46}%
 \contentsline {paragraph}{\texttt {get\_e8}}{38}{section*.47}%
 \contentsline {paragraph}{\texttt {get\_f4}}{38}{section*.48}%
-\contentsline {paragraph}{\texttt {get\_g2}}{38}{section*.49}%
+\contentsline {paragraph}{\texttt {get\_g2}}{39}{section*.49}%
 \contentsline {paragraph}{\texttt {get\_templates}}{39}{section*.50}%
 \contentsline {subsection}{\numberline {5.2}\texttt {mqtools.generation.quotients}}{39}{subsection.5.2}%
-\contentsline {paragraph}{\texttt {QuotientQuivers.get\_su\_n}}{39}{section*.51}%
+\contentsline {paragraph}{\texttt {QuotientQuivers.get\_su\_n}}{40}{section*.51}%
 \contentsline {paragraph}{\texttt {QuotientQuivers.get\_usp\_2n}}{40}{section*.52}%
 \contentsline {paragraph}{\texttt {QuotientQuivers.get\_so\_2n}}{40}{section*.53}%
 \contentsline {paragraph}{\texttt {QuotientQuivers.get\_so\_2n\_plus\_1}}{41}{section*.54}%
 \contentsline {paragraph}{\texttt {QuotientQuivers.get\_orthosymplectic}}{41}{section*.55}%
-\contentsline {subsection}{\numberline {5.3}mqtools.generation.merging}{41}{subsection.5.3}%
-\contentsline {subsubsection}{\numberline {5.3.1}Required Modules}{41}{subsubsection.5.3.1}%
+\contentsline {subsection}{\numberline {5.3}mqtools.generation.merging}{42}{subsection.5.3}%
+\contentsline {subsubsection}{\numberline {5.3.1}Required Modules}{42}{subsubsection.5.3.1}%
 \contentsline {paragraph}{TRhoSigmaMerger.merge}{42}{section*.56}%
 \contentsline {subsection}{\numberline {5.4}\texttt {mqtools.generation.search}}{43}{subsection.5.4}%
 \contentsline {subsubsection}{\numberline {5.4.1}Required Modules}{43}{subsubsection.5.4.1}%
-\contentsline {paragraph}{get\_partitions}{43}{section*.57}%
+\contentsline {paragraph}{get\_partitions}{44}{section*.57}%
 \contentsline {paragraph}{StarQuiverDatabase}{44}{section*.58}%
 \contentsline {paragraph}{E8QuiverDatabase}{45}{section*.59}%
 \contentsline {paragraph}{E7QuiverDatabase}{46}{section*.60}%
 \contentsline {subsection}{\numberline {5.5}Generation of \(T_{\rho }^{\sigma }(G)\) Quivers}{46}{subsection.5.5}%
-\contentsline {subsubsection}{\numberline {5.5.1}\texttt {dual\_partition}}{46}{subsubsection.5.5.1}%
+\contentsline {subsubsection}{\numberline {5.5.1}\texttt {dual\_partition}}{47}{subsubsection.5.5.1}%
 \contentsline {subsubsection}{\numberline {5.5.2}Rank Shift Functions: \texttt {r\_o\_even}, \texttt {r\_o\_odd}, \texttt {r\_usp}}{47}{subsubsection.5.5.2}%
 \contentsline {subsubsection}{\numberline {5.5.3}\texttt {t\_su\_ranks}}{48}{subsubsection.5.5.3}%
-\contentsline {subsubsection}{\numberline {5.5.4}\texttt {TSU}}{48}{subsubsection.5.5.4}%
+\contentsline {subsubsection}{\numberline {5.5.4}\texttt {TSU}}{49}{subsubsection.5.5.4}%
 \contentsline {subsubsection}{\numberline {5.5.5}\texttt {t\_so\_even\_ranks}}{49}{subsubsection.5.5.5}%
 \contentsline {subsubsection}{\numberline {5.5.6}\texttt {TSO\_even}}{49}{subsubsection.5.5.6}%
 \contentsline {subsubsection}{\numberline {5.5.7}\texttt {t\_usp\_ranks}}{50}{subsubsection.5.5.7}%
 \contentsline {subsubsection}{\numberline {5.5.8}\texttt {TUSp}}{50}{subsubsection.5.5.8}%
-\contentsline {subsubsection}{\numberline {5.5.9}\texttt {t\_so\_odd\_ranks}}{50}{subsubsection.5.5.9}%
+\contentsline {subsubsection}{\numberline {5.5.9}\texttt {t\_so\_odd\_ranks}}{51}{subsubsection.5.5.9}%
 \contentsline {subsubsection}{\numberline {5.5.10}\texttt {TSO\_odd}}{51}{subsubsection.5.5.10}%
 \contentsline {subsubsection}{\numberline {5.5.11}\texttt {t\_usp\_prime\_ranks}}{51}{subsubsection.5.5.11}%
 \contentsline {subsubsection}{\numberline {5.5.12}\texttt {TUSp\_prime}}{52}{subsubsection.5.5.12}%
 \contentsline {subsection}{\numberline {5.6}Module: \texttt {mqtools.generation\_worker}}{52}{subsection.5.6}%
-\contentsline {subsubsection}{\numberline {5.6.1}\texttt {get\_quiver\_id}}{52}{subsubsection.5.6.1}%
+\contentsline {subsubsection}{\numberline {5.6.1}\texttt {get\_quiver\_id}}{53}{subsubsection.5.6.1}%
 \contentsline {subsubsection}{\numberline {5.6.2}\texttt {save\_database\_graph}}{53}{subsubsection.5.6.2}%
 \contentsline {subsubsection}{\numberline {5.6.3}\texttt {load\_database\_graph}}{54}{subsubsection.5.6.3}%
 \contentsline {subsubsection}{\numberline {5.6.4}\texttt {load\_visited\_ids}}{54}{subsubsection.5.6.4}%
-\contentsline {subsubsection}{\numberline {5.6.5}\texttt {process\_hb\_seeds}}{54}{subsubsection.5.6.5}%
-\contentsline {subsubsection}{\numberline {5.6.6}\texttt {expand\_batch}}{55}{subsubsection.5.6.6}%
+\contentsline {subsubsection}{\numberline {5.6.5}\texttt {process\_hb\_seeds}}{55}{subsubsection.5.6.5}%
+\contentsline {subsubsection}{\numberline {5.6.6}\texttt {expand\_batch}}{56}{subsubsection.5.6.6}%
 \contentsline {section}{\numberline {6}Quiver Deformations}{56}{section.6}%
 \contentsline {subsection}{\numberline {6.1}\texttt {mqtools.deformation.base}}{56}{subsection.6.1}%
-\contentsline {subsubsection}{\numberline {6.1.1}Class \texttt {BaseDeformer}}{56}{subsubsection.6.1.1}%
-\contentsline {paragraph}{\texttt {\_\_init\_\_}}{56}{section*.61}%
+\contentsline {subsubsection}{\numberline {6.1.1}Class \texttt {BaseDeformer}}{57}{subsubsection.6.1.1}%
+\contentsline {paragraph}{\texttt {\_\_init\_\_}}{57}{section*.61}%
 \contentsline {paragraph}{\texttt {\_find\_external\_legs(self)}}{57}{section*.62}%
 \contentsline {subsection}{\numberline {6.2}Module \texttt {mqtools.deformation.deformer}}{58}{subsection.6.2}%
 \contentsline {subsubsection}{\numberline {6.2.1}Required Modules}{58}{subsubsection.6.2.1}%
-\contentsline {subsubsection}{\numberline {6.2.2}Class \texttt {QuiverDeformer}}{58}{subsubsection.6.2.2}%
-\contentsline {paragraph}{\texttt {find\_subtractions}}{58}{section*.63}%
-\contentsline {paragraph}{\texttt {apply\_subtraction}}{59}{section*.65}%
-\contentsline {subsection}{\numberline {6.3}\texttt {mqtools.deformation.subquiver}}{60}{subsection.6.3}%
-\contentsline {subsubsection}{\numberline {6.3.1}\texttt {SubQuiver}}{60}{subsubsection.6.3.1}%
-\contentsline {subsubsection}{\numberline {6.3.2}\texttt {SubQuiver.n}}{61}{subsubsection.6.3.2}%
+\contentsline {subsubsection}{\numberline {6.2.2}Class \texttt {QuiverDeformer}}{59}{subsubsection.6.2.2}%
+\contentsline {paragraph}{\texttt {find\_subtractions}}{59}{section*.63}%
+\contentsline {paragraph}{\texttt {apply\_subtraction}}{60}{section*.65}%
+\contentsline {subsection}{\numberline {6.3}\texttt {mqtools.deformation.subquiver}}{61}{subsection.6.3}%
+\contentsline {subsubsection}{\numberline {6.3.1}\texttt {SubQuiver}}{61}{subsubsection.6.3.1}%
+\contentsline {subsubsection}{\numberline {6.3.2}\texttt {SubQuiver.n}}{62}{subsubsection.6.3.2}%
 \contentsline {subsubsection}{\numberline {6.3.3}\texttt {SubQuiver.get\_quiver}}{62}{subsubsection.6.3.3}%
-\contentsline {subsubsection}{\numberline {6.3.4}\texttt {SubQuiverIterator.\_\_init\_\_}}{62}{subsubsection.6.3.4}%
-\contentsline {subsubsection}{\numberline {6.3.5}\texttt {SubQuiverIterator.count}}{63}{subsubsection.6.3.5}%
+\contentsline {subsubsection}{\numberline {6.3.4}\texttt {SubQuiverIterator.\_\_init\_\_}}{63}{subsubsection.6.3.4}%
+\contentsline {subsubsection}{\numberline {6.3.5}\texttt {SubQuiverIterator.count}}{64}{subsubsection.6.3.5}%
 \contentsline {subsubsection}{\numberline {6.3.6}\texttt {SubQuiverIterator.to\_list}}{64}{subsubsection.6.3.6}%
-\contentsline {subsection}{\numberline {6.4}Module: \texttt {mqtools.deformation.subtraction}}{64}{subsection.6.4}%
-\contentsline {subsubsection}{\numberline {6.4.1}Required Modules}{64}{subsubsection.6.4.1}%
+\contentsline {subsection}{\numberline {6.4}Module: \texttt {mqtools.deformation.subtraction}}{65}{subsection.6.4}%
+\contentsline {subsubsection}{\numberline {6.4.1}Required Modules}{65}{subsubsection.6.4.1}%
 \contentsline {paragraph}{QuiverSubtraction.find\_subtractions}{65}{section*.68}%
 \contentsline {paragraph}{QuiverSubtraction.apply\_subtraction}{66}{section*.69}%
 \contentsline {paragraph}{QuiverSubtraction.\_rebalance}{67}{section*.70}%
 \contentsline {subsection}{\numberline {6.5}Module: \texttt {mqtools.deformation.quotient}}{68}{subsection.6.5}%
-\contentsline {subsubsection}{\numberline {6.5.1}Class \texttt {BaseQuotientSubtraction}}{68}{subsubsection.6.5.1}%
-\contentsline {paragraph}{\texttt {\_match\_quotient\_subgraph}}{68}{section*.71}%
+\contentsline {subsubsection}{\numberline {6.5.1}Class \texttt {BaseQuotientSubtraction}}{69}{subsubsection.6.5.1}%
+\contentsline {paragraph}{\texttt {\_match\_quotient\_subgraph}}{69}{section*.71}%
 \contentsline {paragraph}{\texttt {find\_paths}}{69}{section*.72}%
 \contentsline {paragraph}{\texttt {\_rebalance}}{69}{section*.73}%
-\contentsline {paragraph}{\texttt {find\_subtractions}}{69}{section*.74}%
+\contentsline {paragraph}{\texttt {find\_subtractions}}{70}{section*.74}%
 \contentsline {paragraph}{\texttt {apply\_subtraction}}{70}{section*.75}%
 \contentsline {subsubsection}{\numberline {6.5.2}Class \texttt {UnitaryQuotientSubtraction}}{70}{subsubsection.6.5.2}%
 \contentsline {subsubsection}{\numberline {6.5.3}Class \texttt {ClassicalQuotientSubtraction}}{70}{subsubsection.6.5.3}%
-\contentsline {subsubsection}{\numberline {6.5.4}Class \texttt {OrthosymplecticQuotientSubtraction}}{70}{subsubsection.6.5.4}%
+\contentsline {subsubsection}{\numberline {6.5.4}Class \texttt {OrthosymplecticQuotientSubtraction}}{71}{subsubsection.6.5.4}%
 \contentsline {section}{\numberline {7}Hasse Diagrams}{72}{section.7}%
 \contentsline {subsection}{\numberline {7.1}Module: \texttt {mqtools.diagrams.base}}{72}{subsection.7.1}%
 \contentsline {subsubsection}{\numberline {7.1.1}\texttt {\_\_init\_\_}}{72}{subsubsection.7.1.1}%
-\contentsline {subsubsection}{\numberline {7.1.2}\texttt {build}}{72}{subsubsection.7.1.2}%
+\contentsline {subsubsection}{\numberline {7.1.2}\texttt {build}}{73}{subsubsection.7.1.2}%
 \contentsline {subsubsection}{\numberline {7.1.3}\texttt {plot}}{73}{subsubsection.7.1.3}%
-\contentsline {subsubsection}{\numberline {7.1.4}\texttt {get\_minimal\_theories}}{73}{subsubsection.7.1.4}%
+\contentsline {subsubsection}{\numberline {7.1.4}\texttt {get\_minimal\_theories}}{74}{subsubsection.7.1.4}%
 \contentsline {subsubsection}{\numberline {7.1.5}\texttt {plot\_theory\_gallery}}{74}{subsubsection.7.1.5}%
-\contentsline {subsection}{\numberline {7.2}Module: \texttt {mqtools.diagrams.deformer}}{74}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.2}Module: \texttt {mqtools.diagrams.deformer}}{75}{subsection.7.2}%
 \contentsline {subsubsection}{\numberline {7.2.1}DeformerDiagram}{75}{subsubsection.7.2.1}%
 \contentsline {paragraph}{build}{75}{section*.79}%
 \contentsline {paragraph}{plot}{76}{section*.80}%
-\contentsline {subsection}{\numberline {7.3}Module: \texttt {mqtools.diagrams.hasse}}{76}{subsection.7.3}%
-\contentsline {subsubsection}{\numberline {7.3.1}Required Modules}{76}{subsubsection.7.3.1}%
+\contentsline {subsection}{\numberline {7.3}Module: \texttt {mqtools.diagrams.hasse}}{77}{subsection.7.3}%
+\contentsline {subsubsection}{\numberline {7.3.1}Required Modules}{77}{subsubsection.7.3.1}%
 \contentsline {paragraph}{HasseDiagram.build}{78}{section*.82}%
 \contentsline {paragraph}{HasseDiagram.plot}{78}{section*.83}%
 \contentsline {paragraph}{HasseDiagram.identify\_nilpotent\_orbit}{79}{section*.85}%
 \contentsline {paragraph}{HasseDiagram.get\_spines}{81}{section*.86}%
-\contentsline {subsection}{\numberline {7.4}\texttt {mqtools.diagrams.cli}}{82}{subsection.7.4}%
+\contentsline {subsection}{\numberline {7.4}\texttt {mqtools.diagrams.cli}}{83}{subsection.7.4}%
 \contentsline {paragraph}{Physical Description}{83}{section*.87}%
 \contentsline {paragraph}{interactive\_spine\_plot}{83}{section*.88}%
 \contentsline {subsubsection}{\numberline {7.4.1}\texttt {find\_path()}}{84}{subsubsection.7.4.1}%
@@ -180,7 +180,7 @@
 \contentsline {subsection}{\numberline {8.2}\texttt {mqtools.hilbert\_series.branches.coulomb.numba\_compute}}{88}{subsection.8.2}%
 \contentsline {subsubsection}{\numberline {8.2.1}mixing\_dim\_2x\_numba}{88}{subsubsection.8.2.1}%
 \contentsline {subsubsection}{\numberline {8.2.2}compute\_dp\_numba\_branch}{89}{subsubsection.8.2.2}%
-\contentsline {subsubsection}{\numberline {8.2.3}compute\_dp\_numba}{90}{subsubsection.8.2.3}%
+\contentsline {subsubsection}{\numberline {8.2.3}compute\_dp\_numba}{91}{subsubsection.8.2.3}%
 \contentsline {subsubsection}{\numberline {8.2.4}compute\_dfs\_numba\_branch}{91}{subsubsection.8.2.4}%
 \contentsline {subsubsection}{\numberline {8.2.5}compute\_dfs\_numba}{92}{subsubsection.8.2.5}%
 \contentsline {subsubsection}{\numberline {8.2.6}compute\_dfs\_parallel\_numba}{93}{subsubsection.8.2.6}%
@@ -196,7 +196,7 @@
 \contentsline {subparagraph}{Physical Description}{98}{section*.92}%
 \contentsline {paragraph}{\texttt {generate\_fluxes}}{99}{section*.93}%
 \contentsline {subparagraph}{Physical Description}{99}{section*.94}%
-\contentsline {paragraph}{\texttt {mixing\_dim\_2x}}{99}{section*.95}%
+\contentsline {paragraph}{\texttt {mixing\_dim\_2x}}{100}{section*.95}%
 \contentsline {subparagraph}{Physical Description}{100}{section*.96}%
 \contentsline {paragraph}{\texttt {prefactor\_series\_2x}}{100}{section*.97}%
 \contentsline {subparagraph}{Physical Description}{100}{section*.98}%
@@ -206,83 +206,88 @@
 \contentsline {subparagraph}{Physical Description}{102}{section*.102}%
 \contentsline {paragraph}{\texttt {get\_best\_cut\_vertex}}{103}{section*.103}%
 \contentsline {subparagraph}{Physical Description}{103}{section*.104}%
-\contentsline {subsection}{\numberline {8.4}Module: \texttt {mqtools.hilbert\_series.branches.higgs.core}}{103}{subsection.8.4}%
+\contentsline {subsection}{\numberline {8.4}Module: \texttt {mqtools.hilbert\_series.branches.higgs.core}}{104}{subsection.8.4}%
 \contentsline {subsubsection}{\numberline {8.4.1}\texttt {hilbert\_series\_higgs}}{104}{subsubsection.8.4.1}%
 \contentsline {subsection}{\numberline {8.5}Higgs Branch Evaluation}{105}{subsection.8.5}%
 \contentsline {subsubsection}{\numberline {8.5.1}\texttt {\_evaluate\_hs\_higgs}}{105}{subsubsection.8.5.1}%
 \contentsline {subsection}{\numberline {8.6}\texttt {mqtools.hilbert\_series.branches.higgs.utils}}{109}{subsection.8.6}%
 \contentsline {subsubsection}{\numberline {8.6.1}get\_dynkin}{109}{subsubsection.8.6.1}%
-\contentsline {subsubsection}{\numberline {8.6.2}ResPoly}{109}{subsubsection.8.6.2}%
-\contentsline {subsubsection}{\numberline {8.6.3}get\_constant\_term}{110}{subsubsection.8.6.3}%
+\contentsline {subsubsection}{\numberline {8.6.2}ResPoly}{110}{subsubsection.8.6.2}%
+\contentsline {subsubsection}{\numberline {8.6.3}get\_constant\_term}{111}{subsubsection.8.6.3}%
 \contentsline {subsubsection}{\numberline {8.6.4}to\_sympy}{111}{subsubsection.8.6.4}%
-\contentsline {section}{\numberline {9}Index Computations}{111}{section.9}%
-\contentsline {subsection}{\numberline {9.1}\texttt {mqtools.hilbert\_series.utils.factorization}}{111}{subsection.9.1}%
-\contentsline {subsubsection}{\numberline {9.1.1}\texttt {find\_cut\_vertices}}{111}{subsubsection.9.1.1}%
-\contentsline {subsubsection}{\numberline {9.1.2}\texttt {decompose\_branches}}{112}{subsubsection.9.1.2}%
-\contentsline {subsubsection}{\numberline {9.1.3}\texttt {group\_isomorphic\_branches}}{113}{subsubsection.9.1.3}%
-\contentsline {subsection}{\numberline {9.2}\texttt {mqtools.hilbert\_series.utils.plethystics}}{114}{subsection.9.2}%
-\contentsline {subsubsection}{\numberline {9.2.1}Required Modules}{114}{subsubsection.9.2.1}%
-\contentsline {subsubsection}{\numberline {9.2.2}Functions and Methods}{114}{subsubsection.9.2.2}%
-\contentsline {paragraph}{\texttt {PE}}{114}{section*.105}%
-\contentsline {paragraph}{\texttt {PL}}{115}{section*.106}%
-\contentsline {paragraph}{\texttt {PEF}}{116}{section*.107}%
-\contentsline {paragraph}{\texttt {PLF}}{117}{section*.108}%
-\contentsline {paragraph}{\texttt {PolySeries.\_\_init\_\_}}{118}{section*.109}%
-\contentsline {paragraph}{\texttt {PolySeries.zero}}{118}{section*.110}%
-\contentsline {paragraph}{\texttt {PolySeries.from\_scalar}}{119}{section*.111}%
-\contentsline {paragraph}{\texttt {PolySeries.check\_memory}}{119}{section*.112}%
-\contentsline {paragraph}{\texttt {PolySeries.prune\_eps}}{120}{section*.113}%
-\contentsline {paragraph}{\texttt {PolySeries.integrate\_vars}}{120}{section*.114}%
-\contentsline {paragraph}{\texttt {PolySeries.get\_constant\_term\_series}}{121}{section*.115}%
-\contentsline {paragraph}{\texttt {PolySeries.from\_sympy}}{121}{section*.116}%
-\contentsline {subsection}{\numberline {9.3}\texttt {mqtools.hilbert\_series.utils.utils}}{122}{subsection.9.3}%
-\contentsline {subsubsection}{\numberline {9.3.1}Required Modules}{122}{subsubsection.9.3.1}%
-\contentsline {paragraph}{collect\_expansion}{122}{section*.117}%
-\contentsline {paragraph}{omega\_Z2\_replace}{123}{section*.118}%
-\contentsline {paragraph}{to\_latex}{123}{section*.119}%
-\contentsline {paragraph}{to\_mathematica}{124}{section*.120}%
-\contentsline {paragraph}{resume\_it}{124}{section*.121}%
-\contentsline {section}{\numberline {10}Lie Algebras \& Group Theory}{125}{section.10}%
-\contentsline {subsection}{\numberline {10.1}\texttt {mqtools.hilbert\_series.algebra.characters}}{125}{subsection.10.1}%
-\contentsline {subsubsection}{\numberline {10.1.1}\texttt {StarProduct}}{125}{subsubsection.10.1.1}%
-\contentsline {subsubsection}{\numberline {10.1.2}\texttt {FugRoots}}{126}{subsubsection.10.1.2}%
-\contentsline {subsubsection}{\numberline {10.1.3}\texttt {FugRep}}{126}{subsubsection.10.1.3}%
-\contentsline {subsubsection}{\numberline {10.1.4}\texttt {TFRep}}{127}{subsubsection.10.1.4}%
-\contentsline {subsubsection}{\numberline {10.1.5}\texttt {GetAdjointChar}}{127}{subsubsection.10.1.5}%
-\contentsline {subsubsection}{\numberline {10.1.6}\texttt {MakeItCharacter}}{128}{subsubsection.10.1.6}%
-\contentsline {subsubsection}{\numberline {10.1.7}\texttt {IdentifyAndMap}}{128}{subsubsection.10.1.7}%
-\contentsline {subsubsection}{\numberline {10.1.8}\texttt {monomial\_coefficient}}{129}{subsubsection.10.1.8}%
-\contentsline {subsubsection}{\numberline {10.1.9}\texttt {highest\_weights\_from}}{130}{subsubsection.10.1.9}%
-\contentsline {subsubsection}{\numberline {10.1.10}\texttt {character\_decomposition}}{130}{subsubsection.10.1.10}%
-\contentsline {subsubsection}{\numberline {10.1.11}\texttt {higgs\_bifundamental\_character}}{131}{subsubsection.10.1.11}%
-\contentsline {subsubsection}{\numberline {10.1.12}\texttt {FindWeylMapping}}{132}{subsubsection.10.1.12}%
-\contentsline {subsubsection}{\numberline {10.1.13}\texttt {haar\_measure}}{132}{subsubsection.10.1.13}%
-\contentsline {subsection}{\numberline {10.2}\texttt {mqtools.hilbert\_series.algebra.lieart}}{133}{subsection.10.2}%
-\contentsline {subsubsection}{\numberline {10.2.1}RootSpace}{133}{subsubsection.10.2.1}%
-\contentsline {subsubsection}{\numberline {10.2.2}get\_positive\_roots\_simple}{134}{subsubsection.10.2.2}%
-\contentsline {subsubsection}{\numberline {10.2.3}get\_positive\_roots\_dynkin}{134}{subsubsection.10.2.3}%
-\contentsline {subsubsection}{\numberline {10.2.4}weyl\_reflect}{135}{subsubsection.10.2.4}%
-\contentsline {subsubsection}{\numberline {10.2.5}dominant\_weight\_system}{135}{subsubsection.10.2.5}%
-\contentsline {subsubsection}{\numberline {10.2.6}get\_orthogonal\_simple\_roots}{136}{subsubsection.10.2.6}%
-\contentsline {subsubsection}{\numberline {10.2.7}get\_omega\_matrix}{136}{subsubsection.10.2.7}%
-\contentsline {subsubsection}{\numberline {10.2.8}get\_orthogonal\_positive\_roots}{136}{subsubsection.10.2.8}%
-\contentsline {subsubsection}{\numberline {10.2.9}Representation}{137}{subsubsection.10.2.9}%
-\contentsline {subsubsection}{\numberline {10.2.10}inner\_product}{137}{subsubsection.10.2.10}%
-\contentsline {subsubsection}{\numberline {10.2.11}reflect\_to\_dominant}{138}{subsubsection.10.2.11}%
-\contentsline {subsubsection}{\numberline {10.2.12}weight\_multiplicity\_dominant}{138}{subsubsection.10.2.12}%
-\contentsline {subsubsection}{\numberline {10.2.13}generate\_full\_weight\_system}{139}{subsubsection.10.2.13}%
-\contentsline {subsubsection}{\numberline {10.2.14}generate\_orthogonal\_weight\_system}{139}{subsubsection.10.2.14}%
-\contentsline {subsubsection}{\numberline {10.2.15}parse\_algebra}{139}{subsubsection.10.2.15}%
-\contentsline {subsubsection}{\numberline {10.2.16}dim\_of}{140}{subsubsection.10.2.16}%
-\contentsline {subsubsection}{\numberline {10.2.17}rank\_of}{140}{subsubsection.10.2.17}%
-\contentsline {subsubsection}{\numberline {10.2.18}find\_lie\_algebras\_by\_dimension}{140}{subsubsection.10.2.18}%
-\contentsline {section}{\numberline {11}Nilpotent Orbits}{141}{section.11}%
-\contentsline {subsection}{\numberline {11.1}\texttt {mqtools.nilpotent\_orbits.catalog}}{141}{subsection.11.1}%
-\contentsline {subsubsection}{\numberline {11.1.1}\texttt {NilpotentOrbitCatalog.dim\_su}}{141}{subsubsection.11.1.1}%
-\contentsline {subsubsection}{\numberline {11.1.2}\texttt {NilpotentOrbitCatalog.dim\_so}}{141}{subsubsection.11.1.2}%
-\contentsline {subsubsection}{\numberline {11.1.3}\texttt {NilpotentOrbitCatalog.dim\_usp}}{142}{subsubsection.11.1.3}%
-\contentsline {subsubsection}{\numberline {11.1.4}\texttt {NilpotentOrbitCatalog.get\_classical\_partitions}}{143}{subsubsection.11.1.4}%
-\contentsline {subsubsection}{\numberline {11.1.5}\texttt {NilpotentOrbitCatalog.identify\_classical}}{143}{subsubsection.11.1.5}%
-\contentsline {subsubsection}{\numberline {11.1.6}\texttt {NilpotentOrbitCatalog.get\_exceptional\_orbits}}{144}{subsubsection.11.1.6}%
-\contentsline {subsubsection}{\numberline {11.1.7}\texttt {NilpotentOrbitCatalog.identify\_exceptional}}{144}{subsubsection.11.1.7}%
-\contentsline {subsubsection}{\numberline {11.1.8}\texttt {NilpotentOrbitCatalog.identify\_orbit}}{144}{subsubsection.11.1.8}%
+\contentsline {section}{\numberline {9}Index Computations}{112}{section.9}%
+\contentsline {subsection}{\numberline {9.1}\texttt {mqtools.hilbert\_series.utils.factorization}}{112}{subsection.9.1}%
+\contentsline {subsubsection}{\numberline {9.1.1}\texttt {find\_cut\_vertices}}{112}{subsubsection.9.1.1}%
+\contentsline {subsubsection}{\numberline {9.1.2}\texttt {decompose\_branches}}{113}{subsubsection.9.1.2}%
+\contentsline {subsubsection}{\numberline {9.1.3}\texttt {group\_isomorphic\_branches}}{114}{subsubsection.9.1.3}%
+\contentsline {subsection}{\numberline {9.2}\texttt {mqtools.hilbert\_series.utils.plethystics}}{115}{subsection.9.2}%
+\contentsline {subsubsection}{\numberline {9.2.1}Required Modules}{115}{subsubsection.9.2.1}%
+\contentsline {subsubsection}{\numberline {9.2.2}Functions and Methods}{115}{subsubsection.9.2.2}%
+\contentsline {paragraph}{\texttt {PE}}{115}{section*.105}%
+\contentsline {paragraph}{\texttt {PL}}{116}{section*.106}%
+\contentsline {paragraph}{\texttt {PEF}}{117}{section*.107}%
+\contentsline {paragraph}{\texttt {PLF}}{118}{section*.108}%
+\contentsline {paragraph}{\texttt {PolySeries.\_\_init\_\_}}{119}{section*.109}%
+\contentsline {paragraph}{\texttt {PolySeries.zero}}{119}{section*.110}%
+\contentsline {paragraph}{\texttt {PolySeries.from\_scalar}}{120}{section*.111}%
+\contentsline {paragraph}{\texttt {PolySeries.check\_memory}}{120}{section*.112}%
+\contentsline {paragraph}{\texttt {PolySeries.prune\_eps}}{121}{section*.113}%
+\contentsline {paragraph}{\texttt {PolySeries.integrate\_vars}}{121}{section*.114}%
+\contentsline {paragraph}{\texttt {PolySeries.get\_constant\_term\_series}}{122}{section*.115}%
+\contentsline {paragraph}{\texttt {PolySeries.from\_sympy}}{122}{section*.116}%
+\contentsline {subsection}{\numberline {9.3}\texttt {mqtools.hilbert\_series.utils.utils}}{123}{subsection.9.3}%
+\contentsline {subsubsection}{\numberline {9.3.1}Required Modules}{123}{subsubsection.9.3.1}%
+\contentsline {paragraph}{rewrite\_in\_fugacities}{123}{section*.117}%
+\contentsline {paragraph}{decompose\_series\_characters}{124}{section*.118}%
+\contentsline {paragraph}{collect\_expansion}{124}{section*.119}%
+\contentsline {paragraph}{omega\_Z2\_replace}{125}{section*.120}%
+\contentsline {paragraph}{to\_latex}{125}{section*.121}%
+\contentsline {paragraph}{to\_mathematica}{126}{section*.122}%
+\contentsline {paragraph}{resume\_it}{126}{section*.123}%
+\contentsline {subsection}{\numberline {9.4}\texttt {mqtools.hilbert\_series.utils.hwg}}{127}{subsection.9.4}%
+\contentsline {subsubsection}{\numberline {9.4.1}highest\_weight\_generating\_function}{127}{subsubsection.9.4.1}%
+\contentsline {subsubsection}{\numberline {9.4.2}hwg\_to\_hs}{129}{subsubsection.9.4.2}%
+\contentsline {section}{\numberline {10}Lie Algebras \& Group Theory}{129}{section.10}%
+\contentsline {subsection}{\numberline {10.1}\texttt {mqtools.hilbert\_series.algebra.characters}}{129}{subsection.10.1}%
+\contentsline {subsubsection}{\numberline {10.1.1}\texttt {StarProduct}}{129}{subsubsection.10.1.1}%
+\contentsline {subsubsection}{\numberline {10.1.2}\texttt {FugRoots}}{130}{subsubsection.10.1.2}%
+\contentsline {subsubsection}{\numberline {10.1.3}\texttt {FugRep}}{130}{subsubsection.10.1.3}%
+\contentsline {subsubsection}{\numberline {10.1.4}\texttt {TFRep}}{131}{subsubsection.10.1.4}%
+\contentsline {subsubsection}{\numberline {10.1.5}\texttt {GetAdjointChar}}{132}{subsubsection.10.1.5}%
+\contentsline {subsubsection}{\numberline {10.1.6}\texttt {MakeItCharacter}}{132}{subsubsection.10.1.6}%
+\contentsline {subsubsection}{\numberline {10.1.7}\texttt {IdentifyAndMap}}{133}{subsubsection.10.1.7}%
+\contentsline {subsubsection}{\numberline {10.1.8}\texttt {monomial\_coefficient}}{133}{subsubsection.10.1.8}%
+\contentsline {subsubsection}{\numberline {10.1.9}\texttt {highest\_weights\_from}}{134}{subsubsection.10.1.9}%
+\contentsline {subsubsection}{\numberline {10.1.10}\texttt {character\_decomposition}}{135}{subsubsection.10.1.10}%
+\contentsline {subsubsection}{\numberline {10.1.11}\texttt {higgs\_bifundamental\_character}}{135}{subsubsection.10.1.11}%
+\contentsline {subsubsection}{\numberline {10.1.12}\texttt {FindWeylMapping}}{136}{subsubsection.10.1.12}%
+\contentsline {subsubsection}{\numberline {10.1.13}\texttt {haar\_measure}}{137}{subsubsection.10.1.13}%
+\contentsline {subsection}{\numberline {10.2}\texttt {mqtools.hilbert\_series.algebra.lieart}}{137}{subsection.10.2}%
+\contentsline {subsubsection}{\numberline {10.2.1}RootSpace}{137}{subsubsection.10.2.1}%
+\contentsline {subsubsection}{\numberline {10.2.2}get\_positive\_roots\_simple}{139}{subsubsection.10.2.2}%
+\contentsline {subsubsection}{\numberline {10.2.3}get\_positive\_roots\_dynkin}{139}{subsubsection.10.2.3}%
+\contentsline {subsubsection}{\numberline {10.2.4}weyl\_reflect}{140}{subsubsection.10.2.4}%
+\contentsline {subsubsection}{\numberline {10.2.5}dominant\_weight\_system}{140}{subsubsection.10.2.5}%
+\contentsline {subsubsection}{\numberline {10.2.6}get\_orthogonal\_simple\_roots}{140}{subsubsection.10.2.6}%
+\contentsline {subsubsection}{\numberline {10.2.7}get\_omega\_matrix}{141}{subsubsection.10.2.7}%
+\contentsline {subsubsection}{\numberline {10.2.8}get\_orthogonal\_positive\_roots}{141}{subsubsection.10.2.8}%
+\contentsline {subsubsection}{\numberline {10.2.9}Representation}{142}{subsubsection.10.2.9}%
+\contentsline {subsubsection}{\numberline {10.2.10}inner\_product}{142}{subsubsection.10.2.10}%
+\contentsline {subsubsection}{\numberline {10.2.11}reflect\_to\_dominant}{142}{subsubsection.10.2.11}%
+\contentsline {subsubsection}{\numberline {10.2.12}weight\_multiplicity\_dominant}{143}{subsubsection.10.2.12}%
+\contentsline {subsubsection}{\numberline {10.2.13}generate\_full\_weight\_system}{143}{subsubsection.10.2.13}%
+\contentsline {subsubsection}{\numberline {10.2.14}generate\_orthogonal\_weight\_system}{144}{subsubsection.10.2.14}%
+\contentsline {subsubsection}{\numberline {10.2.15}parse\_algebra}{144}{subsubsection.10.2.15}%
+\contentsline {subsubsection}{\numberline {10.2.16}dim\_of}{145}{subsubsection.10.2.16}%
+\contentsline {subsubsection}{\numberline {10.2.17}rank\_of}{145}{subsubsection.10.2.17}%
+\contentsline {subsubsection}{\numberline {10.2.18}find\_lie\_algebras\_by\_dimension}{145}{subsubsection.10.2.18}%
+\contentsline {section}{\numberline {11}Nilpotent Orbits}{146}{section.11}%
+\contentsline {subsection}{\numberline {11.1}\texttt {mqtools.nilpotent\_orbits.catalog}}{146}{subsection.11.1}%
+\contentsline {subsubsection}{\numberline {11.1.1}\texttt {NilpotentOrbitCatalog.dim\_su}}{146}{subsubsection.11.1.1}%
+\contentsline {subsubsection}{\numberline {11.1.2}\texttt {NilpotentOrbitCatalog.dim\_so}}{146}{subsubsection.11.1.2}%
+\contentsline {subsubsection}{\numberline {11.1.3}\texttt {NilpotentOrbitCatalog.dim\_usp}}{147}{subsubsection.11.1.3}%
+\contentsline {subsubsection}{\numberline {11.1.4}\texttt {NilpotentOrbitCatalog.get\_classical\_partitions}}{148}{subsubsection.11.1.4}%
+\contentsline {subsubsection}{\numberline {11.1.5}\texttt {NilpotentOrbitCatalog.identify\_classical}}{148}{subsubsection.11.1.5}%
+\contentsline {subsubsection}{\numberline {11.1.6}\texttt {NilpotentOrbitCatalog.get\_exceptional\_orbits}}{149}{subsubsection.11.1.6}%
+\contentsline {subsubsection}{\numberline {11.1.7}\texttt {NilpotentOrbitCatalog.identify\_exceptional}}{149}{subsubsection.11.1.7}%
+\contentsline {subsubsection}{\numberline {11.1.8}\texttt {NilpotentOrbitCatalog.identify\_orbit}}{149}{subsubsection.11.1.8}%

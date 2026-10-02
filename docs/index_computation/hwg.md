@@ -1,6 +1,10 @@
 # Highest Weight Generating Function
 
-The highest weight generating function (HWG) rewrites the Hilbert series by trading the characters of representations for their Dynkin labels. Given a Hilbert series decomposed in terms of characters of a symmetry group $\mathcal{G}$, the highest weight generating function projects out the characters and substitutes highest weight fugacities $\mu_i$, raised to powers corresponding to the representation's Dynkin labels.
+The Highest Weight Generating (HWG) function acts as a projection that maps standard Lie algebra characters to scalar monomials spanned by highest weight fugacities $\mu_i$. Given a Hilbert series decomposed into irreducible representations $\mathcal{H}(t) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \chi_\lambda t^k$, the HWG constructs the scalar polynomial generating function:
+$$
+\text{HWG}(t, \bm{\mu}) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \left( \prod_{i=1}^{r} \mu_i^{\lambda_i} \right) t^k
+$$
+where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The resulting HWG is mathematically vital because executing the Plethystic Logarithm directly on this scalar polynomial trivially yields the highest weight representations governing the moduli space's free generators and relations without incurring the heavy combinatorial overhead of evaluating discrete algebraic tensor plethystics.
 
 ```python
 from mqtools import highest_weight_generating_function, decompose_series_characters, PL
@@ -39,6 +43,29 @@ hwg_pl = sp.expand(PL(hwg_poly, [t], order=2))
 # Yields: hwg_pl = t*u2
 ```
 
-The HWG yields a polynomial capturing the spectrum of representations. The HWG itself is not a Hilbert series, meaning generators and relations of the moduli space cannot be directly read from it. Nevertheless, taking the Plethystic Logarithm of the HWG polynomial extracts the highest weight representations generating the variety.
+## Inverse: HWG to Hilbert Series
+
+Because the character homomorphism does not distribute multiplicatively ($\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho$), reconstructing the physical Hilbert series requires isolating the exact tuple representation $\lambda = (\lambda_1, \ldots, \lambda_r)$ from the scalar HWG monomials $\prod \mu_i^{\lambda_i}$ before execution. The `hwg_to_hs` algorithm systematically partitions the combined exponents back into discrete Dynkin label tuples and evaluates them as standard Weyl character polynomials $\chi_{\lambda}(\bm{z})$ for the specified semisimple product algebras $\mathcal{G} = \bigotimes \mathcal{G}_a$.
+
+```python
+from mqtools import hwg_to_hs
+import sympy as sp
+
+t = sp.Symbol('t')
+u1, u4 = sp.symbols('u1 u4')
+y1, y2, y3, y4 = sp.symbols('y1 y2 y3 y4')
+
+# Given an HWG for F4
+hwg_expr = t**2 * u1**2 + t**2 * u4**2 + t * u1 + 1
+
+# Convert back to character Hilbert Series
+hs_reconstructed = hwg_to_hs(
+    hwg_expr, 
+    "F4", 
+    hw_vars=[u1, sp.Symbol('u2'), sp.Symbol('u3'), u4], 
+    char_vars=[y1, y2, y3, y4], 
+    grading_var=t
+)
+```
 
 **Required Modules:** `mqtools`, `sympy`

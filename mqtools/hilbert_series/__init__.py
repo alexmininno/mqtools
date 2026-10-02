@@ -8,7 +8,7 @@ integrations.
 """
 from .utils.plethystics import PolySeries, PE, PL, PEF, PLF
 from .utils.utils import rewrite_in_fugacities, decompose_series_characters
-from .utils.hwg import highest_weight_generating_function
+from .utils.hwg import highest_weight_generating_function, hwg_to_hs
 from .algebra.characters import (
     haar_measure,
     FugRoots,
@@ -40,6 +40,7 @@ __all__ = [
     "hilbert_series_higgs",
     "hilbert_series_wreathed_coulomb",
     "highest_weight_generating_function",
+    "hwg_to_hs",
     "FugRoots",
     "FugRep",
     "TFRep",
