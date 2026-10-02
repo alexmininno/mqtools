@@ -393,10 +393,21 @@ def _evaluate_hs_coulomb(
 
                 if refined:
                     import sympy as sp
+                    
+                    t_sym = sp.Symbol("t", positive=True)
+                    max_power_base = order_2x if double_charge else sp.Rational(order_2x, 2)
 
                     pow_vals = np.zeros_like(branch_vals)
                     for i in range(len(branch_keys)):
                         poly = branch_vals[i]
+                        
+                        k = branch_keys[i]
+                        m = flux_lists[cv_idx][k]
+                        vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                        vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
+                        shift_power = vector_dim if double_charge else sp.Rational(vector_dim, 2)
+                        max_power = max_power_base + shift_power
+
                         for mapping in mappings[1:]:
                             inv_map = {}
                             for iso_n, rep_n in mapping.items():
@@ -405,6 +416,7 @@ def _evaluate_hs_coulomb(
                                         f"z{iso_n}", positive=True
                                     )
                             poly = sp.expand(poly * branch_vals[i].subs(inv_map))
+                            poly = _truncate_poly(poly, t_sym, max_power)
                         pow_vals[i] = poly
 
                     if combined_table is None:
@@ -413,9 +425,16 @@ def _evaluate_hs_coulomb(
                         new_table = {}
                         for i, k in enumerate(branch_keys):
                             if k in combined_table:
+                                m = flux_lists[cv_idx][k]
+                                vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                                vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
+                                shift_power = vector_dim if double_charge else sp.Rational(vector_dim, 2)
+                                max_power = max_power_base + shift_power
+
                                 new_table[k] = sp.expand(
                                     combined_table[k] * pow_vals[i]
                                 )
+                                new_table[k] = _truncate_poly(new_table[k], t_sym, max_power)
                         combined_table = new_table
                 else:
                     arr_size = branch_vals.shape[1]
