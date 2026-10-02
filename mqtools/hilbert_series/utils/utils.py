@@ -1,6 +1,60 @@
 import sympy as sp
 
 
+def rewrite_in_fugacities(series, fugacity_map):
+    """
+    Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of 
+    new fugacities by applying a substitution map. 
+    
+    Handles lists of coefficients (like the output of HS or PL up to some order)
+    or single sympy expressions, gracefully bypassing constants (integers/floats)
+    that don't have a `.subs` method.
+    
+    Args:
+        series: A single sympy expression, or a list of expressions/numbers.
+        fugacity_map (dict): A dictionary mapping old variables to new expressions.
+        
+    Returns:
+        The rewritten series in the same format as the input.
+    """
+    if isinstance(series, list):
+        return [c.subs(fugacity_map) if hasattr(c, 'subs') else c for c in series]
+    else:
+        return series.subs(fugacity_map) if hasattr(series, 'subs') else series
+
+
+def decompose_series_characters(series, fugacities, algebra):
+    """
+    Decomposes a graded series (or single polynomial) order by order into representations 
+    of a specified Lie algebra.
+    
+    Args:
+        series: A single sympy expression or a list of graded polynomials (e.g. from PL or HS).
+        fugacities (list): The character variables (fugacities) associated with the algebra.
+        algebra (str or RootSpace): The target algebra, e.g. "E6".
+        
+    Returns:
+        The decomposed series, where polynomials are replaced by dictionaries mapping
+        Dynkin labels (tuples) to integer multiplicities. Constant integer/float 
+        coefficients (like 0 or 1) are preserved as scalars.
+    """
+    from mqtools.hilbert_series.algebra.characters import character_decomposition
+    
+    def _decompose(c):
+        if c == 0 or c == 1 or isinstance(c, (int, float)):
+            return c
+        try:
+            return character_decomposition(c, fugacities, algebra)
+        except Exception as e:
+            import warnings
+            warnings.warn(f"Failed to decompose character: {e}")
+            return c
+            
+    if isinstance(series, list):
+        return [_decompose(c) for c in series]
+    return _decompose(series)
+
+
 def collect_expansion(expr, var):
     """
     Collects terms in an expanded Hilbert Series expansion with respect to a specific variable.

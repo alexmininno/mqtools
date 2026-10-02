@@ -7,6 +7,7 @@ for plethystic exponentials, integration over Haar measures, and branch-specific
 integrations.
 """
 from .utils.plethystics import PolySeries, PE, PL, PEF, PLF
+from .utils.utils import rewrite_in_fugacities, decompose_series_characters
 from .algebra.characters import haar_measure
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
@@ -17,6 +18,8 @@ __all__ = [
     "PL",
     "PEF",
     "PLF",
+    "rewrite_in_fugacities",
+    "decompose_series_characters",
     "haar_measure",
     "hilbert_series_coulomb",
     "delta_contribution",

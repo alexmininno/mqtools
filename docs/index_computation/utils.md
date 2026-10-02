@@ -7,6 +7,44 @@
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
+### rewrite_in_fugacities
+Applies a variable substitution mapping to a graded power series or a standalone polynomial expression, converting the sequence to a new basis of fugacities. The mapping dictates the precise algebraic replacement rules, such as substituting topological branch variables for fundamental character labels $y_i \to z_i$.
+
+In the context of a Hilbert series $\mathcal{H}(t, \mathbf{x})$, evaluating the moduli space geometry typically requires extracting the coefficients at each polynomial order in $t$, yielding a sequence of expressions $\{c_k(\mathbf{x})\}_{k=0}^N$. This function systematically distributes the mapping over the entire sequence. It natively verifies the availability of substitution methods, thereby safely bypassing trivial constants (such as pure integers or identically zero coefficients).
+
+**Arguments:**
+- `series`: A sequence (e.g., `list`) of `sympy` expressions representing graded coefficients, or a single `sympy` expression.
+- `fugacity_map` (`dict`): A dictionary specifying the substitution mapping from target variables to new expressions.
+
+```python
+import sympy as sp
+import mqtools
+
+# Suppose hs_list is a graded expansion of a Hilbert series
+y1, y2, z = sp.symbols('y1 y2 z')
+m = {z: y1 * y2}
+hs_z = mqtools.rewrite_in_fugacities(hs_list, m)
+```
+
+### decompose_series_characters
+Decomposes a graded series of polynomial characters into irreducible representations of a specified Lie algebra. It recursively invokes the fundamental `character_decomposition` routine to subtract highest weight contributions, mapping the algebraic expressions into linear combinations of standard Dynkin labels.
+
+When extracting representations from the refined Coulomb or Higgs branch Hilbert series, the outcome is typically a graded sequence of high-degree polynomials in character variables. This function distributes the representation mapping across the entire sequence, safely preserving scalar coefficients and preventing execution failures on trivial polynomial orders.
+
+**Arguments:**
+- `series`: A sequence (e.g., `list`) of `sympy` expressions, or a single `sympy` expression, formulated in terms of character variables.
+- `fugacities` (`list`): The variables (fugacities) associated with the Cartan subalgebra of the target algebra.
+- `algebra` (`str` or `RootSpace`): The target Lie algebra classification string (e.g., `"E6"`).
+
+```python
+import sympy as sp
+import mqtools
+
+# Suppose hs_z is the graded sequence of polynomials in terms of E6 character variables y_vars
+hs_reps = mqtools.decompose_series_characters(hs_z, y_vars, "E6")
+# Resulting format: [1, {(0, 1, 0, 0, 0, 0): 1}, {(0, 2, 0, 0, 0, 0): 1}]
+```
+
 ### collect_expansion
 Regroups the terms of a generic Hilbert series expansion with respect to a specific fugacity variable. The function resolves fractional powers over topological fugacities and simplifies the overall expression. 
 

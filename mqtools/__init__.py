@@ -67,6 +67,8 @@ from .hilbert_series import (
     delta_contribution,
     hilbert_series_higgs,
     hilbert_series_wreathed_coulomb,
+    rewrite_in_fugacities,
+    decompose_series_characters,
 )
 
 # Import nilpotent orbits tools
@@ -132,6 +134,8 @@ __all__ = [
     "delta_contribution",
     "hilbert_series_higgs",
     "hilbert_series_wreathed_coulomb",
+    "rewrite_in_fugacities",
+    "decompose_series_characters",
     "NilpotentOrbitCatalog",
     "core",
     "quiver",
