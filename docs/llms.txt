@@ -2,24 +2,25 @@
 This file contains the top-level API surface of the mqtools package.
 Use these functions and classes by importing them directly from mqtools (e.g., `mqtools.Quiver`).
 
-class QuiverNode(rank: int, is_flavor: bool = False, is_rebalancing: bool = False, excess_number: Optional[int] = None, cluster: Optional[str] = None, algebra: str = 'U', epsilon: int = 0) -> None: Data class representing a single node in a quiver.
-class Quiver(node_list: List[mqtools.core.QuiverNode], edges_list: List[Union[Tuple[int, int], Tuple[int, int, int]]], strict_validation: bool = False): Full-featured Quiver class providing analytical, physical, and visual operations.
+class QuiverNode(rank: int, is_flavor: bool = False, is_rebalancing: bool = False, excess_number: Optional[int] = None, cluster: Optional[str] = None, algebra: str = 'U', epsilon: int = 0): Data class representing a single node in a quiver.
+class Quiver(node_list: List[mqtools.core.QuiverNode], edges_list: List[Union[Tuple[int, int], Tuple[int, int, int]]], strict_validation: bool = False, graph_type: str = 'A'): Full-featured Quiver class providing analytical, physical, and visual operations.
 class QuiverDeformer(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Quiver Deformations (Transitions).
 class QuiverSubtraction(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Affine Dynkin Quiver Subtractions.
-def QuiverSubtraction._rebalance(self, result: mqtools.quiver.Quiver, remaining_nodes: List[int], original_excess: dict) -> None: Restores the excess invariants of the nodes surviving the quiver subtraction.
-class BaseDeformer(quiver: mqtools.quiver.Quiver): Base class for Quiver deformations and subtractions.
-def BaseDeformer._find_external_legs(self) -> List[List[int]]: Traces the topological structure of the quiver graph to extract all external legs.
-class SubQuiver(parent_quiver: mqtools.quiver.Quiver, node_indices: List[int], graph: networkx.classes.graph.Graph) -> None: Represents a connected subgraph of a parent `Quiver`.
+class SubQuiver(parent_quiver: mqtools.quiver.Quiver, node_indices: List[int], graph: networkx.classes.graph.Graph): Represents a connected subgraph of a parent `Quiver`.
 class SubQuiverIterator(quiver: mqtools.quiver.Quiver, min_nodes: int = 2, max_nodes: int = None): 
+class BaseQuotientSubtraction(quiver: mqtools.quiver.Quiver): Base class for evaluating quotient quiver subtractions on the moduli space.
+class UnitaryQuotientSubtraction(quiver: mqtools.quiver.Quiver): Implements $\text{SU}(n)$ quotient quiver subtraction.
+class ClassicalQuotientSubtraction(quiver: mqtools.quiver.Quiver, target_graph_type: str, subtraction_type: str = 'SO'): Implements quotient quiver subtractions for $\text{USp}(2n)$, $\text{SO}(2n)$, and $\text{SO}(2n+1)$ configurations.
+class OrthosymplecticQuotientSubtraction(quiver: mqtools.quiver.Quiver): Implements quotient quiver subtraction for orthosymplectic theories.
 def TSU(rho: List[int], sig: Optional[List[int]] = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[SU(N)] theory.
-class TRhoSigmaMerger(): Utility for merging multiple T^sigma_rho[G] quivers into a single star-shaped quiver.
+class TRhoSigmaMerger(*args, **kwargs): Utility for merging multiple T^sigma_rho[G] quivers into a single star-shaped quiver.
 class StarQuiverDatabase(N: int, k: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Generator for creating databases of star-shaped quivers.
 class E8QuiverDatabase(N: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Specialized generator for E8-type star-shaped quivers.
 class E7QuiverDatabase(N: int, min_hb: int = None, max_hb: int = None, min_cb: int = None, max_cb: int = None, central_node_type: str = 'U'): Specialized generator for E7-type star-shaped quivers.
+class QuotientQuivers(*args, **kwargs): Constructs quotient quiver templates for hyper-Kähler quotient subtraction along the Coulomb branch.
 class HasseDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
-def HasseDiagram.get_spines(self) -> dict: Extracts the maximal totally ordered sub-chains (spines) from the Hasse diagram of quiver subtractions.
 class DeformerDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a directed graph of valid quiver deformations (transitions).
-def interactive_spine_plot(hasse_diagram: HasseDiagram, output_filename: str = "spine_plot.png", spine_choice: int = None, **kwargs): Extracts and visually renders a maximal totally ordered topological sub-chain (spine) from the directed acyclic moduli space graph (Hasse diagram).
+def interactive_spine_plot(hasse_diagram: mqtools.diagrams.hasse.HasseDiagram, output_filename: str = 'spine_plot.png', spine_choice: int = None, **kwargs): Extracts and visually renders a maximal totally ordered topological sub-chain (spine) from the directed acyclic moduli space graph (Hasse diagram).
 def compute_connection(quiver: mqtools.core.Quiver) -> int: Assigns string cluster IDs to all connected components of the quiver graph.
 def find_center_node(quiver: mqtools.core.Quiver) -> Optional[int]: Identifies the central node of a star-shaped quiver.
 def is_star_shaped(quiver: mqtools.core.Quiver) -> bool: Checks if the quiver graph topology forms a valid star shape.
@@ -46,13 +47,18 @@ def hilbert_series_coulomb(quiver, max_flux=None, order=10, decoupling_node=None
 def delta_contribution(quiver, m_map): Computes the monopole dimension Delta(m).
 def hilbert_series_higgs(quiver, order=10, mem_limit=0.0, max_terms=10000000, refined=True, as_list=False, verbose=False): High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
 def hilbert_series_wreathed_coulomb(quiver, group=None, generators=None, max_flux=None, order=10, decoupling_node=None, as_list=True, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False, double_charge=False): Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
-class NilpotentOrbitCatalog(): Catalog of nilpotent orbits and their properties.
-class QuotientQuivers(): Constructs quotient quiver templates for hyper-Kähler quotient subtraction along the Coulomb branch.
-def Quiver.unframe(self) -> 'Quiver': Maps a framed magnetic quiver to its unframed form by decoupling flavor symmetries into a U(1) gauge node.class BaseQuotientSubtraction(quiver: mqtools.quiver.Quiver): Base class for evaluating quotient quiver subtractions on the moduli space.
-def BaseQuotientSubtraction._match_quotient_subgraph(self, sub: mqtools.deformation.subquiver.SubQuiver, template: mqtools.quiver.Quiver) -> Generator[dict, None, None]: Yields valid graph mappings obeying the External Leg Rule and Junction Rule for quotient subtractions.
-def BaseQuotientSubtraction.find_paths(current_q: int, path_idx: int, current_mapping: dict, visited: set) -> Generator[dict, None, None]: Executes a depth-first search tracing paths in the parent quiver matching the template length.
-def BaseQuotientSubtraction._rebalance(self, result: mqtools.quiver.Quiver, remaining_nodes: List[int], original_excess: dict) -> None: Hook defining gauge node rebalancing post-subtraction.
-def find_path(current_node: int, sequence_idx: int, current_path_nodes: List[int], current_path_edges: List[Tuple[int, int]]) -> Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]: Recursively traces a specified physical transition sequence through the Hasse diagram multigraph via depth-first search (DFS).
-def rewrite_in_fugacities(series, fugacity_map): Rewrites a series in terms of new fugacities by applying a substitution map.
-def decompose_series_characters(series, fugacities, algebra, grading_var=None): Decomposes a graded series order by order into representations of a specified Lie algebra.
+def rewrite_in_fugacities(series, fugacity_map): Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of
+def decompose_series_characters(series, fugacities, algebra, grading_var=None): Decomposes a graded series (or single polynomial) order by order into representations
 def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None): Constructs the Highest Weight Generating (HWG) function polynomial from a decomposed graded series.
+def FugRoots(G, x_vars): Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
+def FugRep(G, dynkin, x_vars): Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`.
+def TFRep(G, dynkin, vars=None): Computes the character $\chi_R = \sum_{w \in R} \dim(w) \prod_i z_i^{w_i}$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`.
+def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt): Determines the variable transformation from `vars_src` to `vars_tgt` that maps the character polynomial `poly_src` to `poly_tgt`.
+def IdentifyAndMap(poly, vars_source, vars_target): Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`.
+def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = False): Identifies combinations of semi-simple Lie algebras (and optionally u(1) factors)
+def MakeItCharacter(configs, vars_list): Evaluates the composite adjoint character for a list of algebra configurations (e.g., `["A2 + B2"]`).
+def monomial_coefficient(expr, vars, exponents): Extracts the coefficient of the monomial $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial expression `expr`.
+def highest_weights_from(expr, vars, algebra='A'): Identifies the highest weights of the character polynomial `expr` for the specified `algebra`.
+def character_decomposition(expr, vars, algebra='A', max_iter=30): Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
+def GetAdjointChar(alg_str, x_vars): Computes the character of the adjoint representation for the Lie algebra `alg_str`.
+class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and their properties.
