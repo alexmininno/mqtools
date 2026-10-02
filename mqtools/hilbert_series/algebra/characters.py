@@ -293,6 +293,59 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
     Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
     It iteratively identifies highest weights, extracts their coefficients, and subtracts the corresponding irreducible characters. Returns a dictionary mapping highest weights to their multiplicities.
     """
+    if isinstance(algebra, str) and " + " in algebra:
+        algs = algebra.split(" + ")
+        alg_first = algs[0]
+        if alg_first == "U1":
+            r_first = 1
+        else:
+            r_first = RootSpace(alg_first).rank
+            
+        vars_first = vars[:r_first]
+        vars_rest = vars[r_first:]
+        algebra_rest = " + ".join(algs[1:])
+        
+        decomp_first = character_decomposition(expr, vars_first, alg_first, max_iter)
+        
+        final_chars = {}
+        for w_first, coef_expr in decomp_first.items():
+            if coef_expr == 0:
+                continue
+            decomp_rest = character_decomposition(coef_expr, vars_rest, algebra_rest, max_iter)
+            for w_rest, mult in decomp_rest.items():
+                if mult == 0:
+                    continue
+                if " + " in algebra_rest:
+                    w_combined = (w_first,) + w_rest
+                else:
+                    w_combined = (w_first, w_rest)
+                final_chars[w_combined] = final_chars.get(w_combined, 0) + mult
+                
+        return final_chars
+
+    if algebra == "U1":
+        u = vars[0]
+        expr = sp.expand(expr)
+        if expr == 0:
+            return {}
+            
+        if expr.is_Add:
+            terms = expr.args
+        else:
+            terms = [expr]
+            
+        chars = {}
+        processed_qs = set()
+        for term in terms:
+            powers = term.as_powers_dict()
+            q = int(powers.get(u, 0))
+            if q not in processed_qs:
+                processed_qs.add(q)
+                c = sp.simplify(expr.coeff(u, q))
+                if c != 0:
+                    chars[(q,)] = c
+        return chars
+
     expr, reps = sp.posify(expr)
     expr = sp.expand(expr).subs(reps)
     chars = {}
