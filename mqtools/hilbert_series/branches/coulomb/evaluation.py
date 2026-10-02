@@ -342,11 +342,12 @@ def _evaluate_hs_coulomb(
         if cv is not None:
             branches = decompose_branches(quiver, cv)
 
-            # If gauge_fix is a specific node, it breaks symmetry for isomorphic branches!
             # Temporarily mark the gauge_fixed node so it doesn't match other nodes
             if gauge_fix is not False and gauge_fix is not None:
                 if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
                     quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"] = True
+                    
+            quiver.graph.nodes[cv]["_is_cut_vertex"] = True
 
             # Note: group_isomorphic_branches returns a list of tuples (branch_nodes, multiplicity)
             grouped_branches_list = group_isomorphic_branches(quiver, branches)
@@ -354,6 +355,7 @@ def _evaluate_hs_coulomb(
             if gauge_fix is not False and gauge_fix is not None:
                 if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
                     del quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"]
+            del quiver.graph.nodes[cv]["_is_cut_vertex"]
 
             cv_idx = gauge_nodes.index(cv)
             cv_alg = getattr(quiver.graph.nodes[cv]["data"], "algebra", "U")
@@ -461,6 +463,11 @@ def _evaluate_hs_coulomb(
                         if gauge_fix == cv and m[-1] != 0:
                             continue
 
+                    if refined:
+                        cv_z_power = sum(m) if isinstance(m, list) or isinstance(m, tuple) else m
+                        z_cv = sp.Symbol(f"z{cv}", positive=True)
+                        poly = sp.simplify(poly * (z_cv ** (- (len(branches) - 1) * int(cv_z_power))))
+
                     vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
                     vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
 
@@ -487,6 +494,24 @@ def _evaluate_hs_coulomb(
                 ):
                     fix_multiplier = (1 - t_sym**2) if double_charge else (1 - t_sym)
                     res_expr = sp.expand(res_expr * fix_multiplier)
+
+                    if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
+                        node_to_fix = gauge_fix
+                        if quiver.graph.nodes[node_to_fix]["data"].algebra == "U":
+                            r0 = quiver.graph.nodes[node_to_fix]["data"].rank
+                            rhs = 1
+                            for u_idx in quiver.graph.nodes():
+                                if u_idx == node_to_fix:
+                                    continue
+                                if getattr(quiver.graph.nodes[u_idx]["data"], "is_flavor", False):
+                                    continue
+                                if quiver.graph.nodes[u_idx]["data"].algebra != "U":
+                                    continue
+                                ri = quiver.graph.nodes[u_idx]["data"].rank
+                                rhs *= sp.Symbol(f"z{u_idx}", positive=True) ** ri
+                            
+                            z_fixed = sp.Symbol(f"z{node_to_fix}", positive=True)
+                            res_expr = sp.simplify(res_expr.subs({z_fixed: rhs ** sp.Rational(-1, r0)}))
 
                 # Truncate final result
                 max_power = order_2x if double_charge else sp.Rational(order_2x, 2)
@@ -755,7 +780,7 @@ def _evaluate_hs_coulomb(
             terms_to_add = []
 
         sub_map = {}
-        if gauge_fix is not False and gauge_fix is not None:
+        if not is_branch_eval and gauge_fix is not False and gauge_fix is not None:
             node_to_fix = 0
             if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
                 if gauge_fix in gauge_nodes:
