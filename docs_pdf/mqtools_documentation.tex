@@ -7253,11 +7253,13 @@ When extracting representations from the refined Coulomb or Higgs branch Hilbert
 \tightlist
 \item
   \texttt{series}: A sequence (e.g., \texttt{list}) of \texttt{sympy}
-  expressions, or a single \texttt{sympy} expression, formulated in terms of character variables.
+  expressions, or a single expanded polynomial \texttt{sympy} expression, formulated in terms of character variables.
 \item
   \texttt{fugacities} (\texttt{list}): The variables (fugacities) associated with the Cartan subalgebra of the target algebra.
 \item
   \texttt{algebra} (\texttt{str} or \texttt{RootSpace}): The target Lie algebra classification string (e.g., \texttt{"E6"}).
+\item
+  \texttt{grading\_var} (\texttt{sympy.Symbol}, optional): The variable used to grade the polynomial (e.g., $t$). If provided (or detected), the function will natively split the polynomial order by order up to the maximum degree, returning a list of character decompositions per graded coefficient.
 \end{itemize}
 
 \begin{Shaded}
@@ -7265,8 +7267,9 @@ When extracting representations from the refined Coulomb or Higgs branch Hilbert
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 \ImportTok{import}\NormalTok{ mqtools}
 
-\CommentTok{\# Suppose hs\_z is the graded sequence of polynomials in terms of E6 character variables y\_vars}
-\NormalTok{hs\_reps }\OperatorTok{=}\NormalTok{ mqtools.decompose\_series\_characters(hs\_z, y\_vars, }\StringTok{"E6"}\NormalTok{)}
+\CommentTok{\# Suppose hs\_z is an expanded polynomial series in terms of E6 variables and grading t}
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
+\NormalTok{hs\_reps }\OperatorTok{=}\NormalTok{ mqtools.decompose\_series\_characters(hs\_z, y\_vars, }\StringTok{"E6"}\NormalTok{, grading\_var}\OperatorTok{=}\NormalTok{t)}
 \CommentTok{\# Resulting format: [1, \{(0, 1, 0, 0, 0, 0): 1\}, \{(0, 2, 0, 0, 0, 0): 1\}]}
 \end{Highlighting}
 \end{Shaded}

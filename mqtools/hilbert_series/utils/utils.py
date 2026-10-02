@@ -23,7 +23,7 @@ def rewrite_in_fugacities(series, fugacity_map):
         return series.subs(fugacity_map) if hasattr(series, 'subs') else series
 
 
-def decompose_series_characters(series, fugacities, algebra):
+def decompose_series_characters(series, fugacities, algebra, grading_var=None):
     """
     Decomposes a graded series (or single polynomial) order by order into representations 
     of a specified Lie algebra.
@@ -32,6 +32,9 @@ def decompose_series_characters(series, fugacities, algebra):
         series: A single sympy expression or a list of graded polynomials (e.g. from PL or HS).
         fugacities (list): The character variables (fugacities) associated with the algebra.
         algebra (str or RootSpace): The target algebra, e.g. "E6".
+        grading_var (sympy.Symbol, optional): The grading variable (e.g. t) to expand the polynomial over.
+            If provided and `series` is a polynomial, returns a list of decompositions up to the max degree.
+            If None and `series` is a polynomial with 't' as a free symbol, defaults to 't'.
         
     Returns:
         The decomposed series, where polynomials are replaced by dictionaries mapping
@@ -39,6 +42,7 @@ def decompose_series_characters(series, fugacities, algebra):
         coefficients (like 0 or 1) are preserved as scalars.
     """
     from mqtools.hilbert_series.algebra.characters import character_decomposition
+    import sympy as sp
     
     def _decompose(c):
         if c == 0 or c == 1 or isinstance(c, (int, float)):
@@ -52,6 +56,21 @@ def decompose_series_characters(series, fugacities, algebra):
             
     if isinstance(series, list):
         return [_decompose(c) for c in series]
+        
+    # If not a list, treat it as a polynomial
+    if grading_var is None:
+        t_sym = sp.Symbol("t")
+        if hasattr(series, "free_symbols") and t_sym in series.free_symbols:
+            grading_var = t_sym
+
+    if grading_var is not None and hasattr(series, "coeff"):
+        series = sp.expand(series)
+        max_deg = sp.degree(series, gen=grading_var)
+        
+        # sp.degree returns -oo for 0, check if it's an integer
+        if hasattr(max_deg, "is_number") and max_deg.is_number and max_deg >= 0:
+            return [_decompose(series.coeff(grading_var, k)) for k in range(int(max_deg) + 1)]
+            
     return _decompose(series)
 
 

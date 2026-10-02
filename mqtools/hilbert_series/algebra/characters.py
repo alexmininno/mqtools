@@ -293,7 +293,8 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
     Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
     It iteratively identifies highest weights, extracts their coefficients, and subtracts the corresponding irreducible characters. Returns a dictionary mapping highest weights to their multiplicities.
     """
-    expr = sp.expand(expr)
+    expr, reps = sp.posify(expr)
+    expr = sp.expand(expr).subs(reps)
     chars = {}
     
     curr_expr = expr

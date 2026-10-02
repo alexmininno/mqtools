@@ -32,16 +32,18 @@ Decomposes a graded series of polynomial characters into irreducible representat
 When extracting representations from the refined Coulomb or Higgs branch Hilbert series, the outcome is typically a graded sequence of high-degree polynomials in character variables. This function distributes the representation mapping across the entire sequence, safely preserving scalar coefficients and preventing execution failures on trivial polynomial orders.
 
 **Arguments:**
-- `series`: A sequence (e.g., `list`) of `sympy` expressions, or a single `sympy` expression, formulated in terms of character variables.
+- `series`: A sequence (e.g., `list`) of `sympy` expressions, or a single expanded polynomial `sympy` expression, formulated in terms of character variables.
 - `fugacities` (`list`): The variables (fugacities) associated with the Cartan subalgebra of the target algebra.
 - `algebra` (`str` or `RootSpace`): The target Lie algebra classification string (e.g., `"E6"`).
+- `grading_var` (`sympy.Symbol`, optional): The variable used to grade the polynomial (e.g., $t$). If provided (or detected), the function will natively split the polynomial order by order up to the maximum degree, returning a list of character decompositions per graded coefficient.
 
 ```python
 import sympy as sp
 import mqtools
 
-# Suppose hs_z is the graded sequence of polynomials in terms of E6 character variables y_vars
-hs_reps = mqtools.decompose_series_characters(hs_z, y_vars, "E6")
+# Suppose hs_z is an expanded polynomial series in terms of E6 variables and grading t
+t = sp.Symbol('t')
+hs_reps = mqtools.decompose_series_characters(hs_z, y_vars, "E6", grading_var=t)
 # Resulting format: [1, {(0, 1, 0, 0, 0, 0): 1}, {(0, 2, 0, 0, 0, 0): 1}]
 ```
 
