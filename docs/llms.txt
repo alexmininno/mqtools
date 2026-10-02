@@ -53,3 +53,6 @@ def BaseQuotientSubtraction._match_quotient_subgraph(self, sub: mqtools.deformat
 def BaseQuotientSubtraction.find_paths(current_q: int, path_idx: int, current_mapping: dict, visited: set) -> Generator[dict, None, None]: Executes a depth-first search tracing paths in the parent quiver matching the template length.
 def BaseQuotientSubtraction._rebalance(self, result: mqtools.quiver.Quiver, remaining_nodes: List[int], original_excess: dict) -> None: Hook defining gauge node rebalancing post-subtraction.
 def find_path(current_node: int, sequence_idx: int, current_path_nodes: List[int], current_path_edges: List[Tuple[int, int]]) -> Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]: Recursively traces a specified physical transition sequence through the Hasse diagram multigraph via depth-first search (DFS).
+def rewrite_in_fugacities(series, fugacity_map): Rewrites a series in terms of new fugacities by applying a substitution map.
+def decompose_series_characters(series, fugacities, algebra, grading_var=None): Decomposes a graded series order by order into representations of a specified Lie algebra.
+def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None): Constructs the Highest Weight Generating (HWG) function polynomial from a decomposed graded series.

@@ -7458,6 +7458,53 @@ combinatorial search space.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{Highest Weight Generating Function}\label{highest_weight_generating_function}
+
+The highest weight generating function (HWG) rewrites the Hilbert series by trading the characters of representations for their Dynkin labels. Given a Hilbert series decomposed in terms of characters of a symmetry group $\mathcal{G}$, the highest weight generating function projects out the characters and substitutes highest weight fugacities $\mu_i$, raised to powers corresponding to the representation's Dynkin labels.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ highest\_weight\_generating\_function, decompose\_series\_characters, PL}
+\ImportTok{from}\NormalTok{ mqtools.generation.dynkin }\ImportTok{import}\NormalTok{ AffineDynkinQuivers}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ GetAdjointChar, FindWeylMapping}
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb}
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+
+\CommentTok{\# Generate Affine E6 quiver and compute Coulomb branch Hilbert series}
+\NormalTok{q }\OperatorTok{=}\NormalTok{ AffineDynkinQuivers.get\_e6()}
+\NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{"t"}\NormalTok{, positive}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
+\NormalTok{hs }\OperatorTok{=}\NormalTok{ hilbert\_series\_coulomb(q, max\_flux}\OperatorTok{=}\DecValTok{2}\NormalTok{, order}\OperatorTok{=}\DecValTok{2}\NormalTok{, refined}\OperatorTok{=}\VariableTok{True}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{, decoupling\_node}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
+
+\CommentTok{\# Extract polynomial representation order by order}
+\NormalTok{hs\_list }\OperatorTok{=}\NormalTok{ [sp.expand(hs.coeff(t, i)) }\ControlFlowTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{3}\NormalTok{)]}
+\NormalTok{hs\_leading }\OperatorTok{=}\NormalTok{ hs\_list[}\DecValTok{1}\NormalTok{]}
+
+\CommentTok{\# Set up E6 fugacities}
+\NormalTok{z\_vars }\OperatorTok{=} \BuiltInTok{sorted}\NormalTok{(}\BuiltInTok{list}\NormalTok{(hs\_leading.free\_symbols), key}\OperatorTok{=}\KeywordTok{lambda}\NormalTok{ s: s.name)}
+\NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\SpecialStringTok{f"y}\SpecialCharTok{\{}\NormalTok{i}\OperatorTok{+}\DecValTok{1}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{) }\ControlFlowTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{6}\NormalTok{)]}
+
+\CommentTok{\# Map from standard Coulomb branch variables to Lie algebra fugacities using the adjoint character}
+\NormalTok{adj\_e6 }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"E6"}\NormalTok{, y\_vars)}
+\NormalTok{m }\OperatorTok{=}\NormalTok{ FindWeylMapping(hs\_leading, z\_vars, adj\_e6, y\_vars)}
+
+\CommentTok{\# Rewrite polynomials and decompose into representations}
+\NormalTok{hs\_y }\OperatorTok{=}\NormalTok{ [c.subs(m) }\ControlFlowTok{if} \BuiltInTok{hasattr}\NormalTok{(c, }\StringTok{\textquotesingle{}subs\textquotesingle{}}\NormalTok{) }\ControlFlowTok{else}\NormalTok{ c }\ControlFlowTok{for}\NormalTok{ c }\KeywordTok{in}\NormalTok{ hs\_list]}
+\NormalTok{hs\_chars }\OperatorTok{=}\NormalTok{ decompose\_series\_characters(hs\_y, y\_vars, }\StringTok{"E6"}\NormalTok{)}
+
+\CommentTok{\# Generate the HWG polynomial}
+\NormalTok{u\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\SpecialStringTok{f"u}\SpecialCharTok{\{}\NormalTok{i}\OperatorTok{+}\DecValTok{1}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{) }\ControlFlowTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{6}\NormalTok{)]}
+\NormalTok{hwg\_poly }\OperatorTok{=}\NormalTok{ highest\_weight\_generating\_function(hs\_chars, u\_vars, grading\_var}\OperatorTok{=}\NormalTok{t)}
+\CommentTok{\# Yields: hwg\_poly = t**2*u2**2 + t*u2 + 1}
+
+\NormalTok{hwg\_pl }\OperatorTok{=}\NormalTok{ sp.expand(PL(hwg\_poly, [t], order}\OperatorTok{=}\DecValTok{2}\NormalTok{))}
+\CommentTok{\# Yields: hwg\_pl = t*u2}
+\end{Highlighting}
+\end{Shaded}
+
+The HWG yields a polynomial capturing the spectrum of representations. The HWG itself is not a Hilbert series, meaning generators and relations of the moduli space cannot be directly read from it. Nevertheless, taking the Plethystic Logarithm of the HWG polynomial extracts the highest weight representations generating the variety.
+
 \section{Lie Algebras \& Group Theory} \label{lie_algebras}
 
 \subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.characters}}{mqtools.hilbert\_series.algebra.characters}}\label{mqtools.hilbert_series.algebra.characters}

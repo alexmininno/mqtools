@@ -8,6 +8,7 @@ integrations.
 """
 from .utils.plethystics import PolySeries, PE, PL, PEF, PLF
 from .utils.utils import rewrite_in_fugacities, decompose_series_characters
+from .utils.hwg import highest_weight_generating_function
 from .algebra.characters import haar_measure
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
@@ -25,4 +26,5 @@ __all__ = [
     "delta_contribution",
     "hilbert_series_higgs",
     "hilbert_series_wreathed_coulomb",
+    "highest_weight_generating_function",
 ]

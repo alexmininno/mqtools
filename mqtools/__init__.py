@@ -69,6 +69,7 @@ from .hilbert_series import (
     hilbert_series_wreathed_coulomb,
     rewrite_in_fugacities,
     decompose_series_characters,
+    highest_weight_generating_function,
 )
 
 # Import nilpotent orbits tools
@@ -136,6 +137,7 @@ __all__ = [
     "hilbert_series_wreathed_coulomb",
     "rewrite_in_fugacities",
     "decompose_series_characters",
+    "highest_weight_generating_function",
     "NilpotentOrbitCatalog",
     "core",
     "quiver",
