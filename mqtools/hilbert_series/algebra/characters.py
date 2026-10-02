@@ -425,14 +425,40 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     basis_x = get_simple_roots(exps_src)
     basis_y = get_simple_roots(exps_tgt)
 
-    if len(basis_x) != n_src or len(basis_y) != n_tgt:
+    if len(basis_x) != len(basis_y):
+        return None
+        
+    # If the number of simple roots is less than the number of variables,
+    # it means there are U(1) factors (which have 0 roots).
+    # We augment the basis with the null space to make the matrix square and invertible.
+    if len(basis_x) < n_src:
+        try:
+            null_x = [np.array(v.tolist(), dtype=float).flatten() for v in sp.Matrix(basis_x).nullspace()]
+            null_y = [np.array(v.tolist(), dtype=float).flatten() for v in sp.Matrix(basis_y).nullspace()]
+            if len(null_x) + len(basis_x) == n_src and len(null_y) + len(basis_y) == n_tgt:
+                basis_x_aug = np.vstack([basis_x, np.array(null_x)])
+                null_y_arr = np.array(null_y)
+            else:
+                return None
+        except Exception:
+            return None
+    elif len(basis_x) == n_src and len(basis_y) == n_tgt:
+        basis_x_aug = basis_x
+        null_y_arr = np.empty((0, n_tgt))
+    else:
         return None
 
     final_M = None
-    for p_idx in itertools.permutations(range(n_tgt)):
+    num_roots = len(basis_y)
+    for p_idx in itertools.permutations(range(num_roots)):
         basis_y_perm = basis_y[list(p_idx)]
+        if len(null_y_arr) > 0:
+            basis_y_aug = np.vstack([basis_y_perm, null_y_arr])
+        else:
+            basis_y_aug = basis_y_perm
+            
         try:
-            M = np.linalg.solve(basis_x, basis_y_perm)
+            M = np.linalg.solve(basis_x_aug, basis_y_aug)
             # check if M maps exps_src to exps_tgt
             mapped = exps_src.dot(M)
             mapped_sorted = sorted([tuple(np.round(x, 6)) for x in mapped])
