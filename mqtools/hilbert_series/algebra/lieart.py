@@ -10,7 +10,7 @@ import collections
 import sympy as sp
 import itertools
 from fractions import Fraction
-from sympy.liealgebras.cartan_type import CartanType
+
 
 # --- Math Groundwork ---
 
@@ -23,34 +23,82 @@ class RootSpace:
     def __init__(self, alg_str):
         """
         Initializes the root space of a semi-simple Lie algebra specified by a 
-        Cartan type string, constructing its Cartan matrix.
+        Cartan type string, constructing its Cartan matrix natively using Bourbaki 
+        conventions.
         """
         self.alg_str = alg_str
+        fam = alg_str[0]
+        
         if alg_str == "D2":
             self.rank = 2
             self.cartan_matrix = np.array([[2, 0], [0, 2]], dtype=int)
-            self.c = None
-        elif alg_str == "D1":
+        elif alg_str == "D1" or alg_str in ["A1", "B1", "C1"]:
             self.rank = 1
             self.cartan_matrix = np.array([[2]], dtype=int)
-            self.c = None
-        elif alg_str in ["A1", "B1", "C1"]:
-            self.c = sp.liealgebras.cartan_type.CartanType("A1")
-            self.rank = 1
-            self.cartan_matrix = np.array([[2]], dtype=int)
-        elif alg_str == "C2":
-            self.c = sp.liealgebras.cartan_type.CartanType("B2")
-            self.rank = 2
-            # C2 is the transpose of B2
-            self.cartan_matrix = np.array(self.c.cartan_matrix().tolist(), dtype=int).T
+
         elif alg_str == "D3":
-            self.c = sp.liealgebras.cartan_type.CartanType("A3")
+            # Isomorphic to A3
             self.rank = 3
             self.cartan_matrix = np.array([[2, -1, 0], [-1, 2, -1], [0, -1, 2]], dtype=int)
         else:
-            self.c = sp.liealgebras.cartan_type.CartanType(alg_str)
-            self.rank = self.c.rank()
-            self.cartan_matrix = np.array(self.c.cartan_matrix().tolist(), dtype=int)
+            self.rank = int(alg_str[1:])
+            n = self.rank
+            A = np.zeros((n, n), dtype=int)
+            np.fill_diagonal(A, 2)
+            
+            if fam == "A":
+                for i in range(n - 1):
+                    A[i, i+1] = -1
+                    A[i+1, i] = -1
+            elif fam == "B":
+                for i in range(n - 2):
+                    A[i, i+1] = -1
+                    A[i+1, i] = -1
+                A[n-2, n-1] = -1
+                A[n-1, n-2] = -2  # Node n is short
+            elif fam == "C":
+                for i in range(n - 2):
+                    A[i, i+1] = -1
+                    A[i+1, i] = -1
+                A[n-2, n-1] = -2  # Node n is long
+                A[n-1, n-2] = -1
+            elif fam == "D":
+                A = np.zeros((n, n), dtype=int)
+                np.fill_diagonal(A, 2)
+                for i in range(n - 2):
+                    A[i, i+1] = -1
+                    A[i+1, i] = -1
+                # Node n-2 (index n-3) connects to n-1 (index n-2) and n (index n-1)
+                A[n-3, n-2] = -1; A[n-2, n-3] = -1
+                A[n-3, n-1] = -1; A[n-1, n-3] = -1
+            elif fam == "E":
+                # E6, E7, E8
+                # 1 - 3 - 4 - 5 - 6 (- 7 - 8)
+                #         |
+                #         2
+                edges = [(0, 2), (2, 3), (3, 4), (1, 3)]
+                if n >= 6: edges.append((4, 5))
+                if n >= 7: edges.append((5, 6))
+                if n >= 8: edges.append((6, 7))
+                for u, v in edges:
+                    A[u, v] = -1
+                    A[v, u] = -1
+            elif alg_str == "F4":
+                # 1 - 2 => 3 - 4 (1,2 long, 3,4 short)
+                A = np.array([
+                    [ 2, -1,  0,  0],
+                    [-1,  2, -1,  0],
+                    [ 0, -2,  2, -1],
+                    [ 0,  0, -1,  2]
+                ], dtype=int)
+            elif alg_str == "G2":
+                # 1 => 2 (1 short, 2 long)
+                A = np.array([
+                    [ 2, -3],
+                    [-1,  2]
+                ], dtype=int)
+            
+            self.cartan_matrix = A
 
         self.cartan_matrix_inv = np.linalg.inv(self.cartan_matrix)
         self._positive_roots_simple = None

@@ -90,8 +90,6 @@ def TFRep(G, dynkin, vars=None):
     If no variables are provided, generic variables $z_i$ are generated.
     """
     if vars is None:
-        import sympy as sp
-
         rank = len(dynkin)
         vars = [sp.Symbol(f"z{i+1}") for i in range(rank)]
     return sp.Add(*FugRep(G, dynkin, vars))
