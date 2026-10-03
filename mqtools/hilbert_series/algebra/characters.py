@@ -1,11 +1,7 @@
 import sympy as sp
 import numpy as np
 import itertools
-from .lieart import (
-    RootSpace,
-    Representation,
-    find_lie_algebras_by_dimension
-)
+from .lieart import RootSpace, Representation, find_lie_algebras_by_dimension
 
 __all__ = [
     "FugRoots",
@@ -58,7 +54,7 @@ def FugRoots(G, x_vars):
     # DeleteCases[..., 1]
     filtered = [term for term in star_prod if term != 1]
 
-    return sum(filtered)
+    return sp.Add(*filtered) if filtered else 0
 
 
 def FugRep(G, dynkin, x_vars):
@@ -95,9 +91,10 @@ def TFRep(G, dynkin, vars=None):
     """
     if vars is None:
         import sympy as sp
+
         rank = len(dynkin)
         vars = [sp.Symbol(f"z{i+1}") for i in range(rank)]
-    return sum(FugRep(G, dynkin, vars))
+    return sp.Add(*FugRep(G, dynkin, vars))
 
 
 def GetAdjointChar(alg_str, x_vars):
@@ -140,48 +137,57 @@ def IdentifyAndMap(poly, vars_source, vars_target):
     It determines the dimension by evaluating the character at $1$, determines candidate algebras, and attempts to find a matching simple root basis.
     """
     import sympy as sp
+
     poly = sp.expand(poly)
     # Convert any 1.0 to 1 in coeffs
-    # Convert any 1.0 to 1 in coeffs
     poly = sp.expand(poly)
-    poly = poly.xreplace({c: int(c) for c in poly.atoms(sp.Float) if abs(c - round(c)) < 1e-9})
-    
+    poly = poly.xreplace(
+        {c: int(c) for c in poly.atoms(sp.Float) if abs(c - round(c)) < 1e-9}
+    )
+
     # Use the explicitly provided vars_source. Filter out 't' if it's there.
-    vars_source_found = sorted([v for v in vars_source if str(v) != 't'], key=lambda x: str(x))
+    vars_source_found = sorted(
+        [v for v in vars_source if str(v) != "t"], key=lambda x: str(x)
+    )
     r_source = len(vars_source_found)
-    
+
     # Target variables for candidate matching
     r_target_init = len(vars_target)
-    
+
     # We evaluator dimension at 1 to find candidates
     try:
         d = int(poly.subs({v: 1 for v in vars_source_found}))
     except Exception:
         # Fallback if subsidy fails due to 0/0 or other symbolic issues
         from sympy import limit
-        d = d_val = poly.subs({v:1 for v in vars_source_found})
+
+        d = d_val = poly.subs({v: 1 for v in vars_source_found})
         if not d.is_number:
             for v in vars_source_found:
                 d = limit(d, v, 1)
         d = int(d)
 
-    print(f"Input Source Rank (found): {r_source} | Init Target Rank: {r_target_init} | Dimension: {d}")
-    
+    print(
+        f"Input Source Rank (found): {r_source} | Init Target Rank: {r_target_init} | Dimension: {d}"
+    )
+
     # Try different target ranks. Often U(N) flavor results in SU(N) adjoint (rank-1 reduction)
     # or U(1) gauge node adds a global U(1) variable (like baryon number).
     # We try ranks near r_source.
-    ranks_to_try = sorted(list(set([r_source, r_source - 1, r_source + 1, r_target_init])), reverse=True)
+    ranks_to_try = sorted(
+        list(set([r_source, r_source - 1, r_source + 1, r_target_init])), reverse=True
+    )
     ranks_to_try = [r for r in ranks_to_try if r >= 1]
-    
+
     successful_matches = []
-    
+
     for r_test in ranks_to_try:
         print(f"Testing configurations for rank {r_test}...", flush=True)
         candidates = find_lie_algebras_by_dimension(d, r=r_test, include_u1=True)
         if r_test == 3 and d == 15 and "A3" in candidates and "D3" in candidates:
             # Reorder to try D3 first
             candidates = ["D3"] + [c for c in candidates if c != "D3"]
-            
+
         test_vars = [sp.Symbol(f"y{i+1}") for i in range(r_test)]
         for cand_str in candidates:
             print(f"  -> Testing config: {cand_str}", flush=True)
@@ -189,10 +195,17 @@ def IdentifyAndMap(poly, vars_source, vars_target):
                 tgt_chars = MakeItCharacter([cand_str], test_vars)
                 if tgt_chars:
                     tgt_char = tgt_chars[0]
-                    mapping = FindWeylMapping(poly, vars_source_found, tgt_char, test_vars)
+                    mapping = FindWeylMapping(
+                        poly, vars_source_found, tgt_char, test_vars
+                    )
                     if mapping is not None:
-                        print(f"Match Found with {cand_str}! Mapping: {mapping}", flush=True)
-                        successful_matches.append({"config": cand_str, "mapping": mapping})
+                        print(
+                            f"Match Found with {cand_str}! Mapping: {mapping}",
+                            flush=True,
+                        )
+                        successful_matches.append(
+                            {"config": cand_str, "mapping": mapping}
+                        )
                     else:
                         print(f"    Mapping failed for {cand_str}", flush=True)
             except Exception as e:
@@ -200,7 +213,7 @@ def IdentifyAndMap(poly, vars_source, vars_target):
 
     if successful_matches:
         return successful_matches
-    
+
     return "No isomorphic mapping found."
 
 
@@ -209,15 +222,14 @@ def monomial_coefficient(expr, vars, exponents):
     Extracts the coefficient of the monomial $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial expression `expr`.
     """
     if len(vars) != len(exponents):
-        raise ValueError(f"Length of variables ({len(vars)}) and exponents ({len(exponents)}) do not match.")
+        raise ValueError(
+            f"Length of variables ({len(vars)}) and exponents ({len(exponents)}) do not match."
+        )
 
     res = expr
     for v, n in zip(vars, exponents):
         res = res.coeff(v, n)
     return res
-
-
-
 
 
 def highest_weights_from(expr, vars, algebra="A"):
@@ -266,7 +278,7 @@ def highest_weights_from(expr, vars, algebra="A"):
     # Simple roots are expansion of fundamental weights?
     # No, weights are expansion of simple roots.
     inv_cartan = rs.cartan_matrix_inv
-    
+
     # Simple basis representation: w @ inv_cartan
     simple_basis = [np.array(w) @ inv_cartan for w in dom_w]
 
@@ -300,18 +312,20 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
             r_first = 1
         else:
             r_first = RootSpace(alg_first).rank
-            
+
         vars_first = vars[:r_first]
         vars_rest = vars[r_first:]
         algebra_rest = " + ".join(algs[1:])
-        
+
         decomp_first = character_decomposition(expr, vars_first, alg_first, max_iter)
-        
+
         final_chars = {}
         for w_first, coef_expr in decomp_first.items():
             if coef_expr == 0:
                 continue
-            decomp_rest = character_decomposition(coef_expr, vars_rest, algebra_rest, max_iter)
+            decomp_rest = character_decomposition(
+                coef_expr, vars_rest, algebra_rest, max_iter
+            )
             for w_rest, mult in decomp_rest.items():
                 if mult == 0:
                     continue
@@ -320,7 +334,7 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
                 else:
                     w_combined = (w_first, w_rest)
                 final_chars[w_combined] = final_chars.get(w_combined, 0) + mult
-                
+
         return final_chars
 
     if algebra == "U1":
@@ -328,12 +342,12 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
         expr = sp.expand(expr)
         if expr == 0:
             return {}
-            
+
         if expr.is_Add:
             terms = expr.args
         else:
             terms = [expr]
-            
+
         chars = {}
         processed_qs = set()
         for term in terms:
@@ -349,29 +363,45 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
     expr, reps = sp.posify(expr)
     expr = sp.expand(expr).subs(reps)
     chars = {}
-    
-    curr_expr = expr
+
+    rs = RootSpace(algebra) if isinstance(algebra, str) else algebra
+    inv_cartan = rs.cartan_matrix_inv
+
+    poly_dict = {}
+    if expr != 0:
+        terms = expr.args if expr.is_Add else [expr]
+        for term in terms:
+            coeff, term_no_coeff = term.as_coeff_Mul()
+            powers = term_no_coeff.as_powers_dict()
+            w = tuple(int(powers.get(v, 0)) for v in vars)
+            poly_dict[w] = poly_dict.get(w, 0) + coeff
+
+    poly_dict = {w: c for w, c in poly_dict.items() if c != 0}
+
     iteration = 0
-    while curr_expr != 0 and iteration < max_iter:
-        ws = highest_weights_from(curr_expr, vars, algebra)
-        
-        # In each iteration, we might find multiple "highest" weights if the expression 
-        # is a sum of independent representations.
-        for w in ws:
-            coef = monomial_coefficient(curr_expr, vars, w)
-            if coef == 0:
-                continue
-            
-            w_tuple = tuple(w)
-            chars[w_tuple] = chars.get(w_tuple, 0) + coef
-            
-            # Subtract the character
-            char_val = TFRep(algebra, w, vars)
-            curr_expr = sp.expand(curr_expr - coef * char_val)
-        
-        iteration += 1
-        if curr_expr.is_number and abs(curr_expr) < 1e-9:
+    while poly_dict and iteration < max_iter:
+        dom_ws = [w for w in poly_dict.keys() if all(x >= 0 for x in w)]
+        if not dom_ws:
             break
+
+        # O(N) Highest Weight Search
+        highest_w = max(dom_ws, key=lambda w: sum(np.array(w) @ inv_cartan))
+        coef = poly_dict.get(highest_w, 0)
+
+        if coef == 0:
+            break
+
+        w_tuple = tuple(highest_w)
+        chars[w_tuple] = chars.get(w_tuple, 0) + coef
+
+        # O(1) Dictionary Subtraction
+        rep = Representation(rs, highest_w)
+        for weight, mult in rep.generate_full_weight_system():
+            poly_dict[weight] = poly_dict.get(weight, 0) - coef * mult
+            if poly_dict[weight] == 0:
+                del poly_dict[weight]
+
+        iteration += 1
 
     return chars
 
@@ -390,6 +420,7 @@ def higgs_bifundamental_character(
     # or just use the Character!
     # For now, just expose the LieART equivalents.
     return char_u, char_v
+
 
 def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     r"""
@@ -422,7 +453,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
                 e.append(float(p))
             if not is_const:
                 exps.append(e)
-                
+
         # Remove duplicates
         unique_exps = []
         for e in exps:
@@ -453,9 +484,9 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
             projs = roots.dot(t)
             if np.min(np.abs(projs)) >= 1e-5:
                 break
-        
+
         pos_roots = roots[projs > 0]
-        
+
         # A root v is simple if it cannot be written as a sum of two positive roots.
         # i.e., there is no u in pos_roots such that v - u is also in pos_roots.
         simple = []
@@ -480,15 +511,24 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
 
     if len(basis_x) != len(basis_y):
         return None
-        
+
     # If the number of simple roots is less than the number of variables,
     # it means there are U(1) factors (which have 0 roots).
     # We augment the basis with the null space to make the matrix square and invertible.
     if len(basis_x) < n_src:
         try:
-            null_x = [np.array(v.tolist(), dtype=float).flatten() for v in sp.Matrix(basis_x).nullspace()]
-            null_y = [np.array(v.tolist(), dtype=float).flatten() for v in sp.Matrix(basis_y).nullspace()]
-            if len(null_x) + len(basis_x) == n_src and len(null_y) + len(basis_y) == n_tgt:
+            null_x = [
+                np.array(v.tolist(), dtype=float).flatten()
+                for v in sp.Matrix(basis_x).nullspace()
+            ]
+            null_y = [
+                np.array(v.tolist(), dtype=float).flatten()
+                for v in sp.Matrix(basis_y).nullspace()
+            ]
+            if (
+                len(null_x) + len(basis_x) == n_src
+                and len(null_y) + len(basis_y) == n_tgt
+            ):
                 basis_x_aug = np.vstack([basis_x, np.array(null_x)])
                 null_y_arr = np.array(null_y)
             else:
@@ -509,7 +549,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
             basis_y_aug = np.vstack([basis_y_perm, null_y_arr])
         else:
             basis_y_aug = basis_y_perm
-            
+
         try:
             M = np.linalg.solve(basis_x_aug, basis_y_aug)
             # check if M maps exps_src to exps_tgt
@@ -585,34 +625,33 @@ def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str 
         vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
         if rank == 0:
             return 1, vars_list
-        
+
         rs = RootSpace(f"C{rank}")
         pos_roots = rs.get_positive_roots_dynkin()
         fugroots = StarProduct(pos_roots, vars_list)
-        
+
         measure = 1
         for fr in fugroots:
             measure *= 1 - fr
-            
+
         return measure, vars_list
-        
+
     elif group_type == "SO":
         vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
         if rank == 0:
             return 1, vars_list
-            
+
         alg_fam = "B" if epsilon == 1 else "D"
         rs = RootSpace(f"{alg_fam}{rank}")
         pos_roots = rs.get_positive_roots_dynkin()
         fugroots = StarProduct(pos_roots, vars_list)
-        
+
         measure = 1
         for fr in fugroots:
             measure *= 1 - fr
-            
+
         return measure, vars_list
 
     raise NotImplementedError(
         f"Haar measure for {group_type} not yet supported in this way."
     )
-
