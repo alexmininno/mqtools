@@ -54,14 +54,14 @@ class RootSpace:
                 for i in range(n - 2):
                     A[i, i+1] = -1
                     A[i+1, i] = -1
-                A[n-2, n-1] = -1
-                A[n-1, n-2] = -2  # Node n is short
+                A[n-2, n-1] = -2  # Node n-1 is long
+                A[n-1, n-2] = -1  # Node n is short
             elif fam == "C":
                 for i in range(n - 2):
                     A[i, i+1] = -1
                     A[i+1, i] = -1
-                A[n-2, n-1] = -2  # Node n is long
-                A[n-1, n-2] = -1
+                A[n-2, n-1] = -1  # Node n-1 is short
+                A[n-1, n-2] = -2  # Node n is long
             elif fam == "D":
                 A = np.zeros((n, n), dtype=int)
                 np.fill_diagonal(A, 2)
@@ -87,15 +87,15 @@ class RootSpace:
                 # 1 - 2 => 3 - 4 (1,2 long, 3,4 short)
                 A = np.array([
                     [ 2, -1,  0,  0],
-                    [-1,  2, -1,  0],
-                    [ 0, -2,  2, -1],
+                    [-1,  2, -2,  0],
+                    [ 0, -1,  2, -1],
                     [ 0,  0, -1,  2]
                 ], dtype=int)
             elif alg_str == "G2":
                 # 1 => 2 (1 short, 2 long)
                 A = np.array([
-                    [ 2, -3],
-                    [-1,  2]
+                    [ 2, -1],
+                    [-3,  2]
                 ], dtype=int)
             
             self.cartan_matrix = A
