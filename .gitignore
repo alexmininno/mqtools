@@ -118,3 +118,5 @@ _agent/
 brain/
 tmp/
 *.json
+!mqtools/*.json
+!mqtools/**/*.json

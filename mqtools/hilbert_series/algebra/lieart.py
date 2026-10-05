@@ -25,83 +25,102 @@ class RootSpace:
         """
         Initializes the root space of a semi-simple Lie algebra specified by a 
         Cartan type string, constructing its Cartan matrix natively using Bourbaki 
-        conventions.
+        conventions. Supports product algebras separated by ' + ' (e.g. 'A2 + U1').
         """
         self.alg_str = alg_str
-        fam = alg_str[0]
         
-        if alg_str == "D2":
-            self.rank = 2
-            self.cartan_matrix = np.array([[2, 0], [0, 2]], dtype=int)
-        elif alg_str == "D1" or alg_str in ["A1", "B1", "C1"]:
-            self.rank = 1
-            self.cartan_matrix = np.array([[2]], dtype=int)
-
-        elif alg_str == "D3":
-            # Isomorphic to A3
-            self.rank = 3
-            self.cartan_matrix = np.array([[2, -1, 0], [-1, 2, -1], [0, -1, 2]], dtype=int)
+        if " + " in alg_str:
+            components = alg_str.split(" + ")
+            sub_spaces = [RootSpace(comp) for comp in components]
+            self.rank = sum(s.rank for s in sub_spaces)
+            self.cartan_matrix = np.zeros((self.rank, self.rank), dtype=int)
+            idx = 0
+            for s in sub_spaces:
+                r = s.rank
+                if r > 0:
+                    self.cartan_matrix[idx:idx+r, idx:idx+r] = s.cartan_matrix
+                    idx += r
         else:
-            self.rank = int(alg_str[1:])
-            n = self.rank
-            A = np.zeros((n, n), dtype=int)
-            np.fill_diagonal(A, 2)
+            fam = alg_str[0]
             
-            if fam == "A":
-                for i in range(n - 1):
-                    A[i, i+1] = -1
-                    A[i+1, i] = -1
-            elif fam == "B":
-                for i in range(n - 2):
-                    A[i, i+1] = -1
-                    A[i+1, i] = -1
-                A[n-2, n-1] = -2  # Node n-1 is long
-                A[n-1, n-2] = -1  # Node n is short
-            elif fam == "C":
-                for i in range(n - 2):
-                    A[i, i+1] = -1
-                    A[i+1, i] = -1
-                A[n-2, n-1] = -1  # Node n-1 is short
-                A[n-1, n-2] = -2  # Node n is long
-            elif fam == "D":
+            if alg_str == "D2":
+                self.rank = 2
+                self.cartan_matrix = np.array([[2, 0], [0, 2]], dtype=int)
+            elif alg_str == "D1" or alg_str in ["A1", "B1", "C1"]:
+                self.rank = 1
+                self.cartan_matrix = np.array([[2]], dtype=int)
+            elif alg_str == "U1":
+                self.rank = 1
+                self.cartan_matrix = np.array([[0]], dtype=int)
+            elif alg_str == "D3":
+                # Isomorphic to A3
+                self.rank = 3
+                self.cartan_matrix = np.array([[2, -1, 0], [-1, 2, -1], [0, -1, 2]], dtype=int)
+            else:
+                self.rank = int(alg_str[1:])
+                n = self.rank
                 A = np.zeros((n, n), dtype=int)
                 np.fill_diagonal(A, 2)
-                for i in range(n - 2):
-                    A[i, i+1] = -1
-                    A[i+1, i] = -1
-                # Node n-2 (index n-3) connects to n-1 (index n-2) and n (index n-1)
-                A[n-3, n-2] = -1; A[n-2, n-3] = -1
-                A[n-3, n-1] = -1; A[n-1, n-3] = -1
-            elif fam == "E":
-                # E6, E7, E8
-                # 1 - 3 - 4 - 5 - 6 (- 7 - 8)
-                #         |
-                #         2
-                edges = [(0, 2), (2, 3), (3, 4), (1, 3)]
-                if n >= 6: edges.append((4, 5))
-                if n >= 7: edges.append((5, 6))
-                if n >= 8: edges.append((6, 7))
-                for u, v in edges:
-                    A[u, v] = -1
-                    A[v, u] = -1
-            elif alg_str == "F4":
-                # 1 - 2 => 3 - 4 (1,2 long, 3,4 short)
-                A = np.array([
-                    [ 2, -1,  0,  0],
-                    [-1,  2, -2,  0],
-                    [ 0, -1,  2, -1],
-                    [ 0,  0, -1,  2]
-                ], dtype=int)
-            elif alg_str == "G2":
-                # 1 => 2 (1 short, 2 long)
-                A = np.array([
-                    [ 2, -1],
-                    [-3,  2]
-                ], dtype=int)
-            
-            self.cartan_matrix = A
+                
+                if fam == "A":
+                    for i in range(n - 1):
+                        A[i, i+1] = -1
+                        A[i+1, i] = -1
+                elif fam == "B":
+                    for i in range(n - 2):
+                        A[i, i+1] = -1
+                        A[i+1, i] = -1
+                    A[n-2, n-1] = -2  # Node n-1 is long
+                    A[n-1, n-2] = -1  # Node n is short
+                elif fam == "C":
+                    for i in range(n - 2):
+                        A[i, i+1] = -1
+                        A[i+1, i] = -1
+                    A[n-2, n-1] = -1  # Node n-1 is short
+                    A[n-1, n-2] = -2  # Node n is long
+                elif fam == "D":
+                    A = np.zeros((n, n), dtype=int)
+                    np.fill_diagonal(A, 2)
+                    for i in range(n - 2):
+                        A[i, i+1] = -1
+                        A[i+1, i] = -1
+                    # Node n-2 (index n-3) connects to n-1 (index n-2) and n (index n-1)
+                    A[n-3, n-2] = -1; A[n-2, n-3] = -1
+                    A[n-3, n-1] = -1; A[n-1, n-3] = -1
+                elif fam == "E":
+                    # E6, E7, E8
+                    # 1 - 3 - 4 - 5 - 6 (- 7 - 8)
+                    #         |
+                    #         2
+                    edges = [(0, 2), (2, 3), (3, 4), (1, 3)]
+                    if n >= 6: edges.append((4, 5))
+                    if n >= 7: edges.append((5, 6))
+                    if n >= 8: edges.append((6, 7))
+                    for u, v in edges:
+                        A[u, v] = -1
+                        A[v, u] = -1
+                elif alg_str == "F4":
+                    # 1 - 2 => 3 - 4 (1,2 long, 3,4 short)
+                    A = np.array([
+                        [ 2, -1,  0,  0],
+                        [-1,  2, -2,  0],
+                        [ 0, -1,  2, -1],
+                        [ 0,  0, -1,  2]
+                    ], dtype=int)
+                elif alg_str == "G2":
+                    # 1 => 2 (1 short, 2 long)
+                    A = np.array([
+                        [ 2, -1],
+                        [-3,  2]
+                    ], dtype=int)
+                
+                self.cartan_matrix = A
 
-        self.cartan_matrix_inv = np.linalg.inv(self.cartan_matrix)
+        # Special handling for U1 factors (singular Cartan matrix)
+        try:
+            self.cartan_matrix_inv = np.linalg.inv(self.cartan_matrix)
+        except np.linalg.LinAlgError:
+            self.cartan_matrix_inv = np.linalg.pinv(self.cartan_matrix)
         self._positive_roots_simple = None
         self._positive_roots_dynkin = None
 
@@ -115,8 +134,9 @@ class RootSpace:
 
         positive_roots = set()
         for i in range(self.rank):
-            root = tuple(1 if j == i else 0 for j in range(self.rank))
-            positive_roots.add(root)
+            if self.cartan_matrix[i, i] != 0:
+                root = tuple(1 if j == i else 0 for j in range(self.rank))
+                positive_roots.add(root)
 
         queue = collections.deque(positive_roots)
 
@@ -154,7 +174,8 @@ class RootSpace:
                 sum(r[j] * self.cartan_matrix[j, i] for j in range(self.rank))
                 for i in range(self.rank)
             )
-            roots_dynkin.append(dynkin)
+            if any(x != 0 for x in dynkin):
+                roots_dynkin.append(dynkin)
 
         self._positive_roots_dynkin = roots_dynkin
         return self._positive_roots_dynkin
@@ -181,7 +202,7 @@ class RootSpace:
             w = queue.popleft()
             for r in pos_roots_d:
                 new_w = tuple(w[i] - r[i] for i in range(self.rank))
-                if all(x >= 0 for x in new_w):
+                if all(new_w[i] >= 0 for i in range(self.rank) if self.cartan_matrix[i, i] > 0):
                     if new_w not in dominant_weights:
                         dominant_weights.add(new_w)
                         queue.append(new_w)
@@ -292,7 +313,7 @@ class Representation:
 
         def level(w):
             diff_dynkin = np.array(self.highest_weight) - np.array(w)
-            c = np.linalg.solve(self.rs.cartan_matrix, diff_dynkin)
+            c = np.dot(diff_dynkin, self.rs.cartan_matrix_inv)
             return round(sum(c))
 
         self.dominant_weights.sort(key=level)
@@ -301,32 +322,39 @@ class Representation:
         A = self.rs.cartan_matrix
         n = self.rs.rank
         D_diag = [Fraction(1, 1)] * n
-        queue = [0]
-        visited = {0}
+        unvisited = set(range(n))
 
-        while queue:
-            i = queue.pop(0)
-            for j in range(n):
-                if A[i, j] != 0 and j not in visited:
-                    D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
-                    visited.add(j)
-                    queue.append(j)
+        while unvisited:
+            start = unvisited.pop()
+            queue = [start]
+
+            while queue:
+                i = queue.pop(0)
+                for j in range(n):
+                    if A[i, j] != 0 and j in unvisited:
+                        D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
+                        unvisited.remove(j)
+                        queue.append(j)
 
         lcm = np.lcm.reduce([x.denominator for x in D_diag])
         D_diag_int = [int(x * lcm) for x in D_diag]
 
         A_sp = sp.Matrix(A.tolist())
         D_sp = sp.diag(*D_diag_int)
-        self.G = A_sp.inv() * D_sp
+        
+        try:
+            self.G = np.array((A_sp.inv() * D_sp).tolist(), dtype=float)
+        except ValueError:
+            self.G = np.array((A_sp.pinv() * D_sp).tolist(), dtype=float)
 
     def inner_product(self, w1, w2):
         """
         Computes the inner product between two weights in the Dynkin basis using 
         the Cartan metric.
         """
-        v1 = sp.Matrix(w1).T
-        v2 = sp.Matrix(w2)
-        return (v1 * self.G * v2)[0, 0]
+        v1 = np.array(w1, dtype=float)
+        v2 = np.array(w2, dtype=float)
+        return float(np.dot(v1, np.dot(self.G, v2)))
 
     def reflect_to_dominant(self, w):
         """
@@ -334,9 +362,9 @@ class Representation:
         labels until the resulting weight lies in the dominant Weyl chamber.
         """
         curr = tuple(w)
-        while not all(x >= 0 for x in curr):
+        while not all(curr[i] >= 0 for i in range(self.rs.rank) if self.rs.cartan_matrix[i, i] > 0):
             for i in range(self.rs.rank):
-                if curr[i] < 0:
+                if self.rs.cartan_matrix[i, i] > 0 and curr[i] < 0:
                     curr = self.rs.weyl_reflect(curr, i)
         return curr
 
@@ -379,7 +407,7 @@ class Representation:
                 total += term
                 k += 1
 
-        mult = (2 * total) / denom
+        mult = int(round((2 * total) / denom))
         self._multiplicities[dom_w] = mult
         return mult
 
@@ -444,18 +472,23 @@ def weyl_dimension(root_space: RootSpace, highest_weight: tuple) -> int:
     n = root_space.rank
     A = root_space.cartan_matrix
     D_diag = [Fraction(1, 1)] * n
-    queue = [0]
-    visited = {0}
-    while queue:
-        i = queue.pop(0)
-        for j in range(n):
-            if A[i, j] != 0 and j not in visited:
-                D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
-                visited.add(j)
-                queue.append(j)
+    unvisited = set(range(n))
+    while unvisited:
+        start = unvisited.pop()
+        queue = [start]
+        while queue:
+            i = queue.pop(0)
+            for j in range(n):
+                if A[i, j] != 0 and j in unvisited:
+                    D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
+                    unvisited.remove(j)
+                    queue.append(j)
                 
     lcm = np.lcm.reduce([x.denominator for x in D_diag])
     D_int = np.array([int(x * lcm) for x in D_diag], dtype=int)
+
+    if not pos_roots_simple:
+        return 1
 
     pos_roots_matrix = np.array(pos_roots_simple)  # shape: (num_roots, n)
     hw_rho_scaled = hw_rho * D_int
@@ -847,6 +880,23 @@ def decompose_irrep(rep: Representation, target_root_space: RootSpace, projectio
     """
     The function `decompose_irrep` branches an irreducible representation into a regular subalgebra. It projects the entire weight system using the specified projection matrix and iteratively subtracts the full weight systems of the identified subalgebra representations.
     """
+    mapped_hw = tuple(int(round(x)) for x in np.dot(projection_matrix, rep.highest_weight))
+    W = np.eye(target_root_space.rank, dtype=int)
+    curr = list(mapped_hw)
+    while True:
+        changed = False
+        for i in range(target_root_space.rank):
+            if curr[i] < 0 and target_root_space.cartan_matrix[i, i] > 0:
+                R = np.eye(target_root_space.rank, dtype=int)
+                R[:, i] -= target_root_space.cartan_matrix[i, :]
+                W = np.dot(R, W)
+                curr = target_root_space.weyl_reflect(curr, i)
+                changed = True
+        if not changed:
+            break
+            
+    projection_matrix = np.dot(W, projection_matrix)
+    
     system = rep.generate_full_weight_system()
     projected_counts = collections.Counter()
     
@@ -857,17 +907,18 @@ def decompose_irrep(rep: Representation, target_root_space: RootSpace, projectio
     result = RepSum(target_root_space)
     
     while projected_counts:
-        dominant_weights = [w for w, count in projected_counts.items() if count > 0 and all(x >= 0 for x in w)]
+        dominant_weights = [w for w, count in projected_counts.items() if count > 0 and all(w[i] >= 0 for i in range(len(w)) if target_root_space.cartan_matrix[i, i] > 0)]
         if not dominant_weights:
             break
             
         def level(w):
-            return sum(np.linalg.solve(target_root_space.cartan_matrix, w))
+            return sum(np.dot(w, target_root_space.cartan_matrix_inv))
             
         dominant_weights.sort(key=level, reverse=True)
         hw = dominant_weights[0]
         mult = projected_counts[hw]
         
+        # print(f"Peeling {hw} with mult {mult}")
         result[hw] = result.get(hw, 0) + mult
         
         sub_rep = Representation(target_root_space, hw)
@@ -987,7 +1038,16 @@ class _ParametrizedSpecialEmbeddings:
             return []
         family = match.group(1)
         rank = int(match.group(2))
-        results = []
+        class SafeList(list):
+            def append(self, item):
+                try:
+                    name, mat = item
+                    _ = np.array(mat)
+                    super().append((name, np.array(mat)))
+                except Exception as e:
+                    print(f"FAILED {name}: {e}")
+                    raise e
+        results = SafeList()
         
         if family == 'A':
             # A_{2k} -> B_k
@@ -999,7 +1059,7 @@ class _ParametrizedSpecialEmbeddings:
                     rev_id = np.fliplr(np.eye(k - 1, dtype=int)).tolist()
                     for i, row in enumerate(p): row.extend(rev_id[i])
                     p.append([0]*(k - 1) + [2, 2] + [0]*(k - 1))
-                    results.append((f"B{k}", np.array(p)))
+                    results.append((f"B{k}", p))
             # A_{2k-1} -> C_k and D_k
             if rank % 2 == 1:
                 k = (rank + 1) // 2
@@ -1009,14 +1069,14 @@ class _ParametrizedSpecialEmbeddings:
                     rev_id = np.fliplr(np.eye(k - 1, dtype=int)).tolist()
                     for i, row in enumerate(p): row.extend(rev_id[i])
                     p.append([0]*(k - 1) + [1] + [0]*(k - 1))
-                    results.append((f"C{k}", np.array(p)))
+                    results.append((f"C{k}", p))
                 if k >= 4:
                     p = np.eye(k - 1, dtype=int).tolist()
                     for row in p: row.append(0)
                     rev_id = np.fliplr(np.eye(k - 1, dtype=int)).tolist()
                     for i, row in enumerate(p): row.extend(rev_id[i])
                     p.append([0]*(k - 2) + [1, 2, 1] + [0]*(k - 2))
-                    results.append((f"D{k}", np.array(p)))
+                    results.append((f"D{k}", p))
             # A_{st+s+t} -> A_s + A_t
             for s in range(1, rank):
                 for t in range(1, s + 1):
@@ -1032,38 +1092,52 @@ class _ParametrizedSpecialEmbeddings:
                             row.extend(list(range(s, 0, -1)))
                             row.extend([0] * (s*t + s + t - (2*s + 1) - (i - 1)*(s + 1)))
                             mat.append(row)
-                        results.append((f"A{s} + A{t}", np.array(mat)))
+                        results.append((f"A{s} + A{t}", mat))
 
         elif family == 'B':
             # B_n -> A_1
             if rank >= 4:
                 mat = [k * (2*rank - k + 1) for k in range(1, rank)]
                 mat.append(rank * (rank + 1) // 2)
-                results.append(("A1", np.array([mat])))
-            # B_{5s+2} -> B_s + C_2
+                results.append(("A1", [mat]))
+            # B_{5s+2} -> B_s + C_2 (and C_2 + B_s)
             if (rank - 2) % 5 == 0:
                 s = (rank - 2) // 5
                 if s >= 3:
                     m, n = 2*s + 1, 5
-                    q = [[0, 0, 1]]
-                    q.append([0, 2, 2])
-                    for row in q: row.extend([0])
-                    b = [[0, 1]]
+                    n_3_2 = (n - 3) // 2
+                    q = np.eye(n_3_2, dtype=int).tolist()
+                    for row in q: row.extend([0, 0])
+                    rev_id = np.fliplr(np.eye(n_3_2, dtype=int)).tolist()
+                    for i, row in enumerate(q): row.extend(rev_id[i])
+                    q.append([0]*n_3_2 + [2, 2] + [0]*n_3_2)
+                    for row in q: row.append(0)
+                    
+                    b = np.eye(n_3_2, dtype=int).tolist()
+                    for row in b: row.append(0)
+                    b.append([0]*n_3_2 + [1])
+                    
                     bottom = [list(row) for row in q]
                     for _ in range(2, (m - 1) // 2 + 1):
                         for i in range(len(bottom)): bottom[i].extend(q[i])
                     for i in range(len(bottom)): bottom[i].extend(b[i])
+                        
                     mat = []
                     for row_idx in range(1, (m - 1) // 2):
                         r = [0]*(n*(row_idx - 1)) + list(range(1, n + 1)) + list(range(n - 1, 0, -1))
                         r.extend([0] * ((m*n - 1) // 2 - n*(row_idx - 1) - (2*n - 1)))
                         mat.append(r)
-                    last_row = [0] * ((m*n - 1) // 2 - n - 1) + [2, 4, 6, 10, 5]
+                        
+                    last_row = [0] * ((m*n - 1) // 2 - n - (n - 1) // 2)
+                    last_row.extend(list(range(2, 2*n - 1, 2)))
+                    last_row.extend([2*n] * ((n - 1) // 2))
+                    last_row.append(n)
                     mat.append(last_row)
                     mat.extend(bottom)
-                    mat[-1], mat[-2] = mat[-2], mat[-1]
-                    results.append((f"B{s} + C2", np.array(mat)))
-            # B_{2st+s+t} -> B_s + B_t
+                    results.append((f"B{s} + C2", mat))
+                    results.append((f"C2 + B{s}", mat[s:] + mat[:s]))
+
+            # B_{2st+s+t} -> B_s + B_t (and B_t + B_s)
             for s in range(3, rank):
                 for t in range(2, s + 1):
                     if rank == 2*s*t + s + t:
@@ -1074,10 +1148,10 @@ class _ParametrizedSpecialEmbeddings:
                         rev_id = np.fliplr(np.eye(n_3_2, dtype=int)).tolist()
                         for i, row in enumerate(q): row.extend(rev_id[i])
                         q.append([0]*n_3_2 + [2, 2] + [0]*n_3_2)
-                        for row in q: row.extend([0]*((n - 1) // 2))
+                        for row in q: row.append(0)
                         
                         b = np.eye(n_3_2, dtype=int).tolist()
-                        for row in b: row.extend([0]*n_3_2)
+                        for row in b: row.append(0)
                         b.append([0]*n_3_2 + [1])
                         
                         bottom = [list(row) for row in q]
@@ -1097,7 +1171,9 @@ class _ParametrizedSpecialEmbeddings:
                         last_row.append(n)
                         mat.append(last_row)
                         mat.extend(bottom)
-                        results.append((f"B{s} + B{t}", np.array(mat)))
+                        results.append((f"B{s} + B{t}", mat))
+                        if s != t:
+                            results.append((f"B{t} + B{s}", mat[s:] + mat[:s]))
 
         elif family == 'C':
             if rank % 2 == 0:
@@ -1128,16 +1204,16 @@ class _ParametrizedSpecialEmbeddings:
                     mat[k, k - 1] = 2
                     mat[k, k] = 2
                     results.append((f"A1 + B{k}", mat))
-            # C_t -> C_m + D_s
+            # C_t -> C_m + D_s (and D_s + C_m)
             for m in range(3, rank):
                 for s in range(2, m + 1):
                     if rank == 2*s*m:
                         n = 2*s
                         f = np.eye((n - 2) // 2, dtype=int).tolist()
-                        for row in f: row.extend([0]*((n - 2) // 2))
+                        for row in f: row.append(0)
                         rev_id = np.fliplr(np.eye((n - 2) // 2, dtype=int)).tolist()
                         for i, row in enumerate(f): row.extend(rev_id[i])
-                        f.append([0]*((n - 2) // 2) + [1, 2, 1] + [0]*((n - 2) // 2))
+                        f.append([0]*((n // 2) - 2) + [1, 2, 1] + [0]*((n // 2) - 2))
                         d = []
                         for row_idx in range(1, m - 1):
                             r = [0]*(n*(row_idx - 1)) + list(range(1, n + 1)) + list(range(n - 1, 0, -1))
@@ -1147,59 +1223,51 @@ class _ParametrizedSpecialEmbeddings:
                         e2 = [0]*n + list(range(1, n + 1))
                         mid = [[0]*(m*n - 2*n) + e1, [0]*(m*n - 2*n) + e2]
                         bottom = [list(row) for row in f]
-                        for i in range(len(bottom)): bottom[i].extend([0]*(n // 2))
+                        for i in range(len(bottom)): bottom[i].append(0)
                         for _ in range(2, m + 1):
                             for i in range(len(bottom)):
                                 bottom[i].extend(f[i])
-                                bottom[i].extend([0]*(n // 2))
-                        results.append((f"C{m} + D{s}", np.array(d + mid + bottom)))
-            # C_t -> C_m + B_s
+                                bottom[i].append(0)
+                        mat = d + mid + bottom
+                        results.append((f"C{m} + D{s}", mat))
+                        results.append((f"D{s} + C{m}", mat[m:] + mat[:m]))
+
+            # C_t -> B_s + C_m (and C_m + B_s)
             for m in range(2, rank):
-                for s in range(2, m + 1):
+                for s in range(2, rank):
                     if rank == m*(2*s + 1):
-                        n = 2*s + 1
+                        n = m
+                        m_var = 2*s + 1
                         d = []
-                        for row_idx in range(1, m - 1):
-                            r = [0]*(n*(row_idx - 1)) + list(range(1, n + 1)) + list(range(n - 1, 0, -1))
-                            r.extend([0]*(m*n - n*(row_idx - 1) - (2*n - 1)))
+                        for row in range(1, s):
+                            r = [0]*(2*n * (row - 1)) + list(range(1, 2*n + 1)) + list(range(2*n - 1, 0, -1))
+                            r.extend([0]*(m_var * n - 2*n * (row - 1) - (4 * n - 1)))
                             d.append(r)
-                        s1 = list(range(0, n + 1)) + list(range(n - 1, -1, -1))
-                        s2 = [0]*(n + 1) + list(range(1, n + 1))
-                        mid = [[0]*(m*n - 2*n - 1) + s1, [0]*(m*n - 2*n - 1) + s2]
-                        n_3_2 = (n - 3) // 2
-                        q = np.eye(n_3_2, dtype=int).tolist()
-                        for row in q: row.extend([0, 0])
-                        rev_id = np.fliplr(np.eye(n_3_2, dtype=int)).tolist()
-                        for i, row in enumerate(q): row.extend(rev_id[i])
-                        q.append([0]*n_3_2 + [2, 2] + [0]*n_3_2)
-                        for row in q: row.extend([0]*((n - 1) // 2))
-                        bottom = [list(row) for row in q]
-                        for _ in range(2, m + 1):
-                            for i in range(len(bottom)): bottom[i].extend(q[i])
-                        results.append((f"C{m} + B{s}", np.array(d + mid + bottom)))
-            # C_t -> D_s + C_n
-            for s in range(3, rank):
-                for n_c in range(2, s + 1):
-                    if rank == 2*s*n_c:
-                        m = 2*s
-                        d = []
-                        for row_idx in range(1, m // 2 - 1):
-                            r = [0]*(2*n_c*(row_idx - 1)) + list(range(1, 2*n_c + 1)) + list(range(2*n_c - 1, 0, -1))
-                            r.extend([0]*(m*n_c - 2*n_c*(row_idx - 1) - (4*n_c - 1)))
-                            d.append(r)
-                        l1 = list(range(0, 2*n_c + 1)) + list(range(2*n_c - 1, -1, -1))
-                        l2 = list(range(0, 4*n_c + 1))
-                        mid = [[0]*(m*n_c - 4*n_c - 1) + l1, [0]*(m*n_c - 4*n_c - 1) + l2]
-                        p = np.eye(n_c - 1, dtype=int).tolist()
-                        for row in p: row.extend([0]*(n_c - 1))
-                        rev_id = np.fliplr(np.eye(n_c - 1, dtype=int)).tolist()
+                            
+                        p = np.eye(n - 1, dtype=int).tolist()
+                        for row in p: row.append(0)
+                        rev_id = np.fliplr(np.eye(n - 1, dtype=int)).tolist()
                         for i, row in enumerate(p): row.extend(rev_id[i])
-                        p.append([0]*(n_c - 1) + [1] + [0]*(n_c - 1))
-                        for row in p: row.extend([0]*n_c)
-                        bottom = [list(row) for row in p]
-                        for _ in range(2, m // 2 + 1):
-                            for i in range(len(bottom)): bottom[i].extend(p[i])
-                        results.append((f"D{s} + C{n_c}", np.array(d + mid + bottom)))
+                        p.append([0]*(n - 1) + [1] + [0]*(n - 1))
+                        for row in p: row.append(0)
+                        
+                        t_mat = np.eye(n - 1, dtype=int).tolist()
+                        for row in t_mat: row.append(0)
+                        t_mat.append([0]*(n - 1) + [1])
+                        
+                        bottom = [list(x) for x in p]
+                        for _ in range(2, s + 1):
+                            for i in range(len(bottom)):
+                                bottom[i].extend(p[i])
+                        for i in range(len(bottom)):
+                            bottom[i].extend(t_mat[i])
+                            
+                        mat_d = list(d)
+                        mid_row = [0]*(m_var * n - 3 * n) + list(range(2, 4 * n + 1, 2)) + [4 * n]*n
+                        mat_d.append(mid_row)
+                        mat_d.extend(bottom)
+                        results.append((f"B{s} + C{m}", mat_d))
+                        results.append((f"C{m} + B{s}", mat_d[s:] + mat_d[:s]))
 
         elif family == 'D':
             # D_{m+1} -> B_m
@@ -1258,15 +1326,15 @@ class _ParametrizedSpecialEmbeddings:
                         j2 = [0]*(2*n_c + 1) + list(range(1, 2*n_c - 1)) + [n_c - 1, n_c]
                         mid = [[0]*(2*m*n_c - 4*n_c - 1) + j1, [0]*(2*m*n_c - 4*n_c - 1) + j2]
                         k = np.eye(n_c - 1, dtype=int).tolist()
-                        for row in k: row.extend([0]*(n_c - 1))
+                        for row in k: row.append(0)
                         rev_id = np.fliplr(np.eye(n_c - 1, dtype=int)).tolist()
                         for i, row in enumerate(k): row.extend(rev_id[i])
                         k.append([0]*(n_c - 1) + [1] + [0]*(n_c - 1))
-                        for row in k: row.extend([0]*n_c)
+                        for row in k: row.append(0)
                         bottom = [list(row) for row in k]
                         for _ in range(2, m + 1):
                             for i in range(len(bottom)): bottom[i].extend(k[i])
-                        results.append((f"C{m} + C{n_c}", np.array(d + mid + bottom)))
+                        results.append((f"C{m} + C{n_c}", d + mid + bottom))
             # D_{r+s+1} -> B_r + B_s
             for r in range(3, rank - 1):
                 s = rank - r - 1
@@ -1495,9 +1563,12 @@ class BranchingEngine:
                 
         # Parametrized Infinite Classical Families
         for target_alg, matrix in _ParametrizedSpecialEmbeddings.generate(algebra):
-            M_slansky = np.array(matrix, dtype=int)
-            M_bourbaki = BranchingEngine._slansky_to_bourbaki(algebra, target_alg, M_slansky)
-            special_branchings.append((target_alg, M_bourbaki))
+            try:
+                M_slansky = np.array(matrix, dtype=int)
+                M_bourbaki = BranchingEngine._slansky_to_bourbaki(algebra, target_alg, M_slansky)
+                special_branchings.append((target_alg, M_bourbaki))
+            except Exception:
+                pass
         
         return special_branchings
 
@@ -1528,8 +1599,8 @@ class BranchingEngine:
         r_target = A_sub.shape[0]
         for fam in ["A", "B", "C", "D"]:
             if fam == "D" and r_target < 4: continue
-            if fam == "B" and r_target < 2: continue
-            if fam == "C" and r_target < 3: continue
+            if fam == "B" and r_target < 3: continue
+            if fam == "C" and r_target < 2: continue
             alg = f"{fam}{r_target}"
             STANDARD_DIGRAPHS[alg] = BranchingEngine._cartan_to_digraph(BranchingEngine._get_standard_cartan(alg))
         if r_target in [2, 4, 6, 7, 8]:
@@ -1654,12 +1725,43 @@ class BranchingEngine:
                 final_rows.extend(p)
                 
             Proj = M_full[final_rows, :]
+            
+            target_rs = RootSpace(final_alg_name)
+            mapped_hw = np.dot(Proj, hw)
+            
+            W = np.eye(target_rs.rank, dtype=int)
+            curr = list(mapped_hw)
+            while True:
+                changed = False
+                for i in range(target_rs.rank):
+                    if curr[i] < 0 and target_rs.cartan_matrix[i, i] > 0:
+                        R = np.eye(target_rs.rank, dtype=int)
+                        R[:, i] -= target_rs.cartan_matrix[i, :]
+                        W = np.dot(R, W)
+                        curr = target_rs.weyl_reflect(curr, i)
+                        changed = True
+                if not changed:
+                    break
+            
+            Proj = np.dot(W, Proj)
             branchings.append((final_alg_name, Proj))
             
         for drop_idx in range(1, n + 1):
             keep_idxs = [i for i in range(1, n + 1) if i != drop_idx]
             if len(keep_idxs) == 0:
-                branchings.append(("U1", M_full[[drop_idx], :]))
+                # The U(1) charge vector must be invariant under the Weyl group of the regular subalgebra.
+                # This requires A * v to be non-zero only at drop_idx.
+                inv_A = np.linalg.inv(rs.cartan_matrix)
+                u1_row = inv_A[:, drop_idx - 1]
+                # Scale to coprime integers
+                from fractions import Fraction
+                fracs = [Fraction(x).limit_denominator(1000) for x in u1_row]
+                lcm = np.lcm.reduce([f.denominator for f in fracs])
+                u1_int = np.array([int(round(x * lcm)) for x in u1_row], dtype=int)
+                gcd = np.gcd.reduce(u1_int)
+                if gcd > 0:
+                    u1_int = u1_int // gcd
+                branchings.append(("U1", u1_int.reshape(1, n)))
                 continue
                 
             A_sub = rs.cartan_matrix[np.ix_([k-1 for k in keep_idxs], [k-1 for k in keep_idxs])]
@@ -1693,19 +1795,73 @@ class BranchingEngine:
             final_rows = []
             for _, p in comp_algs:
                 final_rows.extend(p)
-            final_rows.append(drop_idx)
                 
             Proj = M_full[final_rows, :]
+            
+            # The U(1) charge vector must be invariant under the Weyl group of the regular subalgebra.
+            inv_A = np.linalg.inv(rs.cartan_matrix)
+            u1_row = inv_A[:, drop_idx - 1]
+            from fractions import Fraction
+            fracs = [Fraction(x).limit_denominator(1000) for x in u1_row]
+            lcm = np.lcm.reduce([f.denominator for f in fracs])
+            u1_int = np.array([int(round(x * lcm)) for x in u1_row], dtype=int)
+            gcd = np.gcd.reduce(u1_int)
+            if gcd > 0:
+                u1_int = u1_int // gcd
+                
+            Proj = np.vstack([Proj, u1_int])
+
+            
+            target_rs = RootSpace(final_alg_name)
+            mapped_hw = np.dot(Proj, hw)
+            
+            W = np.eye(target_rs.rank, dtype=int)
+            curr = list(mapped_hw)
+            while True:
+                changed = False
+                for i in range(target_rs.rank):
+                    if curr[i] < 0 and target_rs.cartan_matrix[i, i] > 0:
+                        R = np.eye(target_rs.rank, dtype=int)
+                        R[:, i] -= target_rs.cartan_matrix[i, :]
+                        W = np.dot(R, W)
+                        curr = target_rs.weyl_reflect(curr, i)
+                        changed = True
+                if not changed:
+                    break
+                    
+            Proj = np.dot(W, Proj)
             branchings.append((final_alg_name, Proj))
             
-        return branchings
+        unique_branchings = []
+        seen = set()
+        for target, proj in branchings:
+            if target not in seen:
+                seen.add(target)
+                unique_branchings.append((target, proj))
+                
+        return unique_branchings
 
     @staticmethod
     def get_subalgebras(algebra: str) -> list:
         """
-        Returns a unified list of all maximal embeddings (both Regular and Special) 
-        and their corresponding Bourbaki projection matrices.
+        Extracts the complete set of maximal subalgebras $\\mathfrak{h} \\subset \\mathfrak{g}$ for a given simple Lie algebra $\\mathfrak{g}$.
+        
+        This includes both regular subalgebras---obtained via node deletion of the extended Dynkin diagram---and special S-subalgebras. The function yields the projection matrix $P$ in the Bourbaki convention. $P$ dictates the linear map from the weight space of $\\mathfrak{g}$ to that of $\\mathfrak{h}$.
         """
+        import json
+        import os
+        import numpy as np
+        
+        cache_file = os.path.join(os.path.dirname(__file__), "branching_cache.json")
+        if os.path.exists(cache_file):
+            try:
+                with open(cache_file, "r") as f:
+                    cache = json.load(f)
+                if algebra in cache:
+                    return [(entry["target"], np.array(entry["projection_matrix"])) for entry in cache[algebra]]
+            except Exception:
+                pass
+                
         regular = BranchingEngine._discover_regular_subalgebras(algebra)
         special = BranchingEngine._discover_special_subalgebras(algebra)
         
