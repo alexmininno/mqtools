@@ -40,6 +40,7 @@ from .algebra.lieart import (
     is_real_irrep,
     is_complex_irrep,
     adjoint_highest_weight,
+    BranchingEngine,
 )
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
@@ -86,4 +87,5 @@ __all__ = [
     "is_real_irrep",
     "is_complex_irrep",
     "adjoint_highest_weight",
+    "BranchingEngine",
 ]

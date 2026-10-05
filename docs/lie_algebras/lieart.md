@@ -648,6 +648,32 @@ print(adjoint_highest_weight("F4"))
 Output:
 ```
 (1, 0, 0, 0)
+### BranchingEngine
+Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
+
+The projection matrix $P$ maps the weight space of the origin algebra $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$. For a given representation $R_{\mathfrak{g}}$ with highest weight $\Lambda_{\mathfrak{g}}$, the branching rule decomposes $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target highest weights $\Lambda_{\mathfrak{h}}$ are evaluated via:
+
+$$
+\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}} - \sum k_i \alpha_i^{(\mathfrak{h})}
+$$
+
+The `BranchingEngine` natively evaluates both maximal regular subalgebras (via node deletion of the extended Dynkin diagram) and special embeddings (S-subalgebras), translating generalized LieART projection formalisms into the Bourbaki convention.
+
+**Arguments:**
+- `algebra` (`str`): The Lie algebra identifier of the origin algebra $\mathfrak{g}$ (e.g., `"G2"`).
+
+**Example Usage:**
+```python
+from mqtools import BranchingEngine
+
+print(BranchingEngine.get_subalgebras("G2"))
 ```
-
-
+Output:
+```
+[('A2', array([[-1, -2],
+       [ 0,  1]])), ('A1 + A1', array([[-1, -2],
+       [ 1,  0]])), ('A1 + U1', array([[0, 1],
+       [1, 0]])), ('A1 + U1', array([[1, 0],
+       [0, 1]]))
+]
+```

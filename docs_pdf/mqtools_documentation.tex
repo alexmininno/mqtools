@@ -7617,7 +7617,44 @@ Because the character homomorphism does not distribute multiplicatively ($\chi_{
 
 \section{Lie Algebras \& Group Theory} \label{lie_algebras}
 
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
+
+\textbf{Required Modules:}
+\texttt{mqtools.hilbert\_series.algebra.lieart}, \texttt{numpy}
+
+\subsubsection{\texorpdfstring{\texttt{BranchingEngine}}{BranchingEngine}}\label{branchingengine}
+
+Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
+
+The projection matrix $P$ maps the weight space of the origin algebra $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$. For a given representation $R_{\mathfrak{g}}$ with highest weight $\Lambda_{\mathfrak{g}}$, the branching rule decomposes $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target highest weights $\Lambda_{\mathfrak{h}}$ are given by evaluating $\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}}$ and recursively subtracting simple roots of $\mathfrak{h}$.
+
+The \texttt{BranchingEngine} natively evaluates both maximal regular subalgebras (via node deletion of the extended Dynkin diagram) and special embeddings (S-subalgebras), translating generalized LieART projection formalisms strictly into the Bourbaki convention.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ BranchingEngine}
+
+\BuiltInTok{print}\NormalTok{(BranchingEngine.get\_subalgebras(}\StringTok{"G2"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[(\textquotesingle{}A2\textquotesingle{}, array([[{-}1, {-}2],}
+\NormalTok{       [ 0,  1]])), (\textquotesingle{}A1 + A1\textquotesingle{}, array([[{-}1, {-}2],}
+\NormalTok{       [ 1,  0]])), (\textquotesingle{}A1 + U1\textquotesingle{}, array([[0, 1],}
+\NormalTok{       [1, 0]])), (\textquotesingle{}A1 + U1\textquotesingle{}, array([[1, 0],}
+\NormalTok{       [0, 1]]))}
+\NormalTok{]}
+\end{Highlighting}
+\end{Shaded}
+
 \subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.characters}}{mqtools.hilbert\_series.algebra.characters}}\label{mqtools.hilbert_series.algebra.characters}
+\label{mqtools.hilbert_series.algebra.characters}
 
 \textbf{Required Modules:}
 \texttt{mqtools.hilbert\_series.algebra.characters}, \texttt{sympy}

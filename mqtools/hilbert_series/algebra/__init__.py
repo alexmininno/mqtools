@@ -25,6 +25,7 @@ from .lieart import (
     decompose_product,
     decompose_irrep,
     adjoint_highest_weight,
+    BranchingEngine,
 )
 
 __all__ = [
@@ -46,4 +47,5 @@ __all__ = [
     "decompose_product",
     "decompose_irrep",
     "adjoint_highest_weight",
+    "BranchingEngine",
 ]

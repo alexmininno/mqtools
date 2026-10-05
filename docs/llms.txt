@@ -79,3 +79,4 @@ def is_real_irrep(weight: tuple, algebra_name: str) -> bool: Evaluates whether a
 def is_complex_irrep(weight: tuple, algebra_name: str) -> bool: Evaluates whether an irreducible representation is complex (non-self-conjugate).
 def adjoint_highest_weight(alg_str: str) -> tuple: Returns the Dynkin labels of the highest weight of the adjoint representation
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and their properties.
+class BranchingEngine(*args, **kwargs): The `BranchingEngine` evaluates both maximal regular subalgebras (via node deletion of the extended Dynkin diagram) and special embeddings (S-subalgebras), mapping generalized LieART projection formalisms strictly into the Bourbaki convention.

@@ -976,5 +976,745 @@ def adjoint_highest_weight(alg_str: str) -> tuple:
         hw[1] = 1
     return tuple(hw)
 
+class _ParametrizedSpecialEmbeddings:
+    @staticmethod
+    def generate(algebra_str):
+        import re
+        import numpy as np
+        
+        match = re.match(r"^([A-G])(\d+)$", algebra_str)
+        if not match:
+            return []
+        family = match.group(1)
+        rank = int(match.group(2))
+        results = []
+        
+        if family == 'A':
+            # A_{2k} -> B_k
+            if rank % 2 == 0:
+                k = rank // 2
+                if k >= 3:
+                    p = np.eye(k - 1, dtype=int).tolist()
+                    for row in p: row.extend([0, 0])
+                    rev_id = np.fliplr(np.eye(k - 1, dtype=int)).tolist()
+                    for i, row in enumerate(p): row.extend(rev_id[i])
+                    p.append([0]*(k - 1) + [2, 2] + [0]*(k - 1))
+                    results.append((f"B{k}", np.array(p)))
+            # A_{2k-1} -> C_k and D_k
+            if rank % 2 == 1:
+                k = (rank + 1) // 2
+                if k >= 2:
+                    p = np.eye(k - 1, dtype=int).tolist()
+                    for row in p: row.append(0)
+                    rev_id = np.fliplr(np.eye(k - 1, dtype=int)).tolist()
+                    for i, row in enumerate(p): row.extend(rev_id[i])
+                    p.append([0]*(k - 1) + [1] + [0]*(k - 1))
+                    results.append((f"C{k}", np.array(p)))
+                if k >= 4:
+                    p = np.eye(k - 1, dtype=int).tolist()
+                    for row in p: row.append(0)
+                    rev_id = np.fliplr(np.eye(k - 1, dtype=int)).tolist()
+                    for i, row in enumerate(p): row.extend(rev_id[i])
+                    p.append([0]*(k - 2) + [1, 2, 1] + [0]*(k - 2))
+                    results.append((f"D{k}", np.array(p)))
+            # A_{st+s+t} -> A_s + A_t
+            for s in range(1, rank):
+                for t in range(1, s + 1):
+                    if rank == s*t + s + t:
+                        mat = np.eye(s, dtype=int).tolist()
+                        for _ in range(2, t + 2):
+                            for row in mat: row.append(0)
+                            id_s = np.eye(s, dtype=int).tolist()
+                            for j, row in enumerate(mat): row.extend(id_s[j])
+                        for i in range(1, t + 1):
+                            row = [0] * ((i - 1) * (s + 1))
+                            row.extend(list(range(1, s + 2)))
+                            row.extend(list(range(s, 0, -1)))
+                            row.extend([0] * (s*t + s + t - (2*s + 1) - (i - 1)*(s + 1)))
+                            mat.append(row)
+                        results.append((f"A{s} + A{t}", np.array(mat)))
+
+        elif family == 'B':
+            # B_n -> A_1
+            if rank >= 4:
+                mat = [k * (2*rank - k + 1) for k in range(1, rank)]
+                mat.append(rank * (rank + 1) // 2)
+                results.append(("A1", np.array([mat])))
+            # B_{5s+2} -> B_s + C_2
+            if (rank - 2) % 5 == 0:
+                s = (rank - 2) // 5
+                if s >= 3:
+                    m, n = 2*s + 1, 5
+                    q = [[0, 0, 1]]
+                    q.append([0, 2, 2])
+                    for row in q: row.extend([0])
+                    b = [[0, 1]]
+                    bottom = [list(row) for row in q]
+                    for _ in range(2, (m - 1) // 2 + 1):
+                        for i in range(len(bottom)): bottom[i].extend(q[i])
+                    for i in range(len(bottom)): bottom[i].extend(b[i])
+                    mat = []
+                    for row_idx in range(1, (m - 1) // 2):
+                        r = [0]*(n*(row_idx - 1)) + list(range(1, n + 1)) + list(range(n - 1, 0, -1))
+                        r.extend([0] * ((m*n - 1) // 2 - n*(row_idx - 1) - (2*n - 1)))
+                        mat.append(r)
+                    last_row = [0] * ((m*n - 1) // 2 - n - 1) + [2, 4, 6, 10, 5]
+                    mat.append(last_row)
+                    mat.extend(bottom)
+                    mat[-1], mat[-2] = mat[-2], mat[-1]
+                    results.append((f"B{s} + C2", np.array(mat)))
+            # B_{2st+s+t} -> B_s + B_t
+            for s in range(3, rank):
+                for t in range(2, s + 1):
+                    if rank == 2*s*t + s + t:
+                        m, n = 2*s + 1, 2*t + 1
+                        n_3_2 = (n - 3) // 2
+                        q = np.eye(n_3_2, dtype=int).tolist()
+                        for row in q: row.extend([0, 0])
+                        rev_id = np.fliplr(np.eye(n_3_2, dtype=int)).tolist()
+                        for i, row in enumerate(q): row.extend(rev_id[i])
+                        q.append([0]*n_3_2 + [2, 2] + [0]*n_3_2)
+                        for row in q: row.extend([0]*((n - 1) // 2))
+                        
+                        b = np.eye(n_3_2, dtype=int).tolist()
+                        for row in b: row.extend([0]*n_3_2)
+                        b.append([0]*n_3_2 + [1])
+                        
+                        bottom = [list(row) for row in q]
+                        for _ in range(2, (m - 1) // 2 + 1):
+                            for i in range(len(bottom)): bottom[i].extend(q[i])
+                        for i in range(len(bottom)): bottom[i].extend(b[i])
+                            
+                        mat = []
+                        for row_idx in range(1, (m - 1) // 2):
+                            r = [0]*(n*(row_idx - 1)) + list(range(1, n + 1)) + list(range(n - 1, 0, -1))
+                            r.extend([0] * ((m*n - 1) // 2 - n*(row_idx - 1) - (2*n - 1)))
+                            mat.append(r)
+                            
+                        last_row = [0] * ((m*n - 1) // 2 - n - (n - 1) // 2)
+                        last_row.extend(list(range(2, 2*n - 1, 2)))
+                        last_row.extend([2*n] * ((n - 1) // 2))
+                        last_row.append(n)
+                        mat.append(last_row)
+                        mat.extend(bottom)
+                        results.append((f"B{s} + B{t}", np.array(mat)))
+
+        elif family == 'C':
+            if rank % 2 == 0:
+                # C_{2k} -> D_k + A_1
+                k = rank // 2
+                if k >= 4:
+                    mat = np.zeros((k + 1, rank), dtype=int)
+                    for i in range(k - 1):
+                        mat[i, i] = 1
+                        mat[i, i + k] = 1
+                    mat[k - 1, k - 2] = 1
+                    mat[k - 1, k - 1:rank - 2] = 2
+                    mat[k - 1, rank - 2] = 3
+                    mat[k - 1, rank - 1] = 4
+                    mat[k, :k] = np.arange(1, k + 1)
+                    mat[k, k:rank - 1] = np.arange(k - 1, 0, -1)
+                    mat[k, rank - 1] = 0
+                    results.append((f"D{k} + A1", mat))
+            else:
+                # C_{2k+1} -> B_k + A_1
+                k = (rank - 1) // 2
+                if k >= 3:
+                    mat = np.zeros((k + 1, rank), dtype=int)
+                    mat[0, :] = np.arange(1, rank + 1)
+                    for i in range(1, k):
+                        mat[i, i - 1] = 1
+                        mat[i, rank - i - 1] = 1
+                    mat[k, k - 1] = 2
+                    mat[k, k] = 2
+                    results.append((f"A1 + B{k}", mat))
+            # C_t -> C_m + D_s
+            for m in range(3, rank):
+                for s in range(2, m + 1):
+                    if rank == 2*s*m:
+                        n = 2*s
+                        f = np.eye((n - 2) // 2, dtype=int).tolist()
+                        for row in f: row.extend([0]*((n - 2) // 2))
+                        rev_id = np.fliplr(np.eye((n - 2) // 2, dtype=int)).tolist()
+                        for i, row in enumerate(f): row.extend(rev_id[i])
+                        f.append([0]*((n - 2) // 2) + [1, 2, 1] + [0]*((n - 2) // 2))
+                        d = []
+                        for row_idx in range(1, m - 1):
+                            r = [0]*(n*(row_idx - 1)) + list(range(1, n + 1)) + list(range(n - 1, 0, -1))
+                            r.extend([0]*(m*n - n*(row_idx - 1) - (2*n - 1)))
+                            d.append(r)
+                        e1 = list(range(1, n)) + list(range(n, -1, -1))
+                        e2 = [0]*n + list(range(1, n + 1))
+                        mid = [[0]*(m*n - 2*n) + e1, [0]*(m*n - 2*n) + e2]
+                        bottom = [list(row) for row in f]
+                        for i in range(len(bottom)): bottom[i].extend([0]*(n // 2))
+                        for _ in range(2, m + 1):
+                            for i in range(len(bottom)):
+                                bottom[i].extend(f[i])
+                                bottom[i].extend([0]*(n // 2))
+                        results.append((f"C{m} + D{s}", np.array(d + mid + bottom)))
+            # C_t -> C_m + B_s
+            for m in range(2, rank):
+                for s in range(2, m + 1):
+                    if rank == m*(2*s + 1):
+                        n = 2*s + 1
+                        d = []
+                        for row_idx in range(1, m - 1):
+                            r = [0]*(n*(row_idx - 1)) + list(range(1, n + 1)) + list(range(n - 1, 0, -1))
+                            r.extend([0]*(m*n - n*(row_idx - 1) - (2*n - 1)))
+                            d.append(r)
+                        s1 = list(range(0, n + 1)) + list(range(n - 1, -1, -1))
+                        s2 = [0]*(n + 1) + list(range(1, n + 1))
+                        mid = [[0]*(m*n - 2*n - 1) + s1, [0]*(m*n - 2*n - 1) + s2]
+                        n_3_2 = (n - 3) // 2
+                        q = np.eye(n_3_2, dtype=int).tolist()
+                        for row in q: row.extend([0, 0])
+                        rev_id = np.fliplr(np.eye(n_3_2, dtype=int)).tolist()
+                        for i, row in enumerate(q): row.extend(rev_id[i])
+                        q.append([0]*n_3_2 + [2, 2] + [0]*n_3_2)
+                        for row in q: row.extend([0]*((n - 1) // 2))
+                        bottom = [list(row) for row in q]
+                        for _ in range(2, m + 1):
+                            for i in range(len(bottom)): bottom[i].extend(q[i])
+                        results.append((f"C{m} + B{s}", np.array(d + mid + bottom)))
+            # C_t -> D_s + C_n
+            for s in range(3, rank):
+                for n_c in range(2, s + 1):
+                    if rank == 2*s*n_c:
+                        m = 2*s
+                        d = []
+                        for row_idx in range(1, m // 2 - 1):
+                            r = [0]*(2*n_c*(row_idx - 1)) + list(range(1, 2*n_c + 1)) + list(range(2*n_c - 1, 0, -1))
+                            r.extend([0]*(m*n_c - 2*n_c*(row_idx - 1) - (4*n_c - 1)))
+                            d.append(r)
+                        l1 = list(range(0, 2*n_c + 1)) + list(range(2*n_c - 1, -1, -1))
+                        l2 = list(range(0, 4*n_c + 1))
+                        mid = [[0]*(m*n_c - 4*n_c - 1) + l1, [0]*(m*n_c - 4*n_c - 1) + l2]
+                        p = np.eye(n_c - 1, dtype=int).tolist()
+                        for row in p: row.extend([0]*(n_c - 1))
+                        rev_id = np.fliplr(np.eye(n_c - 1, dtype=int)).tolist()
+                        for i, row in enumerate(p): row.extend(rev_id[i])
+                        p.append([0]*(n_c - 1) + [1] + [0]*(n_c - 1))
+                        for row in p: row.extend([0]*n_c)
+                        bottom = [list(row) for row in p]
+                        for _ in range(2, m // 2 + 1):
+                            for i in range(len(bottom)): bottom[i].extend(p[i])
+                        results.append((f"D{s} + C{n_c}", np.array(d + mid + bottom)))
+
+        elif family == 'D':
+            # D_{m+1} -> B_m
+            m = rank - 1
+            if rank >= 3 and m >= 2:
+                mat = []
+                if rank > 2: mat = np.eye(rank - 2, dtype=int).tolist()
+                mat.append([0]*(rank - 2))
+                mat.append([0]*(rank - 2))
+                rightSide = [0]*(rank - 2) + [1, 1]
+                for i, row in enumerate(mat): row.append(rightSide[i])
+                results.append((f"B{m}", np.array(mat).T))
+            # D_{m+2} -> A_1 + B_m
+            m = rank - 2
+            if rank >= 5:
+                mat = np.zeros((m + 1, rank), dtype=int)
+                mat[0, :-2] = 2
+                mat[0, -2:] = 1
+                mat[1:m, 1:m] = np.eye(m - 1, dtype=int)
+                mat[m, -2:] = 1
+                results.append((f"A1 + B{m}", mat))
+            # D_{m+3} -> C_2 + B_m
+            m = rank - 3
+            if rank >= 6:
+                mat = np.zeros((rank - 1, rank), dtype=int)
+                mat[0, 1:rank-2] = 2
+                mat[0, rank-2:] = 1
+                mat[1, 0] = 1
+                if m > 1:
+                    mat[2:rank-2, 3:rank-1] = np.eye(rank - 4, dtype=int)
+                mat[-1, -2:] = [-1, 1]
+                results.append((f"C2 + B{m}", mat))
+            # D_{m} -> C_n + A_1 (m = 2n)
+            if rank % 2 == 0:
+                n = rank // 2
+                if n >= 2:
+                    mat = np.zeros((n + 1, rank), dtype=int)
+                    for i in range(n - 1):
+                        mat[i, i] = 1
+                        mat[i, rank - i - 2] = 1
+                    mat[n - 1, n - 1] = 1
+                    mat[n, :rank - 2] = np.arange(1, rank - 1)
+                    mat[n, rank - 2] = n - 1
+                    mat[n, rank - 1] = n
+                    results.append((f"C{n} + A1", mat))
+            # D_{st} -> C_s + C_t
+            for m in range(3, rank):
+                for n_c in range(2, m + 1):
+                    if m % 2 == 0 and n_c % 2 == 0 and rank == 2*m*n_c:
+                        d = []
+                        for row_idx in range(1, m - 1):
+                            r = [0]*(2*n_c*(row_idx - 1)) + list(range(1, 2*n_c + 1)) + list(range(2*n_c - 1, 0, -1))
+                            r.extend([0]*(2*m*n_c - 2*n_c*(row_idx - 1) - (4*n_c - 1)))
+                            d.append(r)
+                        j1 = list(range(0, 2*n_c + 1)) + list(range(2*n_c - 1, 0, -1)) + [0]
+                        j2 = [0]*(2*n_c + 1) + list(range(1, 2*n_c - 1)) + [n_c - 1, n_c]
+                        mid = [[0]*(2*m*n_c - 4*n_c - 1) + j1, [0]*(2*m*n_c - 4*n_c - 1) + j2]
+                        k = np.eye(n_c - 1, dtype=int).tolist()
+                        for row in k: row.extend([0]*(n_c - 1))
+                        rev_id = np.fliplr(np.eye(n_c - 1, dtype=int)).tolist()
+                        for i, row in enumerate(k): row.extend(rev_id[i])
+                        k.append([0]*(n_c - 1) + [1] + [0]*(n_c - 1))
+                        for row in k: row.extend([0]*n_c)
+                        bottom = [list(row) for row in k]
+                        for _ in range(2, m + 1):
+                            for i in range(len(bottom)): bottom[i].extend(k[i])
+                        results.append((f"C{m} + C{n_c}", np.array(d + mid + bottom)))
+            # D_{r+s+1} -> B_r + B_s
+            for r in range(3, rank - 1):
+                s = rank - r - 1
+                if s > 2:
+                    mat_array = np.vstack([np.eye(r - 1, dtype=int), np.zeros((rank - r + 1, r - 1), dtype=int)]) if r > 1 else np.zeros((rank, 0), dtype=int)
+                    mid = [0] * (r - 1) + [2] * (rank - r - 1) + [1, 1]
+                    mat_array = np.hstack([mat_array, np.array(mid).reshape(-1, 1)])
+                    if rank - r - 1 != 0:
+                        right = np.vstack([
+                            np.zeros((r, rank - r - 1), dtype=int),
+                            np.eye(rank - r - 1, dtype=int),
+                            np.zeros((1, rank - r - 1), dtype=int)
+                        ])
+                        right[-1, -1] = 1
+                        mat_array = np.hstack([mat_array, right])
+                    results.append((f"B{r} + B{s}", mat_array.T))
+
+        return results
+
+class BranchingEngine:
+    """
+    Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
+
+    The projection matrix $P$ maps the weight space of the origin algebra $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$. 
+    For a given representation $R_{\mathfrak{g}}$ with highest weight $\Lambda_{\mathfrak{g}}$, the branching rule decomposes 
+    $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target highest weights $\Lambda_{\mathfrak{h}}$ are given by evaluating 
+    $\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}}$ and recursively subtracting simple roots of $\mathfrak{h}$.
+
+    This class supports exhaustive classification of both regular maximal subalgebras (via extended Dynkin diagram folding 
+    and node deletion) and special maximal embeddings (S-subalgebras) parametrized across infinite classical families 
+    and sporadic exceptional embeddings, mapping LieART algorithms strictly into the Bourbaki basis.
+    """
+    
+    @staticmethod
+    def _get_bourbaki_to_slansky_matrix(algebra_str: str) -> np.ndarray:
+        algebras = [a.strip() for a in algebra_str.split('+')]
+        matrices = []
+        import scipy.linalg
+        for alg in algebras:
+            r = rank_of(alg)
+            if alg == "U1":
+                matrices.append(np.eye(1, dtype=int))
+                continue
+                
+            M = np.zeros((r, r), dtype=int)
+            for i in range(r):
+                v = [0]*r
+                v[i] = 1
+                v_S = dynkin_bourbaki_to_slansky(alg, tuple(v))
+                for j in range(r):
+                    M[j, i] = v_S[j]
+            matrices.append(M)
+        return scipy.linalg.block_diag(*matrices)
+
+    @staticmethod
+    def _slansky_to_bourbaki(origin_alg: str, target_alg: str, M_slansky: np.ndarray) -> np.ndarray:
+        """
+        Translates a projection matrix from Slansky convention to Bourbaki convention.
+        """
+        P_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(origin_alg)
+        P_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(target_alg)
+        P_targ_inv = P_targ.T
+        return P_targ_inv @ M_slansky @ P_orig
+
+    @staticmethod
+    def _apply_permutation(matrix: list, cycles: list) -> list:
+        """
+        Applies 1-indexed cycles like [[1, 2]] (swaps row 1 and 2) to the matrix.
+        """
+        M = np.array(matrix)
+        for cycle in cycles:
+            for i in range(len(cycle) - 1):
+                idx1, idx2 = cycle[i] - 1, cycle[i+1] - 1
+                M[[idx1, idx2]] = M[[idx2, idx1]]
+        return M.tolist()
+
+    @staticmethod
+    def _discover_special_subalgebras(algebra: str) -> list:
+        """
+        Discovers special embeddings by matching the origin algebra against 
+        hardcoded exceptions and parametrized infinite classical families.
+        Returns a list of tuples: (target_alg_str, projection_matrix_bourbaki)
+        """
+        import copy
+        special_branchings = []
+        
+        # Hardcoded Exceptional embeddings (from LieART Special (Type S) Embeddings)
+        # B-Series
+        if algebra == "B3":
+            # B3 -> A3: Permute[SemiSimpleSubalgebra[origin, 3],Cycles[{{2,3}}]]
+            # SemiSimpleSubalgebra drops node 3 from extended B3.
+            pass # Parametrized or derived from regular? 
+            # We will rely on the static dictionaries here.
+            
+        dict_specials = {
+            "A5": [
+                ("A3", [[0,1,0,1,0],[1,0,0,0,1],[0,1,2,1,0]]),
+                ("A2", [[0,1,0,2,2], [2,2,3,1,0]])
+            ],
+            "A9": [
+                ("A2", [[3,4,3,5,2,2,0,1,0],[0,1,3,2,5,5,6,4,3]]),
+                ("A3", [[2,2,3,1,0,1,1,0,0],[0,1,0,2,2,2,0,1,0],[0,0,1,1,2,1,3,2,2]]),
+                ("A4", [[0,1,0,1,0,1,1,0,0],[1,0,0,0,1,1,0,1,0],[0,1,2,1,0,0,0,0,1],[0,0,0,1,2,1,2,1,0]])
+            ],
+            "A14": [
+                ("A2", [[2,5,5,6,7,5,7,6,5,5,5,2,3,1],[1,0,2,2,2,5,3,4,5,4,3,5,2,2]]),
+                ("A4", [[2,2,3,1,0,1,0,1,1,1,0,0,0,0],[0,1,0,2,2,2,3,3,1,0,1,0,0,0],[0,0,1,1,2,1,0,0,2,2,2,3,1,0],[0,0,0,0,0,1,2,1,1,2,1,0,2,2]]),
+                ("A5", [[0,1,0,1,0,1,1,0,1,1,0,0,0,0],[1,0,0,0,1,1,0,1,1,0,1,1,0,0],[0,1,2,1,0,0,0,0,0,1,1,0,1,0],[0,0,0,1,2,1,2,1,1,0,0,0,0,1],[0,0,0,0,0,1,1,2,1,2,1,2,1,0]])
+            ],
+            "A15": [
+                ("D5", [[0,0,0,0,1,0,1,0,1,0,1,0,0,0,0],[0,0,1,2,1,1,0,0,0,1,1,2,1,0,0],[0,1,0,0,0,0,1,2,1,0,0,0,0,1,0],[0,0,1,0,1,2,1,0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0,1,2,1,0,1,0,0]])
+            ],
+            "A26": [
+                ("E6", [[1, 0, -1, -2, -3, -4, -5, -5, -5, -5, -5, -5, -5, -5, -5, -5, -5, -5, -5, -5, -5, -5, -4, -3, -2, -1], [0, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0], [0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 1, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 2, 2, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1]])
+            ],
+            "B3": [
+                ("G2", [[2, 1, 0], [-1, -1, 0]])
+            ],
+            "B4": [
+                ("A1 + A1", [[2,4,6,3],[2,2,0,1]])
+            ],
+            "B5": [
+                ("A3 + C2", BranchingEngine._apply_permutation([[0,1,0,0,0],[1,0,0,0,0],[-1,-2,-2,-2,-1],[0,0,0,0,1],[0,0,0,1,0]], [[1,2]]))
+            ],
+            "B7": [
+                ("A3", [[1,0,1,0,0,2,1],[0,1,2,4,3,2,1],[1,2,1,0,2,2,1]]),
+                ("A1 + C2", [[2,4,6,8,10,10,5],[0,2,2,0,0,0,1],[1,0,0,1,0,1,0]])
+            ],
+            "B10": [
+                ("A1 + B3", [[2,4,6,8,10,12,14,14,14,7],[1,0,0,0,0,1,0,1,0,0],[0,1,0,0,1,0,0,0,1,0],[0,0,2,2,0,0,0,0,0,1]]),
+                ("B3", [[0,1,0,1,0,1,0,0,2,1],[1,0,0,0,1,2,4,3,2,1],[0,2,4,4,4,2,0,2,2,1]]),
+                ("C3", [[2,2,0,1,0,1,0,2,2,1],[0,1,3,2,2,3,5,4,2,1],[0,0,0,1,2,1,0,0,2,1]])
+            ],
+            "B12": [
+                ("C2 + C2", [[0,0,0,0,0,2,4,6,8,10,10,5],[1,2,3,4,5,4,3,2,1,0,0,0],[0,2,2,0,0,0,2,2,0,0,0,1],[1,0,0,1,0,1,0,0,1,0,1,0]])
+            ],
+            "B13": [
+                ("A2", [[2,5,5,9,7,8,9,11,13,12,11,14,7],[2,2,5,3,7,8,9,8,7,9,11,8,4]]),
+                ("B3", [[2,2,3,1,2,1,2,1,1,3,2,2,1],[0,1,0,2,2,2,3,4,2,1,3,2,1],[0,0,2,2,2,4,2,2,6,6,4,6,3]]),
+                ("A1 + B4", [[2,4,6,8,10,12,14,16,18,18,18,18,9],[1,0,0,0,0,0,0,1,0,1,0,0,0],[0,1,0,0,0,0,1,0,0,0,1,0,0],[0,0,1,0,0,1,0,0,0,0,0,1,0],[0,0,0,2,2,0,0,0,0,0,0,0,1]]),
+                ("C4", [[0,1,0,1,0,1,1,0,1,1,0,2,1],[1,0,0,0,1,1,0,1,2,1,3,2,1],[0,1,2,1,0,1,1,2,1,3,2,2,1],[0,0,0,1,2,1,2,1,1,0,0,0,0]])
+            ],
+            "C2": [("A1 + A1", [[1,1],[0,1]])],
+            "C3": [("A1 + A1", [[2,4,4],[1,0,1]])],
+            "C4": [("A1 + A1 + A1", [[1,2,3,4],[1,0,1,0],[1,2,1,0]])],
+            "C6": [("A1 + A3", [[1,2,3,4,5,6],[0,1,0,1,0,0],[1,0,0,0,1,0],[0,1,2,1,0,0]])],
+            "C7": [
+                ("A1 + B3", [[1,2,3,4,5,6,7],[1,0,0,0,0,1,0],[0,1,0,0,1,0,0],[0,0,2,2,0,0,0]]),
+                ("C3", [[0,0,1,0,2,2,4],[0,2,2,3,1,0,0],[1,0,0,0,1,2,1]])
+            ],
+            "C9": [("A1 + B4", [[1,2,3,4,5,6,7,8,9],[1,0,0,0,0,0,0,1,0],[0,1,0,0,0,0,1,0,0],[0,0,1,0,0,1,0,0,0],[0,0,0,2,2,0,0,0,0]])],
+            "C10": [
+                ("A5", [[0,0,1,1,0,1,1,0,1,2],[0,1,0,1,1,0,1,1,1,0],[1,0,0,0,0,1,1,2,1,2],[0,1,2,1,2,1,1,0,0,0],[0,0,0,1,1,2,1,2,3,2]]),
+                ("C2 + C2", [[1,2,3,4,5,4,3,2,1,0],[0,0,0,0,0,1,2,3,4,5],[0,2,2,0,0,0,2,2,0,0],[1,0,0,1,0,1,0,0,1,0]])
+            ],
+            "C28": [
+                ("E7", [[1, 0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10, -10], [0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 1, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0], [-1, -1, -1, -1, -1, -2, -1, -1, -1, -1, -1, -2, -1, -1, -1, -1, -1, -2, -1, 0, 1, 1, 2, 3, 3, 4, 4, 4]])
+            ],
+            "C12": [("A3 + C2", [[0,0,0,0,1,2,3,4,3,2,1,0],[1,2,3,4,3,2,1,0,0,0,0,0],[0,0,0,0,1,2,3,4,5,6,7,8],[1,0,1,0,1,0,1,0,1,0,1,0],[0,1,0,0,0,1,0,0,0,1,0,0]])],
+            "C15": [
+                ("C2 + C3", BranchingEngine._apply_permutation([[1,2,3,4,5,6,5,4,3,2,1,0,0,0,0],[0,0,0,0,0,0,2,4,6,8,10,12,12,12,12],[1,0,0,0,1,0,1,0,0,0,1,0,1,0,0],[0,1,0,1,0,0,0,1,0,1,0,0,0,1,0],[0,0,1,0,0,0,0,0,1,0,0,0,0,0,1]], [[1,2]]))
+            ],
+            "D4": [("A1 + A1 + A1 + A1", [[1,0,0,0],[-1,-2,-1,-1],[0,0,1,0],[0,0,0,1]])],
+            "D5": [
+                ("C2", [[2,2,4,1,1],[0,1,0,1,1]]),
+                ("C2 + C2", [[0,2,2,1,1],[1,0,0,0,0],[0,0,0,-1,1],[0,0,0,1,0]])
+            ],
+            "D6": [("A3 + A3", [[1,0,0,0,0,0],[0,1,0,0,0,0],[-1,-2,-2,-2,-1,-1],[0,0,0,0,1,0],[0,0,0,1,0,0],[0,0,0,0,0,1]])],
+            "D7": [
+                ("C2", [[0,2,6,6,8,3,3],[2,2,0,1,0,1,1]]),
+                ("C3", [[0,1,0,1,0,1,1],[1,0,0,1,3,1,1],[0,1,2,1,0,0,0]]),
+                ("G2", BranchingEngine._apply_permutation([[1,0,0,1,0,1,1],[0,3,4,3,5,1,1]], [[1,2]]))
+            ],
+            "D8": [
+                ("B4", [[0,0,0,1,1,0,1,0],[0,0,1,0,1,1,0,0],[0,1,0,0,0,0,0,1],[1,0,1,2,1,2,1,0]]),
+                ("C2 + C2", [[1,2,3,4,3,2,1,0],[0,0,0,0,1,2,1,2],[1,0,1,0,1,0,1,0],[0,1,0,0,0,1,0,0]])
+            ],
+            "D9": [("A1 + A3", [[2,4,6,8,10,12,12,6,6],[0,1,0,1,0,0,0,1,0],[1,0,0,0,1,0,1,0,0],[0,1,2,1,0,0,0,0,1]])],
+            "D10": [("A3", [[0,1,0,2,3,3,2,4,1,1],[2,2,3,1,2,1,3,2,1,1],[0,1,2,4,3,5,4,4,3,3]])],
+            "D12": [
+                ("C3 + C2", [[1,2,3,4,3,2,1,0,0,0,0,0],[0,0,0,0,1,2,3,4,3,2,1,0],[0,0,0,0,0,0,0,0,1,2,1,2],[1,0,1,0,1,0,1,0,1,0,1,0],[0,1,0,0,0,1,0,0,0,1,0,0]]),
+                ("A1 + D4", [[2,4,6,8,10,12,14,16,16,16,8,8],[1,0,0,0,0,0,1,0,1,0,0,0],[0,1,0,0,0,1,0,0,0,1,0,0],[0,0,1,0,1,0,0,0,0,0,1,0],[0,0,1,2,1,0,0,0,0,0,0,1]]),
+                ("A4", [[1,2,1,0,0,1,3,2,2,2,1,1],[0,0,1,2,1,2,1,3,2,2,1,1],[0,1,1,2,3,2,2,1,3,2,1,1],[1,0,1,0,1,1,1,1,0,2,1,1]])
+            ],
+            "D13": [("F4", [[0,0,0,1,0,1,0,1,1,0,0,0,0],[0,0,1,0,0,0,1,1,0,1,1,0,0],[0,1,0,1,2,1,0,0,1,1,0,1,1],[1,0,0,0,0,1,2,1,2,1,3,1,1]])],
+            "D14": [("D4", [[0,1,0,1,2,1,0,1,1,1,3,2,1,1],[1,0,0,0,0,1,2,3,2,1,0,2,1,1],[0,1,2,1,2,1,2,1,1,3,3,2,1,1],[0,1,2,3,2,3,2,1,3,3,3,2,1,1]])],
+            "D15": [
+                ("A1 + D5", [[2,4,6,8,10,12,14,16,18,20,20,20,20,10,10],[1,0,0,0,0,0,0,0,1,0,1,0,0,0,0],[0,1,0,0,0,0,0,1,0,0,0,1,0,0,0],[0,0,1,0,0,0,1,0,0,0,0,0,1,0,0],[0,0,0,1,0,1,0,0,0,0,0,0,0,1,0],[0,0,0,1,2,1,0,0,0,0,0,0,0,0,1]]),
+                ("C2 + A3", [[0,0,0,0,0,0,2,4,6,8,10,12,12,6,6],[1,2,3,4,5,6,5,4,3,2,1,0,0,0,0],[0,1,0,1,0,0,0,1,0,1,0,0,0,1,0],[1,0,0,0,1,0,1,0,0,0,1,0,1,0,0],[0,1,2,1,0,0,0,1,2,1,0,0,0,0,1]])
+            ],
+            "D16": [("A1 + A1 + D4", [[1,2,3,4,5,6,7,8,7,6,5,4,3,2,1,0],[1,2,3,4,5,6,7,8,9,10,11,12,13,14,7,8],[1,0,0,0,0,0,1,0,1,0,0,0,0,0,1,0],[0,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0],[0,0,1,0,1,0,0,0,0,0,1,0,1,0,0,0],[0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0]])],
+            "E6": [
+                ("A2", [[2,2,5,2,2,1],[2,5,5,5,2,4]]),
+                ("G2", BranchingEngine._apply_permutation([[0,1,0,1,0,1],[2,2,5,2,2,1]], [[1,2]])),
+                ("C4", [[0,1,0,1,0,0],[1,0,0,0,1,0],[0,1,2,1,0,0],[0,0,0,0,0,1]]),
+                ("F4", [[0,0,0,0,0,1],[0,0,1,0,0,0],[0,1,0,1,0,0],[1,0,0,0,1,0]]),
+                ("A2 + G2", BranchingEngine._apply_permutation([[1,2,1,0,0,1],[0,0,1,2,1,1],[0,1,1,1,0,0],[1,0,1,0,1,1]], [[3,4]]))
+            ],
+            "E7": [
+                ("A1", [[34,66,96,75,52,27,49]]),
+                ("A2", [[4,6,11,7,6,0,4],[4,9,11,10,6,6,7]]),
+                ("A1 + A1", [[8,16,24,18,12,6,12],[2,2,0,3,4,3,1]]),
+                ("A1 + G2", BranchingEngine._apply_permutation([[2,4,4,5,4,1,3],[0,1,1,0,1,1,1],[2,2,4,4,1,0,1]], [[2,3]])),
+                ("F4 + A1", [[0,0,0,0,0,0,1],[0,0,1,0,0,0,0],[0,1,0,1,0,0,0],[1,0,0,0,1,0,0],[2,4,6,5,4,3,3]]),
+                ("G2 + C3", BranchingEngine._apply_permutation([[0,0,1,1,0,0,1],[1,2,1,1,2,1,0],[0,1,1,1,0,1,0],[1,0,1,1,1,0,0],[0,1,1,0,0,0,1]], [[1,2]]))
+            ],
+            "E8": [
+                ("A1", [[72,142,210,172,132,90,46,106]]),
+                ("G2 + F4", BranchingEngine._apply_permutation([[0,0,1,1,0,0,0,1],[1,2,1,1,2,1,1,0],[0,0,0,1,1,1,0,0],[0,1,1,0,0,0,0,1],[1,0,1,1,1,0,0,0],[0,1,1,1,0,1,1,0]], [[1,2]])),
+                ("A1 + A2", [[8,16,22,16,14,10,6,12],[2,4,8,6,4,4,1,3],[2,4,5,6,4,1,1,3]]),
+                ("C2", [[4,8,16,12,8,8,2,6],[4,8,9,8,7,3,3,6]])
+            ],
+            "F4": [
+                ("B4", [[-2,-3,-2,-1],[1,0,0,0],[0,1,0,0],[0,0,1,0]]),
+                ("A1 + C3", [[-2,-3,-2,-1],[0,0,0,1],[0,0,1,0],[0,1,0,0]]),
+                ("A1", [[22,42,30,16]]),
+                ("A1 + G2", BranchingEngine._apply_permutation([[4,8,6,4],[0,1,0,0],[1,0,1,0]], [[2,3]]))
+            ]
+        }
+        
+        if algebra in dict_specials:
+            for target_alg, matrix in dict_specials[algebra]:
+                M_slansky = np.array(matrix, dtype=int)
+                M_bourbaki = BranchingEngine._slansky_to_bourbaki(algebra, target_alg, M_slansky)
+                special_branchings.append((target_alg, M_bourbaki))
+                
+        # Parametrized Infinite Classical Families
+        for target_alg, matrix in _ParametrizedSpecialEmbeddings.generate(algebra):
+            M_slansky = np.array(matrix, dtype=int)
+            M_bourbaki = BranchingEngine._slansky_to_bourbaki(algebra, target_alg, M_slansky)
+            special_branchings.append((target_alg, M_bourbaki))
+        
+        return special_branchings
+
+    @staticmethod
+    def _get_standard_cartan(alg: str) -> np.ndarray:
+        return RootSpace(alg).cartan_matrix
+
+    @staticmethod
+    def _cartan_to_digraph(A: np.ndarray):
+        import networkx as nx
+        G = nx.DiGraph()
+        n = A.shape[0]
+        for i in range(n):
+            G.add_node(i)
+        for i in range(n):
+            for j in range(n):
+                if i != j and A[i, j] != 0:
+                    G.add_edge(i, j, weight=A[i, j])
+        return G
+
+    @staticmethod
+    def _identify_component(A_sub: np.ndarray):
+        import networkx as nx
+        G_sub = BranchingEngine._cartan_to_digraph(A_sub)
+        
+        # Build Standard Digraphs dynamically up to max target rank
+        STANDARD_DIGRAPHS = {}
+        r_target = A_sub.shape[0]
+        for fam in ["A", "B", "C", "D"]:
+            if fam == "D" and r_target < 4: continue
+            if fam == "B" and r_target < 2: continue
+            if fam == "C" and r_target < 3: continue
+            alg = f"{fam}{r_target}"
+            STANDARD_DIGRAPHS[alg] = BranchingEngine._cartan_to_digraph(BranchingEngine._get_standard_cartan(alg))
+        if r_target in [2, 4, 6, 7, 8]:
+            for alg in ["G2", "F4", "E6", "E7", "E8"]:
+                if int(alg[1]) == r_target:
+                    STANDARD_DIGRAPHS[alg] = BranchingEngine._cartan_to_digraph(BranchingEngine._get_standard_cartan(alg))
+                    
+        def canonical_name(alg):
+            if alg == "B2" or alg == "C2": return "C2"
+            if alg == "A3" or alg == "D3": return "A3"
+            return alg
+            
+        def edge_match(e1, e2):
+            return e1['weight'] == e2['weight']
+            
+        for alg, G_std in STANDARD_DIGRAPHS.items():
+            matcher = nx.algorithms.isomorphism.DiGraphMatcher(G_sub, G_std, edge_match=edge_match)
+            if matcher.is_isomorphic():
+                mapping = matcher.mapping
+                inv_map = {v: k for k, v in mapping.items()}
+                perm = [inv_map[i] for i in range(len(G_std.nodes))]
+                return canonical_name(alg), perm
+        return None, None
+
+    @staticmethod
+    def _get_extended_cartan_and_projection(alg_str: str):
+        rs = RootSpace(alg_str)
+        A = rs.cartan_matrix
+        n = rs.rank
+        
+        from fractions import Fraction
+        D_diag = [Fraction(1, 1)] * n
+        queue = [0]
+        visited = {0}
+        while queue:
+            i = queue.pop(0)
+            for j in range(n):
+                if A[i, j] != 0 and j not in visited:
+                    D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
+                    visited.add(j)
+                    queue.append(j)
+        lcm = np.lcm.reduce([x.denominator for x in D_diag])
+        D_int = np.array([int(x * lcm) for x in D_diag], dtype=int)
+        max_D = np.max(D_int)
+        
+        hw = np.array(adjoint_highest_weight(alg_str), dtype=int)
+        c = np.linalg.solve(A.T, hw)
+        c = np.round(c).astype(int)
+        
+        A_ext = np.zeros((n + 1, n + 1), dtype=int)
+        A_ext[1:, 1:] = A
+        A_ext[0, 0] = 2
+        for i in range(n):
+            A_ext[0, i + 1] = -hw[i]
+            A_ext[i + 1, 0] = int(round(-hw[i] * D_int[i] / max_D))
+            
+        M_full = np.zeros((n + 1, n), dtype=int)
+        M_full[1:, :] = np.eye(n, dtype=int)
+        for j in range(n):
+            M_full[0, j] = int(round(-c[j] * D_int[j] / max_D))
+            
+        return A_ext, M_full
+
+    @staticmethod
+    def _discover_regular_subalgebras(algebra: str) -> list:
+        """
+        Drops nodes from the Extended Dynkin Diagram to discover maximal regular 
+        semisimple and non-semisimple subalgebras and yields their Bourbaki 
+        projection matrices natively without Slansky conversion.
+        """
+        import networkx as nx
+        A_ext, M_full = BranchingEngine._get_extended_cartan_and_projection(algebra)
+        n = A_ext.shape[0] - 1
+        branchings = []
+        
+        rs = RootSpace(algebra)
+        hw = adjoint_highest_weight(algebra)
+        c = np.linalg.solve(rs.cartan_matrix.T, hw)
+        c_labels = [1] + [int(round(x)) for x in c]
+        
+        def is_prime(num):
+            if num <= 1: return False
+            for i in range(2, int(num**0.5) + 1):
+                if num % i == 0: return False
+            return True
+
+        for drop_idx in range(n + 1):
+            if not is_prime(c_labels[drop_idx]):
+                continue
+                
+            keep_idxs = [i for i in range(n + 1) if i != drop_idx]
+            A_sub = A_ext[np.ix_(keep_idxs, keep_idxs)]
+            G_sub = BranchingEngine._cartan_to_digraph(A_sub)
+            components = list(nx.weakly_connected_components(G_sub))
+            
+            comp_algs = []
+            valid = True
+            for comp in components:
+                comp_nodes = sorted(list(comp))
+                A_comp = A_sub[np.ix_(comp_nodes, comp_nodes)]
+                if len(comp_nodes) == 1:
+                    if A_comp[0, 0] == 2:
+                        comp_algs.append(("A1", [keep_idxs[comp_nodes[0]]]))
+                    continue
+                    
+                alg_name, perm = BranchingEngine._identify_component(A_comp)
+                if alg_name:
+                    global_perm = [keep_idxs[comp_nodes[p]] for p in perm]
+                    comp_algs.append((alg_name, global_perm))
+                else:
+                    valid = False
+                    break
+                    
+            if not valid:
+                continue
+                
+            comp_algs.sort(key=lambda x: x[0])
+            final_alg_name = " + ".join([x[0] for x in comp_algs])
+            
+            final_rows = []
+            for _, p in comp_algs:
+                final_rows.extend(p)
+                
+            Proj = M_full[final_rows, :]
+            branchings.append((final_alg_name, Proj))
+            
+        for drop_idx in range(1, n + 1):
+            keep_idxs = [i for i in range(1, n + 1) if i != drop_idx]
+            if len(keep_idxs) == 0:
+                branchings.append(("U1", M_full[[drop_idx], :]))
+                continue
+                
+            A_sub = rs.cartan_matrix[np.ix_([k-1 for k in keep_idxs], [k-1 for k in keep_idxs])]
+            G_sub = BranchingEngine._cartan_to_digraph(A_sub)
+            components = list(nx.weakly_connected_components(G_sub))
+            
+            comp_algs = []
+            valid = True
+            for comp in components:
+                comp_nodes = sorted(list(comp))
+                A_comp = A_sub[np.ix_(comp_nodes, comp_nodes)]
+                if len(comp_nodes) == 1:
+                    if A_comp[0, 0] == 2:
+                        comp_algs.append(("A1", [keep_idxs[comp_nodes[0]]]))
+                    continue
+                    
+                alg_name, perm = BranchingEngine._identify_component(A_comp)
+                if alg_name:
+                    global_perm = [keep_idxs[comp_nodes[p]] for p in perm]
+                    comp_algs.append((alg_name, global_perm))
+                else:
+                    valid = False
+                    break
+                    
+            if not valid:
+                continue
+                
+            comp_algs.sort(key=lambda x: x[0])
+            final_alg_name = " + ".join([x[0] for x in comp_algs]) + " + U1"
+            
+            final_rows = []
+            for _, p in comp_algs:
+                final_rows.extend(p)
+            final_rows.append(drop_idx)
+                
+            Proj = M_full[final_rows, :]
+            branchings.append((final_alg_name, Proj))
+            
+        return branchings
+
+    @staticmethod
+    def get_subalgebras(algebra: str) -> list:
+        """
+        Returns a unified list of all maximal embeddings (both Regular and Special) 
+        and their corresponding Bourbaki projection matrices.
+        """
+        regular = BranchingEngine._discover_regular_subalgebras(algebra)
+        special = BranchingEngine._discover_special_subalgebras(algebra)
+        
+        all_branchings = []
+        for name, mat in regular + special:
+            all_branchings.append((name, mat))
+            
+        return all_branchings
+
+
 
 
