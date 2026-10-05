@@ -10,6 +10,7 @@ import collections
 import sympy as sp
 import itertools
 from fractions import Fraction
+from typing import Union
 
 
 # --- Math Groundwork ---
@@ -419,8 +420,135 @@ class Representation:
             ort_system.append((tuple(w_ort.tolist()[0]), m))
         return ort_system
 
+    def __mul__(self, other):
+        if isinstance(other, Representation):
+            return decompose_product(self, other)
+        return NotImplemented
 
 # --- LieART Logic Functions ---
+
+def weyl_dimension(root_space: RootSpace, highest_weight: tuple) -> int:
+    """
+    Computes the dimension of the irreducible representation specified by a 
+    highest weight using the Weyl Dimension Formula.
+
+    This implementation uses vectorized NumPy operations scaled by the 
+    diagonal Cartan metric D to mathematically correctly compute root inner 
+    products across all simple and non-simply laced Lie algebras.
+    """
+    rho = np.ones(root_space.rank, dtype=int)
+    hw_rho = np.array(highest_weight) + rho
+    pos_roots_simple = root_space.get_positive_roots_simple()
+
+    # Extract the D_i length factors from the Cartan matrix
+    n = root_space.rank
+    A = root_space.cartan_matrix
+    D_diag = [Fraction(1, 1)] * n
+    queue = [0]
+    visited = {0}
+    while queue:
+        i = queue.pop(0)
+        for j in range(n):
+            if A[i, j] != 0 and j not in visited:
+                D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
+                visited.add(j)
+                queue.append(j)
+                
+    lcm = np.lcm.reduce([x.denominator for x in D_diag])
+    D_int = np.array([int(x * lcm) for x in D_diag], dtype=int)
+
+    pos_roots_matrix = np.array(pos_roots_simple)  # shape: (num_roots, n)
+    hw_rho_scaled = hw_rho * D_int
+    rho_scaled = rho * D_int
+    
+    num_dots = np.dot(pos_roots_matrix, hw_rho_scaled).astype(object)
+    den_dots = np.dot(pos_roots_matrix, rho_scaled).astype(object)
+    
+    num = np.prod(num_dots)
+    den = np.prod(den_dots)
+    return int(num // den)
+
+
+def casimir_invariant(root_space: RootSpace, highest_weight: tuple) -> sp.Rational:
+    """
+    Computes the quadratic Casimir invariant of the irreducible representation 
+    specified by a highest weight.
+    """
+    rep = Representation(root_space, highest_weight)
+    rho = tuple([1] * root_space.rank)
+    highest_weight_plus_2rho = tuple(highest_weight[i] + 2 * rho[i] for i in range(root_space.rank))
+    val = rep.inner_product(highest_weight, highest_weight_plus_2rho)
+    return val / 2
+
+
+def index_of(root_space: RootSpace, highest_weight: tuple) -> int:
+    """
+    Computes the index of the irreducible representation specified by 
+    a highest weight.
+    """
+    dim = weyl_dimension(root_space, highest_weight)
+    casimir = casimir_invariant(root_space, highest_weight)
+    dim_adj = dim_of(root_space.alg_str)
+    
+    idx = (dim * casimir * 2) / dim_adj
+    return int(idx)
+
+
+def orbit(root_space: RootSpace, weight: tuple) -> list:
+    """
+    Generates the full Weyl orbit of a given weight by iteratively applying 
+    Weyl reflections.
+    """
+    orbit_set = {tuple(weight)}
+    queue = collections.deque([tuple(weight)])
+    
+    while queue:
+        w = queue.popleft()
+        for i in range(root_space.rank):
+            if w[i] != 0:
+                new_w = root_space.weyl_reflect(w, i)
+                if new_w not in orbit_set:
+                    orbit_set.add(new_w)
+                    queue.append(new_w)
+                    
+    # Sort lexicographically for deterministic output
+    return sorted(list(orbit_set), reverse=True)
+
+
+def dim_orbit(root_space: RootSpace, weight: tuple) -> int:
+    """
+    Returns the length of the Weyl orbit for a given weight.
+    """
+    return len(orbit(root_space, weight))
+
+
+def lowest_orbit(root_space: RootSpace) -> list:
+    """
+    Returns the orbit of the highest weight of the minimal-dimensional 
+    representation (e.g. fundamental or spinor) of the algebra.
+    Translated into the Bourbaki convention.
+    """
+    alg = root_space.alg_str[0]
+    n = root_space.rank
+    hw = [0] * n
+    
+    if alg in ["A", "C"]:
+        hw[0] = 1
+    elif alg in ["B", "D"]:
+        hw[-1] = 1
+    elif alg == "E":
+        if n == 6:
+            hw[0] = 1
+        elif n == 7:
+            hw[5] = 1
+        elif n == 8:
+            hw[6] = 1
+    elif alg == "F":
+        hw[3] = 1
+    elif alg == "G":
+        hw[0] = 1
+        
+    return orbit(root_space, tuple(hw))
 
 
 def parse_algebra(alg_str):
@@ -608,3 +736,200 @@ def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = Fal
     return configs
 
 
+class RepSum(dict):
+    """
+    The `RepSum` class models a formal sum of irreducible representations of a semi-simple Lie algebra, functioning as a dictionary that maps the highest weight of each irreducible representation to its integer multiplicity. Standard algebraic operations such as scalar multiplication and addition are natively supported, and the string formatting provides a strict LaTeX representation while remaining fully compatible with dictionary methods for programmatic evaluation.
+    """
+    def __init__(self, root_space, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.root_space = root_space
+
+    def __add__(self, other):
+        if not isinstance(other, RepSum):
+            raise TypeError("Can only add RepSum to RepSum.")
+        if self.root_space.alg_str != other.root_space.alg_str:
+            raise ValueError("Root spaces must match.")
+        res = RepSum(self.root_space)
+        for w, m in self.items():
+            res[w] = m
+        for w, m in other.items():
+            res[w] = res.get(w, 0) + m
+        for w in list(res.keys()):
+            if res[w] == 0:
+                del res[w]
+        return res
+
+    def __sub__(self, other):
+        if not isinstance(other, RepSum):
+            raise TypeError("Can only subtract RepSum from RepSum.")
+        if self.root_space.alg_str != other.root_space.alg_str:
+            raise ValueError("Root spaces must match.")
+        res = RepSum(self.root_space)
+        for w, m in self.items():
+            res[w] = m
+        for w, m in other.items():
+            res[w] = res.get(w, 0) - m
+        for w in list(res.keys()):
+            if res[w] == 0:
+                del res[w]
+        return res
+
+    def __rmul__(self, scalar):
+        if not isinstance(scalar, int):
+            raise TypeError("Scalar multiplication must be an integer.")
+        res = RepSum(self.root_space)
+        for w, m in self.items():
+            res[w] = m * scalar
+        return res
+
+    def __mul__(self, scalar):
+        return self.__rmul__(scalar)
+
+    def __str__(self):
+        terms = []
+        for w, m in sorted(self.items(), key=lambda x: (-sum(x[0]), x[0])):
+            w_str = f"[{', '.join(map(str, w))}]"
+            if m == 1:
+                terms.append(w_str)
+            else:
+                terms.append(f"{m} \\times {w_str}")
+        if not terms:
+            return "$0$"
+        return "$" + " \\oplus ".join(terms) + "$"
+
+    def __repr__(self):
+        return self.__str__()
+
+
+def decompose_product(rep1: Representation, rep2: Representation) -> RepSum:
+    """
+    The function `decompose_product` computes the Clebsch--Gordan decomposition of tensor products via Klimyk's formula. It shifts the weight system of the first representation by the Weyl vector and the highest weight of the second representation, reflecting each resulting weight into the dominant Weyl chamber.
+    """
+    if rep1.rs.alg_str != rep2.rs.alg_str:
+        raise ValueError("Representations must belong to the same root space.")
+    
+    rs = rep1.rs
+    system1 = rep1.generate_full_weight_system()
+    hw2 = np.array(rep2.highest_weight)
+    rho = np.ones(rs.rank, dtype=int)
+    
+    result = RepSum(rs)
+    
+    for w, m in system1:
+        xi = np.array(w) + hw2 + rho
+        
+        curr = tuple(xi)
+        num_refl = 0
+        
+        while not all(x >= 0 for x in curr):
+            for i in range(rs.rank):
+                if curr[i] < 0:
+                    curr = rs.weyl_reflect(curr, i)
+                    num_refl += 1
+                    break
+                    
+        if any(x == 0 for x in curr):
+            continue
+            
+        dom_weight = tuple(x - 1 for x in curr)
+        
+        contribution = m * ((-1)**num_refl)
+        result[dom_weight] = result.get(dom_weight, 0) + contribution
+        
+    for w in list(result.keys()):
+        if result[w] == 0:
+            del result[w]
+            
+    return result
+
+
+def decompose_irrep(rep: Representation, target_root_space: RootSpace, projection_matrix: np.ndarray) -> RepSum:
+    """
+    The function `decompose_irrep` branches an irreducible representation into a regular subalgebra. It projects the entire weight system using the specified projection matrix and iteratively subtracts the full weight systems of the identified subalgebra representations.
+    """
+    system = rep.generate_full_weight_system()
+    projected_counts = collections.Counter()
+    
+    for w, m in system:
+        w_proj = tuple(int(round(x)) for x in np.dot(projection_matrix, w))
+        projected_counts[w_proj] += m
+        
+    result = RepSum(target_root_space)
+    
+    while projected_counts:
+        dominant_weights = [w for w, count in projected_counts.items() if count > 0 and all(x >= 0 for x in w)]
+        if not dominant_weights:
+            break
+            
+        def level(w):
+            return sum(np.linalg.solve(target_root_space.cartan_matrix, w))
+            
+        dominant_weights.sort(key=level, reverse=True)
+        hw = dominant_weights[0]
+        mult = projected_counts[hw]
+        
+        result[hw] = result.get(hw, 0) + mult
+        
+        sub_rep = Representation(target_root_space, hw)
+        sub_system = sub_rep.generate_full_weight_system()
+        
+        for sw, sm in sub_system:
+            projected_counts[sw] -= sm * mult
+            if projected_counts[sw] == 0:
+                del projected_counts[sw]
+                
+    return result
+
+
+def get_conjugate_weight(weight: tuple, algebra_name: str) -> tuple:
+    """
+    Computes the conjugate highest weight representation for a given Lie algebra.
+    This operates natively in the Bourbaki convention.
+    """
+    if algebra_name == "U1":
+        return tuple(-x for x in weight)
+        
+    fam = algebra_name[0]
+    n = int(algebra_name[1:]) if len(algebra_name) > 1 else 0
+    
+    if fam == "A":
+        return tuple(weight[::-1])
+    elif fam == "D" and n % 2 != 0:
+        return tuple(list(weight[:-2]) + [weight[-1], weight[-2]])
+    elif fam == "E" and n == 6:
+        # Bourbaki E6 conjugation swaps nodes 1 <-> 6, 3 <-> 5
+        return (weight[5], weight[1], weight[4], weight[3], weight[2], weight[0])
+        
+    # B, C, F, G, E7, E8, and even-n D are self-conjugate
+    return tuple(weight)
+
+
+def get_conjugate_irrep(rep: Union[tuple, 'RepSum'], algebra_name: str = None) -> Union[tuple, 'RepSum']:
+    """
+    Returns the conjugate representation. Accepts either a weight tuple (requires algebra_name) 
+    or a RepSum object.
+    """
+    if isinstance(rep, RepSum):
+        result = RepSum(rep.root_space)
+        alg = rep.root_space.alg_str
+        for w, m in rep.items():
+            result[get_conjugate_weight(w, alg)] = m
+        return result
+    else:
+        if algebra_name is None:
+            raise ValueError("algebra_name must be provided for tuple weights.")
+        return get_conjugate_weight(rep, algebra_name)
+
+
+def is_real_irrep(weight: tuple, algebra_name: str) -> bool:
+    """
+    Evaluates whether an irreducible representation is real (self-conjugate).
+    """
+    return tuple(weight) == get_conjugate_weight(weight, algebra_name)
+
+
+def is_complex_irrep(weight: tuple, algebra_name: str) -> bool:
+    """
+    Evaluates whether an irreducible representation is complex (non-self-conjugate).
+    """
+    return tuple(weight) != get_conjugate_weight(weight, algebra_name)

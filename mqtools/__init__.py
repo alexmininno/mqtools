@@ -83,10 +83,24 @@ from .hilbert_series import (
     character_decomposition,
     GetAdjointChar,
     dynkin_bourbaki_to_slansky,
-    dynkin_slansky_to_bourbaki
+    dynkin_slansky_to_bourbaki,
+    weyl_dimension,
+    casimir_invariant,
+    index_of,
+    orbit,
+    dim_orbit,
+    lowest_orbit,
+    RepSum,
+    decompose_product,
+    decompose_irrep,
+    get_conjugate_weight,
+    get_conjugate_irrep,
+    is_real_irrep,
+    is_complex_irrep,
 )
 
 # Import nilpotent orbits tools
+
 from .nilpotent_orbits import NilpotentOrbitCatalog
 
 # Import modules so they are accessible as mqtools.submodule
@@ -166,6 +180,19 @@ __all__ = [
     "GetAdjointChar",
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
+    "weyl_dimension",
+    "casimir_invariant",
+    "index_of",
+    "orbit",
+    "dim_orbit",
+    "lowest_orbit",
+    "RepSum",
+    "decompose_product",
+    "decompose_irrep",
+    "get_conjugate_weight",
+    "get_conjugate_irrep",
+    "is_real_irrep",
+    "is_complex_irrep",
     "NilpotentOrbitCatalog",
     "core",
     "quiver",
