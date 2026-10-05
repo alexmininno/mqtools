@@ -97,6 +97,7 @@ from .hilbert_series import (
     get_conjugate_irrep,
     is_real_irrep,
     is_complex_irrep,
+    adjoint_highest_weight,
 )
 
 # Import nilpotent orbits tools
@@ -193,6 +194,7 @@ __all__ = [
     "get_conjugate_irrep",
     "is_real_irrep",
     "is_complex_irrep",
+    "adjoint_highest_weight",
     "NilpotentOrbitCatalog",
     "core",
     "quiver",

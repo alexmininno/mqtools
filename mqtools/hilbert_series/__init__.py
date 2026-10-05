@@ -39,6 +39,7 @@ from .algebra.lieart import (
     get_conjugate_irrep,
     is_real_irrep,
     is_complex_irrep,
+    adjoint_highest_weight,
 )
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
@@ -84,4 +85,5 @@ __all__ = [
     "get_conjugate_irrep",
     "is_real_irrep",
     "is_complex_irrep",
+    "adjoint_highest_weight",
 ]

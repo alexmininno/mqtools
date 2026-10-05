@@ -24,6 +24,7 @@ from .lieart import (
     RepSum,
     decompose_product,
     decompose_irrep,
+    adjoint_highest_weight,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "RepSum",
     "decompose_product",
     "decompose_irrep",
+    "adjoint_highest_weight",
 ]

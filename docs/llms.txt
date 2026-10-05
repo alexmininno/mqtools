@@ -77,4 +77,5 @@ def get_conjugate_weight(weight: tuple, algebra_name: str) -> tuple: Computes th
 def get_conjugate_irrep(rep: Union[tuple, ForwardRef('RepSum')], algebra_name: str = None) -> Union[tuple, ForwardRef('RepSum')]: Returns the conjugate representation. Accepts either a weight tuple (requires algebra_name)
 def is_real_irrep(weight: tuple, algebra_name: str) -> bool: Evaluates whether an irreducible representation is real (self-conjugate).
 def is_complex_irrep(weight: tuple, algebra_name: str) -> bool: Evaluates whether an irreducible representation is complex (non-self-conjugate).
+def adjoint_highest_weight(alg_str: str) -> tuple: Returns the Dynkin labels of the highest weight of the adjoint representation
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and their properties.

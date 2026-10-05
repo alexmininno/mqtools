@@ -9079,6 +9079,34 @@ Output:
 True
 \end{verbatim}
 
+\subsubsection{adjoint\_highest\_weight}\label{adjoint_highest_weight}
+
+Returns the Dynkin labels of the highest weight of the adjoint representation for a given algebra, strictly adhering to the Bourbaki convention.
+
+\textbf{Arguments:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{alg\_str} (\texttt{str}): The algebra identifier.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ adjoint\_highest\_weight}
+\BuiltInTok{print}\NormalTok{(adjoint\_highest\_weight(}\StringTok{"F4"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{verbatim}
+(1, 0, 0, 0)
+\end{verbatim}
+
+
+
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 \section{Nilpotent Orbits}\label{nilpotent_orbits}
 

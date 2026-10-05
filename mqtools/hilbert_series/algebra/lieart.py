@@ -933,3 +933,48 @@ def is_complex_irrep(weight: tuple, algebra_name: str) -> bool:
     Evaluates whether an irreducible representation is complex (non-self-conjugate).
     """
     return tuple(weight) != get_conjugate_weight(weight, algebra_name)
+
+
+def adjoint_highest_weight(alg_str: str) -> tuple:
+    """
+    Returns the Dynkin labels of the highest weight of the adjoint representation 
+    for a given algebra, strictly adhering to the Bourbaki convention.
+    """
+    if alg_str == "U1":
+        return (0,)
+    fam = alg_str[0]
+    n = rank_of(alg_str)
+    hw = [0] * n
+    if fam == "A":
+        if n == 1:
+            hw[0] = 2
+        else:
+            hw[0] = 1
+            hw[-1] = 1
+    elif fam == "B":
+        if n == 2:
+            hw[1] = 2
+        else:
+            hw[1] = 1
+    elif fam == "C":
+        hw[0] = 2
+    elif fam == "D":
+        if n == 2:
+            hw[0] = 2
+        else:
+            hw[1] = 1
+    elif fam == "E":
+        if n == 6:
+            hw[1] = 1
+        elif n == 7:
+            hw[0] = 1
+        elif n == 8:
+            hw[7] = 1
+    elif fam == "F":
+        hw[0] = 1
+    elif fam == "G":
+        hw[1] = 1
+    return tuple(hw)
+
+
+

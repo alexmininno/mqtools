@@ -633,3 +633,21 @@ Output:
 ```
 True
 ```
+
+### adjoint_highest_weight
+Returns the Dynkin labels of the highest weight of the adjoint representation for a given algebra, strictly adhering to the Bourbaki convention.
+
+**Arguments:**
+- `alg_str` (`str`): The algebra identifier.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import adjoint_highest_weight
+print(adjoint_highest_weight("F4"))
+```
+Output:
+```
+(1, 0, 0, 0)
+```
+
+
