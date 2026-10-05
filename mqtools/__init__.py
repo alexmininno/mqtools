@@ -81,7 +81,9 @@ from .hilbert_series import (
     monomial_coefficient,
     highest_weights_from,
     character_decomposition,
-    GetAdjointChar
+    GetAdjointChar,
+    dynkin_bourbaki_to_slansky,
+    dynkin_slansky_to_bourbaki
 )
 
 # Import nilpotent orbits tools
@@ -162,6 +164,8 @@ __all__ = [
     "highest_weights_from",
     "character_decomposition",
     "GetAdjointChar",
+    "dynkin_bourbaki_to_slansky",
+    "dynkin_slansky_to_bourbaki",
     "NilpotentOrbitCatalog",
     "core",
     "quiver",

@@ -23,6 +23,7 @@ from .algebra.characters import (
     character_decomposition,
     GetAdjointChar
 )
+from .algebra.lieart import dynkin_bourbaki_to_slansky, dynkin_slansky_to_bourbaki
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
 
@@ -52,4 +53,6 @@ __all__ = [
     "highest_weights_from",
     "character_decomposition",
     "GetAdjointChar",
+    "dynkin_bourbaki_to_slansky",
+    "dynkin_slansky_to_bourbaki",
 ]

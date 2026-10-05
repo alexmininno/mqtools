@@ -481,6 +481,58 @@ def rank_of(algebra_name: str) -> int:
     return int(algebra_name[1:])
 
 
+def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple:
+    """
+    Converts Dynkin labels from Bourbaki convention to Slansky convention.
+    The primary differences are in E6, E7, E8, and G2. 
+    Other algebras (A, B, C, D, F4) are identical in both conventions.
+    """
+    if isinstance(labels, list):
+        labels = tuple(labels)
+        
+    alg = algebra_name.strip()
+    if alg == "E6":
+        # Bourbaki: 1-3-4-5-6 with 2 attached to 3
+        # Slansky: 1-2-3-4-5 with 6 attached to 3
+        # Map B -> S: B1->S1, B3->S2, B4->S3, B5->S4, B6->S5, B2->S6
+        # So S = (B1, B3, B4, B5, B6, B2)
+        return (labels[0], labels[2], labels[3], labels[4], labels[5], labels[1])
+    elif alg == "E7":
+        # Bourbaki: 1-3-4-5-6-7 with 2 attached to 3
+        # Slansky: 1-2-3-4-5-6 with 7 attached to 3
+        return (labels[0], labels[2], labels[3], labels[4], labels[5], labels[6], labels[1])
+    elif alg == "E8":
+        # Bourbaki: 1-3-4-5-6-7-8 with 2 attached to 3
+        # Slansky: 1-2-3-4-5-6-7 with 8 attached to 3
+        return (labels[0], labels[2], labels[3], labels[4], labels[5], labels[6], labels[7], labels[1])
+    elif alg == "G2":
+        # Bourbaki: 1 is short, 2 is long
+        # Slansky: 1 is long, 2 is short
+        return (labels[1], labels[0])
+    return labels
+
+
+def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple:
+    """
+    Converts Dynkin labels from Slansky convention to Bourbaki convention.
+    """
+    if isinstance(labels, list):
+        labels = tuple(labels)
+        
+    alg = algebra_name.strip()
+    if alg == "E6":
+        # Inverse of B -> S
+        # B = (S1, S6, S2, S3, S4, S5)
+        return (labels[0], labels[5], labels[1], labels[2], labels[3], labels[4])
+    elif alg == "E7":
+        return (labels[0], labels[6], labels[1], labels[2], labels[3], labels[4], labels[5])
+    elif alg == "E8":
+        return (labels[0], labels[7], labels[1], labels[2], labels[3], labels[4], labels[5], labels[6])
+    elif alg == "G2":
+        return (labels[1], labels[0])
+    return labels
+
+
 def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = False):
     """
     Identifies combinations of semi-simple Lie algebras (and optionally u(1) factors) 

@@ -62,4 +62,6 @@ def monomial_coefficient(expr, vars, exponents): Extracts the coefficient of the
 def highest_weights_from(expr, vars, algebra='A'): Identifies the highest weights of the character polynomial `expr` for the specified `algebra`.
 def character_decomposition(expr, vars, algebra='A', max_iter=30): Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
 def GetAdjointChar(alg_str, x_vars): Computes the character of the adjoint representation for the Lie algebra `alg_str`.
+def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple: Converts Dynkin labels from Bourbaki convention to Slansky convention.
+def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple: Converts Dynkin labels from Slansky convention to Bourbaki convention.
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and their properties.

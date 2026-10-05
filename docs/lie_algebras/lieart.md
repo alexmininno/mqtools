@@ -347,3 +347,37 @@ Output:
 ```
 ['A2']
 ```
+
+### dynkin_bourbaki_to_slansky
+Converts a tuple of Dynkin labels from the standard Bourbaki numbering convention to the Slansky numbering convention. While identical for the classical algebras (A, B, C, D) and F4, the function correctly maps the specific permutations required for the exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
+
+**Arguments:**
+- `algebra_name` (`str`): The algebra identifier (e.g., `"E6"`).
+- `labels` (`tuple` or `list`): The Dynkin labels in Bourbaki convention.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import dynkin_bourbaki_to_slansky
+print(dynkin_bourbaki_to_slansky("E6", (0, 1, 0, 0, 0, 0)))
+```
+Output:
+```
+(0, 0, 0, 0, 0, 1)
+```
+
+### dynkin_slansky_to_bourbaki
+Converts a tuple of Dynkin labels from the Slansky numbering convention to the standard Bourbaki numbering convention. 
+
+**Arguments:**
+- `algebra_name` (`str`): The algebra identifier (e.g., `"E6"`).
+- `labels` (`tuple` or `list`): The Dynkin labels in Slansky convention.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import dynkin_slansky_to_bourbaki
+print(dynkin_slansky_to_bourbaki("E6", (0, 0, 0, 0, 0, 1)))
+```
+Output:
+```
+(0, 1, 0, 0, 0, 0)
+```

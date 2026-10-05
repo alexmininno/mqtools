@@ -8623,6 +8623,57 @@ Output:
 ['A2']
 \end{verbatim}
 
+\subsubsection{dynkin\_bourbaki\_to\_slansky}\label{dynkin_bourbaki_to_slansky}
+
+Converts a tuple of Dynkin labels from the standard Bourbaki numbering
+convention to the Slansky numbering convention. While identical for the
+classical algebras (A, B, C, D) and F4, the function correctly maps the
+specific permutations required for the exceptional algebras \(E_6\),
+\(E_7\), \(E_8\), and \(G_2\).
+
+\textbf{Arguments:} - \texttt{algebra\_name} (\texttt{str}): The algebra
+identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
+\texttt{list}): The Dynkin labels in Bourbaki convention.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ dynkin\_bourbaki\_to\_slansky}
+\BuiltInTok{print}\NormalTok{(dynkin\_bourbaki\_to\_slansky(}\StringTok{"E6"}\NormalTok{, (}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{verbatim}
+(0, 0, 0, 0, 0, 1)
+\end{verbatim}
+
+\subsubsection{dynkin\_slansky\_to\_bourbaki}\label{dynkin_slansky_to_bourbaki}
+
+Converts a tuple of Dynkin labels from the Slansky numbering convention
+to the standard Bourbaki numbering convention.
+
+\textbf{Arguments:} - \texttt{algebra\_name} (\texttt{str}): The algebra
+identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
+\texttt{list}): The Dynkin labels in Slansky convention.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ dynkin\_slansky\_to\_bourbaki}
+\BuiltInTok{print}\NormalTok{(dynkin\_slansky\_to\_bourbaki(}\StringTok{"E6"}\NormalTok{, (}\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{)))}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{verbatim}
+(0, 1, 0, 0, 0, 0)
+\end{verbatim}
+
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 \section{Nilpotent Orbits}\label{nilpotent_orbits}
