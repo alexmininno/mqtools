@@ -619,7 +619,7 @@ def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str 
 
         return measure, vars_list
 
-    elif group_type == "USP":
+    elif group_type == "USp":
         vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
         if rank == 0:
             return 1, vars_list
