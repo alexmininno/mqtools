@@ -7617,531 +7617,6 @@ Because the character homomorphism does not distribute multiplicatively ($\chi_{
 
 \section{Lie Algebras \& Group Theory} \label{lie_algebras}
 
-\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
-
-\textbf{Required Modules:}
-\texttt{mqtools.hilbert\_series.algebra.lieart}, \texttt{numpy}
-
-\subsubsection{\texorpdfstring{\texttt{BranchingEngine}}{BranchingEngine}}\label{branchingengine}
-
-Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
-
-The projection matrix $P$ maps the weight space of the origin algebra $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$. For a given representation $R_{\mathfrak{g}}$ with highest weight $\Lambda_{\mathfrak{g}}$, the branching rule decomposes $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target highest weights $\Lambda_{\mathfrak{h}}$ are given by evaluating $\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}}$ and recursively subtracting simple roots of $\mathfrak{h}$.
-
-The \texttt{BranchingEngine} natively evaluates both maximal regular subalgebras (via node deletion of the extended Dynkin diagram) and special embeddings (S-subalgebras), translating generalized LieART projection formalisms strictly into the Bourbaki convention.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ BranchingEngine}
-
-\BuiltInTok{print}\NormalTok{(BranchingEngine.get\_subalgebras(}\StringTok{"G2"}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{[(\textquotesingle{}A2\textquotesingle{}, array([[{-}1, {-}2],}
-\NormalTok{       [ 0,  1]])), (\textquotesingle{}A1 + A1\textquotesingle{}, array([[{-}1, {-}2],}
-\NormalTok{       [ 1,  0]])), (\textquotesingle{}A1 + U1\textquotesingle{}, array([[0, 1],}
-\NormalTok{       [1, 0]])), (\textquotesingle{}A1 + U1\textquotesingle{}, array([[1, 0],}
-\NormalTok{       [0, 1]]))}
-\NormalTok{]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.characters}}{mqtools.hilbert\_series.algebra.characters}}\label{mqtools.hilbert_series.algebra.characters}
-\label{mqtools.hilbert_series.algebra.characters}
-
-\textbf{Required Modules:}
-\texttt{mqtools.hilbert\_series.algebra.characters}, \texttt{sympy}
-
-\subsubsection{\texorpdfstring{\texttt{StarProduct}}{StarProduct}}\label{starproduct}
-
-Given a matrix \texttt{A\_matrix} where each row corresponds to a root
-or weight vector \(\alpha\), this function computes the monomial
-\(\prod_i T_i^{\alpha_i}\) for each row.
-
-\textbf{Formula:}
-\[ \prod_j (T_{\text{vars}})_j^{(A_{\text{matrix}})_{ij}} \]
-
-\textbf{Arguments:} - \texttt{A\_matrix} (\texttt{list} or
-\texttt{numpy.ndarray}): The matrix of exponent vectors. -
-\texttt{T\_vars} (\texttt{list} of \texttt{sympy.Symbol}): The list of
-variables \(T_i\).
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ StarProduct}
-
-\NormalTok{A }\OperatorTok{=}\NormalTok{ [[}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]]}
-\NormalTok{T }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}t1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}t2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(StarProduct(A, T))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{[t1, t2, t2/t1]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{FugRoots}}{FugRoots}}\label{fugroots}
-
-Evaluates the sum over all non-zero roots \(\alpha \in \Phi\) of the
-corresponding fugacity monomials \(\prod_i x_i^{\alpha_i}\). Cartan
-elements (which evaluate to \(1\)) are explicitly excluded from the
-summation.
-
-\textbf{Formula:}
-\[ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
-
-\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
-The Lie algebra identifier or instance. - \texttt{x\_vars}
-(\texttt{list} of \texttt{sympy.Symbol}): The list of variables \(x_i\).
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FugRoots}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(FugRoots(}\StringTok{"A2"}\NormalTok{, x)))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{x1**2/x2 + x1*x2 + x1/x2**2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{FugRep}}{FugRep}}\label{fugrep}
-
-Generates the list of weight monomials \(\prod_i x_i^{w_i}\) for a
-representation of the Lie algebra \(G\) characterized by the highest
-weight \texttt{dynkin}. The weights are expanded according to their
-multiplicities.
-
-\textbf{Formula:} \[ \left\{ \prod_i x_i^{w_i} \right\}_{w \in R} \]
-where each weight appears according to its multiplicity \(m_w\).
-
-\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
-The Lie algebra identifier or instance. - \texttt{dynkin} (\texttt{list}
-of \texttt{int}): The Dynkin labels for the highest weight. -
-\texttt{x\_vars} (\texttt{list} of \texttt{sympy.Symbol}): The list of
-variables \(x_i\).
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FugRep}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ FugRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)])}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{[x1, x2/x1, 1/x2]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{TFRep}}{TFRep}}\label{tfrep}
-
-Computes the character \(\chi_R\) of the representation \(R\) of the Lie
-algebra \(G\) characterized by the highest weight \texttt{dynkin}. If no
-variables are provided, generic variables \(z_i\) are generated.
-
-\textbf{Formula:} \[ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} \]
-
-\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
-The Lie algebra identifier or instance. - \texttt{dynkin} (\texttt{list}
-of \texttt{int}): The Dynkin labels for the highest weight. -
-\texttt{vars} (\texttt{list} of \texttt{sympy.Symbol}, optional): The
-list of variables \(z_i\).
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ TFRep}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{x1 + 1/x2 + x2/x1}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{GetAdjointChar}}{GetAdjointChar}}\label{getadjointchar}
-
-Computes the character of the adjoint representation for the specified
-Lie algebra \texttt{alg\_str}. It evaluates the sum over all roots and
-includes the Cartan elements by adding the rank of the algebra.
-
-\textbf{Formula:}
-\[ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
-
-\textbf{Arguments:} - \texttt{alg\_str} (\texttt{str}): The Lie algebra
-string identifier. - \texttt{x\_vars} (\texttt{list} of
-\texttt{sympy.Symbol}): The list of variables \(x_i\).
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ GetAdjointChar}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{x1**2/x2 + x1*x2 + x1/x2**2 + 2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{MakeItCharacter}}{MakeItCharacter}}\label{makeitcharacter}
-
-Evaluates the composite adjoint character for a list of algebra
-configurations (e.g., \texttt{{[}"A2\ +\ B2"{]}}). It partitions the
-flattened list \texttt{vars\_list} according to the rank of each
-component algebra and sums the individual adjoint characters.
-
-\textbf{Formula:} \[ \sum_{a} \chi_{\text{adj}, a}(v^{(a)}) \] where
-\(v^{(a)}\) represents the subset of variables allocated to the \(a\)-th
-algebra component.
-
-\textbf{Arguments:} - \texttt{configs} (\texttt{list} of \texttt{str}):
-The algebra configuration strings. - \texttt{vars\_list} (\texttt{list}
-of \texttt{sympy.Symbol}): The flattened list of variables.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ MakeItCharacter}
-
-\NormalTok{vars\_list }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}v1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v2\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v3\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ MakeItCharacter([}\StringTok{"A2 + U1"}\NormalTok{], vars\_list)])}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{[v1**2/v2 + v1*v2 + v1/v2**2 + 3 + v2**2/v1 + 1/(v1*v2) + v2/v1**2]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{IdentifyAndMap}}{IdentifyAndMap}}\label{identifyandmap}
-
-Identifies the Lie algebra corresponding to the character polynomial
-\texttt{poly} and computes the Weyl mapping from \texttt{vars\_source}
-to \texttt{vars\_target}. It determines the dimension by evaluating the
-character at \(1\), determines candidate algebras, and attempts to find
-a matching simple root basis.
-
-\textbf{Formula:} \[ \chi(x)\Big|_{x=1} = \dim(R) \] followed by the
-identification of the permutation matrix matching
-\(\text{vars}_{\text{source}}\) to \(\text{vars}_{\text{target}}\).
-
-\textbf{Arguments:} - \texttt{poly} (\texttt{sympy.Expr}): The character
-polynomial. - \texttt{vars\_source} (\texttt{list} of
-\texttt{sympy.Symbol}): The source variables. - \texttt{vars\_target}
-(\texttt{list} of \texttt{sympy.Symbol}): The target variables.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ IdentifyAndMap, GetAdjointChar}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{poly\_src }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
-\BuiltInTok{print}\NormalTok{(IdentifyAndMap(poly\_src, x, y\_vars))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Input Source Rank (found): 2 | Init Target Rank: 2 | Dimension: 8}
-\NormalTok{Testing configurations for rank 3...}
-\NormalTok{Testing configurations for rank 2...}
-\NormalTok{  {-}\textgreater{} Testing config: A2}
-\NormalTok{Match Found with A2!}
-\NormalTok{\{\textquotesingle{}config\textquotesingle{}: \textquotesingle{}A2\textquotesingle{}, \textquotesingle{}mapping\textquotesingle{}: \{x1: y1, x2: y2\}\}}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{monomial\_coefficient}}{monomial\_coefficient}}\label{monomial_coefficient}
-
-Extracts the coefficient of the specified monomial from the polynomial
-expression \texttt{expr}.
-
-\textbf{Formula:} Extracts the coefficient of
-\(\prod_i \text{vars}_i^{\text{exponents}_i}\).
-
-\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The
-polynomial expression. - \texttt{vars} (\texttt{list} of
-\texttt{sympy.Symbol}): The list of variables. - \texttt{exponents}
-(\texttt{list} of \texttt{int}): The target exponents for each variable.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ monomial\_coefficient}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{expr }\OperatorTok{=} \DecValTok{3} \OperatorTok{*}\NormalTok{ x[}\DecValTok{0}\NormalTok{]}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x[}\DecValTok{1}\NormalTok{] }\OperatorTok{+} \DecValTok{5} \OperatorTok{*}\NormalTok{ x[}\DecValTok{0}\NormalTok{] }\OperatorTok{*}\NormalTok{ x[}\DecValTok{1}\NormalTok{]}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(monomial\_coefficient(expr, x, [}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{]))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{3}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{highest\_weights\_from}}{highest\_weights\_from}}\label{highest_weights_from}
-
-Identifies the highest weights of the character polynomial \texttt{expr}
-for the specified \texttt{algebra}. It extracts all weight vectors and
-determines the maximal elements under the partial ordering induced by
-the simple roots.
-
-\textbf{Formula:} Extracts \(w\) such that \(w \ge w'\) for all weights
-\(w'\) in the support of the character polynomial.
-
-\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The character
-polynomial. - \texttt{vars} (\texttt{list} of \texttt{sympy.Symbol}):
-The list of variables. - \texttt{algebra} (\texttt{str} or
-\texttt{RootSpace}): The Lie algebra identifier. Default is
-\texttt{"A"}.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ highest\_weights\_from, GetAdjointChar}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{char\_adj }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
-\BuiltInTok{print}\NormalTok{(highest\_weights\_from(char\_adj, x, }\StringTok{"A2"}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{[(1, 1)]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{character\_decomposition}}{character\_decomposition}}\label{character_decomposition}
-
-Decomposes a polynomial \texttt{expr} into a sum of irreducible
-characters of the specified \texttt{algebra}. It iteratively identifies
-highest weights, extracts their coefficients, and subtracts the
-corresponding irreducible characters.
-
-\textbf{Formula:} \[ \chi(x) = \sum_{R} m_R \chi_R(x) \] Returns a
-dictionary mapping the highest weight of \(R\) to its multiplicity
-\(m_R\).
-
-\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The character
-polynomial. - \texttt{vars} (\texttt{list} of \texttt{sympy.Symbol}):
-The list of variables. - \texttt{algebra} (\texttt{str} or
-\texttt{RootSpace}): The Lie algebra identifier. Default is
-\texttt{"A"}. - \texttt{max\_iter} (\texttt{int}): Maximum decomposition
-iterations. Default is \texttt{30}.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ character\_decomposition, TFRep}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{expr2 }\OperatorTok{=}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x) }\OperatorTok{*}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], x)}
-\BuiltInTok{print}\NormalTok{(character\_decomposition(expr2, x, }\StringTok{"A2"}\NormalTok{))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{\{(1, 1): 1, (0, 0): 1\}}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{higgs\_bifundamental\_character}}{higgs\_bifundamental\_character}}\label{higgs_bifundamental_character}
-
-Evaluates the character lists for the representations of \(U\) and
-\(V\). For a bifundamental hypermultiplet, the full character would sum
-to \(\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V\), but this function
-exposes the individual character lists for further manipulation.
-
-\textbf{Formula:} Evaluates and returns \(\chi_U\) and \(\chi_V\).
-
-\textbf{Arguments:} - \texttt{u\_rep\_str} (\texttt{str}): The Lie
-algebra string for \(U\). - \texttt{u\_dynkin} (\texttt{list} of
-\texttt{int}): The Dynkin labels for \(U\). - \texttt{v\_rep\_str}
-(\texttt{str}): The Lie algebra string for \(V\). - \texttt{v\_dynkin}
-(\texttt{list} of \texttt{int}): The Dynkin labels for \(V\). -
-\texttt{x\_vars\_u} (\texttt{list} of \texttt{sympy.Symbol}): The
-variables for \(U\). - \texttt{x\_vars\_v} (\texttt{list} of
-\texttt{sympy.Symbol}): The variables for \(V\).
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ higgs\_bifundamental\_character}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{y }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{)]}
-\NormalTok{char\_u, char\_v }\OperatorTok{=}\NormalTok{ higgs\_bifundamental\_character(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], }\StringTok{"A1"}\NormalTok{, [}\DecValTok{1}\NormalTok{], x, y)}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"char\_u:"}\NormalTok{, [sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ char\_u])}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"char\_v:"}\NormalTok{, [sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ char\_v])}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{char\_u: [x1, x2/x1, 1/x2]}
-\NormalTok{char\_v: [y1, 1/y1]}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{FindWeylMapping}}{FindWeylMapping}}\label{findweylmapping}
-
-Determines the variable transformation from \texttt{vars\_src} to
-\texttt{vars\_tgt} that maps the character polynomial \texttt{poly\_src}
-to \texttt{poly\_tgt}. It extracts the exponent matrices for both
-polynomials and reconstructs the corresponding simple root bases to
-identify the permutation matrix.
-
-\textbf{Formula:} Finds a mapping \(M\) such that
-\(\chi(x_1, \dots, x_n) = \chi(y_{M(1)}, \dots, y_{M(n)})\).
-
-\textbf{Arguments:} - \texttt{poly\_src} (\texttt{sympy.Expr}): The
-source character polynomial. - \texttt{vars\_src} (\texttt{list} of
-\texttt{sympy.Symbol}): The source variables. - \texttt{poly\_tgt}
-(\texttt{sympy.Expr}): The target character polynomial. -
-\texttt{vars\_tgt} (\texttt{list} of \texttt{sympy.Symbol}): The target
-variables.
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FindWeylMapping, GetAdjointChar}
-
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{poly\_src }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
-\NormalTok{poly\_tgt }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, y\_vars)}
-\BuiltInTok{print}\NormalTok{(FindWeylMapping(poly\_src, x, poly\_tgt, y\_vars))}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{\{x1: y1, x2: y2\}}
-\end{Highlighting}
-\end{Shaded}
-
-\subsubsection{\texorpdfstring{\texttt{haar\_measure}}{haar\_measure}}\label{haar_measure}
-
-Returns the Haar measure and the variables for the specified group.
-Implementation matches LieART positive roots mapping.
-
-\textbf{Formula:}
-\[ \prod_{\alpha \in \Phi^+} \left(1 - \prod_i z_i^{\alpha_i}\right) \]
-Constructs the SymPy product over positive roots.
-
-\textbf{Arguments:} - \texttt{group\_type} (\texttt{str}): The Lie group
-identifier (e.g., \texttt{"U"}, \texttt{"SU"}, \texttt{"USp"},
-\texttt{"SO"}). - \texttt{rank} (\texttt{int}): The rank of the group. -
-\texttt{epsilon} (\texttt{int}, optional): Topology paramenter used
-primarily for distinguishing \(B_r\) and \(D_r\) families for SO groups
-(e.g., epsilon=1 corresponds to \(B\), epsilon=-1 corresponds to \(D\)).
-Default is 0. - \texttt{vars\_prefix} (\texttt{str}, optional): The
-prefix for the generated variables (default is \texttt{"z"}).
-
-\textbf{Example Usage:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ haar\_measure}
-
-\NormalTok{measure, }\BuiltInTok{vars} \OperatorTok{=}\NormalTok{ haar\_measure(}\StringTok{"USp"}\NormalTok{, }\DecValTok{2}\NormalTok{, vars\_prefix}\OperatorTok{=}\StringTok{"z"}\NormalTok{)}
-\end{Highlighting}
-\end{Shaded}
-
-\textbf{Output:}
-
-\begin{Shaded}
-\begin{Highlighting}[]
-\NormalTok{Variables: [z\_1, z\_2, z\_3]}
-\NormalTok{Measure: z\_1**3 {-} z\_1**2*z\_2**2 {-} z\_1**2/z\_2 + z\_2**3 + 1 {-} z\_2**2/z\_1}
-\end{Highlighting}
-\end{Shaded}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 \subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
 
@@ -9142,6 +8617,742 @@ Output:
 (1, 0, 0, 0)
 \end{verbatim}
 
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+% \subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
+
+% \textbf{Required Modules:}
+% \texttt{mqtools.hilbert\_series.algebra.lieart}, \texttt{numpy}
+
+\subsubsection{\texorpdfstring{\texttt{BranchingEngine}}{BranchingEngine}}\label{branchingengine}
+
+Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
+
+The projection matrix $P$ maps the weight space of the origin algebra $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$. For a given representation $R_{\mathfrak{g}}$ with highest weight $\Lambda_{\mathfrak{g}}$, the branching rule decomposes $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target highest weights $\Lambda_{\mathfrak{h}}$ are given by evaluating $\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}}$ and recursively subtracting simple roots of $\mathfrak{h}$.
+
+The \texttt{BranchingEngine} natively evaluates both maximal regular subalgebras (via node deletion of the extended Dynkin diagram) and special embeddings (S-subalgebras), translating generalized LieART projection formalisms strictly into the Bourbaki convention.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ BranchingEngine}
+
+\BuiltInTok{print}\NormalTok{(BranchingEngine.get\_subalgebras(}\StringTok{"G2"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[(\textquotesingle{}A2\textquotesingle{}, array([[{-}1, {-}2],}
+\NormalTok{       [ 0,  1]])), (\textquotesingle{}A1 + A1\textquotesingle{}, array([[{-}1, {-}2],}
+\NormalTok{       [ 1,  0]])), (\textquotesingle{}A1 + U1\textquotesingle{}, array([[0, 1],}
+\NormalTok{       [1, 0]])), (\textquotesingle{}A1 + U1\textquotesingle{}, array([[1, 0],}
+\NormalTok{       [0, 1]]))}
+\NormalTok{]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_ParametrizedSpecialEmbeddings}}{\_ParametrizedSpecialEmbeddings}}\label{parametrizedspecialembeddings}
+
+Encodes the infinite parameterized families of maximal special embeddings (S-subalgebras) for classical Lie algebras. It generates the topological mapping matrices across families such as $A_{2k} \supset B_k$ and $C_t \supset C_m \oplus D_s$.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ \_ParametrizedSpecialEmbeddings}
+
+\ControlFlowTok{for}\NormalTok{ alg, proj }\ControlFlowTok{in}\NormalTok{ \_ParametrizedSpecialEmbeddings.generate(}\StringTok{"A3"}\NormalTok{):}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{alg}\SpecialCharTok{\}}\SpecialStringTok{:\textbackslash{}n}\SpecialCharTok{\{}\NormalTok{proj}\SpecialCharTok{\}}\SpecialStringTok{\textbackslash{}n"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{C2:}
+\NormalTok{[[1 0 1]}
+\NormalTok{ [0 1 0]]}
+
+\NormalTok{A1 + A1:}
+\NormalTok{[[1 0 1]}
+\NormalTok{ [1 2 1]]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_discover\_special\_subalgebras}}{\_discover\_special\_subalgebras}}\label{discoverspecialsubalgebras}
+
+Extracts maximal special embeddings (S-subalgebras) by evaluating the origin algebra against hardcoded sporadic exceptional embeddings and parameterized infinite classical families. It translates all extracted Slansky projection matrices natively into the Bourbaki convention.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+
+\ControlFlowTok{for}\NormalTok{ alg, proj }\ControlFlowTok{in}\NormalTok{ BranchingEngine.\_discover\_special\_subalgebras(}\StringTok{"F4"}\NormalTok{):}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{alg}\SpecialCharTok{\}}\SpecialStringTok{:\textbackslash{}n}\SpecialCharTok{\{}\NormalTok{proj}\SpecialCharTok{\}}\SpecialStringTok{\textbackslash{}n"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{B4:}
+\NormalTok{[[{-}2 {-}3 {-}2 {-}1]}
+\NormalTok{ [ 1  0  0  0]}
+\NormalTok{ [ 0  1  0  0]}
+\NormalTok{ [ 0  0  1  0]]}
+
+\NormalTok{A1 + C3:}
+\NormalTok{[[{-}2 {-}3 {-}2 {-}1]}
+\NormalTok{ [ 0  0  0  1]}
+\NormalTok{ [ 0  0  1  0]}
+\NormalTok{ [ 0  1  0  0]]}
+
+\NormalTok{A1:}
+\NormalTok{[[22 42 30 16]]}
+
+\NormalTok{A1 + G2:}
+\NormalTok{[[4 8 6 4]}
+\NormalTok{ [0 1 0 0]}
+\NormalTok{ [1 0 1 0]]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_get\_extended\_cartan\_and\_projection}}{\_get\_extended\_cartan\_and\_projection}}\label{getextendedcartanandprojection}
+
+Constructs the extended Cartan matrix $A^{(1)}$ for a given simple Lie algebra by adjoining the affine node associated with the adjoint representation's highest weight. It simultaneously computes the canonical projection matrix $P$ that maps the extended root system back to the finite algebra.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+
+\NormalTok{A\_ext, M\_full = BranchingEngine.\_get\_extended\_cartan\_and\_projection(}\StringTok{"G2"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Extended Cartan:"}\NormalTok{, A\_ext)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Projection Matrix P:"}\NormalTok{, M\_full)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Extended Cartan:}
+\NormalTok{[[ 2  0 {-}1]}
+\NormalTok{ [ 0  2 {-}1]}
+\NormalTok{ [{-}1 {-}3  2]]}
+\NormalTok{Projection Matrix P:}
+\NormalTok{[[{-}1 {-}2]}
+\NormalTok{ [ 1  0]}
+\NormalTok{ [ 0  1]]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_discover\_regular\_subalgebras}}{\_discover\_regular\_subalgebras}}\label{discoverregularsubalgebras}
+
+Extracts maximal regular subalgebras $\mathfrak{h} \subset \mathfrak{g}$ by systematically deleting nodes from the extended Dynkin diagram characterized by prime Dynkin labels. It yields the subalgebra identifier and the corresponding Bourbaki projection matrix $P$, resolving the $U(1)$ charge vectors for non-semisimple targets by enforcing Weyl group invariance.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+
+\BuiltInTok{print}\NormalTok{(BranchingEngine.\_discover\_regular\_subalgebras(}\StringTok{"G2"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[(\textquotesingle{}A2\textquotesingle{}, array([[0, 1],}
+\NormalTok{       [1, 1]])), (\textquotesingle{}A1 + A1\textquotesingle{}, array([[1, 2],}
+\NormalTok{       [1, 0]])), (\textquotesingle{}A1 + U1\textquotesingle{}, array([[0, 1],}
+\NormalTok{       [2, 3]]))}
+\NormalTok{]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{branching\_cache.json}}{branching\_cache.json}}\label{branchingcachejson}
+
+The \texttt{branching\_cache.json} artifact serializes the exhaustive classification of regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ across 119 simple Lie algebras. The schema organizes the data as a dictionary keyed by the origin algebra string (e.g., \texttt{"E6"}). Each key maps to a list of target subalgebra objects containing two strict attributes: \texttt{"target"}, which specifies the target algebra (e.g., \texttt{"A2 + G2"}), and \texttt{"projection\_matrix"}, which encodes the two-dimensional integer or rational Bourbaki projection matrix $P$. This caching architecture bypasses the $O(N^3)$ computational overhead of dynamic Dynkin topology pseudo-inversion and permutation matching.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ json}
+
+\ControlFlowTok{with} \BuiltInTok{open}\NormalTok{(}\StringTok{"mqtools/hilbert\_series/algebra/branching\_cache.json"}\NormalTok{, }\StringTok{"r"}\NormalTok{) }\ImportTok{as}\NormalTok{ f:}
+\NormalTok{    cache = json.load(f)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{f"Keys in cache: \{}\BuiltInTok{len}\NormalTok{(cache.keys())\}\textquotesingle{}\textquotesingle{}\textquotesingle{}"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{f"G2 cached targets: \{[t[\textquotesingle{}target\textquotesingle{}] }\ControlFlowTok{for}\NormalTok{ t }\KeywordTok{in}\NormalTok{ cache.get(\textquotesingle{}G2\textquotesingle{}, [])]\}"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Keys in cache: 119}
+\NormalTok{G2 cached targets: [\textquotesingle{}A2\textquotesingle{}, \textquotesingle{}A1 + A1\textquotesingle{}, \textquotesingle{}A1 + U1\textquotesingle{}]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{projection\_matrix}}{projection\_matrix}}\label{projectionmatrix}
+
+Computes or retrieves the linear projection matrix \(P\) mapping the weight space of the origin algebra \(\mathfrak{g}\) to the weight space of the target subalgebra \(\mathfrak{h}\).
+
+The returned projection matrix is strictly expressed in the Bourbaki convention. It evaluates branchings via \texttt{BranchingEngine.get\_subalgebras()}, which hits a high-speed JSON cache for ranks \(\le 30\). If the origin is uncached, it dynamically generates the maximal embeddings by deleting nodes from the extended Dynkin diagram (regular subalgebras) or applying parameterized matrix rules (special S-subalgebras).
+
+The function acts invariantly under permutations of the target's direct product components. The target subalgebra may be provided either as a string sum (e.g., \texttt{"A1 + A5"}) or a list of components (e.g., \texttt{["A5", "A1"]}). The resulting matrix rows are automatically permuted to guarantee precise alignment with the user's requested component ordering.
+
+\textbf{Arguments:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{origin} (\texttt{str}): The origin Lie algebra \(\mathfrak{g}\) (e.g., \texttt{"E6"}).
+\item
+  \texttt{target} (\texttt{Union[str,\ list]}): The target maximal subalgebra \(\mathfrak{h}\) (e.g., \texttt{"A1 + A5"} or \texttt{["A5", "A1"]}).
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ projection\_matrix}
+
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Projection Matrix for E6 -> A1 + A5"}\NormalTok{)}
+\NormalTok{P1 }\OperatorTok{=}\NormalTok{ projection\_matrix(}\StringTok{"E6"}\NormalTok{, }\StringTok{"A1 + A5"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(P1)}
+
+\BuiltInTok{print}\NormalTok{(}\StringTok{"\textbackslash{}nProjection Matrix for E6 -> A5 + A1 (Permuted rows)"}\NormalTok{)}
+\NormalTok{P2 }\OperatorTok{=}\NormalTok{ projection\_matrix(}\StringTok{"E6"}\NormalTok{, [}\StringTok{"A5"}\NormalTok{, }\StringTok{"A1"}\NormalTok{])}
+\BuiltInTok{print}\NormalTok{(P2)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Projection Matrix for E6 -> A1 + A5}
+\NormalTok{[[1 2 2 3 2 1]}
+\NormalTok{ [1 0 0 0 0 0]}
+\NormalTok{ [0 0 1 0 0 0]}
+\NormalTok{ [0 0 0 1 0 0]}
+\NormalTok{ [0 0 0 0 1 0]}
+\NormalTok{ [0 0 0 0 0 1]]}
+
+\NormalTok{Projection Matrix for E6 -> A5 + A1 (Permuted rows)}
+\NormalTok{[[1 0 0 0 0 0]}
+\NormalTok{ [0 0 1 0 0 0]}
+\NormalTok{ [0 0 0 1 0 0]}
+\NormalTok{ [0 0 0 0 1 0]}
+\NormalTok{ [0 0 0 0 0 1]}
+\NormalTok{ [1 2 2 3 2 1]]}
+\end{Highlighting}
+\end{Shaded}
+
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.characters}}{mqtools.hilbert\_series.algebra.characters}}\label{mqtools.hilbert_series.algebra.characters}
+\label{mqtools.hilbert_series.algebra.characters}
+
+\textbf{Required Modules:}
+\texttt{mqtools.hilbert\_series.algebra.characters}, \texttt{sympy}
+
+\subsubsection{\texorpdfstring{\texttt{StarProduct}}{StarProduct}}\label{starproduct}
+
+Given a matrix \texttt{A\_matrix} where each row corresponds to a root
+or weight vector \(\alpha\), this function computes the monomial
+\(\prod_i T_i^{\alpha_i}\) for each row.
+
+\textbf{Formula:}
+\[ \prod_j (T_{\text{vars}})_j^{(A_{\text{matrix}})_{ij}} \]
+
+\textbf{Arguments:} - \texttt{A\_matrix} (\texttt{list} or
+\texttt{numpy.ndarray}): The matrix of exponent vectors. -
+\texttt{T\_vars} (\texttt{list} of \texttt{sympy.Symbol}): The list of
+variables \(T_i\).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ StarProduct}
+
+\NormalTok{A }\OperatorTok{=}\NormalTok{ [[}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]]}
+\NormalTok{T }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}t1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}t2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(StarProduct(A, T))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[t1, t2, t2/t1]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{FugRoots}}{FugRoots}}\label{fugroots}
+
+Evaluates the sum over all non-zero roots \(\alpha \in \Phi\) of the
+corresponding fugacity monomials \(\prod_i x_i^{\alpha_i}\). Cartan
+elements (which evaluate to \(1\)) are explicitly excluded from the
+summation.
+
+\textbf{Formula:}
+\[ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
+
+\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
+The Lie algebra identifier or instance. - \texttt{x\_vars}
+(\texttt{list} of \texttt{sympy.Symbol}): The list of variables \(x_i\).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FugRoots}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(sp.expand(FugRoots(}\StringTok{"A2"}\NormalTok{, x)))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{x1**2/x2 + x1*x2 + x1/x2**2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{FugRep}}{FugRep}}\label{fugrep}
+
+Generates the list of weight monomials \(\prod_i x_i^{w_i}\) for a
+representation of the Lie algebra \(G\) characterized by the highest
+weight \texttt{dynkin}. The weights are expanded according to their
+multiplicities.
+
+\textbf{Formula:} \[ \left\{ \prod_i x_i^{w_i} \right\}_{w \in R} \]
+where each weight appears according to its multiplicity \(m_w\).
+
+\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
+The Lie algebra identifier or instance. - \texttt{dynkin} (\texttt{list}
+of \texttt{int}): The Dynkin labels for the highest weight. -
+\texttt{x\_vars} (\texttt{list} of \texttt{sympy.Symbol}): The list of
+variables \(x_i\).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FugRep}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ FugRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)])}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[x1, x2/x1, 1/x2]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{TFRep}}{TFRep}}\label{tfrep}
+
+Computes the character \(\chi_R\) of the representation \(R\) of the Lie
+algebra \(G\) characterized by the highest weight \texttt{dynkin}. If no
+variables are provided, generic variables \(z_i\) are generated.
+
+\textbf{Formula:} \[ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} \]
+
+\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
+The Lie algebra identifier or instance. - \texttt{dynkin} (\texttt{list}
+of \texttt{int}): The Dynkin labels for the highest weight. -
+\texttt{vars} (\texttt{list} of \texttt{sympy.Symbol}, optional): The
+list of variables \(z_i\).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ TFRep}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(sp.expand(TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{x1 + 1/x2 + x2/x1}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{GetAdjointChar}}{GetAdjointChar}}\label{getadjointchar}
+
+Computes the character of the adjoint representation for the specified
+Lie algebra \texttt{alg\_str}. It evaluates the sum over all roots and
+includes the Cartan elements by adding the rank of the algebra.
+
+\textbf{Formula:}
+\[ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
+
+\textbf{Arguments:} - \texttt{alg\_str} (\texttt{str}): The Lie algebra
+string identifier. - \texttt{x\_vars} (\texttt{list} of
+\texttt{sympy.Symbol}): The list of variables \(x_i\).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ GetAdjointChar}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(sp.expand(GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{x1**2/x2 + x1*x2 + x1/x2**2 + 2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{MakeItCharacter}}{MakeItCharacter}}\label{makeitcharacter}
+
+Evaluates the composite adjoint character for a list of algebra
+configurations (e.g., \texttt{{[}"A2\ +\ B2"{]}}). It partitions the
+flattened list \texttt{vars\_list} according to the rank of each
+component algebra and sums the individual adjoint characters.
+
+\textbf{Formula:} \[ \sum_{a} \chi_{\text{adj}, a}(v^{(a)}) \] where
+\(v^{(a)}\) represents the subset of variables allocated to the \(a\)-th
+algebra component.
+
+\textbf{Arguments:} - \texttt{configs} (\texttt{list} of \texttt{str}):
+The algebra configuration strings. - \texttt{vars\_list} (\texttt{list}
+of \texttt{sympy.Symbol}): The flattened list of variables.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ MakeItCharacter}
+
+\NormalTok{vars\_list }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}v1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v2\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v3\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ MakeItCharacter([}\StringTok{"A2 + U1"}\NormalTok{], vars\_list)])}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[v1**2/v2 + v1*v2 + v1/v2**2 + 3 + v2**2/v1 + 1/(v1*v2) + v2/v1**2]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{IdentifyAndMap}}{IdentifyAndMap}}\label{identifyandmap}
+
+Identifies the Lie algebra corresponding to the character polynomial
+\texttt{poly} and computes the Weyl mapping from \texttt{vars\_source}
+to \texttt{vars\_target}. It determines the dimension by evaluating the
+character at \(1\), determines candidate algebras, and attempts to find
+a matching simple root basis.
+
+\textbf{Formula:} \[ \chi(x)\Big|_{x=1} = \dim(R) \] followed by the
+identification of the permutation matrix matching
+\(\text{vars}_{\text{source}}\) to \(\text{vars}_{\text{target}}\).
+
+\textbf{Arguments:} - \texttt{poly} (\texttt{sympy.Expr}): The character
+polynomial. - \texttt{vars\_source} (\texttt{list} of
+\texttt{sympy.Symbol}): The source variables. - \texttt{vars\_target}
+(\texttt{list} of \texttt{sympy.Symbol}): The target variables.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ IdentifyAndMap, GetAdjointChar}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{poly\_src }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
+\BuiltInTok{print}\NormalTok{(IdentifyAndMap(poly\_src, x, y\_vars))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Input Source Rank (found): 2 | Init Target Rank: 2 | Dimension: 8}
+\NormalTok{Testing configurations for rank 3...}
+\NormalTok{Testing configurations for rank 2...}
+\NormalTok{  {-}\textgreater{} Testing config: A2}
+\NormalTok{Match Found with A2!}
+\NormalTok{\{\textquotesingle{}config\textquotesingle{}: \textquotesingle{}A2\textquotesingle{}, \textquotesingle{}mapping\textquotesingle{}: \{x1: y1, x2: y2\}\}}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{monomial\_coefficient}}{monomial\_coefficient}}\label{monomial_coefficient}
+
+Extracts the coefficient of the specified monomial from the polynomial
+expression \texttt{expr}.
+
+\textbf{Formula:} Extracts the coefficient of
+\(\prod_i \text{vars}_i^{\text{exponents}_i}\).
+
+\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The
+polynomial expression. - \texttt{vars} (\texttt{list} of
+\texttt{sympy.Symbol}): The list of variables. - \texttt{exponents}
+(\texttt{list} of \texttt{int}): The target exponents for each variable.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ monomial\_coefficient}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{expr }\OperatorTok{=} \DecValTok{3} \OperatorTok{*}\NormalTok{ x[}\DecValTok{0}\NormalTok{]}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x[}\DecValTok{1}\NormalTok{] }\OperatorTok{+} \DecValTok{5} \OperatorTok{*}\NormalTok{ x[}\DecValTok{0}\NormalTok{] }\OperatorTok{*}\NormalTok{ x[}\DecValTok{1}\NormalTok{]}\OperatorTok{**}\DecValTok{2}
+\BuiltInTok{print}\NormalTok{(monomial\_coefficient(expr, x, [}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{]))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{3}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{highest\_weights\_from}}{highest\_weights\_from}}\label{highest_weights_from}
+
+Identifies the highest weights of the character polynomial \texttt{expr}
+for the specified \texttt{algebra}. It extracts all weight vectors and
+determines the maximal elements under the partial ordering induced by
+the simple roots.
+
+\textbf{Formula:} Extracts \(w\) such that \(w \ge w'\) for all weights
+\(w'\) in the support of the character polynomial.
+
+\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The character
+polynomial. - \texttt{vars} (\texttt{list} of \texttt{sympy.Symbol}):
+The list of variables. - \texttt{algebra} (\texttt{str} or
+\texttt{RootSpace}): The Lie algebra identifier. Default is
+\texttt{"A"}.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ highest\_weights\_from, GetAdjointChar}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{char\_adj }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
+\BuiltInTok{print}\NormalTok{(highest\_weights\_from(char\_adj, x, }\StringTok{"A2"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[(1, 1)]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{character\_decomposition}}{character\_decomposition}}\label{character_decomposition}
+
+Decomposes a polynomial \texttt{expr} into a sum of irreducible
+characters of the specified \texttt{algebra}. It iteratively identifies
+highest weights, extracts their coefficients, and subtracts the
+corresponding irreducible characters.
+
+\textbf{Formula:} \[ \chi(x) = \sum_{R} m_R \chi_R(x) \] Returns a
+dictionary mapping the highest weight of \(R\) to its multiplicity
+\(m_R\).
+
+\textbf{Arguments:} - \texttt{expr} (\texttt{sympy.Expr}): The character
+polynomial. - \texttt{vars} (\texttt{list} of \texttt{sympy.Symbol}):
+The list of variables. - \texttt{algebra} (\texttt{str} or
+\texttt{RootSpace}): The Lie algebra identifier. Default is
+\texttt{"A"}. - \texttt{max\_iter} (\texttt{int}): Maximum decomposition
+iterations. Default is \texttt{30}.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ character\_decomposition, TFRep}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{expr2 }\OperatorTok{=}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x) }\OperatorTok{*}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], x)}
+\BuiltInTok{print}\NormalTok{(character\_decomposition(expr2, x, }\StringTok{"A2"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{\{(1, 1): 1, (0, 0): 1\}}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{higgs\_bifundamental\_character}}{higgs\_bifundamental\_character}}\label{higgs_bifundamental_character}
+
+Evaluates the character lists for the representations of \(U\) and
+\(V\). For a bifundamental hypermultiplet, the full character would sum
+to \(\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V\), but this function
+exposes the individual character lists for further manipulation.
+
+\textbf{Formula:} Evaluates and returns \(\chi_U\) and \(\chi_V\).
+
+\textbf{Arguments:} - \texttt{u\_rep\_str} (\texttt{str}): The Lie
+algebra string for \(U\). - \texttt{u\_dynkin} (\texttt{list} of
+\texttt{int}): The Dynkin labels for \(U\). - \texttt{v\_rep\_str}
+(\texttt{str}): The Lie algebra string for \(V\). - \texttt{v\_dynkin}
+(\texttt{list} of \texttt{int}): The Dynkin labels for \(V\). -
+\texttt{x\_vars\_u} (\texttt{list} of \texttt{sympy.Symbol}): The
+variables for \(U\). - \texttt{x\_vars\_v} (\texttt{list} of
+\texttt{sympy.Symbol}): The variables for \(V\).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ higgs\_bifundamental\_character}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{y }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{)]}
+\NormalTok{char\_u, char\_v }\OperatorTok{=}\NormalTok{ higgs\_bifundamental\_character(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], }\StringTok{"A1"}\NormalTok{, [}\DecValTok{1}\NormalTok{], x, y)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"char\_u:"}\NormalTok{, [sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ char\_u])}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"char\_v:"}\NormalTok{, [sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ char\_v])}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{char\_u: [x1, x2/x1, 1/x2]}
+\NormalTok{char\_v: [y1, 1/y1]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{FindWeylMapping}}{FindWeylMapping}}\label{findweylmapping}
+
+Determines the variable transformation from \texttt{vars\_src} to
+\texttt{vars\_tgt} that maps the character polynomial \texttt{poly\_src}
+to \texttt{poly\_tgt}. It extracts the exponent matrices for both
+polynomials and reconstructs the corresponding simple root bases to
+identify the permutation matrix.
+
+\textbf{Formula:} Finds a mapping \(M\) such that
+\(\chi(x_1, \dots, x_n) = \chi(y_{M(1)}, \dots, y_{M(n)})\).
+
+\textbf{Arguments:} - \texttt{poly\_src} (\texttt{sympy.Expr}): The
+source character polynomial. - \texttt{vars\_src} (\texttt{list} of
+\texttt{sympy.Symbol}): The source variables. - \texttt{poly\_tgt}
+(\texttt{sympy.Expr}): The target character polynomial. -
+\texttt{vars\_tgt} (\texttt{list} of \texttt{sympy.Symbol}): The target
+variables.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FindWeylMapping, GetAdjointChar}
+
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
+\NormalTok{poly\_src }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
+\NormalTok{poly\_tgt }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, y\_vars)}
+\BuiltInTok{print}\NormalTok{(FindWeylMapping(poly\_src, x, poly\_tgt, y\_vars))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{\{x1: y1, x2: y2\}}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{haar\_measure}}{haar\_measure}}\label{haar_measure}
+
+Returns the Haar measure and the variables for the specified group.
+Implementation matches LieART positive roots mapping.
+
+\textbf{Formula:}
+\[ \prod_{\alpha \in \Phi^+} \left(1 - \prod_i z_i^{\alpha_i}\right) \]
+Constructs the SymPy product over positive roots.
+
+\textbf{Arguments:} - \texttt{group\_type} (\texttt{str}): The Lie group
+identifier (e.g., \texttt{"U"}, \texttt{"SU"}, \texttt{"USp"},
+\texttt{"SO"}). - \texttt{rank} (\texttt{int}): The rank of the group. -
+\texttt{epsilon} (\texttt{int}, optional): Topology paramenter used
+primarily for distinguishing \(B_r\) and \(D_r\) families for SO groups
+(e.g., epsilon=1 corresponds to \(B\), epsilon=-1 corresponds to \(D\)).
+Default is 0. - \texttt{vars\_prefix} (\texttt{str}, optional): The
+prefix for the generated variables (default is \texttt{"z"}).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ haar\_measure}
+
+\NormalTok{measure, }\BuiltInTok{vars} \OperatorTok{=}\NormalTok{ haar\_measure(}\StringTok{"USp"}\NormalTok{, }\DecValTok{2}\NormalTok{, vars\_prefix}\OperatorTok{=}\StringTok{"z"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Variables: [z\_1, z\_2, z\_3]}
+\NormalTok{Measure: z\_1**3 {-} z\_1**2*z\_2**2 {-} z\_1**2/z\_2 + z\_2**3 + 1 {-} z\_2**2/z\_1}
+\end{Highlighting}
+\end{Shaded}
 
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
@@ -9433,8 +9644,6 @@ name (e.g., \texttt{\textquotesingle{}A2\textquotesingle{}},
 \NormalTok{[\textquotesingle{}G2(a1)\textquotesingle{}]}
 \end{Highlighting}
 \end{Shaded}
-
-\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
 
 

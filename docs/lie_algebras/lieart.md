@@ -393,11 +393,11 @@ Computes the dimension of the irreducible representation specified by a highest 
 ```python
 from mqtools.hilbert_series.algebra.lieart import RootSpace, weyl_dimension
 rs = RootSpace("A2")
-print(weyl_dimension(rs, (1, 0)))
+print(weyl_dimension(rs, (1, 1)))
 ```
 Output:
-```
-3
+```text
+8
 ```
 
 ### casimir_invariant
@@ -414,7 +414,7 @@ rs = RootSpace("A2")
 print(casimir_invariant(rs, (1, 0)))
 ```
 Output:
-```
+```text
 4/3
 ```
 
@@ -432,7 +432,7 @@ rs = RootSpace("A2")
 print(index_of(rs, (1, 0)))
 ```
 Output:
-```
+```text
 1
 ```
 
@@ -447,11 +447,14 @@ Generates the complete Weyl orbit of a weight. Iterative application of simple W
 ```python
 from mqtools.hilbert_series.algebra.lieart import RootSpace, orbit
 rs = RootSpace("A2")
-print(orbit(rs, (1, 0)))
+for w in orbit(rs, (1, 0)):
+    print(w)
 ```
 Output:
-```
-[(1, 0), (0, -1), (-1, 1)]
+```text
+(1, 0)
+(0, -1)
+(-1, 1)
 ```
 
 ### dim_orbit
@@ -468,7 +471,7 @@ rs = RootSpace("A2")
 print(dim_orbit(rs, (1, 0)))
 ```
 Output:
-```
+```text
 3
 ```
 
@@ -482,11 +485,14 @@ Constructs the Weyl orbit of the highest weight defining the minimal-dimensional
 ```python
 from mqtools.hilbert_series.algebra.lieart import RootSpace, lowest_orbit
 rs = RootSpace("A2")
-print(lowest_orbit(rs))
+for w in lowest_orbit(rs):
+    print(w)
 ```
 Output:
-```
-[(1, 0), (0, -1), (-1, 1)]
+```text
+(1, 0)
+(0, -1)
+(-1, 1)
 ```
 
 ### RepSum
@@ -500,14 +506,13 @@ The `RepSum` class models a formal sum of irreducible representations of a semi-
 ```python
 from mqtools.hilbert_series.algebra.lieart import RootSpace, RepSum
 rs = RootSpace("A2")
-result = RepSum(rs)
-result[(1, 1)] = 1
-result[(0, 0)] = 1
-print(result)
+rsum1 = RepSum(rs, {(1, 0): 2, (0, 1): 1})
+rsum2 = RepSum(rs, {(1, 0): 1})
+print(rsum1 + rsum2)
 ```
 Output:
-```
-$[1, 1] \oplus [0, 0]$
+```text
+$[0, 1] \oplus 3 \times [1, 0]$
 ```
 
 ### decompose_product
@@ -526,12 +531,12 @@ Here, $\Phi(\lambda_1)$ is the set of weights of $V_{\lambda_1}$, $\rho$ is the 
 ```python
 from mqtools.hilbert_series.algebra.lieart import RootSpace, Representation, decompose_product
 rs = RootSpace("A2")
-rep1 = Representation(rs, [1, 0])
-rep2 = Representation(rs, [0, 1])
+rep1 = Representation(rs, (1, 0))
+rep2 = Representation(rs, (0, 1))
 print(decompose_product(rep1, rep2))
 ```
 Output:
-```
+```text
 $[1, 1] \oplus [0, 0]$
 ```
 
@@ -545,17 +550,16 @@ Branches an irreducible representation of a Lie algebra into a regular subalgebr
 
 **Example Usage:**
 ```python
-import numpy as np
-from mqtools.hilbert_series.algebra.lieart import RootSpace, Representation, decompose_irrep
-rs = RootSpace("A2")
-target = RootSpace("A1")
-rep = Representation(rs, [1, 0])
-proj = np.array([[1, 0]])
-print(decompose_irrep(rep, target, proj))
+from mqtools.hilbert_series.algebra.lieart import RootSpace, Representation, BranchingEngine, decompose_irrep
+rs_G2 = RootSpace("G2")
+rs_A2 = RootSpace("A2")
+proj = next(p for a, p in BranchingEngine.get_subalgebras("G2") if a == "A2")
+rep = Representation(rs_G2, (1, 0))
+print(decompose_irrep(rep, rs_A2, proj))
 ```
 Output:
-```
-$[1] \oplus [0]$
+```text
+$[0, 1] \oplus [1, 0] \oplus [0, 0]$
 ```
 
 ### get_conjugate_weight
@@ -573,11 +577,11 @@ Computes the highest weight of the conjugate representation $\bar{\lambda}$ corr
 **Example Usage:**
 ```python
 from mqtools.hilbert_series.algebra.lieart import get_conjugate_weight
-print(get_conjugate_weight((1, 0, 0, 0, 0, 0), "E6"))
+print(get_conjugate_weight((1, 0), "A2"))
 ```
 Output:
-```
-(0, 0, 0, 0, 0, 1)
+```text
+(0, 1)
 ```
 
 ### get_conjugate_irrep
@@ -589,15 +593,12 @@ Evaluates the conjugation transformation over a representation structure, servin
 
 **Example Usage:**
 ```python
-from mqtools.hilbert_series.algebra.lieart import RootSpace, RepSum, get_conjugate_irrep
-rs = RootSpace("A2")
-result = RepSum(rs)
-result[(1, 0)] = 2
-print(get_conjugate_irrep(result))
+from mqtools.hilbert_series.algebra.lieart import get_conjugate_irrep
+print(get_conjugate_irrep((1, 0), "A2"))
 ```
 Output:
-```
-$2 \times [0, 1]$
+```text
+(0, 1)
 ```
 
 ### is_real_irrep
@@ -613,7 +614,7 @@ from mqtools.hilbert_series.algebra.lieart import is_real_irrep
 print(is_real_irrep((1, 1), "A2"))
 ```
 Output:
-```
+```text
 True
 ```
 
@@ -630,7 +631,7 @@ from mqtools.hilbert_series.algebra.lieart import is_complex_irrep
 print(is_complex_irrep((1, 0), "A2"))
 ```
 Output:
-```
+```text
 True
 ```
 
@@ -646,8 +647,10 @@ from mqtools.hilbert_series.algebra.lieart import adjoint_highest_weight
 print(adjoint_highest_weight("F4"))
 ```
 Output:
-```
+```text
 (1, 0, 0, 0)
+```
+
 ### BranchingEngine
 Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
 
@@ -674,6 +677,163 @@ Output:
        [ 0,  1]])), ('A1 + A1', array([[-1, -2],
        [ 1,  0]])), ('A1 + U1', array([[0, 1],
        [1, 0]])), ('A1 + U1', array([[1, 0],
-       [0, 1]]))
-]
+       [0, 1]]))]
+```
+
+### `_ParametrizedSpecialEmbeddings`
+Encodes the infinite parameterized families of maximal special embeddings (S-subalgebras) for classical Lie algebras. It generates the topological mapping matrices across families such as $A_{2k} \supset B_k$ and $C_t \supset C_m \oplus D_s$.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import _ParametrizedSpecialEmbeddings
+
+for alg, proj in _ParametrizedSpecialEmbeddings.generate("A3"):
+    print(f"{alg}:\
+{proj}\
+")
+```
+Output:
+```text
+C2:
+[[1 0 1]
+ [0 1 0]]
+
+A1 + A1:
+[[1 0 1]
+ [1 2 1]]
+```
+
+### `_discover_special_subalgebras`
+Extracts maximal special embeddings (S-subalgebras) by evaluating the origin algebra against hardcoded sporadic exceptional embeddings and parameterized infinite classical families. It translates all extracted Slansky projection matrices natively into the Bourbaki convention.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import BranchingEngine
+
+for alg, proj in BranchingEngine._discover_special_subalgebras("F4"):
+    print(f"{alg}:\
+{proj}\
+")
+```
+Output:
+```text
+B4:
+[[-2 -3 -2 -1]
+ [ 1  0  0  0]
+ [ 0  1  0  0]
+ [ 0  0  1  0]]
+
+A1 + C3:
+[[-2 -3 -2 -1]
+ [ 0  0  0  1]
+ [ 0  0  1  0]
+ [ 0  1  0  0]]
+
+A1:
+[[22 42 30 16]]
+
+A1 + G2:
+[[4 8 6 4]
+ [0 1 0 0]
+ [1 0 1 0]]
+```
+
+### `_get_extended_cartan_and_projection`
+Constructs the extended Cartan matrix $A^{(1)}$ for a given simple Lie algebra by adjoining the affine node associated with the adjoint representation's highest weight. It simultaneously computes the canonical projection matrix $P$ that maps the extended root system back to the finite algebra.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import BranchingEngine
+
+A_ext, M_full = BranchingEngine._get_extended_cartan_and_projection("G2")
+print("Extended Cartan:\n", A_ext)
+print("Projection Matrix P:\n", M_full)
+```
+Output:
+```
+Extended Cartan:
+ [[ 2  0 -1]
+ [ 0  2 -1]
+ [-1 -3  2]]
+Projection Matrix P:
+ [[-1 -2]
+ [ 1  0]
+ [ 0  1]]
+```
+
+### `_discover_regular_subalgebras`
+Extracts maximal regular subalgebras $\mathfrak{h} \subset \mathfrak{g}$ by systematically deleting nodes from the extended Dynkin diagram characterized by prime Dynkin labels. It yields the subalgebra identifier and the corresponding Bourbaki projection matrix $P$, resolving the $U(1)$ charge vectors for non-semisimple targets by enforcing Weyl group invariance.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import BranchingEngine
+
+print(BranchingEngine._discover_regular_subalgebras("G2"))
+```
+Output:
+```
+[('A2', array([[0, 1],
+       [1, 1]])), ('A1 + A1', array([[1, 2],
+       [1, 0]])), ('A1 + U1', array([[0, 1],
+       [2, 3]]))]
+```
+
+### `branching_cache.json`
+The `branching_cache.json` artifact serializes the exhaustive classification of regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ across 119 simple Lie algebras. The schema organizes the data as a dictionary keyed by the origin algebra string (e.g., `"E6"`). Each key maps to a list of target subalgebra objects containing two strict attributes: `"target"`, which specifies the target algebra (e.g., `"A2 + G2"`), and `"projection_matrix"`, which encodes the two-dimensional integer or rational Bourbaki projection matrix $P$. This caching architecture bypasses the $O(N^3)$ computational overhead of dynamic Dynkin topology pseudo-inversion and permutation matching.
+
+**Example Usage:**
+```python
+import json
+
+with open("mqtools/hilbert_series/algebra/branching_cache.json", "r") as f:
+    cache = json.load(f)
+print(f"Keys in cache: {len(cache.keys())}")
+print(f"G2 cached targets: {[t['target'] for t in cache.get('G2', [])]}")
+```
+Output:
+```
+Keys in cache: 119
+G2 cached targets: ['A2', 'A1 + A1', 'A1 + U1']
+```
+
+### `projection_matrix`
+Computes or retrieves the linear projection matrix $P$ mapping the weight space of the origin algebra $\mathfrak{g}$ to the weight space of the target subalgebra $\mathfrak{h}$.
+
+The returned projection matrix is strictly expressed in the Bourbaki convention. It evaluates branchings via `BranchingEngine.get_subalgebras()`, which hits a high-speed JSON cache for ranks $\le 30$. If the origin is uncached, it dynamically generates the maximal embeddings by deleting nodes from the extended Dynkin diagram (regular subalgebras) or applying parameterized matrix rules (special S-subalgebras).
+
+The function acts invariantly under permutations of the target's direct product components. The target subalgebra may be provided either as a string sum (e.g., `"A1 + A5"`) or a list of components (e.g., `["A5", "A1"]`). The resulting matrix rows are automatically permuted to guarantee precise alignment with the user's requested component ordering.
+
+**Arguments:**
+- `origin` (`str`): The origin Lie algebra $\mathfrak{g}$ (e.g., `"E6"`).
+- `target` (`Union[str, list]`): The target maximal subalgebra $\mathfrak{h}$ (e.g., `"A1 + A5"` or `["A5", "A1"]`).
+
+**Example Usage:**
+```python
+from mqtools import projection_matrix
+
+print("Projection Matrix for E6 -> A1 + A5")
+P1 = projection_matrix("E6", "A1 + A5")
+print(P1)
+
+print("\nProjection Matrix for E6 -> A5 + A1 (Permuted rows)")
+P2 = projection_matrix("E6", ["A5", "A1"])
+print(P2)
+```
+Output:
+```text
+Projection Matrix for E6 -> A1 + A5
+[[1 2 2 3 2 1]
+ [1 0 0 0 0 0]
+ [0 0 1 0 0 0]
+ [0 0 0 1 0 0]
+ [0 0 0 0 1 0]
+ [0 0 0 0 0 1]]
+
+Projection Matrix for E6 -> A5 + A1 (Permuted rows)
+[[1 0 0 0 0 0]
+ [0 0 1 0 0 0]
+ [0 0 0 1 0 0]
+ [0 0 0 0 1 0]
+ [0 0 0 0 0 1]
+ [1 2 2 3 2 1]]
 ```
