@@ -837,3 +837,52 @@ Projection Matrix for E6 -> A5 + A1 (Permuted rows)
  [0 0 0 0 0 1]
  [1 2 2 3 2 1]]
 ```
+
+### decompose_representation
+Computes the branching rule of an irreducible representation of a Lie algebra $\mathfrak{g}$ into representations of a regular or special maximal subalgebra $\mathfrak{h}$ via the peeling algorithm.
+
+Given a highest weight $\Lambda_{\mathfrak{g}}$, the algorithm evaluates the full weight system of the representation by computing Weyl orbits and Freudenthal multiplicities. A projection matrix $P$ maps every origin weight $w$ to a projected weight $P w$ in the weight space of $\mathfrak{h}$. 
+
+Isolating the direct sum components of $\mathfrak{h}$ requires iteratively identifying the highest weight in the projected pool, generating its full target weight system, and subtracting these weights with their multiplicities from the pool until exhaustion. The procedure returns a dictionary mapping the highest weights of the extracted $\mathfrak{h}$-representations to their multiplicities. For product subalgebras $\mathfrak{h}_1 \oplus \mathfrak{h}_2$, the keys are partitioned into nested tuples corresponding to each semisimple factor. Any $U(1)$ factors are explicitly separated as 1-tuples representing the $U(1)$ charge.
+
+Setting `slanski=True` interprets the input highest weight and formats the output Dynkin labels according to the Slansky numbering convention. All internal algebraic evaluations strictly adhere to the Bourbaki convention.
+
+**Arguments:**
+- `origin_algebra` (`str`): The string representation of the origin algebra $\mathfrak{g}$.
+- `target_algebra` (`str`): The string representation of the target maximal subalgebra $\mathfrak{h}$.
+- `dynkin_label` (`tuple`): The highest weight $\Lambda_{\mathfrak{g}}$ of the irreducible representation.
+- `slanski` (`bool`, optional): If True, interprets and formats Dynkin labels in the Slansky convention. Defaults to False.
+
+**Returns:**
+- `dict`: A dictionary mapping the extracted target representations to their integer multiplicities.
+
+**Example Usage:**
+```python
+from mqtools import decompose_representation
+
+print("F4 -> A2 + A2 (Bourbaki Convention)")
+print(decompose_representation("F4", "A2 + A2", (1, 0, 0, 0)))
+
+print("\nF4 -> A2 + A2 (Slansky Convention)")
+print(decompose_representation("F4", "A2 + A2", (1, 0, 0, 0), slanski=True))
+
+print("\nE7 -> E6 + U1 (Bourbaki Convention)")
+print(decompose_representation("E7", "E6 + U1", (0, 0, 0, 0, 0, 0, 1)))
+
+print("\nE7 -> E6 + U1 (Slansky Convention)")
+print(decompose_representation("E7", "E6 + U1", (0, 0, 0, 0, 0, 1, 0), slanski=True))
+```
+Output:
+```text
+F4 -> A2 + A2 (Bourbaki Convention)
+{((1, 0), (0, 2)): 1, ((0, 1), (2, 0)): 1, ((1, 1), (0, 0)): 1, ((0, 0), (1, 1)): 1}
+
+F4 -> A2 + A2 (Slansky Convention)
+{((1, 0), (0, 2)): 1, ((0, 1), (2, 0)): 1, ((1, 1), (0, 0)): 1, ((0, 0), (1, 1)): 1}
+
+E7 -> E6 + U1 (Bourbaki Convention)
+{((0, 0, 0, 0, 0, 1), (1,)): 1, ((1, 0, 0, 0, 0, 0), (-1,)): 1, ((0, 0, 0, 0, 0, 0), (3,)): 1, ((0, 0, 0, 0, 0, 0), (-3,)): 1}
+
+E7 -> E6 + U1 (Slansky Convention)
+{((0, 0, 0, 0, 1, 0), (1,)): 1, ((1, 0, 0, 0, 0, 0), (-1,)): 1, ((0, 0, 0, 0, 0, 0), (3,)): 1, ((0, 0, 0, 0, 0, 0), (-3,)): 1}
+```

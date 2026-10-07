@@ -99,7 +99,8 @@ from .hilbert_series import (
     is_complex_irrep,
     adjoint_highest_weight,
     BranchingEngine,
-    projection_matrix
+    projection_matrix,
+    decompose_representation
 )
 
 # Import nilpotent orbits tools
@@ -210,4 +211,5 @@ __all__ = [
     "nilpotent_orbits",
     "BranchingEngine",
     "projection_matrix",
+    "decompose_representation",
 ]

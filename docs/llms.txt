@@ -81,3 +81,4 @@ def adjoint_highest_weight(alg_str: str) -> tuple: Returns the Dynkin labels of 
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and their properties.
 class BranchingEngine(*args, **kwargs): Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
 def projection_matrix(origin: str, target: Union[str, list]) -> numpy.ndarray: Computes or retrieves the linear projection matrix $P$ mapping the weight space of the origin algebra
+def decompose_representation(origin_algebra: str, target_algebra: str, dynkin_label: tuple, slanski: bool = False) -> dict: Computes the branching rule of an irreducible representation of a Lie algebra $\mathfrak{g}$ into representations of a regular or special maximal subalgebra $\mathfrak{h}$ via the peeling algorithm.

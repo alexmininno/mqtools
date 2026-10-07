@@ -27,6 +27,7 @@ from .lieart import (
     adjoint_highest_weight,
     BranchingEngine,
     projection_matrix,
+    decompose_representation,
 )
 
 __all__ = [
@@ -50,4 +51,5 @@ __all__ = [
     "adjoint_highest_weight",
     "BranchingEngine",
     "projection_matrix",
+    "decompose_representation",
 ]

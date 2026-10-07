@@ -42,6 +42,7 @@ from .algebra.lieart import (
     adjoint_highest_weight,
     BranchingEngine,
     projection_matrix,
+    decompose_representation,
 )
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
@@ -90,4 +91,5 @@ __all__ = [
     "adjoint_highest_weight",
     "BranchingEngine",
     "projection_matrix",
+    "decompose_representation",
 ]
