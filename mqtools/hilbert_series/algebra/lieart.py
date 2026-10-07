@@ -1646,7 +1646,7 @@ class BranchingEngine:
     and node deletion) and special maximal embeddings (S-subalgebras) parametrized across infinite classical families
     and sporadic exceptional embeddings, mapping LieART algorithms strictly into the Bourbaki basis.
     """
-    
+
     _dict_specials_cache = None
 
     @staticmethod
@@ -1717,10 +1717,13 @@ class BranchingEngine:
         if BranchingEngine._dict_specials_cache is None:
             import json
             import os
-            cache_path = os.path.join(os.path.dirname(__file__), "special_embeddings.json")
+
+            cache_path = os.path.join(
+                os.path.dirname(__file__), "special_embeddings.json"
+            )
             with open(cache_path, "r") as f:
                 BranchingEngine._dict_specials_cache = json.load(f)
-        
+
         dict_specials = BranchingEngine._dict_specials_cache
         if algebra in dict_specials:
             for target_alg, matrix in dict_specials[algebra]:
