@@ -149,6 +149,9 @@ class RootSpace:
         self.D_int = self._compute_D_int()
 
     def _compute_D_int(self):
+        r"""
+        Evaluates the diagonal scaling matrix $D$ mapping the symmetrized inner product metric $G = A^{-1} D$. Ensures exact rational arithmetic for non-simply laced root lengths.
+        """
         from fractions import Fraction
 
         n = self.rank
@@ -371,6 +374,9 @@ class Representation:
         self.dominant_weights.sort(key=level)
 
     def _build_G_matrix(self):
+        r"""
+        Constructs the symmetric inner product metric $G$ required to evaluate scalar products $(\lambda, \mu)$ across the dominant weight lattice.
+        """
         A = self.rs.cartan_matrix
         n = self.rs.rank
         D_diag = [Fraction(1, 1)] * n
@@ -523,7 +529,7 @@ class Representation:
 
 
 def weyl_dimension(root_space: RootSpace, highest_weight: tuple) -> int:
-    """
+    r"""
     Computes the dimension of the irreducible representation specified by a
     highest weight $\lambda$ via the Weyl dimension formula. The implementation
     scales the inner products by the diagonal Cartan metric to account for
@@ -550,7 +556,7 @@ def weyl_dimension(root_space: RootSpace, highest_weight: tuple) -> int:
 
 
 def casimir_invariant(root_space: RootSpace, highest_weight: tuple) -> sp.Rational:
-    """
+    r"""
     Computes the quadratic Casimir invariant $C_2(\lambda)$ for the representation
     with highest weight $\lambda$. Evaluates the inner product
     $\\frac{1}{2}\\langle \\lambda, \\lambda+2\\rho\\rangle$ in the Dynkin basis
@@ -1229,6 +1235,9 @@ class _ParametrizedSpecialEmbeddings:
 
     @staticmethod
     def generate(algebra_str):
+        r"""
+        Evaluates the origin classical Lie algebra against mathematical rules for infinite parametrized families of special embeddings. Synthesizes a list of target representations and their Slansky projection matrices, computing symmetric and antisymmetric tensor product decompositions natively.
+        """
         import re
         import numpy as np
 
@@ -1864,7 +1873,7 @@ class _ParametrizedSpecialEmbeddings:
 
 
 class BranchingEngine:
-    """
+    r"""
     Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
 
     The projection matrix $P$ maps the weight space of the origin algebra $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$.
@@ -1881,6 +1890,9 @@ class BranchingEngine:
 
     @staticmethod
     def _get_bourbaki_to_slansky_matrix(algebra_str: str) -> np.ndarray:
+        r"""
+        Constructs the block-diagonal permutation matrix mapping the simple root basis from the Bourbaki convention to the Slansky convention. Essential for recovering proper target alignments after evaluating legacy branching rules.
+        """
         algebras = [a.strip() for a in algebra_str.split("+")]
         matrices = []
         import scipy.linalg
@@ -1978,10 +1990,16 @@ class BranchingEngine:
 
     @staticmethod
     def _get_standard_cartan(alg: str) -> np.ndarray:
+        r"""
+        Retrieves the exact integer Cartan matrix corresponding to the specified simple Lie algebra string.
+        """
         return RootSpace(alg).cartan_matrix
 
     @staticmethod
     def _cartan_to_digraph(A: np.ndarray):
+        r"""
+        Maps a Cartan matrix to a directed graph. Simple roots map to nodes, and non-zero Cartan matrix elements dictate the integer weights of the directed edges connecting them.
+        """
         import networkx as nx
 
         G = nx.DiGraph()
@@ -1996,6 +2014,9 @@ class BranchingEngine:
 
     @staticmethod
     def _identify_component(A_sub: np.ndarray):
+        r"""
+        Topologically matches an unknown Cartan sub-matrix to a standard simple Lie algebra by performing a directed graph isomorphism search. Returns the recognized simple algebra identifier and the precise node permutation required to align their simple roots.
+        """
         import networkx as nx
 
         G_sub = BranchingEngine._cartan_to_digraph(A_sub)

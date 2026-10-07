@@ -7679,6 +7679,36 @@ Output:
 Simple roots: [(1, 0), (1, np.int64(1)), (0, 1)]
 \end{verbatim}
 
+\subsubsection{\texorpdfstring{\texttt{\_compute\_D\_int}}{\_compute\_D\_int}}\label{compute_d_int}
+
+Evaluates the diagonal scaling matrix \(D\) mapping the symmetrized inner product metric \(G = A^{-1} D\). Ensures exact rational arithmetic for non-simply laced root lengths.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{self}: Reference to the \texttt{RootSpace} instance.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"C3"}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(rs.D\_int))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{array([1, 1, 2])}
+\end{Highlighting}
+\end{Shaded}
+
 \subsubsection{get\_positive\_roots\_simple}\label{get_positive_roots_simple}
 
 Constructs the positive roots \(\Phi^+\) expressed in the basis of
@@ -7900,6 +7930,37 @@ Output:
 Multiplicity: 0
 \end{verbatim}
 
+\subsubsection{\texorpdfstring{\texttt{\_build\_G\_matrix}}{\_build\_G\_matrix}}\label{build_g_matrix}
+
+Constructs the symmetric inner product metric \(G\) required to evaluate scalar products \((\lambda, \mu)\) across the dominant weight lattice.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{self}: Reference to the \texttt{Representation} instance.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"G2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
+\BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(rep.G))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{array([[2., 3.],}
+\NormalTok{       [3., 6.]])}
+\end{Highlighting}
+\end{Shaded}
+
 \subsubsection{inner\_product}\label{inner_product}
 
 Computes the inner product \(\langle w_1, w_2 \rangle\) between two
@@ -8039,6 +8100,35 @@ Output:
 \begin{verbatim}
 [((2/3, -1/3, -1/3), 1), ((-1/3, 2/3, -1/3), 1), ((-1/3, -1/3, 2/3), 1)]
 \end{verbatim}
+
+\subsubsection{canonicalize\_algebra}\label{canonicalize_algebra}
+
+Normalizes isomorphic Lie algebra aliases to their canonical string representation. Automatically handles product algebras by canonicalizing each component natively.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{alg\_str} (\texttt{str}): The algebra identifier to canonicalize.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ canonicalize\_algebra}
+\BuiltInTok{print}\NormalTok{(canonicalize\_algebra(}\StringTok{"B2 + C2 + D3"}\NormalTok{))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{C2 + C2 + A3}
+\end{Highlighting}
+\end{Shaded}
 
 \subsubsection{parse\_algebra}\label{parse_algebra}
 
@@ -8660,6 +8750,18 @@ The \texttt{BranchingEngine} natively evaluates both maximal regular subalgebras
 
 Encodes the infinite parameterized families of maximal special embeddings (S-subalgebras) for classical Lie algebras. It generates the topological mapping matrices across families such as $A_{2k} \supset B_k$ and $C_t \supset C_m \oplus D_s$.
 
+\paragraph{\texorpdfstring{\texttt{generate}}{generate}}\label{generate}
+
+Evaluates the origin classical Lie algebra against mathematical rules for infinite parametrized families of special embeddings. Synthesizes a list of target representations and their Slansky projection matrices, computing symmetric and antisymmetric tensor product decompositions natively.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{algebra\_str} (\texttt{str}): The origin classical Lie algebra identifier.
+\end{itemize}
+
 \textbf{Example Usage:}
 
 \begin{Shaded}
@@ -8682,6 +8784,140 @@ Encodes the infinite parameterized families of maximal special embeddings (S-sub
 \NormalTok{A1 + A1:}
 \NormalTok{[[1 0 1]}
 \NormalTok{ [1 2 1]]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_get\_bourbaki\_to\_slansky\_matrix}}{\_get\_bourbaki\_to\_slansky\_matrix}}\label{get_bourbaki_to_slansky_matrix}
+
+Constructs the block-diagonal permutation matrix mapping the simple root basis from the Bourbaki convention to the Slansky convention. Essential for recovering proper target alignments after evaluating legacy branching rules.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{algebra\_str} (\texttt{str}): The algebra identifier.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(BranchingEngine.\_get\_bourbaki\_to\_slansky\_matrix(}\StringTok{"E6"}\NormalTok{)))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{array([[1, 0, 0, 0, 0, 0],}
+\NormalTok{       [0, 0, 1, 0, 0, 0],}
+\NormalTok{       [0, 0, 0, 1, 0, 0],}
+\NormalTok{       [0, 0, 0, 0, 1, 0],}
+\NormalTok{       [0, 0, 0, 0, 0, 1],}
+\NormalTok{       [0, 1, 0, 0, 0, 0]])}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_get\_standard\_cartan}}{\_get\_standard\_cartan}}\label{get_standard_cartan}
+
+Retrieves the exact integer Cartan matrix corresponding to the specified simple Lie algebra string.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{alg} (\texttt{str}): The simple Lie algebra identifier.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(BranchingEngine.\_get\_standard\_cartan(}\StringTok{"A2"}\NormalTok{)))}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{array([[ 2, -1],}
+\NormalTok{       [-1,  2]])}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_cartan\_to\_digraph}}{\_cartan\_to\_digraph}}\label{cartan_to_digraph}
+
+Maps a Cartan matrix to a directed graph. Simple roots map to nodes, and non-zero Cartan matrix elements dictate the integer weights of the directed edges connecting them.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{A} (\texttt{np.ndarray}): The Cartan matrix.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\NormalTok{G }\OperatorTok{=}\NormalTok{ BranchingEngine.\_cartan\_to\_digraph(BranchingEngine.\_get\_standard\_cartan(}\StringTok{"B2"}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Nodes:"}\NormalTok{, }\BuiltInTok{list}\NormalTok{(G.nodes))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Edges:"}\NormalTok{, [(u, v, d[}\StringTok{\textquotesingle{}weight\textquotesingle{}}\NormalTok{]) }\ControlFlowTok{for}\NormalTok{ u, v, d }\ControlFlowTok{in}\NormalTok{ G.edges(data}\OperatorTok{=}\VariableTok{True}\NormalTok{)])}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Nodes: [0, 1]}
+\NormalTok{Edges: [(0, 1, np.int64(-1)), (1, 0, np.int64(-2))]}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{\_identify\_component}}{\_identify\_component}}\label{identify_component}
+
+Topologically matches an unknown Cartan sub-matrix to a standard simple Lie algebra by performing a directed graph isomorphism search. Returns the recognized simple algebra identifier and the precise node permutation required to align their simple roots.
+
+\textbf{Arguments:}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{A\_sub} (\texttt{np.ndarray}): The isolated Cartan sub-matrix.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\NormalTok{A\_sub }\OperatorTok{=}\NormalTok{ np.array([}
+\NormalTok{    [ }\DecValTok{2}\NormalTok{, }\OperatorTok{-}\DecValTok{1}\NormalTok{,  }\DecValTok{0}\NormalTok{],}
+\NormalTok{    [}\OperatorTok{-}\DecValTok{1}\NormalTok{,  }\DecValTok{2}\NormalTok{, }\OperatorTok{-}\DecValTok{1}\NormalTok{],}
+\NormalTok{    [ }\DecValTok{0}\NormalTok{, }\OperatorTok{-}\DecValTok{1}\NormalTok{,  }\DecValTok{2}\NormalTok{]}
+\NormalTok{])}
+\NormalTok{alg\_name, perm }\OperatorTok{=}\NormalTok{ BranchingEngine.\_identify\_component(A\_sub)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Algorithm:"}\NormalTok{, alg\_name)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Permutation:"}\NormalTok{, perm)}
+\end{Highlighting}
+\end{Shaded}
+
+\textbf{Output:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{Algorithm: A3}
+\NormalTok{Permutation: [0, 1, 2]}
 \end{Highlighting}
 \end{Shaded}
 
@@ -8886,6 +9122,10 @@ Setting \texttt{slanski=True} interprets the input highest weight and formats th
   \texttt{dynkin\_label} (\texttt{tuple}): The highest weight $\Lambda_{\mathfrak{g}}$ of the irreducible representation.
 \item
   \texttt{slanski} (\texttt{bool}, optional): If True, interprets and formats Dynkin labels in the Slansky convention. Defaults to False.
+\item
+  \texttt{embedding\_type} (\texttt{str}, optional): Selects the embedding type, taking \texttt{"R"} for regular or \texttt{"S"} for special embeddings.
+\item
+  \texttt{embedding\_index} (\texttt{int}, optional): Selects the specific embedding branch when multiple inequivalent mappings exist to the same target algebra. Defaults to \texttt{0}.
 \end{itemize}
 
 \textbf{Returns:}

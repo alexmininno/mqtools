@@ -250,68 +250,76 @@
 \contentsline {section}{\numberline {10}Lie Algebras \& Group Theory}{130}{section.10}%
 \contentsline {subsection}{\numberline {10.1}\texttt {mqtools.hilbert\_series.algebra.lieart}}{130}{subsection.10.1}%
 \contentsline {subsubsection}{\numberline {10.1.1}RootSpace}{130}{subsubsection.10.1.1}%
-\contentsline {subsubsection}{\numberline {10.1.2}get\_positive\_roots\_simple}{132}{subsubsection.10.1.2}%
-\contentsline {subsubsection}{\numberline {10.1.3}get\_positive\_roots\_dynkin}{132}{subsubsection.10.1.3}%
-\contentsline {subsubsection}{\numberline {10.1.4}weyl\_reflect}{132}{subsubsection.10.1.4}%
-\contentsline {subsubsection}{\numberline {10.1.5}dominant\_weight\_system}{133}{subsubsection.10.1.5}%
-\contentsline {subsubsection}{\numberline {10.1.6}get\_orthogonal\_simple\_roots}{133}{subsubsection.10.1.6}%
-\contentsline {subsubsection}{\numberline {10.1.7}get\_omega\_matrix}{134}{subsubsection.10.1.7}%
-\contentsline {subsubsection}{\numberline {10.1.8}get\_orthogonal\_positive\_roots}{134}{subsubsection.10.1.8}%
-\contentsline {subsubsection}{\numberline {10.1.9}Representation}{134}{subsubsection.10.1.9}%
-\contentsline {subsubsection}{\numberline {10.1.10}inner\_product}{135}{subsubsection.10.1.10}%
-\contentsline {subsubsection}{\numberline {10.1.11}reflect\_to\_dominant}{135}{subsubsection.10.1.11}%
-\contentsline {subsubsection}{\numberline {10.1.12}weight\_multiplicity\_dominant}{136}{subsubsection.10.1.12}%
-\contentsline {subsubsection}{\numberline {10.1.13}generate\_full\_weight\_system}{136}{subsubsection.10.1.13}%
-\contentsline {subsubsection}{\numberline {10.1.14}generate\_orthogonal\_weight\_system}{137}{subsubsection.10.1.14}%
-\contentsline {subsubsection}{\numberline {10.1.15}parse\_algebra}{137}{subsubsection.10.1.15}%
-\contentsline {subsubsection}{\numberline {10.1.16}dim\_of}{137}{subsubsection.10.1.16}%
-\contentsline {subsubsection}{\numberline {10.1.17}rank\_of}{138}{subsubsection.10.1.17}%
-\contentsline {subsubsection}{\numberline {10.1.18}find\_lie\_algebras\_by\_dimension}{138}{subsubsection.10.1.18}%
-\contentsline {subsubsection}{\numberline {10.1.19}dynkin\_bourbaki\_to\_slansky}{138}{subsubsection.10.1.19}%
-\contentsline {subsubsection}{\numberline {10.1.20}dynkin\_slansky\_to\_bourbaki}{139}{subsubsection.10.1.20}%
-\contentsline {subsubsection}{\numberline {10.1.21}weyl\_dimension}{139}{subsubsection.10.1.21}%
-\contentsline {subsubsection}{\numberline {10.1.22}casimir\_invariant}{140}{subsubsection.10.1.22}%
-\contentsline {subsubsection}{\numberline {10.1.23}index\_of}{140}{subsubsection.10.1.23}%
-\contentsline {subsubsection}{\numberline {10.1.24}orbit}{140}{subsubsection.10.1.24}%
-\contentsline {subsubsection}{\numberline {10.1.25}dim\_orbit}{141}{subsubsection.10.1.25}%
-\contentsline {subsubsection}{\numberline {10.1.26}lowest\_orbit}{141}{subsubsection.10.1.26}%
-\contentsline {subsubsection}{\numberline {10.1.27}RepSum}{142}{subsubsection.10.1.27}%
-\contentsline {subsubsection}{\numberline {10.1.28}decompose\_product}{142}{subsubsection.10.1.28}%
-\contentsline {subsubsection}{\numberline {10.1.29}decompose\_irrep}{143}{subsubsection.10.1.29}%
-\contentsline {subsubsection}{\numberline {10.1.30}get\_conjugate\_weight}{144}{subsubsection.10.1.30}%
-\contentsline {subsubsection}{\numberline {10.1.31}get\_conjugate\_irrep}{144}{subsubsection.10.1.31}%
-\contentsline {subsubsection}{\numberline {10.1.32}is\_real\_irrep}{145}{subsubsection.10.1.32}%
-\contentsline {subsubsection}{\numberline {10.1.33}is\_complex\_irrep}{145}{subsubsection.10.1.33}%
-\contentsline {subsubsection}{\numberline {10.1.34}adjoint\_highest\_weight}{146}{subsubsection.10.1.34}%
-\contentsline {subsubsection}{\numberline {10.1.35}\texttt {BranchingEngine}}{146}{subsubsection.10.1.35}%
-\contentsline {subsubsection}{\numberline {10.1.36}\texttt {\_ParametrizedSpecialEmbeddings}}{147}{subsubsection.10.1.36}%
-\contentsline {subsubsection}{\numberline {10.1.37}\texttt {\_discover\_special\_subalgebras}}{147}{subsubsection.10.1.37}%
-\contentsline {subsubsection}{\numberline {10.1.38}\texttt {\_get\_extended\_cartan\_and\_projection}}{148}{subsubsection.10.1.38}%
-\contentsline {subsubsection}{\numberline {10.1.39}\texttt {\_discover\_regular\_subalgebras}}{149}{subsubsection.10.1.39}%
-\contentsline {subsubsection}{\numberline {10.1.40}\texttt {branching\_cache.json}}{149}{subsubsection.10.1.40}%
-\contentsline {subsubsection}{\numberline {10.1.41}\texttt {projection\_matrix}}{150}{subsubsection.10.1.41}%
-\contentsline {subsubsection}{\numberline {10.1.42}decompose\_representation}{151}{subsubsection.10.1.42}%
-\contentsline {subsection}{\numberline {10.2}\texttt {mqtools.hilbert\_series.algebra.characters}}{152}{subsection.10.2}%
-\contentsline {subsubsection}{\numberline {10.2.1}\texttt {StarProduct}}{152}{subsubsection.10.2.1}%
-\contentsline {subsubsection}{\numberline {10.2.2}\texttt {FugRoots}}{153}{subsubsection.10.2.2}%
-\contentsline {subsubsection}{\numberline {10.2.3}\texttt {FugRep}}{153}{subsubsection.10.2.3}%
-\contentsline {subsubsection}{\numberline {10.2.4}\texttt {TFRep}}{154}{subsubsection.10.2.4}%
-\contentsline {subsubsection}{\numberline {10.2.5}\texttt {GetAdjointChar}}{155}{subsubsection.10.2.5}%
-\contentsline {subsubsection}{\numberline {10.2.6}\texttt {MakeItCharacter}}{155}{subsubsection.10.2.6}%
-\contentsline {subsubsection}{\numberline {10.2.7}\texttt {IdentifyAndMap}}{156}{subsubsection.10.2.7}%
-\contentsline {subsubsection}{\numberline {10.2.8}\texttt {monomial\_coefficient}}{156}{subsubsection.10.2.8}%
-\contentsline {subsubsection}{\numberline {10.2.9}\texttt {highest\_weights\_from}}{157}{subsubsection.10.2.9}%
-\contentsline {subsubsection}{\numberline {10.2.10}\texttt {character\_decomposition}}{158}{subsubsection.10.2.10}%
-\contentsline {subsubsection}{\numberline {10.2.11}\texttt {higgs\_bifundamental\_character}}{158}{subsubsection.10.2.11}%
-\contentsline {subsubsection}{\numberline {10.2.12}\texttt {FindWeylMapping}}{159}{subsubsection.10.2.12}%
-\contentsline {subsubsection}{\numberline {10.2.13}\texttt {haar\_measure}}{160}{subsubsection.10.2.13}%
-\contentsline {section}{\numberline {11}Nilpotent Orbits}{160}{section.11}%
-\contentsline {subsection}{\numberline {11.1}\texttt {mqtools.nilpotent\_orbits.catalog}}{160}{subsection.11.1}%
-\contentsline {subsubsection}{\numberline {11.1.1}\texttt {NilpotentOrbitCatalog.dim\_su}}{160}{subsubsection.11.1.1}%
-\contentsline {subsubsection}{\numberline {11.1.2}\texttt {NilpotentOrbitCatalog.dim\_so}}{161}{subsubsection.11.1.2}%
-\contentsline {subsubsection}{\numberline {11.1.3}\texttt {NilpotentOrbitCatalog.dim\_usp}}{162}{subsubsection.11.1.3}%
-\contentsline {subsubsection}{\numberline {11.1.4}\texttt {NilpotentOrbitCatalog.get\_classical\_partitions}}{162}{subsubsection.11.1.4}%
-\contentsline {subsubsection}{\numberline {11.1.5}\texttt {NilpotentOrbitCatalog.identify\_classical}}{163}{subsubsection.11.1.5}%
-\contentsline {subsubsection}{\numberline {11.1.6}\texttt {NilpotentOrbitCatalog.get\_exceptional\_orbits}}{163}{subsubsection.11.1.6}%
-\contentsline {subsubsection}{\numberline {11.1.7}\texttt {NilpotentOrbitCatalog.identify\_exceptional}}{164}{subsubsection.11.1.7}%
-\contentsline {subsubsection}{\numberline {11.1.8}\texttt {NilpotentOrbitCatalog.identify\_orbit}}{164}{subsubsection.11.1.8}%
+\contentsline {subsubsection}{\numberline {10.1.2}\texttt {\_compute\_D\_int}}{132}{subsubsection.10.1.2}%
+\contentsline {subsubsection}{\numberline {10.1.3}get\_positive\_roots\_simple}{132}{subsubsection.10.1.3}%
+\contentsline {subsubsection}{\numberline {10.1.4}get\_positive\_roots\_dynkin}{132}{subsubsection.10.1.4}%
+\contentsline {subsubsection}{\numberline {10.1.5}weyl\_reflect}{133}{subsubsection.10.1.5}%
+\contentsline {subsubsection}{\numberline {10.1.6}dominant\_weight\_system}{133}{subsubsection.10.1.6}%
+\contentsline {subsubsection}{\numberline {10.1.7}get\_orthogonal\_simple\_roots}{134}{subsubsection.10.1.7}%
+\contentsline {subsubsection}{\numberline {10.1.8}get\_omega\_matrix}{134}{subsubsection.10.1.8}%
+\contentsline {subsubsection}{\numberline {10.1.9}get\_orthogonal\_positive\_roots}{135}{subsubsection.10.1.9}%
+\contentsline {subsubsection}{\numberline {10.1.10}Representation}{135}{subsubsection.10.1.10}%
+\contentsline {subsubsection}{\numberline {10.1.11}\texttt {\_build\_G\_matrix}}{135}{subsubsection.10.1.11}%
+\contentsline {subsubsection}{\numberline {10.1.12}inner\_product}{136}{subsubsection.10.1.12}%
+\contentsline {subsubsection}{\numberline {10.1.13}reflect\_to\_dominant}{136}{subsubsection.10.1.13}%
+\contentsline {subsubsection}{\numberline {10.1.14}weight\_multiplicity\_dominant}{137}{subsubsection.10.1.14}%
+\contentsline {subsubsection}{\numberline {10.1.15}generate\_full\_weight\_system}{137}{subsubsection.10.1.15}%
+\contentsline {subsubsection}{\numberline {10.1.16}generate\_orthogonal\_weight\_system}{138}{subsubsection.10.1.16}%
+\contentsline {subsubsection}{\numberline {10.1.17}canonicalize\_algebra}{138}{subsubsection.10.1.17}%
+\contentsline {subsubsection}{\numberline {10.1.18}parse\_algebra}{138}{subsubsection.10.1.18}%
+\contentsline {subsubsection}{\numberline {10.1.19}dim\_of}{139}{subsubsection.10.1.19}%
+\contentsline {subsubsection}{\numberline {10.1.20}rank\_of}{139}{subsubsection.10.1.20}%
+\contentsline {subsubsection}{\numberline {10.1.21}find\_lie\_algebras\_by\_dimension}{139}{subsubsection.10.1.21}%
+\contentsline {subsubsection}{\numberline {10.1.22}dynkin\_bourbaki\_to\_slansky}{140}{subsubsection.10.1.22}%
+\contentsline {subsubsection}{\numberline {10.1.23}dynkin\_slansky\_to\_bourbaki}{140}{subsubsection.10.1.23}%
+\contentsline {subsubsection}{\numberline {10.1.24}weyl\_dimension}{141}{subsubsection.10.1.24}%
+\contentsline {subsubsection}{\numberline {10.1.25}casimir\_invariant}{141}{subsubsection.10.1.25}%
+\contentsline {subsubsection}{\numberline {10.1.26}index\_of}{141}{subsubsection.10.1.26}%
+\contentsline {subsubsection}{\numberline {10.1.27}orbit}{142}{subsubsection.10.1.27}%
+\contentsline {subsubsection}{\numberline {10.1.28}dim\_orbit}{142}{subsubsection.10.1.28}%
+\contentsline {subsubsection}{\numberline {10.1.29}lowest\_orbit}{143}{subsubsection.10.1.29}%
+\contentsline {subsubsection}{\numberline {10.1.30}RepSum}{143}{subsubsection.10.1.30}%
+\contentsline {subsubsection}{\numberline {10.1.31}decompose\_product}{144}{subsubsection.10.1.31}%
+\contentsline {subsubsection}{\numberline {10.1.32}decompose\_irrep}{144}{subsubsection.10.1.32}%
+\contentsline {subsubsection}{\numberline {10.1.33}get\_conjugate\_weight}{145}{subsubsection.10.1.33}%
+\contentsline {subsubsection}{\numberline {10.1.34}get\_conjugate\_irrep}{145}{subsubsection.10.1.34}%
+\contentsline {subsubsection}{\numberline {10.1.35}is\_real\_irrep}{146}{subsubsection.10.1.35}%
+\contentsline {subsubsection}{\numberline {10.1.36}is\_complex\_irrep}{146}{subsubsection.10.1.36}%
+\contentsline {subsubsection}{\numberline {10.1.37}adjoint\_highest\_weight}{147}{subsubsection.10.1.37}%
+\contentsline {subsubsection}{\numberline {10.1.38}\texttt {BranchingEngine}}{147}{subsubsection.10.1.38}%
+\contentsline {subsubsection}{\numberline {10.1.39}\texttt {\_ParametrizedSpecialEmbeddings}}{148}{subsubsection.10.1.39}%
+\contentsline {paragraph}{\texttt {generate}}{148}{section*.124}%
+\contentsline {subsubsection}{\numberline {10.1.40}\texttt {\_get\_bourbaki\_to\_slansky\_matrix}}{149}{subsubsection.10.1.40}%
+\contentsline {subsubsection}{\numberline {10.1.41}\texttt {\_get\_standard\_cartan}}{149}{subsubsection.10.1.41}%
+\contentsline {subsubsection}{\numberline {10.1.42}\texttt {\_cartan\_to\_digraph}}{150}{subsubsection.10.1.42}%
+\contentsline {subsubsection}{\numberline {10.1.43}\texttt {\_identify\_component}}{150}{subsubsection.10.1.43}%
+\contentsline {subsubsection}{\numberline {10.1.44}\texttt {\_discover\_special\_subalgebras}}{151}{subsubsection.10.1.44}%
+\contentsline {subsubsection}{\numberline {10.1.45}\texttt {\_get\_extended\_cartan\_and\_projection}}{152}{subsubsection.10.1.45}%
+\contentsline {subsubsection}{\numberline {10.1.46}\texttt {\_discover\_regular\_subalgebras}}{152}{subsubsection.10.1.46}%
+\contentsline {subsubsection}{\numberline {10.1.47}\texttt {branching\_cache.json}}{153}{subsubsection.10.1.47}%
+\contentsline {subsubsection}{\numberline {10.1.48}\texttt {projection\_matrix}}{153}{subsubsection.10.1.48}%
+\contentsline {subsubsection}{\numberline {10.1.49}decompose\_representation}{154}{subsubsection.10.1.49}%
+\contentsline {subsection}{\numberline {10.2}\texttt {mqtools.hilbert\_series.algebra.characters}}{156}{subsection.10.2}%
+\contentsline {subsubsection}{\numberline {10.2.1}\texttt {StarProduct}}{156}{subsubsection.10.2.1}%
+\contentsline {subsubsection}{\numberline {10.2.2}\texttt {FugRoots}}{157}{subsubsection.10.2.2}%
+\contentsline {subsubsection}{\numberline {10.2.3}\texttt {FugRep}}{157}{subsubsection.10.2.3}%
+\contentsline {subsubsection}{\numberline {10.2.4}\texttt {TFRep}}{158}{subsubsection.10.2.4}%
+\contentsline {subsubsection}{\numberline {10.2.5}\texttt {GetAdjointChar}}{158}{subsubsection.10.2.5}%
+\contentsline {subsubsection}{\numberline {10.2.6}\texttt {MakeItCharacter}}{159}{subsubsection.10.2.6}%
+\contentsline {subsubsection}{\numberline {10.2.7}\texttt {IdentifyAndMap}}{159}{subsubsection.10.2.7}%
+\contentsline {subsubsection}{\numberline {10.2.8}\texttt {monomial\_coefficient}}{160}{subsubsection.10.2.8}%
+\contentsline {subsubsection}{\numberline {10.2.9}\texttt {highest\_weights\_from}}{161}{subsubsection.10.2.9}%
+\contentsline {subsubsection}{\numberline {10.2.10}\texttt {character\_decomposition}}{161}{subsubsection.10.2.10}%
+\contentsline {subsubsection}{\numberline {10.2.11}\texttt {higgs\_bifundamental\_character}}{162}{subsubsection.10.2.11}%
+\contentsline {subsubsection}{\numberline {10.2.12}\texttt {FindWeylMapping}}{163}{subsubsection.10.2.12}%
+\contentsline {subsubsection}{\numberline {10.2.13}\texttt {haar\_measure}}{163}{subsubsection.10.2.13}%
+\contentsline {section}{\numberline {11}Nilpotent Orbits}{164}{section.11}%
+\contentsline {subsection}{\numberline {11.1}\texttt {mqtools.nilpotent\_orbits.catalog}}{164}{subsection.11.1}%
+\contentsline {subsubsection}{\numberline {11.1.1}\texttt {NilpotentOrbitCatalog.dim\_su}}{164}{subsubsection.11.1.1}%
+\contentsline {subsubsection}{\numberline {11.1.2}\texttt {NilpotentOrbitCatalog.dim\_so}}{165}{subsubsection.11.1.2}%
+\contentsline {subsubsection}{\numberline {11.1.3}\texttt {NilpotentOrbitCatalog.dim\_usp}}{165}{subsubsection.11.1.3}%
+\contentsline {subsubsection}{\numberline {11.1.4}\texttt {NilpotentOrbitCatalog.get\_classical\_partitions}}{166}{subsubsection.11.1.4}%
+\contentsline {subsubsection}{\numberline {11.1.5}\texttt {NilpotentOrbitCatalog.identify\_classical}}{166}{subsubsection.11.1.5}%
+\contentsline {subsubsection}{\numberline {11.1.6}\texttt {NilpotentOrbitCatalog.get\_exceptional\_orbits}}{167}{subsubsection.11.1.6}%
+\contentsline {subsubsection}{\numberline {11.1.7}\texttt {NilpotentOrbitCatalog.identify\_exceptional}}{167}{subsubsection.11.1.7}%
+\contentsline {subsubsection}{\numberline {11.1.8}\texttt {NilpotentOrbitCatalog.identify\_orbit}}{168}{subsubsection.11.1.8}%

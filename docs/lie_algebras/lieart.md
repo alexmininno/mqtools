@@ -30,6 +30,23 @@ Output:
 Simple roots: [(1, 0), (1, np.int64(1)), (0, 1)]
 ```
 
+### `_compute_D_int`
+Evaluates the diagonal scaling matrix $D$ mapping the symmetrized inner product metric $G = A^{-1} D$. Ensures exact rational arithmetic for non-simply laced root lengths.
+
+**Arguments:**
+- `self`: Reference to the `RootSpace` instance.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import RootSpace
+rs = RootSpace("C3")
+print(repr(rs.D_int))
+```
+Output:
+```
+array([1, 1, 2])
+```
+
 ### get_positive_roots_simple
 Constructs the positive roots $\Phi^+$ expressed in the basis of simple roots $\alpha_i$. For each root $r = \sum_{i=1}^r c_i \alpha_i$, it performs iterative additions of the simple roots, verifying that the new root remains within the root system.
 
@@ -181,6 +198,24 @@ Output:
 Multiplicity: 0
 ```
 
+### `_build_G_matrix`
+Constructs the symmetric inner product metric $G$ required to evaluate scalar products $(\lambda, \mu)$ across the dominant weight lattice.
+
+**Arguments:**
+- `self`: Reference to the `Representation` instance.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import RootSpace, Representation
+rep = Representation(RootSpace("G2"), [1, 0])
+print(repr(rep.G))
+```
+Output:
+```
+array([[2., 3.],
+       [3., 6.]])
+```
+
 ### inner_product
 Computes the inner product $\langle w_1, w_2 \rangle$ between two weights $w_1$ and $w_2$ in the Dynkin basis using the metric $G$.
 
@@ -280,6 +315,22 @@ print(rep.generate_orthogonal_weight_system())
 Output:
 ```
 [((2/3, -1/3, -1/3), 1), ((-1/3, 2/3, -1/3), 1), ((-1/3, -1/3, 2/3), 1)]
+```
+
+### canonicalize_algebra
+Normalizes isomorphic Lie algebra aliases to their canonical string representation. Automatically handles product algebras by canonicalizing each component natively.
+
+**Arguments:**
+- `alg_str` (`str`): The algebra identifier to canonicalize.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import canonicalize_algebra
+print(canonicalize_algebra("B2 + C2 + D3"))
+```
+Output:
+```
+C2 + C2 + A3
 ```
 
 ### parse_algebra
@@ -683,6 +734,12 @@ Output:
 ### `_ParametrizedSpecialEmbeddings`
 Encodes the infinite parameterized families of maximal special embeddings (S-subalgebras) for classical Lie algebras. It generates the topological mapping matrices across families such as $A_{2k} \supset B_k$ and $C_t \supset C_m \oplus D_s$.
 
+#### `generate`
+Evaluates the origin classical Lie algebra against mathematical rules for infinite parametrized families of special embeddings. Synthesizes a list of target representations and their Slansky projection matrices, computing symmetric and antisymmetric tensor product decompositions natively.
+
+**Arguments:**
+- `algebra_str` (`str`): The origin classical Lie algebra identifier.
+
 **Example Usage:**
 ```python
 from mqtools.hilbert_series.algebra.lieart import _ParametrizedSpecialEmbeddings
@@ -703,8 +760,90 @@ A1 + A1:
  [1 2 1]]
 ```
 
+### `_get_bourbaki_to_slansky_matrix`
+Constructs the block-diagonal permutation matrix mapping the simple root basis from the Bourbaki convention to the Slansky convention. Essential for recovering proper target alignments after evaluating legacy branching rules.
+
+**Arguments:**
+- `algebra_str` (`str`): The algebra identifier.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import BranchingEngine
+print(repr(BranchingEngine._get_bourbaki_to_slansky_matrix("E6")))
+```
+Output:
+```
+array([[1, 0, 0, 0, 0, 0],
+       [0, 0, 1, 0, 0, 0],
+       [0, 0, 0, 1, 0, 0],
+       [0, 0, 0, 0, 1, 0],
+       [0, 0, 0, 0, 0, 1],
+       [0, 1, 0, 0, 0, 0]])
+```
+
+### `_get_standard_cartan`
+Retrieves the exact integer Cartan matrix corresponding to the specified simple Lie algebra string.
+
+**Arguments:**
+- `alg` (`str`): The simple Lie algebra identifier.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import BranchingEngine
+print(repr(BranchingEngine._get_standard_cartan("A2")))
+```
+Output:
+```
+array([[ 2, -1],
+       [-1,  2]])
+```
+
+### `_cartan_to_digraph`
+Maps a Cartan matrix to a directed graph. Simple roots map to nodes, and non-zero Cartan matrix elements dictate the integer weights of the directed edges connecting them.
+
+**Arguments:**
+- `A` (`np.ndarray`): The Cartan matrix.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import BranchingEngine
+G = BranchingEngine._cartan_to_digraph(BranchingEngine._get_standard_cartan("B2"))
+print("Nodes:", list(G.nodes))
+print("Edges:", [(u, v, d['weight']) for u, v, d in G.edges(data=True)])
+```
+Output:
+```
+Nodes: [0, 1]
+Edges: [(0, 1, np.int64(-1)), (1, 0, np.int64(-2))]
+```
+
+### `_identify_component`
+Topologically matches an unknown Cartan sub-matrix to a standard simple Lie algebra by performing a directed graph isomorphism search. Returns the recognized simple algebra identifier and the precise node permutation required to align their simple roots.
+
+**Arguments:**
+- `A_sub` (`np.ndarray`): The isolated Cartan sub-matrix.
+
+**Example Usage:**
+```python
+import numpy as np
+from mqtools.hilbert_series.algebra.lieart import BranchingEngine
+A_sub = np.array([
+    [ 2, -1,  0],
+    [-1,  2, -1],
+    [ 0, -1,  2]
+])
+alg_name, perm = BranchingEngine._identify_component(A_sub)
+print("Algorithm:", alg_name)
+print("Permutation:", perm)
+```
+Output:
+```
+Algorithm: A3
+Permutation: [0, 1, 2]
+```
+
 ### `_discover_special_subalgebras`
-Extracts maximal special embeddings (S-subalgebras) by evaluating the origin algebra against hardcoded sporadic exceptional embeddings and parameterized infinite classical families. It translates all extracted Slansky projection matrices natively into the Bourbaki convention.
+Extracts maximal special embeddings (S-subalgebras) by evaluating the origin algebra against parameterized infinite classical families and reading sporadic exceptional embeddings directly from `special_embeddings.json`. It translates all extracted Slansky projection matrices natively into the Bourbaki convention.
 
 **Example Usage:**
 ```python
@@ -778,6 +917,9 @@ Output:
        [2, 3]]))]
 ```
 
+### `special_embeddings.json`
+The `special_embeddings.json` artifact caches the explicit projection matrices for sporadic special embeddings. The schema maps an origin algebra identifier to a list of target subalgebras and their associated Slansky projection matrices. Reading this dictionary isolates the static topological mappings from the active branching logic. The `_discover_special_subalgebras` parser translates these structures directly into the Bourbaki convention.
+
 ### `branching_cache.json`
 The `branching_cache.json` artifact serializes the exhaustive classification of regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ across 119 simple Lie algebras. The schema organizes the data as a dictionary keyed by the origin algebra string (e.g., `"E6"`). Each key maps to a list of target subalgebra objects containing two strict attributes: `"target"`, which specifies the target algebra (e.g., `"A2 + G2"`), and `"projection_matrix"`, which encodes the two-dimensional integer or rational Bourbaki projection matrix $P$. This caching architecture bypasses the $O(N^3)$ computational overhead of dynamic Dynkin topology pseudo-inversion and permutation matching.
 
@@ -806,6 +948,8 @@ The function acts invariantly under permutations of the target's direct product 
 **Arguments:**
 - `origin` (`str`): The origin Lie algebra $\mathfrak{g}$ (e.g., `"E6"`).
 - `target` (`Union[str, list]`): The target maximal subalgebra $\mathfrak{h}$ (e.g., `"A1 + A5"` or `["A5", "A1"]`).
+- `embedding_type` (`str`, optional): Selects the embedding type, taking `"R"` for regular or `"S"` for special embeddings.
+- `embedding_index` (`int`, optional): Selects the specific embedding branch when multiple inequivalent mappings exist to the same target algebra. Defaults to `0`.
 
 **Example Usage:**
 ```python
@@ -852,6 +996,8 @@ Setting `slanski=True` interprets the input highest weight and formats the outpu
 - `target_algebra` (`str`): The string representation of the target maximal subalgebra $\mathfrak{h}$.
 - `dynkin_label` (`tuple`): The highest weight $\Lambda_{\mathfrak{g}}$ of the irreducible representation.
 - `slanski` (`bool`, optional): If True, interprets and formats Dynkin labels in the Slansky convention. Defaults to False.
+- `embedding_type` (`str`, optional): Selects the embedding type, taking `"R"` for regular or `"S"` for special embeddings.
+- `embedding_index` (`int`, optional): Selects the specific embedding branch when multiple inequivalent mappings exist to the same target algebra. Defaults to `0`.
 
 **Returns:**
 - `dict`: A dictionary mapping the extracted target representations to their integer multiplicities.

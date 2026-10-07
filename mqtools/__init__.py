@@ -16,14 +16,14 @@ Modules and Classes:
 from .core import QuiverNode
 from .quiver import Quiver
 from .deformation import (
-    QuiverDeformer, 
-    QuiverSubtraction, 
-    SubQuiver, 
+    QuiverDeformer,
+    QuiverSubtraction,
+    SubQuiver,
     SubQuiverIterator,
     BaseQuotientSubtraction,
     UnitaryQuotientSubtraction,
     ClassicalQuotientSubtraction,
-    OrthosymplecticQuotientSubtraction
+    OrthosymplecticQuotientSubtraction,
 )
 from .generation import (
     TSU,
@@ -31,7 +31,7 @@ from .generation import (
     StarQuiverDatabase,
     E8QuiverDatabase,
     E7QuiverDatabase,
-    QuotientQuivers
+    QuotientQuivers,
 )
 from .diagrams import HasseDiagram, DeformerDiagram, interactive_spine_plot
 
@@ -90,6 +90,7 @@ from .hilbert_series import (
     orbit,
     dim_orbit,
     lowest_orbit,
+    canonicalize_algebra,
     RepSum,
     decompose_product,
     decompose_irrep,
@@ -100,7 +101,7 @@ from .hilbert_series import (
     adjoint_highest_weight,
     BranchingEngine,
     projection_matrix,
-    decompose_representation
+    decompose_representation,
 )
 
 # Import nilpotent orbits tools
@@ -190,6 +191,7 @@ __all__ = [
     "orbit",
     "dim_orbit",
     "lowest_orbit",
+    "canonicalize_algebra",
     "RepSum",
     "decompose_product",
     "decompose_irrep",
