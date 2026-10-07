@@ -14,6 +14,8 @@ We consider a Lie algebra $\mathfrak{g}$ of rank $r$. Its root system is specifi
 **Note on Dynkin Node Ordering:**
 We adopt the standard Bourbaki convention to order the Dynkin nodes, aligning with the native implementation in `sympy`. Although the module shares its name with the `LieART` package, we strictly avoid the Slansky convention used therein. For the classical algebras $A_n$, $B_n$, $C_n$, and $D_n$, the Bourbaki numbering coincides with the Slansky convention. $A_n$ nodes are numbered from $1$ to $n$ from left to right along the chain. For $B_n$ and $C_n$, the chain is numbered from $1$ to $n$, terminating at the short root for $B_n$ and at the long root for $C_n$. For $D_n$, the chain is numbered from $1$ to $n-2$, while the two spinor nodes are $n-1$ and $n$. Under this convention, the $B_n$ spinor is $[0, \dots, 0, 1]$, the vector is $[1, 0, \dots, 0]$, the rank-$2$ symmetric traceless representation is $[2, 0, \dots, 0]$, and the adjoint is $[0, 1, 0, \dots, 0]$ for $n \ge 3$, which reduces to $[0, 2]$ for $B_2$. For the exceptional $E_n$ algebras, the Bourbaki convention numbers the horizontal chain nodes $1, 3, 4, \dots, n$ from left to right, placing the vertical node $2$ attached to node $4$. This contrasts with the Slansky convention, which numbers the horizontal chain $1$ through $n-1$ and attaches the vertical node $n$ to node $3$. Consequently, the labels for the adjoint representations of the exceptional algebras shift between conventions. In Bourbaki, the adjoint representations are $[0, 1, 0, 0, 0, 0]$ for $E_6$, $[1, 0, \ldots, 0]$ for $E_7$, and $[0, \ldots, 0, 1]$ for $E_8$. The Slansky convention shifts these labels to $[0, \ldots, 0, 1]$ for $E_6$, $[1, 0, \ldots, 0]$ for $E_7$, and $[0, \ldots, 0, 1, 0]$ for $E_8$. Finally, $F_4$ nodes are numbered from $1$ to $4$ along the chain, with nodes $1$ and $2$ being long roots and nodes $3$ and $4$ being short roots; the $F_4$ adjoint is therefore $[1, 0, 0, 0]$ and the fundamental $\mathbf{26}$ is $[0, 0, 0, 1]$. For $G_2$, the short root is labeled $1$ and the long root is $2$, yielding the Dynkin label $[1, 0]$ for the fundamental $\mathbf{7}$ and $[0, 1]$ for the adjoint representation.
 
+To provide seamless interoperability with legacy conventions, most representation theory functions (e.g. `weyl_dimension`, `casimir_invariant`, `index_of`, `orbit`, `dim_orbit`, `get_conjugate_weight`, `get_conjugate_irrep`, `is_real_irrep`, `is_complex_irrep`) now accept an optional boolean parameter `slanski=False`. When `slanski=True` is specified, the input highest weights or Dynkin labels are presumed to be formatted in the Slansky convention and are dynamically mapped to Bourbaki prior to evaluation. Furthermore, any method returning a weight or Dynkin label natively will correspondingly map the output back into the Slansky convention, ensuring end-to-end consistency for the user.
+
 The construction of the Cartan matrix in `RootSpace` follows a specific labeling convention that can impact the location of the vector representation for $D_r$ families:
 - For $D_r$ with $r \ge 4$, the nodes are labeled such that node `0` is an end node, corresponding to the vector representation (`[1, 0, ..., 0]`).
 - For $D_3$ ($SO(6) \simeq SU(4)$), the nodes are labeled such that node `0` is the **central** node connecting the other two. As a result, the vector representation is actually on node `1`, corresponding to the Dynkin label `[0, 1, 0]`.
@@ -119,6 +121,7 @@ $$
 
 **Arguments:**
 - `highest_weight` (`tuple` or `list`): The highest weight $\lambda$ in Dynkin labels.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -186,6 +189,7 @@ We associate to the representation an inner product matrix $G = A^{-1} D$, where
 **Arguments:**
 - `root_space` (`RootSpace`): An instantiated `RootSpace` object.
 - `highest_weight` (`list`): The highest weight $\lambda$ defining the representation in Dynkin labels.
+- `slanski` (`bool`, optional): If `True`, interprets input weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -439,6 +443,7 @@ Computes the dimension of the irreducible representation specified by a highest 
 **Arguments:**
 - `root_space` (`RootSpace`): An instantiated `RootSpace` object.
 - `highest_weight` (`tuple` or `list`): The highest weight $\lambda$ in Dynkin labels.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -451,12 +456,62 @@ Output:
 8
 ```
 
+### find_highest_weights_by_dimension
+Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension. It uses a breadth-first search across the highest weight lattice. Since the Weyl dimension formula is strictly monotonically increasing with respect to the addition of any fundamental weight, the search is mathematically guaranteed to safely terminate once the evaluated dimensions exceed the `target_dim` without needing arbitrary combinatorial bounds.
+
+**Arguments:**
+- `algebra` (`str` or `RootSpace`): The Lie algebra string identifier (e.g., "A2") or an instantiated `RootSpace` object.
+- `target_dim` (`int`): The target representation dimension to search for.
+
+**Example Usage:**
+```python
+from mqtools import find_highest_weights_by_dimension
+res = find_highest_weights_by_dimension("A2", target_dim=15)
+print(res)
+```
+Output:
+```text
+[(2, 1), (1, 2), (4, 0), (0, 4)]
+```
+
+### find_name_by_highest_weights
+Constructs the standard theoretical physics LaTeX nomenclature (e.g., $\overline{16}_s$, $105'$) for an irreducible representation given its highest weight. It enforces the LieART and Slansky conventions to definitively resolve dimensional degeneracies via complex conjugation mapping and the quadratic Casimir invariant $C_2(\lambda)$.
+
+**Arguments:**
+- `algebra` (`Union[str, RootSpace]`): The Lie algebra string (e.g., `"E6"`) or an instantiated `RootSpace`.
+- `highest_weight` (`tuple`): The highest weight $\lambda$ in Bourbaki Dynkin labels.
+
+**Returns:**
+- `str`: The rigorously formatted LaTeX string specifying the representation.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
+
+**Example Usage:**
+```python
+from mqtools.hilbert_series.algebra.lieart import RootSpace, find_name_by_highest_weights
+
+rs_d5 = RootSpace("D5")
+print(find_name_by_highest_weights(rs_d5, (0, 0, 0, 1, 0))) # Spinor
+print(find_name_by_highest_weights(rs_d5, (0, 0, 0, 0, 1))) # Conjugate spinor
+
+rs_e6 = RootSpace("E6")
+print(find_name_by_highest_weights(rs_e6, (1, 0, 0, 0, 0, 0))) # Fundamental
+print(find_name_by_highest_weights(rs_e6, (0, 0, 0, 0, 0, 1))) # Conjugate
+```
+Output:
+```text
+16_{s}
+\overline{16}_{c}
+27
+\overline{27}
+```
+
 ### casimir_invariant
 Computes the quadratic Casimir invariant $C_2(\lambda)$ for the representation with highest weight $\lambda$. We evaluate the inner product $\frac{1}{2}\langle \lambda, \lambda+2\rho\rangle$ in the Dynkin basis using the Cartan metric $G$.
 
 **Arguments:**
 - `root_space` (`RootSpace`): An instantiated `RootSpace` object.
 - `highest_weight` (`tuple` or `list`): The highest weight $\lambda$ in Dynkin labels.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -475,6 +530,7 @@ Computes the Dynkin index of an irreducible representation, $I = \frac{\dim(\lam
 **Arguments:**
 - `root_space` (`RootSpace`): An instantiated `RootSpace` object.
 - `highest_weight` (`tuple` or `list`): The highest weight $\lambda$ in Dynkin labels.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -493,6 +549,7 @@ Generates the complete Weyl orbit of a weight. Iterative application of simple W
 **Arguments:**
 - `root_space` (`RootSpace`): An instantiated `RootSpace` object.
 - `weight` (`tuple` or `list`): The weight in Dynkin labels.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -514,6 +571,7 @@ Returns the cardinality of the Weyl orbit for a specified weight.
 **Arguments:**
 - `root_space` (`RootSpace`): An instantiated `RootSpace` object.
 - `weight` (`tuple` or `list`): The weight in Dynkin labels.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -624,6 +682,7 @@ Computes the highest weight of the conjugate representation $\bar{\lambda}$ corr
 **Arguments:**
 - `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
 - `algebra_name` (`str`): The algebra identifier.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -641,6 +700,7 @@ Evaluates the conjugation transformation over a representation structure, servin
 **Arguments:**
 - `rep` (`tuple` or `RepSum`): The highest weight $\lambda$ or the formal sum of irreducible representations.
 - `algebra_name` (`str`, optional): The algebra identifier, strictly required when `rep` is a tuple.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -658,6 +718,7 @@ Assesses whether an irreducible representation is real (or pseudo-real) by verif
 **Arguments:**
 - `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
 - `algebra_name` (`str`): The algebra identifier.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
@@ -675,6 +736,7 @@ Assesses whether an irreducible representation is complex by verifying if it tra
 **Arguments:**
 - `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
 - `algebra_name` (`str`): The algebra identifier.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python

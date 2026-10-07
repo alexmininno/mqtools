@@ -85,6 +85,7 @@ from .hilbert_series import (
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     weyl_dimension,
+    find_highest_weights_by_dimension,
     casimir_invariant,
     index_of,
     orbit,
@@ -102,6 +103,7 @@ from .hilbert_series import (
     BranchingEngine,
     projection_matrix,
     decompose_representation,
+    find_name_by_highest_weights,
 )
 
 # Import nilpotent orbits tools
@@ -186,6 +188,7 @@ __all__ = [
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
     "weyl_dimension",
+    "find_highest_weights_by_dimension",
     "casimir_invariant",
     "index_of",
     "orbit",
@@ -214,4 +217,5 @@ __all__ = [
     "BranchingEngine",
     "projection_matrix",
     "decompose_representation",
+    "find_name_by_highest_weights",
 ]

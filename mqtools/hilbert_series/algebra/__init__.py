@@ -28,6 +28,8 @@ from .lieart import (
     BranchingEngine,
     projection_matrix,
     decompose_representation,
+    find_highest_weights_by_dimension,
+    find_name_by_highest_weights,
 )
 
 __all__ = [
@@ -52,4 +54,6 @@ __all__ = [
     "BranchingEngine",
     "projection_matrix",
     "decompose_representation",
+    "find_highest_weights_by_dimension",
+    "find_name_by_highest_weights",
 ]

@@ -27,6 +27,7 @@ from .algebra.lieart import (
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     weyl_dimension,
+    find_highest_weights_by_dimension,
     casimir_invariant,
     index_of,
     orbit,
@@ -44,6 +45,7 @@ from .algebra.lieart import (
     BranchingEngine,
     projection_matrix,
     decompose_representation,
+    find_name_by_highest_weights,
 )
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
 from .branches.higgs import hilbert_series_higgs
@@ -77,6 +79,7 @@ __all__ = [
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
     "weyl_dimension",
+    "find_highest_weights_by_dimension",
     "casimir_invariant",
     "index_of",
     "orbit",
@@ -94,4 +97,5 @@ __all__ = [
     "BranchingEngine",
     "projection_matrix",
     "decompose_representation",
+    "find_name_by_highest_weights",
 ]
