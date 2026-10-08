@@ -29,7 +29,7 @@ def canonicalize_algebra(alg_str: str) -> str:
             else:
                 res.append(canon)
         return " + ".join(res)
-        
+
     c = alg_str.strip()
     if c in ["B1", "C1"]:
         return "A1"
@@ -239,12 +239,12 @@ class RootSpace:
         res = w - w[i] * self.cartan_matrix[i]
         return tuple(res.tolist())
 
-    def dominant_weight_system(self, highest_weight, slanski: bool = False):
+    def dominant_weight_system(self, highest_weight, slansky: bool = False):
         """
         Constructs the system of dominant weights bounded by a highest weight by
         iteratively subtracting positive roots.
         """
-        if slanski:
+        if slansky:
             highest_weight = dynkin_slansky_to_bourbaki(self.alg_str, highest_weight)
         pos_roots_d = self.get_positive_roots_dynkin()
         dominant_weights = {tuple(highest_weight)}
@@ -263,7 +263,7 @@ class RootSpace:
                         dominant_weights.add(new_w)
                         queue.append(new_w)
         res = list(dominant_weights)
-        if slanski:
+        if slansky:
             res = [dynkin_bourbaki_to_slansky(self.alg_str, w) for w in res]
         return res
 
@@ -358,13 +358,17 @@ class Representation:
     finite-dimensional representation of a Lie algebra.
     """
 
-    def __init__(self, root_space: RootSpace, highest_weight: list, slanski: bool = False):
+    def __init__(
+        self, root_space: RootSpace, highest_weight: list, slansky: bool = False
+    ):
         """
         Initializes a representation defined by its highest weight, constructing
         the associated inner product metric.
         """
-        if slanski:
-            highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
+        if slansky:
+            highest_weight = dynkin_slansky_to_bourbaki(
+                root_space.alg_str, highest_weight
+            )
         self.rs = root_space
         self.highest_weight = tuple(highest_weight)
         self._multiplicities = {}
@@ -413,36 +417,36 @@ class Representation:
             self.G_sp = A_sp.pinv() * D_sp
             self.G = np.array(self.G_sp.tolist(), dtype=float)
 
-    def inner_product(self, w1, w2, slanski: bool = False):
+    def inner_product(self, w1, w2, slansky: bool = False):
         """
         Computes the inner product between two weights in the Dynkin basis using
         the Cartan metric (floating point for performance).
         """
-        if slanski:
+        if slansky:
             w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
             w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
         v1 = np.array(w1, dtype=float)
         v2 = np.array(w2, dtype=float)
         return float(np.dot(v1, np.dot(self.G, v2)))
 
-    def exact_inner_product(self, w1, w2, slanski: bool = False):
+    def exact_inner_product(self, w1, w2, slansky: bool = False):
         """
         Computes the exact rational inner product between two weights in the Dynkin basis
         using the exact SymPy Cartan metric.
         """
-        if slanski:
+        if slansky:
             w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
             w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
         v1 = sp.Matrix(w1).T
         v2 = sp.Matrix(w2)
         return (v1 * self.G_sp * v2)[0, 0]
 
-    def reflect_to_dominant(self, w, slanski: bool = False):
+    def reflect_to_dominant(self, w, slansky: bool = False):
         """
         Sequentially applies Weyl reflections on coordinates with negative Dynkin
         labels until the resulting weight lies in the dominant Weyl chamber.
         """
-        if slanski:
+        if slansky:
             w = dynkin_slansky_to_bourbaki(self.rs.alg_str, w)
         curr = tuple(w)
         while not all(
@@ -451,16 +455,16 @@ class Representation:
             for i in range(self.rs.rank):
                 if self.rs.cartan_matrix[i, i] > 0 and curr[i] < 0:
                     curr = self.rs.weyl_reflect(curr, i)
-        if slanski:
+        if slansky:
             curr = dynkin_bourbaki_to_slansky(self.rs.alg_str, curr)
         return curr
 
-    def weight_multiplicity_dominant(self, dom_w, slanski: bool = False):
+    def weight_multiplicity_dominant(self, dom_w, slansky: bool = False):
         """
         Computes the multiplicity of a dominant weight using Freudenthal's
         multiplicity formula evaluated recursively.
         """
-        if slanski:
+        if slansky:
             dom_w = dynkin_slansky_to_bourbaki(self.rs.alg_str, dom_w)
 
         if dom_w in self._multiplicities:
@@ -501,7 +505,7 @@ class Representation:
         self._multiplicities[dom_w] = mult
         return mult
 
-    def generate_full_weight_system(self, slanski: bool = False):
+    def generate_full_weight_system(self, slansky: bool = False):
         """
         Generates the complete set of weights and their associated multiplicities
         by constructing the full Weyl orbits of the dominant weights.
@@ -521,7 +525,7 @@ class Representation:
                                 orbit.add(new_w)
                                 queue.append(new_w)
                 for w in orbit:
-                    if slanski:
+                    if slansky:
                         w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
                     system.append((w, m))
         return system
@@ -549,14 +553,16 @@ class Representation:
 # --- LieART Logic Functions ---
 
 
-def weyl_dimension(root_space: RootSpace, highest_weight: tuple, slanski: bool = False) -> int:
+def weyl_dimension(
+    root_space: RootSpace, highest_weight: tuple, slansky: bool = False
+) -> int:
     r"""
     Computes the dimension of the irreducible representation specified by a
     highest weight $\lambda$ via the Weyl dimension formula. The implementation
     scales the inner products by the diagonal Cartan metric to account for
     non-simply laced root systems, computing the product over all positive roots natively.
     """
-    if slanski:
+    if slansky:
         highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
     rho = np.ones(root_space.rank, dtype=int)
     hw_rho = np.array(highest_weight) + rho
@@ -578,7 +584,9 @@ def weyl_dimension(root_space: RootSpace, highest_weight: tuple, slanski: bool =
     return int(num // den)
 
 
-def find_highest_weights_by_dimension(algebra: Union[str, RootSpace], target_dim: int, slanski: bool = False) -> list[tuple]:
+def find_highest_weights_by_dimension(
+    algebra: Union[str, RootSpace], target_dim: int, slansky: bool = False
+) -> list[tuple]:
     r"""
     Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension.
 
@@ -591,45 +599,47 @@ def find_highest_weights_by_dimension(algebra: Union[str, RootSpace], target_dim
         root_space = algebra
 
     rank = root_space.rank
-    
+
     if target_dim == 1:
         res = [tuple([0] * rank)]
-        if slanski:
+        if slansky:
             res = [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res]
         return res
-    
+
     results = []
     visited = set()
     queue = [tuple([0] * rank)]
-    
+
     while queue:
         current_w = queue.pop(0)
-        
+
         for i in range(rank):
             new_w = list(current_w)
             new_w[i] += 1
             new_w = tuple(new_w)
-            
+
             if new_w not in visited:
                 visited.add(new_w)
                 dim = weyl_dimension(root_space, new_w)
-                
+
                 if dim == target_dim:
                     results.append(new_w)
                 elif dim < target_dim:
                     queue.append(new_w)
-                    
-    if slanski:
+
+    if slansky:
         results = [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in results]
     return results
 
 
-def find_name_by_highest_weights(algebra: Union[str, RootSpace], highest_weight: tuple, slanski: bool = False) -> str:
+def find_name_by_highest_weights(
+    algebra: Union[str, RootSpace], highest_weight: tuple, slansky: bool = False
+) -> str:
     r"""
     Generates the canonical LaTeX string (e.g., \overline{16}_s, 105') for a given highest weight,
     rigorously enforcing LieART/Slansky naming and sorting conventions.
     """
-    if slanski:
+    if slansky:
         alg_str = algebra if isinstance(algebra, str) else algebra.alg_str
         highest_weight = dynkin_slansky_to_bourbaki(alg_str, highest_weight)
 
@@ -641,16 +651,20 @@ def find_name_by_highest_weights(algebra: Union[str, RootSpace], highest_weight:
 
     highest_weight = tuple(highest_weight)
     dim = weyl_dimension(root_space, highest_weight)
-    
+
     # Check for special orthogonal subscripts (v, s, c)
     subscript = ""
     alg_fam = root_space.alg_str[0]
     n = root_space.rank
     if alg_fam in ["B", "D"]:
         hw_v = tuple([1] + [0] * (n - 1))
-        hw_s = tuple([0] * (n - 2) + [1, 0]) if alg_fam == "D" else tuple([0] * (n - 1) + [1])
+        hw_s = (
+            tuple([0] * (n - 2) + [1, 0])
+            if alg_fam == "D"
+            else tuple([0] * (n - 1) + [1])
+        )
         hw_c = tuple([0] * (n - 1) + [1]) if alg_fam == "D" else None
-        
+
         if highest_weight == hw_v:
             subscript = "v"
         elif highest_weight == hw_s:
@@ -661,7 +675,7 @@ def find_name_by_highest_weights(algebra: Union[str, RootSpace], highest_weight:
     # Evaluate complex conjugation mapping
     w_conj = get_conjugate_weight(highest_weight, root_space.alg_str)
     is_barred = False
-    
+
     def is_unbarred(w):
         wc = get_conjugate_weight(w, root_space.alg_str)
         return tuple(reversed(w)) <= tuple(reversed(wc))
@@ -669,56 +683,62 @@ def find_name_by_highest_weights(algebra: Union[str, RootSpace], highest_weight:
     if highest_weight != w_conj:
         if not is_unbarred(highest_weight):
             is_barred = True
-            
+
     # Assign primes based on dimension degeneracies
     if subscript:
         primes = ""
     else:
         all_w = find_highest_weights_by_dimension(root_space, dim)
         unbarred_w = [w for w in all_w if is_unbarred(w)]
-        
+
         def get_subscript(w):
             if alg_fam in ["B", "D"]:
-                if w == hw_v: return "v"
-                if w == hw_s: return "s"
-                if hw_c is not None and w == hw_c: return "c"
+                if w == hw_v:
+                    return "v"
+                if w == hw_s:
+                    return "s"
+                if hw_c is not None and w == hw_c:
+                    return "c"
             return ""
-            
+
         unbarred_w = [w for w in unbarred_w if not get_subscript(w)]
-        
+
         def sort_key(w):
             c2 = casimir_invariant(root_space, w)
             return (c2, tuple(reversed(w)))
-            
+
         unbarred_w.sort(key=sort_key)
         rep_unbarred = highest_weight if not is_barred else w_conj
-        
+
         try:
             prime_idx = unbarred_w.index(rep_unbarred)
         except ValueError:
             prime_idx = 0
-            
+
         primes = "'" * prime_idx
-        
+
     # Assemble the LaTeX string
     base_dim = str(dim)
     if is_barred:
         base_dim = rf"\overline{{{base_dim}}}"
-        
+
     name = f"{base_dim}{primes}"
     if subscript:
         name += f"_{{{subscript}}}"
-        
+
     return name
 
-def casimir_invariant(root_space: RootSpace, highest_weight: tuple, slanski: bool = False) -> sp.Rational:
+
+def casimir_invariant(
+    root_space: RootSpace, highest_weight: tuple, slansky: bool = False
+) -> sp.Rational:
     r"""
     Computes the quadratic Casimir invariant $C_2(\lambda)$ for the representation
     with highest weight $\lambda$. Evaluates the inner product
     $\\frac{1}{2}\\langle \\lambda, \\lambda+2\\rho\\rangle$ in the Dynkin basis
     using the Cartan metric $G$.
     """
-    if slanski:
+    if slansky:
         highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
     rep = Representation(root_space, highest_weight)
     rho = tuple([1] * root_space.rank)
@@ -729,12 +749,14 @@ def casimir_invariant(root_space: RootSpace, highest_weight: tuple, slanski: boo
     return sp.Rational(val, 2)
 
 
-def index_of(root_space: RootSpace, highest_weight: tuple, slanski: bool = False) -> int:
+def index_of(
+    root_space: RootSpace, highest_weight: tuple, slansky: bool = False
+) -> int:
     """
     Computes the Dynkin index of an irreducible representation,
     $I = \\frac{\\dim(\\lambda)}{\\dim(G)} 2 C_2(\\lambda)$.
     """
-    if slanski:
+    if slansky:
         highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
     dim = weyl_dimension(root_space, highest_weight)
     casimir = casimir_invariant(root_space, highest_weight)
@@ -744,12 +766,12 @@ def index_of(root_space: RootSpace, highest_weight: tuple, slanski: bool = False
     return int(idx)
 
 
-def orbit(root_space: RootSpace, weight: tuple, slanski: bool = False) -> list:
+def orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> list:
     """
     Generates the complete Weyl orbit of a weight. Iterative application of
     simple Weyl reflections constructs the set of weights generated by the Weyl group.
     """
-    if slanski:
+    if slansky:
         weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
     orbit_set = {tuple(weight)}
     queue = collections.deque([tuple(weight)])
@@ -765,21 +787,21 @@ def orbit(root_space: RootSpace, weight: tuple, slanski: bool = False) -> list:
 
     # Sort lexicographically for deterministic output
     res = sorted(list(orbit_set), reverse=True)
-    if slanski:
+    if slansky:
         return [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res]
     return res
 
 
-def dim_orbit(root_space: RootSpace, weight: tuple, slanski: bool = False) -> int:
+def dim_orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> int:
     """
     Returns the cardinality of the Weyl orbit for a specified weight.
     """
-    if slanski:
+    if slansky:
         weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
     return len(orbit(root_space, weight))
 
 
-def lowest_orbit(root_space: RootSpace, slanski: bool = False) -> list:
+def lowest_orbit(root_space: RootSpace, slansky: bool = False) -> list:
     """
     Constructs the Weyl orbit of the highest weight defining the minimal-dimensional
     representation. The choice of Dynkin node strictly follows the Bourbaki convention.
@@ -804,7 +826,7 @@ def lowest_orbit(root_space: RootSpace, slanski: bool = False) -> list:
     elif alg == "G":
         hw[0] = 1
 
-    return orbit(root_space, tuple(hw), slanski=slanski)
+    return orbit(root_space, tuple(hw), slansky=slansky)
 
 
 def parse_algebra(alg_str):
@@ -862,7 +884,7 @@ def rank_of(algebra_name: str) -> int:
     algebra_name = canonicalize_algebra(algebra_name)
     if " + " in algebra_name:
         return sum(rank_of(a) for a in algebra_name.split(" + "))
-        
+
     if algebra_name == "U1":
         return 1
     if algebra_name in ["G2", "F4", "E6", "E7", "E8"]:
@@ -1223,7 +1245,7 @@ def decompose_representation(
     origin_algebra: str,
     target_algebra: str,
     dynkin_label: tuple,
-    slanski: bool = False,
+    slansky: bool = False,
     embedding_type: str = None,
     embedding_index: int = 0,
 ) -> dict:
@@ -1234,9 +1256,9 @@ def decompose_representation(
 
     Isolating the direct sum components of $\mathfrak{h}$ requires iteratively identifying the highest weight in the projected pool, generating its full target weight system, and subtracting these weights with their multiplicities from the pool until exhaustion. The procedure returns a dictionary mapping the highest weights of the extracted $\mathfrak{h}$-representations to their multiplicities. For product subalgebras $\mathfrak{h}_1 \oplus \mathfrak{h}_2$, the keys are partitioned into nested tuples corresponding to each semisimple factor. Any $U(1)$ factors are explicitly separated as 1-tuples representing the $U(1)$ charge.
 
-    Setting `slanski=True` interprets the input highest weight and formats the output Dynkin labels according to the Slansky numbering convention. All internal algebraic evaluations strictly adhere to the Bourbaki convention.
+    Setting `slansky=True` interprets the input highest weight and formats the output Dynkin labels according to the Slansky numbering convention. All internal algebraic evaluations strictly adhere to the Bourbaki convention.
     """
-    if slanski:
+    if slansky:
         dynkin_label = dynkin_slansky_to_bourbaki(origin_algebra, dynkin_label)
 
     orig_rs = RootSpace(origin_algebra)
@@ -1266,7 +1288,7 @@ def decompose_representation(
         curr = 0
         for comp, r in zip(comps, ranks):
             chunk = w[curr : curr + r]
-            if slanski and comp != "U1":
+            if slansky and comp != "U1":
                 chunk = dynkin_bourbaki_to_slansky(comp, chunk)
             chunked_w.append(tuple(int(x) for x in chunk))
             curr += r
@@ -1281,7 +1303,9 @@ def decompose_representation(
     return result
 
 
-def get_conjugate_weight(weight: tuple, algebra_name: str, slanski: bool = False) -> tuple:
+def get_conjugate_weight(
+    weight: tuple, algebra_name: str, slansky: bool = False
+) -> tuple:
     """
     Computes the highest weight of the conjugate representation $\\bar{\\lambda}$
     corresponding to the irreducible representation defined by the highest weight $\\lambda$.
@@ -1291,8 +1315,8 @@ def get_conjugate_weight(weight: tuple, algebra_name: str, slanski: bool = False
     algebra_name = canonicalize_algebra(algebra_name)
     if " + " in algebra_name:
         raise ValueError("Products not supported in get_conjugate_weight")
-        
-    if slanski:
+
+    if slansky:
         weight = dynkin_slansky_to_bourbaki(algebra_name, weight)
 
     if algebra_name == "U1":
@@ -1311,14 +1335,14 @@ def get_conjugate_weight(weight: tuple, algebra_name: str, slanski: bool = False
         else:
             # B, C, F, G, E7, E8, and even-n D are self-conjugate
             res = tuple(weight)
-            
-    if slanski and algebra_name != "U1":
+
+    if slansky and algebra_name != "U1":
         res = dynkin_bourbaki_to_slansky(algebra_name, res)
     return res
 
 
 def get_conjugate_irrep(
-    rep: Union[tuple, "RepSum"], algebra_name: str = None, slanski: bool = False
+    rep: Union[tuple, "RepSum"], algebra_name: str = None, slansky: bool = False
 ) -> Union[tuple, "RepSum"]:
     """
     Evaluates the conjugation transformation over a representation structure, serving as the
@@ -1335,30 +1359,30 @@ def get_conjugate_irrep(
     else:
         if algebra_name is None:
             raise ValueError("algebra_name must be provided for tuple weights.")
-        return get_conjugate_weight(rep, algebra_name, slanski=slanski)
+        return get_conjugate_weight(rep, algebra_name, slansky=slansky)
 
 
-def is_real_irrep(weight: tuple, algebra_name: str, slanski: bool = False) -> bool:
+def is_real_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bool:
     """
     Assesses whether an irreducible representation is real (or pseudo-real) by verifying
     if it is invariant under the conjugation automorphism $\\bar{\\lambda} = \\lambda$.
     """
-    if slanski:
+    if slansky:
         weight = dynkin_slansky_to_bourbaki(algebra_name, weight)
     return tuple(weight) == get_conjugate_weight(weight, algebra_name)
 
 
-def is_complex_irrep(weight: tuple, algebra_name: str, slanski: bool = False) -> bool:
+def is_complex_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bool:
     """
     Assesses whether an irreducible representation is complex by verifying if it transforms
     under the conjugation automorphism $\\bar{\\lambda} \\neq \\lambda$.
     """
-    if slanski:
+    if slansky:
         weight = dynkin_slansky_to_bourbaki(algebra_name, weight)
     return tuple(weight) != get_conjugate_weight(weight, algebra_name)
 
 
-def adjoint_highest_weight(alg_str: str, slanski: bool = False) -> tuple:
+def adjoint_highest_weight(alg_str: str, slansky: bool = False) -> tuple:
     """
     Returns the Dynkin labels of the highest weight of the adjoint representation
     for a given algebra, strictly adhering to the Bourbaki convention.
@@ -1366,7 +1390,7 @@ def adjoint_highest_weight(alg_str: str, slanski: bool = False) -> tuple:
     alg_str = canonicalize_algebra(alg_str)
     if " + " in alg_str:
         raise ValueError("Products not supported in adjoint_highest_weight")
-        
+
     if alg_str == "U1":
         return (0,)
     fam = alg_str[0]
@@ -1401,9 +1425,9 @@ def adjoint_highest_weight(alg_str: str, slanski: bool = False) -> tuple:
         hw[0] = 1
     elif fam == "G":
         hw[1] = 1
-        
+
     res = tuple(hw)
-    if slanski:
+    if slansky:
         res = dynkin_bourbaki_to_slansky(alg_str, res)
     return res
 
@@ -1833,14 +1857,14 @@ class _ParametrizedSpecialEmbeddings:
                                 w2[s + j] = -1
                                 weights.append(w2)
                         weights.sort(key=lambda x: tuple(x), reverse=True)
-                        
+
                         cols = []
                         current_sum = np.zeros(s + t, dtype=int)
-                        
+
                         def to_dynkin_D(w, r):
                             d = np.zeros(r, dtype=int)
                             for idx in range(r - 1):
-                                d[idx] = w[idx] - w[idx+1]
+                                d[idx] = w[idx] - w[idx + 1]
                             d[r - 1] = w[r - 2] + w[r - 1]
                             return d
 
@@ -1849,17 +1873,17 @@ class _ParametrizedSpecialEmbeddings:
                             d_s = to_dynkin_D(current_sum[:s], s)
                             d_t = to_dynkin_D(current_sum[s:], t)
                             cols.append(np.concatenate([d_s, d_t]).tolist())
-                            
+
                         sum_k_minus_1 = np.sum(weights[:-1], axis=0) - weights[-1]
                         d_s_k1 = to_dynkin_D(sum_k_minus_1[:s], s) // 2
                         d_t_k1 = to_dynkin_D(sum_k_minus_1[s:], t) // 2
                         cols.append(np.concatenate([d_s_k1, d_t_k1]).tolist())
-                        
+
                         sum_k = np.sum(weights, axis=0)
                         d_s_k = to_dynkin_D(sum_k[:s], s) // 2
                         d_t_k = to_dynkin_D(sum_k[s:], t) // 2
                         cols.append(np.concatenate([d_s_k, d_t_k]).tolist())
-                        
+
                         mat = np.array(cols).T.tolist()
                         name_s = "A3" if s == 3 else f"D{s}"
                         name_t = "A3" if t == 3 else f"D{t}"
@@ -1886,14 +1910,14 @@ class _ParametrizedSpecialEmbeddings:
                             w = np.zeros(s + t, dtype=int)
                             w[s + j] = 1
                             weights.append(w)
-                            
+
                         weights.sort(key=lambda x: tuple(x), reverse=True)
-                        
+
                         def to_dynkin_B(w, r):
                             d = np.zeros(r, dtype=int)
                             if r > 0:
                                 for idx in range(r - 1):
-                                    d[idx] = w[idx] - w[idx+1]
+                                    d[idx] = w[idx] - w[idx + 1]
                                 d[r - 1] = 2 * w[r - 1]
                             return d
 
@@ -1901,10 +1925,10 @@ class _ParametrizedSpecialEmbeddings:
                             d = np.zeros(r, dtype=int)
                             if r > 1:
                                 for idx in range(r - 1):
-                                    d[idx] = w[idx] - w[idx+1]
+                                    d[idx] = w[idx] - w[idx + 1]
                                 d[r - 1] = w[r - 2] + w[r - 1]
                             return d
-                            
+
                         cols = []
                         current_sum = np.zeros(s + t, dtype=int)
                         for a in range(1, rank - 1):
@@ -1912,21 +1936,21 @@ class _ParametrizedSpecialEmbeddings:
                             d_s = to_dynkin_B(current_sum[:s], s) if s > 0 else []
                             d_t = to_dynkin_D(current_sum[s:], t)
                             cols.append(np.concatenate([d_s, d_t]).tolist())
-                            
+
                         sum_k_minus_1 = np.sum(weights[:-1], axis=0) - weights[-1]
                         d_s_k1 = to_dynkin_B(sum_k_minus_1[:s], s) // 2 if s > 0 else []
                         d_t_k1 = to_dynkin_D(sum_k_minus_1[s:], t) // 2
                         cols.append(np.concatenate([d_s_k1, d_t_k1]).tolist())
-                        
+
                         sum_k = np.sum(weights, axis=0)
                         d_s_k = to_dynkin_B(sum_k[:s], s) // 2 if s > 0 else []
                         d_t_k = to_dynkin_D(sum_k[s:], t) // 2
                         cols.append(np.concatenate([d_s_k, d_t_k]).tolist())
-                        
+
                         mat = np.array(cols).T.tolist()
                         name_s = "A1" if s == 1 else f"B{s}"
                         name_t = "A3" if t == 3 else f"D{t}"
-                        
+
                         results.append((f"{name_s} + {name_t}", mat))
                         results.append((f"{name_t} + {name_s}", mat[s:] + mat[:s]))
 
@@ -2532,10 +2556,18 @@ class BranchingEngine:
             subalgebras = cls.get_subalgebras(C_i)
             for target_sub_str, proj_sub_matrix, emb_type in subalgebras:
                 rank_left = sum(ranks[:i])
-                rank_right = sum(ranks[i+1:])
+                rank_right = sum(ranks[i + 1 :])
 
-                I_left = np.eye(rank_left, dtype=int) if rank_left > 0 else np.zeros((0, 0), dtype=int)
-                I_right = np.eye(rank_right, dtype=int) if rank_right > 0 else np.zeros((0, 0), dtype=int)
+                I_left = (
+                    np.eye(rank_left, dtype=int)
+                    if rank_left > 0
+                    else np.zeros((0, 0), dtype=int)
+                )
+                I_right = (
+                    np.eye(rank_right, dtype=int)
+                    if rank_right > 0
+                    else np.zeros((0, 0), dtype=int)
+                )
 
                 if rank_left > 0 and rank_right > 0:
                     P_raw = scipy.linalg.block_diag(I_left, proj_sub_matrix, I_right)
@@ -2548,13 +2580,17 @@ class BranchingEngine:
 
                 raw_new_comps = comps[:i]
                 if " + " in target_sub_str:
-                    raw_new_comps.extend([s.strip() for s in target_sub_str.split("+") if s.strip()])
+                    raw_new_comps.extend(
+                        [s.strip() for s in target_sub_str.split("+") if s.strip()]
+                    )
                 else:
                     raw_new_comps.append(target_sub_str)
-                raw_new_comps.extend(comps[i+1:])
+                raw_new_comps.extend(comps[i + 1 :])
 
                 # 4. Canonical Sorting & Row Permutation Sync
-                sorted_indices = sorted(range(len(raw_new_comps)), key=lambda k: raw_new_comps[k])
+                sorted_indices = sorted(
+                    range(len(raw_new_comps)), key=lambda k: raw_new_comps[k]
+                )
 
                 row_perm = []
                 curr_row = 0
@@ -2568,7 +2604,9 @@ class BranchingEngine:
                     row_perm.extend(block_indices[idx])
 
                 P_step = P_raw[row_perm, :]
-                canonical_str = " + ".join([raw_new_comps[idx] for idx in sorted_indices])
+                canonical_str = " + ".join(
+                    [raw_new_comps[idx] for idx in sorted_indices]
+                )
 
                 sig = (canonical_str, tuple(map(tuple, np.round(P_step, 8))))
                 if sig not in seen_hashes:
@@ -2600,12 +2638,20 @@ class BranchingEngine:
             for k, comp in enumerate(comps):
                 comp_r = ranks[k]
                 if k not in (i, j):
-                    P_diag[target_row:target_row+comp_r, origin_col:origin_col+comp_r] = np.eye(comp_r, dtype=int)
+                    P_diag[
+                        target_row : target_row + comp_r,
+                        origin_col : origin_col + comp_r,
+                    ] = np.eye(comp_r, dtype=int)
                     target_row += comp_r
                 elif k == i:
-                    P_diag[target_row:target_row+comp_r, origin_col:origin_col+comp_r] = np.eye(comp_r, dtype=int)
+                    P_diag[
+                        target_row : target_row + comp_r,
+                        origin_col : origin_col + comp_r,
+                    ] = np.eye(comp_r, dtype=int)
                     col_j = sum(ranks[:j])
-                    P_diag[target_row:target_row+comp_r, col_j:col_j+comp_r] = np.eye(comp_r, dtype=int)
+                    P_diag[target_row : target_row + comp_r, col_j : col_j + comp_r] = (
+                        np.eye(comp_r, dtype=int)
+                    )
                     target_row += comp_r
                 elif k == j:
                     pass
@@ -2614,7 +2660,9 @@ class BranchingEngine:
 
             raw_new_comps = [c for idx, c in enumerate(comps) if idx != j]
 
-            sorted_indices = sorted(range(len(raw_new_comps)), key=lambda k: raw_new_comps[k])
+            sorted_indices = sorted(
+                range(len(raw_new_comps)), key=lambda k: raw_new_comps[k]
+            )
 
             row_perm = []
             curr_row = 0
@@ -2680,7 +2728,7 @@ def projection_matrix(
         if isinstance(t, str):
             c_str = canonicalize_algebra(t)
             return [s.strip() for s in c_str.split("+") if s.strip()]
-        
+
         comps = []
         for c in list(t):
             canon = canonicalize_algebra(c)
@@ -2692,66 +2740,74 @@ def projection_matrix(
 
     user_comps = get_comps(target)
     sorted_target_comps = sorted(user_comps)
-    
+
     origin = canonicalize_algebra(origin)
-    
+
     def get_rank(c):
         if c == "U1":
             return 1
         return rank_of(c)
-        
+
     origin_comps = [s.strip() for s in origin.split("+") if s.strip()]
     origin_rank = sum(get_rank(c) for c in origin_comps)
-    
+
     queue = collections.deque([(origin, np.eye(origin_rank, dtype=int), [origin])])
     visited = set()
     discovered_matrices = []
-    
+
     while queue:
         curr_alg, P_acc, path = queue.popleft()
-        
+
         rounded_P = np.round(P_acc, 8)
         sig = (curr_alg, tuple(map(tuple, rounded_P)))
         if sig in visited:
             continue
         visited.add(sig)
-        
+
         curr_comps = [s.strip() for s in curr_alg.split("+") if s.strip()]
         if sorted(curr_comps) == sorted_target_comps:
             row_perm = []
             used_blocks = set()
-            
+
             curr_row = 0
             sorted_blocks = []
             for comp in sorted_target_comps:
                 r = get_rank(comp)
                 sorted_blocks.append((comp, list(range(curr_row, curr_row + r))))
                 curr_row += r
-                
+
             for u_comp in user_comps:
                 for idx, (c_comp, c_range) in enumerate(sorted_blocks):
                     if c_comp == u_comp and idx not in used_blocks:
                         used_blocks.add(idx)
                         row_perm.extend(c_range)
                         break
-            
+
             P_aligned = P_acc[row_perm, :]
             discovered_matrices.append(P_aligned)
-            
+
             if len(discovered_matrices) > embedding_index:
                 break
             continue
-            
+
         branchings = BranchingEngine.get_subalgebras_composite(curr_alg)
         for child_alg, P_step, emb_type in branchings:
-            if embedding_type is not None and len(path) == 1 and emb_type != embedding_type:
+            if (
+                embedding_type is not None
+                and len(path) == 1
+                and emb_type != embedding_type
+            ):
                 continue
             P_new = np.dot(P_step, P_acc)
             queue.append((child_alg, P_new, path + [child_alg]))
-            
+
     if not discovered_matrices:
-        raise ValueError(f"Target '{target}' is topologically unreachable from '{origin}'.")
+        raise ValueError(
+            f"Target '{target}' is topologically unreachable from '{origin}'."
+        )
     if embedding_index >= len(discovered_matrices):
-        raise IndexError(f"Requested embedding_index {embedding_index}, but only {len(discovered_matrices)} valid embeddings exist.")
-        
+        raise IndexError(
+            f"Requested embedding_index {embedding_index}, but only {len(discovered_matrices)} valid embeddings exist."
+        )
+
     return discovered_matrices[embedding_index]
