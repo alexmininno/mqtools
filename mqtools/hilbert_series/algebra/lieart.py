@@ -1228,7 +1228,7 @@ def decompose_representation(
     embedding_index: int = 0,
 ) -> dict:
     r"""
-    Computes the branching rule of an irreducible representation of a Lie algebra $\mathfrak{g}$ into representations of a regular or special maximal subalgebra $\mathfrak{h}$ via the peeling algorithm.
+    Computes the branching rule of an irreducible representation of a Lie algebra $\mathfrak{g}$ into representations of a regular or special maximal subalgebra $\mathfrak{h}$ via the peeling algorithm. Supports maximal, non-maximal, and tensor-product diagonal embeddings through automated graph-traversal and composite projection matrix chains.
 
     Given a highest weight $\Lambda_{\mathfrak{g}}$, the algorithm evaluates the full weight system of the representation by computing Weyl orbits and Freudenthal multiplicities. A projection matrix $P$ maps every origin weight $w$ to a projected weight $P w$ in the weight space of $\mathfrak{h}$.
 
@@ -2508,6 +2508,137 @@ class BranchingEngine:
 
         return all_branchings
 
+    @classmethod
+    def get_subalgebras_composite(cls, algebra_str: str) -> list:
+        import scipy.linalg
+        import numpy as np
+
+        comps = [s.strip() for s in algebra_str.split("+") if s.strip()]
+        single_step_branchings = []
+        seen_hashes = set()
+
+        def get_rank(c):
+            if c == "U1":
+                return 1
+            return rank_of(c)
+
+        ranks = [get_rank(c) for c in comps]
+
+        # 3. Iterative Factor Branching (Maximal Embeddings)
+        for i, C_i in enumerate(comps):
+            if C_i == "U1":
+                continue
+
+            subalgebras = cls.get_subalgebras(C_i)
+            for target_sub_str, proj_sub_matrix, emb_type in subalgebras:
+                rank_left = sum(ranks[:i])
+                rank_right = sum(ranks[i+1:])
+
+                I_left = np.eye(rank_left, dtype=int) if rank_left > 0 else np.zeros((0, 0), dtype=int)
+                I_right = np.eye(rank_right, dtype=int) if rank_right > 0 else np.zeros((0, 0), dtype=int)
+
+                if rank_left > 0 and rank_right > 0:
+                    P_raw = scipy.linalg.block_diag(I_left, proj_sub_matrix, I_right)
+                elif rank_left > 0:
+                    P_raw = scipy.linalg.block_diag(I_left, proj_sub_matrix)
+                elif rank_right > 0:
+                    P_raw = scipy.linalg.block_diag(proj_sub_matrix, I_right)
+                else:
+                    P_raw = proj_sub_matrix
+
+                raw_new_comps = comps[:i]
+                if " + " in target_sub_str:
+                    raw_new_comps.extend([s.strip() for s in target_sub_str.split("+") if s.strip()])
+                else:
+                    raw_new_comps.append(target_sub_str)
+                raw_new_comps.extend(comps[i+1:])
+
+                # 4. Canonical Sorting & Row Permutation Sync
+                sorted_indices = sorted(range(len(raw_new_comps)), key=lambda k: raw_new_comps[k])
+
+                row_perm = []
+                curr_row = 0
+                block_indices = []
+                for comp in raw_new_comps:
+                    r = get_rank(comp)
+                    block_indices.append(list(range(curr_row, curr_row + r)))
+                    curr_row += r
+
+                for idx in sorted_indices:
+                    row_perm.extend(block_indices[idx])
+
+                P_step = P_raw[row_perm, :]
+                canonical_str = " + ".join([raw_new_comps[idx] for idx in sorted_indices])
+
+                sig = (canonical_str, tuple(map(tuple, np.round(P_step, 8))))
+                if sig not in seen_hashes:
+                    seen_hashes.add(sig)
+                    single_step_branchings.append((canonical_str, P_step, emb_type))
+
+        # 5. Diagonal Embeddings (Identity Contraction)
+        found_pair = None
+        for i in range(len(comps)):
+            if comps[i] == "U1":
+                continue
+            for j in range(i + 1, len(comps)):
+                if comps[i] == comps[j]:
+                    found_pair = (i, j)
+                    break
+            if found_pair:
+                break
+
+        if found_pair:
+            i, j = found_pair
+            R_total = sum(ranks)
+            r = ranks[i]
+
+            P_diag = np.zeros((R_total - r, R_total), dtype=int)
+
+            target_row = 0
+            origin_col = 0
+
+            for k, comp in enumerate(comps):
+                comp_r = ranks[k]
+                if k not in (i, j):
+                    P_diag[target_row:target_row+comp_r, origin_col:origin_col+comp_r] = np.eye(comp_r, dtype=int)
+                    target_row += comp_r
+                elif k == i:
+                    P_diag[target_row:target_row+comp_r, origin_col:origin_col+comp_r] = np.eye(comp_r, dtype=int)
+                    col_j = sum(ranks[:j])
+                    P_diag[target_row:target_row+comp_r, col_j:col_j+comp_r] = np.eye(comp_r, dtype=int)
+                    target_row += comp_r
+                elif k == j:
+                    pass
+
+                origin_col += comp_r
+
+            raw_new_comps = [c for idx, c in enumerate(comps) if idx != j]
+
+            sorted_indices = sorted(range(len(raw_new_comps)), key=lambda k: raw_new_comps[k])
+
+            row_perm = []
+            curr_row = 0
+            block_indices = []
+            for comp in raw_new_comps:
+                comp_r = get_rank(comp)
+                block_indices.append(list(range(curr_row, curr_row + comp_r)))
+                curr_row += comp_r
+
+            for idx in sorted_indices:
+                row_perm.extend(block_indices[idx])
+
+            P_step = P_diag[row_perm, :]
+            canonical_str = " + ".join([raw_new_comps[idx] for idx in sorted_indices])
+
+            sig = (canonical_str, tuple(map(tuple, np.round(P_step, 8))))
+            if sig not in seen_hashes:
+                seen_hashes.add(sig)
+                single_step_branchings.append((canonical_str, P_step, "D"))
+
+        # 6. Deduplication & Deterministic Return
+        single_step_branchings.sort(key=lambda x: (x[0], np.sum(x[1])))
+        return single_step_branchings
+
 
 def projection_matrix(
     origin: str,
@@ -2542,6 +2673,7 @@ def projection_matrix(
     Raises:
         ValueError: If the target $\\mathfrak{h}$ does not constitute a valid maximal embedding within $\\mathfrak{g}$.
     """
+    import collections
     import numpy as np
 
     def get_comps(t):
@@ -2559,57 +2691,67 @@ def projection_matrix(
         return comps
 
     user_comps = get_comps(target)
-    sorted_user_comps = sorted(user_comps)
-
-    all_branchings = BranchingEngine.get_subalgebras(origin)
-
-    def search_branchings(branchings):
-        match_count = 0
-        for c_target, c_proj, c_type in branchings:
-            if embedding_type is not None and c_type != embedding_type:
+    sorted_target_comps = sorted(user_comps)
+    
+    origin = canonicalize_algebra(origin)
+    
+    def get_rank(c):
+        if c == "U1":
+            return 1
+        return rank_of(c)
+        
+    origin_comps = [s.strip() for s in origin.split("+") if s.strip()]
+    origin_rank = sum(get_rank(c) for c in origin_comps)
+    
+    queue = collections.deque([(origin, np.eye(origin_rank, dtype=int), [origin])])
+    visited = set()
+    discovered_matrices = []
+    
+    while queue:
+        curr_alg, P_acc, path = queue.popleft()
+        
+        rounded_P = np.round(P_acc, 8)
+        sig = (curr_alg, tuple(map(tuple, rounded_P)))
+        if sig in visited:
+            continue
+        visited.add(sig)
+        
+        curr_comps = [s.strip() for s in curr_alg.split("+") if s.strip()]
+        if sorted(curr_comps) == sorted_target_comps:
+            row_perm = []
+            used_blocks = set()
+            
+            curr_row = 0
+            sorted_blocks = []
+            for comp in sorted_target_comps:
+                r = get_rank(comp)
+                sorted_blocks.append((comp, list(range(curr_row, curr_row + r))))
+                curr_row += r
+                
+            for u_comp in user_comps:
+                for idx, (c_comp, c_range) in enumerate(sorted_blocks):
+                    if c_comp == u_comp and idx not in used_blocks:
+                        used_blocks.add(idx)
+                        row_perm.extend(c_range)
+                        break
+            
+            P_aligned = P_acc[row_perm, :]
+            discovered_matrices.append(P_aligned)
+            
+            if len(discovered_matrices) > embedding_index:
+                break
+            continue
+            
+        branchings = BranchingEngine.get_subalgebras_composite(curr_alg)
+        for child_alg, P_step, emb_type in branchings:
+            if embedding_type is not None and len(path) == 1 and emb_type != embedding_type:
                 continue
-            c_comps = get_comps(c_target)
-            if sorted(c_comps) == sorted_user_comps:
-                if match_count == embedding_index:
-                    used_cached = set()
-                    row_mapping = []
-
-                    cached_ranges = []
-                    curr = 0
-                    for comp in c_comps:
-                        r = rank_of(comp)
-                        cached_ranges.append((comp, list(range(curr, curr + r))))
-                        curr += r
-
-                    for u_comp in user_comps:
-                        for idx, (c_comp, c_range) in enumerate(cached_ranges):
-                            if c_comp == u_comp and idx not in used_cached:
-                                used_cached.add(idx)
-                                row_mapping.extend(c_range)
-                                break
-
-                    return c_proj[row_mapping, :]
-                match_count += 1
-        return None
-
-    # Step 1: Try the cache (or dynamic list if cache didn't have the origin algebra)
-    all_branchings = BranchingEngine.get_subalgebras(origin)
-    result = search_branchings(all_branchings)
-    if result is not None:
-        return result
-
-    # Step 2: If the origin WAS in the cache, but the specific target was missing
-    # (e.g. an incomplete cache file), we force a dynamic generation fallback.
-    regular = BranchingEngine._discover_regular_subalgebras(origin)
-    special = BranchingEngine._discover_special_subalgebras(origin)
-    dynamic_branchings = [(name, mat, "R") for name, mat in regular] + [
-        (name, mat, "S") for name, mat in special
-    ]
-
-    result = search_branchings(dynamic_branchings)
-    if result is not None:
-        return result
-
-    raise ValueError(
-        f"Target subalgebra '{target}' not found as a maximal embedding in '{origin}'."
-    )
+            P_new = np.dot(P_step, P_acc)
+            queue.append((child_alg, P_new, path + [child_alg]))
+            
+    if not discovered_matrices:
+        raise ValueError(f"Target '{target}' is topologically unreachable from '{origin}'.")
+    if embedding_index >= len(discovered_matrices):
+        raise IndexError(f"Requested embedding_index {embedding_index}, but only {len(discovered_matrices)} valid embeddings exist.")
+        
+    return discovered_matrices[embedding_index]
