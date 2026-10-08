@@ -2151,10 +2151,7 @@ class BranchingEngine:
         dict_specials = BranchingEngine._dict_specials_cache
         if algebra in dict_specials:
             for target_alg, matrix in dict_specials[algebra]:
-                M_slansky = np.array(matrix, dtype=int)
-                M_bourbaki = BranchingEngine._slansky_to_bourbaki(
-                    algebra, target_alg, M_slansky
-                )
+                M_bourbaki = np.array(matrix, dtype=int)
                 special_branchings.append((target_alg, M_bourbaki))
 
         # Parametrized Infinite Classical Families
@@ -2462,8 +2459,12 @@ class BranchingEngine:
         unique_branchings = []
         seen = set()
         for target, proj in branchings:
-            if target not in seen:
-                seen.add(target)
+            # Canonicalize row ordering for topological uniqueness
+            sort_idx = np.lexsort(proj.T[::-1])
+            canonical_proj = proj[sort_idx]
+            sig = (target, tuple(map(tuple, canonical_proj)))
+            if sig not in seen:
+                seen.add(sig)
                 unique_branchings.append((target, proj))
 
         return unique_branchings
