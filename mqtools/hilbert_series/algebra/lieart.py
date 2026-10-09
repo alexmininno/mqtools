@@ -1123,7 +1123,29 @@ class RepSum(dict):
         return self.__str__()
 
 
-def decompose_product(rep1: Representation, rep2: Representation) -> RepSum:
+def _repsum_to_slansky(rep_sum: RepSum) -> RepSum:
+    """
+    Helper to map the keys of a RepSum from Bourbaki to Slansky convention.
+    """
+    rs = rep_sum.root_space
+    comps = [s.strip() for s in rs.alg_str.split("+") if s.strip()]
+    ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
+
+    new_res = RepSum(rs)
+    for w, m in rep_sum.items():
+        chunked_w = []
+        curr = 0
+        for comp, r in zip(comps, ranks):
+            chunk = w[curr : curr + r]
+            if comp != "U1":
+                chunk = dynkin_bourbaki_to_slansky(comp, chunk)
+            chunked_w.extend(chunk)
+            curr += r
+        new_res[tuple(chunked_w)] = m
+    return new_res
+
+
+def decompose_product(rep1: Representation, rep2: Representation, slansky: bool = False) -> RepSum:
     """
     Computes the Clebsch--Gordan decomposition of a tensor product of two irreducible
     representations via Klimyk's formula. Shifts the full weight system of the first
@@ -1166,11 +1188,14 @@ def decompose_product(rep1: Representation, rep2: Representation) -> RepSum:
         if result[w] == 0:
             del result[w]
 
+    if slansky:
+        result = _repsum_to_slansky(result)
+
     return result
 
 
 def decompose_irrep(
-    rep: Representation, target_root_space: RootSpace, projection_matrix: np.ndarray
+    rep: Representation, target_root_space: RootSpace, projection_matrix: np.ndarray, slansky: bool = False
 ) -> RepSum:
     """
     Branches an irreducible representation of a Lie algebra into a regular subalgebra.
@@ -1237,6 +1262,9 @@ def decompose_irrep(
             projected_counts[sw] -= sm * mult
             if projected_counts[sw] == 0:
                 del projected_counts[sw]
+
+    if slansky:
+        result = _repsum_to_slansky(result)
 
     return result
 

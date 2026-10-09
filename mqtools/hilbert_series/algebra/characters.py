@@ -269,92 +269,6 @@ def haar_measure(
     )
 
 
-def IdentifyAndMap(poly, vars_source, vars_target):
-    r"""
-    Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`.
-    It determines the dimension by evaluating the character at $1$, determines candidate algebras, and attempts to find a matching simple root basis.
-    """
-    import sympy as sp
-
-    poly = sp.expand(poly)
-    # Convert any 1.0 to 1 in coeffs
-    poly = sp.expand(poly)
-    poly = poly.xreplace(
-        {c: int(c) for c in poly.atoms(sp.Float) if abs(c - round(c)) < 1e-9}
-    )
-
-    # Use the explicitly provided vars_source. Filter out 't' if it's there.
-    vars_source_found = sorted(
-        [v for v in vars_source if str(v) != "t"], key=lambda x: str(x)
-    )
-    r_source = len(vars_source_found)
-
-    # Target variables for candidate matching
-    r_target_init = len(vars_target)
-
-    # We evaluator dimension at 1 to find candidates
-    try:
-        d = int(poly.subs({v: 1 for v in vars_source_found}))
-    except Exception:
-        # Fallback if subsidy fails due to 0/0 or other symbolic issues
-        from sympy import limit
-
-        d = d_val = poly.subs({v: 1 for v in vars_source_found})
-        if not d.is_number:
-            for v in vars_source_found:
-                d = limit(d, v, 1)
-        d = int(d)
-
-    print(
-        f"Input Source Rank (found): {r_source} | Init Target Rank: {r_target_init} | Dimension: {d}"
-    )
-
-    # Try different target ranks. Often U(N) flavor results in SU(N) adjoint (rank-1 reduction)
-    # or U(1) gauge node adds a global U(1) variable (like baryon number).
-    # We try ranks near r_source.
-    ranks_to_try = sorted(
-        list(set([r_source, r_source - 1, r_source + 1, r_target_init])), reverse=True
-    )
-    ranks_to_try = [r for r in ranks_to_try if r >= 1]
-
-    successful_matches = []
-
-    for r_test in ranks_to_try:
-        print(f"Testing configurations for rank {r_test}...", flush=True)
-        candidates = find_lie_algebras_by_dimension(d, r=r_test, include_u1=True)
-        if r_test == 3 and d == 15 and "A3" in candidates and "D3" in candidates:
-            # Reorder to try D3 first
-            candidates = ["D3"] + [c for c in candidates if c != "D3"]
-
-        test_vars = [sp.Symbol(f"y{i+1}") for i in range(r_test)]
-        for cand_str in candidates:
-            print(f"  -> Testing config: {cand_str}", flush=True)
-            try:
-                tgt_chars = MakeItCharacter([cand_str], test_vars)
-                if tgt_chars:
-                    tgt_char = tgt_chars[0]
-                    mapping = FindWeylMapping(
-                        poly, vars_source_found, tgt_char, test_vars
-                    )
-                    if mapping is not None:
-                        print(
-                            f"Match Found with {cand_str}! Mapping: {mapping}",
-                            flush=True,
-                        )
-                        successful_matches.append(
-                            {"config": cand_str, "mapping": mapping}
-                        )
-                    else:
-                        print(f"    Mapping failed for {cand_str}", flush=True)
-            except Exception as e:
-                print(f"    Error testing {cand_str}: {e}")
-
-    if successful_matches:
-        return successful_matches
-
-    return "No isomorphic mapping found."
-
-
 def monomial_coefficient(expr, vars, exponents):
     r"""
     Extracts the coefficient of the monomial $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial expression `expr`.
@@ -593,3 +507,89 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
             val *= vars_tgt[j] ** power
         rules[vars_src[i]] = val
     return rules
+
+
+def IdentifyAndMap(poly, vars_source, vars_target):
+    r"""
+    Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`.
+    It determines the dimension by evaluating the character at $1$, determines candidate algebras, and attempts to find a matching simple root basis.
+    """
+    import sympy as sp
+
+    poly = sp.expand(poly)
+    # Convert any 1.0 to 1 in coeffs
+    poly = sp.expand(poly)
+    poly = poly.xreplace(
+        {c: int(c) for c in poly.atoms(sp.Float) if abs(c - round(c)) < 1e-9}
+    )
+
+    # Use the explicitly provided vars_source. Filter out 't' if it's there.
+    vars_source_found = sorted(
+        [v for v in vars_source if str(v) != "t"], key=lambda x: str(x)
+    )
+    r_source = len(vars_source_found)
+
+    # Target variables for candidate matching
+    r_target_init = len(vars_target)
+
+    # We evaluator dimension at 1 to find candidates
+    try:
+        d = int(poly.subs({v: 1 for v in vars_source_found}))
+    except Exception:
+        # Fallback if subsidy fails due to 0/0 or other symbolic issues
+        from sympy import limit
+
+        d = d_val = poly.subs({v: 1 for v in vars_source_found})
+        if not d.is_number:
+            for v in vars_source_found:
+                d = limit(d, v, 1)
+        d = int(d)
+
+    print(
+        f"Input Source Rank (found): {r_source} | Init Target Rank: {r_target_init} | Dimension: {d}"
+    )
+
+    # Try different target ranks. Often U(N) flavor results in SU(N) adjoint (rank-1 reduction)
+    # or U(1) gauge node adds a global U(1) variable (like baryon number).
+    # We try ranks near r_source.
+    ranks_to_try = sorted(
+        list(set([r_source, r_source - 1, r_source + 1, r_target_init])), reverse=True
+    )
+    ranks_to_try = [r for r in ranks_to_try if r >= 1]
+
+    successful_matches = []
+
+    for r_test in ranks_to_try:
+        print(f"Testing configurations for rank {r_test}...", flush=True)
+        candidates = find_lie_algebras_by_dimension(d, r=r_test, include_u1=True)
+        if r_test == 3 and d == 15 and "A3" in candidates and "D3" in candidates:
+            # Reorder to try D3 first
+            candidates = ["D3"] + [c for c in candidates if c != "D3"]
+
+        test_vars = [sp.Symbol(f"y{i+1}") for i in range(r_test)]
+        for cand_str in candidates:
+            print(f"  -> Testing config: {cand_str}", flush=True)
+            try:
+                tgt_chars = MakeItCharacter([cand_str], test_vars)
+                if tgt_chars:
+                    tgt_char = tgt_chars[0]
+                    mapping = FindWeylMapping(
+                        poly, vars_source_found, tgt_char, test_vars
+                    )
+                    if mapping is not None:
+                        print(
+                            f"Match Found with {cand_str}! Mapping: {mapping}",
+                            flush=True,
+                        )
+                        successful_matches.append(
+                            {"config": cand_str, "mapping": mapping}
+                        )
+                    else:
+                        print(f"    Mapping failed for {cand_str}", flush=True)
+            except Exception as e:
+                print(f"    Error testing {cand_str}: {e}")
+
+    if successful_matches:
+        return successful_matches
+
+    return "No isomorphic mapping found."
