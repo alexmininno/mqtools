@@ -51,17 +51,18 @@ class RootSpace:
     their Cartan matrix, simple roots, positive roots, and Weyl reflections.
     """
 
-    def __init__(self, alg_str):
+    def __init__(self, alg_str, slansky: bool = False):
         """
         Initializes the root space of a semi-simple Lie algebra specified by a
         Cartan type string, constructing its Cartan matrix natively using Bourbaki
         conventions. Supports product algebras separated by ' + ' (e.g. 'A2 + U1').
         """
         self.alg_str = canonicalize_algebra(alg_str)
+        self.slansky = slansky
 
         if " + " in self.alg_str:
             components = self.alg_str.split(" + ")
-            sub_spaces = [RootSpace(comp) for comp in components]
+            sub_spaces = [RootSpace(comp, slansky=self.slansky) for comp in components]
             self.rank = sum(s.rank for s in sub_spaces)
             self.cartan_matrix = np.zeros((self.rank, self.rank), dtype=int)
             idx = 0
@@ -136,6 +137,10 @@ class RootSpace:
                 elif alg_str == "G2":
                     # 1 => 2 (1 short, 2 long)
                     A = np.array([[2, -1], [-3, 2]], dtype=int)
+
+                if self.slansky:
+                    P = dynkin_bourbaki_to_slansky(self.alg_str, tuple(range(self.rank)))
+                    A = A[np.ix_(P, P)]
 
                 self.cartan_matrix = A
 
@@ -230,22 +235,38 @@ class RootSpace:
         self._positive_roots_dynkin = roots_dynkin
         return self._positive_roots_dynkin
 
-    def weyl_reflect(self, weight, i):
+    def weyl_reflect(self, weight, i, slansky: bool = False):
         """
         Applies the Weyl reflection corresponding to the i-th simple root on a given
         weight represented in Dynkin labels.
         """
+        if slansky != self.slansky:
+            if slansky:
+                weight = dynkin_slansky_to_bourbaki(self.alg_str, weight)
+            else:
+                weight = dynkin_bourbaki_to_slansky(self.alg_str, weight)
+
         w = np.array(weight)
         res = w - w[i] * self.cartan_matrix[i]
-        return tuple(res.tolist())
+        res_tup = tuple(res.tolist())
+
+        if slansky != self.slansky:
+            if slansky:
+                res_tup = dynkin_bourbaki_to_slansky(self.alg_str, res_tup)
+            else:
+                res_tup = dynkin_slansky_to_bourbaki(self.alg_str, res_tup)
+        return res_tup
 
     def dominant_weight_system(self, highest_weight, slansky: bool = False):
         """
         Constructs the system of dominant weights bounded by a highest weight by
         iteratively subtracting positive roots.
         """
-        if slansky:
-            highest_weight = dynkin_slansky_to_bourbaki(self.alg_str, highest_weight)
+        if slansky != self.slansky:
+            if slansky:
+                highest_weight = dynkin_slansky_to_bourbaki(self.alg_str, highest_weight)
+            else:
+                highest_weight = dynkin_bourbaki_to_slansky(self.alg_str, highest_weight)
         pos_roots_d = self.get_positive_roots_dynkin()
         dominant_weights = {tuple(highest_weight)}
         queue = collections.deque([tuple(highest_weight)])
@@ -263,8 +284,11 @@ class RootSpace:
                         dominant_weights.add(new_w)
                         queue.append(new_w)
         res = list(dominant_weights)
-        if slansky:
-            res = [dynkin_bourbaki_to_slansky(self.alg_str, w) for w in res]
+        if slansky != self.slansky:
+            if slansky:
+                res = [dynkin_bourbaki_to_slansky(self.alg_str, w) for w in res]
+            else:
+                res = [dynkin_slansky_to_bourbaki(self.alg_str, w) for w in res]
         return res
 
     def get_orthogonal_simple_roots(self):
@@ -305,7 +329,7 @@ class RootSpace:
             roots[n - 1, n - 1] = 1
             return roots
         elif self.alg_str == "F4":
-            return sp.Matrix(
+            roots = sp.Matrix(
                 [
                     [1, -1, 0, 0],
                     [0, 1, -1, 0],
@@ -318,10 +342,92 @@ class RootSpace:
                     ],
                 ]
             )
+        elif alg == "E":
+            roots = sp.zeros(n, n)
+            for i in range(n - 1):
+                roots[0, i] = -sp.Rational(1, 2)
+            roots[0, 0] = sp.Rational(1, 2)
+
+            if n == 6:
+                roots[0, 5] = sp.sqrt(3) / 2
+            elif n == 7:
+                roots[0, 6] = sp.sqrt(2) / 2
+            elif n == 8:
+                roots[0, 7] = sp.Rational(1, 2)
+
+            roots[1, 0] = 1
+            roots[1, 1] = 1
+
+            for i in range(3, n + 1):
+                roots[i - 1, i - 2] = 1
+                roots[i - 1, i - 3] = -1
         else:
             raise NotImplementedError(
                 f"Orthogonal basis for {self.alg_str} not implemented."
             )
+
+        if self.slansky:
+            P = dynkin_bourbaki_to_slansky(self.alg_str, tuple(range(self.rank)))
+            roots = sp.Matrix([roots.row(i) for i in P])
+        return roots
+
+    def to_alpha_basis(self, weight, slansky: bool = False):
+        """
+        Converts a weight from the Dynkin basis (Omega-basis) into the alpha-basis 
+        (a linear combination of simple roots).
+        
+        Args:
+            weight (tuple): The weight in Dynkin labels.
+            slansky (bool): Whether the input weight and output basis use Slansky numbering.
+            
+        Returns:
+            tuple: The weight coordinates in the alpha-basis.
+        """
+        if slansky != self.slansky:
+            if slansky:
+                weight = dynkin_slansky_to_bourbaki(self.alg_str, weight)
+            else:
+                weight = dynkin_bourbaki_to_slansky(self.alg_str, weight)
+                
+        w = np.array(weight)
+        res = np.dot(w, self.cartan_matrix_inv)
+        res_tup = tuple(res.tolist())
+        
+        if slansky != self.slansky:
+            if slansky:
+                res_tup = dynkin_bourbaki_to_slansky(self.alg_str, res_tup)
+            else:
+                res_tup = dynkin_slansky_to_bourbaki(self.alg_str, res_tup)
+        return res_tup
+
+    def to_omega_basis(self, root, slansky: bool = False):
+        """
+        Converts a root from the alpha-basis (a linear combination of simple roots) 
+        into the Dynkin basis (Omega-basis).
+        
+        Args:
+            root (tuple): The root in alpha-basis coordinates.
+            slansky (bool): Whether the input root and output labels use Slansky numbering.
+            
+        Returns:
+            tuple: The root coordinates in the Dynkin basis (Omega-basis).
+        """
+        if slansky != self.slansky:
+            if slansky:
+                root = dynkin_slansky_to_bourbaki(self.alg_str, root)
+            else:
+                root = dynkin_bourbaki_to_slansky(self.alg_str, root)
+                
+        r = np.array(root)
+        res = np.dot(r, self.cartan_matrix)
+        res_tup = tuple(res.tolist())
+        
+        if slansky != self.slansky:
+            if slansky:
+                res_tup = dynkin_bourbaki_to_slansky(self.alg_str, res_tup)
+            else:
+                res_tup = dynkin_slansky_to_bourbaki(self.alg_str, res_tup)
+        return res_tup
 
     def get_omega_matrix(self):
         """
@@ -365,16 +471,17 @@ class Representation:
         Initializes a representation defined by its highest weight, constructing
         the associated inner product metric.
         """
-        if slansky:
-            highest_weight = dynkin_slansky_to_bourbaki(
-                root_space.alg_str, highest_weight
-            )
+        if slansky != root_space.slansky:
+            if slansky:
+                highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
+            else:
+                highest_weight = dynkin_bourbaki_to_slansky(root_space.alg_str, highest_weight)
         self.rs = root_space
         self.highest_weight = tuple(highest_weight)
         self._multiplicities = {}
         self._build_G_matrix()
 
-        self.dominant_weights = self.rs.dominant_weight_system(self.highest_weight)
+        self.dominant_weights = self.rs.dominant_weight_system(self.highest_weight, slansky=self.rs.slansky)
 
         def level(w):
             diff_dynkin = np.array(self.highest_weight) - np.array(w)
@@ -422,9 +529,13 @@ class Representation:
         Computes the inner product between two weights in the Dynkin basis using
         the Cartan metric (floating point for performance).
         """
-        if slansky:
-            w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
-            w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
+        if slansky != self.rs.slansky:
+            if slansky:
+                w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
+                w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
+            else:
+                w1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w1)
+                w2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w2)
         v1 = np.array(w1, dtype=float)
         v2 = np.array(w2, dtype=float)
         return float(np.dot(v1, np.dot(self.G, v2)))
@@ -434,9 +545,13 @@ class Representation:
         Computes the exact rational inner product between two weights in the Dynkin basis
         using the exact SymPy Cartan metric.
         """
-        if slansky:
-            w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
-            w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
+        if slansky != self.rs.slansky:
+            if slansky:
+                w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
+                w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
+            else:
+                w1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w1)
+                w2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w2)
         v1 = sp.Matrix(w1).T
         v2 = sp.Matrix(w2)
         return (v1 * self.G_sp * v2)[0, 0]
@@ -446,17 +561,23 @@ class Representation:
         Sequentially applies Weyl reflections on coordinates with negative Dynkin
         labels until the resulting weight lies in the dominant Weyl chamber.
         """
-        if slansky:
-            w = dynkin_slansky_to_bourbaki(self.rs.alg_str, w)
+        if slansky != self.rs.slansky:
+            if slansky:
+                w = dynkin_slansky_to_bourbaki(self.rs.alg_str, w)
+            else:
+                w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
         curr = tuple(w)
         while not all(
             curr[i] >= 0 for i in range(self.rs.rank) if self.rs.cartan_matrix[i, i] > 0
         ):
             for i in range(self.rs.rank):
                 if self.rs.cartan_matrix[i, i] > 0 and curr[i] < 0:
-                    curr = self.rs.weyl_reflect(curr, i)
-        if slansky:
-            curr = dynkin_bourbaki_to_slansky(self.rs.alg_str, curr)
+                    curr = self.rs.weyl_reflect(curr, i, slansky=self.rs.slansky)
+        if slansky != self.rs.slansky:
+            if slansky:
+                curr = dynkin_bourbaki_to_slansky(self.rs.alg_str, curr)
+            else:
+                curr = dynkin_slansky_to_bourbaki(self.rs.alg_str, curr)
         return curr
 
     def weight_multiplicity_dominant(self, dom_w, slansky: bool = False):
@@ -464,8 +585,11 @@ class Representation:
         Computes the multiplicity of a dominant weight using Freudenthal's
         multiplicity formula evaluated recursively.
         """
-        if slansky:
-            dom_w = dynkin_slansky_to_bourbaki(self.rs.alg_str, dom_w)
+        if slansky != self.rs.slansky:
+            if slansky:
+                dom_w = dynkin_slansky_to_bourbaki(self.rs.alg_str, dom_w)
+            else:
+                dom_w = dynkin_bourbaki_to_slansky(self.rs.alg_str, dom_w)
 
         if dom_w in self._multiplicities:
             return self._multiplicities[dom_w]
@@ -478,8 +602,8 @@ class Representation:
         lambda_rho = tuple(x + y for x, y in zip(self.highest_weight, rho))
         mu_rho = tuple(x + y for x, y in zip(dom_w, rho))
 
-        denom = self.inner_product(lambda_rho, lambda_rho) - self.inner_product(
-            mu_rho, mu_rho
+        denom = self.inner_product(lambda_rho, lambda_rho, slansky=self.rs.slansky) - self.inner_product(
+            mu_rho, mu_rho, slansky=self.rs.slansky
         )
         if denom == 0:
             return sp.Rational(0)
@@ -491,13 +615,13 @@ class Representation:
             k = 1
             while True:
                 w_k = tuple(dom_w[i] + k * alpha[i] for i in range(self.rs.rank))
-                ref_w_k = self.reflect_to_dominant(w_k)
+                ref_w_k = self.reflect_to_dominant(w_k, slansky=self.rs.slansky)
                 if ref_w_k not in self.dominant_weights:
                     break
-                m_wk = self.weight_multiplicity_dominant(ref_w_k)
+                m_wk = self.weight_multiplicity_dominant(ref_w_k, slansky=self.rs.slansky)
                 if m_wk == 0:
                     break
-                term = m_wk * self.inner_product(w_k, alpha)
+                term = m_wk * self.inner_product(w_k, alpha, slansky=self.rs.slansky)
                 total += term
                 k += 1
 
@@ -512,7 +636,7 @@ class Representation:
         """
         system = []
         for dom_w in self.dominant_weights:
-            m = self.weight_multiplicity_dominant(dom_w)
+            m = self.weight_multiplicity_dominant(dom_w, slansky=self.rs.slansky)
             if m > 0:
                 orbit = {dom_w}
                 queue = collections.deque([dom_w])
@@ -520,13 +644,16 @@ class Representation:
                     w = queue.popleft()
                     for i in range(self.rs.rank):
                         if w[i] != 0:
-                            new_w = self.rs.weyl_reflect(w, i)
+                            new_w = self.rs.weyl_reflect(w, i, slansky=self.rs.slansky)
                             if new_w not in orbit:
                                 orbit.add(new_w)
                                 queue.append(new_w)
                 for w in orbit:
-                    if slansky:
-                        w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
+                    if slansky != self.rs.slansky:
+                        if slansky:
+                            w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
+                        else:
+                            w = dynkin_slansky_to_bourbaki(self.rs.alg_str, w)
                     system.append((w, m))
         return system
 
@@ -535,7 +662,7 @@ class Representation:
         Maps the full weight system from the Dynkin basis to the orthogonal basis
         using the Omega matrix.
         """
-        system = self.generate_full_weight_system()
+        system = self.generate_full_weight_system(slansky=self.rs.slansky)
         omega = self.rs.get_omega_matrix()
         ort_system = []
         for w, m in system:
@@ -562,8 +689,11 @@ def weyl_dimension(
     scales the inner products by the diagonal Cartan metric to account for
     non-simply laced root systems, computing the product over all positive roots natively.
     """
-    if slansky:
-        highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
+    if slansky != root_space.slansky:
+        if slansky:
+            highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
+        else:
+            highest_weight = dynkin_bourbaki_to_slansky(root_space.alg_str, highest_weight)
     rho = np.ones(root_space.rank, dtype=int)
     hw_rho = np.array(highest_weight) + rho
     pos_roots_simple = root_space.get_positive_roots_simple()
@@ -594,7 +724,7 @@ def find_highest_weights_by_dimension(
     """
     if isinstance(algebra, str):
         algebra = canonicalize_algebra(algebra)
-        root_space = RootSpace(algebra)
+        root_space = RootSpace(algebra, slansky=slansky)
     else:
         root_space = algebra
 
@@ -620,15 +750,18 @@ def find_highest_weights_by_dimension(
 
             if new_w not in visited:
                 visited.add(new_w)
-                dim = weyl_dimension(root_space, new_w)
+                dim = weyl_dimension(root_space, new_w, slansky=root_space.slansky)
 
                 if dim == target_dim:
                     results.append(new_w)
                 elif dim < target_dim:
                     queue.append(new_w)
 
-    if slansky:
-        results = [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in results]
+    if slansky != root_space.slansky:
+        if slansky:
+            results = [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in results]
+        else:
+            results = [dynkin_slansky_to_bourbaki(root_space.alg_str, w) for w in results]
     return results
 
 
@@ -639,18 +772,25 @@ def find_name_by_highest_weights(
     Generates the canonical LaTeX string (e.g., \overline{16}_s, 105') for a given highest weight,
     rigorously enforcing LieART/Slansky naming and sorting conventions.
     """
-    if slansky:
-        alg_str = algebra if isinstance(algebra, str) else algebra.alg_str
-        highest_weight = dynkin_slansky_to_bourbaki(alg_str, highest_weight)
+    alg_str = algebra if isinstance(algebra, str) else algebra.alg_str
+    if isinstance(algebra, str):
+        rs_slansky = slansky
+    else:
+        rs_slansky = algebra.slansky
+    if slansky != rs_slansky:
+        if slansky:
+            highest_weight = dynkin_slansky_to_bourbaki(alg_str, highest_weight)
+        else:
+            highest_weight = dynkin_bourbaki_to_slansky(alg_str, highest_weight)
 
     if isinstance(algebra, str):
         algebra = canonicalize_algebra(algebra)
-        root_space = RootSpace(algebra)
+        root_space = RootSpace(algebra, slansky=slansky)
     else:
         root_space = algebra
 
     highest_weight = tuple(highest_weight)
-    dim = weyl_dimension(root_space, highest_weight)
+    dim = weyl_dimension(root_space, highest_weight, slansky=root_space.slansky)
 
     # Check for special orthogonal subscripts (v, s, c)
     subscript = ""
@@ -688,7 +828,7 @@ def find_name_by_highest_weights(
     if subscript:
         primes = ""
     else:
-        all_w = find_highest_weights_by_dimension(root_space, dim)
+        all_w = find_highest_weights_by_dimension(root_space, dim, slansky=root_space.slansky)
         unbarred_w = [w for w in all_w if is_unbarred(w)]
 
         def get_subscript(w):
@@ -704,7 +844,7 @@ def find_name_by_highest_weights(
         unbarred_w = [w for w in unbarred_w if not get_subscript(w)]
 
         def sort_key(w):
-            c2 = casimir_invariant(root_space, w)
+            c2 = casimir_invariant(root_space, w, slansky=root_space.slansky)
             return (c2, tuple(reversed(w)))
 
         unbarred_w.sort(key=sort_key)
@@ -738,14 +878,17 @@ def casimir_invariant(
     $\\frac{1}{2}\\langle \\lambda, \\lambda+2\\rho\\rangle$ in the Dynkin basis
     using the Cartan metric $G$.
     """
-    if slansky:
-        highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
-    rep = Representation(root_space, highest_weight)
+    if slansky != root_space.slansky:
+        if slansky:
+            highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
+        else:
+            highest_weight = dynkin_bourbaki_to_slansky(root_space.alg_str, highest_weight)
+    rep = Representation(root_space, highest_weight, slansky=root_space.slansky)
     rho = tuple([1] * root_space.rank)
     highest_weight_plus_2rho = tuple(
         highest_weight[i] + 2 * rho[i] for i in range(root_space.rank)
     )
-    val = rep.exact_inner_product(highest_weight, highest_weight_plus_2rho)
+    val = rep.exact_inner_product(highest_weight, highest_weight_plus_2rho, slansky=root_space.slansky)
     return sp.Rational(val, 2)
 
 
@@ -756,9 +899,12 @@ def index_of(
     Computes the Dynkin index of an irreducible representation,
     $I = \\frac{\\dim(\\lambda)}{\\dim(G)} 2 C_2(\\lambda)$.
     """
-    if slansky:
-        highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
-    dim = weyl_dimension(root_space, highest_weight)
+    if slansky != root_space.slansky:
+        if slansky:
+            highest_weight = dynkin_slansky_to_bourbaki(root_space.alg_str, highest_weight)
+        else:
+            highest_weight = dynkin_bourbaki_to_slansky(root_space.alg_str, highest_weight)
+    dim = weyl_dimension(root_space, highest_weight, slansky=root_space.slansky)
     casimir = casimir_invariant(root_space, highest_weight)
     dim_adj = dim_of(root_space.alg_str)
 
@@ -771,8 +917,11 @@ def orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> list:
     Generates the complete Weyl orbit of a weight. Iterative application of
     simple Weyl reflections constructs the set of weights generated by the Weyl group.
     """
-    if slansky:
-        weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
+    if slansky != root_space.slansky:
+        if slansky:
+            weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
+        else:
+            weight = dynkin_bourbaki_to_slansky(root_space.alg_str, weight)
     orbit_set = {tuple(weight)}
     queue = collections.deque([tuple(weight)])
 
@@ -780,15 +929,18 @@ def orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> list:
         w = queue.popleft()
         for i in range(root_space.rank):
             if w[i] != 0:
-                new_w = root_space.weyl_reflect(w, i)
+                new_w = root_space.weyl_reflect(w, i, slansky=root_space.slansky)
                 if new_w not in orbit_set:
                     orbit_set.add(new_w)
                     queue.append(new_w)
 
     # Sort lexicographically for deterministic output
     res = sorted(list(orbit_set), reverse=True)
-    if slansky:
-        return [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res]
+    if slansky != root_space.slansky:
+        if slansky:
+            return [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res]
+        else:
+            return [dynkin_slansky_to_bourbaki(root_space.alg_str, w) for w in res]
     return res
 
 
@@ -796,9 +948,12 @@ def dim_orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> in
     """
     Returns the cardinality of the Weyl orbit for a specified weight.
     """
-    if slansky:
-        weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
-    return len(orbit(root_space, weight))
+    if slansky != root_space.slansky:
+        if slansky:
+            weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
+        else:
+            weight = dynkin_bourbaki_to_slansky(root_space.alg_str, weight)
+    return len(orbit(root_space, weight, slansky=root_space.slansky))
 
 
 def lowest_orbit(root_space: RootSpace, slansky: bool = False) -> list:
@@ -1215,14 +1370,14 @@ def decompose_irrep(
                 R = np.eye(target_root_space.rank, dtype=int)
                 R[:, i] -= target_root_space.cartan_matrix[i, :]
                 W = np.dot(R, W)
-                curr = target_root_space.weyl_reflect(curr, i)
+                curr = target_root_space.weyl_reflect(curr, i, slansky=slansky)
                 changed = True
         if not changed:
             break
 
     projection_matrix = np.dot(W, projection_matrix)
 
-    system = rep.generate_full_weight_system()
+    system = rep.generate_full_weight_system(slansky=slansky)
     projected_counts = collections.Counter()
 
     for w, m in system:
@@ -1255,16 +1410,34 @@ def decompose_irrep(
         # print(f"Peeling {hw} with mult {mult}")
         result[hw] = result.get(hw, 0) + mult
 
-        sub_rep = Representation(target_root_space, hw)
-        sub_system = sub_rep.generate_full_weight_system()
+        sub_rep = Representation(target_root_space, hw, slansky=slansky)
+        sub_system = sub_rep.generate_full_weight_system(slansky=slansky)
 
         for sw, sm in sub_system:
             projected_counts[sw] -= sm * mult
             if projected_counts[sw] == 0:
                 del projected_counts[sw]
 
-    if slansky:
-        result = _repsum_to_slansky(result)
+    if slansky != target_root_space.slansky:
+        comps = [s.strip() for s in target_root_space.alg_str.split("+") if s.strip()]
+        ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
+        
+        new_result = RepSum(target_root_space)
+        for w, m in result.items():
+            chunked_w = []
+            curr = 0
+            for comp, r in zip(comps, ranks):
+                chunk = w[curr : curr + r]
+                if comp != "U1":
+                    if slansky:
+                        chunk = dynkin_bourbaki_to_slansky(comp, chunk)
+                    else:
+                        chunk = dynkin_slansky_to_bourbaki(comp, chunk)
+                chunked_w.append(tuple(int(x) for x in chunk))
+                curr += r
+            final_key = chunked_w[0] if len(chunked_w) == 1 else tuple(chunked_w)
+            new_result[final_key] = m
+        result = new_result
 
     return result
 
@@ -1286,21 +1459,25 @@ def decompose_representation(
 
     Setting `slansky=True` interprets the input highest weight and formats the output Dynkin labels according to the Slansky numbering convention. All internal algebraic evaluations strictly adhere to the Bourbaki convention.
     """
-    if slansky:
-        dynkin_label = dynkin_slansky_to_bourbaki(origin_algebra, dynkin_label)
+    if slansky != RootSpace(origin_algebra).slansky:
+        if slansky:
+            dynkin_label = dynkin_slansky_to_bourbaki(origin_algebra, dynkin_label)
+        else:
+            dynkin_label = dynkin_bourbaki_to_slansky(origin_algebra, dynkin_label)
 
-    orig_rs = RootSpace(origin_algebra)
-    orig_rep = Representation(orig_rs, dynkin_label)
+    orig_rs = RootSpace(origin_algebra, slansky=slansky)
+    orig_rep = Representation(orig_rs, dynkin_label, slansky=slansky)
 
-    targ_rs = RootSpace(target_algebra)
+    targ_rs = RootSpace(target_algebra, slansky=slansky)
     proj_mat = projection_matrix(
         origin_algebra,
         target_algebra,
+        slansky=slansky,
         embedding_type=embedding_type,
         embedding_index=embedding_index,
     )
 
-    rep_sum = decompose_irrep(orig_rep, targ_rs, proj_mat)
+    rep_sum = decompose_irrep(orig_rep, targ_rs, proj_mat, slansky=slansky)
 
     comps = [s.strip() for s in target_algebra.split("+") if s.strip()]
     ranks = []
@@ -1316,8 +1493,11 @@ def decompose_representation(
         curr = 0
         for comp, r in zip(comps, ranks):
             chunk = w[curr : curr + r]
-            if slansky and comp != "U1":
-                chunk = dynkin_bourbaki_to_slansky(comp, chunk)
+            if slansky != RootSpace(comp).slansky and comp != "U1":
+                if slansky:
+                    chunk = dynkin_bourbaki_to_slansky(comp, chunk)
+                else:
+                    chunk = dynkin_slansky_to_bourbaki(comp, chunk)
             chunked_w.append(tuple(int(x) for x in chunk))
             curr += r
 
@@ -1395,9 +1575,7 @@ def is_real_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bo
     Assesses whether an irreducible representation is real (or pseudo-real) by verifying
     if it is invariant under the conjugation automorphism $\\bar{\\lambda} = \\lambda$.
     """
-    if slansky:
-        weight = dynkin_slansky_to_bourbaki(algebra_name, weight)
-    return tuple(weight) == get_conjugate_weight(weight, algebra_name)
+    return tuple(weight) == get_conjugate_weight(weight, algebra_name, slansky=slansky)
 
 
 def is_complex_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bool:
@@ -2716,11 +2894,31 @@ class BranchingEngine:
         return single_step_branchings
 
 
+def get_slansky_permutation(comps: list) -> list:
+    """
+    Returns a list `P` such that `P[i]` is the Bourbaki index corresponding to the i-th Slansky node.
+    Correctly handles product algebras by shifting the indices of each component.
+    """
+    perm = []
+    offset = 0
+    for c in comps:
+        if c == "U1":
+            r = 1
+            p_comp = [0]
+        else:
+            r = rank_of(c)
+            p_comp = list(dynkin_bourbaki_to_slansky(c, tuple(range(r))))
+        perm.extend([x + offset for x in p_comp])
+        offset += r
+    return perm
+
+
 def projection_matrix(
     origin: str,
     target: Union[str, list],
     embedding_type: str = None,
     embedding_index: int = 0,
+    slansky: bool = False,
 ) -> np.ndarray:
     """
     Computes or retrieves the linear projection matrix $P$ mapping the weight space of the origin algebra
@@ -2838,4 +3036,9 @@ def projection_matrix(
             f"Requested embedding_index {embedding_index}, but only {len(discovered_matrices)} valid embeddings exist."
         )
 
-    return discovered_matrices[embedding_index]
+    P = discovered_matrices[embedding_index]
+    if slansky:
+        B_orig = get_slansky_permutation(origin_comps)
+        B_tgt = get_slansky_permutation(user_comps)
+        P = P[np.ix_(B_tgt, B_orig)]
+    return P
