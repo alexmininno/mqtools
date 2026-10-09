@@ -1,7 +1,7 @@
 import sympy as sp
 import numpy as np
 import itertools
-from .lieart import RootSpace, Representation, find_lie_algebras_by_dimension
+from .lieart import RootSpace, Representation, find_lie_algebras_by_dimension, dynkin_slansky_to_bourbaki, get_conjugate_weight, dynkin_bourbaki_to_slansky
 
 __all__ = [
     "FugRoots",
@@ -35,7 +35,7 @@ def StarProduct(A_matrix, T_vars):
     return result
 
 
-def FugRoots(G, x_vars):
+def FugRoots(G, x_vars, slansky: bool = False):
     r"""
     Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
     Cartan elements (which evaluate to 1) are explicitly excluded from the summation.
@@ -44,10 +44,15 @@ def FugRoots(G, x_vars):
         if G == "U1":
             return 0
         rs = RootSpace(G)
+        alg_str = G
     else:
         rs = G
+        alg_str = rs.alg_str
 
     pos_roots = rs.get_positive_roots_dynkin()
+    if slansky:
+        pos_roots = [tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots]
+        
     all_roots = pos_roots + [tuple(-x for x in r) for r in pos_roots]
 
     star_prod = StarProduct(all_roots, x_vars)
@@ -57,7 +62,7 @@ def FugRoots(G, x_vars):
     return sp.Add(*filtered) if filtered else 0
 
 
-def FugRep(G, dynkin, x_vars):
+def FugRep(G, dynkin, x_vars, slansky: bool = False):
     r"""
     Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`.
     The weights are expanded according to their multiplicities.
@@ -72,8 +77,8 @@ def FugRep(G, dynkin, x_vars):
     else:
         rs = G
 
-    rep = Representation(rs, dynkin)
-    sys = rep.generate_full_weight_system()
+    rep = Representation(rs, dynkin, slansky=slansky)
+    sys = rep.generate_full_weight_system(slansky=slansky)
 
     # Expand the weights by their multiplicity to match List@@@WeightSystem
     weights = []
@@ -84,7 +89,7 @@ def FugRep(G, dynkin, x_vars):
     return StarProduct(weights, x_vars)
 
 
-def TFRep(G, dynkin, vars=None):
+def TFRep(G, dynkin, vars=None, slansky: bool = False):
     r"""
     Computes the character $\chi_R = \sum_{w \in R} \dim(w) \prod_i z_i^{w_i}$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`.
     If no variables are provided, generic variables $z_i$ are generated.
@@ -92,10 +97,10 @@ def TFRep(G, dynkin, vars=None):
     if vars is None:
         rank = len(dynkin)
         vars = [sp.Symbol(f"z{i+1}") for i in range(rank)]
-    return sp.Add(*FugRep(G, dynkin, vars))
+    return sp.Add(*FugRep(G, dynkin, vars, slansky=slansky))
 
 
-def GetAdjointChar(alg_str, x_vars):
+def GetAdjointChar(alg_str, x_vars, slansky: bool = False):
     r"""
     Computes the character of the adjoint representation for the Lie algebra `alg_str`.
     It evaluates the sum over all roots and includes the Cartan elements by adding the rank of the algebra.
@@ -104,7 +109,7 @@ def GetAdjointChar(alg_str, x_vars):
         return 1
     rs = RootSpace(alg_str)
     # Adjoint = FugRoots + rank (Cartans)
-    return FugRoots(rs, x_vars) + rs.rank
+    return FugRoots(rs, x_vars, slansky=slansky) + rs.rank
 
 
 def MakeItCharacter(configs, vars_list):
@@ -230,7 +235,7 @@ def monomial_coefficient(expr, vars, exponents):
     return res
 
 
-def highest_weights_from(expr, vars, algebra="A"):
+def highest_weights_from(expr, vars, algebra="A", slansky: bool = False):
     r"""
     Identifies the highest weights of the character polynomial `expr` for the specified `algebra`.
     It extracts all weight vectors and determines the maximal elements under the partial ordering induced by the simple roots.
@@ -278,7 +283,11 @@ def highest_weights_from(expr, vars, algebra="A"):
     inv_cartan = rs.cartan_matrix_inv
 
     # Simple basis representation: w @ inv_cartan
-    simple_basis = [np.array(w) @ inv_cartan for w in dom_w]
+    if slansky:
+        bourbaki_ws = [dynkin_slansky_to_bourbaki(rs.alg_str, w) for w in dom_w]
+        simple_basis = [np.array(w) @ inv_cartan for w in bourbaki_ws]
+    else:
+        simple_basis = [np.array(w) @ inv_cartan for w in dom_w]
 
     # Partial ordering: w1 >= w2 if w1 - w2 is a sum of simple roots with non-negative coefficients.
     n = len(dom_w)
@@ -298,7 +307,7 @@ def highest_weights_from(expr, vars, algebra="A"):
     return highest
 
 
-def character_decomposition(expr, vars, algebra="A", max_iter=30):
+def character_decomposition(expr, vars, algebra="A", max_iter=30, slansky: bool = False):
     r"""
     Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
     It iteratively identifies highest weights, extracts their coefficients, and subtracts the corresponding irreducible characters. Returns a dictionary mapping highest weights to their multiplicities.
@@ -315,14 +324,14 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
         vars_rest = vars[r_first:]
         algebra_rest = " + ".join(algs[1:])
 
-        decomp_first = character_decomposition(expr, vars_first, alg_first, max_iter)
+        decomp_first = character_decomposition(expr, vars_first, alg_first, max_iter, slansky=slansky)
 
         final_chars = {}
         for w_first, coef_expr in decomp_first.items():
             if coef_expr == 0:
                 continue
             decomp_rest = character_decomposition(
-                coef_expr, vars_rest, algebra_rest, max_iter
+                coef_expr, vars_rest, algebra_rest, max_iter, slansky=slansky
             )
             for w_rest, mult in decomp_rest.items():
                 if mult == 0:
@@ -383,7 +392,11 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
             break
 
         # O(N) Highest Weight Search
-        highest_w = max(dom_ws, key=lambda w: sum(np.array(w) @ inv_cartan))
+        def get_level(w):
+            w_b = dynkin_slansky_to_bourbaki(rs.alg_str, w) if slansky else w
+            return sum(np.array(w_b) @ inv_cartan)
+
+        highest_w = max(dom_ws, key=get_level)
         coef = poly_dict.get(highest_w, 0)
 
         if coef == 0:
@@ -393,8 +406,8 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
         chars[w_tuple] = chars.get(w_tuple, 0) + coef
 
         # O(1) Dictionary Subtraction
-        rep = Representation(rs, highest_w)
-        for weight, mult in rep.generate_full_weight_system():
+        rep = Representation(rs, highest_w, slansky=slansky)
+        for weight, mult in rep.generate_full_weight_system(slansky=slansky):
             poly_dict[weight] = poly_dict.get(weight, 0) - coef * mult
             if poly_dict[weight] == 0:
                 del poly_dict[weight]
@@ -405,19 +418,22 @@ def character_decomposition(expr, vars, algebra="A", max_iter=30):
 
 
 def higgs_bifundamental_character(
-    u_rep_str, u_dynkin, v_rep_str, v_dynkin, x_vars_u, x_vars_v
+    u_rep_str, u_dynkin, v_rep_str, v_dynkin, x_vars_u, x_vars_v, slansky: bool = False
 ):
     r"""
-    Evaluates the character lists for the representations of $U$ and $V$.
-    For a bifundamental hypermultiplet, the character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$. This function exposes the individual character lists for further manipulation.
+    Evaluates the character polynomial for a bifundamental hypermultiplet.
+    The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.
     """
-    char_u = FugRep(u_rep_str, u_dynkin, x_vars_u)
-    char_v = FugRep(v_rep_str, v_dynkin, x_vars_v)
+    char_u = TFRep(u_rep_str, u_dynkin, x_vars_u, slansky=slansky)
+    char_v = TFRep(v_rep_str, v_dynkin, x_vars_v, slansky=slansky)
 
-    # We may need to know how to conjugate representations (e.g. x_i -> 1/x_i)
-    # or just use the Character!
-    # For now, just expose the LieART equivalents.
-    return char_u, char_v
+    u_bar_dynkin = get_conjugate_weight(u_dynkin, u_rep_str, slansky=slansky)
+    v_bar_dynkin = get_conjugate_weight(v_dynkin, v_rep_str, slansky=slansky)
+
+    char_u_bar = TFRep(u_rep_str, u_bar_dynkin, x_vars_u, slansky=slansky)
+    char_v_bar = TFRep(v_rep_str, v_bar_dynkin, x_vars_v, slansky=slansky)
+
+    return char_u * char_v_bar + char_u_bar * char_v
 
 
 def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
@@ -577,7 +593,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     return rules
 
 
-def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str = "z"):
+def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str = "z", slansky: bool = False):
     """
     Returns the Haar measure and the variables for the specified group.
     Implementation matches LieART positive roots mapping.
@@ -587,11 +603,15 @@ def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str 
         rank: Rank of the group (N).
         epsilon: 0 for SO(2N), 1 for SO(2N+1). Ignored for other groups.
         vars_prefix: Prefix for the fugacities (default 'z').
+        slansky: If True, evaluates the Haar measure in the Slansky basis.
 
     Returns:
         (measure_expr, variables_list)
     """
-    group_type = group_type.upper()
+    if group_type.upper() == "USP":
+        group_type = "USp"
+    else:
+        group_type = group_type.upper()
 
     if group_type == "U" or group_type == "SU":
         # Create variables z_1 ... z_N
@@ -603,8 +623,11 @@ def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str 
             # U(1) case, one variable
             return 1, vars_list
 
-        rs = RootSpace(f"A{su_rank}")
+        alg_str = f"A{su_rank}"
+        rs = RootSpace(alg_str)
         pos_roots = rs.get_positive_roots_dynkin()
+        if slansky:
+            pos_roots = [tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots]
 
         # We need su_rank variables for the Haar measure
         su_vars = vars_list[:su_rank]
@@ -624,8 +647,12 @@ def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str 
         if rank == 0:
             return 1, vars_list
 
-        rs = RootSpace(f"C{rank}")
+        alg_str = f"C{rank}"
+        rs = RootSpace(alg_str)
         pos_roots = rs.get_positive_roots_dynkin()
+        if slansky:
+            pos_roots = [tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots]
+            
         fugroots = StarProduct(pos_roots, vars_list)
 
         measure = 1
@@ -640,8 +667,12 @@ def haar_measure(group_type: str, rank: int, epsilon: int = 0, vars_prefix: str 
             return 1, vars_list
 
         alg_fam = "B" if epsilon == 1 else "D"
-        rs = RootSpace(f"{alg_fam}{rank}")
+        alg_str = f"{alg_fam}{rank}"
+        rs = RootSpace(alg_str)
         pos_roots = rs.get_positive_roots_dynkin()
+        if slansky:
+            pos_roots = [tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots]
+            
         fugroots = StarProduct(pos_roots, vars_list)
 
         measure = 1

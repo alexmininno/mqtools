@@ -1,61 +1,71 @@
-def get_dynkin(algebra_fam, rank, rep_type="fundamental"):
+from mqtools.hilbert_series.algebra.lieart import (
+    RootSpace, 
+    get_conjugate_weight, 
+    adjoint_highest_weight, 
+    dynkin_bourbaki_to_slansky
+)
+
+
+def get_dynkin(algebra_fam, rank, rep_type="fundamental", slansky: bool = False):
     """
     Returns the Dynkin labels for a given representation.
 
     Args:
-        algebra_fam (str): The algebra family ('A', 'B', 'C', 'D').
+        algebra_fam (str): The algebra family ('A', 'B', 'C', 'D', 'E', 'F', 'G').
         rank (int): The rank of the algebra.
         rep_type (str): 'fundamental', 'antifundamental', or 'adjoint'.
+        slansky (bool): If True, returns the labels in the Slansky convention.
     
     Returns:
         list: The Dynkin labels.
     """
     if rank == 0:
         return []
+        
+    alg_str = f"{algebra_fam}{rank}"
+    
+    if rep_type == "adjoint":
+        return list(adjoint_highest_weight(alg_str, slansky=slansky))
+        
+    # Build fundamental (defining vector) representation in Bourbaki
     dynkin = [0] * rank
-    if rep_type == "fundamental":
-        if algebra_fam == "B" and rank == 1:
+    if algebra_fam == "A":
+        dynkin[0] = 1
+    elif algebra_fam == "B":
+        if rank == 1:
             dynkin[0] = 2
-        elif algebra_fam == "D":
-            if rank == 2:
-                dynkin[0] = 1
-                dynkin[1] = 1
-            elif rank == 3:
-                dynkin[1] = 1
-            else:
-                dynkin[0] = 1
         else:
             dynkin[0] = 1
-    elif rep_type == "antifundamental":
-        if algebra_fam == "A":
-            dynkin[-1] = 1
+    elif algebra_fam == "C":
+        dynkin[0] = 1
+    elif algebra_fam == "D":
+        if rank == 2:
+            dynkin[0] = 1
+            dynkin[1] = 1
+        elif rank == 3:
+            dynkin[1] = 1
         else:
-            if algebra_fam == "B" and rank == 1:
-                dynkin[0] = 2
-            elif algebra_fam == "D":
-                if rank == 2:
-                    dynkin[0] = 1
-                    dynkin[1] = 1
-                elif rank == 3:
-                    dynkin[1] = 1
-                else:
-                    dynkin[0] = 1
-            else:
-                dynkin[0] = 1
-    elif rep_type == "adjoint":
-        if algebra_fam == "A":
-            if rank == 1:
-                dynkin[0] = 2
-            else:
-                dynkin[0] = 1
-                dynkin[-1] = 1
-        elif algebra_fam == "C":
-            dynkin[0] = 2
-        elif algebra_fam in ("B", "D"):
-            if rank == 1:
-                dynkin[0] = 2
-            else:
-                dynkin[1] = 1
+            dynkin[0] = 1
+    elif algebra_fam == "E":
+        if rank == 6:
+            dynkin[0] = 1
+        elif rank == 7:
+            dynkin[6] = 1
+        elif rank == 8:
+            dynkin[7] = 1
+    elif algebra_fam == "F":
+        dynkin[3] = 1
+    elif algebra_fam == "G":
+        dynkin[0] = 1
+        
+    # Dynamically conjugate if antifundamental is requested
+    if rep_type == "antifundamental":
+        dynkin = list(get_conjugate_weight(tuple(dynkin), alg_str, slansky=False))
+        
+    # Map to Slansky convention if requested
+    if slansky:
+        dynkin = list(dynkin_bourbaki_to_slansky(alg_str, tuple(dynkin)))
+        
     return dynkin
 
 

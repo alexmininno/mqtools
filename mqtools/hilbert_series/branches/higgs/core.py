@@ -9,6 +9,7 @@ def hilbert_series_higgs(
     refined=True,
     as_list=False,
     verbose=False,
+    slansky=False,
 ):
     """
     High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
@@ -28,6 +29,7 @@ def hilbert_series_higgs(
         refined (bool): If True, retains global symmetry fugacities (flavor parameters). If False, evaluates them to 1. Defaults to True.
         as_list (bool): If True, returns a list of coefficients per t^n. Defaults to False.
         verbose (bool): If True, logs progress. Defaults to False.
+        slansky (bool): If True, uses the Slansky convention for Dynkin labels. Defaults to False.
 
     Returns:
         sympy.Expr or List: The Higgs Branch Hilbert series, either as a sympy expression or a list of coefficients.
@@ -40,4 +42,5 @@ def hilbert_series_higgs(
         refined=refined,
         as_list=as_list,
         verbose=verbose,
+        slansky=slansky,
     )
