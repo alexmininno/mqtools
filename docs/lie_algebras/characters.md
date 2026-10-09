@@ -284,7 +284,7 @@ Evaluates and returns $\chi_U$ and $\chi_V$.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import higgs_bifundamental_character
+from mqtools import higgs_bifundamental_character
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 y = [sp.Symbol('y1')]

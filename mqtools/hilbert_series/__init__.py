@@ -48,7 +48,7 @@ from .algebra.lieart import (
     find_name_by_highest_weights,
 )
 from .branches.coulomb import hilbert_series_coulomb, delta_contribution, hilbert_series_wreathed_coulomb
-from .branches.higgs import hilbert_series_higgs
+from .branches.higgs import hilbert_series_higgs, higgs_bifundamental_character
 
 __all__ = [
     "PolySeries",
@@ -62,6 +62,7 @@ __all__ = [
     "hilbert_series_coulomb",
     "delta_contribution",
     "hilbert_series_higgs",
+    "higgs_bifundamental_character",
     "hilbert_series_wreathed_coulomb",
     "highest_weight_generating_function",
     "hwg_to_hs",
