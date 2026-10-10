@@ -1,5 +1,4 @@
-"""
-Deformation logic for Quivers.
+"""Deformation logic for Quivers.
 
 This module provides tools for manipulating quivers by identifying Dynkin subquivers
 and performing subtractions or scaled deformations. These operations are crucial for
@@ -16,6 +15,7 @@ from .quotient import (
 )
 from .subquiver import SubQuiver, SubQuiverIterator
 from .subtraction import QuiverSubtraction
+
 
 __all__ = [
     "BaseDeformer",

@@ -11,8 +11,7 @@ def hilbert_series_higgs(
     verbose=False,
     slansky=False,
 ):
-    """
-    High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
+    """High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
 
     This function computes the Higgs Branch Hilbert series of a given quiver theory by performing
     a plethystic exponential of the hypermultiplet operators, minus the vector multiplet operators,

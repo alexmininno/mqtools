@@ -2,8 +2,7 @@ import re
 
 
 def sort_algebra_labels(labels: list[str]) -> list[str]:
-    """
-    Sorts algebra labels (e.g., A1, D4, E6^(1)) based on standard priority.
+    """Sorts algebra labels (e.g., A1, D4, E6^(1)) based on standard priority.
 
     The priority order is: A, D, E, C, B, F, G.
 

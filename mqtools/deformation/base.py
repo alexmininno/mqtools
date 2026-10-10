@@ -9,8 +9,7 @@ from .subquiver import SubQuiver
 
 
 class BaseDeformer:
-    """
-    Base class for Quiver deformations and subtractions.
+    """Base class for Quiver deformations and subtractions.
 
     This class provides shared logic for identifying subquivers and matching them
     against finite or affine Dynkin templates. It is intended to be subclassed by
@@ -18,8 +17,7 @@ class BaseDeformer:
     """
 
     def __init__(self, quiver: Quiver):
-        """
-        Initializes the `BaseDeformer` with a specified `Quiver` instance, establishing the topological structure of the gauge theory for subsequent deformation evaluations.
+        """Initializes the `BaseDeformer` with a specified `Quiver` instance, establishing the topological structure of the gauge theory for subsequent deformation evaluations.
 
         Args:
             quiver (Quiver): The physical quiver defining the gauge and flavor nodes of the theory.
@@ -33,8 +31,7 @@ class BaseDeformer:
         include_affine: bool = True,
         include_finite: bool = False,
     ) -> list[tuple[str, Quiver]]:
-        """
-        Retrieves and sorts Dynkin quiver templates based on the specified criteria.
+        """Retrieves and sorts Dynkin quiver templates based on the specified criteria.
 
         Args:
             rank_limit (int): The maximum rank (size) of the templates to generate.
@@ -48,7 +45,9 @@ class BaseDeformer:
         """
         templates = []
         if include_finite:
-            templates.extend(list(DynkinDiagram.get_templates(rank_limit, algebra)))
+            templates.extend(
+                list(DynkinDiagram.get_templates(rank_limit, algebra))
+            )
         if include_affine:
             templates.extend(
                 list(AffineDynkinQuivers.get_templates(rank_limit, algebra))
@@ -61,8 +60,7 @@ class BaseDeformer:
     def _match_subgraph(
         self, sub: SubQuiver, template: Quiver
     ) -> Generator[dict]:
-        """
-        Yields all isomorphic mappings from the subquiver's nodes to the template's nodes.
+        """Yields all isomorphic mappings from the subquiver's nodes to the template's nodes.
 
         The matching considers the graph connectivity and numerical edge weights.
 
@@ -84,8 +82,7 @@ class BaseDeformer:
             yield from matcher.isomorphisms_iter()
 
     def _is_physically_valid(self, sub: SubQuiver) -> bool:
-        """
-        Checks if the subquiver contains at least one physical (non-rebalancing) node.
+        """Checks if the subquiver contains at least one physical (non-rebalancing) node.
 
         A subquiver consisting entirely of rebalancing nodes (U(1) gauge nodes added
         during previous subtractions) is usually not physically meaningful to subtract again.
@@ -103,8 +100,7 @@ class BaseDeformer:
         return False
 
     def _find_external_legs(self) -> list[list[int]]:
-        r"""
-        Traces the topological structure of the quiver graph to extract all external legs.
+        r"""Traces the topological structure of the quiver graph to extract all external legs.
         An external leg constitutes a one-dimensional sub-quiver extending from a leaf node
         to the nearest junction node. We initiate a depth-first search starting from every
         node $n_i$ with degree $\text{deg}(n_i) = 1$. The walk proceeds strictly along adjacent
@@ -126,7 +122,9 @@ class BaseDeformer:
             visited = {current}
 
             while True:
-                neighbors = [n for n in g.neighbors(current) if n not in visited]
+                neighbors = [
+                    n for n in g.neighbors(current) if n not in visited
+                ]
                 if not neighbors:
                     break
 

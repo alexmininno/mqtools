@@ -1,17 +1,15 @@
-
 from ..quiver import Quiver, QuiverNode
 from .t_rho_sigma import TSU, TSO_even, TSO_odd, TUSp
 
 
 class TRhoSigmaMerger:
-    """
-    Utility for merging multiple T^sigma_rho[G] quivers into a single star-shaped quiver.
-    """
+    """Utility for merging multiple T^sigma_rho[G] quivers into a single star-shaped quiver."""
 
     @staticmethod
-    def merge(rho_list: list[list[int]], central_node_type: str = "U") -> Quiver:
-        """
-        Merges a list of partitions `rho` into a star-shaped Quiver by gauging the flavor nodes.
+    def merge(
+        rho_list: list[list[int]], central_node_type: str = "U"
+    ) -> Quiver:
+        """Merges a list of partitions `rho` into a star-shaped Quiver by gauging the flavor nodes.
 
         Args:
             rho_list (List[List[int]]): List of integer partitions, where each partition
@@ -49,7 +47,9 @@ class TRhoSigmaMerger:
             flavor_alg = "SO"
             tail_func = TSO_even
         elif central_node_type == "USp":
-            central_node = QuiverNode(rank=n_val // 2, is_flavor=False, algebra="USp")
+            central_node = QuiverNode(
+                rank=n_val // 2, is_flavor=False, algebra="USp"
+            )
             flavor_n_val = n_val
             flavor_alg = "USp"
             tail_func = TUSp

@@ -32,8 +32,7 @@ def hilbert_series_coulomb(
     force_dfs=False,
     refined=False,
 ):
-    """
-    Computes the Coulomb Branch Hilbert Series of the given quiver theory.
+    """Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 
     This function implements the monopole formula. It automatically determines whether
     to use a Dynamic Programming (DP) algorithm or a Depth-First Search (DFS) algorithm
@@ -142,8 +141,7 @@ def hilbert_series_wreathed_coulomb(
     refined=False,
     double_charge=False,
 ):
-    """
-    Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
+    """Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
 
     This function computes the twisted Hilbert series by averaging over the elements of a given
     symmetry group (usually a subgroup of the quiver automorphism group).

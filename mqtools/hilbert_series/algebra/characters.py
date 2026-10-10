@@ -11,6 +11,7 @@ from .lieart import (
     find_lie_algebras_by_dimension,
 )
 
+
 __all__ = [
     "FindWeylMapping",
     "FugRep",
@@ -27,8 +28,7 @@ __all__ = [
 
 
 def StarProduct(A_matrix, T_vars):
-    r"""
-    Given a matrix `A_matrix` where each row corresponds to a root or weight vector $\alpha$, this function computes the monomial $\prod_i T_i^{\alpha_i}$ for each row.
+    r"""Given a matrix `A_matrix` where each row corresponds to a root or weight vector $\alpha$, this function computes the monomial $\prod_i T_i^{\alpha_i}$ for each row.
     It returns a list of these monomials.
     """
     if not isinstance(T_vars, (list, tuple)):
@@ -44,8 +44,7 @@ def StarProduct(A_matrix, T_vars):
 
 
 def FugRoots(G, x_vars, slansky: bool = False):
-    r"""
-    Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
+    r"""Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
     Cartan elements (which evaluate to 1) are explicitly excluded from the summation.
     """
     if isinstance(G, str):
@@ -60,7 +59,8 @@ def FugRoots(G, x_vars, slansky: bool = False):
     pos_roots = rs.get_positive_roots_dynkin()
     if slansky:
         pos_roots = [
-            tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+            tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+            for r in pos_roots
         ]
 
     all_roots = pos_roots + [tuple(-x for x in r) for r in pos_roots]
@@ -73,8 +73,7 @@ def FugRoots(G, x_vars, slansky: bool = False):
 
 
 def FugRep(G, dynkin, x_vars, slansky: bool = False):
-    r"""
-    Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`.
+    r"""Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`.
     The weights are expanded according to their multiplicities.
     """
     if isinstance(G, str):
@@ -100,8 +99,7 @@ def FugRep(G, dynkin, x_vars, slansky: bool = False):
 
 
 def TFRep(G, dynkin, vars=None, slansky: bool = False):
-    r"""
-    Computes the character $\chi_R = \sum_{w \in R} \dim(w) \prod_i z_i^{w_i}$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`.
+    r"""Computes the character $\chi_R = \sum_{w \in R} \dim(w) \prod_i z_i^{w_i}$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`.
     If no variables are provided, generic variables $z_i$ are generated.
     """
     if vars is None:
@@ -111,8 +109,7 @@ def TFRep(G, dynkin, vars=None, slansky: bool = False):
 
 
 def GetAdjointChar(alg_str, x_vars, slansky: bool = False):
-    r"""
-    Computes the character of the adjoint representation for the Lie algebra `alg_str` (e.g., A, B, C, D, E, F, G families or U1).
+    r"""Computes the character of the adjoint representation for the Lie algebra `alg_str` (e.g., A, B, C, D, E, F, G families or U1).
     It evaluates the sum over all roots and includes the Cartan elements by adding the rank of the algebra.
     """
     if alg_str == "U1":
@@ -123,8 +120,7 @@ def GetAdjointChar(alg_str, x_vars, slansky: bool = False):
 
 
 def MakeItCharacter(configs, vars_list):
-    r"""
-    Evaluates the composite adjoint character for a list of algebra configurations (e.g., `["A2 + B2 + E6"]`).
+    r"""Evaluates the composite adjoint character for a list of algebra configurations (e.g., `["A2 + B2 + E6"]`).
     It partitions the flattened list `vars_list` according to the rank of each component algebra and sums the individual adjoint characters.
     """
     results = []
@@ -151,8 +147,7 @@ def haar_measure(
     vars_prefix: str = "z",
     slansky: bool = False,
 ):
-    """
-    Returns the Haar measure and the variables for the specified group.
+    """Returns the Haar measure and the variables for the specified group.
     Implementation matches LieART positive roots mapping.
 
     Args:
@@ -185,7 +180,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         # We need su_rank variables for the Haar measure
@@ -211,7 +207,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         fugroots = StarProduct(pos_roots, vars_list)
@@ -233,7 +230,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         fugroots = StarProduct(pos_roots, vars_list)
@@ -254,7 +252,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         fugroots = StarProduct(pos_roots, vars_list)
@@ -271,33 +270,31 @@ def haar_measure(
 
 
 def monomial_coefficient(expr, vars, exponents):
-    r"""
-    Extracts the coefficient of the monomial $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial expression `expr`.
-    """
+    r"""Extracts the coefficient of the monomial $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial expression `expr`."""
     if len(vars) != len(exponents):
         raise ValueError(
             f"Length of variables ({len(vars)}) and exponents ({len(exponents)}) do not match."
         )
 
     res = expr
-    for v, n in zip(vars, exponents):
+    for v, n in zip(vars, exponents, strict=False):
         res = res.coeff(v, n)
     return res
 
 
 def highest_weights_from(expr, vars, algebra="A", slansky: bool = False):
-    r"""
-    Identifies the highest weights of the character polynomial `expr` for the specified `algebra`.
+    r"""Identifies the highest weights of the character polynomial `expr` for the specified `algebra`.
     It extracts all weight vectors and determines the maximal elements under the partial ordering induced by the simple roots.
     """
-    return list(character_decomposition(expr, vars, algebra, slansky=slansky).keys())
+    return list(
+        character_decomposition(expr, vars, algebra, slansky=slansky).keys()
+    )
 
 
 def character_decomposition(
     expr, vars, algebra="A", max_iter=30, slansky: bool = False
 ):
-    r"""
-    Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
+    r"""Decomposes a polynomial `expr` into a sum of irreducible characters of the specified `algebra`.
     It iteratively identifies highest weights, extracts their coefficients, and subtracts the corresponding irreducible characters. Returns a dictionary mapping highest weights to their multiplicities.
     """
     rs = RootSpace(algebra) if isinstance(algebra, str) else algebra
@@ -314,12 +311,14 @@ def character_decomposition(
             powers = term.as_powers_dict()
             w = tuple(int(powers.get(v, 0)) for v in vars)
             c = term
-            for v, p in zip(vars, w):
+            for v, p in zip(vars, w, strict=False):
                 if p != 0:
                     c = sp.cancel(c / (v**p))
             poly_dict[w] = poly_dict.get(w, 0) + c
 
-    poly_dict = {w: sp.simplify(c) for w, c in poly_dict.items() if sp.simplify(c) != 0}
+    poly_dict = {
+        w: sp.simplify(c) for w, c in poly_dict.items() if sp.simplify(c) != 0
+    }
 
     iteration = 0
     while poly_dict and iteration < max_iter:
@@ -344,7 +343,9 @@ def character_decomposition(
         # O(1) Dictionary Subtraction
         rep = Representation(rs, highest_w, slansky=slansky)
         for weight, mult in rep.generate_full_weight_system(slansky=slansky):
-            poly_dict[weight] = sp.simplify(poly_dict.get(weight, 0) - coef * mult)
+            poly_dict[weight] = sp.simplify(
+                poly_dict.get(weight, 0) - coef * mult
+            )
             if poly_dict[weight] == 0:
                 del poly_dict[weight]
 
@@ -354,8 +355,7 @@ def character_decomposition(
 
 
 def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
-    r"""
-    Determines the variable transformation from `vars_src` to `vars_tgt` that maps the character polynomial `poly_src` to `poly_tgt`.
+    r"""Determines the variable transformation from `vars_src` to `vars_tgt` that maps the character polynomial `poly_src` to `poly_tgt`.
     It extracts the exponent matrices for both polynomials and reconstructs the corresponding simple root bases to identify the permutation matrix.
     """
     import random
@@ -504,15 +504,16 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
             if abs(power - round(power)) < 1e-6:
                 power = round(power)
             else:
-                power = sp.Rational(str(np.round(power, 6))).limit_denominator(100)
+                power = sp.Rational(str(np.round(power, 6))).limit_denominator(
+                    100
+                )
             val *= vars_tgt[j] ** power
         rules[vars_src[i]] = val
     return rules
 
 
 def IdentifyAndMap(poly, vars_source, vars_target):
-    r"""
-    Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`.
+    r"""Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`.
     It determines the dimension by evaluating the character at $1$, determines candidate algebras, and attempts to find a matching simple root basis.
     """
     import sympy as sp
@@ -562,8 +563,15 @@ def IdentifyAndMap(poly, vars_source, vars_target):
 
     for r_test in ranks_to_try:
         print(f"Testing configurations for rank {r_test}...", flush=True)
-        candidates = find_lie_algebras_by_dimension(d, r=r_test, include_u1=True)
-        if r_test == 3 and d == 15 and "A3" in candidates and "D3" in candidates:
+        candidates = find_lie_algebras_by_dimension(
+            d, r=r_test, include_u1=True
+        )
+        if (
+            r_test == 3
+            and d == 15
+            and "A3" in candidates
+            and "D3" in candidates
+        ):
             # Reorder to try D3 first
             candidates = ["D3"] + [c for c in candidates if c != "D3"]
 

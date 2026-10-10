@@ -6,9 +6,10 @@ from mqtools.hilbert_series.algebra.lieart import (
 )
 
 
-def get_dynkin(algebra_fam, rank, rep_type="fundamental", slansky: bool = False):
-    """
-    Returns the Dynkin labels for a given representation.
+def get_dynkin(
+    algebra_fam, rank, rep_type="fundamental", slansky: bool = False
+):
+    """Returns the Dynkin labels for a given representation.
 
     Args:
         algebra_fam (str): The algebra family ('A', 'B', 'C', 'D', 'E', 'F', 'G').
@@ -60,7 +61,9 @@ def get_dynkin(algebra_fam, rank, rep_type="fundamental", slansky: bool = False)
 
     # Dynamically conjugate if antifundamental is requested
     if rep_type == "antifundamental":
-        dynkin = list(get_conjugate_weight(tuple(dynkin), alg_str, slansky=False))
+        dynkin = list(
+            get_conjugate_weight(tuple(dynkin), alg_str, slansky=False)
+        )
 
     # Map to Slansky convention if requested
     if slansky:
@@ -70,9 +73,7 @@ def get_dynkin(algebra_fam, rank, rep_type="fundamental", slansky: bool = False)
 
 
 class ResPoly:
-    """
-    A dictionary-backed representation of multivariate polynomials over character fugacities. It stores polynomial expansions as mappings from exponent tuples to numerical coefficients, used to track terms prior to constant-term extraction in Higgs branch contour integrals.
-    """
+    """A dictionary-backed representation of multivariate polynomials over character fugacities. It stores polynomial expansions as mappings from exponent tuples to numerical coefficients, used to track terms prior to constant-term extraction in Higgs branch contour integrals."""
 
     def __init__(self, data_dict, actual_vars):
         self.data_dict = data_dict
@@ -80,18 +81,14 @@ class ResPoly:
         self.vals = list(data_dict.values())
 
     def get_constant_term(self):
-        """
-        Evaluates and returns the constant term (zero-weight coefficient) of the polynomial, corresponding to the gauge-invariant residue evaluated over the maximal torus.
-        """
+        """Evaluates and returns the constant term (zero-weight coefficient) of the polynomial, corresponding to the gauge-invariant residue evaluated over the maximal torus."""
         if not self.actual_vars:
             return sum(self.data_dict.values())
         zero_key = tuple([0] * len(self.actual_vars))
         return self.data_dict.get(zero_key, 0.0)
 
     def to_sympy(self):
-        """
-        Converts the dictionary-based polynomial into a `sympy` algebraic expression, applying exact integer casting for numerical coefficients evaluated within machine precision bounds.
-        """
+        """Converts the dictionary-based polynomial into a `sympy` algebraic expression, applying exact integer casting for numerical coefficients evaluated within machine precision bounds."""
         expr = 0
         for k, v in self.data_dict.items():
             term = v
@@ -107,10 +104,15 @@ class ResPoly:
 
 
 def higgs_bifundamental_character(
-    u_rep_str, u_dynkin, v_rep_str, v_dynkin, x_vars_u, x_vars_v, slansky: bool = False
+    u_rep_str,
+    u_dynkin,
+    v_rep_str,
+    v_dynkin,
+    x_vars_u,
+    x_vars_v,
+    slansky: bool = False,
 ):
-    r"""
-    Evaluates the character polynomial for a bifundamental hypermultiplet.
+    r"""Evaluates the character polynomial for a bifundamental hypermultiplet.
     The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.
     """
     char_u = TFRep(u_rep_str, u_dynkin, x_vars_u, slansky=slansky)

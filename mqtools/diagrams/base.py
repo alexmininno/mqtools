@@ -1,4 +1,3 @@
-
 import matplotlib.pyplot as plt
 import networkx as nx
 
@@ -7,8 +6,7 @@ from ..utils import sort_algebra_labels
 
 
 class BaseDiagram:
-    """
-    Base class for hierarchical diagram generation (e.g., Hasse and Deformer diagrams).
+    """Base class for hierarchical diagram generation (e.g., Hasse and Deformer diagrams).
 
     This class provides the core engine for maintaining a directed graph of `Quiver`
     objects (theories). It handles isomorphism checking, Weisfeiler-Lehman hashing
@@ -17,8 +15,7 @@ class BaseDiagram:
     """
 
     def __init__(self, parent_quiver: Quiver):
-        """
-        Initializes the diagram engine for a given parent quiver.
+        """Initializes the diagram engine for a given parent quiver.
 
         Args:
             parent_quiver (Quiver): The initial quiver defining the parent theory.
@@ -32,9 +29,7 @@ class BaseDiagram:
         self._node_counter = 0
 
     def _get_quiver_hash(self, q: Quiver) -> str:
-        """
-        Generates a Weisfeiler-Lehman graph hash for a quiver.
-        """
+        """Generates a Weisfeiler-Lehman graph hash for a quiver."""
         g = q.graph.copy()
         for i, data in g.nodes(data=True):
             # Include rank, flavor, and rebalancing flag in node label
@@ -53,11 +48,12 @@ class BaseDiagram:
             g.nodes[i]["label"] = label
 
         # We use weight as edge attribute
-        return nx.weisfeiler_lehman_graph_hash(g, node_attr="label", edge_attr="weight")
+        return nx.weisfeiler_lehman_graph_hash(
+            g, node_attr="label", edge_attr="weight"
+        )
 
     def _are_isomorphic(self, q1: Quiver, q2: Quiver) -> bool:
-        """
-        Checks if two quivers are isomorphic.
+        """Checks if two quivers are isomorphic.
         Default implementation checks rank, flavor, and rebalancing.
         Override in subclasses if needed.
         """
@@ -109,8 +105,7 @@ class BaseDiagram:
         return node_id
 
     def build(self, **kwargs):
-        """
-        Constructs the hierarchical directed graph of theories.
+        """Constructs the hierarchical directed graph of theories.
 
         This method must be overridden by subclasses to define the specific generation algorithm.
 
@@ -123,8 +118,7 @@ class BaseDiagram:
         raise NotImplementedError("Subclasses must implement build.")
 
     def _get_levels(self) -> dict[int, int]:
-        """
-        Computes the topological level of each node in the directed graph.
+        """Computes the topological level of each node in the directed graph.
 
         The level corresponds to the longest path from the source node (node 0). In the presence of a cycle, the computation falls back to the shortest path length from the source.
 
@@ -147,8 +141,7 @@ class BaseDiagram:
         return levels
 
     def _hierarchical_layout(self) -> dict[int, list[float]]:
-        """
-        Computes a hierarchical layout for the directed graph.
+        """Computes a hierarchical layout for the directed graph.
 
         Nodes are arranged into horizontal layers according to their topological level.
 
@@ -174,8 +167,7 @@ class BaseDiagram:
         return pos
 
     def _dimension_layout(self) -> dict[int, list[float]]:
-        r"""
-        Computes a layout for the directed graph based on the Higgs branch dimension.
+        r"""Computes a layout for the directed graph based on the Higgs branch dimension.
 
         Nodes are arranged into horizontal layers corresponding to $\dim_{\mathbb{H}} \mathcal{H}$.
 
@@ -216,8 +208,7 @@ class BaseDiagram:
         title: str = "Diagram",
         node_color: str = "lightblue",
     ):
-        """
-        Plots the directed graph diagram of theories.
+        """Plots the directed graph diagram of theories.
 
         Args:
             filename (str, optional): If provided, saves the plot to this file path.
@@ -320,8 +311,7 @@ class BaseDiagram:
             plt.show()
 
     def get_minimal_theories(self) -> list[int]:
-        """
-        Returns the node IDs of the minimal theories in the diagram.
+        """Returns the node IDs of the minimal theories in the diagram.
         A minimal theory is defined as a node with no outgoing edges (out-degree 0).
 
         Returns:
@@ -330,8 +320,7 @@ class BaseDiagram:
         return [n for n in self.graph.nodes() if self.graph.out_degree(n) == 0]
 
     def plot_theory_gallery(self, cols: int = 3, filename: str | None = None):
-        """
-        Plots a grid gallery of all the distinct theory quivers discovered in the diagram.
+        """Plots a grid gallery of all the distinct theory quivers discovered in the diagram.
 
         Args:
             cols (int): The number of columns in the gallery grid. Defaults to 3.

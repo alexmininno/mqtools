@@ -6,6 +6,7 @@ import psutil
 import sympy as sp
 from sympy.functions.combinatorial.numbers import mobius
 
+
 # =====================================================================
 # Type Stubs & Dispatchers
 # =====================================================================
@@ -53,8 +54,7 @@ def PE(
 
 @singledispatch
 def PE(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
-    """
-    Plethystic Exponential.
+    """Plethystic Exponential.
 
     PE[f(t)] = exp( sum_{k>=1} f(t^k) / k )
 
@@ -98,7 +98,9 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
-        raise TypeError("PE: pass a list of Sympy variables for symbolic input.")
+        raise TypeError(
+            "PE: pass a list of Sympy variables for symbolic input."
+        )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
 
@@ -107,13 +109,18 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     f_u = sp.expand(f.subs(main_var, u**2))
     pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
 
-    fugacs = fugacities if fugacities is not None else list(f.free_symbols - {main_var})
+    fugacs = (
+        fugacities
+        if fugacities is not None
+        else list(f.free_symbols - {main_var})
+    )
     pe_list = PE(pl_list, fugacities=fugacs)
 
     if as_list:
         return pe_list
     return sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2))) for n, c in enumerate(pe_list)
+        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
+        for n, c in enumerate(pe_list)
     )
 
 
@@ -162,8 +169,7 @@ def PL(
 
 @singledispatch
 def PL(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
-    """
-    Plethystic Logarithm — inverse of PE.
+    """Plethystic Logarithm — inverse of PE.
 
     PL[f(t)] = sum_{k>=1} mu(k)/k * log(f(t^k))
 
@@ -197,7 +203,7 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
         warnings.warn(
             f"HS list theoretically must start with 1 (the constant term) for a valid PL, but got {c0}. "
-            f"The series will be normalized by dividing all terms by this constant."
+            f"The series will be normalized by dividing all terms by this constant.", stacklevel=2
         )
         hs_list = [sp.cancel(x / c0) for x in hs_list]
     else:
@@ -234,7 +240,9 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
-        raise TypeError("PL: pass a list of Sympy variables for symbolic input.")
+        raise TypeError(
+            "PL: pass a list of Sympy variables for symbolic input."
+        )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
 
@@ -244,13 +252,18 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     f_u = sp.expand(f.subs(main_var, u**2))
     hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
 
-    fugacs = fugacities if fugacities is not None else list(f.free_symbols - {main_var})
+    fugacs = (
+        fugacities
+        if fugacities is not None
+        else list(f.free_symbols - {main_var})
+    )
     pl_list = PL(hs_list, fugacities=fugacs)
 
     if as_list:
         return pl_list
     return sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2))) for n, c in enumerate(pl_list)
+        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
+        for n, c in enumerate(pl_list)
     )
 
 
@@ -299,8 +312,7 @@ def PEF(
 
 @singledispatch
 def PEF(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
-    """
-    Fermionic Plethystic Exponential.
+    """Fermionic Plethystic Exponential.
 
     PEF[f(t)] = exp( sum_{k>=1} (-1)^(k+1) f(t^k) / k )
 
@@ -345,7 +357,9 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
-        raise TypeError("PEF: pass a list of Sympy variables for symbolic input.")
+        raise TypeError(
+            "PEF: pass a list of Sympy variables for symbolic input."
+        )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
 
@@ -355,13 +369,18 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     f_u = sp.expand(f.subs(main_var, u**2))
     pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
 
-    fugacs = fugacities if fugacities is not None else list(f.free_symbols - {main_var})
+    fugacs = (
+        fugacities
+        if fugacities is not None
+        else list(f.free_symbols - {main_var})
+    )
     pe_list = PEF(pl_list, fugacities=fugacs)
 
     if as_list:
         return pe_list
     return sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2))) for n, c in enumerate(pe_list)
+        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
+        for n, c in enumerate(pe_list)
     )
 
 
@@ -410,8 +429,7 @@ def PLF(
 
 @singledispatch
 def PLF(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
-    """
-    Fermionic Plethystic Logarithm — inverse of PEF.
+    """Fermionic Plethystic Logarithm — inverse of PEF.
 
     PLF[f(t)] = sum_{k>=1} mu(k) * (-1)^(k+1) / k * log(f(t^k))
 
@@ -445,7 +463,7 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
         warnings.warn(
             f"HS list theoretically must start with 1 (the constant term) for a valid PLF, but got {c0}. "
-            f"The series will be normalized by dividing all terms by this constant."
+            f"The series will be normalized by dividing all terms by this constant.", stacklevel=2
         )
         hs_list = [sp.cancel(x / c0) for x in hs_list]
     else:
@@ -482,7 +500,9 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
-        raise TypeError("PLF: pass a list of Sympy variables for symbolic input.")
+        raise TypeError(
+            "PLF: pass a list of Sympy variables for symbolic input."
+        )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
 
@@ -492,13 +512,18 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     f_u = sp.expand(f.subs(main_var, u**2))
     hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
 
-    fugacs = fugacities if fugacities is not None else list(f.free_symbols - {main_var})
+    fugacs = (
+        fugacities
+        if fugacities is not None
+        else list(f.free_symbols - {main_var})
+    )
     pl_list = PLF(hs_list, fugacities=fugacs)
 
     if as_list:
         return pl_list
     return sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2))) for n, c in enumerate(pl_list)
+        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
+        for n, c in enumerate(pl_list)
     )
 
 
@@ -514,8 +539,7 @@ def _infer_num_vars(ps):
 
 
 class PolySeries:
-    """
-    Fast power series in `t` whose coefficients are sparse multivariate
+    """Fast power series in `t` whose coefficients are sparse multivariate
     polynomials stored as dicts  ``{(exp_1, ..., exp_N): float}``.
 
     Used internally by :func:`hilbert_series_higgs` for the Variable
@@ -533,7 +557,9 @@ class PolySeries:
         entries in *all* ``coeffs`` dicts exceeds this threshold.
     """
 
-    def __init__(self, coeffs, max_order, min_free_gb=0.0, max_terms=10_000_000):
+    def __init__(
+        self, coeffs, max_order, min_free_gb=0.0, max_terms=10_000_000
+    ):
         self.coeffs = coeffs
         self.max_order = max_order
         self.min_free_gb = min_free_gb
@@ -547,12 +573,20 @@ class PolySeries:
     def zero(cls, max_order=10, min_free_gb=0.0, max_terms=10_000_000):
         """Return the zero series up to *max_order*."""
         return cls(
-            [{} for _ in range(max_order + 1)], max_order, min_free_gb, max_terms
+            [{} for _ in range(max_order + 1)],
+            max_order,
+            min_free_gb,
+            max_terms,
         )
 
     @classmethod
     def from_scalar(
-        cls, scalar, num_vars, max_order=10, min_free_gb=0.0, max_terms=10_000_000
+        cls,
+        scalar,
+        num_vars,
+        max_order=10,
+        min_free_gb=0.0,
+        max_terms=10_000_000,
     ):
         """Constant series equal to *scalar*."""
         s = cls.zero(max_order, min_free_gb, max_terms)
@@ -566,7 +600,8 @@ class PolySeries:
 
     def check_memory(self):
         """Raise MemoryError if actual free RAM is below min_free_gb,
-        or if term count exceeds the hard max_terms safety cap."""
+        or if term count exceeds the hard max_terms safety cap.
+        """
         # 1. Hard cap on term count (safety net)
         if self.max_terms > 0:
             total = sum(len(c) for c in self.coeffs)
@@ -627,7 +662,7 @@ class PolySeries:
                 tgt = res[n1 + n2]
                 for k1, v1 in c1.items():
                     for k2, v2 in c2.items():
-                        tgt[tuple(a + b for a, b in zip(k1, k2))] += v1 * v2
+                        tgt[tuple(a + b for a, b in zip(k1, k2, strict=False))] += v1 * v2
         res = [dict(c) for c in res]
         out = PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
         out.prune_eps()
@@ -639,8 +674,7 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     def integrate_vars(self, var_indices):
-        """
-        Return a new series keeping only terms where the exponents at
+        """Return a new series keeping only terms where the exponents at
         *var_indices* are all zero (i.e., the constant term w.r.t. those
         variables).
         """
@@ -649,7 +683,11 @@ class PolySeries:
         res = []
         for c in self.coeffs:
             res.append(
-                {k: v for k, v in c.items() if all(k[i] == 0 for i in var_indices)}
+                {
+                    k: v
+                    for k, v in c.items()
+                    if all(k[i] == 0 for i in var_indices)
+                }
             )
         return PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
 
@@ -670,8 +708,7 @@ class PolySeries:
 
     @classmethod
     def _plethystic_exp(cls, f, order, num_vars):
-        """
-        Compute ``PE[f]`` truncated at *order* using Newton–Girard
+        """Compute ``PE[f]`` truncated at *order* using Newton–Girard
         recurrence on the coefficient dicts.
 
         This is the *fast* dict-based version used for HB HS integration.
@@ -699,7 +736,7 @@ class PolySeries:
                     continue
                 for pL, cL in Lk.items():
                     for pA, cA in Ank.items():
-                        tgt[tuple(a + b for a, b in zip(pL, pA))] += k * cL * cA
+                        tgt[tuple(a + b for a, b in zip(pL, pA, strict=False))] += k * cL * cA
             for p in list(A[n].keys()):
                 A[n][p] /= n
 
@@ -714,8 +751,7 @@ class PolySeries:
 
     @classmethod
     def _plethystic_log(cls, f, order, num_vars):
-        """
-        Inverse of :meth:`_plethystic_exp`.
+        """Inverse of :meth:`_plethystic_exp`.
 
         From the PE recurrence  n·A_n = Σ_{k=1}^n k·L_k·A_{n-k}  we
         solve for L given A (with A[0] = 1):
@@ -730,7 +766,9 @@ class PolySeries:
             for k in range(1, n):
                 for pL, cL in L[k].items():
                     for pA, cA in A[n - k].items():
-                        L[n][tuple(a + b for a, b in zip(pL, pA))] -= k * cL * cA
+                        L[n][tuple(a + b for a, b in zip(pL, pA, strict=False))] -= (
+                            k * cL * cA
+                        )
             for p in list(L[n].keys()):
                 L[n][p] /= n
         out = cls([dict(c) for c in L], order, f.min_free_gb, f.max_terms)
@@ -739,8 +777,7 @@ class PolySeries:
 
     @classmethod
     def _fermionic_exp(cls, f, order, num_vars):
-        """
-        Like :meth:`_plethystic_exp` but weights each k-th image by
+        """Like :meth:`_plethystic_exp` but weights each k-th image by
         ``(-1)^(k+1)``, giving PEF[f].
         """
         L = [defaultdict(int) for _ in range(order + 1)]
@@ -766,7 +803,7 @@ class PolySeries:
                     continue
                 for pL, cL in Lk.items():
                     for pA, cA in Ank.items():
-                        tgt[tuple(a + b for a, b in zip(pL, pA))] += k * cL * cA
+                        tgt[tuple(a + b for a, b in zip(pL, pA, strict=False))] += k * cL * cA
             for p in list(A[n].keys()):
                 A[n][p] /= n
         out = cls([dict(c) for c in A], order, f.min_free_gb, f.max_terms)
@@ -776,8 +813,7 @@ class PolySeries:
 
     @classmethod
     def _fermionic_log(cls, f, order, num_vars):
-        """
-        Inverse of :meth:`_fermionic_exp`.
+        """Inverse of :meth:`_fermionic_exp`.
 
         Uses the same Newton recurrence inversion as :meth:`_plethystic_log`
         (the A→L conversion is identical because the recurrence structure is
@@ -801,8 +837,7 @@ class PolySeries:
         min_free_gb=0.0,
         max_terms=10_000_000,
     ):
-        """
-        Place a Sympy polynomial *expr* (in *variables*) as the
+        """Place a Sympy polynomial *expr* (in *variables*) as the
         coefficient of ``t^t_power``.
         """
         s = cls.zero(max_order, min_free_gb=min_free_gb, max_terms=max_terms)
@@ -832,30 +867,46 @@ class PolySeries:
 
 
 @PE.register(PolySeries)
-def _(f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None):
-    num_vars = vars_or_order if isinstance(vars_or_order, int) else _infer_num_vars(f)
+def _(
+    f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
+):
+    num_vars = (
+        vars_or_order if isinstance(vars_or_order, int) else _infer_num_vars(f)
+    )
     return PolySeries._plethystic_exp(f, order, num_vars)
 
 
 @PL.register(PolySeries)
-def _(f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def _(
+    f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
+):
     num_vars = (
-        _infer_num_vars(f) if not isinstance(vars_or_order, int) else vars_or_order
+        _infer_num_vars(f)
+        if not isinstance(vars_or_order, int)
+        else vars_or_order
     )
     return PolySeries._plethystic_log(f, order, num_vars)
 
 
 @PEF.register(PolySeries)
-def _(f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def _(
+    f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
+):
     num_vars = (
-        _infer_num_vars(f) if not isinstance(vars_or_order, int) else vars_or_order
+        _infer_num_vars(f)
+        if not isinstance(vars_or_order, int)
+        else vars_or_order
     )
     return PolySeries._fermionic_exp(f, order, num_vars)
 
 
 @PLF.register(PolySeries)
-def _(f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def _(
+    f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
+):
     num_vars = (
-        _infer_num_vars(f) if not isinstance(vars_or_order, int) else vars_or_order
+        _infer_num_vars(f)
+        if not isinstance(vars_or_order, int)
+        else vars_or_order
     )
     return PolySeries._fermionic_log(f, order, num_vars)

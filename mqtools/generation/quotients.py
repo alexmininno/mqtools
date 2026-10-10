@@ -3,16 +3,14 @@ from ..quiver import Quiver
 
 
 class QuotientQuivers:
-    """
-    Constructs quotient quiver templates for hyper-Kähler quotient subtraction along the Coulomb branch.
+    """Constructs quotient quiver templates for hyper-Kähler quotient subtraction along the Coulomb branch.
 
     These structures encode localized moduli space singularities associated with exceptional transitions. They act as subtraction templates against physical quivers to enforce Kraft--Procesi rebalancing rules and derive degenerate phases.
     """
 
     @staticmethod
     def get_su_n(n: int) -> Quiver:
-        r"""
-        Constructs the unframed $\text{SU}(n)$ quotient quiver.
+        r"""Constructs the unframed $\text{SU}(n)$ quotient quiver.
 
         The quiver forms a one-dimensional chain of $2n-1$ nodes with ranks $[1, 2, \ldots, n, \ldots, 2, 1]$. The connecting edges represent bifundamental hypermultiplets carrying unit weight.
 
@@ -35,8 +33,7 @@ class QuotientQuivers:
 
     @staticmethod
     def get_usp_2n(n: int) -> Quiver:
-        r"""
-        Constructs the unframed $\text{USp}(2n)$ quotient quiver.
+        r"""Constructs the unframed $\text{USp}(2n)$ quotient quiver.
 
         This linear chain comprises $2n$ unitary nodes. The node ranks follow the sequence $[1, 2, \ldots, 2n]$. It serves as the subtraction template associated with $C_n$ singularities in the moduli space.
 
@@ -53,8 +50,7 @@ class QuotientQuivers:
 
     @staticmethod
     def get_so_2n(n: int) -> Quiver:
-        r"""
-        Constructs the unframed $\text{SO}(2n)$ quotient quiver.
+        r"""Constructs the unframed $\text{SO}(2n)$ quotient quiver.
 
         The topology is a linear chain of $2n-1$ unitary nodes. The ranks monotonically increase as $[1, 2, \ldots, 2n-1]$. This template dictates the localized subtraction mechanics for $D_n$ singularities.
 
@@ -71,8 +67,7 @@ class QuotientQuivers:
 
     @staticmethod
     def get_so_2n_plus_1(n: int) -> Quiver:
-        r"""
-        Constructs the unframed $\text{SO}(2n+1)$ quotient quiver.
+        r"""Constructs the unframed $\text{SO}(2n+1)$ quotient quiver.
 
         The structure forms a linear array of $2n$ unitary nodes. The rank distribution follows $[1, 2, \ldots, 2n]$. It governs the subtraction rules for $B_n$ type singularities.
 
@@ -89,8 +84,7 @@ class QuotientQuivers:
 
     @staticmethod
     def get_orthosymplectic(group: str) -> Quiver:
-        """
-        Constructs orthosymplectic quotient quivers corresponding to specific exceptional subgroups.
+        r"""Constructs orthosymplectic quotient quivers corresponding to specific exceptional subgroups.
 
         Unlike standard classical quotients, orthosymplectic quivers mandate an alternating sequence of $\text{SO}$ and $\text{USp}$ gauge nodes. The generated structures instantiate the `graph_type="OS"` property, enforcing orthosymplectic rebalancing mechanisms during Kraft--Procesi transitions. Supported configurations are restricted to $\text{SU}(2)$, $\text{SU}(3)$, $G_2$, and $\text{SO}(7)$.
 

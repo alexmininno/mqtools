@@ -1,5 +1,4 @@
-"""
-mqtools - Magnetic Quiver Tools
+"""mqtools - Magnetic Quiver Tools.
 
 This package provides a comprehensive set of tools for generating, analyzing,
 and computing the properties (such as Hilbert Series, Higgs/Coulomb branch dimensions)
@@ -117,11 +116,18 @@ from .hilbert_series import (
 from .nilpotent_orbits import NilpotentOrbitCatalog
 
 # Import physics functions
-from .physics import classify_quiver, compute_excess, dim_cb, dim_hb, validate_excess
+from .physics import (
+    classify_quiver,
+    compute_excess,
+    dim_cb,
+    dim_hb,
+    validate_excess,
+)
 
 # Import plotting functions
 from .plotting import plot_quiver
 from .quiver import Quiver
+
 
 __all__ = [
     "PE",

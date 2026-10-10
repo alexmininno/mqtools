@@ -5,8 +5,7 @@ from .core import Quiver
 
 
 def compute_connection(quiver: Quiver) -> int:
-    """
-    Assigns string cluster IDs to all connected components of the quiver graph.
+    """Assigns string cluster IDs to all connected components of the quiver graph.
 
     Nodes within the same connected component receive the same cluster ID.
     The `cluster` attribute of each node is updated in place.
@@ -36,8 +35,7 @@ def compute_connection(quiver: Quiver) -> int:
 
 
 def find_center_node(quiver: Quiver) -> int | None:
-    """
-    Identifies the central node of a star-shaped quiver.
+    """Identifies the central node of a star-shaped quiver.
 
     Criteria for central node:
         1. A node with degree >= 3.
@@ -73,8 +71,7 @@ def find_center_node(quiver: Quiver) -> int | None:
 
 
 def is_star_shaped(quiver: Quiver) -> bool:
-    """
-    Checks if the quiver graph topology forms a valid star shape.
+    """Checks if the quiver graph topology forms a valid star shape.
 
     A quiver is star-shaped if:
         1. The underlying graph is a tree (connected and acyclic).
@@ -97,8 +94,7 @@ def is_star_shaped(quiver: Quiver) -> bool:
 
 
 def get_legs_lengths(quiver: Quiver) -> list[int]:
-    """
-    Computes the lengths of the legs (branches) connected to the central node.
+    """Computes the lengths of the legs (branches) connected to the central node.
 
     This function isolates the central node and counts the number of nodes in
     each resulting connected component.
@@ -136,8 +132,7 @@ def _wl_hash(quiver: Quiver) -> str:
 
 
 def is_scaled_affine(quiver: Quiver) -> bool:
-    """
-    Checks if the quiver is a non-trivially scaled version of *any* affine
+    """Checks if the quiver is a non-trivially scaled version of *any* affine
     Dynkin diagram (An, Bn, Cn, Dn, E6, E7, E8, F4, G2).
 
     Strategy:
@@ -175,7 +170,7 @@ def is_scaled_affine(quiver: Quiver) -> bool:
         node.rank = node.rank // common_factor
     normalised_hash = _wl_hash(quiver)
     # Restore
-    for node, r in zip(quiver.nodes, original_ranks):
+    for node, r in zip(quiver.nodes, original_ranks, strict=False):
         node.rank = r
 
     # Step 3 – compare against every affine Dynkin template with the same
@@ -193,8 +188,7 @@ def is_scaled_affine(quiver: Quiver) -> bool:
 
 
 def is_e_shaped(quiver: Quiver, series: str) -> bool:
-    """
-    Checks if the star-shaped quiver matches the leg-length structure of an E-series Dynkin diagram.
+    """Checks if the star-shaped quiver matches the leg-length structure of an E-series Dynkin diagram.
 
     Args:
         quiver (Quiver): The star-shaped quiver.
@@ -214,8 +208,7 @@ def is_e_shaped(quiver: Quiver, series: str) -> bool:
 
 
 def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
-    """
-    Recovers the partitions rho that generate the tails (legs) of the quiver.
+    """Recovers the partitions rho that generate the tails (legs) of the quiver.
 
     A partition is generated for each leg starting from the central node and
     moving outward, tracking the differences in rank.
@@ -294,8 +287,7 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
 
 
 def get_symmetries(quiver: Quiver) -> list[list[tuple[int, ...]]]:
-    """
-    Computes the structural automorphism group of the quiver.
+    """Computes the structural automorphism group of the quiver.
 
     The group is returned as a list of permutations, where each permutation
     is represented by its disjoint cycle tuples. Nodes are matched based on
@@ -350,8 +342,7 @@ def get_symmetries(quiver: Quiver) -> list[list[tuple[int, ...]]]:
 def generate_subgroup(
     generators: list[list[tuple[int, ...]]], nodes: list[int]
 ) -> list[list[tuple[int, ...]]]:
-    """
-    Generates the closed subgroup from a list of permutation generators.
+    """Generates the closed subgroup from a list of permutation generators.
 
     This function iteratively applies group composition starting from the identity
     permutation to find the complete subgroup closure.
@@ -412,8 +403,7 @@ def generate_subgroup(
 def find_all_subgroups(
     group_cycles: list[list[tuple[int, ...]]], nodes: list[int]
 ) -> list[list[list[tuple[int, ...]]]]:
-    """
-    Computes all possible subgroups of a given symmetry group.
+    """Computes all possible subgroups of a given symmetry group.
 
     Given the full symmetry group (as a list of disjoint cycle tuples), this
     function computes and returns all closed subgroups by finding the closure
@@ -484,12 +474,16 @@ def find_all_subgroups(
                     elem = q.pop(0)
                     for existing in list(new_subgroup_set):
                         # Compose elem * existing
-                        new_elem = tuple(elem[existing[i]] for i in range(n_nodes))
+                        new_elem = tuple(
+                            elem[existing[i]] for i in range(n_nodes)
+                        )
                         if new_elem not in new_subgroup_set:
                             new_subgroup_set.add(new_elem)
                             q.append(new_elem)
                         # Compose existing * elem
-                        new_elem2 = tuple(existing[elem[i]] for i in range(n_nodes))
+                        new_elem2 = tuple(
+                            existing[elem[i]] for i in range(n_nodes)
+                        )
                         if new_elem2 not in new_subgroup_set:
                             new_subgroup_set.add(new_elem2)
                             q.append(new_elem2)

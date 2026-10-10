@@ -1,4 +1,3 @@
-
 # Re-export QuiverNode and CoreQuiver functionality
 from . import analysis, physics, plotting
 from .core import Quiver as CoreQuiver
@@ -6,8 +5,7 @@ from .core import QuiverNode
 
 
 class Quiver(CoreQuiver):
-    """
-    Full-featured Quiver class providing analytical, physical, and visual operations.
+    """Full-featured Quiver class providing analytical, physical, and visual operations.
 
     This class inherits from `CoreQuiver` and acts as the primary user-facing class
     for Quiver representations. It integrates logic from the `physics`, `analysis`,
@@ -28,8 +26,7 @@ class Quiver(CoreQuiver):
         self.validate_excess(strict=strict_validation)
 
     def validate_excess(self, strict: bool = False) -> None:
-        """
-        Validates if the quiver has any underbalanced gauge nodes.
+        """Validates if the quiver has any underbalanced gauge nodes.
 
         Args:
             strict (bool): If True, raises a ValueError when underbalanced nodes are present. Defaults to False.
@@ -37,8 +34,7 @@ class Quiver(CoreQuiver):
         return physics.validate_excess(self, strict)
 
     def classify_quiver(self) -> str:
-        """
-        Classifies the quiver balance ('Good', 'Bad', or 'Ugly') based on excess numbers.
+        """Classifies the quiver balance ('Good', 'Bad', or 'Ugly') based on excess numbers.
 
         Returns:
             str: The classification.
@@ -46,8 +42,7 @@ class Quiver(CoreQuiver):
         return physics.classify_quiver(self)
 
     def dimHB(self) -> int:
-        """
-        Computes the dimension of the Higgs Branch.
+        """Computes the dimension of the Higgs Branch.
 
         Returns:
             int: The dimension of the Higgs Branch.
@@ -55,8 +50,7 @@ class Quiver(CoreQuiver):
         return physics.dim_hb(self)
 
     def dimCB(self) -> int:
-        """
-        Computes the dimension of the Coulomb Branch.
+        """Computes the dimension of the Coulomb Branch.
 
         Returns:
             int: The dimension of the Coulomb Branch.
@@ -64,28 +58,23 @@ class Quiver(CoreQuiver):
         return physics.dim_cb(self)
 
     def _compute_node_excess(self, node_idx: int) -> int:
-        """
-        Compute excess number for a single node based on its algebra.
+        """Compute excess number for a single node based on its algebra.
         (Internal method exposed for backward compatibility).
         """
         return physics._compute_node_excess(self, node_idx)
 
     def compute_excess(self) -> None:
-        """
-        Computes and assigns excess numbers to all nodes in the quiver.
-        """
+        """Computes and assigns excess numbers to all nodes in the quiver."""
         physics.compute_excess(self)
 
     def compute_connection(self) -> None:
-        """
-        Assigns cluster IDs to connected components of the quiver graph.
+        """Assigns cluster IDs to connected components of the quiver graph.
         Updates `self.ncc` with the total number of connected components.
         """
         self.ncc = analysis.compute_connection(self)
 
     def drop_zeros(self) -> None:
-        """
-        Removes nodes with rank 0, re-indexes the graph, and recomputes
+        """Removes nodes with rank 0, re-indexes the graph, and recomputes
         excess numbers and connected components.
         """
         super().drop_zeros()
@@ -93,8 +82,7 @@ class Quiver(CoreQuiver):
         self.compute_connection()
 
     def unframe(self):
-        r"""
-        Maps a framed magnetic quiver $\mathcal{Q}$ to its unframed form $\widetilde{\mathcal{Q}}$.
+        r"""Maps a framed magnetic quiver $\mathcal{Q}$ to its unframed form $\widetilde{\mathcal{Q}}$.
 
         This operation substitutes the non-compact flavor symmetries with a compact,
         decoupled center-of-mass $\text{U}(1)$ gauge node. The algorithm preserves all
@@ -176,8 +164,7 @@ class Quiver(CoreQuiver):
         node_size: int = 500,
         font_size: int = 12,
     ) -> None:
-        """
-        Plots the quiver using NetworkX and Matplotlib.
+        """Plots the quiver using NetworkX and Matplotlib.
 
         Args:
             label (str): The node attribute to display as label (e.g., 'rank' or 'excess_number').
@@ -190,8 +177,7 @@ class Quiver(CoreQuiver):
         )
 
     def get_subgroups(self) -> list[list[list[tuple[int, ...]]]]:
-        """
-        Computes the structural automorphism group of the quiver and returns
+        """Computes the structural automorphism group of the quiver and returns
         a list of all possible subgroups.
 
         Each subgroup is represented as a list of permutations (disjoint cycle tuples),

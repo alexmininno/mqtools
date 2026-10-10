@@ -20,8 +20,7 @@ def _evaluate_hs_higgs(
     verbose=False,
     slansky=False,
 ):
-    """
-    Evaluates the Higgs branch Hilbert series of a quiver gauge theory via the Molien--Weyl integral. Edges correspond to matter transforming in bifundamental or fundamental representations, while nodes dictate gauge vector multiplet contributions and Haar measures. The series is expanded up to a specified order in the highest weight fugacities.
+    """Evaluates the Higgs branch Hilbert series of a quiver gauge theory via the Molien--Weyl integral. Edges correspond to matter transforming in bifundamental or fundamental representations, while nodes dictate gauge vector multiplet contributions and Haar measures. The series is expanded up to a specified order in the highest weight fugacities.
 
     Arguments:
         quiver (Quiver): The quiver gauge theory.
@@ -81,7 +80,9 @@ def _evaluate_hs_higgs(
                 flavor_vars.extend(na_vars)
             else:
                 prefix = "yf" if data.is_flavor else "y"
-                na_vars = [sp.Symbol(f"{prefix}{idx}_{i + 1}") for i in range(alg_rank)]
+                na_vars = [
+                    sp.Symbol(f"{prefix}{idx}_{i + 1}") for i in range(alg_rank)
+                ]
                 if data.is_flavor:
                     flavor_vars.extend(na_vars)
                 else:
@@ -94,7 +95,9 @@ def _evaluate_hs_higgs(
                 u1_var = sp.Integer(1)
             elif algebra == "U":
                 u1_var = (
-                    sp.Symbol(f"xf{idx}") if data.is_flavor else sp.Symbol(f"x{idx}")
+                    sp.Symbol(f"xf{idx}")
+                    if data.is_flavor
+                    else sp.Symbol(f"x{idx}")
                 )
                 if data.is_flavor:
                     flavor_vars.append(u1_var)
@@ -200,7 +203,10 @@ def _evaluate_hs_higgs(
             )
             edge_expr += char_f * char_g
         else:
-            is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in ("SO", "USp")
+            is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in (
+                "SO",
+                "USp",
+            )
 
             if is_both_orthosymp:
                 term = x_u * x_v
@@ -231,7 +237,9 @@ def _evaluate_hs_higgs(
                 if rk_v > 0:
                     term1 *= TFRep(
                         f"{fam_v}{rk_v}",
-                        get_dynkin(fam_v, rk_v, "antifundamental", slansky=slansky),
+                        get_dynkin(
+                            fam_v, rk_v, "antifundamental", slansky=slansky
+                        ),
                         na_v,
                         slansky=slansky,
                     )
@@ -240,7 +248,9 @@ def _evaluate_hs_higgs(
                 if rk_u > 0:
                     term2 *= TFRep(
                         f"{fam_u}{rk_u}",
-                        get_dynkin(fam_u, rk_u, "antifundamental", slansky=slansky),
+                        get_dynkin(
+                            fam_u, rk_u, "antifundamental", slansky=slansky
+                        ),
                         na_u,
                         slansky=slansky,
                     )
@@ -284,16 +294,22 @@ def _evaluate_hs_higgs(
 
         if alg == "U" or alg == "SU":
             if rank > 1:
-                vectors_expr += GetAdjointChar(f"A{rank - 1}", na_vars, slansky=slansky)
+                vectors_expr += GetAdjointChar(
+                    f"A{rank - 1}", na_vars, slansky=slansky
+                )
             if alg == "U":
                 vectors_expr += 1
         elif alg == "USp":
             if rank > 0:
-                vectors_expr += GetAdjointChar(f"C{rank}", na_vars, slansky=slansky)
+                vectors_expr += GetAdjointChar(
+                    f"C{rank}", na_vars, slansky=slansky
+                )
         elif alg == "SO":
             if rank > 0:
                 fam = "B" if eps == 1 else "D"
-                vectors_expr += GetAdjointChar(f"{fam}{rank}", na_vars, slansky=slansky)
+                vectors_expr += GetAdjointChar(
+                    f"{fam}{rank}", na_vars, slansky=slansky
+                )
 
         vectors_expr = prepare_expr(vectors_expr)
         pe_node = PolySeries.from_scalar(
@@ -310,7 +326,9 @@ def _evaluate_hs_higgs(
                 max_terms=max_terms,
             )
             f_vector.min_free_gb = poly_min_free_gb
-            pe_vector = PolySeries._plethystic_exp(f_vector, 2 * order, num_vars)
+            pe_vector = PolySeries._plethystic_exp(
+                f_vector, 2 * order, num_vars
+            )
             pe_vector.min_free_gb = poly_min_free_gb
             pe_node = pe_node * pe_vector
 
@@ -374,7 +392,9 @@ def _evaluate_hs_higgs(
         for f in factors[1:]:
             res = res * f
     else:
-        res = PolySeries.from_scalar(1.0, num_vars, 2 * order, max_terms=max_terms)
+        res = PolySeries.from_scalar(
+            1.0, num_vars, 2 * order, max_terms=max_terms
+        )
         res.min_free_gb = poly_min_free_gb
 
     res_orders = []
@@ -392,9 +412,7 @@ def _evaluate_hs_higgs(
             elif not refined:
                 val = p.get_constant_term()
                 out_list.append(
-                    round(val.real)
-                    if isinstance(val, complex)
-                    else round(val)
+                    round(val.real) if isinstance(val, complex) else round(val)
                 )
             else:
                 out_list.append(sp.expand(p.to_sympy()))
@@ -408,9 +426,7 @@ def _evaluate_hs_higgs(
         t_pow = sp.Rational(i, 2)
         if not refined:
             val = p.get_constant_term()
-            coeff = (
-                round(val.real) if isinstance(val, complex) else round(val)
-            )
+            coeff = round(val.real) if isinstance(val, complex) else round(val)
             res_expr += coeff * (t_sym**t_pow)
         else:
             coeff = sp.expand(p.to_sympy())

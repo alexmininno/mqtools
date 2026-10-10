@@ -1,10 +1,8 @@
-
 from ..generation.t_rho_sigma import dual_partition
 
 
 class NilpotentOrbitCatalog:
-    """
-    Catalog of nilpotent orbits and their properties.
+    """Catalog of nilpotent orbits and their properties.
 
     Provides methods to calculate dimensions of nilpotent orbits for classical
     and exceptional algebras, and to identify orbits from their Higgs Branch dimensions.
@@ -68,8 +66,7 @@ class NilpotentOrbitCatalog:
     def identify_classical(
         algebra_type: str, n: int, target_dim: int
     ) -> list[list[int]]:
-        """
-        Identifies classical nilpotent orbits by their dimension.
+        """Identifies classical nilpotent orbits by their dimension.
 
         Args:
             algebra_type (str): The classical algebra family ('A', 'B', 'C', 'D').
@@ -101,10 +98,9 @@ class NilpotentOrbitCatalog:
 
     @staticmethod
     def get_exceptional_orbits() -> dict[str, dict[str, int]]:
-        """
-        Returns a dictionary mapping exceptional algebra -> {Bala-Carter label: dimension}
+        """Returns a dictionary mapping exceptional algebra -> {Bala-Carter label: dimension}
         Dimensions are complex dimensions.
-        (Only a partial list for F4, E6, E7, E8 based on common literature)
+        (Only a partial list for F4, E6, E7, E8 based on common literature).
         """
         return {
             "G2": {"A1": 6, "~A1": 8, "G2(a1)": 10, "G2": 12},
@@ -161,8 +157,7 @@ class NilpotentOrbitCatalog:
 
     @staticmethod
     def identify_orbit(algebra_str: str, target_dim: int) -> list[str]:
-        """
-        Main entry point for identifying nilpotent orbits.
+        """Main entry point for identifying nilpotent orbits.
 
         Args:
             algebra_str (str): The algebra name (e.g., 'A2', 'B3', 'C4', 'D5', 'E6', 'F4').

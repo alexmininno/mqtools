@@ -6,12 +6,11 @@ from .merging import TRhoSigmaMerger
 
 
 def get_partitions(n: int, ptype: str = "A") -> list[list[int]]:
-    """
-    Generates integer partitions of n subject to constraints based on ptype.
+    """Generates integer partitions of n subject to constraints based on ptype.
     ptype "A": all integer partitions of n (for SU(N))
     ptype "B": partitions of n (where n=2N+1) where even parts have even multiplicity (for SO(2N+1))
     ptype "C": partitions of n (where n=2N) where odd parts have even multiplicity (for USp(2N))
-    ptype "D": partitions of n (where n=2N) where even parts have even multiplicity (for SO(2N))
+    ptype "D": partitions of n (where n=2N) where even parts have even multiplicity (for SO(2N)).
     """
     partitions = []
 
@@ -62,8 +61,7 @@ def get_partitions(n: int, ptype: str = "A") -> list[list[int]]:
 
 
 class StarQuiverDatabase:
-    """
-    Generator for creating databases of star-shaped quivers.
+    """Generator for creating databases of star-shaped quivers.
 
     A star-shaped quiver consists of a central U(N) gauge node with `k`
     T_rho(SU(N)) tails attached. This class generates configurations that satisfy
@@ -80,8 +78,7 @@ class StarQuiverDatabase:
         max_cb: int | None = None,
         central_node_type: str = "U",
     ):
-        """
-        Initialize the database iterator for star-shaped quivers.
+        """Initialize the database iterator for star-shaped quivers.
 
         Args:
             N (int): Rank of the central node.
@@ -113,17 +110,18 @@ class StarQuiverDatabase:
         # Pre-calculate metrics for each partition
         # Stores (excess_contrib, hb_contrib, cb_contrib)
         self._metrics_cache = {}
-        for idx, rho in enumerate(self.partitions):
+        for _idx, rho in enumerate(self.partitions):
             self._metrics_cache[tuple(rho)] = self._calculate_metrics(rho)
 
     def _calculate_metrics(self, rho: list[int]) -> tuple[int, int, int]:
-        """
-        Calculates contributions of a tail T_rho[G] to central Excess, HB,
+        """Calculates contributions of a tail T_rho[G] to central Excess, HB,
         and CB.
-        Returns: (excess_contrib, hb_contrib, cb_contrib)
+        Returns: (excess_contrib, hb_contrib, cb_contrib).
         """
         try:
-            q = TRhoSigmaMerger.merge([rho], central_node_type=self.central_node_type)
+            q = TRhoSigmaMerger.merge(
+                [rho], central_node_type=self.central_node_type
+            )
         except ValueError as e:
             if "Cannot gauge" in str(e):
                 return 0, 0, 0
@@ -133,10 +131,14 @@ class StarQuiverDatabase:
         for neighbor in q.graph.neighbors(0):
             w = q.graph.edges[0, neighbor].get("weight", 1)
             neighbor_node = q.graph.nodes[neighbor]["data"]
-            excess_contrib += w * getattr(neighbor_node, "N", neighbor_node.rank)
+            excess_contrib += w * getattr(
+                neighbor_node, "N", neighbor_node.rank
+            )
 
         # 2. HB Contrib
-        is_orthosymplectic = any(node.algebra in ("SO", "USp") for node in q.nodes)
+        is_orthosymplectic = any(
+            node.algebra in ("SO", "USp") for node in q.nodes
+        )
 
         if not is_orthosymplectic:
             # Unitary
@@ -162,7 +164,10 @@ class StarQuiverDatabase:
                     e_u = getattr(node_u, "epsilon", 0)
                     e_v = getattr(node_v, "epsilon", 0)
                     dim_H_contrib += (
-                        0.5 * w * (2 * node_u.rank + e_u) * (2 * node_v.rank + e_v)
+                        0.5
+                        * w
+                        * (2 * node_u.rank + e_u)
+                        * (2 * node_v.rank + e_v)
                     )
 
             for i, node_data in q.graph.nodes(data=True):
@@ -225,7 +230,9 @@ class StarQuiverDatabase:
                 central_N = self.N // 2
                 e_i = 1 if self.central_node_type == "SO_odd" else 0
                 s_i = 1 if self.central_node_type == "USp" else -1
-                hb_val = total_hb_contrib - central_N * (2 * central_N + s_i + 2 * e_i)
+                hb_val = total_hb_contrib - central_N * (
+                    2 * central_N + s_i + 2 * e_i
+                )
 
             if self.min_hb is not None and hb_val < self.min_hb:
                 return False
@@ -247,8 +254,7 @@ class StarQuiverDatabase:
         return True
 
     def __iter__(self) -> Generator[list[list[int]]]:
-        """
-        Iterates over all 'Good' star-shaped configurations.
+        """Iterates over all 'Good' star-shaped configurations.
 
         Yields:
             List[List[int]]: A list of k partitions (rhos) forming a good
@@ -263,7 +269,8 @@ class StarQuiverDatabase:
                 # Construct the quiver to check its shape/ranks
                 try:
                     q = TRhoSigmaMerger.merge(
-                        list(tail_config), central_node_type=self.central_node_type
+                        list(tail_config),
+                        central_node_type=self.central_node_type,
                     )
                     if q.is_scaled_affine():
                         continue
@@ -285,9 +292,7 @@ class StarQuiverDatabase:
 
 
 class E8QuiverDatabase(StarQuiverDatabase):
-    """
-    Specialized generator for E8-type star-shaped quivers.
-    """
+    """Specialized generator for E8-type star-shaped quivers."""
 
     def __init__(
         self,
@@ -298,8 +303,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
         max_cb: int | None = None,
         central_node_type: str = "U",
     ):
-        """
-        Initialize the E8 Quiver Database for a central rank N.
+        """Initialize the E8 Quiver Database for a central rank N.
 
         E8 constraints:
         - Exactly k = 3 tails.
@@ -353,9 +357,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
 
 
 class E7QuiverDatabase(StarQuiverDatabase):
-    """
-    Specialized generator for E7-type star-shaped quivers.
-    """
+    """Specialized generator for E7-type star-shaped quivers."""
 
     def __init__(
         self,
@@ -366,8 +368,7 @@ class E7QuiverDatabase(StarQuiverDatabase):
         max_cb: int | None = None,
         central_node_type: str = "U",
     ):
-        """
-        Initialize the E7 Quiver Database for a central rank N.
+        """Initialize the E7 Quiver Database for a central rank N.
 
         E7 constraints:
         - Exactly k = 3 tails.
@@ -405,7 +406,8 @@ class E7QuiverDatabase(StarQuiverDatabase):
                     # Additional check for scaled affine
                     try:
                         q = TRhoSigmaMerger.merge(
-                            list(tail_config), central_node_type=self.central_node_type
+                            list(tail_config),
+                            central_node_type=self.central_node_type,
                         )
                         if q.is_scaled_affine():
                             continue

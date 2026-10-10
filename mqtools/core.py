@@ -6,8 +6,7 @@ import numpy as np
 
 @dataclass
 class QuiverNode:
-    """
-    Data class representing a single node in a quiver.
+    """Data class representing a single node in a quiver.
 
     Attributes:
         rank (int): The rank of the node (e.g., N in U(N)).
@@ -30,12 +29,13 @@ class QuiverNode:
         if self.epsilon not in (0, 1):
             raise ValueError(f"epsilon must be 0 or 1, got {self.epsilon}")
         if self.epsilon == 1 and self.algebra != "SO":
-            raise ValueError("epsilon can only be 1 for SO gauge groups (SO(odd))")
+            raise ValueError(
+                "epsilon can only be 1 for SO gauge groups (SO(odd))"
+            )
 
     @property
     def N(self) -> int:
-        """
-        Returns the fundamental representation dimension N.
+        """Returns the fundamental representation dimension N.
         For U(r), N = r.
         For SO(2r+e), N = 2r + e.
         For USp(2r), N = 2r.
@@ -54,8 +54,7 @@ class QuiverNode:
 
 
 class Quiver:
-    """
-    Core Quiver class handling graph structure and basic operations.
+    """Core Quiver class handling graph structure and basic operations.
 
     This class serves as the foundational data structure for a quiver, represented
     as a `networkx` Graph where nodes contain `QuiverNode` instances and edges
@@ -69,8 +68,7 @@ class Quiver:
         strict_validation: bool = False,
         graph_type: str = "A",
     ):
-        """
-        Initialize the Quiver.
+        """Initialize the Quiver.
 
         Args:
             node_list (List[QuiverNode]): List of `QuiverNode` objects or integers (which will be cast to ranks).
@@ -103,22 +101,17 @@ class Quiver:
 
     @property
     def n(self) -> int:
-        """
-        int: The number of nodes currently in the quiver.
-        """
+        """int: The number of nodes currently in the quiver."""
         return self.graph.number_of_nodes()
 
     @property
     def nodes(self) -> list[QuiverNode]:
-        """
-        List[QuiverNode]: The list of QuiverNode objects ordered by their graph indices.
-        """
+        """List[QuiverNode]: The list of QuiverNode objects ordered by their graph indices."""
         # Return nodes in order of indices 0..n-1
         return [self.graph.nodes[i]["data"] for i in sorted(self.graph.nodes())]
 
     def get_adj_matrix(self) -> list[list[float]]:
-        """
-        Returns the adjacency matrix representation of the quiver.
+        """Returns the adjacency matrix representation of the quiver.
 
         Legacy convention is maintained: absent edges are represented by `np.inf`
         instead of `0`, and the diagonal elements are `0`.
@@ -139,15 +132,16 @@ class Quiver:
         return adj.tolist()
 
     def drop_zeros(self) -> None:
-        """
-        Remove nodes with rank 0 from the graph and continuously re-index the remaining nodes.
+        """Remove nodes with rank 0 from the graph and continuously re-index the remaining nodes.
 
         Note:
             This method does NOT automatically recompute excess or connection properties.
             Subclasses may override this to include those computations.
         """
         nodes_to_remove = [
-            n for n, data in self.graph.nodes(data=True) if data["data"].rank == 0
+            n
+            for n, data in self.graph.nodes(data=True)
+            if data["data"].rank == 0
         ]
 
         if not nodes_to_remove:

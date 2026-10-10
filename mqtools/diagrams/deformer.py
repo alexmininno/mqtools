@@ -1,4 +1,3 @@
-
 import networkx as nx
 
 from ..deformation.deformer import QuiverDeformer
@@ -6,8 +5,7 @@ from .base import BaseDiagram
 
 
 class DeformerDiagram(BaseDiagram):
-    """
-    Constructs a directed graph of valid quiver deformations (transitions).
+    """Constructs a directed graph of valid quiver deformations (transitions).
 
     This diagram represents the flow from a parent quiver to smaller quivers
     via scaled Dynkin subtractions. The resulting diagram maps the landscape
@@ -15,9 +13,7 @@ class DeformerDiagram(BaseDiagram):
     """
 
     def _get_quiver_hash(self, q) -> str:
-        """
-        Generates a Weisfeiler-Lehman graph hash for a quiver, ignoring is_rebalancing.
-        """
+        """Generates a Weisfeiler-Lehman graph hash for a quiver, ignoring is_rebalancing."""
         g = q.graph.copy()
         for i, data in g.nodes(data=True):
             node_data = data["data"]
@@ -25,11 +21,12 @@ class DeformerDiagram(BaseDiagram):
             label = f"{node_data.rank}_{node_data.is_flavor}"
             g.nodes[i]["label"] = label
 
-        return nx.weisfeiler_lehman_graph_hash(g, node_attr="label", edge_attr="weight")
+        return nx.weisfeiler_lehman_graph_hash(
+            g, node_attr="label", edge_attr="weight"
+        )
 
     def _are_isomorphic(self, q1, q2) -> bool:
-        """
-        Override to ignore is_rebalancing in node matching, as physically
+        """Override to ignore is_rebalancing in node matching, as physically
         quivers with same rank/flavor structure are identical even if
         rebalancing flag differs (though rebalancing is property of how node was added).
         Actually, DeformerDiagram logic seemed to explicitly ignore it.
@@ -53,8 +50,7 @@ class DeformerDiagram(BaseDiagram):
         return nm.is_isomorphic()
 
     def build(self, max_depth: int | None = None, rank_limit: int = 10):
-        """
-        Recursively builds the deformation diagram by applying `QuiverDeformer`.
+        """Recursively builds the deformation diagram by applying `QuiverDeformer`.
 
         Valid transitions are retained only if the resulting quiver is:
         1. Connected.
@@ -97,7 +93,9 @@ class DeformerDiagram(BaseDiagram):
                 _,
                 multiplier,
                 result_quiver,
-            ) in deformer.find_subtractions(check_hb=True, rank_limit=rank_limit):
+            ) in deformer.find_subtractions(
+                check_hb=True, rank_limit=rank_limit
+            ):
                 # Check constraints
 
                 # 1. Connected
@@ -120,7 +118,9 @@ class DeformerDiagram(BaseDiagram):
                 edge_label = f"{name} (x{multiplier})"
 
                 if not self.graph.has_edge(current_id, result_id):
-                    self.graph.add_edge(current_id, result_id, types=[edge_label])
+                    self.graph.add_edge(
+                        current_id, result_id, types=[edge_label]
+                    )
                 else:
                     edge_data = self.graph.get_edge_data(current_id, result_id)
                     if edge_label not in edge_data["types"]:
@@ -130,8 +130,7 @@ class DeformerDiagram(BaseDiagram):
                     queue.append((result_id, depth + 1))
 
     def plot(self, **kwargs):
-        """
-        Renders the directed graph of valid quiver deformations.
+        """Renders the directed graph of valid quiver deformations.
 
         Nodes are labelled by their respective quiver geometries and connected by directed edges
         that correspond to the applied scaled Dynkin subtractions.

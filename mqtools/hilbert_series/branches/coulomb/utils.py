@@ -8,6 +8,7 @@ import networkx as nx
 import numpy as np
 import sympy as sp
 
+
 # We keep the imports for Quiver if needed for type checking or internal logic
 try:
     from mqtools.core import QuiverNode
@@ -18,8 +19,7 @@ except ImportError:
 
 @functools.cache
 def prefactor(m_vec, t):
-    """
-    Computes the Casimir prefactor P(t, m) for a single U(N) node.
+    """Computes the Casimir prefactor P(t, m) for a single U(N) node.
 
     If m_vec breaks U(N) -> prod U(n_k),
     P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j)
@@ -47,8 +47,7 @@ def prefactor(m_vec, t):
 
 
 def delta_contribution(quiver, m_map):
-    """
-    Computes the monopole dimension Delta(m).
+    """Computes the monopole dimension Delta(m).
 
     Supports Unitary (U) and Orthosymplectic (SO/USp) gauge nodes,
     including epsilon parity indicators for SO(odd).
@@ -81,7 +80,9 @@ def delta_contribution(quiver, m_map):
                 pair_sum = sum(abs(x - y) for x in m_u for y in m_v)
                 total += sp.Rational(1, 2) * w * pair_sum
             else:
-                pair_sum = sum(abs(x - y) + abs(x + y) for x in m_u for y in m_v)
+                pair_sum = sum(
+                    abs(x - y) + abs(x + y) for x in m_u for y in m_v
+                )
                 term = sp.Rational(1, 2) * w * pair_sum
                 if eps_u == 1:
                     term += sp.Rational(1, 2) * w * sum(abs(y) for y in m_v)
@@ -120,7 +121,9 @@ def delta_contribution(quiver, m_map):
 
         if alg == "U":
             vec_sum = sum(
-                abs(m[a] - m[b]) for a in range(len(m)) for b in range(a + 1, len(m))
+                abs(m[a] - m[b])
+                for a in range(len(m))
+                for b in range(a + 1, len(m))
             )
             total -= vec_sum
         else:
@@ -140,8 +143,7 @@ def delta_contribution(quiver, m_map):
 
 
 def generate_fluxes(rank, limit):
-    """
-    Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN)
+    """Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN)
     with |mi| <= limit.
     """
     rev_range = range(limit, -limit - 1, -1)
@@ -149,8 +151,7 @@ def generate_fluxes(rank, limit):
 
 
 def mixing_dim_2x(m_u, m_v, weight):
-    """
-    Computes the 2x rescaled mixing dimension contribution from a bifundamental hypermultiplet.
+    """Computes the 2x rescaled mixing dimension contribution from a bifundamental hypermultiplet.
 
     Evaluates the interaction term between adjacent gauge nodes $u$ and $v$ parameterized
     by their respective magnetic flux vectors $m_u$ and $m_v$, scaled by the link multiplicity (weight).
@@ -169,8 +170,7 @@ def mixing_dim_2x(m_u, m_v, weight):
 
 
 def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
-    """
-    Generates the Taylor expansion of the Casimir prefactor $P(t, m)$ rescaled to $t^2$.
+    """Generates the Taylor expansion of the Casimir prefactor $P(t, m)$ rescaled to $t^2$.
 
     Constructs the polynomial expansion of the residual unbroken gauge group contribution
     up to a specified truncation order `order_2x`. The algorithm handles varying gauge
@@ -235,8 +235,7 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
 
 
 def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
-    """
-    Evaluates the local monopole dimension contribution at a specific gauge node, rescaled by 2.
+    r"""Evaluates the local monopole dimension contribution at a specific gauge node, rescaled by 2.
 
     Computes the localized conformal dimension $\\Delta(m_u)$ restricted to the topological
     neighborhood of the node $u$. The algorithm aggregates the negative vector multiplet
@@ -270,7 +269,9 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
     for a in range(len(m_vec)):
         for b in range(a + 1, len(m_vec)):
             if alg in ("SO", "USp"):
-                term2_2x += 2 * (abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b]))
+                term2_2x += 2 * (
+                    abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b])
+                )
             else:
                 term2_2x += 2 * abs(m_vec[a] - m_vec[b])
 
@@ -285,11 +286,17 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
         if n1 == u and n2 == u:
             term1_l_2x += w * 2 * term2_2x
         else:
-            flavor_n = n2 if n2 in flavor_map else (n1 if n1 in flavor_map else None)
+            flavor_n = (
+                n2 if n2 in flavor_map else (n1 if n1 in flavor_map else None)
+            )
             if flavor_n is not None:
-                f_alg = getattr(quiver.graph.nodes[flavor_n]["data"], "algebra", "U")
+                f_alg = getattr(
+                    quiver.graph.nodes[flavor_n]["data"], "algebra", "U"
+                )
                 f_rank = quiver.graph.nodes[flavor_n]["data"].rank
-                f_N = getattr(quiver.graph.nodes[flavor_n]["data"], "N", 2 * f_rank)
+                f_N = getattr(
+                    quiver.graph.nodes[flavor_n]["data"], "N", 2 * f_rank
+                )
 
                 if alg in ("SO", "USp") or f_alg in ("SO", "USp"):
                     # Flavor contribution for orthosymplectic:
@@ -311,8 +318,7 @@ def estimate_hs_complexity(
     dp_width_threshold=5,
     dp_state_threshold=1000000,
 ):
-    """
-    Estimates if the Coulomb Branch HS computation for the given quiver will use the DFS (parallelizable) method
+    """Estimates if the Coulomb Branch HS computation for the given quiver will use the DFS (parallelizable) method
     or the DP (non-parallelizable) method.
 
     Returns:
@@ -337,7 +343,9 @@ def estimate_hs_complexity(
 
     gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
     if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
-        rcm_order = list(nx.utils.reverse_cuthill_mckee_ordering(gauge_subgraph))
+        rcm_order = list(
+            nx.utils.reverse_cuthill_mckee_ordering(gauge_subgraph)
+        )
         gauge_nodes = rcm_order
     else:
         gauge_nodes = list(gauge_nodes)
@@ -391,7 +399,11 @@ def estimate_hs_complexity(
                     node_to_fix = idx
                     break
 
-        if gauge_fix is not False and gauge_fix is not None and i == node_to_fix:
+        if (
+            gauge_fix is not False
+            and gauge_fix is not None
+            and i == node_to_fix
+        ):
             f_list = [m for m in f_list if m[-1] == 0]
         num_fluxes.append(len(f_list))
 
@@ -413,7 +425,7 @@ def estimate_hs_complexity(
         width = 0
         for j in range(i + 1):
             has_future = False
-            for u_idx, v_idx, _ in zip(edge_u, edge_v, edge_w):
+            for u_idx, v_idx, _ in zip(edge_u, edge_v, edge_w, strict=False):
                 if (u_idx == j and v_idx > i) or (v_idx == j and u_idx > i):
                     has_future = True
                     break
@@ -424,7 +436,9 @@ def estimate_hs_complexity(
     avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
     expected_states = avg_fluxes**max_width
 
-    use_dfs = (expected_states > dp_state_threshold) or (max_width > dp_width_threshold)
+    use_dfs = (expected_states > dp_state_threshold) or (
+        max_width > dp_width_threshold
+    )
 
     if use_dfs:
         return True
@@ -442,7 +456,9 @@ def _get_vector_dim_2x(m_vec, alg, N):
     for a in range(len(m_vec)):
         for b in range(a + 1, len(m_vec)):
             if alg in ("SO", "USp"):
-                term2_2x += 2 * (abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b]))
+                term2_2x += 2 * (
+                    abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b])
+                )
             else:
                 term2_2x += 2 * abs(m_vec[a] - m_vec[b])
     if alg == "USp":
@@ -453,8 +469,7 @@ def _get_vector_dim_2x(m_vec, alg, N):
 
 
 def get_best_cut_vertex(quiver):
-    """
-    Identifies the optimal gauge node for articulation to factorize the Coulomb branch.
+    """Identifies the optimal gauge node for articulation to factorize the Coulomb branch.
 
     Iterates through the gauge nodes to find the cut-vertex that maximizes the number of
     disconnected sub-quiver branches when removed. This factorization significantly

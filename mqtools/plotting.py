@@ -11,8 +11,7 @@ def plot_quiver(
     node_size: int = 1200,
     font_size: int = 12,
 ):
-    """
-    Plots the quiver graph using NetworkX and Matplotlib.
+    """Plots the quiver graph using NetworkX and Matplotlib.
 
     Visualizes the quiver structure with nodes labeled by the specified attribute
     and edge weights displayed if they are greater than 1.

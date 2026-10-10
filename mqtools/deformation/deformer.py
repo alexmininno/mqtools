@@ -10,8 +10,7 @@ from .subquiver import SubQuiver, SubQuiverIterator
 
 
 class QuiverDeformer(BaseDeformer):
-    """
-    Engine for identifying and performing Quiver Deformations (Transitions).
+    """Engine for identifying and performing Quiver Deformations (Transitions).
 
     A deformation occurs when a finite or affine Dynkin subquiver can be scaled by
     a multiplier `m` and subtracted from the parent quiver. A new U(m) node is
@@ -27,8 +26,7 @@ class QuiverDeformer(BaseDeformer):
         include_affine: bool = True,
         check_hb: bool = True,
     ) -> Generator[tuple[str, SubQuiver, Quiver, int, Quiver]]:
-        """
-        Yields all valid quiver deformations (transitions).
+        """Yields all valid quiver deformations (transitions).
 
         A deformation is valid if the target subquiver matches a Dynkin template and
         the node ranks are >= `m * template_rank`.
@@ -50,7 +48,10 @@ class QuiverDeformer(BaseDeformer):
 
         # 2. Get Templates (Affine + Finite)
         templates = self._get_templates(
-            rank_limit, algebra, include_affine=include_affine, include_finite=True
+            rank_limit,
+            algebra,
+            include_affine=include_affine,
+            include_finite=True,
         )
 
         # Determine multipliers
@@ -86,7 +87,11 @@ class QuiverDeformer(BaseDeformer):
 
                         if valid_ranks:
                             # Unique signature includes multiplier
-                            sig_key = (name, tuple(sorted(signature)), multiplier)
+                            sig_key = (
+                                name,
+                                tuple(sorted(signature)),
+                                multiplier,
+                            )
                             if sig_key in seen_subtractions:
                                 continue
                             seen_subtractions.add(sig_key)
@@ -119,8 +124,7 @@ class QuiverDeformer(BaseDeformer):
     def apply_subtraction(
         self, sub: SubQuiver, template: Quiver, m: int, check_hb: bool = True
     ) -> Quiver | None:
-        """
-        Performs the scaled subtraction and rebalances with a U(m) node.
+        """Performs the scaled subtraction and rebalances with a U(m) node.
 
         The ranks of the target nodes are reduced by `m * template_ranks`. A new
         U(m) node is added and connected to the remaining nodes to restore their
@@ -137,7 +141,9 @@ class QuiverDeformer(BaseDeformer):
             Quiver or None: The deformed Quiver, or None if `check_hb` fails.
         """
         if not hasattr(sub, "mapping"):
-            raise ValueError("SubQuiver must have mapping. Use find_subtractions.")
+            raise ValueError(
+                "SubQuiver must have mapping. Use find_subtractions."
+            )
 
         mapping = sub.mapping
         result = copy.deepcopy(self.quiver)
@@ -165,7 +171,8 @@ class QuiverDeformer(BaseDeformer):
         result.compute_excess()
 
         original_excess = {
-            i: self.quiver.graph.nodes[i]["data"].excess_number for i in remaining_nodes
+            i: self.quiver.graph.nodes[i]["data"].excess_number
+            for i in remaining_nodes
         }
 
         # 4. Connect U(m)
@@ -177,7 +184,7 @@ class QuiverDeformer(BaseDeformer):
             if diff > 0:
                 if diff % m != 0:
                     warnings.warn(
-                        f"Rebalancing edge weight discrepancy: diff {diff} is not divisible by multiplier {m}."
+                        f"Rebalancing edge weight discrepancy: diff {diff} is not divisible by multiplier {m}.", stacklevel=2
                     )
 
                 weight = diff // m

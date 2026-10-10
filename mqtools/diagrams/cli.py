@@ -9,8 +9,7 @@ def interactive_spine_plot(
     spine_choice: int | None = None,
     **kwargs,
 ):
-    r"""
-    Extracts and visually renders a maximal totally ordered topological sub-chain (spine) from the directed acyclic moduli space graph (Hasse diagram).
+    r"""Extracts and visually renders a maximal totally ordered topological sub-chain (spine) from the directed acyclic moduli space graph (Hasse diagram).
 
     This function performs a depth-first traversal of the `HasseDiagram` DAG starting from the maximal (UV) state, filtering the multi-graph to isolate a single, continuous physical transition sequence. This resolves overlapping topological branches, allowing for the linear visualization of sequential Kraft-Procesi and quotient transitions.
 
@@ -25,7 +24,7 @@ def interactive_spine_plot(
     **kwargs
         Additional rendering configuration passed to `HasseDiagram.plot()`, such as `layout`, `title`, and `draw_quivers`.
 
-    Notes
+    Notes:
     -----
     The DFS path reconstruction matches edge transition symmetry strings against the sequence arrays returned by `hasse_diagram.get_spines()`. Unmatched branches are pruned from the underlying `networkx` graph before invoking the plot renderer.
     """
@@ -69,9 +68,10 @@ def interactive_spine_plot(
     nodes_to_keep = {root}
     edges_to_keep = []
 
-    def find_path(current_node, sequence_idx, current_path_nodes, current_path_edges):
-        r"""
-        Recursively traces a specified physical transition sequence through the Hasse diagram multigraph via depth-first search (DFS).
+    def find_path(
+        current_node, sequence_idx, current_path_nodes, current_path_edges
+    ):
+        r"""Recursively traces a specified physical transition sequence through the Hasse diagram multigraph via depth-first search (DFS).
 
         Traverses the directed edges of the moduli space diagram, matching the topological transitions encoded in the edge metadata against the expected sequence array (e.g., $A_5^{(1)}$, $d_6$). Reconstructs the exact physical spine corresponding to the maximal totally ordered sub-chain of quiver transitions.
 
@@ -86,7 +86,7 @@ def interactive_spine_plot(
         current_path_edges : List[Tuple[int, int]]
             The accumulated sequence of traversed directed edges representing the transition sequence.
 
-        Returns
+        Returns:
         -------
         Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]
             The completed sequence of nodes and directed edges forming the physical spine. Returns `(None, None)` if the topological trace terminates without satisfying the expected sequence.
@@ -95,11 +95,16 @@ def interactive_spine_plot(
             return current_path_nodes, current_path_edges
 
         expected_type = (
-            expected_sequence[sequence_idx].lower().replace("_", "").replace("^(1)", "")
+            expected_sequence[sequence_idx]
+            .lower()
+            .replace("_", "")
+            .replace("^(1)", "")
         )
 
         for neighbor in hasse_diagram.graph.successors(current_node):
-            edge_data = hasse_diagram.graph.get_edge_data(current_node, neighbor)
+            edge_data = hasse_diagram.graph.get_edge_data(
+                current_node, neighbor
+            )
             edge_types = [
                 t.lower().replace("_", "").replace("^(1)", "")
                 for t in edge_data.get("types", [])

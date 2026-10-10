@@ -101,3 +101,26 @@ dev = [
 
 [tool.setuptools]
 packages = ["mqtools"]
+
+[tool.ruff]
+line-length = 80  # Google standard is 80 columns
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "I",    # isort (import sorting)
+    "N",    # pep8-naming
+    "D",    # pydocstyle (docstrings)
+    "DOC",  # pydoclint (docstring signature matching)
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+force-single-line = false
+lines-after-imports = 2

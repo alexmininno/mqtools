@@ -2,8 +2,7 @@ import sympy as sp
 
 
 def rewrite_in_fugacities(series, fugacity_map):
-    """
-    Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of
+    """Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of
     new fugacities by applying a substitution map.
 
     Handles lists of coefficients (like the output of HS or PL up to some order)
@@ -18,14 +17,15 @@ def rewrite_in_fugacities(series, fugacity_map):
         The rewritten series in the same format as the input.
     """
     if isinstance(series, list):
-        return [c.subs(fugacity_map) if hasattr(c, "subs") else c for c in series]
+        return [
+            c.subs(fugacity_map) if hasattr(c, "subs") else c for c in series
+        ]
     else:
         return series.subs(fugacity_map) if hasattr(series, "subs") else series
 
 
 def decompose_series_characters(series, fugacities, algebra, grading_var=None):
-    """
-    Decomposes a graded series (or single polynomial) order by order into representations
+    """Decomposes a graded series (or single polynomial) order by order into representations
     of a specified Lie algebra.
 
     Args:
@@ -43,7 +43,9 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
     """
     import sympy as sp
 
-    from mqtools.hilbert_series.algebra.characters import character_decomposition
+    from mqtools.hilbert_series.algebra.characters import (
+        character_decomposition,
+    )
 
     def _decompose(c):
         if c == 0 or c == 1 or isinstance(c, (int, float)):
@@ -53,7 +55,7 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
         except Exception as e:
             import warnings
 
-            warnings.warn(f"Failed to decompose character: {e}")
+            warnings.warn(f"Failed to decompose character: {e}", stacklevel=2)
             return c
 
     if isinstance(series, list):
@@ -80,8 +82,7 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
 
 
 def collect_expansion(expr, var):
-    """
-    Collects terms in an expanded Hilbert Series expansion with respect to a specific variable.
+    """Collects terms in an expanded Hilbert Series expansion with respect to a specific variable.
     Simplifies powers (including fractional and negative), expands coefficients, and collects the variable.
     Equivalent to Mathematica's Collect[expr, var].
     """
@@ -107,8 +108,7 @@ def collect_expansion(expr, var):
 
 
 def omega_Z2_replace(expr, omega_var):
-    """
-    Replaces all integer powers of a Z2 symmetry fugacity (e.g. omega) with its Z2 equivalent:
+    """Replaces all integer powers of a Z2 symmetry fugacity (e.g. omega) with its Z2 equivalent:
     omega^n -> omega if n is odd else 1
     Equivalent to replacing omega^2 -> 1 iteratively.
     """
@@ -119,8 +119,7 @@ def omega_Z2_replace(expr, omega_var):
 
 
 def to_latex(expr):
-    """
-    Converts a sympy polynomial/expression to LaTeX.
+    """Converts a sympy polynomial/expression to LaTeX.
     Variables with numbering (e.g., z0, z1, x_1) will be properly formatted with subscripts.
     """
     import re
@@ -154,8 +153,7 @@ def to_latex(expr):
 
 
 def to_mathematica(expr):
-    """
-    Converts a sympy polynomial/expression to Mathematica syntax.
+    """Converts a sympy polynomial/expression to Mathematica syntax.
     Variables with numbering (e.g., z0, z1, x_1) will be properly formatted as arrays (e.g., z[0]).
     """
     import re
@@ -189,8 +187,7 @@ def to_mathematica(expr):
 
 
 def _detect_palindromic_prefix(coeffs, max_order):
-    """
-    Checks if the truncated coefficient array `coeffs` (up to `max_order`) is the prefix
+    """Checks if the truncated coefficient array `coeffs` (up to `max_order`) is the prefix
     of a palindromic (or anti-palindromic) array of some degree D.
     If it is, returns (True, D, sign, full_reconstructed_coeffs).
     """
@@ -288,8 +285,7 @@ def _binomial_expansion(a, d, max_order):
 
 
 def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
-    """
-    Systematically attempts to reconstruct the rational function form of a truncated
+    """Systematically attempts to reconstruct the rational function form of a truncated
     polynomial (like an unrefined Hilbert Series) such that its numerator is palindromic.
     It can aggressively mirror partial palindromes to find the full function.
 
@@ -332,19 +328,27 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
         if c > 0:
             generators.append((i, int(c)))
 
-    poly_norm_coeffs = [int(poly_norm.coeff(var, i)) for i in range(order_limit + 1)]
+    poly_norm_coeffs = [
+        int(poly_norm.coeff(var, i)) for i in range(order_limit + 1)
+    ]
 
     # We yield combinations of powers for denominators bounded by max_denom_power
     for a_vals in _yield_a_vals(generators, max_denom_power):
         denom_coeffs = [1] + [0] * order_limit
-        for (d, c), a in zip(generators, a_vals):
+        for (d, c), a in zip(generators, a_vals, strict=False):
             if a > 0:
                 gen_coeffs = _binomial_expansion(a, d, order_limit)
-                denom_coeffs = _poly_mul_trunc(denom_coeffs, gen_coeffs, order_limit)
+                denom_coeffs = _poly_mul_trunc(
+                    denom_coeffs, gen_coeffs, order_limit
+                )
 
-        num_coeffs = _poly_mul_trunc(poly_norm_coeffs, denom_coeffs, order_limit)
+        num_coeffs = _poly_mul_trunc(
+            poly_norm_coeffs, denom_coeffs, order_limit
+        )
 
-        pal, _D, _sign, full_coeffs = _detect_palindromic_prefix(num_coeffs, order_limit)
+        pal, _D, _sign, full_coeffs = _detect_palindromic_prefix(
+            num_coeffs, order_limit
+        )
 
         if pal:
             # We found a prefix that matches a palindrome.
@@ -353,7 +357,7 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
 
             # Construct the final denominator symbolically for the output
             denom = sp.Integer(1)
-            for (d, c), a in zip(generators, a_vals):
+            for (d, c), a in zip(generators, a_vals, strict=False):
                 if a > 0:
                     denom *= (1 - var**d) ** a
             return factor * (full_num / denom)

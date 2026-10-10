@@ -2,8 +2,7 @@ from .core import Quiver
 
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
-    """
-    Compute the excess number for a single node based on its algebra and neighbors.
+    """Compute the excess number for a single node based on its algebra and neighbors.
 
     The excess number represents the balance of flavors:
         - For U(N): N_f - 2N
@@ -36,8 +35,7 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
 
 
 def compute_excess(quiver: Quiver) -> None:
-    """
-    Computes and assigns excess numbers to all nodes in the quiver.
+    """Computes and assigns excess numbers to all nodes in the quiver.
 
     This function iterates through all nodes in the quiver and updates their
     `excess_number` attribute in place.
@@ -51,8 +49,7 @@ def compute_excess(quiver: Quiver) -> None:
 
 
 def dim_cb(quiver: Quiver) -> int:
-    """
-    Compute the dimension of the Coulomb Branch of the quiver.
+    """Compute the dimension of the Coulomb Branch of the quiver.
 
     Formula for Unitary: sum(rank_v for gauge nodes) - decouple
     (Where decouple is 1 if there are no flavor nodes).
@@ -68,16 +65,19 @@ def dim_cb(quiver: Quiver) -> int:
         return 0
 
     has_flavor = any(node.is_flavor and node.rank > 0 for node in quiver.nodes)
-    is_orthosymplectic = any(node.algebra in ("SO", "USp") for node in quiver.nodes)
+    is_orthosymplectic = any(
+        node.algebra in ("SO", "USp") for node in quiver.nodes
+    )
 
     decouple = 1 if not has_flavor and not is_orthosymplectic else 0
 
-    return sum(node.rank for node in quiver.nodes if not node.is_flavor) - decouple
+    return (
+        sum(node.rank for node in quiver.nodes if not node.is_flavor) - decouple
+    )
 
 
 def dim_hb(quiver: Quiver) -> int:
-    """
-    Compute the dimension of the Higgs Branch of the quiver.
+    """Compute the dimension of the Higgs Branch of the quiver.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -88,14 +88,21 @@ def dim_hb(quiver: Quiver) -> int:
     if quiver.n == 0:
         return 0
 
-    is_orthosymplectic = any(node.algebra in ("SO", "USp") for node in quiver.nodes)
+    is_orthosymplectic = any(
+        node.algebra in ("SO", "USp") for node in quiver.nodes
+    )
 
     if not is_orthosymplectic:
         # Standard unitary formula
-        has_flavor = any(node.is_flavor and node.rank > 0 for node in quiver.nodes)
+        has_flavor = any(
+            node.is_flavor and node.rank > 0 for node in quiver.nodes
+        )
         decouple = -1 if not has_flavor else 0
 
-        nv = sum(node.rank**2 for node in quiver.nodes if not node.is_flavor) + decouple
+        nv = (
+            sum(node.rank**2 for node in quiver.nodes if not node.is_flavor)
+            + decouple
+        )
 
         nh = 0
         for u, v, data in quiver.graph.edges(data=True):
@@ -141,8 +148,7 @@ def dim_hb(quiver: Quiver) -> int:
 
 
 def validate_excess(quiver: Quiver, strict: bool = False):
-    """
-    Validates if any gauge node in the quiver has a negative excess (underbalanced).
+    """Validates if any gauge node in the quiver has a negative excess (underbalanced).
 
     Args:
         quiver (Quiver): The quiver object.
@@ -164,8 +170,7 @@ def validate_excess(quiver: Quiver, strict: bool = False):
 
 
 def classify_quiver(quiver: Quiver) -> str:
-    """
-    Classifies the quiver balance based on the excess numbers of its gauge nodes.
+    """Classifies the quiver balance based on the excess numbers of its gauge nodes.
 
     Classes:
         - 'Good': No underbalanced nodes (all gauge nodes have excess >= 0).
@@ -179,7 +184,7 @@ def classify_quiver(quiver: Quiver) -> str:
         str: The classification string ('Good', 'Bad', or 'Ugly').
     """
     has_ugly = False
-    for i, node in quiver.graph.nodes(data=True):
+    for _i, node in quiver.graph.nodes(data=True):
         exc = node["data"].excess_number
         if exc is not None and not node["data"].is_flavor:
             if exc < -1:

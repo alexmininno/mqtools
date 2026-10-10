@@ -1,5 +1,4 @@
-"""
-Algebraic computation tools for Hilbert series.
+"""Algebraic computation tools for Hilbert series.
 
 This module provides tools for group theory, Lie algebras, representation
 theory, and invariant measure integration (Haar measures) required to evaluate
@@ -31,6 +30,7 @@ from .lieart import (
     rank_of,
     weyl_dimension,
 )
+
 
 __all__ = [
     "BranchingEngine",

@@ -1,5 +1,4 @@
-"""
-Hilbert Series computation toolkit.
+"""Hilbert Series computation toolkit.
 
 This package provides high-performance algorithms to evaluate the Coulomb
 and Higgs branch Hilbert series of quiver gauge theories. It exposes utilities
@@ -54,6 +53,7 @@ from .branches.higgs import higgs_bifundamental_character, hilbert_series_higgs
 from .utils.hwg import highest_weight_generating_function, hwg_to_hs
 from .utils.plethystics import PE, PEF, PL, PLF, PolySeries
 from .utils.utils import decompose_series_characters, rewrite_in_fugacities
+
 
 __all__ = [
     "PE",

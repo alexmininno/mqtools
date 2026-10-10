@@ -13,7 +13,9 @@ def get_quiver_id(q: Quiver) -> str:
     g = q.graph.copy()
     for n, data in g.nodes(data=True):
         g.nodes[n]["rank"] = data["data"].rank
-    return nx.weisfeiler_lehman_graph_hash(g, node_attr="rank", edge_attr="weight")
+    return nx.weisfeiler_lehman_graph_hash(
+        g, node_attr="rank", edge_attr="weight"
+    )
 
 
 def save_database_graph(graph: nx.DiGraph, filename: str):
@@ -26,18 +28,17 @@ def save_database_graph(graph: nx.DiGraph, filename: str):
 
 def load_database_graph(filename: str) -> nx.DiGraph:
     if os.path.exists(filename):
-        with open(filename, "r") as f:
+        with open(filename) as f:
             return nx.node_link_graph(json.load(f))
     return nx.DiGraph()
 
 
 def load_visited_ids(filename: str) -> set:
-    """
-    Efficiently load only the node IDs from a JSON graph file.
+    """Efficiently load only the node IDs from a JSON graph file.
     Avoids constructing the full NetworkX graph to save memory.
     """
     if os.path.exists(filename):
-        with open(filename, "r") as f:
+        with open(filename) as f:
             try:
                 data = json.load(f)
                 return {node["id"] for node in data.get("nodes", [])}
@@ -48,8 +49,8 @@ def load_visited_ids(filename: str) -> set:
 
 # --- Worker Function for Parallel Processing ---
 def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
-    """
-    Worker function to process seeds for a specific (N, HB).
+    """Worker function to process seeds for a specific (N, HB).
+
     Args:
         n_val: Central Node Rank
         hb: Higgs Branch Dimension
@@ -57,7 +58,6 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
         current_max_depth: Maximum recursion depth for non-star quivers
         output_dir: Directory to save database files
     """
-
     filename = os.path.join(output_dir, f"dataquiver_hb{hb}.json")
 
     # LOAD existing database
@@ -102,7 +102,9 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
         deformer = QuiverDeformer(curr_q)
 
         # Use check_hb=True to enforce HB preservation at source
-        for name, _, _, mult, res_q in deformer.find_subtractions(check_hb=True):
+        for name, _, _, mult, res_q in deformer.find_subtractions(
+            check_hb=True
+        ):
             # Calculate properties
             res_id = get_quiver_id(res_q)
             is_star = res_q.is_star_shaped()
@@ -158,8 +160,8 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
 
 # --- NEW: Batch Expansion for Layer-wise Parallelism ---
 def expand_batch(batch_data):
-    """
-    Expands a batch of quivers by finding valid subtractions.
+    """Expands a batch of quivers by finding valid subtractions.
+
     Args:
         batch_data: columns containing (quiver_list, n_val, hb_val, max_depth)
         quiver_list is list of tuples: (quiver, depth, ancestor_id, path_str)
@@ -190,7 +192,9 @@ def expand_batch(batch_data):
 
         # 1. Deform
         # Enforce HB preservation at source
-        for name, _, _, mult, res_q in deformer.find_subtractions(check_hb=True):
+        for name, _, _, mult, res_q in deformer.find_subtractions(
+            check_hb=True
+        ):
             # 2. Compute Properties
             classification = res_q.classify_quiver()
             res_hb = res_q.dimHB()
@@ -217,7 +221,9 @@ def expand_batch(batch_data):
                     else:
                         # Coming out of a tunnel: Ancestor -> ... -> Star
                         # We use the ancestor_id as the parent
-                        compound_name = f"{path_str}->{name}" if path_str else name
+                        compound_name = (
+                            f"{path_str}->{name}" if path_str else name
+                        )
                         edge_info = (
                             compound_name,
                             1,

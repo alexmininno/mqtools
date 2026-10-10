@@ -2,9 +2,7 @@ import sympy as sp
 
 
 def _flatten_tuple(t):
-    """
-    Recursively flattens a nested tuple or list into a single flat tuple.
-    """
+    """Recursively flattens a nested tuple or list into a single flat tuple."""
     if not isinstance(t, (tuple, list)):
         return (t,)
     res = []
@@ -16,9 +14,10 @@ def _flatten_tuple(t):
     return tuple(res)
 
 
-def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None):
-    r"""
-    Constructs the unrefined Highest Weight Generating (HWG) function from a graded representation series.
+def highest_weight_generating_function(
+    decomp_series, hw_vars, grading_var=None
+):
+    r"""Constructs the unrefined Highest Weight Generating (HWG) function from a graded representation series.
 
     The HWG acts as a projection that maps standard Lie algebra characters to scalar monomials spanned by
     highest weight fugacities $\mu_i$. Given a Hilbert series decomposed into irreducible representations
@@ -79,10 +78,15 @@ def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None)
 
 
 def hwg_to_hs(
-    expr, algebras, hw_vars, char_vars=None, grading_var=None, order=10, as_list=False
+    expr,
+    algebras,
+    hw_vars,
+    char_vars=None,
+    grading_var=None,
+    order=10,
+    as_list=False,
 ):
-    r"""
-    Inverts the Highest Weight Generating (HWG) mapping to reconstruct the algebraic Hilbert series.
+    r"""Inverts the Highest Weight Generating (HWG) mapping to reconstruct the algebraic Hilbert series.
 
     Because the character homomorphism does not distribute multiplicatively ($\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho$),
     reconstructing the physical Hilbert series requires isolating the exact tuple representation $\lambda = (\lambda_1, \ldots, \lambda_r)$
@@ -180,7 +184,9 @@ def hwg_to_hs(
             is_poly = False
 
         if not is_poly:
-            series_expansion = sp.series(expr, grading_var, 0, order + 1).removeO()
+            series_expansion = sp.series(
+                expr, grading_var, 0, order + 1
+            ).removeO()
         else:
             series_expansion = expr
     else:
