@@ -1,4 +1,3 @@
-
 # Numba imports
 
 
@@ -63,7 +62,7 @@ def hilbert_series_coulomb(
     """
     if max_flux is None:
         max_flux = order
-    order_2x = 2 * order
+    2 * order
     gauge_fix = decoupling_node
 
     has_ortho = False
@@ -125,6 +124,7 @@ def hilbert_series_coulomb(
             half_integer=False,
             double_charge=double_charge,
         )
+
 
 def hilbert_series_wreathed_coulomb(
     quiver,
@@ -244,4 +244,3 @@ def hilbert_series_wreathed_coulomb(
             False,
             double_charge,
         )
-

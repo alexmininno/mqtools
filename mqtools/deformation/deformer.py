@@ -1,31 +1,32 @@
-from typing import List, Tuple, Generator, Union
 import copy
 import warnings
+from collections.abc import Generator
+
 import networkx as nx
 
 from ..quiver import Quiver, QuiverNode
-from .subquiver import SubQuiverIterator, SubQuiver
 from .base import BaseDeformer
+from .subquiver import SubQuiver, SubQuiverIterator
 
 
 class QuiverDeformer(BaseDeformer):
     """
     Engine for identifying and performing Quiver Deformations (Transitions).
 
-    A deformation occurs when a finite or affine Dynkin subquiver can be scaled by 
-    a multiplier `m` and subtracted from the parent quiver. A new U(m) node is 
+    A deformation occurs when a finite or affine Dynkin subquiver can be scaled by
+    a multiplier `m` and subtracted from the parent quiver. A new U(m) node is
     introduced to rebalance the quiver.
     """
 
     def find_subtractions(
         self,
-        m: int = None,
+        m: int | None = None,
         rank_limit: int = 10,
-        algebra: Union[str, List[str]] = None,
+        algebra: str | list[str] | None = None,
         keep_connected: bool = False,
         include_affine: bool = True,
         check_hb: bool = True,
-    ) -> Generator[Tuple[str, SubQuiver, Quiver, int, Quiver], None, None]:
+    ) -> Generator[tuple[str, SubQuiver, Quiver, int, Quiver]]:
         """
         Yields all valid quiver deformations (transitions).
 
@@ -41,7 +42,7 @@ class QuiverDeformer(BaseDeformer):
             check_hb (bool): If True, filters out transitions that inadvertently change the Higgs Branch dimension. Defaults to True.
 
         Yields:
-            Tuple[str, SubQuiver, Quiver, int, Quiver]: 
+            Tuple[str, SubQuiver, Quiver, int, Quiver]:
                 (algebra_name, subquiver_obj, template_quiver, multiplier, result_quiver)
         """
         # 1. Get Subquivers (min_nodes=2 for Deformer)
@@ -117,19 +118,19 @@ class QuiverDeformer(BaseDeformer):
 
     def apply_subtraction(
         self, sub: SubQuiver, template: Quiver, m: int, check_hb: bool = True
-    ) -> Union[Quiver, None]:
+    ) -> Quiver | None:
         """
         Performs the scaled subtraction and rebalances with a U(m) node.
 
-        The ranks of the target nodes are reduced by `m * template_ranks`. A new 
-        U(m) node is added and connected to the remaining nodes to restore their 
+        The ranks of the target nodes are reduced by `m * template_ranks`. A new
+        U(m) node is added and connected to the remaining nodes to restore their
         original excess numbers. The connecting edge weight is `(target_excess - current_excess) // m`.
 
         Args:
             sub (SubQuiver): The matched subquiver containing the mapping.
             template (Quiver): The template to subtract.
             m (int): The multiplier for the template ranks.
-            check_hb (bool): If True and the resulting Higgs Branch dimension differs 
+            check_hb (bool): If True and the resulting Higgs Branch dimension differs
                 from the original, returns None.
 
         Returns:
@@ -175,7 +176,9 @@ class QuiverDeformer(BaseDeformer):
 
             if diff > 0:
                 if diff % m != 0:
-                    warnings.warn(f"Rebalancing edge weight discrepancy: diff {diff} is not divisible by multiplier {m}.")
+                    warnings.warn(
+                        f"Rebalancing edge weight discrepancy: diff {diff} is not divisible by multiplier {m}."
+                    )
 
                 weight = diff // m
                 if weight > 0:

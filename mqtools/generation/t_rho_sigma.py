@@ -1,9 +1,8 @@
-from typing import List, Tuple, Optional
-import math
 
 from ..quiver import Quiver, QuiverNode
 
-def dual_partition(partition: List[int]) -> List[int]:
+
+def dual_partition(partition: list[int]) -> list[int]:
     """
     Computes the dual (conjugate) partition (the transpose of the Young tableau).
     """
@@ -17,12 +16,14 @@ def dual_partition(partition: List[int]) -> List[int]:
         dual.append(count)
     return dual
 
+
 def r_o_even(a: int) -> int:
     """
     Computes the rank shift for even orthogonal algebras.
     Returns the smallest even integer greater than or equal to the input value.
     """
     return a + 1 if a % 2 != 0 else a
+
 
 def r_o_odd(a: int) -> int:
     """
@@ -31,6 +32,7 @@ def r_o_odd(a: int) -> int:
     """
     return a + 1 if a % 2 == 0 else a
 
+
 def r_usp(a: int) -> int:
     """
     Computes the rank shift for unitary symplectic algebras.
@@ -38,7 +40,10 @@ def r_usp(a: int) -> int:
     """
     return a - 1 if a % 2 != 0 else a
 
-def t_su_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[int, int]]:
+
+def t_su_ranks(
+    rho: list[int], sig: list[int] | None = None
+) -> list[tuple[int, int]]:
     """
     Computes the gauge and flavor ranks for T^sigma_rho[SU(N)].
     """
@@ -52,7 +57,7 @@ def t_su_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[in
     lsigt = len(sigt)
     LL = max(lsig, lrho, lsigt)
 
-    sigp = sig + [0] * (LL - lsig)
+    sig + [0] * (LL - lsig)
     rhop = rho + [0] * (LL - lrho)
     sigtp = sigt + [0] * (LL - lsigt)
 
@@ -79,7 +84,9 @@ def t_su_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[in
     return list(reversed(result))
 
 
-def t_so_even_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+def t_so_even_ranks(
+    rho: list[int], sig: list[int] | None = None
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     """
     Computes ranks for T^sigma_rho[SO(2N)].
     Returns list of ((gauge_alg, gauge_N), (flavor_alg, flavor_N)).
@@ -93,19 +100,19 @@ def t_so_even_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tup
     sigt = dual_partition(sig)
     lsigt = len(sigt)
     LL = max(lsig, lrho, lsigt) + 4
-    
-    sigp = sig + [0] * (LL - lsig)
-    rhop = rho + [0] * (LL - lrho)
+
+    sig + [0] * (LL - lsig)
+    rho + [0] * (LL - lrho)
     sigtp = sigt + [0] * (LL - lsigt)
 
     # diff[j_] := sigtp[[j]] - sigtp[[j + 1]];
-    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL - 1)]
 
     limit = lrho // 2
     lsflv = []
     for j in range(1, limit + 1):
-        lsflv.append(("SO", diff[2*j - 2]))  # diff[2j-1] in 1-idx -> 2j-2 in 0-idx
-        lsflv.append(("USp", diff[2*j - 1]))
+        lsflv.append(("SO", diff[2 * j - 2]))  # diff[2j-1] in 1-idx -> 2j-2 in 0-idx
+        lsflv.append(("USp", diff[2 * j - 1]))
 
     # Usig1[j_] := Sum[rho[[b]], {b, j + 1, Length[rho]}];
     def Usig1(j_idx):
@@ -113,8 +120,8 @@ def t_so_even_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tup
 
     UOsig1 = []
     for j in range(1, limit + 1):
-        UOsig1.append(r_usp(Usig1(2*j - 1)))
-        UOsig1.append(r_o_even(Usig1(2*j)))
+        UOsig1.append(r_usp(Usig1(2 * j - 1)))
+        UOsig1.append(r_o_even(Usig1(2 * j)))
 
     lsgauge = []
     for j in range(len(UOsig1)):
@@ -136,7 +143,9 @@ def t_so_even_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tup
     return list(reversed(result))
 
 
-def t_usp_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+def t_usp_ranks(
+    rho: list[int], sig: list[int] | None = None
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     """
     Computes ranks for T^sigma_rho[USp(2N)].
     """
@@ -149,23 +158,23 @@ def t_usp_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[T
     sigt = dual_partition(sig)
     lsigt = len(sigt)
     LL = max(lsig, lrho, lsigt)
-    
+
     sigtp = sigt + [0] * (LL - lsigt + 1)
-    diff = [sigtp[j] - sigtp[j+1] for j in range(LL)]
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL)]
 
     limit = lrho // 2
     lsflv = []
     for j in range(1, limit + 1):
-        lsflv.append(("USp", diff[2*j - 2]))
-        lsflv.append(("SO", diff[2*j - 1]))
+        lsflv.append(("USp", diff[2 * j - 2]))
+        lsflv.append(("SO", diff[2 * j - 1]))
 
     def Usig1(j_idx):
         return sum(rho[b] for b in range(j_idx, lrho))
 
     USpsig1 = []
     for j in range(1, limit + 1):
-        USpsig1.append(r_o_even(Usig1(2*j - 1)))
-        USpsig1.append(r_usp(Usig1(2*j)))
+        USpsig1.append(r_o_even(Usig1(2 * j - 1)))
+        USpsig1.append(r_usp(Usig1(2 * j)))
 
     lsgauge = []
     for j in range(len(USpsig1)):
@@ -185,7 +194,9 @@ def t_usp_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[T
     return list(reversed(result))
 
 
-def t_so_odd_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+def t_so_odd_ranks(
+    rho: list[int], sig: list[int] | None = None
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     """
     Computes ranks for T^sigma_rho[SO(2N+1)].
     """
@@ -199,23 +210,23 @@ def t_so_odd_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tupl
     sigt = dual_partition(sig)
     lsigt = len(sigt)
     LL = max(lsig, lrho, lsigt) + 4
-    
+
     sigtp = sigt + [0] * (LL - lsigt)
-    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL - 1)]
 
     limit = lrho // 2
     lsflv = []
     for j in range(1, limit + 1):
-        lsflv.append(("SO", diff[2*j - 2]))
-        lsflv.append(("USp", diff[2*j - 1]))
+        lsflv.append(("SO", diff[2 * j - 2]))
+        lsflv.append(("USp", diff[2 * j - 1]))
 
     def Usig1(j_idx):
         return 1 + sum(rho[b] for b in range(j_idx, lrho))
 
     UOsig1 = []
     for j in range(1, limit + 1):
-        UOsig1.append(r_usp(Usig1(2*j - 1)))
-        UOsig1.append(r_o_odd(Usig1(2*j)))
+        UOsig1.append(r_usp(Usig1(2 * j - 1)))
+        UOsig1.append(r_o_odd(Usig1(2 * j)))
 
     lsgauge = []
     for j in range(len(UOsig1)):
@@ -235,7 +246,9 @@ def t_so_odd_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tupl
     return list(reversed(result))
 
 
-def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, int]]]) -> Quiver:
+def _build_orthosymplectic_quiver(
+    ranks: list[tuple[tuple[str, int], tuple[str, int]]],
+) -> Quiver:
     """
     Constructs a linear quiver diagram with alternating orthogonal and symplectic gauge nodes.
     """
@@ -256,7 +269,9 @@ def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, 
         if f_N > 0:
             f_rank = f_N // 2 if f_alg in ["SO", "USp"] else f_N
             f_eps = f_N % 2 if f_alg == "SO" else 0
-            fnode = QuiverNode(rank=f_rank, is_flavor=True, algebra=f_alg, epsilon=f_eps)
+            fnode = QuiverNode(
+                rank=f_rank, is_flavor=True, algebra=f_alg, epsilon=f_eps
+            )
             quiver_nodes.append(fnode)
             f_idx = len(quiver_nodes) - 1
             quiver_edges.append((g_idx, f_idx, 1))
@@ -270,14 +285,14 @@ def _build_orthosymplectic_quiver(ranks: List[Tuple[Tuple[str, int], Tuple[str, 
     return Quiver(quiver_nodes, quiver_edges)
 
 
-def TSU(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+def TSU(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """
     Generates the Quiver for the T^sigma_rho[SU(N)] theory.
-    
+
     Args:
         rho (List[int]): Partition of N.
         sig (List[int], optional): Dual partition of N. Defaults to [1]*N if None.
-        
+
     Returns:
         Quiver: The constructed linear quiver for the T[SU(N)] family.
     """
@@ -305,49 +320,55 @@ def TSU(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
 
     return Quiver(quiver_nodes, quiver_edges)
 
-def TSO_even(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+
+def TSO_even(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """
     Generates the Quiver for the T^sigma_rho[SO(2N)] theory.
-    
+
     Args:
         rho (List[int]): Partition of 2N (even parts must have even multiplicity).
         sig (List[int], optional): Dual partition. Defaults to [1]*2N if None.
-        
+
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
     """
     ranks = t_so_even_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
 
-def TUSp(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+
+def TUSp(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """
     Generates the Quiver for the T^sigma_rho[USp(2N)] theory.
-    
+
     Args:
         rho (List[int]): Partition of 2N (odd parts must have even multiplicity).
         sig (List[int], optional): Dual partition. Defaults to [1]*2N if None.
-        
+
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
     """
     ranks = t_usp_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
 
-def TSO_odd(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+
+def TSO_odd(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """
     Generates the Quiver for the T^sigma_rho[SO(2N+1)] theory.
-    
+
     Args:
         rho (List[int]): Partition of 2N+1 (even parts must have even multiplicity).
         sig (List[int], optional): Partition of 2N. Defaults to [1]*2N if None.
-        
+
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
     """
     ranks = t_so_odd_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
 
-def t_usp_prime_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[Tuple[Tuple[str, int], Tuple[str, int]]]:
+
+def t_usp_prime_ranks(
+    rho: list[int], sig: list[int] | None = None
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     """
     Computes the gauge and flavor ranks for the T^sigma_rho[USp'(2N)] theory configuration.
     """
@@ -360,9 +381,9 @@ def t_usp_prime_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[T
     sigt = dual_partition(sig)
     lsigt = len(sigt)
     LL = max(lsig, lrho, lsigt) + 4
-    
+
     sigtp = sigt + [0] * (LL - lsigt)
-    diff = [sigtp[j] - sigtp[j+1] for j in range(LL - 1)]
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL - 1)]
 
     L = lrho - 1 if lrho % 2 == 0 else lrho
 
@@ -406,17 +427,17 @@ def t_usp_prime_ranks(rho: List[int], sig: Optional[List[int]] = None) -> List[T
 
     return list(reversed(result))
 
-def TUSp_prime(rho: List[int], sig: Optional[List[int]] = None) -> Quiver:
+
+def TUSp_prime(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """
     Generates the Quiver for the T^sigma_rho[USp'(2N)] theory.
-    
+
     Args:
         rho (List[int]): Partition of 2N.
         sig (List[int], optional): Dual partition. Defaults to [1]*2N if None.
-        
+
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
     """
     ranks = t_usp_prime_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
-

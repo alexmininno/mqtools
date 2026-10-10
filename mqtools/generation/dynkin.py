@@ -1,6 +1,6 @@
-from typing import List, Union, Tuple, Generator
+from collections.abc import Generator
+
 import networkx as nx
-import numpy as np
 
 from ..quiver import Quiver, QuiverNode
 
@@ -8,19 +8,19 @@ from ..quiver import Quiver, QuiverNode
 class AffineDynkinQuivers:
     """
     Database of Affine Dynkin Quivers up to a given algebra rank.
-    
-    This class generates `Quiver` objects representing affine Dynkin diagrams 
+
+    This class generates `Quiver` objects representing affine Dynkin diagrams
     for families A, B, C, D, E, F, and G.
     """
 
     def __init__(
         self,
         rank_algebra: int,
-        min_hb: int = None,
-        max_hb: int = None,
-        min_cb: int = None,
-        max_cb: int = None,
-        algebra: Union[str, List[str]] = None,
+        min_hb: int | None = None,
+        max_hb: int | None = None,
+        min_cb: int | None = None,
+        max_cb: int | None = None,
+        algebra: str | list[str] | None = None,
         unique: bool = True,
     ):
         """
@@ -47,10 +47,10 @@ class AffineDynkinQuivers:
     def get_an(n: int) -> Quiver:
         """
         Generate the affine Dynkin quiver of type A.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to A_n^(1).
         """
@@ -67,10 +67,10 @@ class AffineDynkinQuivers:
     def get_bn(n: int) -> Quiver:
         """
         Generate the affine Dynkin quiver of type B.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to B_n^(1).
         """
@@ -91,10 +91,10 @@ class AffineDynkinQuivers:
     def get_cn(n: int) -> Quiver:
         """
         Generate the affine Dynkin quiver of type C.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to C_n^(1).
         """
@@ -114,10 +114,10 @@ class AffineDynkinQuivers:
     def get_dn(n: int) -> Quiver:
         """
         Generate the affine Dynkin quiver of type D.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to D_n^(1).
         """
@@ -137,7 +137,7 @@ class AffineDynkinQuivers:
     def get_e6() -> Quiver:
         """
         Generate the affine Dynkin quiver of type E6.
-        
+
         Returns:
             Quiver: The quiver object corresponding to E_6^(1).
         """
@@ -150,7 +150,7 @@ class AffineDynkinQuivers:
     def get_e7() -> Quiver:
         """
         Generate the affine Dynkin quiver of type E7.
-        
+
         Returns:
             Quiver: The quiver object corresponding to E_7^(1).
         """
@@ -171,7 +171,7 @@ class AffineDynkinQuivers:
     def get_e8() -> Quiver:
         """
         Generate the affine Dynkin quiver of type E8.
-        
+
         Returns:
             Quiver: The quiver object corresponding to E_8^(1).
         """
@@ -196,7 +196,7 @@ class AffineDynkinQuivers:
     def get_f4() -> Quiver:
         """
         Generate the affine Dynkin quiver of type F4.
-        
+
         Returns:
             Quiver: The quiver object corresponding to F_4^(1).
         """
@@ -209,7 +209,7 @@ class AffineDynkinQuivers:
     def get_g2() -> Quiver:
         """
         Generate the affine Dynkin quiver of type G2.
-        
+
         Returns:
             Quiver: The quiver object corresponding to G_2^(1).
         """
@@ -231,8 +231,8 @@ class AffineDynkinQuivers:
         )
 
     def _filter(
-        self, q: Quiver, seen_hashes: set = None
-    ) -> Generator[Quiver, None, None]:
+        self, q: Quiver, seen_hashes: set | None = None
+    ) -> Generator[Quiver]:
         if q is None:
             return
         hb = q.dimHB()
@@ -263,7 +263,7 @@ class AffineDynkinQuivers:
                 return True
         return False
 
-    def __iter__(self) -> Generator[Quiver, None, None]:
+    def __iter__(self) -> Generator[Quiver]:
         seen_hashes = set() if self.unique else None
 
         # Priority order: A, D, E, C, B, F, G
@@ -305,8 +305,8 @@ class AffineDynkinQuivers:
 
     @classmethod
     def get_templates(
-        cls, rank_limit: int, algebra: Union[str, List[str]] = None
-    ) -> Generator[Tuple[str, Quiver], None, None]:
+        cls, rank_limit: int, algebra: str | list[str] | None = None
+    ) -> Generator[tuple[str, Quiver]]:
         """
         Yields (name, quiver) for all minimal affine quivers up to limit.
         """
@@ -352,16 +352,16 @@ class AffineDynkinQuivers:
     def count(self) -> int:
         """
         Count the total number of quivers in the database.
-        
+
         Returns:
             int: Number of generated quivers.
         """
         return sum(1 for _ in self)
 
-    def to_list(self) -> List[Quiver]:
+    def to_list(self) -> list[Quiver]:
         """
         Convert the database generator into a list.
-        
+
         Returns:
             List[Quiver]: A list of all generated quivers.
         """
@@ -371,8 +371,8 @@ class AffineDynkinQuivers:
 class DynkinDiagram:
     """
     Database of Finite Dynkin Diagrams.
-    
-    Finite Dynkin diagrams are derived from Affine Dynkin diagrams by 
+
+    Finite Dynkin diagrams are derived from Affine Dynkin diagrams by
     removing the affine extension node.
     """
 
@@ -399,10 +399,10 @@ class DynkinDiagram:
     def get_an(n: int) -> Quiver:
         """
         Generate the finite Dynkin quiver of type A.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to A_n.
         """
@@ -415,10 +415,10 @@ class DynkinDiagram:
     def get_bn(n: int) -> Quiver:
         """
         Generate the finite Dynkin quiver of type B.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to B_n.
         """
@@ -431,10 +431,10 @@ class DynkinDiagram:
     def get_cn(n: int) -> Quiver:
         """
         Generate the finite Dynkin quiver of type C.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to C_n.
         """
@@ -447,10 +447,10 @@ class DynkinDiagram:
     def get_dn(n: int) -> Quiver:
         """
         Generate the finite Dynkin quiver of type D.
-        
+
         Args:
             n (int): The rank of the algebra.
-            
+
         Returns:
             Quiver: The quiver object corresponding to D_n.
         """
@@ -463,7 +463,7 @@ class DynkinDiagram:
     def get_e6() -> Quiver:
         """
         Generate the finite Dynkin quiver of type E6.
-        
+
         Returns:
             Quiver: The quiver object corresponding to E_6.
         """
@@ -475,7 +475,7 @@ class DynkinDiagram:
     def get_e7() -> Quiver:
         """
         Generate the finite Dynkin quiver of type E7.
-        
+
         Returns:
             Quiver: The quiver object corresponding to E_7.
         """
@@ -487,7 +487,7 @@ class DynkinDiagram:
     def get_e8() -> Quiver:
         """
         Generate the finite Dynkin quiver of type E8.
-        
+
         Returns:
             Quiver: The quiver object corresponding to E_8.
         """
@@ -500,7 +500,7 @@ class DynkinDiagram:
     def get_f4() -> Quiver:
         """
         Generate the finite Dynkin quiver of type F4.
-        
+
         Returns:
             Quiver: The quiver object corresponding to F_4.
         """
@@ -513,7 +513,7 @@ class DynkinDiagram:
     def get_g2() -> Quiver:
         """
         Generate the finite Dynkin quiver of type G2.
-        
+
         Returns:
             Quiver: The quiver object corresponding to G_2.
         """
@@ -524,8 +524,8 @@ class DynkinDiagram:
 
     @classmethod
     def get_templates(
-        cls, rank_limit: int, algebra: Union[str, List[str]] = None
-    ) -> Generator[Tuple[str, Quiver], None, None]:
+        cls, rank_limit: int, algebra: str | list[str] | None = None
+    ) -> Generator[tuple[str, Quiver]]:
         """Yields (name, quiver) for finite Dynkin templates."""
 
         # Implementation similar to AffineDynkinQuivers.get_templates

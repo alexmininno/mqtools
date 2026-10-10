@@ -1,27 +1,28 @@
-import sympy as sp
-import numpy as np
 import itertools
+
+import numpy as np
+import sympy as sp
+
 from .lieart import (
-    RootSpace,
     Representation,
-    find_lie_algebras_by_dimension,
-    dynkin_slansky_to_bourbaki,
-    get_conjugate_weight,
+    RootSpace,
     dynkin_bourbaki_to_slansky,
+    dynkin_slansky_to_bourbaki,
+    find_lie_algebras_by_dimension,
 )
 
 __all__ = [
-    "FugRoots",
-    "FugRep",
-    "TFRep",
     "FindWeylMapping",
+    "FugRep",
+    "FugRoots",
     "IdentifyAndMap",
-    "find_lie_algebras_by_dimension",
     "MakeItCharacter",
-    "monomial_coefficient",
-    "highest_weights_from",
+    "TFRep",
     "character_decomposition",
+    "find_lie_algebras_by_dimension",
     "haar_measure",
+    "highest_weights_from",
+    "monomial_coefficient",
 ]
 
 
@@ -105,7 +106,7 @@ def TFRep(G, dynkin, vars=None, slansky: bool = False):
     """
     if vars is None:
         rank = len(dynkin)
-        vars = [sp.Symbol(f"z{i+1}") for i in range(rank)]
+        vars = [sp.Symbol(f"z{i + 1}") for i in range(rank)]
     return sp.Add(*FugRep(G, dynkin, vars, slansky=slansky))
 
 
@@ -171,7 +172,7 @@ def haar_measure(
 
     if group_type == "U" or group_type == "SU":
         # Create variables z_1 ... z_N
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
+        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
         # U(N) and SU(N) both have an SU(N) factor which corresponds to A_{N-1}.
         su_rank = rank - 1
 
@@ -201,7 +202,7 @@ def haar_measure(
         return measure, vars_list
 
     elif group_type == "USp":
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
+        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
         if rank == 0:
             return 1, vars_list
 
@@ -222,7 +223,7 @@ def haar_measure(
         return measure, vars_list
 
     elif group_type == "SO":
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
+        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
         if rank == 0:
             return 1, vars_list
 
@@ -244,7 +245,7 @@ def haar_measure(
         return measure, vars_list
 
     elif group_type in ("E", "F", "G"):
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i+1}") for i in range(rank)]
+        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
         if rank == 0:
             return 1, vars_list
 
@@ -322,7 +323,7 @@ def character_decomposition(
 
     iteration = 0
     while poly_dict and iteration < max_iter:
-        dom_ws = [w for w in poly_dict.keys() if all(x >= 0 for x in w)]
+        dom_ws = [w for w in poly_dict if all(x >= 0 for x in w)]
         if not dom_ws:
             break
 
@@ -357,10 +358,10 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     Determines the variable transformation from `vars_src` to `vars_tgt` that maps the character polynomial `poly_src` to `poly_tgt`.
     It extracts the exponent matrices for both polynomials and reconstructs the corresponding simple root bases to identify the permutation matrix.
     """
-    import sympy as sp
-    import numpy as np
-    import itertools
     import random
+
+    import numpy as np
+    import sympy as sp
 
     poly_src = sp.expand(poly_src)
     poly_tgt = sp.expand(poly_tgt)
@@ -501,7 +502,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
         for j in range(len(vars_tgt)):
             power = final_M[i, j]
             if abs(power - round(power)) < 1e-6:
-                power = int(round(power))
+                power = round(power)
             else:
                 power = sp.Rational(str(np.round(power, 6))).limit_denominator(100)
             val *= vars_tgt[j] ** power
@@ -539,7 +540,7 @@ def IdentifyAndMap(poly, vars_source, vars_target):
         # Fallback if subsidy fails due to 0/0 or other symbolic issues
         from sympy import limit
 
-        d = d_val = poly.subs({v: 1 for v in vars_source_found})
+        d = poly.subs({v: 1 for v in vars_source_found})
         if not d.is_number:
             for v in vars_source_found:
                 d = limit(d, v, 1)
@@ -553,7 +554,7 @@ def IdentifyAndMap(poly, vars_source, vars_target):
     # or U(1) gauge node adds a global U(1) variable (like baryon number).
     # We try ranks near r_source.
     ranks_to_try = sorted(
-        list(set([r_source, r_source - 1, r_source + 1, r_target_init])), reverse=True
+        {r_source, r_source - 1, r_source + 1, r_target_init}, reverse=True
     )
     ranks_to_try = [r for r in ranks_to_try if r >= 1]
 
@@ -566,7 +567,7 @@ def IdentifyAndMap(poly, vars_source, vars_target):
             # Reorder to try D3 first
             candidates = ["D3"] + [c for c in candidates if c != "D3"]
 
-        test_vars = [sp.Symbol(f"y{i+1}") for i in range(r_test)]
+        test_vars = [sp.Symbol(f"y{i + 1}") for i in range(r_test)]
         for cand_str in candidates:
             print(f"  -> Testing config: {cand_str}", flush=True)
             try:

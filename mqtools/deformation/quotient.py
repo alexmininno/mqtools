@@ -1,10 +1,12 @@
-from typing import List, Tuple, Generator, Union
 import copy
+from collections.abc import Generator
+
 import networkx as nx
 
 from ..quiver import Quiver, QuiverNode
-from .subquiver import SubQuiverIterator, SubQuiver
 from .base import BaseDeformer
+from .subquiver import SubQuiver
+
 
 class BaseQuotientSubtraction(BaseDeformer):
     r"""
@@ -14,13 +16,13 @@ class BaseQuotientSubtraction(BaseDeformer):
     Arguments:
     - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
     r"""
-    
+
     def _match_quotient_subgraph(
         self, sub: SubQuiver, template: Quiver
-    ) -> Generator[dict, None, None]:
+    ) -> Generator[dict]:
         r"""
         Yields valid graph mappings obeying the External Leg Rule and Junction Rule for quotient subtractions.
-        
+
         Subtracting a quotient quiver $\mathcal{Q}$ from a parent quiver $\mathcal{G}$ requires aligning $\mathcal{Q}$ along the external topological boundaries of $\mathcal{G}$. Assuming $\mathcal{Q}$ possesses a linear topology (e.g. $\text{SU}(n)$ or classical strings), we first extract the leaf nodes $n \in \mathcal{Q}$ satisfying $\text{deg}(n) \le 1$. We trace the external legs of $\mathcal{G}$ via depth-first search. Alignment demands mapping the leaf of $\mathcal{Q}$ to a corresponding leaf in $\mathcal{G}$. If the path intersects a junction $v \in \mathcal{G}$ with $\text{deg}(v) > 2$, the Junction Rule dictates that the mapped node $u \in \mathcal{Q}$ carries rank $\text{rank}(u) \le 2$. We yield valid mappings as dictionaries.
 
         Arguments:
@@ -35,9 +37,9 @@ class BaseQuotientSubtraction(BaseDeformer):
         t_leaves = [n for n in t_g.nodes() if t_g.degree(n) <= 1]
         if not t_leaves:
             return  # Template is not a valid line/leg structure
-            
+
         t_start = t_leaves[0]
-        
+
         # Build the sequence of nodes for the template path
         t_path = [t_start]
         t_visited = {t_start}
@@ -58,31 +60,33 @@ class BaseQuotientSubtraction(BaseDeformer):
         # 2. Get external legs of the target quiver
         q_legs = self._find_external_legs()
         q_g = self.quiver.graph
-        
+
         # DFS to find paths in target matching the template length
-        def find_paths(current_q: int, path_idx: int, current_mapping: dict, visited: set):
+        def find_paths(
+            current_q: int, path_idx: int, current_mapping: dict, visited: set
+        ):
             r"""
             Executes a depth-first search tracing paths in the parent quiver matching the template length.
-    
+
             This topological trace enforces two strict conditions. Edges traversed between parent nodes have unit weight, restricting paths to simply-laced connections. The trace also enforces the Junction Rule: if a parent node $q$ is a junction ($\text{deg}(q) > 2$), the corresponding template node $t$ must satisfy $\text{rank}(t) \le 2$.
-    
+
             Arguments:
             - `current_q` (`int`): The current node index in the parent quiver.
             - `path_idx` (`int`): The current index along the template path sequence.
             - `current_mapping` (`dict`): The actively constructed dictionary mapping parent indices to template indices.
             - `visited` (`set`): Set of parent nodes already visited to prevent cycles.
-    
+
             Yields:
             - `Generator[dict, None, None]`: Completed mapping dictionaries once the sequence reaches full template length.
             r"""
             if path_idx == len(t_path):
                 yield current_mapping
                 return
-                
+
             t_node = t_path[path_idx]
             current_mapping[current_q] = t_node
             visited.add(current_q)
-            
+
             # Check Junction Rule: if current_q is a junction, t_node must be trailing rank <= 2
             # For a linear template 1..n..1, trailing means after the peak.
             # We approximate this physically: if degree > 2, t_rank must be <= 2.
@@ -91,14 +95,19 @@ class BaseQuotientSubtraction(BaseDeformer):
                 if t_g.nodes[t_node]["data"].rank > 2:
                     visited.remove(current_q)
                     return
-            
+
             # Continue to neighbors
             for neighbor in q_g.neighbors(current_q):
                 if neighbor not in visited:
                     # Single edge rule: edge weight must be 1
                     if q_g[current_q][neighbor].get("weight", 1) == 1:
-                        yield from find_paths(neighbor, path_idx + 1, current_mapping.copy(), visited.copy())
-            
+                        yield from find_paths(
+                            neighbor,
+                            path_idx + 1,
+                            current_mapping.copy(),
+                            visited.copy(),
+                        )
+
             visited.remove(current_q)
 
         seen_mappings = []
@@ -113,30 +122,34 @@ class BaseQuotientSubtraction(BaseDeformer):
 
     def find_subtractions(
         self,
-        templates: List[Tuple[str, Quiver]],
+        templates: list[tuple[str, Quiver]],
         keep_connected: bool = False,
-    ) -> Generator[Tuple[str, List[SubQuiver], Quiver], None, None]:
+    ) -> Generator[tuple[str, list[SubQuiver], Quiver]]:
         r"""
         Yields quotient quiver subtractions.
         If a subtraction extends past a junction, multiple alignments may exist.
         The Union Rule dictates that these are yielded together as a List of SubQuivers.
         r"""
         seen_signatures = set()
-        
+
         for name, template in templates:
             q_legs = self._find_external_legs()
-            
+
             for leg in q_legs:
                 q_leaf = leg[0]
-                
+
                 # Collect all valid subquivers starting from this leaf
                 union_subs = []
-                
+
                 for mapping in self._match_quotient_subgraph(None, template):
                     # Only collect mappings starting from this specific leaf
                     # (Though _match_quotient_subgraph yields all, we filter here by leaf)
                     # The mapping maps q_idx -> t_idx. We know t_path[0] maps to q_leaf.
-                    t_leaves = [n for n in template.graph.nodes() if template.graph.degree(n) <= 1]
+                    t_leaves = [
+                        n
+                        for n in template.graph.nodes()
+                        if template.graph.degree(n) <= 1
+                    ]
                     t_start = t_leaves[0] if t_leaves else None
                     if mapping.get(q_leaf) != t_start:
                         continue
@@ -151,34 +164,37 @@ class BaseQuotientSubtraction(BaseDeformer):
                             valid_ranks = False
                             break
                         signature.append((q_idx, t_data.rank))
-                        
+
                     if valid_ranks:
                         sig_key = (name, tuple(sorted(signature)))
                         if sig_key in seen_signatures:
                             continue
                         seen_signatures.add(sig_key)
-                        
+
                         indices = list(mapping.keys())
                         subgraph = self.quiver.graph.subgraph(indices).copy()
                         sub = SubQuiver(self.quiver, indices, subgraph)
                         if not self._is_physically_valid(sub):
                             continue
-                            
+
                         # Connectivity check
                         if keep_connected:
                             parent_g = self.quiver.graph.copy()
                             parent_g.remove_nodes_from(sub.node_indices)
-                            if parent_g.number_of_nodes() > 0 and not nx.is_connected(parent_g):
+                            if parent_g.number_of_nodes() > 0 and not nx.is_connected(
+                                parent_g
+                            ):
                                 continue
 
                         sub.mapping = mapping
                         union_subs.append(sub)
-                        
+
                 if union_subs:
                     yield name, union_subs, template
 
-
-    def _rebalance(self, result: Quiver, remaining_nodes: List[int], original_excess: dict) -> None:
+    def _rebalance(
+        self, result: Quiver, remaining_nodes: list[int], original_excess: dict
+    ) -> None:
         r"""
         Hook defining gauge node rebalancing post-subtraction.
 
@@ -191,15 +207,14 @@ class BaseQuotientSubtraction(BaseDeformer):
         r"""
         raise NotImplementedError("Subclasses must implement _rebalance.")
 
-    def apply_subtraction(self, subs: List[SubQuiver], template: Quiver) -> Quiver:
+    def apply_subtraction(self, subs: list[SubQuiver], template: Quiver) -> Quiver:
         r"""
-        Applies subtraction to all subquivers in the union and returns the disjoint union 
+        Applies subtraction to all subquivers in the union and returns the disjoint union
         of the resulting quivers, representing the Union of the moduli spaces.
         r"""
-        import copy
-        
+
         result_quivers = []
-        
+
         for sub in subs:
             if not hasattr(sub, "mapping"):
                 raise ValueError("SubQuiver must have mapping. Use find_subtractions.")
@@ -207,23 +222,24 @@ class BaseQuotientSubtraction(BaseDeformer):
             mapping = sub.mapping
             # For quotient quiver subtraction, target must be unframed.
             result = self.quiver.unframe()
-            
+
             # Rank Subtraction
             for q_idx, t_idx in mapping.items():
                 t_rank = template.graph.nodes[t_idx]["data"].rank
                 result.graph.nodes[q_idx]["data"].rank -= t_rank
 
             remaining_nodes = [
-                i for i in result.graph.nodes()
+                i
+                for i in result.graph.nodes()
                 if not result.graph.nodes[i]["data"].is_flavor
             ]
-            
+
             # We assume result excess is 0 for unframed nodes, but original excess must be tracked
             # from before rank reduction.
             original_excess = {
                 i: result.graph.nodes[i]["data"].excess_number for i in remaining_nodes
             }
-            
+
             # Recompute excess post rank reduction
             result.compute_excess()
 
@@ -232,27 +248,29 @@ class BaseQuotientSubtraction(BaseDeformer):
             result.compute_excess()
             result.compute_connection()
             result.drop_zeros()
-            
+
             result_quivers.append(result)
-            
+
         # Combine all result quivers into a single disjoint union Quiver
         if len(result_quivers) == 1:
             return result_quivers[0]
-            
+
         combined_graph = result_quivers[0].graph.copy()
         for i in range(1, len(result_quivers)):
             combined_graph = nx.disjoint_union(combined_graph, result_quivers[i].graph)
-            
+
         # Rebuild nodes and edges from the combined networkx graph
         nodes = []
         edges = []
         for n, data in combined_graph.nodes(data=True):
             nodes.append(copy.deepcopy(data["data"]))
-            
+
         for u, v, data in combined_graph.edges(data=True):
             edges.append((u, v, data.get("weight", 1)))
-            
-        final_quiver = self.quiver.__class__(nodes, edges, graph_type=self.quiver.graph_type)
+
+        final_quiver = self.quiver.__class__(
+            nodes, edges, graph_type=self.quiver.graph_type
+        )
         return final_quiver
 
 
@@ -260,11 +278,14 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
     r"""
     Implements $\text{SU}(n)$ quotient quiver subtraction.
     To rebalance the configuration, the algorithm connects a single $\text{U}(1)$ gauge node to restore the original excess configuration of the surviving nodes.
-    
+
     Arguments:
     - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
     r"""
-    def _rebalance(self, result: Quiver, remaining_nodes: List[int], original_excess: dict) -> None:
+
+    def _rebalance(
+        self, result: Quiver, remaining_nodes: list[int], original_excess: dict
+    ) -> None:
         # Adds a single U(1) gauge node
         u1_idx = result.n
         u1_node = QuiverNode(rank=1, is_rebalancing=True)
@@ -290,32 +311,41 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     - `target_graph_type` (`str`): The algebraic type of the resulting graph (e.g., "B", "C").
     - `subtraction_type` (`str`, optional): The specific classical algebra subtraction operation to perform. Defaults to "SO".
     r"""
-    def __init__(self, quiver: Quiver, target_graph_type: str, subtraction_type: str = "SO"):
+
+    def __init__(
+        self, quiver: Quiver, target_graph_type: str, subtraction_type: str = "SO"
+    ):
         super().__init__(quiver)
         self.target_graph_type = target_graph_type
         self.subtraction_type = subtraction_type
-        
-    def _rebalance(self, result: Quiver, remaining_nodes: List[int], original_excess: dict) -> None:
+
+    def _rebalance(
+        self, result: Quiver, remaining_nodes: list[int], original_excess: dict
+    ) -> None:
         result.graph_type = self.target_graph_type
         import math
-        
+
         if self.subtraction_type == "USp":
             # Find the junction node (the only remaining node that was connected to the subtracted leg)
             # Since the subtracted nodes are gone, the node that lost excess is the junction
-            junctions = [i for i in remaining_nodes if result.graph.nodes[i]["data"].excess_number < original_excess[i]]
+            junctions = [
+                i
+                for i in remaining_nodes
+                if result.graph.nodes[i]["data"].excess_number < original_excess[i]
+            ]
             if not junctions:
                 return
             j_node_idx = junctions[0]
             j_node_data = result.graph.nodes[j_node_idx]["data"]
             j_rank = j_node_data.rank
-            
+
             # Split U(j) into U(ceil(j/2)) and U(floor(j/2))
             rank_1 = math.ceil(j_rank / 2)
             rank_2 = math.floor(j_rank / 2)
-            
+
             # Update the original node to rank_1
             j_node_data.rank = rank_1
-            
+
             if rank_2 > 0:
                 # Add the second node
                 new_idx = result.n
@@ -323,19 +353,23 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
                 # Copy properties
                 new_node_data.is_flavor = j_node_data.is_flavor
                 result.graph.add_node(new_idx, data=new_node_data)
-                
+
                 # Inherit all edges
                 for neighbor in list(result.graph.neighbors(j_node_idx)):
                     weight = result.graph[j_node_idx][neighbor].get("weight", 1)
                     result.graph.add_edge(new_idx, neighbor, weight=weight)
-                    
+
         elif self.subtraction_type in ["SO(2n)", "SO(2n+1)", "SO"]:
             # Double non-simply laced-ness for edges connected to the junction
-            junctions = [i for i in remaining_nodes if result.graph.nodes[i]["data"].excess_number < original_excess[i]]
+            junctions = [
+                i
+                for i in remaining_nodes
+                if result.graph.nodes[i]["data"].excess_number < original_excess[i]
+            ]
             if not junctions:
                 return
             j_node_idx = junctions[0]
-            
+
             for neighbor in list(result.graph.neighbors(j_node_idx)):
                 weight = result.graph[j_node_idx][neighbor].get("weight", 1)
                 result.graph[j_node_idx][neighbor]["weight"] = weight * 2
@@ -349,7 +383,10 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
     Arguments:
     - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
     r"""
-    def _rebalance(self, result: Quiver, remaining_nodes: List[int], original_excess: dict) -> None:
+
+    def _rebalance(
+        self, result: Quiver, remaining_nodes: list[int], original_excess: dict
+    ) -> None:
         # Adds a C1 (USp(2)) gauge node
         c1_idx = result.n
         # rank=1 for USp means USp(2), which is C1

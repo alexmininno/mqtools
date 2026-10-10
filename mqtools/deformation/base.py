@@ -1,18 +1,19 @@
-from typing import List, Union, Generator, Tuple
+from collections.abc import Generator
+
 import networkx as nx
 
+from ..generation.dynkin import AffineDynkinQuivers, DynkinDiagram
 from ..quiver import Quiver
 from ..utils import sort_algebra_labels
-from ..generation.dynkin import AffineDynkinQuivers, DynkinDiagram
-from .subquiver import SubQuiver, SubQuiverIterator
+from .subquiver import SubQuiver
 
 
 class BaseDeformer:
     """
     Base class for Quiver deformations and subtractions.
 
-    This class provides shared logic for identifying subquivers and matching them 
-    against finite or affine Dynkin templates. It is intended to be subclassed by 
+    This class provides shared logic for identifying subquivers and matching them
+    against finite or affine Dynkin templates. It is intended to be subclassed by
     specific deformation implementations (e.g., `QuiverSubtraction`, `QuiverDeformer`).
     """
 
@@ -28,16 +29,16 @@ class BaseDeformer:
     def _get_templates(
         self,
         rank_limit: int,
-        algebra: Union[str, List[str]] = None,
+        algebra: str | list[str] | None = None,
         include_affine: bool = True,
         include_finite: bool = False,
-    ) -> List[Tuple[str, Quiver]]:
+    ) -> list[tuple[str, Quiver]]:
         """
         Retrieves and sorts Dynkin quiver templates based on the specified criteria.
 
         Args:
             rank_limit (int): The maximum rank (size) of the templates to generate.
-            algebra (Union[str, List[str]], optional): Specific algebra families to include 
+            algebra (Union[str, List[str]], optional): Specific algebra families to include
                 (e.g., 'A', 'D', 'E'). If None, all are included.
             include_affine (bool): Whether to include affine Dynkin diagrams. Defaults to True.
             include_finite (bool): Whether to include finite Dynkin diagrams. Defaults to False.
@@ -59,7 +60,7 @@ class BaseDeformer:
 
     def _match_subgraph(
         self, sub: SubQuiver, template: Quiver
-    ) -> Generator[dict, None, None]:
+    ) -> Generator[dict]:
         """
         Yields all isomorphic mappings from the subquiver's nodes to the template's nodes.
 
@@ -86,7 +87,7 @@ class BaseDeformer:
         """
         Checks if the subquiver contains at least one physical (non-rebalancing) node.
 
-        A subquiver consisting entirely of rebalancing nodes (U(1) gauge nodes added 
+        A subquiver consisting entirely of rebalancing nodes (U(1) gauge nodes added
         during previous subtractions) is usually not physically meaningful to subtract again.
 
         Args:
@@ -101,43 +102,43 @@ class BaseDeformer:
                 return True
         return False
 
-    def _find_external_legs(self) -> List[List[int]]:
+    def _find_external_legs(self) -> list[list[int]]:
         r"""
-        Traces the topological structure of the quiver graph to extract all external legs. 
-        An external leg constitutes a one-dimensional sub-quiver extending from a leaf node 
-        to the nearest junction node. We initiate a depth-first search starting from every 
-        node $n_i$ with degree $\text{deg}(n_i) = 1$. The walk proceeds strictly along adjacent 
-        nodes $n_j$ satisfying $\text{deg}(n_j) \leq 2$. It terminates immediately upon 
+        Traces the topological structure of the quiver graph to extract all external legs.
+        An external leg constitutes a one-dimensional sub-quiver extending from a leaf node
+        to the nearest junction node. We initiate a depth-first search starting from every
+        node $n_i$ with degree $\text{deg}(n_i) = 1$. The walk proceeds strictly along adjacent
+        nodes $n_j$ satisfying $\text{deg}(n_j) \leq 2$. It terminates immediately upon
         intersecting a junction node $n_k$ where $\text{deg}(n_k) > 2$.
 
         Returns:
-            List[List[int]]: A collection of paths, explicitly delineating the topological 
+            List[List[int]]: A collection of paths, explicitly delineating the topological
             sequence $n_i \to \dots \to n_k$ for each leg.
         """
         legs = []
         g = self.quiver.graph
-        
+
         leaf_nodes = [n for n in g.nodes() if g.degree(n) == 1]
-        
+
         for leaf in leaf_nodes:
             current = leaf
             path = [current]
             visited = {current}
-            
+
             while True:
                 neighbors = [n for n in g.neighbors(current) if n not in visited]
                 if not neighbors:
                     break
-                
+
                 next_node = neighbors[0]
                 path.append(next_node)
                 visited.add(next_node)
-                
+
                 if g.degree(next_node) > 2:
                     break
-                
+
                 current = next_node
-                
+
             legs.append(path)
-            
+
         return legs

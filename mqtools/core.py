@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import List, Union, Tuple, Optional
+
 import networkx as nx
 import numpy as np
 
@@ -21,8 +21,8 @@ class QuiverNode:
     rank: int
     is_flavor: bool = False
     is_rebalancing: bool = False
-    excess_number: Optional[int] = None
-    cluster: Optional[str] = None
+    excess_number: int | None = None
+    cluster: str | None = None
     algebra: str = "U"  # "U", "SO", "USp"
     epsilon: int = 0
 
@@ -58,14 +58,14 @@ class Quiver:
     Core Quiver class handling graph structure and basic operations.
 
     This class serves as the foundational data structure for a quiver, represented
-    as a `networkx` Graph where nodes contain `QuiverNode` instances and edges 
+    as a `networkx` Graph where nodes contain `QuiverNode` instances and edges
     have a `weight` attribute representing the multiplicity.
     """
 
     def __init__(
         self,
-        node_list: List[QuiverNode],
-        edges_list: List[Union[Tuple[int, int], Tuple[int, int, int]]],
+        node_list: list[QuiverNode],
+        edges_list: list[tuple[int, int] | tuple[int, int, int]],
         strict_validation: bool = False,
         graph_type: str = "A",
     ):
@@ -109,18 +109,18 @@ class Quiver:
         return self.graph.number_of_nodes()
 
     @property
-    def nodes(self) -> List[QuiverNode]:
+    def nodes(self) -> list[QuiverNode]:
         """
         List[QuiverNode]: The list of QuiverNode objects ordered by their graph indices.
         """
         # Return nodes in order of indices 0..n-1
         return [self.graph.nodes[i]["data"] for i in sorted(self.graph.nodes())]
 
-    def get_adj_matrix(self) -> List[List[float]]:
+    def get_adj_matrix(self) -> list[list[float]]:
         """
         Returns the adjacency matrix representation of the quiver.
 
-        Legacy convention is maintained: absent edges are represented by `np.inf` 
+        Legacy convention is maintained: absent edges are represented by `np.inf`
         instead of `0`, and the diagonal elements are `0`.
 
         Returns:

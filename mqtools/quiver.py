@@ -1,12 +1,8 @@
-from typing import List, Union, Tuple, Optional
-import networkx as nx
-import numpy as np
 
 # Re-export QuiverNode and CoreQuiver functionality
-from .core import Quiver as CoreQuiver, QuiverNode
-from . import physics
-from . import analysis
-from . import plotting
+from . import analysis, physics, plotting
+from .core import Quiver as CoreQuiver
+from .core import QuiverNode
 
 
 class Quiver(CoreQuiver):
@@ -14,14 +10,14 @@ class Quiver(CoreQuiver):
     Full-featured Quiver class providing analytical, physical, and visual operations.
 
     This class inherits from `CoreQuiver` and acts as the primary user-facing class
-    for Quiver representations. It integrates logic from the `physics`, `analysis`, 
+    for Quiver representations. It integrates logic from the `physics`, `analysis`,
     and `plotting` modules directly as instance methods for convenience.
     """
 
     def __init__(
         self,
-        node_list: List[QuiverNode],
-        edges_list: List[Union[Tuple[int, int], Tuple[int, int, int]]],
+        node_list: list[QuiverNode],
+        edges_list: list[tuple[int, int] | tuple[int, int, int]],
         strict_validation: bool = False,
         graph_type: str = "A",
     ):
@@ -99,56 +95,57 @@ class Quiver(CoreQuiver):
     def unframe(self):
         r"""
         Maps a framed magnetic quiver $\mathcal{Q}$ to its unframed form $\widetilde{\mathcal{Q}}$.
-        
-        This operation substitutes the non-compact flavor symmetries with a compact, 
-        decoupled center-of-mass $\text{U}(1)$ gauge node. The algorithm preserves all 
-        internal gauge nodes in their original sequence. Flavor nodes are excised. 
-        In their place, a single $\text{U}(1)$ gauge node is introduced. 
-        
-        To preserve the total number of hypermultiplets in the moduli space, the 
-        algorithm rescales the incident edge weights. An edge of weight $w$ terminating 
-        on a flavor node of rank $r_f$ becomes an edge of weight $w r_f$ connected 
-        to the new $\text{U}(1)$ node. This rescaling ensures the hypermultiplet 
+
+        This operation substitutes the non-compact flavor symmetries with a compact,
+        decoupled center-of-mass $\text{U}(1)$ gauge node. The algorithm preserves all
+        internal gauge nodes in their original sequence. Flavor nodes are excised.
+        In their place, a single $\text{U}(1)$ gauge node is introduced.
+
+        To preserve the total number of hypermultiplets in the moduli space, the
+        algorithm rescales the incident edge weights. An edge of weight $w$ terminating
+        on a flavor node of rank $r_f$ becomes an edge of weight $w r_f$ connected
+        to the new $\text{U}(1)$ node. This rescaling ensures the hypermultiplet
         count $w r_g r_f$ is strictly conserved in the unframed limit.
-        
+
         If $\mathcal{Q}$ is already unframed, the method returns a deep copy.
-        
+
         Returns:
             Quiver: A new Quiver instance representing the unframed moduli space.
         """
         import copy
+
         new_nodes = []
         gauge_mapping = {}
-        
+
         for i, node in enumerate(self.nodes):
             if not node.is_flavor:
                 gauge_mapping[i] = len(new_nodes)
                 new_nodes.append(copy.deepcopy(node))
-                
+
         # If there are no flavor nodes, return a copy of self
         if len(new_nodes) == len(self.nodes):
             return copy.deepcopy(self)
-            
+
         u1_node = QuiverNode(rank=1, is_flavor=False, algebra="U")
         u1_idx = len(new_nodes)
         new_nodes.append(u1_node)
-        
+
         new_edges = []
         for u, v, data in self.graph.edges(data=True):
             w = data.get("weight", 1)
             u_node = self.nodes[u]
             v_node = self.nodes[v]
-            
+
             if not u_node.is_flavor and not v_node.is_flavor:
                 new_edges.append((gauge_mapping[u], gauge_mapping[v], w))
             elif u_node.is_flavor and not v_node.is_flavor:
                 new_edges.append((u1_idx, gauge_mapping[v], w * u_node.rank))
             elif v_node.is_flavor and not u_node.is_flavor:
                 new_edges.append((gauge_mapping[u], u1_idx, w * v_node.rank))
-                
+
         return self.__class__(new_nodes, new_edges, graph_type=self.graph_type)
 
-    def _find_center_node(self) -> Union[int, None]:
+    def _find_center_node(self) -> int | None:
         """Identifies the central node of a star-shaped quiver."""
         return analysis.find_center_node(self)
 
@@ -156,7 +153,7 @@ class Quiver(CoreQuiver):
         """Checks if the quiver is star-shaped."""
         return analysis.is_star_shaped(self)
 
-    def get_legs_lengths(self) -> List[int]:
+    def get_legs_lengths(self) -> list[int]:
         """Returns a sorted list of the lengths of the legs connected to the central node."""
         return analysis.get_legs_lengths(self)
 
@@ -168,7 +165,7 @@ class Quiver(CoreQuiver):
         """Checks if the quiver matches the specified E-series leg structure (e.g., 'E6', 'E7', 'E8')."""
         return analysis.is_e_shaped(self, series)
 
-    def get_generating_partitions(self) -> List[List[int]]:
+    def get_generating_partitions(self) -> list[list[int]]:
         """Recovers the partitions rho that generate the tails (legs)."""
         return analysis.get_generating_partitions(self)
 
@@ -192,19 +189,19 @@ class Quiver(CoreQuiver):
             self, label=label, ax=ax, node_size=node_size, font_size=font_size
         )
 
-    def get_subgroups(self) -> List[List[List[Tuple[int, ...]]]]:
+    def get_subgroups(self) -> list[list[list[tuple[int, ...]]]]:
         """
         Computes the structural automorphism group of the quiver and returns
-        a list of all possible subgroups. 
-        
-        Each subgroup is represented as a list of permutations (disjoint cycle tuples), 
+        a list of all possible subgroups.
+
+        Each subgroup is represented as a list of permutations (disjoint cycle tuples),
         sorted by subgroup order.
 
         Returns:
             List[List[List[Tuple[int, ...]]]]: A list of all closed subgroups.
         """
-        from .analysis import get_symmetries, find_all_subgroups
-        
+        from .analysis import find_all_subgroups, get_symmetries
+
         group_cycles = get_symmetries(self)
         nodes = list(self.graph.nodes())
         return find_all_subgroups(group_cycles, nodes)

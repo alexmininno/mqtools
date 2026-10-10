@@ -1,6 +1,6 @@
-from typing import Dict, List, Optional
-import networkx as nx
+
 import matplotlib.pyplot as plt
+import networkx as nx
 
 from ..quiver import Quiver
 from ..utils import sort_algebra_labels
@@ -10,9 +10,9 @@ class BaseDiagram:
     """
     Base class for hierarchical diagram generation (e.g., Hasse and Deformer diagrams).
 
-    This class provides the core engine for maintaining a directed graph of `Quiver` 
-    objects (theories). It handles isomorphism checking, Weisfeiler-Lehman hashing 
-    for fast node lookups, and provides robust layout and plotting capabilities 
+    This class provides the core engine for maintaining a directed graph of `Quiver`
+    objects (theories). It handles isomorphism checking, Weisfeiler-Lehman hashing
+    for fast node lookups, and provides robust layout and plotting capabilities
     (hierarchical, dimensional, circular, spring).
     """
 
@@ -26,9 +26,9 @@ class BaseDiagram:
         self.parent_quiver = parent_quiver
         self.graph = nx.DiGraph()
         # theory_store: {node_id: Quiver}
-        self.theory_store: Dict[int, Quiver] = {}
+        self.theory_store: dict[int, Quiver] = {}
         # hash_map: {hash_str: [node_id1, node_id2, ...]}
-        self.hash_map: Dict[str, List[int]] = {}
+        self.hash_map: dict[str, list[int]] = {}
         self._node_counter = 0
 
     def _get_quiver_hash(self, q: Quiver) -> str:
@@ -80,7 +80,7 @@ class BaseDiagram:
         )
         return nm.is_isomorphic()
 
-    def _find_existing_node(self, quiver: Quiver) -> Optional[int]:
+    def _find_existing_node(self, quiver: Quiver) -> int | None:
         q_hash = self._get_quiver_hash(quiver)
         if q_hash not in self.hash_map:
             return None
@@ -122,7 +122,7 @@ class BaseDiagram:
         """
         raise NotImplementedError("Subclasses must implement build.")
 
-    def _get_levels(self) -> Dict[int, int]:
+    def _get_levels(self) -> dict[int, int]:
         """
         Computes the topological level of each node in the directed graph.
 
@@ -146,7 +146,7 @@ class BaseDiagram:
             levels = dict(nx.single_source_shortest_path_length(self.graph, 0))
         return levels
 
-    def _hierarchical_layout(self) -> Dict[int, List[float]]:
+    def _hierarchical_layout(self) -> dict[int, list[float]]:
         """
         Computes a hierarchical layout for the directed graph.
 
@@ -173,7 +173,7 @@ class BaseDiagram:
                 pos[node] = [x, y]
         return pos
 
-    def _dimension_layout(self) -> Dict[int, List[float]]:
+    def _dimension_layout(self) -> dict[int, list[float]]:
         r"""
         Computes a layout for the directed graph based on the Higgs branch dimension.
 
@@ -208,7 +208,7 @@ class BaseDiagram:
 
     def plot(
         self,
-        filename: Optional[str] = None,
+        filename: str | None = None,
         layout: str = "hierarchical",
         draw_quivers: bool = False,
         quiver_size: float = 0.15,
@@ -220,9 +220,9 @@ class BaseDiagram:
         Plots the directed graph diagram of theories.
 
         Args:
-            filename (str, optional): If provided, saves the plot to this file path. 
+            filename (str, optional): If provided, saves the plot to this file path.
                 Otherwise, displays the plot interactively.
-            layout (str): The graph layout algorithm to use. Options are 'hierarchical', 
+            layout (str): The graph layout algorithm to use. Options are 'hierarchical',
                 'dimension', 'circular', or 'spring'. Defaults to 'hierarchical'.
             draw_quivers (bool): If True, draws mini quiver plots inside the diagram nodes.
             quiver_size (float): The relative size of the mini quivers when `draw_quivers=True`.
@@ -253,13 +253,35 @@ class BaseDiagram:
             )
             nx.draw_networkx_labels(self.graph, pos)
 
-        solid_edges = [(u, v) for u, v, d in self.graph.edges(data=True) if d.get("style", "solid") == "solid"]
-        dashed_edges = [(u, v) for u, v, d in self.graph.edges(data=True) if d.get("style", "solid") == "dashed"]
+        solid_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") == "solid"
+        ]
+        dashed_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") == "dashed"
+        ]
 
         if solid_edges:
-            nx.draw_networkx_edges(self.graph, pos, edgelist=solid_edges, arrowstyle="->", arrowsize=20, style="solid")
+            nx.draw_networkx_edges(
+                self.graph,
+                pos,
+                edgelist=solid_edges,
+                arrowstyle="->",
+                arrowsize=20,
+                style="solid",
+            )
         if dashed_edges:
-            nx.draw_networkx_edges(self.graph, pos, edgelist=dashed_edges, arrowstyle="->", arrowsize=20, style="dashed")
+            nx.draw_networkx_edges(
+                self.graph,
+                pos,
+                edgelist=dashed_edges,
+                arrowstyle="->",
+                arrowsize=20,
+                style="dashed",
+            )
         edge_labels = {
             (u, v): ", ".join(sort_algebra_labels(d.get("types", [])))
             for u, v, d in self.graph.edges(data=True)
@@ -297,7 +319,7 @@ class BaseDiagram:
         else:
             plt.show()
 
-    def get_minimal_theories(self) -> List[int]:
+    def get_minimal_theories(self) -> list[int]:
         """
         Returns the node IDs of the minimal theories in the diagram.
         A minimal theory is defined as a node with no outgoing edges (out-degree 0).
@@ -307,7 +329,7 @@ class BaseDiagram:
         """
         return [n for n in self.graph.nodes() if self.graph.out_degree(n) == 0]
 
-    def plot_theory_gallery(self, cols: int = 3, filename: Optional[str] = None):
+    def plot_theory_gallery(self, cols: int = 3, filename: str | None = None):
         """
         Plots a grid gallery of all the distinct theory quivers discovered in the diagram.
 
@@ -319,7 +341,7 @@ class BaseDiagram:
         num_theories = len(node_ids)
         rows = (num_theories + cols - 1) // cols
 
-        fig, axes = plt.subplots(
+        _fig, axes = plt.subplots(
             rows, cols, figsize=(cols * 4, rows * 4), squeeze=False
         )
         axes_flat = axes.flatten()

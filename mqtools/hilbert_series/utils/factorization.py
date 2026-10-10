@@ -1,40 +1,54 @@
+
 import networkx as nx
-from typing import List, Set, Tuple, Dict
+
 from mqtools.quiver import Quiver
 
-def find_cut_vertices(quiver: Quiver) -> Set[int]:
+
+def find_cut_vertices(quiver: Quiver) -> set[int]:
     """
     Find all cut vertices (articulation points) in the gauge graph.
     Only considers gauge nodes, as flavor nodes are essentially boundary conditions.
     """
     # Create an induced subgraph of only gauge nodes
-    gauge_nodes = [n for n, d in quiver.graph.nodes(data=True) if not getattr(d.get("data"), "is_flavor", False)]
+    gauge_nodes = [
+        n
+        for n, d in quiver.graph.nodes(data=True)
+        if not getattr(d.get("data"), "is_flavor", False)
+    ]
     G_gauge = quiver.graph.subgraph(gauge_nodes)
-    
+
     # Using networkx to find articulation points
     cut_vertices = set(nx.articulation_points(G_gauge))
     return cut_vertices
 
-def decompose_branches(quiver: Quiver, cut_vertex: int) -> List[Set[int]]:
+
+def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
     """
     Removes the cut vertex and finds the connected components of the remaining gauge graph.
     Returns a list of sets, where each set contains the nodes of a branch (tail)
     PLUS the cut_vertex.
     """
-    gauge_nodes = [n for n, d in quiver.graph.nodes(data=True) if not getattr(d.get("data"), "is_flavor", False)]
+    gauge_nodes = [
+        n
+        for n, d in quiver.graph.nodes(data=True)
+        if not getattr(d.get("data"), "is_flavor", False)
+    ]
     G_gauge = quiver.graph.subgraph(gauge_nodes).copy()
-    
+
     G_gauge.remove_node(cut_vertex)
-    
+
     branches = []
     for comp in nx.connected_components(G_gauge):
         branch = set(comp)
         branch.add(cut_vertex)
         branches.append(branch)
-        
+
     return branches
 
-def group_isomorphic_branches(quiver: Quiver, branches: List[Set[int]]) -> List[Tuple[Set[int], List[Dict[int, int]]]]:
+
+def group_isomorphic_branches(
+    quiver: Quiver, branches: list[set[int]]
+) -> list[tuple[set[int], list[dict[int, int]]]]:
     """
     Groups branches that are structurally identical (isomorphic).
     Returns a list of tuples: (branch_nodes, list_of_mappings).
@@ -42,19 +56,21 @@ def group_isomorphic_branches(quiver: Quiver, branches: List[Set[int]]) -> List[
     """
     # Create subgraphs for each branch
     branch_subgraphs = [quiver.graph.subgraph(b) for b in branches]
-    
+
     # We define a node matching function that checks rank, algebra, and flavor status, and _num_fluxes if present
     def node_match(n1, n2):
         d1 = n1.get("data")
         d2 = n2.get("data")
         if not d1 or not d2:
             return True
-        match_base = (d1.rank == d2.rank and 
-                getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U") and 
-                getattr(d1, "is_flavor", False) == getattr(d2, "is_flavor", False) and
-                n1.get("_is_gauge_fixed", False) == n2.get("_is_gauge_fixed", False) and
-                n1.get("_is_cut_vertex", False) == n2.get("_is_cut_vertex", False))
-                
+        match_base = (
+            d1.rank == d2.rank
+            and getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U")
+            and getattr(d1, "is_flavor", False) == getattr(d2, "is_flavor", False)
+            and n1.get("_is_gauge_fixed", False) == n2.get("_is_gauge_fixed", False)
+            and n1.get("_is_cut_vertex", False) == n2.get("_is_cut_vertex", False)
+        )
+
         nf1 = n1.get("_num_fluxes")
         nf2 = n2.get("_num_fluxes")
         if nf1 is not None and nf2 is not None:
@@ -65,7 +81,7 @@ def group_isomorphic_branches(quiver: Quiver, branches: List[Set[int]]) -> List[
         return e1.get("weight", 1) == e2.get("weight", 1)
 
     equivalence_classes = []
-    
+
     for i, b_sg in enumerate(branch_subgraphs):
         matched = False
         for eq_class in equivalence_classes:
@@ -78,19 +94,21 @@ def group_isomorphic_branches(quiver: Quiver, branches: List[Set[int]]) -> List[
                 eq_class["mappings"].append(matcher.mapping)
                 matched = True
                 break
-        
+
         if not matched:
-            equivalence_classes.append({
-                "rep_index": i,
-                "branches": [branches[i]],
-                "mappings": [{n: n for n in branches[i]}]
-            })
-            
+            equivalence_classes.append(
+                {
+                    "rep_index": i,
+                    "branches": [branches[i]],
+                    "mappings": [{n: n for n in branches[i]}],
+                }
+            )
+
     # Format the output as (representative_branch, list_of_mappings)
     grouped = []
     for eq_class in equivalence_classes:
         rep_branch = eq_class["branches"][0]
         mappings = eq_class["mappings"]
         grouped.append((rep_branch, mappings))
-        
+
     return grouped

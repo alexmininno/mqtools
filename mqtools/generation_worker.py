@@ -1,6 +1,8 @@
-import os
 import json
+import os
+
 import networkx as nx
+
 from mqtools.deformation.deformer import QuiverDeformer
 from mqtools.quiver import Quiver
 
@@ -38,7 +40,7 @@ def load_visited_ids(filename: str) -> set:
         with open(filename, "r") as f:
             try:
                 data = json.load(f)
-                return set(node["id"] for node in data.get("nodes", []))
+                return {node["id"] for node in data.get("nodes", [])}
             except json.JSONDecodeError:
                 return set()
     return set()
@@ -101,7 +103,6 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
 
         # Use check_hb=True to enforce HB preservation at source
         for name, _, _, mult, res_q in deformer.find_subtractions(check_hb=True):
-
             # Calculate properties
             res_id = get_quiver_id(res_q)
             is_star = res_q.is_star_shaped()
@@ -117,7 +118,6 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
             if is_star:
                 # 1. FOUND VALID STAR QUIVER -> Save
                 if not res_q.is_scaled_affine():
-
                     if res_id not in visited_ids:
                         db_graph.add_node(
                             res_id,
@@ -176,7 +176,7 @@ def expand_batch(batch_data):
             - ancestor_id
             - new_path_str
     """
-    quivers_with_meta, n_val, hb_val, max_depth = batch_data
+    quivers_with_meta, _n_val, hb_val, max_depth = batch_data
     results = []
 
     for curr_q, depth, ancestor_id, path_str in quivers_with_meta:
@@ -191,7 +191,6 @@ def expand_batch(batch_data):
         # 1. Deform
         # Enforce HB preservation at source
         for name, _, _, mult, res_q in deformer.find_subtractions(check_hb=True):
-
             # 2. Compute Properties
             classification = res_q.classify_quiver()
             res_hb = res_q.dimHB()

@@ -1,7 +1,6 @@
 import os
 import pickle
-import shutil
-from typing import Optional, List, Any
+from typing import Any
 
 
 class DiskQueue:
@@ -47,7 +46,7 @@ class DiskQueue:
         pickle.dump(item, self.next_file)
         self.next_count += 1
 
-    def fetch_batch(self, batch_size: int) -> List[Any]:
+    def fetch_batch(self, batch_size: int) -> list[Any]:
         """
         Fetch a batch of items from the 'current' layer queue.
         Returns fewer than batch_size if end of file is reached.

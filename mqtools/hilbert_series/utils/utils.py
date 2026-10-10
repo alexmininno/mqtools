@@ -3,31 +3,31 @@ import sympy as sp
 
 def rewrite_in_fugacities(series, fugacity_map):
     """
-    Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of 
-    new fugacities by applying a substitution map. 
-    
+    Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of
+    new fugacities by applying a substitution map.
+
     Handles lists of coefficients (like the output of HS or PL up to some order)
     or single sympy expressions, gracefully bypassing constants (integers/floats)
     that don't have a `.subs` method.
-    
+
     Args:
         series: A single sympy expression, or a list of expressions/numbers.
         fugacity_map (dict): A dictionary mapping old variables to new expressions.
-        
+
     Returns:
         The rewritten series in the same format as the input.
     """
     if isinstance(series, list):
-        return [c.subs(fugacity_map) if hasattr(c, 'subs') else c for c in series]
+        return [c.subs(fugacity_map) if hasattr(c, "subs") else c for c in series]
     else:
-        return series.subs(fugacity_map) if hasattr(series, 'subs') else series
+        return series.subs(fugacity_map) if hasattr(series, "subs") else series
 
 
 def decompose_series_characters(series, fugacities, algebra, grading_var=None):
     """
-    Decomposes a graded series (or single polynomial) order by order into representations 
+    Decomposes a graded series (or single polynomial) order by order into representations
     of a specified Lie algebra.
-    
+
     Args:
         series: A single sympy expression or a list of graded polynomials (e.g. from PL or HS).
         fugacities (list): The character variables (fugacities) associated with the algebra.
@@ -35,15 +35,16 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
         grading_var (sympy.Symbol, optional): The grading variable (e.g. t) to expand the polynomial over.
             If provided and `series` is a polynomial, returns a list of decompositions up to the max degree.
             If None and `series` is a polynomial with 't' as a free symbol, defaults to 't'.
-        
+
     Returns:
         The decomposed series, where polynomials are replaced by dictionaries mapping
-        Dynkin labels (tuples) to integer multiplicities. Constant integer/float 
+        Dynkin labels (tuples) to integer multiplicities. Constant integer/float
         coefficients (like 0 or 1) are preserved as scalars.
     """
-    from mqtools.hilbert_series.algebra.characters import character_decomposition
     import sympy as sp
-    
+
+    from mqtools.hilbert_series.algebra.characters import character_decomposition
+
     def _decompose(c):
         if c == 0 or c == 1 or isinstance(c, (int, float)):
             return c
@@ -51,12 +52,13 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
             return character_decomposition(c, fugacities, algebra)
         except Exception as e:
             import warnings
+
             warnings.warn(f"Failed to decompose character: {e}")
             return c
-            
+
     if isinstance(series, list):
         return [_decompose(c) for c in series]
-        
+
     # If not a list, treat it as a polynomial
     if grading_var is None:
         t_sym = sp.Symbol("t")
@@ -66,11 +68,14 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
     if grading_var is not None and hasattr(series, "coeff"):
         series = sp.expand(series)
         max_deg = sp.degree(series, gen=grading_var)
-        
+
         # sp.degree returns -oo for 0, check if it's an integer
         if hasattr(max_deg, "is_number") and max_deg.is_number and max_deg >= 0:
-            return [_decompose(series.coeff(grading_var, k)) for k in range(int(max_deg) + 1)]
-            
+            return [
+                _decompose(series.coeff(grading_var, k))
+                for k in range(int(max_deg) + 1)
+            ]
+
     return _decompose(series)
 
 
@@ -85,10 +90,10 @@ def collect_expansion(expr, var):
     # Ensure fractional powers over topological fugacities are simplified
     expr, reps = sp.posify(expr)
     expr = expr.subs(reps)
-    
+
     expr = sp.powsimp(expr)
     collected = sp.collect(expr, var, evaluate=False)
-    
+
     if isinstance(collected, dict):
         terms = []
         for p, coeff in collected.items():
@@ -97,9 +102,8 @@ def collect_expansion(expr, var):
     else:
         # If collect didn't return a dict (e.g. if there's no var), just expand
         res = sp.expand(collected)
-        
-    return res
 
+    return res
 
 
 def omega_Z2_replace(expr, omega_var):
@@ -119,14 +123,15 @@ def to_latex(expr):
     Converts a sympy polynomial/expression to LaTeX.
     Variables with numbering (e.g., z0, z1, x_1) will be properly formatted with subscripts.
     """
-    import sympy as sp
     import re
-    
-    t = sp.Symbol('t')
-    
+
+    import sympy as sp
+
+    t = sp.Symbol("t")
+
     expr = sp.powsimp(expr)
     collected = sp.collect(expr, t, evaluate=False)
-    
+
     if isinstance(collected, dict):
         res = sp.Integer(0)
         for p, coeff in collected.items():
@@ -136,16 +141,16 @@ def to_latex(expr):
 
     replacements = {}
     for sym in res.free_symbols:
-        match = re.fullmatch(r'([a-zA-Z]+)_?(\d+)', sym.name)
+        match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:
             new_name = f"{match.group(1)}_{match.group(2)}"
             if new_name != sym.name:
                 replacements[sym] = sp.Symbol(new_name)
-    
+
     if replacements:
         res = res.subs(replacements)
 
-    return sp.latex(res, order='rev-lex')
+    return sp.latex(res, order="rev-lex")
 
 
 def to_mathematica(expr):
@@ -153,15 +158,16 @@ def to_mathematica(expr):
     Converts a sympy polynomial/expression to Mathematica syntax.
     Variables with numbering (e.g., z0, z1, x_1) will be properly formatted as arrays (e.g., z[0]).
     """
+    import re
+
     import sympy as sp
     from sympy.printing.mathematica import mathematica_code
-    import re
-    
-    t = sp.Symbol('t')
-    
+
+    t = sp.Symbol("t")
+
     expr = sp.powsimp(expr)
     collected = sp.collect(expr, t, evaluate=False)
-    
+
     if isinstance(collected, dict):
         res = sp.Integer(0)
         for p, coeff in collected.items():
@@ -171,11 +177,11 @@ def to_mathematica(expr):
 
     replacements = {}
     for sym in res.free_symbols:
-        match = re.fullmatch(r'([a-zA-Z]+)_?(\d+)', sym.name)
+        match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:
             func = sp.Function(match.group(1))
             replacements[sym] = func(int(match.group(2)))
-            
+
     if replacements:
         res = res.subs(replacements)
 
@@ -195,7 +201,7 @@ def _detect_palindromic_prefix(coeffs, max_order):
         pal_checked = 0
         for i in range(max_order + 1):
             j = D - i
-            if i < j and j <= max_order:
+            if i < j <= max_order:
                 pal_checked += 1
                 if coeffs[i] != coeffs[j]:
                     pal_ok = False
@@ -216,7 +222,7 @@ def _detect_palindromic_prefix(coeffs, max_order):
         anti_checked = 0
         for i in range(max_order + 1):
             j = D - i
-            if i < j and j <= max_order:
+            if i < j <= max_order:
                 anti_checked += 1
                 if coeffs[i] != -coeffs[j]:
                     anti_ok = False
@@ -229,7 +235,7 @@ def _detect_palindromic_prefix(coeffs, max_order):
                 else:
                     full_coeffs[i] = -coeffs[D - i]
             return True, D, -1, full_coeffs
-            
+
     return False, 0, 0, None
 
 
@@ -337,16 +343,14 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
                 denom_coeffs = _poly_mul_trunc(denom_coeffs, gen_coeffs, order_limit)
 
         num_coeffs = _poly_mul_trunc(poly_norm_coeffs, denom_coeffs, order_limit)
-        
-        pal, D, sign, full_coeffs = _detect_palindromic_prefix(
-            num_coeffs, order_limit
-        )
+
+        pal, _D, _sign, full_coeffs = _detect_palindromic_prefix(num_coeffs, order_limit)
 
         if pal:
             # We found a prefix that matches a palindrome.
             # Reconstruct the numerator symbolically
             full_num = sum(c * var**i for i, c in enumerate(full_coeffs))
-            
+
             # Construct the final denominator symbolically for the output
             denom = sp.Integer(1)
             for (d, c), a in zip(generators, a_vals):

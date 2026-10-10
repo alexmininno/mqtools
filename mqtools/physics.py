@@ -19,7 +19,7 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
         int: The computed excess number for the node.
     """
     node_data = quiver.graph.nodes[node_idx]["data"]
-    
+
     n_f = 0
     for neighbor in quiver.graph.neighbors(node_idx):
         w = quiver.graph.edges[node_idx, neighbor].get("weight", 1)
@@ -38,7 +38,7 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
 def compute_excess(quiver: Quiver) -> None:
     """
     Computes and assigns excess numbers to all nodes in the quiver.
-    
+
     This function iterates through all nodes in the quiver and updates their
     `excess_number` attribute in place.
 
@@ -69,9 +69,9 @@ def dim_cb(quiver: Quiver) -> int:
 
     has_flavor = any(node.is_flavor and node.rank > 0 for node in quiver.nodes)
     is_orthosymplectic = any(node.algebra in ("SO", "USp") for node in quiver.nodes)
-    
+
     decouple = 1 if not has_flavor and not is_orthosymplectic else 0
-    
+
     return sum(node.rank for node in quiver.nodes if not node.is_flavor) - decouple
 
 
@@ -89,12 +89,12 @@ def dim_hb(quiver: Quiver) -> int:
         return 0
 
     is_orthosymplectic = any(node.algebra in ("SO", "USp") for node in quiver.nodes)
-    
+
     if not is_orthosymplectic:
         # Standard unitary formula
         has_flavor = any(node.is_flavor and node.rank > 0 for node in quiver.nodes)
         decouple = -1 if not has_flavor else 0
-        
+
         nv = sum(node.rank**2 for node in quiver.nodes if not node.is_flavor) + decouple
 
         nh = 0
@@ -105,10 +105,10 @@ def dim_hb(quiver: Quiver) -> int:
             nh += rank_u * rank_v * w
 
         return nh - nv
-    
+
     # Orthosymplectic formula
     dim_H = 0.0
-    
+
     # Bifundamentals (u != v)
     for u, v, data in quiver.graph.edges(data=True):
         if u != v:
@@ -118,7 +118,7 @@ def dim_hb(quiver: Quiver) -> int:
             e_u = getattr(node_u, "epsilon", 0)
             e_v = getattr(node_v, "epsilon", 0)
             dim_H += 0.5 * w * (2 * node_u.rank + e_u) * (2 * node_v.rank + e_v)
-            
+
     # Self-loops and Vector multiplets
     for i in quiver.graph.nodes():
         node = quiver.graph.nodes[i]["data"]
@@ -127,14 +127,16 @@ def dim_hb(quiver: Quiver) -> int:
                 A_ii = quiver.graph.edges[i, i].get("weight", 1)
             else:
                 A_ii = 0
-            
+
             e_i = getattr(node, "epsilon", 0)
             s_i = 1 if node.algebra == "USp" else -1
             dim_H += (A_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
-            
+
     if dim_H % 1 != 0:
-        raise ValueError("Anomalous theory: odd number of half-hypermultiplets detected.")
-        
+        raise ValueError(
+            "Anomalous theory: odd number of half-hypermultiplets detected."
+        )
+
     return int(dim_H)
 
 
@@ -184,5 +186,5 @@ def classify_quiver(quiver: Quiver) -> str:
                 return "Bad"
             if exc == -1:
                 has_ugly = True
-    
+
     return "Ugly" if has_ugly else "Good"

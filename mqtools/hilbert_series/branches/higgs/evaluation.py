@@ -1,6 +1,12 @@
 import sympy as sp
+
+from mqtools.hilbert_series.algebra.characters import (
+    GetAdjointChar,
+    TFRep,
+    haar_measure,
+)
 from mqtools.hilbert_series.utils.plethystics import PolySeries
-from mqtools.hilbert_series.algebra.characters import TFRep, haar_measure, GetAdjointChar
+
 from .utils import ResPoly, get_dynkin
 
 
@@ -46,7 +52,8 @@ def _evaluate_hs_higgs(
             n for n in neighbors if not quiver.graph.nodes[n]["data"].is_flavor
         ]
         if gauge_neighbors and all(
-            quiver.graph.nodes[n]["data"].rank == 2 and quiver.graph.nodes[n]["data"].algebra == "SU"
+            quiver.graph.nodes[n]["data"].rank == 2
+            and quiver.graph.nodes[n]["data"].algebra == "SU"
             for n in gauge_neighbors
         ):
             is_enhanced_flavor[idx] = True
@@ -67,14 +74,14 @@ def _evaluate_hs_higgs(
         alg_rank = rank
         if algebra == "U" or algebra == "SU":
             alg_rank = rank - 1
-        
+
         if alg_rank > 0:
             if is_enhanced:
-                na_vars = [sp.Symbol(f"yf{idx}_{i+1}") for i in range(rank)]
+                na_vars = [sp.Symbol(f"yf{idx}_{i + 1}") for i in range(rank)]
                 flavor_vars.extend(na_vars)
             else:
                 prefix = "yf" if data.is_flavor else "y"
-                na_vars = [sp.Symbol(f"{prefix}{idx}_{i+1}") for i in range(alg_rank)]
+                na_vars = [sp.Symbol(f"{prefix}{idx}_{i + 1}") for i in range(alg_rank)]
                 if data.is_flavor:
                     flavor_vars.extend(na_vars)
                 else:
@@ -111,7 +118,7 @@ def _evaluate_hs_higgs(
         if x_decouple:
             gauge_vars.remove(x_decouple)
 
-    all_vars = gauge_vars + flavor_vars
+    gauge_vars + flavor_vars
     actual_vars = list(gauge_vars)
     if refined:
         actual_vars.extend(flavor_vars)
@@ -143,54 +150,107 @@ def _evaluate_hs_higgs(
         alg_v = data_v.algebra
         epsilon_u = data_u.epsilon
         epsilon_v = data_v.epsilon
-        
+
         enh_u = is_enhanced_flavor.get(u, False)
         enh_v = is_enhanced_flavor.get(v, False)
 
         edge_expr = sp.Integer(0)
-        
+
         def get_fam(alg, eps):
-            if alg in ("U", "SU"): return "A"
-            if alg == "USp": return "C"
-            if alg == "SO": return "B" if eps == 1 else "D"
+            if alg in ("U", "SU"):
+                return "A"
+            if alg == "USp":
+                return "C"
+            if alg == "SO":
+                return "B" if eps == 1 else "D"
             return "A"
-            
+
         fam_u = get_fam(alg_u, epsilon_u)
         fam_v = get_fam(alg_v, epsilon_v)
-        
+
         rk_u = rank_u - 1 if alg_u in ("U", "SU") else rank_u
         rk_v = rank_v - 1 if alg_v in ("U", "SU") else rank_v
-        
+
         if enh_u and rank_v == 2 and alg_v == "SU":
-            char_f = TFRep(f"D{rank_u}", get_dynkin("D", rank_u, "fundamental", slansky=slansky), na_u, slansky=slansky)
-            char_g = TFRep("A1", get_dynkin("A", 1, "fundamental", slansky=slansky), na_v, slansky=slansky)
+            char_f = TFRep(
+                f"D{rank_u}",
+                get_dynkin("D", rank_u, "fundamental", slansky=slansky),
+                na_u,
+                slansky=slansky,
+            )
+            char_g = TFRep(
+                "A1",
+                get_dynkin("A", 1, "fundamental", slansky=slansky),
+                na_v,
+                slansky=slansky,
+            )
             edge_expr += char_f * char_g
         elif enh_v and rank_u == 2 and alg_u == "SU":
-            char_f = TFRep(f"D{rank_v}", get_dynkin("D", rank_v, "fundamental", slansky=slansky), na_v, slansky=slansky)
-            char_g = TFRep("A1", get_dynkin("A", 1, "fundamental", slansky=slansky), na_u, slansky=slansky)
+            char_f = TFRep(
+                f"D{rank_v}",
+                get_dynkin("D", rank_v, "fundamental", slansky=slansky),
+                na_v,
+                slansky=slansky,
+            )
+            char_g = TFRep(
+                "A1",
+                get_dynkin("A", 1, "fundamental", slansky=slansky),
+                na_u,
+                slansky=slansky,
+            )
             edge_expr += char_f * char_g
         else:
-            is_both_orthosymp = (alg_u in ("SO", "USp") and alg_v in ("SO", "USp"))
-            
+            is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in ("SO", "USp")
+
             if is_both_orthosymp:
                 term = x_u * x_v
                 if rk_u > 0:
-                    term *= TFRep(f"{fam_u}{rk_u}", get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky), na_u, slansky=slansky)
+                    term *= TFRep(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
+                        na_u,
+                        slansky=slansky,
+                    )
                 if rk_v > 0:
-                    term *= TFRep(f"{fam_v}{rk_v}", get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky), na_v, slansky=slansky)
+                    term *= TFRep(
+                        f"{fam_v}{rk_v}",
+                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
+                        na_v,
+                        slansky=slansky,
+                    )
                 edge_expr += term
             else:
                 term1 = x_v / x_u
                 if rk_u > 0:
-                    term1 *= TFRep(f"{fam_u}{rk_u}", get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky), na_u, slansky=slansky)
+                    term1 *= TFRep(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
+                        na_u,
+                        slansky=slansky,
+                    )
                 if rk_v > 0:
-                    term1 *= TFRep(f"{fam_v}{rk_v}", get_dynkin(fam_v, rk_v, "antifundamental", slansky=slansky), na_v, slansky=slansky)
+                    term1 *= TFRep(
+                        f"{fam_v}{rk_v}",
+                        get_dynkin(fam_v, rk_v, "antifundamental", slansky=slansky),
+                        na_v,
+                        slansky=slansky,
+                    )
 
                 term2 = x_u / x_v
                 if rk_u > 0:
-                    term2 *= TFRep(f"{fam_u}{rk_u}", get_dynkin(fam_u, rk_u, "antifundamental", slansky=slansky), na_u, slansky=slansky)
+                    term2 *= TFRep(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(fam_u, rk_u, "antifundamental", slansky=slansky),
+                        na_u,
+                        slansky=slansky,
+                    )
                 if rk_v > 0:
-                    term2 *= TFRep(f"{fam_v}{rk_v}", get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky), na_v, slansky=slansky)
+                    term2 *= TFRep(
+                        f"{fam_v}{rk_v}",
+                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
+                        na_v,
+                        slansky=slansky,
+                    )
 
                 edge_expr += term1 + term2
 
@@ -214,17 +274,17 @@ def _evaluate_hs_higgs(
 
     # Nodes (Vector multiplets & Haar)
     for idx in gauge_node_indices:
-        na_vars, x_var = node_to_vars[idx]
+        na_vars, _x_var = node_to_vars[idx]
         data = quiver.graph.nodes[idx]["data"]
         rank = data.rank
         alg = data.algebra
         eps = data.epsilon
-        
+
         vectors_expr = sp.Integer(0)
-        
+
         if alg == "U" or alg == "SU":
             if rank > 1:
-                vectors_expr += GetAdjointChar(f"A{rank-1}", na_vars, slansky=slansky)
+                vectors_expr += GetAdjointChar(f"A{rank - 1}", na_vars, slansky=slansky)
             if alg == "U":
                 vectors_expr += 1
         elif alg == "USp":
@@ -257,12 +317,15 @@ def _evaluate_hs_higgs(
         haar_expr = sp.Integer(1)
         if alg == "U" or alg == "SU":
             if rank > 1:
-                h, _ = haar_measure("SU", rank, eps, vars_prefix=f"y{idx}", slansky=slansky)
+                h, _ = haar_measure(
+                    "SU", rank, eps, vars_prefix=f"y{idx}", slansky=slansky
+                )
                 haar_expr *= h
-        elif alg in ("USp", "SO"):
-            if rank > 0:
-                h, _ = haar_measure(alg, rank, eps, vars_prefix=f"y{idx}", slansky=slansky)
-                haar_expr *= h
+        elif alg in ("USp", "SO") and rank > 0:
+            h, _ = haar_measure(
+                alg, rank, eps, vars_prefix=f"y{idx}", slansky=slansky
+            )
+            haar_expr *= h
 
         haar_expr = prepare_expr(haar_expr)
         if haar_expr != 1:
@@ -289,7 +352,7 @@ def _evaluate_hs_higgs(
         for f in factors:
             has_var = False
             for c in f.coeffs:
-                if any(k[v_idx] != 0 for k in c.keys()):
+                if any(k[v_idx] != 0 for k in c):
                     has_var = True
                     break
             if has_var:
@@ -315,7 +378,7 @@ def _evaluate_hs_higgs(
         res.min_free_gb = poly_min_free_gb
 
     res_orders = []
-    for n in range(0, 2 * order + 1):
+    for n in range(2 * order + 1):
         if n <= res.max_order and res.coeffs[n]:
             res_orders.append(ResPoly(res.coeffs[n], actual_vars))
         else:
@@ -329,9 +392,9 @@ def _evaluate_hs_higgs(
             elif not refined:
                 val = p.get_constant_term()
                 out_list.append(
-                    int(round(val.real))
+                    round(val.real)
                     if isinstance(val, complex)
-                    else int(round(val))
+                    else round(val)
                 )
             else:
                 out_list.append(sp.expand(p.to_sympy()))
@@ -346,7 +409,7 @@ def _evaluate_hs_higgs(
         if not refined:
             val = p.get_constant_term()
             coeff = (
-                int(round(val.real)) if isinstance(val, complex) else int(round(val))
+                round(val.real) if isinstance(val, complex) else round(val)
             )
             res_expr += coeff * (t_sym**t_pow)
         else:

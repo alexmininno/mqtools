@@ -1,24 +1,26 @@
-from typing import List
+
 from ..quiver import Quiver, QuiverNode
-from .t_rho_sigma import TSU, TSO_even, TUSp, TSO_odd
+from .t_rho_sigma import TSU, TSO_even, TSO_odd, TUSp
+
 
 class TRhoSigmaMerger:
     """
     Utility for merging multiple T^sigma_rho[G] quivers into a single star-shaped quiver.
     """
+
     @staticmethod
-    def merge(rho_list: List[List[int]], central_node_type: str = "U") -> Quiver:
+    def merge(rho_list: list[list[int]], central_node_type: str = "U") -> Quiver:
         """
         Merges a list of partitions `rho` into a star-shaped Quiver by gauging the flavor nodes.
-        
+
         Args:
-            rho_list (List[List[int]]): List of integer partitions, where each partition 
+            rho_list (List[List[int]]): List of integer partitions, where each partition
                 corresponds to a T[G] tail.
             central_node_type (str): Type of the central node. Options: "U", "SO_even", "USp", "SO_odd".
 
         Returns:
             Quiver: A single merged `Quiver` object representing the star-shaped theory.
-            
+
         Raises:
             ValueError: If `rho_list` is empty, or if not all partitions sum to the same `N`.
         """
@@ -40,7 +42,9 @@ class TRhoSigmaMerger:
             flavor_alg = "U"
             tail_func = TSU
         elif central_node_type == "SO_even":
-            central_node = QuiverNode(rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=0)
+            central_node = QuiverNode(
+                rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=0
+            )
             flavor_n_val = n_val
             flavor_alg = "SO"
             tail_func = TSO_even
@@ -50,7 +54,9 @@ class TRhoSigmaMerger:
             flavor_alg = "USp"
             tail_func = TUSp
         elif central_node_type == "SO_odd":
-            central_node = QuiverNode(rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=1)
+            central_node = QuiverNode(
+                rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=1
+            )
             flavor_n_val = n_val - 1
             flavor_alg = "SO"
             tail_func = TSO_odd
@@ -67,14 +73,18 @@ class TRhoSigmaMerger:
 
             # Find the flavor node(s)
             flavor_nodes_indices = [
-                i for i, n in enumerate(sub_q.nodes) if n.is_flavor and getattr(n, 'N', n.rank) == flavor_n_val and n.algebra == flavor_alg
+                i
+                for i, n in enumerate(sub_q.nodes)
+                if n.is_flavor
+                and getattr(n, "N", n.rank) == flavor_n_val
+                and n.algebra == flavor_alg
             ]
 
             if not flavor_nodes_indices:
                 raise ValueError(
                     f"No flavor nodes found in {tail_func.__name__}({rho}) with N={flavor_n_val} and alg={flavor_alg}. Cannot gauge."
                 )
-            
+
             flavor_idx = flavor_nodes_indices[0]
 
             # Map old indices to new indices
@@ -84,7 +94,12 @@ class TRhoSigmaMerger:
                 if i == flavor_idx:
                     continue  # Skip adding this node
 
-                new_node = QuiverNode(rank=node.rank, is_flavor=node.is_flavor, algebra=node.algebra, epsilon=getattr(node, 'epsilon', 0))
+                new_node = QuiverNode(
+                    rank=node.rank,
+                    is_flavor=node.is_flavor,
+                    algebra=node.algebra,
+                    epsilon=getattr(node, "epsilon", 0),
+                )
 
                 merged_nodes.append(new_node)
                 mapping[i] = len(merged_nodes) - 1

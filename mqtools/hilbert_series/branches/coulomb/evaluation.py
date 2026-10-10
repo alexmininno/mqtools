@@ -58,9 +58,8 @@ def _evaluate_hs_coulomb(
                     if exc < -1:
                         if len(bad_nodes) < max_report:
                             bad_nodes.append((i, exc))
-                    elif exc == -1:
-                        if len(ugly_nodes) < max_report:
-                            ugly_nodes.append((i, exc))
+                    elif exc == -1 and len(ugly_nodes) < max_report:
+                        ugly_nodes.append((i, exc))
 
             if quality == "Bad":
                 node_str = ", ".join([f"#{n} (e={e})" for n, e in bad_nodes])
@@ -90,9 +89,8 @@ def _evaluate_hs_coulomb(
         else:
             gauge_nodes.append(idx)
 
-    if is_branch_eval:
-        if quiver.graph.nodes[cut_vertex]["data"].is_flavor:
-            raise ValueError("Cut vertex cannot be a flavor node")
+    if is_branch_eval and quiver.graph.nodes[cut_vertex]["data"].is_flavor:
+        raise ValueError("Cut vertex cannot be a flavor node")
 
     if gauge_fix is None:
         if not has_flavor:
@@ -176,9 +174,8 @@ def _evaluate_hs_coulomb(
             if gauge_fix in gauge_nodes:
                 node_to_fix = gauge_nodes.index(gauge_fix)
 
-        if node_to_fix != -1:
-            if i == node_to_fix:
-                f_list = [m for m in f_list if m[-1] == 0]
+        if node_to_fix != -1 and i == node_to_fix:
+            f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
     max_fluxes_per_node = max(len(fl) for fl in flux_lists)
@@ -275,61 +272,60 @@ def _evaluate_hs_coulomb(
         max_width = max(max_width, width)
 
     avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
-    expected_states = avg_fluxes**max_width
+    avg_fluxes**max_width
 
     use_dfs = estimate_hs_complexity(
         quiver, max_flux, force_dfs, gauge_fix, dp_width_threshold, dp_state_threshold
     )
 
-    if not refined:
-        if is_branch_eval:
-            bits_arr = np.zeros(num_nodes, dtype=np.int32)
-            total_bits = 0
-            for idx in range(num_nodes):
-                nf = num_fluxes[idx]
-                b = int(np.ceil(np.log2(nf + 1)))
-                bits_arr[idx] = b
-                total_bits += b
-            if total_bits > 64 or use_dfs:
-                return compute_dfs_numba_branch(
-                    num_nodes,
-                    order_2x,
-                    ranks,
-                    num_fluxes,
-                    flux_arr,
-                    dim2_arr,
-                    coeff_arr,
-                    edge_u,
-                    edge_v,
-                    edge_w,
-                    edge_t,
-                    offset,
-                    half_integer,
-                    keep_node_flux=(
-                        gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
-                    ),
-                )
-            else:
-                return compute_dp_numba_branch(
-                    num_nodes,
-                    order_2x,
-                    ranks,
-                    num_fluxes,
-                    flux_arr,
-                    dim2_arr,
-                    coeff_arr,
-                    edge_u,
-                    edge_v,
-                    edge_w,
-                    edge_t,
-                    offset,
-                    half_integer,
-                    max_mem_gb,
-                    bits_arr,
-                    keep_node_flux=(
-                        gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
-                    ),
-                )
+    if not refined and is_branch_eval:
+        bits_arr = np.zeros(num_nodes, dtype=np.int32)
+        total_bits = 0
+        for idx in range(num_nodes):
+            nf = num_fluxes[idx]
+            b = int(np.ceil(np.log2(nf + 1)))
+            bits_arr[idx] = b
+            total_bits += b
+        if total_bits > 64 or use_dfs:
+            return compute_dfs_numba_branch(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                offset,
+                half_integer,
+                keep_node_flux=(
+                    gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
+                ),
+            )
+        else:
+            return compute_dp_numba_branch(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                offset,
+                half_integer,
+                max_mem_gb,
+                bits_arr,
+                keep_node_flux=(
+                    gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
+                ),
+            )
 
     if len(gauge_nodes) > 1 and not is_branch_eval:
         from mqtools.hilbert_series.utils.factorization import (
@@ -346,7 +342,7 @@ def _evaluate_hs_coulomb(
             if gauge_fix is not False and gauge_fix is not None:
                 if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
                     quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"] = True
-                    
+
             quiver.graph.nodes[cv]["_is_cut_vertex"] = True
 
             # Note: group_isomorphic_branches returns a list of tuples (branch_nodes, multiplicity)
@@ -393,27 +389,33 @@ def _evaluate_hs_coulomb(
 
                 if refined:
                     import sympy as sp
-                    
+
                     t_sym = sp.Symbol("t", positive=True)
-                    max_power_base = order_2x if double_charge else sp.Rational(order_2x, 2)
+                    max_power_base = (
+                        order_2x if double_charge else sp.Rational(order_2x, 2)
+                    )
 
                     pow_vals = np.zeros_like(branch_vals)
                     for i in range(len(branch_keys)):
                         poly = branch_vals[i]
-                        
+
                         k = branch_keys[i]
                         m = flux_lists[cv_idx][k]
                         vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
-                        vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
-                        shift_power = vector_dim if double_charge else sp.Rational(vector_dim, 2)
+                        vector_dim = (
+                            vector_dim_2x // 2 if half_integer else vector_dim_2x
+                        )
+                        shift_power = (
+                            vector_dim if double_charge else sp.Rational(vector_dim, 2)
+                        )
                         max_power = max_power_base + shift_power
 
                         for mapping in mappings[1:]:
                             inv_map = {}
                             for iso_n, rep_n in mapping.items():
                                 if rep_n in branch_graph.nodes:
-                                    inv_map[sp.Symbol(f"z{rep_n}", positive=True)] = sp.Symbol(
-                                        f"z{iso_n}", positive=True
+                                    inv_map[sp.Symbol(f"z{rep_n}", positive=True)] = (
+                                        sp.Symbol(f"z{iso_n}", positive=True)
                                     )
                             poly = sp.expand(poly * branch_vals[i].subs(inv_map))
                             poly = _truncate_poly(poly, t_sym, max_power)
@@ -427,14 +429,24 @@ def _evaluate_hs_coulomb(
                             if k in combined_table:
                                 m = flux_lists[cv_idx][k]
                                 vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
-                                vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
-                                shift_power = vector_dim if double_charge else sp.Rational(vector_dim, 2)
+                                vector_dim = (
+                                    vector_dim_2x // 2
+                                    if half_integer
+                                    else vector_dim_2x
+                                )
+                                shift_power = (
+                                    vector_dim
+                                    if double_charge
+                                    else sp.Rational(vector_dim, 2)
+                                )
                                 max_power = max_power_base + shift_power
 
                                 new_table[k] = sp.expand(
                                     combined_table[k] * pow_vals[i]
                                 )
-                                new_table[k] = _truncate_poly(new_table[k], t_sym, max_power)
+                                new_table[k] = _truncate_poly(
+                                    new_table[k], t_sym, max_power
+                                )
                         combined_table = new_table
                 else:
                     arr_size = branch_vals.shape[1]
@@ -483,9 +495,13 @@ def _evaluate_hs_coulomb(
                             continue
 
                     if refined:
-                        cv_z_power = sum(m) if isinstance(m, list) or isinstance(m, tuple) else m
+                        cv_z_power = (
+                            sum(m) if isinstance(m, (list, tuple)) else m
+                        )
                         z_cv = sp.Symbol(f"z{cv}", positive=True)
-                        poly = sp.simplify(poly * (z_cv ** (- (len(branches) - 1) * int(cv_z_power))))
+                        poly = sp.simplify(
+                            poly * (z_cv ** (-(len(branches) - 1) * int(cv_z_power)))
+                        )
 
                     vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
                     vector_dim = vector_dim_2x // 2 if half_integer else vector_dim_2x
@@ -522,15 +538,21 @@ def _evaluate_hs_coulomb(
                             for u_idx in quiver.graph.nodes():
                                 if u_idx == node_to_fix:
                                     continue
-                                if getattr(quiver.graph.nodes[u_idx]["data"], "is_flavor", False):
+                                if getattr(
+                                    quiver.graph.nodes[u_idx]["data"],
+                                    "is_flavor",
+                                    False,
+                                ):
                                     continue
                                 if quiver.graph.nodes[u_idx]["data"].algebra != "U":
                                     continue
                                 ri = quiver.graph.nodes[u_idx]["data"].rank
                                 rhs *= sp.Symbol(f"z{u_idx}", positive=True) ** ri
-                            
+
                             z_fixed = sp.Symbol(f"z{node_to_fix}", positive=True)
-                            res_expr = sp.simplify(res_expr.subs({z_fixed: rhs ** sp.Rational(-1, r0)}))
+                            res_expr = sp.simplify(
+                                res_expr.subs({z_fixed: rhs ** sp.Rational(-1, r0)})
+                            )
 
                 # Truncate final result
                 max_power = order_2x if double_charge else sp.Rational(order_2x, 2)
@@ -790,7 +812,9 @@ def _evaluate_hs_coulomb(
         import sympy as sp
 
         all_nodes = sorted(quiver.graph.nodes())
-        z_map = {node_idx: sp.Symbol(f"z{node_idx}", positive=True) for node_idx in all_nodes}
+        z_map = {
+            node_idx: sp.Symbol(f"z{node_idx}", positive=True) for node_idx in all_nodes
+        }
         t_sym = sp.Symbol("t", positive=True)
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
@@ -979,7 +1003,7 @@ def _average_twisted_hs(
     visited = set()
     for u in nodes:
         if u not in visited:
-            orbit = set([u])
+            orbit = {u}
             queue = [u]
             while queue:
                 curr = queue.pop(0)
@@ -990,7 +1014,7 @@ def _average_twisted_hs(
                                 if v not in orbit:
                                     orbit.add(v)
                                     queue.append(v)
-            global_orbits.append(sorted(list(orbit)))
+            global_orbits.append(sorted(orbit))
             visited.update(orbit)
 
     global_z_map = {}
@@ -1015,13 +1039,12 @@ def _average_twisted_hs(
                     )
 
                 if decoupling_node is None or isinstance(decoupling_node, bool):
-
                     cv = get_best_cut_vertex(quiver)
                 else:
                     cv = decoupling_node
 
                 cv_sym = sp.Symbol(f"z{cv}", positive=True)
-                cv_rep = cv_sym if cv_sym not in global_z_map else global_z_map[cv_sym]
+                cv_rep = global_z_map.get(cv_sym, cv_sym)
 
                 if cv_rep in orbit_ranks:
                     R_cv = orbit_ranks[cv_rep]
@@ -1356,9 +1379,9 @@ def _evaluate_hs_twisted_element(
                         cut_cycle_nodes=cut_nodes,
                     )
                     try:
-                        idx_0 = 0
+                        pass
                     except StopIteration:
-                        idx_0 = 0
+                        pass
 
                     if combined_table is None:
                         combined_table = {
@@ -1692,7 +1715,6 @@ def _evaluate_hs_twisted_element(
             )
     else:
         if is_branch_eval:
-
             valid_keys, valid_arrays = compute_dp_numba_branch(
                 num_cycles,
                 order_2x,
@@ -1828,7 +1850,7 @@ def _evaluate_hs_twisted_element(
                     half_integer,
                 )
 
-        all_nodes = sorted(quiver.graph.nodes())
+        sorted(quiver.graph.nodes())
         z_map = {}
         for C in cycles:
             rep_node = min(C)

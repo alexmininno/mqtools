@@ -1,7 +1,8 @@
+from collections.abc import Generator
 from dataclasses import dataclass
-from typing import List, Generator, Union
 
 import networkx as nx
+
 from ..quiver import Quiver, QuiverNode
 
 
@@ -10,7 +11,7 @@ class SubQuiver:
     """
     Represents a connected subgraph of a parent `Quiver`.
 
-    This dataclass holds the indices of the parent quiver's nodes that make up 
+    This dataclass holds the indices of the parent quiver's nodes that make up
     the subgraph, as well as the induced `networkx.Graph` itself.
 
     Attributes:
@@ -20,7 +21,7 @@ class SubQuiver:
     """
 
     parent_quiver: Quiver
-    node_indices: List[int]  # Indices of nodes in the parent quiver
+    node_indices: list[int]  # Indices of nodes in the parent quiver
     graph: nx.Graph  # The induced subgraph (shape)
 
     @property
@@ -33,10 +34,10 @@ class SubQuiver:
         """
         return self.graph.number_of_nodes()
 
-    def get_quiver(self, ranks: Union[int, List[int]] = None) -> Quiver:
+    def get_quiver(self, ranks: int | list[int] | None = None) -> Quiver:
         """
         Converts the subgraph into a standalone `Quiver` object.
-        
+
         By default, it preserves the node ranks, algebras, and flavor status from the parent.
 
         Args:
@@ -92,7 +93,7 @@ class SubQuiver:
 
 
 class SubQuiverIterator:
-    def __init__(self, quiver: Quiver, min_nodes: int = 2, max_nodes: int = None):
+    def __init__(self, quiver: Quiver, min_nodes: int = 2, max_nodes: int | None = None):
         """Initialize the iterator.
 
         Args:
@@ -108,11 +109,11 @@ class SubQuiverIterator:
         if self.min_nodes > self.max_nodes:
             raise ValueError("min_nodes must be <= max_nodes")
 
-    def __iter__(self) -> Generator[SubQuiver, None, None]:
+    def __iter__(self) -> Generator[SubQuiver]:
         """
         Yields `SubQuiver` objects representing connected subgraphs, ordered by size.
 
-        The generation is performed using a breadth-first search (BFS) approach over 
+        The generation is performed using a breadth-first search (BFS) approach over
         subsets of nodes, ensuring that all subquivers of size `k` are yielded before `k+1`.
 
         Yields:
@@ -139,7 +140,7 @@ class SubQuiverIterator:
                 # 1. Yield current if size matches criteria
                 if size >= self.min_nodes:
                     # Construct SubQuiver
-                    indices = sorted(list(nodes_subset))
+                    indices = sorted(nodes_subset)
                     subgraph = self.quiver.graph.subgraph(indices).copy()
                     yield SubQuiver(
                         (
@@ -186,7 +187,7 @@ class SubQuiverIterator:
         """
         return sum(1 for _ in self)
 
-    def to_list(self) -> List[SubQuiver]:
+    def to_list(self) -> list[SubQuiver]:
         """
         Constructs a complete materialization of the subquiver generator stream.
 

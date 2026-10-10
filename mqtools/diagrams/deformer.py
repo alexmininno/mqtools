@@ -1,4 +1,4 @@
-from typing import Optional
+
 import networkx as nx
 
 from ..deformation.deformer import QuiverDeformer
@@ -9,8 +9,8 @@ class DeformerDiagram(BaseDiagram):
     """
     Constructs a directed graph of valid quiver deformations (transitions).
 
-    This diagram represents the flow from a parent quiver to smaller quivers 
-    via scaled Dynkin subtractions. The resulting diagram maps the landscape 
+    This diagram represents the flow from a parent quiver to smaller quivers
+    via scaled Dynkin subtractions. The resulting diagram maps the landscape
     of accessible Good theories with matching Higgs Branch dimensions.
     """
 
@@ -40,8 +40,7 @@ class DeformerDiagram(BaseDiagram):
         def node_match(d1, d2):
             n1, n2 = d1["data"], d2["data"]
             return (
-                n1.rank == n2.rank
-                and n1.is_flavor == n2.is_flavor
+                n1.rank == n2.rank and n1.is_flavor == n2.is_flavor
                 # Ignore is_rebalancing for isomorphism in Deformation Diagram
             )
 
@@ -53,7 +52,7 @@ class DeformerDiagram(BaseDiagram):
         )
         return nm.is_isomorphic()
 
-    def build(self, max_depth: Optional[int] = None, rank_limit: int = 10):
+    def build(self, max_depth: int | None = None, rank_limit: int = 10):
         """
         Recursively builds the deformation diagram by applying `QuiverDeformer`.
 
@@ -99,7 +98,6 @@ class DeformerDiagram(BaseDiagram):
                 multiplier,
                 result_quiver,
             ) in deformer.find_subtractions(check_hb=True, rank_limit=rank_limit):
-
                 # Check constraints
 
                 # 1. Connected
@@ -134,10 +132,10 @@ class DeformerDiagram(BaseDiagram):
     def plot(self, **kwargs):
         """
         Renders the directed graph of valid quiver deformations.
-        
-        Nodes are labelled by their respective quiver geometries and connected by directed edges 
+
+        Nodes are labelled by their respective quiver geometries and connected by directed edges
         that correspond to the applied scaled Dynkin subtractions.
-        
+
         Arguments:
             **kwargs: Arbitrary keyword arguments passed directly to the `BaseDiagram.plot` method.
         """

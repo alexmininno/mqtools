@@ -1,5 +1,6 @@
 import sympy as sp
 
+
 def _flatten_tuple(t):
     """
     Recursively flattens a nested tuple or list into a single flat tuple.
@@ -14,26 +15,27 @@ def _flatten_tuple(t):
             res.append(item)
     return tuple(res)
 
+
 def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None):
     r"""
     Constructs the unrefined Highest Weight Generating (HWG) function from a graded representation series.
 
-    The HWG acts as a projection that maps standard Lie algebra characters to scalar monomials spanned by 
+    The HWG acts as a projection that maps standard Lie algebra characters to scalar monomials spanned by
     highest weight fugacities $\mu_i$. Given a Hilbert series decomposed into irreducible representations
-    $\mathcal{H}(t) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \chi_\lambda t^k$, this algorithm 
+    $\mathcal{H}(t) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \chi_\lambda t^k$, this algorithm
     constructs the scalar polynomial generating function:
     $$
     \text{HWG}(t, \bm{\mu}) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \left( \prod_{i=1}^{r} \mu_i^{\lambda_i} \right) t^k
     $$
-    where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The resulting HWG is mathematically 
-    vital because executing the Plethystic Logarithm directly on this scalar polynomial trivially yields the 
-    highest weight representations governing the moduli space's free generators and relations without incurring 
+    where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The resulting HWG is mathematically
+    vital because executing the Plethystic Logarithm directly on this scalar polynomial trivially yields the
+    highest weight representations governing the moduli space's free generators and relations without incurring
     the heavy combinatorial overhead of evaluating discrete algebraic tensor plethystics.
 
     Arguments:
-        decomp_series (List[Dict[Tuple[int, ...], int]] | Dict[Tuple[int, ...], int]): The order-by-order decomposition 
+        decomp_series (List[Dict[Tuple[int, ...], int]] | Dict[Tuple[int, ...], int]): The order-by-order decomposition
             mapping irreducible weight tuples $\lambda$ to integer multiplicities $c_{k,\lambda}$.
-        hw_vars (List[sp.Symbol]): The array of highest weight fugacities $[\mu_1, \ldots, \mu_r]$ corresponding 
+        hw_vars (List[sp.Symbol]): The array of highest weight fugacities $[\mu_1, \ldots, \mu_r]$ corresponding
             to the simple roots.
         grading_var (sp.Symbol, optional): The topological or grading fugacity (defaults to `t`).
 
@@ -41,49 +43,51 @@ def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None)
         sp.Expr: The algebraic Highest Weight Generating polynomial.
     """
     if grading_var is None:
-        grading_var = sp.Symbol('t')
-        
+        grading_var = sp.Symbol("t")
+
     if isinstance(decomp_series, dict):
         decomp_series = [decomp_series]
-        
+
     hwg_poly = sp.Integer(0)
-    
+
     for k, order_dict in enumerate(decomp_series):
         if not isinstance(order_dict, dict):
             # Constant scalar, e.g. 1 at order 0
             if order_dict != 0:
-                hwg_poly += sp.expand(order_dict * (grading_var ** k))
+                hwg_poly += sp.expand(order_dict * (grading_var**k))
             continue
-            
+
         for weight, mult in order_dict.items():
             if mult == 0:
                 continue
-                
+
             flat_weight = _flatten_tuple(weight)
-            
+
             if len(flat_weight) != len(hw_vars):
                 raise ValueError(
                     f"Length of flattened weight {flat_weight} ({len(flat_weight)}) "
                     f"does not match number of highest weight variables ({len(hw_vars)})."
                 )
-            
+
             term = sp.Integer(mult)
             for i, w_val in enumerate(flat_weight):
                 term *= hw_vars[i] ** w_val
-                
-            hwg_poly += sp.expand(term * (grading_var ** k))
-            
+
+            hwg_poly += sp.expand(term * (grading_var**k))
+
     return sp.expand(hwg_poly)
 
 
-def hwg_to_hs(expr, algebras, hw_vars, char_vars=None, grading_var=None, order=10, as_list=False):
+def hwg_to_hs(
+    expr, algebras, hw_vars, char_vars=None, grading_var=None, order=10, as_list=False
+):
     r"""
     Inverts the Highest Weight Generating (HWG) mapping to reconstruct the algebraic Hilbert series.
 
-    Because the character homomorphism does not distribute multiplicatively ($\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho$), 
-    reconstructing the physical Hilbert series requires isolating the exact tuple representation $\lambda = (\lambda_1, \ldots, \lambda_r)$ 
-    from the scalar HWG monomials $\prod \mu_i^{\lambda_i}$ before execution. This function systematically partitions the combined 
-    exponents back into discrete Dynkin label tuples and evaluates them as standard Weyl character polynomials $\chi_{\lambda}(\bm{z})$ 
+    Because the character homomorphism does not distribute multiplicatively ($\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho$),
+    reconstructing the physical Hilbert series requires isolating the exact tuple representation $\lambda = (\lambda_1, \ldots, \lambda_r)$
+    from the scalar HWG monomials $\prod \mu_i^{\lambda_i}$ before execution. This function systematically partitions the combined
+    exponents back into discrete Dynkin label tuples and evaluates them as standard Weyl character polynomials $\chi_{\lambda}(\bm{z})$
     for the specified semisimple product algebras $\mathcal{G} = \bigotimes \mathcal{G}_a$.
 
     Arguments:
@@ -99,27 +103,28 @@ def hwg_to_hs(expr, algebras, hw_vars, char_vars=None, grading_var=None, order=1
         sp.Expr | List[sp.Expr]: The exact refined Hilbert series (or its Plethystic Logarithm) written in Weyl character notation.
     """
     import sympy as sp
-    from mqtools.hilbert_series.algebra.characters import TFRep, RootSpace
-    
+
+    from mqtools.hilbert_series.algebra.characters import RootSpace, TFRep
+
     if grading_var is None:
-        grading_var = sp.Symbol('t')
-        
+        grading_var = sp.Symbol("t")
+
     if char_vars is None:
-        char_vars = [sp.Symbol(f"z{i+1}") for i in range(len(hw_vars))]
-        
+        char_vars = [sp.Symbol(f"z{i + 1}") for i in range(len(hw_vars))]
+
     if isinstance(algebras, str):
         algebras = [a.strip() for a in algebras.split("+")]
-        
+
     def _replace_in_poly(poly):
         poly = sp.expand(poly)
         if poly == 0:
             return sp.Integer(0)
-            
+
         if poly.is_Add:
             terms = poly.args
         else:
             terms = [poly]
-            
+
         res = sp.Integer(0)
         for term in terms:
             powers = term.as_powers_dict()
@@ -129,13 +134,13 @@ def hwg_to_hs(expr, algebras, hw_vars, char_vars=None, grading_var=None, order=1
                 if var in hw_vars:
                     pass
                 else:
-                    coeff *= var ** p
-                    
+                    coeff *= var**p
+
             for var in hw_vars:
                 weight.append(int(powers.get(var, 0)))
-                
+
             weight = tuple(weight)
-            
+
             char_val = sp.Integer(1)
             var_idx = 0
             weight_idx = 0
@@ -146,18 +151,18 @@ def hwg_to_hs(expr, algebras, hw_vars, char_vars=None, grading_var=None, order=1
                     r = 0
                 else:
                     r = RootSpace(alg).rank
-                    
+
                 w_sub = weight[weight_idx : weight_idx + r]
                 v_sub = char_vars[var_idx : var_idx + r]
-                
+
                 if r > 0:
                     char_val *= TFRep(alg, w_sub, v_sub)
                 else:
                     char_val *= 1
-                    
+
                 weight_idx += r
                 var_idx += r
-                
+
             res += coeff * char_val
         return sp.expand(res)
 
@@ -166,23 +171,23 @@ def hwg_to_hs(expr, algebras, hw_vars, char_vars=None, grading_var=None, order=1
         if as_list:
             return coeffs
         else:
-            return sum(c * (grading_var ** k) for k, c in enumerate(coeffs))
-            
+            return sum(c * (grading_var**k) for k, c in enumerate(coeffs))
+
     if expr.has(grading_var):
         try:
             is_poly = expr.is_polynomial(grading_var)
         except Exception:
             is_poly = False
-            
+
         if not is_poly:
             series_expansion = sp.series(expr, grading_var, 0, order + 1).removeO()
         else:
             series_expansion = expr
     else:
         series_expansion = expr
-        
+
     series_expansion = sp.expand(series_expansion)
-    
+
     if series_expansion.has(grading_var):
         try:
             max_deg = int(sp.degree(series_expansion, gen=grading_var))
@@ -190,16 +195,15 @@ def hwg_to_hs(expr, algebras, hw_vars, char_vars=None, grading_var=None, order=1
             max_deg = order
     else:
         max_deg = 0
-        
-    if max_deg > order:
-        max_deg = order
-        
+
+    max_deg = min(max_deg, order)
+
     coeffs = []
     for k in range(max_deg + 1):
         c = sp.expand(series_expansion.coeff(grading_var, k))
         coeffs.append(_replace_in_poly(c))
-        
+
     if as_list:
         return coeffs
     else:
-        return sum(c * (grading_var ** k) for k, c in enumerate(coeffs))
+        return sum(c * (grading_var**k) for k, c in enumerate(coeffs))

@@ -1,10 +1,9 @@
-from mqtools.hilbert_series.algebra.lieart import (
-    RootSpace, 
-    get_conjugate_weight, 
-    adjoint_highest_weight, 
-    dynkin_bourbaki_to_slansky
-)
 from mqtools.hilbert_series.algebra.characters import TFRep
+from mqtools.hilbert_series.algebra.lieart import (
+    adjoint_highest_weight,
+    dynkin_bourbaki_to_slansky,
+    get_conjugate_weight,
+)
 
 
 def get_dynkin(algebra_fam, rank, rep_type="fundamental", slansky: bool = False):
@@ -16,18 +15,18 @@ def get_dynkin(algebra_fam, rank, rep_type="fundamental", slansky: bool = False)
         rank (int): The rank of the algebra.
         rep_type (str): 'fundamental', 'antifundamental', or 'adjoint'.
         slansky (bool): If True, returns the labels in the Slansky convention.
-    
+
     Returns:
         list: The Dynkin labels.
     """
     if rank == 0:
         return []
-        
+
     alg_str = f"{algebra_fam}{rank}"
-    
+
     if rep_type == "adjoint":
         return list(adjoint_highest_weight(alg_str, slansky=slansky))
-        
+
     # Build fundamental (defining vector) representation in Bourbaki
     dynkin = [0] * rank
     if algebra_fam == "A":
@@ -58,15 +57,15 @@ def get_dynkin(algebra_fam, rank, rep_type="fundamental", slansky: bool = False)
         dynkin[3] = 1
     elif algebra_fam == "G":
         dynkin[0] = 1
-        
+
     # Dynamically conjugate if antifundamental is requested
     if rep_type == "antifundamental":
         dynkin = list(get_conjugate_weight(tuple(dynkin), alg_str, slansky=False))
-        
+
     # Map to Slansky convention if requested
     if slansky:
         dynkin = list(dynkin_bourbaki_to_slansky(alg_str, tuple(dynkin)))
-        
+
     return dynkin
 
 
@@ -99,7 +98,7 @@ class ResPoly:
             if isinstance(term, complex) and abs(term.imag) < 1e-10:
                 term = term.real
                 if abs(term - round(term)) < 1e-10:
-                    term = int(round(term))
+                    term = round(term)
             for i, var in enumerate(self.actual_vars):
                 if k[i] != 0:
                     term *= var ** int(k[i])

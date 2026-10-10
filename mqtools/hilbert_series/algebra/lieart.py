@@ -6,12 +6,12 @@ character computation for semi-simple Lie algebras. It mirrors much of the
 functionality found in the Mathematica LieART package.
 """
 
-import numpy as np
 import collections
-import sympy as sp
-import itertools
 from fractions import Fraction
 from typing import Union
+
+import numpy as np
+import sympy as sp
 
 
 def canonicalize_algebra(alg_str: str) -> str:
@@ -285,10 +285,9 @@ class RootSpace:
                     new_w[i] >= 0
                     for i in range(self.rank)
                     if self.cartan_matrix[i, i] > 0
-                ):
-                    if new_w not in dominant_weights:
-                        dominant_weights.add(new_w)
-                        queue.append(new_w)
+                ) and new_w not in dominant_weights:
+                    dominant_weights.add(new_w)
+                    queue.append(new_w)
         res = list(dominant_weights)
         if slansky != self.slansky:
             if slansky:
@@ -639,7 +638,7 @@ class Representation:
                 total += term
                 k += 1
 
-        mult = int(round((2 * total) / denom))
+        mult = round((2 * total) / denom)
         self._multiplicities[dom_w] = mult
         return mult
 
@@ -733,7 +732,7 @@ def weyl_dimension(
 
 
 def find_highest_weights_by_dimension(
-    algebra: Union[str, RootSpace], target_dim: int, slansky: bool = False
+    algebra: str | RootSpace, target_dim: int, slansky: bool = False
 ) -> list[tuple]:
     r"""
     Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension.
@@ -788,7 +787,7 @@ def find_highest_weights_by_dimension(
 
 
 def find_name_by_highest_weights(
-    algebra: Union[str, RootSpace], highest_weight: tuple, slansky: bool = False
+    algebra: str | RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> str:
     r"""
     Generates the canonical LaTeX string (e.g., \overline{16}_s, 105') for a given highest weight,
@@ -842,9 +841,8 @@ def find_name_by_highest_weights(
         wc = get_conjugate_weight(w, root_space.alg_str)
         return tuple(reversed(w)) <= tuple(reversed(wc))
 
-    if highest_weight != w_conj:
-        if not is_unbarred(highest_weight):
-            is_barred = True
+    if highest_weight != w_conj and not is_unbarred(highest_weight):
+        is_barred = True
 
     # Assign primes based on dimension degeneracies
     if subscript:
@@ -969,7 +967,7 @@ def orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> list:
                     queue.append(new_w)
 
     # Sort lexicographically for deterministic output
-    res = sorted(list(orbit_set), reverse=True)
+    res = sorted(orbit_set, reverse=True)
     if slansky != root_space.slansky:
         if slansky:
             return [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res]
@@ -1032,7 +1030,6 @@ def dim_of(algebra_name: str) -> int:
     """
     Returns the adjoint dimension of the specified Lie algebra.
     """
-    import math
 
     algebra_name = canonicalize_algebra(algebra_name)
     if " + " in algebra_name:
@@ -1047,9 +1044,7 @@ def dim_of(algebra_name: str) -> int:
         pass
     if fam == "A":
         return n * (n + 2)
-    elif fam == "B":
-        return n * (2 * n + 1)
-    elif fam == "C":
+    elif fam == "B" or fam == "C":
         return n * (2 * n + 1)
     elif fam == "D":
         return n * (2 * n - 1)
@@ -1169,7 +1164,7 @@ def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple:
     return labels
 
 
-def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = False):
+def find_lie_algebras_by_dimension(d: int, r: int | None = None, include_u1: bool = False):
     """
     Identifies combinations of semi-simple Lie algebras (and optionally u(1) factors)
     such that their total adjoint dimension equals the target d.
@@ -1242,7 +1237,7 @@ def find_lie_algebras_by_dimension(d: int, r: int = None, include_u1: bool = Fal
         configs.append(" + ".join(config_list))
 
     # Unique and sort by complexity
-    configs = sorted(list(set(configs)), key=lambda x: (len(x.split(" + ")), x))
+    configs = sorted(set(configs), key=lambda x: (len(x.split(" + ")), x))
     return configs
 
 
@@ -1398,7 +1393,7 @@ def decompose_irrep(
     the full weight system of the corresponding subalgebra representation.
     """
     mapped_hw = tuple(
-        int(round(x)) for x in np.dot(projection_matrix, rep.highest_weight)
+        round(x) for x in np.dot(projection_matrix, rep.highest_weight)
     )
     W = np.eye(target_root_space.rank, dtype=int)
     curr = list(mapped_hw)
@@ -1420,7 +1415,7 @@ def decompose_irrep(
     projected_counts = collections.Counter()
 
     for w, m in system:
-        w_proj = tuple(int(round(x)) for x in np.dot(projection_matrix, w))
+        w_proj = tuple(round(x) for x in np.dot(projection_matrix, w))
         projected_counts[w_proj] += m
 
     result = RepSum(target_root_space)
@@ -1486,7 +1481,7 @@ def decompose_representation(
     target_algebra: str,
     dynkin_label: tuple,
     slansky: bool = False,
-    embedding_type: str = None,
+    embedding_type: str | None = None,
     embedding_index: int = 0,
 ) -> dict:
     r"""
@@ -1583,7 +1578,7 @@ def get_conjugate_weight(
 
 
 def get_conjugate_irrep(
-    rep: Union[tuple, "RepSum"], algebra_name: str = None, slansky: bool = False
+    rep: Union[tuple, "RepSum"], algebra_name: str | None = None, slansky: bool = False
 ) -> Union[tuple, "RepSum"]:
     """
     Evaluates the conjugation transformation over a representation structure, serving as the
@@ -1684,6 +1679,7 @@ class _ParametrizedSpecialEmbeddings:
         Evaluates the origin classical Lie algebra against mathematical rules for infinite parametrized families of special embeddings. Synthesizes a list of target representations and their Slansky projection matrices, computing symmetric and antisymmetric tensor product decompositions natively.
         """
         import re
+
         import numpy as np
 
         match = re.match(r"^([A-G])(\d+)$", algebra_str)
@@ -1700,12 +1696,11 @@ class _ParametrizedSpecialEmbeddings:
                     super().append((name, np.array(mat)))
                 except Exception as e:
                     print(f"FAILED {name}: {e}")
-                    raise e
+                    raise
 
         results = SafeList()
 
         if family == "A":
-
             # A_{n(n+3)/2} -> A_n (symmetric) and A_{(n-1)(n+2)/2} -> A_n (antisymmetric)
             # Parametrized sequence generated algebraically
             import numpy as np
@@ -2079,7 +2074,6 @@ class _ParametrizedSpecialEmbeddings:
                         results.append((f"C{m} + B{s}", mat_d[s:] + mat_d[:s]))
 
         elif family == "D":
-
             # D_{2st} -> D_s + D_t
             for s in range(2, rank):
                 for t in range(s, rank):
@@ -2259,7 +2253,7 @@ class _ParametrizedSpecialEmbeddings:
                             )
                             d.append(r)
                         j1 = (
-                            list(range(0, 2 * n_c + 1))
+                            list(range(2 * n_c + 1))
                             + list(range(2 * n_c - 1, 0, -1))
                             + [0]
                         )
@@ -2389,7 +2383,6 @@ class BranchingEngine:
         hardcoded sporadic exceptional embeddings and parameterized infinite classical families.
         It translates all extracted Slansky projection matrices natively into the Bourbaki convention.
         """
-        import copy
 
         special_branchings = []
 
@@ -2542,12 +2535,12 @@ class BranchingEngine:
         A_ext[0, 0] = 2
         for i in range(n):
             A_ext[0, i + 1] = -hw[i]
-            A_ext[i + 1, 0] = int(round(-hw[i] * D_int[i] / max_D))
+            A_ext[i + 1, 0] = round(-hw[i] * D_int[i] / max_D)
 
         M_full = np.zeros((n + 1, n), dtype=int)
         M_full[1:, :] = np.eye(n, dtype=int)
         for j in range(n):
-            M_full[0, j] = int(round(-c[j] * D_int[j] / max_D))
+            M_full[0, j] = round(-c[j] * D_int[j] / max_D)
 
         return A_ext, M_full
 
@@ -2568,7 +2561,7 @@ class BranchingEngine:
         rs = RootSpace(algebra)
         hw = adjoint_highest_weight(algebra)
         c = np.linalg.solve(rs.cartan_matrix.T, hw)
-        c_labels = [1] + [int(round(x)) for x in c]
+        c_labels = [1] + [round(x) for x in c]
 
         def is_prime(num):
             if num <= 1:
@@ -2590,7 +2583,7 @@ class BranchingEngine:
             comp_algs = []
             valid = True
             for comp in components:
-                comp_nodes = sorted(list(comp))
+                comp_nodes = sorted(comp)
                 A_comp = A_sub[np.ix_(comp_nodes, comp_nodes)]
                 if len(comp_nodes) == 1:
                     if A_comp[0, 0] == 2:
@@ -2649,7 +2642,7 @@ class BranchingEngine:
 
                 fracs = [Fraction(x).limit_denominator(1000) for x in u1_row]
                 lcm = np.lcm.reduce([f.denominator for f in fracs])
-                u1_int = np.array([int(round(x * lcm)) for x in u1_row], dtype=int)
+                u1_int = np.array([round(x * lcm) for x in u1_row], dtype=int)
                 gcd = np.gcd.reduce(u1_int)
                 if gcd > 0:
                     u1_int = u1_int // gcd
@@ -2665,7 +2658,7 @@ class BranchingEngine:
             comp_algs = []
             valid = True
             for comp in components:
-                comp_nodes = sorted(list(comp))
+                comp_nodes = sorted(comp)
                 A_comp = A_sub[np.ix_(comp_nodes, comp_nodes)]
                 if len(comp_nodes) == 1:
                     if A_comp[0, 0] == 2:
@@ -2699,7 +2692,7 @@ class BranchingEngine:
 
             fracs = [Fraction(x).limit_denominator(1000) for x in u1_row]
             lcm = np.lcm.reduce([f.denominator for f in fracs])
-            u1_int = np.array([int(round(x * lcm)) for x in u1_row], dtype=int)
+            u1_int = np.array([round(x * lcm) for x in u1_row], dtype=int)
             gcd = np.gcd.reduce(u1_int)
             if gcd > 0:
                 u1_int = u1_int // gcd
@@ -2748,6 +2741,7 @@ class BranchingEngine:
         """
         import json
         import os
+
         import numpy as np
 
         cache_file = os.path.join(os.path.dirname(__file__), "branching_cache.json")
@@ -2780,8 +2774,8 @@ class BranchingEngine:
 
     @classmethod
     def get_subalgebras_composite(cls, algebra_str: str) -> list:
-        import scipy.linalg
         import numpy as np
+        import scipy.linalg
 
         comps = [s.strip() for s in algebra_str.split("+") if s.strip()]
         single_step_branchings = []
@@ -2955,8 +2949,8 @@ def get_slansky_permutation(comps: list) -> list:
 
 def projection_matrix(
     origin: str,
-    target: Union[str, list],
-    embedding_type: str = None,
+    target: str | list,
+    embedding_type: str | None = None,
     embedding_index: int = 0,
     slansky: bool = False,
 ) -> np.ndarray:
@@ -2988,6 +2982,7 @@ def projection_matrix(
         ValueError: If the target $\\mathfrak{h}$ does not constitute a valid maximal embedding within $\\mathfrak{g}$.
     """
     import collections
+
     import numpy as np
 
     def get_comps(t):

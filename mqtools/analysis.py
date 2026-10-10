@@ -1,6 +1,6 @@
-from typing import List, Union, Optional, Tuple
 import networkx as nx
 import numpy as np
+
 from .core import Quiver
 
 
@@ -35,7 +35,7 @@ def compute_connection(quiver: Quiver) -> int:
     return cluster_id
 
 
-def find_center_node(quiver: Quiver) -> Optional[int]:
+def find_center_node(quiver: Quiver) -> int | None:
     """
     Identifies the central node of a star-shaped quiver.
 
@@ -96,11 +96,11 @@ def is_star_shaped(quiver: Quiver) -> bool:
     return center is not None
 
 
-def get_legs_lengths(quiver: Quiver) -> List[int]:
+def get_legs_lengths(quiver: Quiver) -> list[int]:
     """
     Computes the lengths of the legs (branches) connected to the central node.
 
-    This function isolates the central node and counts the number of nodes in 
+    This function isolates the central node and counts the number of nodes in
     each resulting connected component.
 
     Args:
@@ -130,7 +130,9 @@ def _wl_hash(quiver: Quiver) -> str:
     for i, data in g.nodes(data=True):
         node = data["data"]
         g.nodes[i]["rank_label"] = f"{node.N}_{node.algebra}"
-    return nx.weisfeiler_lehman_graph_hash(g, node_attr="rank_label", edge_attr="weight")
+    return nx.weisfeiler_lehman_graph_hash(
+        g, node_attr="rank_label", edge_attr="weight"
+    )
 
 
 def is_scaled_affine(quiver: Quiver) -> bool:
@@ -211,11 +213,11 @@ def is_e_shaped(quiver: Quiver, series: str) -> bool:
     return False
 
 
-def get_generating_partitions(quiver: Quiver) -> List[List[int]]:
+def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
     """
     Recovers the partitions rho that generate the tails (legs) of the quiver.
-    
-    A partition is generated for each leg starting from the central node and 
+
+    A partition is generated for each leg starting from the central node and
     moving outward, tracking the differences in rank.
 
     Args:
@@ -229,7 +231,7 @@ def get_generating_partitions(quiver: Quiver) -> List[List[int]]:
         return []
 
     # TODO: This logic currently only correctly recovers partitions for Unitary (A-type) quivers.
-    # To fully support orthosymplectic quivers, this function needs to reverse the 
+    # To fully support orthosymplectic quivers, this function needs to reverse the
     # B, C, D partition construction rules defined in mqtools.generation.t_rho_sigma.
     # Currently it just does simple differences of rank, which is invalid for SO/USp.
     center_rank = quiver.graph.nodes[center]["data"].N
@@ -291,7 +293,7 @@ def get_generating_partitions(quiver: Quiver) -> List[List[int]]:
     return partitions
 
 
-def get_symmetries(quiver: Quiver) -> List[List[Tuple[int, ...]]]:
+def get_symmetries(quiver: Quiver) -> list[list[tuple[int, ...]]]:
     """
     Computes the structural automorphism group of the quiver.
 
@@ -312,9 +314,11 @@ def get_symmetries(quiver: Quiver) -> List[List[Tuple[int, ...]]]:
         d2 = n2.get("data")
         if not d1 or not d2:
             return True
-        return (d1.rank == d2.rank and 
-                getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U") and 
-                d1.is_flavor == d2.is_flavor)
+        return (
+            d1.rank == d2.rank
+            and getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U")
+            and d1.is_flavor == d2.is_flavor
+        )
 
     def edge_match(e1, e2):
         return e1.get("weight", 1) == e2.get("weight", 1)
@@ -322,7 +326,7 @@ def get_symmetries(quiver: Quiver) -> List[List[Tuple[int, ...]]]:
     matcher = isomorphism.GraphMatcher(
         quiver.graph, quiver.graph, node_match=node_match, edge_match=edge_match
     )
-    
+
     group_cycles = []
     nodes = list(quiver.graph.nodes())
     for mapping in matcher.isomorphisms_iter():
@@ -339,14 +343,16 @@ def get_symmetries(quiver: Quiver) -> List[List[Tuple[int, ...]]]:
                 if len(cycle) > 1:
                     cycles.append(tuple(cycle))
         group_cycles.append(cycles)
-        
+
     return group_cycles
 
 
-def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[Tuple[int, ...]]]:
+def generate_subgroup(
+    generators: list[list[tuple[int, ...]]], nodes: list[int]
+) -> list[list[tuple[int, ...]]]:
     """
     Generates the closed subgroup from a list of permutation generators.
-    
+
     This function iteratively applies group composition starting from the identity
     permutation to find the complete subgroup closure.
 
@@ -360,7 +366,7 @@ def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int])
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
     idx_to_node = {i: n for i, n in enumerate(nodes)}
-    
+
     def cycles_to_perm(cycles):
         perm = list(range(n_nodes))
         for cycle in cycles:
@@ -369,7 +375,7 @@ def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int])
                 next_idx = node_to_idx[cycle[(i + 1) % len(cycle)]]
                 perm[curr_idx] = next_idx
         return tuple(perm)
-        
+
     def perm_to_cycles(perm):
         visited = set()
         cycles = []
@@ -384,13 +390,13 @@ def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int])
                 if len(cycle) > 1:
                     cycles.append(tuple(cycle))
         return cycles
-        
+
     gen_perms = [cycles_to_perm(g) for g in generators]
-    
+
     id_perm = tuple(range(n_nodes))
     subgroup_perms = {id_perm}
     queue = [id_perm]
-    
+
     while queue:
         curr = queue.pop(0)
         for g in gen_perms:
@@ -399,11 +405,13 @@ def generate_subgroup(generators: List[List[Tuple[int, ...]]], nodes: List[int])
             if next_state not in subgroup_perms:
                 subgroup_perms.add(next_state)
                 queue.append(next_state)
-                
+
     return [perm_to_cycles(p) for p in subgroup_perms]
 
 
-def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[int]) -> List[List[List[Tuple[int, ...]]]]:
+def find_all_subgroups(
+    group_cycles: list[list[tuple[int, ...]]], nodes: list[int]
+) -> list[list[list[tuple[int, ...]]]]:
     """
     Computes all possible subgroups of a given symmetry group.
 
@@ -421,7 +429,7 @@ def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[in
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
     idx_to_node = {i: n for i, n in enumerate(nodes)}
-    
+
     def cycles_to_perm(cycles):
         perm = list(range(n_nodes))
         for cycle in cycles:
@@ -430,7 +438,7 @@ def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[in
                 next_idx = node_to_idx[cycle[(i + 1) % len(cycle)]]
                 perm[curr_idx] = next_idx
         return tuple(perm)
-        
+
     def perm_to_cycles(perm):
         visited = set()
         cycles = []
@@ -449,7 +457,7 @@ def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[in
     # Convert all group elements to permutations
     perms = [cycles_to_perm(g) for g in group_cycles]
     id_perm = tuple(range(n_nodes))
-    
+
     # Precompute cyclic subgroups for every element
     cyclic_subgroups = []
     for p in perms:
@@ -459,11 +467,11 @@ def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[in
             subgroup.add(curr)
             curr = tuple(p[curr[i]] for i in range(n_nodes))
         cyclic_subgroups.append(frozenset(subgroup))
-        
+
     # Start with cyclic subgroups
     all_subgroups = set(cyclic_subgroups)
     queue = list(all_subgroups)
-    
+
     # Iteratively join subgroups to find all closures
     while queue:
         curr_subgroup = queue.pop(0)
@@ -485,7 +493,7 @@ def find_all_subgroups(group_cycles: List[List[Tuple[int, ...]]], nodes: List[in
                         if new_elem2 not in new_subgroup_set:
                             new_subgroup_set.add(new_elem2)
                             q.append(new_elem2)
-                
+
                 new_fs = frozenset(new_subgroup_set)
                 if new_fs not in all_subgroups:
                     all_subgroups.add(new_fs)

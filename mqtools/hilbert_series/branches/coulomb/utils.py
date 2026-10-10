@@ -16,8 +16,6 @@ except ImportError:
     pass
 
 
-
-
 @functools.cache
 def prefactor(m_vec, t):
     """
@@ -46,6 +44,7 @@ def prefactor(m_vec, t):
         res *= 1 / term
 
     return res
+
 
 def delta_contribution(quiver, m_map):
     """
@@ -139,6 +138,7 @@ def delta_contribution(quiver, m_map):
 
     return total
 
+
 def generate_fluxes(rank, limit):
     """
     Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN)
@@ -146,6 +146,7 @@ def generate_fluxes(rank, limit):
     """
     rev_range = range(limit, -limit - 1, -1)
     return itertools.combinations_with_replacement(rev_range, rank)
+
 
 def mixing_dim_2x(m_u, m_v, weight):
     """
@@ -165,6 +166,7 @@ def mixing_dim_2x(m_u, m_v, weight):
     """
     pair_sum = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
     return weight * pair_sum
+
 
 def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
     """
@@ -211,18 +213,17 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
             if algebra == "USp":
                 if fzeros > 0:
                     degrees.extend([4 * j for j in range(1, fzeros + 1)])
-            elif algebra == "SO":
-                if fzeros > 0:
-                    if N is not None and N % 2 == 1:
-                        # SO(2r+1) PB = PC
-                        degrees.extend([4 * j for j in range(1, fzeros + 1)])
+            elif algebra == "SO" and fzeros > 0:
+                if N is not None and N % 2 == 1:
+                    # SO(2r+1) PB = PC
+                    degrees.extend([4 * j for j in range(1, fzeros + 1)])
+                else:
+                    # SO(2r) PD
+                    if fzeros == 1:
+                        degrees.append(2)
                     else:
-                        # SO(2r) PD
-                        if fzeros == 1:
-                            degrees.append(2)
-                        else:
-                            degrees.append(2 * fzeros)
-                            degrees.extend([4 * j for j in range(1, fzeros)])
+                        degrees.append(2 * fzeros)
+                        degrees.extend([4 * j for j in range(1, fzeros)])
 
     for d in degrees:
         new_res = defaultdict(int)
@@ -231,6 +232,7 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
                 new_res[t2_exp + k * d] += c
         res = new_res
     return res
+
 
 def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
     """
@@ -299,6 +301,7 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
                     term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
 
     return term1_l_2x // 2 - term2_2x
+
 
 def estimate_hs_complexity(
     quiver,
@@ -431,10 +434,8 @@ def estimate_hs_complexity(
         b = int(np.ceil(np.log2(nf + 1)))
         total_bits += b
 
-    if total_bits > 64:
-        return True
+    return total_bits > 64
 
-    return False
 
 def _get_vector_dim_2x(m_vec, alg, N):
     term2_2x = 0
@@ -449,6 +450,7 @@ def _get_vector_dim_2x(m_vec, alg, N):
     elif alg == "SO" and (N % 2 == 1):
         term2_2x += 2 * sum(abs(x) for x in m_vec)
     return term2_2x
+
 
 def get_best_cut_vertex(quiver):
     """
@@ -481,6 +483,7 @@ def get_best_cut_vertex(quiver):
             best_cv = u
     return best_cv if max_components > 1 else None
 
+
 def _truncate_poly(expr, t_sym, max_power):
     import sympy as sp
 
@@ -507,4 +510,3 @@ def _truncate_poly(expr, t_sym, max_power):
             res += coeff * term
 
     return res
-
