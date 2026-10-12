@@ -1,4 +1,4 @@
-r"""Disk-backed queue data structures for memory-constrained breadth-first search.
+r"""Disk-backed queue data structures for memory-constrained search.
 
 Provides persistent file-based queues for large-scale graph exploration and
 quiver deformation state-space traversals.
@@ -13,7 +13,7 @@ class DiskQueue:
     """A disk-based queue implementation for large-scale BFS.
 
     It manages two files:
-    1. 'current' file: read-only, contains items to process in the current layer.
+    1. 'current' file: read-only, contains items for the current layer.
     2. 'next' file: write-only, accumulating items for the next layer.
     """
 
@@ -48,13 +48,15 @@ class DiskQueue:
         self.current_count = 0  # Items remaining in current file
         self.next_count = 0  # Items written to next file
 
-        # Open 'next' file for writing initially (to add seeds)
-        self.next_file = open(self.next_file_path, "wb")
+        # Open 'next' file for writing initially (to add seeds).
+        # Long-lived stream managed by the DiskQueue context lifecycle.
+        self.next_file = open(self.next_file_path, "wb")  # noqa: SIM115
 
     def enqueue(self, item: Any):
         """Add an item to the 'next' layer queue."""
         if self.next_file is None:
-            self.next_file = open(self.next_file_path, "ab")
+            # Reopen stream in append mode across incremental enqueue calls.
+            self.next_file = open(self.next_file_path, "ab")  # noqa: SIM115
 
         pickle.dump(item, self.next_file)
         self.next_count += 1
@@ -88,7 +90,7 @@ class DiskQueue:
         - Open new next file for writing.
 
         Returns:
-            True if the new current file has items, False otherwise (BFS complete).
+            True if the new current file has items, False if BFS is complete.
         """
         # 1. Close files
         if self.current_file:
@@ -111,10 +113,11 @@ class DiskQueue:
         if os.path.exists(self.next_file_path):
             os.rename(self.next_file_path, self.current_file_path)
 
-        # 4. Open new handles
-        self.current_file = open(self.current_file_path, "rb")
-        # Next file will be opened on first enqueue
-        # We don't open it here to avoid empty file creation if not needed immediately
+        # 4. Open new handles.
+        # Long-lived read stream maintaining cursor across batch fetches.
+        self.current_file = open(self.current_file_path, "rb")  # noqa: SIM115
+        # Next file will be opened on first enqueue to avoid empty file
+        # creation if not needed immediately.
 
         # 5. Update counts
         self.current_count = self.next_count

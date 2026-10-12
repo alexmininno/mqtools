@@ -194,24 +194,27 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     return False
 
 
+_E_SERIES_LEG_LENGTHS: dict[str, list[int]] = {
+    "E6": [1, 2, 2],
+    "E7": [1, 2, 3],
+    "E8": [1, 2, 4],
+}
+
+
 def is_e_shaped(quiver: Quiver, series: str) -> bool:
-    """Checks if the star-shaped quiver matches the leg-length structure of an E-series Dynkin diagram.
+    """Checks if quiver leg lengths match an E-series Dynkin diagram.
 
     Args:
         quiver (Quiver): The star-shaped quiver.
         series (str): The E-series type to check against ("E6", "E7", or "E8").
 
     Returns:
-        bool: True if the leg lengths match the requested series, False otherwise.
+        bool: True if leg lengths match the requested series, False otherwise.
     """
-    lengths = get_legs_lengths(quiver)
-    if series == "E6":
-        return lengths == [1, 2, 2]
-    elif series == "E7":
-        return lengths == [1, 2, 3]
-    elif series == "E8":
-        return lengths == [1, 2, 4]
-    return False
+    expected = _E_SERIES_LEG_LENGTHS.get(series)
+    if expected is None:
+        return False
+    return get_legs_lengths(quiver) == expected
 
 
 def get_generating_partitions(quiver: Quiver) -> list[list[int]]:

@@ -1047,8 +1047,10 @@ def _average_twisted_hs(
         if breaks_symmetry:
             cv = get_best_cut_vertex(quiver)
             logging.warning(
-                f"Decoupling node {decoupling_node} breaks the symmetry of the wreathed group. "
-                f"Defaulting to decoupling at the pivotal node {cv}."
+                "Decoupling node %s breaks the symmetry of the wreathed group. "
+                "Defaulting to decoupling at the pivotal node %s.",
+                decoupling_node,
+                cv,
             )
             decoupling_node = cv
 
@@ -1472,10 +1474,6 @@ def _evaluate_hs_twisted_element(
                         is_branch_eval=True,
                         cut_cycle_nodes=cut_nodes,
                     )
-                    try:
-                        pass
-                    except StopIteration:
-                        pass
 
                     if combined_table is None:
                         combined_table = {

@@ -260,10 +260,7 @@ class AffineDynkinQuivers:
         if self.algebra is None:
             return True
         algs = [self.algebra] if isinstance(self.algebra, str) else self.algebra
-        for a in algs:
-            if alg_type.startswith(a):
-                return True
-        return False
+        return any(alg_type.startswith(a) for a in algs)
 
     def __iter__(self) -> Generator[Quiver]:
         """Yield generated Dynkin quivers matching the specified filters."""

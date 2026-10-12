@@ -5,6 +5,7 @@ evaluating adjoint dimensions and ranks, identifying algebras matching given
 dimensions, and converting Dynkin labels between Bourbaki and Slansky conventions.
 """
 
+import contextlib
 import math
 
 
@@ -56,10 +57,8 @@ def dim_of(algebra_name: str) -> int:
     if algebra_name == "U1":
         return 1
     fam = algebra_name[0]
-    try:
+    with contextlib.suppress(ValueError):
         n = int(algebra_name[1:])
-    except ValueError:
-        pass
     if fam == "A":
         return n * (n + 2)
     elif fam == "B" or fam == "C":

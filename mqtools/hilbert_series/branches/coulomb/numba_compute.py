@@ -179,7 +179,6 @@ def compute_dp_numba_branch(
     out_keys = np.zeros(num_states, dtype=np.int64)
     out_vals = np.zeros((num_states, ARR_SIZE), dtype=np.int64)
 
-    idx = 0
     if keep_node_flux != -1:
         shift_val = shifts[keep_node_flux]
         mask_val = masks[keep_node_flux]
@@ -187,10 +186,9 @@ def compute_dp_numba_branch(
         shift_val = shifts[num_nodes - 1]
         mask_val = masks[num_nodes - 1]
 
-    for k, v in states.items():
+    for idx, (k, v) in enumerate(states.items()):
         out_keys[idx] = (k >> shift_val) & mask_val
         out_vals[idx] = v
-        idx += 1
 
     return out_keys, out_vals
 
