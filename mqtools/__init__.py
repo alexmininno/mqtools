@@ -21,7 +21,6 @@ from . import (
     generation,
     hilbert_series,
     liealgebras,
-    nilpotent_orbits,
     physics,
     plotting,
     quiver,
@@ -32,8 +31,11 @@ import sys
 
 algebra = liealgebras
 liealgebra = liealgebras
+nilpotent_orbits = liealgebras.nilpotent_orbits
 sys.modules["mqtools.algebra"] = liealgebras
 sys.modules["mqtools.liealgebra"] = liealgebras
+sys.modules["mqtools.nilpotent_orbits"] = liealgebras.nilpotent_orbits
+sys.modules["mqtools.nilpotent_orbits.catalog"] = liealgebras.nilpotent_orbits
 sys.modules["mqtools.algebra.characters"] = liealgebras.characters
 sys.modules["mqtools.liealgebra.characters"] = liealgebras.characters
 sys.modules["mqtools.algebra.lieart"] = liealgebras.lieart
@@ -159,7 +161,12 @@ from .hilbert_series import (
 )
 
 # Import nilpotent orbits tools
-from .nilpotent_orbits import NilpotentOrbitCatalog
+from .liealgebras.nilpotent_orbits import (
+    EXCEPTIONAL_ORBITS,
+    NilpotentOrbit,
+    NilpotentOrbitCatalog,
+    classical_partition_to_weighted_dynkin,
+)
 
 # Import physics functions
 from .physics import (
@@ -275,6 +282,10 @@ __all__ = [
     "lowest_orbit",
     "monomial_coefficient",
     "nilpotent_orbits",
+    "EXCEPTIONAL_ORBITS",
+    "NilpotentOrbit",
+    "NilpotentOrbitCatalog",
+    "classical_partition_to_weighted_dynkin",
     "orbit",
     "parse_algebra",
     "physics",

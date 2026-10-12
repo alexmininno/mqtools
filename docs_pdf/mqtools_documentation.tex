@@ -9773,13 +9773,83 @@ prefix for the generated variables (default is \texttt{"z"}).
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 \section{Nilpotent Orbits}\label{nilpotent_orbits}
 
-\subsection{\texorpdfstring{\texttt{mqtools.nilpotent\_orbits.catalog}}{mqtools.nilpotent\_orbits.catalog}}\label{mqtools.nilpotent_orbits.catalog}
+\subsection{\texorpdfstring{\texttt{mqtools.liealgebras.nilpotent\_orbits}}{mqtools.liealgebras.nilpotent\_orbits}}\label{mqtools.liealgebras.nilpotent_orbits}
 
-\textbf{Required Modules:} \texttt{mqtools.nilpotent\_orbits.catalog}
+\textbf{Required Modules:} \texttt{mqtools.liealgebras.nilpotent\_orbits} (also accessible via top-level \texttt{mqtools})
 
-The \texttt{mqtools.nilpotent\_orbits.catalog} module catalogs nilpotent
+The \texttt{mqtools.liealgebras.nilpotent\_orbits} module catalogs nilpotent
 orbits for classical and exceptional algebras, computes their complex
-dimensions, and identifies specific orbits based on their dimensions.
+dimensions, extracts their weighted Dynkin diagrams, and evaluates representation branching under their embedded \(\mathfrak{sl}_2\)-triples.
+
+\subsubsection{\texorpdfstring{\texttt{NilpotentOrbit}}{NilpotentOrbit}}\label{nilpotentorbit}
+
+Under the Jacobson--Morozov theorem, any non-zero nilpotent element \(e \in \mathfrak{g}\) can be embedded into an \(\mathfrak{sl}_2\)-triple \((e, h, f)\) satisfying:
+\begin{equation}
+    [h, e] = 2e \,, \quad [h, f] = -2f \,, \quad [e, f] = h \,.
+\end{equation}
+The neutral generator \(h\) defines the weighted Dynkin diagram (Dynkin characteristic):
+\begin{equation}
+    d_i = \alpha_i(h) \in \{0, 1, 2\} \,, \quad i = 1, \dots, \text{rank}(\mathfrak{g}) \,.
+\end{equation}
+The complex orbit dimension is determined by the centralizer \(\mathfrak{c}_{\mathfrak{g}}(e) = \ker(\mathrm{ad}_e)\):
+\begin{equation}
+    \dim_{\mathbb{C}}(\mathcal{O}_e) = \dim(\mathfrak{g}) - \dim \mathfrak{c}_{\mathfrak{g}}(e) \,.
+\end{equation}
+Under the \(\mathfrak{sl}_2\) branching of the adjoint representation:
+\begin{equation}
+    \mathrm{adj}(\mathfrak{g}) \downarrow \mathfrak{sl}_2 \cong \bigoplus_{k} m_k [k] \,,
+\end{equation}
+the centralizer dimension equals the total multiplicity \(\dim \mathfrak{c}_{\mathfrak{g}}(e) = \sum_{k} m_k\). The projection matrix mapping weight vectors to \(\mathfrak{sl}_2\) is given by:
+\begin{equation}
+    P = (A^{-1} d)^T \,.
+\end{equation}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ NilpotentOrbitCatalog}
+
+\NormalTok{orb }\OperatorTok{=}\NormalTok{ NilpotentOrbitCatalog.get\_orbit(}\StringTok{\textquotesingle{}E6\textquotesingle{}}\NormalTok{, }\StringTok{\textquotesingle{}A1\textquotesingle{}}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(orb)}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Weighted Dynkin diagram:"}\NormalTok{, orb.weighted\_dynkin\_diagram())}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Projection matrix to sl2:"}\NormalTok{, orb.sl2\_projection\_matrix())}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"Dimension via branching:"}\NormalTok{, orb.dim\_from\_branching())}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{NilpotentOrbit(algebra=\textquotesingle{}E6\textquotesingle{}, label=\textquotesingle{}A1\textquotesingle{}, dim=22, weighted\_dynkin=[0, 1, 0, 0, 0, 0], centralizer=\textquotesingle{}A5\textquotesingle{})}
+\NormalTok{Weighted Dynkin diagram: [0, 1, 0, 0, 0, 0]}
+\NormalTok{Projection matrix to sl2: [[1. 2. 2. 3. 2. 1.]]}
+\NormalTok{Dimension via branching: 22}
+\end{Highlighting}
+\end{Shaded}
+
+\subsubsection{\texorpdfstring{\texttt{classical\_partition\_to\_weighted\_dynkin}}{classical\_partition\_to\_weighted\_dynkin}}\label{classical_partition_to_weighted_dynkin}
+
+Converts an integer partition \(\lambda\) of a classical Lie algebra into its Bourbaki weighted Dynkin diagram \(d \in \{0, 1, 2\}^r\).
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ classical\_partition\_to\_weighted\_dynkin}
+
+\BuiltInTok{print}\NormalTok{(classical\_partition\_to\_weighted\_dynkin(}\StringTok{\textquotesingle{}A3\textquotesingle{}}\NormalTok{, [}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]))}
+\BuiltInTok{print}\NormalTok{(classical\_partition\_to\_weighted\_dynkin(}\StringTok{\textquotesingle{}C3\textquotesingle{}}\NormalTok{, [}\DecValTok{4}\NormalTok{, }\DecValTok{2}\NormalTok{]))}
+\BuiltInTok{print}\NormalTok{(classical\_partition\_to\_weighted\_dynkin(}\StringTok{\textquotesingle{}D4\textquotesingle{}}\NormalTok{, [}\DecValTok{5}\NormalTok{, }\DecValTok{3}\NormalTok{]))}
+\end{Highlighting}
+\end{Shaded}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{[1, 0, 1]}
+\NormalTok{[2, 0, 2]}
+\NormalTok{[2, 0, 2, 2]}
+\end{Highlighting}
+\end{Shaded}
 
 \subsubsection{\texorpdfstring{\texttt{NilpotentOrbitCatalog.dim\_su}}{NilpotentOrbitCatalog.dim\_su}}\label{nilpotentorbitcatalog.dim_su}
 

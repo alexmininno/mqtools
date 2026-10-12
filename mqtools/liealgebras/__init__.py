@@ -9,6 +9,7 @@ from . import (
     branching_rules,
     characters,
     lieart,
+    nilpotent_orbits,
     properties,
     representations,
     root_space,
@@ -17,6 +18,13 @@ from . import (
 
 # Convenience alias for branching_rules
 branchingrules = branching_rules
+
+from .nilpotent_orbits import (
+    EXCEPTIONAL_ORBITS,
+    NilpotentOrbit,
+    NilpotentOrbitCatalog,
+    classical_partition_to_weighted_dynkin,
+)
 
 from .branching_rules import (
     BranchingEngine,
@@ -80,10 +88,16 @@ __all__ = [
     "branchingrules",
     "characters",
     "lieart",
+    "nilpotent_orbits",
     "properties",
     "representations",
     "root_space",
     "tensor_products",
+    # Nilpotent Orbits
+    "EXCEPTIONAL_ORBITS",
+    "NilpotentOrbit",
+    "NilpotentOrbitCatalog",
+    "classical_partition_to_weighted_dynkin",
     # Branching Rules
     "BranchingEngine",
     "_ParametrizedSpecialEmbeddings",

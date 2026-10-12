@@ -187,7 +187,7 @@ class HasseDiagram(BaseDiagram):
         Returns:
             A list of matching partitions or Bala-Carter labels.
         """
-        from ..nilpotent_orbits.catalog import NilpotentOrbitCatalog
+        from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
 
         target_dim = self.parent_quiver.dimCB()
         return NilpotentOrbitCatalog.identify_orbit(algebra_str, target_dim)
