@@ -1,3 +1,9 @@
+r"""Physical invariants and moduli space dimensions for quiver gauge theories.
+
+Computes node balance vectors, global flavor symmetry ranks, and exact
+Higgs and Coulomb branch quaternionic dimensions for 3d N=4 gauge theories.
+"""
+
 from .core import Quiver
 
 

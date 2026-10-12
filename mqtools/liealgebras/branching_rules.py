@@ -1338,6 +1338,27 @@ class BranchingEngine:
 
     @classmethod
     def get_subalgebras_composite(cls, algebra_str: str) -> list:
+        r"""Evaluates single-step maximal embeddings for a composite algebra.
+
+        Decomposes a direct sum $\mathfrak{g} = \bigoplus_i \mathfrak{g}_i$ into
+        single-step maximal subalgebras. The procedure evaluates factor-wise
+        branchings (maximal regular and special subalgebras of each factor) and
+        diagonal contractions $\mathfrak{h} \subset \mathfrak{h} \oplus
+        \mathfrak{h}$ for identical components. Projection matrices are formed
+        via block-diagonal embedding with identity spectator blocks, followed
+        by canonical component sorting and row-permutation synchronization.
+
+        Args:
+            algebra_str (str): Direct-sum Lie algebra specification
+                (e.g., ``"A1 + A2"``).
+
+        Returns:
+            list: List of tuples ``(canonical_str, P_step, emb_type)`` where
+                ``canonical_str`` is the sorted direct-sum string,
+                ``P_step`` is the integer projection matrix in Bourbaki
+                convention, and ``emb_type`` designates regular (``"R"``),
+                special (``"S"``), or diagonal (``"D"``) embeddings.
+        """
         import numpy as np
 
         comps = [s.strip() for s in algebra_str.split("+") if s.strip()]
@@ -1446,7 +1467,7 @@ class BranchingEngine:
             target_row = 0
             origin_col = 0
 
-            for k, comp in enumerate(comps):
+            for k, _comp in enumerate(comps):
                 comp_r = ranks[k]
                 if k not in (i, j):
                     P_diag[
@@ -1508,31 +1529,41 @@ def projection_matrix(
     embedding_index: int = 0,
     slansky: bool = False,
 ) -> np.ndarray:
-    r"""Computes or retrieves linear projection matrix $P$ mapping weight spaces.
+    r"""Computes or retrieves projection matrix $P$ mapping weight spaces.
 
     Maps weight space of origin $\mathfrak{g}$ to subalgebra $\mathfrak{h}$.
-    The returned projection matrix is strictly expressed in the Bourbaki convention.
-    It evaluates branchings via `BranchingEngine.get_subalgebras()`, which hits a high-speed JSON cache
-    for ranks $\\le 30$. If the origin is uncached, it dynamically generates the maximal embeddings by
-    deleting nodes from the extended Dynkin diagram (regular subalgebras) or applying parameterized matrix
-    rules (special S-subalgebras).
+    The returned projection matrix is strictly expressed in the Bourbaki
+    convention unless `slansky=True`. It evaluates branchings via
+    `BranchingEngine.get_subalgebras()`, which queries a precomputed cache
+    for ranks $\le 30$. If the origin is uncached, it dynamically generates
+    maximal embeddings by deleting nodes from the extended Dynkin diagram
+    (regular subalgebras) or applying parameterized matrix rules (special
+    S-subalgebras).
 
-    The function acts invariantly under permutations of the target's direct product components. The target
-    subalgebra may be provided either as a string sum (e.g., ``"A1 + A5"``) or a list of components
-    (e.g., ``["A5", "A1"]``). The resulting matrix rows are automatically permuted to guarantee precise
-    alignment with the user's requested component ordering.
+    The function acts invariantly under permutations of target direct product
+    components. The target subalgebra may be provided either as a string sum
+    (e.g., ``"A1 + A5"``) or a list of components (e.g., ``["A5", "A1"]``).
+    The resulting matrix rows are permuted to match user component ordering.
 
     Args:
-        origin (str): The origin Lie algebra $\\mathfrak{g}$ (e.g., ``"E6"``).
-        target (Union[str, list]): The target maximal subalgebra $\\mathfrak{h}$ (e.g., ``"A1 + A5"`` or ``["A5", "A1"]``).
-        embedding_type (str, optional): 'R' for Regular or 'S' for Special embedding.
-        embedding_index (int, optional): In case of multiple embeddings of the same type to the same target algebra, specify which one to pick (0-indexed).
+        origin (str): Origin Lie algebra $\mathfrak{g}$ (e.g., ``"E6"``).
+        target (str | list): Target maximal subalgebra $\mathfrak{h}$
+            (e.g., ``"A1 + A5"`` or ``["A5", "A1"]``).
+        embedding_type (str, optional): 'R' for Regular or 'S' for Special
+            embedding.
+        embedding_index (int, optional): When multiple embeddings exist to the
+            same target algebra, specifies which one to select (0-indexed).
+        slansky (bool, optional): If True, expresses the projection matrix
+            under the Slansky Dynkin labeling convention instead of Bourbaki.
+            Defaults to False.
 
     Returns:
-        np.ndarray: An integer-valued projection matrix $P$ mapping weights $w_{\\mathfrak{h}} = P w_{\\mathfrak{g}}$.
+        np.ndarray: Integer-valued projection matrix $P$ mapping weights
+            $w_{\mathfrak{h}} = P w_{\mathfrak{g}}$.
 
     Raises:
-        ValueError: If the target $\\mathfrak{h}$ does not constitute a valid maximal embedding within $\\mathfrak{g}$.
+        ValueError: If target $\mathfrak{h}$ is not a valid maximal embedding
+            within $\mathfrak{g}$.
     """
     import collections
 

@@ -1,3 +1,9 @@
+r"""Fugacity substitution and character decomposition helpers for graded series.
+
+Provides utilities for rewriting polynomial series in terms of root fugacities
+and decomposing graded expansions into irreducible Lie algebra representations.
+"""
+
 import sympy as sp
 
 
@@ -340,7 +346,7 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
     # We yield combinations of powers for denominators bounded by max_denom_power
     for a_vals in _yield_a_vals(generators, max_denom_power):
         denom_coeffs = [1] + [0] * order_limit
-        for (d, c), a in zip(generators, a_vals, strict=False):
+        for (d, _c), a in zip(generators, a_vals, strict=False):
             if a > 0:
                 gen_coeffs = _binomial_expansion(a, d, order_limit)
                 denom_coeffs = _poly_mul_trunc(
@@ -362,7 +368,7 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
 
             # Construct the final denominator symbolically for the output
             denom = sp.Integer(1)
-            for (d, c), a in zip(generators, a_vals, strict=False):
+            for (d, _c), a in zip(generators, a_vals, strict=False):
                 if a > 0:
                     denom *= (1 - var**d) ** a
             return factor * (full_num / denom)

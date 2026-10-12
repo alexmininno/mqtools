@@ -1,3 +1,9 @@
+"""Higgs branch Hilbert series evaluation routines.
+
+Provides algorithms for evaluating Higgs branch Hilbert series via
+plethystic exponential integration and bifundamental character traces.
+"""
+
 from .core import hilbert_series_higgs
 from .utils import higgs_bifundamental_character
 

@@ -1,3 +1,9 @@
+r"""Star quiver merger combining multiple T_rho_sigma theories.
+
+Glues multiple 3d N=4 boundary theories into star-shaped quivers by identifying
+common gauge and flavor nodes across shared junctions.
+"""
+
 from ..quiver import Quiver, QuiverNode
 from .t_rho_sigma import TSU, TSO_even, TSO_odd, TUSp
 

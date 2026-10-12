@@ -1,3 +1,9 @@
+r"""Coulomb branch Hilbert series interfaces and evaluation functions.
+
+Exports top-level functions for computing standard and wreathed Coulomb branch
+Hilbert series, monopole formula evaluations, and twisted sector averages.
+"""
+
 from .coulomb.core import (
     hilbert_series_coulomb,
     hilbert_series_wreathed_coulomb,

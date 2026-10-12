@@ -1,3 +1,9 @@
+r"""Topological construction of 3d N=4 T^\sigma_\rho[G] quiver gauge theories.
+
+Implements Gaiotto--Witten boundary theories for unitary, orthogonal, and
+symplectic gauge groups parametrized by pairs of dual partitions.
+"""
+
 from ..quiver import Quiver, QuiverNode
 
 

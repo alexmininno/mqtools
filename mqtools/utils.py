@@ -1,3 +1,9 @@
+r"""General utility routines for sorting and formatting algebra labels.
+
+Provides canonical sorting functions for classical and exceptional Lie algebra
+series according to standard classification precedence.
+"""
+
 import re
 
 

@@ -265,6 +265,7 @@ class Representation:
         return ort_system
 
     def __mul__(self, other):
+        """Compute tensor product decomposition with another representation."""
         if isinstance(other, Representation):
             from .tensor_products import decompose_product
 

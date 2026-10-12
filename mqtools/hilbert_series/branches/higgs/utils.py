@@ -1,3 +1,9 @@
+r"""Auxiliary polynomials and Dynkin representation helpers for Higgs branches.
+
+Provides residue polynomial classes and Dynkin label generators for fundamental
+and adjoint representations of classical and exceptional gauge algebras.
+"""
+
 from mqtools.liealgebras import (
     adjoint_highest_weight,
     dynkin_bourbaki_to_slansky,
@@ -76,6 +82,14 @@ class ResPoly:
     """A dictionary-backed representation of multivariate polynomials over character fugacities. It stores polynomial expansions as mappings from exponent tuples to numerical coefficients, used to track terms prior to constant-term extraction in Higgs branch contour integrals."""
 
     def __init__(self, data_dict, actual_vars):
+        """Initializes the polynomial from monomial weight mappings.
+
+        Args:
+            data_dict (dict): Exponent tuples mapped to numerical
+                coefficients.
+            actual_vars (list): Coordinate symbols indexing the exponent
+                vectors.
+        """
         self.data_dict = data_dict
         self.actual_vars = actual_vars
         self.vals = list(data_dict.values())

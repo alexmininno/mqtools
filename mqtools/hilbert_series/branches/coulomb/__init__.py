@@ -1,3 +1,9 @@
+"""Coulomb branch Hilbert series evaluation routines.
+
+Provides algorithms for computing refined and unrefined Coulomb branch
+Hilbert series, monopole formula evaluations, and twisted sector averages.
+"""
+
 from .core import hilbert_series_coulomb, hilbert_series_wreathed_coulomb
 from .evaluation import (
     _average_twisted_hs,

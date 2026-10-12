@@ -1,3 +1,9 @@
+r"""Quotient quiver template generators for hyper-K\"ahler subtractions.
+
+Generates unitary, classical, and orthosymplectic quotient quiver templates
+encoding isolated singularity transitions along the Coulomb branch.
+"""
+
 from ..core import QuiverNode
 from ..quiver import Quiver
 

@@ -1,3 +1,9 @@
+r"""Hasse diagram construction for quiver subtraction and symplectic leaves.
+
+Builds partially ordered sets of theories reachable via affine Dynkin and
+quotient quiver subtractions, mapping the geometry of moduli spaces.
+"""
+
 from ..deformation.subtraction import QuiverSubtraction
 from .base import BaseDiagram
 

@@ -1,3 +1,9 @@
+r"""Cut-vertex factorization and graph decomposition algorithms.
+
+Identifies articulation points in gauge graphs to factorize high-rank Hilbert
+series computations into independent lower-rank subquiver evaluations.
+"""
+
 import networkx as nx
 
 from mqtools.quiver import Quiver

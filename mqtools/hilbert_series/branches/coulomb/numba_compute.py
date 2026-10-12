@@ -1,3 +1,9 @@
+r"""Numba-accelerated kernels for Coulomb branch magnetic lattice evaluations.
+
+Accelerates conformal dimension calculations and multi-variable polynomial
+convolutions over G-monopole flux configurations.
+"""
+
 import numpy as np
 
 # Numba imports

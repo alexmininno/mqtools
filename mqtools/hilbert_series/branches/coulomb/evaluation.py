@@ -1,3 +1,9 @@
+r"""Evaluation algorithms for the Coulomb branch monopole formula.
+
+Computes magnetic lattice sums, Weyl group symmetry factors, topological
+fugacity weightings, and cut-vertex branch recombinations.
+"""
+
 import itertools
 
 import networkx as nx

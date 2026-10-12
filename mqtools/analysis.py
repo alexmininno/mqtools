@@ -1,3 +1,9 @@
+r"""Topological and graph-theoretic analysis of magnetic quivers.
+
+Provides routines for identifying connected components, graph automorphisms,
+isomorphisms, and topological invariants of quiver gauge theories.
+"""
+
 import networkx as nx
 import numpy as np
 

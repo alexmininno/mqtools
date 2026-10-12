@@ -1,3 +1,9 @@
+r"""Quiver deformation engine driving Kraft--Procesi and Higgs branch flows.
+
+Implements combinatorial subgraph subtraction, parent-to-child quiver
+mutations, and state-space transitions between adjacent moduli space leaves.
+"""
+
 import copy
 import warnings
 from collections.abc import Generator

@@ -1,3 +1,9 @@
+r"""Disk-backed queue data structures for memory-constrained breadth-first search.
+
+Provides persistent file-based queues for large-scale graph exploration and
+quiver deformation state-space traversals.
+"""
+
 import os
 import pickle
 from typing import Any
@@ -12,6 +18,13 @@ class DiskQueue:
     """
 
     def __init__(self, directory: str, n_val: int, hb: int):
+        """Initializes the disk queue for BFS over quiver topologies.
+
+        Args:
+            directory (str): Path where layer files are stored.
+            n_val (int): Node count parameterizing the search stratum.
+            hb (int): Higgs branch dimension indexing the search slice.
+        """
         self.directory = directory
         self.n_val = n_val
         self.hb = hb
@@ -126,7 +139,9 @@ class DiskQueue:
         return self.current_count + self.next_count
 
     def __enter__(self):
+        """Enter context manager, returning the disk queue instance."""
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        """Exit context manager and clean up disk queue storage."""
         self.cleanup()

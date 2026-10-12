@@ -1,3 +1,9 @@
+r"""Multiprocessing worker routines for parallel quiver generation pipelines.
+
+Executes distributed quiver deformations, canonical isomorphism hashing, and
+database export across worker subprocesses.
+"""
+
 import json
 import os
 
@@ -19,6 +25,16 @@ def get_quiver_id(q: Quiver) -> str:
 
 
 def save_database_graph(graph: nx.DiGraph, filename: str):
+    """Serialize a NetworkX directed graph to disk in JSON node-link format.
+
+    Writes first to a process-specific temporary file before atomic renaming
+    to prevent file corruption during concurrent worker access.
+
+    Args:
+        graph (nx.DiGraph): The graph representing the quiver transition
+            database.
+        filename (str): Target destination path for the JSON graph file.
+    """
     data = nx.node_link_data(graph)
     temp_filename = filename + f".tmp.{os.getpid()}"
     with open(temp_filename, "w") as f:
@@ -27,6 +43,15 @@ def save_database_graph(graph: nx.DiGraph, filename: str):
 
 
 def load_database_graph(filename: str) -> nx.DiGraph:
+    """Deserialize a NetworkX directed graph from a JSON node-link file.
+
+    Args:
+        filename (str): Path to the JSON graph file on disk.
+
+    Returns:
+        nx.DiGraph: The reconstructed directed graph, or an empty graph if the
+            target file does not exist.
+    """
     if os.path.exists(filename):
         with open(filename) as f:
             return nx.node_link_graph(json.load(f))

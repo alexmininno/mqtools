@@ -1,3 +1,9 @@
+r"""Generation and database of affine Dynkin quivers.
+
+Constructs simply laced and non-simply laced affine Dynkin diagrams across
+infinite families (A, B, C, D) and exceptional algebras (E6, E7, E8, F4, G2).
+"""
+
 from collections.abc import Generator
 
 import networkx as nx
@@ -260,6 +266,7 @@ class AffineDynkinQuivers:
         return False
 
     def __iter__(self) -> Generator[Quiver]:
+        """Yield generated Dynkin quivers matching the specified filters."""
         seen_hashes = set() if self.unique else None
 
         # Priority order: A, D, E, C, B, F, G

@@ -1,3 +1,9 @@
+r"""Quiver subtraction algorithms for Kraft--Procesi elementary transitions.
+
+Subtracts affine Dynkin subquivers from 3d N=4 magnetic quivers and restores
+gauge balance via node rebalancing rules on spectator nodes.
+"""
+
 import copy
 from collections.abc import Generator
 

@@ -1,3 +1,9 @@
+r"""Highest Weight Generating (HWG) functions and inverse series transformations.
+
+Encodes representation-graded Hilbert series into rational generating functions
+over highest weight fugacities, and inverts them back to character expansions.
+"""
+
 import sympy as sp
 
 

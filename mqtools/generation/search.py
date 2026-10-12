@@ -1,3 +1,9 @@
+r"""Combinatorial search and database generation for star and partition quivers.
+
+Enumerates admissible nilpotent orbit partition configurations to build
+structured databases of 3d N=4 star-shaped magnetic quivers.
+"""
+
 import itertools
 from collections.abc import Generator
 
@@ -84,10 +90,17 @@ class StarQuiverDatabase:
         Args:
             N (int): Rank of the central node.
             k (int): Number of T[SU(N)] tails to attach.
-            min_hb (int, optional): Minimum Higgs Branch dimension (inclusive).
-            max_hb (int, optional): Maximum Higgs Branch dimension (inclusive).
-            min_cb (int, optional): Minimum Coulomb Branch dimension (inclusive).
-            max_cb (int, optional): Maximum Coulomb Branch dimension (inclusive).
+            min_hb (int, optional): Minimum Higgs Branch dimension
+                (inclusive).
+            max_hb (int, optional): Maximum Higgs Branch dimension
+                (inclusive).
+            min_cb (int, optional): Minimum Coulomb Branch dimension
+                (inclusive).
+            max_cb (int, optional): Maximum Coulomb Branch dimension
+                (inclusive).
+            central_node_type (str, optional): Lie algebra type of the central
+                gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
+                to "U".
         """
         self.N = N
         self.k = k
@@ -319,6 +332,9 @@ class E8QuiverDatabase(StarQuiverDatabase):
             max_hb (int, optional): Maximum Higgs Branch dimension.
             min_cb (int, optional): Minimum Coulomb Branch dimension.
             max_cb (int, optional): Maximum Coulomb Branch dimension.
+            central_node_type (str, optional): Lie algebra type of the central
+                gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
+                to "U".
         """
         super().__init__(
             N,
@@ -336,6 +352,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
         self.s5 = [p for p in self.partitions if len(p) >= 6]
 
     def __iter__(self) -> Generator[list[list[int]]]:
+        """Yield admissible partition configurations for E8 star quivers."""
         # Iterate over product of sets
         for p1 in self.s1:
             for p2 in self.s2:
@@ -384,6 +401,9 @@ class E7QuiverDatabase(StarQuiverDatabase):
             max_hb (int, optional): Maximum Higgs Branch dimension.
             min_cb (int, optional): Minimum Coulomb Branch dimension.
             max_cb (int, optional): Maximum Coulomb Branch dimension.
+            central_node_type (str, optional): Lie algebra type of the central
+                gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
+                to "U".
         """
         super().__init__(
             N,
@@ -399,6 +419,7 @@ class E7QuiverDatabase(StarQuiverDatabase):
         self.s3 = [p for p in self.partitions if len(p) >= 4]
 
     def __iter__(self) -> Generator[list[list[int]]]:
+        """Yield admissible partition configurations for E7 star quivers."""
         # Iterate p1 in s1
         for p1 in self.s1:
             # Iterate (p2, p3) in combinations_with_replacement(s3, 2)

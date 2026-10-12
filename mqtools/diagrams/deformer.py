@@ -1,3 +1,9 @@
+r"""Deformer diagram generation tracking full quiver mutation networks.
+
+Constructs directed state-space graphs capturing elementary quiver
+deformations and leaf transitions across parent and daughter theories.
+"""
+
 import networkx as nx
 
 from ..deformation.deformer import QuiverDeformer

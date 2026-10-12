@@ -1,3 +1,9 @@
+r"""Core data structures representing quiver nodes, edges, and topologies.
+
+Defines the foundational QuiverNode and Quiver container classes that encode
+gauge algebra assignments, flavor flags, and adjacency data for moduli spaces.
+"""
+
 from dataclasses import dataclass
 
 import networkx as nx
@@ -26,6 +32,7 @@ class QuiverNode:
     epsilon: int = 0
 
     def __post_init__(self):
+        """Validate gauge algebra and parity parameters."""
         if self.epsilon not in (0, 1):
             raise ValueError(f"epsilon must be 0 or 1, got {self.epsilon}")
         if self.epsilon == 1 and self.algebra != "SO":
@@ -50,7 +57,7 @@ class QuiverNode:
         return self.rank
 
     def __hash__(self):
-        # Allow usage as dictionary key if needed, though usually we use index
+        """Return the object identity hash."""
         return hash(id(self))
 
 

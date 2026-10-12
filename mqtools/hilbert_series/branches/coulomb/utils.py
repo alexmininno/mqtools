@@ -1,3 +1,9 @@
+r"""Topological graph utilities for Coulomb branch Hilbert series evaluation.
+
+Provides cut-vertex detection, branch decomposition of gauge graphs, and
+fugacity coordinate mappings across disconnected subquivers.
+"""
+
 import functools
 import itertools
 from collections import Counter, defaultdict

@@ -1,3 +1,9 @@
+r"""User-facing Quiver class integrating topological, physical, and plot methods.
+
+Extends the core quiver graph representation with methods for computing moduli
+space dimensions, balance vectors, unframing operations, and visual rendering.
+"""
+
 # Re-export QuiverNode and CoreQuiver functionality
 from . import analysis, physics, plotting
 from .core import Quiver as CoreQuiver
@@ -19,6 +25,18 @@ class Quiver(CoreQuiver):
         strict_validation: bool = False,
         graph_type: str = "A",
     ):
+        """Initializes the Quiver, computing node excesses and connectivity.
+
+        Args:
+            node_list (list[QuiverNode]): Node specifications defining gauge
+                algebras, ranks, and flavor types.
+            edges_list (list[tuple[int, int] | tuple[int, int, int]]): Edge
+                connections and associated hypermultiplet multiplicities.
+            strict_validation (bool): If True, raises on underbalanced gauge
+                nodes. Defaults to False.
+            graph_type (str): Dynkin classification or family identifier
+                (e.g., 'A', 'B', 'C', 'D'). Defaults to 'A'.
+        """
         super().__init__(node_list, edges_list, strict_validation, graph_type)
         self.compute_excess()
         self.compute_connection()

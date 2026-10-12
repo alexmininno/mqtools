@@ -1,3 +1,9 @@
+r"""Matplotlib visualization routines for magnetic quivers.
+
+Renders quiver diagrams with gauge and flavor node geometries, rank labels,
+and directed edge multiplicity annotations.
+"""
+
 import matplotlib.pyplot as plt
 import networkx as nx
 

@@ -1,3 +1,9 @@
+r"""Base classes and plotting foundations for quiver transition diagrams.
+
+Provides graph-building workflows, layout engines, and Matplotlib rendering
+utilities for hierarchical moduli space directed graphs.
+"""
+
 import matplotlib.pyplot as plt
 import networkx as nx
 

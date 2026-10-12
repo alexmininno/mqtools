@@ -1,3 +1,9 @@
+r"""Hyper-K\"ahler quotient subtraction engine for magnetic quivers.
+
+Implements unitary, classical, and orthosymplectic quotient subtractions
+governed by external leg and junction matching rules with node rebalancing.
+"""
+
 import copy
 from collections.abc import Generator
 
@@ -21,17 +27,27 @@ class BaseQuotientSubtraction(BaseDeformer):
     def _match_quotient_subgraph(
         self, sub: SubQuiver, template: Quiver
     ) -> Generator[dict]:
-        r"""Yields valid graph mappings obeying the External Leg Rule and Junction Rule for quotient subtractions.
+        r"""Yields valid graph mappings obeying External Leg and Junction Rules.
 
-        Subtracting a quotient quiver $\mathcal{Q}$ from a parent quiver $\mathcal{G}$ requires aligning $\mathcal{Q}$ along the external topological boundaries of $\mathcal{G}$. Assuming $\mathcal{Q}$ possesses a linear topology (e.g. $\text{SU}(n)$ or classical strings), we first extract the leaf nodes $n \in \mathcal{Q}$ satisfying $\text{deg}(n) \le 1$. We trace the external legs of $\mathcal{G}$ via depth-first search. Alignment demands mapping the leaf of $\mathcal{Q}$ to a corresponding leaf in $\mathcal{G}$. If the path intersects a junction $v \in \mathcal{G}$ with $\text{deg}(v) > 2$, the Junction Rule dictates that the mapped node $u \in \mathcal{Q}$ carries rank $\text{rank}(u) \le 2$. We yield valid mappings as dictionaries.
+        Subtracting a quotient quiver $\mathcal{Q}$ from a parent quiver
+        $\mathcal{G}$ requires aligning $\mathcal{Q}$ along the external
+        topological boundaries of $\mathcal{G}$. Assuming $\mathcal{Q}$ has a
+        linear topology, we extract leaf nodes $n \in \mathcal{Q}$ satisfying
+        $\text{deg}(n) \le 1$ and trace external legs of $\mathcal{G}$ via
+        depth-first search. Alignment maps the leaf of $\mathcal{Q}$ to a
+        corresponding leaf in $\mathcal{G}$. If the path intersects a junction
+        $v \in \mathcal{G}$ with $\text{deg}(v) > 2$, the Junction Rule
+        dictates that the mapped node $u \in \mathcal{Q}$ carries rank
+        $\text{rank}(u) \le 2$.
 
-        Arguments:
-        - `sub` (`SubQuiver`): Deprecated internal subgraph reference (passed as `None`).
-        - `template` (`Quiver`): The linear quotient quiver $\mathcal{Q}$ acting as the subtraction template.
+        Args:
+            sub (SubQuiver): Deprecated internal subgraph reference (passed as
+                `None`).
+            template (Quiver): The linear quotient quiver $\mathcal{Q}$ acting
+                as the subtraction template.
 
         Yields:
-        - `Generator[dict, None, None]`: An iterator producing valid index mappings from parent nodes to template nodes.
-        r
+            dict: Valid index mappings from parent nodes to template nodes.
         """
         # 1. Identify leaf nodes of the template
         t_g = template.graph
@@ -68,19 +84,25 @@ class BaseQuotientSubtraction(BaseDeformer):
         def find_paths(
             current_q: int, path_idx: int, current_mapping: dict, visited: set
         ):
-            r"""Executes a depth-first search tracing paths in the parent quiver matching the template length.
+            r"""Traces parent paths matching template length via DFS.
 
-            This topological trace enforces two strict conditions. Edges traversed between parent nodes have unit weight, restricting paths to simply-laced connections. The trace also enforces the Junction Rule: if a parent node $q$ is a junction ($\text{deg}(q) > 2$), the corresponding template node $t$ must satisfy $\text{rank}(t) \le 2$.
+            This topological trace enforces two strict conditions. Edges
+            traversed between parent nodes have unit weight, restricting paths
+            to simply-laced connections. The trace also enforces the Junction
+            Rule: if a parent node $q$ is a junction ($\text{deg}(q) > 2$), the
+            corresponding template node $t$ must satisfy $\text{rank}(t) \le 2$.
 
-            Arguments:
-            - `current_q` (`int`): The current node index in the parent quiver.
-            - `path_idx` (`int`): The current index along the template path sequence.
-            - `current_mapping` (`dict`): The actively constructed dictionary mapping parent indices to template indices.
-            - `visited` (`set`): Set of parent nodes already visited to prevent cycles.
+            Args:
+                current_q (int): Current node index in the parent quiver.
+                path_idx (int): Current index along the template path sequence.
+                current_mapping (dict): Mapping from parent indices to template
+                    indices.
+                visited (set): Set of parent nodes already visited to prevent
+                    cycles.
 
             Yields:
-            - `Generator[dict, None, None]`: Completed mapping dictionaries once the sequence reaches full template length.
-            r
+                dict: Completed mapping dictionary once sequence reaches full
+                    template length.
             """
             if path_idx == len(t_path):
                 yield current_mapping
@@ -202,13 +224,20 @@ class BaseQuotientSubtraction(BaseDeformer):
     ) -> None:
         r"""Hook defining gauge node rebalancing post-subtraction.
 
-        Subtracting a quotient subgraph leaves remaining nodes $\mathcal{N} \subset \mathcal{G}$ with an excess deficit. We rebalance the quiver to restore the original excess configuration $\mathcal{E}$ for non-flavor nodes. Subclasses override this method to inject appropriate gauge nodes (e.g. $\text{U}(1)$ or $C_1$) and add edges to absorb the deficit.
+        Subtracting a quotient subgraph leaves remaining nodes
+        $\mathcal{N} \subset \mathcal{G}$ with an excess deficit. We rebalance
+        the quiver to restore the original excess configuration $\mathcal{E}$
+        for non-flavor nodes. Subclasses override this method to inject
+        appropriate gauge nodes (e.g. $\text{U}(1)$ or $C_1$) and add edges to
+        absorb the deficit.
 
-        Arguments:
-        - `result` (`Quiver`): The intermediate quiver object post-rank subtraction.
-        - `remaining_nodes` (`List[int]`): List of integer indices corresponding to the surviving non-flavor gauge nodes.
-        - `original_excess` (`dict`): Mapping from gauge node index to its initial topological excess before subtraction.
-        r
+        Args:
+            result (Quiver): The intermediate quiver object post-rank
+                subtraction.
+            remaining_nodes (list[int]): Integer indices of surviving
+                non-flavor gauge nodes.
+            original_excess (dict): Mapping from gauge node index to initial
+                topological excess before subtraction.
         """
         raise NotImplementedError("Subclasses must implement _rebalance.")
 
@@ -324,8 +353,6 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     Arguments:
     - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
     - `target_graph_type` (`str`): The algebraic type of the resulting graph (e.g., "B", "C").
-    - `subtraction_type` (`str`, optional): The specific classical algebra subtraction operation to perform. Defaults to "SO".
-    r
     """
 
     def __init__(
@@ -334,6 +361,15 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
         target_graph_type: str,
         subtraction_type: str = "SO",
     ):
+        """Initializes the classical quotient quiver subtraction engine.
+
+        Args:
+            quiver (Quiver): The parent quiver subject to quotient subtraction.
+            target_graph_type (str): The Cartan classification of the folded
+                quiver (e.g., "B", "C").
+            subtraction_type (str): Classical family subtracted ("SO" or
+                "USp"). Defaults to "SO".
+        """
         super().__init__(quiver)
         self.target_graph_type = target_graph_type
         self.subtraction_type = subtraction_type

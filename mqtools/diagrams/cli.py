@@ -1,3 +1,9 @@
+r"""Command-line visualization tools for extracting and plotting spines.
+
+Implements depth-first search graph traversal to trace individual physical
+transition chains through complex moduli space Hasse diagrams.
+"""
+
 import copy
 
 from .hasse import HasseDiagram

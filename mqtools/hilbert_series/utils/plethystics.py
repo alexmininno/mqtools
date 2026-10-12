@@ -1,3 +1,9 @@
+r"""Plethystic operations for graded polynomial series and character rings.
+
+Implements fermionic and bosonic plethystic exponentials (PE) and logarithms
+(PL) order-by-order for multi-graded moduli space Hilbert series.
+"""
+
 from collections import defaultdict
 from functools import singledispatch
 from typing import Any, Literal, overload
@@ -561,6 +567,17 @@ class PolySeries:
     def __init__(
         self, coeffs, max_order, min_free_gb=0.0, max_terms=10_000_000
     ):
+        """Initializes the polynomial power series container.
+
+        Args:
+            coeffs (list[dict]): Monomial coefficient dictionaries indexed by
+                the power of $t$.
+            max_order (int): Truncation order of the series expansion in $t$.
+            min_free_gb (float): Required free memory threshold in gigabytes.
+                Defaults to 0.0.
+            max_terms (int): Maximum total monomial count allowed across all
+                orders. Defaults to 10_000_000.
+        """
         self.coeffs = coeffs
         self.max_order = max_order
         self.min_free_gb = min_free_gb
@@ -643,6 +660,7 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     def __add__(self, other):
+        """Add two polynomial series order-by-order."""
         res = [self.coeffs[n].copy() for n in range(self.max_order + 1)]
         for n in range(min(self.max_order, other.max_order) + 1):
             for k, v in other.coeffs[n].items():
@@ -652,6 +670,7 @@ class PolySeries:
         return out
 
     def __mul__(self, other):
+        """Compute Cauchy product of two polynomial series."""
         res = [defaultdict(int) for _ in range(self.max_order + 1)]
         for n1 in range(self.max_order + 1):
             c1 = self.coeffs[n1]

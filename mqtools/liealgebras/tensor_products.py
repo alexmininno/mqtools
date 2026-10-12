@@ -26,10 +26,19 @@ class RepSum(dict):
     """
 
     def __init__(self, root_space, *args, **kwargs):
+        """Initializes the formal representation sum over a root space.
+
+        Args:
+            root_space (RootSpace): Root space instance defining the Lie
+                algebra and Cartan matrix.
+            *args: Positional arguments forwarded to `dict.__init__`.
+            **kwargs: Keyword arguments forwarded to `dict.__init__`.
+        """
         super().__init__(*args, **kwargs)
         self.root_space = root_space
 
     def __add__(self, other):
+        """Add two representation sums sharing the same root space."""
         if not isinstance(other, RepSum):
             raise TypeError("Can only add RepSum to RepSum.")
         if self.root_space.alg_str != other.root_space.alg_str:
@@ -45,6 +54,7 @@ class RepSum(dict):
         return res
 
     def __sub__(self, other):
+        """Subtract one representation sum from another."""
         if not isinstance(other, RepSum):
             raise TypeError("Can only subtract RepSum from RepSum.")
         if self.root_space.alg_str != other.root_space.alg_str:
@@ -60,6 +70,7 @@ class RepSum(dict):
         return res
 
     def __rmul__(self, scalar):
+        """Scale representation multiplicities by an integer scalar."""
         if not isinstance(scalar, int):
             raise TypeError("Scalar multiplication must be an integer.")
         res = RepSum(self.root_space)
@@ -68,9 +79,11 @@ class RepSum(dict):
         return res
 
     def __mul__(self, scalar):
+        """Scale representation multiplicities by an integer scalar."""
         return self.__rmul__(scalar)
 
     def __str__(self):
+        """Return LaTeX string representation of the direct sum."""
         terms = []
         for w, m in sorted(self.items(), key=lambda x: (-sum(x[0]), x[0])):
             w_str = f"[{', '.join(map(str, w))}]"
@@ -83,6 +96,7 @@ class RepSum(dict):
         return "$" + " \\oplus ".join(terms) + "$"
 
     def __repr__(self):
+        """Return LaTeX string representation of the direct sum."""
         return self.__str__()
 
 

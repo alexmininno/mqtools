@@ -1,3 +1,9 @@
+r"""Core orchestration routines for Coulomb branch Hilbert series.
+
+Provides entry points for computing unrefined and refined Coulomb branch
+Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
+"""
+
 # Numba imports
 
 
@@ -34,30 +40,42 @@ def hilbert_series_coulomb(
 ):
     """Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 
-    This function implements the monopole formula. It automatically determines whether
-    to use a Dynamic Programming (DP) algorithm or a Depth-First Search (DFS) algorithm
-    based on the estimated computational complexity (width of the gauge node dependency graph).
-    For orthosymplectic quivers, it evaluates both integer and half-integer flux sectors
-    and returns them as a tuple.
+    This function implements the monopole formula. It automatically determines
+    whether to use a Dynamic Programming (DP) algorithm or Depth-First Search
+    (DFS) algorithm based on the estimated computational complexity (width of
+    the gauge node dependency graph). For orthosymplectic quivers, it evaluates
+    both integer and half-integer flux sectors and returns them as a tuple.
 
     Args:
         quiver (Quiver): The quiver diagram object.
-        max_flux (int, optional): The maximum flux value to truncate the infinite sum. Defaults to `order`.
+        max_flux (int, optional): The maximum flux value to truncate the
+            infinite sum. Defaults to `order`.
         order (int): The maximum order of the t expansion. Defaults to 10.
-        gauge_fix (bool, optional): Whether to apply U(1) gauge fixing. Automatically determined if None.
-        as_list (bool): If True, returns a list of coefficients. If False, returns a sympy expression. Defaults to True.
-        max_mem_gb (int): Maximum memory in GB allowed for the DP state space. Defaults to 40.
-        dp_width_threshold (int): Max dependency width before switching to DFS. Defaults to 5.
-        dp_state_threshold (int): Max expected DP states before switching to DFS. Defaults to 1000000.
-        num_cpus (int): Number of CPU threads to use for parallel Numba execution. Defaults to 1.
-        force_dfs (bool): If True, forces the use of the DFS algorithm. Defaults to False.
-        refined (bool): If True, retains global symmetry fugacities (topological fugacities). Defaults to False.
+        decoupling_node (bool, optional): Whether to decouple an overall U(1)
+            gauge node. If None, automatically determined.
+        as_list (bool): If True, returns a list of coefficients. If False,
+            returns a sympy expression. Defaults to True.
+        double_charge (bool, optional): Whether magnetic monopole charges are
+            doubled in orthosymplectic quivers. Defaults to False.
+        max_mem_gb (int): Maximum memory in GB allowed for the DP state space.
+            Defaults to 40.
+        dp_width_threshold (int): Max dependency width before switching to DFS.
+            Defaults to 5.
+        dp_state_threshold (int): Max expected DP states before switching to
+            DFS. Defaults to 1000000.
+        num_cpus (int): Number of CPU threads to use for parallel Numba
+            execution. Defaults to 1.
+        force_dfs (bool): If True, forces the use of the DFS algorithm.
+            Defaults to False.
+        refined (bool): If True, retains global symmetry fugacities
+            (topological fugacities). Defaults to False.
 
     Returns:
         If the quiver is purely unitary:
             List or sympy.Expr: The evaluated Coulomb branch Hilbert series.
         If the quiver contains orthosymplectic nodes:
-            Tuple: (HS_integer, HS_half_integer), where each element is a List or sympy.Expr.
+            Tuple: (HS_integer, HS_half_integer), where each element is a
+                List or sympy.Expr.
     """
     if max_flux is None:
         max_flux = order
@@ -141,29 +159,42 @@ def hilbert_series_wreathed_coulomb(
     refined=False,
     double_charge=False,
 ):
-    """Computes the Wreathed Coulomb Branch Hilbert Series of the given quiver theory.
+    """Computes Wreathed Coulomb Branch Hilbert Series of quiver theory.
 
-    This function computes the twisted Hilbert series by averaging over the elements of a given
-    symmetry group (usually a subgroup of the quiver automorphism group).
+    This function computes the twisted Hilbert series by averaging over
+    elements of a given symmetry group (typically a subgroup of the quiver
+    automorphism group).
 
     Args:
         quiver (Quiver): The quiver diagram object.
-        group (list, optional): The explicit group elements (permutations) to average over.
-        generators (list, optional): Group generators to construct the group if not provided.
+        group (list, optional): Explicit group elements (permutations) to
+            average over.
+        generators (list, optional): Group generators to construct the group
+            if not provided.
         max_flux (int, optional): The maximum flux value. Defaults to `order`.
         order (int): The maximum order of the t expansion. Defaults to 10.
-        decoupling_node (bool, optional): Whether to apply U(1) gauge fixing. Automatically determined if None.
-        as_list (bool): If True, returns a list of coefficients. If False, returns a sympy expression. Defaults to True.
-        max_mem_gb (int): Maximum memory in GB allowed for the DP state space. Defaults to 40.
-        dp_width_threshold (int): Max dependency width before switching to DFS. Defaults to 5.
-        dp_state_threshold (int): Max expected DP states before switching to DFS. Defaults to 1000000.
-        num_cpus (int): Number of CPU threads to use for parallel execution. Defaults to 1.
-        force_dfs (bool): If True, forces the use of the DFS algorithm. Defaults to False.
-        refined (bool): If True, retains global symmetry fugacities. Defaults to False.
+        decoupling_node (bool, optional): Whether to decouple an overall U(1)
+            gauge node. If None, automatically determined.
+        as_list (bool): If True, returns a list of coefficients. If False,
+            returns a sympy expression. Defaults to True.
+        double_charge (bool, optional): Whether magnetic monopole charges are
+            doubled in orthosymplectic quivers. Defaults to False.
+        max_mem_gb (int): Maximum memory in GB allowed for the DP state space.
+            Defaults to 40.
+        dp_width_threshold (int): Max dependency width before switching to DFS.
+            Defaults to 5.
+        dp_state_threshold (int): Max expected DP states before switching to
+            DFS. Defaults to 1000000.
+        num_cpus (int): Number of CPU threads to use for parallel execution.
+            Defaults to 1.
+        force_dfs (bool): If True, forces the use of the DFS algorithm.
+            Defaults to False.
+        refined (bool): If True, retains global symmetry fugacities. Defaults
+            to False.
 
     Returns:
         If the quiver is purely unitary:
-            List or sympy.Expr: The averaged twisted Coulomb branch Hilbert series.
+            List or sympy.Expr: Averaged twisted Coulomb branch Hilbert series.
         If the quiver contains orthosymplectic nodes:
             Tuple: (HS_integer, HS_half_integer).
     """

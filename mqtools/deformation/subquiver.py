@@ -1,3 +1,9 @@
+r"""Subquiver data structures and subgraph iteration utilities.
+
+Encapsulates matched subquiver instances and provides generators to iterate
+over valid topological embeddings of Dynkin diagrams inside parent quivers.
+"""
+
 from collections.abc import Generator
 from dataclasses import dataclass
 
@@ -90,6 +96,13 @@ class SubQuiver:
 
 
 class SubQuiverIterator:
+    r"""Iterate over connected induced subquivers of a parent quiver.
+
+    Generates all connected induced subgraphs with node cardinality within
+    the interval $[k_{\text{min}}, k_{\text{max}}]$, yielding smaller
+    subquivers prior to larger ones via breadth-first search over node subsets.
+    """
+
     def __init__(
         self, quiver: Quiver, min_nodes: int = 2, max_nodes: int | None = None
     ):

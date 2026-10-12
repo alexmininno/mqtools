@@ -1,3 +1,9 @@
+r"""Core orchestration routines for Higgs branch Hilbert series calculations.
+
+Provides the primary interface for evaluating refined and unrefined Higgs branch
+Hilbert series via plethystic exponentials and Molien--Weyl integrals.
+"""
+
 from .evaluation import _evaluate_hs_higgs
 
 

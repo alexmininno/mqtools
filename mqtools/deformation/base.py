@@ -1,3 +1,10 @@
+r"""Base classes and topological traversal algorithms for quiver deformations.
+
+Provides abstract deformer interfaces and graph-walking routines, including
+external leg identification and subgraph matching for Kraft--Procesi
+transitions.
+"""
+
 from collections.abc import Generator
 
 import networkx as nx
