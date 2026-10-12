@@ -9496,32 +9496,72 @@ of \texttt{sympy.Symbol}): The flattened list of variables.
 
 \subsubsection{\texorpdfstring{\texttt{IdentifyAndMap}}{IdentifyAndMap}}\label{identifyandmap}
 
-Identifies the Lie algebra corresponding to the character polynomial
-\texttt{poly} and computes the Weyl mapping from \texttt{vars\_source}
-to \texttt{vars\_target}. It determines the dimension by evaluating the
-character at \(1\), determines candidate algebras, and attempts to find
-a matching simple root basis.
+Identifies the Lie algebra \(\mathfrak{g}\) corresponding to an unrefined or refined character polynomial \(\chi(z)\) and computes the coordinate isomorphism mapping the source quiver fugacities \(z_i\) to simple root target fugacities \(y_j\). The representation dimension is determined by the unrefined evaluation:
+\[ \dim(R) = \lim_{z \to 1} \chi(z_1, \dots, z_k) \]
 
-\textbf{Formula:} \[ \chi(x)\Big|_{x=1} = \dim(R) \] followed by the
-identification of the permutation matrix matching
-\(\text{vars}_{\text{source}}\) to \(\text{vars}_{\text{target}}\).
+The identification algorithm systematically traverses four computational search depths:
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item \textbf{Depth 1 (Simple Lie algebras):} Evaluates simple Cartan types having \(\mathrm{rank}(\mathfrak{g}) = k\) and \(\dim(\mathfrak{g}) = \dim(R)\).
+\item \textbf{Depth 2 (Direct sum decompositions):} Evaluates semisimple direct sums \(\mathfrak{g} = \bigoplus_a \mathfrak{g}_a\) with \(\sum_a \mathrm{rank}(\mathfrak{g}_a) = k\) and \(\sum_a \dim(\mathfrak{g}_a) = \dim(R)\).
+\item \textbf{Depth 3 (Subalgebra branching):} Identifies embeddings \(H \subset G\) where \(\mathrm{rank}(G) > k\) and \(\mathrm{rank}(H) = k\) via breadth-first search over Dynkin--McKay projection matrices \(P \in \mathbb{Q}^{k \times R_G}\). Characters of \(H\) are evaluated by analytical substitution:
+\[ x_i \mapsto \prod_{j=1}^k y_j^{P_{ji}} \]
+\item \textbf{Depth 4 (Partial unrefinements):} Reconstructs unrefinements where the source polynomial depends on fewer fugacities than the flavor symmetry rank (\(k < \mathrm{rank}(\mathfrak{g})\)). Such reductions occur in outer-automorphism wreathed quivers and twisted Coulomb branches. For each candidate parent algebra \(G\) satisfying \(\dim(G) = \dim(R)\), target simple-root fugacities \(y_j\) receive assignments from a monomial pool:
+\[ \mathcal{P} = \{1\} \cup \bigcup_{i=1}^k \{z_i, z_i^2, z_i^{1/2}\} \cup \bigcup_{i=1}^k \{z_i^{-1}, z_i^{-2}, z_i^{-1/2}\} \]
+Root-lattice quadratic and square-root powers reflect the weight conversion between simple root coordinates (\(y^2\)) and unitary gauge node fugacities (\(z\)). If \(\chi(z)\) contains fractional powers with denominator 3, the pool incorporates \(\{z_i^{\pm 1/3}\}\). Numerical screening under prime substitutions \(\nu: z_i \mapsto p_i\) prunes the product space \(\mathcal{P}^{\mathrm{rank}(G)}\) before symbolic validation:
+\[ \chi_G(y_j \mapsto p_j(z)) - \chi(z) = 0 \]
+\end{enumerate}
 
-\textbf{Arguments:} - \texttt{poly} (\texttt{sympy.Expr}): The character
-polynomial. - \texttt{vars\_source} (\texttt{list} of
-\texttt{sympy.Symbol}): The source variables. - \texttt{vars\_target}
-(\texttt{list} of \texttt{sympy.Symbol}): The target variables.
+Providing \texttt{nodes} (either the node count \(n\) or a \texttt{Quiver} instance) physically constrains the maximal global flavor rank \(\mathrm{rank}(G) \le n - 1\) (or \(\le n\) when flavor nodes are present) and restricts abelian factors to at most \(\mathrm{U}(1)^{n-1}\).
+
+\textbf{Arguments:}
+\begin{itemize}
+\item \texttt{poly} (\texttt{sympy.Expr}): Character polynomial expanded in source fugacities.
+\item \texttt{vars\_source} (\texttt{list}): Sequence of symbolic or string variables representing source fugacities.
+\item \texttt{vars\_target} (\texttt{list}, optional): Sequence of target variables to receive the simple root coordinate basis. Defaults to \texttt{[y1, ..., yk]}.
+\item \texttt{depth} (\texttt{int}, optional): Search depth cutoff (\(1\) to \(4\)). Defaults to \(2\).
+\item \texttt{nodes} (\texttt{int} or \texttt{Quiver}, optional): Quiver node count or \texttt{Quiver} instance used to physically bound the flavor symmetry rank. Defaults to \texttt{None}.
+\item \texttt{allow\_inverses} (\texttt{bool}, optional): If \texttt{True}, includes inverse monomials \(z_i^{-1}\) into Depth 4 unrefinement pools. Defaults to \texttt{False}.
+\item \texttt{return\_all} (\texttt{bool}, optional): If \texttt{True}, returns all matching configurations rather than terminating on the first match. Defaults to \texttt{False}.
+\item \texttt{verbose} (\texttt{bool}, optional): If \texttt{True}, prints diagnostic logging across search depths. Defaults to \texttt{False}.
+\end{itemize}
+
+\textbf{Returns:}
+\begin{itemize}
+\item \texttt{dict} or \texttt{list[dict]} or \texttt{str}: A dictionary containing \texttt{'config'}, \texttt{'mapping'}, \texttt{'depth'}, and optional branching or unrefinement metadata. Returns \texttt{"No match found"} (or \texttt{[]}) if unmatched.
+\end{itemize}
 
 \textbf{Example Usage:}
 
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ IdentifyAndMap, GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ IdentifyAndMap, MakeItCharacter}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.branching\_rules }\ImportTok{import}\NormalTok{ projection\_matrix}
 
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{poly\_src }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
-\BuiltInTok{print}\NormalTok{(IdentifyAndMap(poly\_src, x, y\_vars))}
+\CommentTok{\# Depth 1: Simple algebra isomorphism}
+\NormalTok{z1, z2 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}z1 z2\textquotesingle{}}\NormalTok{)}
+\NormalTok{c\_a2 }\OperatorTok{=}\NormalTok{ MakeItCharacter([}\StringTok{\textquotesingle{}A2\textquotesingle{}}\NormalTok{], [z1, z2])[}\DecValTok{0}\NormalTok{]}
+\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_a2, [z1, z2], depth}\OperatorTok{=}\DecValTok{1}\NormalTok{))}
+
+\CommentTok{\# Depth 2: Direct sum isomorphism}
+\NormalTok{z1, z2, z3 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}z1 z2 z3\textquotesingle{}}\NormalTok{)}
+\NormalTok{c\_sum }\OperatorTok{=}\NormalTok{ MakeItCharacter([}\StringTok{\textquotesingle{}A1 + A2\textquotesingle{}}\NormalTok{], [z1, z2, z3])[}\DecValTok{0}\NormalTok{]}
+\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_sum, [z1, z2, z3], depth}\OperatorTok{=}\DecValTok{2}\NormalTok{))}
+
+\CommentTok{\# Depth 3: Subalgebra branching embedding (C4 in E6)}
+\NormalTok{P }\OperatorTok{=}\NormalTok{ projection\_matrix(}\StringTok{\textquotesingle{}E6\textquotesingle{}}\NormalTok{, }\StringTok{\textquotesingle{}F4\textquotesingle{}}\NormalTok{)}
+\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\SpecialStringTok{f\textquotesingle{}x}\SpecialCharTok{\{}\NormalTok{i}\OperatorTok{+}\DecValTok{1}\SpecialCharTok{\}}\SpecialStringTok{\textquotesingle{}}\NormalTok{) }\KeywordTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{6}\NormalTok{)]}
+\NormalTok{y }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\SpecialStringTok{f\textquotesingle{}y}\SpecialCharTok{\{}\NormalTok{j}\OperatorTok{+}\DecValTok{1}\SpecialCharTok{\}}\SpecialStringTok{\textquotesingle{}}\NormalTok{) }\KeywordTok{for}\NormalTok{ j }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{4}\NormalTok{)]}
+\NormalTok{c\_e6 }\OperatorTok{=}\NormalTok{ MakeItCharacter([}\StringTok{\textquotesingle{}E6\textquotesingle{}}\NormalTok{], x)[}\DecValTok{0}\NormalTok{]}
+\NormalTok{rules }\OperatorTok{=}\NormalTok{ \{x[i]: sp.Mul(}\OperatorTok{*}\NormalTok{[y[j]}\OperatorTok{**}\BuiltInTok{int}\NormalTok{(}\BuiltInTok{round}\NormalTok{(P[j, i])) }\KeywordTok{for}\NormalTok{ j }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{4}\NormalTok{)]) }\KeywordTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{6}\NormalTok{)\}}
+\NormalTok{c\_branched }\OperatorTok{=}\NormalTok{ sp.expand(c\_e6.subs(rules))}
+\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_branched, y, depth}\OperatorTok{=}\DecValTok{3}\NormalTok{, nodes}\OperatorTok{=}\DecValTok{7}\NormalTok{))}
+
+\CommentTok{\# Depth 4: Partial unrefinement with root-lattice fractional powers (SO(4) x SO(4) in D5 wreathed quiver)}
+\NormalTok{z2 }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}z2\textquotesingle{}}\NormalTok{)}
+\NormalTok{c\_wreathed }\OperatorTok{=}\NormalTok{ }\DecValTok{4} \OperatorTok{*}\NormalTok{ z2 }\OperatorTok{+}\NormalTok{ }\DecValTok{4} \OperatorTok{+}\NormalTok{ }\DecValTok{4} \OperatorTok{/}\NormalTok{ z2}
+\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_wreathed, [z2], depth}\OperatorTok{=}\DecValTok{4}\NormalTok{, allow\_inverses}\OperatorTok{=}\KeywordTok{True}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9529,12 +9569,10 @@ polynomial. - \texttt{vars\_source} (\texttt{list} of
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\NormalTok{Input Source Rank (found): 2 | Init Target Rank: 2 | Dimension: 8}
-\NormalTok{Testing configurations for rank 3...}
-\NormalTok{Testing configurations for rank 2...}
-\NormalTok{  {-}\textgreater{} Testing config: A2}
-\NormalTok{Match Found with A2!}
-\NormalTok{\{\textquotesingle{}config\textquotesingle{}: \textquotesingle{}A2\textquotesingle{}, \textquotesingle{}mapping\textquotesingle{}: \{x1: y1, x2: y2\}\}}
+\NormalTok{\{\textquotesingle{}config\textquotesingle{}: \textquotesingle{}A2\textquotesingle{}, \textquotesingle{}mapping\textquotesingle{}: \{z1: 1/y1, z2: 1/y2\}, \textquotesingle{}depth\textquotesingle{}: 1\}}
+\NormalTok{\{\textquotesingle{}config\textquotesingle{}: \textquotesingle{}A1 + A2\textquotesingle{}, \textquotesingle{}mapping\textquotesingle{}: \{z1: 1/y1, z2: y2/y3, z3: 1/y3\}, \textquotesingle{}depth\textquotesingle{}: 2\}}
+\NormalTok{\{\textquotesingle{}config\textquotesingle{}: \textquotesingle{}C4\textquotesingle{}, \textquotesingle{}parent\textquotesingle{}: \textquotesingle{}E6\textquotesingle{}, \textquotesingle{}branching\textquotesingle{}: \textquotesingle{}E6 {-}\textgreater{} C4\textquotesingle{}, \textquotesingle{}projection\_matrix\textquotesingle{}: [[0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, 1], [0, 0, 1, 2, 1, 0], [0, 1, 0, 0, 0, 0]], \textquotesingle{}mapping\textquotesingle{}: \{y1: y1**2*y4/y2**2, y2: y1**4*y3**2/y2**4, y3: y1**2*y3**2/y2**3, y4: y1*y3/y2**2\}, \textquotesingle{}depth\textquotesingle{}: 3\}}
+\NormalTok{\{\textquotesingle{}config\textquotesingle{}: \textquotesingle{}D2 + D2\textquotesingle{}, \textquotesingle{}parent\textquotesingle{}: \textquotesingle{}D2 + D2\textquotesingle{}, \textquotesingle{}mapping\textquotesingle{}: \{y1: sqrt(z2), y2: sqrt(z2), y3: sqrt(z2), y4: sqrt(z2)\}, \textquotesingle{}depth\textquotesingle{}: 4, \textquotesingle{}unrefinement\textquotesingle{}: True\}}
 \end{Highlighting}
 \end{Shaded}
 

@@ -155,35 +155,70 @@ print([sp.expand(item) for item in MakeItCharacter(["A2 + U1"], vars_list)])
 
 ### `IdentifyAndMap`
 
-Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`. It determines the dimension by evaluating the character at $1$, determines candidate algebras, and attempts to find a matching simple root basis.
+Identifies the Lie algebra $\mathfrak{g}$ corresponding to an unrefined or refined character polynomial $\chi(z)$ and computes the coordinate isomorphism mapping the source quiver fugacities $z_i$ to simple root target fugacities $y_j$. The representation dimension is determined by the unrefined evaluation:
+$$ \dim(R) = \lim_{z \to 1} \chi(z_1, \dots, z_k) $$
 
-**Formula:**
-$$ \chi(x)\Big|_{x=1} = \dim(R) $$
-followed by the identification of the permutation matrix matching $\text{vars}_{\text{source}}$ to $\text{vars}_{\text{target}}$.
+The identification algorithm systematically traverses four computational search depths:
+1. **Depth 1 (Simple Lie algebras):** Evaluates simple Cartan types having $\mathrm{rank}(\mathfrak{g}) = k$ and $\dim(\mathfrak{g}) = \dim(R)$.
+2. **Depth 2 (Direct sum decompositions):** Evaluates semisimple direct sums $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a$ with $\sum_a \mathrm{rank}(\mathfrak{g}_a) = k$ and $\sum_a \dim(\mathfrak{g}_a) = \dim(R)$.
+3. **Depth 3 (Subalgebra branching):** Identifies embeddings $H \subset G$ where $\mathrm{rank}(G) > k$ and $\mathrm{rank}(H) = k$ via breadth-first search over Dynkin--McKay projection matrices $P \in \mathbb{Q}^{k \times R_G}$. Characters of $H$ are evaluated by analytical substitution:
+$$ x_i \mapsto \prod_{j=1}^k y_j^{P_{ji}} $$
+4. **Depth 4 (Partial unrefinements):** Reconstructs unrefinements where the source polynomial depends on fewer fugacities than the flavor symmetry rank ($k < \mathrm{rank}(\mathfrak{g})$). Such reductions occur in outer-automorphism wreathed quivers and twisted Coulomb branches. For each candidate parent algebra $G$ satisfying $\dim(G) = \dim(R)$, target simple-root fugacities $y_j$ receive assignments from a monomial pool:
+$$ \mathcal{P} = \{1\} \cup \bigcup_{i=1}^k \{z_i, z_i^2, z_i^{1/2}\} \cup \bigcup_{i=1}^k \{z_i^{-1}, z_i^{-2}, z_i^{-1/2}\} $$
+Root-lattice quadratic and square-root powers reflect the weight conversion between simple root coordinates ($y^2$) and unitary gauge node fugacities ($z$). If $\chi(z)$ contains fractional powers with denominator 3, the pool incorporates $\{z_i^{\pm 1/3}\}$. Numerical screening under prime substitutions $\nu: z_i \mapsto p_i$ prunes the product space $\mathcal{P}^{\mathrm{rank}(G)}$ before symbolic validation:
+$$ \chi_G(y_j \mapsto p_j(z)) - \chi(z) = 0 $$
+
+Providing `nodes` (either the node count $n$ or a `Quiver` instance) physically constrains the maximal global flavor rank $\mathrm{rank}(G) \le n - 1$ (or $\le n$ when flavor nodes are present) and restricts abelian factors to at most $\mathrm{U}(1)^{n-1}$.
 
 **Arguments:**
-- `poly` (`sympy.Expr`): The character polynomial.
-- `vars_source` (`list` of `sympy.Symbol`): The source variables.
-- `vars_target` (`list` of `sympy.Symbol`): The target variables.
+- `poly` (`sympy.Expr`): Character polynomial expanded in source fugacities.
+- `vars_source` (`list`): Sequence of symbolic or string variables representing source fugacities.
+- `vars_target` (`list`, optional): Sequence of target variables to receive the simple root coordinate basis. Defaults to `[y1, ..., yk]`.
+- `depth` (`int`, optional): Search depth cutoff ($1$ to $4$). Defaults to $2$.
+- `nodes` (`int` or `Quiver`, optional): Quiver node count or `Quiver` instance used to physically bound the flavor symmetry rank. Defaults to `None`.
+- `allow_inverses` (`bool`, optional): If `True`, includes inverse monomials $z_i^{-1}$ into Depth 4 unrefinement pools. Defaults to `False`.
+- `return_all` (`bool`, optional): If `True`, returns all matching configurations rather than terminating on the first match. Defaults to `False`.
+- `verbose` (`bool`, optional): If `True`, prints diagnostic logging across search depths. Defaults to `False`.
+
+**Returns:**
+- `dict` or `list[dict]` or `str`: A dictionary containing `'config'`, `'mapping'`, `'depth'`, and optional branching or unrefinement metadata. Returns `"No match found"` (or `[]`) if unmatched.
 
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import IdentifyAndMap, GetAdjointChar
+from mqtools.liealgebras.characters import IdentifyAndMap, MakeItCharacter
+from mqtools.liealgebras.branching_rules import projection_matrix
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
-poly_src = GetAdjointChar("A2", x)
-print(IdentifyAndMap(poly_src, x, y_vars))
+# Depth 1: Simple algebra isomorphism
+z1, z2 = sp.symbols('z1 z2')
+c_a2 = MakeItCharacter(['A2'], [z1, z2])[0]
+print(IdentifyAndMap(c_a2, [z1, z2], depth=1))
+
+# Depth 2: Direct sum isomorphism
+z1, z2, z3 = sp.symbols('z1 z2 z3')
+c_sum = MakeItCharacter(['A1 + A2'], [z1, z2, z3])[0]
+print(IdentifyAndMap(c_sum, [z1, z2, z3], depth=2))
+
+# Depth 3: Subalgebra branching embedding (C4 in E6)
+P = projection_matrix('E6', 'F4')
+x = [sp.Symbol(f'x{i+1}') for i in range(6)]
+y = [sp.Symbol(f'y{j+1}') for j in range(4)]
+c_e6 = MakeItCharacter(['E6'], x)[0]
+rules = {x[i]: sp.Mul(*[y[j]**int(round(P[j, i])) for j in range(4)]) for i in range(6)}
+c_branched = sp.expand(c_e6.subs(rules))
+print(IdentifyAndMap(c_branched, y, depth=3, nodes=7))
+
+# Depth 4: Partial unrefinement with root-lattice fractional powers (SO(4) x SO(4) in D5 wreathed quiver)
+z2 = sp.Symbol('z2')
+c_wreathed = 4 * z2 + 4 + 4 / z2
+print(IdentifyAndMap(c_wreathed, [z2], depth=4, allow_inverses=True))
 ```
 **Output:**
 ```text
-Input Source Rank (found): 2 | Init Target Rank: 2 | Dimension: 8
-Testing configurations for rank 3...
-Testing configurations for rank 2...
-  -> Testing config: A2
-Match Found with A2!
-{'config': 'A2', 'mapping': {x1: y1, x2: y2}}
+{'config': 'A2', 'mapping': {z1: 1/y1, z2: 1/y2}, 'depth': 1}
+{'config': 'A1 + A2', 'mapping': {z1: 1/y1, z2: y2/y3, z3: 1/y3}, 'depth': 2}
+{'config': 'C4', 'parent': 'E6', 'branching': 'E6 -> C4', 'projection_matrix': [[0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, 1], [0, 0, 1, 2, 1, 0], [0, 1, 0, 0, 0, 0]], 'mapping': {y1: y1**2*y4/y2**2, y2: y1**4*y3**2/y2**4, y3: y1**2*y3**2/y2**3, y4: y1*y3/y2**2}, 'depth': 3}
+{'config': 'D2 + D2', 'parent': 'D2 + D2', 'mapping': {y1: sqrt(z2), y2: sqrt(z2), y3: sqrt(z2), y4: sqrt(z2)}, 'depth': 4, 'unrefinement': True}
 ```
 
 ### `monomial_coefficient`

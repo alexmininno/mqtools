@@ -18,7 +18,7 @@ def FugRep(G, dynkin, x_vars, slansky: bool = False): Generates the list of weig
 def FugRoots(G, x_vars, slansky: bool = False): Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
 def GetAdjointChar(alg_str, x_vars, slansky: bool = False): Computes the character of the adjoint representation for the Lie algebra `alg_str` (e.g., A, B, C, D, E, F, G families or U1).
 class HasseDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
-def IdentifyAndMap(poly, vars_source, vars_target): Identifies the Lie algebra corresponding to the character polynomial `poly` and computes the Weyl mapping from `vars_source` to `vars_target`.
+def IdentifyAndMap(poly, vars_source, vars_target=None, depth: int = 2, nodes=None, allow_inverses: bool = False, return_all: bool = False, verbose: bool = False): Identifies the Lie algebra $\mathfrak{g}$ associated with a character polynomial $\chi(z)$ and evaluates the isomorphism mapping from source fugacities $z_i$ to simple-root target fugacities $y_j$.
 def MakeItCharacter(configs, vars_list): Evaluates the composite adjoint character for a list of algebra configurations (e.g., `["A2 + B2 + E6"]`).
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits, dimension formulas, and branching embeddings.
 class OrthosymplecticQuotientSubtraction(quiver: mqtools.quiver.Quiver): Implements quotient quiver subtraction for orthosymplectic theories.
@@ -64,7 +64,7 @@ def find_highest_weights_by_dimension(algebra: str | mqtools.liealgebras.root_sp
 def find_lie_algebras_by_dimension(d: int, r: int | None = None, include_u1: bool = False): Identifies combinations of semi-simple Lie algebras (and optionally u(1) factors)
 def find_name_by_highest_weights(algebra: str | mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool = False) -> str: Generates the canonical LaTeX string (e.g., \overline{16}_s, 105') for a given highest weight,
 def generate_subgroup(generators: list[list[tuple[int, ...]]], nodes: list[int]) -> list[list[tuple[int, ...]]]: Generates the closed subgroup from a list of permutation generators.
-def get_conjugate_irrep(rep: Union[tuple, object], algebra_name: str | None = None, slansky: bool = False) -> Union[tuple, object]: Evaluates the conjugation transformation over a representation structure, serving as the
+def get_conjugate_irrep(rep: tuple | object, algebra_name: str | None = None, slansky: bool = False) -> tuple | object: Evaluates the conjugation transformation over a representation structure, serving as the
 def get_conjugate_weight(weight: tuple, algebra_name: str, slansky: bool = False) -> tuple: Computes the highest weight of the conjugate representation $\bar{\lambda}$
 def get_generating_partitions(quiver: mqtools.core.Quiver) -> list[list[int]]: Recovers the partitions rho that generate the tails (legs) of the quiver.
 def get_legs_lengths(quiver: mqtools.core.Quiver) -> list[int]: Computes the lengths of the legs (branches) connected to the central node.
@@ -89,7 +89,7 @@ def lowest_orbit(root_space: mqtools.liealgebras.root_space.RootSpace, slansky: 
 def monomial_coefficient(expr, vars, exponents): Extracts the coefficient of the monomial $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial expression `expr`.
 class NilpotentOrbit(algebra: str, label: str, dim: int, weighted_dynkin: list[int], centralizer: str = '-', partition: list[int] | None = None): Represents a nilpotent orbit $\mathcal{O}_e$ in a semi-simple Lie algebra $\mathfrak{g}$.
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits, dimension formulas, and branching embeddings.
-def classical_partition_to_weighted_dynkin(algebra: str, partition: list[int], slansky: bool = False) -> list[int]: Constructs the weighted Dynkin diagram (Dynkin characteristic) $d \in \{0, 1, 2\}^r$
+def classical_partition_to_weighted_dynkin(algebra: str, partition: list[int], slansky: bool = False) -> list[int]: Constructs the weighted Dynkin diagram for a classical nilpotent orbit.
 def orbit(root_space: mqtools.liealgebras.root_space.RootSpace, weight: tuple, slansky: bool = False) -> list: Generates the complete Weyl orbit of a weight. Iterative application of
 def parse_algebra(alg_str): Instantiates a RootSpace object given the standard string name of the algebra.
 def plot_quiver(quiver: mqtools.core.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
