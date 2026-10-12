@@ -289,7 +289,13 @@ class StarQuiverDatabase:
                     )
                     if q.is_scaled_affine():
                         continue
-                except Exception as e:
+                except (
+                    ValueError,
+                    KeyError,
+                    IndexError,
+                    TypeError,
+                    AttributeError,
+                ) as e:
                     # If merging fails (shouldn't if check_config passed), ignore but log it
                     print(
                         f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}"
@@ -367,7 +373,13 @@ class E8QuiverDatabase(StarQuiverDatabase):
                             )
                             if q.is_scaled_affine():
                                 continue
-                        except Exception as e:
+                        except (
+                            ValueError,
+                            KeyError,
+                            IndexError,
+                            TypeError,
+                            AttributeError,
+                        ) as e:
                             print(
                                 f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}"
                             )
@@ -434,7 +446,13 @@ class E7QuiverDatabase(StarQuiverDatabase):
                         )
                         if q.is_scaled_affine():
                             continue
-                    except Exception as e:
+                    except (
+                        ValueError,
+                        KeyError,
+                        IndexError,
+                        TypeError,
+                        AttributeError,
+                    ) as e:
                         print(
                             f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}"
                         )

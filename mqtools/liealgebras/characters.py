@@ -501,7 +501,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
                 null_y_arr = np.array(null_y)
             else:
                 return None
-        except Exception:
+        except (ValueError, TypeError, AttributeError, IndexError):
             return None
     elif len(basis_x) == n_src and len(basis_y) == n_tgt:
         basis_x_aug = basis_x
@@ -639,7 +639,7 @@ def IdentifyAndMap(
             for v in vars_source_found:
                 d_val = limit(d_val, v, 1)
         d = int(round(float(d_val)))
-    except Exception:
+    except (TypeError, ValueError, AttributeError, ZeroDivisionError):
         d = 0
 
     if d <= 0:
@@ -754,7 +754,13 @@ def IdentifyAndMap(
                         successful_matches.append(match_res)
                         if not return_all:
                             return match_res
-            except Exception as e:
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                AttributeError,
+                IndexError,
+            ) as e:
                 if verbose:
                     print(f"    Error testing {cand}: {e}")
 
@@ -802,7 +808,13 @@ def IdentifyAndMap(
                         successful_matches.append(match_res)
                         if not return_all:
                             return match_res
-            except Exception as e:
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                AttributeError,
+                IndexError,
+            ) as e:
                 if verbose:
                     print(f"    Error testing {cand}: {e}")
 
@@ -855,7 +867,13 @@ def IdentifyAndMap(
             x_vars_G = [sp.Symbol(f"x{i + 1}") for i in range(R_G)]
             try:
                 C_G = MakeItCharacter([G], x_vars_G)[0]
-            except Exception:
+            except (
+                ValueError,
+                KeyError,
+                IndexError,
+                TypeError,
+                AttributeError,
+            ):
                 continue
 
             bfs_queue = deque([(G, np.eye(R_G, dtype=int), [G])])
@@ -887,7 +905,12 @@ def IdentifyAndMap(
 
                     try:
                         C_H = sp.expand(C_G.subs(rules))
-                    except Exception:
+                    except (
+                        TypeError,
+                        ValueError,
+                        AttributeError,
+                        ZeroDivisionError,
+                    ):
                         continue
 
                     # Pre-check term count
@@ -923,7 +946,13 @@ def IdentifyAndMap(
                                     successful_matches.append(match_res)
                                 if not return_all and depth == 3:
                                     return match_res
-                        except Exception:
+                        except (
+                            ValueError,
+                            TypeError,
+                            KeyError,
+                            AttributeError,
+                            IndexError,
+                        ):
                             pass
                 elif k < R_H:
                     if depth >= 4:
@@ -938,7 +967,13 @@ def IdentifyAndMap(
                                 bfs_queue.append(
                                     (child_alg, P_new, path + [child_alg])
                                 )
-                    except Exception:
+                    except (
+                        ValueError,
+                        KeyError,
+                        IndexError,
+                        TypeError,
+                        AttributeError,
+                    ):
                         pass
 
     # Depth 4: Partial unrefinements / fugacity identifications
@@ -999,7 +1034,7 @@ def IdentifyAndMap(
         }
         try:
             N_poly = float(poly.subs(prime_map))
-        except Exception:
+        except (TypeError, ValueError, AttributeError, ZeroDivisionError):
             N_poly = None
 
         pool_simple_num = [
@@ -1024,7 +1059,13 @@ def IdentifyAndMap(
                 try:
                     C_G = MakeItCharacter([G], y_vars_G)[0]
                     depth4_candidates.append((C_G, y_vars_G, G, G))
-                except Exception:
+                except (
+                    ValueError,
+                    KeyError,
+                    IndexError,
+                    TypeError,
+                    AttributeError,
+                ):
                     pass
 
         for G, curr_alg, P_acc, _path in depth4_queue:
@@ -1048,7 +1089,14 @@ def IdentifyAndMap(
                     rules[x_vars_G[i]] = term
                 C_H = sp.expand(C_G.subs(rules))
                 depth4_candidates.append((C_H, y_vars_H, curr_alg, G))
-            except Exception:
+            except (
+                ValueError,
+                KeyError,
+                IndexError,
+                TypeError,
+                AttributeError,
+                ZeroDivisionError,
+            ):
                 pass
 
         depth4_candidates.sort(
@@ -1079,7 +1127,13 @@ def IdentifyAndMap(
 
             try:
                 f_num = sp.lambdify(active_y, C_cand, "math")
-            except Exception:
+            except (
+                TypeError,
+                ValueError,
+                AttributeError,
+                NameError,
+                SyntaxError,
+            ):
                 f_num = None
 
             matched_this_cand = False
@@ -1092,7 +1146,12 @@ def IdentifyAndMap(
                         try:
                             if abs(f_num(*num_vals) - N_poly) > 1e-4:
                                 continue
-                        except Exception:
+                        except (
+                            TypeError,
+                            ValueError,
+                            ZeroDivisionError,
+                            OverflowError,
+                        ):
                             pass
 
                     sym_vals = [it[0] for it in p_items]
@@ -1139,7 +1198,12 @@ def IdentifyAndMap(
                             successful_matches.append(match_res)
                             matched_this_cand = True
                             break
-                    except Exception:
+                    except (
+                        TypeError,
+                        ValueError,
+                        AttributeError,
+                        ZeroDivisionError,
+                    ):
                         pass
             if (
                 not return_all

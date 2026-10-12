@@ -183,7 +183,7 @@ def hwg_to_hs(
     if expr.has(grading_var):
         try:
             is_poly = expr.is_polynomial(grading_var)
-        except Exception:
+        except (sp.PolynomialError, TypeError, ValueError, AttributeError):
             is_poly = False
 
         if not is_poly:
@@ -200,7 +200,7 @@ def hwg_to_hs(
     if series_expansion.has(grading_var):
         try:
             max_deg = int(sp.degree(series_expansion, gen=grading_var))
-        except Exception:
+        except (sp.PolynomialError, TypeError, ValueError, AttributeError):
             max_deg = order
     else:
         max_deg = 0

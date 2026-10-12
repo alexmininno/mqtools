@@ -990,7 +990,13 @@ class BranchingEngine:
                     algebra, target_alg, M_slansky
                 )
                 special_branchings.append((target_alg, M_bourbaki))
-            except Exception:
+            except (
+                ValueError,
+                KeyError,
+                IndexError,
+                TypeError,
+                AttributeError,
+            ):
                 pass
 
         return special_branchings
@@ -1316,7 +1322,13 @@ class BranchingEngine:
                         )
                         for entry in cache[algebra]
                     ]
-            except Exception:
+            except (
+                OSError,
+                json.JSONDecodeError,
+                KeyError,
+                TypeError,
+                ValueError,
+            ):
                 pass
 
         regular = BranchingEngine._discover_regular_subalgebras(algebra)

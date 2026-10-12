@@ -116,22 +116,26 @@ class BaseQuotientSubtraction(BaseDeformer):
             # For a linear template 1..n..1, trailing means after the peak.
             # We approximate this physically: if degree > 2, t_rank must be <= 2.
             # (A rigorous check would ensure it's on the descending slope, but rank <= 2 is standard)
-            if q_g.degree(current_q) > 2:
-                if t_g.nodes[t_node]["data"].rank > 2:
-                    visited.remove(current_q)
-                    return
+            if (
+                q_g.degree(current_q) > 2
+                and t_g.nodes[t_node]["data"].rank > 2
+            ):
+                visited.remove(current_q)
+                return
 
             # Continue to neighbors
             for neighbor in q_g.neighbors(current_q):
-                if neighbor not in visited:
-                    # Single edge rule: edge weight must be 1
-                    if q_g[current_q][neighbor].get("weight", 1) == 1:
-                        yield from find_paths(
-                            neighbor,
-                            path_idx + 1,
-                            current_mapping.copy(),
-                            visited.copy(),
-                        )
+                # Single edge rule: edge weight must be 1
+                if (
+                    neighbor not in visited
+                    and q_g[current_q][neighbor].get("weight", 1) == 1
+                ):
+                    yield from find_paths(
+                        neighbor,
+                        path_idx + 1,
+                        current_mapping.copy(),
+                        visited.copy(),
+                    )
 
             visited.remove(current_q)
 

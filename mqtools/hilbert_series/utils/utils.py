@@ -56,7 +56,14 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
             return c
         try:
             return character_decomposition(c, fugacities, algebra)
-        except Exception as e:
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+            ZeroDivisionError,
+        ) as e:
             import warnings
 
             warnings.warn(f"Failed to decompose character: {e}", stacklevel=2)

@@ -76,7 +76,7 @@ def _evaluate_hs_coulomb(
                 if len(ugly_nodes) == max_report:
                     node_str += ", ..."
                 print(f"WARNING: Nodes {node_str} are 'Ugly'. Proceeding...")
-    except Exception:
+    except (AttributeError, KeyError, ValueError, TypeError):
         pass
 
     order_2x = 2 * order
@@ -124,10 +124,13 @@ def _evaluate_hs_coulomb(
         rcm_order = list(
             nx.utils.reverse_cuthill_mckee_ordering(gauge_subgraph)
         )
-        if is_branch_eval and cut_vertex is not None:
-            if cut_vertex in rcm_order:
-                rcm_order.remove(cut_vertex)
-                rcm_order.append(cut_vertex)
+        if (
+            is_branch_eval
+            and cut_vertex is not None
+            and cut_vertex in rcm_order
+        ):
+            rcm_order.remove(cut_vertex)
+            rcm_order.append(cut_vertex)
         gauge_nodes = rcm_order
     else:
         gauge_nodes = list(gauge_nodes)
@@ -177,9 +180,12 @@ def _evaluate_hs_coulomb(
 
         # Find the node to gauge fix
         node_to_fix = -1
-        if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
-            if gauge_fix in gauge_nodes:
-                node_to_fix = gauge_nodes.index(gauge_fix)
+        if (
+            isinstance(gauge_fix, int)
+            and not isinstance(gauge_fix, bool)
+            and gauge_fix in gauge_nodes
+        ):
+            node_to_fix = gauge_nodes.index(gauge_fix)
 
         if node_to_fix != -1 and i == node_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
@@ -367,18 +373,26 @@ def _evaluate_hs_coulomb(
             branches = decompose_branches(quiver, cv)
 
             # Temporarily mark the gauge_fixed node so it doesn't match other nodes
-            if gauge_fix is not False and gauge_fix is not None:
-                if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
-                    quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"] = True
+            if (
+                gauge_fix is not False
+                and gauge_fix is not None
+                and isinstance(gauge_fix, int)
+                and gauge_fix in quiver.graph
+            ):
+                quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"] = True
 
             quiver.graph.nodes[cv]["_is_cut_vertex"] = True
 
             # Note: group_isomorphic_branches returns a list of tuples (branch_nodes, multiplicity)
             grouped_branches_list = group_isomorphic_branches(quiver, branches)
 
-            if gauge_fix is not False and gauge_fix is not None:
-                if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
-                    del quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"]
+            if (
+                gauge_fix is not False
+                and gauge_fix is not None
+                and isinstance(gauge_fix, int)
+                and gauge_fix in quiver.graph
+            ):
+                del quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"]
             del quiver.graph.nodes[cv]["_is_cut_vertex"]
 
             cv_idx = gauge_nodes.index(cv)
@@ -521,9 +535,13 @@ def _evaluate_hs_coulomb(
                 refined_sum = sp.Integer(0)
                 for k, poly in combined_table.items():
                     m = flux_lists[cv_idx][k]
-                    if gauge_fix is not False and gauge_fix is not None:
-                        if gauge_fix == cv and m[-1] != 0:
-                            continue
+                    if (
+                        gauge_fix is not False
+                        and gauge_fix is not None
+                        and gauge_fix == cv
+                        and m[-1] != 0
+                    ):
+                        continue
                     poly_at_1 = poly.subs(
                         {
                             s: 1
@@ -536,9 +554,13 @@ def _evaluate_hs_coulomb(
                 res_expr = sp.Integer(0)
                 for k, poly in combined_table.items():
                     m = flux_lists[cv_idx][k]
-                    if gauge_fix is not False and gauge_fix is not None:
-                        if gauge_fix == cv and m[-1] != 0:
-                            continue
+                    if (
+                        gauge_fix is not False
+                        and gauge_fix is not None
+                        and gauge_fix == cv
+                        and m[-1] != 0
+                    ):
+                        continue
 
                     if refined:
                         cv_z_power = (
@@ -633,9 +655,13 @@ def _evaluate_hs_coulomb(
                 for k, poly in combined_table.items():
                     m = flux_lists[cv_idx][k]
 
-                    if gauge_fix is not False and gauge_fix is not None:
-                        if gauge_fix == cv and m[-1] != 0:
-                            continue
+                    if (
+                        gauge_fix is not False
+                        and gauge_fix is not None
+                        and gauge_fix == cv
+                        and m[-1] != 0
+                    ):
+                        continue
 
                     vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
                     vector_dim = (
@@ -1533,9 +1559,9 @@ def _evaluate_hs_twisted_element(
                     if (
                         decoupling_node is not False
                         and decoupling_node is not None
+                        and m[-1] != 0
                     ):
-                        if m[-1] != 0:
-                            continue
+                        continue
 
                     int_edge_dim = 0
                     if internal_w > 0:
@@ -1728,10 +1754,9 @@ def _evaluate_hs_twisted_element(
                         if e * L <= order_2x - d2_l:
                             p_scaled[e * L] = c
 
-                if cut_weights[i] > 0:
-                    if (cut_weights[i] * sum(m)) % 2 != 0:
-                        for e in p_scaled:
-                            p_scaled[e] = -p_scaled[e]
+                if cut_weights[i] > 0 and (cut_weights[i] * sum(m)) % 2 != 0:
+                    for e in p_scaled:
+                        p_scaled[e] = -p_scaled[e]
 
                 for e2, c in p_scaled.items():
                     if e2 < COEFF_SIZE:
