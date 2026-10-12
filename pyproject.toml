@@ -104,6 +104,9 @@ packages = ["mqtools"]
 
 [tool.ruff]
 line-length = 80  # Google standard is 80 columns
+extend-exclude = [
+    "*_legacy*",
+]
 
 [tool.ruff.lint]
 select = [
