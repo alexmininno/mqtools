@@ -3745,7 +3745,7 @@ Unrefined HS: 8918*t**4 + 1925*t**3 + 300*t**2 + 28*t + 1
 
 **Required Modules:** `mqtools.hilbert_series.branches.higgs.evaluation`, `mqtools.core`, `mqtools.quiver`, `sympy`
 - `mqtools.hilbert_series.utils.plethystics`: Provides the `PolySeries` implementation for polynomial ring arithmetic and plethystic exponentials.
-- `mqtools.algebra.characters`: Computes the characters of fundamental, bifundamental, and adjoint representations, along with Haar measure integration.
+- `mqtools.liealgebras.characters`: Computes the characters of fundamental, bifundamental, and adjoint representations, along with Haar measure integration.
 - `mqtools.hilbert_series.branches.higgs.utils`: Supplies the utility structures for dynkin label extraction and polynomial residual extraction.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
@@ -3794,7 +3794,7 @@ from mqtools.quiver import Quiver
 from mqtools.hilbert_series.branches.higgs.evaluation import _evaluate_hs_higgs
 
 # Ensure Required Modules are initialized 
-# (mqtools.hilbert_series.utils.plethystics, mqtools.algebra.characters)
+# (mqtools.hilbert_series.utils.plethystics, mqtools.liealgebras.characters)
 # These are loaded internally by _evaluate_hs_higgs.
 
 nodes = [
@@ -3929,9 +3929,9 @@ Sympy expression: 1.5*x*y + 2*x + 3.0*y**2 + 5
 
 ---
 
-# `mqtools.algebra.characters`
+# `mqtools.liealgebras.characters`
 
-**Required Modules:** `mqtools.algebra.characters`, `sympy`
+**Required Modules:** `mqtools.liealgebras.characters`, `sympy`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
@@ -3949,7 +3949,7 @@ $$ \prod_j (T_{\text{vars}})_j^{(A_{\text{matrix}})_{ij}} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import StarProduct
+from mqtools.liealgebras.characters import StarProduct
 
 A = [[1, 0], [0, 1], [-1, 1]]
 T = [sp.Symbol('t1'), sp.Symbol('t2')]
@@ -3974,7 +3974,7 @@ $$ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import FugRoots
+from mqtools.liealgebras.characters import FugRoots
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print(sp.expand(FugRoots("A2", x)))
@@ -4000,7 +4000,7 @@ where each weight appears according to its multiplicity $m_w$.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import FugRep
+from mqtools.liealgebras.characters import FugRep
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print([sp.expand(item) for item in FugRep("A2", [1, 0], x)])
@@ -4025,7 +4025,7 @@ $$ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import TFRep
+from mqtools.liealgebras.characters import TFRep
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print(sp.expand(TFRep("A2", [1, 0], x)))
@@ -4049,7 +4049,7 @@ $$ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import GetAdjointChar
+from mqtools.liealgebras.characters import GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print(sp.expand(GetAdjointChar("A2", x)))
@@ -4074,7 +4074,7 @@ where $v^{(a)}$ represents the subset of variables allocated to the $a$-th algeb
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import MakeItCharacter
+from mqtools.liealgebras.characters import MakeItCharacter
 
 vars_list = [sp.Symbol('v1'), sp.Symbol('v2'), sp.Symbol('v3')]
 print([sp.expand(item) for item in MakeItCharacter(["A2 + U1"], vars_list)])
@@ -4100,7 +4100,7 @@ followed by the identification of the permutation matrix matching $\text{vars}_{
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import IdentifyAndMap, GetAdjointChar
+from mqtools.liealgebras.characters import IdentifyAndMap, GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
@@ -4132,7 +4132,7 @@ Extracts the coefficient of $\prod_i \text{vars}_i^{\text{exponents}_i}$.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import monomial_coefficient
+from mqtools.liealgebras.characters import monomial_coefficient
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 expr = 3 * x[0]**2 * x[1] + 5 * x[0] * x[1]**2
@@ -4158,7 +4158,7 @@ Extracts $w$ such that $w \ge w'$ for all weights $w'$ in the support of the cha
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import highest_weights_from, GetAdjointChar
+from mqtools.liealgebras.characters import highest_weights_from, GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 char_adj = GetAdjointChar("A2", x)
@@ -4186,7 +4186,7 @@ Returns a dictionary mapping the highest weight of $R$ to its multiplicity $m_R$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import character_decomposition, TFRep
+from mqtools.liealgebras.characters import character_decomposition, TFRep
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 expr2 = TFRep("A2", [1, 0], x) * TFRep("A2", [0, 1], x)
@@ -4245,7 +4245,7 @@ Finds a mapping $M$ such that $\chi(x_1, \dots, x_n) = \chi(y_{M(1)}, \dots, y_{
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import FindWeylMapping, GetAdjointChar
+from mqtools.liealgebras.characters import FindWeylMapping, GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
@@ -4275,7 +4275,7 @@ Constructs the SymPy product over positive roots.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.algebra.characters import haar_measure
+from mqtools.liealgebras.characters import haar_measure
 
 measure, vars = haar_measure("USp", 2, vars_prefix="z")
 ```
@@ -4288,9 +4288,9 @@ Measure: z_1**3 - z_1**2*z_2**2 - z_1**2/z_2 + z_2**3 + 1 - z_2**2/z_1
 
 ---
 
-# `mqtools.algebra.lieart`
+# `mqtools.liealgebras.lieart`
 
-**Required Modules:** `mqtools.algebra.lieart`
+**Required Modules:** `mqtools.liealgebras.lieart`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
@@ -4309,7 +4309,7 @@ The construction of the Cartan matrix in `RootSpace` follows a specific labeling
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print("Simple roots:", rs.get_positive_roots_simple())
 ```
@@ -4329,7 +4329,7 @@ $$
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print(rs.get_positive_roots_simple())
 ```
@@ -4349,7 +4349,7 @@ $$
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print(rs.get_positive_roots_dynkin())
 ```
@@ -4372,7 +4372,7 @@ where $\alpha_i$ is expressed in Dynkin labels (which is simply the $i$-th row o
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print(rs.weyl_reflect([1, 0], 0))
 ```
@@ -4393,7 +4393,7 @@ $$
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print(rs.dominant_weight_system([1, 0]))
 ```
@@ -4409,7 +4409,7 @@ Constructs an explicit matrix of simple roots embedded in an orthogonal basis in
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print(rs.get_orthogonal_simple_roots())
 ```
@@ -4425,7 +4425,7 @@ Computes the $\Omega$ matrix, which maps weights from the Dynkin basis to the or
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print(rs.get_omega_matrix())
 ```
@@ -4441,7 +4441,7 @@ Returns the set of positive roots evaluated in the orthogonal basis.
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace
+from mqtools.liealgebras.lieart import RootSpace
 rs = RootSpace("A2")
 print(rs.get_orthogonal_positive_roots())
 ```
@@ -4460,7 +4460,7 @@ We associate to the representation an inner product matrix $G = A^{-1} D$, where
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace, Representation
+from mqtools.liealgebras.lieart import RootSpace, Representation
 rep = Representation(RootSpace("A2"), [1, 0])
 print("Multiplicity:", rep.weight_multiplicity_dominant((0, 0)))
 ```
@@ -4482,7 +4482,7 @@ $$
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace, Representation
+from mqtools.liealgebras.lieart import RootSpace, Representation
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.inner_product([1, 0], [1, 0]))
 ```
@@ -4503,7 +4503,7 @@ $$
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace, Representation
+from mqtools.liealgebras.lieart import RootSpace, Representation
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.reflect_to_dominant([-1, 1]))
 ```
@@ -4525,7 +4525,7 @@ where $\rho$ is the Weyl vector. This is evaluated recursively, reflecting $\mu 
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace, Representation
+from mqtools.liealgebras.lieart import RootSpace, Representation
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.weight_multiplicity_dominant((0, 0)))
 ```
@@ -4541,7 +4541,7 @@ Generates the complete set of weights and their associated multiplicities for th
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace, Representation
+from mqtools.liealgebras.lieart import RootSpace, Representation
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.generate_full_weight_system())
 ```
@@ -4561,7 +4561,7 @@ $$
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import RootSpace, Representation
+from mqtools.liealgebras.lieart import RootSpace, Representation
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.generate_orthogonal_weight_system())
 ```
@@ -4578,7 +4578,7 @@ Instantiates a `RootSpace` object given the standard string name of the algebra.
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import parse_algebra
+from mqtools.liealgebras.lieart import parse_algebra
 print(type(parse_algebra('A2')).__name__)
 ```
 Output:
@@ -4594,7 +4594,7 @@ Returns the dimension of the specified Lie algebra.
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import dim_of
+from mqtools.liealgebras.lieart import dim_of
 print(dim_of('A2'))
 ```
 Output:
@@ -4610,7 +4610,7 @@ Returns the rank of the specified Lie algebra or a direct sum of Lie algebras.
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import rank_of
+from mqtools.liealgebras.lieart import rank_of
 print(rank_of('A2'))
 ```
 Output:
@@ -4628,7 +4628,7 @@ Given an integer dimension $d$, this function identifies combinations of semi-si
 
 **Example Usage:**
 ```python
-from mqtools.algebra.lieart import find_lie_algebras_by_dimension
+from mqtools.liealgebras.lieart import find_lie_algebras_by_dimension
 print(find_lie_algebras_by_dimension(8))
 ```
 Output:

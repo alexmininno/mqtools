@@ -3,7 +3,7 @@ import sympy as sp
 import numpy as np
 import networkx as nx
 import functools
-from .lieart import RootSpace, Representation
+from mqtools.liealgebras import RootSpace, Representation
 
 # --- U(N) Weights & Roots ---
 

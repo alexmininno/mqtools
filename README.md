@@ -259,7 +259,7 @@ pl_coeffs = PL(hs_list, order=10, as_list=True)
 ## Lie Algebra Identification
 
 ```python
-from mqtools.algebra.characters import IdentifyAndMap
+from mqtools.liealgebras.characters import IdentifyAndMap
 import sympy
 
 z1, z2 = sympy.symbols('z1 z2')

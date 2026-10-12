@@ -3,13 +3,13 @@ import itertools
 import numpy as np
 import sympy as sp
 
-from .lieart import (
-    Representation,
-    RootSpace,
+from .properties import (
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     find_lie_algebras_by_dimension,
 )
+from .representations import Representation
+from .root_space import RootSpace
 
 
 __all__ = [

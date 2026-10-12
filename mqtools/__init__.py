@@ -14,21 +14,45 @@ Modules and Classes:
 
 # Import modules so they are accessible as mqtools.submodule
 from . import (
-    algebra,
     analysis,
     core,
     deformation,
     diagrams,
     generation,
     hilbert_series,
+    liealgebras,
     nilpotent_orbits,
     physics,
     plotting,
     quiver,
 )
 
-# Import algebra tools
-from .algebra import (
+# Backward-compatibility aliases (to be removed in a future release)
+import sys
+
+algebra = liealgebras
+liealgebra = liealgebras
+sys.modules["mqtools.algebra"] = liealgebras
+sys.modules["mqtools.liealgebra"] = liealgebras
+sys.modules["mqtools.algebra.characters"] = liealgebras.characters
+sys.modules["mqtools.liealgebra.characters"] = liealgebras.characters
+sys.modules["mqtools.algebra.lieart"] = liealgebras.lieart
+sys.modules["mqtools.liealgebra.lieart"] = liealgebras.lieart
+sys.modules["mqtools.algebra.branching_rules"] = liealgebras.branching_rules
+sys.modules["mqtools.liealgebra.branching_rules"] = liealgebras.branching_rules
+sys.modules["mqtools.algebra.branchingrules"] = liealgebras.branching_rules
+sys.modules["mqtools.liealgebra.branchingrules"] = liealgebras.branching_rules
+sys.modules["mqtools.algebra.properties"] = liealgebras.properties
+sys.modules["mqtools.liealgebra.properties"] = liealgebras.properties
+sys.modules["mqtools.algebra.representations"] = liealgebras.representations
+sys.modules["mqtools.liealgebra.representations"] = liealgebras.representations
+sys.modules["mqtools.algebra.root_space"] = liealgebras.root_space
+sys.modules["mqtools.liealgebra.root_space"] = liealgebras.root_space
+sys.modules["mqtools.algebra.tensor_products"] = liealgebras.tensor_products
+sys.modules["mqtools.liealgebra.tensor_products"] = liealgebras.tensor_products
+
+# Import liealgebras tools
+from .liealgebras import (
     BranchingEngine,
     FindWeylMapping,
     FugRep,
@@ -41,10 +65,15 @@ from .algebra import (
     RootSpace,
     StarProduct,
     TFRep,
+    _ParametrizedSpecialEmbeddings,
+    _repsum_to_slansky,
     adjoint_highest_weight,
+    branching_rules,
+    branchingrules,
     canonicalize_algebra,
     casimir_invariant,
     character_decomposition,
+    characters,
     decompose_irrep,
     decompose_product,
     decompose_representation,
@@ -57,17 +86,23 @@ from .algebra import (
     find_name_by_highest_weights,
     get_conjugate_irrep,
     get_conjugate_weight,
+    get_slansky_permutation,
     haar_measure,
     highest_weights_from,
     index_of,
     is_complex_irrep,
     is_real_irrep,
+    lieart,
     lowest_orbit,
     monomial_coefficient,
     orbit,
     parse_algebra,
     projection_matrix,
+    properties,
     rank_of,
+    representations,
+    root_space,
+    tensor_products,
     weyl_dimension,
 )
 
@@ -177,12 +212,17 @@ __all__ = [
     "TFRep",
     "TRhoSigmaMerger",
     "UnitaryQuotientSubtraction",
+    "_ParametrizedSpecialEmbeddings",
+    "_repsum_to_slansky",
     "adjoint_highest_weight",
     "algebra",
     "analysis",
+    "branching_rules",
+    "branchingrules",
     "canonicalize_algebra",
     "casimir_invariant",
     "character_decomposition",
+    "characters",
     "classify_quiver",
     "compute_connection",
     "compute_excess",
@@ -211,6 +251,7 @@ __all__ = [
     "get_conjugate_weight",
     "get_generating_partitions",
     "get_legs_lengths",
+    "get_slansky_permutation",
     "get_symmetries",
     "haar_measure",
     "higgs_bifundamental_character",
@@ -228,6 +269,9 @@ __all__ = [
     "is_real_irrep",
     "is_scaled_affine",
     "is_star_shaped",
+    "liealgebra",
+    "liealgebras",
+    "lieart",
     "lowest_orbit",
     "monomial_coefficient",
     "nilpotent_orbits",
@@ -237,9 +281,13 @@ __all__ = [
     "plot_quiver",
     "plotting",
     "projection_matrix",
+    "properties",
     "quiver",
     "rank_of",
+    "representations",
     "rewrite_in_fugacities",
+    "root_space",
+    "tensor_products",
     "validate_excess",
     "weyl_dimension",
 ]

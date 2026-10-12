@@ -1,0 +1,136 @@
+"""Lie algebra and representation theory toolkit.
+
+This package provides algorithms for root systems, Weyl reflections, weight
+generation, character computation, Haar measure integration, and branching rules
+for semi-simple Lie algebras and direct product groups.
+"""
+
+from . import (
+    branching_rules,
+    characters,
+    lieart,
+    properties,
+    representations,
+    root_space,
+    tensor_products,
+)
+
+# Convenience alias for branching_rules
+branchingrules = branching_rules
+
+from .branching_rules import (
+    BranchingEngine,
+    _ParametrizedSpecialEmbeddings,
+    decompose_irrep,
+    decompose_representation,
+    projection_matrix,
+)
+from .characters import (
+    FindWeylMapping,
+    FugRep,
+    FugRoots,
+    GetAdjointChar,
+    IdentifyAndMap,
+    MakeItCharacter,
+    StarProduct,
+    TFRep,
+    character_decomposition,
+    haar_measure,
+    highest_weights_from,
+    monomial_coefficient,
+)
+from .properties import (
+    canonicalize_algebra,
+    dim_of,
+    dynkin_bourbaki_to_slansky,
+    dynkin_slansky_to_bourbaki,
+    find_lie_algebras_by_dimension,
+    get_slansky_permutation,
+    rank_of,
+)
+from .representations import (
+    Representation,
+    adjoint_highest_weight,
+    casimir_invariant,
+    find_highest_weights_by_dimension,
+    find_name_by_highest_weights,
+    get_conjugate_irrep,
+    get_conjugate_weight,
+    index_of,
+    is_complex_irrep,
+    is_real_irrep,
+    weyl_dimension,
+)
+from .root_space import (
+    RootSpace,
+    dim_orbit,
+    lowest_orbit,
+    orbit,
+    parse_algebra,
+)
+from .tensor_products import (
+    RepSum,
+    _repsum_to_slansky,
+    decompose_product,
+)
+
+__all__ = [
+    # Submodules
+    "branching_rules",
+    "branchingrules",
+    "characters",
+    "lieart",
+    "properties",
+    "representations",
+    "root_space",
+    "tensor_products",
+    # Branching Rules
+    "BranchingEngine",
+    "_ParametrizedSpecialEmbeddings",
+    "decompose_irrep",
+    "decompose_representation",
+    "projection_matrix",
+    # Characters
+    "FindWeylMapping",
+    "FugRep",
+    "FugRoots",
+    "GetAdjointChar",
+    "IdentifyAndMap",
+    "MakeItCharacter",
+    "StarProduct",
+    "TFRep",
+    "character_decomposition",
+    "haar_measure",
+    "highest_weights_from",
+    "monomial_coefficient",
+    # Properties
+    "canonicalize_algebra",
+    "dim_of",
+    "dynkin_bourbaki_to_slansky",
+    "dynkin_slansky_to_bourbaki",
+    "find_lie_algebras_by_dimension",
+    "get_slansky_permutation",
+    "rank_of",
+    # Representations
+    "Representation",
+    "adjoint_highest_weight",
+    "casimir_invariant",
+    "find_highest_weights_by_dimension",
+    "find_name_by_highest_weights",
+    "get_conjugate_irrep",
+    "get_conjugate_weight",
+    "index_of",
+    "is_complex_irrep",
+    "is_real_irrep",
+    "weyl_dimension",
+    # Root Space
+    "RootSpace",
+    "dim_orbit",
+    "lowest_orbit",
+    "orbit",
+    "parse_algebra",
+    # Tensor Products
+    "RepSum",
+    "_repsum_to_slansky",
+    "decompose_product",
+]

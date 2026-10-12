@@ -1,0 +1,282 @@
+"""General Lie algebra classification, aliases, dimensions, and Dynkin basis conversions.
+
+This module provides foundational algorithms for canonicalizing Lie algebra names,
+evaluating adjoint dimensions and ranks, identifying algebras matching given
+dimensions, and converting Dynkin labels between Bourbaki and Slansky conventions.
+"""
+
+import math
+
+__all__ = [
+    "canonicalize_algebra",
+    "dim_of",
+    "dynkin_bourbaki_to_slansky",
+    "dynkin_slansky_to_bourbaki",
+    "find_lie_algebras_by_dimension",
+    "get_slansky_permutation",
+    "rank_of",
+]
+
+
+def canonicalize_algebra(alg_str: str) -> str:
+    """Normalizes isomorphic Lie algebra aliases to their canonical string representation.
+    Automatically handles product algebras by canonicalizing each component.
+    """
+    if " + " in alg_str:
+        comps = [s.strip() for s in alg_str.split("+") if s.strip()]
+        res = []
+        for c in comps:
+            canon = canonicalize_algebra(c)
+            if " + " in canon:
+                res.extend([x.strip() for x in canon.split("+")])
+            else:
+                res.append(canon)
+        return " + ".join(res)
+
+    c = alg_str.strip()
+    if c in ["B1", "C1"]:
+        return "A1"
+    if c == "D1":
+        return "U1"
+    if c == "B2":
+        return "C2"
+    if c == "D3":
+        return "A3"
+    return c
+
+
+def dim_of(algebra_name: str) -> int:
+    """Returns the adjoint dimension of the specified Lie algebra."""
+    algebra_name = canonicalize_algebra(algebra_name)
+    if " + " in algebra_name:
+        return sum(dim_of(c) for c in algebra_name.split(" + "))
+
+    if algebra_name == "U1":
+        return 1
+    fam = algebra_name[0]
+    try:
+        n = int(algebra_name[1:])
+    except ValueError:
+        pass
+    if fam == "A":
+        return n * (n + 2)
+    elif fam == "B" or fam == "C":
+        return n * (2 * n + 1)
+    elif fam == "D":
+        return n * (2 * n - 1)
+    elif algebra_name == "G2":
+        return 14
+    elif algebra_name == "F4":
+        return 52
+    elif algebra_name == "E6":
+        return 78
+    elif algebra_name == "E7":
+        return 133
+    elif algebra_name == "E8":
+        return 248
+    raise ValueError(f"Unknown algebra: {algebra_name}")
+
+
+def rank_of(algebra_name: str) -> int:
+    """Returns the rank of the specified Lie algebra or a direct sum of Lie algebras."""
+    algebra_name = canonicalize_algebra(algebra_name)
+    if " + " in algebra_name:
+        return sum(rank_of(a) for a in algebra_name.split(" + "))
+
+    if algebra_name == "U1":
+        return 1
+    if algebra_name in ["G2", "F4", "E6", "E7", "E8"]:
+        return int(algebra_name[1])
+    return int(algebra_name[1:])
+
+
+def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple:
+    """Converts a tuple of Dynkin labels from the standard Bourbaki numbering convention
+    to the Slansky numbering convention. While identical for the classical algebras
+    (A, B, C, D) and F4, the function correctly maps the specific permutations required
+    for the exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
+    """
+    if isinstance(labels, list):
+        labels = tuple(labels)
+
+    alg = canonicalize_algebra(algebra_name)
+    if alg == "E6":
+        # Bourbaki: 1-3-4-5-6 with 2 attached to 3
+        # Slansky: 1-2-3-4-5 with 6 attached to 3
+        # Map B -> S: B1->S1, B3->S2, B4->S3, B5->S4, B6->S5, B2->S6
+        # So S = (B1, B3, B4, B5, B6, B2)
+        return (
+            labels[0],
+            labels[2],
+            labels[3],
+            labels[4],
+            labels[5],
+            labels[1],
+        )
+    elif alg == "E7":
+        # Bourbaki: 1-3-4-5-6-7 with 2 attached to 3
+        # Slansky: 1-2-3-4-5-6 with 7 attached to 3
+        return (
+            labels[0],
+            labels[2],
+            labels[3],
+            labels[4],
+            labels[5],
+            labels[6],
+            labels[1],
+        )
+    elif alg == "E8":
+        # Bourbaki: 1-3-4-5-6-7-8 with 2 attached to 3
+        # Slansky: 1-2-3-4-5-6-7 with 8 attached to 3
+        return (
+            labels[0],
+            labels[2],
+            labels[3],
+            labels[4],
+            labels[5],
+            labels[6],
+            labels[7],
+            labels[1],
+        )
+    elif alg == "G2":
+        # Bourbaki: 1 is short, 2 is long
+        # Slansky: 1 is long, 2 is short
+        return (labels[1], labels[0])
+    return labels
+
+
+def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple:
+    """Converts a tuple of Dynkin labels from the Slansky numbering convention
+    to the standard Bourbaki numbering convention.
+    """
+    if isinstance(labels, list):
+        labels = tuple(labels)
+
+    alg = canonicalize_algebra(algebra_name)
+    if alg == "E6":
+        # Inverse of B -> S
+        # B = (S1, S6, S2, S3, S4, S5)
+        return (
+            labels[0],
+            labels[5],
+            labels[1],
+            labels[2],
+            labels[3],
+            labels[4],
+        )
+    elif alg == "E7":
+        return (
+            labels[0],
+            labels[6],
+            labels[1],
+            labels[2],
+            labels[3],
+            labels[4],
+            labels[5],
+        )
+    elif alg == "E8":
+        return (
+            labels[0],
+            labels[7],
+            labels[1],
+            labels[2],
+            labels[3],
+            labels[4],
+            labels[5],
+            labels[6],
+        )
+    elif alg == "G2":
+        return (labels[1], labels[0])
+    return labels
+
+
+def find_lie_algebras_by_dimension(
+    d: int, r: int | None = None, include_u1: bool = False
+):
+    """Identifies combinations of semi-simple Lie algebras (and optionally u(1) factors)
+    such that their total adjoint dimension equals the target d.
+    """
+    valid_algebras = []
+    if include_u1:
+        valid_algebras.append("U1")
+    for n in range(1, math.floor(math.sqrt(d + 1)) + 1):
+        if n * (n + 2) <= d:
+            valid_algebras.append(f"A{n}")
+    for n in range(2, math.floor(math.sqrt(d / 2) + 1) + 1):
+        if n * (2 * n + 1) <= d:
+            valid_algebras.append(f"B{n}")
+    for n in range(3, math.floor(math.sqrt(d / 2) + 1) + 1):
+        if n * (2 * n + 1) <= d:
+            valid_algebras.append(f"C{n}")
+    for n in range(2, math.floor(math.sqrt(d / 2) + 1) + 1):
+        if n * (2 * n - 1) <= d:
+            valid_algebras.append(f"D{n}")
+    for exc in ["G2", "F4", "E6", "E7", "E8"]:
+        if dim_of(exc) <= d:
+            valid_algebras.append(exc)
+
+    dims = [dim_of(a) for a in valid_algebras]
+    rks = [rank_of(a) for a in valid_algebras]
+
+    sols = []
+
+    # Recursive backtracking to find combinations that exactly sum to d
+    def find_combinations(
+        idx, current_dim_sum, current_rank_sum, current_mults
+    ):
+        if current_dim_sum == d:
+            if r is None or current_rank_sum == r:
+                full_mults = current_mults + [0] * (
+                    len(valid_algebras) - len(current_mults)
+                )
+                sols.append(full_mults)
+            return
+
+        if idx >= len(valid_algebras) or current_dim_sum > d:
+            return
+
+        dim = dims[idx]
+        rk = rks[idx]
+        max_mult = (d - current_dim_sum) // dim
+
+        for m in range(max_mult + 1):
+            find_combinations(
+                idx + 1,
+                current_dim_sum + m * dim,
+                current_rank_sum + m * rk,
+                current_mults + [m],
+            )
+
+    find_combinations(0, 0, 0, [])
+
+    if not sols:
+        return []
+    configs = []
+    for sol in sols:
+        config_list = []
+        for a, count in zip(valid_algebras, sol, strict=False):
+            config_list.extend([a] * count)
+        config_list.sort()
+        configs.append(" + ".join(config_list))
+
+    # Unique and sort by complexity
+    configs = sorted(set(configs), key=lambda x: (len(x.split(" + ")), x))
+    return configs
+
+
+def get_slansky_permutation(comps: list) -> list:
+    """Returns a list `P` such that `P[i]` is the Bourbaki index corresponding to the i-th Slansky node.
+    Correctly handles product algebras by shifting the indices of each component.
+    """
+    perm = []
+    offset = 0
+    for c in comps:
+        if c == "U1":
+            r = 1
+            p_comp = [0]
+        else:
+            r = rank_of(c)
+            p_comp = list(dynkin_bourbaki_to_slansky(c, tuple(range(r))))
+        perm.extend([x + offset for x in p_comp])
+        offset += r
+    return perm

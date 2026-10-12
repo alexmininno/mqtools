@@ -1,0 +1,161 @@
+"""Tensor products and representation sums for Lie algebras.
+
+This module provides data structures and algorithms for formal direct sums
+of representations (`RepSum`) and Clebsch-Gordan series decomposition
+of tensor products (`decompose_product`) via Klimyk's formula.
+"""
+
+from typing import TYPE_CHECKING
+import numpy as np
+
+from .properties import dynkin_bourbaki_to_slansky, rank_of
+
+if TYPE_CHECKING:
+    from .representations import Representation
+
+
+class RepSum(dict):
+    """Formal sum of irreducible representations of a semi-simple Lie algebra.
+
+    The `RepSum` class models a formal direct sum of irreducible representations,
+    functioning as a dictionary mapping each highest weight tuple to its integer
+    multiplicity. Standard algebraic operations including scalar multiplication,
+    addition, and subtraction are supported.
+    """
+
+    def __init__(self, root_space, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.root_space = root_space
+
+    def __add__(self, other):
+        if not isinstance(other, RepSum):
+            raise TypeError("Can only add RepSum to RepSum.")
+        if self.root_space.alg_str != other.root_space.alg_str:
+            raise ValueError("Root spaces must match.")
+        res = RepSum(self.root_space)
+        for w, m in self.items():
+            res[w] = m
+        for w, m in other.items():
+            res[w] = res.get(w, 0) + m
+        for w in list(res.keys()):
+            if res[w] == 0:
+                del res[w]
+        return res
+
+    def __sub__(self, other):
+        if not isinstance(other, RepSum):
+            raise TypeError("Can only subtract RepSum from RepSum.")
+        if self.root_space.alg_str != other.root_space.alg_str:
+            raise ValueError("Root spaces must match.")
+        res = RepSum(self.root_space)
+        for w, m in self.items():
+            res[w] = m
+        for w, m in other.items():
+            res[w] = res.get(w, 0) - m
+        for w in list(res.keys()):
+            if res[w] == 0:
+                del res[w]
+        return res
+
+    def __rmul__(self, scalar):
+        if not isinstance(scalar, int):
+            raise TypeError("Scalar multiplication must be an integer.")
+        res = RepSum(self.root_space)
+        for w, m in self.items():
+            res[w] = m * scalar
+        return res
+
+    def __mul__(self, scalar):
+        return self.__rmul__(scalar)
+
+    def __str__(self):
+        terms = []
+        for w, m in sorted(self.items(), key=lambda x: (-sum(x[0]), x[0])):
+            w_str = f"[{', '.join(map(str, w))}]"
+            if m == 1:
+                terms.append(w_str)
+            else:
+                terms.append(f"{m} \\times {w_str}")
+        if not terms:
+            return "$0$"
+        return "$" + " \\oplus ".join(terms) + "$"
+
+    def __repr__(self):
+        return self.__str__()
+
+
+def _repsum_to_slansky(rep_sum: RepSum) -> RepSum:
+    """Helper to map the keys of a RepSum from Bourbaki to Slansky convention."""
+    rs = rep_sum.root_space
+    comps = [s.strip() for s in rs.alg_str.split("+") if s.strip()]
+    ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
+
+    new_res = RepSum(rs)
+    for w, m in rep_sum.items():
+        chunked_w = []
+        curr = 0
+        for comp, r in zip(comps, ranks, strict=False):
+            chunk = w[curr : curr + r]
+            if comp != "U1":
+                chunk = dynkin_bourbaki_to_slansky(comp, chunk)
+            chunked_w.extend(chunk)
+            curr += r
+        new_res[tuple(chunked_w)] = m
+    return new_res
+
+
+def decompose_product(
+    rep1: "Representation", rep2: "Representation", slansky: bool = False
+) -> RepSum:
+    """Computes the Clebsch--Gordan decomposition of a tensor product of two irreducible
+    representations via Klimyk's formula. Shifts the full weight system of the first
+    representation by the Weyl vector and the highest weight of the second representation.
+    The algorithm reflects each resulting weight into the dominant Weyl chamber, tracking
+    the parity of the number of reflections to adjust the multiplicity.
+    """
+    if rep1.rs.alg_str != rep2.rs.alg_str:
+        raise ValueError("Representations must belong to the same root space.")
+
+    rs = rep1.rs
+    system1 = rep1.generate_full_weight_system()
+    hw2 = np.array(rep2.highest_weight)
+    rho = np.ones(rs.rank, dtype=int)
+
+    result = RepSum(rs)
+
+    for w, m in system1:
+        xi = np.array(w) + hw2 + rho
+
+        curr = tuple(xi)
+        num_refl = 0
+
+        while not all(x >= 0 for x in curr):
+            for i in range(rs.rank):
+                if curr[i] < 0:
+                    curr = rs.weyl_reflect(curr, i)
+                    num_refl += 1
+                    break
+
+        if any(x == 0 for x in curr):
+            continue
+
+        dom_weight = tuple(x - 1 for x in curr)
+
+        contribution = m * ((-1) ** num_refl)
+        result[dom_weight] = result.get(dom_weight, 0) + contribution
+
+    for w in list(result.keys()):
+        if result[w] == 0:
+            del result[w]
+
+    if slansky:
+        result = _repsum_to_slansky(result)
+
+    return result
+
+
+__all__ = [
+    "RepSum",
+    "_repsum_to_slansky",
+    "decompose_product",
+]

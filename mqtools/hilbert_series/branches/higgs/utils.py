@@ -1,5 +1,5 @@
-from mqtools.algebra.characters import TFRep
-from mqtools.algebra.lieart import (
+from mqtools.liealgebras.characters import TFRep
+from mqtools.liealgebras import (
     adjoint_highest_weight,
     dynkin_bourbaki_to_slansky,
     get_conjugate_weight,

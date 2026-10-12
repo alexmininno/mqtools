@@ -1,6 +1,6 @@
 import sympy as sp
 
-from mqtools.algebra.characters import (
+from mqtools.liealgebras.characters import (
     GetAdjointChar,
     TFRep,
     haar_measure,
