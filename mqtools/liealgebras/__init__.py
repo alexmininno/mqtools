@@ -16,15 +16,9 @@ from . import (
     tensor_products,
 )
 
+
 # Convenience alias for branching_rules
 branchingrules = branching_rules
-
-from .nilpotent_orbits import (
-    EXCEPTIONAL_ORBITS,
-    NilpotentOrbit,
-    NilpotentOrbitCatalog,
-    classical_partition_to_weighted_dynkin,
-)
 
 from .branching_rules import (
     BranchingEngine,
@@ -46,6 +40,12 @@ from .characters import (
     haar_measure,
     highest_weights_from,
     monomial_coefficient,
+)
+from .nilpotent_orbits import (
+    EXCEPTIONAL_ORBITS,
+    NilpotentOrbit,
+    NilpotentOrbitCatalog,
+    classical_partition_to_weighted_dynkin,
 )
 from .properties import (
     canonicalize_algebra,
@@ -81,6 +81,7 @@ from .tensor_products import (
     _repsum_to_slansky,
     decompose_product,
 )
+
 
 __all__ = [
     # Submodules

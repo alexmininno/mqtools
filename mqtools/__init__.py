@@ -13,6 +13,9 @@ Modules and Classes:
 """
 
 # Import modules so they are accessible as mqtools.submodule
+# Backward-compatibility aliases (to be removed in a future release)
+import sys
+
 from . import (
     analysis,
     core,
@@ -26,8 +29,6 @@ from . import (
     quiver,
 )
 
-# Backward-compatibility aliases (to be removed in a future release)
-import sys
 
 algebra = liealgebras
 liealgebra = liealgebras
@@ -54,6 +55,57 @@ sys.modules["mqtools.algebra.tensor_products"] = liealgebras.tensor_products
 sys.modules["mqtools.liealgebra.tensor_products"] = liealgebras.tensor_products
 
 # Import liealgebras tools
+# Import analysis functions
+from .analysis import (
+    compute_connection,
+    find_all_subgroups,
+    find_center_node,
+    generate_subgroup,
+    get_generating_partitions,
+    get_legs_lengths,
+    get_symmetries,
+    is_e_shaped,
+    is_scaled_affine,
+    is_star_shaped,
+)
+from .core import QuiverNode
+from .deformation import (
+    BaseQuotientSubtraction,
+    ClassicalQuotientSubtraction,
+    OrthosymplecticQuotientSubtraction,
+    QuiverDeformer,
+    QuiverSubtraction,
+    SubQuiver,
+    SubQuiverIterator,
+    UnitaryQuotientSubtraction,
+)
+from .diagrams import DeformerDiagram, HasseDiagram, interactive_spine_plot
+from .generation import (
+    TSU,
+    E7QuiverDatabase,
+    E8QuiverDatabase,
+    QuotientQuivers,
+    StarQuiverDatabase,
+    TRhoSigmaMerger,
+)
+
+# Import hilbert series tools
+from .hilbert_series import (
+    PE,
+    PEF,
+    PL,
+    PLF,
+    PolySeries,
+    decompose_series_characters,
+    delta_contribution,
+    higgs_bifundamental_character,
+    highest_weight_generating_function,
+    hilbert_series_coulomb,
+    hilbert_series_higgs,
+    hilbert_series_wreathed_coulomb,
+    hwg_to_hs,
+    rewrite_in_fugacities,
+)
 from .liealgebras import (
     BranchingEngine,
     FindWeylMapping,
@@ -106,58 +158,6 @@ from .liealgebras import (
     root_space,
     tensor_products,
     weyl_dimension,
-)
-
-# Import analysis functions
-from .analysis import (
-    compute_connection,
-    find_all_subgroups,
-    find_center_node,
-    generate_subgroup,
-    get_generating_partitions,
-    get_legs_lengths,
-    get_symmetries,
-    is_e_shaped,
-    is_scaled_affine,
-    is_star_shaped,
-)
-from .core import QuiverNode
-from .deformation import (
-    BaseQuotientSubtraction,
-    ClassicalQuotientSubtraction,
-    OrthosymplecticQuotientSubtraction,
-    QuiverDeformer,
-    QuiverSubtraction,
-    SubQuiver,
-    SubQuiverIterator,
-    UnitaryQuotientSubtraction,
-)
-from .diagrams import DeformerDiagram, HasseDiagram, interactive_spine_plot
-from .generation import (
-    TSU,
-    E7QuiverDatabase,
-    E8QuiverDatabase,
-    QuotientQuivers,
-    StarQuiverDatabase,
-    TRhoSigmaMerger,
-)
-
-# Import hilbert series tools
-from .hilbert_series import (
-    PE,
-    PEF,
-    PL,
-    PLF,
-    PolySeries,
-    decompose_series_characters,
-    delta_contribution,
-    higgs_bifundamental_character,
-    highest_weight_generating_function,
-    hilbert_series_coulomb,
-    hilbert_series_higgs,
-    hilbert_series_wreathed_coulomb,
-    hwg_to_hs,
-    rewrite_in_fugacities,
 )
 
 # Import nilpotent orbits tools

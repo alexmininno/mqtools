@@ -17,6 +17,7 @@ from .properties import (
     dynkin_slansky_to_bourbaki,
 )
 
+
 __all__ = [
     "RootSpace",
     "dim_orbit",

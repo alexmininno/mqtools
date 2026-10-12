@@ -1,10 +1,9 @@
-from mqtools.liealgebras.characters import TFRep
 from mqtools.liealgebras import (
     adjoint_highest_weight,
     dynkin_bourbaki_to_slansky,
     get_conjugate_weight,
 )
-
+from mqtools.liealgebras.characters import TFRep
 
 
 def get_dynkin(

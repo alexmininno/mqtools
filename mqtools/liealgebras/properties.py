@@ -7,6 +7,7 @@ dimensions, and converting Dynkin labels between Bourbaki and Slansky convention
 
 import math
 
+
 __all__ = [
     "canonicalize_algebra",
     "dim_of",

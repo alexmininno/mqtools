@@ -1,11 +1,11 @@
 import sympy as sp
 
+from mqtools.hilbert_series.utils.plethystics import PolySeries
 from mqtools.liealgebras.characters import (
     GetAdjointChar,
     TFRep,
     haar_measure,
 )
-from mqtools.hilbert_series.utils.plethystics import PolySeries
 
 from .utils import ResPoly, get_dynkin
 

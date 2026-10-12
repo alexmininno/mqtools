@@ -8,20 +8,21 @@ irreducible representations (the peeling algorithm).
 import collections
 import json
 import os
-import warnings
 
 import numpy as np
 import scipy.linalg
 
 from .properties import (
     canonicalize_algebra,
-    dim_of,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     get_slansky_permutation,
     rank_of,
 )
-from .representations import Representation
+from .representations import (
+    Representation,
+    adjoint_highest_weight,
+)
 from .root_space import RootSpace
 from .tensor_products import RepSum
 
@@ -899,7 +900,6 @@ class BranchingEngine:
         r"""Constructs the block-diagonal permutation matrix mapping the simple root basis from the Bourbaki convention to the Slansky convention. Essential for recovering proper target alignments after evaluating legacy branching rules."""
         algebras = [a.strip() for a in algebra_str.split("+")]
         matrices = []
-        import scipy.linalg
 
         for alg in algebras:
             r = rank_of(alg)
@@ -1293,9 +1293,6 @@ class BranchingEngine:
 
         This includes both regular subalgebras---obtained via node deletion of the extended Dynkin diagram---and special S-subalgebras. The function yields the projection matrix $P$ in the Bourbaki convention. $P$ dictates the linear map from the weight space of $\\mathfrak{g}$ to that of $\\mathfrak{h}$.
         """
-        import json
-        import os
-
         import numpy as np
 
         cache_file = os.path.join(
@@ -1331,7 +1328,6 @@ class BranchingEngine:
     @classmethod
     def get_subalgebras_composite(cls, algebra_str: str) -> list:
         import numpy as np
-        import scipy.linalg
 
         comps = [s.strip() for s in algebra_str.split("+") if s.strip()]
         single_step_branchings = []
@@ -1492,24 +1488,6 @@ class BranchingEngine:
         # 6. Deduplication & Deterministic Return
         single_step_branchings.sort(key=lambda x: (x[0], np.sum(x[1])))
         return single_step_branchings
-
-
-def get_slansky_permutation(comps: list) -> list:
-    """Returns a list `P` such that `P[i]` is the Bourbaki index corresponding to the i-th Slansky node.
-    Correctly handles product algebras by shifting the indices of each component.
-    """
-    perm = []
-    offset = 0
-    for c in comps:
-        if c == "U1":
-            r = 1
-            p_comp = [0]
-        else:
-            r = rank_of(c)
-            p_comp = list(dynkin_bourbaki_to_slansky(c, tuple(range(r))))
-        perm.extend([x + offset for x in p_comp])
-        offset += r
-    return perm
 
 
 def projection_matrix(

@@ -6,9 +6,11 @@ of tensor products (`decompose_product`) via Klimyk's formula.
 """
 
 from typing import TYPE_CHECKING
+
 import numpy as np
 
 from .properties import dynkin_bourbaki_to_slansky, rank_of
+
 
 if TYPE_CHECKING:
     from .representations import Representation

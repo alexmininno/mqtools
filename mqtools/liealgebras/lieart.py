@@ -53,6 +53,7 @@ from .tensor_products import (
     decompose_product,
 )
 
+
 __all__ = [
     # Properties
     "canonicalize_algebra",

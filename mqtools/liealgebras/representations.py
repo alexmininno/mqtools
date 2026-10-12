@@ -12,7 +12,6 @@ Note:
 
 import collections
 from fractions import Fraction
-from typing import Union
 
 import numpy as np
 import sympy as sp
@@ -25,6 +24,7 @@ from .properties import (
     rank_of,
 )
 from .root_space import RootSpace
+
 
 __all__ = [
     "Representation",
@@ -573,10 +573,10 @@ def get_conjugate_weight(
 
 
 def get_conjugate_irrep(
-    rep: Union[tuple, object],
+    rep: tuple | object,
     algebra_name: str | None = None,
     slansky: bool = False,
-) -> Union[tuple, object]:
+) -> tuple | object:
     r"""Evaluates the conjugation transformation over a representation structure, serving as the
     LieART equivalent to `Bar` and `ConjugateIrrep`. Maps the conjugation automorphism across
     the entire weight space, translating the keys $\lambda \to \bar{\lambda}$ while
