@@ -160,10 +160,7 @@ def MakeItCharacter(configs, vars_list):
         char_val = 0
         var_idx = 0
         for alg in alg_strings:
-            if alg == "U1":
-                r = 1
-            else:
-                r = RootSpace(alg).rank
+            r = 1 if alg == "U1" else RootSpace(alg).rank
             sub_vars = vars_list[var_idx : var_idx + r]
             char_val += GetAdjointChar(alg, sub_vars)
             var_idx += r
@@ -192,10 +189,7 @@ def haar_measure(
     Returns:
         (measure_expr, variables_list)
     """
-    if group_type.upper() == "USP":
-        group_type = "USp"
-    else:
-        group_type = group_type.upper()
+    group_type = "USp" if group_type.upper() == "USP" else group_type.upper()
 
     if group_type == "U" or group_type == "SU":
         # Create variables z_1 ... z_N
@@ -411,10 +405,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     poly_tgt = sp.expand(poly_tgt)
 
     def extract_exponents(poly, variables):
-        if poly.is_Add:
-            terms = poly.args
-        else:
-            terms = [poly]
+        terms = poly.args if poly.is_Add else [poly]
 
         exps = []
         for term in terms:

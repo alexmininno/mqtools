@@ -130,10 +130,7 @@ def hwg_to_hs(
         if poly == 0:
             return sp.Integer(0)
 
-        if poly.is_Add:
-            terms = poly.args
-        else:
-            terms = [poly]
+        terms = poly.args if poly.is_Add else [poly]
 
         res = sp.Integer(0)
         for term in terms:

@@ -180,10 +180,7 @@ def decompose_representation(
             chunked_w.append(tuple(int(x) for x in chunk))
             curr += r
 
-        if len(chunked_w) == 1:
-            final_key = chunked_w[0]
-        else:
-            final_key = tuple(chunked_w)
+        final_key = chunked_w[0] if len(chunked_w) == 1 else tuple(chunked_w)
 
         result[final_key] = m
 

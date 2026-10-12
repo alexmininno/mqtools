@@ -372,10 +372,7 @@ def find_name_by_highest_weights(
     Enforces LieART/Slansky naming and sorting conventions (e.g., \overline{16}_s, 105').
     """
     alg_str = algebra if isinstance(algebra, str) else algebra.alg_str
-    if isinstance(algebra, str):
-        rs_slansky = slansky
-    else:
-        rs_slansky = algebra.slansky
+    rs_slansky = slansky if isinstance(algebra, str) else algebra.slansky
     if slansky != rs_slansky:
         if slansky:
             highest_weight = dynkin_slansky_to_bourbaki(alg_str, highest_weight)
