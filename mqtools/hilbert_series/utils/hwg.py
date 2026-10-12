@@ -108,7 +108,7 @@ def hwg_to_hs(
     """
     import sympy as sp
 
-    from mqtools.hilbert_series.algebra.characters import RootSpace, TFRep
+    from mqtools.algebra.characters import RootSpace, TFRep
 
     if grading_var is None:
         grading_var = sp.Symbol("t")

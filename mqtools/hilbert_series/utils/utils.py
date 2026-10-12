@@ -43,7 +43,7 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
     """
     import sympy as sp
 
-    from mqtools.hilbert_series.algebra.characters import (
+    from mqtools.algebra.characters import (
         character_decomposition,
     )
 

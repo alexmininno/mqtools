@@ -78,6 +78,9 @@ mqtools/
 ├── physics.py           # dimCB, dimHB, excess, good/bad/ugly classification
 ├── analysis.py          # Star-shape, leg lengths, scaling, connectivity
 ├── plotting.py          # plot_quiver
+├── algebra/             # Root systems, Weyl characters, LieART representations, branching rules
+│   ├── characters.py    # IdentifyAndMap, representation characters, haar_measure
+│   └── lieart.py        # Root systems, representation theory, branching rules
 ├── deformation/         # QuiverDeformer, QuiverSubtraction, SubQuiver
 ├── generation/          # TSU, TSUMerger, StarQuiverDatabase, E8/E7Database
 ├── generation_worker.py # Parallel BFS expansion worker
@@ -86,14 +89,11 @@ mqtools/
 │   ├── branches/
 │   │   ├── coulomb/        # core, evaluation, numba_compute, utils
 │   │   └── higgs/          # core, evaluation, utils
-│   ├── algebra/
-│   │   ├── characters.py   # IdentifyAndMap, representation characters
-│   │   ├── general.py      # U(N) prefactors, weights, Casimir degrees
-│   │   ├── group_theory.py # haar_measure
-│   │   └── lieart.py       # Root systems, Weyl characters
 │   └── utils/
 │       ├── poly_series.py  # PolySeries — fast dict-based power series engine
-│       └── plethystics.py  # PE, PL, PEF, PLF
+│       ├── plethystics.py  # PE, PL, PEF, PLF
+│       ├── hwg.py          # Highest weight generating functions
+│       └── utils.py        # Series character decomposition & variable substitution
 ├── nilpotent_orbits/    # Nilpotent orbit catalog
 ├── utils.py             # Miscellaneous helper functions
 └── queue.py             # DiskQueue for large parallel BFS
@@ -259,7 +259,7 @@ pl_coeffs = PL(hs_list, order=10, as_list=True)
 ## Lie Algebra Identification
 
 ```python
-from mqtools.hilbert_series.algebra.characters import IdentifyAndMap
+from mqtools.algebra.characters import IdentifyAndMap
 import sympy
 
 z1, z2 = sympy.symbols('z1 z2')

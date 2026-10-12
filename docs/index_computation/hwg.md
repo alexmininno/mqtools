@@ -9,7 +9,7 @@ where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The
 ```python
 from mqtools import highest_weight_generating_function, decompose_series_characters, PL
 from mqtools.generation.dynkin import AffineDynkinQuivers
-from mqtools.hilbert_series.algebra.characters import GetAdjointChar, FindWeylMapping
+from mqtools.algebra.characters import GetAdjointChar, FindWeylMapping
 from mqtools import hilbert_series_coulomb
 import sympy as sp
 

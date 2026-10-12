@@ -1,6 +1,6 @@
-# `mqtools.hilbert_series.algebra.characters`
+# `mqtools.algebra.characters`
 
-**Required Modules:** `mqtools.hilbert_series.algebra.characters`, `sympy`
+**Required Modules:** `mqtools.algebra.characters`, `sympy`
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
@@ -18,7 +18,7 @@ $$ \prod_j (T_{\text{vars}})_j^{(A_{\text{matrix}})_{ij}} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import StarProduct
+from mqtools.algebra.characters import StarProduct
 
 A = [[1, 0], [0, 1], [-1, 1]]
 T = [sp.Symbol('t1'), sp.Symbol('t2')]
@@ -43,7 +43,7 @@ $$ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import FugRoots
+from mqtools.algebra.characters import FugRoots
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print(sp.expand(FugRoots("A2", x)))
@@ -69,7 +69,7 @@ where each weight appears according to its multiplicity $m_w$.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import FugRep
+from mqtools.algebra.characters import FugRep
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print([sp.expand(item) for item in FugRep("A2", [1, 0], x)])
@@ -94,7 +94,7 @@ $$ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import TFRep
+from mqtools.algebra.characters import TFRep
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print(sp.expand(TFRep("A2", [1, 0], x)))
@@ -118,7 +118,7 @@ $$ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import GetAdjointChar
+from mqtools.algebra.characters import GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 print(sp.expand(GetAdjointChar("A2", x)))
@@ -143,7 +143,7 @@ where $v^{(a)}$ represents the subset of variables allocated to the $a$-th algeb
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import MakeItCharacter
+from mqtools.algebra.characters import MakeItCharacter
 
 vars_list = [sp.Symbol('v1'), sp.Symbol('v2'), sp.Symbol('v3')]
 print([sp.expand(item) for item in MakeItCharacter(["A2 + U1"], vars_list)])
@@ -169,7 +169,7 @@ followed by the identification of the permutation matrix matching $\text{vars}_{
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import IdentifyAndMap, GetAdjointChar
+from mqtools.algebra.characters import IdentifyAndMap, GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
@@ -201,7 +201,7 @@ Extracts the coefficient of $\prod_i \text{vars}_i^{\text{exponents}_i}$.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import monomial_coefficient
+from mqtools.algebra.characters import monomial_coefficient
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 expr = 3 * x[0]**2 * x[1] + 5 * x[0] * x[1]**2
@@ -227,7 +227,7 @@ Extracts $w$ such that $w \ge w'$ for all weights $w'$ in the support of the cha
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import highest_weights_from, GetAdjointChar
+from mqtools.algebra.characters import highest_weights_from, GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 char_adj = GetAdjointChar("A2", x)
@@ -255,7 +255,7 @@ Returns a dictionary mapping the highest weight of $R$ to its multiplicity $m_R$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import character_decomposition, TFRep
+from mqtools.algebra.characters import character_decomposition, TFRep
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 expr2 = TFRep("A2", [1, 0], x) * TFRep("A2", [0, 1], x)
@@ -314,7 +314,7 @@ Finds a mapping $M$ such that $\chi(x_1, \dots, x_n) = \chi(y_{M(1)}, \dots, y_{
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import FindWeylMapping, GetAdjointChar
+from mqtools.algebra.characters import FindWeylMapping, GetAdjointChar
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
@@ -344,7 +344,7 @@ Constructs the SymPy product over positive roots.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.hilbert_series.algebra.characters import haar_measure
+from mqtools.algebra.characters import haar_measure
 
 measure, vars = haar_measure("USp", 2, vars_prefix="z")
 ```

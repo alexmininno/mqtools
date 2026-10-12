@@ -2,7 +2,7 @@
 
 **Required Modules:** `mqtools.hilbert_series.branches.higgs.evaluation`, `mqtools.core`, `mqtools.quiver`, `sympy`
 - `mqtools.hilbert_series.utils.plethystics`: Provides the `PolySeries` implementation for polynomial ring arithmetic and plethystic exponentials.
-- `mqtools.hilbert_series.algebra.characters`: Computes the characters of fundamental, bifundamental, and adjoint representations, along with Haar measure integration.
+- `mqtools.algebra.characters`: Computes the characters of fundamental, bifundamental, and adjoint representations, along with Haar measure integration.
 - `mqtools.hilbert_series.branches.higgs.utils`: Supplies the utility structures for dynkin label extraction and polynomial residual extraction.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
@@ -51,7 +51,7 @@ from mqtools.quiver import Quiver
 from mqtools.hilbert_series.branches.higgs.evaluation import _evaluate_hs_higgs
 
 # Ensure Required Modules are initialized 
-# (mqtools.hilbert_series.utils.plethystics, mqtools.hilbert_series.algebra.characters)
+# (mqtools.hilbert_series.utils.plethystics, mqtools.algebra.characters)
 # These are loaded internally by _evaluate_hs_higgs.
 
 nodes = [

@@ -6270,7 +6270,7 @@ returns a list of coefficients per \(t^n\). Defaults to \texttt{False}.
 \texttt{mqtools.hilbert\_series.utils.plethystics}: Provides the
 \texttt{PolySeries} implementation for polynomial ring arithmetic and
 plethystic exponentials. -
-\texttt{mqtools.hilbert\_series.algebra.characters}: Computes the
+\texttt{mqtools.algebra.characters}: Computes the
 characters of fundamental, bifundamental, and adjoint representations,
 along with Haar measure integration. -
 \texttt{mqtools.hilbert\_series.branches.higgs.utils}: Supplies the
@@ -6343,7 +6343,7 @@ progress. Defaults to \texttt{False}.
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.higgs.evaluation }\ImportTok{import}\NormalTok{ \_evaluate\_hs\_higgs}
 
 \CommentTok{\# Ensure Required Modules are initialized }
-\CommentTok{\# (mqtools.hilbert\_series.utils.plethystics, mqtools.hilbert\_series.algebra.characters)}
+\CommentTok{\# (mqtools.hilbert\_series.utils.plethystics, mqtools.algebra.characters)}
 \CommentTok{\# These are loaded internally by \_evaluate\_hs\_higgs.}
 
 \NormalTok{nodes }\OperatorTok{=}\NormalTok{ [}
@@ -7553,7 +7553,7 @@ where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ highest\_weight\_generating\_function, decompose\_series\_characters, PL}
 \ImportTok{from}\NormalTok{ mqtools.generation.dynkin }\ImportTok{import}\NormalTok{ AffineDynkinQuivers}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ GetAdjointChar, FindWeylMapping}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ GetAdjointChar, FindWeylMapping}
 \ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb}
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 
@@ -7618,10 +7618,10 @@ Because the character homomorphism does not distribute multiplicatively ($\chi_{
 \section{Lie Algebras \& Group Theory} \label{lie_algebras}
 
 
-\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
+\subsection{\texorpdfstring{\texttt{mqtools.algebra.lieart}}{mqtools.algebra.lieart}}\label{mqtools.algebra.lieart}
 
 \textbf{Required Modules:}
-\texttt{mqtools.hilbert\_series.algebra.lieart}
+\texttt{mqtools.algebra.lieart}
 
 \subsubsection{RootSpace}\label{rootspace}
 
@@ -7669,7 +7669,7 @@ splits into two representations and maps to Dynkin labels
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Simple roots:"}\NormalTok{, rs.get\_positive\_roots\_simple())}
 \end{Highlighting}
@@ -7697,7 +7697,7 @@ Evaluates the diagonal scaling matrix \(D\) mapping the symmetrized inner produc
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"C3"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(rs.D\_int))}
 \end{Highlighting}
@@ -7729,7 +7729,7 @@ r_{new, i} = r_i - \sum_{j} r_j A_{ji}
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(rs.get\_positive\_roots\_simple())}
 \end{Highlighting}
@@ -7758,7 +7758,7 @@ Dynkin labels by taking the inner product with the simple coroots
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(rs.get\_positive\_roots\_dynkin())}
 \end{Highlighting}
@@ -7789,7 +7789,7 @@ index of the simple root used for the reflection.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(rs.weyl\_reflect([}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], }\DecValTok{0}\NormalTok{))}
 \end{Highlighting}
@@ -7826,7 +7826,7 @@ new weight remain non-negative:
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(rs.dominant\_weight\_system([}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{]))}
 \end{Highlighting}
@@ -7849,7 +7849,7 @@ basis in \(\mathbb{R}^n\).
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(rs.get\_orthogonal\_simple\_roots())}
 \end{Highlighting}
@@ -7873,7 +7873,7 @@ of the transposed simple coroots matrix in the orthogonal basis.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(rs.get\_omega\_matrix())}
 \end{Highlighting}
@@ -7895,7 +7895,7 @@ Returns the set of positive roots evaluated in the orthogonal basis.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace}
 \NormalTok{rs }\OperatorTok{=}\NormalTok{ RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(rs.get\_orthogonal\_positive\_roots())}
 \end{Highlighting}
@@ -7932,7 +7932,7 @@ Freudenthal's multiplicity formula.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
 \NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"A2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Multiplicity:"}\NormalTok{, rep.weight\_multiplicity\_dominant((}\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
@@ -7960,7 +7960,7 @@ Constructs the symmetric inner product metric \(G\) required to evaluate scalar 
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
 \NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"G2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(rep.G))}
 \end{Highlighting}
@@ -7992,7 +7992,7 @@ second weight.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
 \NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"A2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{(rep.inner\_product([}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{]))}
 \end{Highlighting}
@@ -8021,7 +8021,7 @@ weight vector.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
 \NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"A2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{(rep.reflect\_to\_dominant([}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]))}
 \end{Highlighting}
@@ -8052,7 +8052,7 @@ The dominant weight \(\mu\).
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
 \NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"A2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{(rep.weight\_multiplicity\_dominant((}\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
@@ -8076,7 +8076,7 @@ and subsequently generates their full Weyl orbits.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
 \NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"A2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{(rep.generate\_full\_weight\_system())}
 \end{Highlighting}
@@ -8103,7 +8103,7 @@ w_{\text{ort}} = w^T \Omega
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation}
 \NormalTok{rep }\OperatorTok{=}\NormalTok{ Representation(RootSpace(}\StringTok{"A2"}\NormalTok{), [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{(rep.generate\_orthogonal\_weight\_system())}
 \end{Highlighting}
@@ -8131,7 +8131,7 @@ Normalizes isomorphic Lie algebra aliases to their canonical string representati
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ canonicalize\_algebra}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ canonicalize\_algebra}
 \BuiltInTok{print}\NormalTok{(canonicalize\_algebra(}\StringTok{"B2 + C2 + D3"}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8156,7 +8156,7 @@ identifier, e.g., \texttt{"A2"}, \texttt{"U1"}.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ parse\_algebra}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ parse\_algebra}
 \BuiltInTok{print}\NormalTok{(}\BuiltInTok{type}\NormalTok{(parse\_algebra(}\StringTok{\textquotesingle{}A2\textquotesingle{}}\NormalTok{)).}\VariableTok{\_\_name\_\_}\NormalTok{)}
 \end{Highlighting}
 \end{Shaded}
@@ -8178,7 +8178,7 @@ identifier.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ dim\_of}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ dim\_of}
 \BuiltInTok{print}\NormalTok{(dim\_of(}\StringTok{\textquotesingle{}A2\textquotesingle{}}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8201,7 +8201,7 @@ identifier (e.g., \texttt{"A2"} or \texttt{"A1\ +\ A1"}).
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ rank\_of}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ rank\_of}
 \BuiltInTok{print}\NormalTok{(rank\_of(}\StringTok{\textquotesingle{}A2\textquotesingle{}}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8228,7 +8228,7 @@ Flag to include \(\mathfrak{u}(1)\) in the search.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ find\_lie\_algebras\_by\_dimension}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ find\_lie\_algebras\_by\_dimension}
 \BuiltInTok{print}\NormalTok{(find\_lie\_algebras\_by\_dimension(}\DecValTok{8}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8255,7 +8255,7 @@ identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ dynkin\_bourbaki\_to\_slansky}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ dynkin\_bourbaki\_to\_slansky}
 \BuiltInTok{print}\NormalTok{(dynkin\_bourbaki\_to\_slansky(}\StringTok{"E6"}\NormalTok{, (}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
@@ -8279,7 +8279,7 @@ identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ dynkin\_slansky\_to\_bourbaki}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ dynkin\_slansky\_to\_bourbaki}
 \BuiltInTok{print}\NormalTok{(dynkin\_slansky\_to\_bourbaki(}\StringTok{"E6"}\NormalTok{, (}\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
@@ -8311,7 +8311,7 @@ Computes the dimension of the irreducible representation specified by a highest 
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, weyl\_dimension}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, weyl\_dimension}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(weyl\_dimension(rs, (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
@@ -8378,7 +8378,7 @@ Constructs the standard theoretical physics LaTeX nomenclature (e.g., $\overline
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, find\_name\_by\_highest\_weights}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, find\_name\_by\_highest\_weights}
 
 \NormalTok{rs\_d5 = RootSpace(}\StringTok{"D5"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(find\_name\_by\_highest\_weights(rs\_d5, (}\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{))) }\CommentTok{# Spinor}
@@ -8418,7 +8418,7 @@ Computes the quadratic Casimir invariant $C_2(\lambda)$ for the representation w
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, casimir\_invariant}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, casimir\_invariant}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(casimir\_invariant(rs, (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
@@ -8449,7 +8449,7 @@ Computes the Dynkin index of an irreducible representation, $I = \frac{\dim(\lam
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, index\_of}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, index\_of}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(index\_of(rs, (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
@@ -8480,7 +8480,7 @@ Generates the complete Weyl orbit of a weight. Iterative application of simple W
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, orbit}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, orbit}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(orbit(rs, (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
@@ -8511,7 +8511,7 @@ Returns the cardinality of the Weyl orbit for a specified weight.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, dim\_orbit}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, dim\_orbit}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(dim\_orbit(rs, (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
@@ -8538,7 +8538,7 @@ Constructs the Weyl orbit of the highest weight defining the minimal-dimensional
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, lowest\_orbit}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, lowest\_orbit}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(lowest\_orbit(rs))}
 \end{Highlighting}
@@ -8567,7 +8567,7 @@ The \texttt{RepSum} class models a formal sum of irreducible representations of 
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, RepSum}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, RepSum}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \NormalTok{result = RepSum(rs)}
 \NormalTok{result[(}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{)] = }\DecValTok{1}
@@ -8604,7 +8604,7 @@ Here, $\Phi(\lambda_1)$ is the set of weights of $V_{\lambda_1}$, $\rho$ is the 
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation, decompose\_product}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation, decompose\_product}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \NormalTok{rep1 = Representation(rs, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
 \NormalTok{rep2 = Representation(rs, [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{])}
@@ -8638,7 +8638,7 @@ Branches an irreducible representation of a Lie algebra into a regular subalgebr
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation, decompose\_irrep}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, Representation, decompose\_irrep}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \NormalTok{target = RootSpace(}\StringTok{"A1"}\NormalTok{)}
 \NormalTok{rep = Representation(rs, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{])}
@@ -8686,7 +8686,7 @@ Computes the highest weight of the conjugate representation \(\bar{\lambda}\) co
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ get\_conjugate\_weight}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ get\_conjugate\_weight}
 \BuiltInTok{print}\NormalTok{(get\_conjugate\_weight((}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{), }\StringTok{"E6"}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8716,7 +8716,7 @@ Evaluates the conjugation transformation over a representation structure, servin
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, RepSum, get\_conjugate\_irrep}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ RootSpace, RepSum, get\_conjugate\_irrep}
 \NormalTok{rs = RootSpace(}\StringTok{"A2"}\NormalTok{)}
 \NormalTok{result = RepSum(rs)}
 \NormalTok{result[(}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)] = }\DecValTok{2}
@@ -8749,7 +8749,7 @@ Assesses whether an irreducible representation is real (or pseudo-real) by verif
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ is\_real\_irrep}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ is\_real\_irrep}
 \BuiltInTok{print}\NormalTok{(is\_real\_irrep((}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{), }\StringTok{"A2"}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8779,7 +8779,7 @@ Assesses whether an irreducible representation is complex by verifying if it tra
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ is\_complex\_irrep}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ is\_complex\_irrep}
 \BuiltInTok{print}\NormalTok{(is\_complex\_irrep((}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{), }\StringTok{"A2"}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8805,7 +8805,7 @@ Returns the Dynkin labels of the highest weight of the adjoint representation fo
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ adjoint\_highest\_weight}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ adjoint\_highest\_weight}
 \BuiltInTok{print}\NormalTok{(adjoint\_highest\_weight(}\StringTok{"F4"}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -8818,10 +8818,10 @@ Output:
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-% \subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.lieart}}{mqtools.hilbert\_series.algebra.lieart}}\label{mqtools.hilbert_series.algebra.lieart}
+% \subsection{\texorpdfstring{\texttt{mqtools.algebra.lieart}}{mqtools.algebra.lieart}}\label{mqtools.algebra.lieart}
 
 % \textbf{Required Modules:}
-% \texttt{mqtools.hilbert\_series.algebra.lieart}, \texttt{numpy}
+% \texttt{mqtools.algebra.lieart}, \texttt{numpy}
 
 \subsubsection{\texorpdfstring{\texttt{BranchingEngine}}{BranchingEngine}}\label{branchingengine}
 
@@ -8874,7 +8874,7 @@ Evaluates the origin classical Lie algebra against mathematical rules for infini
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ \_ParametrizedSpecialEmbeddings}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ \_ParametrizedSpecialEmbeddings}
 
 \ControlFlowTok{for}\NormalTok{ alg, proj }\ControlFlowTok{in}\NormalTok{ \_ParametrizedSpecialEmbeddings.generate(}\StringTok{"A3"}\NormalTok{):}
     \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{alg}\SpecialCharTok{\}}\SpecialStringTok{:\textbackslash{}n}\SpecialCharTok{\{}\NormalTok{proj}\SpecialCharTok{\}}\SpecialStringTok{\textbackslash{}n"}\NormalTok{)}
@@ -8911,7 +8911,7 @@ Constructs the block-diagonal permutation matrix mapping the simple root basis f
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
 \BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(BranchingEngine.\_get\_bourbaki\_to\_slansky\_matrix(}\StringTok{"E6"}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
@@ -8945,7 +8945,7 @@ Retrieves the exact integer Cartan matrix corresponding to the specified simple 
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
 \BuiltInTok{print}\NormalTok{(}\BuiltInTok{repr}\NormalTok{(BranchingEngine.\_get\_standard\_cartan(}\StringTok{"A2"}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
@@ -8975,7 +8975,7 @@ Maps a Cartan matrix to a directed graph. Simple roots map to nodes, and non-zer
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
 \NormalTok{G }\OperatorTok{=}\NormalTok{ BranchingEngine.\_cartan\_to\_digraph(BranchingEngine.\_get\_standard\_cartan(}\StringTok{"B2"}\NormalTok{))}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Nodes:"}\NormalTok{, }\BuiltInTok{list}\NormalTok{(G.nodes))}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Edges:"}\NormalTok{, [(u, v, d[}\StringTok{\textquotesingle{}weight\textquotesingle{}}\NormalTok{]) }\ControlFlowTok{for}\NormalTok{ u, v, d }\ControlFlowTok{in}\NormalTok{ G.edges(data}\OperatorTok{=}\VariableTok{True}\NormalTok{)])}
@@ -9008,7 +9008,7 @@ Topologically matches an unknown Cartan sub-matrix to a standard simple Lie alge
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
 \NormalTok{A\_sub }\OperatorTok{=}\NormalTok{ np.array([}
 \NormalTok{    [ }\DecValTok{2}\NormalTok{, }\OperatorTok{-}\DecValTok{1}\NormalTok{,  }\DecValTok{0}\NormalTok{],}
 \NormalTok{    [}\OperatorTok{-}\DecValTok{1}\NormalTok{,  }\DecValTok{2}\NormalTok{, }\OperatorTok{-}\DecValTok{1}\NormalTok{],}
@@ -9037,7 +9037,7 @@ Extracts maximal special embeddings (S-subalgebras) by evaluating the origin alg
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
 
 \ControlFlowTok{for}\NormalTok{ alg, proj }\ControlFlowTok{in}\NormalTok{ BranchingEngine.\_discover\_special\_subalgebras(}\StringTok{"F4"}\NormalTok{):}
     \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{alg}\SpecialCharTok{\}}\SpecialStringTok{:\textbackslash{}n}\SpecialCharTok{\{}\NormalTok{proj}\SpecialCharTok{\}}\SpecialStringTok{\textbackslash{}n"}\NormalTok{)}
@@ -9078,7 +9078,7 @@ Constructs the extended Cartan matrix $A^{(1)}$ for a given simple Lie algebra b
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
 
 \NormalTok{A\_ext, M\_full = BranchingEngine.\_get\_extended\_cartan\_and\_projection(}\StringTok{"G2"}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Extended Cartan:"}\NormalTok{, A\_ext)}
@@ -9109,7 +9109,7 @@ Extracts maximal regular subalgebras $\mathfrak{h} \subset \mathfrak{g}$ by syst
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
+\ImportTok{from}\NormalTok{ mqtools.algebra.lieart }\ImportTok{import}\NormalTok{ BranchingEngine}
 
 \BuiltInTok{print}\NormalTok{(BranchingEngine.\_discover\_regular\_subalgebras(}\StringTok{"G2"}\NormalTok{))}
 \end{Highlighting}
@@ -9281,11 +9281,11 @@ E7 -> E6 + U1 (Slansky Convention)
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
-\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.algebra.characters}}{mqtools.hilbert\_series.algebra.characters}}\label{mqtools.hilbert_series.algebra.characters}
-\label{mqtools.hilbert_series.algebra.characters}
+\subsection{\texorpdfstring{\texttt{mqtools.algebra.characters}}{mqtools.algebra.characters}}\label{mqtools.algebra.characters}
+\label{mqtools.algebra.characters}
 
 \textbf{Required Modules:}
-\texttt{mqtools.hilbert\_series.algebra.characters}, \texttt{sympy}
+\texttt{mqtools.algebra.characters}, \texttt{sympy}
 
 \subsubsection{\texorpdfstring{\texttt{StarProduct}}{StarProduct}}\label{starproduct}
 
@@ -9306,7 +9306,7 @@ variables \(T_i\).
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ StarProduct}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ StarProduct}
 
 \NormalTok{A }\OperatorTok{=}\NormalTok{ [[}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]]}
 \NormalTok{T }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}t1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}t2\textquotesingle{}}\NormalTok{)]}
@@ -9341,7 +9341,7 @@ The Lie algebra identifier or instance. - \texttt{x\_vars}
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FugRoots}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ FugRoots}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \BuiltInTok{print}\NormalTok{(sp.expand(FugRoots(}\StringTok{"A2"}\NormalTok{, x)))}
@@ -9377,7 +9377,7 @@ variables \(x_i\).
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FugRep}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ FugRep}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ FugRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)])}
@@ -9411,7 +9411,7 @@ list of variables \(z_i\).
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ TFRep}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ TFRep}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \BuiltInTok{print}\NormalTok{(sp.expand(TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)))}
@@ -9444,7 +9444,7 @@ string identifier. - \texttt{x\_vars} (\texttt{list} of
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ GetAdjointChar}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \BuiltInTok{print}\NormalTok{(sp.expand(GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)))}
@@ -9479,7 +9479,7 @@ of \texttt{sympy.Symbol}): The flattened list of variables.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ MakeItCharacter}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ MakeItCharacter}
 
 \NormalTok{vars\_list }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}v1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v2\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v3\textquotesingle{}}\NormalTok{)]}
 \BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ MakeItCharacter([}\StringTok{"A2 + U1"}\NormalTok{], vars\_list)])}
@@ -9516,7 +9516,7 @@ polynomial. - \texttt{vars\_source} (\texttt{list} of
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ IdentifyAndMap, GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ IdentifyAndMap, GetAdjointChar}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
@@ -9556,7 +9556,7 @@ polynomial expression. - \texttt{vars} (\texttt{list} of
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ monomial\_coefficient}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ monomial\_coefficient}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \NormalTok{expr }\OperatorTok{=} \DecValTok{3} \OperatorTok{*}\NormalTok{ x[}\DecValTok{0}\NormalTok{]}\OperatorTok{**}\DecValTok{2} \OperatorTok{*}\NormalTok{ x[}\DecValTok{1}\NormalTok{] }\OperatorTok{+} \DecValTok{5} \OperatorTok{*}\NormalTok{ x[}\DecValTok{0}\NormalTok{] }\OperatorTok{*}\NormalTok{ x[}\DecValTok{1}\NormalTok{]}\OperatorTok{**}\DecValTok{2}
@@ -9593,7 +9593,7 @@ The list of variables. - \texttt{algebra} (\texttt{str} or
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ highest\_weights\_from, GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ highest\_weights\_from, GetAdjointChar}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \NormalTok{char\_adj }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
@@ -9632,7 +9632,7 @@ iterations. Default is \texttt{30}.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ character\_decomposition, TFRep}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ character\_decomposition, TFRep}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \NormalTok{expr2 }\OperatorTok{=}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x) }\OperatorTok{*}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], x)}
@@ -9671,7 +9671,7 @@ variables for \(U\). - \texttt{x\_vars\_v} (\texttt{list} of
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ higgs\_bifundamental\_character}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ higgs\_bifundamental\_character}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \NormalTok{y }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{)]}
@@ -9713,7 +9713,7 @@ variables.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ FindWeylMapping, GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ FindWeylMapping, GetAdjointChar}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
@@ -9754,7 +9754,7 @@ prefix for the generated variables (default is \texttt{"z"}).
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.algebra.characters }\ImportTok{import}\NormalTok{ haar\_measure}
+\ImportTok{from}\NormalTok{ mqtools.algebra.characters }\ImportTok{import}\NormalTok{ haar\_measure}
 
 \NormalTok{measure, }\BuiltInTok{vars} \OperatorTok{=}\NormalTok{ haar\_measure(}\StringTok{"USp"}\NormalTok{, }\DecValTok{2}\NormalTok{, vars\_prefix}\OperatorTok{=}\StringTok{"z"}\NormalTok{)}
 \end{Highlighting}

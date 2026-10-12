@@ -1,16 +1,32 @@
-"""Algebraic computation tools for Hilbert series.
+"""Lie algebra and representation theory toolkit.
 
-This module provides tools for group theory, Lie algebras, representation
-theory, and invariant measure integration (Haar measures) required to evaluate
-the integrands of Hilbert series integrals.
+This package provides algorithms for root systems, Weyl reflections, weight
+generation, character computation, Haar measure integration, and branching rules
+for semi-simple Lie algebras and direct product groups.
 """
 
+from . import characters, lieart
+from .characters import (
+    FindWeylMapping,
+    FugRep,
+    FugRoots,
+    GetAdjointChar,
+    IdentifyAndMap,
+    MakeItCharacter,
+    StarProduct,
+    TFRep,
+    character_decomposition,
+    haar_measure,
+    highest_weights_from,
+    monomial_coefficient,
+)
 from .lieart import (
     BranchingEngine,
     Representation,
     RepSum,
     RootSpace,
     adjoint_highest_weight,
+    canonicalize_algebra,
     casimir_invariant,
     decompose_irrep,
     decompose_product,
@@ -22,7 +38,11 @@ from .lieart import (
     find_highest_weights_by_dimension,
     find_lie_algebras_by_dimension,
     find_name_by_highest_weights,
+    get_conjugate_irrep,
+    get_conjugate_weight,
     index_of,
+    is_complex_irrep,
+    is_real_irrep,
     lowest_orbit,
     orbit,
     parse_algebra,
@@ -34,11 +54,22 @@ from .lieart import (
 
 __all__ = [
     "BranchingEngine",
+    "FindWeylMapping",
+    "FugRep",
+    "FugRoots",
+    "GetAdjointChar",
+    "IdentifyAndMap",
+    "MakeItCharacter",
     "RepSum",
     "Representation",
     "RootSpace",
+    "StarProduct",
+    "TFRep",
     "adjoint_highest_weight",
+    "canonicalize_algebra",
     "casimir_invariant",
+    "character_decomposition",
+    "characters",
     "decompose_irrep",
     "decompose_product",
     "decompose_representation",
@@ -49,11 +80,20 @@ __all__ = [
     "find_highest_weights_by_dimension",
     "find_lie_algebras_by_dimension",
     "find_name_by_highest_weights",
+    "get_conjugate_irrep",
+    "get_conjugate_weight",
+    "haar_measure",
+    "highest_weights_from",
     "index_of",
+    "is_complex_irrep",
+    "is_real_irrep",
+    "lieart",
     "lowest_orbit",
+    "monomial_coefficient",
     "orbit",
     "parse_algebra",
     "projection_matrix",
     "rank_of",
     "weyl_dimension",
 ]
+

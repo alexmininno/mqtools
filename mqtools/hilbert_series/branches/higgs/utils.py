@@ -1,9 +1,10 @@
-from mqtools.hilbert_series.algebra.characters import TFRep
-from mqtools.hilbert_series.algebra.lieart import (
+from mqtools.algebra.characters import TFRep
+from mqtools.algebra.lieart import (
     adjoint_highest_weight,
     dynkin_bourbaki_to_slansky,
     get_conjugate_weight,
 )
+
 
 
 def get_dynkin(
