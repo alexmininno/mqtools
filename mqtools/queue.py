@@ -5,6 +5,7 @@ from typing import Any
 
 class DiskQueue:
     """A disk-based queue implementation for large-scale BFS.
+
     It manages two files:
     1. 'current' file: read-only, contains items to process in the current layer.
     2. 'next' file: write-only, accumulating items for the next layer.
@@ -47,6 +48,7 @@ class DiskQueue:
 
     def fetch_batch(self, batch_size: int) -> list[Any]:
         """Fetch a batch of items from the 'current' layer queue.
+
         Returns fewer than batch_size if end of file is reached.
         """
         if self.current_file is None:
@@ -65,7 +67,8 @@ class DiskQueue:
         return batch
 
     def swap_layers(self) -> bool:
-        """Rotate the queues:
+        """Rotate the queues.
+
         - Close current and next files.
         - Delete old current file.
         - Rename next file to current file.

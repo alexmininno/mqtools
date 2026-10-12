@@ -2,8 +2,7 @@ import sympy as sp
 
 
 def rewrite_in_fugacities(series, fugacity_map):
-    """Rewrites a series (Hilbert Series, PL, PE) or a single polynomial in terms of
-    new fugacities by applying a substitution map.
+    """Rewrites a series in terms of new fugacities using a substitution map.
 
     Handles lists of coefficients (like the output of HS or PL up to some order)
     or single sympy expressions, gracefully bypassing constants (integers/floats)
@@ -25,8 +24,7 @@ def rewrite_in_fugacities(series, fugacity_map):
 
 
 def decompose_series_characters(series, fugacities, algebra, grading_var=None):
-    """Decomposes a graded series (or single polynomial) order by order into representations
-    of a specified Lie algebra.
+    """Decomposes a graded series order by order into Lie algebra representations.
 
     Args:
         series: A single sympy expression or a list of graded polynomials (e.g. from PL or HS).
@@ -82,7 +80,8 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
 
 
 def collect_expansion(expr, var):
-    """Collects terms in an expanded Hilbert Series expansion with respect to a specific variable.
+    """Collects terms in an expanded Hilbert Series with respect to a variable.
+
     Simplifies powers (including fractional and negative), expands coefficients, and collects the variable.
     Equivalent to Mathematica's Collect[expr, var].
     """
@@ -108,8 +107,9 @@ def collect_expansion(expr, var):
 
 
 def omega_Z2_replace(expr, omega_var):
-    """Replaces all integer powers of a Z2 symmetry fugacity (e.g. omega) with its Z2 equivalent:
-    omega^n -> omega if n is odd else 1
+    """Replaces integer powers of a Z2 symmetry fugacity with Z2 equivalents.
+
+    omega^n -> omega if n is odd else 1.
     Equivalent to replacing omega^2 -> 1 iteratively.
     """
     return expr.replace(
@@ -120,6 +120,7 @@ def omega_Z2_replace(expr, omega_var):
 
 def to_latex(expr):
     """Converts a sympy polynomial/expression to LaTeX.
+
     Variables with numbering (e.g., z0, z1, x_1) will be properly formatted with subscripts.
     """
     import re
@@ -154,6 +155,7 @@ def to_latex(expr):
 
 def to_mathematica(expr):
     """Converts a sympy polynomial/expression to Mathematica syntax.
+
     Variables with numbering (e.g., z0, z1, x_1) will be properly formatted as arrays (e.g., z[0]).
     """
     import re
@@ -187,8 +189,10 @@ def to_mathematica(expr):
 
 
 def _detect_palindromic_prefix(coeffs, max_order):
-    """Checks if the truncated coefficient array `coeffs` (up to `max_order`) is the prefix
-    of a palindromic (or anti-palindromic) array of some degree D.
+    """Checks if a truncated coefficient array is a palindromic prefix.
+
+    Checks if `coeffs` (up to `max_order`) is the prefix of a palindromic
+    (or anti-palindromic) array of some degree D.
     If it is, returns (True, D, sign, full_reconstructed_coeffs).
     """
     # We search for a true degree D from 0 to 2*max_order - 1.
@@ -285,8 +289,9 @@ def _binomial_expansion(a, d, max_order):
 
 
 def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
-    """Systematically attempts to reconstruct the rational function form of a truncated
-    polynomial (like an unrefined Hilbert Series) such that its numerator is palindromic.
+    """Reconstructs the rational function form of a truncated polynomial.
+
+    Attempts to reconstruct an unrefined Hilbert Series such that its numerator is palindromic.
     It can aggressively mirror partial palindromes to find the full function.
 
     poly: A sympy polynomial in `var`.

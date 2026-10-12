@@ -100,7 +100,8 @@ class BaseDeformer:
         return False
 
     def _find_external_legs(self) -> list[list[int]]:
-        r"""Traces the topological structure of the quiver graph to extract all external legs.
+        r"""Traces the quiver graph to extract all external legs.
+
         An external leg constitutes a one-dimensional sub-quiver extending from a leaf node
         to the nearest junction node. We initiate a depth-first search starting from every
         node $n_i$ with degree $\text{deg}(n_i) = 1$. The walk proceeds strictly along adjacent

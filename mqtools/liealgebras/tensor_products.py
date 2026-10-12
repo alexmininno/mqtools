@@ -109,11 +109,12 @@ def _repsum_to_slansky(rep_sum: RepSum) -> RepSum:
 def decompose_product(
     rep1: "Representation", rep2: "Representation", slansky: bool = False
 ) -> RepSum:
-    """Computes the Clebsch--Gordan decomposition of a tensor product of two irreducible
-    representations via Klimyk's formula. Shifts the full weight system of the first
-    representation by the Weyl vector and the highest weight of the second representation.
-    The algorithm reflects each resulting weight into the dominant Weyl chamber, tracking
-    the parity of the number of reflections to adjust the multiplicity.
+    """Computes Clebsch--Gordan decomposition via Klimyk's formula.
+
+    Shifts the full weight system of the first representation by the Weyl vector
+    and the highest weight of the second representation.
+    The algorithm reflects each resulting weight into the dominant Weyl chamber,
+    tracking the parity of the number of reflections to adjust the multiplicity.
     """
     if rep1.rs.alg_str != rep2.rs.alg_str:
         raise ValueError("Representations must belong to the same root space.")

@@ -132,8 +132,9 @@ def _wl_hash(quiver: Quiver) -> str:
 
 
 def is_scaled_affine(quiver: Quiver) -> bool:
-    """Checks if the quiver is a non-trivially scaled version of *any* affine
-    Dynkin diagram (An, Bn, Cn, Dn, E6, E7, E8, F4, G2).
+    """Checks if the quiver is a scaled version of an affine Dynkin diagram.
+
+    Tests against An, Bn, Cn, Dn, E6, E7, E8, F4, and G2 diagrams.
 
     Strategy:
         1. Compute the Greatest Common Divisor (GCD) of all node ranks. If GCD <= 1, it is not scaled.

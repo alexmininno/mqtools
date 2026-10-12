@@ -42,15 +42,18 @@ __all__ = [
 
 
 class Representation:
-    """Implements the computation of weights and their multiplicities for a
+    """Computes weights and multiplicities for Lie algebra representations.
+
+    Implements the computation of weights and their multiplicities for a
     finite-dimensional representation of a Lie algebra.
     """
 
     def __init__(
         self, root_space: RootSpace, highest_weight: list, slansky: bool = False
     ):
-        """Initializes a representation defined by its highest weight, constructing
-        the associated inner product metric.
+        """Initializes a representation defined by its highest weight.
+
+        Constructs the associated inner product metric.
         """
         if slansky != root_space.slansky:
             if slansky:
@@ -92,9 +95,7 @@ class Representation:
                 i = queue.pop(0)
                 for j in range(n):
                     if A[i, j] != 0 and j in unvisited:
-                        D_diag[j] = D_diag[i] * Fraction(
-                            int(A[j, i]), int(A[i, j])
-                        )
+                        D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
                         unvisited.remove(j)
                         queue.append(j)
 
@@ -112,8 +113,9 @@ class Representation:
             self.G = np.array(self.G_sp.tolist(), dtype=float)
 
     def inner_product(self, w1, w2, slansky: bool = False):
-        """Computes the inner product between two weights in the Dynkin basis using
-        the Cartan metric (floating point for performance).
+        """Computes inner product between two weights using Cartan metric.
+
+        Evaluates the inner product in the Dynkin basis (floating point for performance).
         """
         if slansky != self.rs.slansky:
             if slansky:
@@ -127,8 +129,9 @@ class Representation:
         return float(np.dot(v1, np.dot(self.G, v2)))
 
     def exact_inner_product(self, w1, w2, slansky: bool = False):
-        """Computes the exact rational inner product between two weights in the Dynkin basis
-        using the exact SymPy Cartan metric.
+        """Computes exact rational inner product between two weights.
+
+        Uses the exact SymPy Cartan metric in the Dynkin basis.
         """
         if slansky != self.rs.slansky:
             if slansky:
@@ -142,8 +145,10 @@ class Representation:
         return (v1 * self.G_sp * v2)[0, 0]
 
     def reflect_to_dominant(self, w, slansky: bool = False):
-        """Sequentially applies Weyl reflections on coordinates with negative Dynkin
-        labels until the resulting weight lies in the dominant Weyl chamber.
+        """Reflects a weight into the dominant Weyl chamber.
+
+        Sequentially applies Weyl reflections on coordinates with negative
+        Dynkin labels until the resulting weight lies in the dominant chamber.
         """
         if slansky != self.rs.slansky:
             if slansky:
@@ -152,15 +157,11 @@ class Representation:
                 w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
         curr = tuple(w)
         while not all(
-            curr[i] >= 0
-            for i in range(self.rs.rank)
-            if self.rs.cartan_matrix[i, i] > 0
+            curr[i] >= 0 for i in range(self.rs.rank) if self.rs.cartan_matrix[i, i] > 0
         ):
             for i in range(self.rs.rank):
                 if self.rs.cartan_matrix[i, i] > 0 and curr[i] < 0:
-                    curr = self.rs.weyl_reflect(
-                        curr, i, slansky=self.rs.slansky
-                    )
+                    curr = self.rs.weyl_reflect(curr, i, slansky=self.rs.slansky)
         if slansky != self.rs.slansky:
             if slansky:
                 curr = dynkin_bourbaki_to_slansky(self.rs.alg_str, curr)
@@ -169,8 +170,9 @@ class Representation:
         return curr
 
     def weight_multiplicity_dominant(self, dom_w, slansky: bool = False):
-        """Computes the multiplicity of a dominant weight using Freudenthal's
-        multiplicity formula evaluated recursively.
+        """Computes multiplicity of a dominant weight via Freudenthal's formula.
+
+        Evaluates Freudenthal's multiplicity formula recursively.
         """
         if slansky != self.rs.slansky:
             if slansky:
@@ -203,9 +205,7 @@ class Representation:
         for alpha in pos_roots_d:
             k = 1
             while True:
-                w_k = tuple(
-                    dom_w[i] + k * alpha[i] for i in range(self.rs.rank)
-                )
+                w_k = tuple(dom_w[i] + k * alpha[i] for i in range(self.rs.rank))
                 ref_w_k = self.reflect_to_dominant(w_k, slansky=self.rs.slansky)
                 if ref_w_k not in self.dominant_weights:
                     break
@@ -214,9 +214,7 @@ class Representation:
                 )
                 if m_wk == 0:
                     break
-                term = m_wk * self.inner_product(
-                    w_k, alpha, slansky=self.rs.slansky
-                )
+                term = m_wk * self.inner_product(w_k, alpha, slansky=self.rs.slansky)
                 total += term
                 k += 1
 
@@ -225,14 +223,13 @@ class Representation:
         return mult
 
     def generate_full_weight_system(self, slansky: bool = False):
-        """Generates the complete set of weights and their associated multiplicities
-        by constructing the full Weyl orbits of the dominant weights.
+        """Generates complete set of weights and multiplicities.
+
+        Constructs the full Weyl orbits of the dominant weights.
         """
         system = []
         for dom_w in self.dominant_weights:
-            m = self.weight_multiplicity_dominant(
-                dom_w, slansky=self.rs.slansky
-            )
+            m = self.weight_multiplicity_dominant(dom_w, slansky=self.rs.slansky)
             if m > 0:
                 orbit = {dom_w}
                 queue = collections.deque([dom_w])
@@ -240,9 +237,7 @@ class Representation:
                     w = queue.popleft()
                     for i in range(self.rs.rank):
                         if w[i] != 0:
-                            new_w = self.rs.weyl_reflect(
-                                w, i, slansky=self.rs.slansky
-                            )
+                            new_w = self.rs.weyl_reflect(w, i, slansky=self.rs.slansky)
                             if new_w not in orbit:
                                 orbit.add(new_w)
                                 queue.append(new_w)
@@ -256,8 +251,9 @@ class Representation:
         return system
 
     def generate_orthogonal_weight_system(self):
-        """Maps the full weight system from the Dynkin basis to the orthogonal basis
-        using the Omega matrix.
+        """Maps full weight system from Dynkin basis to orthogonal basis.
+
+        Uses the Omega matrix for coordinate transformation.
         """
         system = self.generate_full_weight_system(slansky=self.rs.slansky)
         omega = self.rs.get_omega_matrix()
@@ -279,9 +275,9 @@ class Representation:
 def weyl_dimension(
     root_space: RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> int:
-    r"""Computes the dimension of the irreducible representation specified by a
-    highest weight $\lambda$ via the Weyl dimension formula. The implementation
-    scales the inner products by the diagonal Cartan metric to account for
+    r"""Computes dimension of an irrep via the Weyl dimension formula.
+
+    Scales inner products by the diagonal Cartan metric to account for
     non-simply laced root systems, computing the product over all positive roots natively.
     """
     if slansky != root_space.slansky:
@@ -331,9 +327,7 @@ def find_highest_weights_by_dimension(
     if target_dim == 1:
         res = [tuple([0] * rank)]
         if slansky:
-            res = [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res
-            ]
+            res = [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res]
         return res
 
     results = []
@@ -350,9 +344,7 @@ def find_highest_weights_by_dimension(
 
             if new_w not in visited:
                 visited.add(new_w)
-                dim = weyl_dimension(
-                    root_space, new_w, slansky=root_space.slansky
-                )
+                dim = weyl_dimension(root_space, new_w, slansky=root_space.slansky)
 
                 if dim == target_dim:
                     results.append(new_w)
@@ -362,13 +354,11 @@ def find_highest_weights_by_dimension(
     if slansky != root_space.slansky:
         if slansky:
             results = [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w)
-                for w in results
+                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in results
             ]
         else:
             results = [
-                dynkin_slansky_to_bourbaki(root_space.alg_str, w)
-                for w in results
+                dynkin_slansky_to_bourbaki(root_space.alg_str, w) for w in results
             ]
     return results
 
@@ -376,8 +366,9 @@ def find_highest_weights_by_dimension(
 def find_name_by_highest_weights(
     algebra: str | RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> str:
-    r"""Generates the canonical LaTeX string (e.g., \overline{16}_s, 105') for a given highest weight,
-    rigorously enforcing LieART/Slansky naming and sorting conventions.
+    r"""Generates canonical LaTeX string for a given highest weight.
+
+    Enforces LieART/Slansky naming and sorting conventions (e.g., \overline{16}_s, 105').
     """
     alg_str = algebra if isinstance(algebra, str) else algebra.alg_str
     if isinstance(algebra, str):
@@ -480,10 +471,10 @@ def find_name_by_highest_weights(
 def casimir_invariant(
     root_space: RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> sp.Rational:
-    r"""Computes the quadratic Casimir invariant $C_2(\lambda)$ for the representation
-    with highest weight $\lambda$. Evaluates the inner product
-    $\frac{1}{2}\langle \lambda, \lambda+2\rho\rangle$ in the Dynkin basis
-    using the Cartan metric $G$.
+    r"""Computes quadratic Casimir invariant $C_2(\lambda)$ for a representation.
+
+    Evaluates the inner product $\frac{1}{2}\langle \lambda, \lambda+2\rho\rangle$
+    in the Dynkin basis using the Cartan metric $G$.
     """
     if slansky != root_space.slansky:
         if slansky:
@@ -508,7 +499,8 @@ def casimir_invariant(
 def index_of(
     root_space: RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> int:
-    r"""Computes the Dynkin index of an irreducible representation,
+    r"""Computes the Dynkin index of an irreducible representation.
+
     $I = \frac{\dim(\lambda)}{\dim(G)} 2 C_2(\lambda)$.
     """
     if slansky != root_space.slansky:
@@ -531,10 +523,10 @@ def index_of(
 def get_conjugate_weight(
     weight: tuple, algebra_name: str, slansky: bool = False
 ) -> tuple:
-    r"""Computes the highest weight of the conjugate representation $\bar{\lambda}$
-    corresponding to the irreducible representation defined by the highest weight $\lambda$.
-    The conjugation automorphism is explicitly applied onto the Dynkin labels, operating
-    natively within the Bourbaki convention.
+    r"""Computes highest weight of conjugate representation $\bar{\lambda}$.
+
+    The conjugation automorphism is explicitly applied onto the Dynkin labels,
+    operating natively within the Bourbaki convention.
     """
     algebra_name = canonicalize_algebra(algebra_name)
     if " + " in algebra_name:
@@ -577,10 +569,11 @@ def get_conjugate_irrep(
     algebra_name: str | None = None,
     slansky: bool = False,
 ) -> tuple | object:
-    r"""Evaluates the conjugation transformation over a representation structure, serving as the
-    LieART equivalent to `Bar` and `ConjugateIrrep`. Maps the conjugation automorphism across
-    the entire weight space, translating the keys $\lambda \to \bar{\lambda}$ while
-    preserving the multiplicities.
+    r"""Evaluates conjugation transformation over a representation structure.
+
+    Serves as the LieART equivalent to `Bar` and `ConjugateIrrep`. Maps the
+    conjugation automorphism across the entire weight space, translating
+    keys $\lambda \to \bar{\lambda}$ while preserving multiplicities.
     """
     if hasattr(rep, "root_space") and isinstance(rep, dict):
         result = type(rep)(rep.root_space)
@@ -594,22 +587,18 @@ def get_conjugate_irrep(
         return get_conjugate_weight(rep, algebra_name, slansky=slansky)
 
 
-def is_real_irrep(
-    weight: tuple, algebra_name: str, slansky: bool = False
-) -> bool:
-    r"""Assesses whether an irreducible representation is real (or pseudo-real) by verifying
-    if it is invariant under the conjugation automorphism $\bar{\lambda} = \lambda$.
+def is_real_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bool:
+    r"""Assesses whether an irreducible representation is real or pseudo-real.
+
+    Verifies if it is invariant under conjugation $\bar{\lambda} = \lambda$.
     """
-    return tuple(weight) == get_conjugate_weight(
-        weight, algebra_name, slansky=slansky
-    )
+    return tuple(weight) == get_conjugate_weight(weight, algebra_name, slansky=slansky)
 
 
-def is_complex_irrep(
-    weight: tuple, algebra_name: str, slansky: bool = False
-) -> bool:
-    r"""Assesses whether an irreducible representation is complex by verifying if it transforms
-    under the conjugation automorphism $\bar{\lambda} \neq \lambda$.
+def is_complex_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bool:
+    r"""Assesses whether an irreducible representation is complex.
+
+    Verifies if it transforms under conjugation $\bar{\lambda} \neq \lambda$.
     """
     if slansky:
         weight = dynkin_slansky_to_bourbaki(algebra_name, weight)
@@ -617,8 +606,9 @@ def is_complex_irrep(
 
 
 def adjoint_highest_weight(alg_str: str, slansky: bool = False) -> tuple:
-    """Returns the Dynkin labels of the highest weight of the adjoint representation
-    for a given algebra, strictly adhering to the Bourbaki convention.
+    """Returns Dynkin labels of highest weight of adjoint representation.
+
+    Strictly adheres to the Bourbaki convention for a given algebra.
     """
     alg_str = canonicalize_algebra(alg_str)
     if " + " in alg_str:

@@ -143,8 +143,9 @@ def delta_contribution(quiver, m_map):
 
 
 def generate_fluxes(rank, limit):
-    """Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN)
-    with |mi| <= limit.
+    """Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN).
+
+    Generates vectors satisfying |mi| <= limit.
     """
     rev_range = range(limit, -limit - 1, -1)
     return itertools.combinations_with_replacement(rev_range, rank)
@@ -318,8 +319,9 @@ def estimate_hs_complexity(
     dp_width_threshold=5,
     dp_state_threshold=1000000,
 ):
-    """Estimates if the Coulomb Branch HS computation for the given quiver will use the DFS (parallelizable) method
-    or the DP (non-parallelizable) method.
+    """Estimates whether Coulomb Branch HS computation will use DFS or DP.
+
+    DFS is parallelizable, whereas DP is non-parallelizable.
 
     Returns:
         bool: True if it will use DFS, False if it will use DP.

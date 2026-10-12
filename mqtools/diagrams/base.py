@@ -54,6 +54,7 @@ class BaseDiagram:
 
     def _are_isomorphic(self, q1: Quiver, q2: Quiver) -> bool:
         """Checks if two quivers are isomorphic.
+
         Default implementation checks rank, flavor, and rebalancing.
         Override in subclasses if needed.
         """
@@ -312,6 +313,7 @@ class BaseDiagram:
 
     def get_minimal_theories(self) -> list[int]:
         """Returns the node IDs of the minimal theories in the diagram.
+
         A minimal theory is defined as a node with no outgoing edges (out-degree 0).
 
         Returns:

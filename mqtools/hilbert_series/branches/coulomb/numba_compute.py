@@ -18,9 +18,13 @@ from .utils import *
 
 @njit
 def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
-    r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v) between magnetic charges m_u and m_v localized at connected gauge nodes u,v.
+    r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v).
+
+    Calculates the mixing dimension between magnetic charges m_u and m_v
+    localized at connected gauge nodes u,v.
     For unitary quiver edges, it computes 2\Delta = \sum_{i,j} |m_{u,i} - m_{v,j}|.
-    For wreathed edges, the sum includes image Weyl reflections, giving 2\Delta = \sum_{i,j} ( |m_{u,i} - m_{v,j}| + |m_{u,i} + m_{v,j}| ).
+    For wreathed edges, the sum includes image Weyl reflections, giving
+    2\Delta = \sum_{i,j} ( |m_{u,i} - m_{v,j}| + |m_{u,i} + m_{v,j}| ).
     """
     pair_sum = 0
     for i in range(rank_u):
@@ -55,8 +59,11 @@ def compute_dp_numba_branch(
     bits_arr,
     keep_node_flux=-1,
 ):
-    """Evaluates the unrefined Coulomb branch Hilbert series via Dynamic Programming (DP) state-compression over the quiver nodes,
-    retaining the series factorized along a fixed topological branch partitioned by the magnetic fluxes of the branch node.
+    """Evaluates the unrefined Coulomb branch Hilbert series via DP.
+
+    Uses Dynamic Programming (DP) state-compression over the quiver nodes,
+    retaining the series factorized along a fixed topological branch partitioned
+    by the magnetic fluxes of the branch node.
     """
     # Calculate shifts and masks for variable bit-packing
     shifts = np.zeros(num_nodes, dtype=np.int64)
@@ -701,7 +708,8 @@ def compute_dfs_refined_numba(
     weight_offsets,
     half_int_flag,
 ):
-    """Evaluates the refined Coulomb branch Hilbert series via Depth First Search (DFS).
+    """Evaluates refined Coulomb branch Hilbert series via Depth First Search.
+
     Returns a dictionary mapping packed topological fugacity weights to their series expansions.
     """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
@@ -815,7 +823,8 @@ def compute_dfs_parallel_refined_numba(
     weight_offsets,
     half_int_flag,
 ):
-    """Evaluates the refined Coulomb branch Hilbert series via parallelized Depth First Search (DFS).
+    """Evaluates refined Coulomb branch Hilbert series via parallelized DFS.
+
     Returns a dictionary mapping packed topological fugacity weights to their series expansions.
     """
     SERIES_SIZE = np.int64(order_2x + offset + 1)

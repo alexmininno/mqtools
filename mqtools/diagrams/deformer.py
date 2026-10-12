@@ -26,10 +26,10 @@ class DeformerDiagram(BaseDiagram):
         )
 
     def _are_isomorphic(self, q1, q2) -> bool:
-        """Override to ignore is_rebalancing in node matching, as physically
-        quivers with same rank/flavor structure are identical even if
-        rebalancing flag differs (though rebalancing is property of how node was added).
-        Actually, DeformerDiagram logic seemed to explicitly ignore it.
+        """Override to ignore is_rebalancing in node matching.
+
+        Physically, quivers with the same rank and flavor structure are
+        identical even if the rebalancing flag differs.
         """
         if q1.n != q2.n:
             return False

@@ -9,7 +9,8 @@ from .subquiver import SubQuiver
 
 
 class BaseQuotientSubtraction(BaseDeformer):
-    r"""Base class for evaluating quotient quiver subtractions on the moduli space.
+    r"""Base class for evaluating quotient quiver subtractions on moduli space.
+
     It implements topological matching algorithms---specifically the External Leg Rule and the Junction Rule---which govern how singular or negative-rank configurations intersect with the parent quiver topology.
 
     Arguments:
@@ -128,6 +129,7 @@ class BaseQuotientSubtraction(BaseDeformer):
         keep_connected: bool = False,
     ) -> Generator[tuple[str, list[SubQuiver], Quiver]]:
         r"""Yields quotient quiver subtractions.
+
         If a subtraction extends past a junction, multiple alignments may exist.
         The Union Rule dictates that these are yielded together as a List of SubQuivers.
         r.
@@ -213,8 +215,10 @@ class BaseQuotientSubtraction(BaseDeformer):
     def apply_subtraction(
         self, subs: list[SubQuiver], template: Quiver
     ) -> Quiver:
-        r"""Applies subtraction to all subquivers in the union and returns the disjoint union
-        of the resulting quivers, representing the Union of the moduli spaces.
+        r"""Applies subtraction to all subquivers in the union.
+
+        Returns the disjoint union of the resulting quivers, representing the
+        Union of the moduli spaces.
         r.
         """
         result_quivers = []
@@ -285,6 +289,7 @@ class BaseQuotientSubtraction(BaseDeformer):
 
 class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
     r"""Implements $\text{SU}(n)$ quotient quiver subtraction.
+
     To rebalance the configuration, the algorithm connects a single $\text{U}(1)$ gauge node to restore the original excess configuration of the surviving nodes.
 
     Arguments:
@@ -311,7 +316,9 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
 
 
 class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
-    r"""Implements quotient quiver subtractions for $\text{USp}(2n)$, $\text{SO}(2n)$, and $\text{SO}(2n+1)$ configurations.
+    r"""Implements classical quotient quiver subtractions.
+
+    Supports $\text{USp}(2n)$, $\text{SO}(2n)$, and $\text{SO}(2n+1)$ configurations.
     For $\text{USp}$ subtractions, the junction gauge node $\text{U}(j)$ splits into $\text{U}(\lceil j/2 \rceil)$ and $\text{U}(\lfloor j/2 \rfloor)$, preserving all incident edges. For $\text{SO}$ subtractions, the connecting edge weights double, identifying the junction as a long root.
 
     Arguments:
@@ -391,6 +398,7 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
 
 class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
     r"""Implements quotient quiver subtraction for orthosymplectic theories.
+
     To rebalance the configuration and preserve the alternating algebra, the engine connects a $C_1$ (i.e., $\text{USp}(2)$) gauge node to the surviving junction nodes.
 
     Arguments:

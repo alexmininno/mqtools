@@ -177,7 +177,8 @@ class HasseDiagram(BaseDiagram):
         super().plot(**kwargs)
 
     def identify_nilpotent_orbit(self, algebra_str: str) -> list[str]:
-        """Attempts to identify the nilpotent orbit that this Hasse diagram represents.
+        """Attempts to identify the nilpotent orbit of this Hasse diagram.
+
         It does this by calculating the complex dimension of the Coulomb branch
         (which is the dimension of the orbit closure) and searching the catalog.
 

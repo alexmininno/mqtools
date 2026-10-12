@@ -59,6 +59,7 @@ class Quiver(CoreQuiver):
 
     def _compute_node_excess(self, node_idx: int) -> int:
         """Compute excess number for a single node based on its algebra.
+
         (Internal method exposed for backward compatibility).
         """
         return physics._compute_node_excess(self, node_idx)
@@ -69,13 +70,15 @@ class Quiver(CoreQuiver):
 
     def compute_connection(self) -> None:
         """Assigns cluster IDs to connected components of the quiver graph.
+
         Updates `self.ncc` with the total number of connected components.
         """
         self.ncc = analysis.compute_connection(self)
 
     def drop_zeros(self) -> None:
-        """Removes nodes with rank 0, re-indexes the graph, and recomputes
-        excess numbers and connected components.
+        """Removes nodes with rank 0 and re-indexes the graph.
+
+        Recomputes excess numbers and connected components.
         """
         super().drop_zeros()
         self.compute_excess()
@@ -177,8 +180,7 @@ class Quiver(CoreQuiver):
         )
 
     def get_subgroups(self) -> list[list[list[tuple[int, ...]]]]:
-        """Computes the structural automorphism group of the quiver and returns
-        a list of all possible subgroups.
+        """Computes structural automorphism subgroups of the quiver.
 
         Each subgroup is represented as a list of permutations (disjoint cycle tuples),
         sorted by subgroup order.

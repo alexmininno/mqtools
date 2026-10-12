@@ -7,6 +7,7 @@ from .merging import TRhoSigmaMerger
 
 def get_partitions(n: int, ptype: str = "A") -> list[list[int]]:
     """Generates integer partitions of n subject to constraints based on ptype.
+
     ptype "A": all integer partitions of n (for SU(N))
     ptype "B": partitions of n (where n=2N+1) where even parts have even multiplicity (for SO(2N+1))
     ptype "C": partitions of n (where n=2N) where odd parts have even multiplicity (for USp(2N))
@@ -114,8 +115,9 @@ class StarQuiverDatabase:
             self._metrics_cache[tuple(rho)] = self._calculate_metrics(rho)
 
     def _calculate_metrics(self, rho: list[int]) -> tuple[int, int, int]:
-        """Calculates contributions of a tail T_rho[G] to central Excess, HB,
-        and CB.
+        """Calculates contributions of a tail T_rho[G] to central invariants.
+
+        Computes Excess, HB, and CB contributions.
         Returns: (excess_contrib, hb_contrib, cb_contrib).
         """
         try:

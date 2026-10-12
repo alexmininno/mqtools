@@ -35,6 +35,7 @@ def load_database_graph(filename: str) -> nx.DiGraph:
 
 def load_visited_ids(filename: str) -> set:
     """Efficiently load only the node IDs from a JSON graph file.
+
     Avoids constructing the full NetworkX graph to save memory.
     """
     if os.path.exists(filename):

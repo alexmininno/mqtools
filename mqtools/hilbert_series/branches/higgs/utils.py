@@ -113,6 +113,7 @@ def higgs_bifundamental_character(
     slansky: bool = False,
 ):
     r"""Evaluates the character polynomial for a bifundamental hypermultiplet.
+
     The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.
     """
     char_u = TFRep(u_rep_str, u_dynkin, x_vars_u, slansky=slansky)

@@ -5,6 +5,7 @@ from mqtools.quiver import Quiver
 
 def find_cut_vertices(quiver: Quiver) -> set[int]:
     """Find all cut vertices (articulation points) in the gauge graph.
+
     Only considers gauge nodes, as flavor nodes are essentially boundary conditions.
     """
     # Create an induced subgraph of only gauge nodes
@@ -21,7 +22,8 @@ def find_cut_vertices(quiver: Quiver) -> set[int]:
 
 
 def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
-    """Removes the cut vertex and finds the connected components of the remaining gauge graph.
+    """Removes the cut vertex and finds components of remaining graph.
+
     Returns a list of sets, where each set contains the nodes of a branch (tail)
     PLUS the cut_vertex.
     """
@@ -47,6 +49,7 @@ def group_isomorphic_branches(
     quiver: Quiver, branches: list[set[int]]
 ) -> list[tuple[set[int], list[dict[int, int]]]]:
     """Groups branches that are structurally identical (isomorphic).
+
     Returns a list of tuples: (branch_nodes, list_of_mappings).
     Each mapping in list_of_mappings maps a node in the isomorphic branch to the corresponding node in the representative branch.
     """

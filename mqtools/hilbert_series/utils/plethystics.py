@@ -539,8 +539,9 @@ def _infer_num_vars(ps):
 
 
 class PolySeries:
-    """Fast power series in `t` whose coefficients are sparse multivariate
-    polynomials stored as dicts  ``{(exp_1, ..., exp_N): float}``.
+    """Fast power series in `t` with sparse multivariate polynomial coefficients.
+
+    Coefficients are stored as dicts ``{(exp_1, ..., exp_N): float}``.
 
     Used internally by :func:`hilbert_series_higgs` for the Variable
     Elimination (Dynamic Programming) Higgs Branch computation, but can
@@ -599,8 +600,9 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     def check_memory(self):
-        """Raise MemoryError if actual free RAM is below min_free_gb,
-        or if term count exceeds the hard max_terms safety cap.
+        """Raise MemoryError if free RAM is low or term count exceeds safety cap.
+
+        Checks against min_free_gb and max_terms safety cap.
         """
         # 1. Hard cap on term count (safety net)
         if self.max_terms > 0:
@@ -674,9 +676,9 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     def integrate_vars(self, var_indices):
-        """Return a new series keeping only terms where the exponents at
-        *var_indices* are all zero (i.e., the constant term w.r.t. those
-        variables).
+        """Return a new series keeping only terms where var_indices are zero.
+
+        Extracts the constant term with respect to those variables.
         """
         if not var_indices:
             return self
@@ -708,9 +710,9 @@ class PolySeries:
 
     @classmethod
     def _plethystic_exp(cls, f, order, num_vars):
-        """Compute ``PE[f]`` truncated at *order* using Newton–Girard
-        recurrence on the coefficient dicts.
+        """Compute ``PE[f]`` truncated at *order* using Newton–Girard recurrence.
 
+        This recurrence operates on the coefficient dicts.
         This is the *fast* dict-based version used for HB HS integration.
         For symbolic Sympy expressions use the module-level :func:`PE`.
         """
@@ -777,8 +779,9 @@ class PolySeries:
 
     @classmethod
     def _fermionic_exp(cls, f, order, num_vars):
-        """Like :meth:`_plethystic_exp` but weights each k-th image by
-        ``(-1)^(k+1)``, giving PEF[f].
+        """Compute fermionic plethystic exponential ``PEF[f]``.
+
+        Weights each k-th image by ``(-1)^(k+1)`` like :meth:`_plethystic_exp`.
         """
         L = [defaultdict(int) for _ in range(order + 1)]
         for n in range(1, order + 1):
@@ -837,8 +840,9 @@ class PolySeries:
         min_free_gb=0.0,
         max_terms=10_000_000,
     ):
-        """Place a Sympy polynomial *expr* (in *variables*) as the
-        coefficient of ``t^t_power``.
+        """Place a Sympy polynomial as the coefficient of ``t^t_power``.
+
+        Places *expr* (in *variables*) into the series.
         """
         s = cls.zero(max_order, min_free_gb=min_free_gb, max_terms=max_terms)
         if t_power > max_order:

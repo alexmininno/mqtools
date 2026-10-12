@@ -20,7 +20,8 @@ __all__ = [
 
 
 def canonicalize_algebra(alg_str: str) -> str:
-    """Normalizes isomorphic Lie algebra aliases to their canonical string representation.
+    """Normalizes isomorphic Lie algebra aliases to canonical representations.
+
     Automatically handles product algebras by canonicalizing each component.
     """
     if " + " in alg_str:
@@ -92,10 +93,11 @@ def rank_of(algebra_name: str) -> int:
 
 
 def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple:
-    """Converts a tuple of Dynkin labels from the standard Bourbaki numbering convention
-    to the Slansky numbering convention. While identical for the classical algebras
-    (A, B, C, D) and F4, the function correctly maps the specific permutations required
-    for the exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
+    """Converts a tuple of Dynkin labels from Bourbaki to Slansky numbering.
+
+    While identical for the classical algebras (A, B, C, D) and F4,
+    the function correctly maps the specific permutations required for
+    the exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
     """
     if isinstance(labels, list):
         labels = tuple(labels)
@@ -147,8 +149,9 @@ def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple:
 
 
 def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple:
-    """Converts a tuple of Dynkin labels from the Slansky numbering convention
-    to the standard Bourbaki numbering convention.
+    """Converts a tuple of Dynkin labels from Slansky to Bourbaki numbering.
+
+    Applies the inverse permutation to restore standard Bourbaki ordering.
     """
     if isinstance(labels, list):
         labels = tuple(labels)
@@ -194,8 +197,9 @@ def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple:
 def find_lie_algebras_by_dimension(
     d: int, r: int | None = None, include_u1: bool = False
 ):
-    """Identifies combinations of semi-simple Lie algebras (and optionally u(1) factors)
-    such that their total adjoint dimension equals the target d.
+    """Identifies combinations of Lie algebras with total adjoint dimension d.
+
+    Optionally includes u(1) factors and constraints on total rank r.
     """
     valid_algebras = []
     if include_u1:
@@ -266,7 +270,9 @@ def find_lie_algebras_by_dimension(
 
 
 def get_slansky_permutation(comps: list) -> list:
-    """Returns a list `P` such that `P[i]` is the Bourbaki index corresponding to the i-th Slansky node.
+    """Returns index permutation P mapping Slansky nodes to Bourbaki indices.
+
+    `P[i]` is the Bourbaki index corresponding to the i-th Slansky node.
     Correctly handles product algebras by shifting the indices of each component.
     """
     perm = []

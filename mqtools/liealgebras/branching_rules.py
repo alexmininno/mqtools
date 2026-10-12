@@ -33,10 +33,12 @@ def decompose_irrep(
     projection_matrix: np.ndarray,
     slansky: bool = False,
 ) -> RepSum:
-    """Branches an irreducible representation of a Lie algebra into a regular subalgebra.
-    Projects the full weight system of the representation using the specified projection
-    matrix. Iteratively identifies the highest weight in the projected system and subtracts
-    the full weight system of the corresponding subalgebra representation.
+    """Branches an irreducible representation into a regular subalgebra.
+
+    Projects the full weight system of the representation using the specified
+    projection matrix. Iteratively identifies the highest weight in the
+    projected system and subtracts the full weight system of the corresponding
+    subalgebra representation.
     """
     mapped_hw = tuple(
         round(x) for x in np.dot(projection_matrix, rep.highest_weight)
@@ -189,9 +191,11 @@ def decompose_representation(
 
 
 class _ParametrizedSpecialEmbeddings:
-    r"""Encodes the infinite parameterized families of maximal special embeddings (S-subalgebras)
-    for classical Lie algebras. It generates the topological mapping matrices across families
-    such as $A_{2k} \supset B_k$ and $C_t \supset C_m \oplus D_s$.
+    r"""Encodes infinite parameterized families of maximal special embeddings.
+
+    Encodes S-subalgebras for classical Lie algebras. It generates topological
+    mapping matrices across families such as $A_{2k} \supset B_k$ and
+    $C_t \supset C_m \oplus D_s$.
     """
 
     @staticmethod
@@ -939,9 +943,12 @@ class BranchingEngine:
 
     @staticmethod
     def _discover_special_subalgebras(algebra: str) -> list:
-        """Extracts maximal special embeddings (S-subalgebras) by evaluating the origin algebra against
-        hardcoded sporadic exceptional embeddings and parameterized infinite classical families.
-        It translates all extracted Slansky projection matrices natively into the Bourbaki convention.
+        """Extracts maximal special embeddings (S-subalgebras).
+
+        Evaluates the origin algebra against hardcoded sporadic exceptional
+        embeddings and parameterized infinite classical families.
+        Translates all extracted Slansky projection matrices natively into
+        the Bourbaki convention.
         """
         special_branchings = []
 
@@ -1055,10 +1062,11 @@ class BranchingEngine:
 
     @staticmethod
     def _get_extended_cartan_and_projection(alg_str: str):
-        """Constructs the extended Cartan matrix $A^{(1)}$ for a given simple Lie algebra by adjoining
-        the affine node associated with the adjoint representation's highest weight. It simultaneously
-        computes the canonical projection matrix $P$ that maps the extended root system back to the
-        finite algebra.
+        """Constructs the extended Cartan matrix $A^{(1)}$ for a Lie algebra.
+
+        Adjoins the affine node associated with the adjoint representation's
+        highest weight. Simultaneously computes the canonical projection matrix
+        $P$ that maps the extended root system back to the finite algebra.
         """
         rs = RootSpace(alg_str)
         A = rs.cartan_matrix
@@ -1100,10 +1108,13 @@ class BranchingEngine:
 
     @staticmethod
     def _discover_regular_subalgebras(algebra: str) -> list:
-        r"""Extracts maximal regular subalgebras $\\mathfrak{h} \\subset \\mathfrak{g}$ by systematically
-        deleting nodes from the extended Dynkin diagram characterized by prime Dynkin labels.
-        It yields the subalgebra identifier and the corresponding Bourbaki projection matrix $P$,
-        resolving the $U(1)$ charge vectors for non-semisimple targets by enforcing Weyl group invariance.
+        r"""Extracts maximal regular subalgebras $\mathfrak{h} \subset \mathfrak{g}$.
+
+        Systematically deletes nodes from the extended Dynkin diagram
+        characterized by prime Dynkin labels. It yields the subalgebra identifier
+        and the corresponding Bourbaki projection matrix $P$, resolving the
+        $U(1)$ charge vectors for non-semisimple targets by enforcing Weyl group
+        invariance.
         """
         import networkx as nx
 
@@ -1497,9 +1508,9 @@ def projection_matrix(
     embedding_index: int = 0,
     slansky: bool = False,
 ) -> np.ndarray:
-    r"""Computes or retrieves the linear projection matrix $P$ mapping the weight space of the origin algebra
-    $\\mathfrak{g}$ to the weight space of the target subalgebra $\\mathfrak{h}$.
+    r"""Computes or retrieves linear projection matrix $P$ mapping weight spaces.
 
+    Maps weight space of origin $\mathfrak{g}$ to subalgebra $\mathfrak{h}$.
     The returned projection matrix is strictly expressed in the Bourbaki convention.
     It evaluates branchings via `BranchingEngine.get_subalgebras()`, which hits a high-speed JSON cache
     for ranks $\\le 30$. If the origin is uncached, it dynamically generates the maximal embeddings by

@@ -36,6 +36,7 @@ class QuiverNode:
     @property
     def N(self) -> int:
         """Returns the fundamental representation dimension N.
+
         For U(r), N = r.
         For SO(2r+e), N = 2r + e.
         For USp(2r), N = 2r.

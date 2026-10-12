@@ -16,6 +16,7 @@ def dual_partition(partition: list[int]) -> list[int]:
 
 def r_o_even(a: int) -> int:
     """Computes the rank shift for even orthogonal algebras.
+
     Returns the smallest even integer greater than or equal to the input value.
     """
     return a + 1 if a % 2 != 0 else a
@@ -23,6 +24,7 @@ def r_o_even(a: int) -> int:
 
 def r_o_odd(a: int) -> int:
     """Computes the rank shift for odd orthogonal algebras.
+
     Returns the smallest odd integer greater than or equal to the input value.
     """
     return a + 1 if a % 2 == 0 else a
@@ -30,6 +32,7 @@ def r_o_odd(a: int) -> int:
 
 def r_usp(a: int) -> int:
     """Computes the rank shift for unitary symplectic algebras.
+
     Returns the largest even integer less than or equal to the input value.
     """
     return a - 1 if a % 2 != 0 else a
@@ -80,6 +83,7 @@ def t_so_even_ranks(
     rho: list[int], sig: list[int] | None = None
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     """Computes ranks for T^sigma_rho[SO(2N)].
+
     Returns list of ((gauge_alg, gauge_N), (flavor_alg, flavor_N)).
     """
     n2 = sum(rho)
