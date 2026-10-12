@@ -110,15 +110,20 @@ extend-exclude = [
 
 [tool.ruff.lint]
 select = [
-    "E",    # pycodestyle errors
-    "W",    # pycodestyle warnings
-    "F",    # Pyflakes
-    "I",    # isort (import sorting)
-    "N",    # pep8-naming
-    "D",    # pydocstyle (docstrings)
-    "DOC",  # pydoclint (docstring signature matching)
-    "UP",   # pyupgrade
-    "B",    # flake8-bugbear
+    "E",       # pycodestyle errors
+    "W",       # pycodestyle warnings
+    "F",       # Pyflakes
+    "I",       # isort (import sorting)
+    "N",       # pep8-naming
+    "D",       # pydocstyle (docstrings)
+    "DOC",     # pydoclint (docstring signature matching)
+    "UP",      # pyupgrade
+    "B",       # flake8-bugbear
+    "G",       # flake8-logging-format (Google §2.13)
+    "BLE",     # flake8-blind-except (Google §2.4)
+    "C4",      # flake8-comprehensions (Google §2.7)
+    "SIM",     # flake8-simplify (Google §3.10)
+    "RUF012",  # Mutable class attributes (Google §2.14)
 ]
 
 [tool.ruff.lint.pydocstyle]

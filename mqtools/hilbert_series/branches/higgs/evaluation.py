@@ -152,7 +152,7 @@ def _evaluate_hs_higgs(
         if x_decouple:
             expr = expr.subs(x_decouple, 1)
         if not refined and flavor_vars:
-            expr = expr.subs({v: 1 for v in flavor_vars})
+            expr = expr.subs(dict.fromkeys(flavor_vars, 1))
         return expr
 
     poly_min_free_gb = float(mem_limit)

@@ -641,7 +641,7 @@ def IdentifyAndMap(
 
     # Dimension evaluation: d = chi(1, ..., 1)
     try:
-        d_val = poly.subs({v: 1 for v in vars_source_found})
+        d_val = poly.subs(dict.fromkeys(vars_source_found, 1))
         if not d_val.is_number or d_val.has(sp.Symbol):
             from sympy import limit
 
@@ -879,7 +879,7 @@ def IdentifyAndMap(
                 bfs_count += 1
 
                 R_H = rank_of(curr_alg)
-                if R_H == k:
+                if k == R_H:
                     y_vars_H = [sp.Symbol(f"y{j + 1}") for j in range(R_H)]
                     rules = {}
                     for i in range(R_G):
@@ -934,7 +934,7 @@ def IdentifyAndMap(
                                     return match_res
                         except Exception:
                             pass
-                elif R_H > k:
+                elif k < R_H:
                     if depth >= 4:
                         depth4_queue.append((G, curr_alg, P_acc, path))
                     try:
@@ -1028,7 +1028,7 @@ def IdentifyAndMap(
         depth4_candidates = []
         for G in parents:
             R_G = rank_of(G)
-            if R_G > k:
+            if k < R_G:
                 y_vars_G = [sp.Symbol(f"y{j + 1}") for j in range(R_G)]
                 try:
                     C_G = MakeItCharacter([G], y_vars_G)[0]
