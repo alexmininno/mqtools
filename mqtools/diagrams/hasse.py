@@ -196,7 +196,7 @@ class HasseDiagram(BaseDiagram):
         """
         from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
 
-        target_dim = self.parent_quiver.dimCB()
+        target_dim = self.parent_quiver.dim_cb()
         return NilpotentOrbitCatalog.identify_orbit(algebra_str, target_dim)
 
     def get_spines(self) -> dict:

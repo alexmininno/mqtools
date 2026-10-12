@@ -84,8 +84,8 @@ def process_wreathing(args):
 
         result = {
             "partitions": tail_config,
-            "dim_CB": q.dimCB(),
-            "dim_HB": q.dimHB(),
+            "dim_CB": q.dim_cb(),
+            "dim_HB": q.dim_hb(),
             "wreathing_group_order": len(subgroup_cycles),
             "wreathing_group": subgroup_cycles,
             "hs": str(collect_expansion(hs, t)),

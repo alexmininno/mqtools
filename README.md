@@ -57,7 +57,7 @@ nodes = [QuiverNode(rank=1)]*4 + [QuiverNode(rank=2)]
 edges = [(0,4,1),(1,4,1),(2,4,1),(3,4,1)]
 q = Quiver(nodes, edges)
 
-print(q.dimCB(), q.dimHB(), q.classify_quiver())
+print(q.dim_cb(), q.dim_hb(), q.classify_quiver())
 
 # Coulomb Branch HS (as list of integer coefficients for t^{k/2})
 hs_cb = hilbert_series_coulomb(q, order=10, as_list=True)
@@ -75,7 +75,7 @@ print(hs_hb)
 mqtools/
 ├── core.py              # QuiverNode, base Quiver (networkx-backed)
 ├── quiver.py            # Full Quiver (physics + analysis + plotting mix-ins)
-├── physics.py           # dimCB, dimHB, excess, good/bad/ugly classification
+├── physics.py           # dim_cb, dim_hb, excess, good/bad/ugly classification
 ├── analysis.py          # Star-shape, leg lengths, scaling, connectivity
 ├── plotting.py          # plot_quiver
 ├── algebra/             # Root systems, Weyl characters, LieART representations, branching rules
@@ -316,7 +316,7 @@ uv run python scripts/generate_D_star_wreathed_db.py --N 2 --T 4
 ### Output Format
 Database scripts output JSON containing (depending on the exact script):
 - `ranks`, `adjacency_matrix`, `rho_list` — quiver structure and representations
-- `dimCB`, `dimHB` — branch dimensions
+- `dim_cb`, `dim_hb` — branch dimensions
 - `HS_coulomb`, `PL_coulomb` — Coulomb Branch coefficients
 - `HS_higgs`, `PL_higgs` — Higgs Branch coefficients (when enabled)
 

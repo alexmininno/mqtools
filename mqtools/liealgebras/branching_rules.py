@@ -199,6 +199,26 @@ class _ParametrizedSpecialEmbeddings:
     """
 
     @staticmethod
+    def _to_dynkin_b(w, r):
+        r"""Converts orthogonal weight components to $B_r$ Dynkin labels."""
+        d = np.zeros(r, dtype=int)
+        if r > 0:
+            for idx in range(r - 1):
+                d[idx] = w[idx] - w[idx + 1]
+            d[r - 1] = 2 * w[r - 1]
+        return d
+
+    @staticmethod
+    def _to_dynkin_d(w, r):
+        r"""Converts orthogonal weight components to $D_r$ Dynkin labels."""
+        d = np.zeros(r, dtype=int)
+        if r > 1:
+            for idx in range(r - 1):
+                d[idx] = w[idx] - w[idx + 1]
+            d[r - 1] = w[r - 2] + w[r - 1]
+        return d
+
+    @staticmethod
     def generate(algebra_str):
         r"""Evaluates the origin classical Lie algebra against mathematical rules for infinite parametrized families of special embeddings. Synthesizes a list of target representations and their Slansky projection matrices, computing symmetric and antisymmetric tensor product decompositions natively."""
         import re
@@ -629,6 +649,9 @@ class _ParametrizedSpecialEmbeddings:
                         results.append((f"C{m} + B{s}", mat_d[s:] + mat_d[:s]))
 
         elif family == "D":
+            to_dynkin_d = _ParametrizedSpecialEmbeddings._to_dynkin_d
+            to_dynkin_b = _ParametrizedSpecialEmbeddings._to_dynkin_b
+
             # D_{2st} -> D_s + D_t
             for s in range(2, rank):
                 for t in range(s, rank):
@@ -649,29 +672,22 @@ class _ParametrizedSpecialEmbeddings:
                         cols = []
                         current_sum = np.zeros(s + t, dtype=int)
 
-                        def to_dynkin_D(w, r):
-                            d = np.zeros(r, dtype=int)
-                            for idx in range(r - 1):
-                                d[idx] = w[idx] - w[idx + 1]
-                            d[r - 1] = w[r - 2] + w[r - 1]
-                            return d
-
                         for a in range(1, rank - 1):
                             current_sum += weights[a - 1]
-                            d_s = to_dynkin_D(current_sum[:s], s)
-                            d_t = to_dynkin_D(current_sum[s:], t)
+                            d_s = to_dynkin_d(current_sum[:s], s)
+                            d_t = to_dynkin_d(current_sum[s:], t)
                             cols.append(np.concatenate([d_s, d_t]).tolist())
 
                         sum_k_minus_1 = (
                             np.sum(weights[:-1], axis=0) - weights[-1]
                         )
-                        d_s_k1 = to_dynkin_D(sum_k_minus_1[:s], s) // 2
-                        d_t_k1 = to_dynkin_D(sum_k_minus_1[s:], t) // 2
+                        d_s_k1 = to_dynkin_d(sum_k_minus_1[:s], s) // 2
+                        d_t_k1 = to_dynkin_d(sum_k_minus_1[s:], t) // 2
                         cols.append(np.concatenate([d_s_k1, d_t_k1]).tolist())
 
                         sum_k = np.sum(weights, axis=0)
-                        d_s_k = to_dynkin_D(sum_k[:s], s) // 2
-                        d_t_k = to_dynkin_D(sum_k[s:], t) // 2
+                        d_s_k = to_dynkin_d(sum_k[:s], s) // 2
+                        d_t_k = to_dynkin_d(sum_k[s:], t) // 2
                         cols.append(np.concatenate([d_s_k, d_t_k]).tolist())
 
                         mat = np.array(cols).T.tolist()
@@ -705,46 +721,30 @@ class _ParametrizedSpecialEmbeddings:
 
                         weights.sort(key=lambda x: tuple(x), reverse=True)
 
-                        def to_dynkin_B(w, r):
-                            d = np.zeros(r, dtype=int)
-                            if r > 0:
-                                for idx in range(r - 1):
-                                    d[idx] = w[idx] - w[idx + 1]
-                                d[r - 1] = 2 * w[r - 1]
-                            return d
-
-                        def to_dynkin_D(w, r):
-                            d = np.zeros(r, dtype=int)
-                            if r > 1:
-                                for idx in range(r - 1):
-                                    d[idx] = w[idx] - w[idx + 1]
-                                d[r - 1] = w[r - 2] + w[r - 1]
-                            return d
-
                         cols = []
                         current_sum = np.zeros(s + t, dtype=int)
                         for a in range(1, rank - 1):
                             current_sum += weights[a - 1]
                             d_s = (
-                                to_dynkin_B(current_sum[:s], s) if s > 0 else []
+                                to_dynkin_b(current_sum[:s], s) if s > 0 else []
                             )
-                            d_t = to_dynkin_D(current_sum[s:], t)
+                            d_t = to_dynkin_d(current_sum[s:], t)
                             cols.append(np.concatenate([d_s, d_t]).tolist())
 
                         sum_k_minus_1 = (
                             np.sum(weights[:-1], axis=0) - weights[-1]
                         )
                         d_s_k1 = (
-                            to_dynkin_B(sum_k_minus_1[:s], s) // 2
+                            to_dynkin_b(sum_k_minus_1[:s], s) // 2
                             if s > 0
                             else []
                         )
-                        d_t_k1 = to_dynkin_D(sum_k_minus_1[s:], t) // 2
+                        d_t_k1 = to_dynkin_d(sum_k_minus_1[s:], t) // 2
                         cols.append(np.concatenate([d_s_k1, d_t_k1]).tolist())
 
                         sum_k = np.sum(weights, axis=0)
-                        d_s_k = to_dynkin_B(sum_k[:s], s) // 2 if s > 0 else []
-                        d_t_k = to_dynkin_D(sum_k[s:], t) // 2
+                        d_s_k = to_dynkin_b(sum_k[:s], s) // 2 if s > 0 else []
+                        d_t_k = to_dynkin_d(sum_k[s:], t) // 2
                         cols.append(np.concatenate([d_s_k, d_t_k]).tolist())
 
                         mat = np.array(cols).T.tolist()

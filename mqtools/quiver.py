@@ -59,7 +59,7 @@ class Quiver(CoreQuiver):
         """
         return physics.classify_quiver(self)
 
-    def dimHB(self) -> int:
+    def dim_hb(self) -> int:
         """Computes the dimension of the Higgs Branch.
 
         Returns:
@@ -67,13 +67,17 @@ class Quiver(CoreQuiver):
         """
         return physics.dim_hb(self)
 
-    def dimCB(self) -> int:
+    def dim_cb(self) -> int:
         """Computes the dimension of the Coulomb Branch.
 
         Returns:
             int: The dimension of the Coulomb Branch.
         """
         return physics.dim_cb(self)
+
+    # Temporary backward-compatibility aliases; will be removed in a future release.
+    dimHB = dim_hb  # noqa: N815
+    dimCB = dim_cb  # noqa: N815
 
     def _compute_node_excess(self, node_idx: int) -> int:
         """Compute excess number for a single node based on its algebra.
@@ -170,9 +174,12 @@ class Quiver(CoreQuiver):
         """Checks if the quiver is a non-trivially scaled affine Dynkin diagram."""
         return analysis.is_scaled_affine(self)
 
-    def is_E_shaped(self, series: str) -> bool:
+    def is_e_shaped(self, series: str) -> bool:
         """Checks if the quiver matches the specified E-series leg structure (e.g., 'E6', 'E7', 'E8')."""
         return analysis.is_e_shaped(self, series)
+
+    # Temporary backward-compatibility alias; will be removed in a future release.
+    is_E_shaped = is_e_shaped  # noqa: N815
 
     def get_generating_partitions(self) -> list[list[int]]:
         """Recovers the partitions rho that generate the tails (legs)."""

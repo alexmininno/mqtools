@@ -237,8 +237,8 @@ class AffineDynkinQuivers:
     ) -> Generator[Quiver]:
         if q is None:
             return
-        hb = q.dimHB()
-        cb = q.dimCB()
+        hb = q.dim_hb()
+        cb = q.dim_cb()
         if self.min_hb is not None and hb < self.min_hb:
             return
         if self.max_hb is not None and hb > self.max_hb:

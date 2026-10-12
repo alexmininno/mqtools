@@ -31,24 +31,26 @@ print(f"Number of nodes: {q.n}")
 
 ## Physical Observables
 
-### `dimHB(self)`
+### `dim_hb(self)`
 A convenient wrapper around `physics.dim_hb(self)`. Computes the dimension of the Higgs Branch $\dim \mathcal{H}$.
+*(Note: `dimHB` is preserved as a temporary backward-compatibility alias and will be removed in a future release).*
 For the full mathematical formulation, including differences between unitary and orthosymplectic quivers, please refer to the [`physics` documentation](../physical_properties/physics.md#dim_hb).
 
 **Example Usage:**
 ```python
-print(f"dimHB: {q.dimHB()}")
-# Output: dimHB: 2
+print(f"dim_hb: {q.dim_hb()}")
+# Output: dim_hb: 2
 ```
 
-### `dimCB(self)`
+### `dim_cb(self)`
 A convenient wrapper around `physics.dim_cb(self)`. Computes the dimension of the Coulomb Branch $\dim \mathcal{C}$.
+*(Note: `dimCB` is preserved as a temporary backward-compatibility alias and will be removed in a future release).*
 For the full mathematical formulation and decoupling rules, please refer to the [`physics` documentation](../physical_properties/physics.md#dim_cb).
 
 **Example Usage:**
 ```python
-print(f"dimCB: {q.dimCB()}")
-# Output: dimCB: 2
+print(f"dim_cb: {q.dim_cb()}")
+# Output: dim_cb: 2
 ```
 
 ### `compute_excess(self)`

@@ -182,7 +182,7 @@ class BaseDiagram:
             Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$ coordinates.
         """
         pos = {}
-        dims = {i: q.dimHB() for i, q in self.theory_store.items()}
+        dims = {i: q.dim_hb() for i, q in self.theory_store.items()}
         # Handle empty case
         if not dims:
             return {}

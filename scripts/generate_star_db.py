@@ -79,7 +79,7 @@ def main():
                 continue
             if q.is_scaled_affine():
                 continue
-            hb = q.dimHB()
+            hb = q.dim_hb()
             if hb > MAX_HB_DIM:
                 continue
 

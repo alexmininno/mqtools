@@ -135,7 +135,7 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
             res_id = get_quiver_id(res_q)
             is_star = res_q.is_star_shaped()
             classification = res_q.classify_quiver()
-            res_hb = res_q.dimHB()
+            res_hb = res_q.dim_hb()
 
             # --- GLOBAL FILTERS (Star AND Non-Star) ---
             # User requirement: At every step, quiver must be "Good" and preserve HB.
@@ -223,7 +223,7 @@ def expand_batch(batch_data):
         ):
             # 2. Compute Properties
             classification = res_q.classify_quiver()
-            res_hb = res_q.dimHB()
+            res_hb = res_q.dim_hb()
 
             # 3. Global Filter (Must be Good + Preserve HB)
             if classification != "Good" or res_hb != hb_val:

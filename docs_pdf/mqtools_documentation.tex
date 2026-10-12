@@ -697,31 +697,33 @@ to False.
 
 \subsubsection{Physical Observables}\label{physical-observables}
 
-\paragraph{\texorpdfstring{\texttt{dimHB(self)}}{dimHB(self)}}\label{dimhbself}
+\paragraph{\texorpdfstring{\texttt{dim\_hb(self)}}{dim\_hb(self)}}\label{dim_hbself}
 
 A convenient wrapper around \texttt{physics.dim\_hb(self)}. Computes the dimension of the Higgs Branch \(\dim \mathcal{H}\).
+\emph{(Note: \texttt{dimHB} is preserved as a temporary backward-compatibility alias and will be removed in a future release).}
 For the full mathematical formulation, including differences between unitary and orthosymplectic quivers, please refer to the \texttt{physics} documentation (Section \ref{dim_hb}).
 
 \textbf{Example Usage:}
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"dimHB: }\SpecialCharTok{\{}\NormalTok{q}\SpecialCharTok{.}\NormalTok{dimHB()}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
-\CommentTok{\# Output: dimHB: 2}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"dim\_hb: }\SpecialCharTok{\{}\NormalTok{q}\SpecialCharTok{.}\NormalTok{dim\_hb()}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\CommentTok{\# Output: dim\_hb: 2}
 \end{Highlighting}
 \end{Shaded}
 
-\paragraph{\texorpdfstring{\texttt{dimCB(self)}}{dimCB(self)}}\label{dimcbself}
+\paragraph{\texorpdfstring{\texttt{dim\_cb(self)}}{dim\_cb(self)}}\label{dim_cbself}
 
 A convenient wrapper around \texttt{physics.dim\_cb(self)}. Computes the dimension of the Coulomb Branch \(\dim \mathcal{C}\).
+\emph{(Note: \texttt{dimCB} is preserved as a temporary backward-compatibility alias and will be removed in a future release).}
 For the full mathematical formulation and decoupling rules, please refer to the \texttt{physics} documentation (Section \ref{dim_cb}).
 
 \textbf{Example Usage:}
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"dimCB: }\SpecialCharTok{\{}\NormalTok{q}\SpecialCharTok{.}\NormalTok{dimCB()}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
-\CommentTok{\# Output: dimCB: 2}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"dim\_cb: }\SpecialCharTok{\{}\NormalTok{q}\SpecialCharTok{.}\NormalTok{dim\_cb()}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\CommentTok{\# Output: dim\_cb: 2}
 \end{Highlighting}
 \end{Shaded}
 

@@ -148,8 +148,8 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     nodes = [QuiverNode(rank=c[0], is_flavor=c[1]) for c in configs]
     q = Quiver(nodes, edges)
 
-    cb_dim = task_data.get("dimCB", q.dimCB())
-    hb_dim = task_data.get("dimHB", q.dimHB())
+    cb_dim = task_data.get("dimCB", q.dim_cb())
+    hb_dim = task_data.get("dimHB", q.dim_hb())
 
     hs_coeffs = hilbert_series_coulomb(
         q,
@@ -283,8 +283,8 @@ def _process_single_topology(args):
         if (
             classification == "Good" or (include_ugly and classification == "Ugly")
         ) and not q.is_scaled_affine():
-            cb_dim = q.dimCB()
-            hb_dim = q.dimHB()
+            cb_dim = q.dim_cb()
+            hb_dim = q.dim_hb()
             invariant_key = (cb_dim, hb_dim, sorted_configs)
 
             is_isomorphic = False

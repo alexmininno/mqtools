@@ -69,7 +69,7 @@ class DeformerDiagram(BaseDiagram):
             rank_limit (int): The maximum rank of Dynkin templates to consider for subtraction.
         """
         root_id = self._add_quiver_node(self.parent_quiver)
-        target_hb = self.parent_quiver.dimHB()
+        target_hb = self.parent_quiver.dim_hb()
 
         queue = [(root_id, 0)]
         processed = set()
@@ -113,7 +113,7 @@ class DeformerDiagram(BaseDiagram):
                     continue
 
                 # 3. Same HB Dimension (Double check)
-                if result_quiver.dimHB() != target_hb:
+                if result_quiver.dim_hb() != target_hb:
                     continue
 
                 # 4. Not Scaled Affine
