@@ -21,10 +21,9 @@ class BaseQuotientSubtraction(BaseDeformer):
     Leg Rule and the Junction Rule---which govern how singular or
     negative-rank configurations intersect with the parent quiver topology.
 
-    Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient
-      structure is subtracted.
-    r
+    Args:
+        quiver (Quiver): The parent quiver from which the quotient
+            structure is subtracted.
     """
 
     def _match_quotient_subgraph(
@@ -164,8 +163,18 @@ class BaseQuotientSubtraction(BaseDeformer):
 
         If a subtraction extends past a junction, multiple alignments may
         exist. The Union Rule dictates that these are yielded together as a
-        List of SubQuivers.
-        r.
+        list of SubQuivers.
+
+        Args:
+            templates (list[tuple[str, Quiver]]): Quotient quiver templates
+                available for subtraction.
+            keep_connected (bool): If True, only yield subtractions that keep
+                the resulting quiver connected. Defaults to False.
+
+        Yields:
+            tuple[str, list[SubQuiver], Quiver]: Matched transition tuple
+                containing the algebra template name, the list of matched
+                `SubQuiver` branches forming the union, and the template quiver.
         """
         seen_signatures = set()
 
@@ -336,10 +345,9 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
     $\text{U}(1)$ gauge node to restore the original excess configuration
     of the surviving nodes.
 
-    Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient
-      structure is subtracted.
-    r
+    Args:
+        quiver (Quiver): The parent quiver from which the quotient
+            structure is subtracted.
     """
 
     def _rebalance(
@@ -370,11 +378,11 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     $\text{SO}$ subtractions, the connecting edge weights double,
     identifying the junction as a long root.
 
-    Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient
-      structure is subtracted.
-    - `target_graph_type` (`str`): The algebraic type of the resulting
-      graph (e.g., "B", "C").
+    Args:
+        quiver (Quiver): The parent quiver from which the quotient
+            structure is subtracted.
+        target_graph_type (str): The algebraic type of the resulting
+            graph (e.g., "B", "C").
     """
 
     def __init__(
@@ -462,10 +470,9 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
     the engine connects a $C_1$ (i.e., $\text{USp}(2)$) gauge node to the
     surviving junction nodes.
 
-    Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient
-      structure is subtracted.
-    r
+    Args:
+        quiver (Quiver): The parent quiver from which the quotient
+            structure is subtracted.
     """
 
     def _rebalance(

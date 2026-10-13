@@ -559,15 +559,12 @@ class PolySeries:
     Elimination (Dynamic Programming) Higgs Branch computation, but can
     be used standalone for any truncated PE/PL calculation on polynomials.
 
-    Parameters
-    ----------
-    coeffs : list[dict]
-        ``coeffs[n]`` is the coefficient of ``t^n``.
-    max_order : int
-        Truncation order.
-    max_terms : int, optional
-        Memory guard: raises ``MemoryError`` if total number of monomial
-        entries in *all* ``coeffs`` dicts exceeds this threshold.
+    Args:
+        coeffs (list[dict]): ``coeffs[n]`` is the coefficient of ``t^n``.
+        max_order (int): Truncation order.
+        max_terms (int, optional): Memory guard: raises ``MemoryError`` if total
+            number of monomial entries in *all* ``coeffs`` dicts exceeds
+            this threshold. Defaults to 10_000_000.
     """
 
     def __init__(

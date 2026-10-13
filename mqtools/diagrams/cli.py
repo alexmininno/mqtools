@@ -23,27 +23,23 @@ def interactive_spine_plot(
     overlapping topological branches, allowing for the linear visualization
     of sequential Kraft-Procesi and quotient transitions.
 
-    Parameters
-    ----------
-    hasse_diagram : HasseDiagram
-        The populated moduli space graph from which the topological sub-chain
-        is extracted.
-    output_filename : str, optional
-        The file path for the resulting PNG rendering. Defaults to
-        "spine_plot.png".
-    spine_choice : int, optional
-        An integer (1-indexed) dictating the exact topological spine to
-        extract, bypassing the interactive terminal prompt.
-    **kwargs
-        Additional rendering configuration passed to `HasseDiagram.plot()`,
-        such as `layout`, `title`, and `draw_quivers`.
+    Args:
+        hasse_diagram (HasseDiagram): The populated moduli space graph from
+            which the topological sub-chain is extracted.
+        output_filename (str, optional): The file path for the resulting PNG
+            rendering. Defaults to "spine_plot.png".
+        spine_choice (int, optional): An integer (1-indexed) dictating the exact
+            topological spine to extract, bypassing the interactive terminal
+            prompt.
+        **kwargs: Additional rendering configuration passed to
+            `HasseDiagram.plot()`, such as `layout`, `title`, and
+            `draw_quivers`.
 
     Notes:
-    -----
-    The DFS path reconstruction matches edge transition symmetry strings
-    against the sequence arrays returned by `hasse_diagram.get_spines()`.
-    Unmatched branches are pruned from the underlying `networkx` graph before
-    invoking the plot renderer.
+        The DFS path reconstruction matches edge transition symmetry strings
+        against the sequence arrays returned by `hasse_diagram.get_spines()`.
+        Unmatched branches are pruned from the underlying `networkx` graph
+        before invoking the plot renderer.
     """
     spines = hasse_diagram.get_spines()
     if not spines:
@@ -96,26 +92,22 @@ def interactive_spine_plot(
         exact physical spine corresponding to the maximal totally ordered
         sub-chain of quiver transitions.
 
-        Parameters
-        ----------
-        current_node : int
-            The current quiver node index in the DFS traversal.
-        sequence_idx : int
-            The index mapping to the current expected transition string in
-            the physical sequence array.
-        current_path_nodes : List[int]
-            The accumulated sequence of visited node indices forming the
-            topological trace.
-        current_path_edges : List[Tuple[int, int]]
-            The accumulated sequence of traversed directed edges representing
-            the transition sequence.
+        Args:
+            current_node (int): The current quiver node index in the DFS
+                traversal.
+            sequence_idx (int): The index mapping to the current expected
+                transition string in the physical sequence array.
+            current_path_nodes (List[int]): The accumulated sequence of
+                visited node indices forming the topological trace.
+            current_path_edges (List[Tuple[int, int]]): The accumulated sequence
+                of traversed directed edges representing the transition
+                sequence.
 
         Returns:
-        -------
-        Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]
-            The completed sequence of nodes and directed edges forming the
-            physical spine. Returns `(None, None)` if the topological trace
-            terminates without satisfying the expected sequence.
+            Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]: The
+                completed sequence of nodes and directed edges forming the
+                physical spine. Returns `(None, None)` if the topological trace
+                terminates without satisfying the expected sequence.
         """
         if sequence_idx == len(expected_sequence):
             return current_path_nodes, current_path_edges

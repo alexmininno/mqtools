@@ -146,7 +146,7 @@ class DeformerDiagram(BaseDiagram):
         by directed edges that correspond to the applied scaled Dynkin
         subtractions.
 
-        Arguments:
+        Args:
             **kwargs: Arbitrary keyword arguments passed directly to the
                 `BaseDiagram.plot` method.
         """

@@ -14,13 +14,20 @@ from .merging import TRhoSigmaMerger
 def get_partitions(n: int, ptype: str = "A") -> list[list[int]]:
     """Generates integer partitions of n subject to constraints based on ptype.
 
-    ptype "A": all integer partitions of n (for SU(N))
-    ptype "B": partitions of n (n=2N+1) where even parts have even multiplicity
-               (for SO(2N+1))
-    ptype "C": partitions of n (n=2N) where odd parts have even multiplicity
-               (for USp(2N))
-    ptype "D": partitions of n (n=2N) where even parts have even multiplicity
-               (for SO(2N)).
+    Args:
+        n (int): Integer to partition.
+        ptype (str): Partition constraint type:
+            - "A": All integer partitions of n (for SU(N)).
+            - "B": Partitions of n (n=2N+1) where even parts have even
+              multiplicity (for SO(2N+1)).
+            - "C": Partitions of n (n=2N) where odd parts have even
+              multiplicity (for USp(2N)).
+            - "D": Partitions of n (n=2N) where even parts have even
+              multiplicity (for SO(2N)).
+            Defaults to "A".
+
+    Returns:
+        list[list[int]]: Admissible integer partitions.
     """
     partitions = []
 
@@ -134,7 +141,13 @@ class StarQuiverDatabase:
         """Calculates contributions of a tail T_rho[G] to central invariants.
 
         Computes Excess, HB, and CB contributions.
-        Returns: (excess_contrib, hb_contrib, cb_contrib).
+
+        Args:
+            rho (list[int]): Partition defining the tail.
+
+        Returns:
+            tuple[int, int, int]: Tuple of (excess_contrib, hb_contrib,
+                cb_contrib).
         """
         try:
             q = TRhoSigmaMerger.merge(

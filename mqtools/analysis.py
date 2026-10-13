@@ -227,43 +227,45 @@ def is_e_shaped(quiver: Quiver, series: str) -> bool:
 
 
 def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
-    """Recovers the partitions rho that generate the tails (legs) of the quiver.
+    """Inverts quiver leg structures to recover generating partitions rho.
 
-    A partition is generated for each leg starting from the central node and
-    moving outward, tracking the differences in rank.
+    For unitary (A-type) quivers, computes adjacent rank differences along
+    each leg outward from the central node. For orthosymplectic quivers
+    (SO_even, USp, SO_odd), matches the sequence of alternating orthogonal and
+    symplectic gauge node algebras and dimensions against the forward
+    Gaiotto--Witten T_rho[G] construction. When Lusztig C-collapse or
+    O-collapse produces identical gauge legs, selects the dominant partition in
+    the standard dominance ordering.
 
     Args:
         quiver (Quiver): The star-shaped quiver.
 
     Returns:
-        List[List[int]]: A list of partitions, where each partition
-            represents a leg.
+        list[list[int]]: The list of integer partitions rho, each
+            specifying a leg outward from the central node.
     """
     center = find_center_node(quiver)
     if center is None:
         return []
 
-    # TODO: This logic currently only correctly recovers partitions for
-    # Unitary (A-type) quivers. To fully support orthosymplectic quivers, this
-    # function needs to reverse the B, C, D partition construction rules defined
-    # in mqtools.generation.t_rho_sigma. Currently it just does simple
-    # differences of rank, which is invalid for SO/USp.
-    center_rank = quiver.graph.nodes[center]["data"].N
-    partitions = []
+    center_node = quiver.graph.nodes[center]["data"]
+    center_alg = center_node.algebra
+    center_rank = center_node.rank
+    center_dim = getattr(center_node, "N", center_rank)
+    center_eps = getattr(center_node, "epsilon", 0)
 
-    # Traverse each leg
+    # Traverse each leg outward from center to leaf
     g_temp = quiver.graph.copy()
     g_temp.remove_node(center)
 
-    # Get neighbors of center in original graph
     neighbors = list(quiver.graph.neighbors(center))
     visited_in_legs = set()
+    legs_paths = []
 
     for start_node in neighbors:
         if start_node in visited_in_legs:
             continue
 
-        # Find the component (leg) containing start_node
         leg_nodes = []
         queue = [start_node]
         visited = {start_node}
@@ -290,19 +292,89 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             curr = next_nodes[0]
             path.append(curr)
 
-        # Collect ranks
-        ranks = [quiver.graph.nodes[n]["data"].rank for n in path]
+        legs_paths.append(path)
 
-        # Compute partition
-        rho = []
-        prev_r = center_rank
-        for r in ranks:
-            rho.append(prev_r - r)
-            prev_r = r
-        rho.append(prev_r)
+    # Unitary (A-type)
+    if center_alg == "U":
+        partitions = []
+        for path in legs_paths:
+            ranks = [quiver.graph.nodes[n]["data"].N for n in path]
+            rho = []
+            prev_r = center_dim
+            for r in ranks:
+                rho.append(prev_r - r)
+                prev_r = r
+            rho.append(prev_r)
+            rho = [x for x in rho if x > 0]
+            partitions.append(sorted(rho, reverse=True))
+        return partitions
 
-        rho = [x for x in rho if x > 0]
-        partitions.append(rho)
+    # Orthosymplectic (SO_even, USp, SO_odd)
+    from .generation.search import get_partitions
+    from .generation.t_rho_sigma import (
+        t_so_even_ranks,
+        t_so_odd_ranks,
+        t_usp_ranks,
+    )
+
+    if center_alg == "SO" and center_eps == 0:
+        ptype = "D"
+        tail_func = t_so_even_ranks
+        n_val = center_dim
+    elif center_alg == "USp":
+        ptype = "C"
+        tail_func = t_usp_ranks
+        n_val = center_dim
+    elif center_alg == "SO" and center_eps == 1:
+        ptype = "B"
+        tail_func = t_so_odd_ranks
+        n_val = center_dim
+    else:
+        # Fallback to rank differences
+        partitions = []
+        for path in legs_paths:
+            ranks = [quiver.graph.nodes[n]["data"].rank for n in path]
+            rho = []
+            prev_r = center_rank
+            for r in ranks:
+                rho.append(prev_r - r)
+                prev_r = r
+            rho.append(prev_r)
+            partitions.append([x for x in rho if x > 0])
+        return partitions
+
+    # Precompute forward signatures for all candidate partitions of n_val
+    candidates = get_partitions(n_val, ptype=ptype)
+    forward_map = {}
+    for p in candidates:
+        seq = tuple(
+            (g[0], g[1])
+            for (g, f) in reversed(tail_func(p))
+        )
+        forward_map.setdefault(seq, []).append(p)
+
+    partitions = []
+    for path in legs_paths:
+        leg_seq = tuple(
+            (
+                quiver.graph.nodes[n]["data"].algebra,
+                quiver.graph.nodes[n]["data"].N,
+            )
+            for n in path
+        )
+        if leg_seq in forward_map:
+            best_p = max(forward_map[leg_seq])
+            partitions.append(best_p)
+        else:
+            # Fallback to rank differences
+            ranks = [quiver.graph.nodes[n]["data"].rank for n in path]
+            rho = []
+            prev_r = center_rank
+            for r in ranks:
+                rho.append(prev_r - r)
+                prev_r = r
+            rho.append(prev_r)
+            partitions.append([x for x in rho if x > 0])
 
     return partitions
 

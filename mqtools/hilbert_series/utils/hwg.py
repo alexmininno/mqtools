@@ -44,7 +44,7 @@ def highest_weight_generating_function(
     generators and relations without incurring the heavy combinatorial
     overhead of evaluating discrete algebraic tensor plethystics.
 
-    Arguments:
+    Args:
         decomp_series (List[Dict[Tuple[int, ...], int]] | Dict[...]): The
             order-by-order decomposition mapping irreducible weight tuples
             $\lambda$ to integer multiplicities $c_{k,\lambda}$.
@@ -114,7 +114,7 @@ def hwg_to_hs(
     character polynomials $\chi_{\lambda}(\bm{z})$ for the specified
     semisimple product algebras $\mathcal{G} = \bigotimes \mathcal{G}_a$.
 
-    Arguments:
+    Args:
         expr (sp.Expr | List[sp.Expr]): The unrefined HWG scalar polynomial,
             rational function, or its ordered coefficient array.
         algebras (str | List[str]): The Lie algebra specification (e.g.,
