@@ -8,13 +8,14 @@ from .core import Quiver
 
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
-    """Compute the excess number for a single node based on its algebra and neighbors.
+    """Compute node excess for a single node based on algebra and neighbors.
 
     The excess number represents the balance of flavors:
         - For U(N): N_f - 2N
         - For SO(N): N_f - N + 1
         - For USp(2N): N_f - 2N - 1
-    (Where N_f is the sum of neighbor fundamental dimensions connected to the node, weighted by edge multiplicity).
+    (Where N_f is the sum of neighbor fundamental dimensions connected to the
+    node, weighted by edge multiplicity).
 
     Args:
         quiver (Quiver): The quiver object.
@@ -154,11 +155,12 @@ def dim_hb(quiver: Quiver) -> int:
 
 
 def validate_excess(quiver: Quiver, strict: bool = False):
-    """Validates if any gauge node in the quiver has a negative excess (underbalanced).
+    """Validates if any gauge node in the quiver has negative excess.
 
     Args:
         quiver (Quiver): The quiver object.
-        strict (bool): If True, raises a ValueError when underbalanced nodes are found. Defaults to False.
+        strict (bool): If True, raises a ValueError when underbalanced nodes are
+            found. Defaults to False.
 
     Raises:
         ValueError: If strict is True and the quiver is underbalanced.
@@ -176,11 +178,12 @@ def validate_excess(quiver: Quiver, strict: bool = False):
 
 
 def classify_quiver(quiver: Quiver) -> str:
-    """Classifies the quiver balance based on the excess numbers of its gauge nodes.
+    """Classifies quiver balance based on excess numbers of its gauge nodes.
 
     Classes:
         - 'Good': No underbalanced nodes (all gauge nodes have excess >= 0).
-        - 'Ugly': At least one node has excess == -1, but no node has excess < -1.
+        - 'Ugly': At least one node has excess == -1, but no node has
+          excess < -1.
         - 'Bad': At least one node has excess < -1.
 
     Args:

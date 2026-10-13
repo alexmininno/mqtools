@@ -36,8 +36,10 @@ class AffineDynkinQuivers:
             max_hb (int, optional): Maximum Higgs Branch dimension.
             min_cb (int, optional): Minimum Coulomb Branch dimension.
             max_cb (int, optional): Maximum Coulomb Branch dimension.
-            algebra (Union[str, List[str]], optional): Specific algebra families to include.
-            unique (bool): If True, filters out isomorphic quivers using Weisfeiler-Lehman hashes.
+            algebra (Union[str, List[str]], optional): Specific algebra
+                families to include.
+            unique (bool): If True, filters out isomorphic quivers using
+                Weisfeiler-Lehman hashes.
         """
         self.rank_algebra = rank_algebra
         self.min_hb = min_hb

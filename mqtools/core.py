@@ -16,11 +16,16 @@ class QuiverNode:
 
     Attributes:
         rank (int): The rank of the node (e.g., N in U(N)).
-        is_flavor (bool): True if the node is a flavor node (typically denoted with a square). Defaults to False.
-        is_rebalancing (bool): True if the node is used for rebalancing. Defaults to False.
-        excess_number (Optional[int]): The excess number of the node, computed based on its neighbors and algebra. Defaults to None.
-        cluster (Optional[str]): The identifier of the cluster the node belongs to. Defaults to None.
-        algebra (str): The gauge algebra associated with the node. Defaults to "U" (options: "U", "SO", "USp").
+        is_flavor (bool): True if the node is a flavor node (typically denoted
+            with a square). Defaults to False.
+        is_rebalancing (bool): True if the node is used for rebalancing.
+            Defaults to False.
+        excess_number (Optional[int]): The excess number of the node, computed
+            based on its neighbors and algebra. Defaults to None.
+        cluster (Optional[str]): The identifier of the cluster the node belongs
+            to. Defaults to None.
+        algebra (str): The gauge algebra associated with the node. Defaults to
+            "U" (options: "U", "SO", "USp").
     """
 
     rank: int
@@ -64,9 +69,9 @@ class QuiverNode:
 class Quiver:
     """Core Quiver class handling graph structure and basic operations.
 
-    This class serves as the foundational data structure for a quiver, represented
-    as a `networkx` Graph where nodes contain `QuiverNode` instances and edges
-    have a `weight` attribute representing the multiplicity.
+    This class serves as the foundational data structure for a quiver,
+    represented as a `networkx` Graph where nodes contain `QuiverNode`
+    instances and edges have a `weight` attribute representing the multiplicity.
     """
 
     def __init__(
@@ -79,11 +84,16 @@ class Quiver:
         """Initialize the Quiver.
 
         Args:
-            node_list (List[QuiverNode]): List of `QuiverNode` objects or integers (which will be cast to ranks).
-            edges_list (List[Union[Tuple[int, int], Tuple[int, int, int]]]): List of edges.
-                Each edge can be a tuple `(u, v)` (default weight 1) or `(u, v, weight)`.
-            strict_validation (bool): If True, triggers strict validation of the quiver properties (implemented in subclasses). Defaults to False.
-            graph_type (str): Type of the quiver graph (e.g., 'A' for simply laced, 'B', 'C', 'D' for folded quivers). Defaults to 'A'.
+            node_list (List[QuiverNode]): List of `QuiverNode` objects or
+                integers (which will be cast to ranks).
+            edges_list (List[Union[Tuple[int, int], Tuple[int, int, int]]]):
+                List of edges. Each edge can be a tuple `(u, v)` (default
+                weight 1) or `(u, v, weight)`.
+            strict_validation (bool): If True, triggers strict validation of the
+                quiver properties (implemented in subclasses). Defaults to
+                False.
+            graph_type (str): Type of the quiver graph (e.g., 'A' for simply
+                laced, 'B', 'C', 'D' for folded quivers). Defaults to 'A'.
         """
         self.nodes_data = node_list
         self.graph_type = graph_type
@@ -105,7 +115,8 @@ class Quiver:
 
         # Note: Computation of excess and connection is deferred to the caller
         # or specific methods, allowing this class to be lightweight.
-        # However, for backward compatibility when wrapped, those might be called.
+        # However, for backward compatibility when wrapped, those might be
+        # called.
 
     @property
     def n(self) -> int:
@@ -114,15 +125,15 @@ class Quiver:
 
     @property
     def nodes(self) -> list[QuiverNode]:
-        """List[QuiverNode]: The list of QuiverNode objects ordered by their graph indices."""
+        """List[QuiverNode]: QuiverNode objects ordered by graph indices."""
         # Return nodes in order of indices 0..n-1
         return [self.graph.nodes[i]["data"] for i in sorted(self.graph.nodes())]
 
     def get_adj_matrix(self) -> list[list[float]]:
         """Returns the adjacency matrix representation of the quiver.
 
-        Legacy convention is maintained: absent edges are represented by `np.inf`
-        instead of `0`, and the diagonal elements are `0`.
+        Legacy convention is maintained: absent edges are represented by
+        `np.inf` instead of `0`, and the diagonal elements are `0`.
 
         Returns:
             List[List[float]]: A 2D list representing the adjacency matrix.
@@ -140,11 +151,12 @@ class Quiver:
         return adj.tolist()
 
     def drop_zeros(self) -> None:
-        """Remove nodes with rank 0 from the graph and continuously re-index the remaining nodes.
+        """Remove nodes with rank 0 and re-index the remaining nodes.
 
         Note:
-            This method does NOT automatically recompute excess or connection properties.
-            Subclasses may override this to include those computations.
+            This method does NOT automatically recompute excess or connection
+            properties. Subclasses may override this to include those
+            computations.
         """
         nodes_to_remove = [
             n

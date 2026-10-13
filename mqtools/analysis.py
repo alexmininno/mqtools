@@ -11,7 +11,7 @@ from .core import Quiver
 
 
 def compute_connection(quiver: Quiver) -> int:
-    """Assigns string cluster IDs to all connected components of the quiver graph.
+    """Assigns string cluster IDs to connected components of the quiver graph.
 
     Nodes within the same connected component receive the same cluster ID.
     The `cluster` attribute of each node is updated in place.
@@ -46,14 +46,16 @@ def find_center_node(quiver: Quiver) -> int | None:
     Criteria for central node:
         1. A node with degree >= 3.
         2. If multiple nodes have degree >= 3, returns None (not a simple star).
-        3. If the graph is linear (maximum degree <= 2), returns the node with the maximum rank.
-           In case of a tie in rank, degree is used as a secondary tie-breaker.
+        3. If the graph is linear (maximum degree <= 2), returns the node with
+           the maximum rank. In case of a tie in rank, degree is used as a
+           secondary tie-breaker.
 
     Args:
         quiver (Quiver): The quiver object.
 
     Returns:
-        Optional[int]: The index of the center node, or None if the quiver does not meet the criteria.
+        Optional[int]: The index of the center node, or None if the quiver does
+            not meet the criteria.
     """
     deg_map = dict(quiver.graph.degree())
     candidates = [n for n, d in deg_map.items() if d >= 3]
@@ -100,7 +102,7 @@ def is_star_shaped(quiver: Quiver) -> bool:
 
 
 def get_legs_lengths(quiver: Quiver) -> list[int]:
-    """Computes the lengths of the legs (branches) connected to the central node.
+    """Computes lengths of legs (branches) connected to the central node.
 
     This function isolates the central node and counts the number of nodes in
     each resulting connected component.
@@ -127,7 +129,10 @@ def get_legs_lengths(quiver: Quiver) -> list[int]:
 
 
 def _wl_hash(quiver: Quiver) -> str:
-    """Compute a Weisfeiler-Lehman graph hash using node N and algebra, plus edge weights."""
+    """Compute a Weisfeiler-Lehman graph hash using node N and algebra.
+
+    Includes edge weights in the hash computation.
+    """
     g = quiver.graph.copy()
     for i, data in g.nodes(data=True):
         node = data["data"]
@@ -143,19 +148,23 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     Tests against An, Bn, Cn, Dn, E6, E7, E8, F4, and G2 diagrams.
 
     Strategy:
-        1. Compute the Greatest Common Divisor (GCD) of all node ranks. If GCD <= 1, it is not scaled.
+        1. Compute the Greatest Common Divisor (GCD) of all node ranks.
+           If GCD <= 1, it is not scaled.
         2. Divide every rank by the GCD to obtain the normalised quiver.
-        3. Check whether the normalised quiver is isomorphic (same graph topology,
-           edge weights, and node ranks) to any affine Dynkin template with the
-           same number of nodes, using a Weisfeiler-Lehman hash for efficiency.
+        3. Check whether the normalised quiver is isomorphic (same graph
+           topology, edge weights, and node ranks) to any affine Dynkin template
+           with the same number of nodes, using a Weisfeiler-Lehman hash for
+           efficiency.
 
     Args:
         quiver (Quiver): The quiver object to check.
 
     Returns:
-        bool: True if the quiver is a non-trivially scaled affine Dynkin diagram, False otherwise.
+        bool: True if the quiver is a non-trivially scaled affine
+            Dynkin diagram, False otherwise.
     """
-    # Import locally to avoid circular import: analysis -> dynkin -> quiver -> analysis
+    # Import locally to avoid circular import:
+    # analysis -> dynkin -> quiver -> analysis
     from .generation.dynkin import AffineDynkinQuivers
 
     ranks = [node.N for node in quiver.nodes]
@@ -227,16 +236,18 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
         quiver (Quiver): The star-shaped quiver.
 
     Returns:
-        List[List[int]]: A list of partitions, where each partition represents a leg.
+        List[List[int]]: A list of partitions, where each partition
+            represents a leg.
     """
     center = find_center_node(quiver)
     if center is None:
         return []
 
-    # TODO: This logic currently only correctly recovers partitions for Unitary (A-type) quivers.
-    # To fully support orthosymplectic quivers, this function needs to reverse the
-    # B, C, D partition construction rules defined in mqtools.generation.t_rho_sigma.
-    # Currently it just does simple differences of rank, which is invalid for SO/USp.
+    # TODO: This logic currently only correctly recovers partitions for
+    # Unitary (A-type) quivers. To fully support orthosymplectic quivers, this
+    # function needs to reverse the B, C, D partition construction rules defined
+    # in mqtools.generation.t_rho_sigma. Currently it just does simple
+    # differences of rank, which is invalid for SO/USp.
     center_rank = quiver.graph.nodes[center]["data"].N
     partitions = []
 
@@ -354,15 +365,17 @@ def generate_subgroup(
 ) -> list[list[tuple[int, ...]]]:
     """Generates the closed subgroup from a list of permutation generators.
 
-    This function iteratively applies group composition starting from the identity
-    permutation to find the complete subgroup closure.
+    This function iteratively applies group composition starting from the
+    identity permutation to find the complete subgroup closure.
 
     Args:
-        generators (List[List[Tuple[int, ...]]]): A list of generators, where each is a list of disjoint cycle tuples.
+        generators (List[List[Tuple[int, ...]]]): A list of generators, where
+            each is a list of disjoint cycle tuples.
         nodes (List[int]): The list of node identifiers being permuted.
 
     Returns:
-        List[List[Tuple[int, ...]]]: The generated subgroup, formatted as disjoint cycle tuples.
+        List[List[Tuple[int, ...]]]: The generated subgroup, formatted as
+            disjoint cycle tuples.
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
@@ -420,11 +433,13 @@ def find_all_subgroups(
     of all combinations of cyclic subgroups.
 
     Args:
-        group_cycles (List[List[Tuple[int, ...]]]): The full group elements in cycle notation.
+        group_cycles (List[List[Tuple[int, ...]]]): The full group elements in
+            cycle notation.
         nodes (List[int]): The list of node identifiers.
 
     Returns:
-        List[List[List[Tuple[int, ...]]]]: A list of subgroups, sorted by their order (size).
+        List[List[List[Tuple[int, ...]]]]: A list of subgroups, sorted by their
+            order (size).
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}

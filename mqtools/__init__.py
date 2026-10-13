@@ -28,34 +28,6 @@ from . import (
     plotting,
     quiver,
 )
-
-
-algebra = liealgebras
-liealgebra = liealgebras
-nilpotent_orbits = liealgebras.nilpotent_orbits
-sys.modules["mqtools.algebra"] = liealgebras
-sys.modules["mqtools.liealgebra"] = liealgebras
-sys.modules["mqtools.nilpotent_orbits"] = liealgebras.nilpotent_orbits
-sys.modules["mqtools.nilpotent_orbits.catalog"] = liealgebras.nilpotent_orbits
-sys.modules["mqtools.algebra.characters"] = liealgebras.characters
-sys.modules["mqtools.liealgebra.characters"] = liealgebras.characters
-sys.modules["mqtools.algebra.lieart"] = liealgebras.lieart
-sys.modules["mqtools.liealgebra.lieart"] = liealgebras.lieart
-sys.modules["mqtools.algebra.branching_rules"] = liealgebras.branching_rules
-sys.modules["mqtools.liealgebra.branching_rules"] = liealgebras.branching_rules
-sys.modules["mqtools.algebra.branchingrules"] = liealgebras.branching_rules
-sys.modules["mqtools.liealgebra.branchingrules"] = liealgebras.branching_rules
-sys.modules["mqtools.algebra.properties"] = liealgebras.properties
-sys.modules["mqtools.liealgebra.properties"] = liealgebras.properties
-sys.modules["mqtools.algebra.representations"] = liealgebras.representations
-sys.modules["mqtools.liealgebra.representations"] = liealgebras.representations
-sys.modules["mqtools.algebra.root_space"] = liealgebras.root_space
-sys.modules["mqtools.liealgebra.root_space"] = liealgebras.root_space
-sys.modules["mqtools.algebra.tensor_products"] = liealgebras.tensor_products
-sys.modules["mqtools.liealgebra.tensor_products"] = liealgebras.tensor_products
-
-# Import liealgebras tools
-# Import analysis functions
 from .analysis import (
     compute_connection,
     find_all_subgroups,
@@ -88,8 +60,6 @@ from .generation import (
     StarQuiverDatabase,
     TRhoSigmaMerger,
 )
-
-# Import hilbert series tools
 from .hilbert_series import (
     PE,
     PEF,
@@ -159,16 +129,12 @@ from .liealgebras import (
     tensor_products,
     weyl_dimension,
 )
-
-# Import nilpotent orbits tools
 from .liealgebras.nilpotent_orbits import (
     EXCEPTIONAL_ORBITS,
     NilpotentOrbit,
     NilpotentOrbitCatalog,
     classical_partition_to_weighted_dynkin,
 )
-
-# Import physics functions
 from .physics import (
     classify_quiver,
     compute_excess,
@@ -176,10 +142,34 @@ from .physics import (
     dim_hb,
     validate_excess,
 )
-
-# Import plotting functions
 from .plotting import plot_quiver
 from .quiver import Quiver
+
+
+# Backward-compatibility aliases (to be removed in a future release)
+algebra = liealgebras
+liealgebra = liealgebras
+nilpotent_orbits = liealgebras.nilpotent_orbits
+sys.modules["mqtools.algebra"] = liealgebras
+sys.modules["mqtools.liealgebra"] = liealgebras
+sys.modules["mqtools.nilpotent_orbits"] = liealgebras.nilpotent_orbits
+sys.modules["mqtools.nilpotent_orbits.catalog"] = liealgebras.nilpotent_orbits
+sys.modules["mqtools.algebra.characters"] = liealgebras.characters
+sys.modules["mqtools.liealgebra.characters"] = liealgebras.characters
+sys.modules["mqtools.algebra.lieart"] = liealgebras.lieart
+sys.modules["mqtools.liealgebra.lieart"] = liealgebras.lieart
+sys.modules["mqtools.algebra.branching_rules"] = liealgebras.branching_rules
+sys.modules["mqtools.liealgebra.branching_rules"] = liealgebras.branching_rules
+sys.modules["mqtools.algebra.branchingrules"] = liealgebras.branching_rules
+sys.modules["mqtools.liealgebra.branchingrules"] = liealgebras.branching_rules
+sys.modules["mqtools.algebra.properties"] = liealgebras.properties
+sys.modules["mqtools.liealgebra.properties"] = liealgebras.properties
+sys.modules["mqtools.algebra.representations"] = liealgebras.representations
+sys.modules["mqtools.liealgebra.representations"] = liealgebras.representations
+sys.modules["mqtools.algebra.root_space"] = liealgebras.root_space
+sys.modules["mqtools.liealgebra.root_space"] = liealgebras.root_space
+sys.modules["mqtools.algebra.tensor_products"] = liealgebras.tensor_products
+sys.modules["mqtools.liealgebra.tensor_products"] = liealgebras.tensor_products
 
 
 __all__ = [

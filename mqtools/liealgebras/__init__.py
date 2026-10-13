@@ -15,11 +15,6 @@ from . import (
     root_space,
     tensor_products,
 )
-
-
-# Convenience alias for branching_rules
-branchingrules = branching_rules
-
 from .branching_rules import (
     BranchingEngine,
     _ParametrizedSpecialEmbeddings,
@@ -81,6 +76,10 @@ from .tensor_products import (
     _repsum_to_slansky,
     decompose_product,
 )
+
+
+# Convenience alias for branching_rules
+branchingrules = branching_rules
 
 
 __all__ = [

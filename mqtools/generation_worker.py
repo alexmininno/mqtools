@@ -15,7 +15,7 @@ from mqtools.quiver import Quiver
 
 # --- Helper Functions (Duplicated here for worker process access) ---
 def get_quiver_id(q: Quiver) -> str:
-    """Generate a unique ID based on graph structure, ranks, and edge weights."""
+    """Generate unique ID based on graph structure, ranks, and edge weights."""
     g = q.graph.copy()
     for n, data in g.nodes(data=True):
         g.nodes[n]["rank"] = data["data"].rank
@@ -87,7 +87,8 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
     filename = os.path.join(output_dir, f"dataquiver_hb{hb}.json")
 
     # LOAD existing database
-    # NOTE: Since we parallelize over HB, no two processes write to the same file.
+    # NOTE: Since we parallelize over HB, no two processes write to the same
+    # file.
     db_graph = load_database_graph(filename)
 
     # Queue now stores tuples: (quiver, depth_of_non_star_chain)
@@ -138,7 +139,8 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
             res_hb = res_q.dim_hb()
 
             # --- GLOBAL FILTERS (Star AND Non-Star) ---
-            # User requirement: At every step, quiver must be "Good" and preserve HB.
+            # User requirement: At every step, quiver must be "Good" and
+            # preserve HB.
             if classification != "Good" or res_hb != hb:
                 continue
 
@@ -159,7 +161,8 @@ def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
 
                         visited_ids.add(res_id)
 
-                    # Add edge only if source was also star-shaped (edges tracked in DB)
+                    # Add edge only if source was also star-shaped (edges
+                    # tracked in DB)
                     if curr_q.is_star_shaped() and not db_graph.has_edge(
                         curr_id, res_id
                     ):

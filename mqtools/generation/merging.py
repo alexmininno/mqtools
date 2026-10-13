@@ -9,24 +9,26 @@ from .t_rho_sigma import TSU, TSO_even, TSO_odd, TUSp
 
 
 class TRhoSigmaMerger:
-    """Utility for merging multiple T^sigma_rho[G] quivers into a single star-shaped quiver."""
+    """Utility to merge multiple T^sigma_rho[G] quivers into a star quiver."""
 
     @staticmethod
     def merge(
         rho_list: list[list[int]], central_node_type: str = "U"
     ) -> Quiver:
-        """Merges a list of partitions `rho` into a star-shaped Quiver by gauging the flavor nodes.
+        """Merges partitions `rho` into a star Quiver by gauging flavor nodes.
 
         Args:
-            rho_list (List[List[int]]): List of integer partitions, where each partition
-                corresponds to a T[G] tail.
-            central_node_type (str): Type of the central node. Options: "U", "SO_even", "USp", "SO_odd".
+            rho_list (List[List[int]]): List of integer partitions, where each
+                partition corresponds to a T[G] tail.
+            central_node_type (str): Type of the central node. Options:
+                "U", "SO_even", "USp", "SO_odd".
 
         Returns:
-            Quiver: A single merged `Quiver` object representing the star-shaped theory.
+            Quiver: A merged `Quiver` representing the star-shaped theory.
 
         Raises:
-            ValueError: If `rho_list` is empty, or if not all partitions sum to the same `N`.
+            ValueError: If `rho_list` is empty, or if not all partitions sum
+                to the same `N`.
         """
         if not rho_list:
             raise ValueError("rho_list cannot be empty")
@@ -88,7 +90,9 @@ class TRhoSigmaMerger:
 
             if not flavor_nodes_indices:
                 raise ValueError(
-                    f"No flavor nodes found in {tail_func.__name__}({rho}) with N={flavor_n_val} and alg={flavor_alg}. Cannot gauge."
+                    f"No flavor nodes found in {tail_func.__name__}({rho}) "
+                    f"with N={flavor_n_val} and alg={flavor_alg}. "
+                    "Cannot gauge."
                 )
 
             flavor_idx = flavor_nodes_indices[0]

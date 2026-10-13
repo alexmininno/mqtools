@@ -15,9 +15,12 @@ def get_partitions(n: int, ptype: str = "A") -> list[list[int]]:
     """Generates integer partitions of n subject to constraints based on ptype.
 
     ptype "A": all integer partitions of n (for SU(N))
-    ptype "B": partitions of n (where n=2N+1) where even parts have even multiplicity (for SO(2N+1))
-    ptype "C": partitions of n (where n=2N) where odd parts have even multiplicity (for USp(2N))
-    ptype "D": partitions of n (where n=2N) where even parts have even multiplicity (for SO(2N)).
+    ptype "B": partitions of n (n=2N+1) where even parts have even multiplicity
+               (for SO(2N+1))
+    ptype "C": partitions of n (n=2N) where odd parts have even multiplicity
+               (for USp(2N))
+    ptype "D": partitions of n (n=2N) where even parts have even multiplicity
+               (for SO(2N)).
     """
     partitions = []
 
@@ -71,8 +74,8 @@ class StarQuiverDatabase:
     """Generator for creating databases of star-shaped quivers.
 
     A star-shaped quiver consists of a central U(N) gauge node with `k`
-    T_rho(SU(N)) tails attached. This class generates configurations that satisfy
-    given Coulomb Branch and Higgs Branch dimension constraints.
+    T_rho(SU(N)) tails attached. This class generates configurations that
+    satisfy given Coulomb Branch and Higgs Branch dimension constraints.
     """
 
     def __init__(
@@ -296,9 +299,11 @@ class StarQuiverDatabase:
                     TypeError,
                     AttributeError,
                 ) as e:
-                    # If merging fails (shouldn't if check_config passed), ignore but log it
+                    # If merging fails (shouldn't if check_config passed),
+                    # ignore but log it
                     print(
-                        f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}"
+                        f"Warning: Failed to merge TSUs for "
+                        f"tail_config {tail_config}: {e}"
                     )
 
                 yield list(tail_config)
@@ -381,7 +386,8 @@ class E8QuiverDatabase(StarQuiverDatabase):
                             AttributeError,
                         ) as e:
                             print(
-                                f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}"
+                                f"Warning: Failed to merge TSUs for "
+                                f"tail_config {tail_config}: {e}"
                             )
 
                         yield list(tail_config)
@@ -454,7 +460,8 @@ class E7QuiverDatabase(StarQuiverDatabase):
                         AttributeError,
                     ) as e:
                         print(
-                            f"Warning: Failed to merge TSUs for tail_config {tail_config}: {e}"
+                            f"Warning: Failed to merge TSUs for "
+                            f"tail_config {tail_config}: {e}"
                         )
 
                     yield list(tail_config)

@@ -1,4 +1,4 @@
-r"""User-facing Quiver class integrating topological, physical, and plot methods.
+r"""User-facing Quiver class integrating topological, physical, and plot tools.
 
 Extends the core quiver graph representation with methods for computing moduli
 space dimensions, balance vectors, unframing operations, and visual rendering.
@@ -11,11 +11,11 @@ from .core import QuiverNode
 
 
 class Quiver(CoreQuiver):
-    """Full-featured Quiver class providing analytical, physical, and visual operations.
+    """Full-featured Quiver class for analytical, physical, and visual logic.
 
-    This class inherits from `CoreQuiver` and acts as the primary user-facing class
-    for Quiver representations. It integrates logic from the `physics`, `analysis`,
-    and `plotting` modules directly as instance methods for convenience.
+    This class inherits from `CoreQuiver` and acts as the primary user-facing
+    class for Quiver representations. It integrates logic from the `physics`,
+    `analysis`, and `plotting` modules directly as instance methods.
     """
 
     def __init__(
@@ -47,12 +47,13 @@ class Quiver(CoreQuiver):
         """Validates if the quiver has any underbalanced gauge nodes.
 
         Args:
-            strict (bool): If True, raises a ValueError when underbalanced nodes are present. Defaults to False.
+            strict (bool): If True, raises a ValueError when underbalanced
+                nodes are present. Defaults to False.
         """
         return physics.validate_excess(self, strict)
 
     def classify_quiver(self) -> str:
-        """Classifies the quiver balance ('Good', 'Bad', or 'Ugly') based on excess numbers.
+        """Classifies quiver balance ('Good', 'Bad', or 'Ugly') via excess.
 
         Returns:
             str: The classification.
@@ -75,7 +76,8 @@ class Quiver(CoreQuiver):
         """
         return physics.dim_cb(self)
 
-    # Temporary backward-compatibility aliases; will be removed in a future release.
+    # Temporary backward-compatibility aliases; will be removed in a future
+    # release.
     dimHB = dim_hb  # noqa: N815
     dimCB = dim_cb  # noqa: N815
 
@@ -107,23 +109,28 @@ class Quiver(CoreQuiver):
         self.compute_connection()
 
     def unframe(self):
-        r"""Maps a framed magnetic quiver $\mathcal{Q}$ to its unframed form $\widetilde{\mathcal{Q}}$.
+        r"""Maps a framed quiver $\mathcal{Q}$ to its unframed form.
 
-        This operation substitutes the non-compact flavor symmetries with a compact,
-        decoupled center-of-mass $\text{U}(1)$ gauge node. The algorithm preserves all
-        internal gauge nodes in their original sequence. Flavor nodes are excised.
-        In their place, a single $\text{U}(1)$ gauge node is introduced.
+        Transforms framed quiver $\mathcal{Q}$ into $\widetilde{\mathcal{Q}}$.
+
+        This operation substitutes the non-compact flavor symmetries with a
+        compact, decoupled center-of-mass $\text{U}(1)$ gauge node. The
+        algorithm preserves all internal gauge nodes in their original sequence.
+        Flavor nodes are excised. In their place, a single $\text{U}(1)$ gauge
+        node is introduced.
 
         To preserve the total number of hypermultiplets in the moduli space, the
-        algorithm rescales the incident edge weights. An edge of weight $w$ terminating
-        on a flavor node of rank $r_f$ becomes an edge of weight $w r_f$ connected
-        to the new $\text{U}(1)$ node. This rescaling ensures the hypermultiplet
-        count $w r_g r_f$ is strictly conserved in the unframed limit.
+        algorithm rescales incident edge weights. An edge of weight $w$
+        terminating on a flavor node of rank $r_f$ becomes an edge of weight
+        $w r_f$ connected to the new $\text{U}(1)$ node. This rescaling ensures
+        the hypermultiplet count $w r_g r_f$ is strictly conserved in the
+        unframed limit.
 
         If $\mathcal{Q}$ is already unframed, the method returns a deep copy.
 
         Returns:
-            Quiver: A new Quiver instance representing the unframed moduli space.
+            Quiver: A new Quiver instance representing the unframed moduli
+                space.
         """
         import copy
 
@@ -167,18 +174,19 @@ class Quiver(CoreQuiver):
         return analysis.is_star_shaped(self)
 
     def get_legs_lengths(self) -> list[int]:
-        """Returns a sorted list of the lengths of the legs connected to the central node."""
+        """Returns sorted list of leg lengths connected to central node."""
         return analysis.get_legs_lengths(self)
 
     def is_scaled_affine(self) -> bool:
-        """Checks if the quiver is a non-trivially scaled affine Dynkin diagram."""
+        """Checks if quiver is a non-trivially scaled affine Dynkin diagram."""
         return analysis.is_scaled_affine(self)
 
     def is_e_shaped(self, series: str) -> bool:
-        """Checks if the quiver matches the specified E-series leg structure (e.g., 'E6', 'E7', 'E8')."""
+        """Checks if quiver matches specified E-series leg structure."""
         return analysis.is_e_shaped(self, series)
 
-    # Temporary backward-compatibility alias; will be removed in a future release.
+    # Temporary backward-compatibility alias; will be removed in a future
+    # release.
     is_E_shaped = is_e_shaped  # noqa: N815
 
     def get_generating_partitions(self) -> list[list[int]]:
@@ -195,8 +203,10 @@ class Quiver(CoreQuiver):
         """Plots the quiver using NetworkX and Matplotlib.
 
         Args:
-            label (str): The node attribute to display as label (e.g., 'rank' or 'excess_number').
-            ax (matplotlib.axes.Axes, optional): The axes to plot on. If None, uses current axes.
+            label (str): The node attribute to display as label (e.g., 'rank'
+                or 'excess_number').
+            ax (matplotlib.axes.Axes, optional): The axes to plot on. If None,
+                uses current axes.
             node_size (int): Size of the nodes.
             font_size (int): Size of the font for node labels.
         """
@@ -207,8 +217,8 @@ class Quiver(CoreQuiver):
     def get_subgroups(self) -> list[list[list[tuple[int, ...]]]]:
         """Computes structural automorphism subgroups of the quiver.
 
-        Each subgroup is represented as a list of permutations (disjoint cycle tuples),
-        sorted by subgroup order.
+        Each subgroup is represented as a list of permutations (disjoint
+        cycle tuples), sorted by subgroup order.
 
         Returns:
             List[List[List[Tuple[int, ...]]]]: A list of all closed subgroups.
