@@ -3,7 +3,7 @@
 ## Required Modules
 **Required Modules:** `mqtools.generation.merging`
 
-- `mqtools.generation.t_rho_sigma`: Provides the functions (`TSU`, `TSO_even`, `TUSp`, `TSO_odd`) that generate the individual quiver tails.
+- `mqtools.generation.t_rho_sigma`: Provides the functions (`t_su`, `t_so_even`, `t_usp`, `t_so_odd`) that generate the individual quiver tails.
 - `mqtools.quiver`: Provides the fundamental `Quiver` and `QuiverNode` data structures required to instantiate and connect the nodes of the merged quiver.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*

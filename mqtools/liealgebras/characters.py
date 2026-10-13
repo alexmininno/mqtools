@@ -19,21 +19,34 @@ from .root_space import RootSpace
 
 
 __all__ = [
-    "FindWeylMapping",
-    "FugRep",
-    "FugRoots",
-    "IdentifyAndMap",
-    "MakeItCharacter",
-    "TFRep",
+    # Canonical API
+    "adjoint_character",
     "character_decomposition",
+    "dynkin_bourbaki_to_slansky",
+    "dynkin_slansky_to_bourbaki",
+    "find_fugacities_mapping",
+    "find_fugacity_mapping",
     "find_lie_algebras_by_dimension",
     "haar_measure",
     "highest_weights_from",
+    "identify_algebra",
+    "irrep_character",
+    "make_character",
     "monomial_coefficient",
+    "star_product",
+    # Backward compatibility (deprecated, will be removed in a future release)
+    "FindWeylMapping",
+    "FugRep",
+    "FugRoots",
+    "GetAdjointChar",
+    "IdentifyAndMap",
+    "MakeItCharacter",
+    "StarProduct",
+    "TFRep",
 ]
 
 
-def StarProduct(matrix, fugacities):
+def star_product(matrix, fugacities):
     r"""Evaluate monomial product along weight or root matrix rows.
 
     Given a matrix or iterable `matrix` where each row corresponds to a root or
@@ -65,7 +78,7 @@ def StarProduct(matrix, fugacities):
     return result
 
 
-def FugRoots(algebra, fugacities, slansky: bool = False):
+def _fug_roots(algebra, fugacities, slansky: bool = False):
     r"""Evaluate non-zero root fugacity sum for a Lie algebra.
 
     Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the
@@ -104,14 +117,14 @@ def FugRoots(algebra, fugacities, slansky: bool = False):
 
     all_roots = pos_roots + [tuple(-x for x in r) for r in pos_roots]
 
-    star_prod = StarProduct(all_roots, fugacities)
+    star_prod = star_product(all_roots, fugacities)
     # DeleteCases[..., 1]
     filtered = [term for term in star_prod if term != 1]
 
     return sp.Add(*filtered) if filtered else 0
 
 
-def FugRep(algebra, dynkin, fugacities, slansky: bool = False):
+def _fug_rep(algebra, dynkin, fugacities, slansky: bool = False):
     r"""Generate weight monomials for a Lie algebra representation.
 
     Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a
@@ -152,10 +165,10 @@ def FugRep(algebra, dynkin, fugacities, slansky: bool = False):
         for _ in range(int(m)):
             weights.append(w)
 
-    return StarProduct(weights, fugacities)
+    return star_product(weights, fugacities)
 
 
-def TFRep(algebra, dynkin, fugacities=None, slansky: bool = False):
+def irrep_character(algebra, dynkin, fugacities=None, slansky: bool = False):
     r"""Compute representation character polynomial.
 
     Computes the character $\chi_R = \sum_{w \in R} m_w \prod_i z_i^{w_i}$ of
@@ -181,55 +194,80 @@ def TFRep(algebra, dynkin, fugacities=None, slansky: bool = False):
     if fugacities is None:
         rank = len(dynkin)
         fugacities = [sp.Symbol(f"z{i + 1}") for i in range(rank)]
-    return sp.Add(*FugRep(algebra, dynkin, fugacities, slansky=slansky))
+    return sp.Add(*_fug_rep(algebra, dynkin, fugacities, slansky=slansky))
 
 
-def GetAdjointChar(alg_str, fugacities, slansky: bool = False):
-    r"""Compute adjoint representation character for a Lie algebra.
+def adjoint_character(algebra, fugacities=None, slansky: bool = False):
+    r"""Compute adjoint representation character for Lie algebra configurations.
 
-    Computes the character of the adjoint representation for the Lie algebra
-    `alg_str` (e.g., A, B, C, D, E, F, G families or U1). It evaluates the
-    sum over all roots and includes the Cartan elements by adding the rank of
-    the algebra.
+    Evaluates the character $\chi_{\mathrm{adj}}(z)$ of the adjoint
+    representation for the simple Lie algebra or composite direct sum specified
+    by `algebra` (e.g., "A2", "E6", "U1", or "A1 + A2").
+
+    For direct product configurations delimited by " + ", the fugacities
+    sequence is partitioned sequentially according to the rank of each
+    constituent factor, and their individual adjoint characters are summed.
 
     Args:
-        alg_str (str): Simple Lie algebra string identifier (e.g., "A2", "E6",
-            "U1").
-        fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables matching
-            the algebra rank.
-        slansky (bool, optional): If True, evaluates in the Slansky convention.
-            Defaults to False.
+        algebra (str | RootSpace): Lie algebra identifier, direct product
+            sum string, or a `RootSpace` instance.
+        fugacities (Sequence[sp.Expr | sp.Symbol] | None, optional): Ordered
+            list of fugacity variables matching the total rank of the algebra.
+            If None, variables `z1, z2, ...` are dynamically generated. Defaults
+            to None.
+        slansky (bool, optional): If True, evaluates in the Slansky Dynkin
+            labeling convention rather than Bourbaki. Defaults to False.
 
     Returns:
-        sp.Expr: Adjoint representation character polynomial.
+        sp.Expr: Adjoint representation character polynomial as a SymPy
+        expression.
     """
-    if alg_str == "U1":
-        return 1
-    rs = RootSpace(alg_str)
-    # Adjoint = FugRoots + rank (Cartans)
-    return FugRoots(rs, fugacities, slansky=slansky) + rs.rank
-
-
-def MakeItCharacter(configs, vars_list):
-    r"""Evaluate composite adjoint character for algebra configurations.
-
-    Evaluates the composite adjoint character for a list of algebra
-    configurations (e.g., `["A2 + B2 + E6"]`). It partitions the flattened list
-    `vars_list` according to the rank of each component algebra and sums the
-    individual adjoint characters.
-    """
-    results = []
-    for config in configs:
-        alg_strings = config.split(" + ")
-        char_val = 0
+    if isinstance(algebra, str) and " + " in algebra:
+        alg_strings = algebra.split(" + ")
+        total_rank = sum(
+            1 if alg == "U1" else RootSpace(alg).rank for alg in alg_strings
+        )
+        if fugacities is None:
+            fugacities = [sp.Symbol(f"z{i + 1}") for i in range(total_rank)]
+        char_val = sp.Integer(0)
         var_idx = 0
         for alg in alg_strings:
             r = 1 if alg == "U1" else RootSpace(alg).rank
-            sub_vars = vars_list[var_idx : var_idx + r]
-            char_val += GetAdjointChar(alg, sub_vars)
+            sub_vars = fugacities[var_idx : var_idx + r]
+            char_val += adjoint_character(alg, sub_vars, slansky=slansky)
             var_idx += r
-        results.append(char_val)
-    return results
+        return char_val
+
+    if isinstance(algebra, str):
+        if algebra == "U1":
+            return sp.Integer(1)
+        rs = RootSpace(algebra)
+    else:
+        rs = algebra
+
+    if fugacities is None:
+        fugacities = [sp.Symbol(f"z{i + 1}") for i in range(rs.rank)]
+
+    return _fug_roots(rs, fugacities, slansky=slansky) + rs.rank
+
+
+def make_character(configs, vars_list, slansky: bool = False):
+    r"""Evaluate composite adjoint characters for multiple configurations.
+
+    Args:
+        configs (Iterable[str]): Algebra configuration strings (e.g.
+            `["A2 + U1", "B2"]`).
+        vars_list (Sequence[sp.Expr | sp.Symbol]): Fugacity variables matching
+            the total rank of each configuration.
+        slansky (bool, optional): If True, uses the Slansky convention. Defaults
+            to False.
+
+    Returns:
+        list[sp.Expr]: List of adjoint character polynomials.
+    """
+    return [
+        adjoint_character(cfg, vars_list, slansky=slansky) for cfg in configs
+    ]
 
 
 def haar_measure(
@@ -277,8 +315,8 @@ def haar_measure(
         # We need su_rank variables for the Haar measure
         su_vars = vars_list[:su_rank]
 
-        # fugroots = StarProduct[roots, fug]
-        fugroots = StarProduct(pos_roots, su_vars)
+        # fugroots = star_product[roots, fug]
+        fugroots = star_product(pos_roots, su_vars)
 
         # result = Product[1 - fugroots[[i]]]
         measure = 1
@@ -301,7 +339,7 @@ def haar_measure(
                 for r in pos_roots
             ]
 
-        fugroots = StarProduct(pos_roots, vars_list)
+        fugroots = star_product(pos_roots, vars_list)
 
         measure = 1
         for fr in fugroots:
@@ -324,7 +362,7 @@ def haar_measure(
                 for r in pos_roots
             ]
 
-        fugroots = StarProduct(pos_roots, vars_list)
+        fugroots = star_product(pos_roots, vars_list)
 
         measure = 1
         for fr in fugroots:
@@ -346,7 +384,7 @@ def haar_measure(
                 for r in pos_roots
             ]
 
-        fugroots = StarProduct(pos_roots, vars_list)
+        fugroots = star_product(pos_roots, vars_list)
 
         measure = 1
         for fr in fugroots:
@@ -457,7 +495,7 @@ def character_decomposition(
     return chars
 
 
-def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
+def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
     r"""Determine variable transformation mapping source character to target.
 
     Determines the variable transformation from `vars_src` to `vars_tgt` that
@@ -613,7 +651,7 @@ def FindWeylMapping(poly_src, vars_src, poly_tgt, vars_tgt):
     return rules
 
 
-def IdentifyAndMap(
+def identify_algebra(
     poly,
     vars_source,
     vars_target=None,
@@ -796,9 +834,9 @@ def IdentifyAndMap(
             if verbose:
                 print(f"  -> Testing config: {cand}")
             try:
-                tgt_chars = MakeItCharacter([cand], y_vars_k)
+                tgt_chars = [adjoint_character(cand, y_vars_k)]
                 if tgt_chars:
-                    mapping = FindWeylMapping(
+                    mapping = find_fugacity_mapping(
                         poly, vars_source_found, tgt_chars[0], y_vars_k
                     )
                     if mapping is not None:
@@ -850,9 +888,9 @@ def IdentifyAndMap(
             if verbose:
                 print(f"  -> Testing config: {cand}")
             try:
-                tgt_chars = MakeItCharacter([cand], y_vars_k)
+                tgt_chars = [adjoint_character(cand, y_vars_k)]
                 if tgt_chars:
-                    mapping = FindWeylMapping(
+                    mapping = find_fugacity_mapping(
                         poly, vars_source_found, tgt_chars[0], y_vars_k
                     )
                     if mapping is not None:
@@ -930,7 +968,7 @@ def IdentifyAndMap(
             R_G = rank_of(G)
             x_vars_G = [sp.Symbol(f"x{i + 1}") for i in range(R_G)]
             try:
-                C_G = MakeItCharacter([G], x_vars_G)[0]
+                C_G = adjoint_character(G, x_vars_G)
             except (
                 ValueError,
                 KeyError,
@@ -982,7 +1020,7 @@ def IdentifyAndMap(
                     n_terms_ch = len(C_H.args) if C_H.is_Add else 1
                     if abs(n_terms_poly - n_terms_ch) <= 2:
                         try:
-                            mapping = FindWeylMapping(
+                            mapping = find_fugacity_mapping(
                                 poly, vars_source_found, C_H, y_vars_H
                             )
                             if mapping is not None:
@@ -1121,7 +1159,7 @@ def IdentifyAndMap(
             if k < R_G:
                 y_vars_G = [sp.Symbol(f"y{j + 1}") for j in range(R_G)]
                 try:
-                    C_G = MakeItCharacter([G], y_vars_G)[0]
+                    C_G = adjoint_character(G, y_vars_G)
                     depth4_candidates.append((C_G, y_vars_G, G, G))
                 except (
                     ValueError,
@@ -1138,7 +1176,7 @@ def IdentifyAndMap(
             R_G = rank_of(G)
             x_vars_G = [sp.Symbol(f"x{i + 1}") for i in range(R_G)]
             try:
-                C_G = MakeItCharacter([G], x_vars_G)[0]
+                C_G = adjoint_character(G, x_vars_G)
                 rules = {}
                 for i in range(R_G):
                     term = 1
@@ -1281,3 +1319,15 @@ def IdentifyAndMap(
         return successful_matches if return_all else successful_matches[0]
 
     return [] if return_all else "No match found"
+
+
+# Backward compatibility (deprecated, will be removed in a future release)
+StarProduct = star_product
+FugRoots = _fug_roots
+FugRep = _fug_rep
+TFRep = irrep_character
+GetAdjointChar = adjoint_character
+MakeItCharacter = make_character
+find_fugacities_mapping = find_fugacity_mapping
+FindWeylMapping = find_fugacity_mapping
+IdentifyAndMap = identify_algebra

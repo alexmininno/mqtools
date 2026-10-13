@@ -22,20 +22,23 @@ from tqdm import tqdm
 from mqtools.generation.search import get_partitions
 from mqtools.generation.merging import TRhoSigmaMerger
 from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
-from mqtools.hilbert_series.branches.coulomb import hilbert_series_wreathed_coulomb
-from mqtools.hilbert_series.utils.plethystics import PL
-from mqtools.hilbert_series.utils.utils import omega_Z2_replace, collect_expansion
+from mqtools.hilbert_series.branches.coulomb import (
+    hilbert_series_wreathed_coulomb,
+)
+from mqtools.hilbert_series.utils.plethystics import pl
+from mqtools.hilbert_series.utils.utils import (
+    collect_expansion,
+    omega_z2_replace,
+)
 
 
 def init_worker():
-    """Ignore SIGINT in workers so the parent can handle it and cleanly terminate them."""
+    """Ignore SIGINT in workers so the parent can handle it cleanly."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
 def process_wreathing(args):
-    """
-    Worker function to process a single quiver and subgroup combination.
-    """
+    """Worker function to process a single quiver and subgroup combination."""
     tail_config, subgroup_cycles, max_order, refine = args
 
     try:
@@ -64,13 +67,17 @@ def process_wreathing(args):
                 hs_ref = hs_ref_result
 
             hs_ref = sp.series(hs_ref, t, 0, 2 * max_order + 1).removeO()
-            pl_ref = PL(hs_ref, vars_or_order=[t], order=2 * max_order)
+            pl_ref = pl(hs_ref, vars_or_order=[t], order=2 * max_order)
 
             if isinstance(hs_ref_result, tuple):
-                pl_ref = omega_Z2_replace(pl_ref, w)
+                pl_ref = omega_z2_replace(pl_ref, w)
 
             fugacities = hs_ref.free_symbols - {t, w}
-            hs = hs_ref.subs({f: 1 for f in fugacities}) if fugacities else hs_ref
+            hs = (
+                hs_ref.subs({f: 1 for f in fugacities})
+                if fugacities
+                else hs_ref
+            )
         else:
             hs_result = hilbert_series_wreathed_coulomb(
                 q,
@@ -89,17 +96,20 @@ def process_wreathing(args):
             hs = sp.series(hs, t, 0, 2 * max_order + 1).removeO()
 
         try:
-            pl = PL(hs, vars_or_order=[t], order=2 * max_order)
+            pl_val = pl(hs, vars_or_order=[t], order=2 * max_order)
         except ValueError as ve:
             if "must start with 1 (the constant term)" in str(ve):
                 return {
                     "secretly_bad": True,
-                    "error": f"Quiver is secretly bad (flat directions at t^0). Skipping.",
+                    "error": (
+                        "Quiver is secretly bad (flat directions at t^0). "
+                        "Skipping."
+                    ),
                 }
             raise
 
         if w in hs.free_symbols:
-            pl = omega_Z2_replace(pl, w)
+            pl_val = omega_z2_replace(pl_val, w)
 
         result = {
             "partitions": tail_config,
@@ -108,7 +118,7 @@ def process_wreathing(args):
             "wreathing_group_order": len(subgroup_cycles),
             "wreathing_group": subgroup_cycles,
             "hs": str(collect_expansion(hs, t)),
-            "pl": str(collect_expansion(pl, t)),
+            "pl": str(collect_expansion(pl_val, t)),
             "hs_refined": str(collect_expansion(hs_ref, t)) if refine else "",
             "pl_refined": str(collect_expansion(pl_ref, t)) if refine else "",
         }

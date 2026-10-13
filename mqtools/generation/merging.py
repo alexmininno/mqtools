@@ -5,7 +5,7 @@ common gauge and flavor nodes across shared junctions.
 """
 
 from ..quiver import Quiver, QuiverNode
-from .t_rho_sigma import TSU, TSO_even, TSO_odd, TUSp
+from .t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp
 
 
 class TRhoSigmaMerger:
@@ -46,28 +46,28 @@ class TRhoSigmaMerger:
             central_node = QuiverNode(rank=n_val, is_flavor=False, algebra="U")
             flavor_n_val = n_val
             flavor_alg = "U"
-            tail_func = TSU
+            tail_func = t_su
         elif central_node_type == "SO_even":
             central_node = QuiverNode(
                 rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=0
             )
             flavor_n_val = n_val
             flavor_alg = "SO"
-            tail_func = TSO_even
+            tail_func = t_so_even
         elif central_node_type == "USp":
             central_node = QuiverNode(
                 rank=n_val // 2, is_flavor=False, algebra="USp"
             )
             flavor_n_val = n_val
             flavor_alg = "USp"
-            tail_func = TUSp
+            tail_func = t_usp
         elif central_node_type == "SO_odd":
             central_node = QuiverNode(
                 rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=1
             )
             flavor_n_val = n_val - 1
             flavor_alg = "SO"
-            tail_func = TSO_odd
+            tail_func = t_so_odd
         else:
             raise ValueError(f"Unknown central_node_type: {central_node_type}")
 

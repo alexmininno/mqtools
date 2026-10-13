@@ -76,7 +76,7 @@ Output:
 [(1, 1), (1, 2)]
 ```
 
-### `TSU`
+### `t_su`
 Generates the fully initialized `Quiver` object representing the $T_{\rho}^{\sigma}(\text{SU}(N))$ theory, establishing the appropriate $\text{U}(N_j)$ gauge nodes and connecting flavor nodes.
 
 **Arguments:**
@@ -85,9 +85,9 @@ Generates the fully initialized `Quiver` object representing the $T_{\rho}^{\sig
 
 **Example Usage:**
 ```python
-from mqtools.generation.t_rho_sigma import TSU
+from mqtools.generation.t_rho_sigma import t_su
 
-quiver = TSU([2, 1, 1], [2, 1, 1])
+quiver = t_su([2, 1, 1], [2, 1, 1])
 print([f"{n.algebra}({n.rank})" for n in quiver.nodes])
 ```
 Output:
@@ -115,7 +115,7 @@ Output:
 []
 ```
 
-### `TSO_even`
+### `t_so_even`
 Constructs the `Quiver` object for the $T_{\rho}^{\sigma}(\text{SO}(2N))$ theory by parsing the ranks from `t_so_even_ranks` and instantiating the alternating $\text{SO}$ and $\text{USp}$ gauge nodes.
 
 **Arguments:**
@@ -124,9 +124,9 @@ Constructs the `Quiver` object for the $T_{\rho}^{\sigma}(\text{SO}(2N))$ theory
 
 **Example Usage:**
 ```python
-from mqtools.generation.t_rho_sigma import TSO_even
+from mqtools.generation.t_rho_sigma import t_so_even
 
-quiver = TSO_even([3, 3], [3, 3])
+quiver = t_so_even([3, 3], [3, 3])
 print([f"{n.algebra}({n.rank})" for n in quiver.nodes])
 ```
 Output:
@@ -154,7 +154,7 @@ Output:
 [(('USp', 0), ('SO', 2))]
 ```
 
-### `TUSp`
+### `t_usp`
 Generates the `Quiver` object for the $T_{\rho}^{\sigma}(\text{USp}(2N))$ theory.
 
 **Arguments:**
@@ -163,9 +163,9 @@ Generates the `Quiver` object for the $T_{\rho}^{\sigma}(\text{USp}(2N))$ theory
 
 **Example Usage:**
 ```python
-from mqtools.generation.t_rho_sigma import TUSp
+from mqtools.generation.t_rho_sigma import t_usp
 
-quiver = TUSp([2, 2], [2, 2])
+quiver = t_usp([2, 2], [2, 2])
 print([f"{n.algebra}({n.rank})" for n in quiver.nodes])
 ```
 Output:
@@ -193,7 +193,7 @@ Output:
 [(('SO', 3), ('USp', 2))]
 ```
 
-### `TSO_odd`
+### `t_so_odd`
 Constructs the `Quiver` object for the $T_{\rho}^{\sigma}(\text{SO}(2N+1))$ theory.
 
 **Arguments:**
@@ -202,9 +202,9 @@ Constructs the `Quiver` object for the $T_{\rho}^{\sigma}(\text{SO}(2N+1))$ theo
 
 **Example Usage:**
 ```python
-from mqtools.generation.t_rho_sigma import TSO_odd
+from mqtools.generation.t_rho_sigma import t_so_odd
 
-quiver = TSO_odd([3, 1, 1], [2, 2])
+quiver = t_so_odd([3, 1, 1], [2, 2])
 print([f"{n.algebra}({n.rank})" for n in quiver.nodes])
 ```
 Output:
@@ -230,7 +230,7 @@ Output:
 [(('SO', 1), ('USp', 0))]
 ```
 
-### `TUSp_prime`
+### `t_usp_prime`
 Generates the `Quiver` object for the $T_{\rho}^{\sigma}(\text{USp}'(2N))$ theory.
 
 **Arguments:**
@@ -239,9 +239,9 @@ Generates the `Quiver` object for the $T_{\rho}^{\sigma}(\text{USp}'(2N))$ theor
 
 **Example Usage:**
 ```python
-from mqtools.generation.t_rho_sigma import TUSp_prime
+from mqtools.generation.t_rho_sigma import t_usp_prime
 
-quiver = TUSp_prime([2, 2], [2, 2])
+quiver = t_usp_prime([2, 2], [2, 2])
 print([f"{n.algebra}({n.rank})" for n in quiver.nodes])
 ```
 Output:

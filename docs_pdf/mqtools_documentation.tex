@@ -2800,7 +2800,7 @@ Constructs orthosymplectic quotient quivers corresponding to specific exceptiona
 \tightlist
 \item
   \texttt{mqtools.generation.t\_rho\_sigma}: Provides the functions
-  (\texttt{TSU}, \texttt{TSO\_even}, \texttt{TUSp}, \texttt{TSO\_odd})
+  (\texttt{t\_su}, \texttt{t\_so\_even}, \texttt{t\_usp}, \texttt{t\_so\_odd})
   that generate the individual quiver tails.
 \item
   \texttt{mqtools.quiver}: Provides the fundamental \texttt{Quiver} and
@@ -3216,7 +3216,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{TSU}}{TSU}}\label{tsu}
+\subsubsection{\texorpdfstring{\texttt{t\_su}}{t\_su}}\label{t_su}
 
 Generates the fully initialized \texttt{Quiver} object representing the
 \(T_{\rho}^{\sigma}(\text{SU}(N))\) theory, establishing the appropriate
@@ -3230,9 +3230,9 @@ partition of \(N\). Defaults to \texttt{None}, interpreted as \([1]*N\).
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ TSU}
+\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ t\_su}
 
-\NormalTok{quiver }\OperatorTok{=}\NormalTok{ TSU([}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{])}
+\NormalTok{quiver }\OperatorTok{=}\NormalTok{ t\_su([}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{([}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{algebra}\SpecialCharTok{\}}\SpecialStringTok{(}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{rank}\SpecialCharTok{\}}\SpecialStringTok{)"} \ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in}\NormalTok{ quiver.nodes])}
 \end{Highlighting}
 \end{Shaded}
@@ -3280,7 +3280,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{TSO\_even}}{TSO\_even}}\label{tso_even}
+\subsubsection{\texorpdfstring{\texttt{t\_so\_even}}{t\_so\_even}}\label{t_so_even}
 
 Constructs the \texttt{Quiver} object for the
 \(T_{\rho}^{\sigma}(\text{SO}(2N))\) theory by parsing the ranks from
@@ -3295,9 +3295,9 @@ partition of \(2N\). Defaults to \texttt{None}.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ TSO\_even}
+\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ t\_so\_even}
 
-\NormalTok{quiver }\OperatorTok{=}\NormalTok{ TSO\_even([}\DecValTok{3}\NormalTok{, }\DecValTok{3}\NormalTok{], [}\DecValTok{3}\NormalTok{, }\DecValTok{3}\NormalTok{])}
+\NormalTok{quiver }\OperatorTok{=}\NormalTok{ t\_so\_even([}\DecValTok{3}\NormalTok{, }\DecValTok{3}\NormalTok{], [}\DecValTok{3}\NormalTok{, }\DecValTok{3}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{([}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{algebra}\SpecialCharTok{\}}\SpecialStringTok{(}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{rank}\SpecialCharTok{\}}\SpecialStringTok{)"} \ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in}\NormalTok{ quiver.nodes])}
 \end{Highlighting}
 \end{Shaded}
@@ -3343,7 +3343,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{TUSp}}{TUSp}}\label{tusp}
+\subsubsection{\texorpdfstring{\texttt{t\_usp}}{t\_usp}}\label{t_usp}
 
 Generates the \texttt{Quiver} object for the
 \(T_{\rho}^{\sigma}(\text{USp}(2N))\) theory.
@@ -3356,9 +3356,9 @@ partition of \(2N\). Defaults to \texttt{None}.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ TUSp}
+\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ t\_usp}
 
-\NormalTok{quiver }\OperatorTok{=}\NormalTok{ TUSp([}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{])}
+\NormalTok{quiver }\OperatorTok{=}\NormalTok{ t\_usp([}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{([}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{algebra}\SpecialCharTok{\}}\SpecialStringTok{(}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{rank}\SpecialCharTok{\}}\SpecialStringTok{)"} \ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in}\NormalTok{ quiver.nodes])}
 \end{Highlighting}
 \end{Shaded}
@@ -3404,7 +3404,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{TSO\_odd}}{TSO\_odd}}\label{tso_odd}
+\subsubsection{\texorpdfstring{\texttt{t\_so\_odd}}{t\_so\_odd}}\label{t_so_odd}
 
 Constructs the \texttt{Quiver} object for the
 \(T_{\rho}^{\sigma}(\text{SO}(2N+1))\) theory.
@@ -3417,9 +3417,9 @@ Partition of \(2N\). Defaults to \texttt{None}.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ TSO\_odd}
+\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ t\_so\_odd}
 
-\NormalTok{quiver }\OperatorTok{=}\NormalTok{ TSO\_odd([}\DecValTok{3}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{])}
+\NormalTok{quiver }\OperatorTok{=}\NormalTok{ t\_so\_odd([}\DecValTok{3}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{([}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{algebra}\SpecialCharTok{\}}\SpecialStringTok{(}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{rank}\SpecialCharTok{\}}\SpecialStringTok{)"} \ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in}\NormalTok{ quiver.nodes])}
 \end{Highlighting}
 \end{Shaded}
@@ -3460,7 +3460,7 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{TUSp\_prime}}{TUSp\_prime}}\label{tusp_prime}
+\subsubsection{\texorpdfstring{\texttt{t\_usp\_prime}}{t\_usp\_prime}}\label{t_usp_prime}
 
 Generates the \texttt{Quiver} object for the
 \(T_{\rho}^{\sigma}(\text{USp}'(2N))\) theory.
@@ -3473,9 +3473,9 @@ partition of \(2N\). Defaults to \texttt{None}.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ TUSp\_prime}
+\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ t\_usp\_prime}
 
-\NormalTok{quiver }\OperatorTok{=}\NormalTok{ TUSp\_prime([}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{])}
+\NormalTok{quiver }\OperatorTok{=}\NormalTok{ t\_usp\_prime([}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{], [}\DecValTok{2}\NormalTok{, }\DecValTok{2}\NormalTok{])}
 \BuiltInTok{print}\NormalTok{([}\SpecialStringTok{f"}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{algebra}\SpecialCharTok{\}}\SpecialStringTok{(}\SpecialCharTok{\{}\NormalTok{n}\SpecialCharTok{.}\NormalTok{rank}\SpecialCharTok{\}}\SpecialStringTok{)"} \ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in}\NormalTok{ quiver.nodes])}
 \end{Highlighting}
 \end{Shaded}
@@ -4985,11 +4985,11 @@ algebra (e.g.~`A2', `B3', `C4', `D5', `E6', `F4').
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ TSU}
+\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ t\_su}
 \ImportTok{from}\NormalTok{ mqtools.diagrams.hasse }\ImportTok{import}\NormalTok{ HasseDiagram}
 
 \CommentTok{\# Consider the T(SU(4)) quiver, parameterized by maximal partitions}
-\NormalTok{q }\OperatorTok{=}\NormalTok{ TSU(rho}\OperatorTok{=}\NormalTok{[}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], sigma}\OperatorTok{=}\NormalTok{[}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{])}
+\NormalTok{q }\OperatorTok{=}\NormalTok{ t\_su(rho}\OperatorTok{=}\NormalTok{[}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{], sigma}\OperatorTok{=}\NormalTok{[}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{])}
 \NormalTok{diagram }\OperatorTok{=}\NormalTok{ HasseDiagram(parent\_quiver}\OperatorTok{=}\NormalTok{q)}
 
 \CommentTok{\# The flavor symmetry algebra is A3 for SU(4)}
@@ -6786,9 +6786,9 @@ There are no required modules for
 \emph{Note: All functions and the \texttt{PolySeries} class include
 native Python docstrings accessible via the \texttt{help()} function.}
 
-\paragraph{\texorpdfstring{\texttt{PE}}{PE}}\label{pe}
+\paragraph{\texorpdfstring{\texttt{pe}}{pe}}\label{pe}
 
-The function \texttt{PE} computes the plethystic exponential of a given
+The function \texttt{pe} computes the plethystic exponential of a given
 function \(f(t)\). The plethystic exponential is defined as:
 \begin{equation}
 \text{PE}[f(t)] = \exp\left( \sum_{k=1}^{\infty} \frac{1}{k} f(t^k) \right)
@@ -6823,14 +6823,14 @@ symbols if not provided.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PE}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ pe}
 
 \NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
 \NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PE list:"}\NormalTok{, PE(f\_list))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"pe list:"}\NormalTok{, pe(f\_list))}
 
 \NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PE expr:"}\NormalTok{, PE(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"pe expr:"}\NormalTok{, pe(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -6838,14 +6838,14 @@ Output:
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\NormalTok{PE list: [1, 1, 2, 3]}
-\NormalTok{PE expr: 2*t**3 + 2*t**2 + t + 1}
+\NormalTok{pe list: [1, 1, 2, 3]}
+\NormalTok{pe expr: 2*t**3 + 2*t**2 + t + 1}
 \end{Highlighting}
 \end{Shaded}
 
-\paragraph{\texorpdfstring{\texttt{PL}}{PL}}\label{pl}
+\paragraph{\texorpdfstring{\texttt{pl}}{pl}}\label{pl}
 
-The function \texttt{PL} evaluates the plethystic logarithm, which is
+The function \texttt{pl} evaluates the plethystic logarithm, which is
 the inverse of the plethystic exponential. The plethystic logarithm is
 given by: \begin{equation}
 \text{PL}[f(t)] = \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log(f(t^k))
@@ -6877,14 +6877,14 @@ symbols if not provided.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PE, PL}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ pe, pl}
 
 \NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
 \NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PL list:"}\NormalTok{, PL(PE(f\_list)))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"pl list:"}\NormalTok{, pl(pe(f\_list)))}
 
 \NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PL expr:"}\NormalTok{, PL(PE(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"pl expr:"}\NormalTok{, pl(pe(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -6892,18 +6892,18 @@ Output:
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\NormalTok{PL list: [0, 1, 1, 1]}
-\NormalTok{PL expr: t**2 + t}
+\NormalTok{pl list: [0, 1, 1, 1]}
+\NormalTok{pl expr: t**2 + t}
 \end{Highlighting}
 \end{Shaded}
 
-\paragraph{\texorpdfstring{\texttt{PEF}}{PEF}}\label{pef}
+\paragraph{\texorpdfstring{\texttt{pef}}{pef}}\label{pef}
 
-The function \texttt{PEF} computes the fermionic plethystic exponential
+The function \texttt{pef} computes the fermionic plethystic exponential
 of a function \(f(t)\). The fermionic plethystic exponential is defined
 with an alternating sign: \begin{equation}
 \text{PEF}[f(t)] = \exp\left( \sum_{k=1}^{\infty} \frac{(-1)^{k+1}}{k} f(t^k) \right)
-\end{equation} The implementation mirrors that of \texttt{PE}, but
+\end{equation} The implementation mirrors that of \texttt{pe}, but
 weights the \(k\)-th term in the exponent by a factor of \((-1)^{k+1}\).
 This operation incorporates Fermi statistics, which dictate
 antisymmetrization, when enumerating invariants involving fermionic
@@ -6929,14 +6929,14 @@ symbols if not provided.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PEF}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ pef}
 
 \NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
 \NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PEF list:"}\NormalTok{, PEF(f\_list))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"pef list:"}\NormalTok{, pef(f\_list))}
 
 \NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PEF expr:"}\NormalTok{, PEF(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"pef expr:"}\NormalTok{, pef(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -6944,15 +6944,15 @@ Output:
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\NormalTok{PEF list: [1, 1, 1, 2]}
-\NormalTok{PEF expr: t**3 + t**2 + t + 1}
+\NormalTok{pef list: [1, 1, 1, 2]}
+\NormalTok{pef expr: t**3 + t**2 + t + 1}
 \end{Highlighting}
 \end{Shaded}
 
-\paragraph{\texorpdfstring{\texttt{PLF}}{PLF}}\label{plf}
+\paragraph{\texorpdfstring{\texttt{plf}}{plf}}\label{plf}
 
-The function \texttt{PLF} evaluates the fermionic plethystic logarithm,
-which is the inverse of \texttt{PEF}. The formula for the fermionic
+The function \texttt{plf} evaluates the fermionic plethystic logarithm,
+which is the inverse of \texttt{pef}. The formula for the fermionic
 plethystic logarithm is: \begin{equation}
 \text{PLF}[f(t)] = \sum_{k=1}^{\infty} \frac{\mu(k) (-1)^{k+1}}{k} \log(f(t^k))
 \end{equation} The code calculates the formal logarithm \(L_n\) via the
@@ -6980,14 +6980,14 @@ symbols if not provided.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PEF, PLF}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ pef, plf}
 
 \NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}t\textquotesingle{}}\NormalTok{)}
 \NormalTok{f\_list }\OperatorTok{=}\NormalTok{ [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PLF list:"}\NormalTok{, PLF(PEF(f\_list)))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"plf list:"}\NormalTok{, plf(pef(f\_list)))}
 
 \NormalTok{f\_expr }\OperatorTok{=}\NormalTok{ t }\OperatorTok{+}\NormalTok{ t}\OperatorTok{**}\DecValTok{2}
-\BuiltInTok{print}\NormalTok{(}\StringTok{"PLF expr:"}\NormalTok{, PLF(PEF(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(}\StringTok{"plf expr:"}\NormalTok{, plf(pef(f\_expr, vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{), vars\_or\_order}\OperatorTok{=}\NormalTok{[t], order}\OperatorTok{=}\DecValTok{3}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -6995,8 +6995,8 @@ Output:
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\NormalTok{PLF list: [0, 1, 1, 1]}
-\NormalTok{PLF expr: t**2 + t}
+\NormalTok{plf list: [0, 1, 1, 1]}
+\NormalTok{plf expr: t**2 + t}
 \end{Highlighting}
 \end{Shaded}
 
@@ -7290,7 +7290,7 @@ Output:
 \tightlist
 \item
   \texttt{mqtools.hilbert\_series.utils.plethystics}: Provides core
-  plethystic exponential logic, specifically the \texttt{PL} function
+  plethystic exponential logic, specifically the \texttt{pl} function
   required by the \texttt{resume\_it} implementation to extract
   algebraic generators from truncated series expansions.
 \end{itemize}
@@ -7553,9 +7553,9 @@ where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ highest\_weight\_generating\_function, decompose\_series\_characters, PL}
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ highest\_weight\_generating\_function, decompose\_series\_characters, pl}
 \ImportTok{from}\NormalTok{ mqtools.generation.dynkin }\ImportTok{import}\NormalTok{ AffineDynkinQuivers}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ GetAdjointChar, FindWeylMapping}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ adjoint\_character, find\_fugacity\_mapping}
 \ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb}
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 
@@ -7573,8 +7573,8 @@ where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The
 \NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\SpecialStringTok{f"y}\SpecialCharTok{\{}\NormalTok{i}\OperatorTok{+}\DecValTok{1}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{) }\ControlFlowTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{6}\NormalTok{)]}
 
 \CommentTok{\# Map from standard Coulomb branch variables to Lie algebra fugacities using the adjoint character}
-\NormalTok{adj\_e6 }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"E6"}\NormalTok{, y\_vars)}
-\NormalTok{m }\OperatorTok{=}\NormalTok{ FindWeylMapping(hs\_leading, z\_vars, adj\_e6, y\_vars)}
+\NormalTok{adj\_e6 }\OperatorTok{=}\NormalTok{ adjoint\_character(}\StringTok{"E6"}\NormalTok{, y\_vars)}
+\NormalTok{m }\OperatorTok{=}\NormalTok{ find\_fugacity\_mapping(hs\_leading, z\_vars, adj\_e6, y\_vars)}
 
 \CommentTok{\# Rewrite polynomials and decompose into representations}
 \NormalTok{hs\_y }\OperatorTok{=}\NormalTok{ [c.subs(m) }\ControlFlowTok{if} \BuiltInTok{hasattr}\NormalTok{(c, }\StringTok{\textquotesingle{}subs\textquotesingle{}}\NormalTok{) }\ControlFlowTok{else}\NormalTok{ c }\ControlFlowTok{for}\NormalTok{ c }\KeywordTok{in}\NormalTok{ hs\_list]}
@@ -9289,7 +9289,7 @@ E7 -> E6 + U1 (Slansky Convention)
 \textbf{Required Modules:}
 \texttt{mqtools.liealgebras.characters}, \texttt{sympy}
 
-\subsubsection{\texorpdfstring{\texttt{StarProduct}}{StarProduct}}\label{starproduct}
+\subsubsection{\texorpdfstring{\texttt{star\_product}}{star\_product}}\label{star_product}
 
 Given a matrix \texttt{matrix} where each row corresponds to a root
 or weight vector \(\alpha\), this function computes the monomial
@@ -9308,11 +9308,11 @@ fugacity variables \(x_i\).
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ StarProduct}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ star\_product}
 
 \NormalTok{matrix }\OperatorTok{=}\NormalTok{ [[}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]]}
 \NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}t1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}t2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(StarProduct(matrix, fugacities))}
+\BuiltInTok{print}\NormalTok{(star\_product(matrix, fugacities))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9324,7 +9324,7 @@ fugacity variables \(x_i\).
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{FugRoots}}{FugRoots}}\label{fugroots}
+\subsubsection{\texorpdfstring{\texttt{\_fug\_roots}}{\_fug\_roots}}\label{_fug_roots}
 
 Evaluates the sum over all non-zero roots \(\alpha \in \Phi\) of the
 corresponding fugacity monomials \(\prod_i x_i^{\alpha_i}\). Cartan
@@ -9345,10 +9345,10 @@ convention. Defaults to \texttt{False}.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ FugRoots}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ \_fug\_roots}
 
 \NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(FugRoots(}\StringTok{"A2"}\NormalTok{, fugacities)))}
+\BuiltInTok{print}\NormalTok{(sp.expand(\_fug\_roots(}\StringTok{"A2"}\NormalTok{, fugacities)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9360,7 +9360,7 @@ convention. Defaults to \texttt{False}.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{FugRep}}{FugRep}}\label{fugrep}
+\subsubsection{\texorpdfstring{\texttt{\_fug\_rep}}{\_fug\_rep}}\label{_fug_rep}
 
 Generates the list of weight monomials \(\prod_i x_i^{w_i}\) for a
 representation of the Lie algebra characterized by the highest
@@ -9382,10 +9382,10 @@ Whether to use the Slansky convention. Defaults to \texttt{False}.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ FugRep}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ \_fug\_rep}
 
 \NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ FugRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], fugacities)])}
+\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ \_fug\_rep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], fugacities)])}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9397,7 +9397,7 @@ Whether to use the Slansky convention. Defaults to \texttt{False}.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{TFRep}}{TFRep}}\label{tfrep}
+\subsubsection{\texorpdfstring{\texttt{irrep\_character}}{irrep\_character}}\label{irrep_character}
 
 Computes the character \(\chi_R\) of the representation \(R\) of the Lie
 algebra characterized by the highest weight \texttt{dynkin}. If no
@@ -9417,10 +9417,10 @@ Whether to use the Slansky convention. Defaults to \texttt{False}.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ TFRep}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ irrep\_character}
 
 \NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], fugacities)))}
+\BuiltInTok{print}\NormalTok{(sp.expand(irrep\_character(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], fugacities)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9432,11 +9432,13 @@ Whether to use the Slansky convention. Defaults to \texttt{False}.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{GetAdjointChar}}{GetAdjointChar}}\label{getadjointchar}
+\subsubsection{\texorpdfstring{\texttt{adjoint\_character}}{adjoint\_character}}\label{adjoint_character}
 
 Computes the character of the adjoint representation for the specified
 Lie algebra \texttt{alg\_str}. It evaluates the sum over all roots and
 includes the Cartan elements by adding the rank of the algebra.
+Supports simple algebras (e.g., \texttt{"A2"}) as well as composite
+direct sums (e.g., \texttt{"A1 + A2"} or \texttt{"A2 + U1"}).
 
 \textbf{Formula:}
 \[ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
@@ -9452,10 +9454,10 @@ convention. Defaults to \texttt{False}.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ adjoint\_character}
 
 \NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(GetAdjointChar(}\StringTok{"A2"}\NormalTok{, fugacities)))}
+\BuiltInTok{print}\NormalTok{(sp.expand(adjoint\_character(}\StringTok{"A2"}\NormalTok{, fugacities)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9467,7 +9469,7 @@ convention. Defaults to \texttt{False}.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{MakeItCharacter}}{MakeItCharacter}}\label{makeitcharacter}
+\subsubsection{\texorpdfstring{\texttt{make\_character}}{make\_character}}\label{make_character}
 
 Evaluates the composite adjoint character for a list of algebra
 configurations (e.g., \texttt{{[}"A2\ +\ B2"{]}}). It partitions the
@@ -9487,10 +9489,10 @@ of \texttt{sympy.Symbol}): The flattened list of variables.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ MakeItCharacter}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ make\_character}
 
 \NormalTok{vars\_list }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}v1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v2\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}v3\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ MakeItCharacter([}\StringTok{"A2 + U1"}\NormalTok{], vars\_list)])}
+\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ make\_character([}\StringTok{"A2 + U1"}\NormalTok{], vars\_list)])}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9502,7 +9504,7 @@ of \texttt{sympy.Symbol}): The flattened list of variables.
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{IdentifyAndMap}}{IdentifyAndMap}}\label{identifyandmap}
+\subsubsection{\texorpdfstring{\texttt{identify\_algebra}}{identify\_algebra}}\label{identify_algebra}
 
 Identifies the Lie algebra \(\mathfrak{g}\) corresponding to an unrefined or refined character polynomial \(\chi(z)\) and computes the coordinate isomorphism mapping the source quiver fugacities \(z_i\) to simple root target fugacities \(y_j\). The representation dimension is determined by the unrefined evaluation:
 \[ \dim(R) = \lim_{z \to 1} \chi(z_1, \dots, z_k) \]
@@ -9544,32 +9546,32 @@ Providing \texttt{nodes} (either the node count \(n\) or a \texttt{Quiver} insta
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ IdentifyAndMap, MakeItCharacter}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ identify\_algebra, adjoint\_character}
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.branching\_rules }\ImportTok{import}\NormalTok{ projection\_matrix}
 
 \CommentTok{\# Depth 1: Simple algebra isomorphism}
 \NormalTok{z1, z2 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}z1 z2\textquotesingle{}}\NormalTok{)}
-\NormalTok{c\_a2 }\OperatorTok{=}\NormalTok{ MakeItCharacter([}\StringTok{\textquotesingle{}A2\textquotesingle{}}\NormalTok{], [z1, z2])[}\DecValTok{0}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_a2, [z1, z2], depth}\OperatorTok{=}\DecValTok{1}\NormalTok{))}
+\NormalTok{c\_a2 }\OperatorTok{=}\NormalTok{ adjoint\_character(}\StringTok{\textquotesingle{}A2\textquotesingle{}}\NormalTok{, [z1, z2])}
+\BuiltInTok{print}\NormalTok{(identify\_algebra(c\_a2, [z1, z2], depth}\OperatorTok{=}\DecValTok{1}\NormalTok{))}
 
 \CommentTok{\# Depth 2: Direct sum isomorphism}
 \NormalTok{z1, z2, z3 }\OperatorTok{=}\NormalTok{ sp.symbols(}\StringTok{\textquotesingle{}z1 z2 z3\textquotesingle{}}\NormalTok{)}
-\NormalTok{c\_sum }\OperatorTok{=}\NormalTok{ MakeItCharacter([}\StringTok{\textquotesingle{}A1 + A2\textquotesingle{}}\NormalTok{], [z1, z2, z3])[}\DecValTok{0}\NormalTok{]}
-\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_sum, [z1, z2, z3], depth}\OperatorTok{=}\DecValTok{2}\NormalTok{))}
+\NormalTok{c\_sum }\OperatorTok{=}\NormalTok{ adjoint\_character(}\StringTok{\textquotesingle{}A1 + A2\textquotesingle{}}\NormalTok{, [z1, z2, z3])}
+\BuiltInTok{print}\NormalTok{(identify\_algebra(c\_sum, [z1, z2, z3], depth}\OperatorTok{=}\DecValTok{2}\NormalTok{))}
 
 \CommentTok{\# Depth 3: Subalgebra branching embedding (C4 in E6)}
 \NormalTok{P }\OperatorTok{=}\NormalTok{ projection\_matrix(}\StringTok{\textquotesingle{}E6\textquotesingle{}}\NormalTok{, }\StringTok{\textquotesingle{}F4\textquotesingle{}}\NormalTok{)}
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\SpecialStringTok{f\textquotesingle{}x}\SpecialCharTok{\{}\NormalTok{i}\OperatorTok{+}\DecValTok{1}\SpecialCharTok{\}}\SpecialStringTok{\textquotesingle{}}\NormalTok{) }\KeywordTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{6}\NormalTok{)]}
 \NormalTok{y }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\SpecialStringTok{f\textquotesingle{}y}\SpecialCharTok{\{}\NormalTok{j}\OperatorTok{+}\DecValTok{1}\SpecialCharTok{\}}\SpecialStringTok{\textquotesingle{}}\NormalTok{) }\KeywordTok{for}\NormalTok{ j }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{4}\NormalTok{)]}
-\NormalTok{c\_e6 }\OperatorTok{=}\NormalTok{ MakeItCharacter([}\StringTok{\textquotesingle{}E6\textquotesingle{}}\NormalTok{], x)[}\DecValTok{0}\NormalTok{]}
+\NormalTok{c\_e6 }\OperatorTok{=}\NormalTok{ adjoint\_character(}\StringTok{\textquotesingle{}E6\textquotesingle{}}\NormalTok{, x)}
 \NormalTok{rules }\OperatorTok{=}\NormalTok{ \{x[i]: sp.Mul(}\OperatorTok{*}\NormalTok{[y[j]}\OperatorTok{**}\BuiltInTok{int}\NormalTok{(}\BuiltInTok{round}\NormalTok{(P[j, i])) }\KeywordTok{for}\NormalTok{ j }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{4}\NormalTok{)]) }\KeywordTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{6}\NormalTok{)\}}
 \NormalTok{c\_branched }\OperatorTok{=}\NormalTok{ sp.expand(c\_e6.subs(rules))}
-\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_branched, y, depth}\OperatorTok{=}\DecValTok{3}\NormalTok{, nodes}\OperatorTok{=}\DecValTok{7}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(identify\_algebra(c\_branched, y, depth}\OperatorTok{=}\DecValTok{3}\NormalTok{, nodes}\OperatorTok{=}\DecValTok{7}\NormalTok{))}
 
 \CommentTok{\# Depth 4: Partial unrefinement with root-lattice fractional powers (SO(4) x SO(4) in D5 wreathed quiver)}
 \NormalTok{z2 }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{\textquotesingle{}z2\textquotesingle{}}\NormalTok{)}
 \NormalTok{c\_wreathed }\OperatorTok{=}\NormalTok{ }\DecValTok{4} \OperatorTok{*}\NormalTok{ z2 }\OperatorTok{+}\NormalTok{ }\DecValTok{4} \OperatorTok{+}\NormalTok{ }\DecValTok{4} \OperatorTok{/}\NormalTok{ z2}
-\BuiltInTok{print}\NormalTok{(IdentifyAndMap(c\_wreathed, [z2], depth}\OperatorTok{=}\DecValTok{4}\NormalTok{, allow\_inverses}\OperatorTok{=}\KeywordTok{True}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(identify\_algebra(c\_wreathed, [z2], depth}\OperatorTok{=}\DecValTok{4}\NormalTok{, allow\_inverses}\OperatorTok{=}\KeywordTok{True}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9639,10 +9641,10 @@ The list of variables. - \texttt{algebra} (\texttt{str} or
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ highest\_weights\_from, GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ highest\_weights\_from, adjoint\_character}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{char\_adj }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
+\NormalTok{char\_adj }\OperatorTok{=}\NormalTok{ adjoint\_character(}\StringTok{"A2"}\NormalTok{, x)}
 \BuiltInTok{print}\NormalTok{(highest\_weights\_from(char\_adj, x, }\StringTok{"A2"}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -9678,10 +9680,10 @@ iterations. Default is \texttt{30}.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ character\_decomposition, TFRep}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ character\_decomposition, irrep\_character}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{expr2 }\OperatorTok{=}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x) }\OperatorTok{*}\NormalTok{ TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], x)}
+\NormalTok{expr2 }\OperatorTok{=}\NormalTok{ irrep\_character(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x) }\OperatorTok{*}\NormalTok{ irrep\_character(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], x)}
 \BuiltInTok{print}\NormalTok{(character\_decomposition(expr2, x, }\StringTok{"A2"}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
@@ -9736,7 +9738,7 @@ variables for \(U\). - \texttt{x\_vars\_v} (\texttt{list} of
 \end{Highlighting}
 \end{Shaded}
 
-\subsubsection{\texorpdfstring{\texttt{FindWeylMapping}}{FindWeylMapping}}\label{findweylmapping}
+\subsubsection{\texorpdfstring{\texttt{find\_fugacity\_mapping}}{find\_fugacity\_mapping}}\label{find_fugacity_mapping}
 
 Determines the variable transformation from \texttt{vars\_src} to
 \texttt{vars\_tgt} that maps the character polynomial \texttt{poly\_src}
@@ -9759,13 +9761,13 @@ variables.
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
-\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ FindWeylMapping, GetAdjointChar}
+\ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ find\_fugacity\_mapping, adjoint\_character}
 
 \NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
 \NormalTok{y\_vars }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}y1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}y2\textquotesingle{}}\NormalTok{)]}
-\NormalTok{poly\_src }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)}
-\NormalTok{poly\_tgt }\OperatorTok{=}\NormalTok{ GetAdjointChar(}\StringTok{"A2"}\NormalTok{, y\_vars)}
-\BuiltInTok{print}\NormalTok{(FindWeylMapping(poly\_src, x, poly\_tgt, y\_vars))}
+\NormalTok{poly\_src }\OperatorTok{=}\NormalTok{ adjoint\_character(}\StringTok{"A2"}\NormalTok{, x)}
+\NormalTok{poly\_tgt }\OperatorTok{=}\NormalTok{ adjoint\_character(}\StringTok{"A2"}\NormalTok{, y\_vars)}
+\BuiltInTok{print}\NormalTok{(find\_fugacity\_mapping(poly\_src, x, poly\_tgt, y\_vars))}
 \end{Highlighting}
 \end{Shaded}
 

@@ -6,21 +6,21 @@ import glob
 import os
 import re
 
-from mqtools.hilbert_series.utils.utils import to_latex
-from mqtools.generation.t_rho_sigma import TSU, TSO_even, TUSp, TSO_odd
 from mqtools.generation.merging import TRhoSigmaMerger
+from mqtools.generation.t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp
+from mqtools.hilbert_series.utils.utils import to_latex
 from sympy.combinatorics import Permutation, PermutationGroup
 
 
 def get_tail_ranges(rho_list, central_node_type="U"):
     if central_node_type == "U":
-        tail_func = TSU
+        tail_func = t_su
     elif central_node_type == "SO_even":
-        tail_func = TSO_even
+        tail_func = t_so_even
     elif central_node_type == "USp":
-        tail_func = TUSp
+        tail_func = t_usp
     elif central_node_type == "SO_odd":
-        tail_func = TSO_odd
+        tail_func = t_so_odd
     else:
         raise ValueError(f"Unknown central_node_type: {central_node_type}")
     

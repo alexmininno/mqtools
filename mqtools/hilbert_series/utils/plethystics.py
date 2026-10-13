@@ -19,7 +19,7 @@ from sympy.functions.combinatorial.numbers import mobius
 
 
 @overload
-def PE(
+def pe(
     f: list,
     vars_or_order: Any = None,
     order: int = 10,
@@ -29,7 +29,7 @@ def PE(
 
 
 @overload
-def PE(
+def pe(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -39,7 +39,7 @@ def PE(
 
 
 @overload
-def PE(
+def pe(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -49,7 +49,7 @@ def PE(
 
 
 @overload
-def PE(
+def pe(
     f: "PolySeries",
     vars_or_order: Any = None,
     order: int = 10,
@@ -59,7 +59,7 @@ def PE(
 
 
 @singledispatch
-def PE(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def pe(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
     """Plethystic Exponential.
 
     PE[f(t)] = exp( sum_{k>=1} f(t^k) / k )
@@ -69,10 +69,10 @@ def PE(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
       - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
       - `PolySeries`: fast numerical path.
     """
-    raise TypeError(f"PE not supported for type {type(f)}")
+    raise TypeError(f"pe not supported for type {type(f)}")
 
 
-@PE.register(list)
+@pe.register(list)
 def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     hs_list = f
     N = len(hs_list) - 1
@@ -100,12 +100,12 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     return A_list
 
 
-@PE.register(sp.Expr)
+@pe.register(sp.Expr)
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
         raise TypeError(
-            "PE: pass a list of Sympy variables for symbolic input."
+            "pe: pass a list of Sympy variables for symbolic input."
         )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
@@ -120,7 +120,7 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
         if fugacities is not None
         else list(f.free_symbols - {main_var})
     )
-    pe_list = PE(pl_list, fugacities=fugacs)
+    pe_list = pe(pl_list, fugacities=fugacs)
 
     if as_list:
         return pe_list
@@ -134,7 +134,7 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
 
 @overload
-def PL(
+def pl(
     f: list,
     vars_or_order: Any = None,
     order: int = 10,
@@ -144,7 +144,7 @@ def PL(
 
 
 @overload
-def PL(
+def pl(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -154,7 +154,7 @@ def PL(
 
 
 @overload
-def PL(
+def pl(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -164,7 +164,7 @@ def PL(
 
 
 @overload
-def PL(
+def pl(
     f: "PolySeries",
     vars_or_order: Any = None,
     order: int = 10,
@@ -174,7 +174,7 @@ def PL(
 
 
 @singledispatch
-def PL(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def pl(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
     """Plethystic Logarithm — inverse of PE.
 
     PL[f(t)] = sum_{k>=1} mu(k)/k * log(f(t^k))
@@ -184,10 +184,10 @@ def PL(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
       - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
       - `PolySeries`: fast numerical path.
     """
-    raise TypeError(f"PL not supported for type {type(f)}")
+    raise TypeError(f"pl not supported for type {type(f)}")
 
 
-@PL.register(list)
+@pl.register(list)
 def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     hs_list = f
     if not hs_list:
@@ -245,12 +245,12 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     return pl_list
 
 
-@PL.register(sp.Expr)
+@pl.register(sp.Expr)
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
         raise TypeError(
-            "PL: pass a list of Sympy variables for symbolic input."
+            "pl: pass a list of Sympy variables for symbolic input."
         )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
@@ -266,7 +266,7 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
         if fugacities is not None
         else list(f.free_symbols - {main_var})
     )
-    pl_list = PL(hs_list, fugacities=fugacs)
+    pl_list = pl(hs_list, fugacities=fugacs)
 
     if as_list:
         return pl_list
@@ -280,7 +280,7 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
 
 @overload
-def PEF(
+def pef(
     f: list,
     vars_or_order: Any = None,
     order: int = 10,
@@ -290,7 +290,7 @@ def PEF(
 
 
 @overload
-def PEF(
+def pef(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -300,7 +300,7 @@ def PEF(
 
 
 @overload
-def PEF(
+def pef(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -310,7 +310,7 @@ def PEF(
 
 
 @overload
-def PEF(
+def pef(
     f: "PolySeries",
     vars_or_order: Any = None,
     order: int = 10,
@@ -320,7 +320,7 @@ def PEF(
 
 
 @singledispatch
-def PEF(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def pef(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
     """Fermionic Plethystic Exponential.
 
     PEF[f(t)] = exp( sum_{k>=1} (-1)^(k+1) f(t^k) / k )
@@ -330,10 +330,10 @@ def PEF(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
       - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
       - `PolySeries`: fast numerical path.
     """
-    raise TypeError(f"PEF not supported for type {type(f)}")
+    raise TypeError(f"pef not supported for type {type(f)}")
 
 
-@PEF.register(list)
+@pef.register(list)
 def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     hs_list = f
     N = len(hs_list) - 1
@@ -362,12 +362,12 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     return A_list
 
 
-@PEF.register(sp.Expr)
+@pef.register(sp.Expr)
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
         raise TypeError(
-            "PEF: pass a list of Sympy variables for symbolic input."
+            "pef: pass a list of Sympy variables for symbolic input."
         )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
@@ -383,7 +383,7 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
         if fugacities is not None
         else list(f.free_symbols - {main_var})
     )
-    pe_list = PEF(pl_list, fugacities=fugacs)
+    pe_list = pef(pl_list, fugacities=fugacs)
 
     if as_list:
         return pe_list
@@ -397,7 +397,7 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
 
 @overload
-def PLF(
+def plf(
     f: list,
     vars_or_order: Any = None,
     order: int = 10,
@@ -407,7 +407,7 @@ def PLF(
 
 
 @overload
-def PLF(
+def plf(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -417,7 +417,7 @@ def PLF(
 
 
 @overload
-def PLF(
+def plf(
     f: sp.Expr,
     vars_or_order: Any = None,
     order: int = 10,
@@ -427,7 +427,7 @@ def PLF(
 
 
 @overload
-def PLF(
+def plf(
     f: "PolySeries",
     vars_or_order: Any = None,
     order: int = 10,
@@ -437,7 +437,7 @@ def PLF(
 
 
 @singledispatch
-def PLF(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def plf(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
     """Fermionic Plethystic Logarithm — inverse of PEF.
 
     PLF[f(t)] = sum_{k>=1} mu(k) * (-1)^(k+1) / k * log(f(t^k))
@@ -447,10 +447,10 @@ def PLF(f, vars_or_order=None, order=10, as_list=False, fugacities=None):
       - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
       - `PolySeries`: fast numerical path.
     """
-    raise TypeError(f"PLF not supported for type {type(f)}")
+    raise TypeError(f"plf not supported for type {type(f)}")
 
 
-@PLF.register(list)
+@plf.register(list)
 def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     hs_list = f
     if not hs_list:
@@ -508,12 +508,12 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
     return pl_list
 
 
-@PLF.register(sp.Expr)
+@plf.register(sp.Expr)
 def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
     vars = vars_or_order
     if vars is None:
         raise TypeError(
-            "PLF: pass a list of Sympy variables for symbolic input."
+            "plf: pass a list of Sympy variables for symbolic input."
         )
     if not isinstance(vars, (list, tuple)):
         vars = [vars]
@@ -529,7 +529,7 @@ def _(f: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
         if fugacities is not None
         else list(f.free_symbols - {main_var})
     )
-    pl_list = PLF(hs_list, fugacities=fugacs)
+    pl_list = plf(hs_list, fugacities=fugacs)
 
     if as_list:
         return pl_list
@@ -905,7 +905,7 @@ class PolySeries:
 # ---------------------------------------------------------------------
 
 
-@PE.register(PolySeries)
+@pe.register(PolySeries)
 def _(
     f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
 ):
@@ -915,7 +915,7 @@ def _(
     return PolySeries._plethystic_exp(f, order, num_vars)
 
 
-@PL.register(PolySeries)
+@pl.register(PolySeries)
 def _(
     f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
 ):
@@ -927,7 +927,7 @@ def _(
     return PolySeries._plethystic_log(f, order, num_vars)
 
 
-@PEF.register(PolySeries)
+@pef.register(PolySeries)
 def _(
     f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
 ):
@@ -939,7 +939,7 @@ def _(
     return PolySeries._fermionic_exp(f, order, num_vars)
 
 
-@PLF.register(PolySeries)
+@plf.register(PolySeries)
 def _(
     f: PolySeries, vars_or_order=None, order=10, as_list=False, fugacities=None
 ):
@@ -949,3 +949,10 @@ def _(
         else vars_or_order
     )
     return PolySeries._fermionic_log(f, order, num_vars)
+
+
+# Backward compatibility (deprecated, will be removed in a future release)
+PE = pe
+PL = pl
+PEF = pef
+PLF = plf

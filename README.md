@@ -78,11 +78,11 @@ mqtools/
 ├── physics.py           # dim_cb, dim_hb, excess, good/bad/ugly classification
 ├── analysis.py          # Star-shape, leg lengths, scaling, connectivity
 ├── plotting.py          # plot_quiver
-├── algebra/             # Root systems, Weyl characters, LieART representations, branching rules
-│   ├── characters.py    # IdentifyAndMap, representation characters, haar_measure
+├── liealgebras/         # Root systems, characters, representations, branching rules
+│   ├── characters.py    # identify_algebra, representation characters, haar_measure
 │   └── lieart.py        # Root systems, representation theory, branching rules
 ├── deformation/         # QuiverDeformer, QuiverSubtraction, SubQuiver
-├── generation/          # TSU, TSUMerger, StarQuiverDatabase, E8/E7Database
+├── generation/          # t_su, TRhoSigmaMerger, StarQuiverDatabase, E8/E7Database
 ├── generation_worker.py # Parallel BFS expansion worker
 ├── diagrams/            # HasseDiagram, DeformerDiagram
 ├── hilbert_series/
@@ -91,7 +91,7 @@ mqtools/
 │   │   └── higgs/          # core, evaluation, utils
 │   └── utils/
 │       ├── poly_series.py  # PolySeries — fast dict-based power series engine
-│       ├── plethystics.py  # PE, PL, PEF, PLF
+│       ├── plethystics.py  # pe, pl, pef, plf
 │       ├── hwg.py          # Highest weight generating functions
 │       └── utils.py        # Series character decomposition & variable substitution
 ├── nilpotent_orbits/    # Nilpotent orbit catalog
@@ -244,28 +244,28 @@ The `as_list=False` default returns a Sympy integer polynomial `1 + 4*t + 22*t**
 ## Plethystic functions
 
 ```python
-from mqtools.hilbert_series.utils.plethystics import PE, PL, PEF, PLF
+from mqtools.hilbert_series.utils.plethystics import pe, pl, pef, plf
 
-# Sympy-based PE/PL for symbolic expressions
-pe = PE(f, [t], order=10)
-pl = PL(g, [t], order=10)
+# Sympy-based pe/pl for symbolic expressions
+res_pe = pe(f, [t], order=10)
+res_pl = pl(g, [t], order=10)
 
 # Fast integer PL from a coefficient list [a_0, a_1, ...] for t^{k/2}
-pl_coeffs = PL(hs_list, order=10, as_list=True)
+pl_coeffs = pl(hs_list, order=10, as_list=True)
 ```
 
-**Truncation Consistency**: The internal summation limits for `PE`, `PL`, `PEF`, and `PLF` are unified to `2 * order`. This ensures that all contributions to the physical order (including half-integer powers) are correctly captured in the result.
+**Truncation Consistency**: The internal summation limits for `pe`, `pl`, `pef`, and `plf` are unified to `2 * order`. This ensures that all contributions to the physical order (including half-integer powers) are correctly captured in the result.
 
 ## Lie Algebra Identification
 
 ```python
-from mqtools.liealgebras.characters import IdentifyAndMap
+from mqtools.liealgebras.characters import identify_algebra
 import sympy
 
 z1, z2 = sympy.symbols('z1 z2')
 poly = z1 + 1/z1 + z2 + 1/z2 + 2
 # The target list length sets the initial target rank; internal variables y1, y2 are used.
-result = IdentifyAndMap(poly, [z1, z2], ['y1', 'y2'])
+result = identify_algebra(poly, [z1, z2], ['y1', 'y2'])
 if isinstance(result, dict):
     print(f"Symmetry: {result['config']}")
     # Output: Symmetry: D2

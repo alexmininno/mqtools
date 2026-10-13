@@ -5336,7 +5336,7 @@ print(collect_expansion(expr, t))
 sqrt(t)*x + t**2*(x**2 + x) + t*x
 ```
 
-### omega_Z2_replace
+### omega_z2_replace
 Implements a $\mathbb{Z}_2$ symmetry reduction on a polynomial expression by restricting integer powers of a selected parity fugacity, denoted as $\omega$. 
 
 Physically, $\omega$ tracks a $\mathbb{Z}_2$ topological symmetry, such as the $\mathbb{Z}_2$ center of a gauge group. The function iteratively enforces the relation:
@@ -5350,11 +5350,11 @@ Physically, $\omega$ tracks a $\mathbb{Z}_2$ topological symmetry, such as the $
 
 ```python
 import sympy as sp
-from mqtools.hilbert_series.utils.utils import omega_Z2_replace
+from mqtools.hilbert_series.utils.utils import omega_z2_replace
 
 t, omega = sp.symbols('t omega')
 expr2 = omega**4 + omega**3*t**2 + omega**2*t + omega*t**3
-print(omega_Z2_replace(expr2, omega))
+print(omega_z2_replace(expr2, omega))
 ```
 **Output:**
 ```text

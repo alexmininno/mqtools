@@ -21,12 +21,20 @@ from .t_rho_sigma import (
     TUSp,
     TUSp_prime,
     dual_partition,
+    t_so_even,
+    t_so_odd,
+    t_su,
     t_su_ranks,
+    t_usp,
+    t_usp_prime,
 )
 
 
+# Backward-compatibility aliases (to be removed in a future release):
+# TSU -> t_su, TSO_even -> t_so_even, TSO_odd -> t_so_odd,
+# TUSp -> t_usp, TUSp_prime -> t_usp_prime
+
 __all__ = [
-    "TSU",
     "AffineDynkinQuivers",
     "DynkinDiagram",
     "E7QuiverDatabase",
@@ -36,9 +44,15 @@ __all__ = [
     "TRhoSigmaMerger",
     "TSO_even",
     "TSO_odd",
+    "TSU",
     "TUSp",
     "TUSp_prime",
     "dual_partition",
     "get_partitions",
+    "t_so_even",
+    "t_so_odd",
+    "t_su",
     "t_su_ranks",
+    "t_usp",
+    "t_usp_prime",
 ]

@@ -4,7 +4,7 @@
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
-### `StarProduct`
+### `star_product`
 
 Given a matrix `matrix` where each row corresponds to a root or weight vector $\alpha$, this function computes the monomial $\prod_i x_i^{\alpha_i}$ for each row.
 
@@ -18,20 +18,20 @@ $$ \prod_j (\text{fugacities})_j^{(\text{matrix})_{ij}} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import StarProduct
+from mqtools.liealgebras.characters import star_product
 
 matrix = [[1, 0], [0, 1], [-1, 1]]
 fugacities = [sp.Symbol('t1'), sp.Symbol('t2')]
-print(StarProduct(matrix, fugacities))
+print(star_product(matrix, fugacities))
 ```
 **Output:**
 ```text
 [t1, t2, t2/t1]
 ```
 
-### `FugRoots`
+### `_fug_roots`
 
-Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$. Cartan elements (which evaluate to $1$) are explicitly excluded from the summation.
+Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$. Cartan elements (which evaluate to $1$) are explicitly excluded from the summation. (Internal helper).
 
 **Formula:**
 $$ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
@@ -44,19 +44,19 @@ $$ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import FugRoots
+from mqtools.liealgebras.characters import _fug_roots
 
 fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
-print(sp.expand(FugRoots("A2", fugacities)))
+print(sp.expand(_fug_roots("A2", fugacities)))
 ```
 **Output:**
 ```text
 x1**2/x2 + x1*x2 + x1/x2**2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2
 ```
 
-### `FugRep`
+### `_fug_rep`
 
-Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra characterized by the highest weight `dynkin`. The weights are expanded according to their multiplicities.
+Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra characterized by the highest weight `dynkin`. The weights are expanded according to their multiplicities. (Internal helper).
 
 **Formula:**
 $$ \left\{ \prod_i x_i^{w_i} \right\}_{w \in R} $$
@@ -71,17 +71,17 @@ where each weight appears according to its multiplicity $m_w$.
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import FugRep
+from mqtools.liealgebras.characters import _fug_rep
 
 fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
-print([sp.expand(item) for item in FugRep("A2", [1, 0], fugacities)])
+print([sp.expand(item) for item in _fug_rep("A2", [1, 0], fugacities)])
 ```
 **Output:**
 ```text
 [x1, x2/x1, 1/x2]
 ```
 
-### `TFRep`
+### `irrep_character`
 
 Computes the character $\chi_R$ of the representation $R$ of the Lie algebra characterized by the highest weight `dynkin`. If no variables are provided, generic variables $z_i$ are generated.
 
@@ -97,44 +97,44 @@ $$ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} $$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import TFRep
+from mqtools.liealgebras.characters import irrep_character
 
 fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
-print(sp.expand(TFRep("A2", [1, 0], fugacities)))
+print(sp.expand(irrep_character("A2", [1, 0], fugacities)))
 ```
 **Output:**
 ```text
 x1 + 1/x2 + x2/x1
 ```
 
-### `GetAdjointChar`
+### `adjoint_character`
 
-Computes the character of the adjoint representation for the specified Lie algebra `alg_str`. It evaluates the sum over all roots and includes the Cartan elements by adding the rank of the algebra.
+Computes the character of the adjoint representation for the specified Lie algebra `alg_str`. Supports simple algebras (e.g., `"A2"`) as well as composite direct sums (e.g., `"A1 + A2"`). When fugacities are omitted, standard default variables are generated.
 
 **Formula:**
 $$ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 
 **Arguments:**
 - `alg_str` (`str`): The Lie algebra string identifier.
-- `fugacities` (`list` of `sympy.Symbol`): The list of fugacity variables $x_i$.
+- `fugacities` (`list` of `sympy.Symbol`, optional): The list of fugacity variables $x_i$.
 - `slansky` (`bool`, optional): Whether to use the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import GetAdjointChar
+from mqtools.liealgebras.characters import adjoint_character
 
 fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
-print(sp.expand(GetAdjointChar("A2", fugacities)))
+print(sp.expand(adjoint_character("A2", fugacities)))
 ```
 **Output:**
 ```text
 x1**2/x2 + x1*x2 + x1/x2**2 + 2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2
 ```
 
-### `MakeItCharacter`
+### `make_character`
 
-Evaluates the composite adjoint character for a list of algebra configurations (e.g., `["A2 + B2"]`). It partitions the flattened list `vars_list` according to the rank of each component algebra and sums the individual adjoint characters.
+Evaluates the composite adjoint character for a list of algebra configurations (e.g., `["A2 + B2"]`). It partitions the flattened list `vars_list` according to the rank of each component algebra and sums the individual adjoint characters. (Note: `adjoint_character` can also be called directly on composite strings like `"A2 + B2"`).
 
 **Formula:**
 $$ \sum_{a} \chi_{\text{adj}, a}(v^{(a)}) $$
@@ -147,17 +147,17 @@ where $v^{(a)}$ represents the subset of variables allocated to the $a$-th algeb
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import MakeItCharacter
+from mqtools.liealgebras.characters import make_character
 
 vars_list = [sp.Symbol('v1'), sp.Symbol('v2'), sp.Symbol('v3')]
-print([sp.expand(item) for item in MakeItCharacter(["A2 + U1"], vars_list)])
+print([sp.expand(item) for item in make_character(["A2 + U1"], vars_list)])
 ```
 **Output:**
 ```text
 [v1**2/v2 + v1*v2 + v1/v2**2 + 3 + v2**2/v1 + 1/(v1*v2) + v2/v1**2]
 ```
 
-### `IdentifyAndMap`
+### `identify_algebra`
 
 Identifies the Lie algebra $\mathfrak{g}$ corresponding to an unrefined or refined character polynomial $\chi(z)$ and computes the coordinate isomorphism mapping the source quiver fugacities $z_i$ to simple root target fugacities $y_j$. The representation dimension is determined by the unrefined evaluation:
 $$ \dim(R) = \lim_{z \to 1} \chi(z_1, \dots, z_k) $$
@@ -190,32 +190,32 @@ Providing `nodes` (either the node count $n$ or a `Quiver` instance) physically 
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import IdentifyAndMap, MakeItCharacter
+from mqtools.liealgebras.characters import identify_algebra, make_character
 from mqtools.liealgebras.branching_rules import projection_matrix
 
 # Depth 1: Simple algebra isomorphism
 z1, z2 = sp.symbols('z1 z2')
-c_a2 = MakeItCharacter(['A2'], [z1, z2])[0]
-print(IdentifyAndMap(c_a2, [z1, z2], depth=1))
+c_a2 = make_character(['A2'], [z1, z2])[0]
+print(identify_algebra(c_a2, [z1, z2], depth=1))
 
 # Depth 2: Direct sum isomorphism
 z1, z2, z3 = sp.symbols('z1 z2 z3')
-c_sum = MakeItCharacter(['A1 + A2'], [z1, z2, z3])[0]
-print(IdentifyAndMap(c_sum, [z1, z2, z3], depth=2))
+c_sum = make_character(['A1 + A2'], [z1, z2, z3])[0]
+print(identify_algebra(c_sum, [z1, z2, z3], depth=2))
 
 # Depth 3: Subalgebra branching embedding (C4 in E6)
 P = projection_matrix('E6', 'F4')
 x = [sp.Symbol(f'x{i+1}') for i in range(6)]
 y = [sp.Symbol(f'y{j+1}') for j in range(4)]
-c_e6 = MakeItCharacter(['E6'], x)[0]
+c_e6 = make_character(['E6'], x)[0]
 rules = {x[i]: sp.Mul(*[y[j]**int(round(P[j, i])) for j in range(4)]) for i in range(6)}
 c_branched = sp.expand(c_e6.subs(rules))
-print(IdentifyAndMap(c_branched, y, depth=3, nodes=7))
+print(identify_algebra(c_branched, y, depth=3, nodes=7))
 
 # Depth 4: Partial unrefinement with root-lattice fractional powers (SO(4) x SO(4) in D5 wreathed quiver)
 z2 = sp.Symbol('z2')
 c_wreathed = 4 * z2 + 4 + 4 / z2
-print(IdentifyAndMap(c_wreathed, [z2], depth=4, allow_inverses=True))
+print(identify_algebra(c_wreathed, [z2], depth=4, allow_inverses=True))
 ```
 **Output:**
 ```text
@@ -266,10 +266,10 @@ Extracts $w$ such that $w \ge w'$ for all weights $w'$ in the support of the cha
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import highest_weights_from, GetAdjointChar
+from mqtools.liealgebras.characters import highest_weights_from, adjoint_character
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
-char_adj = GetAdjointChar("A2", x)
+char_adj = adjoint_character("A2", x)
 print(highest_weights_from(char_adj, x, "A2"))
 ```
 **Output:**
@@ -294,10 +294,10 @@ Returns a dictionary mapping the highest weight of $R$ to its multiplicity $m_R$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import character_decomposition, TFRep
+from mqtools.liealgebras.characters import character_decomposition, irrep_character
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
-expr2 = TFRep("A2", [1, 0], x) * TFRep("A2", [0, 1], x)
+expr2 = irrep_character("A2", [1, 0], x) * irrep_character("A2", [0, 1], x)
 print(character_decomposition(expr2, x, "A2"))
 ```
 **Output:**
@@ -337,7 +337,7 @@ char_u: [x1, x2/x1, 1/x2]
 char_v: [y1, 1/y1]
 ```
 
-### `FindWeylMapping`
+### `find_fugacity_mapping`
 
 Determines the variable transformation from `vars_src` to `vars_tgt` that maps the character polynomial `poly_src` to `poly_tgt`. It extracts the exponent matrices for both polynomials and reconstructs the corresponding simple root bases to identify the permutation matrix.
 
@@ -353,13 +353,13 @@ Finds a mapping $M$ such that $\chi(x_1, \dots, x_n) = \chi(y_{M(1)}, \dots, y_{
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import FindWeylMapping, GetAdjointChar
+from mqtools.liealgebras.characters import find_fugacity_mapping, adjoint_character
 
 x = [sp.Symbol('x1'), sp.Symbol('x2')]
 y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
-poly_src = GetAdjointChar("A2", x)
-poly_tgt = GetAdjointChar("A2", y_vars)
-print(FindWeylMapping(poly_src, x, poly_tgt, y_vars))
+poly_src = adjoint_character("A2", x)
+poly_tgt = adjoint_character("A2", y_vars)
+print(find_fugacity_mapping(poly_src, x, poly_tgt, y_vars))
 ```
 **Output:**
 ```text

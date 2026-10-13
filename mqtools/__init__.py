@@ -59,6 +59,15 @@ from .generation import (
     QuotientQuivers,
     StarQuiverDatabase,
     TRhoSigmaMerger,
+    TSO_even,
+    TSO_odd,
+    TUSp,
+    TUSp_prime,
+    t_so_even,
+    t_so_odd,
+    t_su,
+    t_usp,
+    t_usp_prime,
 )
 from .hilbert_series import (
     PE,
@@ -74,6 +83,10 @@ from .hilbert_series import (
     hilbert_series_higgs,
     hilbert_series_wreathed_coulomb,
     hwg_to_hs,
+    pe,
+    pef,
+    pl,
+    plf,
     rewrite_in_fugacities,
 )
 from .liealgebras import (
@@ -91,6 +104,7 @@ from .liealgebras import (
     TFRep,
     _ParametrizedSpecialEmbeddings,
     _repsum_to_slansky,
+    adjoint_character,
     adjoint_highest_weight,
     branching_rules,
     branchingrules,
@@ -105,6 +119,7 @@ from .liealgebras import (
     dim_orbit,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
+    find_fugacity_mapping,
     find_highest_weights_by_dimension,
     find_lie_algebras_by_dimension,
     find_name_by_highest_weights,
@@ -113,11 +128,14 @@ from .liealgebras import (
     get_slansky_permutation,
     haar_measure,
     highest_weights_from,
+    identify_algebra,
     index_of,
+    irrep_character,
     is_complex_irrep,
     is_real_irrep,
     lieart,
     lowest_orbit,
+    make_character,
     monomial_coefficient,
     orbit,
     parse_algebra,
@@ -126,6 +144,7 @@ from .liealgebras import (
     rank_of,
     representations,
     root_space,
+    star_product,
     tensor_products,
     weyl_dimension,
 )
@@ -172,12 +191,28 @@ sys.modules["mqtools.algebra.tensor_products"] = liealgebras.tensor_products
 sys.modules["mqtools.liealgebra.tensor_products"] = liealgebras.tensor_products
 
 
+# Backward-compatibility aliases (to be removed in a future release):
+# PE -> pe, PL -> pl, PEF -> pef, PLF -> plf
+# TSU -> t_su, TSO_even -> t_so_even, TSO_odd -> t_so_odd
+# TUSp -> t_usp, TUSp_prime -> t_usp_prime
+# FindWeylMapping -> find_fugacity_mapping
+# GetAdjointChar -> adjoint_character
+# IdentifyAndMap -> identify_algebra
+# MakeItCharacter -> make_character / adjoint_character
+# StarProduct -> star_product
+# TFRep -> irrep_character
+# FugRoots, FugRep -> internal private helpers
+
 __all__ = [
     "PE",
     "PEF",
     "PL",
     "PLF",
+    "TSO_even",
+    "TSO_odd",
     "TSU",
+    "TUSp",
+    "TUSp_prime",
     "BaseQuotientSubtraction",
     "BranchingEngine",
     "ClassicalQuotientSubtraction",
@@ -211,6 +246,7 @@ __all__ = [
     "UnitaryQuotientSubtraction",
     "_ParametrizedSpecialEmbeddings",
     "_repsum_to_slansky",
+    "adjoint_character",
     "adjoint_highest_weight",
     "algebra",
     "analysis",
@@ -239,6 +275,7 @@ __all__ = [
     "dynkin_slansky_to_bourbaki",
     "find_all_subgroups",
     "find_center_node",
+    "find_fugacity_mapping",
     "find_highest_weights_by_dimension",
     "find_lie_algebras_by_dimension",
     "find_name_by_highest_weights",
@@ -259,8 +296,10 @@ __all__ = [
     "hilbert_series_higgs",
     "hilbert_series_wreathed_coulomb",
     "hwg_to_hs",
+    "identify_algebra",
     "index_of",
     "interactive_spine_plot",
+    "irrep_character",
     "is_complex_irrep",
     "is_e_shaped",
     "is_real_irrep",
@@ -270,6 +309,7 @@ __all__ = [
     "liealgebras",
     "lieart",
     "lowest_orbit",
+    "make_character",
     "monomial_coefficient",
     "nilpotent_orbits",
     "EXCEPTIONAL_ORBITS",
@@ -278,7 +318,11 @@ __all__ = [
     "classical_partition_to_weighted_dynkin",
     "orbit",
     "parse_algebra",
+    "pe",
+    "pef",
     "physics",
+    "pl",
+    "plf",
     "plot_quiver",
     "plotting",
     "projection_matrix",
@@ -288,6 +332,12 @@ __all__ = [
     "representations",
     "rewrite_in_fugacities",
     "root_space",
+    "star_product",
+    "t_so_even",
+    "t_so_odd",
+    "t_su",
+    "t_usp",
+    "t_usp_prime",
     "tensor_products",
     "validate_excess",
     "weyl_dimension",

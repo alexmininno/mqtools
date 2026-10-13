@@ -68,7 +68,7 @@ class Representation:
         self.rs = root_space
         self.highest_weight = tuple(highest_weight)
         self._multiplicities = {}
-        self._build_G_matrix()
+        self._build_metric_matrix()
 
         self.dominant_weights = self.rs.dominant_weight_system(
             self.highest_weight, slansky=self.rs.slansky
@@ -81,7 +81,7 @@ class Representation:
 
         self.dominant_weights.sort(key=level)
 
-    def _build_G_matrix(self):
+    def _build_metric_matrix(self):
         r"""Constructs the symmetric inner product metric $G$.
 
         Evaluates scalar products $(\lambda, \mu)$ across the dominant weight

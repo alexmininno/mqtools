@@ -23,7 +23,7 @@ from mqtools.generation.search import get_partitions
 from mqtools.generation.merging import TRhoSigmaMerger
 from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
 from mqtools.hilbert_series.branches.coulomb import hilbert_series_wreathed_coulomb
-from mqtools.hilbert_series.utils.plethystics import PL
+from mqtools.hilbert_series.utils.plethystics import pl
 from mqtools.hilbert_series.utils.utils import collect_expansion
 
 
@@ -57,10 +57,14 @@ def process_wreathing(args):
                 refined=True,
             )
             hs_ref = sp.series(hs_ref, t, 0, 2 * max_order + 1).removeO()
-            pl_ref = PL(hs_ref, vars_or_order=[t], order=2 * max_order)
+            pl_ref = pl(hs_ref, vars_or_order=[t], order=2 * max_order)
 
             fugacities = hs_ref.free_symbols - {t}
-            hs = hs_ref.subs({f: 1 for f in fugacities}) if fugacities else hs_ref
+            hs = (
+                hs_ref.subs({f: 1 for f in fugacities})
+                if fugacities
+                else hs_ref
+            )
         else:
             hs = hilbert_series_wreathed_coulomb(
                 q,
@@ -73,7 +77,7 @@ def process_wreathing(args):
             hs = sp.series(hs, t, 0, 2 * max_order + 1).removeO()
 
         try:
-            pl = PL(hs, vars_or_order=[t], order=2 * max_order)
+            pl_val = pl(hs, vars_or_order=[t], order=2 * max_order)
         except ValueError as ve:
             if "must start with 1 (the constant term)" in str(ve):
                 return {
@@ -89,7 +93,7 @@ def process_wreathing(args):
             "wreathing_group_order": len(subgroup_cycles),
             "wreathing_group": subgroup_cycles,
             "hs": str(collect_expansion(hs, t)),
-            "pl": str(collect_expansion(pl, t)),
+            "pl": str(collect_expansion(pl_val, t)),
             "hs_refined": str(collect_expansion(hs_ref, t)) if refine else "",
             "pl_refined": str(collect_expansion(pl_ref, t)) if refine else "",
         }

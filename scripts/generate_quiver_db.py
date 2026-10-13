@@ -18,7 +18,7 @@ from mqtools import QuiverNode, Quiver
 from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb
 from mqtools.hilbert_series.branches.coulomb.utils import estimate_hs_complexity
 from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
-from mqtools.hilbert_series.utils.plethystics import PL
+from mqtools.hilbert_series.utils.plethystics import pl
 import sympy as sp
 import shutil
 
@@ -188,7 +188,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
 
     if compute_higgs:
         try:
-            pl_higgs = PL(hs_higgs_coeffs, order=max_order, as_list=True)
+            pl_higgs = pl(hs_higgs_coeffs, order=max_order, as_list=True)
             pl_higgs = [int(p) for p in pl_higgs]
         except Exception as e:
             if task_data.get("strict_hs", False):
@@ -200,7 +200,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
 
     # Compute PL exactly over the length of the list
     try:
-        pl_coeffs = PL(hs_coeffs, order=max_order, as_list=True)
+        pl_coeffs = pl(hs_coeffs, order=max_order, as_list=True)
         pl_coeffs = [int(p) for p in pl_coeffs]
     except Exception as e:
         if task_data.get("strict_hs", False):

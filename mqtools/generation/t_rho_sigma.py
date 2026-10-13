@@ -119,14 +119,14 @@ def t_so_even_ranks(
         )  # diff[2j-1] in 1-idx -> 2j-2 in 0-idx
         lsflv.append(("USp", diff[2 * j - 1]))
 
-    # Usig1[j_] := Sum[rho[[b]], {b, j + 1, Length[rho]}];
-    def Usig1(j_idx):
+    # usig1[j_] := Sum[rho[[b]], {b, j + 1, Length[rho]}];
+    def usig1(j_idx):
         return sum(rho[b] for b in range(j_idx, lrho))
 
     UOsig1 = []
     for j in range(1, limit + 1):
-        UOsig1.append(r_usp(Usig1(2 * j - 1)))
-        UOsig1.append(r_o_even(Usig1(2 * j)))
+        UOsig1.append(r_usp(usig1(2 * j - 1)))
+        UOsig1.append(r_o_even(usig1(2 * j)))
 
     lsgauge = []
     for j in range(len(UOsig1)):
@@ -171,13 +171,13 @@ def t_usp_ranks(
         lsflv.append(("USp", diff[2 * j - 2]))
         lsflv.append(("SO", diff[2 * j - 1]))
 
-    def Usig1(j_idx):
+    def usig1(j_idx):
         return sum(rho[b] for b in range(j_idx, lrho))
 
     USpsig1 = []
     for j in range(1, limit + 1):
-        USpsig1.append(r_o_even(Usig1(2 * j - 1)))
-        USpsig1.append(r_usp(Usig1(2 * j)))
+        USpsig1.append(r_o_even(usig1(2 * j - 1)))
+        USpsig1.append(r_usp(usig1(2 * j)))
 
     lsgauge = []
     for j in range(len(USpsig1)):
@@ -221,13 +221,13 @@ def t_so_odd_ranks(
         lsflv.append(("SO", diff[2 * j - 2]))
         lsflv.append(("USp", diff[2 * j - 1]))
 
-    def Usig1(j_idx):
+    def usig1(j_idx):
         return 1 + sum(rho[b] for b in range(j_idx, lrho))
 
     UOsig1 = []
     for j in range(1, limit + 1):
-        UOsig1.append(r_usp(Usig1(2 * j - 1)))
-        UOsig1.append(r_o_odd(Usig1(2 * j)))
+        UOsig1.append(r_usp(usig1(2 * j - 1)))
+        UOsig1.append(r_o_odd(usig1(2 * j)))
 
     lsgauge = []
     for j in range(len(UOsig1)):
@@ -284,7 +284,7 @@ def _build_orthosymplectic_quiver(
     return Quiver(quiver_nodes, quiver_edges)
 
 
-def TSU(rho: list[int], sig: list[int] | None = None) -> Quiver:
+def t_su(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """Generates the Quiver for the T^sigma_rho[SU(N)] theory.
 
     Args:
@@ -319,7 +319,7 @@ def TSU(rho: list[int], sig: list[int] | None = None) -> Quiver:
     return Quiver(quiver_nodes, quiver_edges)
 
 
-def TSO_even(rho: list[int], sig: list[int] | None = None) -> Quiver:
+def t_so_even(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """Generates the Quiver for the T^sigma_rho[SO(2N)] theory.
 
     Args:
@@ -333,7 +333,7 @@ def TSO_even(rho: list[int], sig: list[int] | None = None) -> Quiver:
     return _build_orthosymplectic_quiver(ranks)
 
 
-def TUSp(rho: list[int], sig: list[int] | None = None) -> Quiver:
+def t_usp(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """Generates the Quiver for the T^sigma_rho[USp(2N)] theory.
 
     Args:
@@ -347,7 +347,7 @@ def TUSp(rho: list[int], sig: list[int] | None = None) -> Quiver:
     return _build_orthosymplectic_quiver(ranks)
 
 
-def TSO_odd(rho: list[int], sig: list[int] | None = None) -> Quiver:
+def t_so_odd(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """Generates the Quiver for the T^sigma_rho[SO(2N+1)] theory.
 
     Args:
@@ -387,21 +387,21 @@ def t_usp_prime_ranks(
         else:
             lsflv.append(("SO", diff[j - 1]))
 
-    def Usig1(j_idx):
+    def usig1(j_idx):
         return sum(rho[b] for b in range(j_idx, lrho))
 
     UOsig1 = []
     for j in range(1, L + 1):
         if lrho % 2 == 0:
             if j % 2 != 0:
-                UOsig1.append(r_o_odd(1 + Usig1(j)))
+                UOsig1.append(r_o_odd(1 + usig1(j)))
             else:
-                UOsig1.append(r_usp(Usig1(j)))
+                UOsig1.append(r_usp(usig1(j)))
         else:
             if j % 2 != 0:
-                UOsig1.append(r_o_odd(Usig1(j)))
+                UOsig1.append(r_o_odd(usig1(j)))
             else:
-                UOsig1.append(r_o_even(Usig1(j)))
+                UOsig1.append(r_o_even(usig1(j)))
 
     lsgauge = []
     for j in range(L):
@@ -421,7 +421,7 @@ def t_usp_prime_ranks(
     return list(reversed(result))
 
 
-def TUSp_prime(rho: list[int], sig: list[int] | None = None) -> Quiver:
+def t_usp_prime(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """Generates the Quiver for the T^sigma_rho[USp'(2N)] theory.
 
     Args:
@@ -433,3 +433,11 @@ def TUSp_prime(rho: list[int], sig: list[int] | None = None) -> Quiver:
     """
     ranks = t_usp_prime_ranks(rho, sig)
     return _build_orthosymplectic_quiver(ranks)
+
+
+# Backward compatibility (deprecated, will be removed in a future release)
+TSU = t_su
+TSO_even = t_so_even
+TSO_odd = t_so_odd
+TUSp = t_usp
+TUSp_prime = t_usp_prime

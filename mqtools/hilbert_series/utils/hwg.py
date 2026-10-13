@@ -137,7 +137,7 @@ def hwg_to_hs(
     """
     import sympy as sp
 
-    from mqtools.liealgebras.characters import RootSpace, TFRep
+    from mqtools.liealgebras.characters import RootSpace, irrep_character
 
     if grading_var is None:
         grading_var = sp.Symbol("t")
@@ -186,7 +186,7 @@ def hwg_to_hs(
                 v_sub = char_vars[var_idx : var_idx + r]
 
                 if r > 0:
-                    char_val *= TFRep(alg, w_sub, v_sub)
+                    char_val *= irrep_character(alg, w_sub, v_sub)
                 else:
                     char_val *= 1
 

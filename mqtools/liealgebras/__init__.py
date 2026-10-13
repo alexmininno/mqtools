@@ -31,11 +31,26 @@ from .characters import (
     MakeItCharacter,
     StarProduct,
     TFRep,
+    adjoint_character,
     character_decomposition,
+    find_fugacity_mapping,
     haar_measure,
     highest_weights_from,
+    identify_algebra,
+    irrep_character,
+    make_character,
     monomial_coefficient,
+    star_product,
 )
+
+# Backward-compatibility aliases (to be removed in a future release):
+# FindWeylMapping -> find_fugacity_mapping
+# GetAdjointChar -> adjoint_character
+# IdentifyAndMap -> identify_algebra
+# MakeItCharacter -> make_character / adjoint_character
+# StarProduct -> star_product
+# TFRep -> irrep_character
+# FugRoots, FugRep -> internal private helpers
 from .nilpotent_orbits import (
     EXCEPTIONAL_ORBITS,
     NilpotentOrbit,
@@ -113,10 +128,16 @@ __all__ = [
     "MakeItCharacter",
     "StarProduct",
     "TFRep",
+    "adjoint_character",
     "character_decomposition",
+    "find_fugacity_mapping",
     "haar_measure",
     "highest_weights_from",
+    "identify_algebra",
+    "irrep_character",
+    "make_character",
     "monomial_coefficient",
+    "star_product",
     # Properties
     "canonicalize_algebra",
     "dim_of",

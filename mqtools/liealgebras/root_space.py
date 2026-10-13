@@ -146,9 +146,9 @@ class RootSpace:
             self.cartan_matrix_inv = np.linalg.pinv(self.cartan_matrix)
         self._positive_roots_simple = None
         self._positive_roots_dynkin = None
-        self.D_int = self._compute_D_int()
+        self.D_int = self._compute_diagonal_metric()
 
-    def _compute_D_int(self):
+    def _compute_diagonal_metric(self):
         r"""Evaluates diagonal scaling matrix $D$ for symmetrized metric $G$.
 
         Maps $G = A^{-1} D$ to ensure exact rational arithmetic for

@@ -12,9 +12,22 @@ from .branches.coulomb import (
 )
 from .branches.higgs import higgs_bifundamental_character, hilbert_series_higgs
 from .utils.hwg import highest_weight_generating_function, hwg_to_hs
-from .utils.plethystics import PE, PEF, PL, PLF, PolySeries
+from .utils.plethystics import (
+    PE,
+    PEF,
+    PL,
+    PLF,
+    PolySeries,
+    pe,
+    pef,
+    pl,
+    plf,
+)
 from .utils.utils import decompose_series_characters, rewrite_in_fugacities
 
+
+# Backward-compatibility aliases (to be removed in a future release):
+# PE -> pe, PL -> pl, PEF -> pef, PLF -> plf
 
 __all__ = [
     "PE",
@@ -30,6 +43,10 @@ __all__ = [
     "hilbert_series_higgs",
     "hilbert_series_wreathed_coulomb",
     "hwg_to_hs",
+    "pe",
+    "pef",
+    "pl",
+    "plf",
     "rewrite_in_fugacities",
 ]
 

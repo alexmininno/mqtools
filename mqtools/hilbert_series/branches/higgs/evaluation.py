@@ -8,9 +8,9 @@ import sympy as sp
 
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 from mqtools.liealgebras.characters import (
-    GetAdjointChar,
-    TFRep,
+    adjoint_character,
     haar_measure,
+    irrep_character,
 )
 
 from .utils import ResPoly, get_dynkin
@@ -194,13 +194,13 @@ def _evaluate_hs_higgs(
         rk_v = rank_v - 1 if alg_v in ("U", "SU") else rank_v
 
         if enh_u and rank_v == 2 and alg_v == "SU":
-            char_f = TFRep(
+            char_f = irrep_character(
                 f"D{rank_u}",
                 get_dynkin("D", rank_u, "fundamental", slansky=slansky),
                 na_u,
                 slansky=slansky,
             )
-            char_g = TFRep(
+            char_g = irrep_character(
                 "A1",
                 get_dynkin("A", 1, "fundamental", slansky=slansky),
                 na_v,
@@ -208,13 +208,13 @@ def _evaluate_hs_higgs(
             )
             edge_expr += char_f * char_g
         elif enh_v and rank_u == 2 and alg_u == "SU":
-            char_f = TFRep(
+            char_f = irrep_character(
                 f"D{rank_v}",
                 get_dynkin("D", rank_v, "fundamental", slansky=slansky),
                 na_v,
                 slansky=slansky,
             )
-            char_g = TFRep(
+            char_g = irrep_character(
                 "A1",
                 get_dynkin("A", 1, "fundamental", slansky=slansky),
                 na_u,
@@ -230,14 +230,14 @@ def _evaluate_hs_higgs(
             if is_both_orthosymp:
                 term = x_u * x_v
                 if rk_u > 0:
-                    term *= TFRep(
+                    term *= irrep_character(
                         f"{fam_u}{rk_u}",
                         get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
                         na_u,
                         slansky=slansky,
                     )
                 if rk_v > 0:
-                    term *= TFRep(
+                    term *= irrep_character(
                         f"{fam_v}{rk_v}",
                         get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
                         na_v,
@@ -247,14 +247,14 @@ def _evaluate_hs_higgs(
             else:
                 term1 = x_v / x_u
                 if rk_u > 0:
-                    term1 *= TFRep(
+                    term1 *= irrep_character(
                         f"{fam_u}{rk_u}",
                         get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
                         na_u,
                         slansky=slansky,
                     )
                 if rk_v > 0:
-                    term1 *= TFRep(
+                    term1 *= irrep_character(
                         f"{fam_v}{rk_v}",
                         get_dynkin(
                             fam_v, rk_v, "antifundamental", slansky=slansky
@@ -265,7 +265,7 @@ def _evaluate_hs_higgs(
 
                 term2 = x_u / x_v
                 if rk_u > 0:
-                    term2 *= TFRep(
+                    term2 *= irrep_character(
                         f"{fam_u}{rk_u}",
                         get_dynkin(
                             fam_u, rk_u, "antifundamental", slansky=slansky
@@ -274,7 +274,7 @@ def _evaluate_hs_higgs(
                         slansky=slansky,
                     )
                 if rk_v > 0:
-                    term2 *= TFRep(
+                    term2 *= irrep_character(
                         f"{fam_v}{rk_v}",
                         get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
                         na_v,
@@ -313,20 +313,20 @@ def _evaluate_hs_higgs(
 
         if alg == "U" or alg == "SU":
             if rank > 1:
-                vectors_expr += GetAdjointChar(
+                vectors_expr += adjoint_character(
                     f"A{rank - 1}", na_vars, slansky=slansky
                 )
             if alg == "U":
                 vectors_expr += 1
         elif alg == "USp":
             if rank > 0:
-                vectors_expr += GetAdjointChar(
+                vectors_expr += adjoint_character(
                     f"C{rank}", na_vars, slansky=slansky
                 )
         elif alg == "SO":
             if rank > 0:
                 fam = "B" if eps == 1 else "D"
-                vectors_expr += GetAdjointChar(
+                vectors_expr += adjoint_character(
                     f"{fam}{rank}", na_vars, slansky=slansky
                 )
 

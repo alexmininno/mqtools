@@ -7,9 +7,9 @@ $$
 where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The resulting HWG is mathematically vital because executing the Plethystic Logarithm directly on this scalar polynomial trivially yields the highest weight representations governing the moduli space's free generators and relations without incurring the heavy combinatorial overhead of evaluating discrete algebraic tensor plethystics.
 
 ```python
-from mqtools import highest_weight_generating_function, decompose_series_characters, PL
+from mqtools import highest_weight_generating_function, decompose_series_characters, pl
 from mqtools.generation.dynkin import AffineDynkinQuivers
-from mqtools.liealgebras.characters import GetAdjointChar, FindWeylMapping
+from mqtools.liealgebras.characters import adjoint_character, find_fugacity_mapping
 from mqtools import hilbert_series_coulomb
 import sympy as sp
 
@@ -27,8 +27,8 @@ z_vars = sorted(list(hs_leading.free_symbols), key=lambda s: s.name)
 y_vars = [sp.Symbol(f"y{i+1}") for i in range(6)]
 
 # Map from standard Coulomb branch variables to Lie algebra fugacities using the adjoint character
-adj_e6 = GetAdjointChar("E6", y_vars)
-m = FindWeylMapping(hs_leading, z_vars, adj_e6, y_vars)
+adj_e6 = adjoint_character("E6", y_vars)
+m = find_fugacity_mapping(hs_leading, z_vars, adj_e6, y_vars)
 
 # Rewrite polynomials and decompose into representations
 hs_y = [c.subs(m) if hasattr(c, 'subs') else c for c in hs_list]
@@ -39,7 +39,7 @@ u_vars = [sp.Symbol(f"u{i+1}") for i in range(6)]
 hwg_poly = highest_weight_generating_function(hs_chars, u_vars, grading_var=t)
 # Yields: hwg_poly = t**2*u2**2 + t*u2 + 1
 
-hwg_pl = sp.expand(PL(hwg_poly, [t], order=2))
+hwg_pl = sp.expand(pl(hwg_poly, [t], order=2))
 # Yields: hwg_pl = t*u2
 ```
 

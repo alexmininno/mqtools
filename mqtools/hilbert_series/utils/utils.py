@@ -128,7 +128,7 @@ def collect_expansion(expr, var):
     return res
 
 
-def omega_Z2_replace(expr, omega_var):
+def omega_z2_replace(expr, omega_var):
     """Replaces integer powers of a Z2 symmetry fugacity with Z2 equivalents.
 
     omega^n -> omega if n is odd else 1.
@@ -138,6 +138,10 @@ def omega_Z2_replace(expr, omega_var):
         lambda e: e.is_Pow and e.base == omega_var and e.exp.is_Integer,
         lambda e: omega_var if e.exp % 2 != 0 else 1,
     )
+
+
+# Backward compatibility (deprecated, will be removed in a future release)
+omega_Z2_replace = omega_z2_replace  # noqa: N816
 
 
 def to_latex(expr):
@@ -329,7 +333,7 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
         max_denom_power: The maximum sum of exponents in the trial denominator
             to prevent combinatorial explosion.
     """
-    from .plethystics import PL
+    from .plethystics import pl
 
     poly = sp.expand(poly)
     if max_order is None:
@@ -351,13 +355,13 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
 
     # We only take the PL of poly_norm up to the remaining known order
     order_limit = max_order - min_degree
-    pl = PL(poly_norm, [var], order=order_limit)
-    pl = sp.expand(pl)
+    pl_res = pl(poly_norm, [var], order=order_limit)
+    pl_res = sp.expand(pl_res)
 
     # Extract generators (positive coefficients in PL)
     generators = []
     for i in range(1, order_limit + 1):
-        c = pl.coeff(var, i)
+        c = pl_res.coeff(var, i)
         if c > 0:
             generators.append((i, int(c)))
 
