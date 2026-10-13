@@ -11,14 +11,6 @@ from numba import njit, prange, types
 from numba.typed import Dict, List
 
 
-# We keep the imports for Quiver if needed for type checking or internal logic
-try:
-    from mqtools.core import QuiverNode
-    from mqtools.quiver import Quiver
-except ImportError:
-    pass
-
-
 @njit
 def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
     r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v).

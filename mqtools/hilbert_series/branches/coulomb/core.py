@@ -4,15 +4,6 @@ Provides entry points for computing unrefined and refined Coulomb branch
 Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
 """
 
-# Numba imports
-
-
-# We keep the imports for Quiver if needed for type checking or internal logic
-try:
-    from mqtools.core import QuiverNode
-    from mqtools.quiver import Quiver
-except ImportError:
-    pass
 
 
 from .evaluation import (

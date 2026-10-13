@@ -15,14 +15,6 @@ import numpy as np
 import sympy as sp
 
 
-# We keep the imports for Quiver if needed for type checking or internal logic
-try:
-    from mqtools.core import QuiverNode
-    from mqtools.quiver import Quiver
-except ImportError:
-    pass
-
-
 @functools.cache
 def prefactor(m_vec, t):
     """Computes the Casimir prefactor P(t, m) for a single U(N) node.

@@ -13,15 +13,6 @@ import numba
 import numpy as np
 import sympy as sp
 
-
-# We keep the imports for Quiver if needed for type checking or internal logic
-try:
-    from mqtools.core import QuiverNode
-    from mqtools.quiver import Quiver
-except ImportError:
-    pass
-
-
 from .numba_compute import (
     compute_dfs_numba,
     compute_dfs_numba_branch,
