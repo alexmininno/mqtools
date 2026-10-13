@@ -969,13 +969,13 @@ class BranchingEngine:
 
     @staticmethod
     def _slansky_to_bourbaki(
-        origin_alg: str, target_alg: str, M_slansky: np.ndarray
+        origin_alg: str, target_alg: str, matrix_slansky: np.ndarray
     ) -> np.ndarray:
         """Translates projection matrix from Slansky to Bourbaki basis."""
         P_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(origin_alg)
         P_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(target_alg)
         P_targ_inv = P_targ.T
-        return P_targ_inv @ M_slansky @ P_orig
+        return P_targ_inv @ matrix_slansky @ P_orig
 
     @staticmethod
     def _apply_permutation(matrix: list, cycles: list) -> list:
@@ -1031,19 +1031,19 @@ class BranchingEngine:
         dict_specials = BranchingEngine._dict_specials_cache
         if algebra in dict_specials:
             for target_alg, matrix in dict_specials[algebra]:
-                M_bourbaki = np.array(matrix, dtype=int)
-                special_branchings.append((target_alg, M_bourbaki))
+                matrix_bourbaki = np.array(matrix, dtype=int)
+                special_branchings.append((target_alg, matrix_bourbaki))
 
         # Parametrized Infinite Classical Families
         for target_alg, matrix in _ParametrizedSpecialEmbeddings.generate(
             algebra
         ):
             try:
-                M_slansky = np.array(matrix, dtype=int)
-                M_bourbaki = BranchingEngine._slansky_to_bourbaki(
-                    algebra, target_alg, M_slansky
+                matrix_slansky = np.array(matrix, dtype=int)
+                matrix_bourbaki = BranchingEngine._slansky_to_bourbaki(
+                    algebra, target_alg, matrix_slansky
                 )
-                special_branchings.append((target_alg, M_bourbaki))
+                special_branchings.append((target_alg, matrix_bourbaki))
             except (
                 ValueError,
                 KeyError,
@@ -1061,7 +1061,7 @@ class BranchingEngine:
         return RootSpace(alg).cartan_matrix
 
     @staticmethod
-    def _cartan_to_digraph(A: np.ndarray):
+    def _cartan_to_digraph(cartan_matrix: np.ndarray):
         r"""Maps a Cartan matrix to a directed graph.
 
         Simple roots map to nodes, and non-zero Cartan matrix elements
@@ -1070,17 +1070,17 @@ class BranchingEngine:
         import networkx as nx
 
         G = nx.DiGraph()
-        n = A.shape[0]
+        n = cartan_matrix.shape[0]
         for i in range(n):
             G.add_node(i)
         for i in range(n):
             for j in range(n):
-                if i != j and A[i, j] != 0:
-                    G.add_edge(i, j, weight=A[i, j])
+                if i != j and cartan_matrix[i, j] != 0:
+                    G.add_edge(i, j, weight=cartan_matrix[i, j])
         return G
 
     @staticmethod
-    def _identify_component(A_sub: np.ndarray):
+    def _identify_component(cartan_sub: np.ndarray):
         r"""Topologically matches unknown Cartan sub-matrix to a Lie algebra.
 
         Performs a directed graph isomorphism search to recognize the simple
@@ -1089,11 +1089,11 @@ class BranchingEngine:
         """
         import networkx as nx
 
-        G_sub = BranchingEngine._cartan_to_digraph(A_sub)
+        G_sub = BranchingEngine._cartan_to_digraph(cartan_sub)
 
         # Build Standard Digraphs dynamically up to max target rank
         STANDARD_DIGRAPHS = {}
-        r_target = A_sub.shape[0]
+        r_target = cartan_sub.shape[0]
         for fam in ["A", "B", "C", "D"]:
             if fam == "D" and r_target < 4:
                 continue

@@ -9291,17 +9291,17 @@ E7 -> E6 + U1 (Slansky Convention)
 
 \subsubsection{\texorpdfstring{\texttt{StarProduct}}{StarProduct}}\label{starproduct}
 
-Given a matrix \texttt{A\_matrix} where each row corresponds to a root
+Given a matrix \texttt{matrix} where each row corresponds to a root
 or weight vector \(\alpha\), this function computes the monomial
-\(\prod_i T_i^{\alpha_i}\) for each row.
+\(\prod_i x_i^{\alpha_i}\) for each row.
 
 \textbf{Formula:}
-\[ \prod_j (T_{\text{vars}})_j^{(A_{\text{matrix}})_{ij}} \]
+\[ \prod_j (\text{fugacities})_j^{(\text{matrix})_{ij}} \]
 
-\textbf{Arguments:} - \texttt{A\_matrix} (\texttt{list} or
-\texttt{numpy.ndarray}): The matrix of exponent vectors. -
-\texttt{T\_vars} (\texttt{list} of \texttt{sympy.Symbol}): The list of
-variables \(T_i\).
+\textbf{Arguments:} - \texttt{matrix} (\texttt{list} or
+\texttt{numpy.ndarray}): The matrix or iterable of exponent vectors. -
+\texttt{fugacities} (\texttt{list} of \texttt{sympy.Symbol}): The list of
+fugacity variables \(x_i\).
 
 \textbf{Example Usage:}
 
@@ -9310,9 +9310,9 @@ variables \(T_i\).
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ StarProduct}
 
-\NormalTok{A }\OperatorTok{=}\NormalTok{ [[}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]]}
-\NormalTok{T }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}t1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}t2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(StarProduct(A, T))}
+\NormalTok{matrix }\OperatorTok{=}\NormalTok{ [[}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], [}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{], [}\OperatorTok{{-}}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]]}
+\NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}t1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}t2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(StarProduct(matrix, fugacities))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9334,9 +9334,11 @@ summation.
 \textbf{Formula:}
 \[ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
 
-\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
-The Lie algebra identifier or instance. - \texttt{x\_vars}
-(\texttt{list} of \texttt{sympy.Symbol}): The list of variables \(x_i\).
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str} or \texttt{RootSpace}):
+The Lie algebra identifier or instance. - \texttt{fugacities}
+(\texttt{list} of \texttt{sympy.Symbol}): The list of fugacity variables \(x_i\).
+- \texttt{slansky} (\texttt{bool}, optional): Whether to use the Slansky
+convention. Defaults to \texttt{False}.
 
 \textbf{Example Usage:}
 
@@ -9345,8 +9347,8 @@ The Lie algebra identifier or instance. - \texttt{x\_vars}
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ FugRoots}
 
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(FugRoots(}\StringTok{"A2"}\NormalTok{, x)))}
+\NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(sp.expand(FugRoots(}\StringTok{"A2"}\NormalTok{, fugacities)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9361,18 +9363,19 @@ The Lie algebra identifier or instance. - \texttt{x\_vars}
 \subsubsection{\texorpdfstring{\texttt{FugRep}}{FugRep}}\label{fugrep}
 
 Generates the list of weight monomials \(\prod_i x_i^{w_i}\) for a
-representation of the Lie algebra \(G\) characterized by the highest
+representation of the Lie algebra characterized by the highest
 weight \texttt{dynkin}. The weights are expanded according to their
 multiplicities.
 
 \textbf{Formula:} \[ \left\{ \prod_i x_i^{w_i} \right\}_{w \in R} \]
 where each weight appears according to its multiplicity \(m_w\).
 
-\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str} or \texttt{RootSpace}):
 The Lie algebra identifier or instance. - \texttt{dynkin} (\texttt{list}
 of \texttt{int}): The Dynkin labels for the highest weight. -
-\texttt{x\_vars} (\texttt{list} of \texttt{sympy.Symbol}): The list of
-variables \(x_i\).
+\texttt{fugacities} (\texttt{list} of \texttt{sympy.Symbol}): The list of
+fugacity variables \(x_i\). - \texttt{slansky} (\texttt{bool}, optional):
+Whether to use the Slansky convention. Defaults to \texttt{False}.
 
 \textbf{Example Usage:}
 
@@ -9381,8 +9384,8 @@ variables \(x_i\).
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ FugRep}
 
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ FugRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)])}
+\NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{([sp.expand(item) }\ControlFlowTok{for}\NormalTok{ item }\KeywordTok{in}\NormalTok{ FugRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], fugacities)])}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9397,16 +9400,17 @@ variables \(x_i\).
 \subsubsection{\texorpdfstring{\texttt{TFRep}}{TFRep}}\label{tfrep}
 
 Computes the character \(\chi_R\) of the representation \(R\) of the Lie
-algebra \(G\) characterized by the highest weight \texttt{dynkin}. If no
+algebra characterized by the highest weight \texttt{dynkin}. If no
 variables are provided, generic variables \(z_i\) are generated.
 
 \textbf{Formula:} \[ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} \]
 
-\textbf{Arguments:} - \texttt{G} (\texttt{str} or \texttt{RootSpace}):
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str} or \texttt{RootSpace}):
 The Lie algebra identifier or instance. - \texttt{dynkin} (\texttt{list}
 of \texttt{int}): The Dynkin labels for the highest weight. -
-\texttt{vars} (\texttt{list} of \texttt{sympy.Symbol}, optional): The
-list of variables \(z_i\).
+\texttt{fugacities} (\texttt{list} of \texttt{sympy.Symbol}, optional): The
+list of fugacity variables \(z_i\). - \texttt{slansky} (\texttt{bool}, optional):
+Whether to use the Slansky convention. Defaults to \texttt{False}.
 
 \textbf{Example Usage:}
 
@@ -9415,8 +9419,8 @@ list of variables \(z_i\).
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ TFRep}
 
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], x)))}
+\NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(sp.expand(TFRep(}\StringTok{"A2"}\NormalTok{, [}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{], fugacities)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -9438,8 +9442,10 @@ includes the Cartan elements by adding the rank of the algebra.
 \[ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
 
 \textbf{Arguments:} - \texttt{alg\_str} (\texttt{str}): The Lie algebra
-string identifier. - \texttt{x\_vars} (\texttt{list} of
-\texttt{sympy.Symbol}): The list of variables \(x_i\).
+string identifier. - \texttt{fugacities} (\texttt{list} of
+\texttt{sympy.Symbol}): The list of fugacity variables \(x_i\).
+- \texttt{slansky} (\texttt{bool}, optional): Whether to use the Slansky
+convention. Defaults to \texttt{False}.
 
 \textbf{Example Usage:}
 
@@ -9448,8 +9454,8 @@ string identifier. - \texttt{x\_vars} (\texttt{list} of
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ GetAdjointChar}
 
-\NormalTok{x }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
-\BuiltInTok{print}\NormalTok{(sp.expand(GetAdjointChar(}\StringTok{"A2"}\NormalTok{, x)))}
+\NormalTok{fugacities }\OperatorTok{=}\NormalTok{ [sp.Symbol(}\StringTok{\textquotesingle{}x1\textquotesingle{}}\NormalTok{), sp.Symbol(}\StringTok{\textquotesingle{}x2\textquotesingle{}}\NormalTok{)]}
+\BuiltInTok{print}\NormalTok{(sp.expand(GetAdjointChar(}\StringTok{"A2"}\NormalTok{, fugacities)))}
 \end{Highlighting}
 \end{Shaded}
 

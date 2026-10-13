@@ -33,41 +33,66 @@ __all__ = [
 ]
 
 
-def StarProduct(A_matrix, T_vars):
-    r"""Evaluate monomial product along weight/root matrix rows.
+def StarProduct(matrix, fugacities):
+    r"""Evaluate monomial product along weight or root matrix rows.
 
-    Given a matrix `A_matrix` where each row corresponds to a root or weight
-    vector $\alpha$, this function computes the monomial
-    $\prod_i T_i^{\alpha_i}$ for each row. It returns a list of these
-    monomials.
+    Given a matrix or iterable `matrix` where each row corresponds to a root or
+    weight vector $\alpha$, this function computes the Laurent monomial
+    $\prod_i x_i^{\alpha_i}$ for each row, mapping lattice coordinates to
+    monomials in the specified fugacities.
+
+    Args:
+        matrix (Iterable[Sequence[int | float]]): Matrix or iterable of
+            weight/root vectors, where each row represents integer or rational
+            coordinates $(\alpha_1, \dots, \alpha_r)$.
+        fugacities (Sequence[sp.Expr | sp.Symbol] | sp.Expr): Fugacity
+            variables $(x_1, \dots, x_r)$. If a single variable or symbol is
+            provided, it is treated as a single-element list.
+
+    Returns:
+        list[sp.Expr]: List of symbolic monomials $\prod_i x_i^{\alpha_i}$
+        evaluated for each row in `matrix`.
     """
-    if not isinstance(T_vars, (list, tuple)):
-        T_vars = [T_vars]
+    if not isinstance(fugacities, (list, tuple)):
+        fugacities = [fugacities]
 
     result = []
-    for row in A_matrix:
+    for row in matrix:
         term = 1
         for i, val in enumerate(row):
-            term *= T_vars[i] ** val
+            term *= fugacities[i] ** val
         result.append(term)
     return result
 
 
-def FugRoots(G, x_vars, slansky: bool = False):
+def FugRoots(algebra, fugacities, slansky: bool = False):
     r"""Evaluate non-zero root fugacity sum for a Lie algebra.
 
     Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the
     corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
     Cartan elements (which evaluate to 1) are explicitly excluded from the
     summation.
+
+    Args:
+        algebra (str | RootSpace): Lie algebra identifier (e.g., "A2", "E6") or
+            an existing `RootSpace` instance.
+        fugacities (Sequence[sp.Expr | sp.Symbol]): Ordered list of fugacity
+            variables $(x_1, \dots, x_r)$ matching the rank of the algebra.
+        slansky (bool, optional): If True, permutes the Dynkin root coordinates
+            to match the Slansky Dynkin labeling convention rather than
+            Bourbaki. Defaults to False.
+
+    Returns:
+        sp.Expr: Symbolic sum
+        $\sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i}$.
     """
-    if isinstance(G, str):
-        if G == "U1":
+    if isinstance(algebra, str):
+        if algebra == "U1":
             return 0
-        rs = RootSpace(G)
-        alg_str = G
+        rs = RootSpace(algebra)
+        alg_str = algebra
     else:
-        rs = G
+        rs = algebra
         alg_str = rs.alg_str
 
     pos_roots = rs.get_positive_roots_dynkin()
@@ -79,30 +104,44 @@ def FugRoots(G, x_vars, slansky: bool = False):
 
     all_roots = pos_roots + [tuple(-x for x in r) for r in pos_roots]
 
-    star_prod = StarProduct(all_roots, x_vars)
+    star_prod = StarProduct(all_roots, fugacities)
     # DeleteCases[..., 1]
     filtered = [term for term in star_prod if term != 1]
 
     return sp.Add(*filtered) if filtered else 0
 
 
-def FugRep(G, dynkin, x_vars, slansky: bool = False):
+def FugRep(algebra, dynkin, fugacities, slansky: bool = False):
     r"""Generate weight monomials for a Lie algebra representation.
 
     Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a
-    representation of the Lie algebra $G$ characterized by the highest
-    weight `dynkin`. The weights are expanded according to their
-    multiplicities.
+    representation of the Lie algebra characterized by the highest
+    weight `dynkin`. Weights are expanded according to their multiplicities.
+
+    Args:
+        algebra (str | RootSpace): Lie algebra identifier (e.g., "A2", "D4") or
+            an existing `RootSpace` instance.
+        dynkin (Sequence[int]): Highest weight Dynkin labels specifying the
+            irreducible representation.
+        fugacities (Sequence[sp.Expr | sp.Symbol]): Ordered list of fugacity
+            variables $(x_1, \dots, x_r)$ matching the rank of the algebra.
+        slansky (bool, optional): If True, interprets and processes Dynkin
+            labels in the Slansky convention rather than Bourbaki. Defaults
+            to False.
+
+    Returns:
+        list[sp.Expr]: List of weight monomials $\prod_i x_i^{w_i}$ with
+        elements duplicated according to their weight multiplicities.
     """
-    if isinstance(G, str):
-        if G == "U1":
+    if isinstance(algebra, str):
+        if algebra == "U1":
             charge = dynkin[0]
-            return [x_vars[0] ** charge]
-        if G == "A0":
+            return [fugacities[0] ** charge]
+        if algebra == "A0":
             return [1]
-        rs = RootSpace(G)
+        rs = RootSpace(algebra)
     else:
-        rs = G
+        rs = algebra
 
     rep = Representation(rs, dynkin, slansky=slansky)
     sys = rep.generate_full_weight_system(slansky=slansky)
@@ -113,37 +152,62 @@ def FugRep(G, dynkin, x_vars, slansky: bool = False):
         for _ in range(int(m)):
             weights.append(w)
 
-    return StarProduct(weights, x_vars)
+    return StarProduct(weights, fugacities)
 
 
-def TFRep(G, dynkin, vars=None, slansky: bool = False):
+def TFRep(algebra, dynkin, fugacities=None, slansky: bool = False):
     r"""Compute representation character polynomial.
 
-    Computes the character
-    $\chi_R = \sum_{w \in R} \dim(w) \prod_i z_i^{w_i}$ of the
-    representation $R$ of the Lie algebra $G$ characterized by the highest
-    weight `dynkin`. If no variables are provided, generic variables $z_i$
-    are generated.
+    Computes the character $\chi_R = \sum_{w \in R} m_w \prod_i z_i^{w_i}$ of
+    the irreducible representation $R$ of the Lie algebra characterized by the
+    highest weight `dynkin`. If no fugacity variables are provided, generic
+    symbols $z_1, \dots, z_r$ are generated.
+
+    Args:
+        algebra (str | RootSpace): Lie algebra identifier (e.g., "A2", "E6") or
+            an existing `RootSpace` instance.
+        dynkin (Sequence[int]): Highest weight Dynkin labels specifying the
+            irreducible representation.
+        fugacities (Sequence[sp.Expr | sp.Symbol], optional): Ordered list of
+            fugacity variables $(z_1, \dots, z_r)$. If None, variables
+            `z1, z2, ...` are dynamically constructed. Defaults to None.
+        slansky (bool, optional): If True, interprets and evaluates the Dynkin
+            labels in the Slansky convention rather than Bourbaki. Defaults
+            to False.
+
+    Returns:
+        sp.Expr: Character polynomial $\chi_R(z)$ as a SymPy expression.
     """
-    if vars is None:
+    if fugacities is None:
         rank = len(dynkin)
-        vars = [sp.Symbol(f"z{i + 1}") for i in range(rank)]
-    return sp.Add(*FugRep(G, dynkin, vars, slansky=slansky))
+        fugacities = [sp.Symbol(f"z{i + 1}") for i in range(rank)]
+    return sp.Add(*FugRep(algebra, dynkin, fugacities, slansky=slansky))
 
 
-def GetAdjointChar(alg_str, x_vars, slansky: bool = False):
+def GetAdjointChar(alg_str, fugacities, slansky: bool = False):
     r"""Compute adjoint representation character for a Lie algebra.
 
     Computes the character of the adjoint representation for the Lie algebra
     `alg_str` (e.g., A, B, C, D, E, F, G families or U1). It evaluates the
     sum over all roots and includes the Cartan elements by adding the rank of
     the algebra.
+
+    Args:
+        alg_str (str): Simple Lie algebra string identifier (e.g., "A2", "E6",
+            "U1").
+        fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables matching
+            the algebra rank.
+        slansky (bool, optional): If True, evaluates in the Slansky convention.
+            Defaults to False.
+
+    Returns:
+        sp.Expr: Adjoint representation character polynomial.
     """
     if alg_str == "U1":
         return 1
     rs = RootSpace(alg_str)
     # Adjoint = FugRoots + rank (Cartans)
-    return FugRoots(rs, x_vars, slansky=slansky) + rs.rank
+    return FugRoots(rs, fugacities, slansky=slansky) + rs.rank
 
 
 def MakeItCharacter(configs, vars_list):

@@ -132,3 +132,6 @@ convention = "google"
 [tool.ruff.lint.isort]
 force-single-line = false
 lines-after-imports = 2
+
+[tool.ruff.lint.pep8-naming]
+ignore-names = ["N"]

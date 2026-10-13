@@ -6,23 +6,23 @@
 
 ### `StarProduct`
 
-Given a matrix `A_matrix` where each row corresponds to a root or weight vector $\alpha$, this function computes the monomial $\prod_i T_i^{\alpha_i}$ for each row.
+Given a matrix `matrix` where each row corresponds to a root or weight vector $\alpha$, this function computes the monomial $\prod_i x_i^{\alpha_i}$ for each row.
 
 **Formula:**
-$$ \prod_j (T_{\text{vars}})_j^{(A_{\text{matrix}})_{ij}} $$
+$$ \prod_j (\text{fugacities})_j^{(\text{matrix})_{ij}} $$
 
 **Arguments:**
-- `A_matrix` (`list` or `numpy.ndarray`): The matrix of exponent vectors.
-- `T_vars` (`list` of `sympy.Symbol`): The list of variables $T_i$.
+- `matrix` (`list` or `numpy.ndarray`): The matrix or iterable of exponent vectors.
+- `fugacities` (`list` of `sympy.Symbol`): The list of fugacity variables $x_i$.
 
 **Example Usage:**
 ```python
 import sympy as sp
 from mqtools.liealgebras.characters import StarProduct
 
-A = [[1, 0], [0, 1], [-1, 1]]
-T = [sp.Symbol('t1'), sp.Symbol('t2')]
-print(StarProduct(A, T))
+matrix = [[1, 0], [0, 1], [-1, 1]]
+fugacities = [sp.Symbol('t1'), sp.Symbol('t2')]
+print(StarProduct(matrix, fugacities))
 ```
 **Output:**
 ```text
@@ -37,16 +37,17 @@ Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the corresponding
 $$ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 
 **Arguments:**
-- `G` (`str` or `RootSpace`): The Lie algebra identifier or instance.
-- `x_vars` (`list` of `sympy.Symbol`): The list of variables $x_i$.
+- `algebra` (`str` or `RootSpace`): The Lie algebra identifier or instance.
+- `fugacities` (`list` of `sympy.Symbol`): The list of fugacity variables $x_i$.
+- `slansky` (`bool`, optional): Whether to use the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 import sympy as sp
 from mqtools.liealgebras.characters import FugRoots
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-print(sp.expand(FugRoots("A2", x)))
+fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+print(sp.expand(FugRoots("A2", fugacities)))
 ```
 **Output:**
 ```text
@@ -55,24 +56,25 @@ x1**2/x2 + x1*x2 + x1/x2**2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2
 
 ### `FugRep`
 
-Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`. The weights are expanded according to their multiplicities.
+Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra characterized by the highest weight `dynkin`. The weights are expanded according to their multiplicities.
 
 **Formula:**
 $$ \left\{ \prod_i x_i^{w_i} \right\}_{w \in R} $$
 where each weight appears according to its multiplicity $m_w$.
 
 **Arguments:**
-- `G` (`str` or `RootSpace`): The Lie algebra identifier or instance.
+- `algebra` (`str` or `RootSpace`): The Lie algebra identifier or instance.
 - `dynkin` (`list` of `int`): The Dynkin labels for the highest weight.
-- `x_vars` (`list` of `sympy.Symbol`): The list of variables $x_i$.
+- `fugacities` (`list` of `sympy.Symbol`): The list of fugacity variables $x_i$.
+- `slansky` (`bool`, optional): Whether to use the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 import sympy as sp
 from mqtools.liealgebras.characters import FugRep
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-print([sp.expand(item) for item in FugRep("A2", [1, 0], x)])
+fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+print([sp.expand(item) for item in FugRep("A2", [1, 0], fugacities)])
 ```
 **Output:**
 ```text
@@ -81,23 +83,24 @@ print([sp.expand(item) for item in FugRep("A2", [1, 0], x)])
 
 ### `TFRep`
 
-Computes the character $\chi_R$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`. If no variables are provided, generic variables $z_i$ are generated.
+Computes the character $\chi_R$ of the representation $R$ of the Lie algebra characterized by the highest weight `dynkin`. If no variables are provided, generic variables $z_i$ are generated.
 
 **Formula:**
 $$ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} $$
 
 **Arguments:**
-- `G` (`str` or `RootSpace`): The Lie algebra identifier or instance.
+- `algebra` (`str` or `RootSpace`): The Lie algebra identifier or instance.
 - `dynkin` (`list` of `int`): The Dynkin labels for the highest weight.
-- `vars` (`list` of `sympy.Symbol`, optional): The list of variables $z_i$.
+- `fugacities` (`list` of `sympy.Symbol`, optional): The list of fugacity variables $z_i$. Defaults to None.
+- `slansky` (`bool`, optional): Whether to use the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 import sympy as sp
 from mqtools.liealgebras.characters import TFRep
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-print(sp.expand(TFRep("A2", [1, 0], x)))
+fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+print(sp.expand(TFRep("A2", [1, 0], fugacities)))
 ```
 **Output:**
 ```text
@@ -113,15 +116,16 @@ $$ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}
 
 **Arguments:**
 - `alg_str` (`str`): The Lie algebra string identifier.
-- `x_vars` (`list` of `sympy.Symbol`): The list of variables $x_i$.
+- `fugacities` (`list` of `sympy.Symbol`): The list of fugacity variables $x_i$.
+- `slansky` (`bool`, optional): Whether to use the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 import sympy as sp
 from mqtools.liealgebras.characters import GetAdjointChar
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-print(sp.expand(GetAdjointChar("A2", x)))
+fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+print(sp.expand(GetAdjointChar("A2", fugacities)))
 ```
 **Output:**
 ```text
