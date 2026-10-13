@@ -1,9 +1,10 @@
 """Irreducible representations, weight systems, invariants, and conjugation.
 
-This module focuses on individual irreducible representations (irreps) of Lie algebras.
-It provides algorithms for evaluating weight systems and multiplicities via Freudenthal's
-recursion formula, computing algebraic invariants (Weyl dimension, quadratic Casimir,
-Dynkin index), testing representation reality/complexity, and finding canonical names.
+This module focuses on individual irreducible representations (irreps) of
+Lie algebras. It provides algorithms for evaluating weight systems and
+multiplicities via Freudenthal's recursion formula, computing algebraic
+invariants (Weyl dimension, quadratic Casimir, Dynkin index), testing
+representation reality/complexity, and finding canonical names.
 
 Note:
     For formal direct sums of representations and Clebsch–Gordan tensor product
@@ -81,7 +82,11 @@ class Representation:
         self.dominant_weights.sort(key=level)
 
     def _build_G_matrix(self):
-        r"""Constructs the symmetric inner product metric $G$ required to evaluate scalar products $(\lambda, \mu)$ across the dominant weight lattice."""
+        r"""Constructs the symmetric inner product metric $G$.
+
+        Evaluates scalar products $(\lambda, \mu)$ across the dominant weight
+        lattice.
+        """
         A = self.rs.cartan_matrix
         n = self.rs.rank
         D_diag = [Fraction(1, 1)] * n
@@ -95,7 +100,9 @@ class Representation:
                 i = queue.pop(0)
                 for j in range(n):
                     if A[i, j] != 0 and j in unvisited:
-                        D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
+                        D_diag[j] = D_diag[i] * Fraction(
+                            int(A[j, i]), int(A[i, j])
+                        )
                         unvisited.remove(j)
                         queue.append(j)
 
@@ -115,7 +122,8 @@ class Representation:
     def inner_product(self, w1, w2, slansky: bool = False):
         """Computes inner product between two weights using Cartan metric.
 
-        Evaluates the inner product in the Dynkin basis (floating point for performance).
+        Evaluates the inner product in the Dynkin basis (floating point for
+        performance).
         """
         if slansky != self.rs.slansky:
             if slansky:
@@ -157,11 +165,15 @@ class Representation:
                 w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
         curr = tuple(w)
         while not all(
-            curr[i] >= 0 for i in range(self.rs.rank) if self.rs.cartan_matrix[i, i] > 0
+            curr[i] >= 0
+            for i in range(self.rs.rank)
+            if self.rs.cartan_matrix[i, i] > 0
         ):
             for i in range(self.rs.rank):
                 if self.rs.cartan_matrix[i, i] > 0 and curr[i] < 0:
-                    curr = self.rs.weyl_reflect(curr, i, slansky=self.rs.slansky)
+                    curr = self.rs.weyl_reflect(
+                        curr, i, slansky=self.rs.slansky
+                    )
         if slansky != self.rs.slansky:
             if slansky:
                 curr = dynkin_bourbaki_to_slansky(self.rs.alg_str, curr)
@@ -205,7 +217,9 @@ class Representation:
         for alpha in pos_roots_d:
             k = 1
             while True:
-                w_k = tuple(dom_w[i] + k * alpha[i] for i in range(self.rs.rank))
+                w_k = tuple(
+                    dom_w[i] + k * alpha[i] for i in range(self.rs.rank)
+                )
                 ref_w_k = self.reflect_to_dominant(w_k, slansky=self.rs.slansky)
                 if ref_w_k not in self.dominant_weights:
                     break
@@ -214,7 +228,9 @@ class Representation:
                 )
                 if m_wk == 0:
                     break
-                term = m_wk * self.inner_product(w_k, alpha, slansky=self.rs.slansky)
+                term = m_wk * self.inner_product(
+                    w_k, alpha, slansky=self.rs.slansky
+                )
                 total += term
                 k += 1
 
@@ -229,7 +245,9 @@ class Representation:
         """
         system = []
         for dom_w in self.dominant_weights:
-            m = self.weight_multiplicity_dominant(dom_w, slansky=self.rs.slansky)
+            m = self.weight_multiplicity_dominant(
+                dom_w, slansky=self.rs.slansky
+            )
             if m > 0:
                 orbit = {dom_w}
                 queue = collections.deque([dom_w])
@@ -237,7 +255,9 @@ class Representation:
                     w = queue.popleft()
                     for i in range(self.rs.rank):
                         if w[i] != 0:
-                            new_w = self.rs.weyl_reflect(w, i, slansky=self.rs.slansky)
+                            new_w = self.rs.weyl_reflect(
+                                w, i, slansky=self.rs.slansky
+                            )
                             if new_w not in orbit:
                                 orbit.add(new_w)
                                 queue.append(new_w)
@@ -279,7 +299,8 @@ def weyl_dimension(
     r"""Computes dimension of an irrep via the Weyl dimension formula.
 
     Scales inner products by the diagonal Cartan metric to account for
-    non-simply laced root systems, computing the product over all positive roots natively.
+    non-simply laced root systems, computing the product over all positive
+    roots natively.
     """
     if slansky != root_space.slansky:
         if slansky:
@@ -313,9 +334,13 @@ def weyl_dimension(
 def find_highest_weights_by_dimension(
     algebra: str | RootSpace, target_dim: int, slansky: bool = False
 ) -> list[tuple]:
-    r"""Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension.
+    r"""Finds highest weights corresponding to a specified dimension.
 
-    It uses a breadth-first search across the highest weight lattice. Since the Weyl dimension formula is strictly monotonically increasing with respect to the addition of any fundamental weight, the search is mathematically guaranteed to safely terminate once the evaluated dimensions exceed the `target_dim` without needing arbitrary combinatorial bounds.
+    Uses a breadth-first search across the highest weight lattice. Since the
+    Weyl dimension formula is strictly monotonically increasing with respect
+    to the addition of any fundamental weight, the search is mathematically
+    guaranteed to safely terminate once the evaluated dimensions exceed the
+    `target_dim` without needing arbitrary combinatorial bounds.
     """
     if isinstance(algebra, str):
         algebra = canonicalize_algebra(algebra)
@@ -328,7 +353,9 @@ def find_highest_weights_by_dimension(
     if target_dim == 1:
         res = [tuple([0] * rank)]
         if slansky:
-            res = [dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res]
+            res = [
+                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res
+            ]
         return res
 
     results = []
@@ -345,7 +372,9 @@ def find_highest_weights_by_dimension(
 
             if new_w not in visited:
                 visited.add(new_w)
-                dim = weyl_dimension(root_space, new_w, slansky=root_space.slansky)
+                dim = weyl_dimension(
+                    root_space, new_w, slansky=root_space.slansky
+                )
 
                 if dim == target_dim:
                     results.append(new_w)
@@ -355,11 +384,13 @@ def find_highest_weights_by_dimension(
     if slansky != root_space.slansky:
         if slansky:
             results = [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in results
+                dynkin_bourbaki_to_slansky(root_space.alg_str, w)
+                for w in results
             ]
         else:
             results = [
-                dynkin_slansky_to_bourbaki(root_space.alg_str, w) for w in results
+                dynkin_slansky_to_bourbaki(root_space.alg_str, w)
+                for w in results
             ]
     return results
 
@@ -369,7 +400,8 @@ def find_name_by_highest_weights(
 ) -> str:
     r"""Generates canonical LaTeX string for a given highest weight.
 
-    Enforces LieART/Slansky naming and sorting conventions (e.g., \overline{16}_s, 105').
+    Enforces LieART/Slansky naming and sorting conventions
+    (e.g., \overline{16}_s, 105').
     """
     alg_str = algebra if isinstance(algebra, str) else algebra.alg_str
     rs_slansky = slansky if isinstance(algebra, str) else algebra.slansky
@@ -469,9 +501,9 @@ def find_name_by_highest_weights(
 def casimir_invariant(
     root_space: RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> sp.Rational:
-    r"""Computes quadratic Casimir invariant $C_2(\lambda)$ for a representation.
+    r"""Computes quadratic Casimir $C_2(\lambda)$ for a representation.
 
-    Evaluates the inner product $\frac{1}{2}\langle \lambda, \lambda+2\rho\rangle$
+    Evaluates inner product $\frac{1}{2}\langle \lambda, \lambda+2\rho\rangle$
     in the Dynkin basis using the Cartan metric $G$.
     """
     if slansky != root_space.slansky:
@@ -585,15 +617,21 @@ def get_conjugate_irrep(
         return get_conjugate_weight(rep, algebra_name, slansky=slansky)
 
 
-def is_real_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bool:
+def is_real_irrep(
+    weight: tuple, algebra_name: str, slansky: bool = False
+) -> bool:
     r"""Assesses whether an irreducible representation is real or pseudo-real.
 
     Verifies if it is invariant under conjugation $\bar{\lambda} = \lambda$.
     """
-    return tuple(weight) == get_conjugate_weight(weight, algebra_name, slansky=slansky)
+    return tuple(weight) == get_conjugate_weight(
+        weight, algebra_name, slansky=slansky
+    )
 
 
-def is_complex_irrep(weight: tuple, algebra_name: str, slansky: bool = False) -> bool:
+def is_complex_irrep(
+    weight: tuple, algebra_name: str, slansky: bool = False
+) -> bool:
     r"""Assesses whether an irreducible representation is complex.
 
     Verifies if it transforms under conjugation $\bar{\lambda} \neq \lambda$.

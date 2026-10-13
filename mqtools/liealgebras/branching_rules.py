@@ -1,8 +1,8 @@
 """Branching rules and subalgebra embeddings for Lie algebras.
 
-This module provides data structures and algorithms for maximal regular and special
-subalgebra embeddings, projection matrices, and branching rule decompositions of
-irreducible representations (the peeling algorithm).
+This module provides data structures and algorithms for maximal regular
+and special subalgebra embeddings, projection matrices, and branching rule
+decompositions of irreducible representations (the peeling algorithm).
 """
 
 import collections
@@ -136,13 +136,35 @@ def decompose_representation(
     embedding_type: str | None = None,
     embedding_index: int = 0,
 ) -> dict:
-    r"""Computes the branching rule of an irreducible representation of a Lie algebra $\mathfrak{g}$ into representations of a regular or special maximal subalgebra $\mathfrak{h}$ via the peeling algorithm. Supports maximal, non-maximal, and tensor-product diagonal embeddings through automated graph-traversal and composite projection matrix chains.
+    r"""Computes the branching rule of an irrep into a subalgebra.
 
-    Given a highest weight $\Lambda_{\mathfrak{g}}$, the algorithm evaluates the full weight system of the representation by computing Weyl orbits and Freudenthal multiplicities. A projection matrix $P$ maps every origin weight $w$ to a projected weight $P w$ in the weight space of $\mathfrak{h}$.
+    Decomposes representations of a Lie algebra $\mathfrak{g}$ into a
+    regular or special maximal subalgebra $\mathfrak{h}$ via the peeling
+    algorithm. Supports maximal, non-maximal, and tensor-product diagonal
+    embeddings through automated graph-traversal and composite projection
+    matrix chains.
 
-    Isolating the direct sum components of $\mathfrak{h}$ requires iteratively identifying the highest weight in the projected pool, generating its full target weight system, and subtracting these weights with their multiplicities from the pool until exhaustion. The procedure returns a dictionary mapping the highest weights of the extracted $\mathfrak{h}$-representations to their multiplicities. For product subalgebras $\mathfrak{h}_1 \oplus \mathfrak{h}_2$, the keys are partitioned into nested tuples corresponding to each semisimple factor. Any $U(1)$ factors are explicitly separated as 1-tuples representing the $U(1)$ charge.
+    Given a highest weight $\Lambda_{\mathfrak{g}}$, the algorithm evaluates
+    the full weight system of the representation by computing Weyl orbits and
+    Freudenthal multiplicities. A projection matrix $P$ maps every origin
+    weight $w$ to a projected weight $P w$ in the weight space of
+    $\mathfrak{h}$.
 
-    Setting `slansky=True` interprets the input highest weight and formats the output Dynkin labels according to the Slansky numbering convention. All internal algebraic evaluations strictly adhere to the Bourbaki convention.
+    Isolating the direct sum components of $\mathfrak{h}$ requires
+    iteratively identifying the highest weight in the projected pool,
+    generating its full target weight system, and subtracting these weights
+    with their multiplicities from the pool until exhaustion. The procedure
+    returns a dictionary mapping the highest weights of the extracted
+    $\mathfrak{h}$-representations to their multiplicities. For product
+    subalgebras $\mathfrak{h}_1 \oplus \mathfrak{h}_2$, the keys are
+    partitioned into nested tuples corresponding to each semisimple factor.
+    Any $U(1)$ factors are explicitly separated as 1-tuples representing the
+    $U(1)$ charge.
+
+    Setting `slansky=True` interprets the input highest weight and formats
+    the output Dynkin labels according to the Slansky numbering convention.
+    All internal algebraic evaluations strictly adhere to the Bourbaki
+    convention.
     """
     orig_rs = RootSpace(origin_algebra, slansky=slansky)
     orig_rep = Representation(orig_rs, dynkin_label, slansky=slansky)
@@ -217,7 +239,14 @@ class _ParametrizedSpecialEmbeddings:
 
     @staticmethod
     def generate(algebra_str):
-        r"""Evaluates the origin classical Lie algebra against mathematical rules for infinite parametrized families of special embeddings. Synthesizes a list of target representations and their Slansky projection matrices, computing symmetric and antisymmetric tensor product decompositions natively."""
+        r"""Generates special embeddings for infinite parametrized families.
+
+        Evaluates the origin classical Lie algebra against mathematical rules
+        for infinite parametrized families of special embeddings. Synthesizes
+        a list of target representations and their Slansky projection
+        matrices, computing symmetric and antisymmetric tensor product
+        decompositions natively.
+        """
         import re
 
         import numpy as np
@@ -241,7 +270,8 @@ class _ParametrizedSpecialEmbeddings:
         results = SafeList()
 
         if family == "A":
-            # A_{n(n+3)/2} -> A_n (symmetric) and A_{(n-1)(n+2)/2} -> A_n (antisymmetric)
+            # A_{n(n+3)/2} -> A_n (symmetric) and
+            # A_{(n-1)(n+2)/2} -> A_n (antisymmetric)
             # Parametrized sequence generated algebraically
             import numpy as np
 
@@ -321,13 +351,16 @@ class _ParametrizedSpecialEmbeddings:
                     dynkin.append(int(current_sum[dim_c - 1]))
                     cols.append(dynkin)
 
-                # C_n convention: flip rows. wait, earlier test matched perfectly without flipping rows!
-                # Wait, I matched A9->C2 perfectly except for the [0,3] vs [4,0] difference which is an outer automorphism equivalent!
+                # C_n convention: flip rows. wait, earlier test matched
+                # perfectly without flipping rows!
+                # Wait, I matched A9->C2 perfectly except for the [0,3] vs
+                # [4,0] difference which is an outer automorphism equivalent!
                 # I will just use the columns as generated.
                 mat = np.array(cols).T.tolist()
                 results.append((f"C{n_c}", mat))
 
-            # A_{2k} -> B_k (and C_2 for k=2 since B_2 = C_2, A1 for k=1 since B_1 = A_1)
+            # A_{2k} -> B_k (and C_2 for k=2 since B_2 = C_2, A1 for k=1
+            # since B_1 = A_1)
             if rank % 2 == 0:
                 k = rank // 2
                 if k >= 1:
@@ -344,8 +377,10 @@ class _ParametrizedSpecialEmbeddings:
                         results.append(("A1", p))
                     elif k == 2:
                         # B2 is isomorphic to C2, but the paper lists it as C2.
-                        # The Dynkin labels for C2 are swapped relative to B2: (spinor, vector) instead of (vector, spinor).
-                        # We swap the rows of the projection matrix to yield C2 labels directly.
+                        # The Dynkin labels for C2 are swapped relative to
+                        # B2: (spinor, vector) instead of (vector, spinor).
+                        # We swap the rows of the projection matrix to yield
+                        # C2 labels directly.
                         p = [p[1], p[0]]
                         results.append(("C2", p))
                     else:
@@ -882,23 +917,37 @@ class _ParametrizedSpecialEmbeddings:
 
 
 class BranchingEngine:
-    r"""Computes maximal regular and special subalgebras $\mathfrak{h} \subset \mathfrak{g}$ and their corresponding projection matrices.
+    r"""Computes maximal subalgebras and corresponding projection matrices.
 
-    The projection matrix $P$ maps the weight space of the origin algebra $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$.
-    For a given representation $R_{\mathfrak{g}}$ with highest weight $\Lambda_{\mathfrak{g}}$, the branching rule decomposes
-    $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target highest weights $\Lambda_{\mathfrak{h}}$ are given by evaluating
-    $\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}}$ and recursively subtracting simple roots of $\mathfrak{h}$.
+    Evaluates maximal regular and special subalgebras
+    $\mathfrak{h} \subset \mathfrak{g}$ and their projection matrices $P$.
+    The projection matrix $P$ maps the weight space of the origin algebra
+    $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$. For a given
+    representation $R_{\mathfrak{g}}$ with highest weight
+    $\Lambda_{\mathfrak{g}}$, the branching rule decomposes
+    $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target
+    highest weights $\Lambda_{\mathfrak{h}}$ are given by evaluating
+    $\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}}$ and
+    recursively subtracting simple roots of $\mathfrak{h}$.
 
-    This class supports exhaustive classification of both regular maximal subalgebras (via extended Dynkin diagram folding
-    and node deletion) and special maximal embeddings (S-subalgebras) parametrized across infinite classical families
-    and sporadic exceptional embeddings, mapping LieART algorithms strictly into the Bourbaki basis.
+    This class supports exhaustive classification of both regular maximal
+    subalgebras (via extended Dynkin diagram folding and node deletion) and
+    special maximal embeddings (S-subalgebras) parametrized across infinite
+    classical families and sporadic exceptional embeddings, mapping LieART
+    algorithms strictly into the Bourbaki basis.
     """
 
     _dict_specials_cache = None
 
     @staticmethod
     def _get_bourbaki_to_slansky_matrix(algebra_str: str) -> np.ndarray:
-        r"""Constructs the block-diagonal permutation matrix mapping the simple root basis from the Bourbaki convention to the Slansky convention. Essential for recovering proper target alignments after evaluating legacy branching rules."""
+        r"""Constructs matrix mapping Bourbaki roots to Slansky convention.
+
+        Constructs the block-diagonal permutation matrix mapping the simple
+        root basis from the Bourbaki convention to the Slansky convention.
+        Essential for recovering proper target alignments after evaluating
+        legacy branching rules.
+        """
         algebras = [a.strip() for a in algebra_str.split("+")]
         matrices = []
 
@@ -922,7 +971,7 @@ class BranchingEngine:
     def _slansky_to_bourbaki(
         origin_alg: str, target_alg: str, M_slansky: np.ndarray
     ) -> np.ndarray:
-        """Translates a projection matrix from Slansky convention to Bourbaki convention."""
+        """Translates projection matrix from Slansky to Bourbaki basis."""
         P_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(origin_alg)
         P_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(target_alg)
         P_targ_inv = P_targ.T
@@ -930,7 +979,7 @@ class BranchingEngine:
 
     @staticmethod
     def _apply_permutation(matrix: list, cycles: list) -> list:
-        """Applies 1-indexed cycles like [[1, 2]] (swaps row 1 and 2) to the matrix."""
+        """Applies 1-indexed permutation cycles to the matrix."""
         M = np.array(matrix)
         for cycle in cycles:
             for i in range(len(cycle) - 1):
@@ -949,7 +998,8 @@ class BranchingEngine:
         """
         special_branchings = []
 
-        # Hardcoded Exceptional embeddings (from LieART Special (Type S) Embeddings)
+        # Hardcoded Exceptional embeddings (from LieART Special (Type S)
+        # Embeddings)
         # B-Series
         if algebra == "B3":
             # B3 -> A3: Permute[SemiSimpleSubalgebra[origin, 3],Cycles[{{2,3}}]]
@@ -970,7 +1020,11 @@ class BranchingEngine:
                     BranchingEngine._dict_specials_cache = json.load(f)
             except FileNotFoundError:
                 warnings.warn(
-                    f"special_embeddings.json not found at {cache_path}. Special embeddings will not be available.", stacklevel=2
+                    (
+                        f"special_embeddings.json not found at {cache_path}. "
+                        "Special embeddings will not be available."
+                    ),
+                    stacklevel=2,
                 )
                 BranchingEngine._dict_specials_cache = {}
 
@@ -1003,12 +1057,16 @@ class BranchingEngine:
 
     @staticmethod
     def _get_standard_cartan(alg: str) -> np.ndarray:
-        r"""Retrieves the exact integer Cartan matrix corresponding to the specified simple Lie algebra string."""
+        r"""Retrieves exact integer Cartan matrix for a simple Lie algebra."""
         return RootSpace(alg).cartan_matrix
 
     @staticmethod
     def _cartan_to_digraph(A: np.ndarray):
-        r"""Maps a Cartan matrix to a directed graph. Simple roots map to nodes, and non-zero Cartan matrix elements dictate the integer weights of the directed edges connecting them."""
+        r"""Maps a Cartan matrix to a directed graph.
+
+        Simple roots map to nodes, and non-zero Cartan matrix elements
+        dictate integer weights of the directed edges connecting them.
+        """
         import networkx as nx
 
         G = nx.DiGraph()
@@ -1023,7 +1081,12 @@ class BranchingEngine:
 
     @staticmethod
     def _identify_component(A_sub: np.ndarray):
-        r"""Topologically matches an unknown Cartan sub-matrix to a standard simple Lie algebra by performing a directed graph isomorphism search. Returns the recognized simple algebra identifier and the precise node permutation required to align their simple roots."""
+        r"""Topologically matches unknown Cartan sub-matrix to a Lie algebra.
+
+        Performs a directed graph isomorphism search to recognize the simple
+        algebra identifier and the precise node permutation required to align
+        their simple roots.
+        """
         import networkx as nx
 
         G_sub = BranchingEngine._cartan_to_digraph(A_sub)
@@ -1111,13 +1174,13 @@ class BranchingEngine:
 
     @staticmethod
     def _discover_regular_subalgebras(algebra: str) -> list:
-        r"""Extracts maximal regular subalgebras $\mathfrak{h} \subset \mathfrak{g}$.
+        r"""Extracts maximal regular subalgebras $\mathfrak{h}$.
 
         Systematically deletes nodes from the extended Dynkin diagram
-        characterized by prime Dynkin labels. It yields the subalgebra identifier
-        and the corresponding Bourbaki projection matrix $P$, resolving the
-        $U(1)$ charge vectors for non-semisimple targets by enforcing Weyl group
-        invariance.
+        characterized by prime Dynkin labels. It yields the subalgebra
+        identifier and the corresponding Bourbaki projection matrix $P$,
+        resolving the $U(1)$ charge vectors for non-semisimple targets by
+        enforcing Weyl group invariance.
         """
         import networkx as nx
 
@@ -1199,7 +1262,8 @@ class BranchingEngine:
         for drop_idx in range(1, n + 1):
             keep_idxs = [i for i in range(1, n + 1) if i != drop_idx]
             if len(keep_idxs) == 0:
-                # The U(1) charge vector must be invariant under the Weyl group of the regular subalgebra.
+                # The U(1) charge vector must be invariant under the Weyl
+                # group of the regular subalgebra.
                 # This requires A * v to be non-zero only at drop_idx.
                 inv_A = np.linalg.inv(rs.cartan_matrix)
                 u1_row = inv_A[:, drop_idx - 1]
@@ -1251,7 +1315,8 @@ class BranchingEngine:
 
             Proj = M_full[final_rows, :]
 
-            # The U(1) charge vector must be invariant under the Weyl group of the regular subalgebra.
+            # The U(1) charge vector must be invariant under the Weyl group
+            # of the regular subalgebra.
             inv_A = np.linalg.inv(rs.cartan_matrix)
             u1_row = inv_A[:, drop_idx - 1]
             from fractions import Fraction
@@ -1300,9 +1365,14 @@ class BranchingEngine:
 
     @staticmethod
     def get_subalgebras(algebra: str) -> list:
-        r"""Extracts the complete set of maximal subalgebras $\\mathfrak{h} \\subset \\mathfrak{g}$ for a given simple Lie algebra $\\mathfrak{g}$.
+        r"""Extracts maximal subalgebras $\mathfrak{h} \subset \mathfrak{g}$.
 
-        This includes both regular subalgebras---obtained via node deletion of the extended Dynkin diagram---and special S-subalgebras. The function yields the projection matrix $P$ in the Bourbaki convention. $P$ dictates the linear map from the weight space of $\\mathfrak{g}$ to that of $\\mathfrak{h}$.
+        Extracts the complete set of maximal subalgebras for a given simple
+        Lie algebra $\mathfrak{g}$. This includes both regular subalgebras
+        obtained via node deletion of the extended Dynkin diagram and special
+        S-subalgebras. The function yields the projection matrix $P$ in the
+        Bourbaki convention, mapping the weight space of $\mathfrak{g}$ to
+        that of $\mathfrak{h}$.
         """
         import numpy as np
 
@@ -1662,7 +1732,10 @@ def projection_matrix(
         )
     if embedding_index >= len(discovered_matrices):
         raise IndexError(
-            f"Requested embedding_index {embedding_index}, but only {len(discovered_matrices)} valid embeddings exist."
+
+                f"Requested embedding_index {embedding_index}, but only "
+                f"{len(discovered_matrices)} valid embeddings exist."
+
         )
 
     P = discovered_matrices[embedding_index]

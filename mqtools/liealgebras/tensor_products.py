@@ -19,10 +19,10 @@ if TYPE_CHECKING:
 class RepSum(dict):
     """Formal sum of irreducible representations of a semi-simple Lie algebra.
 
-    The `RepSum` class models a formal direct sum of irreducible representations,
-    functioning as a dictionary mapping each highest weight tuple to its integer
-    multiplicity. Standard algebraic operations including scalar multiplication,
-    addition, and subtraction are supported.
+    The `RepSum` class models a formal direct sum of irreducible
+    representations, functioning as a dictionary mapping each highest weight
+    tuple to its integer multiplicity. Standard algebraic operations
+    including scalar multiplication, addition, and subtraction are supported.
     """
 
     def __init__(self, root_space, *args, **kwargs):
@@ -101,7 +101,7 @@ class RepSum(dict):
 
 
 def _repsum_to_slansky(rep_sum: RepSum) -> RepSum:
-    """Helper to map the keys of a RepSum from Bourbaki to Slansky convention."""
+    """Maps keys of a RepSum from Bourbaki to Slansky convention."""
     rs = rep_sum.root_space
     comps = [s.strip() for s in rs.alg_str.split("+") if s.strip()]
     ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]

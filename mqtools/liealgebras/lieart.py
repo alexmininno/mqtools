@@ -1,14 +1,20 @@
 """DEPRECATED: This module is retained solely for backward compatibility.
 
-The monolithic `lieart` module has been decomposed into dedicated submodules:
-  - `mqtools.liealgebras.properties`: Classification, dimensions, ranks, and Dynkin conventions.
-  - `mqtools.liealgebras.root_space`: Root systems, Cartan matrices, Weyl orbits, and reflections.
-  - `mqtools.liealgebras.representations`: Representations, Freudenthal multiplicities, and invariants.
-  - `mqtools.liealgebras.tensor_products`: Direct sums (`RepSum`) and Clebsch-Gordan series (`decompose_product`).
-  - `mqtools.liealgebras.branching_rules`: Subalgebra embeddings, projection matrices, and branching rules.
+The monolithic `lieart` module has been decomposed into dedicated
+submodules:
+  - `mqtools.liealgebras.properties`: Classification, dimensions, ranks,
+    and Dynkin conventions.
+  - `mqtools.liealgebras.root_space`: Root systems, Cartan matrices,
+    Weyl orbits, and reflections.
+  - `mqtools.liealgebras.representations`: Representations, Freudenthal
+    multiplicities, and invariants.
+  - `mqtools.liealgebras.tensor_products`: Direct sums (`RepSum`) and
+    Clebsch-Gordan series (`decompose_product`).
+  - `mqtools.liealgebras.branching_rules`: Subalgebra embeddings,
+    projection matrices, and branching rules.
 
-Please update your imports to import from `mqtools.liealgebras` or the specific submodule directly.
-This module will be removed in a future release.
+Please update your imports to import from `mqtools.liealgebras` or the
+specific submodule directly. This module will be removed in a future release.
 """
 
 from .branching_rules import (

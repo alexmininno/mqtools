@@ -30,7 +30,8 @@ __all__ = [
 class RootSpace:
     """Provides algebraic structure of semi-simple Lie algebras.
 
-    Encapsulates their Cartan matrix, simple roots, positive roots, and Weyl reflections.
+    Encapsulates their Cartan matrix, simple roots, positive roots, and
+    Weyl reflections.
     """
 
     def __init__(self, alg_str, slansky: bool = False):
@@ -94,7 +95,8 @@ class RootSpace:
                     for i in range(n - 2):
                         A[i, i + 1] = -1
                         A[i + 1, i] = -1
-                    # Node n-2 (index n-3) connects to n-1 (index n-2) and n (index n-1)
+                    # Node n-2 (index n-3) connects to n-1 (index n-2) and
+                    # n (index n-1)
                     A[n - 3, n - 2] = -1
                     A[n - 2, n - 3] = -1
                     A[n - 3, n - 1] = -1
@@ -147,7 +149,11 @@ class RootSpace:
         self.D_int = self._compute_D_int()
 
     def _compute_D_int(self):
-        r"""Evaluates the diagonal scaling matrix $D$ mapping the symmetrized inner product metric $G = A^{-1} D$. Ensures exact rational arithmetic for non-simply laced root lengths."""
+        r"""Evaluates diagonal scaling matrix $D$ for symmetrized metric $G$.
+
+        Maps $G = A^{-1} D$ to ensure exact rational arithmetic for
+        non-simply laced root lengths.
+        """
         n = self.rank
         A = self.cartan_matrix
         if n == 0:
@@ -173,7 +179,8 @@ class RootSpace:
     def get_positive_roots_simple(self):
         """Constructs positive roots expressed in the basis of simple roots.
 
-        Iteratively adds simple roots and verifies containment within the root system.
+        Iteratively adds simple roots and verifies containment within the root
+        system.
         """
         if self._positive_roots_simple is not None:
             return self._positive_roots_simple
@@ -249,7 +256,7 @@ class RootSpace:
         return res_tup
 
     def dominant_weight_system(self, highest_weight, slansky: bool = False):
-        """Constructs the system of dominant weights bounded by a highest weight.
+        """Constructs system of dominant weights bounded by a highest weight.
 
         Iteratively subtracts positive roots.
         """
@@ -289,7 +296,7 @@ class RootSpace:
         return res
 
     def get_orthogonal_simple_roots(self):
-        """Constructs an explicit matrix of simple roots embedded in an orthogonal basis."""
+        """Constructs matrix of simple roots in an orthogonal basis."""
         n = self.rank
         alg = self.alg_str[0]
 
@@ -375,7 +382,8 @@ class RootSpace:
 
         Args:
             weight (tuple): The weight in Dynkin labels.
-            slansky (bool): Whether the input weight and output basis use Slansky numbering.
+            slansky (bool): Whether the input weight and output basis use
+                Slansky numbering.
 
         Returns:
             tuple: The weight coordinates in the alpha-basis.
@@ -402,7 +410,8 @@ class RootSpace:
 
         Args:
             root (tuple): The root in alpha-basis coordinates.
-            slansky (bool): Whether the input root and output labels use Slansky numbering.
+            slansky (bool): Whether the input root and output labels use
+                Slansky numbering.
 
         Returns:
             tuple: The root coordinates in the Dynkin basis (Omega-basis).
@@ -439,7 +448,7 @@ class RootSpace:
         return coroots.pinv().T
 
     def get_orthogonal_positive_roots(self):
-        """Returns the set of positive roots evaluated in the orthogonal basis."""
+        """Returns positive roots evaluated in the orthogonal basis."""
         pos_simple = self.get_positive_roots_simple()
         simple_ort = self.get_orthogonal_simple_roots()
         roots_ort = []
@@ -451,7 +460,7 @@ class RootSpace:
 
 
 def parse_algebra(alg_str):
-    """Instantiates a RootSpace object given the standard string name of the algebra."""
+    """Instantiates a RootSpace given standard algebra name."""
     alg_str = canonicalize_algebra(alg_str)
     if alg_str == "U1":
         return None  # U1 handler

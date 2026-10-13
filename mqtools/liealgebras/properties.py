@@ -1,8 +1,9 @@
-"""General Lie algebra classification, aliases, dimensions, and Dynkin basis conversions.
+"""General Lie algebra classification, dimensions, and Dynkin conversions.
 
-This module provides foundational algorithms for canonicalizing Lie algebra names,
-evaluating adjoint dimensions and ranks, identifying algebras matching given
-dimensions, and converting Dynkin labels between Bourbaki and Slansky conventions.
+This module provides foundational algorithms for canonicalizing Lie algebra
+names, evaluating adjoint dimensions and ranks, identifying algebras
+matching given dimensions, and converting Dynkin labels between Bourbaki
+and Slansky conventions.
 """
 
 import contextlib
@@ -79,7 +80,7 @@ def dim_of(algebra_name: str) -> int:
 
 
 def rank_of(algebra_name: str) -> int:
-    """Returns the rank of the specified Lie algebra or a direct sum of Lie algebras."""
+    """Returns the rank of a Lie algebra or direct sum of Lie algebras."""
     algebra_name = canonicalize_algebra(algebra_name)
     if " + " in algebra_name:
         return sum(rank_of(a) for a in algebra_name.split(" + "))
@@ -272,7 +273,8 @@ def get_slansky_permutation(comps: list) -> list:
     """Returns index permutation P mapping Slansky nodes to Bourbaki indices.
 
     `P[i]` is the Bourbaki index corresponding to the i-th Slansky node.
-    Correctly handles product algebras by shifting the indices of each component.
+    Correctly handles product algebras by shifting the indices of each
+    component.
     """
     perm = []
     offset = 0

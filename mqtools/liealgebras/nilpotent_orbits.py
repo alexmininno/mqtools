@@ -1,8 +1,9 @@
 r"""Nilpotent orbit classification and branching rules.
 
-This module provides a rigorous algebraic catalog of nilpotent orbits for classical
-and exceptional Lie algebras, integrating their Jacobson--Morozov \mathfrak{sl}_2-triples,
-weighted Dynkin diagrams, and representation branching decompositions.
+This module provides a rigorous algebraic catalog of nilpotent orbits for
+classical and exceptional Lie algebras, integrating their Jacobson--Morozov
+$\mathfrak{sl}_2$-triples, weighted Dynkin diagrams, and representation
+branching decompositions.
 """
 
 from collections import Counter
@@ -52,7 +53,9 @@ def dual_partition(partition: list[int]) -> list[int]:
 
 
 # Complete exceptional nilpotent orbit classifications
-# Format: {algebra: {label: {"dim": complex_dim, "d": weighted_dynkin_bourbaki, "f": centralizer}}}
+# Format: {algebra: {label: {"dim": complex_dim,
+#                            "d": weighted_dynkin_bourbaki,
+#                            "f": centralizer}}}
 EXCEPTIONAL_ORBITS: dict[str, dict[str, dict[str, object]]] = {
     "G2": {
         "0": {"dim": 0, "d": [0, 0], "f": "G2"},
@@ -235,9 +238,10 @@ def classical_partition_to_weighted_dynkin(
 ) -> list[int]:
     r"""Constructs the weighted Dynkin diagram for a classical nilpotent orbit.
 
-    Under the Jacobson--Morozov theorem, the semisimple generator $h$ in the standard
-    matrix representation has integer eigenvalues sorted non-increasingly. The simple
-    roots evaluate on $h$ to yield the Dynkin labels $d_i = \alpha_i(h)$.
+    Under the Jacobson--Morozov theorem, the semisimple generator $h$ in
+    the standard matrix representation has integer eigenvalues sorted
+    non-increasingly. The simple roots evaluate on $h$ to yield the Dynkin
+    labels $d_i = \alpha_i(h)$.
 
     Args:
         algebra: Classical algebra Cartan label (e.g., 'A3', 'B2', 'C3', 'D4').
@@ -248,7 +252,8 @@ def classical_partition_to_weighted_dynkin(
         List of integers representing the weighted Dynkin diagram.
 
     Raises:
-        ValueError: If the partition violates parity constraints for the algebra family.
+        ValueError: If the partition violates parity constraints for the
+            algebra family.
     """
     fam = algebra[0].upper()
     try:
@@ -263,43 +268,64 @@ def classical_partition_to_weighted_dynkin(
         expected_n = rank + 1
         if sum(partition) != expected_n:
             raise ValueError(
-                f"Partition {partition} does not sum to {expected_n} for {algebra}"
+
+                    f"Partition {partition} does not sum to {expected_n} "
+                    f"for {algebra}"
+
             )
     elif fam == "B":
         expected_n = 2 * rank + 1
         if sum(partition) != expected_n:
             raise ValueError(
-                f"Partition {partition} does not sum to {expected_n} for {algebra}"
+
+                    f"Partition {partition} does not sum to {expected_n} "
+                    f"for {algebra}"
+
             )
         counts = Counter(partition)
         for part, count in counts.items():
             if part % 2 == 0 and count % 2 != 0:
                 raise ValueError(
-                    f"Even part {part} must appear with even multiplicity in SO({expected_n})"
+
+                        f"Even part {part} must appear with even multiplicity "
+                        f"in SO({expected_n})"
+
                 )
     elif fam == "C":
         expected_n = 2 * rank
         if sum(partition) != expected_n:
             raise ValueError(
-                f"Partition {partition} does not sum to {expected_n} for {algebra}"
+
+                    f"Partition {partition} does not sum to {expected_n} "
+                    f"for {algebra}"
+
             )
         counts = Counter(partition)
         for part, count in counts.items():
             if part % 2 != 0 and count % 2 != 0:
                 raise ValueError(
-                    f"Odd part {part} must appear with even multiplicity in Sp({expected_n})"
+
+                        f"Odd part {part} must appear with even multiplicity "
+                        f"in Sp({expected_n})"
+
                 )
     elif fam == "D":
         expected_n = 2 * rank
         if sum(partition) != expected_n:
             raise ValueError(
-                f"Partition {partition} does not sum to {expected_n} for {algebra}"
+
+                    f"Partition {partition} does not sum to {expected_n} "
+                    f"for {algebra}"
+
             )
         counts = Counter(partition)
         for part, count in counts.items():
             if part % 2 == 0 and count % 2 != 0:
                 raise ValueError(
-                    f"Even part {part} must appear with even multiplicity in SO({expected_n})"
+
+                        f"Even part {part} must appear with even multiplicity "
+                        f"in SO({expected_n})"
+
                 )
     else:
         raise ValueError(
@@ -333,20 +359,30 @@ def classical_partition_to_weighted_dynkin(
 
 
 class NilpotentOrbit:
-    r"""Represents a nilpotent orbit $\mathcal{O}_e$ in a semi-simple Lie algebra $\mathfrak{g}$.
+    r"""Represents a nilpotent orbit $\mathcal{O}_e$ in algebra $\mathfrak{g}$.
 
-    Under the Jacobson--Morozov theorem, any non-zero nilpotent element $e \in \mathfrak{g}$ can be
-    embedded into an $\mathfrak{sl}_2$-triple $(e, h, f)$ satisfying $[h, e] = 2e$, $[h, f] = -2f$, and
-    $[e, f] = h$. The semisimple element $h$ lies in the Cartan subalgebra $\mathfrak{h}$, and its
-    eigenvalues on simple roots define the weighted Dynkin diagram (Dynkin characteristic):
+    Under the Jacobson--Morozov theorem, any non-zero nilpotent element
+    $e \in \mathfrak{g}$ can be embedded into an $\mathfrak{sl}_2$-triple
+    $(e, h, f)$ satisfying $[h, e] = 2e$, $[h, f] = -2f$, and $[e, f] = h$.
+    The semisimple element $h$ lies in the Cartan subalgebra $\mathfrak{h}$,
+    and its eigenvalues on simple roots define the weighted Dynkin diagram
+    (Dynkin characteristic):
     $$d_i = \alpha_i(h) \in \{0, 1, 2\}.$$
 
     The orbit $\mathcal{O}_e$ has complex dimension:
-    $$\dim_{\mathbb{C}} \mathcal{O}_e = \dim \mathfrak{g} - \dim \mathfrak{c}_{\mathfrak{g}}(e),$$
-    where $\mathfrak{c}_{\mathfrak{g}}(e) = \ker(\mathrm{ad}_e)$ is the centralizer of $e$ in $\mathfrak{g}$.
-    Under the $\mathfrak{sl}_2$ branching of the adjoint representation:
-    $$\mathrm{adj}(\mathfrak{g}) \downarrow \mathfrak{sl}_2 \cong \bigoplus_k m_k [k],$$
-    the centralizer dimension equals the total multiplicity $\dim \mathfrak{c}_{\mathfrak{g}}(e) = \sum_k m_k$.
+    $$
+    \dim_{\mathbb{C}} \mathcal{O}_e =
+    \dim \mathfrak{g} - \dim \mathfrak{c}_{\mathfrak{g}}(e),
+    $$
+    where $\mathfrak{c}_{\mathfrak{g}}(e) = \ker(\mathrm{ad}_e)$ is the
+    centralizer of $e$ in $\mathfrak{g}$. Under the $\mathfrak{sl}_2$
+    branching of the adjoint representation:
+    $$
+    \mathrm{adj}(\mathfrak{g}) \downarrow \mathfrak{sl}_2 \cong
+    \bigoplus_k m_k [k],
+    $$
+    the centralizer dimension equals the total multiplicity:
+    $$\dim \mathfrak{c}_{\mathfrak{g}}(e) = \sum_k m_k.$$
     """
 
     def __init__(
@@ -367,7 +403,7 @@ class NilpotentOrbit:
         self.partition = list(partition) if partition is not None else None
 
     def weighted_dynkin_diagram(self, slansky: bool = False) -> list[int]:
-        """Returns the weighted Dynkin diagram in Bourbaki or Slansky convention."""
+        """Returns weighted Dynkin diagram in Bourbaki or Slansky basis."""
         if slansky:
             return dynkin_bourbaki_to_slansky(
                 self.algebra, self.weighted_dynkin
@@ -375,15 +411,16 @@ class NilpotentOrbit:
         return list(self.weighted_dynkin)
 
     def sl2_projection_matrix(self, slansky: bool = False) -> np.ndarray:
-        r"""Constructs the projection matrix $P$ embedding the $\mathfrak{sl}_2$-triple into $\mathfrak{g}$.
+        r"""Constructs projection matrix $P$ embedding $\mathfrak{sl}_2$.
 
-        The projection matrix maps weight vectors $w$ in the Dynkin basis of $\mathfrak{g}$ to the
-        weight lattice of $\mathfrak{sl}_2$:
+        The projection matrix maps weight vectors $w$ in the Dynkin basis of
+        $\mathfrak{g}$ to the weight lattice of $\mathfrak{sl}_2$:
         $$P = (A^{-1} d)^T,$$
-        where $A$ is the Cartan matrix of $\mathfrak{g}$ and $d$ is the weighted Dynkin diagram.
+        where $A$ is the Cartan matrix of $\mathfrak{g}$ and $d$ is the
+        weighted Dynkin diagram.
 
         Args:
-            slansky: If True, aligns the columns with Slansky simple root indexing.
+            slansky: If True, aligns columns with Slansky simple root indexing.
 
         Returns:
             A $1 \times r$ projection matrix.
@@ -403,7 +440,10 @@ class NilpotentOrbit:
     def branch_irrep(
         self, dynkin_label: list | tuple, slansky: bool = False
     ) -> RepSum:
-        r"""Decomposes an irreducible representation of $\mathfrak{g}$ under the embedding $\mathfrak{sl}_2 \hookrightarrow \mathfrak{g}$.
+        r"""Decomposes an irrep under $\mathfrak{sl}_2$.
+
+        Decomposes under the embedding
+        $\mathfrak{sl}_2 \hookrightarrow \mathfrak{g}$.
 
         Args:
             dynkin_label: Highest weight Dynkin labels of the representation.
@@ -420,12 +460,16 @@ class NilpotentOrbit:
         return decompose_irrep(rep, RootSpace("A1"), P, slansky=slansky)
 
     def branch_adjoint(self, slansky: bool = False) -> RepSum:
-        r"""Decomposes the adjoint representation of $\mathfrak{g}$ under $\mathfrak{sl}_2$."""
+        r"""Decomposes adjoint representation under $\mathfrak{sl}_2$."""
         adj_hw = adjoint_highest_weight(self.algebra, slansky=slansky)
         return self.branch_irrep(adj_hw, slansky=slansky)
 
     def dim_from_branching(self, slansky: bool = False) -> int:
-        r"""Evaluates the orbit dimension $\dim_{\mathbb{C}} \mathcal{O}_e = \dim \mathfrak{g} - \dim \mathfrak{c}_{\mathfrak{g}}(e)$ via branching."""
+        r"""Evaluates orbit dimension via adjoint branching.
+
+        Computes $\dim_{\mathbb{C}} \mathcal{O}_e = \dim \mathfrak{g} -
+        \dim \mathfrak{c}_{\mathfrak{g}}(e)$.
+        """
         decomp = self.branch_adjoint(slansky=slansky)
         c_dim = sum(decomp.values())
         g_dim = dim_of(self.algebra)
@@ -446,7 +490,7 @@ class NilpotentOrbit:
 
 
 class NilpotentOrbitCatalog:
-    """Catalog of nilpotent orbits, dimension formulas, and branching embeddings."""
+    """Catalog of nilpotent orbits and branching embeddings."""
 
     @staticmethod
     def dim_su(n: int, partition: list[int]) -> int:
@@ -519,7 +563,7 @@ class NilpotentOrbitCatalog:
 
     @staticmethod
     def get_exceptional_orbits() -> dict[str, dict[str, int]]:
-        """Returns a dictionary mapping exceptional algebra -> {Bala-Carter label: dimension}."""
+        """Returns mapping of exceptional algebra to label and dimension."""
         return {
             alg: {
                 label: info["dim"]
@@ -576,7 +620,7 @@ class NilpotentOrbitCatalog:
     def get_orbit(
         cls, algebra: str, label_or_partition: str | list[int]
     ) -> NilpotentOrbit:
-        """Retrieves a NilpotentOrbit instance by algebra and label or partition."""
+        """Retrieves NilpotentOrbit by algebra and label or partition."""
         canon = canonicalize_algebra(algebra)
         fam = canon[0].upper()
 
@@ -609,7 +653,8 @@ class NilpotentOrbitCatalog:
                     raise ValueError
             except Exception as err:
                 raise ValueError(
-                    f"Classical orbit label must be an integer partition: {label_or_partition}"
+                    "Classical orbit label must be an integer partition: "
+                    f"{label_or_partition}"
                 ) from err
         else:
             part = list(label_or_partition)
@@ -634,7 +679,7 @@ class NilpotentOrbitCatalog:
 
     @classmethod
     def get_orbits(cls, algebra: str) -> list[NilpotentOrbit]:
-        """Returns all nilpotent orbits for an exceptional or classical algebra."""
+        """Returns all nilpotent orbits for an algebra."""
         canon = canonicalize_algebra(algebra)
         fam = canon[0].upper()
         if fam in ["G", "F", "E"]:
@@ -708,6 +753,6 @@ class NilpotentOrbitCatalog:
         dynkin_label: list | tuple,
         slansky: bool = False,
     ) -> RepSum:
-        """Branches a representation of algebra under the specified nilpotent orbit embedding."""
+        """Branches representation under nilpotent orbit embedding."""
         orb = cls.get_orbit(algebra, label_or_partition)
         return orb.branch_irrep(dynkin_label, slansky=slansky)
