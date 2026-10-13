@@ -19,9 +19,6 @@ except ImportError:
     pass
 
 
-from .utils import *
-
-
 @njit
 def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
     r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v).

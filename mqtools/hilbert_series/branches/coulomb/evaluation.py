@@ -22,9 +22,25 @@ except ImportError:
     pass
 
 
-from .numba_compute import *
-from .utils import *
-from .utils import _get_vector_dim_2x, _truncate_poly
+from .numba_compute import (
+    compute_dfs_numba,
+    compute_dfs_numba_branch,
+    compute_dfs_parallel_numba,
+    compute_dfs_parallel_refined_numba,
+    compute_dfs_parallel_refined_numba_branch,
+    compute_dfs_refined_numba,
+    compute_dfs_refined_numba_branch,
+    compute_dp_numba,
+    compute_dp_numba_branch,
+)
+from .utils import (
+    _get_vector_dim_2x,
+    _truncate_poly,
+    estimate_hs_complexity,
+    get_best_cut_vertex,
+    local_monopole_dim_2x,
+    prefactor_series_2x,
+)
 
 
 def _evaluate_hs_coulomb(
