@@ -366,7 +366,7 @@ def generate_subgroup(
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
-    idx_to_node = {i: n for i, n in enumerate(nodes)}
+    idx_to_node = dict(enumerate(nodes))
 
     def cycles_to_perm(cycles):
         perm = list(range(n_nodes))
@@ -428,7 +428,7 @@ def find_all_subgroups(
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
-    idx_to_node = {i: n for i, n in enumerate(nodes)}
+    idx_to_node = dict(enumerate(nodes))
 
     def cycles_to_perm(cycles):
         perm = list(range(n_nodes))

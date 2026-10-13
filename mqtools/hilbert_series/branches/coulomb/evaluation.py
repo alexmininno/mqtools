@@ -472,9 +472,9 @@ def _evaluate_hs_coulomb(
                         pow_vals[i] = poly
 
                     if combined_table is None:
-                        combined_table = {
-                            k: v for k, v in zip(branch_keys, pow_vals, strict=False)
-                        }
+                        combined_table = dict(
+                            zip(branch_keys, pow_vals, strict=False)
+                        )
                     else:
                         new_table = {}
                         for i, k in enumerate(branch_keys):
@@ -514,9 +514,9 @@ def _evaluate_hs_coulomb(
                         pow_vals[i] = poly
 
                     if combined_table is None:
-                        combined_table = {
-                            k: v for k, v in zip(branch_keys, pow_vals, strict=False)
-                        }
+                        combined_table = dict(
+                            zip(branch_keys, pow_vals, strict=False)
+                        )
                     else:
                         new_table = {}
                         for i, k in enumerate(branch_keys):
@@ -1502,9 +1502,9 @@ def _evaluate_hs_twisted_element(
                     )
 
                     if combined_table is None:
-                        combined_table = {
-                            k: v for k, v in zip(branch_keys, branch_vals, strict=False)
-                        }
+                        combined_table = dict(
+                            zip(branch_keys, branch_vals, strict=False)
+                        )
                     else:
                         new_table = {}
                         arr_size = branch_vals.shape[1]
