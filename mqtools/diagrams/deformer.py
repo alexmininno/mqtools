@@ -19,7 +19,7 @@ class DeformerDiagram(BaseDiagram):
     """
 
     def _get_quiver_hash(self, q) -> str:
-        """Generates a Weisfeiler-Lehman graph hash for a quiver, ignoring is_rebalancing."""
+        """Generates a graph hash for a quiver, ignoring is_rebalancing."""
         g = q.graph.copy()
         for i, data in g.nodes(data=True):
             node_data = data["data"]
@@ -56,17 +56,21 @@ class DeformerDiagram(BaseDiagram):
         return nm.is_isomorphic()
 
     def build(self, max_depth: int | None = None, rank_limit: int = 10):
-        """Recursively builds the deformation diagram by applying `QuiverDeformer`.
+        """Recursively builds diagram by applying `QuiverDeformer`.
 
         Valid transitions are retained only if the resulting quiver is:
         1. Connected.
         2. Classified as a 'Good' theory.
-        3. Possesses the exact same Higgs Branch dimension as the original parent quiver.
-        4. Is not a scaled affine quiver (to prevent infinite looping or trivial deformations).
+        3. Possesses the exact same Higgs Branch dimension as the original
+           parent quiver.
+        4. Is not a scaled affine quiver (to prevent infinite looping or
+           trivial deformations).
 
         Args:
-            max_depth (int, optional): The maximum depth to traverse in the deformation tree.
-            rank_limit (int): The maximum rank of Dynkin templates to consider for subtraction.
+            max_depth (int, optional): The maximum depth to traverse in the
+                deformation tree.
+            rank_limit (int): The maximum rank of Dynkin templates to consider
+                for subtraction.
         """
         root_id = self._add_quiver_node(self.parent_quiver)
         target_hb = self.parent_quiver.dim_hb()
@@ -138,11 +142,13 @@ class DeformerDiagram(BaseDiagram):
     def plot(self, **kwargs):
         """Renders the directed graph of valid quiver deformations.
 
-        Nodes are labelled by their respective quiver geometries and connected by directed edges
-        that correspond to the applied scaled Dynkin subtractions.
+        Nodes are labelled by their respective quiver geometries and connected
+        by directed edges that correspond to the applied scaled Dynkin
+        subtractions.
 
         Arguments:
-            **kwargs: Arbitrary keyword arguments passed directly to the `BaseDiagram.plot` method.
+            **kwargs: Arbitrary keyword arguments passed directly to the
+                `BaseDiagram.plot` method.
         """
         if "title" not in kwargs:
             kwargs["title"] = "Deformer Diagram of Quiver Deformations"

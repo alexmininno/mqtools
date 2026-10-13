@@ -17,10 +17,13 @@ from .subquiver import SubQuiver
 class BaseQuotientSubtraction(BaseDeformer):
     r"""Base class for evaluating quotient quiver subtractions on moduli space.
 
-    It implements topological matching algorithms---specifically the External Leg Rule and the Junction Rule---which govern how singular or negative-rank configurations intersect with the parent quiver topology.
+    It implements topological matching algorithms---specifically the External
+    Leg Rule and the Junction Rule---which govern how singular or
+    negative-rank configurations intersect with the parent quiver topology.
 
     Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
+    - `quiver` (`Quiver`): The parent quiver from which the quotient
+      structure is subtracted.
     r
     """
 
@@ -112,10 +115,13 @@ class BaseQuotientSubtraction(BaseDeformer):
             current_mapping[current_q] = t_node
             visited.add(current_q)
 
-            # Check Junction Rule: if current_q is a junction, t_node must be trailing rank <= 2
+            # Check Junction Rule: if current_q is a junction, t_node must
+            # be trailing rank <= 2.
             # For a linear template 1..n..1, trailing means after the peak.
-            # We approximate this physically: if degree > 2, t_rank must be <= 2.
-            # (A rigorous check would ensure it's on the descending slope, but rank <= 2 is standard)
+            # We approximate this physically: if degree > 2, t_rank must
+            # be <= 2.
+            # (A rigorous check would ensure it's on the descending slope,
+            # but rank <= 2 is standard)
             if (
                 q_g.degree(current_q) > 2
                 and t_g.nodes[t_node]["data"].rank > 2
@@ -156,8 +162,9 @@ class BaseQuotientSubtraction(BaseDeformer):
     ) -> Generator[tuple[str, list[SubQuiver], Quiver]]:
         r"""Yields quotient quiver subtractions.
 
-        If a subtraction extends past a junction, multiple alignments may exist.
-        The Union Rule dictates that these are yielded together as a List of SubQuivers.
+        If a subtraction extends past a junction, multiple alignments may
+        exist. The Union Rule dictates that these are yielded together as a
+        List of SubQuivers.
         r.
         """
         seen_signatures = set()
@@ -173,8 +180,10 @@ class BaseQuotientSubtraction(BaseDeformer):
 
                 for mapping in self._match_quotient_subgraph(None, template):
                     # Only collect mappings starting from this specific leaf
-                    # (Though _match_quotient_subgraph yields all, we filter here by leaf)
-                    # The mapping maps q_idx -> t_idx. We know t_path[0] maps to q_leaf.
+                    # (Though _match_quotient_subgraph yields all, we filter
+                    # here by leaf)
+                    # The mapping maps q_idx -> t_idx. We know t_path[0] maps
+                    # to q_leaf.
                     t_leaves = [
                         n
                         for n in template.graph.nodes()
@@ -277,8 +286,8 @@ class BaseQuotientSubtraction(BaseDeformer):
                 if not result.graph.nodes[i]["data"].is_flavor
             ]
 
-            # We assume result excess is 0 for unframed nodes, but original excess must be tracked
-            # from before rank reduction.
+            # We assume result excess is 0 for unframed nodes, but original
+            # excess must be tracked from before rank reduction.
             original_excess = {
                 i: result.graph.nodes[i]["data"].excess_number
                 for i in remaining_nodes
@@ -323,10 +332,13 @@ class BaseQuotientSubtraction(BaseDeformer):
 class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
     r"""Implements $\text{SU}(n)$ quotient quiver subtraction.
 
-    To rebalance the configuration, the algorithm connects a single $\text{U}(1)$ gauge node to restore the original excess configuration of the surviving nodes.
+    To rebalance the configuration, the algorithm connects a single
+    $\text{U}(1)$ gauge node to restore the original excess configuration
+    of the surviving nodes.
 
     Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
+    - `quiver` (`Quiver`): The parent quiver from which the quotient
+      structure is subtracted.
     r
     """
 
@@ -351,12 +363,18 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
 class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     r"""Implements classical quotient quiver subtractions.
 
-    Supports $\text{USp}(2n)$, $\text{SO}(2n)$, and $\text{SO}(2n+1)$ configurations.
-    For $\text{USp}$ subtractions, the junction gauge node $\text{U}(j)$ splits into $\text{U}(\lceil j/2 \rceil)$ and $\text{U}(\lfloor j/2 \rfloor)$, preserving all incident edges. For $\text{SO}$ subtractions, the connecting edge weights double, identifying the junction as a long root.
+    Supports $\text{USp}(2n)$, $\text{SO}(2n)$, and $\text{SO}(2n+1)$
+    configurations. For $\text{USp}$ subtractions, the junction gauge node
+    $\text{U}(j)$ splits into $\text{U}(\lceil j/2 \rceil)$ and
+    $\text{U}(\lfloor j/2 \rfloor)$, preserving all incident edges. For
+    $\text{SO}$ subtractions, the connecting edge weights double,
+    identifying the junction as a long root.
 
     Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
-    - `target_graph_type` (`str`): The algebraic type of the resulting graph (e.g., "B", "C").
+    - `quiver` (`Quiver`): The parent quiver from which the quotient
+      structure is subtracted.
+    - `target_graph_type` (`str`): The algebraic type of the resulting
+      graph (e.g., "B", "C").
     """
 
     def __init__(
@@ -385,8 +403,9 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
         import math
 
         if self.subtraction_type == "USp":
-            # Find the junction node (the only remaining node that was connected to the subtracted leg)
-            # Since the subtracted nodes are gone, the node that lost excess is the junction
+            # Find the junction node (the only remaining node that was
+            # connected to the subtracted leg). Since the subtracted nodes
+            # are gone, the node that lost excess is the junction.
             junctions = [
                 i
                 for i in remaining_nodes
@@ -439,10 +458,13 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
 class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
     r"""Implements quotient quiver subtraction for orthosymplectic theories.
 
-    To rebalance the configuration and preserve the alternating algebra, the engine connects a $C_1$ (i.e., $\text{USp}(2)$) gauge node to the surviving junction nodes.
+    To rebalance the configuration and preserve the alternating algebra,
+    the engine connects a $C_1$ (i.e., $\text{USp}(2)$) gauge node to the
+    surviving junction nodes.
 
     Arguments:
-    - `quiver` (`Quiver`): The parent quiver from which the quotient structure is subtracted.
+    - `quiver` (`Quiver`): The parent quiver from which the quotient
+      structure is subtracted.
     r
     """
 

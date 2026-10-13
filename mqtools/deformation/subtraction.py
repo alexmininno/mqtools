@@ -17,9 +17,10 @@ from .subquiver import SubQuiver, SubQuiverIterator
 class QuiverSubtraction(BaseDeformer):
     """Engine for identifying and performing Affine Dynkin Quiver Subtractions.
 
-    This class provides the mechanism to find valid affine Dynkin subquivers within
-    the parent quiver and "subtract" them by reducing the node ranks and inserting
-    a U(1) rebalancing node to preserve the excess of the remaining gauge nodes.
+    This class provides the mechanism to find valid affine Dynkin subquivers
+    within the parent quiver and "subtract" them by reducing node ranks and
+    inserting a U(1) rebalancing node to preserve the excess of the remaining
+    gauge nodes.
     """
 
     def find_subtractions(
@@ -30,16 +31,21 @@ class QuiverSubtraction(BaseDeformer):
     ) -> Generator[tuple[str, SubQuiver, Quiver]]:
         """Yields all valid affine quiver subtractions.
 
-        A subtraction is valid if the target subquiver matches an affine Dynkin template
-        and the ranks of the subquiver nodes are greater than or equal to the template's.
+        A subtraction is valid if the target subquiver matches an affine
+        Dynkin template and the ranks of the subquiver nodes are greater
+        than or equal to the template's.
 
         Args:
-            rank_limit (int): The maximum rank size of templates to consider. Defaults to 10.
-            algebra (Union[str, List[str]], optional): Specific algebra families to search for.
-            keep_connected (bool): If True, only yield subtractions that do not disconnect the remaining parent quiver. Defaults to False.
+            rank_limit (int): The maximum rank size of templates to consider.
+                Defaults to 10.
+            algebra (Union[str, List[str]], optional): Specific algebra
+                families to search for.
+            keep_connected (bool): If True, only yield subtractions that do not
+                disconnect the remaining parent quiver. Defaults to False.
 
         Yields:
-            Tuple[str, SubQuiver, Quiver]: A tuple containing the algebra name, the matched `SubQuiver`, and the affine `Quiver` template.
+            Tuple[str, SubQuiver, Quiver]: A tuple containing the algebra name,
+                the matched `SubQuiver`, and the affine `Quiver` template.
         """
         # 1. Get Subquivers (min_nodes=1 for Subtraction)
         it = SubQuiverIterator(self.quiver, min_nodes=1)
@@ -96,16 +102,27 @@ class QuiverSubtraction(BaseDeformer):
     def _rebalance(
         self, result: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
-        r"""Restores the excess invariants of the nodes surviving the quiver subtraction.
+        r"""Restores the excess invariants of the nodes surviving subtraction.
 
-        An affine Dynkin subtraction reduces the ranks of selected gauge nodes, inherently altering the topological excess $e_i$ of the adjacent remaining nodes. A new rebalancing gauge node is introduced to strictly restore this original excess configuration.
+        An affine Dynkin subtraction reduces the ranks of selected gauge
+        nodes, inherently altering the topological excess $e_i$ of the
+        adjacent remaining nodes. A new rebalancing gauge node is introduced to
+        strictly restore this original excess configuration.
 
-        The chosen gauge algebra depends on the overarching structure of the parent quiver. For standard unitary graphs, the algorithm attaches a $\text{U}(1)$ gauge node. For orthosymplectic (OS) quivers undergoing standard Kraft--Procesi transitions, preserving the OS algebra mandates the insertion of a $C_1 \simeq \text{USp}(2)$ gauge node. The method computes the rank-depleted excess and links weighted edges from the surviving nodes to the rebalancing node such that $\Delta e_i = 0$.
+        The chosen gauge algebra depends on the overarching structure of the
+        parent quiver. For standard unitary graphs, the algorithm attaches a
+        $\text{U}(1)$ gauge node. For orthosymplectic (OS) quivers undergoing
+        standard Kraft--Procesi transitions, preserving the OS algebra
+        mandates the insertion of a $C_1 \simeq \text{USp}(2)$ gauge node. The
+        method computes the rank-depleted excess and links weighted edges from
+        the surviving nodes to the rebalancing node such that $\Delta e_i = 0$.
 
         Args:
             result (Quiver): The active quiver undergoing subtraction.
-            remaining_nodes (List[int]): The indices of the nodes that survive the subtraction.
-            original_excess (dict): A mapping of node indices to their pre-subtraction excess values.
+            remaining_nodes (List[int]): The indices of the nodes that survive
+                the subtraction.
+            original_excess (dict): A mapping of node indices to their
+                pre-subtraction excess values.
         """
         rebalance_idx = result.n
         if self.quiver.graph_type == "OS":
@@ -134,20 +151,21 @@ class QuiverSubtraction(BaseDeformer):
     def apply_subtraction(self, sub: SubQuiver, template: Quiver) -> Quiver:
         """Performs the subtraction operation and rebalances the quiver.
 
-        The ranks of the target nodes are reduced by the template ranks. A new U(1)
-        node is introduced and connected to the remaining nodes to ensure their
-        excess numbers remain unchanged.
+        The ranks of the target nodes are reduced by the template ranks. A
+        new U(1) node is introduced and connected to the remaining nodes to
+        ensure their excess numbers remain unchanged.
 
         Args:
             sub (SubQuiver): The matched subquiver containing the mapping.
             template (Quiver): The affine template to subtract.
 
         Returns:
-            Quiver: A new `Quiver` instance representing the state after subtraction.
+            Quiver: A new `Quiver` instance representing the state after
+                subtraction.
 
         Raises:
-            ValueError: If the `sub` argument does not contain the `mapping` attribute
-                (usually generated by `find_subtractions`).
+            ValueError: If the `sub` argument does not contain the `mapping`
+                attribute (usually generated by `find_subtractions`).
         """
         if not hasattr(sub, "mapping"):
             raise ValueError(

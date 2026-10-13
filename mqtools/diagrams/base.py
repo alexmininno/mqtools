@@ -12,19 +12,20 @@ from ..utils import sort_algebra_labels
 
 
 class BaseDiagram:
-    """Base class for hierarchical diagram generation (e.g., Hasse and Deformer diagrams).
+    """Base class for hierarchical diagram generation.
 
-    This class provides the core engine for maintaining a directed graph of `Quiver`
-    objects (theories). It handles isomorphism checking, Weisfeiler-Lehman hashing
-    for fast node lookups, and provides robust layout and plotting capabilities
-    (hierarchical, dimensional, circular, spring).
+    This class provides the core engine for maintaining a directed graph of
+    `Quiver` objects (theories). It handles isomorphism checking,
+    Weisfeiler-Lehman hashing for fast node lookups, and provides robust layout
+    and plotting capabilities (hierarchical, dimensional, circular, spring).
     """
 
     def __init__(self, parent_quiver: Quiver):
         """Initializes the diagram engine for a given parent quiver.
 
         Args:
-            parent_quiver (Quiver): The initial quiver defining the parent theory.
+            parent_quiver (Quiver): The initial quiver defining the parent
+                theory.
         """
         self.parent_quiver = parent_quiver
         self.graph = nx.DiGraph()
@@ -38,15 +39,19 @@ class BaseDiagram:
         """Generates a Weisfeiler-Lehman graph hash for a quiver."""
         g = q.graph.copy()
         for i, data in g.nodes(data=True):
-            # Include rank, flavor, and rebalancing flag in node label
+            # Include rank, flavor, and rebalancing flag in node label.
             # Hasse uses full label. Deformer excludes is_rebalancing for iso?
-            # Actually Deformer uses full label for HASH, but stricter iso check?
-            # No, DeformerDiagram `_get_quiver_hash` EXCLUDED is_rebalancing from iso?
+            # Actually Deformer uses full label for HASH, but stricter iso
+            # check?
+            # No, DeformerDiagram `_get_quiver_hash` EXCLUDED is_rebalancing
+            # from iso?
             # Wait, DeformerDiagram `_are_isomorphic` commentary said:
             # "Ignore is_rebalancing for isomorphism".
             # HasseDiagram `_are_isomorphic` checked it.
-            # We should probably default to checking everything, and subclass overrides if needed.
-            # But simpler: make hash inclusive, and isomorphism check configurable.
+            # We should probably default to checking everything, and
+            # subclass overrides if needed.
+            # But simpler: make hash inclusive, and isomorphism check
+            # configurable.
 
             node_data = data["data"]
             f_str = f"{node_data.rank}_{node_data.is_flavor}"
@@ -114,7 +119,8 @@ class BaseDiagram:
     def build(self, **kwargs):
         """Constructs the hierarchical directed graph of theories.
 
-        This method must be overridden by subclasses to define the specific generation algorithm.
+        This method must be overridden by subclasses to define the specific
+        generation algorithm.
 
         Args:
             **kwargs: Additional parameters for diagram generation.
@@ -127,10 +133,13 @@ class BaseDiagram:
     def _get_levels(self) -> dict[int, int]:
         """Computes the topological level of each node in the directed graph.
 
-        The level corresponds to the longest path from the source node (node 0). In the presence of a cycle, the computation falls back to the shortest path length from the source.
+        The level corresponds to the longest path from the source node (node
+        0). In the presence of a cycle, the computation falls back to the
+        shortest path length from the source.
 
         Returns:
-            Dict[int, int]: A dictionary mapping node IDs to their topological level.
+            Dict[int, int]: A dictionary mapping node IDs to their topological
+                level.
         """
         levels = {0: 0}
         try:
@@ -150,10 +159,12 @@ class BaseDiagram:
     def _hierarchical_layout(self) -> dict[int, list[float]]:
         """Computes a hierarchical layout for the directed graph.
 
-        Nodes are arranged into horizontal layers according to their topological level.
+        Nodes are arranged into horizontal layers according to their
+        topological level.
 
         Returns:
-            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$ coordinates.
+            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$
+                coordinates.
         """
         levels = self._get_levels()
         level_map = {}
@@ -174,12 +185,14 @@ class BaseDiagram:
         return pos
 
     def _dimension_layout(self) -> dict[int, list[float]]:
-        r"""Computes a layout for the directed graph based on the Higgs branch dimension.
+        r"""Computes a layout based on the Higgs branch dimension.
 
-        Nodes are arranged into horizontal layers corresponding to $\dim_{\mathbb{H}} \mathcal{H}$.
+        Nodes are arranged into horizontal layers corresponding to
+        $\dim_{\mathbb{H}} \mathcal{H}$.
 
         Returns:
-            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$ coordinates.
+            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$
+                coordinates.
         """
         pos = {}
         dims = {i: q.dim_hb() for i, q in self.theory_store.items()}
@@ -218,13 +231,17 @@ class BaseDiagram:
         """Plots the directed graph diagram of theories.
 
         Args:
-            filename (str, optional): If provided, saves the plot to this file path.
-                Otherwise, displays the plot interactively.
-            layout (str): The graph layout algorithm to use. Options are 'hierarchical',
-                'dimension', 'circular', or 'spring'. Defaults to 'hierarchical'.
-            draw_quivers (bool): If True, draws mini quiver plots inside the diagram nodes.
-            quiver_size (float): The relative size of the mini quivers when `draw_quivers=True`.
-            hide_nodes (bool): If True, hides the underlying networkx nodes when drawing quivers.
+            filename (str, optional): If provided, saves the plot to this file
+                path. Otherwise, displays the plot interactively.
+            layout (str): The graph layout algorithm to use. Options are
+                'hierarchical', 'dimension', 'circular', or 'spring'. Defaults
+                to 'hierarchical'.
+            draw_quivers (bool): If True, draws mini quiver plots inside the
+                diagram nodes.
+            quiver_size (float): The relative size of the mini quivers when
+                `draw_quivers=True`.
+            hide_nodes (bool): If True, hides the underlying networkx nodes
+                when drawing quivers.
             title (str): The title of the plot.
             node_color (str): The color of the networkx nodes.
         """
@@ -320,7 +337,8 @@ class BaseDiagram:
     def get_minimal_theories(self) -> list[int]:
         """Returns the node IDs of the minimal theories in the diagram.
 
-        A minimal theory is defined as a node with no outgoing edges (out-degree 0).
+        A minimal theory is defined as a node with no outgoing edges
+        (out-degree 0).
 
         Returns:
             List[int]: A list of node IDs corresponding to minimal theories.
@@ -328,11 +346,13 @@ class BaseDiagram:
         return [n for n in self.graph.nodes() if self.graph.out_degree(n) == 0]
 
     def plot_theory_gallery(self, cols: int = 3, filename: str | None = None):
-        """Plots a grid gallery of all the distinct theory quivers discovered in the diagram.
+        """Plots a grid gallery of distinct theory quivers in the diagram.
 
         Args:
-            cols (int): The number of columns in the gallery grid. Defaults to 3.
-            filename (str, optional): If provided, saves the gallery to this file.
+            cols (int): The number of columns in the gallery grid. Defaults
+                to 3.
+            filename (str, optional): If provided, saves the gallery to this
+                file.
         """
         node_ids = sorted(self.theory_store.keys())
         num_theories = len(node_ids)

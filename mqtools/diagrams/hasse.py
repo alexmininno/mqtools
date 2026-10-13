@@ -11,9 +11,9 @@ from .base import BaseDiagram
 class HasseDiagram(BaseDiagram):
     """Constructs a Hasse diagram of quiver subtractions.
 
-    This diagram represents the partially ordered set of theories reachable via
-    affine Dynkin quiver subtractions. It is often used to map out the symplectic
-    leaves of the moduli space (e.g., nilpotent orbit closures).
+    This diagram represents the partially ordered set of theories reachable
+    via affine Dynkin quiver subtractions. It is often used to map out the
+    symplectic leaves of the moduli space (e.g., nilpotent orbit closures).
     """
 
     def build(
@@ -28,20 +28,29 @@ class HasseDiagram(BaseDiagram):
     ):
         """Recursively builds the Hasse diagram by applying `QuiverSubtraction`.
 
-        It starts with the parent quiver at the root and recursively finds all valid
-        affine subtractions. The result is a directed acyclic graph mapping the
-        hierarchy of accessible quivers. If `include_quotients` is True, it will
-        also evaluate and branch the graph using `UnitaryQuotientSubtraction` for
-        the provided `quotient_templates`, represented visually by dashed edges.
+        It starts with the parent quiver at the root and recursively finds all
+        valid affine subtractions. The result is a directed acyclic graph
+        mapping the hierarchy of accessible quivers. If `include_quotients` is
+        True, it will also evaluate and branch the graph using
+        `UnitaryQuotientSubtraction` for the provided `quotient_templates`,
+        represented visually by dashed edges.
 
         Args:
-            rank_limit (int): The maximum rank of affine Dynkin templates to consider. Defaults to 10.
-            algebra (List[str], optional): Specific algebra families to restrict the search to.
-            max_depth (int, optional): The maximum recursion depth for diagram generation.
-            include_quotients (bool): Deprecated. Use allowed_transitions=["kraft_procesi", "unitary"] instead.
-            quotient_templates (List[tuple], optional): Templates required for quotient subtractions.
-            quotient_depth_limit (int): Maximum depth to apply quotient subtractions.
-            allowed_transitions (List[str], optional): List of allowed transitions, e.g., ["kraft_procesi", "unitary", "classical", "orthosymplectic"].
+            rank_limit (int): The maximum rank of affine Dynkin templates to
+                consider. Defaults to 10.
+            algebra (List[str], optional): Specific algebra families to
+                restrict the search to.
+            max_depth (int, optional): The maximum recursion depth for diagram
+                generation.
+            include_quotients (bool): Deprecated. Use allowed_transitions=
+                ["kraft_procesi", "unitary"] instead.
+            quotient_templates (List[tuple], optional): Templates required for
+                quotient subtractions.
+            quotient_depth_limit (int): Maximum depth to apply quotient
+                subtractions.
+            allowed_transitions (List[str], optional): List of allowed
+                transitions, e.g., ["kraft_procesi", "unitary", "classical",
+                "orthosymplectic"].
         """
         if allowed_transitions is None:
             allowed_transitions = ["kraft_procesi"]
@@ -89,7 +98,8 @@ class HasseDiagram(BaseDiagram):
                         queue.append((result_id, depth + 1))
 
             # 2. Quotient Quiver Subtraction (HKQ Transitions -> Dashed lines)
-            # Only apply quotient jumps up to the allowed depth limit to prevent unphysical infinite recursion
+            # Only apply quotient jumps up to the allowed depth limit to
+            # prevent unphysical infinite recursion.
             if quotient_templates and depth <= quotient_depth_limit:
                 from ..deformation.quotient import (
                     ClassicalQuotientSubtraction,
@@ -173,7 +183,8 @@ class HasseDiagram(BaseDiagram):
 
         Args:
             **kwargs: Arbitrary keyword arguments parsed to the underlying
-                plotting backend. Overrides default title and color if specified.
+                plotting backend. Overrides default title and color if
+                specified.
         """
         # Default title and color for Hasse
         if "title" not in kwargs:
@@ -189,7 +200,8 @@ class HasseDiagram(BaseDiagram):
         (which is the dimension of the orbit closure) and searching the catalog.
 
         Args:
-            algebra_str: The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4', 'D5', 'E6', 'F4').
+            algebra_str: The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4',
+                'D5', 'E6', 'F4').
 
         Returns:
             A list of matching partitions or Bala-Carter labels.
@@ -200,14 +212,27 @@ class HasseDiagram(BaseDiagram):
         return NilpotentOrbitCatalog.identify_orbit(algebra_str, target_dim)
 
     def get_spines(self) -> dict:
-        r"""Extracts the maximal totally ordered sub-chains (spines) from the Hasse diagram of quiver subtractions.
+        r"""Extracts maximal totally ordered sub-chains from the Hasse diagram.
 
-        Isolates the primary physical decay sequence generated by standard Kraft-Procesi (KP) transitions, mapped to solid edges in the directed acyclic graph (DAG). For moduli space jumps governed by quotient subtractions (mapped to dashed edges), the algorithm computes the longest linear transition sequence originating from the ultraviolet (UV) root, traversing the quotient jump, and cascading down to the infrared (IR) trivial theory.
+        Isolates the primary physical decay sequence generated by standard
+        Kraft-Procesi (KP) transitions, mapped to solid edges in the directed
+        acyclic graph (DAG). For moduli space jumps governed by quotient
+        subtractions (mapped to dashed edges), the algorithm computes the
+        longest linear transition sequence originating from the ultraviolet
+        (UV) root, traversing the quotient jump, and cascading down to the
+        infrared (IR) trivial theory.
 
-        Topologically, the primary KP spine is computed as the longest path of the edge-induced solid subgraph. For quotient spines, the algorithm identifies the shortest path from the root to the pre-jump state within the solid subgraph, concatenates the quotient transition, and appends the longest directed path within the sub-DAG accessible from the post-jump state.
+        Topologically, the primary KP spine is computed as the longest path of
+        the edge-induced solid subgraph. For quotient spines, the algorithm
+        identifies the shortest path from the root to the pre-jump state
+        within the solid subgraph, concatenates the quotient transition, and
+        appends the longest directed path within the sub-DAG accessible from
+        the post-jump state.
 
         Returns:
-            dict: A dictionary mapping branch identifiers to an ordered list of elementary transition labels (e.g., ``['a_5', 'd_4', 'SU(2)']``).
+            dict: A dictionary mapping branch identifiers to an ordered
+                list of elementary transition labels (e.g., ``['a_5', 'd_4',
+                'SU(2)']``).
         """
         import networkx as nx
 

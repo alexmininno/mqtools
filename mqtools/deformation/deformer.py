@@ -18,9 +18,9 @@ from .subquiver import SubQuiver, SubQuiverIterator
 class QuiverDeformer(BaseDeformer):
     """Engine for identifying and performing Quiver Deformations (Transitions).
 
-    A deformation occurs when a finite or affine Dynkin subquiver can be scaled by
-    a multiplier `m` and subtracted from the parent quiver. A new U(m) node is
-    introduced to rebalance the quiver.
+    A deformation occurs when a finite or affine Dynkin subquiver can be scaled
+    by a multiplier `m` and subtracted from the parent quiver. A new U(m) node
+    is introduced to rebalance the quiver.
     """
 
     def find_subtractions(
@@ -34,20 +34,28 @@ class QuiverDeformer(BaseDeformer):
     ) -> Generator[tuple[str, SubQuiver, Quiver, int, Quiver]]:
         """Yields all valid quiver deformations (transitions).
 
-        A deformation is valid if the target subquiver matches a Dynkin template and
-        the node ranks are >= `m * template_rank`.
+        A deformation is valid if the target subquiver matches a Dynkin
+        template and the node ranks are >= `m * template_rank`.
 
         Args:
-            m (int, optional): The multiplier. If None, sweeps from 1 up to the max rank.
-            rank_limit (int): The maximum rank size of templates to consider. Defaults to 10.
-            algebra (Union[str, List[str]], optional): Specific algebra families to search for.
-            keep_connected (bool): If True, only yield deformations that do not disconnect the parent quiver. Defaults to False.
-            include_affine (bool): Whether to include affine templates. Defaults to True.
-            check_hb (bool): If True, filters out transitions that inadvertently change the Higgs Branch dimension. Defaults to True.
+            m (int, optional): The multiplier. If None, sweeps from 1 up to the
+                max rank.
+            rank_limit (int): The maximum rank size of templates to consider.
+                Defaults to 10.
+            algebra (Union[str, List[str]], optional): Specific algebra
+                families to search for.
+            keep_connected (bool): If True, only yield deformations that do not
+                disconnect the parent quiver. Defaults to False.
+            include_affine (bool): Whether to include affine templates.
+                Defaults to True.
+            check_hb (bool): If True, filters out transitions that
+                inadvertently change the Higgs Branch dimension. Defaults to
+                True.
 
         Yields:
-            Tuple[str, SubQuiver, Quiver, int, Quiver]:
-                (algebra_name, subquiver_obj, template_quiver, multiplier, result_quiver)
+            Tuple[str, SubQuiver, Quiver, int, Quiver]: A tuple of the form
+                (algebra_name, subquiver_obj, template_quiver, multiplier,
+                result_quiver).
         """
         # 1. Get Subquivers (min_nodes=2 for Deformer)
         it = SubQuiverIterator(self.quiver, min_nodes=2)
@@ -132,16 +140,17 @@ class QuiverDeformer(BaseDeformer):
     ) -> Quiver | None:
         """Performs the scaled subtraction and rebalances with a U(m) node.
 
-        The ranks of the target nodes are reduced by `m * template_ranks`. A new
-        U(m) node is added and connected to the remaining nodes to restore their
-        original excess numbers. The connecting edge weight is `(target_excess - current_excess) // m`.
+        The ranks of the target nodes are reduced by `m * template_ranks`. A
+        new U(m) node is added and connected to the remaining nodes to restore
+        their original excess numbers. The connecting edge weight is
+        `(target_excess - current_excess) // m`.
 
         Args:
             sub (SubQuiver): The matched subquiver containing the mapping.
             template (Quiver): The template to subtract.
             m (int): The multiplier for the template ranks.
-            check_hb (bool): If True and the resulting Higgs Branch dimension differs
-                from the original, returns None.
+            check_hb (bool): If True and the resulting Higgs Branch dimension
+                differs from the original, returns None.
 
         Returns:
             Quiver or None: The deformed Quiver, or None if `check_hb` fails.
@@ -190,7 +199,11 @@ class QuiverDeformer(BaseDeformer):
             if diff > 0:
                 if diff % m != 0:
                     warnings.warn(
-                        f"Rebalancing edge weight discrepancy: diff {diff} is not divisible by multiplier {m}.", stacklevel=2
+                        (
+                            f"Rebalancing edge weight discrepancy: diff {diff}"
+                            f" is not divisible by multiplier {m}."
+                        ),
+                        stacklevel=2,
                     )
 
                 weight = diff // m
