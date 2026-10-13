@@ -18,7 +18,8 @@ def get_dynkin(
     """Returns the Dynkin labels for a given representation.
 
     Args:
-        algebra_fam (str): The algebra family ('A', 'B', 'C', 'D', 'E', 'F', 'G').
+        algebra_fam (str): The algebra family
+            ('A', 'B', 'C', 'D', 'E', 'F', 'G').
         rank (int): The rank of the algebra.
         rep_type (str): 'fundamental', 'antifundamental', or 'adjoint'.
         slansky (bool): If True, returns the labels in the Slansky convention.
@@ -79,7 +80,12 @@ def get_dynkin(
 
 
 class ResPoly:
-    """A dictionary-backed representation of multivariate polynomials over character fugacities. It stores polynomial expansions as mappings from exponent tuples to numerical coefficients, used to track terms prior to constant-term extraction in Higgs branch contour integrals."""
+    """Dictionary-backed multivariate polynomial over character fugacities.
+
+    Stores polynomial expansions as mappings from exponent tuples to
+    numerical coefficients, used to track terms prior to constant-term
+    extraction in Higgs branch contour integrals.
+    """
 
     def __init__(self, data_dict, actual_vars):
         """Initializes the polynomial from monomial weight mappings.
@@ -95,14 +101,22 @@ class ResPoly:
         self.vals = list(data_dict.values())
 
     def get_constant_term(self):
-        """Evaluates and returns the constant term (zero-weight coefficient) of the polynomial, corresponding to the gauge-invariant residue evaluated over the maximal torus."""
+        """Evaluates and returns the constant term of the polynomial.
+
+        Returns the zero-weight coefficient corresponding to the
+        gauge-invariant residue evaluated over the maximal torus.
+        """
         if not self.actual_vars:
             return sum(self.data_dict.values())
         zero_key = tuple([0] * len(self.actual_vars))
         return self.data_dict.get(zero_key, 0.0)
 
     def to_sympy(self):
-        """Converts the dictionary-based polynomial into a `sympy` algebraic expression, applying exact integer casting for numerical coefficients evaluated within machine precision bounds."""
+        """Converts the dictionary-based polynomial into a `sympy` expression.
+
+        Applies exact integer casting for numerical coefficients evaluated
+        within machine precision bounds.
+        """
         expr = 0
         for k, v in self.data_dict.items():
             term = v

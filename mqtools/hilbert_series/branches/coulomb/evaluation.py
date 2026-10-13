@@ -379,7 +379,8 @@ def _evaluate_hs_coulomb(
         if cv is not None:
             branches = decompose_branches(quiver, cv)
 
-            # Temporarily mark the gauge_fixed node so it doesn't match other nodes
+            # Temporarily mark the gauge_fixed node so it doesn't match other
+            # nodes
             if (
                 gauge_fix is not False
                 and gauge_fix is not None
@@ -390,7 +391,8 @@ def _evaluate_hs_coulomb(
 
             quiver.graph.nodes[cv]["_is_cut_vertex"] = True
 
-            # Note: group_isomorphic_branches returns a list of tuples (branch_nodes, multiplicity)
+            # Note: group_isomorphic_branches returns a list of tuples
+            # (branch_nodes, multiplicity)
             grouped_branches_list = group_isomorphic_branches(quiver, branches)
 
             if (
@@ -1150,8 +1152,9 @@ def _average_twisted_hs(
         if refined:
             total_series = sp.expand(total_series.subs(global_z_map))
             if decoupling_node is not False:
-                # Resolve the residual overall U(1) constraint of the folded theory
-                # The constraint is \prod_O z_O^{R_O} = 1 where R_O is the sum of ranks in orbit O
+                # Resolve the residual overall U(1) constraint of the folded
+                # theory. The constraint is \prod_O z_O^{R_O} = 1 where R_O is
+                # the sum of ranks in orbit O
                 orbit_ranks = {}
                 for orbit in global_orbits:
                     rep = min(orbit)
@@ -1169,7 +1172,8 @@ def _average_twisted_hs(
 
                 if cv_rep in orbit_ranks:
                     R_cv = orbit_ranks[cv_rep]
-                    # Create the substitution: z_cv_rep = \prod z_i^{-R_i / R_cv}
+                    # Create the substitution:
+                    # z_cv_rep = \prod z_i^{-R_i / R_cv}
                     rhs = 1
                     for rep_sym, R_rep in orbit_ranks.items():
                         if rep_sym != cv_rep:
@@ -1420,7 +1424,8 @@ def _evaluate_hs_twisted_element(
                 orbits = []
                 processed_branches = set()
 
-                # We need to apply g to cycle indices in the branch (which are sets of c_idx)
+                # We need to apply g to cycle indices in the branch (which are
+                # sets of c_idx)
                 # First, find which nodes are in which cycle
                 cycle_to_nodes = {
                     c_idx: cycles[c_idx] for c_idx in range(len(cycles))
@@ -1441,7 +1446,8 @@ def _evaluate_hs_twisted_element(
                     while True:
                         next_branch = set()
                         for c_idx in current_branch:
-                            # Map the first node of the cycle to see where the cycle goes
+                            # Map the first node of the cycle to see where the
+                            # cycle goes
                             mapped_u = apply_g(cycle_to_nodes[c_idx][0], g)
                             mapped_c_idx = node_to_cycle.get(mapped_u, c_idx)
                             next_branch.add(mapped_c_idx)
@@ -1464,7 +1470,8 @@ def _evaluate_hs_twisted_element(
                     orbits.append(current_orbit)
 
                 for orbit in orbits:
-                    # branch_nodes is the union of all nodes in all branches in the orbit
+                    # branch_nodes is the union of all nodes in all branches
+                    # in the orbit
                     branch_nodes = set()
                     for branch in orbit:
                         for c_idx in branch:
@@ -1543,7 +1550,8 @@ def _evaluate_hs_twisted_element(
                 )
                 L = len(cycles[best_cv_idx])
 
-                # We also need the cut cycle's internal weight to adjust the dimension
+                # We also need the cut cycle's internal weight to adjust the
+                # dimension
                 internal_w = 0
                 for u in cycles[best_cv_idx]:
                     for v in quiver.graph.neighbors(u):

@@ -17,27 +17,36 @@ def hilbert_series_higgs(
     verbose=False,
     slansky=False,
 ):
-    """High-performance Higgs Branch Hilbert Series computation using Dynamic Programming (Variable Elimination).
+    """High-performance Higgs Branch Hilbert Series computation.
 
-    This function computes the Higgs Branch Hilbert series of a given quiver theory by performing
-    a plethystic exponential of the hypermultiplet operators, minus the vector multiplet operators,
-    and integrating out the gauge groups using Haar measures.
+    Uses Dynamic Programming (Variable Elimination). This function computes
+    the Higgs Branch Hilbert series of a given quiver theory by performing
+    a plethystic exponential of the hypermultiplet operators, minus the
+    vector multiplet operators, and integrating out the gauge groups using
+    Haar measures.
 
-    The integration is performed sequentially node-by-node (variable elimination), which dramatically
-    reduces the computational complexity compared to computing the full integrand first.
+    The integration is performed sequentially node-by-node (variable
+    elimination), which dramatically reduces the computational complexity
+    compared to computing the full integrand first.
 
     Args:
         quiver (Quiver): The quiver diagram object.
         order (int): The maximum order of the t expansion. Defaults to 10.
-        mem_limit (float): Minimum free memory required to continue computation, in GB. Defaults to 0.0.
-        max_terms (int): Maximum number of terms allowed in PolySeries structures to prevent memory exhaustion. Defaults to 10_000_000.
-        refined (bool): If True, retains global symmetry fugacities (flavor parameters). If False, evaluates them to 1. Defaults to True.
-        as_list (bool): If True, returns a list of coefficients per t^n. Defaults to False.
+        mem_limit (float): Minimum free memory required to continue
+            computation, in GB. Defaults to 0.0.
+        max_terms (int): Maximum number of terms allowed in PolySeries
+            structures to prevent memory exhaustion. Defaults to 10_000_000.
+        refined (bool): If True, retains global symmetry fugacities (flavor
+            parameters). If False, evaluates them to 1. Defaults to True.
+        as_list (bool): If True, returns a list of coefficients per t^n.
+            Defaults to False.
         verbose (bool): If True, logs progress. Defaults to False.
-        slansky (bool): If True, uses the Slansky convention for Dynkin labels. Defaults to False.
+        slansky (bool): If True, uses the Slansky convention for Dynkin
+            labels. Defaults to False.
 
     Returns:
-        sympy.Expr or List: The Higgs Branch Hilbert series, either as a sympy expression or a list of coefficients.
+        sympy.Expr or List: The Higgs Branch Hilbert series, either as a
+            sympy expression or a list of coefficients.
     """
     return _evaluate_hs_higgs(
         quiver=quiver,

@@ -201,15 +201,18 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
     if c0 == 0:
         raise ValueError(
-            "HS list starts with 0. The Plethystic Logarithm is undefined (requires a non-zero constant term)."
+            "HS list starts with 0. The Plethystic Logarithm is undefined "
+            "(requires a non-zero constant term)."
         )
 
     if c0 != 1:
         import warnings
 
         warnings.warn(
-            f"HS list theoretically must start with 1 (the constant term) for a valid PL, but got {c0}. "
-            f"The series will be normalized by dividing all terms by this constant.", stacklevel=2
+            f"HS list theoretically must start with 1 (the constant term) "
+            f"for a valid PL, but got {c0}. The series will be normalized "
+            f"by dividing all terms by this constant.",
+            stacklevel=2,
         )
         hs_list = [sp.cancel(x / c0) for x in hs_list]
     else:
@@ -461,15 +464,18 @@ def _(f: list, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
     if c0 == 0:
         raise ValueError(
-            "HS list starts with 0. The Fermionic Plethystic Logarithm is undefined (requires a non-zero constant term)."
+            "HS list starts with 0. The Fermionic Plethystic Logarithm is "
+            "undefined (requires a non-zero constant term)."
         )
 
     if c0 != 1:
         import warnings
 
         warnings.warn(
-            f"HS list theoretically must start with 1 (the constant term) for a valid PLF, but got {c0}. "
-            f"The series will be normalized by dividing all terms by this constant.", stacklevel=2
+            f"HS list theoretically must start with 1 (the constant term) "
+            f"for a valid PLF, but got {c0}. The series will be normalized "
+            f"by dividing all terms by this constant.",
+            stacklevel=2,
         )
         hs_list = [sp.cancel(x / c0) for x in hs_list]
     else:
@@ -545,7 +551,7 @@ def _infer_num_vars(ps):
 
 
 class PolySeries:
-    """Fast power series in `t` with sparse multivariate polynomial coefficients.
+    """Power series in `t` with sparse multivariate polynomial coefficients.
 
     Coefficients are stored as dicts ``{(exp_1, ..., exp_N): float}``.
 
@@ -617,7 +623,7 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     def check_memory(self):
-        """Raise MemoryError if free RAM is low or term count exceeds safety cap.
+        """Raises MemoryError if free RAM is low or term count exceeds cap.
 
         Checks against min_free_gb and max_terms safety cap.
         """
@@ -626,7 +632,8 @@ class PolySeries:
             total = sum(len(c) for c in self.coeffs)
             if total > self.max_terms:
                 raise MemoryError(
-                    f"PolySeries hard cap exceeded ({total} > {self.max_terms} terms). "
+                    f"PolySeries hard cap exceeded "
+                    f"({total} > {self.max_terms} terms). "
                     "Raise max_terms or reduce order.",
                     total,
                 )
@@ -636,13 +643,15 @@ class PolySeries:
             free_gb = psutil.virtual_memory().available / (1024**3)
             if free_gb < self.min_free_gb:
                 raise MemoryError(
-                    f"PolySeries aborted: available system RAM ({free_gb:.2f} GB) "
-                    f"is below the safety threshold ({self.min_free_gb} GB). "
-                    "Close other apps or lower --mem_limit (set to 0 to disable).",
+                    f"PolySeries aborted: available system RAM "
+                    f"({free_gb:.2f} GB) is below the safety threshold "
+                    f"({self.min_free_gb} GB). Close other apps or lower "
+                    "--mem_limit (set to 0 to disable).",
                     free_gb,
                 )
 
-            # 3. Informative warning if memory is getting tight (within 1GB of threshold)
+            # 3. Informative warning if memory is getting tight
+            # (within 1GB of threshold)
             if free_gb < self.min_free_gb + 1.0:
                 # We don't want to spam, so we just print if it's really tight
                 pass  # Currently muted to avoid flooding tqdm
@@ -683,7 +692,10 @@ class PolySeries:
                 tgt = res[n1 + n2]
                 for k1, v1 in c1.items():
                     for k2, v2 in c2.items():
-                        tgt[tuple(a + b for a, b in zip(k1, k2, strict=False))] += v1 * v2
+                        key = tuple(
+                            a + b for a, b in zip(k1, k2, strict=False)
+                        )
+                        tgt[key] += v1 * v2
         res = [dict(c) for c in res]
         out = PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
         out.prune_eps()
@@ -729,7 +741,7 @@ class PolySeries:
 
     @classmethod
     def _plethystic_exp(cls, f, order, num_vars):
-        """Compute ``PE[f]`` truncated at *order* using Newton–Girard recurrence.
+        """Computes ``PE[f]`` using the Newton–Girard recurrence.
 
         This recurrence operates on the coefficient dicts.
         This is the *fast* dict-based version used for HB HS integration.
@@ -757,7 +769,10 @@ class PolySeries:
                     continue
                 for pL, cL in Lk.items():
                     for pA, cA in Ank.items():
-                        tgt[tuple(a + b for a, b in zip(pL, pA, strict=False))] += k * cL * cA
+                        key = tuple(
+                            a + b for a, b in zip(pL, pA, strict=False)
+                        )
+                        tgt[key] += k * cL * cA
             for p in list(A[n].keys()):
                 A[n][p] /= n
 
@@ -787,9 +802,10 @@ class PolySeries:
             for k in range(1, n):
                 for pL, cL in L[k].items():
                     for pA, cA in A[n - k].items():
-                        L[n][tuple(a + b for a, b in zip(pL, pA, strict=False))] -= (
-                            k * cL * cA
+                        key = tuple(
+                            a + b for a, b in zip(pL, pA, strict=False)
                         )
+                        L[n][key] -= k * cL * cA
             for p in list(L[n].keys()):
                 L[n][p] /= n
         out = cls([dict(c) for c in L], order, f.min_free_gb, f.max_terms)
@@ -825,7 +841,10 @@ class PolySeries:
                     continue
                 for pL, cL in Lk.items():
                     for pA, cA in Ank.items():
-                        tgt[tuple(a + b for a, b in zip(pL, pA, strict=False))] += k * cL * cA
+                        key = tuple(
+                            a + b for a, b in zip(pL, pA, strict=False)
+                        )
+                        tgt[key] += k * cL * cA
             for p in list(A[n].keys()):
                 A[n][p] /= n
         out = cls([dict(c) for c in A], order, f.min_free_gb, f.max_terms)

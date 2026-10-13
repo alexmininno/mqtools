@@ -17,7 +17,8 @@ def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
 
     Calculates the mixing dimension between magnetic charges m_u and m_v
     localized at connected gauge nodes u,v.
-    For unitary quiver edges, it computes 2\Delta = \sum_{i,j} |m_{u,i} - m_{v,j}|.
+    For unitary quiver edges, it computes:
+    2\Delta = \sum_{i,j} |m_{u,i} - m_{v,j}|.
     For wreathed edges, the sum includes image Weyl reflections, giving
     2\Delta = \sum_{i,j} ( |m_{u,i} - m_{v,j}| + |m_{u,i} + m_{v,j}| ).
     """
@@ -200,7 +201,10 @@ def compute_dp_numba(
     max_mem_gb,
     bits_arr,
 ):
-    """Evaluates the unrefined Coulomb branch Hilbert series via Dynamic Programming (DP) state-compression over the quiver nodes."""
+    """Evaluates the unrefined Coulomb branch Hilbert series via DP.
+
+    Uses Dynamic Programming (DP) state-compression over the quiver nodes.
+    """
     # Calculate shifts and masks for variable bit-packing
     shifts = np.zeros(num_nodes, dtype=np.int64)
     masks = np.zeros(num_nodes, dtype=np.int64)
@@ -324,7 +328,11 @@ def compute_dfs_numba_branch(
     half_int_flag,
     keep_node_flux=-1,
 ):
-    """Evaluates the unrefined Coulomb branch Hilbert series via Depth First Search (DFS), partitioned by the magnetic fluxes of a designated branch node."""
+    """Evaluates unrefined Coulomb branch Hilbert series via partitioned DFS.
+
+    Uses Depth First Search (DFS) partitioned by the magnetic fluxes of a
+    designated branch node.
+    """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
@@ -432,7 +440,10 @@ def compute_dfs_numba(
     offset,
     half_int_flag,
 ):
-    """Evaluates the unrefined Coulomb branch Hilbert series via Depth First Search (DFS)."""
+    """Evaluates unrefined Coulomb branch Hilbert series via DFS.
+
+    Uses Depth First Search (DFS) over the quiver nodes.
+    """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
     total_res = np.zeros(order_2x + 1, dtype=np.int64)
 
@@ -528,7 +539,10 @@ def compute_dfs_parallel_numba(
     offset,
     half_int_flag,
 ):
-    """Evaluates the unrefined Coulomb branch Hilbert series via parallelized Depth First Search (DFS)."""
+    """Evaluates unrefined Coulomb branch Hilbert series via parallel DFS.
+
+    Uses parallelized Depth First Search (DFS) across independent flux tasks.
+    """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
 
     n0_fluxes = np.int64(num_fluxes[0])
@@ -703,7 +717,8 @@ def compute_dfs_refined_numba(
 ):
     """Evaluates refined Coulomb branch Hilbert series via Depth First Search.
 
-    Returns a dictionary mapping packed topological fugacity weights to their series expansions.
+    Returns a dictionary mapping packed topological fugacity weights to
+    their series expansions.
     """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
     total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
@@ -818,7 +833,8 @@ def compute_dfs_parallel_refined_numba(
 ):
     """Evaluates refined Coulomb branch Hilbert series via parallelized DFS.
 
-    Returns a dictionary mapping packed topological fugacity weights to their series expansions.
+    Returns a dictionary mapping packed topological fugacity weights to
+    their series expansions.
     """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
 
@@ -1026,7 +1042,11 @@ def compute_dfs_refined_numba_branch(
     half_int_flag,
     keep_node_flux=-1,
 ):
-    """Evaluates the refined Coulomb branch Hilbert series partitioned by a target branch node via Depth First Search (DFS), retaining topological fugacities."""
+    """Evaluates refined Coulomb branch Hilbert series via partitioned DFS.
+
+    Partitions by a target branch node via Depth First Search (DFS),
+    retaining topological fugacities.
+    """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
@@ -1152,7 +1172,11 @@ def compute_dfs_parallel_refined_numba_branch(
     half_int_flag,
     keep_node_flux=-1,
 ):
-    """Evaluates the refined Coulomb branch Hilbert series partitioned by a target branch node via parallelized Depth First Search (DFS), retaining topological fugacities."""
+    """Evaluates refined Coulomb branch Hilbert series via parallel DFS.
+
+    Partitions by a target branch node via parallelized Depth First Search
+    (DFS), retaining topological fugacities.
+    """
     SERIES_SIZE = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1

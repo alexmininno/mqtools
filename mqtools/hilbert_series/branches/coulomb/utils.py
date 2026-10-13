@@ -23,7 +23,8 @@ def prefactor(m_vec, t):
     P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j)
 
     Args:
-        m_vec: tuple of integers (fluxes), assumed sorted or not (Counter handles it).
+        m_vec: tuple of integers (fluxes), assumed sorted or not
+            (Counter handles it).
         t: sympy symbol.
 
     Returns:
@@ -150,16 +151,18 @@ def generate_fluxes(rank, limit):
 
 
 def mixing_dim_2x(m_u, m_v, weight):
-    """Computes the 2x rescaled mixing dimension contribution from a bifundamental hypermultiplet.
+    """Computes 2x rescaled mixing dimension from a bifundamental hyper.
 
-    Evaluates the interaction term between adjacent gauge nodes $u$ and $v$ parameterized
-    by their respective magnetic flux vectors $m_u$ and $m_v$, scaled by the link multiplicity (weight).
-    This function isolates the specific pairwise sum of absolute differences.
+    Evaluates the interaction term between adjacent gauge nodes $u$ and $v$
+    parameterized by their respective magnetic flux vectors $m_u$ and $m_v$,
+    scaled by the link multiplicity (weight). This function isolates the
+    specific pairwise sum of absolute differences.
 
     Args:
         m_u: Tuple of integers representing the magnetic flux at node u.
         m_v: Tuple of integers representing the magnetic flux at node v.
-        weight: Integer specifying the multiplicity (number of edges) between u and v.
+        weight: Integer specifying the multiplicity (number of edges)
+            between u and v.
 
     Returns:
         Integer representing the rescaled mixing dimension.
@@ -169,21 +172,26 @@ def mixing_dim_2x(m_u, m_v, weight):
 
 
 def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
-    """Generates the Taylor expansion of the Casimir prefactor $P(t, m)$ rescaled to $t^2$.
+    """Generates the Taylor expansion of Casimir prefactor $P(t, m)$ for $t^2$.
 
-    Constructs the polynomial expansion of the residual unbroken gauge group contribution
-    up to a specified truncation order `order_2x`. The algorithm handles varying gauge
-    algebras (U, USp, SO) and properly evaluates the invariant polynomials matching the
-    unbroken symmetry dictated by the magnetic flux vector `m_vec`.
+    Constructs the polynomial expansion of the residual unbroken gauge group
+    contribution up to a specified truncation order `order_2x`. The algorithm
+    handles varying gauge algebras (U, USp, SO) and properly evaluates the
+    invariant polynomials matching the unbroken symmetry dictated by the
+    magnetic flux vector `m_vec`.
 
     Args:
         m_vec: Tuple of integers defining the magnetic fluxes.
-        order_2x: Integer setting the maximum exponent in the $t^2$ series expansion.
-        algebra: String denoting the gauge algebra ("U", "USp", or "SO"). Defaults to "U".
-        N: Integer specifying the fundamental rank/dimension for SO algebras. Defaults to None.
+        order_2x: Integer setting the maximum exponent in the $t^2$ series
+            expansion.
+        algebra: String denoting the gauge algebra ("U", "USp", or "SO").
+            Defaults to "U".
+        N: Integer specifying the fundamental rank/dimension for SO algebras.
+            Defaults to None.
 
     Returns:
-        Dictionary mapping the integer exponents of $t^2$ to their corresponding integer coefficients.
+        Dictionary mapping the integer exponents of $t^2$ to their
+        corresponding integer coefficients.
     """
     from collections import Counter
 
@@ -201,7 +209,8 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
         degrees = []
 
         if algebra == "SO" and N == 2:
-            # SO(2) is abelian, Weyl group is trivial, gauge group is always unbroken U(1)
+            # SO(2) is abelian, Weyl group is trivial, gauge group is always
+            # unbroken U(1)
             degrees.append(2)
         else:
             # Non-zero fluxes contribute U(count) factors
@@ -234,18 +243,20 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
 
 
 def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
-    r"""Evaluates the local monopole dimension contribution at a specific gauge node, rescaled by 2.
+    r"""Evaluates local monopole dimension at a gauge node, rescaled by 2.
 
-    Computes the localized conformal dimension $\\Delta(m_u)$ restricted to the topological
-    neighborhood of the node $u$. The algorithm aggregates the negative vector multiplet
-    contributions (including roots of U, SO, USp algebras) and the positive hypermultiplet
-    contributions arising from flavor nodes and self-loops.
+    Computes the localized conformal dimension $\Delta(m_u)$ restricted to
+    the topological neighborhood of the node $u$. The algorithm aggregates
+    the negative vector multiplet contributions (including roots of U, SO,
+    USp algebras) and the positive hypermultiplet contributions arising from
+    flavor nodes and self-loops.
 
     Args:
         quiver: The Quiver object defining the gauge theory structure.
         u: Integer index of the target gauge node.
         m_vec: Tuple of integers representing the magnetic flux at node u.
-        flavor_map: Dictionary mapping adjacent node indices to flavor configurations.
+        flavor_map: Dictionary mapping adjacent node indices to flavor
+            configurations.
 
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
@@ -299,11 +310,14 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
 
                 if alg in ("SO", "USp") or f_alg in ("SO", "USp"):
                     # Flavor contribution for orthosymplectic:
-                    # (1/2) * 2 * floor(N_f / 2) * sum|m| + (1/2) * (N_f mod 2) * sum|m| = (N_f / 2) sum|m|
-                    # So in 2x: N_f * sum|m| -> Wait, N_f * sum|m| in 2x units requires adding 2 * f_N * sum|m| here.
+                    # (1/2) * 2 * floor(N_f / 2) * sum|m|
+                    # + (1/2) * (N_f mod 2) * sum|m| = (N_f / 2) sum|m|
+                    # So in 2x: N_f * sum|m| -> Wait, N_f * sum|m| in 2x units
+                    # requires adding 2 * f_N * sum|m| here.
                     term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
                 else:
-                    # U(N) flavor: N_f * sum|m| in 2x units requires adding 2 * f_N * sum|m| here.
+                    # U(N) flavor: N_f * sum|m| in 2x units requires adding
+                    # 2 * f_N * sum|m| here.
                     term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
 
     return term1_l_2x // 2 - term2_2x
@@ -469,18 +483,20 @@ def _get_vector_dim_2x(m_vec, alg, N):
 
 
 def get_best_cut_vertex(quiver):
-    """Identifies the optimal gauge node for articulation to factorize the Coulomb branch.
+    """Identifies the optimal gauge node to factorize the Coulomb branch.
 
-    Iterates through the gauge nodes to find the cut-vertex that maximizes the number of
-    disconnected sub-quiver branches when removed. This factorization significantly
-    reduces the complexity of the Hilbert series computation by exploiting the
-    additivity of dimensions across disjoint sub-sectors.
+    Iterates through the gauge nodes to find the cut-vertex that maximizes
+    the number of disconnected sub-quiver branches when removed. This
+    factorization significantly reduces the complexity of the Hilbert series
+    computation by exploiting the additivity of dimensions across disjoint
+    sub-sectors.
 
     Args:
         quiver: The Quiver object to analyze.
 
     Returns:
-        Integer representing the optimal cut-vertex node index, or None if no valid articulation point exists.
+        Integer representing the optimal cut-vertex node index, or None if
+        no valid articulation point exists.
     """
     from mqtools.hilbert_series.utils.factorization import decompose_branches
 

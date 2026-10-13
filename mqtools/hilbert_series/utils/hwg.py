@@ -1,4 +1,4 @@
-r"""Highest Weight Generating (HWG) functions and inverse series transformations.
+r"""Highest Weight Generating (HWG) and inverse transformations.
 
 Encodes representation-graded Hilbert series into rational generating functions
 over highest weight fugacities, and inverts them back to character expansions.
@@ -23,26 +23,35 @@ def _flatten_tuple(t):
 def highest_weight_generating_function(
     decomp_series, hw_vars, grading_var=None
 ):
-    r"""Constructs the unrefined Highest Weight Generating (HWG) function from a graded representation series.
+    r"""Constructs unrefined Highest Weight Generating (HWG) function.
 
-    The HWG acts as a projection that maps standard Lie algebra characters to scalar monomials spanned by
-    highest weight fugacities $\mu_i$. Given a Hilbert series decomposed into irreducible representations
-    $\mathcal{H}(t) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \chi_\lambda t^k$, this algorithm
-    constructs the scalar polynomial generating function:
+    The HWG acts as a projection that maps standard Lie algebra characters
+    to scalar monomials spanned by highest weight fugacities $\mu_i$.
+    Given a Hilbert series decomposed into irreducible representations:
     $$
-    \text{HWG}(t, \bm{\mu}) = \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \left( \prod_{i=1}^{r} \mu_i^{\lambda_i} \right) t^k
+    \mathcal{H}(t) =
+    \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \chi_\lambda t^k,
     $$
-    where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The resulting HWG is mathematically
-    vital because executing the Plethystic Logarithm directly on this scalar polynomial trivially yields the
-    highest weight representations governing the moduli space's free generators and relations without incurring
-    the heavy combinatorial overhead of evaluating discrete algebraic tensor plethystics.
+    this algorithm constructs the scalar polynomial generating function:
+    $$
+    \text{HWG}(t, \bm{\mu}) = \sum_{k=0}^{\infty} \sum_{\lambda}
+    c_{k,\lambda} \left( \prod_{i=1}^{r} \mu_i^{\lambda_i} \right) t^k
+    $$
+    where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin
+    labels. The resulting HWG is mathematically vital because executing the
+    Plethystic Logarithm directly on this scalar polynomial trivially yields
+    the highest weight representations governing the moduli space's free
+    generators and relations without incurring the heavy combinatorial
+    overhead of evaluating discrete algebraic tensor plethystics.
 
     Arguments:
-        decomp_series (List[Dict[Tuple[int, ...], int]] | Dict[Tuple[int, ...], int]): The order-by-order decomposition
-            mapping irreducible weight tuples $\lambda$ to integer multiplicities $c_{k,\lambda}$.
-        hw_vars (List[sp.Symbol]): The array of highest weight fugacities $[\mu_1, \ldots, \mu_r]$ corresponding
-            to the simple roots.
-        grading_var (sp.Symbol, optional): The topological or grading fugacity (defaults to `t`).
+        decomp_series (List[Dict[Tuple[int, ...], int]] | Dict[...]): The
+            order-by-order decomposition mapping irreducible weight tuples
+            $\lambda$ to integer multiplicities $c_{k,\lambda}$.
+        hw_vars (List[sp.Symbol]): The array of highest weight fugacities
+            $[\mu_1, \ldots, \mu_r]$ corresponding to the simple roots.
+        grading_var (sp.Symbol, optional): The topological or grading
+            fugacity (defaults to `t`).
 
     Returns:
         sp.Expr: The algebraic Highest Weight Generating polynomial.
@@ -70,8 +79,9 @@ def highest_weight_generating_function(
 
             if len(flat_weight) != len(hw_vars):
                 raise ValueError(
-                    f"Length of flattened weight {flat_weight} ({len(flat_weight)}) "
-                    f"does not match number of highest weight variables ({len(hw_vars)})."
+                    f"Length of flattened weight {flat_weight} "
+                    f"({len(flat_weight)}) does not match number of highest "
+                    f"weight variables ({len(hw_vars)})."
                 )
 
             term = sp.Integer(mult)
@@ -92,25 +102,38 @@ def hwg_to_hs(
     order=10,
     as_list=False,
 ):
-    r"""Inverts the Highest Weight Generating (HWG) mapping to reconstruct the algebraic Hilbert series.
+    r"""Inverts HWG mapping to reconstruct algebraic Hilbert series.
 
-    Because the character homomorphism does not distribute multiplicatively ($\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho$),
-    reconstructing the physical Hilbert series requires isolating the exact tuple representation $\lambda = (\lambda_1, \ldots, \lambda_r)$
-    from the scalar HWG monomials $\prod \mu_i^{\lambda_i}$ before execution. This function systematically partitions the combined
-    exponents back into discrete Dynkin label tuples and evaluates them as standard Weyl character polynomials $\chi_{\lambda}(\bm{z})$
-    for the specified semisimple product algebras $\mathcal{G} = \bigotimes \mathcal{G}_a$.
+    Because the character homomorphism does not distribute multiplicatively:
+    $$\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho,$$
+    reconstructing the physical Hilbert series requires isolating the exact
+    tuple representation $\lambda = (\lambda_1, \ldots, \lambda_r)$ from the
+    scalar HWG monomials $\prod \mu_i^{\lambda_i}$ before execution. This
+    function systematically partitions the combined exponents back into
+    discrete Dynkin label tuples and evaluates them as standard Weyl
+    character polynomials $\chi_{\lambda}(\bm{z})$ for the specified
+    semisimple product algebras $\mathcal{G} = \bigotimes \mathcal{G}_a$.
 
     Arguments:
-        expr (sp.Expr | List[sp.Expr]): The unrefined HWG scalar polynomial, rational function, or its ordered coefficient array.
-        algebras (str | List[str]): The Lie algebra specification (e.g., `"E6"` or `"A2 + U1"`).
-        hw_vars (List[sp.Symbol]): The array of highest weight fugacities $\mu_i$ currently spanning the expression.
-        char_vars (List[sp.Symbol], optional): The array of refined character fugacities $z_i$ to inject into the restored polynomials.
-        grading_var (sp.Symbol, optional): The topological grading fugacity (defaults to `t`).
-        order (int): The expansion cutoff limit if `expr` is provided as an unexpanded rational function.
-        as_list (bool): If `True`, bypasses series recombination and returns the explicit order-by-order arrays.
+        expr (sp.Expr | List[sp.Expr]): The unrefined HWG scalar polynomial,
+            rational function, or its ordered coefficient array.
+        algebras (str | List[str]): The Lie algebra specification (e.g.,
+            `"E6"` or `"A2 + U1"`).
+        hw_vars (List[sp.Symbol]): The array of highest weight fugacities
+            $\mu_i$ currently spanning the expression.
+        char_vars (List[sp.Symbol], optional): The array of refined
+            character fugacities $z_i$ to inject into the restored
+            polynomials.
+        grading_var (sp.Symbol, optional): The topological grading fugacity
+            (defaults to `t`).
+        order (int): The expansion cutoff limit if `expr` is provided as an
+            unexpanded rational function.
+        as_list (bool): If `True`, bypasses series recombination and
+            returns explicit order-by-order arrays.
 
     Returns:
-        sp.Expr | List[sp.Expr]: The exact refined Hilbert series (or its Plethystic Logarithm) written in Weyl character notation.
+        sp.Expr | List[sp.Expr]: The exact refined Hilbert series (or its
+            Plethystic Logarithm) written in Weyl character notation.
     """
     import sympy as sp
 

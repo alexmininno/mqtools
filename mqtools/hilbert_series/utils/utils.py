@@ -10,13 +10,14 @@ import sympy as sp
 def rewrite_in_fugacities(series, fugacity_map):
     """Rewrites a series in terms of new fugacities using a substitution map.
 
-    Handles lists of coefficients (like the output of HS or PL up to some order)
-    or single sympy expressions, gracefully bypassing constants (integers/floats)
-    that don't have a `.subs` method.
+    Handles lists of coefficients (like the output of HS or PL up to some
+    order) or single sympy expressions, gracefully bypassing constants
+    (integers/floats) that don't have a `.subs` method.
 
     Args:
         series: A single sympy expression, or a list of expressions/numbers.
-        fugacity_map (dict): A dictionary mapping old variables to new expressions.
+        fugacity_map (dict): A dictionary mapping old variables to new
+            expressions.
 
     Returns:
         The rewritten series in the same format as the input.
@@ -30,20 +31,27 @@ def rewrite_in_fugacities(series, fugacity_map):
 
 
 def decompose_series_characters(series, fugacities, algebra, grading_var=None):
-    """Decomposes a graded series order by order into Lie algebra representations.
+    """Decomposes a graded series into Lie algebra representations.
+
+    Decomposes order by order into irreducible representations.
 
     Args:
-        series: A single sympy expression or a list of graded polynomials (e.g. from PL or HS).
-        fugacities (list): The character variables (fugacities) associated with the algebra.
+        series: A single sympy expression or a list of graded polynomials
+            (e.g. from PL or HS).
+        fugacities (list): The character variables (fugacities) associated
+            with the algebra.
         algebra (str or RootSpace): The target algebra, e.g. "E6".
-        grading_var (sympy.Symbol, optional): The grading variable (e.g. t) to expand the polynomial over.
-            If provided and `series` is a polynomial, returns a list of decompositions up to the max degree.
-            If None and `series` is a polynomial with 't' as a free symbol, defaults to 't'.
+        grading_var (sympy.Symbol, optional): The grading variable (e.g. t)
+            to expand the polynomial over. If provided and `series` is a
+            polynomial, returns a list of decompositions up to the max
+            degree. If None and `series` is a polynomial with 't' as a free
+            symbol, defaults to 't'.
 
     Returns:
-        The decomposed series, where polynomials are replaced by dictionaries mapping
-        Dynkin labels (tuples) to integer multiplicities. Constant integer/float
-        coefficients (like 0 or 1) are preserved as scalars.
+        The decomposed series, where polynomials are replaced by
+        dictionaries mapping Dynkin labels (tuples) to integer
+        multiplicities. Constant integer/float coefficients (like 0 or 1)
+        are preserved as scalars.
     """
     import sympy as sp
 
@@ -95,8 +103,9 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
 def collect_expansion(expr, var):
     """Collects terms in an expanded Hilbert Series with respect to a variable.
 
-    Simplifies powers (including fractional and negative), expands coefficients, and collects the variable.
-    Equivalent to Mathematica's Collect[expr, var].
+    Simplifies powers (including fractional and negative), expands
+    coefficients, and collects the variable. Equivalent to Mathematica's
+    Collect[expr, var].
     """
     import sympy as sp
 
@@ -134,7 +143,8 @@ def omega_Z2_replace(expr, omega_var):
 def to_latex(expr):
     """Converts a sympy polynomial/expression to LaTeX.
 
-    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted with subscripts.
+    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted
+    with subscripts.
     """
     import re
 
@@ -169,7 +179,8 @@ def to_latex(expr):
 def to_mathematica(expr):
     """Converts a sympy polynomial/expression to Mathematica syntax.
 
-    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted as arrays (e.g., z[0]).
+    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted
+    as arrays (e.g., z[0]).
     """
     import re
 
@@ -304,15 +315,19 @@ def _binomial_expansion(a, d, max_order):
 def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
     """Reconstructs the rational function form of a truncated polynomial.
 
-    Attempts to reconstruct an unrefined Hilbert Series such that its numerator is palindromic.
-    It can aggressively mirror partial palindromes to find the full function.
+    Attempts to reconstruct an unrefined Hilbert Series such that its
+    numerator is palindromic. It can aggressively mirror partial
+    palindromes to find the full function.
 
-    poly: A sympy polynomial in `var`.
-    var: The sympy symbol.
-    max_order: The maximum order the polynomial is truncated to. If None, uses degree of poly.
-    min_zeros: The minimum number of identically zero terms at the end of the
-               polynomial required to confidently declare it terminates.
-    max_denom_power: The maximum sum of exponents in the trial denominator to prevent combinatorial explosion.
+    Args:
+        poly: A sympy polynomial in `var`.
+        var: The sympy symbol.
+        max_order: The maximum order the polynomial is truncated to. If None,
+            uses degree of poly.
+        min_zeros: The minimum number of identically zero terms at the end of
+            the polynomial required to confidently declare it terminates.
+        max_denom_power: The maximum sum of exponents in the trial denominator
+            to prevent combinatorial explosion.
     """
     from .plethystics import PL
 
@@ -350,7 +365,8 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
         int(poly_norm.coeff(var, i)) for i in range(order_limit + 1)
     ]
 
-    # We yield combinations of powers for denominators bounded by max_denom_power
+    # We yield combinations of powers for denominators bounded by
+    # max_denom_power
     for a_vals in _yield_a_vals(generators, max_denom_power):
         denom_coeffs = [1] + [0] * order_limit
         for (d, _c), a in zip(generators, a_vals, strict=False):
