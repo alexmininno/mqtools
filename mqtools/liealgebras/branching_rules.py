@@ -1628,7 +1628,8 @@ def projection_matrix(
     The resulting matrix rows are permuted to match user component ordering.
 
     Args:
-        source_algebra (str): Origin Lie algebra $\mathfrak{g}$ (e.g., ``"E6"``).
+        source_algebra (str): Origin Lie algebra $\mathfrak{g}$
+            (e.g., ``"E6"``).
         target_algebra (str | list): Target maximal subalgebra $\mathfrak{h}$
             (e.g., ``"A1 + A5"`` or ``["A5", "A1"]``).
         embedding_type (str, optional): 'R' for Regular or 'S' for Special
@@ -1734,7 +1735,8 @@ def projection_matrix(
 
     if not discovered_matrices:
         raise ValueError(
-            f"Target '{target_algebra}' is topologically unreachable from '{source_algebra}'."
+            f"Target '{target_algebra}' is topologically unreachable "
+            f"from '{source_algebra}'."
         )
     if embedding_index >= len(discovered_matrices):
         raise IndexError(

@@ -111,7 +111,8 @@ def _fug_roots(algebra, fugacities, slansky: bool = False):
     pos_roots = rs.get_positive_roots_dynkin()
     if slansky:
         pos_roots = [
-            tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+            tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+            for r in pos_roots
         ]
 
     all_roots = pos_roots + [tuple(-x for x in r) for r in pos_roots]
@@ -269,7 +270,10 @@ def make_character(configs, vars_list, slansky: bool = False):
     Returns:
         list[sp.Expr]: List of adjoint character polynomials.
     """
-    return [adjoint_character(cfg, vars_list, slansky=slansky) for cfg in configs]
+    return [
+        adjoint_character(cfg, vars_list, slansky=slansky)
+        for cfg in configs
+    ]
 
 
 def haar_measure(
@@ -310,7 +314,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         # We need su_rank variables for the Haar measure
@@ -336,7 +341,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         fugroots = star_product(pos_roots, vars_list)
@@ -358,7 +364,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         fugroots = star_product(pos_roots, vars_list)
@@ -379,7 +386,8 @@ def haar_measure(
         pos_roots = rs.get_positive_roots_dynkin()
         if slansky:
             pos_roots = [
-                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r))) for r in pos_roots
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
             ]
 
         fugroots = star_product(pos_roots, vars_list)
@@ -421,7 +429,9 @@ def highest_weights_from(expr, vars, algebra="A", slansky: bool = False):
     specified `algebra`. It extracts all weight vectors and determines the
     maximal elements under the partial ordering induced by the simple roots.
     """
-    return list(character_decomposition(expr, vars, algebra, slansky=slansky).keys())
+    return list(
+        character_decomposition(expr, vars, algebra, slansky=slansky).keys()
+    )
 
 
 def character_decomposition(
@@ -453,7 +463,11 @@ def character_decomposition(
                     c = sp.cancel(c / (v**p))
             poly_dict[w] = poly_dict.get(w, 0) + c
 
-    poly_dict = {w: sp.simplify(c) for w, c in poly_dict.items() if sp.simplify(c) != 0}
+    poly_dict = {
+        w: sp.simplify(c)
+        for w, c in poly_dict.items()
+        if sp.simplify(c) != 0
+    }
 
     iteration = 0
     while poly_dict and iteration < max_iter:
@@ -482,7 +496,9 @@ def character_decomposition(
         # O(1) Dictionary Subtraction
         rep = Representation(rs, highest_w, slansky=slansky)
         for weight, mult in rep.generate_full_weight_system(slansky=slansky):
-            poly_dict[weight] = sp.simplify(poly_dict.get(weight, 0) - coef * mult)
+            poly_dict[weight] = sp.simplify(
+                poly_dict.get(weight, 0) - coef * mult
+            )
             if poly_dict[weight] == 0:
                 del poly_dict[weight]
 
@@ -639,7 +655,9 @@ def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
             if abs(power - round(power)) < 1e-6:
                 power = round(power)
             else:
-                power = sp.Rational(str(np.round(power, 6))).limit_denominator(100)
+                power = sp.Rational(
+                    str(np.round(power, 6))
+                ).limit_denominator(100)
             val *= vars_tgt[j] ** power
         rules[vars_src[i]] = val
     return rules
@@ -702,7 +720,9 @@ def identify_algebra(
     """
     # 0. Input sanitization & variable extraction
     vars_source_found = [
-        sp.Symbol(v) if isinstance(v, str) else v for v in vars_source if str(v) != "t"
+        sp.Symbol(v) if isinstance(v, str) else v
+        for v in vars_source
+        if str(v) != "t"
     ]
     vars_source_found = sorted(vars_source_found, key=lambda x: str(x))
     k = len(vars_source_found)
@@ -710,7 +730,10 @@ def identify_algebra(
         return [] if return_all else "No match found"
 
     # Filter auxiliary series parameter t if present
-    if poly.has(sp.Symbol("t")) and "t" not in [str(v) for v in vars_source_found]:
+    if (
+        poly.has(sp.Symbol("t"))
+        and "t" not in [str(v) for v in vars_source_found]
+    ):
         poly = poly.subs(sp.Symbol("t"), 1)
 
     poly = sp.expand(poly)
@@ -762,14 +785,20 @@ def identify_algebra(
     if vars_target is None or len(vars_target) == 0:
         target_syms = [sp.Symbol(f"y{i + 1}") for i in range(k)]
     else:
-        target_syms = [sp.Symbol(v) if isinstance(v, str) else v for v in vars_target]
+        target_syms = [
+            sp.Symbol(v) if isinstance(v, str) else v
+            for v in vars_target
+        ]
         if len(target_syms) < k:
             target_syms = target_syms + [
                 sp.Symbol(f"y{i + 1}") for i in range(len(target_syms), k)
             ]
 
     def _format_mapping(mapping_dict, y_symbols, target_symbols):
-        sub_map = {y_symbols[j]: target_symbols[j] for j in range(len(y_symbols))}
+        sub_map = {
+            y_symbols[j]: target_symbols[j]
+            for j in range(len(y_symbols))
+        }
         return {
             src_var: (expr.subs(sub_map) if hasattr(expr, "subs") else expr)
             for src_var, expr in mapping_dict.items()
@@ -779,7 +808,9 @@ def identify_algebra(
         d_m = m.get("depth", 4)
         cfg = m.get("config", "")
         r = rank_of(cfg)
-        is_direct_parent = m.get("unrefinement", False) and (cfg == m.get("parent"))
+        is_direct_parent = m.get("unrefinement", False) and (
+            cfg == m.get("parent")
+        )
         if d_m in (1, 2):
             tier = 0
         elif is_direct_parent:
@@ -799,10 +830,18 @@ def identify_algebra(
     # Depth 1: Simple Lie algebra isomorphisms
     if depth >= 1:
         if verbose:
-            print(f"--- Depth 1: Testing simple algebras for " f"rank {k}, dim {d} ---")
+            print(
+                f"--- Depth 1: Testing simple algebras for "
+                f"rank {k}, dim {d} ---"
+            )
         candidates_d1 = find_lie_algebras_by_dimension(d, r=k, include_u1=True)
         candidates_d1 = [c for c in candidates_d1 if " + " not in c]
-        if k == 3 and d == 15 and "A3" in candidates_d1 and "D3" in candidates_d1:
+        if (
+            k == 3
+            and d == 15
+            and "A3" in candidates_d1
+            and "D3" in candidates_d1
+        ):
             candidates_d1 = ["D3"] + [c for c in candidates_d1 if c != "D3"]
 
         y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(k)]
@@ -816,7 +855,9 @@ def identify_algebra(
                         poly, vars_source_found, tgt_chars[0], y_vars_k
                     )
                     if mapping is not None:
-                        formatted_map = _format_mapping(mapping, y_vars_k, target_syms)
+                        formatted_map = _format_mapping(
+                            mapping, y_vars_k, target_syms
+                        )
                         match_res = {
                             "config": cand,
                             "mapping": formatted_map,
@@ -824,7 +865,8 @@ def identify_algebra(
                         }
                         if verbose:
                             print(
-                                f"Match Found with {cand}! " f"Mapping: {formatted_map}"
+                                f"Match Found with {cand}! "
+                                f"Mapping: {formatted_map}"
                             )
                         successful_matches.append(match_res)
                         if not return_all:
@@ -852,7 +894,9 @@ def identify_algebra(
             if " + " in c
         ]
         if max_u1 is not None:
-            candidates_d2 = [c for c in candidates_d2 if c.count("U1") <= max_u1]
+            candidates_d2 = [
+                c for c in candidates_d2 if c.count("U1") <= max_u1
+            ]
 
         y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(k)]
         for cand in candidates_d2:
@@ -865,7 +909,9 @@ def identify_algebra(
                         poly, vars_source_found, tgt_chars[0], y_vars_k
                     )
                     if mapping is not None:
-                        formatted_map = _format_mapping(mapping, y_vars_k, target_syms)
+                        formatted_map = _format_mapping(
+                            mapping, y_vars_k, target_syms
+                        )
                         match_res = {
                             "config": cand,
                             "mapping": formatted_map,
@@ -873,7 +919,8 @@ def identify_algebra(
                         }
                         if verbose:
                             print(
-                                f"Match Found with {cand}! " f"Mapping: {formatted_map}"
+                                f"Match Found with {cand}! "
+                                f"Mapping: {formatted_map}"
                             )
                         successful_matches.append(match_res)
                         if not return_all:
@@ -1010,7 +1057,8 @@ def identify_algebra(
                                         f"Mapping: {formatted_map}"
                                     )
                                 if not any(
-                                    m["config"] == curr_alg for m in successful_matches
+                                    m["config"] == curr_alg
+                                    for m in successful_matches
                                 ):
                                     successful_matches.append(match_res)
                                 if not return_all and depth == 3:
@@ -1027,11 +1075,15 @@ def identify_algebra(
                     if depth >= 4:
                         depth4_queue.append((G, curr_alg, P_acc, path))
                     try:
-                        branchings = BranchingEngine.get_subalgebras_composite(curr_alg)
+                        branchings = (
+                            BranchingEngine.get_subalgebras_composite(curr_alg)
+                        )
                         for child_alg, P_step, _ in branchings:
                             if len(child_alg.split(" + ")) <= 3:
                                 P_new = P_step @ P_acc
-                                bfs_queue.append((child_alg, P_new, path + [child_alg]))
+                                bfs_queue.append(
+                                    (child_alg, P_new, path + [child_alg])
+                                )
                     except (
                         ValueError,
                         KeyError,
@@ -1043,7 +1095,10 @@ def identify_algebra(
 
     # Depth 4: Partial unrefinements / fugacity identifications
     if depth >= 4 and (
-        return_all or not any(m.get("depth") in (1, 2) for m in successful_matches)
+        return_all
+        or not any(
+            m.get("depth") in (1, 2) for m in successful_matches
+        )
     ):
         if verbose:
             print(
@@ -1093,7 +1148,10 @@ def identify_algebra(
         pool_ext = pool_ext_unique
 
         primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
-        prime_map = {vars_source_found[i]: primes[i % len(primes)] for i in range(k)}
+        prime_map = {
+            vars_source_found[i]: primes[i % len(primes)]
+            for i in range(k)
+        }
         try:
             N_poly = float(poly.subs(prime_map))
         except (TypeError, ValueError, AttributeError, ZeroDivisionError):
@@ -1220,7 +1278,9 @@ def identify_algebra(
                     if not source_set.issubset(map_symbols):
                         continue
 
-                    sub_map = {active_y[i]: sym_vals[i] for i in range(R_active)}
+                    sub_map = {
+                        active_y[i]: sym_vals[i] for i in range(R_active)
+                    }
                     for inact in inactive_y:
                         sub_map[inact] = sp.Integer(1)
 
@@ -1262,7 +1322,11 @@ def identify_algebra(
                         ZeroDivisionError,
                     ):
                         pass
-            if not return_all and matched_this_cand and cand_name == parent_name:
+            if (
+                not return_all
+                and matched_this_cand
+                and cand_name == parent_name
+            ):
                 break
 
     if successful_matches:
