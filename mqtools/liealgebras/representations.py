@@ -620,7 +620,7 @@ def get_conjugate_weight(
 
 def get_conjugate_irrep(
     algebra: str | object,
-    rep: tuple | object | None = None,
+    irrep: tuple | object | None = None,
     slansky: bool = False,
 ) -> tuple | object:
     r"""Evaluates conjugation transformation over a representation structure.
@@ -628,6 +628,17 @@ def get_conjugate_irrep(
     Serves as the LieART equivalent to `Bar` and `ConjugateIrrep`. Maps the
     conjugation automorphism across the entire weight space, translating
     keys $\lambda \to \bar{\lambda}$ while preserving multiplicities.
+
+    Args:
+        algebra (str | object): Cartan algebra string or self-contained
+            `RepSum` instance.
+        irrep (tuple | object | None): Highest-weight Dynkin tuple or `RepSum`
+            instance when `algebra` is a string.
+        slansky (bool): If True, interprets and returns Dynkin labels in the
+            Slansky convention.
+
+    Returns:
+        tuple | object: Conjugated highest-weight tuple or `RepSum` instance.
     """
     if hasattr(algebra, "root_space") and isinstance(algebra, dict):
         rep_obj = algebra
@@ -636,25 +647,25 @@ def get_conjugate_irrep(
         for w, m in rep_obj.items():
             result[get_conjugate_weight(alg, w)] = m
         return result
-    if hasattr(rep, "root_space") and isinstance(rep, dict):
-        result = type(rep)(rep.root_space)
-        alg = rep.root_space.alg_str
-        for w, m in rep.items():
+    if hasattr(irrep, "root_space") and isinstance(irrep, dict):
+        result = type(irrep)(irrep.root_space)
+        alg = irrep.root_space.alg_str
+        for w, m in irrep.items():
             result[get_conjugate_weight(alg, w)] = m
         return result
     if isinstance(algebra, (tuple, list)):
-        if rep is None:
+        if irrep is None:
             raise ValueError("algebra must be provided for tuple weights.")
         warnings.warn(
-            "Passing (rep, algebra) to get_conjugate_irrep is deprecated; "
-            "use (algebra, rep) instead.",
+            "Passing (irrep, algebra) to get_conjugate_irrep is deprecated; "
+            "use (algebra, irrep) instead.",
             DeprecationWarning,
             stacklevel=2,
         )
-        algebra, rep = rep, algebra
-    if rep is None:
-        raise ValueError("rep must be provided when algebra is a string.")
-    return get_conjugate_weight(algebra, rep, slansky=slansky)
+        algebra, irrep = irrep, algebra
+    if irrep is None:
+        raise ValueError("irrep must be provided when algebra is a string.")
+    return get_conjugate_weight(algebra, irrep, slansky=slansky)
 
 
 def is_real_irrep(

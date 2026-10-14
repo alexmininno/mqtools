@@ -100,14 +100,22 @@ class RepSum(dict):
         return self.__str__()
 
 
-def _repsum_to_slansky(rep_sum: RepSum) -> RepSum:
-    """Maps keys of a RepSum from Bourbaki to Slansky convention."""
-    rs = rep_sum.root_space
+def _repsum_to_slansky(irrep_sum: RepSum) -> RepSum:
+    """Maps keys of a RepSum from Bourbaki to Slansky convention.
+
+    Args:
+        irrep_sum (RepSum): Formal direct sum of irreducible representations
+            keyed by Bourbaki Dynkin labels.
+
+    Returns:
+        RepSum: Formal direct sum with keys converted to Slansky ordering.
+    """
+    rs = irrep_sum.root_space
     comps = [s.strip() for s in rs.alg_str.split("+") if s.strip()]
     ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
 
     new_res = RepSum(rs)
-    for w, m in rep_sum.items():
+    for w, m in irrep_sum.items():
         chunked_w = []
         curr = 0
         for comp, r in zip(comps, ranks, strict=False):
@@ -121,7 +129,7 @@ def _repsum_to_slansky(rep_sum: RepSum) -> RepSum:
 
 
 def decompose_product(
-    rep1: "Representation", rep2: "Representation", slansky: bool = False
+    irrep1: "Representation", irrep2: "Representation", slansky: bool = False
 ) -> RepSum:
     """Computes Clebsch--Gordan decomposition via Klimyk's formula.
 
@@ -129,13 +137,22 @@ def decompose_product(
     and the highest weight of the second representation.
     The algorithm reflects each resulting weight into the dominant Weyl chamber,
     tracking the parity of the number of reflections to adjust the multiplicity.
+
+    Args:
+        irrep1 (Representation): First irreducible representation factor.
+        irrep2 (Representation): Second irreducible representation factor.
+        slansky (bool): If True, converts the resulting `RepSum` keys to the
+            Slansky convention.
+
+    Returns:
+        RepSum: Direct sum decomposition of the tensor product.
     """
-    if rep1.rs.alg_str != rep2.rs.alg_str:
+    if irrep1.rs.alg_str != irrep2.rs.alg_str:
         raise ValueError("Representations must belong to the same root space.")
 
-    rs = rep1.rs
-    system1 = rep1.generate_full_weight_system()
-    hw2 = np.array(rep2.highest_weight)
+    rs = irrep1.rs
+    system1 = irrep1.generate_full_weight_system()
+    hw2 = np.array(irrep2.highest_weight)
     rho = np.ones(rs.rank, dtype=int)
 
     result = RepSum(rs)

@@ -13,7 +13,7 @@ from mqtools.liealgebras.characters import irrep_character
 
 
 def get_dynkin(
-    algebra, rank, rep_type="fundamental", slansky: bool = False
+    algebra, rank, irrep="fundamental", slansky: bool = False
 ):
     """Returns the Dynkin labels for a given representation.
 
@@ -21,7 +21,7 @@ def get_dynkin(
         algebra (str): The algebra family
             ('A', 'B', 'C', 'D', 'E', 'F', 'G').
         rank (int): The rank of the algebra.
-        rep_type (str): 'fundamental', 'antifundamental', or 'adjoint'.
+        irrep (str): 'fundamental', 'antifundamental', or 'adjoint'.
         slansky (bool): If True, returns the labels in the Slansky convention.
 
     Returns:
@@ -32,7 +32,7 @@ def get_dynkin(
 
     alg_str = f"{algebra}{rank}"
 
-    if rep_type == "adjoint":
+    if irrep == "adjoint":
         return list(adjoint_highest_weight(alg_str, slansky=slansky))
 
     # Build fundamental (defining vector) representation in Bourbaki
@@ -67,7 +67,7 @@ def get_dynkin(
         dynkin[0] = 1
 
     # Dynamically conjugate if antifundamental is requested
-    if rep_type == "antifundamental":
+    if irrep == "antifundamental":
         dynkin = list(
             get_conjugate_weight(alg_str, tuple(dynkin), slansky=False)
         )

@@ -28,7 +28,7 @@ from .tensor_products import RepSum
 
 
 def decompose_irrep_by_projection(
-    rep: Representation,
+    irrep: Representation,
     target_root_space: RootSpace,
     projection_matrix: np.ndarray,
     slansky: bool = False,
@@ -39,9 +39,22 @@ def decompose_irrep_by_projection(
     projection matrix. Iteratively identifies the highest weight in the
     projected system and subtracts the full weight system of the corresponding
     subalgebra representation.
+
+    Args:
+        irrep (Representation): Irreducible representation of the parent
+            algebra.
+        target_root_space (RootSpace): Root space of the target subalgebra.
+        projection_matrix (np.ndarray): Linear projection matrix mapping parent
+            weights to target subalgebra weights.
+        slansky (bool): If True, evaluates and formats weights in the Slansky
+            convention.
+
+    Returns:
+        RepSum: Formal direct sum of target subalgebra irreducible
+            representations.
     """
     mapped_hw = tuple(
-        round(x) for x in np.dot(projection_matrix, rep.highest_weight)
+        round(x) for x in np.dot(projection_matrix, irrep.highest_weight)
     )
     W = np.eye(target_root_space.rank, dtype=int)
     curr = list(mapped_hw)
@@ -59,7 +72,7 @@ def decompose_irrep_by_projection(
 
     projection_matrix = np.dot(W, projection_matrix)
 
-    system = rep.generate_full_weight_system(slansky=slansky)
+    system = irrep.generate_full_weight_system(slansky=slansky)
     projected_counts = collections.Counter()
 
     for w, m in system:
