@@ -21,7 +21,7 @@ from .branching_rules import (
     BranchingEngine,
     _ParametrizedSpecialEmbeddings,
     decompose_irrep,
-    decompose_representation,
+    decompose_irrep_by_projection,
     projection_matrix,
 )
 from .properties import (
@@ -96,5 +96,5 @@ __all__ = [
     "BranchingEngine",
     "projection_matrix",
     "decompose_irrep",
-    "decompose_representation",
+    "decompose_irrep_by_projection",
 ]

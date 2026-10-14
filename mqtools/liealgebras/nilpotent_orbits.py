@@ -437,12 +437,12 @@ class NilpotentOrbit:
             P = P[:, perm]
         return P
 
-    def branch_irrep(
+    def branch_sl2_irrep(
         self, highest_weight: list | tuple, slansky: bool = False
     ) -> RepSum:
-        r"""Decomposes an irrep under $\mathfrak{sl}_2$.
+        r"""Decomposes an irrep under the orbit $\mathfrak{sl}_2$ triple.
 
-        Decomposes under the embedding
+        Decomposes under the Jacobson--Morozov embedding
         $\mathfrak{sl}_2 \hookrightarrow \mathfrak{g}$.
 
         Args:
@@ -452,17 +452,19 @@ class NilpotentOrbit:
         Returns:
             RepSum object containing the $\mathfrak{sl}_2$ irreducible summands.
         """
-        from .branching_rules import decompose_irrep
+        from .branching_rules import decompose_irrep_by_projection
 
         rs = RootSpace(self.algebra, slansky=slansky)
         rep = Representation(rs, highest_weight, slansky=slansky)
         P = self.sl2_projection_matrix(slansky=slansky)
-        return decompose_irrep(rep, RootSpace("A1"), P, slansky=slansky)
+        return decompose_irrep_by_projection(
+            rep, RootSpace("A1"), P, slansky=slansky
+        )
 
-    def branch_adjoint(self, slansky: bool = False) -> RepSum:
-        r"""Decomposes adjoint representation under $\mathfrak{sl}_2$."""
+    def branch_sl2_adjoint(self, slansky: bool = False) -> RepSum:
+        r"""Decomposes the adjoint representation under $\mathfrak{sl}_2$."""
         adj_hw = adjoint_highest_weight(self.algebra, slansky=slansky)
-        return self.branch_irrep(adj_hw, slansky=slansky)
+        return self.branch_sl2_irrep(adj_hw, slansky=slansky)
 
     def dim_from_branching(self, slansky: bool = False) -> int:
         r"""Evaluates orbit dimension via adjoint branching.
@@ -470,7 +472,7 @@ class NilpotentOrbit:
         Computes $\dim_{\mathbb{C}} \mathcal{O}_e = \dim \mathfrak{g} -
         \dim \mathfrak{c}_{\mathfrak{g}}(e)$.
         """
-        decomp = self.branch_adjoint(slansky=slansky)
+        decomp = self.branch_sl2_adjoint(slansky=slansky)
         c_dim = sum(decomp.values())
         g_dim = dim_of(self.algebra)
         return int(g_dim - c_dim)
@@ -746,13 +748,13 @@ class NilpotentOrbitCatalog:
         return orb.sl2_projection_matrix(slansky=slansky)
 
     @classmethod
-    def branch_representation(
+    def branch_sl2_irrep(
         cls,
         algebra: str,
         label_or_partition: str | list[int],
         highest_weight: list | tuple,
         slansky: bool = False,
     ) -> RepSum:
-        """Branches representation under nilpotent orbit embedding."""
+        r"""Branches an irrep under a nilpotent orbit $\mathfrak{sl}_2$."""
         orb = cls.get_orbit(algebra, label_or_partition)
-        return orb.branch_irrep(highest_weight, slansky=slansky)
+        return orb.branch_sl2_irrep(highest_weight, slansky=slansky)

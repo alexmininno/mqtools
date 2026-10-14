@@ -27,13 +27,13 @@ from .root_space import RootSpace
 from .tensor_products import RepSum
 
 
-def decompose_irrep(
+def decompose_irrep_by_projection(
     rep: Representation,
     target_root_space: RootSpace,
     projection_matrix: np.ndarray,
     slansky: bool = False,
 ) -> RepSum:
-    """Branches an irreducible representation into a regular subalgebra.
+    """Branches an irreducible representation via a projection matrix.
 
     Projects the full weight system of the representation using the specified
     projection matrix. Iteratively identifies the highest weight in the
@@ -128,7 +128,7 @@ def decompose_irrep(
     return result
 
 
-def decompose_representation(
+def decompose_irrep(
     source_algebra: str,
     target_algebra: str,
     highest_weight: tuple,
@@ -178,7 +178,9 @@ def decompose_representation(
         embedding_index=embedding_index,
     )
 
-    rep_sum = decompose_irrep(orig_rep, targ_rs, proj_mat, slansky=slansky)
+    rep_sum = decompose_irrep_by_projection(
+        orig_rep, targ_rs, proj_mat, slansky=slansky
+    )
 
     comps = [s.strip() for s in target_algebra.split("+") if s.strip()]
     ranks = []
@@ -1755,5 +1757,5 @@ __all__ = [
     "BranchingEngine",
     "projection_matrix",
     "decompose_irrep",
-    "decompose_representation",
+    "decompose_irrep_by_projection",
 ]
