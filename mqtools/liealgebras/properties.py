@@ -92,15 +92,15 @@ def rank_of(algebra: str) -> int:
     return int(algebra[1:])
 
 
-def dynkin_bourbaki_to_slansky(algebra: str, labels: tuple) -> tuple:
+def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:
     """Converts a tuple of Dynkin labels from Bourbaki to Slansky numbering.
 
     While identical for the classical algebras (A, B, C, D) and F4,
     the function correctly maps the specific permutations required for
     the exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
     """
-    if isinstance(labels, list):
-        labels = tuple(labels)
+    if isinstance(highest_weight, list):
+        highest_weight = tuple(highest_weight)
 
     alg = canonicalize_algebra(algebra)
     if alg == "E6":
@@ -109,89 +109,89 @@ def dynkin_bourbaki_to_slansky(algebra: str, labels: tuple) -> tuple:
         # Map B -> S: B1->S1, B3->S2, B4->S3, B5->S4, B6->S5, B2->S6
         # So S = (B1, B3, B4, B5, B6, B2)
         return (
-            labels[0],
-            labels[2],
-            labels[3],
-            labels[4],
-            labels[5],
-            labels[1],
+            highest_weight[0],
+            highest_weight[2],
+            highest_weight[3],
+            highest_weight[4],
+            highest_weight[5],
+            highest_weight[1],
         )
     elif alg == "E7":
         # Bourbaki: 1-3-4-5-6-7 with 2 attached to 3
         # Slansky: 1-2-3-4-5-6 with 7 attached to 3
         return (
-            labels[0],
-            labels[2],
-            labels[3],
-            labels[4],
-            labels[5],
-            labels[6],
-            labels[1],
+            highest_weight[0],
+            highest_weight[2],
+            highest_weight[3],
+            highest_weight[4],
+            highest_weight[5],
+            highest_weight[6],
+            highest_weight[1],
         )
     elif alg == "E8":
         # Bourbaki: 1-3-4-5-6-7-8 with 2 attached to 3
         # Slansky: 1-2-3-4-5-6-7 with 8 attached to 3
         return (
-            labels[0],
-            labels[2],
-            labels[3],
-            labels[4],
-            labels[5],
-            labels[6],
-            labels[7],
-            labels[1],
+            highest_weight[0],
+            highest_weight[2],
+            highest_weight[3],
+            highest_weight[4],
+            highest_weight[5],
+            highest_weight[6],
+            highest_weight[7],
+            highest_weight[1],
         )
     elif alg == "G2":
         # Bourbaki: 1 is short, 2 is long
         # Slansky: 1 is long, 2 is short
-        return (labels[1], labels[0])
-    return labels
+        return (highest_weight[1], highest_weight[0])
+    return highest_weight
 
 
-def dynkin_slansky_to_bourbaki(algebra: str, labels: tuple) -> tuple:
+def dynkin_slansky_to_bourbaki(algebra: str, highest_weight: tuple) -> tuple:
     """Converts a tuple of Dynkin labels from Slansky to Bourbaki numbering.
 
     Applies the inverse permutation to restore standard Bourbaki ordering.
     """
-    if isinstance(labels, list):
-        labels = tuple(labels)
+    if isinstance(highest_weight, list):
+        highest_weight = tuple(highest_weight)
 
     alg = canonicalize_algebra(algebra)
     if alg == "E6":
         # Inverse of B -> S
         # B = (S1, S6, S2, S3, S4, S5)
         return (
-            labels[0],
-            labels[5],
-            labels[1],
-            labels[2],
-            labels[3],
-            labels[4],
+            highest_weight[0],
+            highest_weight[5],
+            highest_weight[1],
+            highest_weight[2],
+            highest_weight[3],
+            highest_weight[4],
         )
     elif alg == "E7":
         return (
-            labels[0],
-            labels[6],
-            labels[1],
-            labels[2],
-            labels[3],
-            labels[4],
-            labels[5],
+            highest_weight[0],
+            highest_weight[6],
+            highest_weight[1],
+            highest_weight[2],
+            highest_weight[3],
+            highest_weight[4],
+            highest_weight[5],
         )
     elif alg == "E8":
         return (
-            labels[0],
-            labels[7],
-            labels[1],
-            labels[2],
-            labels[3],
-            labels[4],
-            labels[5],
-            labels[6],
+            highest_weight[0],
+            highest_weight[7],
+            highest_weight[1],
+            highest_weight[2],
+            highest_weight[3],
+            highest_weight[4],
+            highest_weight[5],
+            highest_weight[6],
         )
     elif alg == "G2":
-        return (labels[1], labels[0])
-    return labels
+        return (highest_weight[1], highest_weight[0])
+    return highest_weight
 
 
 def find_lie_algebras_by_dimension(

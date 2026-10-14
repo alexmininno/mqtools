@@ -3988,7 +3988,7 @@ x1**2/x2 + x1*x2 + x1/x2**2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2
 
 ### `FugRep`
 
-Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `dynkin`. The weights are expanded according to their multiplicities.
+Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a representation of the Lie algebra $G$ characterized by the highest weight `highest_weight`. The weights are expanded according to their multiplicities.
 
 **Formula:**
 $$ \left\{ \prod_i x_i^{w_i} \right\}_{w \in R} $$
@@ -3996,7 +3996,7 @@ where each weight appears according to its multiplicity $m_w$.
 
 **Arguments:**
 - `G` (`str` or `RootSpace`): The Lie algebra identifier or instance.
-- `dynkin` (`list` of `int`): The Dynkin labels for the highest weight.
+- `highest_weight` (`list` of `int`): The Dynkin labels for the highest weight.
 - `x_vars` (`list` of `sympy.Symbol`): The list of variables $x_i$.
 
 **Example Usage:**
@@ -4014,14 +4014,14 @@ print([sp.expand(item) for item in FugRep("A2", [1, 0], x)])
 
 ### `TFRep`
 
-Computes the character $\chi_R$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `dynkin`. If no variables are provided, generic variables $z_i$ are generated.
+Computes the character $\chi_R$ of the representation $R$ of the Lie algebra $G$ characterized by the highest weight `highest_weight`. If no variables are provided, generic variables $z_i$ are generated.
 
 **Formula:**
 $$ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} $$
 
 **Arguments:**
 - `G` (`str` or `RootSpace`): The Lie algebra identifier or instance.
-- `dynkin` (`list` of `int`): The Dynkin labels for the highest weight.
+- `highest_weight` (`list` of `int`): The Dynkin labels for the highest weight.
 - `vars` (`list` of `sympy.Symbol`, optional): The list of variables $z_i$.
 
 **Example Usage:**
@@ -4208,9 +4208,9 @@ Evaluates and returns $\chi_U$ and $\chi_V$.
 
 **Arguments:**
 - `u_algebra` (`str`): The Lie algebra string for $U$.
-- `u_dynkin` (`list` of `int`): The Dynkin labels for $U$.
+- `u_highest_weight` (`list` of `int`): The Dynkin labels for $U$.
 - `v_algebra` (`str`): The Lie algebra string for $V$.
-- `v_dynkin` (`list` of `int`): The Dynkin labels for $V$.
+- `v_highest_weight` (`list` of `int`): The Dynkin labels for $V$.
 - `x_vars_u` (`list` of `sympy.Symbol`): The variables for $U$.
 - `x_vars_v` (`list` of `sympy.Symbol`): The variables for $V$.
 

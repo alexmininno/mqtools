@@ -438,7 +438,7 @@ class NilpotentOrbit:
         return P
 
     def branch_irrep(
-        self, dynkin_label: list | tuple, slansky: bool = False
+        self, highest_weight: list | tuple, slansky: bool = False
     ) -> RepSum:
         r"""Decomposes an irrep under $\mathfrak{sl}_2$.
 
@@ -446,8 +446,8 @@ class NilpotentOrbit:
         $\mathfrak{sl}_2 \hookrightarrow \mathfrak{g}$.
 
         Args:
-            dynkin_label: Highest weight Dynkin labels of the representation.
-            slansky: If True, interprets dynkin_label in Slansky convention.
+            highest_weight: Highest weight Dynkin labels of the representation.
+            slansky: If True, interprets highest_weight in Slansky convention.
 
         Returns:
             RepSum object containing the $\mathfrak{sl}_2$ irreducible summands.
@@ -455,7 +455,7 @@ class NilpotentOrbit:
         from .branching_rules import decompose_irrep
 
         rs = RootSpace(self.algebra, slansky=slansky)
-        rep = Representation(rs, dynkin_label, slansky=slansky)
+        rep = Representation(rs, highest_weight, slansky=slansky)
         P = self.sl2_projection_matrix(slansky=slansky)
         return decompose_irrep(rep, RootSpace("A1"), P, slansky=slansky)
 
@@ -750,9 +750,9 @@ class NilpotentOrbitCatalog:
         cls,
         algebra: str,
         label_or_partition: str | list[int],
-        dynkin_label: list | tuple,
+        highest_weight: list | tuple,
         slansky: bool = False,
     ) -> RepSum:
         """Branches representation under nilpotent orbit embedding."""
         orb = cls.get_orbit(algebra, label_or_partition)
-        return orb.branch_irrep(dynkin_label, slansky=slansky)
+        return orb.branch_irrep(highest_weight, slansky=slansky)

@@ -123,18 +123,19 @@ def _fug_roots(algebra, fugacities, slansky: bool = False):
     return sp.Add(*filtered) if filtered else 0
 
 
-def _fug_rep(algebra, dynkin, fugacities, slansky: bool = False):
+def _fug_rep(algebra, highest_weight, fugacities, slansky: bool = False):
     r"""Generate weight monomials for a Lie algebra representation.
 
     Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a
     representation of the Lie algebra characterized by the highest
-    weight `dynkin`. Weights are expanded according to their multiplicities.
+    weight `highest_weight`. Weights are expanded according to their
+    multiplicities.
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier (e.g., "A2", "D4") or
             an existing `RootSpace` instance.
-        dynkin (Sequence[int]): Highest weight Dynkin labels specifying the
-            irreducible representation.
+        highest_weight (Sequence[int]): Highest weight Dynkin labels specifying
+            the irreducible representation.
         fugacities (Sequence[sp.Expr | sp.Symbol]): Ordered list of fugacity
             variables $(x_1, \dots, x_r)$ matching the rank of the algebra.
         slansky (bool, optional): If True, interprets and processes Dynkin
@@ -147,7 +148,7 @@ def _fug_rep(algebra, dynkin, fugacities, slansky: bool = False):
     """
     if isinstance(algebra, str):
         if algebra == "U1":
-            charge = dynkin[0]
+            charge = highest_weight[0]
             return [fugacities[0] ** charge]
         if algebra == "A0":
             return [1]
@@ -155,7 +156,7 @@ def _fug_rep(algebra, dynkin, fugacities, slansky: bool = False):
     else:
         rs = algebra
 
-    rep = Representation(rs, dynkin, slansky=slansky)
+    rep = Representation(rs, highest_weight, slansky=slansky)
     sys = rep.generate_full_weight_system(slansky=slansky)
 
     # Expand the weights by their multiplicity to match List@@@WeightSystem
@@ -167,19 +168,21 @@ def _fug_rep(algebra, dynkin, fugacities, slansky: bool = False):
     return star_product(weights, fugacities)
 
 
-def irrep_character(algebra, dynkin, fugacities=None, slansky: bool = False):
+def irrep_character(
+    algebra, highest_weight, fugacities=None, slansky: bool = False
+):
     r"""Compute representation character polynomial.
 
     Computes the character $\chi_R = \sum_{w \in R} m_w \prod_i z_i^{w_i}$ of
     the irreducible representation $R$ of the Lie algebra characterized by the
-    highest weight `dynkin`. If no fugacity variables are provided, generic
-    symbols $z_1, \dots, z_r$ are generated.
+    highest weight `highest_weight`. If no fugacity variables are provided,
+    generic symbols $z_1, \dots, z_r$ are generated.
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier (e.g., "A2", "E6") or
             an existing `RootSpace` instance.
-        dynkin (Sequence[int]): Highest weight Dynkin labels specifying the
-            irreducible representation.
+        highest_weight (Sequence[int]): Highest weight Dynkin labels specifying
+            the irreducible representation.
         fugacities (Sequence[sp.Expr | sp.Symbol], optional): Ordered list of
             fugacity variables $(z_1, \dots, z_r)$. If None, variables
             `z1, z2, ...` are dynamically constructed. Defaults to None.
@@ -191,9 +194,11 @@ def irrep_character(algebra, dynkin, fugacities=None, slansky: bool = False):
         sp.Expr: Character polynomial $\chi_R(z)$ as a SymPy expression.
     """
     if fugacities is None:
-        rank = len(dynkin)
+        rank = len(highest_weight)
         fugacities = [sp.Symbol(f"z{i + 1}") for i in range(rank)]
-    return sp.Add(*_fug_rep(algebra, dynkin, fugacities, slansky=slansky))
+    return sp.Add(
+        *_fug_rep(algebra, highest_weight, fugacities, slansky=slansky)
+    )
 
 
 def adjoint_character(algebra, fugacities=None, slansky: bool = False):

@@ -69,7 +69,7 @@ def get_dynkin(
     # Dynamically conjugate if antifundamental is requested
     if rep_type == "antifundamental":
         dynkin = list(
-            get_conjugate_weight(tuple(dynkin), alg_str, slansky=False)
+            get_conjugate_weight(alg_str, tuple(dynkin), slansky=False)
         )
 
     # Map to Slansky convention if requested
@@ -133,9 +133,9 @@ class ResPoly:
 
 def higgs_bifundamental_character(
     u_algebra,
-    u_dynkin,
+    u_highest_weight,
     v_algebra,
-    v_dynkin,
+    v_highest_weight,
     x_vars_u,
     x_vars_v,
     slansky: bool = False,
@@ -144,11 +144,19 @@ def higgs_bifundamental_character(
 
     The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.
     """
-    char_u = irrep_character(u_algebra, u_dynkin, x_vars_u, slansky=slansky)
-    char_v = irrep_character(v_algebra, v_dynkin, x_vars_v, slansky=slansky)
+    char_u = irrep_character(
+        u_algebra, u_highest_weight, x_vars_u, slansky=slansky
+    )
+    char_v = irrep_character(
+        v_algebra, v_highest_weight, x_vars_v, slansky=slansky
+    )
 
-    u_bar_dynkin = get_conjugate_weight(u_dynkin, u_algebra, slansky=slansky)
-    v_bar_dynkin = get_conjugate_weight(v_dynkin, v_algebra, slansky=slansky)
+    u_bar_dynkin = get_conjugate_weight(
+        u_algebra, u_highest_weight, slansky=slansky
+    )
+    v_bar_dynkin = get_conjugate_weight(
+        v_algebra, v_highest_weight, slansky=slansky
+    )
 
     char_u_bar = irrep_character(
         u_algebra, u_bar_dynkin, x_vars_u, slansky=slansky

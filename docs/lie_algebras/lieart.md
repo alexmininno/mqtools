@@ -408,7 +408,7 @@ Converts a tuple of Dynkin labels from the standard Bourbaki numbering conventio
 
 **Arguments:**
 - `algebra` (`str`): The algebra identifier (e.g., `"E6"`).
-- `labels` (`tuple` or `list`): The Dynkin labels in Bourbaki convention.
+- `highest_weight` (`tuple` or `list`): The Dynkin labels in Bourbaki convention.
 
 **Example Usage:**
 ```python
@@ -425,7 +425,7 @@ Converts a tuple of Dynkin labels from the Slansky numbering convention to the s
 
 **Arguments:**
 - `algebra` (`str`): The algebra identifier (e.g., `"E6"`).
-- `labels` (`tuple` or `list`): The Dynkin labels in Slansky convention.
+- `highest_weight` (`tuple` or `list`): The Dynkin labels in Slansky convention.
 
 **Example Usage:**
 ```python
@@ -680,14 +680,14 @@ Computes the highest weight of the conjugate representation $\bar{\lambda}$ corr
 - $B_n, C_n, D_{2k}, F_4, G_2, E_7, E_8$: The representations are inherently self-conjugate $\bar{\lambda} = \lambda$.
 
 **Arguments:**
-- `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
 - `algebra` (`str`): The algebra identifier.
-- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
+- `highest_weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
+- `slansky` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import get_conjugate_weight
-print(get_conjugate_weight((1, 0), "A2"))
+print(get_conjugate_weight("A2", (1, 0)))
 ```
 Output:
 ```text
@@ -698,14 +698,14 @@ Output:
 Evaluates the conjugation transformation over a representation structure, serving as the `LieART` equivalent to `Bar` and `ConjugateIrrep`. When operating on a single highest weight tuple, it reduces to `get_conjugate_weight`. When operating on a `RepSum` dictionary, it maps the conjugation automorphism across the entire weight space, translating the keys $\lambda \to \bar{\lambda}$ while preserving the multiplicities.
 
 **Arguments:**
-- `rep` (`tuple` or `RepSum`): The highest weight $\lambda$ or the formal sum of irreducible representations.
-- `algebra` (`str`, optional): The algebra identifier, strictly required when `rep` is a tuple.
-- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
+- `algebra` (`str` or `RepSum`): The algebra identifier (or a `RepSum` instance when `rep` is omitted).
+- `rep` (`tuple` or `RepSum`, optional): The highest weight $\lambda$ or the formal sum of irreducible representations.
+- `slansky` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import get_conjugate_irrep
-print(get_conjugate_irrep((1, 0), "A2"))
+print(get_conjugate_irrep("A2", (1, 0)))
 ```
 Output:
 ```text
@@ -716,14 +716,14 @@ Output:
 Assesses whether an irreducible representation is real (or pseudo-real) by verifying if it is invariant under the conjugation automorphism $\bar{\lambda} = \lambda$.
 
 **Arguments:**
-- `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
 - `algebra` (`str`): The algebra identifier.
-- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
+- `highest_weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
+- `slansky` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import is_real_irrep
-print(is_real_irrep((1, 1), "A2"))
+print(is_real_irrep("A2", (1, 1)))
 ```
 Output:
 ```text
@@ -734,14 +734,14 @@ True
 Assesses whether an irreducible representation is complex by verifying if it transforms under the conjugation automorphism $\bar{\lambda} \neq \lambda$.
 
 **Arguments:**
-- `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
 - `algebra` (`str`): The algebra identifier.
-- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
+- `highest_weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
+- `slansky` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import is_complex_irrep
-print(is_complex_irrep((1, 0), "A2"))
+print(is_complex_irrep("A2", (1, 0)))
 ```
 Output:
 ```text

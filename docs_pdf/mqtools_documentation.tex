@@ -8250,7 +8250,7 @@ specific permutations required for the exceptional algebras \(E_6\),
 \(E_7\), \(E_8\), and \(G_2\).
 
 \textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
-identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
+identifier (e.g., \texttt{"E6"}). - \texttt{highest\_weight} (\texttt{tuple} or
 \texttt{list}): The Dynkin labels in Bourbaki convention.
 
 \textbf{Example Usage:}
@@ -8274,7 +8274,7 @@ Converts a tuple of Dynkin labels from the Slansky numbering convention
 to the standard Bourbaki numbering convention.
 
 \textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
-identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
+identifier (e.g., \texttt{"E6"}). - \texttt{highest\_weight} (\texttt{tuple} or
 \texttt{list}): The Dynkin labels in Slansky convention.
 
 \textbf{Example Usage:}
@@ -8677,11 +8677,11 @@ Computes the highest weight of the conjugate representation \(\bar{\lambda}\) co
 \begin{itemize}
 \tightlist
 \item
-  \texttt{weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
-\item
   \texttt{algebra} (\texttt{str}): The algebra identifier.
 \item
-  \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
+  \texttt{highest\_weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
+\item
+  \texttt{slansky} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8689,7 +8689,7 @@ Computes the highest weight of the conjugate representation \(\bar{\lambda}\) co
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.lieart }\ImportTok{import}\NormalTok{ get\_conjugate\_weight}
-\BuiltInTok{print}\NormalTok{(get\_conjugate\_weight((}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{), }\StringTok{"E6"}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(get\_conjugate\_weight(}\StringTok{"E6"}\NormalTok{, (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -8707,11 +8707,11 @@ Evaluates the conjugation transformation over a representation structure, servin
 \begin{itemize}
 \tightlist
 \item
-  \texttt{rep} (\texttt{tuple} or \texttt{RepSum}): The highest weight \(\lambda\) or the formal sum of irreducible representations.
+  \texttt{algebra} (\texttt{str} or \texttt{RepSum}): The algebra identifier (or a \texttt{RepSum} instance when \texttt{rep} is omitted).
 \item
-  \texttt{algebra} (\texttt{str}, optional): The algebra identifier, strictly required when \texttt{rep} is a tuple.
+  \texttt{rep} (\texttt{tuple} or \texttt{RepSum}, optional): The highest weight \(\lambda\) or the formal sum of irreducible representations.
 \item
-  \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
+  \texttt{slansky} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8740,11 +8740,11 @@ Assesses whether an irreducible representation is real (or pseudo-real) by verif
 \begin{itemize}
 \tightlist
 \item
-  \texttt{weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
-\item
   \texttt{algebra} (\texttt{str}): The algebra identifier.
 \item
-  \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
+  \texttt{highest\_weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
+\item
+  \texttt{slansky} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8752,7 +8752,7 @@ Assesses whether an irreducible representation is real (or pseudo-real) by verif
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.lieart }\ImportTok{import}\NormalTok{ is\_real\_irrep}
-\BuiltInTok{print}\NormalTok{(is\_real\_irrep((}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{), }\StringTok{"A2"}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(is\_real\_irrep(}\StringTok{"A2"}\NormalTok{, (}\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -8770,11 +8770,11 @@ Assesses whether an irreducible representation is complex by verifying if it tra
 \begin{itemize}
 \tightlist
 \item
-  \texttt{weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
-\item
   \texttt{algebra} (\texttt{str}): The algebra identifier.
 \item
-  \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
+  \texttt{highest\_weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
+\item
+  \texttt{slansky} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8782,7 +8782,7 @@ Assesses whether an irreducible representation is complex by verifying if it tra
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.lieart }\ImportTok{import}\NormalTok{ is\_complex\_irrep}
-\BuiltInTok{print}\NormalTok{(is\_complex\_irrep((}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{), }\StringTok{"A2"}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(is\_complex\_irrep(}\StringTok{"A2"}\NormalTok{, (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
 

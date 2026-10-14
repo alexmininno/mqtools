@@ -12,6 +12,7 @@ Note:
 """
 
 import collections
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -441,11 +442,11 @@ def find_name_by_highest_weights(
             subscript = "c"
 
     # Evaluate complex conjugation mapping
-    w_conj = get_conjugate_weight(highest_weight, root_space.alg_str)
+    w_conj = get_conjugate_weight(root_space.alg_str, highest_weight)
     is_barred = False
 
     def is_unbarred(w):
-        wc = get_conjugate_weight(w, root_space.alg_str)
+        wc = get_conjugate_weight(root_space.alg_str, w)
         return tuple(reversed(w)) <= tuple(reversed(wc))
 
     if highest_weight != w_conj and not is_unbarred(highest_weight):
@@ -551,43 +552,55 @@ def index_of(
 
 
 def get_conjugate_weight(
-    weight: tuple, algebra: str, slansky: bool = False
+    algebra: str, highest_weight: tuple, slansky: bool = False
 ) -> tuple:
     r"""Computes highest weight of conjugate representation $\bar{\lambda}$.
 
     The conjugation automorphism is explicitly applied onto the Dynkin labels,
     operating natively within the Bourbaki convention.
     """
+    if isinstance(algebra, (tuple, list)):
+        warnings.warn(
+            "Passing (highest_weight, algebra) to get_conjugate_weight is "
+            "deprecated; use (algebra, highest_weight) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        algebra, highest_weight = highest_weight, algebra
+
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
         raise ValueError("Products not supported in get_conjugate_weight")
 
     if slansky:
-        weight = dynkin_slansky_to_bourbaki(algebra, weight)
+        highest_weight = dynkin_slansky_to_bourbaki(algebra, highest_weight)
 
     if algebra == "U1":
-        res = tuple(-x for x in weight)
+        res = tuple(-x for x in highest_weight)
     else:
         fam = algebra[0]
         n = int(algebra[1:]) if len(algebra) > 1 else 0
 
         if fam == "A":
-            res = tuple(weight[::-1])
+            res = tuple(highest_weight[::-1])
         elif fam == "D" and n % 2 != 0:
-            res = tuple(list(weight[:-2]) + [weight[-1], weight[-2]])
+            res = tuple(
+                list(highest_weight[:-2])
+                + [highest_weight[-1], highest_weight[-2]]
+            )
         elif fam == "E" and n == 6:
             # Bourbaki E6 conjugation swaps nodes 1 <-> 6, 3 <-> 5
             res = (
-                weight[5],
-                weight[1],
-                weight[4],
-                weight[3],
-                weight[2],
-                weight[0],
+                highest_weight[5],
+                highest_weight[1],
+                highest_weight[4],
+                highest_weight[3],
+                highest_weight[2],
+                highest_weight[0],
             )
         else:
             # B, C, F, G, E7, E8, and even-n D are self-conjugate
-            res = tuple(weight)
+            res = tuple(highest_weight)
 
     if slansky and algebra != "U1":
         res = dynkin_bourbaki_to_slansky(algebra, res)
@@ -595,8 +608,8 @@ def get_conjugate_weight(
 
 
 def get_conjugate_irrep(
-    rep: tuple | object,
-    algebra: str | None = None,
+    algebra: str | object,
+    rep: tuple | object | None = None,
     slansky: bool = False,
 ) -> tuple | object:
     r"""Evaluates conjugation transformation over a representation structure.
@@ -605,40 +618,74 @@ def get_conjugate_irrep(
     conjugation automorphism across the entire weight space, translating
     keys $\lambda \to \bar{\lambda}$ while preserving multiplicities.
     """
+    if hasattr(algebra, "root_space") and isinstance(algebra, dict):
+        rep_obj = algebra
+        result = type(rep_obj)(rep_obj.root_space)
+        alg = rep_obj.root_space.alg_str
+        for w, m in rep_obj.items():
+            result[get_conjugate_weight(alg, w)] = m
+        return result
     if hasattr(rep, "root_space") and isinstance(rep, dict):
         result = type(rep)(rep.root_space)
         alg = rep.root_space.alg_str
         for w, m in rep.items():
-            result[get_conjugate_weight(w, alg)] = m
+            result[get_conjugate_weight(alg, w)] = m
         return result
-    else:
-        if algebra is None:
+    if isinstance(algebra, (tuple, list)):
+        if rep is None:
             raise ValueError("algebra must be provided for tuple weights.")
-        return get_conjugate_weight(rep, algebra, slansky=slansky)
+        warnings.warn(
+            "Passing (rep, algebra) to get_conjugate_irrep is deprecated; "
+            "use (algebra, rep) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        algebra, rep = rep, algebra
+    if rep is None:
+        raise ValueError("rep must be provided when algebra is a string.")
+    return get_conjugate_weight(algebra, rep, slansky=slansky)
 
 
 def is_real_irrep(
-    weight: tuple, algebra: str, slansky: bool = False
+    algebra: str, highest_weight: tuple, slansky: bool = False
 ) -> bool:
     r"""Assesses whether an irreducible representation is real or pseudo-real.
 
     Verifies if it is invariant under conjugation $\bar{\lambda} = \lambda$.
     """
-    return tuple(weight) == get_conjugate_weight(
-        weight, algebra, slansky=slansky
+    if isinstance(algebra, (tuple, list)):
+        warnings.warn(
+            "Passing (highest_weight, algebra) to is_real_irrep is "
+            "deprecated; use (algebra, highest_weight) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        algebra, highest_weight = highest_weight, algebra
+    return tuple(highest_weight) == get_conjugate_weight(
+        algebra, highest_weight, slansky=slansky
     )
 
 
 def is_complex_irrep(
-    weight: tuple, algebra: str, slansky: bool = False
+    algebra: str, highest_weight: tuple, slansky: bool = False
 ) -> bool:
     r"""Assesses whether an irreducible representation is complex.
 
     Verifies if it transforms under conjugation $\bar{\lambda} \neq \lambda$.
     """
+    if isinstance(algebra, (tuple, list)):
+        warnings.warn(
+            "Passing (highest_weight, algebra) to is_complex_irrep is "
+            "deprecated; use (algebra, highest_weight) instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        algebra, highest_weight = highest_weight, algebra
     if slansky:
-        weight = dynkin_slansky_to_bourbaki(algebra, weight)
-    return tuple(weight) != get_conjugate_weight(weight, algebra)
+        highest_weight = dynkin_slansky_to_bourbaki(algebra, highest_weight)
+    return tuple(highest_weight) != get_conjugate_weight(
+        algebra, highest_weight
+    )
 
 
 def adjoint_highest_weight(algebra: str, slansky: bool = False) -> tuple:

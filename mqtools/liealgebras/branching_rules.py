@@ -131,7 +131,7 @@ def decompose_irrep(
 def decompose_representation(
     source_algebra: str,
     target_algebra: str,
-    dynkin_label: tuple,
+    highest_weight: tuple,
     slansky: bool = False,
     embedding_type: str | None = None,
     embedding_index: int = 0,
@@ -167,7 +167,7 @@ def decompose_representation(
     convention.
     """
     orig_rs = RootSpace(source_algebra, slansky=slansky)
-    orig_rep = Representation(orig_rs, dynkin_label, slansky=slansky)
+    orig_rep = Representation(orig_rs, highest_weight, slansky=slansky)
 
     targ_rs = RootSpace(target_algebra, slansky=slansky)
     proj_mat = projection_matrix(
