@@ -34,13 +34,13 @@ class RootSpace:
     Weyl reflections.
     """
 
-    def __init__(self, alg_str, slansky: bool = False):
+    def __init__(self, algebra, slansky: bool = False):
         """Initializes the root space of a semi-simple Lie algebra.
 
         Constructs its Cartan matrix natively using Bourbaki conventions.
         Supports product algebras separated by ' + ' (e.g. 'A2 + U1').
         """
-        self.alg_str = canonicalize_algebra(alg_str)
+        self.alg_str = canonicalize_algebra(algebra)
         self.slansky = slansky
 
         if " + " in self.alg_str:
@@ -116,7 +116,7 @@ class RootSpace:
                     for u, v in edges:
                         A[u, v] = -1
                         A[v, u] = -1
-                elif alg_str == "F4":
+                elif self.alg_str == "F4":
                     # 1 - 2 => 3 - 4 (1,2 long, 3,4 short)
                     A = np.array(
                         [
@@ -127,7 +127,7 @@ class RootSpace:
                         ],
                         dtype=int,
                     )
-                elif alg_str == "G2":
+                elif self.alg_str == "G2":
                     # 1 => 2 (1 short, 2 long)
                     A = np.array([[2, -1], [-3, 2]], dtype=int)
 
@@ -459,12 +459,12 @@ class RootSpace:
         return roots_ort
 
 
-def parse_algebra(alg_str):
+def parse_algebra(algebra):
     """Instantiates a RootSpace given standard algebra name."""
-    alg_str = canonicalize_algebra(alg_str)
-    if alg_str == "U1":
+    algebra = canonicalize_algebra(algebra)
+    if algebra == "U1":
         return None  # U1 handler
-    return RootSpace(alg_str)
+    return RootSpace(algebra)
 
 
 def orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> list:

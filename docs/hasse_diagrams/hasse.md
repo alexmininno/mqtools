@@ -84,7 +84,7 @@ $$
 This method extracts $\dim_{\mathbb{C}}(\mathcal{C})$ directly from the `parent_quiver` and queries the catalog for partitions or Bala--Carter labels in $\mathfrak{g}$ that reproduce this exact dimension.
 
 **Arguments:**
-- `algebra_str` (str): The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4', 'D5', 'E6', 'F4').
+- `algebra` (str): The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4', 'D5', 'E6', 'F4').
 
 **Example Usage:**
 ```python

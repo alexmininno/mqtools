@@ -109,13 +109,13 @@ x1 + 1/x2 + x2/x1
 
 ### `adjoint_character`
 
-Computes the character of the adjoint representation for the specified Lie algebra `alg_str`. Supports simple algebras (e.g., `"A2"`) as well as composite direct sums (e.g., `"A1 + A2"`). When fugacities are omitted, standard default variables are generated.
+Computes the character of the adjoint representation for the specified Lie algebra `algebra`. Supports simple algebras (e.g., `"A2"`) as well as composite direct sums (e.g., `"A1 + A2"`). When fugacities are omitted, standard default variables are generated.
 
 **Formula:**
 $$ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 
 **Arguments:**
-- `alg_str` (`str`): The Lie algebra string identifier.
+- `algebra` (`str`): The Lie algebra string identifier.
 - `fugacities` (`list` of `sympy.Symbol`, optional): The list of fugacity variables $x_i$.
 - `slansky` (`bool`, optional): Whether to use the Slansky convention. Defaults to `False`.
 
@@ -368,16 +368,16 @@ print(find_fugacity_mapping(poly_src, x, poly_tgt, y_vars))
 
 ### `haar_measure`
 
-Returns the Haar measure and the variables for the specified group. Implementation matches LieART positive roots mapping.
+Returns the Haar measure and the variables for the specified algebra. Implementation matches LieART positive roots mapping.
 
 **Formula:**
 $$ \prod_{\alpha \in \Phi^+} \left(1 - \prod_i z_i^{\alpha_i}\right) $$
 Constructs the SymPy product over positive roots.
 
 **Arguments:**
-- `group_type` (`str`): The Lie group identifier (e.g., `"U"`, `"SU"`, `"USp"`, `"SO"`).
-- `rank` (`int`): The rank of the group.
-- `epsilon` (`int`, optional): Topology paramenter used primarily for distinguishing $B_r$ and $D_r$ families for SO groups (e.g., epsilon=1 corresponds to $B$, epsilon=-1 corresponds to $D$). Default is 0.
+- `algebra` (`str`): The Lie algebra identifier (e.g., `"U"`, `"SU"`, `"USp"`, `"SO"`).
+- `rank` (`int`): The rank of the algebra.
+- `epsilon` (`int`, optional): Topology paramenter used primarily for distinguishing $B_r$ and $D_r$ families for SO algebras (e.g., epsilon=1 corresponds to $B$, epsilon=-1 corresponds to $D$). Default is 0.
 - `vars_prefix` (`str`, optional): The prefix for the generated variables (default is `"z"`).
 
 **Example Usage:**

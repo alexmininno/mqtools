@@ -465,19 +465,19 @@ def estimate_hs_complexity(
     return total_bits > 64
 
 
-def _get_vector_dim_2x(m_vec, alg, N):
+def _get_vector_dim_2x(m_vec, algebra, N):
     term2_2x = 0
     for a in range(len(m_vec)):
         for b in range(a + 1, len(m_vec)):
-            if alg in ("SO", "USp"):
+            if algebra in ("SO", "USp"):
                 term2_2x += 2 * (
                     abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b])
                 )
             else:
                 term2_2x += 2 * abs(m_vec[a] - m_vec[b])
-    if alg == "USp":
+    if algebra == "USp":
         term2_2x += 2 * sum(abs(2 * x) for x in m_vec)
-    elif alg == "SO" and (N % 2 == 1):
+    elif algebra == "SO" and (N % 2 == 1):
         term2_2x += 2 * sum(abs(x) for x in m_vec)
     return term2_2x
 

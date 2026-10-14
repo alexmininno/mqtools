@@ -181,9 +181,9 @@ class Quiver(CoreQuiver):
         """Checks if quiver is a non-trivially scaled affine Dynkin diagram."""
         return analysis.is_scaled_affine(self)
 
-    def is_e_shaped(self, series: str) -> bool:
+    def is_e_shaped(self, algebra: str) -> bool:
         """Checks if quiver matches specified E-series leg structure."""
-        return analysis.is_e_shaped(self, series)
+        return analysis.is_e_shaped(self, algebra)
 
     # Temporary backward-compatibility alias; will be removed in a future
     # release.

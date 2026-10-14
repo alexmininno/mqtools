@@ -15,7 +15,7 @@ $$ \lambda = \sum_{i=1}^{r} a_i \omega_i $$
 where $a_i \ge 0$ are the Dynkin labels. This function constructs the array $a = [a_1, \dots, a_r]$ for the fundamental, antifundamental, or adjoint representations of the classical series $A_r, B_r, C_r, D_r$.
 
 **Arguments:**
-- `algebra_fam` (`str`): The Lie algebra family (`'A'`, `'B'`, `'C'`, `'D'`).
+- `algebra` (`str`): The Lie algebra family (`'A'`, `'B'`, `'C'`, `'D'`).
 - `rank` (`int`): The rank $r$ of the algebra.
 - `rep_type` (`str`, default: `"fundamental"`): The representation type (`"fundamental"`, `"antifundamental"`, or `"adjoint"`).
 

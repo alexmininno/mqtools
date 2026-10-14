@@ -21,13 +21,13 @@ __all__ = [
 ]
 
 
-def canonicalize_algebra(alg_str: str) -> str:
+def canonicalize_algebra(algebra: str) -> str:
     """Normalizes isomorphic Lie algebra aliases to canonical representations.
 
     Automatically handles product algebras by canonicalizing each component.
     """
-    if " + " in alg_str:
-        comps = [s.strip() for s in alg_str.split("+") if s.strip()]
+    if " + " in algebra:
+        comps = [s.strip() for s in algebra.split("+") if s.strip()]
         res = []
         for c in comps:
             canon = canonicalize_algebra(c)
@@ -37,7 +37,7 @@ def canonicalize_algebra(alg_str: str) -> str:
                 res.append(canon)
         return " + ".join(res)
 
-    c = alg_str.strip()
+    c = algebra.strip()
     if c in ["B1", "C1"]:
         return "A1"
     if c == "D1":
@@ -49,50 +49,50 @@ def canonicalize_algebra(alg_str: str) -> str:
     return c
 
 
-def dim_of(algebra_name: str) -> int:
+def dim_of(algebra: str) -> int:
     """Returns the adjoint dimension of the specified Lie algebra."""
-    algebra_name = canonicalize_algebra(algebra_name)
-    if " + " in algebra_name:
-        return sum(dim_of(c) for c in algebra_name.split(" + "))
+    algebra = canonicalize_algebra(algebra)
+    if " + " in algebra:
+        return sum(dim_of(c) for c in algebra.split(" + "))
 
-    if algebra_name == "U1":
+    if algebra == "U1":
         return 1
-    fam = algebra_name[0]
+    fam = algebra[0]
     with contextlib.suppress(ValueError):
-        n = int(algebra_name[1:])
+        n = int(algebra[1:])
     if fam == "A":
         return n * (n + 2)
     elif fam == "B" or fam == "C":
         return n * (2 * n + 1)
     elif fam == "D":
         return n * (2 * n - 1)
-    elif algebra_name == "G2":
+    elif algebra == "G2":
         return 14
-    elif algebra_name == "F4":
+    elif algebra == "F4":
         return 52
-    elif algebra_name == "E6":
+    elif algebra == "E6":
         return 78
-    elif algebra_name == "E7":
+    elif algebra == "E7":
         return 133
-    elif algebra_name == "E8":
+    elif algebra == "E8":
         return 248
-    raise ValueError(f"Unknown algebra: {algebra_name}")
+    raise ValueError(f"Unknown algebra: {algebra}")
 
 
-def rank_of(algebra_name: str) -> int:
+def rank_of(algebra: str) -> int:
     """Returns the rank of a Lie algebra or direct sum of Lie algebras."""
-    algebra_name = canonicalize_algebra(algebra_name)
-    if " + " in algebra_name:
-        return sum(rank_of(a) for a in algebra_name.split(" + "))
+    algebra = canonicalize_algebra(algebra)
+    if " + " in algebra:
+        return sum(rank_of(a) for a in algebra.split(" + "))
 
-    if algebra_name == "U1":
+    if algebra == "U1":
         return 1
-    if algebra_name in ["G2", "F4", "E6", "E7", "E8"]:
-        return int(algebra_name[1])
-    return int(algebra_name[1:])
+    if algebra in ["G2", "F4", "E6", "E7", "E8"]:
+        return int(algebra[1])
+    return int(algebra[1:])
 
 
-def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple:
+def dynkin_bourbaki_to_slansky(algebra: str, labels: tuple) -> tuple:
     """Converts a tuple of Dynkin labels from Bourbaki to Slansky numbering.
 
     While identical for the classical algebras (A, B, C, D) and F4,
@@ -102,7 +102,7 @@ def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple:
     if isinstance(labels, list):
         labels = tuple(labels)
 
-    alg = canonicalize_algebra(algebra_name)
+    alg = canonicalize_algebra(algebra)
     if alg == "E6":
         # Bourbaki: 1-3-4-5-6 with 2 attached to 3
         # Slansky: 1-2-3-4-5 with 6 attached to 3
@@ -148,7 +148,7 @@ def dynkin_bourbaki_to_slansky(algebra_name: str, labels: tuple) -> tuple:
     return labels
 
 
-def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple:
+def dynkin_slansky_to_bourbaki(algebra: str, labels: tuple) -> tuple:
     """Converts a tuple of Dynkin labels from Slansky to Bourbaki numbering.
 
     Applies the inverse permutation to restore standard Bourbaki ordering.
@@ -156,7 +156,7 @@ def dynkin_slansky_to_bourbaki(algebra_name: str, labels: tuple) -> tuple:
     if isinstance(labels, list):
         labels = tuple(labels)
 
-    alg = canonicalize_algebra(algebra_name)
+    alg = canonicalize_algebra(algebra)
     if alg == "E6":
         # Inverse of B -> S
         # B = (S1, S6, S2, S3, S4, S5)

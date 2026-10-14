@@ -238,7 +238,7 @@ class _ParametrizedSpecialEmbeddings:
         return d
 
     @staticmethod
-    def generate(algebra_str):
+    def generate(algebra):
         r"""Generates special embeddings for infinite parametrized families.
 
         Evaluates the origin classical Lie algebra against mathematical rules
@@ -251,7 +251,7 @@ class _ParametrizedSpecialEmbeddings:
 
         import numpy as np
 
-        match = re.match(r"^([A-G])(\d+)$", algebra_str)
+        match = re.match(r"^([A-G])(\d+)$", algebra)
         if not match:
             return []
         family = match.group(1)
@@ -940,7 +940,7 @@ class BranchingEngine:
     _dict_specials_cache = None
 
     @staticmethod
-    def _get_bourbaki_to_slansky_matrix(algebra_str: str) -> np.ndarray:
+    def _get_bourbaki_to_slansky_matrix(algebra: str) -> np.ndarray:
         r"""Constructs matrix mapping Bourbaki roots to Slansky convention.
 
         Constructs the block-diagonal permutation matrix mapping the simple
@@ -948,7 +948,7 @@ class BranchingEngine:
         Essential for recovering proper target alignments after evaluating
         legacy branching rules.
         """
-        algebras = [a.strip() for a in algebra_str.split("+")]
+        algebras = [a.strip() for a in algebra.split("+")]
         matrices = []
 
         for alg in algebras:
@@ -1056,9 +1056,9 @@ class BranchingEngine:
         return special_branchings
 
     @staticmethod
-    def _get_standard_cartan(alg: str) -> np.ndarray:
+    def _get_standard_cartan(algebra: str) -> np.ndarray:
         r"""Retrieves exact integer Cartan matrix for a simple Lie algebra."""
-        return RootSpace(alg).cartan_matrix
+        return RootSpace(algebra).cartan_matrix
 
     @staticmethod
     def _cartan_to_digraph(cartan_matrix: np.ndarray):
@@ -1127,14 +1127,14 @@ class BranchingEngine:
         return None, None
 
     @staticmethod
-    def _get_extended_cartan_and_projection(alg_str: str):
+    def _get_extended_cartan_and_projection(algebra: str):
         """Constructs the extended Cartan matrix $A^{(1)}$ for a Lie algebra.
 
         Adjoins the affine node associated with the adjoint representation's
         highest weight. Simultaneously computes the canonical projection matrix
         $P$ that maps the extended root system back to the finite algebra.
         """
-        rs = RootSpace(alg_str)
+        rs = RootSpace(algebra)
         A = rs.cartan_matrix
         n = rs.rank
 
@@ -1154,7 +1154,7 @@ class BranchingEngine:
         D_int = np.array([int(x * lcm) for x in D_diag], dtype=int)
         max_D = np.max(D_int)
 
-        hw = np.array(adjoint_highest_weight(alg_str), dtype=int)
+        hw = np.array(adjoint_highest_weight(algebra), dtype=int)
         c = np.linalg.solve(A.T, hw)
         c = np.round(c).astype(int)
 
@@ -1413,7 +1413,7 @@ class BranchingEngine:
         return all_branchings
 
     @classmethod
-    def get_subalgebras_composite(cls, algebra_str: str) -> list:
+    def get_subalgebras_composite(cls, algebra: str) -> list:
         r"""Evaluates single-step maximal embeddings for a composite algebra.
 
         Decomposes a direct sum $\mathfrak{g} = \bigoplus_i \mathfrak{g}_i$ into
@@ -1425,7 +1425,7 @@ class BranchingEngine:
         by canonical component sorting and row-permutation synchronization.
 
         Args:
-            algebra_str (str): Direct-sum Lie algebra specification
+            algebra (str): Direct-sum Lie algebra specification
                 (e.g., ``"A1 + A2"``).
 
         Returns:
@@ -1437,7 +1437,7 @@ class BranchingEngine:
         """
         import numpy as np
 
-        comps = [s.strip() for s in algebra_str.split("+") if s.strip()]
+        comps = [s.strip() for s in algebra.split("+") if s.strip()]
         single_step_branchings = []
         seen_hashes = set()
 

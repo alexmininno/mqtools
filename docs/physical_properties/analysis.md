@@ -137,7 +137,7 @@ We match the leg lengths of a star quiver against the known structure of $E$-ser
 
 **Arguments:**
 - `quiver` (`Quiver`): The star-shaped quiver.
-- `series` (`str`): The E-series type to check against (`"E6"`, `"E7"`, or `"E8"`).
+- `algebra` (`str`): The E-series type to check against (`"E6"`, `"E7"`, or `"E8"`).
 
 ```python
 from mqtools.core import Quiver

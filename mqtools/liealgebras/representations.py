@@ -551,25 +551,25 @@ def index_of(
 
 
 def get_conjugate_weight(
-    weight: tuple, algebra_name: str, slansky: bool = False
+    weight: tuple, algebra: str, slansky: bool = False
 ) -> tuple:
     r"""Computes highest weight of conjugate representation $\bar{\lambda}$.
 
     The conjugation automorphism is explicitly applied onto the Dynkin labels,
     operating natively within the Bourbaki convention.
     """
-    algebra_name = canonicalize_algebra(algebra_name)
-    if " + " in algebra_name:
+    algebra = canonicalize_algebra(algebra)
+    if " + " in algebra:
         raise ValueError("Products not supported in get_conjugate_weight")
 
     if slansky:
-        weight = dynkin_slansky_to_bourbaki(algebra_name, weight)
+        weight = dynkin_slansky_to_bourbaki(algebra, weight)
 
-    if algebra_name == "U1":
+    if algebra == "U1":
         res = tuple(-x for x in weight)
     else:
-        fam = algebra_name[0]
-        n = int(algebra_name[1:]) if len(algebra_name) > 1 else 0
+        fam = algebra[0]
+        n = int(algebra[1:]) if len(algebra) > 1 else 0
 
         if fam == "A":
             res = tuple(weight[::-1])
@@ -589,14 +589,14 @@ def get_conjugate_weight(
             # B, C, F, G, E7, E8, and even-n D are self-conjugate
             res = tuple(weight)
 
-    if slansky and algebra_name != "U1":
-        res = dynkin_bourbaki_to_slansky(algebra_name, res)
+    if slansky and algebra != "U1":
+        res = dynkin_bourbaki_to_slansky(algebra, res)
     return res
 
 
 def get_conjugate_irrep(
     rep: tuple | object,
-    algebra_name: str | None = None,
+    algebra: str | None = None,
     slansky: bool = False,
 ) -> tuple | object:
     r"""Evaluates conjugation transformation over a representation structure.
@@ -612,48 +612,48 @@ def get_conjugate_irrep(
             result[get_conjugate_weight(w, alg)] = m
         return result
     else:
-        if algebra_name is None:
-            raise ValueError("algebra_name must be provided for tuple weights.")
-        return get_conjugate_weight(rep, algebra_name, slansky=slansky)
+        if algebra is None:
+            raise ValueError("algebra must be provided for tuple weights.")
+        return get_conjugate_weight(rep, algebra, slansky=slansky)
 
 
 def is_real_irrep(
-    weight: tuple, algebra_name: str, slansky: bool = False
+    weight: tuple, algebra: str, slansky: bool = False
 ) -> bool:
     r"""Assesses whether an irreducible representation is real or pseudo-real.
 
     Verifies if it is invariant under conjugation $\bar{\lambda} = \lambda$.
     """
     return tuple(weight) == get_conjugate_weight(
-        weight, algebra_name, slansky=slansky
+        weight, algebra, slansky=slansky
     )
 
 
 def is_complex_irrep(
-    weight: tuple, algebra_name: str, slansky: bool = False
+    weight: tuple, algebra: str, slansky: bool = False
 ) -> bool:
     r"""Assesses whether an irreducible representation is complex.
 
     Verifies if it transforms under conjugation $\bar{\lambda} \neq \lambda$.
     """
     if slansky:
-        weight = dynkin_slansky_to_bourbaki(algebra_name, weight)
-    return tuple(weight) != get_conjugate_weight(weight, algebra_name)
+        weight = dynkin_slansky_to_bourbaki(algebra, weight)
+    return tuple(weight) != get_conjugate_weight(weight, algebra)
 
 
-def adjoint_highest_weight(alg_str: str, slansky: bool = False) -> tuple:
+def adjoint_highest_weight(algebra: str, slansky: bool = False) -> tuple:
     """Returns Dynkin labels of highest weight of adjoint representation.
 
     Strictly adheres to the Bourbaki convention for a given algebra.
     """
-    alg_str = canonicalize_algebra(alg_str)
-    if " + " in alg_str:
+    algebra = canonicalize_algebra(algebra)
+    if " + " in algebra:
         raise ValueError("Products not supported in adjoint_highest_weight")
 
-    if alg_str == "U1":
+    if algebra == "U1":
         return (0,)
-    fam = alg_str[0]
-    n = rank_of(alg_str)
+    fam = algebra[0]
+    n = rank_of(algebra)
     hw = [0] * n
     if fam == "A":
         if n == 1:
@@ -687,5 +687,5 @@ def adjoint_highest_weight(alg_str: str, slansky: bool = False) -> tuple:
 
     res = tuple(hw)
     if slansky:
-        res = dynkin_bourbaki_to_slansky(alg_str, res)
+        res = dynkin_bourbaki_to_slansky(algebra, res)
     return res

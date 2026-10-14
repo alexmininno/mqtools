@@ -1578,7 +1578,7 @@ leg lengths \(\{1, 2, 2\}\), an \(E_7\) shape requires \(\{1, 2, 3\}\),
 and an \(E_8\) shape requires \(\{1, 2, 4\}\).
 
 \textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The star-shaped
-quiver. - \texttt{series} (\texttt{str}): The E-series type to check
+quiver. - \texttt{algebra} (\texttt{str}): The E-series type to check
 against (\texttt{"E6"}, \texttt{"E7"}, or \texttt{"E8"}).
 
 \begin{Shaded}
@@ -2913,7 +2913,7 @@ of the central node. Options: \texttt{"U"}, \texttt{"SO\_even"},
 \paragraph{get\_partitions}\label{get_partitions}
 
 We generate integer partitions of \(n\) subject to algebraic constraints
-associated with classical Lie groups. The elements are ordered in
+associated with classical Lie algebras. The elements are ordered in
 descending standard form and filtered based on the algebra
 \texttt{ptype}. The allowed partitions are: - \texttt{ptype="A"}: All
 integer partitions of \(n\) for \(\text{SU}(N)\). - \texttt{ptype="B"}:
@@ -4978,7 +4978,7 @@ the \texttt{parent\_quiver} and queries the catalog for partitions or
 Bala--Carter labels in \(\mathfrak{g}\) that reproduce this exact
 dimension.
 
-\textbf{Arguments:} - \texttt{algebra\_str} (str): The flavor symmetry
+\textbf{Arguments:} - \texttt{algebra} (str): The flavor symmetry
 algebra (e.g.~`A2', `B3', `C4', `D5', `E6', `F4').
 
 \textbf{Example Usage:}
@@ -6474,7 +6474,7 @@ where \(a_i \ge 0\) are the Dynkin labels. This function constructs the
 array \(a = [a_1, \dots, a_r]\) for the fundamental, antifundamental, or
 adjoint representations of the classical series \(A_r, B_r, C_r, D_r\).
 
-\textbf{Arguments:} - \texttt{algebra\_fam} (\texttt{str}): The Lie
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The Lie
 algebra family (\texttt{\textquotesingle{}A\textquotesingle{}},
 \texttt{\textquotesingle{}B\textquotesingle{}},
 \texttt{\textquotesingle{}C\textquotesingle{}},
@@ -7644,7 +7644,7 @@ which allows for explicit representation of the simple roots, positive
 roots, and the associated fundamental weights (via the matrix
 \(\Omega\)).
 
-\textbf{Arguments:} - \texttt{alg\_str} (\texttt{str}): A string
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): A string
 identifying the Lie algebra, e.g., \texttt{"A2"}, \texttt{"B3"},
 \texttt{"G2"}.
 
@@ -8126,7 +8126,7 @@ Normalizes isomorphic Lie algebra aliases to their canonical string representati
 \begin{itemize}
 \tightlist
 \item
-  \texttt{alg\_str} (\texttt{str}): The algebra identifier to canonicalize.
+  \texttt{algebra} (\texttt{str}): The algebra identifier to canonicalize.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8151,7 +8151,7 @@ Normalizes isomorphic Lie algebra aliases to their canonical string representati
 Instantiates a \texttt{RootSpace} object given the standard string name
 of the algebra. Provides a simple handler for \texttt{U1}.
 
-\textbf{Arguments:} - \texttt{alg\_str} (\texttt{str}): The algebra
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
 identifier, e.g., \texttt{"A2"}, \texttt{"U1"}.
 
 \textbf{Example Usage:}
@@ -8173,7 +8173,7 @@ RootSpace
 
 Returns the dimension of the specified Lie algebra.
 
-\textbf{Arguments:} - \texttt{algebra\_name} (\texttt{str}): The algebra
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
 identifier.
 
 \textbf{Example Usage:}
@@ -8196,7 +8196,7 @@ Output:
 Returns the rank of the specified Lie algebra or a direct sum of Lie
 algebras.
 
-\textbf{Arguments:} - \texttt{algebra\_name} (\texttt{str}): The algebra
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
 identifier (e.g., \texttt{"A2"} or \texttt{"A1\ +\ A1"}).
 
 \textbf{Example Usage:}
@@ -8249,7 +8249,7 @@ classical algebras (A, B, C, D) and F4, the function correctly maps the
 specific permutations required for the exceptional algebras \(E_6\),
 \(E_7\), \(E_8\), and \(G_2\).
 
-\textbf{Arguments:} - \texttt{algebra\_name} (\texttt{str}): The algebra
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
 identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
 \texttt{list}): The Dynkin labels in Bourbaki convention.
 
@@ -8273,7 +8273,7 @@ Output:
 Converts a tuple of Dynkin labels from the Slansky numbering convention
 to the standard Bourbaki numbering convention.
 
-\textbf{Arguments:} - \texttt{algebra\_name} (\texttt{str}): The algebra
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
 identifier (e.g., \texttt{"E6"}). - \texttt{labels} (\texttt{tuple} or
 \texttt{list}): The Dynkin labels in Slansky convention.
 
@@ -8679,7 +8679,7 @@ Computes the highest weight of the conjugate representation \(\bar{\lambda}\) co
 \item
   \texttt{weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
 \item
-  \texttt{algebra\_name} (\texttt{str}): The algebra identifier.
+  \texttt{algebra} (\texttt{str}): The algebra identifier.
 \item
   \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
@@ -8709,7 +8709,7 @@ Evaluates the conjugation transformation over a representation structure, servin
 \item
   \texttt{rep} (\texttt{tuple} or \texttt{RepSum}): The highest weight \(\lambda\) or the formal sum of irreducible representations.
 \item
-  \texttt{algebra\_name} (\texttt{str}, optional): The algebra identifier, strictly required when \texttt{rep} is a tuple.
+  \texttt{algebra} (\texttt{str}, optional): The algebra identifier, strictly required when \texttt{rep} is a tuple.
 \item
   \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
@@ -8742,7 +8742,7 @@ Assesses whether an irreducible representation is real (or pseudo-real) by verif
 \item
   \texttt{weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
 \item
-  \texttt{algebra\_name} (\texttt{str}): The algebra identifier.
+  \texttt{algebra} (\texttt{str}): The algebra identifier.
 \item
   \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
@@ -8772,7 +8772,7 @@ Assesses whether an irreducible representation is complex by verifying if it tra
 \item
   \texttt{weight} (\texttt{tuple}): The highest weight \(\lambda\) in Dynkin labels.
 \item
-  \texttt{algebra\_name} (\texttt{str}): The algebra identifier.
+  \texttt{algebra} (\texttt{str}): The algebra identifier.
 \item
   \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
 \end{itemize}
@@ -8800,7 +8800,7 @@ Returns the Dynkin labels of the highest weight of the adjoint representation fo
 \begin{itemize}
 \tightlist
 \item
-  \texttt{alg\_str} (\texttt{str}): The algebra identifier.
+  \texttt{algebra} (\texttt{str}): The algebra identifier.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8869,7 +8869,7 @@ Evaluates the origin classical Lie algebra against mathematical rules for infini
 \begin{itemize}
 \tightlist
 \item
-  \texttt{algebra\_str} (\texttt{str}): The origin classical Lie algebra identifier.
+  \texttt{algebra} (\texttt{str}): The origin classical Lie algebra identifier.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8906,7 +8906,7 @@ Constructs the block-diagonal permutation matrix mapping the simple root basis f
 \begin{itemize}
 \tightlist
 \item
-  \texttt{algebra\_str} (\texttt{str}): The algebra identifier.
+  \texttt{algebra} (\texttt{str}): The algebra identifier.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8940,7 +8940,7 @@ Retrieves the exact integer Cartan matrix corresponding to the specified simple 
 \begin{itemize}
 \tightlist
 \item
-  \texttt{alg} (\texttt{str}): The simple Lie algebra identifier.
+  \texttt{algebra} (\texttt{str}): The simple Lie algebra identifier.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -9435,7 +9435,7 @@ Whether to use the Slansky convention. Defaults to \texttt{False}.
 \subsubsection{\texorpdfstring{\texttt{adjoint\_character}}{adjoint\_character}}\label{adjoint_character}
 
 Computes the character of the adjoint representation for the specified
-Lie algebra \texttt{alg\_str}. It evaluates the sum over all roots and
+Lie algebra \texttt{algebra}. It evaluates the sum over all roots and
 includes the Cartan elements by adding the rank of the algebra.
 Supports simple algebras (e.g., \texttt{"A2"}) as well as composite
 direct sums (e.g., \texttt{"A1 + A2"} or \texttt{"A2 + U1"}).
@@ -9443,7 +9443,7 @@ direct sums (e.g., \texttt{"A1 + A2"} or \texttt{"A2 + U1"}).
 \textbf{Formula:}
 \[ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} \]
 
-\textbf{Arguments:} - \texttt{alg\_str} (\texttt{str}): The Lie algebra
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The Lie algebra
 string identifier. - \texttt{fugacities} (\texttt{list} of
 \texttt{sympy.Symbol}): The list of fugacity variables \(x_i\).
 - \texttt{slansky} (\texttt{bool}, optional): Whether to use the Slansky
@@ -9788,11 +9788,11 @@ Implementation matches LieART positive roots mapping.
 \[ \prod_{\alpha \in \Phi^+} \left(1 - \prod_i z_i^{\alpha_i}\right) \]
 Constructs the SymPy product over positive roots.
 
-\textbf{Arguments:} - \texttt{group\_type} (\texttt{str}): The Lie group
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The Lie algebra
 identifier (e.g., \texttt{"U"}, \texttt{"SU"}, \texttt{"USp"},
-\texttt{"SO"}). - \texttt{rank} (\texttt{int}): The rank of the group. -
+\texttt{"SO"}). - \texttt{rank} (\texttt{int}): The rank of the algebra. -
 \texttt{epsilon} (\texttt{int}, optional): Topology paramenter used
-primarily for distinguishing \(B_r\) and \(D_r\) families for SO groups
+primarily for distinguishing \(B_r\) and \(D_r\) families for SO algebras
 (e.g., epsilon=1 corresponds to \(B\), epsilon=-1 corresponds to \(D\)).
 Default is 0. - \texttt{vars\_prefix} (\texttt{str}, optional): The
 prefix for the generated variables (default is \texttt{"z"}).
@@ -10049,7 +10049,7 @@ The method isolates the subset \begin{equation}
 algebraic dimension formulas in \texttt{dim\_su}, \texttt{dim\_so}, or
 \texttt{dim\_usp}.
 
-\textbf{Arguments:} - \texttt{algebra\_type} (\texttt{str}): The
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The
 classical algebra family
 (\texttt{\textquotesingle{}A\textquotesingle{}},
 \texttt{\textquotesingle{}B\textquotesingle{}},
@@ -10154,7 +10154,7 @@ string representation of partitions \(\lambda\) or Bala--Carter labels
     \end{cases} \,.
 \end{equation}
 
-\textbf{Arguments:} - \texttt{algebra\_str} (\texttt{str}): The algebra
+\textbf{Arguments:} - \texttt{algebra} (\texttt{str}): The algebra
 name (e.g., \texttt{\textquotesingle{}A2\textquotesingle{}},
 \texttt{\textquotesingle{}B3\textquotesingle{}},
 \texttt{\textquotesingle{}E6\textquotesingle{}}). - \texttt{target\_dim}

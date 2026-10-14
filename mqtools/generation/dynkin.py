@@ -258,11 +258,11 @@ class AffineDynkinQuivers:
 
         yield q
 
-    def _matches_algebra(self, alg_type: str) -> bool:
+    def _matches_algebra(self, algebra: str) -> bool:
         if self.algebra is None:
             return True
         algs = [self.algebra] if isinstance(self.algebra, str) else self.algebra
-        return any(alg_type.startswith(a) for a in algs)
+        return any(algebra.startswith(a) for a in algs)
 
     def __iter__(self) -> Generator[Quiver]:
         """Yield generated Dynkin quivers matching the specified filters."""
@@ -517,11 +517,11 @@ class DynkinDiagram:
         """Yields (name, quiver) for finite Dynkin templates."""
 
         # Implementation similar to AffineDynkinQuivers.get_templates
-        def matches(alg_type, search):
+        def matches(algebra, search):
             if search is None:
                 return True
             searches = [search] if isinstance(search, str) else search
-            return any(alg_type.startswith(s) for s in searches)
+            return any(algebra.startswith(s) for s in searches)
 
         # Priority order: A, D, E, C, B, F, G
         # 1. A

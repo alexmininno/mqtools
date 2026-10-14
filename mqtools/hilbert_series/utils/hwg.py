@@ -95,7 +95,7 @@ def highest_weight_generating_function(
 
 def hwg_to_hs(
     expr,
-    algebras,
+    algebra,
     hw_vars,
     char_vars=None,
     grading_var=None,
@@ -117,7 +117,7 @@ def hwg_to_hs(
     Args:
         expr (sp.Expr | List[sp.Expr]): The unrefined HWG scalar polynomial,
             rational function, or its ordered coefficient array.
-        algebras (str | List[str]): The Lie algebra specification (e.g.,
+        algebra (str | List[str]): The Lie algebra specification (e.g.,
             `"E6"` or `"A2 + U1"`).
         hw_vars (List[sp.Symbol]): The array of highest weight fugacities
             $\mu_i$ currently spanning the expression.
@@ -145,8 +145,10 @@ def hwg_to_hs(
     if char_vars is None:
         char_vars = [sp.Symbol(f"z{i + 1}") for i in range(len(hw_vars))]
 
-    if isinstance(algebras, str):
-        algebras = [a.strip() for a in algebras.split("+")]
+    if isinstance(algebra, str):
+        algebras = [a.strip() for a in algebra.split("+")]
+    else:
+        algebras = algebra
 
     def _replace_in_poly(poly):
         poly = sp.expand(poly)

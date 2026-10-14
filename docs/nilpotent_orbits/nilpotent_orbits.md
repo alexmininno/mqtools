@@ -203,7 +203,7 @@ Principal orbit E7 dimension: 126
 Identifies matching nilpotent orbits given a target complex dimension (e.g. Coulomb or Higgs branch dimension) across classical and exceptional algebras.
 
 **Arguments:**
-- `algebra_str` (`str`): Lie algebra identifier (e.g., `'A3'`, `'C3'`, `'E6'`, `'E7'`, `'E8'`).
+- `algebra` (`str`): Lie algebra identifier (e.g., `'A3'`, `'C3'`, `'E6'`, `'E7'`, `'E8'`).
 - `target_dim` (`int`): Target complex dimension.
 
 **Example Usage:**

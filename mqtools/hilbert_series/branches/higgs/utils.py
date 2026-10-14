@@ -13,12 +13,12 @@ from mqtools.liealgebras.characters import irrep_character
 
 
 def get_dynkin(
-    algebra_fam, rank, rep_type="fundamental", slansky: bool = False
+    algebra, rank, rep_type="fundamental", slansky: bool = False
 ):
     """Returns the Dynkin labels for a given representation.
 
     Args:
-        algebra_fam (str): The algebra family
+        algebra (str): The algebra family
             ('A', 'B', 'C', 'D', 'E', 'F', 'G').
         rank (int): The rank of the algebra.
         rep_type (str): 'fundamental', 'antifundamental', or 'adjoint'.
@@ -30,23 +30,23 @@ def get_dynkin(
     if rank == 0:
         return []
 
-    alg_str = f"{algebra_fam}{rank}"
+    alg_str = f"{algebra}{rank}"
 
     if rep_type == "adjoint":
         return list(adjoint_highest_weight(alg_str, slansky=slansky))
 
     # Build fundamental (defining vector) representation in Bourbaki
     dynkin = [0] * rank
-    if algebra_fam == "A":
+    if algebra == "A":
         dynkin[0] = 1
-    elif algebra_fam == "B":
+    elif algebra == "B":
         if rank == 1:
             dynkin[0] = 2
         else:
             dynkin[0] = 1
-    elif algebra_fam == "C":
+    elif algebra == "C":
         dynkin[0] = 1
-    elif algebra_fam == "D":
+    elif algebra == "D":
         if rank == 2:
             dynkin[0] = 1
             dynkin[1] = 1
@@ -54,16 +54,16 @@ def get_dynkin(
             dynkin[1] = 1
         else:
             dynkin[0] = 1
-    elif algebra_fam == "E":
+    elif algebra == "E":
         if rank == 6:
             dynkin[0] = 1
         elif rank == 7:
             dynkin[6] = 1
         elif rank == 8:
             dynkin[7] = 1
-    elif algebra_fam == "F":
+    elif algebra == "F":
         dynkin[3] = 1
-    elif algebra_fam == "G":
+    elif algebra == "G":
         dynkin[0] = 1
 
     # Dynamically conjugate if antifundamental is requested

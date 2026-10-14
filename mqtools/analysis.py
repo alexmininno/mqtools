@@ -210,17 +210,17 @@ _E_SERIES_LEG_LENGTHS: dict[str, list[int]] = {
 }
 
 
-def is_e_shaped(quiver: Quiver, series: str) -> bool:
+def is_e_shaped(quiver: Quiver, algebra: str) -> bool:
     """Checks if quiver leg lengths match an E-series Dynkin diagram.
 
     Args:
         quiver (Quiver): The star-shaped quiver.
-        series (str): The E-series type to check against ("E6", "E7", or "E8").
+        algebra (str): The E-series type to check against ("E6", "E7", or "E8").
 
     Returns:
         bool: True if leg lengths match the requested series, False otherwise.
     """
-    expected = _E_SERIES_LEG_LENGTHS.get(series)
+    expected = _E_SERIES_LEG_LENGTHS.get(algebra)
     if expected is None:
         return False
     return get_legs_lengths(quiver) == expected

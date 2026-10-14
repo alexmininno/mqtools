@@ -193,14 +193,14 @@ class HasseDiagram(BaseDiagram):
             kwargs["node_color"] = "lightblue"
         super().plot(**kwargs)
 
-    def identify_nilpotent_orbit(self, algebra_str: str) -> list[str]:
+    def identify_nilpotent_orbit(self, algebra: str) -> list[str]:
         """Attempts to identify the nilpotent orbit of this Hasse diagram.
 
         It does this by calculating the complex dimension of the Coulomb branch
         (which is the dimension of the orbit closure) and searching the catalog.
 
         Args:
-            algebra_str: The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4',
+            algebra: The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4',
                 'D5', 'E6', 'F4').
 
         Returns:
@@ -209,7 +209,7 @@ class HasseDiagram(BaseDiagram):
         from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
 
         target_dim = self.parent_quiver.dim_cb()
-        return NilpotentOrbitCatalog.identify_orbit(algebra_str, target_dim)
+        return NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
 
     def get_spines(self) -> dict:
         r"""Extracts maximal totally ordered sub-chains from the Hasse diagram.

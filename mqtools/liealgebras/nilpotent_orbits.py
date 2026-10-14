@@ -542,17 +542,17 @@ class NilpotentOrbitCatalog:
 
     @staticmethod
     def identify_classical(
-        algebra_type: str, n: int, target_dim: int
+        algebra: str, n: int, target_dim: int
     ) -> list[list[int]]:
         """Identifies classical nilpotent orbits by their dimension."""
         candidates = []
         partitions = NilpotentOrbitCatalog.get_classical_partitions(n)
         for p in partitions:
-            if algebra_type == "A":
+            if algebra == "A":
                 d = NilpotentOrbitCatalog.dim_su(n, p)
-            elif algebra_type in ["B", "D"]:
+            elif algebra in ["B", "D"]:
                 d = NilpotentOrbitCatalog.dim_so(n, p)
-            elif algebra_type == "C":
+            elif algebra == "C":
                 d = NilpotentOrbitCatalog.dim_usp(n, p)
             else:
                 continue
@@ -585,9 +585,9 @@ class NilpotentOrbitCatalog:
         return candidates
 
     @staticmethod
-    def identify_orbit(algebra_str: str, target_dim: int) -> list[str]:
+    def identify_orbit(algebra: str, target_dim: int) -> list[str]:
         """Main entry point for identifying nilpotent orbits by dimension."""
-        canon = canonicalize_algebra(algebra_str)
+        canon = canonicalize_algebra(algebra)
         fam = canon[0].upper()
         if fam in ["G", "F", "E"]:
             return NilpotentOrbitCatalog.identify_exceptional(canon, target_dim)

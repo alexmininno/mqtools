@@ -9,7 +9,7 @@ The `RootSpace` class provides the algebraic structure of semi-simple Lie algebr
 We consider a Lie algebra $\mathfrak{g}$ of rank $r$. Its root system is specified by the Cartan matrix $A_{ij} = \frac{2 \langle \alpha_i, \alpha_j \rangle}{\langle \alpha_j, \alpha_j \rangle}$, where $\alpha_i$ are the simple roots. This class implements these objects natively, computing the positive roots both in the basis of simple roots and Dynkin labels. The positive roots $\Phi^+$ are constructed by adding simple roots to each other and verifying that the resulting element $r$ satisfies $\langle r, r \rangle \leq 2$, avoiding the explicit construction of the full root system. We construct an orthogonal basis for the roots, embedding them into $\mathbb{R}^n$, which allows for explicit representation of the simple roots, positive roots, and the associated fundamental weights (via the matrix $\Omega$).
 
 **Arguments:**
-- `alg_str` (`str`): A string identifying the Lie algebra, e.g., `"A2"`, `"B3"`, `"G2"`.
+- `algebra` (`str`): A string identifying the Lie algebra, e.g., `"A2"`, `"B3"`, `"G2"`.
 
 **Note on Dynkin Node Ordering:**
 We adopt the standard Bourbaki convention to order the Dynkin nodes, aligning with the native implementation in `sympy`. Although the module shares its name with the `LieART` package, we strictly avoid the Slansky convention used therein. For the classical algebras $A_n$, $B_n$, $C_n$, and $D_n$, the Bourbaki numbering coincides with the Slansky convention. $A_n$ nodes are numbered from $1$ to $n$ from left to right along the chain. For $B_n$ and $C_n$, the chain is numbered from $1$ to $n$, terminating at the short root for $B_n$ and at the long root for $C_n$. For $D_n$, the chain is numbered from $1$ to $n-2$, while the two spinor nodes are $n-1$ and $n$. Under this convention, the $B_n$ spinor is $[0, \dots, 0, 1]$, the vector is $[1, 0, \dots, 0]$, the rank-$2$ symmetric traceless representation is $[2, 0, \dots, 0]$, and the adjoint is $[0, 1, 0, \dots, 0]$ for $n \ge 3$, which reduces to $[0, 2]$ for $B_2$. For the exceptional $E_n$ algebras, the Bourbaki convention numbers the horizontal chain nodes $1, 3, 4, \dots, n$ from left to right, placing the vertical node $2$ attached to node $4$. This contrasts with the Slansky convention, which numbers the horizontal chain $1$ through $n-1$ and attaches the vertical node $n$ to node $3$. Consequently, the labels for the adjoint representations of the exceptional algebras shift between conventions. In Bourbaki, the adjoint representations are $[0, 1, 0, 0, 0, 0]$ for $E_6$, $[1, 0, \ldots, 0]$ for $E_7$, and $[0, \ldots, 0, 1]$ for $E_8$. The Slansky convention shifts these labels to $[0, \ldots, 0, 1]$ for $E_6$, $[1, 0, \ldots, 0]$ for $E_7$, and $[0, \ldots, 0, 1, 0]$ for $E_8$. Finally, $F_4$ nodes are numbered from $1$ to $4$ along the chain, with nodes $1$ and $2$ being long roots and nodes $3$ and $4$ being short roots; the $F_4$ adjoint is therefore $[1, 0, 0, 0]$ and the fundamental $\mathbf{26}$ is $[0, 0, 0, 1]$. For $G_2$, the short root is labeled $1$ and the long root is $2$, yielding the Dynkin label $[1, 0]$ for the fundamental $\mathbf{7}$ and $[0, 1]$ for the adjoint representation.
@@ -325,7 +325,7 @@ Output:
 Normalizes isomorphic Lie algebra aliases to their canonical string representation. Automatically handles product algebras by canonicalizing each component natively.
 
 **Arguments:**
-- `alg_str` (`str`): The algebra identifier to canonicalize.
+- `algebra` (`str`): The algebra identifier to canonicalize.
 
 **Example Usage:**
 ```python
@@ -341,7 +341,7 @@ C2 + C2 + A3
 Instantiates a `RootSpace` object given the standard string name of the algebra. Provides a simple handler for `U1`.
 
 **Arguments:**
-- `alg_str` (`str`): The algebra identifier, e.g., `"A2"`, `"U1"`.
+- `algebra` (`str`): The algebra identifier, e.g., `"A2"`, `"U1"`.
 
 **Example Usage:**
 ```python
@@ -357,7 +357,7 @@ RootSpace
 Returns the dimension of the specified Lie algebra.
 
 **Arguments:**
-- `algebra_name` (`str`): The algebra identifier.
+- `algebra` (`str`): The algebra identifier.
 
 **Example Usage:**
 ```python
@@ -373,7 +373,7 @@ Output:
 Returns the rank of the specified Lie algebra or a direct sum of Lie algebras.
 
 **Arguments:**
-- `algebra_name` (`str`): The algebra identifier (e.g., `"A2"` or `"A1 + A1"`).
+- `algebra` (`str`): The algebra identifier (e.g., `"A2"` or `"A1 + A1"`).
 
 **Example Usage:**
 ```python
@@ -407,7 +407,7 @@ Output:
 Converts a tuple of Dynkin labels from the standard Bourbaki numbering convention to the Slansky numbering convention. While identical for the classical algebras (A, B, C, D) and F4, the function correctly maps the specific permutations required for the exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
 
 **Arguments:**
-- `algebra_name` (`str`): The algebra identifier (e.g., `"E6"`).
+- `algebra` (`str`): The algebra identifier (e.g., `"E6"`).
 - `labels` (`tuple` or `list`): The Dynkin labels in Bourbaki convention.
 
 **Example Usage:**
@@ -424,7 +424,7 @@ Output:
 Converts a tuple of Dynkin labels from the Slansky numbering convention to the standard Bourbaki numbering convention. 
 
 **Arguments:**
-- `algebra_name` (`str`): The algebra identifier (e.g., `"E6"`).
+- `algebra` (`str`): The algebra identifier (e.g., `"E6"`).
 - `labels` (`tuple` or `list`): The Dynkin labels in Slansky convention.
 
 **Example Usage:**
@@ -681,7 +681,7 @@ Computes the highest weight of the conjugate representation $\bar{\lambda}$ corr
 
 **Arguments:**
 - `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
-- `algebra_name` (`str`): The algebra identifier.
+- `algebra` (`str`): The algebra identifier.
 - `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
@@ -699,7 +699,7 @@ Evaluates the conjugation transformation over a representation structure, servin
 
 **Arguments:**
 - `rep` (`tuple` or `RepSum`): The highest weight $\lambda$ or the formal sum of irreducible representations.
-- `algebra_name` (`str`, optional): The algebra identifier, strictly required when `rep` is a tuple.
+- `algebra` (`str`, optional): The algebra identifier, strictly required when `rep` is a tuple.
 - `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
@@ -717,7 +717,7 @@ Assesses whether an irreducible representation is real (or pseudo-real) by verif
 
 **Arguments:**
 - `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
-- `algebra_name` (`str`): The algebra identifier.
+- `algebra` (`str`): The algebra identifier.
 - `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
@@ -735,7 +735,7 @@ Assesses whether an irreducible representation is complex by verifying if it tra
 
 **Arguments:**
 - `weight` (`tuple`): The highest weight $\lambda$ in Dynkin labels.
-- `algebra_name` (`str`): The algebra identifier.
+- `algebra` (`str`): The algebra identifier.
 - `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
 
 **Example Usage:**
@@ -752,7 +752,7 @@ True
 Returns the Dynkin labels of the highest weight of the adjoint representation for a given algebra, strictly adhering to the Bourbaki convention.
 
 **Arguments:**
-- `alg_str` (`str`): The algebra identifier.
+- `algebra` (`str`): The algebra identifier.
 
 **Example Usage:**
 ```python
@@ -800,7 +800,7 @@ Encodes the infinite parameterized families of maximal special embeddings (S-sub
 Evaluates the origin classical Lie algebra against mathematical rules for infinite parametrized families of special embeddings. Synthesizes a list of target representations and their Slansky projection matrices, computing symmetric and antisymmetric tensor product decompositions natively.
 
 **Arguments:**
-- `algebra_str` (`str`): The origin classical Lie algebra identifier.
+- `algebra` (`str`): The origin classical Lie algebra identifier.
 
 **Example Usage:**
 ```python
@@ -826,7 +826,7 @@ A1 + A1:
 Constructs the block-diagonal permutation matrix mapping the simple root basis from the Bourbaki convention to the Slansky convention. Essential for recovering proper target alignments after evaluating legacy branching rules.
 
 **Arguments:**
-- `algebra_str` (`str`): The algebra identifier.
+- `algebra` (`str`): The algebra identifier.
 
 **Example Usage:**
 ```python
@@ -847,7 +847,7 @@ array([[1, 0, 0, 0, 0, 0],
 Retrieves the exact integer Cartan matrix corresponding to the specified simple Lie algebra string.
 
 **Arguments:**
-- `alg` (`str`): The simple Lie algebra identifier.
+- `algebra` (`str`): The simple Lie algebra identifier.
 
 **Example Usage:**
 ```python

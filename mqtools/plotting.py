@@ -55,10 +55,10 @@ def plot_quiver(
     gauge_colors = []
     flavor_colors = []
 
-    def get_color(alg):
-        if alg == "SO":
+    def get_color(algebra):
+        if algebra == "SO":
             return "red"
-        if alg == "USp":
+        if algebra == "USp":
             return "blue"
         return "#a5dff3"  # U
 
