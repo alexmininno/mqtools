@@ -150,25 +150,25 @@ def generate_fluxes(rank, limit):
     return itertools.combinations_with_replacement(rev_range, rank)
 
 
-def mixing_dim_2x(m_u, m_v, weight):
+def mixing_dim_2x(m_u, m_v, edge_weight):
     """Computes 2x rescaled mixing dimension from a bifundamental hyper.
 
     Evaluates the interaction term between adjacent gauge nodes $u$ and $v$
     parameterized by their respective magnetic flux vectors $m_u$ and $m_v$,
-    scaled by the link multiplicity (weight). This function isolates the
+    scaled by the link multiplicity (`edge_weight`). This function isolates the
     specific pairwise sum of absolute differences.
 
     Args:
         m_u: Tuple of integers representing the magnetic flux at node u.
         m_v: Tuple of integers representing the magnetic flux at node v.
-        weight: Integer specifying the multiplicity (number of edges)
+        edge_weight: Integer specifying the multiplicity (number of edges)
             between u and v.
 
     Returns:
         Integer representing the rescaled mixing dimension.
     """
     pair_sum = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
-    return weight * pair_sum
+    return edge_weight * pair_sum
 
 
 def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):

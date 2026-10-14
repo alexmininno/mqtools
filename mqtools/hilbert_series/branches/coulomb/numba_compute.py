@@ -12,7 +12,7 @@ from numba.typed import Dict, List
 
 
 @njit
-def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
+def mixing_dim_2x_numba(m_u, m_v, edge_weight, rank_u, rank_v, edge_t):
     r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v).
 
     Calculates the mixing dimension between magnetic charges m_u and m_v
@@ -33,7 +33,7 @@ def mixing_dim_2x_numba(m_u, m_v, weight, rank_u, rank_v, edge_t):
                 pair_sum += (val1 if val1 > 0 else -val1) + (
                     val2 if val2 > 0 else -val2
                 )
-    return weight * pair_sum
+    return edge_weight * pair_sum
 
 
 @njit

@@ -82,8 +82,8 @@ def decompose_irrep(
         if not dominant_weights:
             break
 
-        def level(w):
-            return sum(np.dot(w, target_root_space.cartan_matrix_inv))
+        def level(weight):
+            return sum(np.dot(weight, target_root_space.cartan_matrix_inv))
 
         dominant_weights.sort(key=level, reverse=True)
         hw = dominant_weights[0]
@@ -218,23 +218,23 @@ class _ParametrizedSpecialEmbeddings:
     """
 
     @staticmethod
-    def _to_dynkin_b(w, r):
+    def _to_dynkin_b(weight, r):
         r"""Converts orthogonal weight components to $B_r$ Dynkin labels."""
         d = np.zeros(r, dtype=int)
         if r > 0:
             for idx in range(r - 1):
-                d[idx] = w[idx] - w[idx + 1]
-            d[r - 1] = 2 * w[r - 1]
+                d[idx] = weight[idx] - weight[idx + 1]
+            d[r - 1] = 2 * weight[r - 1]
         return d
 
     @staticmethod
-    def _to_dynkin_d(w, r):
+    def _to_dynkin_d(weight, r):
         r"""Converts orthogonal weight components to $D_r$ Dynkin labels."""
         d = np.zeros(r, dtype=int)
         if r > 1:
             for idx in range(r - 1):
-                d[idx] = w[idx] - w[idx + 1]
-            d[r - 1] = w[r - 2] + w[r - 1]
+                d[idx] = weight[idx] - weight[idx + 1]
+            d[r - 1] = weight[r - 2] + weight[r - 1]
         return d
 
     @staticmethod

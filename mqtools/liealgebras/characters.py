@@ -462,8 +462,12 @@ def character_decomposition(
             break
 
         # O(N) Highest Weight Search
-        def get_level(w):
-            w_b = dynkin_slansky_to_bourbaki(rs.alg_str, w) if slansky else w
+        def get_level(weight):
+            w_b = (
+                dynkin_slansky_to_bourbaki(rs.alg_str, weight)
+                if slansky
+                else weight
+            )
             return sum(np.array(w_b) @ inv_cartan)
 
         highest_w = max(dom_ws, key=get_level)

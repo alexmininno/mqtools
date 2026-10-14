@@ -75,8 +75,8 @@ class Representation:
             self.highest_weight, slansky=self.rs.slansky
         )
 
-        def level(w):
-            diff_dynkin = np.array(self.highest_weight) - np.array(w)
+        def level(weight):
+            diff_dynkin = np.array(self.highest_weight) - np.array(weight)
             c = np.dot(diff_dynkin, self.rs.cartan_matrix_inv)
             return round(sum(c))
 
@@ -120,7 +120,7 @@ class Representation:
             self.G_sp = A_sp.pinv() * D_sp
             self.G = np.array(self.G_sp.tolist(), dtype=float)
 
-    def inner_product(self, w1, w2, slansky: bool = False):
+    def inner_product(self, weight1, weight2, slansky: bool = False):
         """Computes inner product between two weights using Cartan metric.
 
         Evaluates the inner product in the Dynkin basis (floating point for
@@ -128,32 +128,32 @@ class Representation:
         """
         if slansky != self.rs.slansky:
             if slansky:
-                w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
-                w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
+                weight1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight1)
+                weight2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight2)
             else:
-                w1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w1)
-                w2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w2)
-        v1 = np.array(w1, dtype=float)
-        v2 = np.array(w2, dtype=float)
+                weight1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight1)
+                weight2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight2)
+        v1 = np.array(weight1, dtype=float)
+        v2 = np.array(weight2, dtype=float)
         return float(np.dot(v1, np.dot(self.G, v2)))
 
-    def exact_inner_product(self, w1, w2, slansky: bool = False):
+    def exact_inner_product(self, weight1, weight2, slansky: bool = False):
         """Computes exact rational inner product between two weights.
 
         Uses the exact SymPy Cartan metric in the Dynkin basis.
         """
         if slansky != self.rs.slansky:
             if slansky:
-                w1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w1)
-                w2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, w2)
+                weight1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight1)
+                weight2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight2)
             else:
-                w1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w1)
-                w2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, w2)
-        v1 = sp.Matrix(w1).T
-        v2 = sp.Matrix(w2)
+                weight1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight1)
+                weight2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight2)
+        v1 = sp.Matrix(weight1).T
+        v2 = sp.Matrix(weight2)
         return (v1 * self.G_sp * v2)[0, 0]
 
-    def reflect_to_dominant(self, w, slansky: bool = False):
+    def reflect_to_dominant(self, weight, slansky: bool = False):
         """Reflects a weight into the dominant Weyl chamber.
 
         Sequentially applies Weyl reflections on coordinates with negative
@@ -161,10 +161,10 @@ class Representation:
         """
         if slansky != self.rs.slansky:
             if slansky:
-                w = dynkin_slansky_to_bourbaki(self.rs.alg_str, w)
+                weight = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight)
             else:
-                w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
-        curr = tuple(w)
+                weight = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight)
+        curr = tuple(weight)
         while not all(
             curr[i] >= 0
             for i in range(self.rs.rank)
@@ -182,29 +182,37 @@ class Representation:
                 curr = dynkin_slansky_to_bourbaki(self.rs.alg_str, curr)
         return curr
 
-    def weight_multiplicity_dominant(self, dom_w, slansky: bool = False):
+    def weight_multiplicity_dominant(
+        self, dominant_weight, slansky: bool = False
+    ):
         """Computes multiplicity of a dominant weight via Freudenthal's formula.
 
         Evaluates Freudenthal's multiplicity formula recursively.
         """
         if slansky != self.rs.slansky:
             if slansky:
-                dom_w = dynkin_slansky_to_bourbaki(self.rs.alg_str, dom_w)
+                dominant_weight = dynkin_slansky_to_bourbaki(
+                    self.rs.alg_str, dominant_weight
+                )
             else:
-                dom_w = dynkin_bourbaki_to_slansky(self.rs.alg_str, dom_w)
+                dominant_weight = dynkin_bourbaki_to_slansky(
+                    self.rs.alg_str, dominant_weight
+                )
 
-        if dom_w in self._multiplicities:
-            return self._multiplicities[dom_w]
+        if dominant_weight in self._multiplicities:
+            return self._multiplicities[dominant_weight]
 
-        if dom_w == self.highest_weight:
-            self._multiplicities[dom_w] = sp.Rational(1)
+        if dominant_weight == self.highest_weight:
+            self._multiplicities[dominant_weight] = sp.Rational(1)
             return sp.Rational(1)
 
         rho = tuple([1] * self.rs.rank)
         lambda_rho = tuple(
             x + y for x, y in zip(self.highest_weight, rho, strict=False)
         )
-        mu_rho = tuple(x + y for x, y in zip(dom_w, rho, strict=False))
+        mu_rho = tuple(
+            x + y for x, y in zip(dominant_weight, rho, strict=False)
+        )
 
         denom = self.inner_product(
             lambda_rho, lambda_rho, slansky=self.rs.slansky
@@ -219,7 +227,8 @@ class Representation:
             k = 1
             while True:
                 w_k = tuple(
-                    dom_w[i] + k * alpha[i] for i in range(self.rs.rank)
+                    dominant_weight[i] + k * alpha[i]
+                    for i in range(self.rs.rank)
                 )
                 ref_w_k = self.reflect_to_dominant(w_k, slansky=self.rs.slansky)
                 if ref_w_k not in self.dominant_weights:
@@ -236,7 +245,7 @@ class Representation:
                 k += 1
 
         mult = round((2 * total) / denom)
-        self._multiplicities[dom_w] = mult
+        self._multiplicities[dominant_weight] = mult
         return mult
 
     def generate_full_weight_system(self, slansky: bool = False):
@@ -445,9 +454,9 @@ def find_name_by_highest_weights(
     w_conj = get_conjugate_weight(root_space.alg_str, highest_weight)
     is_barred = False
 
-    def is_unbarred(w):
-        wc = get_conjugate_weight(root_space.alg_str, w)
-        return tuple(reversed(w)) <= tuple(reversed(wc))
+    def is_unbarred(highest_weight):
+        wc = get_conjugate_weight(root_space.alg_str, highest_weight)
+        return tuple(reversed(highest_weight)) <= tuple(reversed(wc))
 
     if highest_weight != w_conj and not is_unbarred(highest_weight):
         is_barred = True
@@ -461,21 +470,23 @@ def find_name_by_highest_weights(
         )
         unbarred_w = [w for w in all_w if is_unbarred(w)]
 
-        def get_subscript(w):
+        def get_subscript(highest_weight):
             if alg_fam in ["B", "D"]:
-                if w == hw_v:
+                if highest_weight == hw_v:
                     return "v"
-                if w == hw_s:
+                if highest_weight == hw_s:
                     return "s"
-                if hw_c is not None and w == hw_c:
+                if hw_c is not None and highest_weight == hw_c:
                     return "c"
             return ""
 
         unbarred_w = [w for w in unbarred_w if not get_subscript(w)]
 
-        def sort_key(w):
-            c2 = casimir_invariant(root_space, w, slansky=root_space.slansky)
-            return (c2, tuple(reversed(w)))
+        def sort_key(highest_weight):
+            c2 = casimir_invariant(
+                root_space, highest_weight, slansky=root_space.slansky
+            )
+            return (c2, tuple(reversed(highest_weight)))
 
         unbarred_w.sort(key=sort_key)
         rep_unbarred = highest_weight if not is_barred else w_conj
