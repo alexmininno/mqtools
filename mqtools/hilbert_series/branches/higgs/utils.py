@@ -132,9 +132,9 @@ class ResPoly:
 
 
 def higgs_bifundamental_character(
-    u_rep_str,
+    u_algebra,
     u_dynkin,
-    v_rep_str,
+    v_algebra,
     v_dynkin,
     x_vars_u,
     x_vars_v,
@@ -144,17 +144,17 @@ def higgs_bifundamental_character(
 
     The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.
     """
-    char_u = irrep_character(u_rep_str, u_dynkin, x_vars_u, slansky=slansky)
-    char_v = irrep_character(v_rep_str, v_dynkin, x_vars_v, slansky=slansky)
+    char_u = irrep_character(u_algebra, u_dynkin, x_vars_u, slansky=slansky)
+    char_v = irrep_character(v_algebra, v_dynkin, x_vars_v, slansky=slansky)
 
-    u_bar_dynkin = get_conjugate_weight(u_dynkin, u_rep_str, slansky=slansky)
-    v_bar_dynkin = get_conjugate_weight(v_dynkin, v_rep_str, slansky=slansky)
+    u_bar_dynkin = get_conjugate_weight(u_dynkin, u_algebra, slansky=slansky)
+    v_bar_dynkin = get_conjugate_weight(v_dynkin, v_algebra, slansky=slansky)
 
     char_u_bar = irrep_character(
-        u_rep_str, u_bar_dynkin, x_vars_u, slansky=slansky
+        u_algebra, u_bar_dynkin, x_vars_u, slansky=slansky
     )
     char_v_bar = irrep_character(
-        v_rep_str, v_bar_dynkin, x_vars_v, slansky=slansky
+        v_algebra, v_bar_dynkin, x_vars_v, slansky=slansky
     )
 
     return char_u * char_v_bar + char_u_bar * char_v

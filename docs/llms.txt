@@ -54,7 +54,7 @@ def compute_connection(quiver: mqtools.core.Quiver) -> int: Assigns string clust
 def compute_excess(quiver: mqtools.core.Quiver) -> None: Computes and assigns excess numbers to all nodes in the quiver.
 def decompose_irrep(rep: mqtools.liealgebras.representations.Representation, target_root_space: mqtools.liealgebras.root_space.RootSpace, projection_matrix: numpy.ndarray, slansky: bool = False) -> mqtools.liealgebras.tensor_products.RepSum: Branches an irreducible representation into a regular subalgebra.
 def decompose_product(rep1: 'Representation', rep2: 'Representation', slansky: bool = False) -> mqtools.liealgebras.tensor_products.RepSum: Computes Clebsch--Gordan decomposition via Klimyk's formula.
-def decompose_representation(origin_algebra: str, target_algebra: str, dynkin_label: tuple, slansky: bool = False, embedding_type: str | None = None, embedding_index: int = 0) -> dict: Computes the branching rule of an irrep into a subalgebra.
+def decompose_representation(source_algebra: str, target_algebra: str, dynkin_label: tuple, slansky: bool = False, embedding_type: str | None = None, embedding_index: int = 0) -> dict: Computes the branching rule of an irrep into a subalgebra.
 def decompose_series_characters(series, fugacities, algebra, grading_var=None): Decomposes a graded series into Lie algebra representations.
 def delta_contribution(quiver, m_map): Computes the monopole dimension Delta(m).
 def dim_cb(quiver: mqtools.core.Quiver) -> int: Compute the dimension of the Coulomb Branch of the quiver.
@@ -77,7 +77,7 @@ def get_legs_lengths(quiver: mqtools.core.Quiver) -> list[int]: Computes lengths
 def get_slansky_permutation(comps: list) -> list: Returns index permutation P mapping Slansky nodes to Bourbaki indices.
 def get_symmetries(quiver: mqtools.core.Quiver) -> list[list[tuple[int, ...]]]: Computes the structural automorphism group of the quiver.
 def haar_measure(algebra: str, rank: int, epsilon: int = 0, vars_prefix: str = 'z', slansky: bool = False): Return Haar measure and variables for the specified group.
-def higgs_bifundamental_character(u_rep_str, u_dynkin, v_rep_str, v_dynkin, x_vars_u, x_vars_v, slansky: bool = False): Evaluates the character polynomial for a bifundamental hypermultiplet.
+def higgs_bifundamental_character(u_algebra, u_dynkin, v_algebra, v_dynkin, x_vars_u, x_vars_v, slansky: bool = False): Evaluates the character polynomial for a bifundamental hypermultiplet.
 def highest_weight_generating_function(decomp_series, hw_vars, grading_var=None): Constructs unrefined Highest Weight Generating (HWG) function.
 def highest_weights_from(expr, vars, algebra='A', slansky: bool = False): Identify highest weights of character polynomial for a Lie algebra.
 def hilbert_series_coulomb(quiver, max_flux=None, order=10, decoupling_node=None, as_list=True, double_charge=False, max_mem_gb=40, dp_width_threshold=5, dp_state_threshold=1000000, num_cpus=1, force_dfs=False, refined=False): Computes the Coulomb Branch Hilbert Series of the given quiver theory.
@@ -106,7 +106,7 @@ def pef(f, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermio
 def pl(f, vars_or_order=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
 def plf(f, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
 def plot_quiver(quiver: mqtools.core.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
-def projection_matrix(origin: str, target: str | list, embedding_type: str | None = None, embedding_index: int = 0, slansky: bool = False) -> numpy.ndarray: Computes or retrieves projection matrix $P$ mapping weight spaces.
+def projection_matrix(source_algebra: str, target_algebra: str | list, embedding_type: str | None = None, embedding_index: int = 0, slansky: bool = False) -> numpy.ndarray: Computes or retrieves projection matrix $P$ mapping weight spaces.
 def rank_of(algebra: str) -> int: Returns the rank of a Lie algebra or direct sum of Lie algebras.
 def rewrite_in_fugacities(series, fugacity_map): Rewrites a series in terms of new fugacities using a substitution map.
 def star_product(matrix, fugacities): Evaluate monomial product along weight or root matrix rows.

@@ -4207,9 +4207,9 @@ Evaluates the character lists for the representations of $U$ and $V$. For a bifu
 Evaluates and returns $\chi_U$ and $\chi_V$.
 
 **Arguments:**
-- `u_rep_str` (`str`): The Lie algebra string for $U$.
+- `u_algebra` (`str`): The Lie algebra string for $U$.
 - `u_dynkin` (`list` of `int`): The Dynkin labels for $U$.
-- `v_rep_str` (`str`): The Lie algebra string for $V$.
+- `v_algebra` (`str`): The Lie algebra string for $V$.
 - `v_dynkin` (`list` of `int`): The Dynkin labels for $V$.
 - `x_vars_u` (`list` of `sympy.Symbol`): The variables for $U$.
 - `x_vars_v` (`list` of `sympy.Symbol`): The variables for $V$.

@@ -1008,8 +1008,8 @@ The returned projection matrix is strictly expressed in the Bourbaki convention.
 The function acts invariantly under permutations of the target's direct product components. The target subalgebra may be provided either as a string sum (e.g., `"A1 + A5"`) or a list of components (e.g., `["A5", "A1"]`). The resulting matrix rows are automatically permuted to guarantee precise alignment with the user's requested component ordering.
 
 **Arguments:**
-- `origin` (`str`): The origin Lie algebra $\mathfrak{g}$ (e.g., `"E6"`).
-- `target` (`Union[str, list]`): The target maximal subalgebra $\mathfrak{h}$ (e.g., `"A1 + A5"` or `["A5", "A1"]`).
+- `source_algebra` (`str`): The origin Lie algebra $\mathfrak{g}$ (e.g., `"E6"`).
+- `target_algebra` (`Union[str, list]`): The target maximal subalgebra $\mathfrak{h}$ (e.g., `"A1 + A5"` or `["A5", "A1"]`).
 - `embedding_type` (`str`, optional): Selects the embedding type, taking `"R"` for regular or `"S"` for special embeddings.
 - `embedding_index` (`int`, optional): Selects the specific embedding branch when multiple inequivalent mappings exist to the same target algebra. Defaults to `0`.
 
@@ -1054,7 +1054,7 @@ Isolating the direct sum components of $\mathfrak{h}$ requires iteratively ident
 Setting `slanski=True` interprets the input highest weight and formats the output Dynkin labels according to the Slansky numbering convention. All internal algebraic evaluations strictly adhere to the Bourbaki convention.
 
 **Arguments:**
-- `origin_algebra` (`str`): The string representation of the origin algebra $\mathfrak{g}$.
+- `source_algebra` (`str`): The string representation of the origin algebra $\mathfrak{g}$.
 - `target_algebra` (`str`): The string representation of the target maximal subalgebra $\mathfrak{h}$.
 - `dynkin_label` (`tuple`): The highest weight $\Lambda_{\mathfrak{g}}$ of the irreducible representation.
 - `slanski` (`bool`, optional): If True, interprets and formats Dynkin labels in the Slansky convention. Defaults to False.

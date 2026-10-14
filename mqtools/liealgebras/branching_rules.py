@@ -129,7 +129,7 @@ def decompose_irrep(
 
 
 def decompose_representation(
-    origin_algebra: str,
+    source_algebra: str,
     target_algebra: str,
     dynkin_label: tuple,
     slansky: bool = False,
@@ -166,12 +166,12 @@ def decompose_representation(
     All internal algebraic evaluations strictly adhere to the Bourbaki
     convention.
     """
-    orig_rs = RootSpace(origin_algebra, slansky=slansky)
+    orig_rs = RootSpace(source_algebra, slansky=slansky)
     orig_rep = Representation(orig_rs, dynkin_label, slansky=slansky)
 
     targ_rs = RootSpace(target_algebra, slansky=slansky)
     proj_mat = projection_matrix(
-        origin_algebra,
+        source_algebra,
         target_algebra,
         slansky=slansky,
         embedding_type=embedding_type,
@@ -969,11 +969,15 @@ class BranchingEngine:
 
     @staticmethod
     def _slansky_to_bourbaki(
-        origin_alg: str, target_alg: str, matrix_slansky: np.ndarray
+        source_algebra: str, target_algebra: str, matrix_slansky: np.ndarray
     ) -> np.ndarray:
         """Translates projection matrix from Slansky to Bourbaki basis."""
-        P_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(origin_alg)
-        P_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(target_alg)
+        P_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(
+            source_algebra
+        )
+        P_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(
+            target_algebra
+        )
         P_targ_inv = P_targ.T
         return P_targ_inv @ matrix_slansky @ P_orig
 
@@ -1599,8 +1603,8 @@ class BranchingEngine:
 
 
 def projection_matrix(
-    origin: str,
-    target: str | list,
+    source_algebra: str,
+    target_algebra: str | list,
     embedding_type: str | None = None,
     embedding_index: int = 0,
     slansky: bool = False,
@@ -1622,8 +1626,8 @@ def projection_matrix(
     The resulting matrix rows are permuted to match user component ordering.
 
     Args:
-        origin (str): Origin Lie algebra $\mathfrak{g}$ (e.g., ``"E6"``).
-        target (str | list): Target maximal subalgebra $\mathfrak{h}$
+        source_algebra (str): Origin Lie algebra $\mathfrak{g}$ (e.g., ``"E6"``).
+        target_algebra (str | list): Target maximal subalgebra $\mathfrak{h}$
             (e.g., ``"A1 + A5"`` or ``["A5", "A1"]``).
         embedding_type (str, optional): 'R' for Regular or 'S' for Special
             embedding.
@@ -1659,21 +1663,21 @@ def projection_matrix(
                 comps.append(canon)
         return comps
 
-    user_comps = get_comps(target)
+    user_comps = get_comps(target_algebra)
     sorted_target_comps = sorted(user_comps)
 
-    origin = canonicalize_algebra(origin)
+    source_algebra = canonicalize_algebra(source_algebra)
 
     def get_rank(c):
         if c == "U1":
             return 1
         return rank_of(c)
 
-    origin_comps = [s.strip() for s in origin.split("+") if s.strip()]
+    origin_comps = [s.strip() for s in source_algebra.split("+") if s.strip()]
     origin_rank = sum(get_rank(c) for c in origin_comps)
 
     queue = collections.deque(
-        [(origin, np.eye(origin_rank, dtype=int), [origin])]
+        [(source_algebra, np.eye(origin_rank, dtype=int), [source_algebra])]
     )
     visited = set()
     discovered_matrices = []
@@ -1728,7 +1732,7 @@ def projection_matrix(
 
     if not discovered_matrices:
         raise ValueError(
-            f"Target '{target}' is topologically unreachable from '{origin}'."
+            f"Target '{target_algebra}' is topologically unreachable from '{source_algebra}'."
         )
     if embedding_index >= len(discovered_matrices):
         raise IndexError(

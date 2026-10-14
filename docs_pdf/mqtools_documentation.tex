@@ -9167,9 +9167,9 @@ The function acts invariantly under permutations of the target's direct product 
 \begin{itemize}
 \tightlist
 \item
-  \texttt{origin} (\texttt{str}): The origin Lie algebra \(\mathfrak{g}\) (e.g., \texttt{"E6"}).
+  \texttt{source\_algebra} (\texttt{str}): The origin Lie algebra \(\mathfrak{g}\) (e.g., \texttt{"E6"}).
 \item
-  \texttt{target} (\texttt{Union[str,\ list]}): The target maximal subalgebra \(\mathfrak{h}\) (e.g., \texttt{"A1 + A5"} or \texttt{["A5", "A1"]}).
+  \texttt{target\_algebra} (\texttt{Union[str,\ list]}): The target maximal subalgebra \(\mathfrak{h}\) (e.g., \texttt{"A1 + A5"} or \texttt{["A5", "A1"]}).
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -9225,7 +9225,7 @@ Setting \texttt{slanski=True} interprets the input highest weight and formats th
 \begin{itemize}
 \tightlist
 \item
-  \texttt{origin\_algebra} (\texttt{str}): The string representation of the origin algebra $\mathfrak{g}$.
+  \texttt{source\_algebra} (\texttt{str}): The string representation of the origin algebra $\mathfrak{g}$.
 \item
   \texttt{target\_algebra} (\texttt{str}): The string representation of the target maximal subalgebra $\mathfrak{h}$.
 \item
@@ -9705,9 +9705,9 @@ exposes the individual character lists for further manipulation.
 
 \textbf{Formula:} Evaluates and returns \(\chi_U\) and \(\chi_V\).
 
-\textbf{Arguments:} - \texttt{u\_rep\_str} (\texttt{str}): The Lie
+\textbf{Arguments:} - \texttt{u\_algebra} (\texttt{str}): The Lie
 algebra string for \(U\). - \texttt{u\_dynkin} (\texttt{list} of
-\texttt{int}): The Dynkin labels for \(U\). - \texttt{v\_rep\_str}
+\texttt{int}): The Dynkin labels for \(U\). - \texttt{v\_algebra}
 (\texttt{str}): The Lie algebra string for \(V\). - \texttt{v\_dynkin}
 (\texttt{list} of \texttt{int}): The Dynkin labels for \(V\). -
 \texttt{x\_vars\_u} (\texttt{list} of \texttt{sympy.Symbol}): The
