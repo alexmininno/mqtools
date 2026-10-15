@@ -16,7 +16,7 @@ import sympy as sp
 
 
 @functools.cache
-def prefactor(m_vec, t):
+def prefactor(m_vec, grading_var=None):
     """Computes the Casimir prefactor P(t, m) for a single U(N) node.
 
     If m_vec breaks U(N) -> prod U(n_k),
@@ -25,21 +25,24 @@ def prefactor(m_vec, t):
     Args:
         m_vec: tuple of integers (fluxes), assumed sorted or not
             (Counter handles it).
-        t: sympy symbol.
+        grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
 
     Returns:
         Sympy expression.
     """
+    if grading_var is None:
+        grading_var = sp.Symbol("t")
+
     # Count multiplicities of each flux value
     counts = Counter(m_vec).values()
 
     res = 1
     for count in counts:
         # For each block of size 'count', we have a U(count) factor
-        # Contribution is 1 / prod_{j=1}^{count} (1 - t^j)
+        # Contribution is 1 / prod_{j=1}^{count} (1 - grading_var^j)
         term = 1
         for j in range(1, count + 1):
-            term *= 1 - t**j
+            term *= 1 - grading_var**j
         res *= 1 / term
 
     return res
@@ -515,24 +518,34 @@ def get_best_cut_vertex(quiver):
     return best_cv if max_components > 1 else None
 
 
-def _truncate_poly(expr, t_sym, max_power):
+def _truncate_poly(expr, grading_var, max_power):
+    """Truncates a polynomial in ``grading_var`` to degree ``max_power``.
+
+    Args:
+        expr: SymPy expression to expand and truncate.
+        grading_var: SymPy symbol for the grading variable.
+        max_power: Maximum exponent of ``grading_var`` retained in the sum.
+
+    Returns:
+        SymPy expression with exponents $0 \\le k \\le \\text{max\\_power}$.
+    """
     import sympy as sp
 
     expr = sp.expand(expr)
     if expr == 0:
         return sp.Integer(0)
 
-    collected = sp.collect(expr, t_sym, evaluate=False)
+    collected = sp.collect(expr, grading_var, evaluate=False)
     res = sp.Integer(0)
     for term, coeff in collected.items():
         if term == 1:
             power = 0
-        elif term == t_sym:
+        elif term == grading_var:
             power = 1
-        elif isinstance(term, sp.Pow) and term.base == t_sym:
+        elif isinstance(term, sp.Pow) and term.base == grading_var:
             power = term.exp
         else:
-            if not term.has(t_sym):
+            if not term.has(grading_var):
                 power = 0
             else:
                 continue

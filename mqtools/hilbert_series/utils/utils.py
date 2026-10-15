@@ -100,21 +100,31 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
     return _decompose(series)
 
 
-def collect_expansion(expr, var):
+def collect_expansion(expr, grading_var=None):
     """Collects terms in an expanded Hilbert Series with respect to a variable.
 
     Simplifies powers (including fractional and negative), expands
     coefficients, and collects the variable. Equivalent to Mathematica's
-    Collect[expr, var].
+    Collect[expr, grading_var].
+
+    Args:
+        expr: Expanded Hilbert series expression.
+        grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
+
+    Returns:
+        SymPy expression collected in powers of ``grading_var``.
     """
     import sympy as sp
+
+    if grading_var is None:
+        grading_var = sp.Symbol("t")
 
     # Ensure fractional powers over topological fugacities are simplified
     expr, reps = sp.posify(expr)
     expr = expr.subs(reps)
 
     expr = sp.powsimp(expr)
-    collected = sp.collect(expr, var, evaluate=False)
+    collected = sp.collect(expr, grading_var, evaluate=False)
 
     if isinstance(collected, dict):
         terms = []
@@ -122,7 +132,7 @@ def collect_expansion(expr, var):
             terms.append(sp.expand(coeff) * p)
         res = sp.Add(*terms) if terms else sp.Integer(0)
     else:
-        # If collect didn't return a dict (e.g. if there's no var), just expand
+        # If collect didn't return a dict (e.g. no grading_var), just expand
         res = sp.expand(collected)
 
     return res
@@ -316,7 +326,9 @@ def _binomial_expansion(a, d, max_order):
     return res
 
 
-def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
+def resume_it(
+    poly, grading_var=None, max_order=None, min_zeros=0, max_denom_power=50
+):
     """Reconstructs the rational function form of a truncated polynomial.
 
     Attempts to reconstruct an unrefined Hilbert Series such that its
@@ -324,8 +336,8 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
     palindromes to find the full function.
 
     Args:
-        poly: A sympy polynomial in `var`.
-        var: The sympy symbol.
+        poly: A sympy polynomial in `grading_var`.
+        grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
         max_order: The maximum order the polynomial is truncated to. If None,
             uses degree of poly.
         min_zeros: The minimum number of identically zero terms at the end of
@@ -335,11 +347,14 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
     """
     from .plethystics import pl
 
+    if grading_var is None:
+        grading_var = sp.Symbol("t")
+
     poly = sp.expand(poly)
     if max_order is None:
-        max_order = sp.degree(poly, gen=var)
+        max_order = sp.degree(poly, gen=grading_var)
 
-    coeffs = [poly.coeff(var, i) for i in range(max_order + 1)]
+    coeffs = [poly.coeff(grading_var, i) for i in range(max_order + 1)]
     min_degree = 0
     while min_degree <= max_order and coeffs[min_degree] == 0:
         min_degree += 1
@@ -348,25 +363,25 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
         return sp.Integer(0)
 
     leading_coeff = coeffs[min_degree]
-    factor = leading_coeff * var**min_degree
+    factor = leading_coeff * grading_var**min_degree
 
     # poly_norm is normalized to start with 1
     poly_norm = sp.expand(poly / factor)
 
     # We only take the PL of poly_norm up to the remaining known order
     order_limit = max_order - min_degree
-    pl_res = pl(poly_norm, [var], order=order_limit)
+    pl_res = pl(poly_norm, [grading_var], order=order_limit)
     pl_res = sp.expand(pl_res)
 
     # Extract generators (positive coefficients in PL)
     generators = []
     for i in range(1, order_limit + 1):
-        c = pl_res.coeff(var, i)
+        c = pl_res.coeff(grading_var, i)
         if c > 0:
             generators.append((i, int(c)))
 
     poly_norm_coeffs = [
-        int(poly_norm.coeff(var, i)) for i in range(order_limit + 1)
+        int(poly_norm.coeff(grading_var, i)) for i in range(order_limit + 1)
     ]
 
     # We yield combinations of powers for denominators bounded by
@@ -391,13 +406,15 @@ def resume_it(poly, var, max_order=None, min_zeros=0, max_denom_power=50):
         if pal:
             # We found a prefix that matches a palindrome.
             # Reconstruct the numerator symbolically
-            full_num = sum(c * var**i for i, c in enumerate(full_coeffs))
+            full_num = sum(
+                c * grading_var**i for i, c in enumerate(full_coeffs)
+            )
 
             # Construct the final denominator symbolically for the output
             denom = sp.Integer(1)
             for (d, _c), a in zip(generators, a_vals, strict=False):
                 if a > 0:
-                    denom *= (1 - var**d) ** a
+                    denom *= (1 - grading_var**d) ** a
             return factor * (full_num / denom)
 
     return None

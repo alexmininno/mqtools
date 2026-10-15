@@ -550,13 +550,27 @@ def character_decomposition(
     return chars
 
 
-def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
+def find_fugacity_mapping(
+    poly_src, source_fugacities, poly_tgt, target_fugacities
+):
     r"""Determine variable transformation mapping source character to target.
 
-    Determines the variable transformation from `vars_src` to `vars_tgt` that
-    maps the character polynomial `poly_src` to `poly_tgt`. It extracts the
-    exponent matrices for both polynomials and reconstructs the corresponding
-    simple root bases to identify the permutation matrix.
+    Determines the variable transformation from `source_fugacities` to
+    `target_fugacities` that maps the character polynomial `poly_src` to
+    `poly_tgt`. It extracts the exponent matrices for both polynomials and
+    reconstructs the corresponding simple root bases to identify the
+    permutation matrix.
+
+    Args:
+        poly_src: Source character polynomial in ``source_fugacities``.
+        source_fugacities: Sequence of source fugacity symbols.
+        poly_tgt: Target character polynomial in ``target_fugacities``.
+        target_fugacities: Sequence of target fugacity symbols.
+
+    Returns:
+        dict or None: Mapping from each symbol in ``source_fugacities`` to a
+        monomial in ``target_fugacities``, or ``None`` if no isomorphism is
+        found.
     """
     poly_src = sp.expand(poly_src)
     poly_tgt = sp.expand(poly_tgt)
@@ -589,16 +603,16 @@ def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
                 unique_exps.append(e)
         return np.array(unique_exps)
 
-    exps_src = extract_exponents(poly_src, vars_src)
-    exps_tgt = extract_exponents(poly_tgt, vars_tgt)
+    exps_src = extract_exponents(poly_src, source_fugacities)
+    exps_tgt = extract_exponents(poly_tgt, target_fugacities)
 
     if len(exps_src) == 0 or len(exps_tgt) == 0:
         return None
 
     tgt_sorted = sorted([tuple(np.round(x, 6)) for x in exps_tgt])
 
-    n_src = len(vars_src)
-    n_tgt = len(vars_tgt)
+    n_src = len(source_fugacities)
+    n_tgt = len(target_fugacities)
 
     def get_simple_roots(roots):
         # Generate random t vector
@@ -689,11 +703,12 @@ def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
     if final_M is None:
         return None
 
-    # Construct rules: vars_src[i] -> prod vars_tgt[j] ** M[i, j]
+    # Construct rules: source_fugacities[i] ->
+    # prod target_fugacities[j] ** M[i, j]
     rules = {}
-    for i in range(len(vars_src)):
+    for i in range(len(source_fugacities)):
         val = 1
-        for j in range(len(vars_tgt)):
+        for j in range(len(target_fugacities)):
             power = final_M[i, j]
             if abs(power - round(power)) < 1e-6:
                 power = round(power)
@@ -701,15 +716,15 @@ def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
                 power = sp.Rational(
                     str(np.round(power, 6))
                 ).limit_denominator(100)
-            val *= vars_tgt[j] ** power
-        rules[vars_src[i]] = val
+            val *= target_fugacities[j] ** power
+        rules[source_fugacities[i]] = val
     return rules
 
 
 def identify_algebra(
     poly,
-    vars_source,
-    vars_target=None,
+    source_fugacities,
+    target_fugacities=None,
     depth: int = 2,
     nodes=None,
     allow_inverses: bool = False,
@@ -738,11 +753,11 @@ def identify_algebra(
 
     Args:
         poly (sympy.Expr): Character polynomial expanded in source fugacities.
-        vars_source (list): Sequence of symbolic or string variables defining
-            the source fugacity basis.
-        vars_target (list, optional): Sequence of target symbolic or string
-            variables to receive the mapped simple root coordinates. Defaults
-            to $[y_1, \dots, y_k]$.
+        source_fugacities (list): Sequence of symbolic or string variables
+            defining the source fugacity basis.
+        target_fugacities (list, optional): Sequence of target symbolic or
+            string variables to receive the mapped simple root coordinates.
+            Defaults to $[y_1, \dots, y_k]$.
         depth (int, optional): Search depth cutoff (1 to 4). Defaults to 2.
         nodes (int or Quiver, optional): Quiver node count or Quiver instance
             used to physically bound maximal flavor rank and $U(1)$
@@ -764,7 +779,7 @@ def identify_algebra(
     # 0. Input sanitization & variable extraction
     vars_source_found = [
         sp.Symbol(v) if isinstance(v, str) else v
-        for v in vars_source
+        for v in source_fugacities
         if str(v) != "t"
     ]
     vars_source_found = sorted(vars_source_found, key=lambda x: str(x))
@@ -825,22 +840,22 @@ def identify_algebra(
         max_u1 = 4
 
     # Target variable normalization
-    if vars_target is None or len(vars_target) == 0:
+    if target_fugacities is None or len(target_fugacities) == 0:
         target_syms = [sp.Symbol(f"y{i + 1}") for i in range(k)]
     else:
         target_syms = [
             sp.Symbol(v) if isinstance(v, str) else v
-            for v in vars_target
+            for v in target_fugacities
         ]
         if len(target_syms) < k:
             target_syms = target_syms + [
                 sp.Symbol(f"y{i + 1}") for i in range(len(target_syms), k)
             ]
 
-    def _format_mapping(mapping_dict, y_symbols, target_symbols):
+    def _format_mapping(mapping_dict, source_fugacities, target_fugacities):
         sub_map = {
-            y_symbols[j]: target_symbols[j]
-            for j in range(len(y_symbols))
+            source_fugacities[j]: target_fugacities[j]
+            for j in range(len(source_fugacities))
         }
         return {
             src_var: (expr.subs(sub_map) if hasattr(expr, "subs") else expr)
@@ -1331,10 +1346,13 @@ def identify_algebra(
                         diff = sp.expand(C_cand.subs(sub_map) - poly)
                         if diff == 0 or sp.expand(sp.posify(diff)[0]) == 0:
                             R_tot = len(y_vars_cand)
-                            if vars_target and len(vars_target) >= R_tot:
+                            if (
+                                target_fugacities
+                                and len(target_fugacities) >= R_tot
+                            ):
                                 target_vars_R = [
                                     sp.Symbol(v) if isinstance(v, str) else v
-                                    for v in vars_target[:R_tot]
+                                    for v in target_fugacities[:R_tot]
                                 ]
                                 sym_map = {
                                     target_vars_R[i]: sub_map[y_vars_cand[i]]
