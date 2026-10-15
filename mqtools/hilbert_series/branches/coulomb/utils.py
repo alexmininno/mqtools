@@ -518,16 +518,16 @@ def get_best_cut_vertex(quiver):
     return best_cv if max_components > 1 else None
 
 
-def _truncate_poly(expr, grading_var, max_power):
-    """Truncates a polynomial in ``grading_var`` to degree ``max_power``.
+def _truncate_poly(expr, grading_var, order):
+    """Truncates a polynomial in ``grading_var`` to degree ``order``.
 
     Args:
         expr: SymPy expression to expand and truncate.
         grading_var: SymPy symbol for the grading variable.
-        max_power: Maximum exponent of ``grading_var`` retained in the sum.
+        order: Maximum exponent of ``grading_var`` retained in the sum.
 
     Returns:
-        SymPy expression with exponents $0 \\le k \\le \\text{max\\_power}$.
+        SymPy expression with exponents $0 \\le k \\le \\text{order}$.
     """
     import sympy as sp
 
@@ -550,7 +550,7 @@ def _truncate_poly(expr, grading_var, max_power):
             else:
                 continue
 
-        if power >= 0 and power <= max_power:
+        if power >= 0 and power <= order:
             res += coeff * term
 
     return res

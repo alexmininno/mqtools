@@ -2,10 +2,10 @@
 This file contains the top-level API surface of the mqtools package.
 Use these functions and classes by importing them directly from mqtools (e.g., `mqtools.Quiver`).
 
-def PE(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Plethystic Exponential.
-def PEF(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
-def PL(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
-def PLF(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
+def PE(expr, variables=None, order=10, as_list=False, fugacities=None): Plethystic Exponential.
+def PEF(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
+def PL(expr, variables=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
+def PLF(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
 def TSO_even(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[SO(2N)] theory.
 def TSO_odd(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[SO(2N+1)] theory.
 def TSU(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[SU(N)] theory.
@@ -26,7 +26,7 @@ def IdentifyAndMap(expr, source_fugacities, target_fugacities=None, depth: int =
 def MakeItCharacter(configs, fugacities, slansky: bool = False): Evaluate composite adjoint characters for multiple configurations.
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and branching embeddings.
 class OrthosymplecticQuotientSubtraction(quiver: mqtools.quiver.Quiver): Implements quotient quiver subtraction for orthosymplectic theories.
-class PolySeries(coeffs, max_order, min_free_gb=0.0, max_terms=10000000): Power series in `t` with sparse multivariate polynomial coefficients.
+class PolySeries(coeffs, order, min_free_gb=0.0, max_terms=10000000): Power series in `t` with sparse multivariate polynomial coefficients.
 class Quiver(node_list: list[mqtools.core.QuiverNode], edges_list: list[tuple[int, int] | tuple[int, int, int]], strict_validation: bool = False, graph_type: str = 'A'): Full-featured Quiver class for analytical, physical, and visual logic.
 class QuiverDeformer(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Quiver Deformations (Transitions).
 class QuiverNode(rank: int, is_flavor: bool = False, is_rebalancing: bool = False, excess_number: int | None = None, cluster: str | None = None, algebra: str = 'U', epsilon: int = 0): Data class representing a single node in a quiver.
@@ -101,10 +101,10 @@ class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and br
 def classical_partition_to_weighted_dynkin(algebra: str, partition: list[int], slansky: bool = False) -> list[int]: Constructs the weighted Dynkin diagram for a classical nilpotent orbit.
 def orbit(root_space: mqtools.liealgebras.root_space.RootSpace, weight: tuple, slansky: bool = False) -> list: Generates the complete Weyl orbit of a weight.
 def parse_algebra(algebra): Instantiates a RootSpace given standard algebra name.
-def pe(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Plethystic Exponential.
-def pef(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
-def pl(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
-def plf(expr, vars_or_order=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
+def pe(expr, variables=None, order=10, as_list=False, fugacities=None): Plethystic Exponential.
+def pef(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
+def pl(expr, variables=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
+def plf(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
 def plot_quiver(quiver: mqtools.core.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
 def projection_matrix(source_algebra: str, target_algebra: str | list, embedding_type: str | None = None, embedding_index: int = 0, slansky: bool = False) -> numpy.ndarray: Computes or retrieves projection matrix $P$ mapping weight spaces.
 def rank_of(algebra: str) -> int: Returns the rank of a Lie algebra or direct sum of Lie algebras.

@@ -226,21 +226,21 @@ def to_mathematica(expr):
     return mathematica_code(res)
 
 
-def _detect_palindromic_prefix(coeffs, max_order):
+def _detect_palindromic_prefix(coeffs, order):
     """Checks if a truncated coefficient array is a palindromic prefix.
 
-    Checks if `coeffs` (up to `max_order`) is the prefix of a palindromic
+    Checks if `coeffs` (up to `order`) is the prefix of a palindromic
     (or anti-palindromic) array of some degree D.
     If it is, returns (True, D, sign, full_reconstructed_coeffs).
     """
-    # We search for a true degree D from 0 to 2*max_order - 1.
-    for D in range(2 * max_order):
+    # We search for a true degree D from 0 to 2*order - 1.
+    for D in range(2 * order):
         # check palindromic
         pal_ok = True
         pal_checked = 0
-        for i in range(max_order + 1):
+        for i in range(order + 1):
             j = D - i
-            if i < j <= max_order:
+            if i < j <= order:
                 pal_checked += 1
                 if coeffs[i] != coeffs[j]:
                     pal_ok = False
@@ -249,7 +249,7 @@ def _detect_palindromic_prefix(coeffs, max_order):
         if pal_ok and pal_checked > 0:
             full_coeffs = [0] * (D + 1)
             for i in range(D + 1):
-                if i <= max_order:
+                if i <= order:
                     full_coeffs[i] = coeffs[i]
                 else:
                     full_coeffs[i] = coeffs[D - i]
@@ -259,9 +259,9 @@ def _detect_palindromic_prefix(coeffs, max_order):
         # check anti-palindromic
         anti_ok = True
         anti_checked = 0
-        for i in range(max_order + 1):
+        for i in range(order + 1):
             j = D - i
-            if i < j <= max_order:
+            if i < j <= order:
                 anti_checked += 1
                 if coeffs[i] != -coeffs[j]:
                     anti_ok = False
@@ -269,7 +269,7 @@ def _detect_palindromic_prefix(coeffs, max_order):
         if anti_ok and anti_checked > 0:
             full_coeffs = [0] * (D + 1)
             for i in range(D + 1):
-                if i <= max_order:
+                if i <= order:
                     full_coeffs[i] = coeffs[i]
                 else:
                     full_coeffs[i] = -coeffs[D - i]
@@ -298,26 +298,26 @@ def _yield_a_vals(generators, max_sum):
         yield from recurse(0, s)
 
 
-def _poly_mul_trunc(c1, c2, max_order):
-    res = [0] * (max_order + 1)
+def _poly_mul_trunc(c1, c2, order):
+    res = [0] * (order + 1)
     for i in range(len(c1)):
         if c1[i] == 0:
             continue
         for j in range(len(c2)):
-            if i + j > max_order:
+            if i + j > order:
                 break
             res[i + j] += c1[i] * c2[j]
     return res
 
 
-def _binomial_expansion(a, d, max_order):
+def _binomial_expansion(a, d, order):
     import math
 
-    res = [0] * (max_order + 1)
+    res = [0] * (order + 1)
     # (1 - x^d)^a = sum_{k=0}^a binom(a, k) (-1)^k x^{d*k}
     for k in range(a + 1):
         deg = d * k
-        if deg > max_order:
+        if deg > order:
             break
         coeff = math.comb(a, k)
         if k % 2 == 1:
@@ -327,7 +327,7 @@ def _binomial_expansion(a, d, max_order):
 
 
 def resume_it(
-    expr, grading_var=None, max_order=None, min_zeros=0, max_denom_power=50
+    expr, grading_var=None, order=None, min_zeros=0, max_denom_power=50
 ):
     """Reconstructs the rational function form of a truncated polynomial.
 
@@ -338,7 +338,7 @@ def resume_it(
     Args:
         expr: A sympy polynomial in `grading_var`.
         grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
-        max_order: The maximum order the polynomial is truncated to. If None,
+        order: The maximum order the polynomial is truncated to. If None,
             uses degree of `expr`.
         min_zeros: The minimum number of identically zero terms at the end of
             the polynomial required to confidently declare it terminates.
@@ -351,15 +351,15 @@ def resume_it(
         grading_var = sp.Symbol("t")
 
     expr = sp.expand(expr)
-    if max_order is None:
-        max_order = sp.degree(expr, gen=grading_var)
+    if order is None:
+        order = sp.degree(expr, gen=grading_var)
 
-    coeffs = [expr.coeff(grading_var, i) for i in range(max_order + 1)]
+    coeffs = [expr.coeff(grading_var, i) for i in range(order + 1)]
     min_degree = 0
-    while min_degree <= max_order and coeffs[min_degree] == 0:
+    while min_degree <= order and coeffs[min_degree] == 0:
         min_degree += 1
 
-    if min_degree > max_order:
+    if min_degree > order:
         return sp.Integer(0)
 
     leading_coeff = coeffs[min_degree]
@@ -369,7 +369,7 @@ def resume_it(
     poly_norm = sp.expand(expr / factor)
 
     # We only take the PL of poly_norm up to the remaining known order
-    order_limit = max_order - min_degree
+    order_limit = order - min_degree
     pl_res = pl(poly_norm, [grading_var], order=order_limit)
     pl_res = sp.expand(pl_res)
 

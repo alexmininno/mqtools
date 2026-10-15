@@ -69,7 +69,7 @@ def process_wreathing(args):
                 hs_ref = hs_ref_result
 
             hs_ref = sp.series(hs_ref, t, 0, 2 * max_order + 1).removeO()
-            pl_ref = pl(hs_ref, vars_or_order=[t], order=2 * max_order)
+            pl_ref = pl(hs_ref, variables=[t], order=2 * max_order)
 
             if isinstance(hs_ref_result, tuple):
                 pl_ref = omega_z2_replace(pl_ref, w)
@@ -98,7 +98,7 @@ def process_wreathing(args):
             hs = sp.series(hs, t, 0, 2 * max_order + 1).removeO()
 
         try:
-            pl_val = pl(hs, vars_or_order=[t], order=2 * max_order)
+            pl_val = pl(hs, variables=[t], order=2 * max_order)
         except ValueError as ve:
             if "must start with 1 (the constant term)" in str(ve):
                 return {

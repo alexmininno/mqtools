@@ -21,7 +21,7 @@ from sympy.functions.combinatorial.numbers import mobius
 @overload
 def pe(
     expr: list,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -31,7 +31,7 @@ def pe(
 @overload
 def pe(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
@@ -41,7 +41,7 @@ def pe(
 @overload
 def pe(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
@@ -51,7 +51,7 @@ def pe(
 @overload
 def pe(
     expr: "PolySeries",
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -59,14 +59,14 @@ def pe(
 
 
 @singledispatch
-def pe(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def pe(expr, variables=None, order=10, as_list=False, fugacities=None):
     """Plethystic Exponential.
 
     PE[f(t)] = exp( sum_{k>=1} f(t^k) / k )
 
     Accepts:
       - `list`: directly applies PE loop.
-      - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
+      - `sp.Expr`: symbolic path (pass variables as list of variables).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"pe not supported for type {type(expr)}")
@@ -74,7 +74,7 @@ def pe(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
 @pe.register(list)
 def _(
-    expr: list, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: list, variables=None, order=10, as_list=False, fugacities=None
 ):
     hs_list = expr
     N = len(hs_list) - 1
@@ -104,9 +104,9 @@ def _(
 
 @pe.register(sp.Expr)
 def _(
-    expr: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
 ):
-    vars = vars_or_order
+    vars = variables
     if vars is None:
         raise TypeError(
             "pe: pass a list of Sympy variables for symbolic input."
@@ -140,7 +140,7 @@ def _(
 @overload
 def pl(
     expr: list,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -150,7 +150,7 @@ def pl(
 @overload
 def pl(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
@@ -160,7 +160,7 @@ def pl(
 @overload
 def pl(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
@@ -170,7 +170,7 @@ def pl(
 @overload
 def pl(
     expr: "PolySeries",
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -178,14 +178,14 @@ def pl(
 
 
 @singledispatch
-def pl(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def pl(expr, variables=None, order=10, as_list=False, fugacities=None):
     """Plethystic Logarithm — inverse of PE.
 
     PL[f(t)] = sum_{k>=1} mu(k)/k * log(f(t^k))
 
     Accepts:
       - `list`: directly applies PL loop.
-      - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
+      - `sp.Expr`: symbolic path (pass variables as list of variables).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"pl not supported for type {type(expr)}")
@@ -193,7 +193,7 @@ def pl(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
 @pl.register(list)
 def _(
-    expr: list, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: list, variables=None, order=10, as_list=False, fugacities=None
 ):
     hs_list = expr
     if not hs_list:
@@ -253,9 +253,9 @@ def _(
 
 @pl.register(sp.Expr)
 def _(
-    expr: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
 ):
-    vars = vars_or_order
+    vars = variables
     if vars is None:
         raise TypeError(
             "pl: pass a list of Sympy variables for symbolic input."
@@ -290,7 +290,7 @@ def _(
 @overload
 def pef(
     expr: list,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -300,7 +300,7 @@ def pef(
 @overload
 def pef(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
@@ -310,7 +310,7 @@ def pef(
 @overload
 def pef(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
@@ -320,7 +320,7 @@ def pef(
 @overload
 def pef(
     expr: "PolySeries",
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -328,14 +328,14 @@ def pef(
 
 
 @singledispatch
-def pef(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def pef(expr, variables=None, order=10, as_list=False, fugacities=None):
     """Fermionic Plethystic Exponential.
 
     PEF[f(t)] = exp( sum_{k>=1} (-1)^(k+1) f(t^k) / k )
 
     Accepts:
       - `list`: directly applies PEF loop.
-      - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
+      - `sp.Expr`: symbolic path (pass variables as list of variables).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"pef not supported for type {type(expr)}")
@@ -343,7 +343,7 @@ def pef(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
 @pef.register(list)
 def _(
-    expr: list, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: list, variables=None, order=10, as_list=False, fugacities=None
 ):
     hs_list = expr
     N = len(hs_list) - 1
@@ -374,9 +374,9 @@ def _(
 
 @pef.register(sp.Expr)
 def _(
-    expr: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
 ):
-    vars = vars_or_order
+    vars = variables
     if vars is None:
         raise TypeError(
             "pef: pass a list of Sympy variables for symbolic input."
@@ -411,7 +411,7 @@ def _(
 @overload
 def plf(
     expr: list,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -421,7 +421,7 @@ def plf(
 @overload
 def plf(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
@@ -431,7 +431,7 @@ def plf(
 @overload
 def plf(
     expr: sp.Expr,
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
@@ -441,7 +441,7 @@ def plf(
 @overload
 def plf(
     expr: "PolySeries",
-    vars_or_order: Any = None,
+    variables: Any = None,
     order: int = 10,
     as_list: bool = False,
     fugacities: Any = None,
@@ -449,14 +449,14 @@ def plf(
 
 
 @singledispatch
-def plf(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
+def plf(expr, variables=None, order=10, as_list=False, fugacities=None):
     """Fermionic Plethystic Logarithm — inverse of PEF.
 
     PLF[f(t)] = sum_{k>=1} mu(k) * (-1)^(k+1) / k * log(f(t^k))
 
     Accepts:
       - `list`: directly applies PLF loop.
-      - `sp.Expr`: symbolic path (pass vars_or_order as list of variables).
+      - `sp.Expr`: symbolic path (pass variables as list of variables).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"plf not supported for type {type(expr)}")
@@ -464,7 +464,7 @@ def plf(expr, vars_or_order=None, order=10, as_list=False, fugacities=None):
 
 @plf.register(list)
 def _(
-    expr: list, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: list, variables=None, order=10, as_list=False, fugacities=None
 ):
     hs_list = expr
     if not hs_list:
@@ -524,9 +524,9 @@ def _(
 
 @plf.register(sp.Expr)
 def _(
-    expr: sp.Expr, vars_or_order=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
 ):
-    vars = vars_or_order
+    vars = variables
     if vars is None:
         raise TypeError(
             "plf: pass a list of Sympy variables for symbolic input."
@@ -577,28 +577,26 @@ class PolySeries:
 
     Args:
         coeffs (list[dict]): ``coeffs[n]`` is the coefficient of ``t^n``.
-        max_order (int): Truncation order.
+        order (int): Truncation order.
         max_terms (int, optional): Memory guard: raises ``MemoryError`` if total
             number of monomial entries in *all* ``coeffs`` dicts exceeds
             this threshold. Defaults to 10_000_000.
     """
 
-    def __init__(
-        self, coeffs, max_order, min_free_gb=0.0, max_terms=10_000_000
-    ):
+    def __init__(self, coeffs, order, min_free_gb=0.0, max_terms=10_000_000):
         """Initializes the polynomial power series container.
 
         Args:
             coeffs (list[dict]): Monomial coefficient dictionaries indexed by
                 the power of $t$.
-            max_order (int): Truncation order of the series expansion in $t$.
+            order (int): Truncation order of the series expansion in $t$.
             min_free_gb (float): Required free memory threshold in gigabytes.
                 Defaults to 0.0.
             max_terms (int): Maximum total monomial count allowed across all
                 orders. Defaults to 10_000_000.
         """
         self.coeffs = coeffs
-        self.max_order = max_order
+        self.max_order = order
         self.min_free_gb = min_free_gb
         self.max_terms = max_terms
 
@@ -607,11 +605,11 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     @classmethod
-    def zero(cls, max_order=10, min_free_gb=0.0, max_terms=10_000_000):
-        """Return the zero series up to *max_order*."""
+    def zero(cls, order=10, min_free_gb=0.0, max_terms=10_000_000):
+        """Return the zero series up to *order*."""
         return cls(
-            [{} for _ in range(max_order + 1)],
-            max_order,
+            [{} for _ in range(order + 1)],
+            order,
             min_free_gb,
             max_terms,
         )
@@ -621,12 +619,12 @@ class PolySeries:
         cls,
         scalar,
         num_vars,
-        max_order=10,
+        order=10,
         min_free_gb=0.0,
         max_terms=10_000_000,
     ):
         """Constant series equal to *scalar*."""
-        s = cls.zero(max_order, min_free_gb, max_terms)
+        s = cls.zero(order, min_free_gb, max_terms)
         if scalar != 0:
             s.coeffs[0][tuple([0] * num_vars)] = scalar
         return s
@@ -893,7 +891,7 @@ class PolySeries:
         fugacities,
         t_power,
         num_vars,
-        max_order=10,
+        order=10,
         min_free_gb=0.0,
         max_terms=10_000_000,
     ):
@@ -907,7 +905,7 @@ class PolySeries:
                 indexing the exponent tuples.
             t_power (int): Grading degree $k$ for $t^k$.
             num_vars (int): Total number of fugacity variables.
-            max_order (int, optional): Series truncation order. Defaults to 10.
+            order (int, optional): Series truncation order. Defaults to 10.
             min_free_gb (float, optional): Minimum free RAM threshold in GB.
                 Defaults to 0.0.
             max_terms (int, optional): Maximum monomial count across all orders.
@@ -916,8 +914,8 @@ class PolySeries:
         Returns:
             PolySeries: Sparse polynomial power series with `expr` at `t_power`.
         """
-        s = cls.zero(max_order, min_free_gb=min_free_gb, max_terms=max_terms)
-        if t_power > max_order:
+        s = cls.zero(order, min_free_gb=min_free_gb, max_terms=max_terms)
+        if t_power > order:
             return s
         var_to_idx = {v: i for i, v in enumerate(fugacities)}
         c = defaultdict(int)
@@ -945,14 +943,14 @@ class PolySeries:
 @pe.register(PolySeries)
 def _(
     expr: PolySeries,
-    vars_or_order=None,
+    variables=None,
     order=10,
     as_list=False,
     fugacities=None,
 ):
     num_vars = (
-        vars_or_order
-        if isinstance(vars_or_order, int)
+        variables
+        if isinstance(variables, int)
         else _infer_num_vars(expr)
     )
     return PolySeries._plethystic_exp(expr, order, num_vars)
@@ -961,15 +959,15 @@ def _(
 @pl.register(PolySeries)
 def _(
     expr: PolySeries,
-    vars_or_order=None,
+    variables=None,
     order=10,
     as_list=False,
     fugacities=None,
 ):
     num_vars = (
         _infer_num_vars(expr)
-        if not isinstance(vars_or_order, int)
-        else vars_or_order
+        if not isinstance(variables, int)
+        else variables
     )
     return PolySeries._plethystic_log(expr, order, num_vars)
 
@@ -977,15 +975,15 @@ def _(
 @pef.register(PolySeries)
 def _(
     expr: PolySeries,
-    vars_or_order=None,
+    variables=None,
     order=10,
     as_list=False,
     fugacities=None,
 ):
     num_vars = (
         _infer_num_vars(expr)
-        if not isinstance(vars_or_order, int)
-        else vars_or_order
+        if not isinstance(variables, int)
+        else variables
     )
     return PolySeries._fermionic_exp(expr, order, num_vars)
 
@@ -993,15 +991,15 @@ def _(
 @plf.register(PolySeries)
 def _(
     expr: PolySeries,
-    vars_or_order=None,
+    variables=None,
     order=10,
     as_list=False,
     fugacities=None,
 ):
     num_vars = (
         _infer_num_vars(expr)
-        if not isinstance(vars_or_order, int)
-        else vars_or_order
+        if not isinstance(variables, int)
+        else variables
     )
     return PolySeries._fermionic_log(expr, order, num_vars)
 

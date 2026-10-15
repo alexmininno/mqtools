@@ -293,7 +293,7 @@ def _evaluate_hs_higgs(
                 actual_vars,
                 t_power=1,
                 num_vars=num_vars,
-                max_order=2 * order,
+                order=2 * order,
                 max_terms=max_terms,
             )
             f_hyper.min_free_gb = poly_min_free_gb
@@ -332,7 +332,7 @@ def _evaluate_hs_higgs(
 
         vectors_expr = prepare_expr(vectors_expr)
         pe_node = PolySeries.from_scalar(
-            1.0, num_vars, max_order=2 * order, max_terms=max_terms
+            1.0, num_vars, order=2 * order, max_terms=max_terms
         )
         pe_node.min_free_gb = poly_min_free_gb
         if vectors_expr != 0:
@@ -341,7 +341,7 @@ def _evaluate_hs_higgs(
                 actual_vars,
                 t_power=2,
                 num_vars=num_vars,
-                max_order=2 * order,
+                order=2 * order,
                 max_terms=max_terms,
             )
             f_vector.min_free_gb = poly_min_free_gb
@@ -371,7 +371,7 @@ def _evaluate_hs_higgs(
                 actual_vars,
                 t_power=0,
                 num_vars=num_vars,
-                max_order=2 * order,
+                order=2 * order,
                 max_terms=max_terms,
             )
             pe_node = pe_node * p_haar
