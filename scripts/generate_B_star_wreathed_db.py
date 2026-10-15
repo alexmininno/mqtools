@@ -69,7 +69,7 @@ def process_wreathing(args):
             hs_ref = sp.series(hs_ref, t, 0, 2 * max_order + 1).removeO()
             pl_ref = pl(hs_ref, variables=[t], order=2 * max_order)
 
-            if isinstance(hs_ref_result, tuple):
+            if w in hs_ref.free_symbols or isinstance(hs_ref_result, tuple):
                 pl_ref = omega_z2_replace(pl_ref, w)
 
             fugacities = hs_ref.free_symbols - {t, w}
