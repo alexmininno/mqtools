@@ -87,17 +87,17 @@ class ResPoly:
     extraction in Higgs branch contour integrals.
     """
 
-    def __init__(self, data_dict, actual_vars):
+    def __init__(self, data_dict, fugacities):
         """Initializes the polynomial from monomial weight mappings.
 
         Args:
             data_dict (dict): Exponent tuples mapped to numerical
                 coefficients.
-            actual_vars (list): Coordinate symbols indexing the exponent
+            fugacities (list): Coordinate symbols indexing the exponent
                 vectors.
         """
         self.data_dict = data_dict
-        self.actual_vars = actual_vars
+        self.actual_vars = fugacities
         self.vals = list(data_dict.values())
 
     def get_constant_term(self):
@@ -136,19 +136,34 @@ def higgs_bifundamental_character(
     u_highest_weight,
     v_algebra,
     v_highest_weight,
-    x_vars_u,
-    x_vars_v,
+    u_fugacities,
+    v_fugacities,
     slansky: bool = False,
 ):
     r"""Evaluates the character polynomial for a bifundamental hypermultiplet.
 
     The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.
+
+    Args:
+        u_algebra (str): Lie algebra identifier $\mathfrak{g}_u$ of node $u$.
+        u_highest_weight (Sequence[int]): Dominant highest weight $\lambda_u$.
+        v_algebra (str): Lie algebra identifier $\mathfrak{g}_v$ of node $v$.
+        v_highest_weight (Sequence[int]): Dominant highest weight $\lambda_v$.
+        u_fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables for
+            node $u$.
+        v_fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables for
+            node $v$.
+        slansky (bool, optional): If True, uses Slansky Dynkin numbering.
+            Defaults to False.
+
+    Returns:
+        sp.Expr: The bifundamental hypermultiplet character polynomial.
     """
     char_u = irrep_character(
-        u_algebra, u_highest_weight, x_vars_u, slansky=slansky
+        u_algebra, u_highest_weight, u_fugacities, slansky=slansky
     )
     char_v = irrep_character(
-        v_algebra, v_highest_weight, x_vars_v, slansky=slansky
+        v_algebra, v_highest_weight, v_fugacities, slansky=slansky
     )
 
     u_bar_dynkin = get_conjugate_weight(
@@ -159,10 +174,10 @@ def higgs_bifundamental_character(
     )
 
     char_u_bar = irrep_character(
-        u_algebra, u_bar_dynkin, x_vars_u, slansky=slansky
+        u_algebra, u_bar_dynkin, u_fugacities, slansky=slansky
     )
     char_v_bar = irrep_character(
-        v_algebra, v_bar_dynkin, x_vars_v, slansky=slansky
+        v_algebra, v_bar_dynkin, v_fugacities, slansky=slansky
     )
 
     return char_u * char_v_bar + char_u_bar * char_v

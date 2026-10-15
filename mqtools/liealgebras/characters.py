@@ -256,13 +256,13 @@ def adjoint_character(algebra, fugacities=None, slansky: bool = False):
     return _fug_roots(rs, fugacities, slansky=slansky) + rs.rank
 
 
-def make_character(configs, vars_list, slansky: bool = False):
+def make_character(configs, fugacities, slansky: bool = False):
     r"""Evaluate composite adjoint characters for multiple configurations.
 
     Args:
         configs (Iterable[str]): Algebra configuration strings (e.g.
             `["A2 + U1", "B2"]`).
-        vars_list (Sequence[sp.Expr | sp.Symbol]): Fugacity variables matching
+        fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables matching
             the total rank of each configuration.
         slansky (bool, optional): If True, uses the Slansky convention. Defaults
             to False.
@@ -271,7 +271,7 @@ def make_character(configs, vars_list, slansky: bool = False):
         list[sp.Expr]: List of adjoint character polynomials.
     """
     return [
-        adjoint_character(cfg, vars_list, slansky=slansky)
+        adjoint_character(cfg, fugacities, slansky=slansky)
         for cfg in configs
     ]
 
@@ -280,7 +280,7 @@ def haar_measure(
     algebra: str,
     rank: int,
     epsilon: int = 0,
-    vars_prefix: str = "z",
+    fugacity_prefix: str = "z",
     slansky: bool = False,
 ):
     """Return Haar measure and variables for the specified algebra.
@@ -291,7 +291,7 @@ def haar_measure(
         algebra: "U", "SU", "USp", "SO", "E", "F", "G" (case insensitive).
         rank: Rank of the algebra (N).
         epsilon: 0 for SO(2N), 1 for SO(2N+1). Ignored for other algebras.
-        vars_prefix: Prefix for the fugacities (default 'z').
+        fugacity_prefix: Prefix for the fugacities (default 'z').
         slansky: If True, evaluates the Haar measure in the Slansky basis.
 
     Returns:
@@ -301,7 +301,9 @@ def haar_measure(
 
     if algebra == "U" or algebra == "SU":
         # Create variables z_1 ... z_N
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
+        vars_list = [
+            sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
+        ]
         # U(N) and SU(N) both have an SU(N) factor which corresponds to A_{N-1}.
         su_rank = rank - 1
 
@@ -332,7 +334,9 @@ def haar_measure(
         return measure, vars_list
 
     elif algebra == "USp":
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
+        vars_list = [
+            sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
+        ]
         if rank == 0:
             return 1, vars_list
 
@@ -354,7 +358,9 @@ def haar_measure(
         return measure, vars_list
 
     elif algebra == "SO":
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
+        vars_list = [
+            sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
+        ]
         if rank == 0:
             return 1, vars_list
 
@@ -377,7 +383,9 @@ def haar_measure(
         return measure, vars_list
 
     elif algebra in ("E", "F", "G"):
-        vars_list = [sp.Symbol(f"{vars_prefix}_{i + 1}") for i in range(rank)]
+        vars_list = [
+            sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
+        ]
         if rank == 0:
             return 1, vars_list
 
@@ -403,39 +411,61 @@ def haar_measure(
     )
 
 
-def monomial_coefficient(expr, vars, exponents):
+def monomial_coefficient(expr, fugacities, exponents):
     r"""Extract coefficient of monomial from a polynomial expression.
 
     Extracts the coefficient of the monomial
-    $\prod_i \text{vars}_i^{\text{exponents}_i}$ from the polynomial
+    $\prod_i \text{fugacities}_i^{\text{exponents}_i}$ from the polynomial
     expression `expr`.
+
+    Args:
+        expr (sp.Expr): Multivariate polynomial expression.
+        fugacities (Sequence[sp.Symbol]): Ordered sequence of fugacity
+            variables.
+        exponents (Sequence[int]): Target exponent tuple matching `fugacities`.
+
+    Returns:
+        sp.Expr: Extracted coefficient of the target monomial.
     """
-    if len(vars) != len(exponents):
+    if len(fugacities) != len(exponents):
         raise ValueError(
-            f"Length of variables ({len(vars)}) and "
+            f"Length of variables ({len(fugacities)}) and "
             f"exponents ({len(exponents)}) do not match."
         )
 
     res = expr
-    for v, n in zip(vars, exponents, strict=False):
+    for v, n in zip(fugacities, exponents, strict=False):
         res = res.coeff(v, n)
     return res
 
 
-def highest_weights_from(expr, vars, algebra="A", slansky: bool = False):
+def highest_weights_from(expr, fugacities, algebra="A", slansky: bool = False):
     r"""Identify highest weights of character polynomial for a Lie algebra.
 
     Identifies the highest weights of the character polynomial `expr` for the
     specified `algebra`. It extracts all weight vectors and determines the
     maximal elements under the partial ordering induced by the simple roots.
+
+    Args:
+        expr (sp.Expr): Character polynomial expanded in `fugacities`.
+        fugacities (Sequence[sp.Symbol]): Fugacity variables of the character.
+        algebra (str | RootSpace, optional): Target Lie algebra. Defaults to
+            "A".
+        slansky (bool, optional): If True, uses the Slansky convention.
+            Defaults to False.
+
+    Returns:
+        list[tuple[int, ...]]: Dominant highest-weight Dynkin tuples.
     """
     return list(
-        character_decomposition(expr, vars, algebra, slansky=slansky).keys()
+        character_decomposition(
+            expr, fugacities, algebra, slansky=slansky
+        ).keys()
     )
 
 
 def character_decomposition(
-    expr, vars, algebra="A", max_iter=30, slansky: bool = False
+    expr, fugacities, algebra="A", max_iter=30, slansky: bool = False
 ):
     r"""Decompose polynomial into a sum of irreducible characters.
 
@@ -443,6 +473,19 @@ def character_decomposition(
     specified `algebra`. It iteratively identifies highest weights, extracts
     their coefficients, and subtracts the corresponding irreducible characters.
     Returns a dictionary mapping highest weights to their multiplicities.
+
+    Args:
+        expr (sp.Expr): Character polynomial expanded in `fugacities`.
+        fugacities (Sequence[sp.Symbol]): Fugacity variables of the character.
+        algebra (str | RootSpace, optional): Target Lie algebra. Defaults to
+            "A".
+        max_iter (int, optional): Maximum peeling iterations. Defaults to 30.
+        slansky (bool, optional): If True, uses the Slansky convention.
+            Defaults to False.
+
+    Returns:
+        dict[tuple[int, ...], sp.Expr]: Mapping from highest weights to
+            multiplicities.
     """
     rs = RootSpace(algebra) if isinstance(algebra, str) else algebra
     inv_cartan = rs.cartan_matrix_inv
@@ -456,9 +499,9 @@ def character_decomposition(
         terms = expr.args if expr.is_Add else [expr]
         for term in terms:
             powers = term.as_powers_dict()
-            w = tuple(int(powers.get(v, 0)) for v in vars)
+            w = tuple(int(powers.get(v, 0)) for v in fugacities)
             c = term
-            for v, p in zip(vars, w, strict=False):
+            for v, p in zip(fugacities, w, strict=False):
                 if p != 0:
                     c = sp.cancel(c / (v**p))
             poly_dict[w] = poly_dict.get(w, 0) + c
@@ -518,7 +561,7 @@ def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
     poly_src = sp.expand(poly_src)
     poly_tgt = sp.expand(poly_tgt)
 
-    def extract_exponents(poly, variables):
+    def extract_exponents(poly, fugacities):
         terms = poly.args if poly.is_Add else [poly]
 
         exps = []
@@ -526,7 +569,7 @@ def find_fugacity_mapping(poly_src, vars_src, poly_tgt, vars_tgt):
             e = []
             is_const = True
             powers_dict = term.as_powers_dict()
-            for v in variables:
+            for v in fugacities:
                 p = powers_dict.get(v, 0)
                 if p != 0:
                     is_const = False

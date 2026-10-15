@@ -21,7 +21,7 @@ def _flatten_tuple(t):
 
 
 def highest_weight_generating_function(
-    decomp_series, hw_vars, grading_var=None
+    decomp_series, hw_fugacities, grading_var=None
 ):
     r"""Constructs unrefined Highest Weight Generating (HWG) function.
 
@@ -48,7 +48,7 @@ def highest_weight_generating_function(
         decomp_series (List[Dict[Tuple[int, ...], int]] | Dict[...]): The
             order-by-order decomposition mapping irreducible weight tuples
             $\lambda$ to integer multiplicities $c_{k,\lambda}$.
-        hw_vars (List[sp.Symbol]): The array of highest weight fugacities
+        hw_fugacities (List[sp.Symbol]): The array of highest weight fugacities
             $[\mu_1, \ldots, \mu_r]$ corresponding to the simple roots.
         grading_var (sp.Symbol, optional): The topological or grading
             fugacity (defaults to `t`).
@@ -77,16 +77,16 @@ def highest_weight_generating_function(
 
             flat_weight = _flatten_tuple(weight)
 
-            if len(flat_weight) != len(hw_vars):
+            if len(flat_weight) != len(hw_fugacities):
                 raise ValueError(
                     f"Length of flattened weight {flat_weight} "
                     f"({len(flat_weight)}) does not match number of highest "
-                    f"weight variables ({len(hw_vars)})."
+                    f"weight variables ({len(hw_fugacities)})."
                 )
 
             term = sp.Integer(mult)
             for i, w_val in enumerate(flat_weight):
-                term *= hw_vars[i] ** w_val
+                term *= hw_fugacities[i] ** w_val
 
             hwg_poly += sp.expand(term * (grading_var**k))
 
@@ -96,8 +96,8 @@ def highest_weight_generating_function(
 def hwg_to_hs(
     expr,
     algebra,
-    hw_vars,
-    char_vars=None,
+    hw_fugacities,
+    fugacities=None,
     grading_var=None,
     order=10,
     as_list=False,
@@ -119,9 +119,9 @@ def hwg_to_hs(
             rational function, or its ordered coefficient array.
         algebra (str | List[str]): The Lie algebra specification (e.g.,
             `"E6"` or `"A2 + U1"`).
-        hw_vars (List[sp.Symbol]): The array of highest weight fugacities
+        hw_fugacities (List[sp.Symbol]): The array of highest weight fugacities
             $\mu_i$ currently spanning the expression.
-        char_vars (List[sp.Symbol], optional): The array of refined
+        fugacities (List[sp.Symbol], optional): The array of refined
             character fugacities $z_i$ to inject into the restored
             polynomials.
         grading_var (sp.Symbol, optional): The topological grading fugacity
@@ -142,8 +142,8 @@ def hwg_to_hs(
     if grading_var is None:
         grading_var = sp.Symbol("t")
 
-    if char_vars is None:
-        char_vars = [sp.Symbol(f"z{i + 1}") for i in range(len(hw_vars))]
+    if fugacities is None:
+        fugacities = [sp.Symbol(f"z{i + 1}") for i in range(len(hw_fugacities))]
 
     if isinstance(algebra, str):
         algebras = [a.strip() for a in algebra.split("+")]
@@ -163,12 +163,12 @@ def hwg_to_hs(
             weight = []
             coeff = sp.Integer(1)
             for var, p in powers.items():
-                if var in hw_vars:
+                if var in hw_fugacities:
                     pass
                 else:
                     coeff *= var**p
 
-            for var in hw_vars:
+            for var in hw_fugacities:
                 weight.append(int(powers.get(var, 0)))
 
             weight = tuple(weight)
@@ -185,7 +185,7 @@ def hwg_to_hs(
                     r = RootSpace(alg).rank
 
                 w_sub = weight[weight_idx : weight_idx + r]
-                v_sub = char_vars[var_idx : var_idx + r]
+                v_sub = fugacities[var_idx : var_idx + r]
 
                 if r > 0:
                     char_val *= irrep_character(alg, w_sub, v_sub)

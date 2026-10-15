@@ -355,12 +355,12 @@ def _evaluate_hs_higgs(
         if alg == "U" or alg == "SU":
             if rank > 1:
                 h, _ = haar_measure(
-                    "SU", rank, eps, vars_prefix=f"y{idx}", slansky=slansky
+                    "SU", rank, eps, fugacity_prefix=f"y{idx}", slansky=slansky
                 )
                 haar_expr *= h
         elif alg in ("USp", "SO") and rank > 0:
             h, _ = haar_measure(
-                alg, rank, eps, vars_prefix=f"y{idx}", slansky=slansky
+                alg, rank, eps, fugacity_prefix=f"y{idx}", slansky=slansky
             )
             haar_expr *= h
 

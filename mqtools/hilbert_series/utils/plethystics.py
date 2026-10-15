@@ -868,7 +868,7 @@ class PolySeries:
     def from_sympy(
         cls,
         expr,
-        variables,
+        fugacities,
         t_power,
         num_vars,
         max_order=10,
@@ -877,12 +877,27 @@ class PolySeries:
     ):
         """Place a Sympy polynomial as the coefficient of ``t^t_power``.
 
-        Places *expr* (in *variables*) into the series.
+        Places *expr* (in *fugacities*) into the series.
+
+        Args:
+            expr (sp.Expr): Symbolic polynomial expression.
+            fugacities (Sequence[sp.Symbol]): Ordered fugacity variables
+                indexing the exponent tuples.
+            t_power (int): Grading degree $k$ for $t^k$.
+            num_vars (int): Total number of fugacity variables.
+            max_order (int, optional): Series truncation order. Defaults to 10.
+            min_free_gb (float, optional): Minimum free RAM threshold in GB.
+                Defaults to 0.0.
+            max_terms (int, optional): Maximum monomial count across all orders.
+                Defaults to 10_000_000.
+
+        Returns:
+            PolySeries: Sparse polynomial power series with `expr` at `t_power`.
         """
         s = cls.zero(max_order, min_free_gb=min_free_gb, max_terms=max_terms)
         if t_power > max_order:
             return s
-        var_to_idx = {v: i for i, v in enumerate(variables)}
+        var_to_idx = {v: i for i, v in enumerate(fugacities)}
         c = defaultdict(int)
         for term in sp.Add.make_args(sp.expand(expr)):
             coeff, mono = term.as_coeff_Mul()
