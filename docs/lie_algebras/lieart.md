@@ -456,22 +456,84 @@ Output:
 8
 ```
 
-### find_highest_weights_by_dimension
-Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension. It uses a breadth-first search across the highest weight lattice. Since the Weyl dimension formula is strictly monotonically increasing with respect to the addition of any fundamental weight, the search is mathematically guaranteed to safely terminate once the evaluated dimensions exceed the `target_dim` without needing arbitrary combinatorial bounds.
+### HighestWeight
+The `HighestWeight` class defines an immutable Dynkin weight vector subclassed from Python `tuple`. Each instance represents the highest weight $\lambda = (\lambda_1, \dots, \lambda_r)$ of an irreducible representation, enriched with its canonical LieART/Slansky dimension label and integer dimension.
 
 **Arguments:**
-- `algebra` (`str` or `RootSpace`): The Lie algebra string identifier (e.g., "A2") or an instantiated `RootSpace` object.
-- `target_dim` (`int`): The target representation dimension to search for.
+- `weight` (`Sequence[int]`): The integer Dynkin coefficients $(\lambda_1, \dots, \lambda_r)$ of the highest weight vector.
+- `name` (`str`, optional): The canonical Slansky nomenclature string (e.g., `"\overline{15}"`, `"16_{s}"`, `"105'"`).
+- `dim` (`int`, optional): The representation dimension $\dim(V_\lambda)$.
+
+**Example Usage:**
+```python
+from mqtools import HighestWeight
+
+w = HighestWeight((2, 1), name="15", dim=15)
+print(w)
+print(f"Dimension: {w.dim}, Dynkin label: {tuple(w)}")
+```
+Output:
+```text
+15: (2, 1)
+Dimension: 15, Dynkin label: (2, 1)
+```
+
+### RepresentationList
+The `RepresentationList` class is a specialized list container housing `HighestWeight` instances returned by dimension-based lattice searches. It preserves standard sequence semantics while exposing dual lookup tables:
+\begin{equation}
+\text{by\_name}: \text{str} \to \text{HighestWeight}, \qquad \text{by\_weight}: \text{tuple} \to \text{str}.
+\end{equation}
+
+**Arguments:**
+- `iterable` (`Iterable[HighestWeight]`, optional): An iterable collection of `HighestWeight` instances.
+
+**Attributes:**
+- `by_name` (`dict[str, HighestWeight]`): Hash map linking canonical Slansky names to their corresponding `HighestWeight` instances.
+- `by_weight` (`dict[tuple[int, ...], str]`): Hash map linking highest weight tuples to their canonical Slansky names.
 
 **Example Usage:**
 ```python
 from mqtools import find_highest_weights_by_dimension
-res = find_highest_weights_by_dimension("A2", target_dim=15)
-print(res)
+
+reps = find_highest_weights_by_dimension("A2", target_dim=15)
+print(reps)
+print(reps.by_name["15"])
+print(reps.by_weight[(2, 1)])
 ```
 Output:
 ```text
-[(2, 1), (1, 2), (4, 0), (0, 4)]
+[15: (2, 1), \overline{15}: (1, 2), 15': (4, 0), \overline{15}': (0, 4)]
+15: (2, 1)
+15
+```
+
+### find_highest_weights_by_dimension
+Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension. It uses a breadth-first search across the highest weight lattice. Since the Weyl dimension formula is strictly monotonically increasing with respect to the addition of any fundamental weight, the search is mathematically guaranteed to safely terminate once the evaluated dimensions exceed `target_dim`. The returned `RepresentationList` annotates each weight vector with its canonical Slansky name via single-pass Casimir invariant ordering and outer-automorphism conjugation.
+
+**Arguments:**
+- `algebra` (`str` or `RootSpace`): The Lie algebra string identifier (e.g., `"A2"`) or an instantiated `RootSpace` object.
+- `target_dim` (`int`): The target representation dimension to search for.
+- `slanski` (`bool`, optional): If `True`, interprets input weights and formats output weights in the Slansky convention. Defaults to `False`.
+
+**Returns:**
+- `RepresentationList`: A sequence of `HighestWeight` instances formatted as `name: weight`, providing coordinate indexing, unpacking, and dictionary lookups via `reps.by_name` and `reps.by_weight`.
+
+**Example Usage:**
+```python
+from mqtools import find_highest_weights_by_dimension
+
+res = find_highest_weights_by_dimension("A2", target_dim=15)
+print(res)
+for w in res:
+    print(f"Name: {w.name:<16} Weight: {tuple(w)} Dimension: {w.dim}")
+```
+Output:
+```text
+[15: (2, 1), \overline{15}: (1, 2), 15': (4, 0), \overline{15}': (0, 4)]
+Name: 15               Weight: (2, 1) Dimension: 15
+Name: \overline{15}    Weight: (1, 2) Dimension: 15
+Name: 15'              Weight: (4, 0) Dimension: 15
+Name: \overline{15}'   Weight: (0, 4) Dimension: 15
 ```
 
 ### find_name_by_highest_weights

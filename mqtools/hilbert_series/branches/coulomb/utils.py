@@ -533,7 +533,7 @@ def get_best_cut_vertex(quiver):
 
 
 def _truncate_poly(expr, grading_var, order):
-    """Truncates a polynomial in ``grading_var`` to degree ``order``.
+    r"""Truncates a polynomial in ``grading_var`` to degree ``order``.
 
     Args:
         expr: SymPy expression to expand and truncate.

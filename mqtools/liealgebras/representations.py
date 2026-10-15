@@ -29,7 +29,9 @@ from .root_space import RootSpace
 
 
 __all__ = [
+    "HighestWeight",
     "Representation",
+    "RepresentationList",
     "adjoint_highest_weight",
     "casimir_invariant",
     "find_highest_weights_by_dimension",
@@ -41,6 +43,152 @@ __all__ = [
     "is_real_irrep",
     "weyl_dimension",
 ]
+
+
+# ===========================================================================
+# Section 1: Representation & Weight Data Structures
+# ===========================================================================
+
+
+class HighestWeight(tuple):
+    r"""Highest weight Dynkin vector carrying representation metadata.
+
+    Subclasses :class:`tuple` to maintain exact interoperability with Dynkin
+    coordinate arithmetic, sequence unpacking, coordinate indexing, and
+    hashing, while associating canonical representation nomenclature and
+    dimensions.
+
+    Attributes:
+        name (str): Canonical LaTeX/Slansky representation identifier
+            (e.g., ``"15"``, ``r"\overline{15}"``, ``"16_s"``).
+        dim (int): Representation dimension given by the Weyl dimension formula.
+        algebra (str): Cartan identifier of the underlying Lie algebra.
+    """
+
+    name: str
+    dim: int
+    algebra: str
+
+    def __new__(
+        cls,
+        coords: tuple | list,
+        name: str = "",
+        dim: int = 0,
+        algebra: str = "",
+    ):
+        r"""Initializes a HighestWeight instance.
+
+        Args:
+            coords (tuple | list): Sequence of integers representing Dynkin
+                coefficients.
+            name (str): Canonical LaTeX/Slansky representation identifier.
+            dim (int): Representation dimension given by the Weyl dimension
+                formula.
+            algebra (str): Cartan identifier of the underlying Lie algebra.
+
+        Returns:
+            HighestWeight: Instantiated highest weight tuple.
+        """
+        obj = super().__new__(cls, coords)
+        obj.name = name
+        obj.dim = dim
+        obj.algebra = algebra
+        return obj
+
+    def __repr__(self) -> str:
+        """Returns string representation with representation name prefix."""
+        return (
+            f"{self.name}: {super().__repr__()}"
+            if self.name
+            else super().__repr__()
+        )
+
+    def _repr_latex_(self) -> str:
+        r"""Returns formatted LaTeX representation for IPython/Jupyter."""
+        return rf"${self.name} = {super().__repr__()}$"
+
+
+class RepresentationList(list):
+    r"""Sequence of highest weights returned for a Lie algebra and dimension.
+
+    Subclasses :class:`list` to preserve direct compatibility with list
+    operations, tuple element extraction, slicing, and equality comparisons
+    against lists of Dynkin tuples, while providing mapping accessors and
+    formatted tabular displays.
+
+    Attributes:
+        algebra (str): Cartan identifier of the underlying Lie algebra.
+        target_dim (int): Evaluated dimension of the representations.
+    """
+
+    algebra: str
+    target_dim: int
+
+    def __init__(
+        self,
+        weights: list[HighestWeight] | None = None,
+        algebra: str = "",
+        target_dim: int = 0,
+    ):
+        r"""Initializes a RepresentationList instance.
+
+        Args:
+            weights (list[HighestWeight] | None): List of highest weight
+                vectors.
+            algebra (str): Cartan identifier of the underlying Lie algebra.
+            target_dim (int): Evaluated dimension of the representations.
+        """
+        super().__init__(weights or [])
+        self.algebra = algebra
+        self.target_dim = target_dim
+
+    @property
+    def names(self) -> list[str]:
+        """Returns list of canonical representation names."""
+        return [getattr(w, "name", "") for w in self]
+
+    @property
+    def by_name(self) -> dict[str, HighestWeight]:
+        """Maps canonical representation names to highest weight tuples."""
+        return {
+            getattr(w, "name", ""): w
+            for w in self
+            if getattr(w, "name", "")
+        }
+
+    @property
+    def by_weight(self) -> dict[tuple, str]:
+        """Maps coordinate tuples to canonical representation names."""
+        return {tuple(w): getattr(w, "name", "") for w in self}
+
+    def _repr_html_(self) -> str:
+        r"""HTML table representation for Jupyter notebooks."""
+        rows = [
+            f"<tr><td>${getattr(w, 'name', '')}$</td>"
+            f"<td><code>{tuple(w)}</code></td>"
+            f"<td>{getattr(w, 'dim', self.target_dim)}</td></tr>"
+            for w in self
+        ]
+        return (
+            "<table><thead><tr><th>Representation</th>"
+            "<th>Highest Weight</th><th>Dimension</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>"
+        )
+
+    def _repr_latex_(self) -> str:
+        r"""LaTeX table representation for Jupyter/LaTeX export."""
+        rows = [
+            rf"{getattr(w, 'name', '')} & {tuple(w)} & "
+            rf"{getattr(w, 'dim', self.target_dim)} \\"
+            for w in self
+        ]
+        return (
+            r"\begin{array}{ccc}"
+            r"\text{Representation} & \text{Highest Weight} & \text{Dimension} "
+            r"\\ \hline "
+            + " ".join(rows)
+            + r" \end{array}"
+        )
 
 
 class Representation:
@@ -303,6 +451,11 @@ class Representation:
         return NotImplemented
 
 
+# ===========================================================================
+# Section 2: Algebraic Invariants & Metric Operations
+# ===========================================================================
+
+
 def weyl_dimension(
     root_space: RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> int:
@@ -311,6 +464,14 @@ def weyl_dimension(
     Scales inner products by the diagonal Cartan metric to account for
     non-simply laced root systems, computing the product over all positive
     roots natively.
+
+    Args:
+        root_space (RootSpace): Lie algebra root space instance.
+        highest_weight (tuple): Highest weight Dynkin coefficients.
+        slansky (bool): If True, interprets labels in Slansky convention.
+
+    Returns:
+        int: Dimension of the irreducible representation.
     """
     if slansky != root_space.slansky:
         if slansky:
@@ -341,175 +502,6 @@ def weyl_dimension(
     return int(num // den)
 
 
-def find_highest_weights_by_dimension(
-    algebra: str | RootSpace, target_dim: int, slansky: bool = False
-) -> list[tuple]:
-    r"""Finds highest weights corresponding to a specified dimension.
-
-    Uses a breadth-first search across the highest weight lattice. Since the
-    Weyl dimension formula is strictly monotonically increasing with respect
-    to the addition of any fundamental weight, the search is mathematically
-    guaranteed to safely terminate once the evaluated dimensions exceed the
-    `target_dim` without needing arbitrary combinatorial bounds.
-    """
-    if isinstance(algebra, str):
-        algebra = canonicalize_algebra(algebra)
-        root_space = RootSpace(algebra, slansky=slansky)
-    else:
-        root_space = algebra
-
-    rank = root_space.rank
-
-    if target_dim == 1:
-        res = [tuple([0] * rank)]
-        if slansky:
-            res = [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res
-            ]
-        return res
-
-    results = []
-    visited = set()
-    queue = [tuple([0] * rank)]
-
-    while queue:
-        current_w = queue.pop(0)
-
-        for i in range(rank):
-            new_w = list(current_w)
-            new_w[i] += 1
-            new_w = tuple(new_w)
-
-            if new_w not in visited:
-                visited.add(new_w)
-                dim = weyl_dimension(
-                    root_space, new_w, slansky=root_space.slansky
-                )
-
-                if dim == target_dim:
-                    results.append(new_w)
-                elif dim < target_dim:
-                    queue.append(new_w)
-
-    if slansky != root_space.slansky:
-        if slansky:
-            results = [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w)
-                for w in results
-            ]
-        else:
-            results = [
-                dynkin_slansky_to_bourbaki(root_space.alg_str, w)
-                for w in results
-            ]
-    return results
-
-
-def find_name_by_highest_weights(
-    algebra: str | RootSpace, highest_weight: tuple, slansky: bool = False
-) -> str:
-    r"""Generates canonical LaTeX string for a given highest weight.
-
-    Enforces LieART/Slansky naming and sorting conventions
-    (e.g., \overline{16}_s, 105').
-    """
-    alg_str = algebra if isinstance(algebra, str) else algebra.alg_str
-    rs_slansky = slansky if isinstance(algebra, str) else algebra.slansky
-    if slansky != rs_slansky:
-        if slansky:
-            highest_weight = dynkin_slansky_to_bourbaki(alg_str, highest_weight)
-        else:
-            highest_weight = dynkin_bourbaki_to_slansky(alg_str, highest_weight)
-
-    if isinstance(algebra, str):
-        algebra = canonicalize_algebra(algebra)
-        root_space = RootSpace(algebra, slansky=slansky)
-    else:
-        root_space = algebra
-
-    highest_weight = tuple(highest_weight)
-    dim = weyl_dimension(root_space, highest_weight, slansky=root_space.slansky)
-
-    # Check for special orthogonal subscripts (v, s, c)
-    subscript = ""
-    alg_fam = root_space.alg_str[0]
-    n = root_space.rank
-    if alg_fam in ["B", "D"]:
-        hw_v = tuple([1] + [0] * (n - 1))
-        hw_s = (
-            tuple([0] * (n - 2) + [1, 0])
-            if alg_fam == "D"
-            else tuple([0] * (n - 1) + [1])
-        )
-        hw_c = tuple([0] * (n - 1) + [1]) if alg_fam == "D" else None
-
-        if highest_weight == hw_v:
-            subscript = "v"
-        elif highest_weight == hw_s:
-            subscript = "s"
-        elif hw_c is not None and highest_weight == hw_c:
-            subscript = "c"
-
-    # Evaluate complex conjugation mapping
-    w_conj = get_conjugate_weight(root_space.alg_str, highest_weight)
-    is_barred = False
-
-    def is_unbarred(highest_weight):
-        wc = get_conjugate_weight(root_space.alg_str, highest_weight)
-        return tuple(reversed(highest_weight)) <= tuple(reversed(wc))
-
-    if highest_weight != w_conj and not is_unbarred(highest_weight):
-        is_barred = True
-
-    # Assign primes based on dimension degeneracies
-    if subscript:
-        primes = ""
-    else:
-        all_w = find_highest_weights_by_dimension(
-            root_space, dim, slansky=root_space.slansky
-        )
-        unbarred_w = [w for w in all_w if is_unbarred(w)]
-
-        def get_subscript(highest_weight):
-            if alg_fam in ["B", "D"]:
-                if highest_weight == hw_v:
-                    return "v"
-                if highest_weight == hw_s:
-                    return "s"
-                if hw_c is not None and highest_weight == hw_c:
-                    return "c"
-            return ""
-
-        unbarred_w = [w for w in unbarred_w if not get_subscript(w)]
-
-        def sort_key(highest_weight):
-            c2 = casimir_invariant(
-                root_space, highest_weight, slansky=root_space.slansky
-            )
-            return (c2, tuple(reversed(highest_weight)))
-
-        unbarred_w.sort(key=sort_key)
-        rep_unbarred = highest_weight if not is_barred else w_conj
-
-        try:
-            prime_idx = unbarred_w.index(rep_unbarred)
-        except ValueError:
-            prime_idx = 0
-
-        primes = "'" * prime_idx
-
-    # Assemble the LaTeX string
-    base_dim = str(dim)
-    if is_barred:
-        base_dim = rf"\overline{{{base_dim}}}"
-
-    name = f"{base_dim}{primes}"
-    if subscript:
-        name += f"_{{{subscript}}}"
-
-    return name
-
-
 def casimir_invariant(
     root_space: RootSpace, highest_weight: tuple, slansky: bool = False
 ) -> sp.Rational:
@@ -517,6 +509,14 @@ def casimir_invariant(
 
     Evaluates inner product $\frac{1}{2}\langle \lambda, \lambda+2\rho\rangle$
     in the Dynkin basis using the Cartan metric $G$.
+
+    Args:
+        root_space (RootSpace): Lie algebra root space instance.
+        highest_weight (tuple): Highest weight Dynkin coefficients.
+        slansky (bool): If True, interprets labels in Slansky convention.
+
+    Returns:
+        sp.Rational: Exact quadratic Casimir invariant.
     """
     if slansky != root_space.slansky:
         if slansky:
@@ -544,6 +544,14 @@ def index_of(
     r"""Computes the Dynkin index of an irreducible representation.
 
     $I = \frac{\dim(\lambda)}{\dim(G)} 2 C_2(\lambda)$.
+
+    Args:
+        root_space (RootSpace): Lie algebra root space instance.
+        highest_weight (tuple): Highest weight Dynkin coefficients.
+        slansky (bool): If True, interprets labels in Slansky convention.
+
+    Returns:
+        int: Dynkin index of the representation.
     """
     if slansky != root_space.slansky:
         if slansky:
@@ -562,6 +570,11 @@ def index_of(
     return int(idx)
 
 
+# ===========================================================================
+# Section 3: Outer Automorphisms & Reality Properties
+# ===========================================================================
+
+
 def get_conjugate_weight(
     algebra: str, highest_weight: tuple, slansky: bool = False
 ) -> tuple:
@@ -569,6 +582,15 @@ def get_conjugate_weight(
 
     The conjugation automorphism is explicitly applied onto the Dynkin labels,
     operating natively within the Bourbaki convention.
+
+    Args:
+        algebra (str): Cartan identifier of the Lie algebra.
+        highest_weight (tuple): Highest weight Dynkin coefficients.
+        slansky (bool): If True, interprets and returns labels in Slansky
+            convention.
+
+    Returns:
+        tuple: Conjugated highest weight Dynkin coefficients.
     """
     if isinstance(algebra, (tuple, list)):
         warnings.warn(
@@ -674,6 +696,15 @@ def is_real_irrep(
     r"""Assesses whether an irreducible representation is real or pseudo-real.
 
     Verifies if it is invariant under conjugation $\bar{\lambda} = \lambda$.
+
+    Args:
+        algebra (str): Cartan identifier of the Lie algebra.
+        highest_weight (tuple): Highest weight Dynkin coefficients.
+        slansky (bool): If True, interprets labels in Slansky convention.
+
+    Returns:
+        bool: True if the representation is self-conjugate (real or
+            pseudo-real).
     """
     if isinstance(algebra, (tuple, list)):
         warnings.warn(
@@ -694,6 +725,14 @@ def is_complex_irrep(
     r"""Assesses whether an irreducible representation is complex.
 
     Verifies if it transforms under conjugation $\bar{\lambda} \neq \lambda$.
+
+    Args:
+        algebra (str): Cartan identifier of the Lie algebra.
+        highest_weight (tuple): Highest weight Dynkin coefficients.
+        slansky (bool): If True, interprets labels in Slansky convention.
+
+    Returns:
+        bool: True if the representation is complex.
     """
     if isinstance(algebra, (tuple, list)):
         warnings.warn(
@@ -714,6 +753,13 @@ def adjoint_highest_weight(algebra: str, slansky: bool = False) -> tuple:
     """Returns Dynkin labels of highest weight of adjoint representation.
 
     Strictly adheres to the Bourbaki convention for a given algebra.
+
+    Args:
+        algebra (str): Cartan identifier of the Lie algebra.
+        slansky (bool): If True, returns labels in Slansky convention.
+
+    Returns:
+        tuple: Highest weight Dynkin labels of the adjoint representation.
     """
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
@@ -758,3 +804,232 @@ def adjoint_highest_weight(algebra: str, slansky: bool = False) -> tuple:
     if slansky:
         res = dynkin_bourbaki_to_slansky(algebra, res)
     return res
+
+
+# ===========================================================================
+# Section 4: Weight Lattice Search & Canonical Slansky Nomenclature
+# ===========================================================================
+
+
+def _assign_rep_names(
+    root_space: RootSpace, weights: list[tuple], dim: int
+) -> list[str]:
+    r"""Batch resolves canonical Slansky names for highest weights.
+
+    Enforces LieART and Slansky naming and sorting conventions across an
+    entire list of degenerate weights sharing dimension `dim`. Evaluates
+    complex conjugation, orthogonal subscripts ($v, s, c$), and assigns prime
+    superscripts based on quadratic Casimir ordering in a single $O(k \log k)$
+    pass without redundant breadth-first search.
+
+    Args:
+        root_space (RootSpace): Lie algebra root space instance.
+        weights (list[tuple]): Highest weight tuples in the basis corresponding
+            to `root_space.slansky`.
+        dim (int): Representation dimension.
+
+    Returns:
+        list[str]: Canonical LaTeX/Slansky representation names corresponding
+            element-wise to `weights`.
+    """
+    alg_str = root_space.alg_str
+    if root_space.slansky:
+        weights_bourbaki = [
+            dynkin_slansky_to_bourbaki(alg_str, w) for w in weights
+        ]
+    else:
+        weights_bourbaki = list(weights)
+
+    alg_fam = alg_str[0]
+    n = root_space.rank
+    if alg_fam in ["B", "D"]:
+        hw_v = tuple([1] + [0] * (n - 1))
+        hw_s = (
+            tuple([0] * (n - 2) + [1, 0])
+            if alg_fam == "D"
+            else tuple([0] * (n - 1) + [1])
+        )
+        hw_c = tuple([0] * (n - 1) + [1]) if alg_fam == "D" else None
+    else:
+        hw_v = hw_s = hw_c = None
+
+    def get_subscript(highest_weight: tuple) -> str:
+        if alg_fam in ["B", "D"]:
+            if highest_weight == hw_v:
+                return "v"
+            if highest_weight == hw_s:
+                return "s"
+            if hw_c is not None and highest_weight == hw_c:
+                return "c"
+        return ""
+
+    conjugates = {
+        w: get_conjugate_weight(alg_str, w, slansky=False)
+        for w in weights_bourbaki
+    }
+
+    def is_unbarred(highest_weight: tuple) -> bool:
+        wc = conjugates.get(
+            highest_weight,
+            get_conjugate_weight(alg_str, highest_weight, slansky=False),
+        )
+        return tuple(reversed(highest_weight)) <= tuple(reversed(wc))
+
+    is_barred: dict[tuple, bool] = {
+        w: (w != conjugates[w] and not is_unbarred(w))
+        for w in weights_bourbaki
+    }
+    subscripts: dict[tuple, str] = {
+        w: get_subscript(w) for w in weights_bourbaki
+    }
+
+    unbarred_w = [
+        w for w in weights_bourbaki if not is_barred[w] and not subscripts[w]
+    ]
+
+    def sort_key(highest_weight: tuple):
+        c2 = casimir_invariant(root_space, highest_weight, slansky=False)
+        return (c2, tuple(reversed(highest_weight)))
+
+    unbarred_sorted = sorted(unbarred_w, key=sort_key)
+    prime_indices = {w: idx for idx, w in enumerate(unbarred_sorted)}
+
+    names: list[str] = []
+    for w in weights_bourbaki:
+        sub = subscripts[w]
+        barred = is_barred[w]
+        rep_unbarred = w if not barred else conjugates[w]
+        prime_idx = prime_indices.get(rep_unbarred, 0)
+        primes = "'" * prime_idx if not sub else ""
+
+        base_dim = str(dim)
+        if barred:
+            base_dim = rf"\overline{{{base_dim}}}"
+        name = f"{base_dim}{primes}"
+        if sub:
+            name += f"_{{{sub}}}"
+        names.append(name)
+    return names
+
+
+def find_highest_weights_by_dimension(
+    algebra: str | RootSpace, target_dim: int, slansky: bool = False
+) -> RepresentationList:
+    r"""Finds highest weights corresponding to a specified dimension.
+
+    Uses a breadth-first search across the highest weight lattice. Since the
+    Weyl dimension formula is strictly monotonically increasing with respect
+    to the addition of any fundamental weight, the search is mathematically
+    guaranteed to safely terminate once the evaluated dimensions exceed the
+    `target_dim` without needing arbitrary combinatorial bounds.
+
+    Returns a :class:`RepresentationList` containing :class:`HighestWeight`
+    tuples equipped with canonical Slansky representation nomenclature,
+    supporting tuple coordinate arithmetic and indexing alongside name lookup.
+
+    Args:
+        algebra (str | RootSpace): Lie algebra string identifier or RootSpace.
+        target_dim (int): Target representation dimension to search for.
+        slansky (bool): If True, interprets and returns weights in Slansky
+            Dynkin label convention.
+
+    Returns:
+        RepresentationList: Sequence of highest weights matching `target_dim`.
+    """
+    if isinstance(algebra, str):
+        algebra = canonicalize_algebra(algebra)
+        root_space = RootSpace(algebra, slansky=slansky)
+    else:
+        root_space = algebra
+
+    rank = root_space.rank
+
+    if target_dim == 1:
+        res = [tuple([0] * rank)]
+        if slansky:
+            res = [
+                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res
+            ]
+        names = _assign_rep_names(root_space, res, target_dim)
+        items = [
+            HighestWeight(
+                w, name=n, dim=target_dim, algebra=root_space.alg_str
+            )
+            for w, n in zip(res, names, strict=False)
+        ]
+        return RepresentationList(
+            items, algebra=root_space.alg_str, target_dim=target_dim
+        )
+
+    results = []
+    visited = set()
+    queue = [tuple([0] * rank)]
+
+    while queue:
+        current_w = queue.pop(0)
+
+        for i in range(rank):
+            new_w = list(current_w)
+            new_w[i] += 1
+            new_w = tuple(new_w)
+
+            if new_w not in visited:
+                visited.add(new_w)
+                dim = weyl_dimension(
+                    root_space, new_w, slansky=root_space.slansky
+                )
+
+                if dim == target_dim:
+                    results.append(new_w)
+                elif dim < target_dim:
+                    queue.append(new_w)
+
+    names = _assign_rep_names(root_space, results, target_dim)
+
+    if slansky != root_space.slansky:
+        if slansky:
+            results = [
+                dynkin_bourbaki_to_slansky(root_space.alg_str, w)
+                for w in results
+            ]
+        else:
+            results = [
+                dynkin_slansky_to_bourbaki(root_space.alg_str, w)
+                for w in results
+            ]
+
+    items = [
+        HighestWeight(w, name=n, dim=target_dim, algebra=root_space.alg_str)
+        for w, n in zip(results, names, strict=False)
+    ]
+    return RepresentationList(
+        items, algebra=root_space.alg_str, target_dim=target_dim
+    )
+
+
+def find_name_by_highest_weights(
+    algebra: str | RootSpace, highest_weight: tuple, slansky: bool = False
+) -> str:
+    r"""Generates canonical LaTeX string for a given highest weight.
+
+    Enforces LieART/Slansky naming and sorting conventions
+    (e.g., \overline{16}_s, 105').
+
+    Args:
+        algebra (str | RootSpace): Lie algebra string identifier or RootSpace.
+        highest_weight (tuple): Highest weight Dynkin coefficients.
+        slansky (bool): Whether Dynkin labels are in Slansky convention.
+
+    Returns:
+        str: Canonical representation name.
+    """
+    if isinstance(algebra, str):
+        algebra = canonicalize_algebra(algebra)
+        root_space = RootSpace(algebra, slansky=slansky)
+    else:
+        root_space = algebra
+
+    highest_weight = tuple(highest_weight)
+    dim = weyl_dimension(root_space, highest_weight, slansky=slansky)
+    reps = find_highest_weights_by_dimension(root_space, dim, slansky=slansky)
+    return reps.by_weight.get(highest_weight, str(dim))

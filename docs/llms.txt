@@ -23,6 +23,7 @@ def FugRep(algebra, highest_weight, fugacities, slansky: bool = False): Generate
 def FugRoots(algebra, fugacities, slansky: bool = False): Evaluate non-zero root fugacity sum for a Lie algebra.
 def GetAdjointChar(algebra, fugacities=None, slansky: bool = False): Compute adjoint representation character for Lie algebra configurations.
 class HasseDiagram(quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
+class HighestWeight(*args, **kwargs): Highest weight Dynkin vector carrying representation metadata.
 def IdentifyAndMap(expr, source_fugacities, target_fugacities=None, depth: int = 2, nodes=None, allow_inverses: bool = False, return_all: bool = False, verbose: bool = False): Identify Lie algebra and evaluate fugacity isomorphism map.
 def MakeItCharacter(configs, fugacities, slansky: bool = False): Evaluate composite adjoint characters for multiple configurations.
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and branching embeddings.
@@ -35,6 +36,7 @@ class QuiverSubtraction(quiver: mqtools.quiver.Quiver): Engine for identifying a
 class QuotientQuivers(*args, **kwargs): Constructs quotient quiver templates for Coulomb branch subtractions.
 class RepSum(root_space, *args, **kwargs): Formal sum of irreducible representations of a semi-simple Lie algebra.
 class Representation(root_space: mqtools.liealgebras.root_space.RootSpace, highest_weight: list, slansky: bool = False): Computes weights and multiplicities for Lie algebra representations.
+class RepresentationList(weights: list[mqtools.liealgebras.representations.HighestWeight] | None = None, algebra: str = '', target_dim: int = 0): Sequence of highest weights returned for a Lie algebra and dimension.
 class RootSpace(algebra, slansky: bool = False): Provides algebraic structure of semi-simple Lie algebras.
 def StarProduct(matrix, fugacities): Evaluate monomial product along weight or root matrix rows.
 class StarQuiverDatabase(N: int, k: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Generator for creating databases of star-shaped quivers.
@@ -67,7 +69,7 @@ def dynkin_slansky_to_bourbaki(algebra: str, highest_weight: tuple) -> tuple: Co
 def find_all_subgroups(group_cycles: list[list[tuple[int, ...]]], nodes: list[int]) -> list[list[list[tuple[int, ...]]]]: Computes all possible subgroups of a given symmetry group.
 def find_center_node(quiver: mqtools.quiver.Quiver) -> int | None: Identifies the central node of a star-shaped quiver.
 def find_fugacity_mapping(source_expr, source_fugacities, target_expr, target_fugacities): Determine variable transformation mapping source character to target.
-def find_highest_weights_by_dimension(algebra: str | mqtools.liealgebras.root_space.RootSpace, target_dim: int, slansky: bool = False) -> list[tuple]: Finds highest weights corresponding to a specified dimension.
+def find_highest_weights_by_dimension(algebra: str | mqtools.liealgebras.root_space.RootSpace, target_dim: int, slansky: bool = False) -> mqtools.liealgebras.representations.RepresentationList: Finds highest weights corresponding to a specified dimension.
 def find_lie_algebras_by_dimension(d: int, r: int | None = None, include_u1: bool = False): Identifies combinations of Lie algebras with total adjoint dimension d.
 def find_name_by_highest_weights(algebra: str | mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool = False) -> str: Generates canonical LaTeX string for a given highest weight.
 def generate_subgroup(generators: list[list[tuple[int, ...]]], nodes: list[int]) -> list[list[tuple[int, ...]]]: Generates the closed subgroup from a list of permutation generators.

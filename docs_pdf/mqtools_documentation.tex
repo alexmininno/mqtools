@@ -8422,9 +8422,85 @@ Output:
 3
 \end{verbatim}
 
+\subsubsection{HighestWeight}\label{highestweight}
+
+The \texttt{HighestWeight} class defines an immutable Dynkin weight vector subclassed from Python \texttt{tuple}. Each instance represents the highest weight $\lambda = (\lambda_1, \dots, \lambda_r)$ of an irreducible representation, enriched with its canonical LieART/Slansky dimension label and integer dimension.
+
+\textbf{Arguments:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{weight} (\texttt{Sequence{[}int{]}}): The integer Dynkin coefficients $(\lambda_1, \dots, \lambda_r)$ of the highest weight vector.
+\item
+  \texttt{name} (\texttt{str}, optional): The canonical Slansky nomenclature string (e.g., \texttt{"\textbackslash{}overline\{15\}"}, \texttt{"16\_\{s\}"}, \texttt{"105'"}).
+\item
+  \texttt{dim} (\texttt{int}, optional): The representation dimension $\dim(V_\lambda)$.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ HighestWeight}
+\NormalTok{w }\OperatorTok{=}\NormalTok{ HighestWeight((}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{), name}\OperatorTok{=}\StringTok{"15"}\NormalTok{, dim}\OperatorTok{=}\DecValTok{15}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(w)}
+\BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Dimension: }\SpecialCharTok{\{}\NormalTok{w}\OperatorTok{.}\NormalTok{dim}\SpecialCharTok{\}}\SpecialStringTok{, Dynkin label: }\SpecialCharTok{\{}\BuiltInTok{tuple}\NormalTok{(w)}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{verbatim}
+15: (2, 1)
+Dimension: 15, Dynkin label: (2, 1)
+\end{verbatim}
+
+\subsubsection{RepresentationList}\label{representationlist}
+
+The \texttt{RepresentationList} class is a specialized list container housing \texttt{HighestWeight} instances returned by dimension-based lattice searches. It preserves standard sequence semantics while exposing dual lookup tables:
+\begin{equation}
+\text{by\_name}: \text{str} \to \text{HighestWeight}, \qquad \text{by\_weight}: \text{tuple} \to \text{str}.
+\end{equation}
+
+\textbf{Arguments:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{iterable} (\texttt{Iterable{[}HighestWeight{]}}, optional): An iterable collection of \texttt{HighestWeight} instances.
+\end{itemize}
+
+\textbf{Attributes:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{by\_name} (\texttt{dict{[}str, HighestWeight{]}}): Hash map linking canonical Slansky names to their corresponding \texttt{HighestWeight} instances.
+\item
+  \texttt{by\_weight} (\texttt{dict{[}tuple{[}int, ...{]}, str{]}}): Hash map linking highest weight tuples to their canonical Slansky names.
+\end{itemize}
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ find\_highest\_weights\_by\_dimension}
+\NormalTok{reps }\OperatorTok{=}\NormalTok{ find\_highest\_weights\_by\_dimension(}\StringTok{"A2"}\NormalTok{, target\_dim}\OperatorTok{=}\DecValTok{15}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(reps)}
+\BuiltInTok{print}\NormalTok{(reps.by\_name[}\StringTok{"15"}\NormalTok{])}
+\BuiltInTok{print}\NormalTok{(reps.by\_weight[(}\DecValTok{2}\NormalTok{, }\DecValTok{1}\NormalTok{)])}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{verbatim}
+[15: (2, 1), \overline{15}: (1, 2), 15': (4, 0), \overline{15}': (0, 4)]
+15: (2, 1)
+15
+\end{verbatim}
+
 \subsubsection{find\_highest\_weights\_by\_dimension}\label{find_highest_weights_by_dimension}
 
-Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension. It uses a breadth-first search across the highest weight lattice. Since the Weyl dimension formula is strictly monotonically increasing with respect to the addition of any fundamental weight, the search is mathematically guaranteed to safely terminate once the evaluated dimensions exceed the \texttt{target\_dim} without needing arbitrary combinatorial bounds.
+Finds all highest weights for a given Lie algebra that correspond to a specified representation dimension. It uses a breadth-first search across the highest weight lattice. Since the Weyl dimension formula is strictly monotonically increasing with respect to the addition of any fundamental weight, the search is mathematically guaranteed to safely terminate once the evaluated dimensions exceed \texttt{target\_dim}. The returned \texttt{RepresentationList} annotates each weight vector with its canonical Slansky name via single-pass Casimir invariant ordering and outer-automorphism conjugation.
 
 \textbf{Arguments:}
 \begin{itemize}
@@ -8433,6 +8509,15 @@ Finds all highest weights for a given Lie algebra that correspond to a specified
   \texttt{algebra} (\texttt{str} or \texttt{RootSpace}): The Lie algebra string identifier (e.g., ``A2'') or an instantiated \texttt{RootSpace} object.
 \item
   \texttt{target\_dim} (\texttt{int}): The target representation dimension to search for.
+\item
+  \texttt{slanski} (\texttt{bool}, optional): If \texttt{True}, interprets input weights and formats output weights in the Slansky convention. Defaults to \texttt{False}.
+\end{itemize}
+
+\textbf{Returns:}
+\begin{itemize}
+\tightlist
+\item
+  \texttt{RepresentationList}: A sequence of \texttt{HighestWeight} instances formatted as \texttt{name: weight}, providing coordinate indexing, unpacking, and dictionary lookups via \texttt{reps.by\_name} and \texttt{reps.by\_weight}.
 \end{itemize}
 
 \textbf{Example Usage:}
@@ -8440,15 +8525,21 @@ Finds all highest weights for a given Lie algebra that correspond to a specified
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ find\_highest\_weights\_by\_dimension}
-\NormalTok{res = find\_highest\_weights\_by\_dimension(}\StringTok{"A2"}\NormalTok{, target\_dim=}\DecValTok{15}\NormalTok{)}
+\NormalTok{res }\OperatorTok{=}\NormalTok{ find\_highest\_weights\_by\_dimension(}\StringTok{"A2"}\NormalTok{, target\_dim}\OperatorTok{=}\DecValTok{15}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(res)}
+\KeywordTok{for}\NormalTok{ w }\KeywordTok{in}\NormalTok{ res:}
+    \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Name: }\SpecialCharTok{\{}\NormalTok{w}\OperatorTok{.}\NormalTok{name}\SpecialCharTok{:<16\}}\SpecialStringTok{ Weight: }\SpecialCharTok{\{}\BuiltInTok{tuple}\NormalTok{(w)}\SpecialCharTok{\}}\SpecialStringTok{ Dimension: }\SpecialCharTok{\{}\NormalTok{w}\OperatorTok{.}\NormalTok{dim}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
 \end{Highlighting}
 \end{Shaded}
 
 Output:
 
 \begin{verbatim}
-[(2, 1), (1, 2), (4, 0), (0, 4)]
+[15: (2, 1), \overline{15}: (1, 2), 15': (4, 0), \overline{15}': (0, 4)]
+Name: 15               Weight: (2, 1) Dimension: 15
+Name: \overline{15}    Weight: (1, 2) Dimension: 15
+Name: 15'              Weight: (4, 0) Dimension: 15
+Name: \overline{15}'   Weight: (0, 4) Dimension: 15
 \end{verbatim}
 
 \subsubsection{find\_name\_by\_highest\_weights}\label{find_name_by_highest_weights}

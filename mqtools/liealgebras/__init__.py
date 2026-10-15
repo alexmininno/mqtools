@@ -67,7 +67,9 @@ from .properties import (
     rank_of,
 )
 from .representations import (
+    HighestWeight,
     Representation,
+    RepresentationList,
     adjoint_highest_weight,
     casimir_invariant,
     find_highest_weights_by_dimension,
@@ -147,7 +149,9 @@ __all__ = [
     "get_slansky_permutation",
     "rank_of",
     # Representations
+    "HighestWeight",
     "Representation",
+    "RepresentationList",
     "adjoint_highest_weight",
     "casimir_invariant",
     "find_highest_weights_by_dimension",
