@@ -328,15 +328,27 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
 
 def estimate_hs_complexity(
     quiver,
-    max_flux=10,
-    force_dfs=False,
-    gauge_fix=None,
-    dp_width_threshold=5,
-    dp_state_threshold=1000000,
-):
+    max_flux: int = 10,
+    force_dfs: bool = False,
+    decoupling_node: int | bool | None = None,
+    dp_width_threshold: int = 5,
+    dp_state_threshold: int = 1000000,
+) -> bool:
     """Estimates whether Coulomb Branch HS computation will use DFS or DP.
 
     DFS is parallelizable, whereas DP is non-parallelizable.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        max_flux (int): Maximum monopole flux per gauge node. Defaults to 10.
+        force_dfs (bool): If True, forces depth-first search summation.
+            Defaults to False.
+        decoupling_node (int | bool | None): Gauge node index or flag for
+            decoupling the overall U(1) factor. Defaults to None.
+        dp_width_threshold (int): Maximum cutwidth before switching to DFS.
+            Defaults to 5.
+        dp_state_threshold (int): Maximum state count before switching to DFS.
+            Defaults to 1000000.
 
     Returns:
         bool: True if it will use DFS, False if it will use DP.
@@ -355,8 +367,8 @@ def estimate_hs_complexity(
         else:
             gauge_nodes.append(idx)
 
-    if gauge_fix is None:
-        gauge_fix = not has_flavor
+    if decoupling_node is None:
+        decoupling_node = not has_flavor
 
     gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
     if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
@@ -407,9 +419,11 @@ def estimate_hs_complexity(
 
         # Find the node to gauge fix: preferably a node of rank 1
         node_to_fix = 0
-        if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
-            if gauge_fix in gauge_nodes:
-                node_to_fix = gauge_nodes.index(gauge_fix)
+        if isinstance(decoupling_node, int) and not isinstance(
+            decoupling_node, bool
+        ):
+            if decoupling_node in gauge_nodes:
+                node_to_fix = gauge_nodes.index(decoupling_node)
         else:
             for idx, u_test in enumerate(gauge_nodes):
                 if quiver.graph.nodes[u_test]["data"].rank == 1:
@@ -417,8 +431,8 @@ def estimate_hs_complexity(
                     break
 
         if (
-            gauge_fix is not False
-            and gauge_fix is not None
+            decoupling_node is not False
+            and decoupling_node is not None
             and i == node_to_fix
         ):
             f_list = [m for m in f_list if m[-1] == 0]

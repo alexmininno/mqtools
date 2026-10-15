@@ -37,7 +37,7 @@ and the Haar measure $d\mu_{G_v}$ incorporates the Weyl integration for each gau
 **Arguments:**
 - `quiver` (`Quiver`): The quiver gauge theory.
 - `order` (`int`): The polynomial expansion order. Defaults to `10`.
-- `mem_limit` (`float`): Memory limit for Plethystic expansion. Defaults to `0.0`.
+- `max_mem_gb` (`float`): Memory limit for Plethystic expansion. Defaults to `0.0`.
 - `max_terms` (`int`): Maximum terms to keep in the polynomial series. Defaults to `10_000_000`.
 - `refined` (`bool`): Whether to keep the flavor fugacities unrefined. Defaults to `True`.
 - `as_list` (`bool`): Whether to return the series as a list of coefficients. Defaults to `False`.

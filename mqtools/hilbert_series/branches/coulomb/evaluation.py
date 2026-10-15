@@ -38,9 +38,9 @@ def _evaluate_hs_coulomb(
     quiver,
     max_flux=None,
     order=10,
-    gauge_fix=None,
+    decoupling_node=None,
     as_list=True,
-    max_mem_gb=40,
+    max_mem_gb=0.0,
     dp_width_threshold=5,
     dp_state_threshold=1000000,
     num_cpus=1,
@@ -51,7 +51,43 @@ def _evaluate_hs_coulomb(
     is_branch_eval=False,
     cut_vertex=None,
 ):
-    """Numba-optimized Coulomb Branch Hilbert Series computation."""
+    """Numba-optimized Coulomb Branch Hilbert Series computation.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        max_flux (int | None): Maximum monopole flux per gauge node. Defaults
+            to ``order``.
+        order (int | float): Truncation order of the series expansion. Defaults
+            to 10.
+        decoupling_node (int | bool | None): Gauge node index or flag for
+            decoupling the overall U(1) factor. Defaults to None.
+        as_list (bool): If True, returns unrefined series coefficients as a
+            list. Defaults to True.
+        max_mem_gb (float): Memory limit in gigabytes for dynamic programming
+            state tables (0.0 disables the cap). Defaults to 0.0.
+        dp_width_threshold (int): Maximum cutwidth before switching to DFS.
+            Defaults to 5.
+        dp_state_threshold (int): Maximum state count before switching to DFS.
+            Defaults to 1000000.
+        num_cpus (int): Number of parallel CPU threads for Numba DFS kernels.
+            Defaults to 1.
+        force_dfs (bool): If True, forces depth-first search summation.
+            Defaults to False.
+        refined (bool): If True, retains topological fugacities ``z_i``.
+            Defaults to False.
+        half_integer (bool): If True, evaluates the half-integer magnetic flux
+            sector. Defaults to False.
+        double_charge (bool): If True, rescales powers of ``t`` by 2. Defaults
+            to False.
+        is_branch_eval (bool): Internal flag for cut-vertex branch evaluation.
+            Defaults to False.
+        cut_vertex (int | None): Pivotal cut vertex index for branch
+            decomposition. Defaults to None.
+
+    Returns:
+        list | sp.Expr | tuple: Evaluated Hilbert series coefficients, symbolic
+            series, or branch evaluation tuple.
+    """
     if max_flux is None:
         max_flux = order
     # Quality check: Good, Bad, or Ugly
@@ -104,27 +140,27 @@ def _evaluate_hs_coulomb(
     if is_branch_eval and quiver.graph.nodes[cut_vertex]["data"].is_flavor:
         raise ValueError("Cut vertex cannot be a flavor node")
 
-    if gauge_fix is None:
+    if decoupling_node is None:
         if not has_flavor:
             # We must fix a node. Let's pick the pivotal node first!
             cv_test = get_best_cut_vertex(quiver)
             if cv_test is not None:
-                gauge_fix = cv_test
+                decoupling_node = cv_test
             else:
                 for u_test in gauge_nodes:
                     if quiver.graph.nodes[u_test]["data"].rank == 1:
-                        gauge_fix = u_test
+                        decoupling_node = u_test
                         break
-                if gauge_fix is None:
+                if decoupling_node is None:
                     if len(gauge_nodes) > 0:
-                        gauge_fix = gauge_nodes[0]
+                        decoupling_node = gauge_nodes[0]
                     else:
-                        gauge_fix = False
+                        decoupling_node = False
         else:
-            gauge_fix = False
+            decoupling_node = False
 
-    if gauge_fix is True:
-        gauge_fix = gauge_nodes[0] if len(gauge_nodes) > 0 else False
+    if decoupling_node is True:
+        decoupling_node = gauge_nodes[0] if len(gauge_nodes) > 0 else False
 
     gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
     if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
@@ -188,11 +224,11 @@ def _evaluate_hs_coulomb(
         # Find the node to gauge fix
         node_to_fix = -1
         if (
-            isinstance(gauge_fix, int)
-            and not isinstance(gauge_fix, bool)
-            and gauge_fix in gauge_nodes
+            isinstance(decoupling_node, int)
+            and not isinstance(decoupling_node, bool)
+            and decoupling_node in gauge_nodes
         ):
-            node_to_fix = gauge_nodes.index(gauge_fix)
+            node_to_fix = gauge_nodes.index(decoupling_node)
 
         if node_to_fix != -1 and i == node_to_fix:
             f_list = [m for m in f_list if m[-1] == 0]
@@ -310,7 +346,7 @@ def _evaluate_hs_coulomb(
         quiver,
         max_flux,
         force_dfs,
-        gauge_fix,
+        decoupling_node,
         dp_width_threshold,
         dp_state_threshold,
     )
@@ -382,12 +418,12 @@ def _evaluate_hs_coulomb(
             # Temporarily mark the gauge_fixed node so it doesn't match other
             # nodes
             if (
-                gauge_fix is not False
-                and gauge_fix is not None
-                and isinstance(gauge_fix, int)
-                and gauge_fix in quiver.graph
+                decoupling_node is not False
+                and decoupling_node is not None
+                and isinstance(decoupling_node, int)
+                and decoupling_node in quiver.graph
             ):
-                quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"] = True
+                quiver.graph.nodes[decoupling_node]["_is_gauge_fixed"] = True
 
             quiver.graph.nodes[cv]["_is_cut_vertex"] = True
 
@@ -396,12 +432,12 @@ def _evaluate_hs_coulomb(
             grouped_branches_list = group_isomorphic_branches(quiver, branches)
 
             if (
-                gauge_fix is not False
-                and gauge_fix is not None
-                and isinstance(gauge_fix, int)
-                and gauge_fix in quiver.graph
+                decoupling_node is not False
+                and decoupling_node is not None
+                and isinstance(decoupling_node, int)
+                and decoupling_node in quiver.graph
             ):
-                del quiver.graph.nodes[gauge_fix]["_is_gauge_fixed"]
+                del quiver.graph.nodes[decoupling_node]["_is_gauge_fixed"]
             del quiver.graph.nodes[cv]["_is_cut_vertex"]
 
             cv_idx = gauge_nodes.index(cv)
@@ -426,7 +462,7 @@ def _evaluate_hs_coulomb(
                     branch_quiver,
                     max_flux,
                     order,
-                    gauge_fix,
+                    decoupling_node,
                     as_list,
                     max_mem_gb,
                     dp_width_threshold,
@@ -545,9 +581,9 @@ def _evaluate_hs_coulomb(
                 for k, poly in combined_table.items():
                     m = flux_lists[cv_idx][k]
                     if (
-                        gauge_fix is not False
-                        and gauge_fix is not None
-                        and gauge_fix == cv
+                        decoupling_node is not False
+                        and decoupling_node is not None
+                        and decoupling_node == cv
                         and m[-1] != 0
                     ):
                         continue
@@ -564,9 +600,9 @@ def _evaluate_hs_coulomb(
                 for k, poly in combined_table.items():
                     m = flux_lists[cv_idx][k]
                     if (
-                        gauge_fix is not False
-                        and gauge_fix is not None
-                        and gauge_fix == cv
+                        decoupling_node is not False
+                        and decoupling_node is not None
+                        and decoupling_node == cv
                         and m[-1] != 0
                     ):
                         continue
@@ -607,8 +643,8 @@ def _evaluate_hs_coulomb(
                     res_expr += term
 
                 if (
-                    gauge_fix is not False
-                    and gauge_fix is not None
+                    decoupling_node is not False
+                    and decoupling_node is not None
                     and not is_branch_eval
                 ):
                     fix_multiplier = (
@@ -616,8 +652,11 @@ def _evaluate_hs_coulomb(
                     )
                     res_expr = sp.expand(res_expr * fix_multiplier)
 
-                    if isinstance(gauge_fix, int) and gauge_fix in quiver.graph:
-                        node_to_fix = gauge_fix
+                    if (
+                        isinstance(decoupling_node, int)
+                        and decoupling_node in quiver.graph
+                    ):
+                        node_to_fix = decoupling_node
                         if (
                             quiver.graph.nodes[node_to_fix]["data"].algebra
                             == "U"
@@ -665,9 +704,9 @@ def _evaluate_hs_coulomb(
                     m = flux_lists[cv_idx][k]
 
                     if (
-                        gauge_fix is not False
-                        and gauge_fix is not None
-                        and gauge_fix == cv
+                        decoupling_node is not False
+                        and decoupling_node is not None
+                        and decoupling_node == cv
                         and m[-1] != 0
                     ):
                         continue
@@ -699,7 +738,7 @@ def _evaluate_hs_coulomb(
                             final_res[e] += final_poly[e + offset]
 
                 if (
-                    gauge_fix is not False and gauge_fix is not None
+                    decoupling_node is not False and decoupling_node is not None
                 ) and not is_branch_eval:
                     fix_res = np.zeros(order_2x + 1, dtype=np.int64)
                     for e in range(order_2x + 1):
@@ -934,13 +973,15 @@ def _evaluate_hs_coulomb(
         sub_map = {}
         if (
             not is_branch_eval
-            and gauge_fix is not False
-            and gauge_fix is not None
+            and decoupling_node is not False
+            and decoupling_node is not None
         ):
             node_to_fix = 0
-            if isinstance(gauge_fix, int) and not isinstance(gauge_fix, bool):
-                if gauge_fix in gauge_nodes:
-                    node_to_fix = gauge_nodes.index(gauge_fix)
+            if isinstance(decoupling_node, int) and not isinstance(
+                decoupling_node, bool
+            ):
+                if decoupling_node in gauge_nodes:
+                    node_to_fix = gauge_nodes.index(decoupling_node)
             else:
                 for idx, u_test in enumerate(gauge_nodes):
                     if quiver.graph.nodes[u_test]["data"].rank == 1:
@@ -976,7 +1017,7 @@ def _evaluate_hs_coulomb(
                 term_weight = sp.simplify(term_weight.subs(sub_map))
 
             if (
-                gauge_fix is not False and gauge_fix is not None
+                decoupling_node is not False and decoupling_node is not None
             ) and not is_branch_eval:
                 fix_series = np.zeros_like(series)
                 for e in range(order_2x + 1):
@@ -1014,7 +1055,7 @@ def _evaluate_hs_coulomb(
             return out_keys, final_poly
         return sp.Add(*terms_to_add) if terms_to_add else sp.Integer(0)
 
-    if gauge_fix is not False and gauge_fix is not None:
+    if decoupling_node is not False and decoupling_node is not None:
         fix_res = np.zeros(order_2x + 1, dtype=np.int64)
         for e in range(order_2x + 1):
             if e < 2:
@@ -1191,16 +1232,16 @@ def _evaluate_hs_twisted_element(
     g,
     max_flux,
     order,
-    decoupling_node,
-    as_list,
-    max_mem_gb,
-    dp_width_threshold,
-    dp_state_threshold,
-    num_cpus,
-    force_dfs,
-    refined,
-    half_integer,
-    double_charge,
+    decoupling_node=None,
+    as_list=True,
+    max_mem_gb: float = 0.0,
+    dp_width_threshold=5,
+    dp_state_threshold=1000000,
+    num_cpus=1,
+    force_dfs=False,
+    refined=False,
+    half_integer=False,
+    double_charge=False,
     is_branch_eval=False,
     cut_cycle_nodes=None,
 ):
@@ -1243,7 +1284,7 @@ def _evaluate_hs_twisted_element(
             quiver,
             max_flux=max_flux,
             order=order,
-            gauge_fix=decoupling_node,
+            decoupling_node=decoupling_node,
             as_list=as_list,
             double_charge=double_charge,
             max_mem_gb=max_mem_gb,

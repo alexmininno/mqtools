@@ -64,7 +64,7 @@ where $\Delta(m)$ is the conformal dimension of the bare monopole and $P(m; t)$ 
 - `edge_w` (Array): Edge weights (multiplicities).
 - `edge_t` (Array): Edge types (unitary or orthogonal).
 - `offset` (Integer): Array shift offset to avoid negative indices.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 - `max_mem_gb` (Float): Maximum memory limit in GB for the DP state dictionary.
 - `bits_arr` (Array): Number of bits assigned per node for state packing.
 - `keep_node_flux` (Integer, default=-1): Node index identifying the partitioned branch.
@@ -90,7 +90,7 @@ coeff_arr[1, 0, 0], coeff_arr[1, 1, 0] = 1, 2
 edge_u, edge_v, edge_w, edge_t = np.array([0], dtype=np.int32), np.array([1], dtype=np.int32), np.array([1], dtype=np.int64), np.array([0], dtype=np.int32)
 bits_arr = np.array([4, 4], dtype=np.int64)
 
-out_keys, out_vals = compute_dp_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0, max_mem_gb=1.0, bits_arr=bits_arr)
+out_keys, out_vals = compute_dp_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0, max_mem_gb=1.0, bits_arr=bits_arr)
 print("Keys:", out_keys)
 print("Values:", out_vals[0][:5])
 ```
@@ -117,7 +117,7 @@ Evaluates the unrefined Coulomb branch Hilbert series via Dynamic Programming (D
 - `edge_w` (Array): Edge weights (multiplicities).
 - `edge_t` (Array): Edge types (unitary or orthogonal).
 - `offset` (Integer): Array shift offset to avoid negative indices.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 - `max_mem_gb` (Float): Maximum memory limit in GB for the DP state dictionary.
 - `bits_arr` (Array): Number of bits assigned per node for state packing.
 
@@ -126,7 +126,7 @@ import numpy as np
 from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dp_numba
 
 # Using the same definitions as above
-res_dp = compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0, max_mem_gb=1.0, bits_arr=bits_arr)
+res_dp = compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0, max_mem_gb=1.0, bits_arr=bits_arr)
 print("Series:", res_dp)
 ```
 **Output:**
@@ -153,7 +153,7 @@ The DFS iterates through the combinations of monopole fluxes across all nodes re
 - `edge_w` (Array): Edge weights (multiplicities).
 - `edge_t` (Array): Edge types (unitary or orthogonal).
 - `offset` (Integer): Array shift offset to avoid negative indices.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 - `keep_node_flux` (Integer, default=-1): Node index identifying the partitioned branch.
 
 ```python
@@ -161,7 +161,7 @@ import numpy as np
 from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_numba_branch
 
 # Using the same definitions as above
-out_keys_dfs, out_vals_dfs = compute_dfs_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0)
+out_keys_dfs, out_vals_dfs = compute_dfs_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0)
 print("Keys:", out_keys_dfs)
 print("Values:", out_vals_dfs[0][:5])
 ```
@@ -188,13 +188,13 @@ Evaluates the unrefined Coulomb branch Hilbert series via a sequential Depth Fir
 - `edge_w` (Array): Edge weights (multiplicities).
 - `edge_t` (Array): Edge types (unitary or orthogonal).
 - `offset` (Integer): Array shift offset to avoid negative indices.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 
 ```python
 import numpy as np
 from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_numba
 
-res_dfs = compute_dfs_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0)
+res_dfs = compute_dfs_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0)
 print("Series:", res_dfs)
 ```
 **Output:**
@@ -219,13 +219,13 @@ Evaluates the unrefined Coulomb branch Hilbert series via parallelized Depth Fir
 - `edge_w` (Array): Edge weights (multiplicities).
 - `edge_t` (Array): Edge types (unitary or orthogonal).
 - `offset` (Integer): Array shift offset to avoid negative indices.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 
 ```python
 import numpy as np
 from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_numba
 
-res_dfs_par = compute_dfs_parallel_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0)
+res_dfs_par = compute_dfs_parallel_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0)
 print("Series:", res_dfs_par)
 ```
 **Output:**
@@ -256,7 +256,7 @@ These weights are packed into a single 64-bit integer using predetermined shifts
 - `offset` (Integer): Array shift offset to avoid negative indices.
 - `weight_shifts` (Array): Bit-shift lengths assigned per node.
 - `weight_offsets` (Array): Positive offsets to keep net fluxes strictly positive.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 
 ```python
 import numpy as np
@@ -265,7 +265,7 @@ from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_re
 weight_shifts = np.array([0, 8], dtype=np.int64)
 weight_offsets = np.array([0, 0], dtype=np.int64)
 
-res_dfs_ref = compute_dfs_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref = compute_dfs_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
 print("Refined Keys:", list(res_dfs_ref.keys()))
 ```
 **Output:**
@@ -292,13 +292,13 @@ Evaluates the refined Coulomb branch Hilbert series via parallelized Depth First
 - `offset` (Integer): Array shift offset to avoid negative indices.
 - `weight_shifts` (Array): Bit-shift lengths assigned per node.
 - `weight_offsets` (Array): Positive offsets to keep net fluxes strictly positive.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 
 ```python
 import numpy as np
 from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_refined_numba
 
-res_dfs_ref_par = compute_dfs_parallel_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref_par = compute_dfs_parallel_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
 print("Parallel Refined Keys:", list(res_dfs_ref_par.keys()))
 ```
 **Output:**
@@ -325,14 +325,14 @@ Evaluates the refined Coulomb branch Hilbert series partitioned by a target bran
 - `offset` (Integer): Array shift offset to avoid negative indices.
 - `weight_shifts` (Array): Bit-shift lengths assigned per node.
 - `weight_offsets` (Array): Positive offsets to keep net fluxes strictly positive.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 - `keep_node_flux` (Integer, default=-1): Node index identifying the partitioned branch.
 
 ```python
 import numpy as np
 from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_refined_numba_branch
 
-res_dfs_ref_branch = compute_dfs_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref_branch = compute_dfs_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
 print("Refined Branch Keys:", list(res_dfs_ref_branch.keys()))
 ```
 **Output:**
@@ -359,14 +359,14 @@ Evaluates the refined Coulomb branch Hilbert series partitioned by a target bran
 - `offset` (Integer): Array shift offset to avoid negative indices.
 - `weight_shifts` (Array): Bit-shift lengths assigned per node.
 - `weight_offsets` (Array): Positive offsets to keep net fluxes strictly positive.
-- `half_int_flag` (Integer): Bit shift flag for half-integer dimension adjustments.
+- `half_integer` (Integer): Bit shift flag for half-integer dimension adjustments.
 - `keep_node_flux` (Integer, default=-1): Node index identifying the partitioned branch.
 
 ```python
 import numpy as np
 from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_refined_numba_branch
 
-res_dfs_ref_par_branch = compute_dfs_parallel_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref_par_branch = compute_dfs_parallel_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
 print("Parallel Refined Branch Keys:", list(res_dfs_ref_par_branch.keys()))
 ```
 **Output:**

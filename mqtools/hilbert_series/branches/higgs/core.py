@@ -4,19 +4,29 @@ Provides the primary interface for evaluating refined and unrefined Higgs branch
 Hilbert series via plethystic exponentials and Molien--Weyl integrals.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import sympy as sp
+
 from .evaluation import _evaluate_hs_higgs
 
 
-def hilbert_series_higgs(
-    quiver,
-    order=10,
-    mem_limit=0.0,
-    max_terms=10_000_000,
-    refined=True,
-    as_list=False,
-    verbose=False,
-    slansky=False,
-):
+if TYPE_CHECKING:
+    from mqtools.quiver import Quiver
+
+
+def hilbert_series_higgs_branch(
+    quiver: Quiver,
+    order: int = 10,
+    refined: bool = False,
+    as_list: bool = False,
+    max_mem_gb: float = 0.0,
+    max_terms: int = 10_000_000,
+    verbose: bool = False,
+    slansky: bool = False,
+) -> list | sp.Expr:
     """High-performance Higgs Branch Hilbert Series computation.
 
     Uses Dynamic Programming (Variable Elimination). This function computes
@@ -32,14 +42,14 @@ def hilbert_series_higgs(
     Args:
         quiver (Quiver): The quiver diagram object.
         order (int): The maximum order of the t expansion. Defaults to 10.
-        mem_limit (float): Minimum free memory required to continue
+        refined (bool): If True, retains global symmetry fugacities (flavor
+            parameters). If False, evaluates them to 1. Defaults to False.
+        as_list (bool): If True, returns a list of coefficients per t^n.
+            Defaults to False.
+        max_mem_gb (float): Minimum free memory required to continue
             computation, in GB. Defaults to 0.0.
         max_terms (int): Maximum number of terms allowed in PolySeries
             structures to prevent memory exhaustion. Defaults to 10_000_000.
-        refined (bool): If True, retains global symmetry fugacities (flavor
-            parameters). If False, evaluates them to 1. Defaults to True.
-        as_list (bool): If True, returns a list of coefficients per t^n.
-            Defaults to False.
         verbose (bool): If True, logs progress. Defaults to False.
         slansky (bool): If True, uses the Slansky convention for Dynkin
             labels. Defaults to False.
@@ -51,10 +61,13 @@ def hilbert_series_higgs(
     return _evaluate_hs_higgs(
         quiver=quiver,
         order=order,
-        mem_limit=mem_limit,
+        max_mem_gb=max_mem_gb,
         max_terms=max_terms,
         refined=refined,
         as_list=as_list,
         verbose=verbose,
         slansky=slansky,
     )
+
+
+hilbert_series_higgs = hilbert_series_higgs_branch

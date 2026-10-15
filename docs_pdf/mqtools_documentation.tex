@@ -516,7 +516,7 @@ transforming in the bifundamental representation of the adjacent nodes.
 integers (which will be cast to ranks). - \texttt{edges\_list}
 (\texttt{List{[}Union{[}Tuple{[}int,\ int{]},\ Tuple{[}int,\ int,\ int{]}{]}{]}}):
 List of edges. Each edge can be a tuple \texttt{(u,\ v)} (default weight
-1) or \texttt{(u,\ v,\ weight)}. - \texttt{strict\_validation}
+1) or \texttt{(u,\ v,\ weight)}. - \texttt{strict}
 (\texttt{bool}, optional): If True, triggers strict validation of the
 quiver properties (implemented in subclasses). Defaults to False.
 
@@ -666,7 +666,7 @@ balances.
 
 \subsubsection{Initialization}\label{initialization}
 
-\paragraph{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__self-node_list-edges_list-strict_validationfalse}
+\paragraph{\texorpdfstring{\texttt{\_\_init\_\_}}{\_\_init\_\_}}\label{init__self-node_list-edges_list-strictfalse}
 
 Initializes the quiver configuration from a list of \texttt{QuiverNode}
 objects and edges.
@@ -675,7 +675,7 @@ objects and edges.
 (\texttt{List{[}QuiverNode{]}}): List of \texttt{QuiverNode} objects. -
 \texttt{edges\_list}
 (\texttt{List{[}Union{[}Tuple{[}int,\ int{]},\ Tuple{[}int,\ int,\ int{]}{]}{]}}):
-List of edges. - \texttt{strict\_validation} (\texttt{bool}, optional):
+List of edges. - \texttt{strict} (\texttt{bool}, optional):
 If True, triggers strict validation of the quiver properties. Defaults
 to False.
 
@@ -5163,6 +5163,88 @@ Done!
 
 \section{Hilbert Series}\label{hilbert_series}
 
+\subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.core}}{mqtools.hilbert\_series.core}}\label{mqtools.hilbert_series.core}
+
+\textbf{Required Modules:} \texttt{mqtools.hilbert\_series.core},
+\texttt{mqtools.core}, \texttt{mqtools.quiver}
+
+This module provides the unified orchestration facade for computing
+moduli space Hilbert series across the Coulomb, wreathed Coulomb, and
+Higgs branches of 3d \(\mathcal{N}=4\) quiver gauge theories.
+
+\subsubsection{\texorpdfstring{\texttt{hilbert\_series}}{hilbert\_series}}\label{hilbert_series_func}
+
+Evaluates the Hilbert series for one or more moduli space branches of a
+quiver gauge theory. The function dispatches the requested calculation
+to \texttt{hilbert\_series\_coulomb\_branch},
+\texttt{hilbert\_series\_coulomb\_branch\_wreathed}, and/or
+\texttt{hilbert\_series\_higgs\_branch}. When a single branch is
+requested, it returns that branch's result directly; when
+\texttt{branch="all"} or a sequence of branch selectors is supplied, it
+returns a dictionary keyed by branch selector.
+
+\textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
+diagram object. - \texttt{branch} (\texttt{str} or
+\texttt{Sequence{[}str{]}}): Branch selector or sequence of branch
+selectors (\texttt{"coulomb"}/\texttt{"cb"},
+\texttt{"wreathed\_coulomb"}/\texttt{"coulomb\_wreathed"}/\texttt{"wcb"},
+\texttt{"higgs"}/\texttt{"hb"}, or \texttt{"all"}). Defaults to
+\texttt{"coulomb"}. - \texttt{order} (\texttt{int} or \texttt{float},
+optional): Maximum order of the \(t\) expansion. Defaults to
+\texttt{10}. - \texttt{refined} (\texttt{bool}): If True, retains
+global symmetry fugacities. Defaults to \texttt{False}. -
+\texttt{as\_list} (\texttt{bool}): If True, returns a list of
+coefficients per \(t^n\). If False, returns a SymPy expression. Defaults
+to \texttt{False}. - \texttt{max\_flux} (\texttt{int}, optional):
+Maximum magnetic flux value truncating the Coulomb monopole summation.
+Defaults to \texttt{None}. - \texttt{decoupling\_node} (\texttt{int} or
+\texttt{bool}, optional): Controls \(\text{U}(1)\) gauge fixing on the
+Coulomb branch. Defaults to \texttt{None}. - \texttt{double\_charge}
+(\texttt{bool}): Doubles topological charges on the Coulomb branch.
+Defaults to \texttt{False}. - \texttt{group} (\texttt{str} or
+\texttt{list}, optional): Explicit discrete permutation group or
+symmetry identifier for wreathed Coulomb branch evaluations. Defaults to
+\texttt{None}. - \texttt{generators} (\texttt{list}, optional): Group
+generators for wreathed Coulomb branch evaluations. Defaults to
+\texttt{None}. - \texttt{max\_mem\_gb} (\texttt{float}): Memory cap in
+GB for Coulomb DP state spaces and Higgs polynomial expansions
+(\texttt{0.0} disables the cap). Defaults to \texttt{0.0}. -
+\texttt{dp\_width\_threshold} (\texttt{int}): Maximum graph dependency
+width before switching from DP to DFS on the Coulomb branch. Defaults to
+\texttt{5}. - \texttt{dp\_state\_threshold} (\texttt{int}): Maximum
+expected DP states before switching to DFS on the Coulomb branch.
+Defaults to \texttt{1000000}. - \texttt{num\_cpus} (\texttt{int}):
+Number of CPU threads for parallel Numba execution on the Coulomb
+branch. Defaults to \texttt{1}. - \texttt{force\_dfs} (\texttt{bool}):
+If True, forces the DFS algorithm on the Coulomb branch. Defaults to
+\texttt{False}. - \texttt{max\_terms} (\texttt{int}): Maximum number of
+terms retained in Higgs branch \texttt{PolySeries} structures. Defaults
+to \texttt{10\_000\_000}. - \texttt{verbose} (\texttt{bool}): If True,
+prints progress during Higgs branch variable elimination. Defaults to
+\texttt{False}. - \texttt{slansky} (\texttt{bool}): If True, formats
+refined Higgs branch characters in Slansky highest-weight Dynkin bracket
+notation. Defaults to \texttt{False}.
+
+\textbf{Example Usage:}
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ Quiver, QuiverNode, hilbert\_series}
+
+\NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver([QuiverNode(}\DecValTok{1}\NormalTok{), QuiverNode(}\DecValTok{2}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{True}\NormalTok{)], [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{)])}
+\NormalTok{res\_all }\OperatorTok{=}\NormalTok{ hilbert\_series(q, branch}\OperatorTok{=}\StringTok{"all"}\NormalTok{, order}\OperatorTok{=}\DecValTok{2}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
+\BuiltInTok{print}\NormalTok{(res\_all)}
+\end{Highlighting}
+\end{Shaded}
+
+Output:
+
+\begin{verbatim}
+{'coulomb': [1, 3, 5], 'higgs': [1, 3, 5]}
+\end{verbatim}
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
 \subsection{\texorpdfstring{\texttt{mqtools.hilbert\_series.branches.coulomb.core}}{mqtools.hilbert\_series.branches.coulomb.core}}\label{mqtools.hilbert_series.branches.coulomb.core}
 
 \textbf{Required Modules:}
@@ -5176,7 +5258,7 @@ dimensions and classical factors
 symmetry analysis utilities for wreathed series
 (\texttt{mqtools.analysis}).
 
-\subsubsection{\texorpdfstring{\texttt{hilbert\_series\_coulomb}}{hilbert\_series\_coulomb}}\label{hilbert_series_coulomb}
+\subsubsection{\texorpdfstring{\texttt{hilbert\_series\_coulomb\_branch}}{hilbert\_series\_coulomb\_branch}}\label{hilbert_series_coulomb_branch}
 
 Computes the unrefined and refined Coulomb branch Hilbert series of a 3d
 \(\mathcal{N}=4\) quiver gauge theory by explicitly expanding the
@@ -5184,7 +5266,9 @@ monopole formula. The algorithm evaluates the graph width of the quiver
 and dynamically selects either a Depth-First Search (DFS) or a Dynamic
 Programming (DP) approach to compute the series coefficients. For
 orthosymplectic quivers, it separates the evaluation into integer and
-half-integer GNO charge sectors.
+half-integer GNO charge sectors. The legacy name
+\texttt{hilbert\_series\_coulomb} is retained as a backward-compatible
+alias.
 
 The Coulomb branch Hilbert series is defined as \begin{equation}
     H_C(t) = \sum_{m} t^{\Delta(m)} P(m, t) \, ,
@@ -5203,25 +5287,27 @@ orthosymplectic quivers, the sum over fluxes incorporates the rank shift
 \(\text{SO}(2r_v + \epsilon_v)\) groups.
 
 \textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
-diagram object. - \texttt{max\_flux} (\texttt{int}, optional): The
-maximum flux value to truncate the infinite sum. Defaults to
-\texttt{order}. - \texttt{order} (\texttt{int}): The maximum order of
-the \(t\) expansion. Defaults to 10. - \texttt{decoupling\_node}
-(\texttt{bool}, optional): Whether to apply \(\text{U}(1)\) gauge
-fixing. Automatically determined if None. - \texttt{as\_list}
+diagram object. - \texttt{order} (\texttt{int} or \texttt{float},
+optional): The maximum order of the \(t\) expansion. Defaults to 10. -
+\texttt{refined} (\texttt{bool}): If True, retains global symmetry
+(topological) fugacities. Defaults to False. - \texttt{as\_list}
 (\texttt{bool}): If True, returns a list of coefficients. If False,
-returns a sympy expression. Defaults to True. - \texttt{double\_charge}
-(\texttt{bool}): Internal flag for doubling charges. Defaults to False.
-- \texttt{max\_mem\_gb} (\texttt{int}): Maximum memory in GB allowed for
-the DP state space. Defaults to 40. - \texttt{dp\_width\_threshold}
+returns a sympy expression. Defaults to False. - \texttt{max\_flux}
+(\texttt{int}, optional): The maximum flux value to truncate the
+infinite sum. Defaults to \texttt{order}. - \texttt{decoupling\_node}
+(\texttt{int} or \texttt{bool}, optional): Whether to apply
+\(\text{U}(1)\) gauge fixing. Automatically determined if None. -
+\texttt{double\_charge} (\texttt{bool}): Internal flag for doubling
+charges. Defaults to False. - \texttt{max\_mem\_gb} (\texttt{float}):
+Maximum memory in GB allowed for the DP state space (\texttt{0.0}
+disables the cap). Defaults to 0.0. - \texttt{dp\_width\_threshold}
 (\texttt{int}): Max dependency width before switching to DFS. Defaults
 to 5. - \texttt{dp\_state\_threshold} (\texttt{int}): Max expected DP
 states before switching to DFS. Defaults to 1000000. -
 \texttt{num\_cpus} (\texttt{int}): Number of CPU threads to use for
 parallel Numba execution. Defaults to 1. - \texttt{force\_dfs}
 (\texttt{bool}): If True, forces the use of the DFS algorithm. Defaults
-to False. - \texttt{refined} (\texttt{bool}): If True, retains global
-symmetry (topological) fugacities. Defaults to False.
+to False.
 
 \textbf{Example Usage:}
 
@@ -5229,7 +5315,7 @@ symmetry (topological) fugacities. Defaults to False.
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
 \ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.core }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.core }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb\_branch}
 
 \NormalTok{nodes }\OperatorTok{=}\NormalTok{ [}
 \NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{1}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{, algebra}\OperatorTok{=}\StringTok{"U"}\NormalTok{),}
@@ -5238,7 +5324,7 @@ symmetry (topological) fugacities. Defaults to False.
 \NormalTok{edges }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{)]}
 \NormalTok{Q }\OperatorTok{=}\NormalTok{ Quiver(nodes, edges)}
 
-\NormalTok{hs\_coulomb }\OperatorTok{=}\NormalTok{ hilbert\_series\_coulomb(Q, order}\OperatorTok{=}\DecValTok{4}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
+\NormalTok{hs\_coulomb }\OperatorTok{=}\NormalTok{ hilbert\_series\_coulomb\_branch(Q, order}\OperatorTok{=}\DecValTok{4}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(hs\_coulomb)}
 \end{Highlighting}
 \end{Shaded}
@@ -5249,12 +5335,15 @@ Output:
 9*t**4 + 7*t**3 + 5*t**2 + 3*t + 1
 \end{verbatim}
 
-\subsubsection{\texorpdfstring{\texttt{hilbert\_series\_wreathed\_coulomb}}{hilbert\_series\_wreathed\_coulomb}}\label{hilbert_series_wreathed_coulomb}
+\subsubsection{\texorpdfstring{\texttt{hilbert\_series\_coulomb\_branch\_wreathed}}{hilbert\_series\_coulomb\_branch\_wreathed}}\label{hilbert_series_coulomb_branch_wreathed}
 
 Computes the wreathed Coulomb branch Hilbert series for a 3d
 \(\mathcal{N}=4\) quiver gauge theory admitting a discrete global
 symmetry \(\Gamma\). The symmetry group acts by permuting the gauge
-nodes and their corresponding magnetic fluxes.
+nodes and their corresponding magnetic fluxes. The aliases
+\texttt{hilbert\_series\_wreathed\_coulomb} and
+\texttt{hilbert\_series\_coulomb\_wreathed} are retained for
+compatibility.
 
 The wreathed Coulomb branch Hilbert series is given by the discrete
 gauging average \begin{equation}
@@ -5267,27 +5356,29 @@ gauge nodes in the same cycle of \(g\). The topological fugacities are
 correspondingly transformed according to the action of \(g\).
 
 \textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
-diagram object. - \texttt{group} (\texttt{list}, optional): The explicit
-group elements (permutations) to average over. - \texttt{generators}
-(\texttt{list}, optional): Group generators to construct the group if
-not provided. - \texttt{max\_flux} (\texttt{int}, optional): The maximum
-flux value. Defaults to \texttt{order}. - \texttt{order} (\texttt{int}):
-The maximum order of the \(t\) expansion. Defaults to 10. -
-\texttt{decoupling\_node} (\texttt{bool}, optional): Whether to apply
-\(\text{U}(1)\) gauge fixing. Automatically determined if None. -
-\texttt{as\_list} (\texttt{bool}): If True, returns a list of
-coefficients. If False, returns a sympy expression. Defaults to True. -
-\texttt{max\_mem\_gb} (\texttt{int}): Maximum memory in GB allowed for
-the DP state space. Defaults to 40. - \texttt{dp\_width\_threshold}
-(\texttt{int}): Max dependency width before switching to DFS. Defaults
-to 5. - \texttt{dp\_state\_threshold} (\texttt{int}): Max expected DP
-states before switching to DFS. Defaults to 1000000. -
-\texttt{num\_cpus} (\texttt{int}): Number of CPU threads to use for
-parallel execution. Defaults to 1. - \texttt{force\_dfs}
-(\texttt{bool}): If True, forces the use of the DFS algorithm. Defaults
-to False. - \texttt{refined} (\texttt{bool}): If True, retains global
-symmetry fugacities. Defaults to False. - \texttt{double\_charge}
+diagram object. - \texttt{order} (\texttt{int} or \texttt{float},
+optional): The maximum order of the \(t\) expansion. Defaults to 10. -
+\texttt{refined} (\texttt{bool}): If True, retains global symmetry
+fugacities. Defaults to False. - \texttt{as\_list} (\texttt{bool}): If
+True, returns a list of coefficients. If False, returns a sympy
+expression. Defaults to False. - \texttt{group} (\texttt{str} or
+\texttt{list}, optional): The explicit group elements (permutations) or
+symmetry name to average over. - \texttt{generators} (\texttt{list},
+optional): Group generators to construct the group if not provided. -
+\texttt{max\_flux} (\texttt{int}, optional): The maximum flux value.
+Defaults to \texttt{order}. - \texttt{decoupling\_node} (\texttt{int} or
+\texttt{bool}, optional): Whether to apply \(\text{U}(1)\) gauge fixing.
+Automatically determined if None. - \texttt{double\_charge}
 (\texttt{bool}): Internal flag for doubling charges. Defaults to False.
+- \texttt{max\_mem\_gb} (\texttt{float}): Maximum memory in GB allowed
+for the DP state space (\texttt{0.0} disables the cap). Defaults to 0.0.
+- \texttt{dp\_width\_threshold} (\texttt{int}): Max dependency width
+before switching to DFS. Defaults to 5. - \texttt{dp\_state\_threshold}
+(\texttt{int}): Max expected DP states before switching to DFS. Defaults
+to 1000000. - \texttt{num\_cpus} (\texttt{int}): Number of CPU threads
+to use for parallel execution. Defaults to 1. - \texttt{force\_dfs}
+(\texttt{bool}): If True, forces the use of the DFS algorithm. Defaults
+to False.
 
 \textbf{Example Usage:}
 
@@ -5295,7 +5386,7 @@ symmetry fugacities. Defaults to False. - \texttt{double\_charge}
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
 \ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.core }\ImportTok{import}\NormalTok{ hilbert\_series\_wreathed\_coulomb}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.core }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb\_branch\_wreathed}
 
 \NormalTok{nodes\_A2 }\OperatorTok{=}\NormalTok{ [}
 \NormalTok{    QuiverNode(rank}\OperatorTok{=}\DecValTok{1}\NormalTok{, is\_flavor}\OperatorTok{=}\VariableTok{False}\NormalTok{, algebra}\OperatorTok{=}\StringTok{"U"}\NormalTok{),}
@@ -5306,7 +5397,7 @@ symmetry fugacities. Defaults to False. - \texttt{double\_charge}
 \NormalTok{edges\_A2 }\OperatorTok{=}\NormalTok{ [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{0}\NormalTok{, }\DecValTok{2}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{3}\NormalTok{)]}
 \NormalTok{Q\_A2 }\OperatorTok{=}\NormalTok{ Quiver(nodes\_A2, edges\_A2)}
 
-\NormalTok{hs\_wreathed }\OperatorTok{=}\NormalTok{ hilbert\_series\_wreathed\_coulomb(Q\_A2, order}\OperatorTok{=}\DecValTok{4}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
+\NormalTok{hs\_wreathed }\OperatorTok{=}\NormalTok{ hilbert\_series\_coulomb\_branch\_wreathed(Q\_A2, order}\OperatorTok{=}\DecValTok{4}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(hs\_wreathed)}
 \end{Highlighting}
 \end{Shaded}
@@ -5407,7 +5498,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 - \texttt{edge\_w} (Array): Edge weights (multiplicities). -
 \texttt{edge\_t} (Array): Edge types (unitary or orthogonal). -
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
-- \texttt{half\_int\_flag} (Integer): Bit shift flag for half-integer
+- \texttt{half\_integer} (Integer): Bit shift flag for half-integer
 dimension adjustments. - \texttt{max\_mem\_gb} (Float): Maximum memory
 limit in GB for the DP state dictionary. - \texttt{bits\_arr} (Array):
 Number of bits assigned per node for state packing. -
@@ -5436,7 +5527,7 @@ the partitioned branch.
 \NormalTok{edge\_u, edge\_v, edge\_w, edge\_t }\OperatorTok{=}\NormalTok{ np.array([}\DecValTok{0}\NormalTok{], dtype}\OperatorTok{=}\NormalTok{np.int32), np.array([}\DecValTok{1}\NormalTok{], dtype}\OperatorTok{=}\NormalTok{np.int32), np.array([}\DecValTok{1}\NormalTok{], dtype}\OperatorTok{=}\NormalTok{np.int64), np.array([}\DecValTok{0}\NormalTok{], dtype}\OperatorTok{=}\NormalTok{np.int32)}
 \NormalTok{bits\_arr }\OperatorTok{=}\NormalTok{ np.array([}\DecValTok{4}\NormalTok{, }\DecValTok{4}\NormalTok{], dtype}\OperatorTok{=}\NormalTok{np.int64)}
 
-\NormalTok{out\_keys, out\_vals }\OperatorTok{=}\NormalTok{ compute\_dp\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{, max\_mem\_gb}\OperatorTok{=}\FloatTok{1.0}\NormalTok{, bits\_arr}\OperatorTok{=}\NormalTok{bits\_arr)}
+\NormalTok{out\_keys, out\_vals }\OperatorTok{=}\NormalTok{ compute\_dp\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{, max\_mem\_gb}\OperatorTok{=}\FloatTok{1.0}\NormalTok{, bits\_arr}\OperatorTok{=}\NormalTok{bits\_arr)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Keys:"}\NormalTok{, out\_keys)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Values:"}\NormalTok{, out\_vals[}\DecValTok{0}\NormalTok{][:}\DecValTok{5}\NormalTok{])}
 \end{Highlighting}
@@ -5470,7 +5561,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 - \texttt{edge\_w} (Array): Edge weights (multiplicities). -
 \texttt{edge\_t} (Array): Edge types (unitary or orthogonal). -
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
-- \texttt{half\_int\_flag} (Integer): Bit shift flag for half-integer
+- \texttt{half\_integer} (Integer): Bit shift flag for half-integer
 dimension adjustments. - \texttt{max\_mem\_gb} (Float): Maximum memory
 limit in GB for the DP state dictionary. - \texttt{bits\_arr} (Array):
 Number of bits assigned per node for state packing.
@@ -5481,7 +5572,7 @@ Number of bits assigned per node for state packing.
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.numba\_compute }\ImportTok{import}\NormalTok{ compute\_dp\_numba}
 
 \CommentTok{\# Using the same definitions as above}
-\NormalTok{res\_dp }\OperatorTok{=}\NormalTok{ compute\_dp\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{, max\_mem\_gb}\OperatorTok{=}\FloatTok{1.0}\NormalTok{, bits\_arr}\OperatorTok{=}\NormalTok{bits\_arr)}
+\NormalTok{res\_dp }\OperatorTok{=}\NormalTok{ compute\_dp\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{, max\_mem\_gb}\OperatorTok{=}\FloatTok{1.0}\NormalTok{, bits\_arr}\OperatorTok{=}\NormalTok{bits\_arr)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Series:"}\NormalTok{, res\_dp)}
 \end{Highlighting}
 \end{Shaded}
@@ -5515,7 +5606,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 - \texttt{edge\_w} (Array): Edge weights (multiplicities). -
 \texttt{edge\_t} (Array): Edge types (unitary or orthogonal). -
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
-- \texttt{half\_int\_flag} (Integer): Bit shift flag for half-integer
+- \texttt{half\_integer} (Integer): Bit shift flag for half-integer
 dimension adjustments. - \texttt{keep\_node\_flux} (Integer,
 default=-1): Node index identifying the partitioned branch.
 
@@ -5525,7 +5616,7 @@ default=-1): Node index identifying the partitioned branch.
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.numba\_compute }\ImportTok{import}\NormalTok{ compute\_dfs\_numba\_branch}
 
 \CommentTok{\# Using the same definitions as above}
-\NormalTok{out\_keys\_dfs, out\_vals\_dfs }\OperatorTok{=}\NormalTok{ compute\_dfs\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{out\_keys\_dfs, out\_vals\_dfs }\OperatorTok{=}\NormalTok{ compute\_dfs\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Keys:"}\NormalTok{, out\_keys\_dfs)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Values:"}\NormalTok{, out\_vals\_dfs[}\DecValTok{0}\NormalTok{][:}\DecValTok{5}\NormalTok{])}
 \end{Highlighting}
@@ -5558,7 +5649,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 - \texttt{edge\_w} (Array): Edge weights (multiplicities). -
 \texttt{edge\_t} (Array): Edge types (unitary or orthogonal). -
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
-- \texttt{half\_int\_flag} (Integer): Bit shift flag for half-integer
+- \texttt{half\_integer} (Integer): Bit shift flag for half-integer
 dimension adjustments.
 
 \begin{Shaded}
@@ -5566,7 +5657,7 @@ dimension adjustments.
 \ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.numba\_compute }\ImportTok{import}\NormalTok{ compute\_dfs\_numba}
 
-\NormalTok{res\_dfs }\OperatorTok{=}\NormalTok{ compute\_dfs\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{res\_dfs }\OperatorTok{=}\NormalTok{ compute\_dfs\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Series:"}\NormalTok{, res\_dfs)}
 \end{Highlighting}
 \end{Shaded}
@@ -5597,7 +5688,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 - \texttt{edge\_w} (Array): Edge weights (multiplicities). -
 \texttt{edge\_t} (Array): Edge types (unitary or orthogonal). -
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
-- \texttt{half\_int\_flag} (Integer): Bit shift flag for half-integer
+- \texttt{half\_integer} (Integer): Bit shift flag for half-integer
 dimension adjustments.
 
 \begin{Shaded}
@@ -5605,7 +5696,7 @@ dimension adjustments.
 \ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.numba\_compute }\ImportTok{import}\NormalTok{ compute\_dfs\_parallel\_numba}
 
-\NormalTok{res\_dfs\_par }\OperatorTok{=}\NormalTok{ compute\_dfs\_parallel\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{res\_dfs\_par }\OperatorTok{=}\NormalTok{ compute\_dfs\_parallel\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Series:"}\NormalTok{, res\_dfs\_par)}
 \end{Highlighting}
 \end{Shaded}
@@ -5643,7 +5734,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
 - \texttt{weight\_shifts} (Array): Bit-shift lengths assigned per node.
 - \texttt{weight\_offsets} (Array): Positive offsets to keep net fluxes
-strictly positive. - \texttt{half\_int\_flag} (Integer): Bit shift flag
+strictly positive. - \texttt{half\_integer} (Integer): Bit shift flag
 for half-integer dimension adjustments.
 
 \begin{Shaded}
@@ -5654,7 +5745,7 @@ for half-integer dimension adjustments.
 \NormalTok{weight\_shifts }\OperatorTok{=}\NormalTok{ np.array([}\DecValTok{0}\NormalTok{, }\DecValTok{8}\NormalTok{], dtype}\OperatorTok{=}\NormalTok{np.int64)}
 \NormalTok{weight\_offsets }\OperatorTok{=}\NormalTok{ np.array([}\DecValTok{0}\NormalTok{, }\DecValTok{0}\NormalTok{], dtype}\OperatorTok{=}\NormalTok{np.int64)}
 
-\NormalTok{res\_dfs\_ref }\OperatorTok{=}\NormalTok{ compute\_dfs\_refined\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{res\_dfs\_ref }\OperatorTok{=}\NormalTok{ compute\_dfs\_refined\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Refined Keys:"}\NormalTok{, }\BuiltInTok{list}\NormalTok{(res\_dfs\_ref.keys()))}
 \end{Highlighting}
 \end{Shaded}
@@ -5687,7 +5778,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
 - \texttt{weight\_shifts} (Array): Bit-shift lengths assigned per node.
 - \texttt{weight\_offsets} (Array): Positive offsets to keep net fluxes
-strictly positive. - \texttt{half\_int\_flag} (Integer): Bit shift flag
+strictly positive. - \texttt{half\_integer} (Integer): Bit shift flag
 for half-integer dimension adjustments.
 
 \begin{Shaded}
@@ -5695,7 +5786,7 @@ for half-integer dimension adjustments.
 \ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.numba\_compute }\ImportTok{import}\NormalTok{ compute\_dfs\_parallel\_refined\_numba}
 
-\NormalTok{res\_dfs\_ref\_par }\OperatorTok{=}\NormalTok{ compute\_dfs\_parallel\_refined\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{res\_dfs\_ref\_par }\OperatorTok{=}\NormalTok{ compute\_dfs\_parallel\_refined\_numba(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Parallel Refined Keys:"}\NormalTok{, }\BuiltInTok{list}\NormalTok{(res\_dfs\_ref\_par.keys()))}
 \end{Highlighting}
 \end{Shaded}
@@ -5728,7 +5819,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
 - \texttt{weight\_shifts} (Array): Bit-shift lengths assigned per node.
 - \texttt{weight\_offsets} (Array): Positive offsets to keep net fluxes
-strictly positive. - \texttt{half\_int\_flag} (Integer): Bit shift flag
+strictly positive. - \texttt{half\_integer} (Integer): Bit shift flag
 for half-integer dimension adjustments. - \texttt{keep\_node\_flux}
 (Integer, default=-1): Node index identifying the partitioned branch.
 
@@ -5737,7 +5828,7 @@ for half-integer dimension adjustments. - \texttt{keep\_node\_flux}
 \ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.numba\_compute }\ImportTok{import}\NormalTok{ compute\_dfs\_refined\_numba\_branch}
 
-\NormalTok{res\_dfs\_ref\_branch }\OperatorTok{=}\NormalTok{ compute\_dfs\_refined\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{res\_dfs\_ref\_branch }\OperatorTok{=}\NormalTok{ compute\_dfs\_refined\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Refined Branch Keys:"}\NormalTok{, }\BuiltInTok{list}\NormalTok{(res\_dfs\_ref\_branch.keys()))}
 \end{Highlighting}
 \end{Shaded}
@@ -5770,7 +5861,7 @@ quiver edges. - \texttt{edge\_v} (Array): Target nodes for quiver edges.
 \texttt{offset} (Integer): Array shift offset to avoid negative indices.
 - \texttt{weight\_shifts} (Array): Bit-shift lengths assigned per node.
 - \texttt{weight\_offsets} (Array): Positive offsets to keep net fluxes
-strictly positive. - \texttt{half\_int\_flag} (Integer): Bit shift flag
+strictly positive. - \texttt{half\_integer} (Integer): Bit shift flag
 for half-integer dimension adjustments. - \texttt{keep\_node\_flux}
 (Integer, default=-1): Node index identifying the partitioned branch.
 
@@ -5779,7 +5870,7 @@ for half-integer dimension adjustments. - \texttt{keep\_node\_flux}
 \ImportTok{import}\NormalTok{ numpy }\ImportTok{as}\NormalTok{ np}
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.numba\_compute }\ImportTok{import}\NormalTok{ compute\_dfs\_parallel\_refined\_numba\_branch}
 
-\NormalTok{res\_dfs\_ref\_par\_branch }\OperatorTok{=}\NormalTok{ compute\_dfs\_parallel\_refined\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_int\_flag}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{res\_dfs\_ref\_par\_branch }\OperatorTok{=}\NormalTok{ compute\_dfs\_parallel\_refined\_numba\_branch(num\_nodes, order\_2x, ranks, num\_fluxes, flux\_arr, dim2\_arr, coeff\_arr, edge\_u, edge\_v, edge\_w, edge\_t, offset}\OperatorTok{=}\DecValTok{0}\NormalTok{, weight\_shifts}\OperatorTok{=}\NormalTok{weight\_shifts, weight\_offsets}\OperatorTok{=}\NormalTok{weight\_offsets, half\_integer}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Parallel Refined Branch Keys:"}\NormalTok{, }\BuiltInTok{list}\NormalTok{(res\_dfs\_ref\_par\_branch.keys()))}
 \end{Highlighting}
 \end{Shaded}
@@ -6102,7 +6193,7 @@ computationally intensive) or DP (fast but memory-bounded) protocols.
 quiver. - \texttt{max\_flux} (\texttt{int}): The imposed flux limit.
 Defaults to \texttt{10}. - \texttt{force\_dfs} (\texttt{bool}): Forces
 the deployment of DFS evaluation. Defaults to \texttt{False}. -
-\texttt{gauge\_fix} (\texttt{int} or \texttt{bool}, optional):
+\texttt{decoupling\_node} (\texttt{int} or \texttt{bool}, optional):
 Parameterizes the U(1) decoupled fixing node. Defaults to \texttt{None}.
 - \texttt{dp\_width\_threshold} (\texttt{int}): Graph width limit
 triggering DP. Defaults to \texttt{5}. - \texttt{dp\_state\_threshold}
@@ -6191,7 +6282,7 @@ module implements the character integration routines and the variable
 elimination scheme required to execute the dynamic programming
 calculation.
 
-\subsubsection{\texorpdfstring{\texttt{hilbert\_series\_higgs}}{hilbert\_series\_higgs}}\label{hilbert_series_higgs}
+\subsubsection{\texorpdfstring{\texttt{hilbert\_series\_higgs\_branch}}{hilbert\_series\_higgs\_branch}}\label{hilbert_series_higgs_branch}
 
 This function evaluates the Higgs branch Hilbert series of a quiver
 gauge theory by computing the plethystic exponential of the
@@ -6201,7 +6292,9 @@ To control computational complexity, the integration proceeds via
 variable elimination. It sequentially selects a gauge node, evaluates
 the integrals over its gauge fugacities (e.g., \(x_v\), \(y_{v,i}\)),
 and propagates the resulting polynomial to adjacent nodes, preventing
-the accumulation of large intermediate algebraic expressions.
+the accumulation of large intermediate algebraic expressions. The legacy
+name \texttt{hilbert\_series\_higgs} is retained as a
+backward-compatible alias.
 
 Setting \texttt{refined=False} evaluates flavor fugacities to 1, while
 \texttt{refined=True} preserves the dependence on the global symmetry
@@ -6221,16 +6314,18 @@ integration measure \(d\mu(G_v)\) is the Weyl-invariant Haar measure.
 
 \textbf{Arguments:} - \texttt{quiver} (Quiver): The quiver diagram
 object. - \texttt{order} (int): The maximum order of the \(t\)
-expansion. Defaults to \texttt{10}. - \texttt{mem\_limit} (float):
-Minimum free memory required to continue computation, in GB. Defaults to
-\texttt{0.0}. - \texttt{max\_terms} (int): Maximum number of terms
-allowed in PolySeries structures to prevent memory exhaustion. Defaults
-to \texttt{10\_000\_000}. - \texttt{refined} (bool): If True, retains
-global symmetry fugacities (flavor parameters). If False, evaluates them
-to 1. Defaults to \texttt{True}. - \texttt{as\_list} (bool): If True,
-returns a list of coefficients per \(t^n\). Defaults to \texttt{False}.
-- \texttt{verbose} (bool): If True, logs progress. Defaults to
-\texttt{False}.
+expansion. Defaults to \texttt{10}. - \texttt{refined} (bool): If True,
+retains global symmetry fugacities (flavor parameters). If False,
+evaluates them to 1. Defaults to \texttt{False}. - \texttt{as\_list}
+(bool): If True, returns a list of coefficients per \(t^n\). Defaults to
+\texttt{False}. - \texttt{max\_mem\_gb} (float): Minimum free memory
+required to continue computation, in GB. Defaults to \texttt{0.0}. -
+\texttt{max\_terms} (int): Maximum number of terms allowed in PolySeries
+structures to prevent memory exhaustion. Defaults to
+\texttt{10\_000\_000}. - \texttt{verbose} (bool): If True, logs
+progress. Defaults to \texttt{False}. - \texttt{slansky} (bool): If
+True, formats refined representations in Slansky highest-weight Dynkin
+bracket notation. Defaults to \texttt{False}.
 
 \textbf{Example Usage:}
 
@@ -6238,7 +6333,7 @@ returns a list of coefficients per \(t^n\). Defaults to \texttt{False}.
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.core }\ImportTok{import}\NormalTok{ QuiverNode}
 \ImportTok{from}\NormalTok{ mqtools.quiver }\ImportTok{import}\NormalTok{ Quiver}
-\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.higgs.core }\ImportTok{import}\NormalTok{ hilbert\_series\_higgs}
+\ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.higgs.core }\ImportTok{import}\NormalTok{ hilbert\_series\_higgs\_branch}
 
 \CommentTok{\# Define a quiver with an SU(2) gauge node and an SU(4) global flavor node}
 \NormalTok{nodes }\OperatorTok{=}\NormalTok{ [}
@@ -6249,7 +6344,7 @@ returns a list of coefficients per \(t^n\). Defaults to \texttt{False}.
 \NormalTok{q }\OperatorTok{=}\NormalTok{ Quiver(nodes, edges)}
 
 \CommentTok{\# Compute the unrefined Higgs branch Hilbert series up to order t\^{}4}
-\NormalTok{res\_expr }\OperatorTok{=}\NormalTok{ hilbert\_series\_higgs(q, order}\OperatorTok{=}\DecValTok{4}\NormalTok{, refined}\OperatorTok{=}\VariableTok{False}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
+\NormalTok{res\_expr }\OperatorTok{=}\NormalTok{ hilbert\_series\_higgs\_branch(q, order}\OperatorTok{=}\DecValTok{4}\NormalTok{, refined}\OperatorTok{=}\VariableTok{False}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"Unrefined HS:"}\NormalTok{, res\_expr)}
 \end{Highlighting}
 \end{Shaded}
@@ -6325,7 +6420,7 @@ for each gauge algebra.
 
 \textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The quiver
 gauge theory. - \texttt{order} (\texttt{int}): The polynomial expansion
-order. Defaults to \texttt{10}. - \texttt{mem\_limit} (\texttt{float}):
+order. Defaults to \texttt{10}. - \texttt{max\_mem\_gb} (\texttt{float}):
 Memory limit for Plethystic expansion. Defaults to \texttt{0.0}. -
 \texttt{max\_terms} (\texttt{int}): Maximum terms to keep in the
 polynomial series. Defaults to \texttt{10\_000\_000}. - \texttt{refined}
@@ -6333,7 +6428,9 @@ polynomial series. Defaults to \texttt{10\_000\_000}. - \texttt{refined}
 Defaults to \texttt{True}. - \texttt{as\_list} (\texttt{bool}): Whether
 to return the series as a list of coefficients. Defaults to
 \texttt{False}. - \texttt{verbose} (\texttt{bool}): Whether to print
-progress. Defaults to \texttt{False}.
+progress. Defaults to \texttt{False}. - \texttt{slansky} (\texttt{bool}):
+Whether to format refined representations in Slansky Dynkin bracket
+notation. Defaults to \texttt{False}.
 
 \textbf{Example Usage:}
 
@@ -7556,13 +7653,13 @@ where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin labels. The
 \ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ highest\_weight\_generating\_function, decompose\_series\_characters, pl}
 \ImportTok{from}\NormalTok{ mqtools.generation.dynkin }\ImportTok{import}\NormalTok{ AffineDynkinQuivers}
 \ImportTok{from}\NormalTok{ mqtools.liealgebras.characters }\ImportTok{import}\NormalTok{ adjoint\_character, find\_fugacity\_mapping}
-\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb}
+\ImportTok{from}\NormalTok{ mqtools }\ImportTok{import}\NormalTok{ hilbert\_series\_coulomb\_branch}
 \ImportTok{import}\NormalTok{ sympy }\ImportTok{as}\NormalTok{ sp}
 
 \CommentTok{\# Generate Affine E6 quiver and compute Coulomb branch Hilbert series}
 \NormalTok{q }\OperatorTok{=}\NormalTok{ AffineDynkinQuivers.get\_e6()}
 \NormalTok{t }\OperatorTok{=}\NormalTok{ sp.Symbol(}\StringTok{"t"}\NormalTok{, positive}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
-\NormalTok{hs }\OperatorTok{=}\NormalTok{ hilbert\_series\_coulomb(q, max\_flux}\OperatorTok{=}\DecValTok{2}\NormalTok{, order}\OperatorTok{=}\DecValTok{2}\NormalTok{, refined}\OperatorTok{=}\VariableTok{True}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{, decoupling\_node}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
+\NormalTok{hs }\OperatorTok{=}\NormalTok{ hilbert\_series\_coulomb\_branch(q, max\_flux}\OperatorTok{=}\DecValTok{2}\NormalTok{, order}\OperatorTok{=}\DecValTok{2}\NormalTok{, refined}\OperatorTok{=}\VariableTok{True}\NormalTok{, as\_list}\OperatorTok{=}\VariableTok{False}\NormalTok{, decoupling\_node}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
 
 \CommentTok{\# Extract polynomial representation order by order}
 \NormalTok{hs\_list }\OperatorTok{=}\NormalTok{ [sp.expand(hs.coeff(t, i)) }\ControlFlowTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{3}\NormalTok{)]}

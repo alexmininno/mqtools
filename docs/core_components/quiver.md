@@ -8,13 +8,13 @@ The `Quiver` class encapsulates the physical representation of quiver gauge theo
 
 ## Initialization
 
-### `__init__(self, node_list, edges_list, strict_validation=False)`
+### `__init__(self, node_list, edges_list, strict=False, graph_type="A")`
 Initializes the quiver configuration from a list of `QuiverNode` objects and edges.
 
 **Arguments:**
 - `node_list` (`List[QuiverNode]`): List of `QuiverNode` objects.
 - `edges_list` (`List[Union[Tuple[int, int], Tuple[int, int, int]]]`): List of edges.
-- `strict_validation` (`bool`, optional): If True, triggers strict validation of the quiver properties. Defaults to False.
+- `strict` (`bool`, optional): If True, triggers strict validation of the quiver properties. Defaults to False.
 
 **Example Usage:**
 ```python

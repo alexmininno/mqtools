@@ -78,7 +78,7 @@ class CoreQuiver:
         self,
         node_list: list[QuiverNode],
         edges_list: list[tuple[int, int] | tuple[int, int, int]],
-        strict_validation: bool = False,
+        strict: bool = False,
         graph_type: str = "A",
     ):
         """Initialize the Quiver.
@@ -89,7 +89,7 @@ class CoreQuiver:
             edges_list (List[Union[Tuple[int, int], Tuple[int, int, int]]]):
                 List of edges. Each edge can be a tuple `(u, v)` (default
                 weight 1) or `(u, v, weight)`.
-            strict_validation (bool): If True, triggers strict validation of the
+            strict (bool): If True, triggers strict validation of the
                 quiver properties (implemented in subclasses). Defaults to
                 False.
             graph_type (str): Type of the quiver graph (e.g., 'A' for simply

@@ -50,7 +50,7 @@ def compute_dp_numba_branch(
     edge_w,
     edge_t,
     offset,
-    half_int_flag,
+    half_integer,
     max_mem_gb,
     bits_arr,
     keep_node_flux=-1,
@@ -137,7 +137,7 @@ def compute_dp_numba_branch(
                                 ranks[prev_node],
                                 edge_t[e_idx],
                             )
-                            >> half_int_flag
+                            >> half_integer
                         )
 
                 current_full_key = prev_key | (np.int64(f_idx) << shifts[i])
@@ -162,7 +162,7 @@ def compute_dp_numba_branch(
                         if 0 <= e_final < ARR_SIZE:
                             target[e_final] += c1 * c2
         states = new_states
-        if len(states) * BYTES_PER_STATE > MAX_BYTES:
+        if max_mem_gb > 0 and len(states) * BYTES_PER_STATE > MAX_BYTES:
             raise MemoryError("DP states exceeded memory limit")
 
     num_states = len(states)
@@ -197,7 +197,7 @@ def compute_dp_numba(
     edge_w,
     edge_t,
     offset,
-    half_int_flag,
+    half_integer,
     max_mem_gb,
     bits_arr,
 ):
@@ -275,7 +275,7 @@ def compute_dp_numba(
                                 ranks[prev_node],
                                 edge_t[e_idx],
                             )
-                            >> half_int_flag
+                            >> half_integer
                         )
 
                 current_full_key = prev_key | (np.int64(f_idx) << shifts[i])
@@ -300,7 +300,7 @@ def compute_dp_numba(
                         if 0 <= e_final < ARR_SIZE:
                             target[e_final] += c1 * c2
         states = new_states
-        if len(states) * BYTES_PER_STATE > MAX_BYTES:
+        if max_mem_gb > 0 and len(states) * BYTES_PER_STATE > MAX_BYTES:
             raise MemoryError("DP states exceeded memory limit")
 
     total_res = np.zeros(order_2x + 1, dtype=np.int64)
@@ -325,7 +325,7 @@ def compute_dfs_numba_branch(
     edge_w,
     edge_t,
     offset,
-    half_int_flag,
+    half_integer,
     keep_node_flux=-1,
 ):
     """Evaluates unrefined Coulomb branch Hilbert series via partitioned DFS.
@@ -394,7 +394,7 @@ def compute_dfs_numba_branch(
                         ranks[other],
                         edge_t[e_idx],
                     )
-                    >> half_int_flag
+                    >> half_integer
                 )
 
         acc_dim = dim_stack[node_idx] + extra_dim
@@ -438,7 +438,7 @@ def compute_dfs_numba(
     edge_w,
     edge_t,
     offset,
-    half_int_flag,
+    half_integer,
 ):
     """Evaluates unrefined Coulomb branch Hilbert series via DFS.
 
@@ -494,7 +494,7 @@ def compute_dfs_numba(
                         ranks[other],
                         edge_t[e_idx],
                     )
-                    >> half_int_flag
+                    >> half_integer
                 )
 
         acc_dim = dim_stack[node_idx] + extra_dim
@@ -537,7 +537,7 @@ def compute_dfs_parallel_numba(
     edge_w,
     edge_t,
     offset,
-    half_int_flag,
+    half_integer,
 ):
     """Evaluates unrefined Coulomb branch Hilbert series via parallel DFS.
 
@@ -596,7 +596,7 @@ def compute_dfs_parallel_numba(
                             ranks[0],
                             edge_t[e_idx],
                         )
-                        >> half_int_flag
+                        >> half_integer
                     )
 
             if d2_0 + extra_dim_1 > order_2x:
@@ -661,7 +661,7 @@ def compute_dfs_parallel_numba(
                                 ranks[other],
                                 edge_t[e_idx],
                             )
-                            >> half_int_flag
+                            >> half_integer
                         )
 
                 acc_dim = dim_stack[node_idx] + extra_dim
@@ -713,7 +713,7 @@ def compute_dfs_refined_numba(
     offset,
     weight_shifts,
     weight_offsets,
-    half_int_flag,
+    half_integer,
 ):
     """Evaluates refined Coulomb branch Hilbert series via Depth First Search.
 
@@ -785,7 +785,7 @@ def compute_dfs_refined_numba(
                         ranks[other],
                         edge_t[e_idx],
                     )
-                    >> half_int_flag
+                    >> half_integer
                 )
 
         acc_dim = dim_stack[node_idx] + extra_dim
@@ -829,7 +829,7 @@ def compute_dfs_parallel_refined_numba(
     offset,
     weight_shifts,
     weight_offsets,
-    half_int_flag,
+    half_integer,
 ):
     """Evaluates refined Coulomb branch Hilbert series via parallelized DFS.
 
@@ -893,7 +893,7 @@ def compute_dfs_parallel_refined_numba(
                             ranks[0],
                             edge_t[e_idx],
                         )
-                        >> half_int_flag
+                        >> half_integer
                     )
 
             if d2_0 + extra_dim_1 > order_2x:
@@ -972,7 +972,7 @@ def compute_dfs_parallel_refined_numba(
                                 ranks[other],
                                 edge_t[e_idx],
                             )
-                            >> half_int_flag
+                            >> half_integer
                         )
 
                 acc_dim = dim_stack[node_idx] + extra_dim
@@ -1039,7 +1039,7 @@ def compute_dfs_refined_numba_branch(
     offset,
     weight_shifts,
     weight_offsets,
-    half_int_flag,
+    half_integer,
     keep_node_flux=-1,
 ):
     """Evaluates refined Coulomb branch Hilbert series via partitioned DFS.
@@ -1125,7 +1125,7 @@ def compute_dfs_refined_numba_branch(
                         ranks[other],
                         e_tt,
                     )
-                    >> half_int_flag
+                    >> half_integer
                 )
 
         acc_dim = dim_stack[node_idx] + extra_dim
@@ -1169,7 +1169,7 @@ def compute_dfs_parallel_refined_numba_branch(
     offset,
     weight_shifts,
     weight_offsets,
-    half_int_flag,
+    half_integer,
     keep_node_flux=-1,
 ):
     """Evaluates refined Coulomb branch Hilbert series via parallel DFS.
@@ -1242,7 +1242,7 @@ def compute_dfs_parallel_refined_numba_branch(
                             ranks[0],
                             e_tt,
                         )
-                        >> half_int_flag
+                        >> half_integer
                     )
 
             if d2_0 + extra_dim_1 > order_2x:
@@ -1331,7 +1331,7 @@ def compute_dfs_parallel_refined_numba_branch(
                                 ranks[other],
                                 e_tt,
                             )
-                            >> half_int_flag
+                            >> half_integer
                         )
 
                 acc_dim = dim_stack[node_idx] + extra_dim

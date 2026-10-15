@@ -20,7 +20,7 @@ class Quiver(CoreQuiver):
         self,
         node_list: list[QuiverNode],
         edges_list: list[tuple[int, int] | tuple[int, int, int]],
-        strict_validation: bool = False,
+        strict: bool = False,
         graph_type: str = "A",
     ):
         """Initializes the Quiver, computing node excesses and connectivity.
@@ -30,16 +30,16 @@ class Quiver(CoreQuiver):
                 algebras, ranks, and flavor types.
             edges_list (list[tuple[int, int] | tuple[int, int, int]]): Edge
                 connections and associated hypermultiplet multiplicities.
-            strict_validation (bool): If True, raises on underbalanced gauge
+            strict (bool): If True, raises on underbalanced gauge
                 nodes. Defaults to False.
             graph_type (str): Dynkin classification or family identifier
                 (e.g., 'A', 'B', 'C', 'D'). Defaults to 'A'.
         """
-        super().__init__(node_list, edges_list, strict_validation, graph_type)
+        super().__init__(node_list, edges_list, strict, graph_type)
         self.compute_excess()
         self.compute_connection()
 
-        self.validate_excess(strict=strict_validation)
+        self.validate_excess(strict=strict)
 
     def validate_excess(self, strict: bool = False) -> None:
         """Validates if the quiver has any underbalanced gauge nodes.

@@ -19,7 +19,7 @@ from .utils import ResPoly, get_dynkin
 def _evaluate_hs_higgs(
     quiver,
     order=10,
-    mem_limit=0.0,
+    max_mem_gb: float = 0.0,
     max_terms=10_000_000,
     refined=True,
     as_list=False,
@@ -36,7 +36,7 @@ def _evaluate_hs_higgs(
     Args:
         quiver (Quiver): The quiver gauge theory.
         order (int): The polynomial expansion order. Defaults to 10.
-        mem_limit (float): Memory limit for Plethystic expansion. Defaults
+        max_mem_gb (float): Memory limit for Plethystic expansion. Defaults
             to 0.0.
         max_terms (int): Maximum terms to keep in the polynomial series.
             Defaults to 10_000_000.
@@ -155,7 +155,7 @@ def _evaluate_hs_higgs(
             expr = expr.subs(dict.fromkeys(flavor_vars, 1))
         return expr
 
-    poly_min_free_gb = float(mem_limit)
+    poly_min_free_gb = float(max_mem_gb)
 
     # 2. Local Factors
     factors = []

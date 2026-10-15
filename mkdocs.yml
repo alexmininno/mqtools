@@ -35,6 +35,7 @@ nav:
     - Hasse: hasse_diagrams/hasse.md
     - CLI: hasse_diagrams/cli.md
   - Hilbert Series:
+    - Core: hilbert_series/core.md
     - Coulomb Branch Core: hilbert_series/coulomb_branch_core.md
     - Coulomb Branch Numba: hilbert_series/coulomb_branch_numba_compute.md
     - Coulomb Branch Utils: hilbert_series/coulomb_branch_utils.md

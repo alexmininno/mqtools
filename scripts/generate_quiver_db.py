@@ -169,7 +169,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
             hs_higgs_coeffs = hilbert_series_higgs(
                 q,
                 order=max_order,
-                mem_limit=task_data.get("mem_limit", 0.0),
+                max_mem_gb=task_data.get("mem_limit", 0.0),
                 max_terms=task_data.get("max_terms", 10_000_000),
                 refined=False,
                 as_list=True,
@@ -321,7 +321,10 @@ def _process_single_topology(args):
                         "max_terms": max_terms,
                         "with_flavors": with_flavors,
                         "is_complex": estimate_hs_complexity(
-                            q, max_order, force_dfs, gauge_fix=not with_flavors
+                            q,
+                            max_order,
+                            force_dfs,
+                            decoupling_node=not with_flavors,
                         ),
                         "include_ugly": include_ugly,
                     }

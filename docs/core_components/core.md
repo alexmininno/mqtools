@@ -53,7 +53,7 @@ Initializes the quiver structure from a list of `QuiverNode` objects (or integer
 **Arguments:**
 - `node_list` (`List[QuiverNode]`): List of `QuiverNode` objects or integers (which will be cast to ranks).
 - `edges_list` (`List[Union[Tuple[int, int], Tuple[int, int, int]]]`): List of edges. Each edge can be a tuple `(u, v)` (default weight 1) or `(u, v, weight)`.
-- `strict_validation` (`bool`, optional): If True, triggers strict validation of the quiver properties (implemented in subclasses). Defaults to False.
+- `strict` (`bool`, optional): If True, triggers strict validation of the quiver properties (implemented in subclasses). Defaults to False.
 
 #### `n`
 

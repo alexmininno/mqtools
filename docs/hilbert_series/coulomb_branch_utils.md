@@ -231,7 +231,7 @@ The choice of evaluation algorithm is structurally tied to the graph topology. B
 - `quiver` (`Quiver`): The target quiver.
 - `max_flux` (`int`): The imposed flux limit. Defaults to `10`.
 - `force_dfs` (`bool`): Forces the deployment of DFS evaluation. Defaults to `False`.
-- `gauge_fix` (`int` or `bool`, optional): Parameterizes the U(1) decoupled fixing node. Defaults to `None`.
+- `decoupling_node` (`int` or `bool`, optional): Parameterizes the U(1) decoupled fixing node. Defaults to `None`.
 - `dp_width_threshold` (`int`): Graph width limit triggering DP. Defaults to `5`.
 - `dp_state_threshold` (`int`): Maximum memory state count limit triggering DP. Defaults to `1000000`.
 

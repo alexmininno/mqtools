@@ -128,4 +128,4 @@ class TRhoSigmaMerger:
                     if u in mapping and v in mapping:
                         merged_edges.append((mapping[u], mapping[v], w))
 
-        return Quiver(merged_nodes, merged_edges, strict_validation=False)
+        return Quiver(merged_nodes, merged_edges, strict=False)

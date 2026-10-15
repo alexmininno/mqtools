@@ -5,9 +5,9 @@ The `evaluation` module implements the character integration routines and the va
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
-### `hilbert_series_higgs`
+### `hilbert_series_higgs_branch`
 
-This function evaluates the Higgs branch Hilbert series of a quiver gauge theory by computing the plethystic exponential of the hypermultiplet generators, subtracting the vector multiplet characters, and integrating out the gauge group parameters using the Haar measure. To control computational complexity, the integration proceeds via variable elimination. It sequentially selects a gauge node, evaluates the integrals over its gauge fugacities (e.g., $x_v$, $y_{v,i}$), and propagates the resulting polynomial to adjacent nodes, preventing the accumulation of large intermediate algebraic expressions.
+This function evaluates the Higgs branch Hilbert series of a quiver gauge theory by computing the plethystic exponential of the hypermultiplet generators, subtracting the vector multiplet characters, and integrating out the gauge group parameters using the Haar measure. *(Note: `hilbert_series_higgs` is retained as a backward-compatibility alias).* To control computational complexity, the integration proceeds via variable elimination. It sequentially selects a gauge node, evaluates the integrals over its gauge fugacities (e.g., $x_v$, $y_{v,i}$), and propagates the resulting polynomial to adjacent nodes, preventing the accumulation of large intermediate algebraic expressions.
 
 Setting `refined=False` evaluates flavor fugacities to 1, while `refined=True` preserves the dependence on the global symmetry representations. For a quiver with gauge nodes $V_{\text{gauge}}$, flavor nodes $V_{\text{flavor}}$, and edges $E$, the calculation evaluates the contour integral over the gauge fugacities $z_{v} \in \{x_v\} \cup \{y_{v,i}\}$:
 
@@ -20,17 +20,18 @@ where $\chi_{e}^{\text{hyper}}$ is the character of the bifundamental matter con
 **Arguments:**
 - `quiver` (Quiver): The quiver diagram object.
 - `order` (int): The maximum order of the $t$ expansion. Defaults to `10`.
-- `mem_limit` (float): Minimum free memory required to continue computation, in GB. Defaults to `0.0`.
-- `max_terms` (int): Maximum number of terms allowed in PolySeries structures to prevent memory exhaustion. Defaults to `10_000_000`.
-- `refined` (bool): If True, retains global symmetry fugacities (flavor parameters). If False, evaluates them to 1. Defaults to `True`.
+- `refined` (bool): If True, retains global symmetry fugacities (flavor parameters). If False, evaluates them to 1. Defaults to `False`.
 - `as_list` (bool): If True, returns a list of coefficients per $t^n$. Defaults to `False`.
+- `max_mem_gb` (float): Minimum free memory required to continue computation, in GB. Defaults to `0.0`.
+- `max_terms` (int): Maximum number of terms allowed in PolySeries structures to prevent memory exhaustion. Defaults to `10_000_000`.
 - `verbose` (bool): If True, logs progress. Defaults to `False`.
+- `slansky` (bool): If True, uses Slansky numbering convention for flavor Dynkin labels. Defaults to `False`.
 
 **Example Usage:**
 ```python
 from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
-from mqtools.hilbert_series.branches.higgs.core import hilbert_series_higgs
+from mqtools.hilbert_series.branches.higgs.core import hilbert_series_higgs_branch
 
 # Define a quiver with an SU(2) gauge node and an SU(4) global flavor node
 nodes = [
@@ -41,7 +42,7 @@ edges = [(0, 1)]
 q = Quiver(nodes, edges)
 
 # Compute the unrefined Higgs branch Hilbert series up to order t^4
-res_expr = hilbert_series_higgs(q, order=4, refined=False, as_list=False)
+res_expr = hilbert_series_higgs_branch(q, order=4, refined=False, as_list=False)
 print("Unrefined HS:", res_expr)
 ```
 
