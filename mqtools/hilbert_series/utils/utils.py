@@ -327,7 +327,7 @@ def _binomial_expansion(a, d, max_order):
 
 
 def resume_it(
-    poly, grading_var=None, max_order=None, min_zeros=0, max_denom_power=50
+    expr, grading_var=None, max_order=None, min_zeros=0, max_denom_power=50
 ):
     """Reconstructs the rational function form of a truncated polynomial.
 
@@ -336,10 +336,10 @@ def resume_it(
     palindromes to find the full function.
 
     Args:
-        poly: A sympy polynomial in `grading_var`.
+        expr: A sympy polynomial in `grading_var`.
         grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
         max_order: The maximum order the polynomial is truncated to. If None,
-            uses degree of poly.
+            uses degree of `expr`.
         min_zeros: The minimum number of identically zero terms at the end of
             the polynomial required to confidently declare it terminates.
         max_denom_power: The maximum sum of exponents in the trial denominator
@@ -350,11 +350,11 @@ def resume_it(
     if grading_var is None:
         grading_var = sp.Symbol("t")
 
-    poly = sp.expand(poly)
+    expr = sp.expand(expr)
     if max_order is None:
-        max_order = sp.degree(poly, gen=grading_var)
+        max_order = sp.degree(expr, gen=grading_var)
 
-    coeffs = [poly.coeff(grading_var, i) for i in range(max_order + 1)]
+    coeffs = [expr.coeff(grading_var, i) for i in range(max_order + 1)]
     min_degree = 0
     while min_degree <= max_order and coeffs[min_degree] == 0:
         min_degree += 1
@@ -366,7 +366,7 @@ def resume_it(
     factor = leading_coeff * grading_var**min_degree
 
     # poly_norm is normalized to start with 1
-    poly_norm = sp.expand(poly / factor)
+    poly_norm = sp.expand(expr / factor)
 
     # We only take the PL of poly_norm up to the remaining known order
     order_limit = max_order - min_degree

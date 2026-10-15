@@ -551,20 +551,20 @@ def character_decomposition(
 
 
 def find_fugacity_mapping(
-    poly_src, source_fugacities, poly_tgt, target_fugacities
+    source_expr, source_fugacities, target_expr, target_fugacities
 ):
     r"""Determine variable transformation mapping source character to target.
 
     Determines the variable transformation from `source_fugacities` to
-    `target_fugacities` that maps the character polynomial `poly_src` to
-    `poly_tgt`. It extracts the exponent matrices for both polynomials and
+    `target_fugacities` that maps the character polynomial `source_expr` to
+    `target_expr`. It extracts the exponent matrices for both polynomials and
     reconstructs the corresponding simple root bases to identify the
     permutation matrix.
 
     Args:
-        poly_src: Source character polynomial in ``source_fugacities``.
+        source_expr: Source character polynomial in ``source_fugacities``.
         source_fugacities: Sequence of source fugacity symbols.
-        poly_tgt: Target character polynomial in ``target_fugacities``.
+        target_expr: Target character polynomial in ``target_fugacities``.
         target_fugacities: Sequence of target fugacity symbols.
 
     Returns:
@@ -572,11 +572,11 @@ def find_fugacity_mapping(
         monomial in ``target_fugacities``, or ``None`` if no isomorphism is
         found.
     """
-    poly_src = sp.expand(poly_src)
-    poly_tgt = sp.expand(poly_tgt)
+    source_expr = sp.expand(source_expr)
+    target_expr = sp.expand(target_expr)
 
-    def extract_exponents(poly, fugacities):
-        terms = poly.args if poly.is_Add else [poly]
+    def extract_exponents(expr, fugacities):
+        terms = expr.args if expr.is_Add else [expr]
 
         exps = []
         for term in terms:
@@ -603,8 +603,8 @@ def find_fugacity_mapping(
                 unique_exps.append(e)
         return np.array(unique_exps)
 
-    exps_src = extract_exponents(poly_src, source_fugacities)
-    exps_tgt = extract_exponents(poly_tgt, target_fugacities)
+    exps_src = extract_exponents(source_expr, source_fugacities)
+    exps_tgt = extract_exponents(target_expr, target_fugacities)
 
     if len(exps_src) == 0 or len(exps_tgt) == 0:
         return None
@@ -722,7 +722,7 @@ def find_fugacity_mapping(
 
 
 def identify_algebra(
-    poly,
+    expr,
     source_fugacities,
     target_fugacities=None,
     depth: int = 2,
@@ -752,7 +752,7 @@ def identify_algebra(
       $\{z_i\} \cup \{1\} \cup \{z_i^{-1}\}$.
 
     Args:
-        poly (sympy.Expr): Character polynomial expanded in source fugacities.
+        expr (sympy.Expr): Character polynomial expanded in source fugacities.
         source_fugacities (list): Sequence of symbolic or string variables
             defining the source fugacity basis.
         target_fugacities (list, optional): Sequence of target symbolic or
@@ -789,23 +789,23 @@ def identify_algebra(
 
     # Filter auxiliary series parameter t if present
     if (
-        poly.has(sp.Symbol("t"))
+        expr.has(sp.Symbol("t"))
         and "t" not in [str(v) for v in vars_source_found]
     ):
-        poly = poly.subs(sp.Symbol("t"), 1)
+        expr = expr.subs(sp.Symbol("t"), 1)
 
-    poly = sp.expand(poly)
-    poly = poly.xreplace(
+    expr = sp.expand(expr)
+    expr = expr.xreplace(
         {
             c: int(round(float(c)))
-            for c in poly.atoms(sp.Float)
+            for c in expr.atoms(sp.Float)
             if abs(c - round(float(c))) < 1e-9
         }
     )
 
     # Dimension evaluation: d = chi(1, ..., 1)
     try:
-        d_val = poly.subs(dict.fromkeys(vars_source_found, 1))
+        d_val = expr.subs(dict.fromkeys(vars_source_found, 1))
         if not d_val.is_number or d_val.has(sp.Symbol):
             from sympy import limit
 
@@ -858,8 +858,12 @@ def identify_algebra(
             for j in range(len(source_fugacities))
         }
         return {
-            src_var: (expr.subs(sub_map) if hasattr(expr, "subs") else expr)
-            for src_var, expr in mapping_dict.items()
+            src_var: (
+                val_expr.subs(sub_map)
+                if hasattr(val_expr, "subs")
+                else val_expr
+            )
+            for src_var, val_expr in mapping_dict.items()
         }
 
     def _match_sort_key(m):
@@ -910,7 +914,7 @@ def identify_algebra(
                 tgt_chars = [adjoint_character(cand, y_vars_k)]
                 if tgt_chars:
                     mapping = find_fugacity_mapping(
-                        poly, vars_source_found, tgt_chars[0], y_vars_k
+                        expr, vars_source_found, tgt_chars[0], y_vars_k
                     )
                     if mapping is not None:
                         formatted_map = _format_mapping(
@@ -964,7 +968,7 @@ def identify_algebra(
                 tgt_chars = [adjoint_character(cand, y_vars_k)]
                 if tgt_chars:
                     mapping = find_fugacity_mapping(
-                        poly, vars_source_found, tgt_chars[0], y_vars_k
+                        expr, vars_source_found, tgt_chars[0], y_vars_k
                     )
                     if mapping is not None:
                         formatted_map = _format_mapping(
@@ -1089,12 +1093,12 @@ def identify_algebra(
                         continue
 
                     # Pre-check term count
-                    n_terms_poly = len(poly.args) if poly.is_Add else 1
+                    n_terms_poly = len(expr.args) if expr.is_Add else 1
                     n_terms_ch = len(C_H.args) if C_H.is_Add else 1
                     if abs(n_terms_poly - n_terms_ch) <= 2:
                         try:
                             mapping = find_fugacity_mapping(
-                                poly, vars_source_found, C_H, y_vars_H
+                                expr, vars_source_found, C_H, y_vars_H
                             )
                             if mapping is not None:
                                 formatted_map = _format_mapping(
@@ -1187,7 +1191,7 @@ def identify_algebra(
 
         has_thirds = any(
             abs(float(p.q)) == 3
-            for atom in poly.atoms(sp.Pow)
+            for atom in expr.atoms(sp.Pow)
             if (p := getattr(atom, "exp", None)) is not None and hasattr(p, "q")
         )
         if has_thirds:
@@ -1211,7 +1215,7 @@ def identify_algebra(
             for i in range(k)
         }
         try:
-            N_poly = float(poly.subs(prime_map))
+            N_poly = float(expr.subs(prime_map))
         except (TypeError, ValueError, AttributeError, ZeroDivisionError):
             N_poly = None
 
@@ -1343,7 +1347,7 @@ def identify_algebra(
                         sub_map[inact] = sp.Integer(1)
 
                     try:
-                        diff = sp.expand(C_cand.subs(sub_map) - poly)
+                        diff = sp.expand(C_cand.subs(sub_map) - expr)
                         if diff == 0 or sp.expand(sp.posify(diff)[0]) == 0:
                             R_tot = len(y_vars_cand)
                             if (

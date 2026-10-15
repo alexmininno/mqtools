@@ -21,7 +21,7 @@ def _flatten_tuple(t):
 
 
 def highest_weight_generating_function(
-    decomp_series, hw_fugacities, grading_var=None
+    series, hw_fugacities, grading_var=None
 ):
     r"""Constructs unrefined Highest Weight Generating (HWG) function.
 
@@ -45,7 +45,7 @@ def highest_weight_generating_function(
     overhead of evaluating discrete algebraic tensor plethystics.
 
     Args:
-        decomp_series (List[Dict[Tuple[int, ...], int]] | Dict[...]): The
+        series (List[Dict[Tuple[int, ...], int]] | Dict[...]): The
             order-by-order decomposition mapping irreducible weight tuples
             $\lambda$ to integer multiplicities $c_{k,\lambda}$.
         hw_fugacities (List[sp.Symbol]): The array of highest weight fugacities
@@ -59,12 +59,12 @@ def highest_weight_generating_function(
     if grading_var is None:
         grading_var = sp.Symbol("t")
 
-    if isinstance(decomp_series, dict):
-        decomp_series = [decomp_series]
+    if isinstance(series, dict):
+        series = [series]
 
     hwg_poly = sp.Integer(0)
 
-    for k, order_dict in enumerate(decomp_series):
+    for k, order_dict in enumerate(series):
         if not isinstance(order_dict, dict):
             # Constant scalar, e.g. 1 at order 0
             if order_dict != 0:
@@ -150,12 +150,12 @@ def hwg_to_hs(
     else:
         algebras = algebra
 
-    def _replace_in_poly(poly):
-        poly = sp.expand(poly)
-        if poly == 0:
+    def _replace_in_poly(expr):
+        expr = sp.expand(expr)
+        if expr == 0:
             return sp.Integer(0)
 
-        terms = poly.args if poly.is_Add else [poly]
+        terms = expr.args if expr.is_Add else [expr]
 
         res = sp.Integer(0)
         for term in terms:
