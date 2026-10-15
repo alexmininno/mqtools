@@ -66,7 +66,7 @@ class QuiverNode:
         return hash(id(self))
 
 
-class Quiver:
+class CoreQuiver:
     """Core Quiver class handling graph structure and basic operations.
 
     This class serves as the foundational data structure for a quiver,
@@ -177,3 +177,7 @@ class Quiver:
         self.graph = nx.relabel_nodes(self.graph, mapping)
 
         # Note: Does NOT automatically recompute excess/connection.
+
+
+# Temporary backward-compatibility alias; will be removed in a future release.
+Quiver = CoreQuiver

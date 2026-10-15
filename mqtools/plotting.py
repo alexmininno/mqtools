@@ -7,7 +7,7 @@ and directed edge multiplicity annotations.
 import matplotlib.pyplot as plt
 import networkx as nx
 
-from .core import Quiver
+from .quiver import Quiver
 
 
 def plot_quiver(

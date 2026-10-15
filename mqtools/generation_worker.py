@@ -14,9 +14,9 @@ from mqtools.quiver import Quiver
 
 
 # --- Helper Functions (Duplicated here for worker process access) ---
-def get_quiver_id(q: Quiver) -> str:
+def get_quiver_id(quiver: Quiver) -> str:
     """Generate unique ID based on graph structure, ranks, and edge weights."""
-    g = q.graph.copy()
+    g = quiver.graph.copy()
     for n, data in g.nodes(data=True):
         g.nodes[n]["rank"] = data["data"].rank
     return nx.weisfeiler_lehman_graph_hash(

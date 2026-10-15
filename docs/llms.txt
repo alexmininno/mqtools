@@ -14,14 +14,15 @@ def TUSp_prime(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Q
 class BaseQuotientSubtraction(quiver: mqtools.quiver.Quiver): Base class for evaluating quotient quiver subtractions on moduli space.
 class BranchingEngine(*args, **kwargs): Computes maximal subalgebras and corresponding projection matrices.
 class ClassicalQuotientSubtraction(quiver: mqtools.quiver.Quiver, target_graph_type: str, subtraction_type: str = 'SO'): Implements classical quotient quiver subtractions.
-class DeformerDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a directed graph of valid quiver deformations (transitions).
+class CoreQuiver(node_list: list[mqtools.core.QuiverNode], edges_list: list[tuple[int, int] | tuple[int, int, int]], strict_validation: bool = False, graph_type: str = 'A'): Core Quiver class handling graph structure and basic operations.
+class DeformerDiagram(quiver: mqtools.quiver.Quiver): Constructs a directed graph of valid quiver deformations (transitions).
 class E7QuiverDatabase(N: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Specialized generator for E7-type star-shaped quivers.
 class E8QuiverDatabase(N: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Specialized generator for E8-type star-shaped quivers.
 def FindWeylMapping(source_expr, source_fugacities, target_expr, target_fugacities): Determine variable transformation mapping source character to target.
 def FugRep(algebra, highest_weight, fugacities, slansky: bool = False): Generate weight monomials for a Lie algebra representation.
 def FugRoots(algebra, fugacities, slansky: bool = False): Evaluate non-zero root fugacity sum for a Lie algebra.
 def GetAdjointChar(algebra, fugacities=None, slansky: bool = False): Compute adjoint representation character for Lie algebra configurations.
-class HasseDiagram(parent_quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
+class HasseDiagram(quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
 def IdentifyAndMap(expr, source_fugacities, target_fugacities=None, depth: int = 2, nodes=None, allow_inverses: bool = False, return_all: bool = False, verbose: bool = False): Identify Lie algebra and evaluate fugacity isomorphism map.
 def MakeItCharacter(configs, fugacities, slansky: bool = False): Evaluate composite adjoint characters for multiple configurations.
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and branching embeddings.
@@ -37,7 +38,7 @@ class Representation(root_space: mqtools.liealgebras.root_space.RootSpace, highe
 class RootSpace(algebra, slansky: bool = False): Provides algebraic structure of semi-simple Lie algebras.
 def StarProduct(matrix, fugacities): Evaluate monomial product along weight or root matrix rows.
 class StarQuiverDatabase(N: int, k: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Generator for creating databases of star-shaped quivers.
-class SubQuiver(parent_quiver: mqtools.quiver.Quiver, node_indices: list[int], graph: networkx.classes.graph.Graph): Represents a connected subgraph of a parent `Quiver`.
+class SubQuiver(quiver: mqtools.quiver.Quiver, node_indices: list[int], graph: networkx.classes.graph.Graph): Represents a connected subgraph of a parent `Quiver`.
 class SubQuiverIterator(quiver: mqtools.quiver.Quiver, min_nodes: int = 2, max_nodes: int | None = None): Iterate over connected induced subquivers of a parent quiver.
 def TFRep(algebra, highest_weight, fugacities=None, slansky: bool = False): Compute representation character polynomial.
 class TRhoSigmaMerger(*args, **kwargs): Utility to merge multiple T^sigma_rho[G] quivers into a star quiver.
@@ -49,22 +50,22 @@ def adjoint_highest_weight(algebra: str, slansky: bool = False) -> tuple: Return
 def canonicalize_algebra(algebra: str) -> str: Normalizes isomorphic Lie algebra aliases to canonical representations.
 def casimir_invariant(root_space: mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool = False) -> sympy.core.numbers.Rational: Computes quadratic Casimir $C_2(\lambda)$ for a representation.
 def character_decomposition(expr, fugacities, algebra='A', max_iter=30, slansky: bool = False): Decompose polynomial into a sum of irreducible characters.
-def classify_quiver(quiver: mqtools.core.Quiver) -> str: Classifies quiver balance based on excess numbers of its gauge nodes.
-def compute_connection(quiver: mqtools.core.Quiver) -> int: Assigns string cluster IDs to connected components of the quiver graph.
-def compute_excess(quiver: mqtools.core.Quiver) -> None: Computes and assigns excess numbers to all nodes in the quiver.
+def classify_quiver(quiver: mqtools.quiver.Quiver) -> str: Classifies quiver balance based on excess numbers of its gauge nodes.
+def compute_connection(quiver: mqtools.quiver.Quiver) -> int: Assigns string cluster IDs to connected components of the quiver graph.
+def compute_excess(quiver: mqtools.quiver.Quiver) -> None: Computes and assigns excess numbers to all nodes in the quiver.
 def decompose_irrep(source_algebra: str, target_algebra: str, highest_weight: tuple, slansky: bool = False, embedding_type: str | None = None, embedding_index: int = 0) -> dict: Computes the branching rule of an irrep into a subalgebra.
 def decompose_irrep_by_projection(irrep: mqtools.liealgebras.representations.Representation, target_root_space: mqtools.liealgebras.root_space.RootSpace, projection_matrix: numpy.ndarray, slansky: bool = False) -> mqtools.liealgebras.tensor_products.RepSum: Branches an irreducible representation via a projection matrix.
 def decompose_product(irrep1: 'Representation', irrep2: 'Representation', slansky: bool = False) -> mqtools.liealgebras.tensor_products.RepSum: Computes Clebsch--Gordan decomposition via Klimyk's formula.
 def decompose_series_characters(series, fugacities, algebra, grading_var=None): Decomposes a graded series into Lie algebra representations.
 def delta_contribution(quiver, m_map): Computes the monopole dimension Delta(m).
-def dim_cb(quiver: mqtools.core.Quiver) -> int: Compute the dimension of the Coulomb Branch of the quiver.
-def dim_hb(quiver: mqtools.core.Quiver) -> int: Compute the dimension of the Higgs Branch of the quiver.
+def dim_cb(quiver: mqtools.quiver.Quiver) -> int: Compute the dimension of the Coulomb Branch of the quiver.
+def dim_hb(quiver: mqtools.quiver.Quiver) -> int: Compute the dimension of the Higgs Branch of the quiver.
 def dim_of(algebra: str) -> int: Returns the adjoint dimension of the specified Lie algebra.
 def dim_orbit(root_space: mqtools.liealgebras.root_space.RootSpace, weight: tuple, slansky: bool = False) -> int: Returns the cardinality of the Weyl orbit for a specified weight.
 def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple: Converts a tuple of Dynkin labels from Bourbaki to Slansky numbering.
 def dynkin_slansky_to_bourbaki(algebra: str, highest_weight: tuple) -> tuple: Converts a tuple of Dynkin labels from Slansky to Bourbaki numbering.
 def find_all_subgroups(group_cycles: list[list[tuple[int, ...]]], nodes: list[int]) -> list[list[list[tuple[int, ...]]]]: Computes all possible subgroups of a given symmetry group.
-def find_center_node(quiver: mqtools.core.Quiver) -> int | None: Identifies the central node of a star-shaped quiver.
+def find_center_node(quiver: mqtools.quiver.Quiver) -> int | None: Identifies the central node of a star-shaped quiver.
 def find_fugacity_mapping(source_expr, source_fugacities, target_expr, target_fugacities): Determine variable transformation mapping source character to target.
 def find_highest_weights_by_dimension(algebra: str | mqtools.liealgebras.root_space.RootSpace, target_dim: int, slansky: bool = False) -> list[tuple]: Finds highest weights corresponding to a specified dimension.
 def find_lie_algebras_by_dimension(d: int, r: int | None = None, include_u1: bool = False): Identifies combinations of Lie algebras with total adjoint dimension d.
@@ -72,10 +73,10 @@ def find_name_by_highest_weights(algebra: str | mqtools.liealgebras.root_space.R
 def generate_subgroup(generators: list[list[tuple[int, ...]]], nodes: list[int]) -> list[list[tuple[int, ...]]]: Generates the closed subgroup from a list of permutation generators.
 def get_conjugate_irrep(algebra: str | object, irrep: tuple | object | None = None, slansky: bool = False) -> tuple | object: Evaluates conjugation transformation over a representation structure.
 def get_conjugate_weight(algebra: str, highest_weight: tuple, slansky: bool = False) -> tuple: Computes highest weight of conjugate representation $\bar{\lambda}$.
-def get_generating_partitions(quiver: mqtools.core.Quiver) -> list[list[int]]: Inverts quiver leg structures to recover generating partitions rho.
-def get_legs_lengths(quiver: mqtools.core.Quiver) -> list[int]: Computes lengths of legs (branches) connected to the central node.
+def get_generating_partitions(quiver: mqtools.quiver.Quiver) -> list[list[int]]: Inverts quiver leg structures to recover generating partitions rho.
+def get_legs_lengths(quiver: mqtools.quiver.Quiver) -> list[int]: Computes lengths of legs (branches) connected to the central node.
 def get_slansky_permutation(comps: list) -> list: Returns index permutation P mapping Slansky nodes to Bourbaki indices.
-def get_symmetries(quiver: mqtools.core.Quiver) -> list[list[tuple[int, ...]]]: Computes the structural automorphism group of the quiver.
+def get_symmetries(quiver: mqtools.quiver.Quiver) -> list[list[tuple[int, ...]]]: Computes the structural automorphism group of the quiver.
 def haar_measure(algebra: str, rank: int, epsilon: int = 0, fugacity_prefix: str = 'z', slansky: bool = False): Return Haar measure and variables for the specified algebra.
 def higgs_bifundamental_character(u_algebra, u_highest_weight, v_algebra, v_highest_weight, u_fugacities, v_fugacities, slansky: bool = False): Evaluates the character polynomial for a bifundamental hypermultiplet.
 def highest_weight_generating_function(series, hw_fugacities, grading_var=None): Constructs unrefined Highest Weight Generating (HWG) function.
@@ -89,10 +90,10 @@ def index_of(root_space: mqtools.liealgebras.root_space.RootSpace, highest_weigh
 def interactive_spine_plot(hasse_diagram: mqtools.diagrams.hasse.HasseDiagram, output_filename: str = 'spine_plot.png', spine_choice: int | None = None, **kwargs): Renders a maximal totally ordered sub-chain from a Hasse diagram.
 def irrep_character(algebra, highest_weight, fugacities=None, slansky: bool = False): Compute representation character polynomial.
 def is_complex_irrep(algebra: str, highest_weight: tuple, slansky: bool = False) -> bool: Assesses whether an irreducible representation is complex.
-def is_e_shaped(quiver: mqtools.core.Quiver, algebra: str) -> bool: Checks if quiver leg lengths match an E-series Dynkin diagram.
+def is_e_shaped(quiver: mqtools.quiver.Quiver, algebra: str) -> bool: Checks if quiver leg lengths match an E-series Dynkin diagram.
 def is_real_irrep(algebra: str, highest_weight: tuple, slansky: bool = False) -> bool: Assesses whether an irreducible representation is real or pseudo-real.
-def is_scaled_affine(quiver: mqtools.core.Quiver) -> bool: Checks if the quiver is a scaled version of an affine Dynkin diagram.
-def is_star_shaped(quiver: mqtools.core.Quiver) -> bool: Checks if the quiver graph topology forms a valid star shape.
+def is_scaled_affine(quiver: mqtools.quiver.Quiver) -> bool: Checks if the quiver is a scaled version of an affine Dynkin diagram.
+def is_star_shaped(quiver: mqtools.quiver.Quiver) -> bool: Checks if the quiver graph topology forms a valid star shape.
 def lowest_orbit(root_space: mqtools.liealgebras.root_space.RootSpace, slansky: bool = False) -> list: Constructs Weyl orbit of highest weight of minimal representation.
 def make_character(configs, fugacities, slansky: bool = False): Evaluate composite adjoint characters for multiple configurations.
 def monomial_coefficient(expr, fugacities, exponents): Extract coefficient of monomial from a polynomial expression.
@@ -105,7 +106,7 @@ def pe(expr, variables=None, order=10, as_list=False, fugacities=None): Plethyst
 def pef(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
 def pl(expr, variables=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
 def plf(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
-def plot_quiver(quiver: mqtools.core.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
+def plot_quiver(quiver: mqtools.quiver.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
 def projection_matrix(source_algebra: str, target_algebra: str | list, embedding_type: str | None = None, embedding_index: int = 0, slansky: bool = False) -> numpy.ndarray: Computes or retrieves projection matrix $P$ mapping weight spaces.
 def rank_of(algebra: str) -> int: Returns the rank of a Lie algebra or direct sum of Lie algebras.
 def rewrite_in_fugacities(series, fugacity_map): Rewrites a series in terms of new fugacities using a substitution map.
@@ -115,5 +116,5 @@ def t_so_odd(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Qui
 def t_su(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[SU(N)] theory.
 def t_usp(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[USp(2N)] theory.
 def t_usp_prime(rho: list[int], sig: list[int] | None = None) -> mqtools.quiver.Quiver: Generates the Quiver for the T^sigma_rho[USp'(2N)] theory.
-def validate_excess(quiver: mqtools.core.Quiver, strict: bool = False): Validates if any gauge node in the quiver has negative excess.
+def validate_excess(quiver: mqtools.quiver.Quiver, strict: bool = False): Validates if any gauge node in the quiver has negative excess.
 def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool = False) -> int: Computes dimension of an irrep via the Weyl dimension formula.

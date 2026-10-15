@@ -7,7 +7,7 @@ isomorphisms, and topological invariants of quiver gauge theories.
 import networkx as nx
 import numpy as np
 
-from .core import Quiver
+from .quiver import Quiver
 
 
 def compute_connection(quiver: Quiver) -> int:

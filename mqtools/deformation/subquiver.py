@@ -20,7 +20,7 @@ class SubQuiver:
     the subgraph, as well as the induced `networkx.Graph` itself.
 
     Attributes:
-        parent_quiver (Quiver): The original quiver from which this subquiver
+        quiver (Quiver): The original quiver from which this subquiver
             was extracted.
         node_indices (List[int]): The original node indices from the parent
             quiver.
@@ -28,7 +28,7 @@ class SubQuiver:
             topology.
     """
 
-    parent_quiver: Quiver
+    quiver: Quiver
     node_indices: list[int]  # Indices of nodes in the parent quiver
     graph: nx.Graph  # The induced subgraph (shape)
 
@@ -83,7 +83,7 @@ class SubQuiver:
         new_nodes = []
         for i, old_idx in enumerate(sorted(self.node_indices)):
             # Deep copy data from parent
-            parent_node_data = self.parent_quiver.graph.nodes[old_idx]["data"]
+            parent_node_data = self.quiver.graph.nodes[old_idx]["data"]
             rank = parent_node_data.rank if new_ranks is None else new_ranks[i]
             new_node = QuiverNode(
                 rank=rank,

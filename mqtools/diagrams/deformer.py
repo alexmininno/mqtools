@@ -7,6 +7,7 @@ deformations and leaf transitions across parent and daughter theories.
 import networkx as nx
 
 from ..deformation.deformer import QuiverDeformer
+from ..quiver import Quiver
 from .base import BaseDiagram
 
 
@@ -18,9 +19,9 @@ class DeformerDiagram(BaseDiagram):
     of accessible Good theories with matching Higgs Branch dimensions.
     """
 
-    def _get_quiver_hash(self, q) -> str:
+    def _get_quiver_hash(self, quiver: Quiver) -> str:
         """Generates a graph hash for a quiver, ignoring is_rebalancing."""
-        g = q.graph.copy()
+        g = quiver.graph.copy()
         for i, data in g.nodes(data=True):
             node_data = data["data"]
             # Exclude is_rebalancing from label
@@ -31,13 +32,13 @@ class DeformerDiagram(BaseDiagram):
             g, node_attr="label", edge_attr="weight"
         )
 
-    def _are_isomorphic(self, q1, q2) -> bool:
+    def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
         """Override to ignore is_rebalancing in node matching.
 
         Physically, quivers with the same rank and flavor structure are
         identical even if the rebalancing flag differs.
         """
-        if q1.n != q2.n:
+        if quiver1.n != quiver2.n:
             return False
 
         def node_match(d1, d2):
@@ -51,7 +52,10 @@ class DeformerDiagram(BaseDiagram):
             return d1.get("weight", 1) == d2.get("weight", 1)
 
         nm = nx.isomorphism.GraphMatcher(
-            q1.graph, q2.graph, node_match=node_match, edge_match=edge_match
+            quiver1.graph,
+            quiver2.graph,
+            node_match=node_match,
+            edge_match=edge_match,
         )
         return nm.is_isomorphic()
 

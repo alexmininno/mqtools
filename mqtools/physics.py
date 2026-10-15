@@ -4,7 +4,7 @@ Computes node balance vectors, global flavor symmetry ranks, and exact
 Higgs and Coulomb branch quaternionic dimensions for 3d N=4 gauge theories.
 """
 
-from .core import Quiver
+from .quiver import Quiver
 
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:

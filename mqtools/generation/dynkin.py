@@ -222,10 +222,10 @@ class AffineDynkinQuivers:
         edges = [(0, 1, 1), (1, 2, 3)]
         return Quiver(nodes, edges)
 
-    def _get_quiver_hash(self, q: Quiver) -> str:
+    def _get_quiver_hash(self, quiver: Quiver) -> str:
         # Create a copy of the graph with the rank as a node attribute
         # and weight as an edge attribute for hashing
-        g = q.graph.copy()
+        g = quiver.graph.copy()
         for i, data in g.nodes(data=True):
             g.nodes[i]["rank_label"] = str(data["data"].rank)
 
@@ -235,12 +235,12 @@ class AffineDynkinQuivers:
         )
 
     def _filter(
-        self, q: Quiver, seen_hashes: set | None = None
+        self, quiver: Quiver, seen_hashes: set | None = None
     ) -> Generator[Quiver]:
-        if q is None:
+        if quiver is None:
             return
-        hb = q.dim_hb()
-        cb = q.dim_cb()
+        hb = quiver.dim_hb()
+        cb = quiver.dim_cb()
         if self.min_hb is not None and hb < self.min_hb:
             return
         if self.max_hb is not None and hb > self.max_hb:
@@ -251,12 +251,12 @@ class AffineDynkinQuivers:
             return
 
         if self.unique and seen_hashes is not None:
-            h = self._get_quiver_hash(q)
+            h = self._get_quiver_hash(quiver)
             if h in seen_hashes:
                 return
             seen_hashes.add(h)
 
-        yield q
+        yield quiver
 
     def _matches_algebra(self, algebra: str) -> bool:
         if self.algebra is None:
@@ -374,9 +374,9 @@ class DynkinDiagram:
     """
 
     @staticmethod
-    def _remove_affine_node(q: Quiver, node_idx: int = 0) -> Quiver:
+    def _remove_affine_node(quiver: Quiver, node_idx: int = 0) -> Quiver:
         """Helper to remove a node and return a new Quiver."""
-        g = q.graph.copy()
+        g = quiver.graph.copy()
         g.remove_node(node_idx)
         # Relabel nodes to be continuous 0...n-1
         mapping = {old: i for i, old in enumerate(sorted(g.nodes()))}

@@ -5,9 +5,7 @@ space dimensions, balance vectors, unframing operations, and visual rendering.
 """
 
 # Re-export QuiverNode and CoreQuiver functionality
-from . import analysis, physics, plotting
-from .core import Quiver as CoreQuiver
-from .core import QuiverNode
+from .core import CoreQuiver, QuiverNode
 
 
 class Quiver(CoreQuiver):
@@ -165,9 +163,13 @@ class Quiver(CoreQuiver):
 
         return self.__class__(new_nodes, new_edges, graph_type=self.graph_type)
 
-    def _find_center_node(self) -> int | None:
+    def find_center_node(self) -> int | None:
         """Identifies the central node of a star-shaped quiver."""
         return analysis.find_center_node(self)
+
+    # Temporary backward-compatibility alias; will be removed in a future
+    # release.
+    _find_center_node = find_center_node
 
     def is_star_shaped(self) -> bool:
         """Checks if the quiver is star-shaped."""
@@ -228,3 +230,15 @@ class Quiver(CoreQuiver):
         group_cycles = get_symmetries(self)
         nodes = list(self.graph.nodes())
         return find_all_subgroups(group_cycles, nodes)
+
+    def get_symmetries(self) -> list[list[tuple[int, ...]]]:
+        """Computes the structural automorphism group of the quiver.
+
+        Returns:
+            list[list[tuple[int, ...]]]: Non-trivial node permutations in
+                disjoint cycle notation.
+        """
+        return analysis.get_symmetries(self)
+
+
+from . import analysis, physics, plotting  # noqa: E402

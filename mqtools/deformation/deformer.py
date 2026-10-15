@@ -136,7 +136,11 @@ class QuiverDeformer(BaseDeformer):
                                 )
 
     def apply_subtraction(
-        self, sub: SubQuiver, template: Quiver, m: int, check_hb: bool = True
+        self,
+        subquiver: SubQuiver,
+        template: Quiver,
+        m: int,
+        check_hb: bool = True,
     ) -> Quiver | None:
         """Performs the scaled subtraction and rebalances with a U(m) node.
 
@@ -146,7 +150,7 @@ class QuiverDeformer(BaseDeformer):
         `(target_excess - current_excess) // m`.
 
         Args:
-            sub (SubQuiver): The matched subquiver containing the mapping.
+            subquiver (SubQuiver): The matched subquiver containing the mapping.
             template (Quiver): The template to subtract.
             m (int): The multiplier for the template ranks.
             check_hb (bool): If True and the resulting Higgs Branch dimension
@@ -155,12 +159,12 @@ class QuiverDeformer(BaseDeformer):
         Returns:
             Quiver or None: The deformed Quiver, or None if `check_hb` fails.
         """
-        if not hasattr(sub, "mapping"):
+        if not hasattr(subquiver, "mapping"):
             raise ValueError(
                 "SubQuiver must have mapping. Use find_subtractions."
             )
 
-        mapping = sub.mapping
+        mapping = subquiver.mapping
         result = copy.deepcopy(self.quiver)
 
         dimHBorg = self.quiver.dim_hb()

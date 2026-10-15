@@ -20,14 +20,15 @@ class BaseDiagram:
     and plotting capabilities (hierarchical, dimensional, circular, spring).
     """
 
-    def __init__(self, parent_quiver: Quiver):
+    def __init__(self, quiver: Quiver):
         """Initializes the diagram engine for a given parent quiver.
 
         Args:
-            parent_quiver (Quiver): The initial quiver defining the parent
+            quiver (Quiver): The initial quiver defining the parent
                 theory.
         """
-        self.parent_quiver = parent_quiver
+        self.parent_quiver = quiver
+        self.quiver = quiver
         self.graph = nx.DiGraph()
         # theory_store: {node_id: Quiver}
         self.theory_store: dict[int, Quiver] = {}
@@ -35,9 +36,9 @@ class BaseDiagram:
         self.hash_map: dict[str, list[int]] = {}
         self._node_counter = 0
 
-    def _get_quiver_hash(self, q: Quiver) -> str:
+    def _get_quiver_hash(self, quiver: Quiver) -> str:
         """Generates a Weisfeiler-Lehman graph hash for a quiver."""
-        g = q.graph.copy()
+        g = quiver.graph.copy()
         for i, data in g.nodes(data=True):
             # Include rank, flavor, and rebalancing flag in node label.
             # Hasse uses full label. Deformer excludes is_rebalancing for iso?
@@ -63,13 +64,13 @@ class BaseDiagram:
             g, node_attr="label", edge_attr="weight"
         )
 
-    def _are_isomorphic(self, q1: Quiver, q2: Quiver) -> bool:
+    def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
         """Checks if two quivers are isomorphic.
 
         Default implementation checks rank, flavor, and rebalancing.
         Override in subclasses if needed.
         """
-        if q1.n != q2.n:
+        if quiver1.n != quiver2.n:
             return False
 
         def node_match(d1, d2):
@@ -84,7 +85,10 @@ class BaseDiagram:
             return d1.get("weight", 1) == d2.get("weight", 1)
 
         nm = nx.isomorphism.GraphMatcher(
-            q1.graph, q2.graph, node_match=node_match, edge_match=edge_match
+            quiver1.graph,
+            quiver2.graph,
+            node_match=node_match,
+            edge_match=edge_match,
         )
         return nm.is_isomorphic()
 

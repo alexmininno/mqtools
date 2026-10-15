@@ -75,7 +75,7 @@ class BaseDeformer:
         return templates
 
     def _match_subgraph(
-        self, sub: SubQuiver, template: Quiver
+        self, subquiver: SubQuiver, template: Quiver
     ) -> Generator[dict]:
         """Yields isomorphic mappings from subquiver nodes to template nodes.
 
@@ -83,7 +83,7 @@ class BaseDeformer:
         weights.
 
         Args:
-            sub (SubQuiver): The subquiver to match.
+            subquiver (SubQuiver): The subquiver to match.
             template (Quiver): The Dynkin template to match against.
 
         Yields:
@@ -92,7 +92,7 @@ class BaseDeformer:
         """
         # Match by connectivity and edge weights
         em = nx.isomorphism.numerical_edge_match("weight", 1)
-        sub_g = sub.graph
+        sub_g = subquiver.graph
         template_g = template.graph
 
         matcher = nx.isomorphism.GraphMatcher(sub_g, template_g, edge_match=em)
@@ -100,7 +100,7 @@ class BaseDeformer:
         if matcher.is_isomorphic():
             yield from matcher.isomorphisms_iter()
 
-    def _is_physically_valid(self, sub: SubQuiver) -> bool:
+    def _is_physically_valid(self, subquiver: SubQuiver) -> bool:
         """Checks if the subquiver contains a physical (non-rebalancing) node.
 
         A subquiver consisting entirely of rebalancing nodes (U(1) gauge
@@ -108,13 +108,13 @@ class BaseDeformer:
         meaningful to subtract again.
 
         Args:
-            sub (SubQuiver): The subquiver to check.
+            subquiver (SubQuiver): The subquiver to check.
 
         Returns:
             bool: True if it contains at least one physical node, False
                 otherwise.
         """
-        for q_idx in sub.node_indices:
+        for q_idx in subquiver.node_indices:
             q_node = self.quiver.graph.nodes[q_idx]["data"]
             if not q_node.is_rebalancing:
                 return True

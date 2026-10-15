@@ -40,7 +40,7 @@ from .analysis import (
     is_scaled_affine,
     is_star_shaped,
 )
-from .core import QuiverNode
+from .core import CoreQuiver, QuiverNode
 from .deformation import (
     BaseQuotientSubtraction,
     ClassicalQuotientSubtraction,
@@ -216,6 +216,7 @@ __all__ = [
     "BaseQuotientSubtraction",
     "BranchingEngine",
     "ClassicalQuotientSubtraction",
+    "CoreQuiver",
     "DeformerDiagram",
     "E7QuiverDatabase",
     "E8QuiverDatabase",
