@@ -8,8 +8,10 @@ Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING
 
+import numpy as np
 import sympy as sp
 
 from .evaluation import (
@@ -20,6 +22,56 @@ from .evaluation import (
 
 if TYPE_CHECKING:
     from mqtools.quiver import Quiver
+
+
+def _combine_flux_series(
+    hs_int: list | sp.Expr,
+    hs_half: list | sp.Expr,
+    as_list: bool,
+    refined: bool,
+) -> list | sp.Expr:
+    """Combines integer and half-integer flux sector Hilbert series.
+
+    For orthosymplectic quivers, integer and half-integer magnetic fluxes
+    contribute respectively to integer and half-integer powers of t. When
+    `refined=True`, the half-integer sector is weighted by the discrete
+    Z2 magnetic flux parity fugacity `w`. When `refined=False`, `w = 1`.
+
+    Args:
+        hs_int (list | sp.Expr): Series from integer flux sector.
+        hs_half (list | sp.Expr): Series from half-integer flux sector.
+        as_list (bool): Whether the inputs/outputs are coefficient lists.
+        refined (bool): Whether discrete fugacity `w` is preserved.
+
+    Returns:
+        list | sp.Expr: Unified series.
+    """
+    if as_list:
+        max_len = max(len(hs_int), len(hs_half))
+        pad_int = list(hs_int) + [0] * (max_len - len(hs_int))
+        pad_half = list(hs_half) + [0] * (max_len - len(hs_half))
+        if refined:
+            w = sp.Symbol("w", positive=True)
+            return [
+                sp.expand(sp.sympify(a) + sp.sympify(b) * w)
+                for a, b in zip(pad_int, pad_half, strict=False)
+            ]
+        else:
+            return [
+                int(a) + int(b)
+                if (
+                    isinstance(a, (int, np.integer))
+                    and isinstance(b, (int, np.integer))
+                )
+                else sp.expand(sp.sympify(a) + sp.sympify(b))
+                for a, b in zip(pad_int, pad_half, strict=False)
+            ]
+    else:
+        if refined:
+            w = sp.Symbol("w", positive=True)
+            return sp.expand(hs_int + w * hs_half)
+        else:
+            return sp.expand(hs_int + hs_half)
 
 
 def hilbert_series_coulomb_branch(
@@ -70,24 +122,34 @@ def hilbert_series_coulomb_branch(
             Defaults to False.
 
     Returns:
-        If the quiver is purely unitary:
-            List or sympy.Expr: The evaluated Coulomb branch Hilbert series.
-        If the quiver contains orthosymplectic nodes:
-            Tuple: (HS_integer, HS_half_integer), where each element is a
-                List or sympy.Expr.
+        list | sp.Expr: The evaluated Coulomb branch Hilbert series. For
+            orthosymplectic quivers, this is the unified sum of integer and
+            half-integer flux sectors (weighted by discrete fugacity w if
+            refined=True, or w=1 if refined=False).
     """
     if max_flux is None:
         max_flux = order
     2 * order
 
     has_ortho = False
+    has_unitary = False
     for n in quiver.graph.nodes():
         node_data = quiver.graph.nodes[n]["data"]
         if not getattr(node_data, "is_flavor", False):
             alg = getattr(node_data, "algebra", "U")
             if alg in ("SO", "USp"):
                 has_ortho = True
-                break
+            elif alg == "U":
+                has_unitary = True
+
+    if has_ortho and has_unitary and refined:
+        warnings.warn(
+            "Continuous topological fugacities for unitary nodes are currently "
+            "not implemented in mixed orthosymplectic-unitary quivers; "
+            "refinement is evaluated purely via the discrete Z2 fugacity 'w'.",
+            UserWarning,
+            stacklevel=2,
+        )
 
     if has_ortho:
         if decoupling_node is None:
@@ -103,7 +165,7 @@ def hilbert_series_coulomb_branch(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            refined,
+            refined=False,
             half_integer=False,
             double_charge=double_charge,
         )
@@ -118,11 +180,13 @@ def hilbert_series_coulomb_branch(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            refined,
+            refined=False,
             half_integer=True,
             double_charge=double_charge,
         )
-        return (hs_int, hs_half)
+        return _combine_flux_series(
+            hs_int, hs_half, as_list=as_list, refined=refined
+        )
     else:
         return _evaluate_hs_coulomb(
             quiver,
@@ -196,10 +260,10 @@ def hilbert_series_coulomb_branch_wreathed(
             Defaults to False.
 
     Returns:
-        If the quiver is purely unitary:
-            List or sympy.Expr: Averaged twisted Coulomb branch Hilbert series.
-        If the quiver contains orthosymplectic nodes:
-            Tuple: (HS_integer, HS_half_integer).
+        list | sp.Expr: Averaged twisted Coulomb branch Hilbert series. For
+            orthosymplectic quivers, this is the unified sum of integer and
+            half-integer flux sectors (weighted by discrete fugacity w if
+            refined=True, or w=1 if refined=False).
     """
     from mqtools.analysis import generate_subgroup, get_symmetries
 
@@ -215,13 +279,24 @@ def hilbert_series_coulomb_branch_wreathed(
         max_flux = order
 
     has_ortho = False
+    has_unitary = False
     for n in quiver.graph.nodes():
         node_data = quiver.graph.nodes[n]["data"]
         if not getattr(node_data, "is_flavor", False):
             alg = getattr(node_data, "algebra", "U")
             if alg in ("SO", "USp"):
                 has_ortho = True
-                break
+            elif alg == "U":
+                has_unitary = True
+
+    if has_ortho and has_unitary and refined:
+        warnings.warn(
+            "Continuous topological fugacities for unitary nodes are currently "
+            "not implemented in mixed orthosymplectic-unitary quivers; "
+            "refinement is evaluated purely via the discrete Z2 fugacity 'w'.",
+            UserWarning,
+            stacklevel=2,
+        )
 
     if has_ortho:
         if decoupling_node is None:
@@ -238,9 +313,9 @@ def hilbert_series_coulomb_branch_wreathed(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            refined,
-            False,
-            double_charge,
+            refined=False,
+            half_integer=False,
+            double_charge=double_charge,
         )
         hs_half = _average_twisted_hs(
             quiver,
@@ -254,11 +329,13 @@ def hilbert_series_coulomb_branch_wreathed(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            refined,
-            True,
-            double_charge,
+            refined=False,
+            half_integer=True,
+            double_charge=double_charge,
         )
-        return (hs_int, hs_half)
+        return _combine_flux_series(
+            hs_int, hs_half, as_list=as_list, refined=refined
+        )
     else:
         return _average_twisted_hs(
             quiver,
