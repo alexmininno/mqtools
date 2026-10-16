@@ -59,7 +59,13 @@ def pe(
 
 
 @singledispatch
-def pe(expr, variables=None, order=10, as_list=False, fugacities=None):
+def pe(
+    expr,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
+):
     """Plethystic Exponential.
 
     PE[f(t)] = exp( sum_{k>=1} f(t^k) / k )
@@ -74,7 +80,11 @@ def pe(expr, variables=None, order=10, as_list=False, fugacities=None):
 
 @pe.register(list)
 def _(
-    expr: list, variables=None, order=10, as_list=False, fugacities=None
+    expr: list,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,
 ):
     hs_list = expr
     N = len(hs_list) - 1
@@ -178,7 +188,13 @@ def pl(
 
 
 @singledispatch
-def pl(expr, variables=None, order=10, as_list=False, fugacities=None):
+def pl(
+    expr,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
+):
     """Plethystic Logarithm — inverse of PE.
 
     PL[f(t)] = sum_{k>=1} mu(k)/k * log(f(t^k))
@@ -193,7 +209,11 @@ def pl(expr, variables=None, order=10, as_list=False, fugacities=None):
 
 @pl.register(list)
 def _(
-    expr: list, variables=None, order=10, as_list=False, fugacities=None
+    expr: list,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,
 ):
     hs_list = expr
     if not hs_list:
@@ -328,7 +348,13 @@ def pef(
 
 
 @singledispatch
-def pef(expr, variables=None, order=10, as_list=False, fugacities=None):
+def pef(
+    expr,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
+):
     """Fermionic Plethystic Exponential.
 
     PEF[f(t)] = exp( sum_{k>=1} (-1)^(k+1) f(t^k) / k )
@@ -343,7 +369,11 @@ def pef(expr, variables=None, order=10, as_list=False, fugacities=None):
 
 @pef.register(list)
 def _(
-    expr: list, variables=None, order=10, as_list=False, fugacities=None
+    expr: list,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,
 ):
     hs_list = expr
     N = len(hs_list) - 1
@@ -449,7 +479,13 @@ def plf(
 
 
 @singledispatch
-def plf(expr, variables=None, order=10, as_list=False, fugacities=None):
+def plf(
+    expr,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
+):
     """Fermionic Plethystic Logarithm — inverse of PEF.
 
     PLF[f(t)] = sum_{k>=1} mu(k) * (-1)^(k+1) / k * log(f(t^k))
@@ -464,7 +500,11 @@ def plf(expr, variables=None, order=10, as_list=False, fugacities=None):
 
 @plf.register(list)
 def _(
-    expr: list, variables=None, order=10, as_list=False, fugacities=None
+    expr: list,
+    variables=None,  # noqa: ARG001
+    order=10,  # noqa: ARG001
+    as_list=False,  # noqa: ARG001
+    fugacities=None,
 ):
     hs_list = expr
     if not hs_list:
@@ -948,10 +988,10 @@ class PolySeries:
 @pe.register(PolySeries)
 def _(
     expr: PolySeries,
-    variables=None,
+    variables=None,  # noqa: ARG001
     order=10,
-    as_list=False,
-    fugacities=None,
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
 ):
     num_vars = _infer_num_vars(expr)
     return PolySeries._plethystic_exp(expr, order, num_vars)
@@ -960,10 +1000,10 @@ def _(
 @pl.register(PolySeries)
 def _(
     expr: PolySeries,
-    variables=None,
+    variables=None,  # noqa: ARG001
     order=10,
-    as_list=False,
-    fugacities=None,
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
 ):
     return PolySeries._plethystic_log(expr, order)
 
@@ -971,10 +1011,10 @@ def _(
 @pef.register(PolySeries)
 def _(
     expr: PolySeries,
-    variables=None,
+    variables=None,  # noqa: ARG001
     order=10,
-    as_list=False,
-    fugacities=None,
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
 ):
     num_vars = _infer_num_vars(expr)
     return PolySeries._fermionic_exp(expr, order, num_vars)
@@ -983,9 +1023,9 @@ def _(
 @plf.register(PolySeries)
 def _(
     expr: PolySeries,
-    variables=None,
+    variables=None,  # noqa: ARG001
     order=10,
-    as_list=False,
-    fugacities=None,
+    as_list=False,  # noqa: ARG001
+    fugacities=None,  # noqa: ARG001
 ):
     return PolySeries._fermionic_log(expr, order)

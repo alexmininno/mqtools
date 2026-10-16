@@ -15,7 +15,7 @@ class TRhoSigmaMerger:
     def merge(
         partitions: list[list[int]], central_node_type: str = "U"
     ) -> Quiver:
-        """Merges partitions `rho` into a star Quiver by gauging flavor nodes.
+        r"""Merges partitions `rho` into a star Quiver by gauging flavor nodes.
 
         Args:
             partitions (list[list[int]]): List of integer partitions, where each

@@ -33,7 +33,7 @@ def r_usp(a: int) -> int:
 
 
 def _normalize_partition_algebra(algebra: str) -> str:
-    """Normalize classical algebra or group identifiers to Cartan family codes."""
+    """Normalize algebra or group identifiers to Cartan family codes."""
     raw = algebra.strip()
     upper = raw.upper()
     if upper in ("A", "SU", "U") or (
@@ -67,7 +67,7 @@ def _explain_partition_failure(
     dual: bool = False,
     name: str = "partition",
 ) -> str | None:
-    """Return a human-readable explanation if `partition` is invalid, else None."""
+    """Return an explanation if `partition` is invalid, else None."""
     fam = _normalize_partition_algebra(algebra)
     base_fam = "C" if fam == "C_PRIME" else fam
 
@@ -76,7 +76,10 @@ def _explain_partition_failure(
             f"Invalid {name}={partition!r}: expected a non-empty list of "
             f"positive integers in non-increasing order."
         )
-    if not all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in partition):
+    if not all(
+        isinstance(x, int) and not isinstance(x, bool) and x > 0
+        for x in partition
+    ):
         return (
             f"Invalid {name}={list(partition)}: all parts must be positive "
             f"integers (> 0)."
@@ -90,7 +93,9 @@ def _explain_partition_failure(
             )
 
     total = sum(partition)
-    type_label = f"dual {base_fam}-partition" if dual else f"{base_fam}-partition"
+    type_label = (
+        f"dual {base_fam}-partition" if dual else f"{base_fam}-partition"
+    )
 
     if n is not None and total != n:
         return (
@@ -191,7 +196,7 @@ def is_partition(
     n: int | None = None,
     dual: bool = False,
 ) -> bool:
-    r"""Evaluates whether an integer sequence is a valid classical or dual partition.
+    r"""Evaluates if a sequence is a valid classical or dual partition.
 
     For a classical Lie group $G$, nilpotent orbits in $\mathfrak{g}$ are
     labeled by integer partitions $\lambda = (\lambda_1 \ge \lambda_2 \ge \dots
@@ -221,8 +226,9 @@ def is_partition(
         n (int | None, optional): Expected total sum $\sum_i \lambda_i$. If
             `None`, only parity constraints on the sum are enforced. Defaults
             to `None`.
-        dual (bool, optional): If `True`, validates that `dual_partition(partition)`
-            is an admissible partition of `algebra`. Defaults to `False`.
+        dual (bool, optional): If `True`, validates that
+            `dual_partition(partition)` is an admissible partition of
+            `algebra`. Defaults to `False`.
 
     Returns:
         bool: `True` if `partition` satisfies all structural and parity
@@ -239,7 +245,7 @@ def is_partition(
 def collapse_partition(
     partition: list[int], algebra: str = "A"
 ) -> list[int]:
-    r"""Computes the unique maximal B-, C-, or D-partition dominated by `partition`.
+    r"""Computes the maximal B-, C-, or D-partition dominated by `partition`.
 
     Given an arbitrary partition $\lambda$ of $M$ (where $M = 2N+1$ is odd for
     type B and $M = 2N$ is even for types C and D), the collapse operation
@@ -251,10 +257,11 @@ def collapse_partition(
     Following Collingwood--McGovern (Lemma 6.3.3), while $\lambda$ contains
     parts of the forbidden parity (even parts for types B and D; odd parts for
     type C) with odd multiplicity, let $q$ be the largest such part and $i$ be
-    the index of the last occurrence of $q$ in $\lambda$. The part $\lambda_i = q$
-    is decremented to $q - 1$, and the earliest subsequent entry $\lambda_j$
-    ($j > i$, with $\lambda$ padded by a trailing zero) satisfying
-    $\lambda_j \le q - 2$ and $\lambda_{j-1} > \lambda_j$ is incremented by $1$.
+    the index of the last occurrence of $q$ in $\lambda$. The part
+    $\lambda_i = q$ is decremented to $q - 1$, and the earliest subsequent
+    entry $\lambda_j$ ($j > i$, with $\lambda$ padded by a trailing zero)
+    satisfying $\lambda_j \le q - 2$ and $\lambda_{j-1} > \lambda_j$ is
+    incremented by $1$.
 
     Args:
         partition (list[int]): Non-increasing positive integer partition.
@@ -283,7 +290,8 @@ def collapse_partition(
     if base_fam in ("C", "D") and total % 2 != 0:
         raise ValueError(
             f"Cannot {base_fam}-collapse partition={list(partition)}: sum is "
-            f"{total} (odd), but a {base_fam}-partition requires an even sum 2N."
+            f"{total} (odd), but a {base_fam}-partition requires an even "
+            f"sum 2N."
         )
 
     p = list(partition)
@@ -315,7 +323,7 @@ def collapse_partition(
 def spaltenstein_dual(
     partition: list[int], algebra: str = "A"
 ) -> list[int]:
-    r"""Computes the Barbasch--Vogan / Spaltenstein dual partition $\sigma^\vee$.
+    r"""Computes the Barbasch--Vogan / Spaltenstein dual $\sigma^\vee$.
 
     Maps a partition $\sigma$ of a classical group $G$ to its dual partition
     $\sigma^\vee$ in the Langlands dual group $G^\vee$ (or self-dual $USp'(2N)$)
@@ -374,7 +382,8 @@ def t_su_ranks(
     In $T^\sigma_\rho[SU(N)]$, both $\rho$ and $\sigma$ are A-partitions of $N$.
     With $\hat{\sigma} = \sigma^T$, the flavor ranks are $M_j = \hat{\sigma}_j
     - \hat{\sigma}_{j+1}$ and the unitary gauge ranks are
-    $N_j = \sum_{k=j+1}^{\ell'} \rho_k - \sum_{i=j+1}^{\hat{\ell}} \hat{\sigma}_i$.
+    $N_j = \sum_{k=j+1}^{\ell'} \rho_k - \sum_{i=j+1}^{\hat{\ell}}
+    \hat{\sigma}_i$.
 
     Args:
         rho (list[int]): A-partition $\rho$ of $N$.
@@ -726,7 +735,7 @@ def t_usp_prime_ranks(
         result.append(((g_alg, g_n), (f_alg, f_n)))
 
     return list(reversed(result))
-    
+
 
 def _build_orthosymplectic_quiver(
     ranks: list[tuple[tuple[str, int], tuple[str, int]]],

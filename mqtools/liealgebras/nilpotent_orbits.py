@@ -6,8 +6,6 @@ $\mathfrak{sl}_2$-triples, weighted Dynkin diagrams, and representation
 branching decompositions.
 """
 
-from collections import Counter
-
 import numpy as np
 
 from ..utils import dual_partition

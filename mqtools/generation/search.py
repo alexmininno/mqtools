@@ -65,7 +65,7 @@ def get_partitions(n: int, algebra: str = "A") -> list[list[int]]:
 
 
 class StarQuiverDatabase:
-    """Generator for creating databases of star-shaped quivers.
+    r"""Generator for creating databases of star-shaped quivers.
 
     A star-shaped quiver consists of a central gauge node with `k`
     $T_\\rho[G]$ tails attached. This class generates configurations that
@@ -82,7 +82,7 @@ class StarQuiverDatabase:
         max_cb: int | None = None,
         central_node_type: str = "U",
     ):
-        """Initialize the database iterator for star-shaped quivers.
+        r"""Initialize the database iterator for star-shaped quivers.
 
         Args:
             N (int): Dimension $N$ of the central gauge group ($U(N)$,
