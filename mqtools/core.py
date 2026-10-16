@@ -91,7 +91,6 @@ class CoreQuiver:
             graph_type (str): Type of the quiver graph (e.g., 'A' for simply
                 laced, 'B', 'C', 'D' for folded quivers). Defaults to 'A'.
         """
-        self.nodes_data = node_list
         self.graph_type = graph_type
         # We use a Graph where 'weight' represents the number of edges
         self.graph = nx.Graph()
@@ -124,6 +123,11 @@ class CoreQuiver:
         """List[QuiverNode]: QuiverNode objects ordered by graph indices."""
         # Return nodes in order of indices 0..n-1
         return [self.graph.nodes[i]["data"] for i in sorted(self.graph.nodes())]
+
+    @property
+    def nodes_data(self) -> list[QuiverNode]:
+        """List[QuiverNode]: Dynamic compatibility accessor for quiver nodes."""
+        return self.nodes
 
     def get_adj_matrix(self) -> list[list[float]]:
         """Returns the adjacency matrix representation of the quiver.

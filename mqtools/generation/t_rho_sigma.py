@@ -5,7 +5,7 @@ symplectic gauge groups parametrized by pairs of dual partitions.
 """
 
 from ..quiver import Quiver, QuiverNode
-from ..utils import dual_partition as dual_partition
+from ..utils import dual_partition
 
 
 def r_o_even(a: int) -> int:

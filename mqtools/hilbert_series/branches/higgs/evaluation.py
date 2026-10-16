@@ -424,7 +424,7 @@ def _evaluate_hs_higgs(
 
     res_orders = []
     for n in range(2 * order + 1):
-        if n <= res.max_order and res.coeffs[n]:
+        if n <= res.order and res.coeffs[n]:
             res_orders.append(ResPoly(res.coeffs[n], actual_vars))
         else:
             res_orders.append(None)

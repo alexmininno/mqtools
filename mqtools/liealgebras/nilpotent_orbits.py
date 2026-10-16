@@ -30,7 +30,6 @@ __all__ = [
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",
     "classical_partition_to_weighted_dynkin",
-    "dual_partition",
 ]
 
 

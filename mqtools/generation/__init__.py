@@ -15,7 +15,6 @@ from .search import (
     get_partitions,
 )
 from .t_rho_sigma import (
-    dual_partition,
     t_so_even,
     t_so_odd,
     t_su,
@@ -33,7 +32,6 @@ __all__ = [
     "QuotientQuivers",
     "StarQuiverDatabase",
     "TRhoSigmaMerger",
-    "dual_partition",
     "get_partitions",
     "t_so_even",
     "t_so_odd",

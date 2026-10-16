@@ -163,16 +163,10 @@ class SubQuiverIterator:
                     indices = sorted(nodes_subset)
                     subgraph = self.quiver.graph.subgraph(indices).copy()
                     yield SubQuiver(
-                        (
-                            self.parent_quiver
-                            if hasattr(self, "parent_quiver")
-                            else self.quiver
-                        ),
+                        self.quiver,
                         indices,
                         subgraph,
                     )
-                    # Note: Original code used self.quiver. I kept it.
-                    # Wait, subquiver constructor expects parent_quiver.
 
                 # 2. Generate next size candidates
                 if size < self.max_nodes:

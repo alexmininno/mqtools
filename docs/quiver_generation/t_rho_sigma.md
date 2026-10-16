@@ -19,7 +19,7 @@ where $\Theta(x) = 1$ for $x \geq 0$ and $0$ otherwise.
 
 **Example Usage:**
 ```python
-from mqtools.generation.t_rho_sigma import dual_partition
+from mqtools.utils import dual_partition
 
 # Dual partition of [3, 1, 1]
 print(dual_partition([3, 1, 1]))

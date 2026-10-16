@@ -27,7 +27,6 @@ class BaseDiagram:
             quiver (Quiver): The initial quiver defining the parent
                 theory.
         """
-        self.parent_quiver = quiver
         self.quiver = quiver
         self.graph = nx.DiGraph()
         # theory_store: {node_id: Quiver}
@@ -35,6 +34,11 @@ class BaseDiagram:
         # hash_map: {hash_str: [node_id1, node_id2, ...]}
         self.hash_map: dict[str, list[int]] = {}
         self._node_counter = 0
+
+    @property
+    def parent_quiver(self) -> Quiver:
+        """Compatibility property for legacy parent_quiver access."""
+        return self.quiver
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
         """Generates a Weisfeiler-Lehman graph hash for a quiver."""

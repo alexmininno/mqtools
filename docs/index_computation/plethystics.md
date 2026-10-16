@@ -221,21 +221,21 @@ Output:
 Memory check passed.
 ```
 
-### `PolySeries.prune_eps`
-The `prune_eps` method truncates elements from the sparse coefficient dictionaries whose absolute values are below a given threshold $\epsilon$. For a given coefficient tuple $k = (k_1, \dots, k_N)$ at order $n$, the element is removed if:
+### `PolySeries.prune_tol`
+The `prune_tol` method truncates elements from the sparse coefficient dictionaries whose absolute values are below a given threshold $\text{tol}$. For a given coefficient tuple $k = (k_1, \dots, k_N)$ at order $n$, the element is removed if:
 \begin{equation}
-|c_n(k_1, \dots, k_N)| < \epsilon
+|c_n(k_1, \dots, k_N)| < \text{tol}
 \end{equation}
 This procedure removes negligible floating-point artifacts during algebraic manipulations.
 
 **Arguments:**
-- `tol` (float, default: `1e-12`): The numerical threshold $\epsilon$.
+- `tol` (float, default: `1e-12`): The numerical tolerance threshold.
 
 ```python
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
 ps = PolySeries([{(0,): 1.0, (1,): 1e-15}], order=0)
-ps.prune_eps(tol=1e-12)
+ps.prune_tol(tol=1e-12)
 print("ps pruned:", ps.coeffs)
 ```
 Output:

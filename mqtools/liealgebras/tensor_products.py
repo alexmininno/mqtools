@@ -41,7 +41,7 @@ class RepSum(dict):
         """Add two representation sums sharing the same root space."""
         if not isinstance(other, RepSum):
             raise TypeError("Can only add RepSum to RepSum.")
-        if self.root_space.alg_str != other.root_space.alg_str:
+        if self.root_space.algebra != other.root_space.algebra:
             raise ValueError("Root spaces must match.")
         res = RepSum(self.root_space)
         for w, m in self.items():
@@ -57,7 +57,7 @@ class RepSum(dict):
         """Subtract one representation sum from another."""
         if not isinstance(other, RepSum):
             raise TypeError("Can only subtract RepSum from RepSum.")
-        if self.root_space.alg_str != other.root_space.alg_str:
+        if self.root_space.algebra != other.root_space.algebra:
             raise ValueError("Root spaces must match.")
         res = RepSum(self.root_space)
         for w, m in self.items():
@@ -111,7 +111,7 @@ def _repsum_to_slansky(irrep_sum: RepSum) -> RepSum:
         RepSum: Formal direct sum with keys converted to Slansky ordering.
     """
     rs = irrep_sum.root_space
-    comps = [s.strip() for s in rs.alg_str.split("+") if s.strip()]
+    comps = [s.strip() for s in rs.algebra.split("+") if s.strip()]
     ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
 
     new_res = RepSum(rs)
@@ -147,10 +147,10 @@ def decompose_product(
     Returns:
         RepSum: Direct sum decomposition of the tensor product.
     """
-    if irrep1.rs.alg_str != irrep2.rs.alg_str:
+    if irrep1.root_space.algebra != irrep2.root_space.algebra:
         raise ValueError("Representations must belong to the same root space.")
 
-    rs = irrep1.rs
+    rs = irrep1.root_space
     system1 = irrep1.generate_full_weight_system()
     hw2 = np.array(irrep2.highest_weight)
     rho = np.ones(rs.rank, dtype=int)

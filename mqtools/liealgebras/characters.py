@@ -96,7 +96,7 @@ def _fug_roots(algebra, fugacities, slansky: bool = False):
         alg_str = algebra
     else:
         rs = algebra
-        alg_str = rs.alg_str
+        alg_str = rs.algebra
 
     pos_roots = rs.get_positive_roots_dynkin()
     if slansky:
@@ -511,7 +511,7 @@ def character_decomposition(
         # O(N) Highest Weight Search
         def get_level(weight):
             w_b = (
-                dynkin_slansky_to_bourbaki(rs.alg_str, weight)
+                dynkin_slansky_to_bourbaki(rs.algebra, weight)
                 if slansky
                 else weight
             )

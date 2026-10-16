@@ -596,9 +596,14 @@ class PolySeries:
                 orders. Defaults to 10_000_000.
         """
         self.coeffs = coeffs
-        self.max_order = order
+        self.order = order
         self.min_free_gb = min_free_gb
         self.max_terms = max_terms
+
+    @property
+    def max_order(self):
+        """Compatibility property for legacy max_order attribute."""
+        return self.order
 
     # ------------------------------------------------------------------
     # Constructors
@@ -667,9 +672,9 @@ class PolySeries:
                 # We don't want to spam, so we just print if it's really tight
                 pass  # Currently muted to avoid flooding tqdm
 
-    def prune_eps(self, tol=1e-12):
+    def prune_tol(self, tol=1e-12):
         """Drop near-zero coefficients."""
-        for n in range(self.max_order + 1):
+        for n in range(self.order + 1):
             c = self.coeffs[n]
             to_del = [k for k, v in c.items() if abs(v) < tol]
             for k in to_del:
@@ -681,22 +686,22 @@ class PolySeries:
 
     def __add__(self, other):
         """Add two polynomial series order-by-order."""
-        res = [self.coeffs[n].copy() for n in range(self.max_order + 1)]
-        for n in range(min(self.max_order, other.max_order) + 1):
+        res = [self.coeffs[n].copy() for n in range(self.order + 1)]
+        for n in range(min(self.order, other.order) + 1):
             for k, v in other.coeffs[n].items():
                 res[n][k] = res[n].get(k, 0) + v
-        out = PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
-        out.prune_eps()
+        out = PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+        out.prune_tol()
         return out
 
     def __mul__(self, other):
         """Compute Cauchy product of two polynomial series."""
-        res = [defaultdict(int) for _ in range(self.max_order + 1)]
-        for n1 in range(self.max_order + 1):
+        res = [defaultdict(int) for _ in range(self.order + 1)]
+        for n1 in range(self.order + 1):
             c1 = self.coeffs[n1]
             if not c1:
                 continue
-            for n2 in range(self.max_order + 1 - n1):
+            for n2 in range(self.order + 1 - n1):
                 c2 = other.coeffs[n2]
                 if not c2:
                     continue
@@ -708,8 +713,8 @@ class PolySeries:
                         )
                         tgt[key] += v1 * v2
         res = [dict(c) for c in res]
-        out = PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
-        out.prune_eps()
+        out = PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+        out.prune_tol()
         out.check_memory()
         return out
 
@@ -733,7 +738,7 @@ class PolySeries:
                     if all(k[i] == 0 for i in var_indices)
                 }
             )
-        return PolySeries(res, self.max_order, self.min_free_gb, self.max_terms)
+        return PolySeries(res, self.order, self.min_free_gb, self.max_terms)
 
     def get_constant_term_series(self):
         """List of scalar constants (one per ``t^n``) at zero exponent."""
@@ -743,7 +748,7 @@ class PolySeries:
                 zero_key = tuple([0] * len(next(iter(c))))
                 break
         if zero_key is None:
-            return [0.0] * (self.max_order + 1)
+            return [0.0] * (self.order + 1)
         return [c.get(zero_key, 0.0) for c in self.coeffs]
 
     # ------------------------------------------------------------------
@@ -790,7 +795,7 @@ class PolySeries:
         out = cls(
             [dict(c) for c in a_coeffs], order, expr.min_free_gb, expr.max_terms
         )
-        out.prune_eps()
+        out.prune_tol()
         out.check_memory()
         return out
 
@@ -824,7 +829,7 @@ class PolySeries:
         out = cls(
             [dict(c) for c in l_coeffs], order, expr.min_free_gb, expr.max_terms
         )
-        out.prune_eps()
+        out.prune_tol()
         return out
 
     @classmethod
@@ -865,7 +870,7 @@ class PolySeries:
         out = cls(
             [dict(c) for c in a_coeffs], order, expr.min_free_gb, expr.max_terms
         )
-        out.prune_eps()
+        out.prune_tol()
         out.check_memory()
         return out
 
@@ -931,7 +936,7 @@ class PolySeries:
                     exponents[var_to_idx[factor]] = 1
             c[tuple(exponents)] += complex(coeff)
         s.coeffs[t_power] = dict(c)
-        s.prune_eps()
+        s.prune_tol()
         return s
 
 

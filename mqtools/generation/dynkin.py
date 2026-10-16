@@ -42,13 +42,17 @@ class AffineDynkinQuivers:
                 Weisfeiler-Lehman hashes.
         """
         self.rank_limit = rank_limit
-        self.rank_algebra = rank_limit
         self.min_hb = min_hb
         self.max_hb = max_hb
         self.min_cb = min_cb
         self.max_cb = max_cb
         self.algebra = algebra
         self.unique = unique
+
+    @property
+    def rank_algebra(self) -> int:
+        """Compatibility property for legacy rank_algebra attribute."""
+        return self.rank_limit
 
     @staticmethod
     def get_an(n: int) -> Quiver:

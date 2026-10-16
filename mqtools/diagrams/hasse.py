@@ -52,7 +52,7 @@ class HasseDiagram(BaseDiagram):
         if allowed_transitions is None:
             allowed_transitions = ["kraft_procesi"]
 
-        root_id = self._add_quiver_node(self.parent_quiver)
+        root_id = self._add_quiver_node(self.quiver)
         queue = [(root_id, 0)]
         processed = set()
 
@@ -203,7 +203,7 @@ class HasseDiagram(BaseDiagram):
         """
         from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
 
-        target_dim = self.parent_quiver.dim_cb()
+        target_dim = self.quiver.dim_cb()
         return NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
 
     def get_spines(self) -> dict:

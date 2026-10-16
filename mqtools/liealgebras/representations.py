@@ -207,24 +207,24 @@ class Representation:
         if slansky != root_space.slansky:
             if slansky:
                 highest_weight = dynkin_slansky_to_bourbaki(
-                    root_space.alg_str, highest_weight
+                    root_space.algebra, highest_weight
                 )
             else:
                 highest_weight = dynkin_bourbaki_to_slansky(
-                    root_space.alg_str, highest_weight
+                    root_space.algebra, highest_weight
                 )
-        self.rs = root_space
+        self.root_space = root_space
         self.highest_weight = tuple(highest_weight)
         self._multiplicities = {}
         self._build_metric_matrix()
 
-        self.dominant_weights = self.rs.dominant_weight_system(
-            self.highest_weight, slansky=self.rs.slansky
+        self.dominant_weights = self.root_space.dominant_weight_system(
+            self.highest_weight, slansky=self.root_space.slansky
         )
 
         def level(weight):
             diff_dynkin = np.array(self.highest_weight) - np.array(weight)
-            c = np.dot(diff_dynkin, self.rs.cartan_matrix_inv)
+            c = np.dot(diff_dynkin, self.root_space.cartan_matrix_inv)
             return round(sum(c))
 
         self.dominant_weights.sort(key=level)
@@ -235,8 +235,8 @@ class Representation:
         Evaluates scalar products $(\lambda, \mu)$ across the dominant weight
         lattice.
         """
-        cartan = self.rs.cartan_matrix
-        n = self.rs.rank
+        cartan = self.root_space.cartan_matrix
+        n = self.root_space.rank
         d_diag = [Fraction(1, 1)] * n
         unvisited = set(range(n))
 
@@ -273,13 +273,21 @@ class Representation:
         Evaluates the inner product in the Dynkin basis (floating point for
         performance).
         """
-        if slansky != self.rs.slansky:
+        if slansky != self.root_space.slansky:
             if slansky:
-                weight1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight1)
-                weight2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight2)
+                weight1 = dynkin_slansky_to_bourbaki(
+                    self.root_space.algebra, weight1
+                )
+                weight2 = dynkin_slansky_to_bourbaki(
+                    self.root_space.algebra, weight2
+                )
             else:
-                weight1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight1)
-                weight2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight2)
+                weight1 = dynkin_bourbaki_to_slansky(
+                    self.root_space.algebra, weight1
+                )
+                weight2 = dynkin_bourbaki_to_slansky(
+                    self.root_space.algebra, weight2
+                )
         v1 = np.array(weight1, dtype=float)
         v2 = np.array(weight2, dtype=float)
         return float(np.dot(v1, np.dot(self.G, v2)))
@@ -289,13 +297,21 @@ class Representation:
 
         Uses the exact SymPy Cartan metric in the Dynkin basis.
         """
-        if slansky != self.rs.slansky:
+        if slansky != self.root_space.slansky:
             if slansky:
-                weight1 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight1)
-                weight2 = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight2)
+                weight1 = dynkin_slansky_to_bourbaki(
+                    self.root_space.algebra, weight1
+                )
+                weight2 = dynkin_slansky_to_bourbaki(
+                    self.root_space.algebra, weight2
+                )
             else:
-                weight1 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight1)
-                weight2 = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight2)
+                weight1 = dynkin_bourbaki_to_slansky(
+                    self.root_space.algebra, weight1
+                )
+                weight2 = dynkin_bourbaki_to_slansky(
+                    self.root_space.algebra, weight2
+                )
         v1 = sp.Matrix(weight1).T
         v2 = sp.Matrix(weight2)
         return (v1 * self.G_sp * v2)[0, 0]
@@ -306,27 +322,38 @@ class Representation:
         Sequentially applies Weyl reflections on coordinates with negative
         Dynkin labels until the resulting weight lies in the dominant chamber.
         """
-        if slansky != self.rs.slansky:
+        if slansky != self.root_space.slansky:
             if slansky:
-                weight = dynkin_slansky_to_bourbaki(self.rs.alg_str, weight)
+                weight = dynkin_slansky_to_bourbaki(
+                    self.root_space.algebra, weight
+                )
             else:
-                weight = dynkin_bourbaki_to_slansky(self.rs.alg_str, weight)
+                weight = dynkin_bourbaki_to_slansky(
+                    self.root_space.algebra, weight
+                )
         curr = tuple(weight)
         while not all(
             curr[i] >= 0
-            for i in range(self.rs.rank)
-            if self.rs.cartan_matrix[i, i] > 0
+            for i in range(self.root_space.rank)
+            if self.root_space.cartan_matrix[i, i] > 0
         ):
-            for i in range(self.rs.rank):
-                if self.rs.cartan_matrix[i, i] > 0 and curr[i] < 0:
-                    curr = self.rs.weyl_reflect(
-                        curr, i, slansky=self.rs.slansky
+            for i in range(self.root_space.rank):
+                if (
+                    self.root_space.cartan_matrix[i, i] > 0
+                    and curr[i] < 0
+                ):
+                    curr = self.root_space.weyl_reflect(
+                        curr, i, slansky=self.root_space.slansky
                     )
-        if slansky != self.rs.slansky:
+        if slansky != self.root_space.slansky:
             if slansky:
-                curr = dynkin_bourbaki_to_slansky(self.rs.alg_str, curr)
+                curr = dynkin_bourbaki_to_slansky(
+                    self.root_space.algebra, curr
+                )
             else:
-                curr = dynkin_slansky_to_bourbaki(self.rs.alg_str, curr)
+                curr = dynkin_slansky_to_bourbaki(
+                    self.root_space.algebra, curr
+                )
         return curr
 
     def weight_multiplicity_dominant(
@@ -336,14 +363,14 @@ class Representation:
 
         Evaluates Freudenthal's multiplicity formula recursively.
         """
-        if slansky != self.rs.slansky:
+        if slansky != self.root_space.slansky:
             if slansky:
                 dominant_weight = dynkin_slansky_to_bourbaki(
-                    self.rs.alg_str, dominant_weight
+                    self.root_space.algebra, dominant_weight
                 )
             else:
                 dominant_weight = dynkin_bourbaki_to_slansky(
-                    self.rs.alg_str, dominant_weight
+                    self.root_space.algebra, dominant_weight
                 )
 
         if dominant_weight in self._multiplicities:
@@ -353,7 +380,7 @@ class Representation:
             self._multiplicities[dominant_weight] = sp.Rational(1)
             return sp.Rational(1)
 
-        rho = tuple([1] * self.rs.rank)
+        rho = tuple([1] * self.root_space.rank)
         lambda_rho = tuple(
             x + y for x, y in zip(self.highest_weight, rho, strict=False)
         )
@@ -362,31 +389,33 @@ class Representation:
         )
 
         denom = self.inner_product(
-            lambda_rho, lambda_rho, slansky=self.rs.slansky
-        ) - self.inner_product(mu_rho, mu_rho, slansky=self.rs.slansky)
+            lambda_rho, lambda_rho, slansky=self.root_space.slansky
+        ) - self.inner_product(mu_rho, mu_rho, slansky=self.root_space.slansky)
         if denom == 0:
             return sp.Rational(0)
 
         total = sp.Rational(0)
-        pos_roots_d = self.rs.get_positive_roots_dynkin()
+        pos_roots_d = self.root_space.get_positive_roots_dynkin()
 
         for alpha in pos_roots_d:
             k = 1
             while True:
                 w_k = tuple(
                     dominant_weight[i] + k * alpha[i]
-                    for i in range(self.rs.rank)
+                    for i in range(self.root_space.rank)
                 )
-                ref_w_k = self.reflect_to_dominant(w_k, slansky=self.rs.slansky)
+                ref_w_k = self.reflect_to_dominant(
+                    w_k, slansky=self.root_space.slansky
+                )
                 if ref_w_k not in self.dominant_weights:
                     break
                 m_wk = self.weight_multiplicity_dominant(
-                    ref_w_k, slansky=self.rs.slansky
+                    ref_w_k, slansky=self.root_space.slansky
                 )
                 if m_wk == 0:
                     break
                 term = m_wk * self.inner_product(
-                    w_k, alpha, slansky=self.rs.slansky
+                    w_k, alpha, slansky=self.root_space.slansky
                 )
                 total += term
                 k += 1
@@ -403,27 +432,31 @@ class Representation:
         system = []
         for dom_w in self.dominant_weights:
             m = self.weight_multiplicity_dominant(
-                dom_w, slansky=self.rs.slansky
+                dom_w, slansky=self.root_space.slansky
             )
             if m > 0:
                 orbit = {dom_w}
                 queue = collections.deque([dom_w])
                 while queue:
                     w = queue.popleft()
-                    for i in range(self.rs.rank):
+                    for i in range(self.root_space.rank):
                         if w[i] != 0:
-                            new_w = self.rs.weyl_reflect(
-                                w, i, slansky=self.rs.slansky
+                            new_w = self.root_space.weyl_reflect(
+                                w, i, slansky=self.root_space.slansky
                             )
                             if new_w not in orbit:
                                 orbit.add(new_w)
                                 queue.append(new_w)
                 for w in orbit:
-                    if slansky != self.rs.slansky:
+                    if slansky != self.root_space.slansky:
                         if slansky:
-                            w = dynkin_bourbaki_to_slansky(self.rs.alg_str, w)
+                            w = dynkin_bourbaki_to_slansky(
+                                self.root_space.algebra, w
+                            )
                         else:
-                            w = dynkin_slansky_to_bourbaki(self.rs.alg_str, w)
+                            w = dynkin_slansky_to_bourbaki(
+                                self.root_space.algebra, w
+                            )
                     system.append((w, m))
         return system
 
@@ -432,8 +465,10 @@ class Representation:
 
         Uses the Omega matrix for coordinate transformation.
         """
-        system = self.generate_full_weight_system(slansky=self.rs.slansky)
-        omega = self.rs.get_omega_matrix()
+        system = self.generate_full_weight_system(
+            slansky=self.root_space.slansky
+        )
+        omega = self.root_space.get_omega_matrix()
         ort_system = []
         for w, m in system:
             c = sp.Matrix(w).T
@@ -475,11 +510,11 @@ def weyl_dimension(
     if slansky != root_space.slansky:
         if slansky:
             highest_weight = dynkin_slansky_to_bourbaki(
-                root_space.alg_str, highest_weight
+                root_space.algebra, highest_weight
             )
         else:
             highest_weight = dynkin_bourbaki_to_slansky(
-                root_space.alg_str, highest_weight
+                root_space.algebra, highest_weight
             )
     rho = np.ones(root_space.rank, dtype=int)
     hw_rho = np.array(highest_weight) + rho
@@ -520,11 +555,11 @@ def casimir_invariant(
     if slansky != root_space.slansky:
         if slansky:
             highest_weight = dynkin_slansky_to_bourbaki(
-                root_space.alg_str, highest_weight
+                root_space.algebra, highest_weight
             )
         else:
             highest_weight = dynkin_bourbaki_to_slansky(
-                root_space.alg_str, highest_weight
+                root_space.algebra, highest_weight
             )
     rep = Representation(root_space, highest_weight, slansky=root_space.slansky)
     rho = tuple([1] * root_space.rank)
@@ -555,15 +590,15 @@ def index_of(
     if slansky != root_space.slansky:
         if slansky:
             highest_weight = dynkin_slansky_to_bourbaki(
-                root_space.alg_str, highest_weight
+                root_space.algebra, highest_weight
             )
         else:
             highest_weight = dynkin_bourbaki_to_slansky(
-                root_space.alg_str, highest_weight
+                root_space.algebra, highest_weight
             )
     dim = weyl_dimension(root_space, highest_weight, slansky=root_space.slansky)
     casimir = casimir_invariant(root_space, highest_weight)
-    dim_adj = dim_of(root_space.alg_str)
+    dim_adj = dim_of(root_space.algebra)
 
     idx = (dim * casimir * 2) / dim_adj
     return int(idx)
@@ -655,13 +690,13 @@ def get_conjugate_irrep(
     if hasattr(algebra, "root_space") and isinstance(algebra, dict):
         rep_obj = algebra
         result = type(rep_obj)(rep_obj.root_space)
-        alg = rep_obj.root_space.alg_str
+        alg = rep_obj.root_space.algebra
         for w, m in rep_obj.items():
             result[get_conjugate_weight(alg, w)] = m
         return result
     if hasattr(irrep, "root_space") and isinstance(irrep, dict):
         result = type(irrep)(irrep.root_space)
-        alg = irrep.root_space.alg_str
+        alg = irrep.root_space.algebra
         for w, m in irrep.items():
             result[get_conjugate_weight(alg, w)] = m
         return result
@@ -796,15 +831,15 @@ def _assign_rep_names(
         list[str]: Canonical LaTeX/Slansky representation names corresponding
             element-wise to `weights`.
     """
-    alg_str = root_space.alg_str
+    algebra = root_space.algebra
     if root_space.slansky:
         weights_bourbaki = [
-            dynkin_slansky_to_bourbaki(alg_str, w) for w in weights
+            dynkin_slansky_to_bourbaki(algebra, w) for w in weights
         ]
     else:
         weights_bourbaki = list(weights)
 
-    alg_fam = alg_str[0]
+    alg_fam = algebra[0]
     n = root_space.rank
     if alg_fam in ["B", "D"]:
         hw_v = tuple([1] + [0] * (n - 1))
@@ -828,14 +863,14 @@ def _assign_rep_names(
         return ""
 
     conjugates = {
-        w: get_conjugate_weight(alg_str, w, slansky=False)
+        w: get_conjugate_weight(algebra, w, slansky=False)
         for w in weights_bourbaki
     }
 
     def is_unbarred(highest_weight: tuple) -> bool:
         wc = conjugates.get(
             highest_weight,
-            get_conjugate_weight(alg_str, highest_weight, slansky=False),
+            get_conjugate_weight(algebra, highest_weight, slansky=False),
         )
         return tuple(reversed(highest_weight)) <= tuple(reversed(wc))
 
@@ -912,17 +947,17 @@ def find_highest_weights_by_dimension(
         res = [tuple([0] * rank)]
         if slansky:
             res = [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res
+                dynkin_bourbaki_to_slansky(root_space.algebra, w) for w in res
             ]
         names = _assign_rep_names(root_space, res, target_dim)
         items = [
             HighestWeight(
-                w, name=n, dim=target_dim, algebra=root_space.alg_str
+                w, name=n, dim=target_dim, algebra=root_space.algebra
             )
             for w, n in zip(res, names, strict=False)
         ]
         return RepresentationList(
-            items, algebra=root_space.alg_str, target_dim=target_dim
+            items, algebra=root_space.algebra, target_dim=target_dim
         )
 
     results = []
@@ -953,21 +988,21 @@ def find_highest_weights_by_dimension(
     if slansky != root_space.slansky:
         if slansky:
             results = [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w)
+                dynkin_bourbaki_to_slansky(root_space.algebra, w)
                 for w in results
             ]
         else:
             results = [
-                dynkin_slansky_to_bourbaki(root_space.alg_str, w)
+                dynkin_slansky_to_bourbaki(root_space.algebra, w)
                 for w in results
             ]
 
     items = [
-        HighestWeight(w, name=n, dim=target_dim, algebra=root_space.alg_str)
+        HighestWeight(w, name=n, dim=target_dim, algebra=root_space.algebra)
         for w, n in zip(results, names, strict=False)
     ]
     return RepresentationList(
-        items, algebra=root_space.alg_str, target_dim=target_dim
+        items, algebra=root_space.algebra, target_dim=target_dim
     )
 
 

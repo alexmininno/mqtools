@@ -115,7 +115,7 @@ def decompose_irrep_by_projection(
 
     if slansky != target_root_space.slansky:
         comps = [
-            s.strip() for s in target_root_space.alg_str.split("+") if s.strip()
+            s.strip() for s in target_root_space.algebra.split("+") if s.strip()
         ]
         ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
 

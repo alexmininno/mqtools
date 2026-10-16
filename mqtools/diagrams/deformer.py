@@ -55,8 +55,8 @@ class DeformerDiagram(BaseDiagram):
             max_depth (int, optional): The maximum depth to traverse in the
                 deformation tree.
         """
-        root_id = self._add_quiver_node(self.parent_quiver)
-        target_hb = self.parent_quiver.dim_hb()
+        root_id = self._add_quiver_node(self.quiver)
+        target_hb = self.quiver.dim_hb()
 
         queue = [(root_id, 0)]
         processed = set()

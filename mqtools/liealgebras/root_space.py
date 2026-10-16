@@ -40,11 +40,11 @@ class RootSpace:
         Constructs its Cartan matrix natively using Bourbaki conventions.
         Supports product algebras separated by ' + ' (e.g. 'A2 + U1').
         """
-        self.alg_str = canonicalize_algebra(algebra)
+        self.algebra = canonicalize_algebra(algebra)
         self.slansky = slansky
 
-        if " + " in self.alg_str:
-            components = self.alg_str.split(" + ")
+        if " + " in self.algebra:
+            components = self.algebra.split(" + ")
             sub_spaces = [
                 RootSpace(comp, slansky=self.slansky) for comp in components
             ]
@@ -59,16 +59,16 @@ class RootSpace:
                     )
                     idx += r
         else:
-            fam = self.alg_str[0]
+            fam = self.algebra[0]
 
-            if self.alg_str == "U1":
+            if self.algebra == "U1":
                 self.rank = 1
                 self.cartan_matrix = np.array([[0]], dtype=int)
-            elif self.alg_str == "D2":
+            elif self.algebra == "D2":
                 self.rank = 2
                 self.cartan_matrix = np.array([[2, 0], [0, 2]], dtype=int)
             else:
-                self.rank = int(self.alg_str[1:])
+                self.rank = int(self.algebra[1:])
                 n = self.rank
                 cartan = np.zeros((n, n), dtype=int)
                 np.fill_diagonal(cartan, 2)
@@ -116,7 +116,7 @@ class RootSpace:
                     for u, v in edges:
                         cartan[u, v] = -1
                         cartan[v, u] = -1
-                elif self.alg_str == "F4":
+                elif self.algebra == "F4":
                     # 1 - 2 => 3 - 4 (1,2 long, 3,4 short)
                     cartan = np.array(
                         [
@@ -127,13 +127,13 @@ class RootSpace:
                         ],
                         dtype=int,
                     )
-                elif self.alg_str == "G2":
+                elif self.algebra == "G2":
                     # 1 => 2 (1 short, 2 long)
                     cartan = np.array([[2, -1], [-3, 2]], dtype=int)
 
                 if self.slansky:
                     perm = dynkin_bourbaki_to_slansky(
-                        self.alg_str, tuple(range(self.rank))
+                        self.algebra, tuple(range(self.rank))
                     )
                     cartan = cartan[np.ix_(perm, perm)]
 
@@ -240,9 +240,9 @@ class RootSpace:
         """
         if slansky != self.slansky:
             if slansky:
-                weight = dynkin_slansky_to_bourbaki(self.alg_str, weight)
+                weight = dynkin_slansky_to_bourbaki(self.algebra, weight)
             else:
-                weight = dynkin_bourbaki_to_slansky(self.alg_str, weight)
+                weight = dynkin_bourbaki_to_slansky(self.algebra, weight)
 
         w = np.array(weight)
         res = w - w[i] * self.cartan_matrix[i]
@@ -250,9 +250,9 @@ class RootSpace:
 
         if slansky != self.slansky:
             if slansky:
-                res_tup = dynkin_bourbaki_to_slansky(self.alg_str, res_tup)
+                res_tup = dynkin_bourbaki_to_slansky(self.algebra, res_tup)
             else:
-                res_tup = dynkin_slansky_to_bourbaki(self.alg_str, res_tup)
+                res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
         return res_tup
 
     def dominant_weight_system(self, highest_weight, slansky: bool = False):
@@ -263,11 +263,11 @@ class RootSpace:
         if slansky != self.slansky:
             if slansky:
                 highest_weight = dynkin_slansky_to_bourbaki(
-                    self.alg_str, highest_weight
+                    self.algebra, highest_weight
                 )
             else:
                 highest_weight = dynkin_bourbaki_to_slansky(
-                    self.alg_str, highest_weight
+                    self.algebra, highest_weight
                 )
         pos_roots_d = self.get_positive_roots_dynkin()
         dominant_weights = {tuple(highest_weight)}
@@ -290,15 +290,15 @@ class RootSpace:
         res = list(dominant_weights)
         if slansky != self.slansky:
             if slansky:
-                res = [dynkin_bourbaki_to_slansky(self.alg_str, w) for w in res]
+                res = [dynkin_bourbaki_to_slansky(self.algebra, w) for w in res]
             else:
-                res = [dynkin_slansky_to_bourbaki(self.alg_str, w) for w in res]
+                res = [dynkin_slansky_to_bourbaki(self.algebra, w) for w in res]
         return res
 
     def get_orthogonal_simple_roots(self):
         """Constructs matrix of simple roots in an orthogonal basis."""
         n = self.rank
-        alg = self.alg_str[0]
+        alg = self.algebra[0]
 
         if alg == "A":
             roots = sp.zeros(n, n + 1)
@@ -320,7 +320,7 @@ class RootSpace:
                 roots[i, i + 1] = -1
             roots[n - 1, n - 1] = 2
             return roots
-        elif self.alg_str == "G2":
+        elif self.algebra == "G2":
             return sp.Matrix([[1, -1, 0], [-2, 1, 1]])
         elif alg == "D":
             roots = sp.zeros(n, n)
@@ -330,7 +330,7 @@ class RootSpace:
             roots[n - 1, n - 2] = 1
             roots[n - 1, n - 1] = 1
             return roots
-        elif self.alg_str == "F4":
+        elif self.algebra == "F4":
             roots = sp.Matrix(
                 [
                     [1, -1, 0, 0],
@@ -365,12 +365,12 @@ class RootSpace:
                 roots[i - 1, i - 3] = -1
         else:
             raise NotImplementedError(
-                f"Orthogonal basis for {self.alg_str} not implemented."
+                f"Orthogonal basis for {self.algebra} not implemented."
             )
 
         if self.slansky:
             perm = dynkin_bourbaki_to_slansky(
-                self.alg_str, tuple(range(self.rank))
+                self.algebra, tuple(range(self.rank))
             )
             roots = sp.Matrix([roots.row(i) for i in perm])
         return roots
@@ -390,9 +390,9 @@ class RootSpace:
         """
         if slansky != self.slansky:
             if slansky:
-                weight = dynkin_slansky_to_bourbaki(self.alg_str, weight)
+                weight = dynkin_slansky_to_bourbaki(self.algebra, weight)
             else:
-                weight = dynkin_bourbaki_to_slansky(self.alg_str, weight)
+                weight = dynkin_bourbaki_to_slansky(self.algebra, weight)
 
         w = np.array(weight)
         res = np.dot(w, self.cartan_matrix_inv)
@@ -400,9 +400,9 @@ class RootSpace:
 
         if slansky != self.slansky:
             if slansky:
-                res_tup = dynkin_bourbaki_to_slansky(self.alg_str, res_tup)
+                res_tup = dynkin_bourbaki_to_slansky(self.algebra, res_tup)
             else:
-                res_tup = dynkin_slansky_to_bourbaki(self.alg_str, res_tup)
+                res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
         return res_tup
 
     def to_omega_basis(self, root, slansky: bool = False):
@@ -418,9 +418,9 @@ class RootSpace:
         """
         if slansky != self.slansky:
             if slansky:
-                root = dynkin_slansky_to_bourbaki(self.alg_str, root)
+                root = dynkin_slansky_to_bourbaki(self.algebra, root)
             else:
-                root = dynkin_bourbaki_to_slansky(self.alg_str, root)
+                root = dynkin_bourbaki_to_slansky(self.algebra, root)
 
         r = np.array(root)
         res = np.dot(r, self.cartan_matrix)
@@ -428,9 +428,9 @@ class RootSpace:
 
         if slansky != self.slansky:
             if slansky:
-                res_tup = dynkin_bourbaki_to_slansky(self.alg_str, res_tup)
+                res_tup = dynkin_bourbaki_to_slansky(self.algebra, res_tup)
             else:
-                res_tup = dynkin_slansky_to_bourbaki(self.alg_str, res_tup)
+                res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
         return res_tup
 
     def get_omega_matrix(self):
@@ -475,9 +475,9 @@ def orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> list:
     """
     if slansky != root_space.slansky:
         if slansky:
-            weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
+            weight = dynkin_slansky_to_bourbaki(root_space.algebra, weight)
         else:
-            weight = dynkin_bourbaki_to_slansky(root_space.alg_str, weight)
+            weight = dynkin_bourbaki_to_slansky(root_space.algebra, weight)
     orbit_set = {tuple(weight)}
     queue = collections.deque([tuple(weight)])
 
@@ -497,11 +497,11 @@ def orbit(root_space: RootSpace, weight: tuple, slansky: bool = False) -> list:
     if slansky != root_space.slansky:
         if slansky:
             return [
-                dynkin_bourbaki_to_slansky(root_space.alg_str, w) for w in res
+                dynkin_bourbaki_to_slansky(root_space.algebra, w) for w in res
             ]
         else:
             return [
-                dynkin_slansky_to_bourbaki(root_space.alg_str, w) for w in res
+                dynkin_slansky_to_bourbaki(root_space.algebra, w) for w in res
             ]
     return res
 
@@ -512,9 +512,9 @@ def dim_orbit(
     """Returns the cardinality of the Weyl orbit for a specified weight."""
     if slansky != root_space.slansky:
         if slansky:
-            weight = dynkin_slansky_to_bourbaki(root_space.alg_str, weight)
+            weight = dynkin_slansky_to_bourbaki(root_space.algebra, weight)
         else:
-            weight = dynkin_bourbaki_to_slansky(root_space.alg_str, weight)
+            weight = dynkin_bourbaki_to_slansky(root_space.algebra, weight)
     return len(orbit(root_space, weight, slansky=root_space.slansky))
 
 
@@ -523,7 +523,7 @@ def lowest_orbit(root_space: RootSpace, slansky: bool = False) -> list:
 
     The choice of Dynkin node strictly follows the Bourbaki convention.
     """
-    alg = root_space.alg_str[0]
+    alg = root_space.algebra[0]
     n = root_space.rank
     hw = [0] * n
 

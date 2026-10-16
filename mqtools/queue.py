@@ -27,7 +27,6 @@ class DiskQueue:
         """
         self.directory = directory
         self.N = N
-        self.n_val = N
         self.hb = hb
 
         # Ensure directory exists
@@ -52,6 +51,11 @@ class DiskQueue:
         # Open 'next' file for writing initially (to add seeds).
         # Long-lived stream managed by the DiskQueue context lifecycle.
         self.next_file = open(self.next_file_path, "wb")  # noqa: SIM115
+
+    @property
+    def n_val(self) -> int:
+        """Compatibility property for legacy n_val attribute."""
+        return self.N
 
     def enqueue(self, item: Any):
         """Add an item to the 'next' layer queue."""

@@ -97,8 +97,13 @@ class ResPoly:
                 vectors.
         """
         self.data_dict = data_dict
-        self.actual_vars = fugacities
+        self.fugacities = fugacities
         self.vals = list(data_dict.values())
+
+    @property
+    def actual_vars(self):
+        """Compatibility property for legacy actual_vars attribute."""
+        return self.fugacities
 
     def get_constant_term(self):
         """Evaluates and returns the constant term of the polynomial.
@@ -106,9 +111,9 @@ class ResPoly:
         Returns the zero-weight coefficient corresponding to the
         gauge-invariant residue evaluated over the maximal torus.
         """
-        if not self.actual_vars:
+        if not self.fugacities:
             return sum(self.data_dict.values())
-        zero_key = tuple([0] * len(self.actual_vars))
+        zero_key = tuple([0] * len(self.fugacities))
         return self.data_dict.get(zero_key, 0.0)
 
     def to_sympy(self):
@@ -124,7 +129,7 @@ class ResPoly:
                 term = term.real
                 if abs(term - round(term)) < 1e-10:
                     term = round(term)
-            for i, var in enumerate(self.actual_vars):
+            for i, var in enumerate(self.fugacities):
                 if k[i] != 0:
                     term *= var ** int(k[i])
             expr += term

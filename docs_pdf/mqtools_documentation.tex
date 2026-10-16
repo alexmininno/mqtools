@@ -3126,7 +3126,7 @@ integer partition to dualize.
 
 \begin{Shaded}
 \begin{Highlighting}[]
-\ImportTok{from}\NormalTok{ mqtools.generation.t\_rho\_sigma }\ImportTok{import}\NormalTok{ dual\_partition}
+\ImportTok{from}\NormalTok{ mqtools.utils }\ImportTok{import}\NormalTok{ dual\_partition}
 
 \CommentTok{\# Dual partition of [3, 1, 1]}
 \BuiltInTok{print}\NormalTok{(dual\_partition([}\DecValTok{3}\NormalTok{, }\DecValTok{1}\NormalTok{, }\DecValTok{1}\NormalTok{]))}
@@ -7238,26 +7238,26 @@ Output:
 \end{Highlighting}
 \end{Shaded}
 
-\paragraph{\texorpdfstring{\texttt{PolySeries.prune\_eps}}{PolySeries.prune\_eps}}\label{polyseries.prune_eps}
+\paragraph{\texorpdfstring{\texttt{PolySeries.prune\_tol}}{PolySeries.prune\_tol}}\label{polyseries.prune_tol}
 
-The \texttt{prune\_eps} method truncates elements from the sparse
+The \texttt{prune\_tol} method truncates elements from the sparse
 coefficient dictionaries whose absolute values are below a given
-threshold \(\epsilon\). For a given coefficient tuple
+threshold \(\text{tol}\). For a given coefficient tuple
 \(k = (k_1, \dots, k_N)\) at order \(n\), the element is removed if:
 \begin{equation}
-|c_n(k_1, \dots, k_N)| < \epsilon
+|c_n(k_1, \dots, k_N)| < \text{tol}
 \end{equation} This procedure removes negligible floating-point
 artifacts during algebraic manipulations.
 
 \textbf{Arguments:} - \texttt{tol} (float, default: \texttt{1e-12}): The
-numerical threshold \(\epsilon\).
+numerical tolerance threshold.
 
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
 
 \NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries([\{(}\DecValTok{0}\NormalTok{,): }\FloatTok{1.0}\NormalTok{, (}\DecValTok{1}\NormalTok{,): }\FloatTok{1e{-}15}\NormalTok{\}], order}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
-\NormalTok{ps.prune\_eps(tol}\OperatorTok{=}\FloatTok{1e{-}12}\NormalTok{)}
+\NormalTok{ps.prune\_tol(tol}\OperatorTok{=}\FloatTok{1e{-}12}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"ps pruned:"}\NormalTok{, ps.coeffs)}
 \end{Highlighting}
 \end{Shaded}
