@@ -24,7 +24,6 @@ __all__ = [
     "character_decomposition",
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
-    "find_fugacities_mapping",
     "find_fugacity_mapping",
     "find_lie_algebras_by_dimension",
     "haar_measure",
@@ -34,15 +33,6 @@ __all__ = [
     "make_character",
     "monomial_coefficient",
     "star_product",
-    # Backward compatibility (deprecated, will be removed in a future release)
-    "FindWeylMapping",
-    "FugRep",
-    "FugRoots",
-    "GetAdjointChar",
-    "IdentifyAndMap",
-    "MakeItCharacter",
-    "StarProduct",
-    "TFRep",
 ]
 
 
@@ -1405,15 +1395,3 @@ def identify_algebra(
         return successful_matches if return_all else successful_matches[0]
 
     return [] if return_all else "No match found"
-
-
-# Backward compatibility (deprecated, will be removed in a future release)
-StarProduct = star_product
-FugRoots = _fug_roots
-FugRep = _fug_rep
-TFRep = irrep_character
-GetAdjointChar = adjoint_character
-MakeItCharacter = make_character
-find_fugacities_mapping = find_fugacity_mapping
-FindWeylMapping = find_fugacity_mapping
-IdentifyAndMap = identify_algebra

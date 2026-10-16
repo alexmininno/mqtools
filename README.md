@@ -50,7 +50,10 @@ source .venv/bin/activate
 
 ```python
 from mqtools import Quiver, QuiverNode
-from mqtools.hilbert_series import hilbert_series_coulomb, hilbert_series_higgs
+from mqtools.hilbert_series import (
+    hilbert_series_coulomb_branch,
+    hilbert_series_higgs_branch,
+)
 
 # D4-shaped quiver: central U(2) node, four U(1) legs
 nodes = [QuiverNode(rank=1)]*4 + [QuiverNode(rank=2)]
@@ -60,12 +63,12 @@ q = Quiver(nodes, edges)
 print(q.dim_cb(), q.dim_hb(), q.classify_quiver())
 
 # Coulomb Branch HS (as list of integer coefficients for t^{k/2})
-hs_cb = hilbert_series_coulomb(q, order=10, as_list=True)
+hs_cb = hilbert_series_coulomb_branch(q, order=10, as_list=True)
 # returns list of length 2*order + 1 = 21
 print(hs_cb)
 
 # Higgs Branch HS (as Sympy polynomial or list for t^{k/2})
-hs_hb = hilbert_series_higgs(q, order=10, as_list=True)
+hs_hb = hilbert_series_higgs_branch(q, order=10, as_list=True)
 print(hs_hb)
 ```
 
@@ -102,7 +105,7 @@ mqtools/
 ## Coulomb Branch Hilbert Series
 
 ```python
-hs = hilbert_series_coulomb(
+hs = hilbert_series_coulomb_branch(
     quiver,
     order=10,          # physical truncation order
     gauge_fix=True,    # remove decoupled overall U(1)
@@ -120,7 +123,7 @@ where $\Delta(m)$ is the monopole dimension computed by `delta_contribution` and
 
 ### Refined Hilbert Series
 ```python
-hs = hilbert_series_coulomb(quiver, order=3, refined=True)
+hs = hilbert_series_coulomb_branch(quiver, order=3, refined=True)
 ```
 Returns a Sympy polynomial in $t$ and node fugacities $z_i$.
 
@@ -130,7 +133,7 @@ You can compute the wreathed (discrete gauged) Coulomb Branch Hilbert Series ove
 
 ```python
 from mqtools import Quiver, QuiverNode
-from mqtools.hilbert_series import hilbert_series_wreathed_coulomb
+from mqtools.hilbert_series import hilbert_series_coulomb_branch_wreathed
 
 # Define E4 quiver (A_4 affine, cycle of 5 nodes)
 nodes = [QuiverNode(rank=1)] * 5
@@ -138,8 +141,8 @@ edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (4, 0, 1)]
 q = Quiver(nodes, edges)
 
 # 1. Full symmetry group (E4 wr D_10)
-# By default, hilbert_series_wreathed_coulomb automatically finds and gauges the full automorphism group
-hs_d10 = hilbert_series_wreathed_coulomb(q, order=12, decoupling_node=True, as_list=True)
+# By default, hilbert_series_coulomb_branch_wreathed automatically finds and gauges the full automorphism group
+hs_d10 = hilbert_series_coulomb_branch_wreathed(q, order=12, decoupling_node=True, as_list=True)
 print("E4 wr D10 HS:", hs_d10)
 
 # 2. Subgroup (E4 wr Z_2)
@@ -154,7 +157,7 @@ all_subgroups = q.get_subgroups()
 # We can just pick the first one we find of order 2:
 z2_group = next(sg for sg in all_subgroups if len(sg) == 2)
 
-hs_z2 = hilbert_series_wreathed_coulomb(q, group=z2_group, order=12, decoupling_node=True, as_list=True)
+hs_z2 = hilbert_series_coulomb_branch_wreathed(q, group=z2_group, order=12, decoupling_node=True, as_list=True)
 print("E4 wr Z2 HS:", hs_z2)
 
 # 3. Comprehensive Example: E5 Affine Quiver (D_8 Symmetry Lattice)
@@ -207,14 +210,14 @@ z2xz2_2 = next(
 # >>> [(), [(2, 3), (4, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 1), (2, 5), (3, 4)]]
 
 # You can then compute their distinct wreathed Hilbert series
-hs_z4 = hilbert_series_wreathed_coulomb(q_e5, group=z4_group, order=12, decoupling_node=True, as_list=True)
+hs_z4 = hilbert_series_coulomb_branch_wreathed(q_e5, group=z4_group, order=12, decoupling_node=True, as_list=True)
 ```
 
 
 ## Higgs Branch Hilbert Series
 
 ```python
-hs = hilbert_series_higgs(
+hs = hilbert_series_higgs_branch(
     quiver,
     order=5,           # physical truncation order
     max_mem_gb=0.0,    # memory cap in GB for intermediate PolySeries (0.0 disables limit)
@@ -235,7 +238,7 @@ The `as_list=False` default returns a Sympy integer polynomial `1 + 4*t + 22*t**
 
 ### PolySeries utility
 
-`PolySeries` (`utils/poly_series.py`) is the engine behind `hilbert_series_higgs`. It provides:
+`PolySeries` (`utils/poly_series.py`) is the engine behind `hilbert_series_higgs_branch`. It provides:
 - Truncated multivariate polynomial multiplication (dict-based, memory-safe)
 - Local Plethystic Exponential via Newton–Girard recurrence
 - Variable integration (constant-term extraction)

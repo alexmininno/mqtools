@@ -158,9 +158,6 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
     )
 
 
-_wl_hash = get_wl_hash
-
-
 def are_isomorphic(
     quiver1: Quiver, quiver2: Quiver, include_rebalancing: bool = True
 ) -> bool:
@@ -242,7 +239,7 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     original_ranks = [node.rank for node in quiver.nodes]
     for node in quiver.nodes:
         node.rank = node.rank // common_factor
-    normalised_hash = _wl_hash(quiver)
+    normalised_hash = get_wl_hash(quiver)
     # Restore
     for node, r in zip(quiver.nodes, original_ranks, strict=False):
         node.rank = r
@@ -255,7 +252,7 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     for _, template in AffineDynkinQuivers.get_templates(rank_limit=rank_limit):
         if template.n != n_nodes:
             continue
-        if _wl_hash(template) == normalised_hash:
+        if get_wl_hash(template) == normalised_hash:
             return True
 
     return False

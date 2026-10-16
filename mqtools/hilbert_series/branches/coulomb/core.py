@@ -205,9 +205,6 @@ def hilbert_series_coulomb_branch(
         )
 
 
-hilbert_series_coulomb = hilbert_series_coulomb_branch
-
-
 def hilbert_series_coulomb_branch_wreathed(
     quiver: Quiver,
     order: int | float | None = 10,
@@ -353,7 +350,3 @@ def hilbert_series_coulomb_branch_wreathed(
             False,
             double_charge,
         )
-
-
-hilbert_series_wreathed_coulomb = hilbert_series_coulomb_branch_wreathed
-hilbert_series_coulomb_wreathed = hilbert_series_coulomb_branch_wreathed

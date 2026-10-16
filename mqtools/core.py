@@ -176,8 +176,5 @@ class CoreQuiver:
         }
         self.graph = nx.relabel_nodes(self.graph, mapping)
 
+
         # Note: Does NOT automatically recompute excess/connection.
-
-
-# Temporary backward-compatibility alias; will be removed in a future release.
-Quiver = CoreQuiver

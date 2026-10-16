@@ -1002,10 +1002,3 @@ def _(
         else variables
     )
     return PolySeries._fermionic_log(expr, order, num_vars)
-
-
-# Backward compatibility (deprecated, will be removed in a future release)
-PE = pe
-PL = pl
-PEF = pef
-PLF = plf

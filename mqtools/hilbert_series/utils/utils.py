@@ -150,10 +150,6 @@ def omega_z2_replace(expr, omega_var):
     )
 
 
-# Backward compatibility (deprecated, will be removed in a future release)
-omega_Z2_replace = omega_z2_replace  # noqa: N816
-
-
 def to_latex(expr):
     """Converts a sympy polynomial/expression to LaTeX.
 

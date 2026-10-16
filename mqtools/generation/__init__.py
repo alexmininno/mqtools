@@ -15,11 +15,6 @@ from .search import (
     get_partitions,
 )
 from .t_rho_sigma import (
-    TSU,
-    TSO_even,
-    TSO_odd,
-    TUSp,
-    TUSp_prime,
     dual_partition,
     t_so_even,
     t_so_odd,
@@ -30,10 +25,6 @@ from .t_rho_sigma import (
 )
 
 
-# Backward-compatibility aliases (to be removed in a future release):
-# TSU -> t_su, TSO_even -> t_so_even, TSO_odd -> t_so_odd,
-# TUSp -> t_usp, TUSp_prime -> t_usp_prime
-
 __all__ = [
     "AffineDynkinQuivers",
     "DynkinDiagram",
@@ -42,11 +33,6 @@ __all__ = [
     "QuotientQuivers",
     "StarQuiverDatabase",
     "TRhoSigmaMerger",
-    "TSO_even",
-    "TSO_odd",
-    "TSU",
-    "TUSp",
-    "TUSp_prime",
     "dual_partition",
     "get_partitions",
     "t_so_even",

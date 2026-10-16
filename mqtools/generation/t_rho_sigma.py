@@ -477,11 +477,3 @@ def t_usp_prime(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     ranks = t_usp_prime_ranks(rho, sigma)
     return _build_orthosymplectic_quiver(ranks)
 
-
-# Backward compatibility (deprecated, will be removed in a future release)
-TSU = t_su
-TSO_even = t_so_even
-TSO_odd = t_so_odd
-TUSp = t_usp
-TUSp_prime = t_usp_prime
-

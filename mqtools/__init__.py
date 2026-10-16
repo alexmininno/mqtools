@@ -8,7 +8,7 @@ Modules and Classes:
     - Quiver: Core structure representing a quiver graph.
     - QuiverNode: Data structure for individual gauge nodes.
     - QuiverDeformer: Engine for computing quiver subtractions and transitions.
-    - TSU, TRhoSigmaMerger: Generation tools for star-shaped quivers.
+    - t_su, TRhoSigmaMerger: Generation tools for star-shaped quivers.
     - HasseDiagram: Structure for mapping deformation transitions.
 """
 
@@ -52,16 +52,11 @@ from .deformation import (
 )
 from .diagrams import DeformerDiagram, HasseDiagram, interactive_spine_plot
 from .generation import (
-    TSU,
     E7QuiverDatabase,
     E8QuiverDatabase,
     QuotientQuivers,
     StarQuiverDatabase,
     TRhoSigmaMerger,
-    TSO_even,
-    TSO_odd,
-    TUSp,
-    TUSp_prime,
     t_so_even,
     t_so_odd,
     t_su,
@@ -69,23 +64,15 @@ from .generation import (
     t_usp_prime,
 )
 from .hilbert_series import (
-    PE,
-    PEF,
-    PL,
-    PLF,
     PolySeries,
     decompose_series_characters,
     delta_contribution,
     higgs_bifundamental_character,
     highest_weight_generating_function,
     hilbert_series,
-    hilbert_series_coulomb,
     hilbert_series_coulomb_branch,
     hilbert_series_coulomb_branch_wreathed,
-    hilbert_series_coulomb_wreathed,
-    hilbert_series_higgs,
     hilbert_series_higgs_branch,
-    hilbert_series_wreathed_coulomb,
     hwg_to_hs,
     pe,
     pef,
@@ -95,19 +82,11 @@ from .hilbert_series import (
 )
 from .liealgebras import (
     BranchingEngine,
-    FindWeylMapping,
-    FugRep,
-    FugRoots,
-    GetAdjointChar,
     HighestWeight,
-    IdentifyAndMap,
-    MakeItCharacter,
     Representation,
     RepresentationList,
     RepSum,
     RootSpace,
-    StarProduct,
-    TFRep,
     _ParametrizedSpecialEmbeddings,
     _repsum_to_slansky,
     adjoint_character,
@@ -170,28 +149,7 @@ from .quiver import Quiver
 from .utils import dual_partition
 
 
-# Backward-compatibility aliases (to be removed in a future release):
-# PE -> pe, PL -> pl, PEF -> pef, PLF -> plf
-# TSU -> t_su, TSO_even -> t_so_even, TSO_odd -> t_so_odd
-# TUSp -> t_usp, TUSp_prime -> t_usp_prime
-# FindWeylMapping -> find_fugacity_mapping
-# GetAdjointChar -> adjoint_character
-# IdentifyAndMap -> identify_algebra
-# MakeItCharacter -> make_character / adjoint_character
-# StarProduct -> star_product
-# TFRep -> irrep_character
-# FugRoots, FugRep -> internal private helpers
-
 __all__ = [
-    "PE",
-    "PEF",
-    "PL",
-    "PLF",
-    "TSO_even",
-    "TSO_odd",
-    "TSU",
-    "TUSp",
-    "TUSp_prime",
     "BaseQuotientSubtraction",
     "BranchingEngine",
     "ClassicalQuotientSubtraction",
@@ -199,14 +157,8 @@ __all__ = [
     "DeformerDiagram",
     "E7QuiverDatabase",
     "E8QuiverDatabase",
-    "FindWeylMapping",
-    "FugRep",
-    "FugRoots",
-    "GetAdjointChar",
     "HasseDiagram",
     "HighestWeight",
-    "IdentifyAndMap",
-    "MakeItCharacter",
     "NilpotentOrbitCatalog",
     "OrthosymplecticQuotientSubtraction",
     "PolySeries",
@@ -219,11 +171,9 @@ __all__ = [
     "Representation",
     "RepresentationList",
     "RootSpace",
-    "StarProduct",
     "StarQuiverDatabase",
     "SubQuiver",
     "SubQuiverIterator",
-    "TFRep",
     "TRhoSigmaMerger",
     "UnitaryQuotientSubtraction",
     "_ParametrizedSpecialEmbeddings",
@@ -275,13 +225,9 @@ __all__ = [
     "highest_weight_generating_function",
     "highest_weights_from",
     "hilbert_series",
-    "hilbert_series_coulomb",
     "hilbert_series_coulomb_branch",
     "hilbert_series_coulomb_branch_wreathed",
-    "hilbert_series_coulomb_wreathed",
-    "hilbert_series_higgs",
     "hilbert_series_higgs_branch",
-    "hilbert_series_wreathed_coulomb",
     "hwg_to_hs",
     "identify_algebra",
     "index_of",

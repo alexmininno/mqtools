@@ -68,6 +68,3 @@ def hilbert_series_higgs_branch(
         verbose=verbose,
         slansky=slansky,
     )
-
-
-hilbert_series_higgs = hilbert_series_higgs_branch

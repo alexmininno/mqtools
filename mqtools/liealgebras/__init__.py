@@ -22,14 +22,6 @@ from .branching_rules import (
     projection_matrix,
 )
 from .characters import (
-    FindWeylMapping,
-    FugRep,
-    FugRoots,
-    GetAdjointChar,
-    IdentifyAndMap,
-    MakeItCharacter,
-    StarProduct,
-    TFRep,
     adjoint_character,
     character_decomposition,
     find_fugacity_mapping,
@@ -41,15 +33,6 @@ from .characters import (
     monomial_coefficient,
     star_product,
 )
-
-# Backward-compatibility aliases (to be removed in a future release):
-# FindWeylMapping -> find_fugacity_mapping
-# GetAdjointChar -> adjoint_character
-# IdentifyAndMap -> identify_algebra
-# MakeItCharacter -> make_character / adjoint_character
-# StarProduct -> star_product
-# TFRep -> irrep_character
-# FugRoots, FugRep -> internal private helpers
 from .nilpotent_orbits import (
     EXCEPTIONAL_ORBITS,
     NilpotentOrbit,
@@ -117,14 +100,6 @@ __all__ = [
     "decompose_irrep_by_projection",
     "projection_matrix",
     # Characters
-    "FindWeylMapping",
-    "FugRep",
-    "FugRoots",
-    "GetAdjointChar",
-    "IdentifyAndMap",
-    "MakeItCharacter",
-    "StarProduct",
-    "TFRep",
     "adjoint_character",
     "character_decomposition",
     "find_fugacity_mapping",
