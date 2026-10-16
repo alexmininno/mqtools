@@ -29,17 +29,6 @@ class DeformerDiagram(BaseDiagram):
         Physically, quivers with the same rank and flavor structure are
         identical even if the rebalancing flag differs.
         """
-
-        def node_match(n1, n2):
-            d1, d2 = n1["data"], n2["data"]
-            return (
-                d1.rank == d2.rank and d1.is_flavor == d2.is_flavor
-                # Ignore is_rebalancing for isomorphism in Deformation Diagram
-            )
-
-        def edge_match(e1, e2):
-            return e1.get("weight", 1) == e2.get("weight", 1)
-
         return quiver1.is_isomorphic(quiver2, include_rebalancing=False)
 
     def build(

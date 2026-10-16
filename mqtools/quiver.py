@@ -76,17 +76,6 @@ class Quiver(CoreQuiver):
         """
         return physics.dim_cb(self)
 
-    # Temporary backward-compatibility aliases; will be removed in a future
-    # release.
-    dimHB = dim_hb  # noqa: N815
-    dimCB = dim_cb  # noqa: N815
-
-    def _compute_node_excess(self, node_idx: int) -> int:
-        """Compute excess number for a single node based on its algebra.
-
-        (Internal method exposed for backward compatibility).
-        """
-        return physics._compute_node_excess(self, node_idx)
 
     def compute_excess(self) -> None:
         """Computes and assigns excess numbers to all nodes in the quiver."""
@@ -169,9 +158,6 @@ class Quiver(CoreQuiver):
         """Identifies the central node of a star-shaped quiver."""
         return analysis.find_center_node(self)
 
-    # Temporary backward-compatibility alias; will be removed in a future
-    # release.
-    _find_center_node = find_center_node
 
     def is_star_shaped(self) -> bool:
         """Checks if the quiver is star-shaped."""
@@ -189,9 +175,6 @@ class Quiver(CoreQuiver):
         """Checks if quiver matches specified E-series leg structure."""
         return analysis.is_e_shaped(self, algebra)
 
-    # Temporary backward-compatibility alias; will be removed in a future
-    # release.
-    is_E_shaped = is_e_shaped  # noqa: N815
 
     def get_generating_partitions(self) -> list[list[int]]:
         """Recovers the partitions rho that generate the tails (legs)."""
