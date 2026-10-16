@@ -5,7 +5,7 @@ common gauge and flavor nodes across shared junctions.
 """
 
 from ..quiver import Quiver, QuiverNode
-from .t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp
+from .t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp, t_usp_prime
 
 
 class TRhoSigmaMerger:
@@ -19,16 +19,22 @@ class TRhoSigmaMerger:
 
         Args:
             partitions (list[list[int]]): List of integer partitions, where each
-                partition corresponds to a T[G] tail.
+                partition corresponds to a $T_\\rho[G]$ tail:
+                - `"U"`: A-partitions of $N$ for $T_\\rho[SU(N)]$.
+                - `"SO_even"`: D-partitions of $2N$ for $T_\\rho[SO(2N)]$.
+                - `"USp"`: B-partitions of $2N+1$ for $T_\\rho[USp(2N)]$.
+                - `"SO_odd"`: C-partitions of $2N$ for $T_\\rho[SO(2N+1)]$.
+                - `"USp_prime"`: C-partitions of $2N$ for $T_\\rho[USp'(2N)]$.
             central_node_type (str): Type of the central node. Options:
-                "U", "SO_even", "USp", "SO_odd".
+                `"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`.
 
         Returns:
             Quiver: A merged `Quiver` representing the star-shaped theory.
 
         Raises:
-            ValueError: If `partitions` is empty, or if not all partitions sum
-                to the same `N`.
+            ValueError: If `partitions` is empty, if not all partitions sum
+                to the same value, or if any partition is invalid for the
+                specified `central_node_type`.
         """
         if not partitions:
             raise ValueError("partitions cannot be empty")
@@ -55,19 +61,26 @@ class TRhoSigmaMerger:
             flavor_alg = "SO"
             tail_func = t_so_even
         elif central_node_type == "USp":
+            flavor_n_val = n_val - 1
             central_node = QuiverNode(
-                rank=n_val // 2, is_flavor=False, algebra="USp"
+                rank=flavor_n_val // 2, is_flavor=False, algebra="USp"
             )
-            flavor_n_val = n_val
             flavor_alg = "USp"
             tail_func = t_usp
         elif central_node_type == "SO_odd":
+            flavor_n_val = n_val + 1
             central_node = QuiverNode(
-                rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=1
+                rank=flavor_n_val // 2, is_flavor=False, algebra="SO", epsilon=1
             )
-            flavor_n_val = n_val - 1
             flavor_alg = "SO"
             tail_func = t_so_odd
+        elif central_node_type == "USp_prime":
+            flavor_n_val = n_val
+            central_node = QuiverNode(
+                rank=flavor_n_val // 2, is_flavor=False, algebra="USp"
+            )
+            flavor_alg = "USp"
+            tail_func = t_usp_prime
         else:
             raise ValueError(f"Unknown central_node_type: {central_node_type}")
 

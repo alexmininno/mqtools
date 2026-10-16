@@ -373,17 +373,17 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
     )
 
     if center_alg == "SO" and center_eps == 0:
-        ptype = "D"
+        algebra = "D"
         tail_func = t_so_even_ranks
         n_val = center_dim
     elif center_alg == "USp":
-        ptype = "C"
+        algebra = "B"
         tail_func = t_usp_ranks
-        n_val = center_dim
+        n_val = center_dim + 1
     elif center_alg == "SO" and center_eps == 1:
-        ptype = "B"
+        algebra = "C"
         tail_func = t_so_odd_ranks
-        n_val = center_dim
+        n_val = center_dim - 1
     else:
         # Fallback to rank differences
         partitions = []
@@ -399,7 +399,7 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
         return partitions
 
     # Precompute forward signatures for all candidate partitions of n_val
-    candidates = get_partitions(n_val, ptype=ptype)
+    candidates = get_partitions(n_val, algebra=algebra)
     forward_map = {}
     for p in candidates:
         seq = tuple(

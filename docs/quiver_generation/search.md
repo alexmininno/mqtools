@@ -10,15 +10,15 @@
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
 ### get_partitions
-We generate integer partitions of $n$ subject to algebraic constraints associated with classical Lie groups. The elements are ordered in descending standard form and filtered based on the algebra `ptype`. The allowed partitions are:
-- `ptype="A"`: All integer partitions of $n$ for $\text{SU}(N)$.
-- `ptype="B"`: Partitions of $n = 2N+1$ where even parts occur with even multiplicity for $\text{SO}(2N+1)$.
-- `ptype="C"`: Partitions of $n = 2N$ where odd parts occur with even multiplicity for $\text{USp}(2N)$.
-- `ptype="D"`: Partitions of $n = 2N$ where even parts occur with even multiplicity for $\text{SO}(2N)$.
+We generate integer partitions of $n$ subject to algebraic constraints associated with classical Lie groups. The elements are ordered in descending standard form and filtered based on `algebra`. The allowed partitions are:
+- `algebra="A"`: All integer partitions of $n$ for $\text{SU}(N)$.
+- `algebra="B"`: Partitions of $n = 2N+1$ where even parts occur with even multiplicity for $\text{SO}(2N+1)$.
+- `algebra="C"`: Partitions of $n = 2N$ where odd parts occur with even multiplicity for $\text{USp}(2N)$.
+- `algebra="D"`: Partitions of $n = 2N$ where even parts occur with even multiplicity for $\text{SO}(2N)$.
 
 **Arguments:**
 - `n` (`int`): The integer to partition.
-- `ptype` (`str`, default `"A"`): A string indicating the classical algebra type.
+- `algebra` (`str`, default `"A"`): A string indicating the classical algebra type.
 
 ```python
 from mqtools.generation.search import get_partitions

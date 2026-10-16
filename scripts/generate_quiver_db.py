@@ -15,9 +15,9 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from mqtools import QuiverNode, Quiver
-from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb
+from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb_branch
 from mqtools.hilbert_series.branches.coulomb.utils import estimate_hs_complexity
-from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs
+from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs_branch
 from mqtools.hilbert_series.utils.plethystics import pl
 import sympy as sp
 import shutil
@@ -151,7 +151,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     cb_dim = task_data.get("dimCB", q.dim_cb())
     hb_dim = task_data.get("dimHB", q.dim_hb())
 
-    hs_coeffs = hilbert_series_coulomb(
+    hs_coeffs = hilbert_series_coulomb_branch(
         q,
         max_flux=max_order,
         decoupling_node=not task_data.get("with_flavors", False),
@@ -166,7 +166,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
 
     if compute_higgs:
         try:
-            hs_higgs_coeffs = hilbert_series_higgs(
+            hs_higgs_coeffs = hilbert_series_higgs_branch(
                 q,
                 order=max_order,
                 max_mem_gb=task_data.get("mem_limit", 0.0),

@@ -15,12 +15,19 @@ from .search import (
     get_partitions,
 )
 from .t_rho_sigma import (
+    collapse_partition,
+    is_partition,
+    spaltenstein_dual,
     t_so_even,
+    t_so_even_ranks,
     t_so_odd,
+    t_so_odd_ranks,
     t_su,
     t_su_ranks,
     t_usp,
     t_usp_prime,
+    t_usp_prime_ranks,
+    t_usp_ranks,
 )
 
 
@@ -32,11 +39,18 @@ __all__ = [
     "QuotientQuivers",
     "StarQuiverDatabase",
     "TRhoSigmaMerger",
+    "collapse_partition",
     "get_partitions",
+    "is_partition",
+    "spaltenstein_dual",
     "t_so_even",
+    "t_so_even_ranks",
     "t_so_odd",
+    "t_so_odd_ranks",
     "t_su",
     "t_su_ranks",
     "t_usp",
     "t_usp_prime",
+    "t_usp_prime_ranks",
+    "t_usp_ranks",
 ]

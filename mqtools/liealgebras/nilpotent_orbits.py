@@ -246,73 +246,22 @@ def classical_partition_to_weighted_dynkin(
         ) from err
 
     # Parity and size checks
+    from ..generation.t_rho_sigma import _validate_partition
+
     if fam == "A":
         expected_n = rank + 1
-        if sum(partition) != expected_n:
-            raise ValueError(
-
-                    f"Partition {partition} does not sum to {expected_n} "
-                    f"for {algebra}"
-
-            )
     elif fam == "B":
         expected_n = 2 * rank + 1
-        if sum(partition) != expected_n:
-            raise ValueError(
-
-                    f"Partition {partition} does not sum to {expected_n} "
-                    f"for {algebra}"
-
-            )
-        counts = Counter(partition)
-        for part, count in counts.items():
-            if part % 2 == 0 and count % 2 != 0:
-                raise ValueError(
-
-                        f"Even part {part} must appear with even multiplicity "
-                        f"in SO({expected_n})"
-
-                )
-    elif fam == "C":
+    elif fam in ("C", "D"):
         expected_n = 2 * rank
-        if sum(partition) != expected_n:
-            raise ValueError(
-
-                    f"Partition {partition} does not sum to {expected_n} "
-                    f"for {algebra}"
-
-            )
-        counts = Counter(partition)
-        for part, count in counts.items():
-            if part % 2 != 0 and count % 2 != 0:
-                raise ValueError(
-
-                        f"Odd part {part} must appear with even multiplicity "
-                        f"in Sp({expected_n})"
-
-                )
-    elif fam == "D":
-        expected_n = 2 * rank
-        if sum(partition) != expected_n:
-            raise ValueError(
-
-                    f"Partition {partition} does not sum to {expected_n} "
-                    f"for {algebra}"
-
-            )
-        counts = Counter(partition)
-        for part, count in counts.items():
-            if part % 2 == 0 and count % 2 != 0:
-                raise ValueError(
-
-                        f"Even part {part} must appear with even multiplicity "
-                        f"in SO({expected_n})"
-
-                )
     else:
         raise ValueError(
             f"Algebra {algebra} is not a classical Lie algebra (A, B, C, D)."
         )
+
+    _validate_partition(
+        partition, algebra=fam, n=expected_n, name="partition"
+    )
 
     # Generate sl_2 weights for each block
     weights = []
@@ -479,7 +428,9 @@ class NilpotentOrbitCatalog:
     @staticmethod
     def dim_su(n: int, partition: list[int]) -> int:
         """Complex dimension of nilpotent orbit for su(N) given partition."""
-        if sum(partition) != n:
+        from ..generation.t_rho_sigma import is_partition
+
+        if not is_partition(partition, algebra="A", n=n):
             return -1
         dual = dual_partition(partition)
         return n**2 - sum(x**2 for x in dual)
@@ -487,12 +438,11 @@ class NilpotentOrbitCatalog:
     @staticmethod
     def dim_so(n: int, partition: list[int]) -> int:
         """Complex dimension of nilpotent orbit for so(N)."""
-        if sum(partition) != n:
+        from ..generation.t_rho_sigma import is_partition
+
+        alg = "B" if n % 2 == 1 else "D"
+        if not is_partition(partition, algebra=alg, n=n):
             return -1
-        counts = Counter(partition)
-        for part, count in counts.items():
-            if part % 2 == 0 and count % 2 != 0:
-                return -1
         dual = dual_partition(partition)
         odd_parts_count = sum(1 for x in partition if x % 2 != 0)
         return (n**2 - n - sum(x**2 for x in dual) + odd_parts_count) // 2
@@ -510,12 +460,10 @@ class NilpotentOrbitCatalog:
             int: Complex dimension $\dim_{\mathbb{C}} \mathcal{O}_\lambda$, or
                 `-1` if `partition` is invalid.
         """
-        if sum(partition) != n:
+        from ..generation.t_rho_sigma import is_partition
+
+        if not is_partition(partition, algebra="C", n=n):
             return -1
-        counts = Counter(partition)
-        for part, count in counts.items():
-            if part % 2 != 0 and count % 2 != 0:
-                return -1
         dual = dual_partition(partition)
         odd_parts_count = sum(1 for x in partition if x % 2 != 0)
         return (n**2 + n - sum(x**2 for x in dual) - odd_parts_count) // 2

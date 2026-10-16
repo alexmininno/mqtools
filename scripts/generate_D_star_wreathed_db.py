@@ -23,7 +23,7 @@ from mqtools.generation.search import get_partitions
 from mqtools.generation.merging import TRhoSigmaMerger
 from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
 from mqtools.hilbert_series.branches.coulomb import (
-    hilbert_series_wreathed_coulomb,
+    hilbert_series_coulomb_branch_wreathed,
 )
 from mqtools.hilbert_series.utils.plethystics import pl
 from mqtools.hilbert_series.utils.utils import (
@@ -54,7 +54,7 @@ def process_wreathing(args):
 
     try:
         if refine:
-            hs_ref_result = hilbert_series_wreathed_coulomb(
+            hs_ref_result = hilbert_series_coulomb_branch_wreathed(
                 q,
                 group=subgroup_cycles,
                 order=max_order,
@@ -81,7 +81,7 @@ def process_wreathing(args):
                 else hs_ref
             )
         else:
-            hs_result = hilbert_series_wreathed_coulomb(
+            hs_result = hilbert_series_coulomb_branch_wreathed(
                 q,
                 group=subgroup_cycles,
                 order=max_order,
@@ -186,7 +186,7 @@ def main():
                 )
                 print(f"\nProcessing N={n}, T={t_tails}")
 
-                partitions = get_partitions(n, ptype="D")
+                partitions = get_partitions(n, algebra="D")
                 print(f"Found {len(partitions)} D-type partitions for N={n}")
 
                 if args.only_full:

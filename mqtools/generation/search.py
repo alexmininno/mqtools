@@ -9,32 +9,35 @@ from collections.abc import Generator
 
 # Clean imports from new structure
 from .merging import TRhoSigmaMerger
+from .t_rho_sigma import is_partition
 
 
-def get_partitions(n: int, ptype: str = "A") -> list[list[int]]:
-    """Generates integer partitions of n subject to constraints based on ptype.
+def get_partitions(n: int, algebra: str = "A") -> list[list[int]]:
+    """Generates integer partitions of `n` subject to `algebra` parity rules.
 
     Args:
         n (int): Integer to partition.
-        ptype (str): Partition constraint type:
-            - "A": All integer partitions of n (for SU(N)).
-            - "B": Partitions of n (n=2N+1) where even parts have even
-              multiplicity (for SO(2N+1)).
-            - "C": Partitions of n (n=2N) where odd parts have even
-              multiplicity (for USp(2N)).
-            - "D": Partitions of n (n=2N) where even parts have even
-              multiplicity (for SO(2N)).
-            Defaults to "A".
+        algebra (str, optional): Classical partition constraint type:
+            - `"A"` (`"SU"`): All integer partitions of `n` (for $SU(N)$).
+            - `"B"` (`"SO_odd"`): Partitions of `n` ($n=2N+1$) where even parts
+              have even multiplicity (for $SO(2N+1)$).
+            - `"C"` (`"USp"`): Partitions of `n` ($n=2N$) where odd parts have
+              even multiplicity (for $USp(2N)$).
+            - `"D"` (`"SO_even"`): Partitions of `n` ($n=2N$) where even parts
+              have even multiplicity (for $SO(2N)$).
+            Defaults to `"A"`.
 
     Returns:
-        list[list[int]]: Admissible integer partitions.
+        list[list[int]]: Admissible integer partitions in non-increasing order.
     """
+    if n <= 0:
+        return []
     partitions = []
 
-    def accel_asc(n):
-        a = [0 for i in range(n + 1)]
+    def accel_asc(target_n):
+        a = [0 for _ in range(target_n + 1)]
         k = 1
-        y = n - 1
+        y = target_n - 1
         while k != 0:
             x = a[k - 1] + 1
             k -= 1
@@ -53,35 +56,19 @@ def get_partitions(n: int, ptype: str = "A") -> list[list[int]]:
             y = x + y - 1
             yield a[: k + 1]
 
-    # Convert generator to list of lists, sort descending for standard form
     for p in accel_asc(n):
         partitions.append(sorted(p, reverse=True))
 
-    valid_partitions = []
-    for p in partitions:
-        if ptype == "A":
-            valid_partitions.append(p)
-        elif ptype in ["B", "D"]:
-            counts = {}
-            for x in p:
-                counts[x] = counts.get(x, 0) + 1
-            if all(counts[x] % 2 == 0 for x in counts if x % 2 == 0):
-                valid_partitions.append(p)
-        elif ptype == "C":
-            counts = {}
-            for x in p:
-                counts[x] = counts.get(x, 0) + 1
-            if all(counts[x] % 2 == 0 for x in counts if x % 2 != 0):
-                valid_partitions.append(p)
-
-    return valid_partitions
+    return [
+        p for p in partitions if is_partition(p, algebra=algebra, n=n)
+    ]
 
 
 class StarQuiverDatabase:
     """Generator for creating databases of star-shaped quivers.
 
-    A star-shaped quiver consists of a central U(N) gauge node with `k`
-    T_rho(SU(N)) tails attached. This class generates configurations that
+    A star-shaped quiver consists of a central gauge node with `k`
+    $T_\\rho[G]$ tails attached. This class generates configurations that
     satisfy given Coulomb Branch and Higgs Branch dimension constraints.
     """
 
@@ -98,8 +85,10 @@ class StarQuiverDatabase:
         """Initialize the database iterator for star-shaped quivers.
 
         Args:
-            N (int): Rank of the central node.
-            k (int): Number of T[SU(N)] tails to attach.
+            N (int): Dimension $N$ of the central gauge group ($U(N)$,
+                $SO(2n)$ with $N=2n$, $USp(2n)$ with $N=2n$, or $SO(2n+1)$
+                with $N=2n+1$).
+            k (int): Number of $T_\\rho[G]$ tails to attach.
             min_hb (int, optional): Minimum Higgs Branch dimension
                 (inclusive).
             max_hb (int, optional): Maximum Higgs Branch dimension
@@ -109,8 +98,8 @@ class StarQuiverDatabase:
             max_cb (int, optional): Maximum Coulomb Branch dimension
                 (inclusive).
             central_node_type (str, optional): Lie algebra type of the central
-                gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
-                to "U".
+                gauge node (`"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, or
+                `"USp_prime"`). Defaults to `"U"`.
         """
         self.N = N
         self.k = k
@@ -121,15 +110,22 @@ class StarQuiverDatabase:
         self.central_node_type = central_node_type
 
         if central_node_type == "SO_even":
-            ptype = "D"
+            algebra = "D"
+            part_n = N
         elif central_node_type == "USp":
-            ptype = "C"
+            algebra = "B"
+            part_n = N + 1
         elif central_node_type == "SO_odd":
-            ptype = "B"
+            algebra = "C"
+            part_n = N - 1
+        elif central_node_type == "USp_prime":
+            algebra = "C"
+            part_n = N
         else:
-            ptype = "A"
+            algebra = "A"
+            part_n = N
 
-        self.partitions = get_partitions(N, ptype=ptype)
+        self.partitions = get_partitions(part_n, algebra=algebra)
 
         # Pre-calculate metrics for each partition
         # Stores (excess_contrib, hb_contrib, cb_contrib)
