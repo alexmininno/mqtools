@@ -21,16 +21,7 @@ class DeformerDiagram(BaseDiagram):
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
         """Generates a graph hash for a quiver, ignoring is_rebalancing."""
-        g = quiver.graph.copy()
-        for i, data in g.nodes(data=True):
-            node_data = data["data"]
-            # Exclude is_rebalancing from label
-            label = f"{node_data.rank}_{node_data.is_flavor}"
-            g.nodes[i]["label"] = label
-
-        return nx.weisfeiler_lehman_graph_hash(
-            g, node_attr="label", edge_attr="weight"
-        )
+        return quiver.get_wl_hash(include_rebalancing=False)
 
     def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
         """Override to ignore is_rebalancing in node matching.
@@ -38,8 +29,6 @@ class DeformerDiagram(BaseDiagram):
         Physically, quivers with the same rank and flavor structure are
         identical even if the rebalancing flag differs.
         """
-        if quiver1.n != quiver2.n:
-            return False
 
         def node_match(d1, d2):
             n1, n2 = d1["data"], d2["data"]
@@ -51,13 +40,7 @@ class DeformerDiagram(BaseDiagram):
         def edge_match(d1, d2):
             return d1.get("weight", 1) == d2.get("weight", 1)
 
-        nm = nx.isomorphism.GraphMatcher(
-            quiver1.graph,
-            quiver2.graph,
-            node_match=node_match,
-            edge_match=edge_match,
-        )
-        return nm.is_isomorphic()
+        return quiver1.is_isomorphic(quiver2, include_rebalancing=False)
 
     def build(self, max_depth: int | None = None, rank_limit: int = 10):
         """Recursively builds diagram by applying `QuiverDeformer`.

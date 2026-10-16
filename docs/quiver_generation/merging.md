@@ -25,7 +25,7 @@ $$
 $$
 
 **Arguments:**
-- `rho_list` (`List[List[int]]`): List of integer partitions, where each partition corresponds to a $T[G]$ tail.
+- `partitions` (`List[List[int]]`): List of integer partitions, where each partition corresponds to a $T[G]$ tail.
 - `central_node_type` (`str`, default `"U"`): Type of the central node. Options: `"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`.
 
 **Example Usage:**

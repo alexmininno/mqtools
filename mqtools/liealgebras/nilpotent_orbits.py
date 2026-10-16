@@ -10,6 +10,7 @@ from collections import Counter
 
 import numpy as np
 
+from ..utils import dual_partition
 from .properties import (
     canonicalize_algebra,
     dim_of,
@@ -32,24 +33,6 @@ __all__ = [
     "dual_partition",
 ]
 
-
-def dual_partition(partition: list[int]) -> list[int]:
-    """Computes the transpose (conjugate) of an integer partition.
-
-    Args:
-        partition: Non-increasing sequence of positive integers.
-
-    Returns:
-        The dual partition.
-    """
-    if not partition:
-        return []
-    dual = []
-    max_val = partition[0]
-    for i in range(1, max_val + 1):
-        count = sum(1 for x in partition if x >= i)
-        dual.append(count)
-    return dual
 
 
 # Complete exceptional nilpotent orbit classifications
@@ -516,9 +499,19 @@ class NilpotentOrbitCatalog:
         return (n**2 - n - sum(x**2 for x in dual) + odd_parts_count) // 2
 
     @staticmethod
-    def dim_usp(n_2: int, partition: list[int]) -> int:
-        """Complex dimension of nilpotent orbit for usp(2N). n_2 is 2N."""
-        if sum(partition) != n_2:
+    def dim_usp(n: int, partition: list[int]) -> int:
+        r"""Computes complex dimension of a nilpotent orbit in $\mathfrak{usp}(n)$.
+
+        Args:
+            n (int): Defining symplectic dimension $n = 2N$.
+            partition (list[int]): C-partition $\lambda$ of $n$ (odd parts have
+                even multiplicity).
+
+        Returns:
+            int: Complex dimension $\dim_{\mathbb{C}} \mathcal{O}_\lambda$, or
+                `-1` if `partition` is invalid.
+        """
+        if sum(partition) != n:
             return -1
         counts = Counter(partition)
         for part, count in counts.items():
@@ -526,7 +519,7 @@ class NilpotentOrbitCatalog:
                 return -1
         dual = dual_partition(partition)
         odd_parts_count = sum(1 for x in partition if x % 2 != 0)
-        return (n_2**2 + n_2 - sum(x**2 for x in dual) - odd_parts_count) // 2
+        return (n**2 + n - sum(x**2 for x in dual) - odd_parts_count) // 2
 
     @staticmethod
     def get_classical_partitions(n: int) -> list[list[int]]:

@@ -28,6 +28,7 @@ from . import (
     quiver,
 )
 from .analysis import (
+    are_isomorphic,
     compute_connection,
     find_all_subgroups,
     find_center_node,
@@ -35,6 +36,7 @@ from .analysis import (
     get_generating_partitions,
     get_legs_lengths,
     get_symmetries,
+    get_wl_hash,
     is_e_shaped,
     is_scaled_affine,
     is_star_shaped,
@@ -169,6 +171,7 @@ from .physics import (
 )
 from .plotting import plot_quiver
 from .quiver import Quiver
+from .utils import dual_partition
 
 
 # Backward-compatibility aliases (to be removed in a future release)
@@ -259,6 +262,7 @@ __all__ = [
     "adjoint_highest_weight",
     "algebra",
     "analysis",
+    "are_isomorphic",
     "branching_rules",
     "branchingrules",
     "canonicalize_algebra",
@@ -280,6 +284,7 @@ __all__ = [
     "dim_hb",
     "dim_of",
     "dim_orbit",
+    "dual_partition",
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
     "find_all_subgroups",
@@ -296,6 +301,7 @@ __all__ = [
     "get_legs_lengths",
     "get_slansky_permutation",
     "get_symmetries",
+    "get_wl_hash",
     "haar_measure",
     "higgs_bifundamental_character",
     "highest_weight_generating_function",

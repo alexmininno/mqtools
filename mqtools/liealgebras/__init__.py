@@ -56,6 +56,7 @@ from .nilpotent_orbits import (
     NilpotentOrbit,
     NilpotentOrbitCatalog,
     classical_partition_to_weighted_dynkin,
+    dual_partition,
 )
 from .properties import (
     canonicalize_algebra,
@@ -115,6 +116,7 @@ __all__ = [
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",
     "classical_partition_to_weighted_dynkin",
+    "dual_partition",
     # Branching Rules
     "BranchingEngine",
     "_ParametrizedSpecialEmbeddings",

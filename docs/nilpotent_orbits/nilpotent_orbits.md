@@ -162,7 +162,7 @@ Computes the complex dimension of a nilpotent orbit in $\mathfrak{usp}(2N)$ asso
 Odd parts must appear with even multiplicity.
 
 **Arguments:**
-- `n_2` (`int`): Parameter $2N$ for $\mathfrak{usp}(2N)$.
+- `n` (`int`): Parameter $2N$ for $\mathfrak{usp}(2N)$.
 - `partition` (`List[int]`): Partition of $2N$.
 
 **Example Usage:**

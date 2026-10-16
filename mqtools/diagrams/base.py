@@ -38,31 +38,7 @@ class BaseDiagram:
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
         """Generates a Weisfeiler-Lehman graph hash for a quiver."""
-        g = quiver.graph.copy()
-        for i, data in g.nodes(data=True):
-            # Include rank, flavor, and rebalancing flag in node label.
-            # Hasse uses full label. Deformer excludes is_rebalancing for iso?
-            # Actually Deformer uses full label for HASH, but stricter iso
-            # check?
-            # No, DeformerDiagram `_get_quiver_hash` EXCLUDED is_rebalancing
-            # from iso?
-            # Wait, DeformerDiagram `_are_isomorphic` commentary said:
-            # "Ignore is_rebalancing for isomorphism".
-            # HasseDiagram `_are_isomorphic` checked it.
-            # We should probably default to checking everything, and
-            # subclass overrides if needed.
-            # But simpler: make hash inclusive, and isomorphism check
-            # configurable.
-
-            node_data = data["data"]
-            f_str = f"{node_data.rank}_{node_data.is_flavor}"
-            label = f"{f_str}_{node_data.is_rebalancing}"
-            g.nodes[i]["label"] = label
-
-        # We use weight as edge attribute
-        return nx.weisfeiler_lehman_graph_hash(
-            g, node_attr="label", edge_attr="weight"
-        )
+        return quiver.get_wl_hash(include_rebalancing=True)
 
     def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
         """Checks if two quivers are isomorphic.
@@ -70,8 +46,6 @@ class BaseDiagram:
         Default implementation checks rank, flavor, and rebalancing.
         Override in subclasses if needed.
         """
-        if quiver1.n != quiver2.n:
-            return False
 
         def node_match(d1, d2):
             n1, n2 = d1["data"], d2["data"]
@@ -84,13 +58,7 @@ class BaseDiagram:
         def edge_match(d1, d2):
             return d1.get("weight", 1) == d2.get("weight", 1)
 
-        nm = nx.isomorphism.GraphMatcher(
-            quiver1.graph,
-            quiver2.graph,
-            node_match=node_match,
-            edge_match=edge_match,
-        )
-        return nm.is_isomorphic()
+        return quiver1.is_isomorphic(quiver2, include_rebalancing=True)
 
     def _find_existing_node(self, quiver: Quiver) -> int | None:
         q_hash = self._get_quiver_hash(quiver)

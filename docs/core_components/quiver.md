@@ -178,3 +178,32 @@ print(f"Subgroups: {subgroups}")
 # Subgroups count: 6
 # Subgroups: [[[]], [[], [(1, 3)]], [[], [(2, 3)]], [[(1, 2)], []], [[], [(1, 2, 3)], [(1, 3, 2)]], [[(1, 2)], [], [(2, 3)], [(1, 3, 2)], [(1, 3)], [(1, 2, 3)]]]
 ```
+
+### `get_wl_hash(self, include_rebalancing=True)`
+Computes the Weisfeiler--Lehman graph hash of the quiver, encoding node ranks, flavor flags, edge multiplicities, and optionally rebalancing flags.
+
+**Arguments:**
+- `include_rebalancing` (`bool`, default `True`): Whether to include `is_rebalancing` in the node label attribute.
+
+**Example Usage:**
+```python
+q1 = Quiver([QuiverNode(2), QuiverNode(1, is_flavor=True)], [(0, 1, 1)])
+q2 = Quiver([QuiverNode(1, is_flavor=True), QuiverNode(2)], [(0, 1, 1)])
+
+print(f"Method hash match: {q1.get_wl_hash() == q2.get_wl_hash()}")
+# Output: Method hash match: True
+```
+
+### `is_isomorphic(self, other, include_rebalancing=True)`
+Checks whether the quiver is graph-isomorphic to `other` while preserving node ranks, flavor flags, edge multiplicities, and optionally rebalancing flags.
+
+**Arguments:**
+- `other` (`Quiver`): The quiver to compare against.
+- `include_rebalancing` (`bool`, default `True`): Whether node matching requires matching `is_rebalancing` flags.
+
+**Example Usage:**
+```python
+print(f"Method isomorphic: {q1.is_isomorphic(q2)}")
+# Output: Method isomorphic: True
+```
+

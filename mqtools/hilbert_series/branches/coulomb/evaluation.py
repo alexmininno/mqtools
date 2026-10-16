@@ -1081,7 +1081,7 @@ def _evaluate_hs_coulomb(
 
 def _average_twisted_hs(
     quiver,
-    group_elements,
+    group,
     max_flux,
     order,
     decoupling_node,
@@ -1112,7 +1112,7 @@ def _average_twisted_hs(
         and not isinstance(decoupling_node, bool)
     ):
         breaks_symmetry = False
-        for g in group_elements:
+        for g in group:
             for cycle in g:
                 if decoupling_node in cycle and len(cycle) > 1:
                     breaks_symmetry = True
@@ -1132,7 +1132,7 @@ def _average_twisted_hs(
 
     total_series = None
     for _i_g, g in enumerate(
-        tqdm(group_elements, desc="Evaluating group elements")
+        tqdm(group, desc="Evaluating group elements")
     ):
         res = _evaluate_hs_twisted_element(
             quiver,
@@ -1171,7 +1171,7 @@ def _average_twisted_hs(
             queue = [u]
             while queue:
                 curr = queue.pop(0)
-                for g in group_elements:
+                for g in group:
                     for cycle in g:
                         if curr in cycle:
                             for v in cycle:
@@ -1189,7 +1189,7 @@ def _average_twisted_hs(
             global_z_map[sp.Symbol(f"z{u}", positive=True)] = sym
 
     if refined or not as_list:
-        total_series = sp.expand(total_series / len(group_elements))
+        total_series = sp.expand(total_series / len(group))
         if refined:
             total_series = sp.expand(total_series.subs(global_z_map))
             if decoupling_node is not False:
@@ -1224,12 +1224,12 @@ def _average_twisted_hs(
 
         return total_series
     else:
-        return [c // len(group_elements) for c in total_series]
+        return [c // len(group) for c in total_series]
 
 
 def _evaluate_hs_twisted_element(
     quiver,
-    g,
+    element,
     max_flux,
     order,
     decoupling_node=None,
@@ -1267,7 +1267,7 @@ def _evaluate_hs_twisted_element(
     node_to_cycle = {}
     cycles = []
 
-    for cycle in g:
+    for cycle in element:
         g_cycle = [u for u in cycle if u in gauge_nodes]
         if g_cycle:
             cycles.append(g_cycle)
@@ -1454,9 +1454,9 @@ def _evaluate_hs_twisted_element(
 
                 offset = max(200, 10 * order)
 
-                # Group branches into orbits under g
-                def apply_g(node, sym_g):
-                    for c in sym_g:
+                # Group branches into orbits under element
+                def apply_g(node, element):
+                    for c in element:
                         if node in c:
                             idx = c.index(node)
                             return c[(idx + 1) % len(c)]
@@ -1465,7 +1465,7 @@ def _evaluate_hs_twisted_element(
                 orbits = []
                 processed_branches = set()
 
-                # We need to apply g to cycle indices in the branch (which are
+                # We need to apply element to cycle indices in the branch (which are
                 # sets of c_idx)
                 # First, find which nodes are in which cycle
                 cycle_to_nodes = {
@@ -1489,7 +1489,9 @@ def _evaluate_hs_twisted_element(
                         for c_idx in current_branch:
                             # Map the first node of the cycle to see where the
                             # cycle goes
-                            mapped_u = apply_g(cycle_to_nodes[c_idx][0], g)
+                            mapped_u = apply_g(
+                                cycle_to_nodes[c_idx][0], element
+                            )
                             mapped_c_idx = node_to_cycle.get(mapped_u, c_idx)
                             next_branch.add(mapped_c_idx)
 
@@ -1531,7 +1533,7 @@ def _evaluate_hs_twisted_element(
                     # Get sub-group acting on branch
                     b_nodes = list(branch_quiver.graph.nodes())
                     sub_g = []
-                    for c in g:
+                    for c in element:
                         sub_c = [u for u in c if u in b_nodes]
                         if len(sub_c) > 0:
                             sub_g.append(tuple(sub_c))
@@ -1655,7 +1657,7 @@ def _evaluate_hs_twisted_element(
 
                     cut_w = 0
                     g_map = {}
-                    for cycle in g:
+                    for cycle in element:
                         for idx_g in range(len(cycle)):
                             g_map[cycle[idx_g]] = cycle[
                                 (idx_g + 1) % len(cycle)
@@ -1724,7 +1726,7 @@ def _evaluate_hs_twisted_element(
     cut_weights = np.zeros(num_cycles, dtype=np.int32)
 
     g_map = {}
-    for cycle in g:
+    for cycle in element:
         for idx in range(len(cycle)):
             g_map[cycle[idx]] = cycle[(idx + 1) % len(cycle)]
 

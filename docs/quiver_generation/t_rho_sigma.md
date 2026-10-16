@@ -62,7 +62,7 @@ $$ N_j = \ell(\sigma) - \rho_1 + \sum_{i=1}^{j} (\sigma^t_i - \rho_i) $$
 
 **Arguments:**
 - `rho` (`List[int]`): The partition of $N$ specifying the right boundary condition (NS5 branes).
-- `sig` (`Optional[List[int]]`): The partition of $N$ specifying the left boundary condition (D5 branes). Defaults to `None`, interpreted as $[1, \dots, 1]$.
+- `sigma` (`Optional[List[int]]`): The partition of $N$ specifying the left boundary condition (D5 branes). Defaults to `None`, interpreted as $[1, \dots, 1]$.
 
 **Example Usage:**
 ```python
@@ -81,7 +81,7 @@ Generates the fully initialized `Quiver` object representing the $T_{\rho}^{\sig
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $N$.
-- `sig` (`Optional[List[int]]`): Dual partition of $N$. Defaults to `None`, interpreted as $[1]*N$.
+- `sigma` (`Optional[List[int]]`): Dual partition of $N$. Defaults to `None`, interpreted as $[1]*N$.
 
 **Example Usage:**
 ```python
@@ -102,7 +102,7 @@ The quiver is alternating orthogonal and symplectic. The flavor ranks $F_j$ for 
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N$. Even parts must have even multiplicity.
-- `sig` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`, interpreted as $[1]*2N$.
+- `sigma` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`, interpreted as $[1]*2N$.
 
 **Example Usage:**
 ```python
@@ -120,7 +120,7 @@ Constructs the `Quiver` object for the $T_{\rho}^{\sigma}(\text{SO}(2N))$ theory
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N$.
-- `sig` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
+- `sigma` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
 
 **Example Usage:**
 ```python
@@ -141,7 +141,7 @@ Here, the roles of the orthogonal and symplectic projections are exchanged relat
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N$. Odd parts must have even multiplicity.
-- `sig` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
+- `sigma` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
 
 **Example Usage:**
 ```python
@@ -159,7 +159,7 @@ Generates the `Quiver` object for the $T_{\rho}^{\sigma}(\text{USp}(2N))$ theory
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N$.
-- `sig` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
+- `sigma` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
 
 **Example Usage:**
 ```python
@@ -180,7 +180,7 @@ The right boundary partition $\rho$ represents a partition of $2N+1$, while the 
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N+1$. Even parts must have even multiplicity.
-- `sig` (`Optional[List[int]]`): Partition of $2N$. Defaults to `None`.
+- `sigma` (`Optional[List[int]]`): Partition of $2N$. Defaults to `None`.
 
 **Example Usage:**
 ```python
@@ -198,7 +198,7 @@ Constructs the `Quiver` object for the $T_{\rho}^{\sigma}(\text{SO}(2N+1))$ theo
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N+1$.
-- `sig` (`Optional[List[int]]`): Partition of $2N$. Defaults to `None`.
+- `sigma` (`Optional[List[int]]`): Partition of $2N$. Defaults to `None`.
 
 **Example Usage:**
 ```python
@@ -217,7 +217,7 @@ Computes the gauge and flavor ranks for the $T_{\rho}^{\sigma}(\text{USp}'(2N))$
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N$.
-- `sig` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
+- `sigma` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
 
 **Example Usage:**
 ```python
@@ -235,7 +235,7 @@ Generates the `Quiver` object for the $T_{\rho}^{\sigma}(\text{USp}'(2N))$ theor
 
 **Arguments:**
 - `rho` (`List[int]`): Partition of $2N$.
-- `sig` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
+- `sigma` (`Optional[List[int]]`): Dual partition of $2N$. Defaults to `None`.
 
 **Example Usage:**
 ```python

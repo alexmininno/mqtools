@@ -389,8 +389,8 @@ Output:
 Given an integer dimension $d$, this function identifies combinations of semi-simple Lie algebras (and optionally $\mathfrak{u}(1)$ factors) such that their total dimension equals $d$. An optional parameter restricts the total rank to $r$.
 
 **Arguments:**
-- `d` (`int`): The target dimension.
-- `r` (`int`, default: `None`): The optional target rank.
+- `target_dim` (`int`): The target dimension.
+- `target_rank` (`int`, default: `None`): The optional target rank.
 - `include_u1` (`bool`, default: `False`): Flag to include $\mathfrak{u}(1)$ in the search.
 
 **Example Usage:**

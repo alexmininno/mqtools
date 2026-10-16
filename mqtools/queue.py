@@ -17,16 +17,17 @@ class DiskQueue:
     2. 'next' file: write-only, accumulating items for the next layer.
     """
 
-    def __init__(self, directory: str, n_val: int, hb: int):
+    def __init__(self, directory: str, N: int, hb: int):
         """Initializes the disk queue for BFS over quiver topologies.
 
         Args:
             directory (str): Path where layer files are stored.
-            n_val (int): Node count parameterizing the search stratum.
+            N (int): Node count parameterizing the search stratum.
             hb (int): Higgs branch dimension indexing the search slice.
         """
         self.directory = directory
-        self.n_val = n_val
+        self.N = N
+        self.n_val = N
         self.hb = hb
 
         # Ensure directory exists
@@ -34,10 +35,10 @@ class DiskQueue:
 
         # File paths
         self.current_file_path = os.path.join(
-            self.directory, f"queue_current_n{n_val}_hb{hb}.pkl"
+            self.directory, f"queue_current_n{N}_hb{hb}.pkl"
         )
         self.next_file_path = os.path.join(
-            self.directory, f"queue_next_n{n_val}_hb{hb}.pkl"
+            self.directory, f"queue_next_n{N}_hb{hb}.pkl"
         )
 
         # File handles

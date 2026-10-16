@@ -128,18 +128,76 @@ def get_legs_lengths(quiver: Quiver) -> list[int]:
     return sorted(lengths)
 
 
-def _wl_hash(quiver: Quiver) -> str:
-    """Compute a Weisfeiler-Lehman graph hash using node N and algebra.
+def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
+    r"""Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
 
-    Includes edge weights in the hash computation.
+    Encodes node ranks, flavor flags, and optionally rebalancing flags into
+    node labels, and edge multiplicities (`weight`) into edge attributes.
+
+    Args:
+        quiver (Quiver): The quiver object to hash.
+        include_rebalancing (bool, optional): Whether to include
+            `is_rebalancing` in the node label. Defaults to True.
+
+    Returns:
+        str: Hexadecimal Weisfeiler--Lehman graph hash string.
     """
     g = quiver.graph.copy()
     for i, data in g.nodes(data=True):
-        node = data["data"]
-        g.nodes[i]["rank_label"] = f"{node.N}_{node.algebra}"
+        node_data = data["data"]
+        if include_rebalancing:
+            label = (
+                f"{node_data.rank}_{node_data.is_flavor}_"
+                f"{node_data.is_rebalancing}"
+            )
+        else:
+            label = f"{node_data.rank}_{node_data.is_flavor}"
+        g.nodes[i]["label"] = label
     return nx.weisfeiler_lehman_graph_hash(
-        g, node_attr="rank_label", edge_attr="weight"
+        g, node_attr="label", edge_attr="weight"
     )
+
+
+_wl_hash = get_wl_hash
+
+
+def are_isomorphic(
+    quiver1: Quiver, quiver2: Quiver, include_rebalancing: bool = True
+) -> bool:
+    r"""Checks whether two magnetic quivers are graph-isomorphic.
+
+    Compares underlying graph topologies, edge weights, node ranks, flavor
+    flags, and optionally rebalancing flags via the VF2 isomorphism algorithm.
+
+    Args:
+        quiver1 (Quiver): First quiver to compare.
+        quiver2 (Quiver): Second quiver to compare.
+        include_rebalancing (bool, optional): Whether nodes must also match on
+            `is_rebalancing`. Defaults to True.
+
+    Returns:
+        bool: True if `quiver1` and `quiver2` are isomorphic, False otherwise.
+    """
+    if quiver1.n != quiver2.n:
+        return False
+    return nx.is_isomorphic(
+        quiver1.graph,
+        quiver2.graph,
+        node_match=(
+            (
+                lambda d1, d2: d1["data"].rank == d2["data"].rank
+                and d1["data"].is_flavor == d2["data"].is_flavor
+                and d1["data"].is_rebalancing == d2["data"].is_rebalancing
+            )
+            if include_rebalancing
+            else (
+                lambda d1, d2: d1["data"].rank == d2["data"].rank
+                and d1["data"].is_flavor == d2["data"].is_flavor
+            )
+        ),
+        edge_match=lambda d1, d2: d1.get("weight", 1) == d2.get("weight", 1),
+    )
+
 
 
 def is_scaled_affine(quiver: Quiver) -> bool:
@@ -496,7 +554,7 @@ def generate_subgroup(
 
 
 def find_all_subgroups(
-    group_cycles: list[list[tuple[int, ...]]], nodes: list[int]
+    group: list[list[tuple[int, ...]]], nodes: list[int]
 ) -> list[list[list[tuple[int, ...]]]]:
     """Computes all possible subgroups of a given symmetry group.
 
@@ -505,12 +563,12 @@ def find_all_subgroups(
     of all combinations of cyclic subgroups.
 
     Args:
-        group_cycles (List[List[Tuple[int, ...]]]): The full group elements in
+        group (list[list[tuple[int, ...]]]): The full group elements in
             cycle notation.
-        nodes (List[int]): The list of node identifiers.
+        nodes (list[int]): The list of node identifiers.
 
     Returns:
-        List[List[List[Tuple[int, ...]]]]: A list of subgroups, sorted by their
+        list[list[list[tuple[int, ...]]]]: A list of subgroups, sorted by their
             order (size).
     """
     n_nodes = len(nodes)
@@ -542,7 +600,7 @@ def find_all_subgroups(
         return cycles
 
     # Convert all group elements to permutations
-    perms = [cycles_to_perm(g) for g in group_cycles]
+    perms = [cycles_to_perm(g) for g in group]
     id_perm = tuple(range(n_nodes))
 
     # Precompute cyclic subgroups for every element

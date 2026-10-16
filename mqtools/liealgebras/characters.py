@@ -896,7 +896,9 @@ def identify_algebra(
                 f"--- Depth 1: Testing simple algebras for "
                 f"rank {k}, dim {d} ---"
             )
-        candidates_d1 = find_lie_algebras_by_dimension(d, r=k, include_u1=True)
+        candidates_d1 = find_lie_algebras_by_dimension(
+            d, target_rank=k, include_u1=True
+        )
         candidates_d1 = [c for c in candidates_d1 if " + " not in c]
         if (
             k == 3
@@ -952,7 +954,9 @@ def identify_algebra(
             )
         candidates_d2 = [
             c
-            for c in find_lie_algebras_by_dimension(d, r=k, include_u1=True)
+            for c in find_lie_algebras_by_dimension(
+                d, target_rank=k, include_u1=True
+            )
             if " + " in c
         ]
         if max_u1 is not None:
@@ -1001,7 +1005,9 @@ def identify_algebra(
     depth4_queue = []
     parents = []
     if (depth >= 3 or depth >= 4) and (return_all or not successful_matches):
-        all_parents = find_lie_algebras_by_dimension(d, r=None, include_u1=True)
+        all_parents = find_lie_algebras_by_dimension(
+            d, target_rank=None, include_u1=True
+        )
         for p in all_parents:
             r_p = rank_of(p)
             if r_p <= k:

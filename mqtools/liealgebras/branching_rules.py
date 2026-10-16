@@ -233,23 +233,23 @@ class _ParametrizedSpecialEmbeddings:
     """
 
     @staticmethod
-    def _to_dynkin_b(weight, r):
-        r"""Converts orthogonal weight components to $B_r$ Dynkin labels."""
-        d = np.zeros(r, dtype=int)
-        if r > 0:
-            for idx in range(r - 1):
+    def _to_dynkin_b(weight, rank):
+        r"""Converts orthogonal weight to $B_{\mathrm{rank}}$ Dynkin labels."""
+        d = np.zeros(rank, dtype=int)
+        if rank > 0:
+            for idx in range(rank - 1):
                 d[idx] = weight[idx] - weight[idx + 1]
-            d[r - 1] = 2 * weight[r - 1]
+            d[rank - 1] = 2 * weight[rank - 1]
         return d
 
     @staticmethod
-    def _to_dynkin_d(weight, r):
-        r"""Converts orthogonal weight components to $D_r$ Dynkin labels."""
-        d = np.zeros(r, dtype=int)
-        if r > 1:
-            for idx in range(r - 1):
+    def _to_dynkin_d(weight, rank):
+        r"""Converts orthogonal weight to $D_{\mathrm{rank}}$ Dynkin labels."""
+        d = np.zeros(rank, dtype=int)
+        if rank > 1:
+            for idx in range(rank - 1):
                 d[idx] = weight[idx] - weight[idx + 1]
-            d[r - 1] = weight[r - 2] + weight[r - 1]
+            d[rank - 1] = weight[rank - 2] + weight[rank - 1]
         return d
 
     @staticmethod

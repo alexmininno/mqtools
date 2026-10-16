@@ -4,6 +4,8 @@ Extends the core quiver graph representation with methods for computing moduli
 space dimensions, balance vectors, unframing operations, and visual rendering.
 """
 
+from __future__ import annotations
+
 # Re-export QuiverNode and CoreQuiver functionality
 from .core import CoreQuiver, QuiverNode
 
@@ -240,5 +242,37 @@ class Quiver(CoreQuiver):
         """
         return analysis.get_symmetries(self)
 
+    def get_wl_hash(self, include_rebalancing: bool = True) -> str:
+        """Computes the Weisfeiler--Lehman graph hash of the quiver.
+
+        Args:
+            include_rebalancing (bool, optional): Whether to include
+                `is_rebalancing` in node labels. Defaults to True.
+
+        Returns:
+            str: Hexadecimal Weisfeiler--Lehman graph hash string.
+        """
+        return analysis.get_wl_hash(
+            self, include_rebalancing=include_rebalancing
+        )
+
+    def is_isomorphic(
+        self, other: Quiver, include_rebalancing: bool = True
+    ) -> bool:
+        """Checks whether this quiver is graph-isomorphic to `other`.
+
+        Args:
+            other (Quiver): The quiver to compare against.
+            include_rebalancing (bool, optional): Whether nodes must also match
+                on `is_rebalancing`. Defaults to True.
+
+        Returns:
+            bool: True if the quivers are isomorphic, False otherwise.
+        """
+        return analysis.are_isomorphic(
+            self, other, include_rebalancing=include_rebalancing
+        )
+
 
 from . import analysis, physics, plotting  # noqa: E402
+

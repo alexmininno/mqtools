@@ -13,12 +13,12 @@ class TRhoSigmaMerger:
 
     @staticmethod
     def merge(
-        rho_list: list[list[int]], central_node_type: str = "U"
+        partitions: list[list[int]], central_node_type: str = "U"
     ) -> Quiver:
         """Merges partitions `rho` into a star Quiver by gauging flavor nodes.
 
         Args:
-            rho_list (List[List[int]]): List of integer partitions, where each
+            partitions (list[list[int]]): List of integer partitions, where each
                 partition corresponds to a T[G] tail.
             central_node_type (str): Type of the central node. Options:
                 "U", "SO_even", "USp", "SO_odd".
@@ -27,19 +27,19 @@ class TRhoSigmaMerger:
             Quiver: A merged `Quiver` representing the star-shaped theory.
 
         Raises:
-            ValueError: If `rho_list` is empty, or if not all partitions sum
+            ValueError: If `partitions` is empty, or if not all partitions sum
                 to the same `N`.
         """
-        if not rho_list:
-            raise ValueError("rho_list cannot be empty")
+        if not partitions:
+            raise ValueError("partitions cannot be empty")
 
         # Determine N
-        n_val = sum(rho_list[0])
-        for i, rho in enumerate(rho_list):
+        n_val = sum(partitions[0])
+        for i, rho in enumerate(partitions):
             if sum(rho) != n_val:
                 raise ValueError(
                     f"All partitions must sum to the same N={n_val}. "
-                    f"rho_list[{i}] sums to {sum(rho)}."
+                    f"partitions[{i}] sums to {sum(rho)}."
                 )
 
         if central_node_type == "U":
@@ -75,7 +75,7 @@ class TRhoSigmaMerger:
         merged_edges = []
         central_idx = 0
 
-        for rho in rho_list:
+        for rho in partitions:
             # Generate sub-quiver
             sub_q = tail_func(rho)
 

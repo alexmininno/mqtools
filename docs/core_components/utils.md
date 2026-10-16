@@ -55,3 +55,28 @@ print(f"Sorted: {sorted_labels}")
 Original: ['E6^(1)', 'A1', 'D4', 'B3', 'F4', 'G2', 'E8', 'A2', 'C3^(1)', 'A1^(1)']
 Sorted: ['A1', 'A2', 'A1^(1)', 'D4', 'E8', 'E6^(1)', 'C3^(1)', 'B3', 'F4', 'G2']
 ```
+
+### `dual_partition`
+
+Transposing the Young diagram of an integer partition $\lambda = (\lambda_1, \lambda_2, \dots, \lambda_k)$ yields its conjugate partition $\lambda^t$. The $i$-th part of $\lambda^t$ counts the parts of $\lambda$ that are at least $i$:
+\begin{equation}
+(\lambda^t)_i = \sum_{j=1}^k \Theta(\lambda_j - i) \, , \quad 1 \leq i \leq \max_j(\lambda_j) \, ,
+\end{equation}
+where $\Theta(x) = 1$ for $x \geq 0$ and $\Theta(x) = 0$ otherwise. In $T_\rho^\sigma(G)$ quiver constructions and Spaltenstein duality of nilpotent orbits, $\lambda^t$ determines the boundary brane linking numbers and flavor ranks.
+
+**Arguments:**
+- `partition` (`List[int]`): A list of integers representing a partition.
+
+#### Example Usage
+
+```python
+from mqtools.utils import dual_partition
+
+print(dual_partition([3, 1, 1]))
+```
+
+**Output:**
+```text
+[3, 1, 1]
+```
+

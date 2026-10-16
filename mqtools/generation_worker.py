@@ -16,12 +16,7 @@ from mqtools.quiver import Quiver
 # --- Helper Functions (Duplicated here for worker process access) ---
 def get_quiver_id(quiver: Quiver) -> str:
     """Generate unique ID based on graph structure, ranks, and edge weights."""
-    g = quiver.graph.copy()
-    for n, data in g.nodes(data=True):
-        g.nodes[n]["rank"] = data["data"].rank
-    return nx.weisfeiler_lehman_graph_hash(
-        g, node_attr="rank", edge_attr="weight"
-    )
+    return quiver.get_wl_hash(include_rebalancing=True)
 
 
 def save_database_graph(graph: nx.DiGraph, filename: str):
@@ -74,11 +69,11 @@ def load_visited_ids(filename: str) -> set:
 
 
 # --- Worker Function for Parallel Processing ---
-def process_hb_seeds(n_val, hb, seeds, current_max_depth, output_dir):
+def process_hb_seeds(N, hb, seeds, current_max_depth, output_dir):
     """Worker function to process seeds for a specific (N, HB).
 
     Args:
-        n_val: Central Node Rank
+        N: Central Node Rank
         hb: Higgs Branch Dimension
         seeds: List of seed Quivers
         current_max_depth: Maximum recursion depth for non-star quivers

@@ -116,7 +116,7 @@ The search imposes a strict condition that any daughter quiver $\widetilde{\math
 \end{equation}
 
 **Arguments:**
-- `n_val` (`int`): Central node rank.
+- `N` (`int`): Central node rank.
 - `hb` (`int`): Higgs branch dimension.
 - `seeds` (`List[Quiver]`): List of seed quivers.
 - `current_max_depth` (`int`): Maximum recursion depth for non-star quivers.
@@ -127,7 +127,7 @@ The search imposes a strict condition that any daughter quiver $\widetilde{\math
 from mqtools.generation_worker import process_hb_seeds
 
 out_msg = process_hb_seeds(
-    n_val=2, 
+    N=2, 
     hb=-5, 
     seeds=[q], 
     current_max_depth=1, 

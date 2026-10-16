@@ -195,29 +195,40 @@ def dynkin_slansky_to_bourbaki(algebra: str, highest_weight: tuple) -> tuple:
 
 
 def find_lie_algebras_by_dimension(
-    d: int, r: int | None = None, include_u1: bool = False
+    target_dim: int,
+    target_rank: int | None = None,
+    include_u1: bool = False,
 ):
-    """Identifies combinations of Lie algebras with total adjoint dimension d.
+    r"""Identifies Lie algebra combinations of dimension `target_dim`.
 
-    Optionally includes u(1) factors and constraints on total rank r.
+    Args:
+        target_dim (int): Target total adjoint dimension.
+        target_rank (int | None, optional): Optional constraint on the total
+            rank. Defaults to None.
+        include_u1 (bool, optional): Whether to include $\mathfrak{u}(1)$
+            factors. Defaults to False.
+
+    Returns:
+        list[str]: Formatted semisimple/reductive Lie algebra strings matching
+            `target_dim` and `target_rank`.
     """
     valid_algebras = []
     if include_u1:
         valid_algebras.append("U1")
-    for n in range(1, math.floor(math.sqrt(d + 1)) + 1):
-        if n * (n + 2) <= d:
+    for n in range(1, math.floor(math.sqrt(target_dim + 1)) + 1):
+        if n * (n + 2) <= target_dim:
             valid_algebras.append(f"A{n}")
-    for n in range(2, math.floor(math.sqrt(d / 2) + 1) + 1):
-        if n * (2 * n + 1) <= d:
+    for n in range(2, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
+        if n * (2 * n + 1) <= target_dim:
             valid_algebras.append(f"B{n}")
-    for n in range(3, math.floor(math.sqrt(d / 2) + 1) + 1):
-        if n * (2 * n + 1) <= d:
+    for n in range(3, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
+        if n * (2 * n + 1) <= target_dim:
             valid_algebras.append(f"C{n}")
-    for n in range(2, math.floor(math.sqrt(d / 2) + 1) + 1):
-        if n * (2 * n - 1) <= d:
+    for n in range(2, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
+        if n * (2 * n - 1) <= target_dim:
             valid_algebras.append(f"D{n}")
     for exc in ["G2", "F4", "E6", "E7", "E8"]:
-        if dim_of(exc) <= d:
+        if dim_of(exc) <= target_dim:
             valid_algebras.append(exc)
 
     dims = [dim_of(a) for a in valid_algebras]
@@ -225,24 +236,24 @@ def find_lie_algebras_by_dimension(
 
     sols = []
 
-    # Recursive backtracking to find combinations that exactly sum to d
+    # Recursive backtracking to find combinations that exactly sum to target_dim
     def find_combinations(
         idx, current_dim_sum, current_rank_sum, current_mults
     ):
-        if current_dim_sum == d:
-            if r is None or current_rank_sum == r:
+        if current_dim_sum == target_dim:
+            if target_rank is None or current_rank_sum == target_rank:
                 full_mults = current_mults + [0] * (
                     len(valid_algebras) - len(current_mults)
                 )
                 sols.append(full_mults)
             return
 
-        if idx >= len(valid_algebras) or current_dim_sum > d:
+        if idx >= len(valid_algebras) or current_dim_sum > target_dim:
             return
 
         dim = dims[idx]
         rk = rks[idx]
-        max_mult = (d - current_dim_sum) // dim
+        max_mult = (target_dim - current_dim_sum) // dim
 
         for m in range(max_mult + 1):
             find_combinations(

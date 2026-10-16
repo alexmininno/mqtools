@@ -159,7 +159,7 @@ def main():
                 # Initialize DiskQueue
                 # Use local temp dir to avoid Google Drive sync timeouts
                 queue_dir = os.path.expanduser("~/.cache/mqtools_temp")
-                with DiskQueue(directory=queue_dir, n_val=n_val, hb=hb) as disk_queue:
+                with DiskQueue(directory=queue_dir, N=n_val, hb=hb) as disk_queue:
 
                     # Enqueue Seeds AND Existing Quivers
                     enqueued_ids = set()

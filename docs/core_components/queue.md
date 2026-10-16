@@ -21,7 +21,7 @@ The initialization establishes the discrete state-space levels governed by fixed
 
 **Arguments:**
 - `directory` (`str`): The directory to store the queue files.
-- `n_val` (`int`): Central node rank.
+- `N` (`int`): Central node rank.
 - `hb` (`int`): Higgs branch dimension.
 
 **Example Usage:**
@@ -31,7 +31,7 @@ import tempfile
 from mqtools.queue import DiskQueue
 
 temp_dir = tempfile.mkdtemp()
-queue = DiskQueue(directory=temp_dir, n_val=4, hb=10)
+queue = DiskQueue(directory=temp_dir, N=4, hb=10)
 print(f"Queue directory created: {os.path.exists(temp_dir)}")
 print(f"Initial length: {len(queue)}")
 ```

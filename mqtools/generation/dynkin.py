@@ -20,7 +20,7 @@ class AffineDynkinQuivers:
 
     def __init__(
         self,
-        rank_algebra: int,
+        rank_limit: int,
         min_hb: int | None = None,
         max_hb: int | None = None,
         min_cb: int | None = None,
@@ -31,17 +31,18 @@ class AffineDynkinQuivers:
         """Initialize the affine Dynkin quiver generator.
 
         Args:
-            rank_algebra (int): Maximum rank of the algebras to generate.
+            rank_limit (int): Maximum rank of the algebras to generate.
             min_hb (int, optional): Minimum Higgs Branch dimension.
             max_hb (int, optional): Maximum Higgs Branch dimension.
             min_cb (int, optional): Minimum Coulomb Branch dimension.
             max_cb (int, optional): Maximum Coulomb Branch dimension.
-            algebra (Union[str, List[str]], optional): Specific algebra
+            algebra (str | list[str], optional): Specific algebra
                 families to include.
             unique (bool): If True, filters out isomorphic quivers using
                 Weisfeiler-Lehman hashes.
         """
-        self.rank_algebra = rank_algebra
+        self.rank_limit = rank_limit
+        self.rank_algebra = rank_limit
         self.min_hb = min_hb
         self.max_hb = max_hb
         self.min_cb = min_cb
@@ -223,16 +224,7 @@ class AffineDynkinQuivers:
         return Quiver(nodes, edges)
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
-        # Create a copy of the graph with the rank as a node attribute
-        # and weight as an edge attribute for hashing
-        g = quiver.graph.copy()
-        for i, data in g.nodes(data=True):
-            g.nodes[i]["rank_label"] = str(data["data"].rank)
-
-        # WL hash can take node_attr. We use weight as edge_attr.
-        return nx.weisfeiler_lehman_graph_hash(
-            g, node_attr="rank_label", edge_attr="weight"
-        )
+        return quiver.get_wl_hash(include_rebalancing=True)
 
     def _filter(
         self, quiver: Quiver, seen_hashes: set | None = None
@@ -270,39 +262,39 @@ class AffineDynkinQuivers:
 
         # Priority order: A, D, E, C, B, F, G
         # 1. A
-        for r in range(1, self.rank_algebra + 1):
+        for r in range(1, self.rank_limit + 1):
             if self._matches_algebra("A"):
                 yield from self._filter(self.get_an(r), seen_hashes)
 
         # 2. D
-        for r in range(4, self.rank_algebra + 1):
+        for r in range(4, self.rank_limit + 1):
             if self._matches_algebra("D"):
                 yield from self._filter(self.get_dn(r), seen_hashes)
 
         # 3. E
-        if self.rank_algebra >= 6 and self._matches_algebra("E6"):
+        if self.rank_limit >= 6 and self._matches_algebra("E6"):
             yield from self._filter(self.get_e6(), seen_hashes)
-        if self.rank_algebra >= 7 and self._matches_algebra("E7"):
+        if self.rank_limit >= 7 and self._matches_algebra("E7"):
             yield from self._filter(self.get_e7(), seen_hashes)
-        if self.rank_algebra >= 8 and self._matches_algebra("E8"):
+        if self.rank_limit >= 8 and self._matches_algebra("E8"):
             yield from self._filter(self.get_e8(), seen_hashes)
 
         # 4. C
-        for r in range(2, self.rank_algebra + 1):
+        for r in range(2, self.rank_limit + 1):
             if self._matches_algebra("C"):
                 yield from self._filter(self.get_cn(r), seen_hashes)
 
         # 5. B
-        for r in range(3, self.rank_algebra + 1):
+        for r in range(3, self.rank_limit + 1):
             if self._matches_algebra("B"):
                 yield from self._filter(self.get_bn(r), seen_hashes)
 
         # 6. F
-        if self.rank_algebra >= 4 and self._matches_algebra("F4"):
+        if self.rank_limit >= 4 and self._matches_algebra("F4"):
             yield from self._filter(self.get_f4(), seen_hashes)
 
         # 7. G
-        if self.rank_algebra >= 2 and self._matches_algebra("G2"):
+        if self.rank_limit >= 2 and self._matches_algebra("G2"):
             yield from self._filter(self.get_g2(), seen_hashes)
 
     @classmethod
@@ -310,7 +302,7 @@ class AffineDynkinQuivers:
         cls, rank_limit: int, algebra: str | list[str] | None = None
     ) -> Generator[tuple[str, Quiver]]:
         """Yields (name, quiver) for all minimal affine quivers up to limit."""
-        temp_db = cls(rank_algebra=rank_limit, algebra=algebra, unique=True)
+        temp_db = cls(rank_limit=rank_limit, algebra=algebra, unique=True)
 
         # Priority order: A, D, E, C, B, F, G
         # 1. A
