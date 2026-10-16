@@ -56,21 +56,21 @@ def decompose_irrep_by_projection(
     mapped_hw = tuple(
         round(x) for x in np.dot(projection_matrix, irrep.highest_weight)
     )
-    W = np.eye(target_root_space.rank, dtype=int)
+    weyl_mat = np.eye(target_root_space.rank, dtype=int)
     curr = list(mapped_hw)
     while True:
         changed = False
         for i in range(target_root_space.rank):
             if curr[i] < 0 and target_root_space.cartan_matrix[i, i] > 0:
-                R = np.eye(target_root_space.rank, dtype=int)
-                R[:, i] -= target_root_space.cartan_matrix[i, :]
-                W = np.dot(R, W)
+                refl_mat = np.eye(target_root_space.rank, dtype=int)
+                refl_mat[:, i] -= target_root_space.cartan_matrix[i, :]
+                weyl_mat = np.dot(refl_mat, weyl_mat)
                 curr = target_root_space.weyl_reflect(curr, i, slansky=slansky)
                 changed = True
         if not changed:
             break
 
-    projection_matrix = np.dot(W, projection_matrix)
+    projection_matrix = np.dot(weyl_mat, projection_matrix)
 
     system = irrep.generate_full_weight_system(slansky=slansky)
     projected_counts = collections.Counter()
@@ -332,9 +332,9 @@ class _ParametrizedSpecialEmbeddings:
                 results.append((f"A{n}", mat))
 
             # A_{n(2n+1)-1} -> C_n (symmetric traceless / adjoint of C_n)
-            N_c = rank
-            n_c = int((-1 + np.sqrt(1 + 8 * (N_c + 1))) / 4)
-            if n_c > 0 and n_c * (2 * n_c + 1) - 1 == N_c:
+            rank_c = rank
+            n_c = int((-1 + np.sqrt(1 + 8 * (rank_c + 1))) / 4)
+            if n_c > 0 and n_c * (2 * n_c + 1) - 1 == rank_c:
                 dim_c = n_c
                 weights = []
                 v_weights = []
@@ -357,7 +357,7 @@ class _ParametrizedSpecialEmbeddings:
 
                 cols = []
                 current_sum = np.zeros(dim_c)
-                for k in range(1, N_c + 1):
+                for k in range(1, rank_c + 1):
                     current_sum += weights[k - 1]
                     dynkin = [
                         int(current_sum[idx] - current_sum[idx + 1])
@@ -811,9 +811,9 @@ class _ParametrizedSpecialEmbeddings:
                     mat = np.eye(rank - 2, dtype=int).tolist()
                 mat.append([0] * (rank - 2))
                 mat.append([0] * (rank - 2))
-                rightSide = [0] * (rank - 2) + [1, 1]
+                right_side = [0] * (rank - 2) + [1, 1]
                 for i, row in enumerate(mat):
-                    row.append(rightSide[i])
+                    row.append(right_side[i])
                 results.append((f"B{m}", np.array(mat).T))
             # D_{m+2} -> A_1 + B_m
             m = rank - 2
@@ -972,14 +972,14 @@ class BranchingEngine:
                 matrices.append(np.eye(1, dtype=int))
                 continue
 
-            M = np.zeros((r, r), dtype=int)
+            mat = np.zeros((r, r), dtype=int)
             for i in range(r):
                 v = [0] * r
                 v[i] = 1
-                v_S = dynkin_bourbaki_to_slansky(alg, tuple(v))
+                v_s = dynkin_bourbaki_to_slansky(alg, tuple(v))
                 for j in range(r):
-                    M[j, i] = v_S[j]
-            matrices.append(M)
+                    mat[j, i] = v_s[j]
+            matrices.append(mat)
         return scipy.linalg.block_diag(*matrices)
 
     @staticmethod
@@ -987,24 +987,24 @@ class BranchingEngine:
         source_algebra: str, target_algebra: str, matrix_slansky: np.ndarray
     ) -> np.ndarray:
         """Translates projection matrix from Slansky to Bourbaki basis."""
-        P_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(
+        p_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(
             source_algebra
         )
-        P_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(
+        p_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(
             target_algebra
         )
-        P_targ_inv = P_targ.T
-        return P_targ_inv @ matrix_slansky @ P_orig
+        p_targ_inv = p_targ.T
+        return p_targ_inv @ matrix_slansky @ p_orig
 
     @staticmethod
     def _apply_permutation(matrix: list, cycles: list) -> list:
         """Applies 1-indexed permutation cycles to the matrix."""
-        M = np.array(matrix)
+        mat = np.array(matrix)
         for cycle in cycles:
             for i in range(len(cycle) - 1):
                 idx1, idx2 = cycle[i] - 1, cycle[i + 1] - 1
-                M[[idx1, idx2]] = M[[idx2, idx1]]
-        return M.tolist()
+                mat[[idx1, idx2]] = mat[[idx2, idx1]]
+        return mat.tolist()
 
     @staticmethod
     def _discover_special_subalgebras(algebra: str) -> list:
@@ -1088,15 +1088,15 @@ class BranchingEngine:
         """
         import networkx as nx
 
-        G = nx.DiGraph()
+        graph = nx.DiGraph()
         n = cartan_matrix.shape[0]
         for i in range(n):
-            G.add_node(i)
+            graph.add_node(i)
         for i in range(n):
             for j in range(n):
                 if i != j and cartan_matrix[i, j] != 0:
-                    G.add_edge(i, j, weight=cartan_matrix[i, j])
-        return G
+                    graph.add_edge(i, j, weight=cartan_matrix[i, j])
+        return graph
 
     @staticmethod
     def _identify_component(cartan_sub: np.ndarray):
@@ -1108,10 +1108,10 @@ class BranchingEngine:
         """
         import networkx as nx
 
-        G_sub = BranchingEngine._cartan_to_digraph(cartan_sub)
+        g_sub = BranchingEngine._cartan_to_digraph(cartan_sub)
 
         # Build Standard Digraphs dynamically up to max target rank
-        STANDARD_DIGRAPHS = {}
+        standard_digraphs = {}
         r_target = cartan_sub.shape[0]
         for fam in ["A", "B", "C", "D"]:
             if fam == "D" and r_target < 4:
@@ -1121,27 +1121,27 @@ class BranchingEngine:
             if fam == "C" and r_target < 2:
                 continue
             alg = f"{fam}{r_target}"
-            STANDARD_DIGRAPHS[alg] = BranchingEngine._cartan_to_digraph(
+            standard_digraphs[alg] = BranchingEngine._cartan_to_digraph(
                 BranchingEngine._get_standard_cartan(alg)
             )
         if r_target in [2, 4, 6, 7, 8]:
             for alg in ["G2", "F4", "E6", "E7", "E8"]:
                 if int(alg[1]) == r_target:
-                    STANDARD_DIGRAPHS[alg] = BranchingEngine._cartan_to_digraph(
+                    standard_digraphs[alg] = BranchingEngine._cartan_to_digraph(
                         BranchingEngine._get_standard_cartan(alg)
                     )
 
         def edge_match(e1, e2):
             return e1["weight"] == e2["weight"]
 
-        for alg, G_std in STANDARD_DIGRAPHS.items():
+        for alg, g_std in standard_digraphs.items():
             matcher = nx.algorithms.isomorphism.DiGraphMatcher(
-                G_sub, G_std, edge_match=edge_match
+                g_sub, g_std, edge_match=edge_match
             )
             if matcher.is_isomorphic():
                 mapping = matcher.mapping
                 inv_map = {v: k for k, v in mapping.items()}
-                perm = [inv_map[i] for i in range(len(G_std.nodes))]
+                perm = [inv_map[i] for i in range(len(g_std.nodes))]
                 return canonicalize_algebra(alg), perm
         return None, None
 
@@ -1154,42 +1154,44 @@ class BranchingEngine:
         $P$ that maps the extended root system back to the finite algebra.
         """
         rs = RootSpace(algebra)
-        A = rs.cartan_matrix
+        cartan = rs.cartan_matrix
         n = rs.rank
 
         from fractions import Fraction
 
-        D_diag = [Fraction(1, 1)] * n
+        d_diag = [Fraction(1, 1)] * n
         queue = [0]
         visited = {0}
         while queue:
             i = queue.pop(0)
             for j in range(n):
-                if A[i, j] != 0 and j not in visited:
-                    D_diag[j] = D_diag[i] * Fraction(int(A[j, i]), int(A[i, j]))
+                if cartan[i, j] != 0 and j not in visited:
+                    d_diag[j] = d_diag[i] * Fraction(
+                        int(cartan[j, i]), int(cartan[i, j])
+                    )
                     visited.add(j)
                     queue.append(j)
-        lcm = np.lcm.reduce([x.denominator for x in D_diag])
-        D_int = np.array([int(x * lcm) for x in D_diag], dtype=int)
-        max_D = np.max(D_int)
+        lcm = np.lcm.reduce([x.denominator for x in d_diag])
+        d_int = np.array([int(x * lcm) for x in d_diag], dtype=int)
+        max_d = np.max(d_int)
 
         hw = np.array(adjoint_highest_weight(algebra), dtype=int)
-        c = np.linalg.solve(A.T, hw)
+        c = np.linalg.solve(cartan.T, hw)
         c = np.round(c).astype(int)
 
-        A_ext = np.zeros((n + 1, n + 1), dtype=int)
-        A_ext[1:, 1:] = A
-        A_ext[0, 0] = 2
+        a_ext = np.zeros((n + 1, n + 1), dtype=int)
+        a_ext[1:, 1:] = cartan
+        a_ext[0, 0] = 2
         for i in range(n):
-            A_ext[0, i + 1] = -hw[i]
-            A_ext[i + 1, 0] = round(-hw[i] * D_int[i] / max_D)
+            a_ext[0, i + 1] = -hw[i]
+            a_ext[i + 1, 0] = round(-hw[i] * d_int[i] / max_d)
 
-        M_full = np.zeros((n + 1, n), dtype=int)
-        M_full[1:, :] = np.eye(n, dtype=int)
+        m_full = np.zeros((n + 1, n), dtype=int)
+        m_full[1:, :] = np.eye(n, dtype=int)
         for j in range(n):
-            M_full[0, j] = round(-c[j] * D_int[j] / max_D)
+            m_full[0, j] = round(-c[j] * d_int[j] / max_d)
 
-        return A_ext, M_full
+        return a_ext, m_full
 
     @staticmethod
     def _discover_regular_subalgebras(algebra: str) -> list:
@@ -1203,10 +1205,10 @@ class BranchingEngine:
         """
         import networkx as nx
 
-        A_ext, M_full = BranchingEngine._get_extended_cartan_and_projection(
+        a_ext, m_full = BranchingEngine._get_extended_cartan_and_projection(
             algebra
         )
-        n = A_ext.shape[0] - 1
+        n = a_ext.shape[0] - 1
         branchings = []
 
         rs = RootSpace(algebra)
@@ -1224,21 +1226,21 @@ class BranchingEngine:
                 continue
 
             keep_idxs = [i for i in range(n + 1) if i != drop_idx]
-            A_sub = A_ext[np.ix_(keep_idxs, keep_idxs)]
-            G_sub = BranchingEngine._cartan_to_digraph(A_sub)
-            components = list(nx.weakly_connected_components(G_sub))
+            a_sub = a_ext[np.ix_(keep_idxs, keep_idxs)]
+            g_sub = BranchingEngine._cartan_to_digraph(a_sub)
+            components = list(nx.weakly_connected_components(g_sub))
 
             comp_algs = []
             valid = True
             for comp in components:
                 comp_nodes = sorted(comp)
-                A_comp = A_sub[np.ix_(comp_nodes, comp_nodes)]
+                a_comp = a_sub[np.ix_(comp_nodes, comp_nodes)]
                 if len(comp_nodes) == 1:
-                    if A_comp[0, 0] == 2:
+                    if a_comp[0, 0] == 2:
                         comp_algs.append(("A1", [keep_idxs[comp_nodes[0]]]))
                     continue
 
-                alg_name, perm = BranchingEngine._identify_component(A_comp)
+                alg_name, perm = BranchingEngine._identify_component(a_comp)
                 if alg_name:
                     global_perm = [keep_idxs[comp_nodes[p]] for p in perm]
                     comp_algs.append((alg_name, global_perm))
@@ -1256,27 +1258,27 @@ class BranchingEngine:
             for _, p in comp_algs:
                 final_rows.extend(p)
 
-            Proj = M_full[final_rows, :]
+            proj_mat = m_full[final_rows, :]
 
             target_rs = RootSpace(final_alg_name)
-            mapped_hw = np.dot(Proj, hw)
+            mapped_hw = np.dot(proj_mat, hw)
 
-            W = np.eye(target_rs.rank, dtype=int)
+            weyl_mat = np.eye(target_rs.rank, dtype=int)
             curr = list(mapped_hw)
             while True:
                 changed = False
                 for i in range(target_rs.rank):
                     if curr[i] < 0 and target_rs.cartan_matrix[i, i] > 0:
-                        R = np.eye(target_rs.rank, dtype=int)
-                        R[:, i] -= target_rs.cartan_matrix[i, :]
-                        W = np.dot(R, W)
+                        refl_mat = np.eye(target_rs.rank, dtype=int)
+                        refl_mat[:, i] -= target_rs.cartan_matrix[i, :]
+                        weyl_mat = np.dot(refl_mat, weyl_mat)
                         curr = target_rs.weyl_reflect(curr, i)
                         changed = True
                 if not changed:
                     break
 
-            Proj = np.dot(W, Proj)
-            branchings.append((final_alg_name, Proj))
+            proj_mat = np.dot(weyl_mat, proj_mat)
+            branchings.append((final_alg_name, proj_mat))
 
         for drop_idx in range(1, n + 1):
             keep_idxs = [i for i in range(1, n + 1) if i != drop_idx]
@@ -1284,8 +1286,8 @@ class BranchingEngine:
                 # The U(1) charge vector must be invariant under the Weyl
                 # group of the regular subalgebra.
                 # This requires A * v to be non-zero only at drop_idx.
-                inv_A = np.linalg.inv(rs.cartan_matrix)
-                u1_row = inv_A[:, drop_idx - 1]
+                inv_a = np.linalg.inv(rs.cartan_matrix)
+                u1_row = inv_a[:, drop_idx - 1]
                 # Scale to coprime integers
                 from fractions import Fraction
 
@@ -1298,23 +1300,23 @@ class BranchingEngine:
                 branchings.append(("U1", u1_int.reshape(1, n)))
                 continue
 
-            A_sub = rs.cartan_matrix[
+            a_sub = rs.cartan_matrix[
                 np.ix_([k - 1 for k in keep_idxs], [k - 1 for k in keep_idxs])
             ]
-            G_sub = BranchingEngine._cartan_to_digraph(A_sub)
-            components = list(nx.weakly_connected_components(G_sub))
+            g_sub = BranchingEngine._cartan_to_digraph(a_sub)
+            components = list(nx.weakly_connected_components(g_sub))
 
             comp_algs = []
             valid = True
             for comp in components:
                 comp_nodes = sorted(comp)
-                A_comp = A_sub[np.ix_(comp_nodes, comp_nodes)]
+                a_comp = a_sub[np.ix_(comp_nodes, comp_nodes)]
                 if len(comp_nodes) == 1:
-                    if A_comp[0, 0] == 2:
+                    if a_comp[0, 0] == 2:
                         comp_algs.append(("A1", [keep_idxs[comp_nodes[0]]]))
                     continue
 
-                alg_name, perm = BranchingEngine._identify_component(A_comp)
+                alg_name, perm = BranchingEngine._identify_component(a_comp)
                 if alg_name:
                     global_perm = [keep_idxs[comp_nodes[p]] for p in perm]
                     comp_algs.append((alg_name, global_perm))
@@ -1332,12 +1334,12 @@ class BranchingEngine:
             for _, p in comp_algs:
                 final_rows.extend(p)
 
-            Proj = M_full[final_rows, :]
+            proj_mat = m_full[final_rows, :]
 
             # The U(1) charge vector must be invariant under the Weyl group
             # of the regular subalgebra.
-            inv_A = np.linalg.inv(rs.cartan_matrix)
-            u1_row = inv_A[:, drop_idx - 1]
+            inv_a = np.linalg.inv(rs.cartan_matrix)
+            u1_row = inv_a[:, drop_idx - 1]
             from fractions import Fraction
 
             fracs = [Fraction(x).limit_denominator(1000) for x in u1_row]
@@ -1347,27 +1349,27 @@ class BranchingEngine:
             if gcd > 0:
                 u1_int = u1_int // gcd
 
-            Proj = np.vstack([Proj, u1_int])
+            proj_mat = np.vstack([proj_mat, u1_int])
 
             target_rs = RootSpace(final_alg_name)
-            mapped_hw = np.dot(Proj, hw)
+            mapped_hw = np.dot(proj_mat, hw)
 
-            W = np.eye(target_rs.rank, dtype=int)
+            weyl_mat = np.eye(target_rs.rank, dtype=int)
             curr = list(mapped_hw)
             while True:
                 changed = False
                 for i in range(target_rs.rank):
                     if curr[i] < 0 and target_rs.cartan_matrix[i, i] > 0:
-                        R = np.eye(target_rs.rank, dtype=int)
-                        R[:, i] -= target_rs.cartan_matrix[i, :]
-                        W = np.dot(R, W)
+                        refl_mat = np.eye(target_rs.rank, dtype=int)
+                        refl_mat[:, i] -= target_rs.cartan_matrix[i, :]
+                        weyl_mat = np.dot(refl_mat, weyl_mat)
                         curr = target_rs.weyl_reflect(curr, i)
                         changed = True
                 if not changed:
                     break
 
-            Proj = np.dot(W, Proj)
-            branchings.append((final_alg_name, Proj))
+            proj_mat = np.dot(weyl_mat, proj_mat)
+            branchings.append((final_alg_name, proj_mat))
 
         unique_branchings = []
         seen = set()
@@ -1468,36 +1470,36 @@ class BranchingEngine:
         ranks = [get_rank(c) for c in comps]
 
         # 3. Iterative Factor Branching (Maximal Embeddings)
-        for i, C_i in enumerate(comps):
-            if C_i == "U1":
+        for i, comp_i in enumerate(comps):
+            if comp_i == "U1":
                 continue
 
-            subalgebras = cls.get_subalgebras(C_i)
+            subalgebras = cls.get_subalgebras(comp_i)
             for target_sub_str, proj_sub_matrix, emb_type in subalgebras:
                 rank_left = sum(ranks[:i])
                 rank_right = sum(ranks[i + 1 :])
 
-                I_left = (
+                i_left = (
                     np.eye(rank_left, dtype=int)
                     if rank_left > 0
                     else np.zeros((0, 0), dtype=int)
                 )
-                I_right = (
+                i_right = (
                     np.eye(rank_right, dtype=int)
                     if rank_right > 0
                     else np.zeros((0, 0), dtype=int)
                 )
 
                 if rank_left > 0 and rank_right > 0:
-                    P_raw = scipy.linalg.block_diag(
-                        I_left, proj_sub_matrix, I_right
+                    p_raw = scipy.linalg.block_diag(
+                        i_left, proj_sub_matrix, i_right
                     )
                 elif rank_left > 0:
-                    P_raw = scipy.linalg.block_diag(I_left, proj_sub_matrix)
+                    p_raw = scipy.linalg.block_diag(i_left, proj_sub_matrix)
                 elif rank_right > 0:
-                    P_raw = scipy.linalg.block_diag(proj_sub_matrix, I_right)
+                    p_raw = scipy.linalg.block_diag(proj_sub_matrix, i_right)
                 else:
-                    P_raw = proj_sub_matrix
+                    p_raw = proj_sub_matrix
 
                 raw_new_comps = comps[:i]
                 if " + " in target_sub_str:
@@ -1528,16 +1530,16 @@ class BranchingEngine:
                 for idx in sorted_indices:
                     row_perm.extend(block_indices[idx])
 
-                P_step = P_raw[row_perm, :]
+                p_step = p_raw[row_perm, :]
                 canonical_str = " + ".join(
                     [raw_new_comps[idx] for idx in sorted_indices]
                 )
 
-                sig = (canonical_str, tuple(map(tuple, np.round(P_step, 8))))
+                sig = (canonical_str, tuple(map(tuple, np.round(p_step, 8))))
                 if sig not in seen_hashes:
                     seen_hashes.add(sig)
                     single_step_branchings.append(
-                        (canonical_str, P_step, emb_type)
+                        (canonical_str, p_step, emb_type)
                     )
 
         # 5. Diagonal Embeddings (Identity Contraction)
@@ -1554,10 +1556,10 @@ class BranchingEngine:
 
         if found_pair:
             i, j = found_pair
-            R_total = sum(ranks)
+            r_total = sum(ranks)
             r = ranks[i]
 
-            P_diag = np.zeros((R_total - r, R_total), dtype=int)
+            p_diag = np.zeros((r_total - r, r_total), dtype=int)
 
             target_row = 0
             origin_col = 0
@@ -1565,18 +1567,18 @@ class BranchingEngine:
             for k, _comp in enumerate(comps):
                 comp_r = ranks[k]
                 if k not in (i, j):
-                    P_diag[
+                    p_diag[
                         target_row : target_row + comp_r,
                         origin_col : origin_col + comp_r,
                     ] = np.eye(comp_r, dtype=int)
                     target_row += comp_r
                 elif k == i:
-                    P_diag[
+                    p_diag[
                         target_row : target_row + comp_r,
                         origin_col : origin_col + comp_r,
                     ] = np.eye(comp_r, dtype=int)
                     col_j = sum(ranks[:j])
-                    P_diag[
+                    p_diag[
                         target_row : target_row + comp_r, col_j : col_j + comp_r
                     ] = np.eye(comp_r, dtype=int)
                     target_row += comp_r
@@ -1602,15 +1604,15 @@ class BranchingEngine:
             for idx in sorted_indices:
                 row_perm.extend(block_indices[idx])
 
-            P_step = P_diag[row_perm, :]
+            p_step = p_diag[row_perm, :]
             canonical_str = " + ".join(
                 [raw_new_comps[idx] for idx in sorted_indices]
             )
 
-            sig = (canonical_str, tuple(map(tuple, np.round(P_step, 8))))
+            sig = (canonical_str, tuple(map(tuple, np.round(p_step, 8))))
             if sig not in seen_hashes:
                 seen_hashes.add(sig)
-                single_step_branchings.append((canonical_str, P_step, "D"))
+                single_step_branchings.append((canonical_str, p_step, "D"))
 
         # 6. Deduplication & Deterministic Return
         single_step_branchings.sort(key=lambda x: (x[0], np.sum(x[1])))
@@ -1699,10 +1701,10 @@ def projection_matrix(
     discovered_matrices = []
 
     while queue:
-        curr_alg, P_acc, path = queue.popleft()
+        curr_alg, p_acc, path = queue.popleft()
 
-        rounded_P = np.round(P_acc, 8)
-        sig = (curr_alg, tuple(map(tuple, rounded_P)))
+        rounded_p = np.round(p_acc, 8)
+        sig = (curr_alg, tuple(map(tuple, rounded_p)))
         if sig in visited:
             continue
         visited.add(sig)
@@ -1728,23 +1730,23 @@ def projection_matrix(
                         row_perm.extend(c_range)
                         break
 
-            P_aligned = P_acc[row_perm, :]
-            discovered_matrices.append(P_aligned)
+            p_aligned = p_acc[row_perm, :]
+            discovered_matrices.append(p_aligned)
 
             if len(discovered_matrices) > embedding_index:
                 break
             continue
 
         branchings = BranchingEngine.get_subalgebras_composite(curr_alg)
-        for child_alg, P_step, emb_type in branchings:
+        for child_alg, p_step, emb_type in branchings:
             if (
                 embedding_type is not None
                 and len(path) == 1
                 and emb_type != embedding_type
             ):
                 continue
-            P_new = np.dot(P_step, P_acc)
-            queue.append((child_alg, P_new, path + [child_alg]))
+            p_new = np.dot(p_step, p_acc)
+            queue.append((child_alg, p_new, path + [child_alg]))
 
     if not discovered_matrices:
         raise ValueError(
@@ -1759,12 +1761,12 @@ def projection_matrix(
 
         )
 
-    P = discovered_matrices[embedding_index]
+    proj_mat = discovered_matrices[embedding_index]
     if slansky:
-        B_orig = get_slansky_permutation(origin_comps)
-        B_tgt = get_slansky_permutation(user_comps)
-        P = P[np.ix_(B_tgt, B_orig)]
-    return P
+        b_orig = get_slansky_permutation(origin_comps)
+        b_tgt = get_slansky_permutation(user_comps)
+        proj_mat = proj_mat[np.ix_(b_tgt, b_orig)]
+    return proj_mat
 
 
 __all__ = [

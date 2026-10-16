@@ -236,9 +236,9 @@ class Representation:
         Evaluates scalar products $(\lambda, \mu)$ across the dominant weight
         lattice.
         """
-        A = self.rs.cartan_matrix
+        cartan = self.rs.cartan_matrix
         n = self.rs.rank
-        D_diag = [Fraction(1, 1)] * n
+        d_diag = [Fraction(1, 1)] * n
         unvisited = set(range(n))
 
         while unvisited:
@@ -248,24 +248,24 @@ class Representation:
             while queue:
                 i = queue.pop(0)
                 for j in range(n):
-                    if A[i, j] != 0 and j in unvisited:
-                        D_diag[j] = D_diag[i] * Fraction(
-                            int(A[j, i]), int(A[i, j])
+                    if cartan[i, j] != 0 and j in unvisited:
+                        d_diag[j] = d_diag[i] * Fraction(
+                            int(cartan[j, i]), int(cartan[i, j])
                         )
                         unvisited.remove(j)
                         queue.append(j)
 
-        lcm = np.lcm.reduce([x.denominator for x in D_diag])
-        D_diag_int = [int(x * lcm) for x in D_diag]
+        lcm = np.lcm.reduce([x.denominator for x in d_diag])
+        d_diag_int = [int(x * lcm) for x in d_diag]
 
-        A_sp = sp.Matrix(A.tolist())
-        D_sp = sp.diag(*D_diag_int)
+        a_sp = sp.Matrix(cartan.tolist())
+        d_sp = sp.diag(*d_diag_int)
 
         try:
-            self.G_sp = A_sp.inv() * D_sp
+            self.G_sp = a_sp.inv() * d_sp
             self.G = np.array(self.G_sp.tolist(), dtype=float)
         except ValueError:
-            self.G_sp = A_sp.pinv() * D_sp
+            self.G_sp = a_sp.pinv() * d_sp
             self.G = np.array(self.G_sp.tolist(), dtype=float)
 
     def inner_product(self, weight1, weight2, slansky: bool = False):
@@ -490,9 +490,9 @@ def weyl_dimension(
         return 1
 
     pos_roots_matrix = np.array(pos_roots_simple)  # shape: (num_roots, n)
-    D_int = root_space.D_int
-    hw_rho_scaled = hw_rho * D_int
-    rho_scaled = rho * D_int
+    d_int = root_space.D_int
+    hw_rho_scaled = hw_rho * d_int
+    rho_scaled = rho * d_int
 
     num_dots = np.dot(pos_roots_matrix, hw_rho_scaled).astype(object)
     den_dots = np.dot(pos_roots_matrix, rho_scaled).astype(object)

@@ -248,9 +248,9 @@ def _evaluate_hs_coulomb(
         (num_nodes, max_fluxes_per_node, max_rank), dtype=np.int32
     )
     dim2_arr = np.full((num_nodes, max_fluxes_per_node), 999999, dtype=np.int32)
-    COEFF_SIZE = order_2x + offset + 201
+    coeff_size = order_2x + offset + 201
     coeff_arr = np.zeros(
-        (num_nodes, max_fluxes_per_node, COEFF_SIZE), dtype=np.int64
+        (num_nodes, max_fluxes_per_node, coeff_size), dtype=np.int64
     )
 
     for i, u in enumerate(gauge_nodes):
@@ -263,14 +263,14 @@ def _evaluate_hs_coulomb(
 
             alg_u = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
             rank_u = quiver.graph.nodes[u]["data"].rank
-            N_u = (
+            n_u = (
                 getattr(quiver.graph.nodes[u]["data"], "N", 2 * rank_u)
                 if alg_u == "SO"
                 else None
             )
 
             if is_branch_eval and u == cut_vertex:
-                vector_dim_2x = _get_vector_dim_2x(m, alg_u, N_u)
+                vector_dim_2x = _get_vector_dim_2x(m, alg_u, n_u)
                 d2_l += vector_dim_2x  # undo the subtraction of term2_2x
 
             if half_integer:
@@ -281,9 +281,9 @@ def _evaluate_hs_coulomb(
                 if is_branch_eval and u == cut_vertex:
                     p_dict = {0: 1}
                 else:
-                    p_dict = prefactor_series_2x(m, order_2x - d2_l, alg_u, N_u)
+                    p_dict = prefactor_series_2x(m, order_2x - d2_l, alg_u, n_u)
                 for e2, c in p_dict.items():
-                    if e2 < COEFF_SIZE:
+                    if e2 < coeff_size:
                         coeff_arr[i, f_idx, e2] = c
 
     edge_u, edge_v, edge_w, edge_t = [], [], [], []
@@ -443,7 +443,7 @@ def _evaluate_hs_coulomb(
             cv_idx = gauge_nodes.index(cv)
             cv_alg = getattr(quiver.graph.nodes[cv]["data"], "algebra", "U")
             cv_rank = quiver.graph.nodes[cv]["data"].rank
-            cv_N = (
+            cv_n = (
                 getattr(quiver.graph.nodes[cv]["data"], "N", 2 * cv_rank)
                 if cv_alg == "SO"
                 else None
@@ -490,7 +490,7 @@ def _evaluate_hs_coulomb(
 
                         k = branch_keys[i]
                         m = flux_lists[cv_idx][k]
-                        vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                        vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_n)
                         vector_dim = (
                             vector_dim_2x // 2
                             if half_integer
@@ -526,7 +526,7 @@ def _evaluate_hs_coulomb(
                             if k in combined_table:
                                 m = flux_lists[cv_idx][k]
                                 vector_dim_2x = _get_vector_dim_2x(
-                                    m, cv_alg, cv_N
+                                    m, cv_alg, cv_n
                                 )
                                 vector_dim = (
                                     vector_dim_2x // 2
@@ -617,12 +617,12 @@ def _evaluate_hs_coulomb(
                             * (z_cv ** (-(len(branches) - 1) * int(cv_z_power)))
                         )
 
-                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_n)
                     vector_dim = (
                         vector_dim_2x // 2 if half_integer else vector_dim_2x
                     )
 
-                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_N)
+                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_n)
                     p_expr = sp.Integer(0)
                     for e2, c in p_dict.items():
                         power = e2 if double_charge else sp.Rational(e2, 2)
@@ -711,12 +711,12 @@ def _evaluate_hs_coulomb(
                     ):
                         continue
 
-                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_n)
                     vector_dim = (
                         vector_dim_2x // 2 if half_integer else vector_dim_2x
                     )
 
-                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_N)
+                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_n)
 
                     shifted_poly = np.zeros_like(poly)
                     if vector_dim < len(poly):
@@ -1212,13 +1212,13 @@ def _average_twisted_hs(
                 cv_rep = global_z_map.get(cv_sym, cv_sym)
 
                 if cv_rep in orbit_ranks:
-                    R_cv = orbit_ranks[cv_rep]
+                    r_cv = orbit_ranks[cv_rep]
                     # Create the substitution:
                     # z_cv_rep = \prod z_i^{-R_i / R_cv}
                     rhs = 1
-                    for rep_sym, R_rep in orbit_ranks.items():
+                    for rep_sym, r_rep in orbit_ranks.items():
                         if rep_sym != cv_rep:
-                            rhs *= rep_sym ** sp.Rational(-R_rep, R_cv)
+                            rhs *= rep_sym ** sp.Rational(-r_rep, r_cv)
 
                     total_series = sp.expand(total_series.subs({cv_rep: rhs}))
 
@@ -1312,8 +1312,8 @@ def _evaluate_hs_twisted_element(
     if num_cycles > 1:
         if is_branch_eval and cut_cycle_nodes is not None:
             source = 0
-            for i, C in enumerate(cycles):
-                if any(u in cut_cycle_nodes for u in C):
+            for i, cyc in enumerate(cycles):
+                if any(u in cut_cycle_nodes for u in cyc):
                     source = i
                     break
             dfs_cycles = list(
@@ -1331,8 +1331,8 @@ def _evaluate_hs_twisted_element(
             )
         cycles = [cycles[i] for i in rcm_order]
         node_to_cycle = {}
-        for i, C in enumerate(cycles):
-            for u in C:
+        for i, cyc in enumerate(cycles):
+            for u in cyc:
                 node_to_cycle[u] = i
 
         # Rebuild cycle_graph with the new cycle indices
@@ -1347,8 +1347,8 @@ def _evaluate_hs_twisted_element(
         cycle_graph = new_cycle_graph
 
     flux_lists = []
-    for i, C in enumerate(cycles):
-        u = C[0]
+    for i, cyc in enumerate(cycles):
+        u = cyc[0]
         rank = quiver.graph.nodes[u]["data"].rank
         algebra = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
         if half_integer:
@@ -1391,8 +1391,8 @@ def _evaluate_hs_twisted_element(
         if isinstance(decoupling_node, int) and not isinstance(
             decoupling_node, bool
         ):
-            for idx, C_test in enumerate(cycles):
-                if decoupling_node in C_test:
+            for idx, cyc_test in enumerate(cycles):
+                if decoupling_node in cyc_test:
                     cycle_to_fix = idx
                     break
         elif decoupling_node is not False:
@@ -1413,9 +1413,9 @@ def _evaluate_hs_twisted_element(
             if best_cv_idx is not None:
                 cycle_to_fix = best_cv_idx
             else:
-                for idx, C_test in enumerate(cycles):
-                    if len(C_test) == 1:
-                        u_test = C_test[0]
+                for idx, cyc_test in enumerate(cycles):
+                    if len(cyc_test) == 1:
+                        u_test = cyc_test[0]
                         if quiver.graph.nodes[u_test]["data"].rank == 1:
                             cycle_to_fix = idx
                             break
@@ -1572,7 +1572,7 @@ def _evaluate_hs_twisted_element(
                                 )[offset : offset + arr_size]
                         combined_table = new_table
 
-                B = len(orbits)
+                num_orbits = len(orbits)
                 final_res = np.zeros(order_2x + 1, dtype=object)
                 cv_alg = getattr(
                     quiver.graph.nodes[cycles[best_cv_idx][0]]["data"],
@@ -1582,7 +1582,7 @@ def _evaluate_hs_twisted_element(
                 cv_rank = quiver.graph.nodes[cycles[best_cv_idx][0]][
                     "data"
                 ].rank
-                cv_N = (
+                cv_n = (
                     getattr(
                         quiver.graph.nodes[cycles[best_cv_idx][0]]["data"],
                         "N",
@@ -1591,7 +1591,7 @@ def _evaluate_hs_twisted_element(
                     if cv_alg == "SO"
                     else None
                 )
-                L = len(cycles[best_cv_idx])
+                cyc_len = len(cycles[best_cv_idx])
 
                 # We also need the cut cycle's internal weight to adjust the
                 # dimension
@@ -1632,9 +1632,12 @@ def _evaluate_hs_twisted_element(
                                     int_edge_dim += abs(v2)
                         int_edge_dim *= internal_w
 
-                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_N)
+                    vector_dim_2x = _get_vector_dim_2x(m, cv_alg, cv_n)
 
-                    delta_2x = -(B - 1) * int_edge_dim - L * vector_dim_2x
+                    delta_2x = (
+                        -(num_orbits - 1) * int_edge_dim
+                        - cyc_len * vector_dim_2x
+                    )
                     delta = delta_2x // 2 if half_integer else delta_2x
 
                     shifted_poly = np.zeros_like(poly)
@@ -1649,11 +1652,11 @@ def _evaluate_hs_twisted_element(
                     else:
                         shifted_poly = poly
 
-                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_N)
+                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_n)
                     p_scaled = {}
                     for e_pow, c_coeff in p_dict.items():
-                        if e_pow * L <= order_2x:
-                            p_scaled[e_pow * L] = c_coeff
+                        if e_pow * cyc_len <= order_2x:
+                            p_scaled[e_pow * cyc_len] = c_coeff
 
                     cut_w = 0
                     g_map = {}
@@ -1717,9 +1720,9 @@ def _evaluate_hs_twisted_element(
     dim2_arr = np.full(
         (num_cycles, max_fluxes_per_node), 999999, dtype=np.int32
     )
-    COEFF_SIZE = order_2x + offset + 201
+    coeff_size = order_2x + offset + 201
     coeff_arr = np.zeros(
-        (num_cycles, max_fluxes_per_node, COEFF_SIZE), dtype=np.int64
+        (num_cycles, max_fluxes_per_node, coeff_size), dtype=np.int64
     )
     cycle_lengths = np.zeros(num_cycles, dtype=np.int64)
 
@@ -1742,25 +1745,25 @@ def _evaluate_hs_twisted_element(
                 if g_map[u] == v and g_map[v] == u:
                     cut_weights[c_u] += w
 
-    for i, C in enumerate(cycles):
-        u_rep = C[0]
-        L = len(C)
-        cycle_lengths[i] = L
+    for i, cyc in enumerate(cycles):
+        u_rep = cyc[0]
+        cyc_len = len(cyc)
+        cycle_lengths[i] = cyc_len
         ranks[i] = quiver.graph.nodes[u_rep]["data"].rank
         fl = flux_lists[i]
         num_fluxes[i] = len(fl)
 
         internal_w = 0
-        for u in C:
+        for u in cyc:
             for v in quiver.graph.neighbors(u):
-                if v in C and u < v:
+                if v in cyc and u < v:
                     internal_w += quiver.graph.edges[u, v].get("weight", 1)
 
         for f_idx, m in enumerate(fl):
             flux_arr[i, f_idx, : len(m)] = m
 
             d2_base = sum(
-                local_monopole_dim_2x(quiver, u, m, flavor_map) for u in C
+                local_monopole_dim_2x(quiver, u, m, flavor_map) for u in cyc
             )
 
             alg = getattr(quiver.graph.nodes[u_rep]["data"], "algebra", "U")
@@ -1779,62 +1782,62 @@ def _evaluate_hs_twisted_element(
 
             d2_l = d2_base + int_edge_dim
 
-            if is_branch_eval and set(C) == set(cut_cycle_nodes):
-                N_u = (
+            if is_branch_eval and set(cyc) == set(cut_cycle_nodes):
+                n_u = (
                     getattr(
                         quiver.graph.nodes[u_rep]["data"], "N", 2 * ranks[i]
                     )
                     if alg == "SO"
                     else None
                 )
-                vector_dim_2x = _get_vector_dim_2x(m, alg, N_u)
-                d2_l += L * vector_dim_2x
+                vector_dim_2x = _get_vector_dim_2x(m, alg, n_u)
+                d2_l += cyc_len * vector_dim_2x
 
             if half_integer:
                 d2_l = d2_l // 2
             dim2_arr[i, f_idx] = d2_l
 
             if d2_l <= order_2x:
-                if is_branch_eval and set(C) == set(cut_cycle_nodes):
+                if is_branch_eval and set(cyc) == set(cut_cycle_nodes):
                     p_scaled = {0: 1}
                 else:
-                    N_u = (
+                    n_u = (
                         getattr(
                             quiver.graph.nodes[u_rep]["data"], "N", 2 * ranks[i]
                         )
                         if alg == "SO"
                         else None
                     )
-                    p_dict = prefactor_series_2x(m, order_2x - d2_l, alg, N_u)
+                    p_dict = prefactor_series_2x(m, order_2x - d2_l, alg, n_u)
 
                     p_scaled = {}
                     for e, c in p_dict.items():
-                        if e * L <= order_2x - d2_l:
-                            p_scaled[e * L] = c
+                        if e * cyc_len <= order_2x - d2_l:
+                            p_scaled[e * cyc_len] = c
 
                 if cut_weights[i] > 0 and (cut_weights[i] * sum(m)) % 2 != 0:
                     for e in p_scaled:
                         p_scaled[e] = -p_scaled[e]
 
                 for e2, c in p_scaled.items():
-                    if e2 < COEFF_SIZE:
+                    if e2 < coeff_size:
                         coeff_arr[i, f_idx, e2] = c
 
     edge_u, edge_v, edge_w, edge_t = [], [], [], []
-    for i, C_i in enumerate(cycles):
-        for j, C_j in enumerate(cycles):
+    for i, cyc_i in enumerate(cycles):
+        for j, cyc_j in enumerate(cycles):
             if i < j:
                 weight = 0
-                for u in C_i:
-                    for v in C_j:
+                for u in cyc_i:
+                    for v in cyc_j:
                         if quiver.graph.has_edge(u, v):
                             weight += quiver.graph.edges[u, v].get("weight", 1)
                 if weight > 0:
                     edge_u.append(i)
                     edge_v.append(j)
                     edge_w.append(weight)
-                    u_rep = C_i[0]
-                    v_rep = C_j[0]
+                    u_rep = cyc_i[0]
+                    v_rep = cyc_j[0]
                     alg_u = getattr(
                         quiver.graph.nodes[u_rep]["data"], "algebra", "U"
                     )
@@ -1880,8 +1883,8 @@ def _evaluate_hs_twisted_element(
 
     keep_idx = -1
     if is_branch_eval:
-        for idx_c, C in enumerate(cycles):
-            if set(C) == set(cut_cycle_nodes):
+        for idx_c, cyc in enumerate(cycles):
+            if set(cyc) == set(cut_cycle_nodes):
                 keep_idx = idx_c
                 break
     keep_node_flux = keep_idx
@@ -2063,10 +2066,10 @@ def _evaluate_hs_twisted_element(
 
         sorted(quiver.graph.nodes())
         z_map = {}
-        for C in cycles:
-            rep_node = min(C)
+        for cyc in cycles:
+            rep_node = min(cyc)
             sym = sp.Symbol(f"z{rep_node}", positive=True)
-            for u in C:
+            for u in cyc:
                 z_map[u] = sym
         t_sym = sp.Symbol("t", positive=True)
         if is_branch_eval:
@@ -2081,14 +2084,14 @@ def _evaluate_hs_twisted_element(
             if isinstance(decoupling_node, int) and not isinstance(
                 decoupling_node, bool
             ):
-                for idx, C_test in enumerate(cycles):
-                    if decoupling_node in C_test:
+                for idx, cyc_test in enumerate(cycles):
+                    if decoupling_node in cyc_test:
                         cycle_to_fix = idx
                         break
             else:
-                for idx, C_test in enumerate(cycles):
-                    if len(C_test) == 1:
-                        u_test = C_test[0]
+                for idx, cyc_test in enumerate(cycles):
+                    if len(cyc_test) == 1:
+                        u_test = cyc_test[0]
                         if quiver.graph.nodes[u_test]["data"].rank == 1:
                             cycle_to_fix = idx
                             break

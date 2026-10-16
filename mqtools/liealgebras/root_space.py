@@ -70,37 +70,37 @@ class RootSpace:
             else:
                 self.rank = int(self.alg_str[1:])
                 n = self.rank
-                A = np.zeros((n, n), dtype=int)
-                np.fill_diagonal(A, 2)
+                cartan = np.zeros((n, n), dtype=int)
+                np.fill_diagonal(cartan, 2)
 
                 if fam == "A":
                     for i in range(n - 1):
-                        A[i, i + 1] = -1
-                        A[i + 1, i] = -1
+                        cartan[i, i + 1] = -1
+                        cartan[i + 1, i] = -1
                 elif fam == "B":
                     for i in range(n - 2):
-                        A[i, i + 1] = -1
-                        A[i + 1, i] = -1
-                    A[n - 2, n - 1] = -2  # Node n-1 is long
-                    A[n - 1, n - 2] = -1  # Node n is short
+                        cartan[i, i + 1] = -1
+                        cartan[i + 1, i] = -1
+                    cartan[n - 2, n - 1] = -2  # Node n-1 is long
+                    cartan[n - 1, n - 2] = -1  # Node n is short
                 elif fam == "C":
                     for i in range(n - 2):
-                        A[i, i + 1] = -1
-                        A[i + 1, i] = -1
-                    A[n - 2, n - 1] = -1  # Node n-1 is short
-                    A[n - 1, n - 2] = -2  # Node n is long
+                        cartan[i, i + 1] = -1
+                        cartan[i + 1, i] = -1
+                    cartan[n - 2, n - 1] = -1  # Node n-1 is short
+                    cartan[n - 1, n - 2] = -2  # Node n is long
                 elif fam == "D":
-                    A = np.zeros((n, n), dtype=int)
-                    np.fill_diagonal(A, 2)
+                    cartan = np.zeros((n, n), dtype=int)
+                    np.fill_diagonal(cartan, 2)
                     for i in range(n - 2):
-                        A[i, i + 1] = -1
-                        A[i + 1, i] = -1
+                        cartan[i, i + 1] = -1
+                        cartan[i + 1, i] = -1
                     # Node n-2 (index n-3) connects to n-1 (index n-2) and
                     # n (index n-1)
-                    A[n - 3, n - 2] = -1
-                    A[n - 2, n - 3] = -1
-                    A[n - 3, n - 1] = -1
-                    A[n - 1, n - 3] = -1
+                    cartan[n - 3, n - 2] = -1
+                    cartan[n - 2, n - 3] = -1
+                    cartan[n - 3, n - 1] = -1
+                    cartan[n - 1, n - 3] = -1
                 elif fam == "E":
                     # E6, E7, E8
                     # 1 - 3 - 4 - 5 - 6 (- 7 - 8)
@@ -114,11 +114,11 @@ class RootSpace:
                     if n >= 8:
                         edges.append((6, 7))
                     for u, v in edges:
-                        A[u, v] = -1
-                        A[v, u] = -1
+                        cartan[u, v] = -1
+                        cartan[v, u] = -1
                 elif self.alg_str == "F4":
                     # 1 - 2 => 3 - 4 (1,2 long, 3,4 short)
-                    A = np.array(
+                    cartan = np.array(
                         [
                             [2, -1, 0, 0],
                             [-1, 2, -2, 0],
@@ -129,15 +129,15 @@ class RootSpace:
                     )
                 elif self.alg_str == "G2":
                     # 1 => 2 (1 short, 2 long)
-                    A = np.array([[2, -1], [-3, 2]], dtype=int)
+                    cartan = np.array([[2, -1], [-3, 2]], dtype=int)
 
                 if self.slansky:
-                    P = dynkin_bourbaki_to_slansky(
+                    perm = dynkin_bourbaki_to_slansky(
                         self.alg_str, tuple(range(self.rank))
                     )
-                    A = A[np.ix_(P, P)]
+                    cartan = cartan[np.ix_(perm, perm)]
 
-                self.cartan_matrix = A
+                self.cartan_matrix = cartan
 
         # Special handling for U1 factors (singular Cartan matrix)
         try:
@@ -155,10 +155,10 @@ class RootSpace:
         non-simply laced root lengths.
         """
         n = self.rank
-        A = self.cartan_matrix
+        cartan = self.cartan_matrix
         if n == 0:
             return np.array([], dtype=int)
-        D_diag = [Fraction(1, 1)] * n
+        d_diag = [Fraction(1, 1)] * n
         unvisited = set(range(n))
         while unvisited:
             start = unvisited.pop()
@@ -166,15 +166,15 @@ class RootSpace:
             while queue:
                 i = queue.pop(0)
                 for j in range(n):
-                    if A[i, j] != 0 and j in unvisited:
-                        D_diag[j] = D_diag[i] * Fraction(
-                            int(A[j, i]), int(A[i, j])
+                    if cartan[i, j] != 0 and j in unvisited:
+                        d_diag[j] = d_diag[i] * Fraction(
+                            int(cartan[j, i]), int(cartan[i, j])
                         )
                         unvisited.remove(j)
                         queue.append(j)
 
-        lcm = np.lcm.reduce([x.denominator for x in D_diag])
-        return np.array([int(x * lcm) for x in D_diag], dtype=int)
+        lcm = np.lcm.reduce([x.denominator for x in d_diag])
+        return np.array([int(x * lcm) for x in d_diag], dtype=int)
 
     def get_positive_roots_simple(self):
         """Constructs positive roots expressed in the basis of simple roots.
@@ -196,11 +196,11 @@ class RootSpace:
         while queue:
             r = queue.popleft()
             for i in range(self.rank):
-                c_dot_A_col_i = sum(
+                c_dot_a_col_i = sum(
                     r[j] * self.cartan_matrix[j, i] for j in range(self.rank)
                 )
                 new_r = list(r)
-                new_r[i] -= c_dot_A_col_i
+                new_r[i] -= c_dot_a_col_i
 
                 if all(x >= 0 for x in new_r) and any(x > 0 for x in new_r):
                     rtup = tuple(new_r)
@@ -369,10 +369,10 @@ class RootSpace:
             )
 
         if self.slansky:
-            P = dynkin_bourbaki_to_slansky(
+            perm = dynkin_bourbaki_to_slansky(
                 self.alg_str, tuple(range(self.rank))
             )
-            roots = sp.Matrix([roots.row(i) for i in P])
+            roots = sp.Matrix([roots.row(i) for i in perm])
         return roots
 
     def to_alpha_basis(self, weight, slansky: bool = False):

@@ -186,7 +186,7 @@ class StarQuiverDatabase:
             )
             hb_contrib = nh_tail - nv_tail
         else:
-            dim_H_contrib = 0.0
+            dim_h_contrib = 0.0
             for u, v, data in q.graph.edges(data=True):
                 if u != v:
                     w = data.get("weight", 1)
@@ -194,7 +194,7 @@ class StarQuiverDatabase:
                     node_v = q.graph.nodes[v]["data"]
                     e_u = getattr(node_u, "epsilon", 0)
                     e_v = getattr(node_v, "epsilon", 0)
-                    dim_H_contrib += (
+                    dim_h_contrib += (
                         0.5
                         * w
                         * (2 * node_u.rank + e_u)
@@ -206,18 +206,18 @@ class StarQuiverDatabase:
                     continue
                 node = node_data["data"]
                 if not node.is_flavor:
-                    A_ii = (
+                    a_ii = (
                         q.graph.edges[i, i].get("weight", 1)
                         if q.graph.has_edge(i, i)
                         else 0
                     )
                     e_i = getattr(node, "epsilon", 0)
                     s_i = 1 if node.algebra == "USp" else -1
-                    dim_H_contrib += (
-                        (A_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
+                    dim_h_contrib += (
+                        (a_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
                     )
 
-            hb_contrib = int(dim_H_contrib)
+            hb_contrib = int(dim_h_contrib)
 
         # 3. CB Contrib
         cb_contrib = sum(
@@ -258,11 +258,11 @@ class StarQuiverDatabase:
             if self.central_node_type == "U":
                 hb_val = total_hb_contrib - (self.N**2) + 1
             else:
-                central_N = self.N // 2
+                central_n = self.N // 2
                 e_i = 1 if self.central_node_type == "SO_odd" else 0
                 s_i = 1 if self.central_node_type == "USp" else -1
-                hb_val = total_hb_contrib - central_N * (
-                    2 * central_N + s_i + 2 * e_i
+                hb_val = total_hb_contrib - central_n * (
+                    2 * central_n + s_i + 2 * e_i
                 )
 
             if self.min_hb is not None and hb_val < self.min_hb:

@@ -80,26 +80,26 @@ def _(
     N = len(hs_list) - 1
     if N < 0:
         return []
-    P_list = [0] * (N + 1)
+    p_list = [0] * (N + 1)
     for n in range(1, N + 1):
-        P_n = 0
+        p_n = 0
         for k in range(1, n + 1):
             if n % k == 0:
                 term = hs_list[n // k]
                 if fugacities and isinstance(term, sp.Expr):
                     subs_map = {v: v**k for v in fugacities}
                     term = term.subs(subs_map)
-                P_n += sp.Rational(1, k) * term
-        P_list[n] = sp.expand(P_n)
+                p_n += sp.Rational(1, k) * term
+        p_list[n] = sp.expand(p_n)
 
-    A_list = [0] * (N + 1)
-    A_list[0] = 1
+    a_list = [0] * (N + 1)
+    a_list[0] = 1
     for n in range(1, N + 1):
         term = 0
         for k in range(1, n + 1):
-            term += sp.expand(k * P_list[k] * A_list[n - k])
-        A_list[n] = sp.expand(term / n)
-    return A_list
+            term += sp.expand(k * p_list[k] * a_list[n - k])
+        a_list[n] = sp.expand(term / n)
+    return a_list
 
 
 @pe.register(sp.Expr)
@@ -229,19 +229,19 @@ def _(
     if N == 0:
         return [0]
 
-    L_list = [0] * (N + 1)
+    l_list = [0] * (N + 1)
     for n in range(1, N + 1):
         term = n * hs_list[n]
         for k in range(1, n):
-            term -= k * L_list[k] * hs_list[n - k]
-        L_list[n] = sp.Rational(term, n) if isinstance(term, int) else term / n
+            term -= k * l_list[k] * hs_list[n - k]
+        l_list[n] = sp.Rational(term, n) if isinstance(term, int) else term / n
 
     pl_list = [0] * (N + 1)
     for n in range(1, N + 1):
         pl_n = 0
         for k in range(1, n + 1):
             if n % k == 0:
-                term = L_list[n // k]
+                term = l_list[n // k]
                 if fugacities and isinstance(term, sp.Expr):
                     subs_map = {v: v**k for v in fugacities}
                     term = term.subs(subs_map)
@@ -349,9 +349,9 @@ def _(
     N = len(hs_list) - 1
     if N < 0:
         return []
-    P_list = [0] * (N + 1)
+    p_list = [0] * (N + 1)
     for n in range(1, N + 1):
-        P_n = 0
+        p_n = 0
         for k in range(1, n + 1):
             if n % k == 0:
                 sign = -1 if k % 2 == 0 else 1
@@ -359,17 +359,17 @@ def _(
                 if fugacities and isinstance(term, sp.Expr):
                     subs_map = {v: v**k for v in fugacities}
                     term = term.subs(subs_map)
-                P_n += sp.Rational(sign, k) * term
-        P_list[n] = sp.expand(P_n)
+                p_n += sp.Rational(sign, k) * term
+        p_list[n] = sp.expand(p_n)
 
-    A_list = [0] * (N + 1)
-    A_list[0] = 1
+    a_list = [0] * (N + 1)
+    a_list[0] = 1
     for n in range(1, N + 1):
         term = 0
         for k in range(1, n + 1):
-            term += sp.expand(k * P_list[k] * A_list[n - k])
-        A_list[n] = sp.expand(term / n)
-    return A_list
+            term += sp.expand(k * p_list[k] * a_list[n - k])
+        a_list[n] = sp.expand(term / n)
+    return a_list
 
 
 @pef.register(sp.Expr)
@@ -497,13 +497,13 @@ def _(
         hs_list[0] = c0
 
     N = len(hs_list) - 1
-    L_list = [0] * (N + 1)
-    L_list[0] = 0
+    l_list = [0] * (N + 1)
+    l_list[0] = 0
     for n in range(1, N + 1):
         term = n * hs_list[n]
         for k in range(1, n):
-            term -= k * L_list[k] * hs_list[n - k]
-        L_list[n] = sp.expand(
+            term -= k * l_list[k] * hs_list[n - k]
+        l_list[n] = sp.expand(
             sp.Rational(term, n) if isinstance(term, int) else term / n
         )
 
@@ -513,7 +513,7 @@ def _(
         for k in range(1, n + 1):
             if n % k == 0:
                 sign = -1 if k % 2 == 0 else 1
-                term = L_list[n // k]
+                term = l_list[n // k]
                 if fugacities and isinstance(term, sp.Expr):
                     subs_map = {v: v**k for v in fugacities}
                     term = term.subs(subs_map)
@@ -758,37 +758,37 @@ class PolySeries:
         This is the *fast* dict-based version used for HB HS integration.
         For symbolic Sympy expressions use the module-level :func:`PE`.
         """
-        L = [defaultdict(int) for _ in range(order + 1)]
+        l_coeffs = [defaultdict(int) for _ in range(order + 1)]
         for n in range(1, order + 1):
             c_f = expr.coeffs[n]
             if not c_f:
                 continue
             for k in range(1, order // n + 1):
-                tgt = L[n * k]
+                tgt = l_coeffs[n * k]
                 for powers, coeff in c_f.items():
                     tgt[tuple(p * k for p in powers)] += coeff / k
-        L = [dict(d) for d in L]
+        l_coeffs = [dict(d) for d in l_coeffs]
 
-        A = [defaultdict(int) for _ in range(order + 1)]
+        a_coeffs = [defaultdict(int) for _ in range(order + 1)]
         zero_key = tuple([0] * num_vars)
-        A[0][zero_key] = 1.0
+        a_coeffs[0][zero_key] = 1.0
         for n in range(1, order + 1):
-            tgt = A[n]
+            tgt = a_coeffs[n]
             for k in range(1, n + 1):
-                Lk, Ank = L[k], A[n - k]
-                if not Lk or not Ank:
+                l_k, a_nk = l_coeffs[k], a_coeffs[n - k]
+                if not l_k or not a_nk:
                     continue
-                for pL, cL in Lk.items():
-                    for pA, cA in Ank.items():
+                for p_l, c_l in l_k.items():
+                    for p_a, c_a in a_nk.items():
                         key = tuple(
-                            a + b for a, b in zip(pL, pA, strict=False)
+                            a + b for a, b in zip(p_l, p_a, strict=False)
                         )
-                        tgt[key] += k * cL * cA
-            for p in list(A[n].keys()):
-                A[n][p] /= n
+                        tgt[key] += k * c_l * c_a
+            for p in list(a_coeffs[n].keys()):
+                a_coeffs[n][p] /= n
 
         out = cls(
-            [dict(c) for c in A], order, expr.min_free_gb, expr.max_terms
+            [dict(c) for c in a_coeffs], order, expr.min_free_gb, expr.max_terms
         )
         out.prune_eps()
         out.check_memory()
@@ -807,22 +807,22 @@ class PolySeries:
 
             L_n = A_n - (1/n) Σ_{k=1}^{n-1} k·L_k·A_{n-k}
         """
-        A = expr.coeffs
-        L = [defaultdict(int) for _ in range(order + 1)]
+        a_coeffs = expr.coeffs
+        l_coeffs = [defaultdict(int) for _ in range(order + 1)]
         for n in range(1, order + 1):
-            for pA, cA in A[n].items():
-                L[n][pA] += n * cA
+            for p_a, c_a in a_coeffs[n].items():
+                l_coeffs[n][p_a] += n * c_a
             for k in range(1, n):
-                for pL, cL in L[k].items():
-                    for pA, cA in A[n - k].items():
+                for p_l, c_l in l_coeffs[k].items():
+                    for p_a, c_a in a_coeffs[n - k].items():
                         key = tuple(
-                            a + b for a, b in zip(pL, pA, strict=False)
+                            a + b for a, b in zip(p_l, p_a, strict=False)
                         )
-                        L[n][key] -= k * cL * cA
-            for p in list(L[n].keys()):
-                L[n][p] /= n
+                        l_coeffs[n][key] -= k * c_l * c_a
+            for p in list(l_coeffs[n].keys()):
+                l_coeffs[n][p] /= n
         out = cls(
-            [dict(c) for c in L], order, expr.min_free_gb, expr.max_terms
+            [dict(c) for c in l_coeffs], order, expr.min_free_gb, expr.max_terms
         )
         out.prune_eps()
         return out
@@ -833,37 +833,37 @@ class PolySeries:
 
         Weights each k-th image by ``(-1)^(k+1)`` like :meth:`_plethystic_exp`.
         """
-        L = [defaultdict(int) for _ in range(order + 1)]
+        l_coeffs = [defaultdict(int) for _ in range(order + 1)]
         for n in range(1, order + 1):
             c_f = expr.coeffs[n]
             if not c_f:
                 continue
             for k in range(1, order // n + 1):
                 sign = (-1) ** (k + 1)
-                tgt = L[n * k]
+                tgt = l_coeffs[n * k]
                 for powers, coeff in c_f.items():
                     tgt[tuple(p * k for p in powers)] += sign * coeff / k
-        L = [dict(d) for d in L]
+        l_coeffs = [dict(d) for d in l_coeffs]
 
-        A = [defaultdict(int) for _ in range(order + 1)]
+        a_coeffs = [defaultdict(int) for _ in range(order + 1)]
         zero_key = tuple([0] * num_vars)
-        A[0][zero_key] = 1.0
+        a_coeffs[0][zero_key] = 1.0
         for n in range(1, order + 1):
-            tgt = A[n]
+            tgt = a_coeffs[n]
             for k in range(1, n + 1):
-                Lk, Ank = L[k], A[n - k]
-                if not Lk or not Ank:
+                l_k, a_nk = l_coeffs[k], a_coeffs[n - k]
+                if not l_k or not a_nk:
                     continue
-                for pL, cL in Lk.items():
-                    for pA, cA in Ank.items():
+                for p_l, c_l in l_k.items():
+                    for p_a, c_a in a_nk.items():
                         key = tuple(
-                            a + b for a, b in zip(pL, pA, strict=False)
+                            a + b for a, b in zip(p_l, p_a, strict=False)
                         )
-                        tgt[key] += k * cL * cA
-            for p in list(A[n].keys()):
-                A[n][p] /= n
+                        tgt[key] += k * c_l * c_a
+            for p in list(a_coeffs[n].keys()):
+                a_coeffs[n][p] /= n
         out = cls(
-            [dict(c) for c in A], order, expr.min_free_gb, expr.max_terms
+            [dict(c) for c in a_coeffs], order, expr.min_free_gb, expr.max_terms
         )
         out.prune_eps()
         out.check_memory()

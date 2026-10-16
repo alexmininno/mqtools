@@ -409,16 +409,16 @@ class NilpotentOrbit:
             A $1 \times r$ projection matrix.
         """
         rs = RootSpace(self.algebra, slansky=False)
-        inv_A = rs.cartan_matrix_inv
+        inv_a = rs.cartan_matrix_inv
         d = np.array(self.weighted_dynkin, dtype=float)
-        h = np.dot(inv_A, d)
-        P = h.reshape(1, rs.rank)
+        h = np.dot(inv_a, d)
+        proj_mat = h.reshape(1, rs.rank)
         if slansky:
             perm = dynkin_bourbaki_to_slansky(
                 self.algebra, tuple(range(rs.rank))
             )
-            P = P[:, perm]
-        return P
+            proj_mat = proj_mat[:, perm]
+        return proj_mat
 
     def branch_sl2_irrep(
         self, highest_weight: list | tuple, slansky: bool = False
@@ -439,9 +439,9 @@ class NilpotentOrbit:
 
         rs = RootSpace(self.algebra, slansky=slansky)
         rep = Representation(rs, highest_weight, slansky=slansky)
-        P = self.sl2_projection_matrix(slansky=slansky)
+        proj_mat = self.sl2_projection_matrix(slansky=slansky)
         return decompose_irrep_by_projection(
-            rep, RootSpace("A1"), P, slansky=slansky
+            rep, RootSpace("A1"), proj_mat, slansky=slansky
         )
 
     def branch_sl2_adjoint(self, slansky: bool = False) -> RepSum:

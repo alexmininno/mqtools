@@ -21,10 +21,10 @@ def find_cut_vertices(quiver: Quiver) -> set[int]:
         for n, d in quiver.graph.nodes(data=True)
         if not getattr(d.get("data"), "is_flavor", False)
     ]
-    G_gauge = quiver.graph.subgraph(gauge_nodes)
+    g_gauge = quiver.graph.subgraph(gauge_nodes)
 
     # Using networkx to find articulation points
-    cut_vertices = set(nx.articulation_points(G_gauge))
+    cut_vertices = set(nx.articulation_points(g_gauge))
     return cut_vertices
 
 
@@ -39,12 +39,12 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
         for n, d in quiver.graph.nodes(data=True)
         if not getattr(d.get("data"), "is_flavor", False)
     ]
-    G_gauge = quiver.graph.subgraph(gauge_nodes).copy()
+    g_gauge = quiver.graph.subgraph(gauge_nodes).copy()
 
-    G_gauge.remove_node(cut_vertex)
+    g_gauge.remove_node(cut_vertex)
 
     branches = []
-    for comp in nx.connected_components(G_gauge):
+    for comp in nx.connected_components(g_gauge):
         branch = set(comp)
         branch.add(cut_vertex)
         branches.append(branch)

@@ -308,7 +308,7 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map):
                     quiver.graph.nodes[flavor_n]["data"], "algebra", "U"
                 )
                 f_rank = quiver.graph.nodes[flavor_n]["data"].rank
-                f_N = getattr(
+                f_n = getattr(
                     quiver.graph.nodes[flavor_n]["data"], "N", 2 * f_rank
                 )
 
@@ -317,12 +317,12 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map):
                     # (1/2) * 2 * floor(N_f / 2) * sum|m|
                     # + (1/2) * (N_f mod 2) * sum|m| = (N_f / 2) sum|m|
                     # So in 2x: N_f * sum|m| -> Wait, N_f * sum|m| in 2x units
-                    # requires adding 2 * f_N * sum|m| here.
-                    term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
+                    # requires adding 2 * f_n * sum|m| here.
+                    term1_l_2x += 2 * w * f_n * sum(abs(x) for x in m_vec)
                 else:
                     # U(N) flavor: N_f * sum|m| in 2x units requires adding
-                    # 2 * f_N * sum|m| here.
-                    term1_l_2x += 2 * w * f_N * sum(abs(x) for x in m_vec)
+                    # 2 * f_n * sum|m| here.
+                    term1_l_2x += 2 * w * f_n * sum(abs(x) for x in m_vec)
 
     return term1_l_2x // 2 - term2_2x
 

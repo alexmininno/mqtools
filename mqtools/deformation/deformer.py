@@ -168,7 +168,7 @@ class QuiverDeformer(BaseDeformer):
         mapping = subquiver.mapping
         result = copy.deepcopy(self.quiver)
 
-        dimHBorg = self.quiver.dim_hb()
+        dim_hb_orig = self.quiver.dim_hb()
 
         # 1. Rank Subtraction (scaled by multiplicity)
         for q_idx, t_idx in mapping.items():
@@ -216,7 +216,7 @@ class QuiverDeformer(BaseDeformer):
                 if weight > 0:
                     result.graph.add_edge(i, um_idx, weight=weight)
 
-        if check_hb and result.dim_hb() != dimHBorg:
+        if check_hb and result.dim_hb() != dim_hb_orig:
             return None
 
         # Cleanup

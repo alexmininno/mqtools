@@ -94,13 +94,13 @@ def compute_dp_numba_branch(
 
     # initialize DP states
     states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
-    ARR_SIZE = order_2x + offset + 201
-    init_series = np.zeros(ARR_SIZE, dtype=np.int64)
+    arr_size = order_2x + offset + 201
+    init_series = np.zeros(arr_size, dtype=np.int64)
     init_series[offset] = 1
     states[0] = init_series
 
-    BYTES_PER_STATE = ARR_SIZE * 8 + 128
-    MAX_BYTES = max_mem_gb * 1024 * 1024 * 1024
+    bytes_per_state = arr_size * 8 + 128
+    max_bytes = max_mem_gb * 1024 * 1024 * 1024
 
     for i in range(num_nodes):
         new_states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
@@ -145,12 +145,12 @@ def compute_dp_numba_branch(
 
                 # Convolution
                 if new_key not in new_states:
-                    new_states[new_key] = np.zeros(ARR_SIZE, dtype=np.int64)
+                    new_states[new_key] = np.zeros(arr_size, dtype=np.int64)
 
                 target = new_states[new_key]
                 p_coeffs = coeff_arr[i, f_idx]
 
-                for e1 in range(ARR_SIZE):
+                for e1 in range(arr_size):
                     c1 = prev_series[e1]
                     if c1 == 0:
                         continue
@@ -159,15 +159,15 @@ def compute_dp_numba_branch(
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
-                        if 0 <= e_final < ARR_SIZE:
+                        if 0 <= e_final < arr_size:
                             target[e_final] += c1 * c2
         states = new_states
-        if max_mem_gb > 0 and len(states) * BYTES_PER_STATE > MAX_BYTES:
+        if max_mem_gb > 0 and len(states) * bytes_per_state > max_bytes:
             raise MemoryError("DP states exceeded memory limit")
 
     num_states = len(states)
     out_keys = np.zeros(num_states, dtype=np.int64)
-    out_vals = np.zeros((num_states, ARR_SIZE), dtype=np.int64)
+    out_vals = np.zeros((num_states, arr_size), dtype=np.int64)
 
     if keep_node_flux != -1:
         shift_val = shifts[keep_node_flux]
@@ -232,13 +232,13 @@ def compute_dp_numba(
 
     # initialize DP states
     states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
-    ARR_SIZE = order_2x + offset + 201
-    init_series = np.zeros(ARR_SIZE, dtype=np.int64)
+    arr_size = order_2x + offset + 201
+    init_series = np.zeros(arr_size, dtype=np.int64)
     init_series[offset] = 1
     states[0] = init_series
 
-    BYTES_PER_STATE = ARR_SIZE * 8 + 128
-    MAX_BYTES = max_mem_gb * 1024 * 1024 * 1024
+    bytes_per_state = arr_size * 8 + 128
+    max_bytes = max_mem_gb * 1024 * 1024 * 1024
 
     for i in range(num_nodes):
         new_states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
@@ -283,12 +283,12 @@ def compute_dp_numba(
 
                 # Convolution
                 if new_key not in new_states:
-                    new_states[new_key] = np.zeros(ARR_SIZE, dtype=np.int64)
+                    new_states[new_key] = np.zeros(arr_size, dtype=np.int64)
 
                 target = new_states[new_key]
                 p_coeffs = coeff_arr[i, f_idx]
 
-                for e1 in range(ARR_SIZE):
+                for e1 in range(arr_size):
                     c1 = prev_series[e1]
                     if c1 == 0:
                         continue
@@ -297,16 +297,16 @@ def compute_dp_numba(
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
-                        if 0 <= e_final < ARR_SIZE:
+                        if 0 <= e_final < arr_size:
                             target[e_final] += c1 * c2
         states = new_states
-        if max_mem_gb > 0 and len(states) * BYTES_PER_STATE > MAX_BYTES:
+        if max_mem_gb > 0 and len(states) * bytes_per_state > max_bytes:
             raise MemoryError("DP states exceeded memory limit")
 
     total_res = np.zeros(order_2x + 1, dtype=np.int64)
     for series in states.values():
         for e in range(order_2x + 1):
-            if e + offset < ARR_SIZE:
+            if e + offset < arr_size:
                 total_res[e] += series[e + offset]
     return total_res
 
@@ -333,7 +333,7 @@ def compute_dfs_numba_branch(
     Uses Depth First Search (DFS) partitioned by the magnetic fluxes of a
     designated branch node.
     """
-    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
 
@@ -342,9 +342,9 @@ def compute_dfs_numba_branch(
     for i in range(kf_size):
         out_keys[i] = i
 
-    out_vals = np.zeros((kf_size, SERIES_SIZE), dtype=np.int64)
+    out_vals = np.zeros((kf_size, series_size), dtype=np.int64)
 
-    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
     depth_series[0, offset] = 1
 
     flux_indices = np.zeros(num_nodes, dtype=np.int32)
@@ -406,7 +406,7 @@ def compute_dfs_numba_branch(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        for e1 in range(SERIES_SIZE):
+        for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
@@ -415,7 +415,7 @@ def compute_dfs_numba_branch(
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
-                if 0 <= e_final < SERIES_SIZE:
+                if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
 
         node_idx += 1
@@ -444,10 +444,10 @@ def compute_dfs_numba(
 
     Uses Depth First Search (DFS) over the quiver nodes.
     """
-    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 1)
     total_res = np.zeros(order_2x + 1, dtype=np.int64)
 
-    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
     depth_series[0, offset] = 1
 
     flux_indices = np.zeros(num_nodes, dtype=np.int32)
@@ -506,7 +506,7 @@ def compute_dfs_numba(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        for e1 in range(SERIES_SIZE):
+        for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
@@ -515,7 +515,7 @@ def compute_dfs_numba(
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
-                if 0 <= e_final < SERIES_SIZE:
+                if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
 
         node_idx += 1
@@ -543,7 +543,7 @@ def compute_dfs_parallel_numba(
 
     Uses parallelized Depth First Search (DFS) across independent flux tasks.
     """
-    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 1)
 
     n0_fluxes = np.int64(num_fluxes[0])
     n1_fluxes = np.int64(num_fluxes[1]) if num_nodes > 1 else np.int64(1)
@@ -556,7 +556,7 @@ def compute_dfs_parallel_numba(
         f1_idx = np.int32(task_idx % n1_fluxes)
 
         branch_res_buffer = np.zeros(order_2x + 1, dtype=np.int64)
-        depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+        depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
         depth_series[0, offset] = 1
         flux_indices = np.zeros(num_nodes, dtype=np.int32)
         dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
@@ -568,11 +568,11 @@ def compute_dfs_parallel_numba(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        for e in range(SERIES_SIZE):
+        for e in range(series_size):
             c = p0_coeffs[e]
             if c != 0:
                 e_final = offset + e + d2_0
-                if e_final >= 0 and e_final < SERIES_SIZE:
+                if e_final >= 0 and e_final < series_size:
                     curr_s0[e_final] = c
         dim_stack[1] = d2_0
 
@@ -604,7 +604,7 @@ def compute_dfs_parallel_numba(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
-            for e1 in range(SERIES_SIZE):
+            for e1 in range(series_size):
                 c1 = curr_s0[e1]
                 if c1 == 0:
                     continue
@@ -614,7 +614,7 @@ def compute_dfs_parallel_numba(
                     if c2 == 0:
                         continue
                     e_final = e1 + e2 + extra_dim_1
-                    if e_final >= 0 and e_final < SERIES_SIZE:
+                    if e_final >= 0 and e_final < series_size:
                         curr_s1[e_final] += c1 * c2
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
@@ -672,7 +672,7 @@ def compute_dfs_parallel_numba(
                 curr_s = depth_series[node_idx + 1]
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
-                for e1 in range(SERIES_SIZE):
+                for e1 in range(series_size):
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
@@ -681,7 +681,7 @@ def compute_dfs_parallel_numba(
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
-                        if e_final >= 0 and e_final < SERIES_SIZE:
+                        if e_final >= 0 and e_final < series_size:
                             curr_s[e_final] += c1 * c2
                 node_idx += 1
                 f_idx = 0
@@ -720,10 +720,10 @@ def compute_dfs_refined_numba(
     Returns a dictionary mapping packed topological fugacity weights to
     their series expansions.
     """
-    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 1)
     total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
 
-    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
     depth_series[0, offset] = 1
 
     flux_indices = np.zeros(num_nodes, dtype=np.int32)
@@ -797,7 +797,7 @@ def compute_dfs_refined_numba(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        for e1 in range(SERIES_SIZE):
+        for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
@@ -806,7 +806,7 @@ def compute_dfs_refined_numba(
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
-                if 0 <= e_final < SERIES_SIZE:
+                if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
         node_idx += 1
         f_idx = 0
@@ -836,7 +836,7 @@ def compute_dfs_parallel_refined_numba(
     Returns a dictionary mapping packed topological fugacity weights to
     their series expansions.
     """
-    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 1)
 
     n0_fluxes = np.int64(num_fluxes[0])
     n1_fluxes = np.int64(num_fluxes[1]) if num_nodes > 1 else np.int64(1)
@@ -853,7 +853,7 @@ def compute_dfs_parallel_refined_numba(
         f1_idx = np.int32(task_idx % n1_fluxes)
 
         local_total_res = per_task_results[np.int64(task_idx)]
-        depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+        depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
         depth_series[0, offset] = 1
         flux_indices = np.zeros(num_nodes, dtype=np.int32)
         dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
@@ -865,11 +865,11 @@ def compute_dfs_parallel_refined_numba(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        for e in range(SERIES_SIZE):
+        for e in range(series_size):
             c = p0_coeffs[e]
             if c != 0:
                 e_final = offset + e + d2_0
-                if e_final >= 0 and e_final < SERIES_SIZE:
+                if e_final >= 0 and e_final < series_size:
                     curr_s0[e_final] = c
         dim_stack[1] = d2_0
 
@@ -901,7 +901,7 @@ def compute_dfs_parallel_refined_numba(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
-            for e1 in range(SERIES_SIZE):
+            for e1 in range(series_size):
                 c1 = curr_s0[e1]
                 if c1 == 0:
                     continue
@@ -910,7 +910,7 @@ def compute_dfs_parallel_refined_numba(
                     if c2 == 0:
                         continue
                     e_final = e1 + e2 + extra_dim_1
-                    if e_final >= 0 and e_final < SERIES_SIZE:
+                    if e_final >= 0 and e_final < series_size:
                         curr_s1[e_final] += c1 * c2
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
@@ -982,7 +982,7 @@ def compute_dfs_parallel_refined_numba(
                 curr_s = depth_series[node_idx + 1]
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
-                for e1 in range(SERIES_SIZE):
+                for e1 in range(series_size):
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
@@ -991,7 +991,7 @@ def compute_dfs_parallel_refined_numba(
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
-                        if e_final >= 0 and e_final < SERIES_SIZE:
+                        if e_final >= 0 and e_final < series_size:
                             curr_s[e_final] += c1 * c2
                 node_idx += 1
                 f_idx = 0
@@ -1047,7 +1047,7 @@ def compute_dfs_refined_numba_branch(
     Partitions by a target branch node via Depth First Search (DFS),
     retaining topological fugacities.
     """
-    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
 
@@ -1055,7 +1055,7 @@ def compute_dfs_refined_numba_branch(
 
     total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:, :])
 
-    depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+    depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
     depth_series[0, offset] = 1
 
     flux_indices = np.zeros(num_nodes, dtype=np.int32)
@@ -1137,7 +1137,7 @@ def compute_dfs_refined_numba_branch(
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
 
-        for e1 in range(SERIES_SIZE):
+        for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
@@ -1146,7 +1146,7 @@ def compute_dfs_refined_numba_branch(
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
-                if 0 <= e_final < SERIES_SIZE:
+                if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
         node_idx += 1
         f_idx = 0
@@ -1177,7 +1177,7 @@ def compute_dfs_parallel_refined_numba_branch(
     Partitions by a target branch node via parallelized Depth First Search
     (DFS), retaining topological fugacities.
     """
-    SERIES_SIZE = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
     kf_size = num_fluxes[keep_node_flux]
@@ -1197,7 +1197,7 @@ def compute_dfs_parallel_refined_numba_branch(
         f1_idx = np.int32(task_idx % n1_fluxes)
 
         local_total_res = per_task_results[np.int64(task_idx)]
-        depth_series = np.zeros((num_nodes + 1, SERIES_SIZE), dtype=np.int64)
+        depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
         depth_series[0, offset] = 1
         flux_indices = np.zeros(num_nodes, dtype=np.int32)
         dim_stack = np.zeros(num_nodes + 1, dtype=np.int32)
@@ -1209,11 +1209,11 @@ def compute_dfs_parallel_refined_numba_branch(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        for e in range(SERIES_SIZE):
+        for e in range(series_size):
             c = p0_coeffs[e]
             if c != 0:
                 e_final = offset + e + d2_0
-                if e_final >= 0 and e_final < SERIES_SIZE:
+                if e_final >= 0 and e_final < series_size:
                     curr_s0[e_final] = c
         dim_stack[1] = d2_0
 
@@ -1250,7 +1250,7 @@ def compute_dfs_parallel_refined_numba_branch(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
-            for e1 in range(SERIES_SIZE):
+            for e1 in range(series_size):
                 c1 = curr_s0[e1]
                 if c1 == 0:
                     continue
@@ -1259,7 +1259,7 @@ def compute_dfs_parallel_refined_numba_branch(
                     if c2 == 0:
                         continue
                     e_final = e1 + e2 + extra_dim_1
-                    if e_final >= 0 and e_final < SERIES_SIZE:
+                    if e_final >= 0 and e_final < series_size:
                         curr_s1[e_final] += c1 * c2
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
@@ -1343,7 +1343,7 @@ def compute_dfs_parallel_refined_numba_branch(
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
 
-                for e1 in range(SERIES_SIZE):
+                for e1 in range(series_size):
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
@@ -1352,7 +1352,7 @@ def compute_dfs_parallel_refined_numba_branch(
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
-                        if e_final >= 0 and e_final < SERIES_SIZE:
+                        if e_final >= 0 and e_final < series_size:
                             curr_s[e_final] += c1 * c2
                 node_idx += 1
                 f_idx = 0

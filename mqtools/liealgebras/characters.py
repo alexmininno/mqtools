@@ -680,7 +680,7 @@ def find_fugacity_mapping(
     else:
         return None
 
-    final_M = None
+    final_m = None
     num_roots = len(basis_y)
     for p_idx in itertools.permutations(range(num_roots)):
         basis_y_perm = basis_y[list(p_idx)]
@@ -690,17 +690,17 @@ def find_fugacity_mapping(
             basis_y_aug = basis_y_perm
 
         try:
-            M = np.linalg.solve(basis_x_aug, basis_y_aug)
+            mat = np.linalg.solve(basis_x_aug, basis_y_aug)
             # check if M maps exps_src to exps_tgt
-            mapped = exps_src.dot(M)
+            mapped = exps_src.dot(mat)
             mapped_sorted = sorted([tuple(np.round(x, 6)) for x in mapped])
             if mapped_sorted == tgt_sorted:
-                final_M = M
+                final_m = mat
                 break
         except np.linalg.LinAlgError:
             continue
 
-    if final_M is None:
+    if final_m is None:
         return None
 
     # Construct rules: source_fugacities[i] ->
@@ -709,7 +709,7 @@ def find_fugacity_mapping(
     for i in range(len(source_fugacities)):
         val = 1
         for j in range(len(target_fugacities)):
-            power = final_M[i, j]
+            power = final_m[i, j]
             if abs(power - round(power)) < 1e-6:
                 power = round(power)
             else:
@@ -1040,18 +1040,18 @@ def identify_algebra(
                 f"dimension {d} ---"
             )
 
-        for G in parents:
-            if len(G.split(" + ")) > 2:
+        for g_alg in parents:
+            if len(g_alg.split(" + ")) > 2:
                 continue
             if verbose:
                 print(
-                    f"  -> Tracing branching tree from parent {G} "
-                    f"(rank {rank_of(G)})..."
+                    f"  -> Tracing branching tree from parent {g_alg} "
+                    f"(rank {rank_of(g_alg)})..."
                 )
-            R_G = rank_of(G)
-            x_vars_G = [sp.Symbol(f"x{i + 1}") for i in range(R_G)]
+            r_g = rank_of(g_alg)
+            x_vars_g = [sp.Symbol(f"x{i + 1}") for i in range(r_g)]
             try:
-                C_G = adjoint_character(G, x_vars_G)
+                c_g = adjoint_character(g_alg, x_vars_g)
             except (
                 ValueError,
                 KeyError,
@@ -1061,35 +1061,35 @@ def identify_algebra(
             ):
                 continue
 
-            bfs_queue = deque([(G, np.eye(R_G, dtype=int), [G])])
+            bfs_queue = deque([(g_alg, np.eye(r_g, dtype=int), [g_alg])])
             visited = set()
 
             bfs_count = 0
             while bfs_queue and bfs_count < 35:
-                curr_alg, P_acc, path = bfs_queue.popleft()
+                curr_alg, p_acc, path = bfs_queue.popleft()
                 if curr_alg in visited or len(path) > 3:
                     continue
                 visited.add(curr_alg)
                 bfs_count += 1
 
-                R_H = rank_of(curr_alg)
-                if k == R_H:
-                    y_vars_H = [sp.Symbol(f"y{j + 1}") for j in range(R_H)]
+                r_h = rank_of(curr_alg)
+                if k == r_h:
+                    y_vars_h = [sp.Symbol(f"y{j + 1}") for j in range(r_h)]
                     rules = {}
-                    for i in range(R_G):
+                    for i in range(r_g):
                         term = 1
-                        for j in range(R_H):
-                            p_val = P_acc[j, i]
+                        for j in range(r_h):
+                            p_val = p_acc[j, i]
                             if abs(p_val) > 1e-6:
                                 if abs(p_val - round(p_val)) < 1e-6:
                                     p_power = int(round(p_val))
                                 else:
                                     p_power = sp.Rational(str(round(p_val, 6)))
-                                term *= y_vars_H[j] ** p_power
-                        rules[x_vars_G[i]] = term
+                                term *= y_vars_h[j] ** p_power
+                        rules[x_vars_g[i]] = term
 
                     try:
-                        C_H = sp.expand(C_G.subs(rules))
+                        c_h = sp.expand(c_g.subs(rules))
                     except (
                         TypeError,
                         ValueError,
@@ -1100,22 +1100,22 @@ def identify_algebra(
 
                     # Pre-check term count
                     n_terms_poly = len(expr.args) if expr.is_Add else 1
-                    n_terms_ch = len(C_H.args) if C_H.is_Add else 1
+                    n_terms_ch = len(c_h.args) if c_h.is_Add else 1
                     if abs(n_terms_poly - n_terms_ch) <= 2:
                         try:
                             mapping = find_fugacity_mapping(
-                                expr, vars_source_found, C_H, y_vars_H
+                                expr, vars_source_found, c_h, y_vars_h
                             )
                             if mapping is not None:
                                 formatted_map = _format_mapping(
-                                    mapping, y_vars_H, target_syms
+                                    mapping, y_vars_h, target_syms
                                 )
                                 branch_str = " -> ".join(path)
                                 match_res = {
                                     "config": curr_alg,
-                                    "parent": G,
+                                    "parent": g_alg,
                                     "branching": branch_str,
-                                    "projection_matrix": P_acc.tolist(),
+                                    "projection_matrix": p_acc.tolist(),
                                     "mapping": formatted_map,
                                     "depth": 3,
                                 }
@@ -1139,18 +1139,18 @@ def identify_algebra(
                             IndexError,
                         ):
                             pass
-                elif k < R_H:
+                elif k < r_h:
                     if depth >= 4:
-                        depth4_queue.append((G, curr_alg, P_acc, path))
+                        depth4_queue.append((g_alg, curr_alg, p_acc, path))
                     try:
                         branchings = (
                             BranchingEngine.get_subalgebras_composite(curr_alg)
                         )
-                        for child_alg, P_step, _ in branchings:
+                        for child_alg, p_step, _ in branchings:
                             if len(child_alg.split(" + ")) <= 3:
-                                P_new = P_step @ P_acc
+                                p_new = p_step @ p_acc
                                 bfs_queue.append(
-                                    (child_alg, P_new, path + [child_alg])
+                                    (child_alg, p_new, path + [child_alg])
                                 )
                     except (
                         ValueError,
@@ -1221,9 +1221,9 @@ def identify_algebra(
             for i in range(k)
         }
         try:
-            N_poly = float(expr.subs(prime_map))
+            n_poly = float(expr.subs(prime_map))
         except (TypeError, ValueError, AttributeError, ZeroDivisionError):
-            N_poly = None
+            n_poly = None
 
         pool_simple_num = [
             float(p.subs(prime_map)) if hasattr(p, "subs") else float(p)
@@ -1238,13 +1238,13 @@ def identify_algebra(
         pool_ext_items = list(zip(pool_ext, pool_ext_num, strict=True))
 
         depth4_candidates = []
-        for G in parents:
-            R_G = rank_of(G)
-            if k < R_G:
-                y_vars_G = [sp.Symbol(f"y{j + 1}") for j in range(R_G)]
+        for g_alg in parents:
+            r_g = rank_of(g_alg)
+            if k < r_g:
+                y_vars_g = [sp.Symbol(f"y{j + 1}") for j in range(r_g)]
                 try:
-                    C_G = adjoint_character(G, y_vars_G)
-                    depth4_candidates.append((C_G, y_vars_G, G, G))
+                    c_g = adjoint_character(g_alg, y_vars_g)
+                    depth4_candidates.append((c_g, y_vars_g, g_alg, g_alg))
                 except (
                     ValueError,
                     KeyError,
@@ -1254,27 +1254,27 @@ def identify_algebra(
                 ):
                     pass
 
-        for G, curr_alg, P_acc, _path in depth4_queue:
-            R_H = rank_of(curr_alg)
-            y_vars_H = [sp.Symbol(f"y{j + 1}") for j in range(R_H)]
-            R_G = rank_of(G)
-            x_vars_G = [sp.Symbol(f"x{i + 1}") for i in range(R_G)]
+        for g_alg, curr_alg, p_acc, _path in depth4_queue:
+            r_h = rank_of(curr_alg)
+            y_vars_h = [sp.Symbol(f"y{j + 1}") for j in range(r_h)]
+            r_g = rank_of(g_alg)
+            x_vars_g = [sp.Symbol(f"x{i + 1}") for i in range(r_g)]
             try:
-                C_G = adjoint_character(G, x_vars_G)
+                c_g = adjoint_character(g_alg, x_vars_g)
                 rules = {}
-                for i in range(R_G):
+                for i in range(r_g):
                     term = 1
-                    for j in range(R_H):
-                        p_val = P_acc[j, i]
+                    for j in range(r_h):
+                        p_val = p_acc[j, i]
                         if abs(p_val) > 1e-6:
                             if abs(p_val - round(p_val)) < 1e-6:
                                 p_power = int(round(p_val))
                             else:
                                 p_power = sp.Rational(str(round(p_val, 6)))
-                            term *= y_vars_H[j] ** p_power
-                    rules[x_vars_G[i]] = term
-                C_H = sp.expand(C_G.subs(rules))
-                depth4_candidates.append((C_H, y_vars_H, curr_alg, G))
+                            term *= y_vars_h[j] ** p_power
+                    rules[x_vars_g[i]] = term
+                c_h = sp.expand(c_g.subs(rules))
+                depth4_candidates.append((c_h, y_vars_h, curr_alg, g_alg))
             except (
                 ValueError,
                 KeyError,
@@ -1290,20 +1290,20 @@ def identify_algebra(
         )
         source_set = set(vars_source_found)
 
-        for C_cand, y_vars_cand, cand_name, parent_name in depth4_candidates:
+        for c_cand, y_vars_cand, cand_name, parent_name in depth4_candidates:
             if any(m["config"] == cand_name for m in successful_matches):
                 continue
-            cand_syms = C_cand.free_symbols
+            cand_syms = c_cand.free_symbols
             active_y = [v for v in y_vars_cand if v in cand_syms]
             inactive_y = [v for v in y_vars_cand if v not in cand_syms]
-            R_active = len(active_y)
-            if R_active == 0:
+            r_active = len(active_y)
+            if r_active == 0:
                 continue
 
             tested_pools = []
-            if len(pool_simple) ** R_active <= 2000000:
+            if len(pool_simple) ** r_active <= 2000000:
                 tested_pools.append(pool_simple_items)
-            if len(pool_ext) ** R_active <= 2000000 and len(pool_ext) > len(
+            if len(pool_ext) ** r_active <= 2000000 and len(pool_ext) > len(
                 pool_simple
             ):
                 tested_pools.append(pool_ext_items)
@@ -1311,7 +1311,7 @@ def identify_algebra(
                 continue
 
             try:
-                f_num = sp.lambdify(active_y, C_cand, "math")
+                f_num = sp.lambdify(active_y, c_cand, "math")
             except (
                 TypeError,
                 ValueError,
@@ -1325,11 +1325,11 @@ def identify_algebra(
             for pool_items in tested_pools:
                 if matched_this_cand:
                     break
-                for p_items in itertools.product(pool_items, repeat=R_active):
-                    if f_num is not None and N_poly is not None:
+                for p_items in itertools.product(pool_items, repeat=r_active):
+                    if f_num is not None and n_poly is not None:
                         num_vals = [it[1] for it in p_items]
                         try:
-                            if abs(f_num(*num_vals) - N_poly) > 1e-4:
+                            if abs(f_num(*num_vals) - n_poly) > 1e-4:
                                 continue
                         except (
                             TypeError,
@@ -1347,26 +1347,26 @@ def identify_algebra(
                         continue
 
                     sub_map = {
-                        active_y[i]: sym_vals[i] for i in range(R_active)
+                        active_y[i]: sym_vals[i] for i in range(r_active)
                     }
                     for inact in inactive_y:
                         sub_map[inact] = sp.Integer(1)
 
                     try:
-                        diff = sp.expand(C_cand.subs(sub_map) - expr)
+                        diff = sp.expand(c_cand.subs(sub_map) - expr)
                         if diff == 0 or sp.expand(sp.posify(diff)[0]) == 0:
-                            R_tot = len(y_vars_cand)
+                            r_tot = len(y_vars_cand)
                             if (
                                 target_fugacities
-                                and len(target_fugacities) >= R_tot
+                                and len(target_fugacities) >= r_tot
                             ):
-                                target_vars_R = [
+                                target_vars_r = [
                                     sp.Symbol(v) if isinstance(v, str) else v
-                                    for v in target_fugacities[:R_tot]
+                                    for v in target_fugacities[:r_tot]
                                 ]
                                 sym_map = {
-                                    target_vars_R[i]: sub_map[y_vars_cand[i]]
-                                    for i in range(R_tot)
+                                    target_vars_r[i]: sub_map[y_vars_cand[i]]
+                                    for i in range(r_tot)
                                 }
                             else:
                                 sym_map = sub_map

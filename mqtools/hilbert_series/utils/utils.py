@@ -234,12 +234,12 @@ def _detect_palindromic_prefix(coeffs, order):
     If it is, returns (True, D, sign, full_reconstructed_coeffs).
     """
     # We search for a true degree D from 0 to 2*order - 1.
-    for D in range(2 * order):
+    for deg in range(2 * order):
         # check palindromic
         pal_ok = True
         pal_checked = 0
         for i in range(order + 1):
-            j = D - i
+            j = deg - i
             if i < j <= order:
                 pal_checked += 1
                 if coeffs[i] != coeffs[j]:
@@ -247,33 +247,33 @@ def _detect_palindromic_prefix(coeffs, order):
                     break
 
         if pal_ok and pal_checked > 0:
-            full_coeffs = [0] * (D + 1)
-            for i in range(D + 1):
+            full_coeffs = [0] * (deg + 1)
+            for i in range(deg + 1):
                 if i <= order:
                     full_coeffs[i] = coeffs[i]
                 else:
-                    full_coeffs[i] = coeffs[D - i]
+                    full_coeffs[i] = coeffs[deg - i]
 
-            return True, D, 1, full_coeffs
+            return True, deg, 1, full_coeffs
 
         # check anti-palindromic
         anti_ok = True
         anti_checked = 0
         for i in range(order + 1):
-            j = D - i
+            j = deg - i
             if i < j <= order:
                 anti_checked += 1
                 if coeffs[i] != -coeffs[j]:
                     anti_ok = False
                     break
         if anti_ok and anti_checked > 0:
-            full_coeffs = [0] * (D + 1)
-            for i in range(D + 1):
+            full_coeffs = [0] * (deg + 1)
+            for i in range(deg + 1):
                 if i <= order:
                     full_coeffs[i] = coeffs[i]
                 else:
-                    full_coeffs[i] = -coeffs[D - i]
-            return True, D, -1, full_coeffs
+                    full_coeffs[i] = -coeffs[deg - i]
+            return True, deg, -1, full_coeffs
 
     return False, 0, 0, None
 
@@ -399,7 +399,7 @@ def resume_it(
             poly_norm_coeffs, denom_coeffs, order_limit
         )
 
-        pal, _D, _sign, full_coeffs = _detect_palindromic_prefix(
+        pal, _deg, _sign, full_coeffs = _detect_palindromic_prefix(
             num_coeffs, order_limit
         )
 

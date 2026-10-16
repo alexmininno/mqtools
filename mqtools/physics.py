@@ -121,7 +121,7 @@ def dim_hb(quiver: Quiver) -> int:
         return nh - nv
 
     # Orthosymplectic formula
-    dim_H = 0.0
+    dim_h = 0.0
 
     # Bifundamentals (u != v)
     for u, v, data in quiver.graph.edges(data=True):
@@ -131,27 +131,27 @@ def dim_hb(quiver: Quiver) -> int:
             node_v = quiver.graph.nodes[v]["data"]
             e_u = getattr(node_u, "epsilon", 0)
             e_v = getattr(node_v, "epsilon", 0)
-            dim_H += 0.5 * w * (2 * node_u.rank + e_u) * (2 * node_v.rank + e_v)
+            dim_h += 0.5 * w * (2 * node_u.rank + e_u) * (2 * node_v.rank + e_v)
 
     # Self-loops and Vector multiplets
     for i in quiver.graph.nodes():
         node = quiver.graph.nodes[i]["data"]
         if not node.is_flavor:
             if quiver.graph.has_edge(i, i):
-                A_ii = quiver.graph.edges[i, i].get("weight", 1)
+                a_ii = quiver.graph.edges[i, i].get("weight", 1)
             else:
-                A_ii = 0
+                a_ii = 0
 
             e_i = getattr(node, "epsilon", 0)
             s_i = 1 if node.algebra == "USp" else -1
-            dim_H += (A_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
+            dim_h += (a_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
 
-    if dim_H % 1 != 0:
+    if dim_h % 1 != 0:
         raise ValueError(
             "Anomalous theory: odd number of half-hypermultiplets detected."
         )
 
-    return int(dim_H)
+    return int(dim_h)
 
 
 def validate_excess(quiver: Quiver, strict: bool = False):

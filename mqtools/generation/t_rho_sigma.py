@@ -54,11 +54,11 @@ def t_su_ranks(
     lrho = len(rho)
     sigt = dual_partition(sigma)
     lsigt = len(sigt)
-    LL = max(lsig, lrho, lsigt)
+    max_len = max(lsig, lrho, lsigt)
 
-    sigma + [0] * (LL - lsig)
-    rhop = rho + [0] * (LL - lrho)
-    sigtp = sigt + [0] * (LL - lsigt)
+    sigma + [0] * (max_len - lsig)
+    rhop = rho + [0] * (max_len - lrho)
+    sigtp = sigt + [0] * (max_len - lsigt)
 
     lsflv = []
     for j in range(lrho - 1):
@@ -107,14 +107,14 @@ def t_so_even_ranks(
     lrho = len(rho)
     sigt = dual_partition(sigma)
     lsigt = len(sigt)
-    LL = max(lsig, lrho, lsigt) + 4
+    max_len = max(lsig, lrho, lsigt) + 4
 
-    sigma + [0] * (LL - lsig)
-    rho + [0] * (LL - lrho)
-    sigtp = sigt + [0] * (LL - lsigt)
+    sigma + [0] * (max_len - lsig)
+    rho + [0] * (max_len - lrho)
+    sigtp = sigt + [0] * (max_len - lsigt)
 
     # diff[j_] := sigtp[[j]] - sigtp[[j + 1]];
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL - 1)]
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len - 1)]
 
     limit = lrho // 2
     lsflv = []
@@ -128,27 +128,27 @@ def t_so_even_ranks(
     def usig1(j_idx):
         return sum(rho[b] for b in range(j_idx, lrho))
 
-    UOsig1 = []
+    uo_sig1 = []
     for j in range(1, limit + 1):
-        UOsig1.append(r_usp(usig1(2 * j - 1)))
-        UOsig1.append(r_o_even(usig1(2 * j)))
+        uo_sig1.append(r_usp(usig1(2 * j - 1)))
+        uo_sig1.append(r_o_even(usig1(2 * j)))
 
     lsgauge = []
-    for j in range(len(UOsig1)):
+    for j in range(len(uo_sig1)):
         # gauge[j_] := UOsig1[[j]] - Sum[sigt[[i]], {i, j + 1, lsigt}];
         # i runs from j+1 to lsigt in 1-indexed. In python, from j+1 to lsigt-1
         s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = UOsig1[j] - s
+        gauge_val = uo_sig1[j] - s
         alg = "USp" if j % 2 == 0 else "SO"
         lsgauge.append((alg, gauge_val))
 
     result = []
     for i in range(len(lsflv) - 1):
-        g_alg, g_N = lsgauge[i]
-        f_alg, f_N = lsflv[i]
-        if g_N <= 0 and f_N <= 0:
+        g_alg, g_n = lsgauge[i]
+        f_alg, f_n = lsflv[i]
+        if g_n <= 0 and f_n <= 0:
             continue
-        result.append(((g_alg, g_N), (f_alg, f_N)))
+        result.append(((g_alg, g_n), (f_alg, f_n)))
 
     return list(reversed(result))
 
@@ -175,10 +175,10 @@ def t_usp_ranks(
     lrho = len(rho)
     sigt = dual_partition(sigma)
     lsigt = len(sigt)
-    LL = max(lsig, lrho, lsigt)
+    max_len = max(lsig, lrho, lsigt)
 
-    sigtp = sigt + [0] * (LL - lsigt + 1)
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL)]
+    sigtp = sigt + [0] * (max_len - lsigt + 1)
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len)]
 
     limit = lrho // 2
     lsflv = []
@@ -189,25 +189,25 @@ def t_usp_ranks(
     def usig1(j_idx):
         return sum(rho[b] for b in range(j_idx, lrho))
 
-    USpsig1 = []
+    usp_sig1 = []
     for j in range(1, limit + 1):
-        USpsig1.append(r_o_even(usig1(2 * j - 1)))
-        USpsig1.append(r_usp(usig1(2 * j)))
+        usp_sig1.append(r_o_even(usig1(2 * j - 1)))
+        usp_sig1.append(r_usp(usig1(2 * j)))
 
     lsgauge = []
-    for j in range(len(USpsig1)):
+    for j in range(len(usp_sig1)):
         s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = USpsig1[j] - s
+        gauge_val = usp_sig1[j] - s
         alg = "SO" if j % 2 == 0 else "USp"
         lsgauge.append((alg, gauge_val))
 
     result = []
     for i in range(len(lsflv)):
-        g_alg, g_N = lsgauge[i]
-        f_alg, f_N = lsflv[i]
-        if g_N <= 0 and f_N <= 0:
+        g_alg, g_n = lsgauge[i]
+        f_alg, f_n = lsflv[i]
+        if g_n <= 0 and f_n <= 0:
             continue
-        result.append(((g_alg, g_N), (f_alg, f_N)))
+        result.append(((g_alg, g_n), (f_alg, f_n)))
 
     return list(reversed(result))
 
@@ -235,10 +235,10 @@ def t_so_odd_ranks(
     lrho = len(rho)
     sigt = dual_partition(sigma)
     lsigt = len(sigt)
-    LL = max(lsig, lrho, lsigt) + 4
+    max_len = max(lsig, lrho, lsigt) + 4
 
-    sigtp = sigt + [0] * (LL - lsigt)
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL - 1)]
+    sigtp = sigt + [0] * (max_len - lsigt)
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len - 1)]
 
     limit = lrho // 2
     lsflv = []
@@ -249,25 +249,25 @@ def t_so_odd_ranks(
     def usig1(j_idx):
         return 1 + sum(rho[b] for b in range(j_idx, lrho))
 
-    UOsig1 = []
+    uo_sig1 = []
     for j in range(1, limit + 1):
-        UOsig1.append(r_usp(usig1(2 * j - 1)))
-        UOsig1.append(r_o_odd(usig1(2 * j)))
+        uo_sig1.append(r_usp(usig1(2 * j - 1)))
+        uo_sig1.append(r_o_odd(usig1(2 * j)))
 
     lsgauge = []
-    for j in range(len(UOsig1)):
+    for j in range(len(uo_sig1)):
         s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = UOsig1[j] - s
+        gauge_val = uo_sig1[j] - s
         alg = "USp" if j % 2 == 0 else "SO"
         lsgauge.append((alg, gauge_val))
 
     result = []
     for i in range(len(lsflv)):
-        g_alg, g_N = lsgauge[i]
-        f_alg, f_N = lsflv[i]
-        if g_N <= 0 and f_N <= 0:
+        g_alg, g_n = lsgauge[i]
+        f_alg, f_n = lsflv[i]
+        if g_n <= 0 and f_n <= 0:
             continue
-        result.append(((g_alg, g_N), (f_alg, f_N)))
+        result.append(((g_alg, g_n), (f_alg, f_n)))
 
     return list(reversed(result))
 
@@ -280,19 +280,19 @@ def _build_orthosymplectic_quiver(
     quiver_edges = []
     gauge_indices = []
 
-    for (g_alg, g_N), (f_alg, f_N) in ranks:
+    for (g_alg, g_n), (f_alg, f_n) in ranks:
         # Gauge Node
-        g_rank = g_N // 2 if g_alg in ["SO", "USp"] else g_N
-        g_eps = g_N % 2 if g_alg == "SO" else 0
+        g_rank = g_n // 2 if g_alg in ["SO", "USp"] else g_n
+        g_eps = g_n % 2 if g_alg == "SO" else 0
         node = QuiverNode(rank=g_rank, algebra=g_alg, epsilon=g_eps)
         quiver_nodes.append(node)
         g_idx = len(quiver_nodes) - 1
         gauge_indices.append(g_idx)
 
         # Flavor Node
-        if f_N > 0:
-            f_rank = f_N // 2 if f_alg in ["SO", "USp"] else f_N
-            f_eps = f_N % 2 if f_alg == "SO" else 0
+        if f_n > 0:
+            f_rank = f_n // 2 if f_alg in ["SO", "USp"] else f_n
+            f_eps = f_n % 2 if f_alg == "SO" else 0
             fnode = QuiverNode(
                 rank=f_rank, is_flavor=True, algebra=f_alg, epsilon=f_eps
             )
@@ -415,15 +415,15 @@ def t_usp_prime_ranks(
     lrho = len(rho)
     sigt = dual_partition(sigma)
     lsigt = len(sigt)
-    LL = max(lsig, lrho, lsigt) + 4
+    max_len = max(lsig, lrho, lsigt) + 4
 
-    sigtp = sigt + [0] * (LL - lsigt)
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(LL - 1)]
+    sigtp = sigt + [0] * (max_len - lsigt)
+    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len - 1)]
 
-    L = lrho - 1 if lrho % 2 == 0 else lrho
+    limit_len = lrho - 1 if lrho % 2 == 0 else lrho
 
     lsflv = []
-    for j in range(1, L + 1):
+    for j in range(1, limit_len + 1):
         if j % 2 != 0:
             lsflv.append(("USp", diff[j - 1]))
         else:
@@ -432,33 +432,33 @@ def t_usp_prime_ranks(
     def usig1(j_idx):
         return sum(rho[b] for b in range(j_idx, lrho))
 
-    UOsig1 = []
-    for j in range(1, L + 1):
+    uo_sig1 = []
+    for j in range(1, limit_len + 1):
         if lrho % 2 == 0:
             if j % 2 != 0:
-                UOsig1.append(r_o_odd(1 + usig1(j)))
+                uo_sig1.append(r_o_odd(1 + usig1(j)))
             else:
-                UOsig1.append(r_usp(usig1(j)))
+                uo_sig1.append(r_usp(usig1(j)))
         else:
             if j % 2 != 0:
-                UOsig1.append(r_o_odd(usig1(j)))
+                uo_sig1.append(r_o_odd(usig1(j)))
             else:
-                UOsig1.append(r_o_even(usig1(j)))
+                uo_sig1.append(r_o_even(usig1(j)))
 
     lsgauge = []
-    for j in range(L):
+    for j in range(limit_len):
         s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = UOsig1[j] - s
+        gauge_val = uo_sig1[j] - s
         alg = "SO" if (j + 1) % 2 != 0 else "USp"
         lsgauge.append((alg, gauge_val))
 
     result = []
-    for i in range(L):
-        g_alg, g_N = lsgauge[i]
-        f_alg, f_N = lsflv[i]
-        if g_N <= 0 and f_N <= 0:
+    for i in range(limit_len):
+        g_alg, g_n = lsgauge[i]
+        f_alg, f_n = lsflv[i]
+        if g_n <= 0 and f_n <= 0:
             continue
-        result.append(((g_alg, g_N), (f_alg, f_N)))
+        result.append(((g_alg, g_n), (f_alg, f_n)))
 
     return list(reversed(result))
 
