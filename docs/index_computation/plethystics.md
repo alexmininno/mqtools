@@ -229,13 +229,13 @@ The `prune_eps` method truncates elements from the sparse coefficient dictionari
 This procedure removes negligible floating-point artifacts during algebraic manipulations.
 
 **Arguments:**
-- `eps` (float, default: `1e-12`): The numerical threshold $\epsilon$.
+- `tol` (float, default: `1e-12`): The numerical threshold $\epsilon$.
 
 ```python
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
-ps = PolySeries([{(0,): 1.0, (1,): 1e-15}], max_order=0)
-ps.prune_eps(eps=1e-12)
+ps = PolySeries([{(0,): 1.0, (1,): 1e-15}], order=0)
+ps.prune_eps(tol=1e-12)
 print("ps pruned:", ps.coeffs)
 ```
 Output:

@@ -20,7 +20,7 @@ $$
 where $r_{q_i}$ denotes the rank of the $i$-th node in the parent quiver and $r_{t_i}$ is the rank of the homologous node in the Dynkin template, scaled uniformly by the multiplier $m$.
 
 **Arguments:**
-- `m` (`int`, optional): The multiplier. If `None`, sweeps from 1 up to the maximum rank in the parent quiver. Defaults to `None`.
+- `multiplicity` (`int`, optional): The multiplier. If `None`, sweeps from 1 up to the maximum rank in the parent quiver. Defaults to `None`.
 - `rank_limit` (`int`): The maximum rank size of templates to consider. Defaults to `10`.
 - `algebra` (`Union[str, List[str]]`, optional): Specific algebra families to restrict the search. Defaults to `None`.
 - `keep_connected` (`bool`): If `True`, filters deformations that fragment the parent quiver into disconnected components. Defaults to `False`.
@@ -66,9 +66,9 @@ $$
 where $e_i(Q)$ specifies the target original excess and $e_i(\widetilde{Q}_{\text{sub}})$ denotes the disrupted excess of the intermediate quiver configuration immediately following rank subtraction.
 
 **Arguments:**
-- `sub` (`SubQuiver`): The matched subquiver retaining the mapping signature.
+- `subquiver` (`SubQuiver`): The matched subquiver retaining the mapping signature.
 - `template` (`Quiver`): The Dynkin template targeted for subtraction.
-- `m` (`int`): The global scaling multiplier for the template ranks.
+- `multiplicity` (`int`): The global scaling multiplier for the template ranks.
 - `check_hb` (`bool`): If `True`, evaluates the conservation of the Higgs branch dimension; returns `None` if the condition is violated. Defaults to `True`.
 
 **Example Usage:**
@@ -76,7 +76,7 @@ where $e_i(Q)$ specifies the target original excess and $e_i(\widetilde{Q}_{\tex
 # Continuing from the previous example
 if subtractions:
     name, sub, temp, m, res = subtractions[0]
-    res_applied = deformer.apply_subtraction(sub, temp, m, check_hb=True)
+    res_applied = deformer.apply_subtraction(sub, temp, multiplicity=m, check_hb=True)
     if res_applied:
         print(f"Resulting nodes: {res_applied.n}, Ranks: {[res_applied.nodes[n].rank for n in range(res_applied.n)]}")
 ```

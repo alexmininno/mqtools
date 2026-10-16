@@ -144,12 +144,12 @@ def delta_contribution(quiver, m_map):
     return total
 
 
-def generate_fluxes(rank, limit):
+def generate_fluxes(rank, max_flux):
     """Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN).
 
-    Generates vectors satisfying |mi| <= limit.
+    Generates vectors satisfying |mi| <= max_flux.
     """
-    rev_range = range(limit, -limit - 1, -1)
+    rev_range = range(max_flux, -max_flux - 1, -1)
     return itertools.combinations_with_replacement(rev_range, rank)
 
 
@@ -245,38 +245,39 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
     return res
 
 
-def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
+def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map):
     r"""Evaluates local monopole dimension at a gauge node, rescaled by 2.
 
     Computes the localized conformal dimension $\Delta(m_u)$ restricted to
-    the topological neighborhood of the node $u$. The algorithm aggregates
-    the negative vector multiplet contributions (including roots of U, SO,
-    USp algebras) and the positive hypermultiplet contributions arising from
-    flavor nodes and self-loops.
+    the topological neighborhood of the node `node_idx`. The algorithm
+    aggregates the negative vector multiplet contributions (including roots of
+    U, SO, USp algebras) and the positive hypermultiplet contributions arising
+    from flavor nodes and self-loops.
 
     Args:
         quiver: The Quiver object defining the gauge theory structure.
-        u: Integer index of the target gauge node.
-        m_vec: Tuple of integers representing the magnetic flux at node u.
+        node_idx: Integer index of the target gauge node.
+        m_vec: Tuple of integers representing the magnetic flux at node
+            `node_idx`.
         flavor_map: Dictionary mapping adjacent node indices to flavor
             configurations.
 
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
     """
-    alg = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
-    rank = quiver.graph.nodes[u]["data"].rank
+    alg = getattr(quiver.graph.nodes[node_idx]["data"], "algebra", "U")
+    rank = quiver.graph.nodes[node_idx]["data"].rank
     N = (
-        quiver.graph.nodes[u]["data"].N
-        if hasattr(quiver.graph.nodes[u]["data"], "N")
+        quiver.graph.nodes[node_idx]["data"].N
+        if hasattr(quiver.graph.nodes[node_idx]["data"], "N")
         else 2 * rank
     )
-    if alg == "SO" and hasattr(quiver.graph.nodes[u]["data"], "N"):
-        N = quiver.graph.nodes[u]["data"].N
+    if alg == "SO" and hasattr(quiver.graph.nodes[node_idx]["data"], "N"):
+        N = quiver.graph.nodes[node_idx]["data"].N
     elif alg == "SO":
         # we can guess N from rank, but SO(2r) vs SO(2r+1) is tricky.
         # mqtools QuiverNode sets N.
-        N = getattr(quiver.graph.nodes[u]["data"], "N", 2 * rank)
+        N = getattr(quiver.graph.nodes[node_idx]["data"], "N", 2 * rank)
 
     term2_2x = 0
     for a in range(len(m_vec)):
@@ -294,9 +295,9 @@ def local_monopole_dim_2x(quiver, u, m_vec, flavor_map):
         term2_2x += 2 * sum(abs(x) for x in m_vec)
 
     term1_l_2x = 0
-    for n1, n2, data in quiver.graph.edges(u, data=True):
+    for n1, n2, data in quiver.graph.edges(node_idx, data=True):
         w = data.get("weight", 1)
-        if n1 == u and n2 == u:
+        if n1 == node_idx and n2 == node_idx:
             term1_l_2x += w * 2 * term2_2x
         else:
             flavor_n = (

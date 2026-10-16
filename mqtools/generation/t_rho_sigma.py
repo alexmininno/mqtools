@@ -39,10 +39,12 @@ def t_su_ranks(
 
     Args:
         rho (list[int]): Partition $\rho$ of $N$.
-        sigma (list[int] | None, optional): Dual partition $\sigma$ of $N$. Defaults to $[1]^N$.
+        sigma (list[int] | None, optional): Dual partition $\sigma$ of $N$.
+            Defaults to $[1]^N$.
 
     Returns:
-        list[tuple[int, int]]: Ordered pairs `(gauge_rank, flavor_rank)` from tail to head.
+        list[tuple[int, int]]: Ordered pairs `(gauge_rank, flavor_rank)` from
+            tail to head.
     """
     n = sum(rho)
     if sigma is None:
@@ -90,10 +92,12 @@ def t_so_even_ranks(
 
     Args:
         rho (list[int]): D-partition $\rho$ of $2N$.
-        sigma (list[int] | None, optional): Dual D-partition $\sigma$ of $2N$. Defaults to $[1]^{2N}$.
+        sigma (list[int] | None, optional): Dual D-partition $\sigma$ of $2N$.
+            Defaults to $[1]^{2N}$.
 
     Returns:
-        list[tuple[tuple[str, int], tuple[str, int]]]: List of `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
     """
     n2 = sum(rho)
     if sigma is None:
@@ -156,10 +160,12 @@ def t_usp_ranks(
 
     Args:
         rho (list[int]): C-partition $\rho$ of $2N$.
-        sigma (list[int] | None, optional): Dual C-partition $\sigma$ of $2N$. Defaults to $[1]^{2N}$.
+        sigma (list[int] | None, optional): Dual C-partition $\sigma$ of $2N$.
+            Defaults to $[1]^{2N}$.
 
     Returns:
-        list[tuple[tuple[str, int], tuple[str, int]]]: List of `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
     """
     n2 = sum(rho)
     if sigma is None:
@@ -213,10 +219,12 @@ def t_so_odd_ranks(
 
     Args:
         rho (list[int]): B-partition $\rho$ of $2N+1$.
-        sigma (list[int] | None, optional): Langlands dual C-partition $\sigma$ of $2N$. Defaults to $[1]^{2N}$.
+        sigma (list[int] | None, optional): Langlands dual C-partition
+            $\sigma$ of $2N$. Defaults to $[1]^{2N}$.
 
     Returns:
-        list[tuple[tuple[str, int], tuple[str, int]]]: List of `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
     """
     # rho partition of 2N+1, sigma partition of 2N
     n2 = sum(rho) - 1
@@ -306,7 +314,8 @@ def t_su(rho: list[int], sigma: list[int] | None = None) -> Quiver:
 
     Args:
         rho (list[int]): Partition $\rho$ of $N$.
-        sigma (list[int] | None, optional): Dual partition $\sigma$ of $N$. Defaults to $[1]^N$.
+        sigma (list[int] | None, optional): Dual partition $\sigma$ of $N$.
+            Defaults to $[1]^N$.
 
     Returns:
         Quiver: The constructed linear quiver for the $T[SU(N)]$ family.
@@ -340,8 +349,10 @@ def t_so_even(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[SO(2N)]$ theory.
 
     Args:
-        rho (list[int]): Partition $\rho$ of $2N$ (even parts have even multiplicity).
-        sigma (list[int] | None, optional): Dual partition $\sigma$. Defaults to $[1]^{2N}$ if None.
+        rho (list[int]): Partition $\rho$ of $2N$ (even parts have even
+            multiplicity).
+        sigma (list[int] | None, optional): Dual partition $\sigma$. Defaults
+            to $[1]^{2N}$ if None.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
@@ -354,8 +365,10 @@ def t_usp(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[USp(2N)]$ theory.
 
     Args:
-        rho (list[int]): Partition $\rho$ of $2N$ (odd parts have even multiplicity).
-        sigma (list[int] | None, optional): Dual partition $\sigma$. Defaults to $[1]^{2N}$ if None.
+        rho (list[int]): Partition $\rho$ of $2N$ (odd parts have even
+            multiplicity).
+        sigma (list[int] | None, optional): Dual partition $\sigma$. Defaults
+            to $[1]^{2N}$ if None.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
@@ -368,8 +381,10 @@ def t_so_odd(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[SO(2N+1)]$ theory.
 
     Args:
-        rho (list[int]): Partition $\rho$ of $2N+1$ (even parts have even multiplicity).
-        sigma (list[int] | None, optional): Partition $\sigma$ of $2N$. Defaults to $[1]^{2N}$ if None.
+        rho (list[int]): Partition $\rho$ of $2N+1$ (even parts have even
+            multiplicity).
+        sigma (list[int] | None, optional): Partition $\sigma$ of $2N$.
+            Defaults to $[1]^{2N}$ if None.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
@@ -381,14 +396,16 @@ def t_so_odd(rho: list[int], sigma: list[int] | None = None) -> Quiver:
 def t_usp_prime_ranks(
     rho: list[int], sigma: list[int] | None = None
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
-    r"""Computes gauge and flavor ranks for the $T^\sigma_\rho[USp'(2N)]$ theory.
+    r"""Computes gauge and flavor ranks for $T^\sigma_\rho[USp'(2N)]$.
 
     Args:
         rho (list[int]): Partition $\rho$ of $2N$.
-        sigma (list[int] | None, optional): Dual partition $\sigma$ of $2N$. Defaults to $[1]^{2N}$.
+        sigma (list[int] | None, optional): Dual partition $\sigma$ of $2N$.
+            Defaults to $[1]^{2N}$.
 
     Returns:
-        list[tuple[tuple[str, int], tuple[str, int]]]: List of `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))`.
     """
     n2 = sum(rho)
     if sigma is None:
@@ -451,7 +468,8 @@ def t_usp_prime(rho: list[int], sigma: list[int] | None = None) -> Quiver:
 
     Args:
         rho (list[int]): Partition $\rho$ of $2N$.
-        sigma (list[int] | None, optional): Dual partition $\sigma$. Defaults to $[1]^{2N}$ if None.
+        sigma (list[int] | None, optional): Dual partition $\sigma$. Defaults
+            to $[1]^{2N}$ if None.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.

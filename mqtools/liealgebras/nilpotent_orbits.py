@@ -500,7 +500,7 @@ class NilpotentOrbitCatalog:
 
     @staticmethod
     def dim_usp(n: int, partition: list[int]) -> int:
-        r"""Computes complex dimension of a nilpotent orbit in $\mathfrak{usp}(n)$.
+        r"""Complex dimension of a nilpotent orbit in $\mathfrak{usp}(n)$.
 
         Args:
             n (int): Defining symplectic dimension $n = 2N$.

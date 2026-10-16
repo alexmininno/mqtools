@@ -3884,7 +3884,7 @@ r_{q_i} \geq m \cdot r_{t_i} \,, \tag{1}
 quiver and \(r_{t_i}\) is the rank of the homologous node in the Dynkin
 template, scaled uniformly by the multiplier \(m\).
 
-\textbf{Arguments:} - \texttt{m} (\texttt{int}, optional): The
+\textbf{Arguments:} - \texttt{multiplicity} (\texttt{int}, optional): The
 multiplier. If \texttt{None}, sweeps from 1 up to the maximum rank in
 the parent quiver. Defaults to \texttt{None}. - \texttt{rank\_limit}
 (\texttt{int}): The maximum rank size of templates to consider. Defaults
@@ -3945,10 +3945,10 @@ w_{i, m} = \frac{e_i(Q) - e_i(\widetilde{Q}_{\text{sub}})}{m} \,, \tag{3}
 intermediate quiver configuration immediately following rank
 subtraction.
 
-\textbf{Arguments:} - \texttt{sub} (\texttt{SubQuiver}): The matched
+\textbf{Arguments:} - \texttt{subquiver} (\texttt{SubQuiver}): The matched
 subquiver retaining the mapping signature. - \texttt{template}
 (\texttt{Quiver}): The Dynkin template targeted for subtraction. -
-\texttt{m} (\texttt{int}): The global scaling multiplier for the
+\texttt{multiplicity} (\texttt{int}): The global scaling multiplier for the
 template ranks. - \texttt{check\_hb} (\texttt{bool}): If \texttt{True},
 evaluates the conservation of the Higgs branch dimension; returns
 \texttt{None} if the condition is violated. Defaults to \texttt{True}.
@@ -3960,7 +3960,7 @@ evaluates the conservation of the Higgs branch dimension; returns
 \CommentTok{\# Continuing from the previous example}
 \ControlFlowTok{if}\NormalTok{ subtractions:}
 \NormalTok{    name, sub, temp, m, res }\OperatorTok{=}\NormalTok{ subtractions[}\DecValTok{0}\NormalTok{]}
-\NormalTok{    res\_applied }\OperatorTok{=}\NormalTok{ deformer.apply\_subtraction(sub, temp, m, check\_hb}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
+\NormalTok{    res\_applied }\OperatorTok{=}\NormalTok{ deformer.apply\_subtraction(sub, temp, multiplicity}\OperatorTok{=}\NormalTok{m, check\_hb}\OperatorTok{=}\VariableTok{True}\NormalTok{)}
     \ControlFlowTok{if}\NormalTok{ res\_applied:}
         \BuiltInTok{print}\NormalTok{(}\SpecialStringTok{f"Resulting nodes: }\SpecialCharTok{\{}\NormalTok{res\_applied}\SpecialCharTok{.}\NormalTok{n}\SpecialCharTok{\}}\SpecialStringTok{, Ranks: }\SpecialCharTok{\{}\NormalTok{[res\_applied.nodes[n].rank }\ControlFlowTok{for}\NormalTok{ n }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(res\_applied.n)]}\SpecialCharTok{\}}\SpecialStringTok{"}\NormalTok{)}
 \end{Highlighting}
@@ -4766,10 +4766,13 @@ fundamental representation dimension of node \(i\), and
 \(V_{\text{gauge}}\) restricts the second sum strictly to propagating
 gauge nodes.
 
-\textbf{Arguments:} - \texttt{max\_depth} (\texttt{Optional{[}int{]}},
-default: \texttt{None}): The depth cutoff for the recursive tree
-generation. - \texttt{rank\_limit} (\texttt{int}, default: \texttt{10}):
-The maximum rank considered for the subtracted Dynkin templates.
+\textbf{Arguments:} - \texttt{rank\_limit} (\texttt{int}, default:
+\texttt{10}): The maximum rank considered for the subtracted Dynkin
+templates. - \texttt{algebra}
+(\texttt{Optional{[}Union{[}str,\ List{[}str{]}{]}{]}}, default:
+\texttt{None}): Specific algebra families to search for during
+subtraction. - \texttt{max\_depth} (\texttt{Optional{[}int{]}}, default:
+\texttt{None}): The depth cutoff for the recursive tree generation.
 
 \textbf{Example Usage:}
 
@@ -5096,7 +5099,7 @@ Extracts and visually renders a maximal totally ordered topological spine from t
 \textbf{Arguments:}
 \begin{itemize}
     \item \texttt{hasse\_diagram} (\emph{HasseDiagram}): The populated moduli space graph from which the topological sub-chain is extracted.
-    \item \texttt{output\_filename} (\emph{str, optional}): The file path for the resulting PNG rendering. Defaults to \texttt{"spine\_plot.png"}.
+    \item \texttt{filename} (\emph{str, optional}): The file path for the resulting PNG rendering. Defaults to \texttt{"spine\_plot.png"}.
     \item \texttt{spine\_choice} (\emph{int, optional}): An integer (1-indexed) dictating the exact topological spine to extract, bypassing the interactive terminal prompt.
     \item \texttt{**kwargs}: Additional rendering configuration passed to \texttt{HasseDiagram.plot()}, such as \texttt{layout}, \texttt{title}, and \texttt{draw\_quivers}.
 \end{itemize}
@@ -5117,7 +5120,7 @@ Extracts and visually renders a maximal totally ordered topological spine from t
 \NormalTok{diagram.build(rank\_limit}\OperatorTok{=}\DecValTok{10}\NormalTok{, allowed\_transitions}\OperatorTok{=}\NormalTok{[}\StringTok{"kraft\_procesi"}\NormalTok{], max\_depth}\OperatorTok{=}\DecValTok{3}\NormalTok{)}
 
 \CommentTok{\# Extract and render the first topological spine programmatically}
-\NormalTok{interactive\_spine\_plot(diagram, output\_filename}\OperatorTok{=}\StringTok{"e6\_spine.png"}\NormalTok{, spine\_choice}\OperatorTok{=}\DecValTok{1}\NormalTok{)}
+\NormalTok{interactive\_spine\_plot(diagram, filename}\OperatorTok{=}\StringTok{"e6\_spine.png"}\NormalTok{, spine\_choice}\OperatorTok{=}\DecValTok{1}\NormalTok{)}
 \end{Highlighting}
 \end{Shaded}
 
@@ -6026,7 +6029,7 @@ presence of Weyl symmetry, the generated flux configurations
 \[ m_1 \geq m_2 \geq \dots \geq m_r \quad \text{with} \quad |m_i| \leq m_{\text{limit}} \]
 
 \textbf{Arguments:} - \texttt{rank} (\texttt{int}): The rank \(r\) of
-the corresponding gauge node. - \texttt{limit} (\texttt{int}): The
+the corresponding gauge node. - \texttt{max\_flux} (\texttt{int}): The
 absolute truncation bound \(m_{\text{limit}}\).
 
 \textbf{Example Usage:}
@@ -6035,7 +6038,7 @@ absolute truncation bound \(m_{\text{limit}}\).
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.branches.coulomb.utils }\ImportTok{import}\NormalTok{ generate\_fluxes}
 
-\BuiltInTok{print}\NormalTok{(}\BuiltInTok{list}\NormalTok{(generate\_fluxes(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, limit}\OperatorTok{=}\DecValTok{1}\NormalTok{)))}
+\BuiltInTok{print}\NormalTok{(}\BuiltInTok{list}\NormalTok{(generate\_fluxes(rank}\OperatorTok{=}\DecValTok{2}\NormalTok{, max\_flux}\OperatorTok{=}\DecValTok{1}\NormalTok{)))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -6063,7 +6066,7 @@ of 2. The bifundamental mixing dimension between unitary nodes \(u\) and
 
 \textbf{Arguments:} - \texttt{m\_u} (\texttt{tuple}): The integer
 magnetic flux at node \(u\). - \texttt{m\_v} (\texttt{tuple}): The
-integer magnetic flux at node \(v\). - \texttt{weight} (\texttt{int}):
+integer magnetic flux at node \(v\). - \texttt{edge\_weight} (\texttt{int}):
 The multiplicity (number of edges) \(w_{uv}\) between \(u\) and \(v\).
 
 \textbf{Example Usage:}
@@ -6074,7 +6077,7 @@ The multiplicity (number of edges) \(w_{uv}\) between \(u\) and \(v\).
 
 \NormalTok{m\_u }\OperatorTok{=}\NormalTok{ (}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{)}
 \NormalTok{m\_v }\OperatorTok{=}\NormalTok{ (}\DecValTok{0}\NormalTok{, }\OperatorTok{{-}}\DecValTok{1}\NormalTok{)}
-\BuiltInTok{print}\NormalTok{(mixing\_dim\_2x(m\_u, m\_v, weight}\OperatorTok{=}\DecValTok{1}\NormalTok{))}
+\BuiltInTok{print}\NormalTok{(mixing\_dim\_2x(m\_u, m\_v, edge\_weight}\OperatorTok{=}\DecValTok{1}\NormalTok{))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -6129,7 +6132,7 @@ fundamental dimension for SO algebras. Defaults to \texttt{None}.
 \paragraph{\texorpdfstring{\texttt{local\_monopole\_dim\_2x}}{local\_monopole\_dim\_2x}}\label{local_monopole_dim_2x}
 
 Evaluates the localized monopole conformal dimension contribution
-isolated to a specific gauge node \(u\), rescaled by 2.
+isolated to a specific gauge node \texttt{node\_idx}, rescaled by 2.
 
 \subparagraph{Physical Description}
 
@@ -6142,10 +6145,10 @@ self-loops:
 \[ 2\Delta_u(m) = 2 \Delta_{\text{hyper}, u}(m) - 2 \Delta_{\text{vector}, u}(m) \]
 
 \textbf{Arguments:} - \texttt{quiver} (\texttt{Quiver}): The Quiver
-object defining the gauge theory structure. - \texttt{u} (\texttt{int}):
+object defining the gauge theory structure. - \texttt{node\_idx} (\texttt{int}):
 The integer index of the target gauge node. - \texttt{m\_vec}
 (\texttt{tuple}): The tuple of integers representing the magnetic flux
-at node \(u\). - \texttt{flavor\_map} (\texttt{dict}): The dictionary
+at node \texttt{node\_idx}. - \texttt{flavor\_map} (\texttt{dict}): The dictionary
 mapping adjacent node indices to flavor configurations.
 
 \textbf{Example Usage:}
@@ -6163,7 +6166,7 @@ mapping adjacent node indices to flavor configurations.
 \NormalTok{]}
 \NormalTok{quiver }\OperatorTok{=}\NormalTok{ Quiver(node\_list, [(}\DecValTok{0}\NormalTok{, }\DecValTok{1}\NormalTok{), (}\DecValTok{1}\NormalTok{, }\DecValTok{2}\NormalTok{)])}
 
-\BuiltInTok{print}\NormalTok{(local\_monopole\_dim\_2x(quiver, u}\OperatorTok{=}\DecValTok{0}\NormalTok{, m\_vec}\OperatorTok{=}\NormalTok{(}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{), flavor\_map}\OperatorTok{=}\NormalTok{\{\}))}
+\BuiltInTok{print}\NormalTok{(local\_monopole\_dim\_2x(quiver, node\_idx}\OperatorTok{=}\DecValTok{0}\NormalTok{, m\_vec}\OperatorTok{=}\NormalTok{(}\DecValTok{1}\NormalTok{, }\DecValTok{0}\NormalTok{), flavor\_map}\OperatorTok{=}\NormalTok{\{\}))}
 \end{Highlighting}
 \end{Shaded}
 
@@ -7246,15 +7249,15 @@ threshold \(\epsilon\). For a given coefficient tuple
 \end{equation} This procedure removes negligible floating-point
 artifacts during algebraic manipulations.
 
-\textbf{Arguments:} - \texttt{eps} (float, default: \texttt{1e-12}): The
+\textbf{Arguments:} - \texttt{tol} (float, default: \texttt{1e-12}): The
 numerical threshold \(\epsilon\).
 
 \begin{Shaded}
 \begin{Highlighting}[]
 \ImportTok{from}\NormalTok{ mqtools.hilbert\_series.utils.plethystics }\ImportTok{import}\NormalTok{ PolySeries}
 
-\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries([\{(}\DecValTok{0}\NormalTok{,): }\FloatTok{1.0}\NormalTok{, (}\DecValTok{1}\NormalTok{,): }\FloatTok{1e{-}15}\NormalTok{\}], max\_order}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
-\NormalTok{ps.prune\_eps(eps}\OperatorTok{=}\FloatTok{1e{-}12}\NormalTok{)}
+\NormalTok{ps }\OperatorTok{=}\NormalTok{ PolySeries([\{(}\DecValTok{0}\NormalTok{,): }\FloatTok{1.0}\NormalTok{, (}\DecValTok{1}\NormalTok{,): }\FloatTok{1e{-}15}\NormalTok{\}], order}\OperatorTok{=}\DecValTok{0}\NormalTok{)}
+\NormalTok{ps.prune\_eps(tol}\OperatorTok{=}\FloatTok{1e{-}12}\NormalTok{)}
 \BuiltInTok{print}\NormalTok{(}\StringTok{"ps pruned:"}\NormalTok{, ps.coeffs)}
 \end{Highlighting}
 \end{Shaded}

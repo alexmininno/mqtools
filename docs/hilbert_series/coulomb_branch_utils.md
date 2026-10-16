@@ -107,13 +107,13 @@ $$ m_1 \geq m_2 \geq \dots \geq m_r \quad \text{with} \quad |m_i| \leq m_{\text{
 
 **Arguments:**
 - `rank` (`int`): The rank $r$ of the corresponding gauge node.
-- `limit` (`int`): The absolute truncation bound $m_{\text{limit}}$.
+- `max_flux` (`int`): The absolute truncation bound $m_{\text{limit}}$.
 
 **Example Usage:**
 ```python
 from mqtools.hilbert_series.branches.coulomb.utils import generate_fluxes
 
-print(list(generate_fluxes(rank=2, limit=1)))
+print(list(generate_fluxes(rank=2, max_flux=1)))
 ```
 **Output:**
 ```
@@ -135,7 +135,7 @@ $$ 2 \Delta_{uv} = w_{uv} \sum_{i,j} |m_{u,i} - m_{v,j}| $$
 **Arguments:**
 - `m_u` (`tuple`): The integer magnetic flux at node $u$.
 - `m_v` (`tuple`): The integer magnetic flux at node $v$.
-- `weight` (`int`): The multiplicity (number of edges) $w_{uv}$ between $u$ and $v$.
+- `edge_weight` (`int`): The multiplicity (number of edges) $w_{uv}$ between $u$ and $v$.
 
 **Example Usage:**
 ```python
@@ -143,7 +143,7 @@ from mqtools.hilbert_series.branches.coulomb.utils import mixing_dim_2x
 
 m_u = (1, 0)
 m_v = (0, -1)
-print(mixing_dim_2x(m_u, m_v, weight=1))
+print(mixing_dim_2x(m_u, m_v, edge_weight=1))
 ```
 **Output:**
 ```
@@ -183,7 +183,7 @@ print(dict(prefactor_series_2x(m_vec=(1, 1, 0), order_2x=10, algebra="U")))
 
 ### `local_monopole_dim_2x`
 
-Evaluates the localized monopole conformal dimension contribution isolated to a specific gauge node $u$, rescaled by 2.
+Evaluates the localized monopole conformal dimension contribution isolated to a specific gauge node `node_idx`, rescaled by 2.
 
 **Physical Description**
 
@@ -193,8 +193,8 @@ $$ 2\Delta_u(m) = 2 \Delta_{\text{hyper}, u}(m) - 2 \Delta_{\text{vector}, u}(m)
 
 **Arguments:**
 - `quiver` (`Quiver`): The Quiver object defining the gauge theory structure.
-- `u` (`int`): The integer index of the target gauge node.
-- `m_vec` (`tuple`): The tuple of integers representing the magnetic flux at node $u$.
+- `node_idx` (`int`): The integer index of the target gauge node.
+- `m_vec` (`tuple`): The tuple of integers representing the magnetic flux at node `node_idx`.
 - `flavor_map` (`dict`): The dictionary mapping adjacent node indices to flavor configurations.
 
 **Example Usage:**
@@ -210,7 +210,7 @@ node_list = [
 ]
 quiver = Quiver(node_list, [(0, 1), (1, 2)])
 
-print(local_monopole_dim_2x(quiver, u=0, m_vec=(1, 0), flavor_map={}))
+print(local_monopole_dim_2x(quiver, node_idx=0, m_vec=(1, 0), flavor_map={}))
 ```
 **Output:**
 ```

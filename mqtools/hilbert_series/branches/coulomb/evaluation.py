@@ -1455,18 +1455,18 @@ def _evaluate_hs_twisted_element(
                 offset = max(200, 10 * order)
 
                 # Group branches into orbits under element
-                def apply_g(node, element):
+                def apply_g(node_idx, element):
                     for c in element:
-                        if node in c:
-                            idx = c.index(node)
+                        if node_idx in c:
+                            idx = c.index(node_idx)
                             return c[(idx + 1) % len(c)]
-                    return node
+                    return node_idx
 
                 orbits = []
                 processed_branches = set()
 
-                # We need to apply element to cycle indices in the branch (which are
-                # sets of c_idx)
+                # We need to apply element to cycle indices in the branch
+                # (which are sets of c_idx)
                 # First, find which nodes are in which cycle
                 cycle_to_nodes = {
                     c_idx: cycles[c_idx] for c_idx in range(len(cycles))

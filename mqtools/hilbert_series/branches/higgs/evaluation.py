@@ -178,13 +178,13 @@ def _evaluate_hs_higgs(
 
         edge_expr = sp.Integer(0)
 
-        def get_fam(algebra, eps):
+        def get_fam(algebra, epsilon):
             if algebra in ("U", "SU"):
                 return "A"
             if algebra == "USp":
                 return "C"
             if algebra == "SO":
-                return "B" if eps == 1 else "D"
+                return "B" if epsilon == 1 else "D"
             return "A"
 
         fam_u = get_fam(alg_u, epsilon_u)

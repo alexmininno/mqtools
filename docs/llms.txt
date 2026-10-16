@@ -97,7 +97,7 @@ def hilbert_series_wreathed_coulomb(quiver: 'Quiver', order: 'int | float | None
 def hwg_to_hs(expr, algebra, hw_fugacities, fugacities=None, grading_var=None, order=10, as_list=False): Inverts HWG mapping to reconstruct algebraic Hilbert series.
 def identify_algebra(expr, source_fugacities, target_fugacities=None, depth: int = 2, nodes=None, allow_inverses: bool = False, return_all: bool = False, verbose: bool = False): Identify Lie algebra and evaluate fugacity isomorphism map.
 def index_of(root_space: mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool = False) -> int: Computes the Dynkin index of an irreducible representation.
-def interactive_spine_plot(hasse_diagram: mqtools.diagrams.hasse.HasseDiagram, output_filename: str = 'spine_plot.png', spine_choice: int | None = None, **kwargs): Renders a maximal totally ordered sub-chain from a Hasse diagram.
+def interactive_spine_plot(hasse_diagram: mqtools.diagrams.hasse.HasseDiagram, filename: str = 'spine_plot.png', spine_choice: int | None = None, **kwargs): Renders a maximal totally ordered sub-chain from a Hasse diagram.
 def irrep_character(algebra, highest_weight, fugacities=None, slansky: bool = False): Compute representation character polynomial.
 def is_complex_irrep(algebra: str, highest_weight: tuple, slansky: bool = False) -> bool: Assesses whether an irreducible representation is complex.
 def is_e_shaped(quiver: mqtools.quiver.Quiver, algebra: str) -> bool: Checks if quiver leg lengths match an E-series Dynkin diagram.

@@ -25,7 +25,7 @@ class QuiverDeformer(BaseDeformer):
 
     def find_subtractions(
         self,
-        m: int | None = None,
+        multiplicity: int | None = None,
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
@@ -35,11 +35,11 @@ class QuiverDeformer(BaseDeformer):
         """Yields all valid quiver deformations (transitions).
 
         A deformation is valid if the target subquiver matches a Dynkin
-        template and the node ranks are >= `m * template_rank`.
+        template and the node ranks are >= `multiplicity * template_rank`.
 
         Args:
-            m (int, optional): The multiplier. If None, sweeps from 1 up to the
-                max rank.
+            multiplicity (int, optional): The multiplier. If None, sweeps from
+                1 up to the max rank.
             rank_limit (int): The maximum rank size of templates to consider.
                 Defaults to 10.
             algebra (Union[str, List[str]], optional): Specific algebra
@@ -69,8 +69,8 @@ class QuiverDeformer(BaseDeformer):
         )
 
         # Determine multipliers
-        if m is not None:
-            multipliers = [m]
+        if multiplicity is not None:
+            multipliers = [multiplicity]
         else:
             max_rank = max((n.rank for n in self.quiver.nodes), default=1)
             multipliers = list(range(1, max_rank + 1))
@@ -139,20 +139,21 @@ class QuiverDeformer(BaseDeformer):
         self,
         subquiver: SubQuiver,
         template: Quiver,
-        m: int,
+        multiplicity: int,
         check_hb: bool = True,
     ) -> Quiver | None:
         """Performs the scaled subtraction and rebalances with a U(m) node.
 
-        The ranks of the target nodes are reduced by `m * template_ranks`. A
-        new U(m) node is added and connected to the remaining nodes to restore
-        their original excess numbers. The connecting edge weight is
-        `(target_excess - current_excess) // m`.
+        The ranks of the target nodes are reduced by
+        `multiplicity * template_ranks`. A new U(multiplicity) node is added and
+        connected to the remaining nodes to restore their original excess
+        numbers. The connecting edge weight is
+        `(target_excess - current_excess) // multiplicity`.
 
         Args:
             subquiver (SubQuiver): The matched subquiver containing the mapping.
             template (Quiver): The template to subtract.
-            m (int): The multiplier for the template ranks.
+            multiplicity (int): The multiplier for the template ranks.
             check_hb (bool): If True and the resulting Higgs Branch dimension
                 differs from the original, returns None.
 
@@ -169,10 +170,10 @@ class QuiverDeformer(BaseDeformer):
 
         dimHBorg = self.quiver.dim_hb()
 
-        # 1. Rank Subtraction (scaled by m)
+        # 1. Rank Subtraction (scaled by multiplicity)
         for q_idx, t_idx in mapping.items():
             t_rank = template.graph.nodes[t_idx]["data"].rank
-            result.graph.nodes[q_idx]["data"].rank -= m * t_rank
+            result.graph.nodes[q_idx]["data"].rank -= multiplicity * t_rank
 
         # 2. Identify remaining nodes (non-flavor)
         remaining_nodes = [
@@ -181,9 +182,9 @@ class QuiverDeformer(BaseDeformer):
             if not result.graph.nodes[i]["data"].is_flavor
         ]
 
-        # 3. Add U(m) rebalancing node
+        # 3. Add U(multiplicity) rebalancing node
         um_idx = result.n
-        um_node = QuiverNode(rank=m, is_rebalancing=True)
+        um_node = QuiverNode(rank=multiplicity, is_rebalancing=True)
         result.graph.add_node(um_idx, data=um_node)
 
         # Compute excess
@@ -194,23 +195,24 @@ class QuiverDeformer(BaseDeformer):
             for i in remaining_nodes
         }
 
-        # 4. Connect U(m)
+        # 4. Connect U(multiplicity)
         for i in remaining_nodes:
             target = original_excess[i]
             current = result.graph.nodes[i]["data"].excess_number
             diff = target - current
 
             if diff > 0:
-                if diff % m != 0:
+                if diff % multiplicity != 0:
                     warnings.warn(
                         (
                             f"Rebalancing edge weight discrepancy: diff {diff}"
-                            f" is not divisible by multiplier {m}."
+                            " is not divisible by multiplier "
+                            f"{multiplicity}."
                         ),
                         stacklevel=2,
                     )
 
-                weight = diff // m
+                weight = diff // multiplicity
                 if weight > 0:
                     result.graph.add_edge(i, um_idx, weight=weight)
 

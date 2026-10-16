@@ -25,8 +25,9 @@ $$
 where $w_{ij}$ is the edge multiplicity, $N_i$ denotes the fundamental representation dimension of node $i$, and $V_{\text{gauge}}$ restricts the second sum strictly to propagating gauge nodes.
 
 **Arguments:**
-- `max_depth` (`Optional[int]`, default: `None`): The depth cutoff for the recursive tree generation.
 - `rank_limit` (`int`, default: `10`): The maximum rank considered for the subtracted Dynkin templates.
+- `algebra` (`Optional[Union[str, List[str]]]`, default: `None`): Specific algebra families to search for during subtraction.
+- `max_depth` (`Optional[int]`, default: `None`): The depth cutoff for the recursive tree generation.
 
 **Example Usage:**
 ```python

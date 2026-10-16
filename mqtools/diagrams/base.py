@@ -47,16 +47,16 @@ class BaseDiagram:
         Override in subclasses if needed.
         """
 
-        def node_match(d1, d2):
-            n1, n2 = d1["data"], d2["data"]
+        def node_match(n1, n2):
+            d1, d2 = n1["data"], n2["data"]
             return (
-                n1.rank == n2.rank
-                and n1.is_flavor == n2.is_flavor
-                and n1.is_rebalancing == n2.is_rebalancing
+                d1.rank == d2.rank
+                and d1.is_flavor == d2.is_flavor
+                and d1.is_rebalancing == d2.is_rebalancing
             )
 
-        def edge_match(d1, d2):
-            return d1.get("weight", 1) == d2.get("weight", 1)
+        def edge_match(e1, e2):
+            return e1.get("weight", 1) == e2.get("weight", 1)
 
         return quiver1.is_isomorphic(quiver2, include_rebalancing=True)
 

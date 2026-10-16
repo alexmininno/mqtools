@@ -30,19 +30,24 @@ class DeformerDiagram(BaseDiagram):
         identical even if the rebalancing flag differs.
         """
 
-        def node_match(d1, d2):
-            n1, n2 = d1["data"], d2["data"]
+        def node_match(n1, n2):
+            d1, d2 = n1["data"], n2["data"]
             return (
-                n1.rank == n2.rank and n1.is_flavor == n2.is_flavor
+                d1.rank == d2.rank and d1.is_flavor == d2.is_flavor
                 # Ignore is_rebalancing for isomorphism in Deformation Diagram
             )
 
-        def edge_match(d1, d2):
-            return d1.get("weight", 1) == d2.get("weight", 1)
+        def edge_match(e1, e2):
+            return e1.get("weight", 1) == e2.get("weight", 1)
 
         return quiver1.is_isomorphic(quiver2, include_rebalancing=False)
 
-    def build(self, max_depth: int | None = None, rank_limit: int = 10):
+    def build(
+        self,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+        max_depth: int | None = None,
+    ):
         """Recursively builds diagram by applying `QuiverDeformer`.
 
         Valid transitions are retained only if the resulting quiver is:
@@ -54,10 +59,12 @@ class DeformerDiagram(BaseDiagram):
            trivial deformations).
 
         Args:
+            rank_limit (int): The maximum rank of Dynkin templates to consider
+                for subtraction. Defaults to 10.
+            algebra (Union[str, List[str]], optional): Specific algebra
+                families to search for during subtraction.
             max_depth (int, optional): The maximum depth to traverse in the
                 deformation tree.
-            rank_limit (int): The maximum rank of Dynkin templates to consider
-                for subtraction.
         """
         root_id = self._add_quiver_node(self.parent_quiver)
         target_hb = self.parent_quiver.dim_hb()
@@ -91,7 +98,7 @@ class DeformerDiagram(BaseDiagram):
                 multiplier,
                 result_quiver,
             ) in deformer.find_subtractions(
-                check_hb=True, rank_limit=rank_limit
+                check_hb=True, rank_limit=rank_limit, algebra=algebra
             ):
                 # Check constraints
 

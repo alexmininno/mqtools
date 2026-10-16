@@ -667,11 +667,11 @@ class PolySeries:
                 # We don't want to spam, so we just print if it's really tight
                 pass  # Currently muted to avoid flooding tqdm
 
-    def prune_eps(self, eps=1e-12):
+    def prune_eps(self, tol=1e-12):
         """Drop near-zero coefficients."""
         for n in range(self.max_order + 1):
             c = self.coeffs[n]
-            to_del = [k for k, v in c.items() if abs(v) < eps]
+            to_del = [k for k, v in c.items() if abs(v) < tol]
             for k in to_del:
                 del c[k]
 

@@ -11,7 +11,7 @@ from .hasse import HasseDiagram
 
 def interactive_spine_plot(
     hasse_diagram: HasseDiagram,
-    output_filename: str = "spine_plot.png",
+    filename: str = "spine_plot.png",
     spine_choice: int | None = None,
     **kwargs,
 ):
@@ -26,7 +26,7 @@ def interactive_spine_plot(
     Args:
         hasse_diagram (HasseDiagram): The populated moduli space graph from
             which the topological sub-chain is extracted.
-        output_filename (str, optional): The file path for the resulting PNG
+        filename (str, optional): The file path for the resulting PNG
             rendering. Defaults to "spine_plot.png".
         spine_choice (int, optional): An integer (1-indexed) dictating the exact
             topological spine to extract, bypassing the interactive terminal
@@ -159,7 +159,7 @@ def interactive_spine_plot(
         pruned_diagram = copy.copy(hasse_diagram)
         pruned_diagram.graph = pruned_graph
 
-        print(f"Spine extracted. Plotting to {output_filename}...")
+        print(f"Spine extracted. Plotting to {filename}...")
 
         title = kwargs.pop("title", f"Spine: {selected_name}")
         draw_quivers = kwargs.pop("draw_quivers", True)
@@ -167,7 +167,7 @@ def interactive_spine_plot(
         layout = kwargs.pop("layout", "hierarchical")
 
         pruned_diagram.plot(
-            filename=output_filename,
+            filename=filename,
             layout=layout,
             title=title,
             draw_quivers=draw_quivers,

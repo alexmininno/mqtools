@@ -19,7 +19,7 @@ Extracts and visually renders a maximal totally ordered topological spine from t
 
 **Arguments:**
 - `hasse_diagram` (*HasseDiagram*): The populated moduli space graph from which the topological sub-chain is extracted.
-- `output_filename` (*str, optional*): The file path for the resulting PNG rendering. Defaults to `"spine_plot.png"`.
+- `filename` (*str, optional*): The file path for the resulting PNG rendering. Defaults to `"spine_plot.png"`.
 - `spine_choice` (*int, optional*): An integer (1-indexed) dictating the exact topological spine to extract, bypassing the interactive terminal prompt.
 - `**kwargs`: Additional rendering configuration passed to `HasseDiagram.plot()`, such as `layout`, `title`, and `draw_quivers`.
 
@@ -41,7 +41,7 @@ diagram = HasseDiagram(parent_quiver)
 diagram.build(rank_limit=10, allowed_transitions=["kraft_procesi"], max_depth=3)
 
 # Extract and render the first topological spine programmatically
-interactive_spine_plot(diagram, output_filename="e6_spine.png", spine_choice=1)
+interactive_spine_plot(diagram, filename="e6_spine.png", spine_choice=1)
 ```
 
 **Output:**
