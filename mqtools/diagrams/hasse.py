@@ -21,7 +21,6 @@ class HasseDiagram(BaseDiagram):
         rank_limit: int = 10,
         algebra: list[str] | None = None,
         max_depth: int | None = None,
-        include_quotients: bool = False,
         quotient_templates: list[tuple] | None = None,
         quotient_depth_limit: int = 0,
         allowed_transitions: list[str] | None = None,
@@ -30,10 +29,10 @@ class HasseDiagram(BaseDiagram):
 
         It starts with the parent quiver at the root and recursively finds all
         valid affine subtractions. The result is a directed acyclic graph
-        mapping the hierarchy of accessible quivers. If `include_quotients` is
-        True, it will also evaluate and branch the graph using
-        `UnitaryQuotientSubtraction` for the provided `quotient_templates`,
-        represented visually by dashed edges.
+        mapping the hierarchy of accessible quivers. If quotient transitions
+        are enabled via `allowed_transitions`, it will also evaluate and branch
+        the graph using quotient subtractions for the provided
+        `quotient_templates`, represented visually by dashed edges.
 
         Args:
             rank_limit (int): The maximum rank of affine Dynkin templates to
@@ -42,8 +41,6 @@ class HasseDiagram(BaseDiagram):
                 restrict the search to.
             max_depth (int, optional): The maximum recursion depth for diagram
                 generation.
-            include_quotients (bool): Deprecated. Use allowed_transitions=
-                ["kraft_procesi", "unitary"] instead.
             quotient_templates (List[tuple], optional): Templates required for
                 quotient subtractions.
             quotient_depth_limit (int): Maximum depth to apply quotient
@@ -54,8 +51,6 @@ class HasseDiagram(BaseDiagram):
         """
         if allowed_transitions is None:
             allowed_transitions = ["kraft_procesi"]
-            if include_quotients:
-                allowed_transitions.append("unitary")
 
         root_id = self._add_quiver_node(self.parent_quiver)
         queue = [(root_id, 0)]

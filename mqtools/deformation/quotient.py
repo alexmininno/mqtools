@@ -27,7 +27,7 @@ class BaseQuotientSubtraction(BaseDeformer):
     """
 
     def _match_quotient_subgraph(
-        self, subquiver: SubQuiver, template: Quiver
+        self, template: Quiver
     ) -> Generator[dict]:
         r"""Yields valid graph mappings obeying External Leg and Junction Rules.
 
@@ -43,8 +43,6 @@ class BaseQuotientSubtraction(BaseDeformer):
         $\text{rank}(u) \le 2$.
 
         Args:
-            subquiver (SubQuiver): Deprecated internal subgraph reference
-                (passed as `None`).
             template (Quiver): The linear quotient quiver $\mathcal{Q}$ acting
                 as the subtraction template.
 
@@ -74,8 +72,7 @@ class BaseQuotientSubtraction(BaseDeformer):
             t_visited.add(current_t)
 
         if len(t_path) != template.n:
-            # Fallback for non-linear templates
-            yield from self._match_subgraph(subquiver, template)
+            # Quotient subtraction templates must form a linear chain
             return
 
         # 2. Get external legs of the target quiver
@@ -187,7 +184,7 @@ class BaseQuotientSubtraction(BaseDeformer):
                 # Collect all valid subquivers starting from this leaf
                 union_subs = []
 
-                for mapping in self._match_quotient_subgraph(None, template):
+                for mapping in self._match_quotient_subgraph(template):
                     # Only collect mappings starting from this specific leaf
                     # (Though _match_quotient_subgraph yields all, we filter
                     # here by leaf)

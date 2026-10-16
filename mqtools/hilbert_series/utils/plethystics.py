@@ -799,7 +799,7 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     @classmethod
-    def _plethystic_log(cls, expr, order, num_vars):
+    def _plethystic_log(cls, expr, order):
         """Inverse of :meth:`_plethystic_exp`.
 
         From the PE recurrence  n·A_n = Σ_{k=1}^n k·L_k·A_{n-k}  we
@@ -870,7 +870,7 @@ class PolySeries:
         return out
 
     @classmethod
-    def _fermionic_log(cls, expr, order, num_vars):
+    def _fermionic_log(cls, expr, order):
         """Inverse of :meth:`_fermionic_exp`.
 
         Uses the same Newton recurrence inversion as :meth:`_plethystic_log`
@@ -878,7 +878,7 @@ class PolySeries:
         the same; the sign differences are absorbed in the L→f Möbius step,
         which is the Sympy path for PLF).
         """
-        return cls._plethystic_log(expr, order, num_vars)
+        return cls._plethystic_log(expr, order)
 
     # ------------------------------------------------------------------
     # Conversion helpers
@@ -948,11 +948,7 @@ def _(
     as_list=False,
     fugacities=None,
 ):
-    num_vars = (
-        variables
-        if isinstance(variables, int)
-        else _infer_num_vars(expr)
-    )
+    num_vars = _infer_num_vars(expr)
     return PolySeries._plethystic_exp(expr, order, num_vars)
 
 
@@ -964,12 +960,7 @@ def _(
     as_list=False,
     fugacities=None,
 ):
-    num_vars = (
-        _infer_num_vars(expr)
-        if not isinstance(variables, int)
-        else variables
-    )
-    return PolySeries._plethystic_log(expr, order, num_vars)
+    return PolySeries._plethystic_log(expr, order)
 
 
 @pef.register(PolySeries)
@@ -980,11 +971,7 @@ def _(
     as_list=False,
     fugacities=None,
 ):
-    num_vars = (
-        _infer_num_vars(expr)
-        if not isinstance(variables, int)
-        else variables
-    )
+    num_vars = _infer_num_vars(expr)
     return PolySeries._fermionic_exp(expr, order, num_vars)
 
 
@@ -996,9 +983,4 @@ def _(
     as_list=False,
     fugacities=None,
 ):
-    num_vars = (
-        _infer_num_vars(expr)
-        if not isinstance(variables, int)
-        else variables
-    )
-    return PolySeries._fermionic_log(expr, order, num_vars)
+    return PolySeries._fermionic_log(expr, order)

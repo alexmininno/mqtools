@@ -14,7 +14,6 @@ The `BaseQuotientSubtraction` class provides the foundational framework for eval
 Subtracting a quotient quiver $\mathcal{Q}$ from a parent quiver $\mathcal{G}$ requires aligning $\mathcal{Q}$ along the external topological boundaries of $\mathcal{G}$. Assuming $\mathcal{Q}$ possesses a linear topology (e.g. $\text{SU}(n)$ or classical strings), we first extract the leaf nodes $n \in \mathcal{Q}$ satisfying $\text{deg}(n) \le 1$. We trace the external legs of $\mathcal{G}$ via depth-first search. Alignment demands mapping the leaf of $\mathcal{Q}$ to a corresponding leaf in $\mathcal{G}$. If the path intersects a junction $v \in \mathcal{G}$ with $\text{deg}(v) > 2$, the Junction Rule dictates that the mapped node $u \in \mathcal{Q}$ carries rank $\text{rank}(u) \le 2$. We yield valid mappings as dictionaries.
 
 **Arguments:**
-- `sub` (`SubQuiver`): Deprecated internal subgraph reference (passed as `None`).
 - `template` (`Quiver`): The linear quotient quiver $\mathcal{Q}$ acting as the subtraction template.
 
 **Yields:**

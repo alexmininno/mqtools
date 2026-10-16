@@ -69,11 +69,10 @@ def load_visited_ids(filename: str) -> set:
 
 
 # --- Worker Function for Parallel Processing ---
-def process_hb_seeds(N, hb, seeds, current_max_depth, output_dir):
+def process_hb_seeds(hb, seeds, current_max_depth, output_dir):
     """Worker function to process seeds for a specific (N, HB).
 
     Args:
-        N: Central Node Rank
         hb: Higgs Branch Dimension
         seeds: List of seed Quivers
         current_max_depth: Maximum recursion depth for non-star quivers

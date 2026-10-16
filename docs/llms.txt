@@ -5,7 +5,7 @@ Use these functions and classes by importing them directly from mqtools (e.g., `
 class BaseQuotientSubtraction(quiver: mqtools.quiver.Quiver): Base class for evaluating quotient quiver subtractions on moduli space.
 class BranchingEngine(*args, **kwargs): Computes maximal subalgebras and corresponding projection matrices.
 class ClassicalQuotientSubtraction(quiver: mqtools.quiver.Quiver, target_graph_type: str, subtraction_type: str = 'SO'): Implements classical quotient quiver subtractions.
-class CoreQuiver(node_list: list[mqtools.core.QuiverNode], edges_list: list[tuple[int, int] | tuple[int, int, int]], strict: bool = False, graph_type: str = 'A'): Core Quiver class handling graph structure and basic operations.
+class CoreQuiver(node_list: list[mqtools.core.QuiverNode], edges_list: list[tuple[int, int] | tuple[int, int, int]], graph_type: str = 'A'): Core Quiver class handling graph structure and basic operations.
 class DeformerDiagram(quiver: mqtools.quiver.Quiver): Constructs a directed graph of valid quiver deformations (transitions).
 class E7QuiverDatabase(N: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Specialized generator for E7-type star-shaped quivers.
 class E8QuiverDatabase(N: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Specialized generator for E8-type star-shaped quivers.
@@ -98,6 +98,7 @@ def plf(expr, variables=None, order=10, as_list=False, fugacities=None): Fermion
 def plot_quiver(quiver: mqtools.quiver.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
 def projection_matrix(source_algebra: str, target_algebra: str | list, embedding_type: str | None = None, embedding_index: int = 0, slansky: bool = False) -> numpy.ndarray: Computes or retrieves projection matrix $P$ mapping weight spaces.
 def rank_of(algebra: str) -> int: Returns the rank of a Lie algebra or direct sum of Lie algebras.
+def resum_hilbert_series(expr, grading_var=None, order=None, max_denom_power=50): Reconstructs the rational function form of a truncated polynomial.
 def rewrite_in_fugacities(series, fugacity_map): Rewrites a series in terms of new fugacities using a substitution map.
 def star_product(matrix, fugacities): Evaluate monomial product along weight or root matrix rows.
 def t_so_even(rho: list[int], sigma: list[int] | None = None) -> mqtools.quiver.Quiver: Generates the Quiver for the $T^\sigma_\rho[SO(2N)]$ theory.

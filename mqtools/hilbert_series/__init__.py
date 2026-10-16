@@ -25,7 +25,11 @@ from .utils.plethystics import (
     pl,
     plf,
 )
-from .utils.utils import decompose_series_characters, rewrite_in_fugacities
+from .utils.utils import (
+    decompose_series_characters,
+    resum_hilbert_series,
+    rewrite_in_fugacities,
+)
 
 
 __all__ = [
@@ -43,6 +47,7 @@ __all__ = [
     "pef",
     "pl",
     "plf",
+    "resum_hilbert_series",
     "rewrite_in_fugacities",
 ]
 

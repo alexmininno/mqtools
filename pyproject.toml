@@ -124,6 +124,7 @@ select = [
     "C4",      # flake8-comprehensions (Google §2.7)
     "SIM",     # flake8-simplify (Google §3.10)
     "RUF012",  # Mutable class attributes (Google §2.14)
+    "ARG",     # flake8-unused-arguments
 ]
 
 [tool.ruff.lint.pydocstyle]

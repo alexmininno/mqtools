@@ -3,7 +3,7 @@
 ## Required Modules
 **Required Modules:** `mqtools.hilbert_series.utils.utils`, `mqtools.hilbert_series.utils.plethystics`, `sympy`
 
-- `mqtools.hilbert_series.utils.plethystics`: Provides core plethystic exponential logic, specifically the `pl` function required by the `resume_it` implementation to extract algebraic generators from truncated series expansions.
+- `mqtools.hilbert_series.utils.plethystics`: Provides core plethystic exponential logic, specifically the `pl` function required by the `resum_hilbert_series` implementation to extract algebraic generators from truncated series expansions.
 
 *Note: All functions and classes include native Python docstrings accessible via the `help()` function.*
 
@@ -136,7 +136,7 @@ print(to_mathematica(expr3))
 t^2*x[1] + 3*z[0]^2
 ```
 
-### resume_it
+### resum_hilbert_series
 Reconstructs the exact rational function representation of a truncated Hilbert series expansion. The algorithm relies on the assumption that the unrefined Hilbert series evaluates to a rational function whose numerator is palindromic.
 
 The algorithm factors out the leading non-zero term and extracts the algebraic generators by computing the plethystic logarithm of the normalized series up to the truncation order. Letting the normalized, truncated series be $\mathcal{H}_{\text{trunc}}(t)$, the function tests candidate denominators constructed from subsets of the generators $\{(d_i, c_i)\}$, where $d_i$ is the degree and $c_i>0$ the coefficient in the plethystic logarithm. For a chosen set of denominator exponents $a_i$, it computes the tentative numerator:
@@ -146,22 +146,20 @@ The algorithm factors out the leading non-zero term and extracts the algebraic g
 The algorithm searches for a palindromic (or anti-palindromic) prefix of degree $D$ within the coefficients of $\mathcal{N}_{\text{trunc}}(t)$. If such a structure is detected, it symbolically reconstructs the full rational function $\mathcal{H}(t)$.
 
 **Arguments:**
-- `poly`: A SymPy polynomial in `var` representing the truncated series.
-- `var`: The SymPy symbol with respect to which the series is expanded.
-- `max_order` (Default: `None`): The maximum order to which the polynomial is truncated. If `None`, the degree of the polynomial is used.
-- `min_zeros` (Default: `0`): The minimum number of identically zero terms required at the tail of the polynomial to declare termination.
+- `expr`: A SymPy polynomial in `grading_var` representing the truncated series.
+- `grading_var` (Default: `None`): The SymPy symbol with respect to which the series is expanded. Defaults to `t`.
+- `order` (Default: `None`): The maximum order to which the polynomial is truncated. If `None`, the degree of the polynomial is used.
 - `max_denom_power` (Default: `50`): The maximum sum of exponents in the trial denominator to restrict the combinatorial search space.
 
 ```python
 import sympy as sp
-from mqtools.hilbert_series.utils.utils import resume_it
-from mqtools.hilbert_series.utils.plethystics import pl
+from mqtools.hilbert_series.utils.utils import resum_hilbert_series
 
 t = sp.symbols('t')
 f = (1 + t**3) / ((1 - t) * (1 - t**2))
 poly = sp.series(f, t, 0, 10).removeO()
 
-print(resume_it(poly, t, max_order=9))
+print(resum_hilbert_series(poly, t, order=9))
 ```
 **Output:**
 ```text

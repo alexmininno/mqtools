@@ -53,6 +53,12 @@ def _evaluate_hs_higgs(
         sympy.Expr or list: The Hilbert series evaluated as a formal expansion
             in the fugacity t.
     """
+    if verbose:
+        print(
+            f"Evaluating Higgs branch Hilbert series (order={order}, "
+            f"refined={refined})..."
+        )
+
     sorted_indices = sorted(quiver.graph.nodes())
 
     # Identify variables

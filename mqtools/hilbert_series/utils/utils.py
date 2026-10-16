@@ -322,8 +322,8 @@ def _binomial_expansion(a, d, order):
     return res
 
 
-def resume_it(
-    expr, grading_var=None, order=None, min_zeros=0, max_denom_power=50
+def resum_hilbert_series(
+    expr, grading_var=None, order=None, max_denom_power=50
 ):
     """Reconstructs the rational function form of a truncated polynomial.
 
@@ -336,8 +336,6 @@ def resume_it(
         grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
         order: The maximum order the polynomial is truncated to. If None,
             uses degree of `expr`.
-        min_zeros: The minimum number of identically zero terms at the end of
-            the polynomial required to confidently declare it terminates.
         max_denom_power: The maximum sum of exponents in the trial denominator
             to prevent combinatorial explosion.
     """

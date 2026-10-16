@@ -37,7 +37,7 @@ class Quiver(CoreQuiver):
             graph_type (str): Dynkin classification or family identifier
                 (e.g., 'A', 'B', 'C', 'D'). Defaults to 'A'.
         """
-        super().__init__(node_list, edges_list, strict, graph_type)
+        super().__init__(node_list, edges_list, graph_type=graph_type)
         self.compute_excess()
         self.compute_connection()
 

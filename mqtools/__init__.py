@@ -78,6 +78,7 @@ from .hilbert_series import (
     pef,
     pl,
     plf,
+    resum_hilbert_series,
     rewrite_in_fugacities,
 )
 from .liealgebras import (
@@ -260,6 +261,7 @@ __all__ = [
     "quiver",
     "rank_of",
     "representations",
+    "resum_hilbert_series",
     "rewrite_in_fugacities",
     "root_space",
     "star_product",

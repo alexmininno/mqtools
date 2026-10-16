@@ -12,7 +12,6 @@ Note:
 """
 
 import collections
-import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -592,15 +591,6 @@ def get_conjugate_weight(
     Returns:
         tuple: Conjugated highest weight Dynkin coefficients.
     """
-    if isinstance(algebra, (tuple, list)):
-        warnings.warn(
-            "Passing (highest_weight, algebra) to get_conjugate_weight is "
-            "deprecated; use (algebra, highest_weight) instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        algebra, highest_weight = highest_weight, algebra
-
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
         raise ValueError("Products not supported in get_conjugate_weight")
@@ -675,16 +665,6 @@ def get_conjugate_irrep(
         for w, m in irrep.items():
             result[get_conjugate_weight(alg, w)] = m
         return result
-    if isinstance(algebra, (tuple, list)):
-        if irrep is None:
-            raise ValueError("algebra must be provided for tuple weights.")
-        warnings.warn(
-            "Passing (irrep, algebra) to get_conjugate_irrep is deprecated; "
-            "use (algebra, irrep) instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        algebra, irrep = irrep, algebra
     if irrep is None:
         raise ValueError("irrep must be provided when algebra is a string.")
     return get_conjugate_weight(algebra, irrep, slansky=slansky)
@@ -706,14 +686,6 @@ def is_real_irrep(
         bool: True if the representation is self-conjugate (real or
             pseudo-real).
     """
-    if isinstance(algebra, (tuple, list)):
-        warnings.warn(
-            "Passing (highest_weight, algebra) to is_real_irrep is "
-            "deprecated; use (algebra, highest_weight) instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        algebra, highest_weight = highest_weight, algebra
     return tuple(highest_weight) == get_conjugate_weight(
         algebra, highest_weight, slansky=slansky
     )
@@ -734,14 +706,6 @@ def is_complex_irrep(
     Returns:
         bool: True if the representation is complex.
     """
-    if isinstance(algebra, (tuple, list)):
-        warnings.warn(
-            "Passing (highest_weight, algebra) to is_complex_irrep is "
-            "deprecated; use (algebra, highest_weight) instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        algebra, highest_weight = highest_weight, algebra
     if slansky:
         highest_weight = dynkin_slansky_to_bourbaki(algebra, highest_weight)
     return tuple(highest_weight) != get_conjugate_weight(
