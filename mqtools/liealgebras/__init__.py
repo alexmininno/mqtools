@@ -8,7 +8,6 @@ for semi-simple Lie algebras and direct product groups.
 from . import (
     branching_rules,
     characters,
-    lieart,
     nilpotent_orbits,
     properties,
     representations,
@@ -96,16 +95,10 @@ from .tensor_products import (
 )
 
 
-# Convenience alias for branching_rules
-branchingrules = branching_rules
-
-
 __all__ = [
     # Submodules
     "branching_rules",
-    "branchingrules",
     "characters",
-    "lieart",
     "nilpotent_orbits",
     "properties",
     "representations",

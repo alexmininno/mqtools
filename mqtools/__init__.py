@@ -13,8 +13,6 @@ Modules and Classes:
 """
 
 # Import modules so they are accessible as mqtools.submodule
-# Backward-compatibility aliases (to be removed in a future release)
-import sys
 
 from . import (
     analysis,
@@ -115,7 +113,6 @@ from .liealgebras import (
     adjoint_character,
     adjoint_highest_weight,
     branching_rules,
-    branchingrules,
     canonicalize_algebra,
     casimir_invariant,
     character_decomposition,
@@ -141,7 +138,6 @@ from .liealgebras import (
     irrep_character,
     is_complex_irrep,
     is_real_irrep,
-    lieart,
     lowest_orbit,
     make_character,
     monomial_coefficient,
@@ -172,32 +168,6 @@ from .physics import (
 from .plotting import plot_quiver
 from .quiver import Quiver
 from .utils import dual_partition
-
-
-# Backward-compatibility aliases (to be removed in a future release)
-algebra = liealgebras
-liealgebra = liealgebras
-nilpotent_orbits = liealgebras.nilpotent_orbits
-sys.modules["mqtools.algebra"] = liealgebras
-sys.modules["mqtools.liealgebra"] = liealgebras
-sys.modules["mqtools.nilpotent_orbits"] = liealgebras.nilpotent_orbits
-sys.modules["mqtools.nilpotent_orbits.catalog"] = liealgebras.nilpotent_orbits
-sys.modules["mqtools.algebra.characters"] = liealgebras.characters
-sys.modules["mqtools.liealgebra.characters"] = liealgebras.characters
-sys.modules["mqtools.algebra.lieart"] = liealgebras.lieart
-sys.modules["mqtools.liealgebra.lieart"] = liealgebras.lieart
-sys.modules["mqtools.algebra.branching_rules"] = liealgebras.branching_rules
-sys.modules["mqtools.liealgebra.branching_rules"] = liealgebras.branching_rules
-sys.modules["mqtools.algebra.branchingrules"] = liealgebras.branching_rules
-sys.modules["mqtools.liealgebra.branchingrules"] = liealgebras.branching_rules
-sys.modules["mqtools.algebra.properties"] = liealgebras.properties
-sys.modules["mqtools.liealgebra.properties"] = liealgebras.properties
-sys.modules["mqtools.algebra.representations"] = liealgebras.representations
-sys.modules["mqtools.liealgebra.representations"] = liealgebras.representations
-sys.modules["mqtools.algebra.root_space"] = liealgebras.root_space
-sys.modules["mqtools.liealgebra.root_space"] = liealgebras.root_space
-sys.modules["mqtools.algebra.tensor_products"] = liealgebras.tensor_products
-sys.modules["mqtools.liealgebra.tensor_products"] = liealgebras.tensor_products
 
 
 # Backward-compatibility aliases (to be removed in a future release):
@@ -260,11 +230,9 @@ __all__ = [
     "_repsum_to_slansky",
     "adjoint_character",
     "adjoint_highest_weight",
-    "algebra",
     "analysis",
     "are_isomorphic",
     "branching_rules",
-    "branchingrules",
     "canonicalize_algebra",
     "casimir_invariant",
     "character_decomposition",
@@ -324,13 +292,10 @@ __all__ = [
     "is_real_irrep",
     "is_scaled_affine",
     "is_star_shaped",
-    "liealgebra",
     "liealgebras",
-    "lieart",
     "lowest_orbit",
     "make_character",
     "monomial_coefficient",
-    "nilpotent_orbits",
     "EXCEPTIONAL_ORBITS",
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",

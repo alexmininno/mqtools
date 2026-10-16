@@ -217,7 +217,7 @@ hs_z4 = hilbert_series_wreathed_coulomb(q_e5, group=z4_group, order=12, decoupli
 hs = hilbert_series_higgs(
     quiver,
     order=5,           # physical truncation order
-    mem_limit=0,       # memory cap in GB for intermediate PolySeries
+    max_mem_gb=0.0,    # memory cap in GB for intermediate PolySeries (0.0 disables limit)
     refined=False,     # if True, keep gauge fugacities in coefficients
     as_list=True,      # return list of integer coefficients for t^{k/2}
 )
