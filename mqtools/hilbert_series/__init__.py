@@ -9,14 +9,28 @@ import sys
 
 from .branches.coulomb import (
     delta_contribution,
+    estimate_hs_complexity,
+    generate_fluxes,
+    get_best_cut_vertex,
     hilbert_series_coulomb_branch,
     hilbert_series_coulomb_branch_wreathed,
+    local_monopole_dim_2x,
+    mixing_dim_2x,
+    prefactor,
+    prefactor_series_2x,
 )
 from .branches.higgs import (
+    ResPoly,
+    get_dynkin,
     higgs_bifundamental_character,
     hilbert_series_higgs_branch,
 )
 from .core import _CallableHilbertSeriesModule, hilbert_series
+from .utils.factorization import (
+    decompose_branches,
+    find_cut_vertices,
+    group_isomorphic_branches,
+)
 from .utils.hwg import highest_weight_generating_function, hwg_to_hs
 from .utils.plethystics import (
     PolySeries,
@@ -26,16 +40,29 @@ from .utils.plethystics import (
     plf,
 )
 from .utils.utils import (
+    collect_expansion,
     decompose_series_characters,
+    omega_z2_replace,
     resum_hilbert_series,
     rewrite_in_fugacities,
+    to_latex,
+    to_mathematica,
 )
 
 
 __all__ = [
     "PolySeries",
+    "ResPoly",
+    "collect_expansion",
+    "decompose_branches",
     "decompose_series_characters",
     "delta_contribution",
+    "estimate_hs_complexity",
+    "find_cut_vertices",
+    "generate_fluxes",
+    "get_best_cut_vertex",
+    "get_dynkin",
+    "group_isomorphic_branches",
     "higgs_bifundamental_character",
     "highest_weight_generating_function",
     "hilbert_series",
@@ -43,12 +70,19 @@ __all__ = [
     "hilbert_series_coulomb_branch_wreathed",
     "hilbert_series_higgs_branch",
     "hwg_to_hs",
+    "local_monopole_dim_2x",
+    "mixing_dim_2x",
+    "omega_z2_replace",
     "pe",
     "pef",
     "pl",
     "plf",
+    "prefactor",
+    "prefactor_series_2x",
     "resum_hilbert_series",
     "rewrite_in_fugacities",
+    "to_latex",
+    "to_mathematica",
 ]
 
 sys.modules[__name__].__class__ = _CallableHilbertSeriesModule

@@ -13,7 +13,16 @@ from .evaluation import (
     _evaluate_hs_coulomb,
     _evaluate_hs_twisted_element,
 )
-from .utils import delta_contribution, get_best_cut_vertex
+from .utils import (
+    delta_contribution,
+    estimate_hs_complexity,
+    generate_fluxes,
+    get_best_cut_vertex,
+    local_monopole_dim_2x,
+    mixing_dim_2x,
+    prefactor,
+    prefactor_series_2x,
+)
 
 
 __all__ = [
@@ -21,7 +30,13 @@ __all__ = [
     "_evaluate_hs_coulomb",
     "_evaluate_hs_twisted_element",
     "delta_contribution",
+    "estimate_hs_complexity",
+    "generate_fluxes",
     "get_best_cut_vertex",
     "hilbert_series_coulomb_branch",
     "hilbert_series_coulomb_branch_wreathed",
+    "local_monopole_dim_2x",
+    "mixing_dim_2x",
+    "prefactor",
+    "prefactor_series_2x",
 ]

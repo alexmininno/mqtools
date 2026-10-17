@@ -5,6 +5,67 @@ series according to standard classification precedence.
 """
 
 import re
+from collections.abc import Sequence
+from typing import Any
+
+import sympy as sp
+
+
+def symbols(
+    names: str | Sequence[str],
+    positive: bool = True,
+    **assumptions: Any,
+) -> Any:
+    r"""Constructs SymPy symbolic variables for grading and fugacities.
+
+    Variables are instantiated with ``positive=True`` by default to match the
+    positivity convention used for topological and flavor fugacities
+    $z_i, x_i \in \mathbb{R}_{>0}$ across Hilbert series and Weyl character
+    evaluations.
+
+    Args:
+        names (str | Sequence[str]): Space- or comma-delimited symbol names,
+            range specifications (e.g. ``"z0:3"``), or a sequence of strings.
+        positive (bool, optional): If True, assigns ``positive=True`` unless
+            conflicting sign assumptions are specified in ``assumptions``. If
+            False, omits the positivity constraint. Defaults to True.
+        assumptions (Any): Keyword assumptions forwarded to ``sympy.symbols``.
+
+    Returns:
+        sp.Symbol | tuple[sp.Symbol, ...] | list[sp.Symbol]: The instantiated
+            SymPy symbol or collection of symbols.
+    """
+    eff_assumptions = dict(assumptions)
+    if positive and not any(
+        eff_assumptions.get(k) is True
+        for k in ("negative", "nonpositive", "zero", "imaginary")
+    ):
+        eff_assumptions.setdefault("positive", True)
+    return sp.symbols(names, **eff_assumptions)
+
+
+def var(
+    names: str | Sequence[str],
+    positive: bool = True,
+    **assumptions: Any,
+) -> Any:
+    r"""Constructs SymPy symbolic variables (alias for ``symbols``).
+
+    Instantiates symbolic grading variables or fugacities with ``positive=True``
+    by default without mutating the caller's global namespace.
+
+    Args:
+        names (str | Sequence[str]): Space- or comma-delimited symbol names,
+            range specifications, or a sequence of strings.
+        positive (bool, optional): If True, assigns ``positive=True`` to the
+            generated symbols. Defaults to True.
+        assumptions (Any): Keyword assumptions forwarded to ``sympy.symbols``.
+
+    Returns:
+        sp.Symbol | tuple[sp.Symbol, ...] | list[sp.Symbol]: The instantiated
+            SymPy symbol or collection of symbols.
+    """
+    return symbols(names, positive=positive, **assumptions)
 
 
 def sort_algebra_labels(labels: list[str]) -> list[str]:
@@ -62,5 +123,7 @@ def dual_partition(partition: list[int]) -> list[int]:
 __all__ = [
     "dual_partition",
     "sort_algebra_labels",
+    "symbols",
+    "var",
 ]
 
