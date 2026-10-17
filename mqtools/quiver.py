@@ -6,8 +6,19 @@ space dimensions, balance vectors, unframing operations, and visual rendering.
 
 from __future__ import annotations
 
+import re
+from typing import Any
+
 # Re-export QuiverNode and CoreQuiver functionality
 from .core import CoreQuiver, QuiverNode
+
+
+class _CallableInt(int):
+    """Integer value that can also be called as a zero-argument method."""
+
+    def __call__(self) -> int:
+        """Return the integer value when called as a method."""
+        return int(self)
 
 
 class Quiver(CoreQuiver):
@@ -20,28 +31,401 @@ class Quiver(CoreQuiver):
 
     def __init__(
         self,
-        node_list: list[QuiverNode],
-        edges_list: list[tuple[int, int] | tuple[int, int, int]],
+        node_list: list[QuiverNode | int | str | dict] | str,
+        edges_list: list[tuple[int, int] | tuple[int, int, int | tuple]]
+        | None = None,
         strict: bool = False,
         graph_type: str = "A",
-    ):
+    ) -> None:
         """Initializes the Quiver, computing node excesses and connectivity.
 
         Args:
-            node_list (list[QuiverNode]): Node specifications defining gauge
-                algebras, ranks, and flavor types.
-            edges_list (list[tuple[int, int] | tuple[int, int, int]]): Edge
-                connections and associated hypermultiplet multiplicities.
+            node_list (list[QuiverNode | int | str | dict] | str): Node
+                specifications defining gauge algebras, ranks, and flavor
+                types, or a linear quiver string (e.g. ``"[3]-(2)-(1)"``) when
+                ``edges_list`` is omitted.
+            edges_list (list[tuple] | None): Edge connections and associated
+                hypermultiplet multiplicities. Optional when ``node_list`` is a
+                string.
             strict (bool): If True, raises on underbalanced gauge
                 nodes. Defaults to False.
             graph_type (str): Dynkin classification or family identifier
-                (e.g., 'A', 'B', 'C', 'D'). Defaults to 'A'.
+                (e.g., ``'A'``, ``'B'``, ``'C'``, ``'D'``). Defaults to ``'A'``.
         """
+        if isinstance(node_list, str) and edges_list is None:
+            parsed_nodes, parsed_edges = utils._parse_quiver_string(node_list)
+            node_list = parsed_nodes
+            edges_list = parsed_edges
+        elif edges_list is None:
+            edges_list = []
+
         super().__init__(node_list, edges_list, graph_type=graph_type)
         self.compute_excess()
         self.compute_connection()
 
         self.validate_excess(strict=strict)
+
+    @classmethod
+    def from_string(
+        cls, spec: str, strict: bool = False, graph_type: str = "A"
+    ) -> Quiver:
+        """Construct a linear Quiver from a concise string notation.
+
+        Supports gauge nodes ``(2)``, ``(U(2))``, ``(SU(3))``, ``(SO(5))``,
+        ``(USp(4))``, flavor nodes ``[3]``, ``[U(3)]``, ``[SO(8)]``, self-loops
+        ``@`` or ``@m``, and edge connectors ``-`` (single), ``=`` (double),
+        ``===`` (triple), ``=m=`` (multiplicity $m$), and ``~2~`` (charge-2
+        hypermultiplet).
+
+        Args:
+            spec (str): Linear quiver specification string.
+            strict (bool): If True, raises on underbalanced gauge nodes.
+                Defaults to False.
+            graph_type (str): Quiver family label. Defaults to ``"A"``.
+
+        Returns:
+            Quiver: Constructed quiver instance.
+        """
+        nodes, edges = utils._parse_quiver_string(spec)
+        return cls(nodes, edges, strict=strict, graph_type=graph_type)
+
+    @classmethod
+    def linear(
+        cls,
+        nodes: list[int | str | QuiverNode | dict],
+        flavors: dict[int, int | str | QuiverNode | list] | None = None,
+        edges: list[int | tuple[int, int]] | None = None,
+        strict: bool = False,
+        graph_type: str = "A",
+    ) -> Quiver:
+        """Construct a linear chain quiver with optional flavors and weights.
+
+        Args:
+            nodes (list[int | str | QuiverNode | dict]): Sequence of spine
+                nodes along the chain.
+            flavors (dict[int, int | str | QuiverNode | list] | None): Optional
+                mapping ``{spine_idx: flavor_spec}`` attaching flavor nodes to
+                specific spine positions. Defaults to None.
+            edges (list[int | tuple[int, int]] | None): Optional list of
+                ``len(nodes) - 1`` edge weights along the spine. Defaults to 1
+                on every link.
+            strict (bool): If True, raises on underbalanced gauge nodes.
+                Defaults to False.
+            graph_type (str): Quiver family label. Defaults to ``"A"``.
+
+        Returns:
+            Quiver: Constructed linear quiver.
+
+        Raises:
+            ValueError: If ``edges`` length does not match ``len(nodes) - 1``
+                or a flavor attachment index is out of range.
+        """
+        node_list: list[Any] = list(nodes)
+        n_spine = len(node_list)
+        if edges is not None and len(edges) != max(0, n_spine - 1):
+            raise ValueError(
+                f"Expected {max(0, n_spine - 1)} spine edge weights, "
+                f"got {len(edges)}."
+            )
+        edge_list: list[tuple[int, int, Any]] = []
+        for i in range(n_spine - 1):
+            w = edges[i] if edges is not None else 1
+            edge_list.append((i, i + 1, w))
+
+        if flavors:
+            for spine_idx, f_spec in flavors.items():
+                if not (0 <= spine_idx < n_spine):
+                    raise ValueError(
+                        f"Flavor attachment index {spine_idx} out of range "
+                        f"[0, {n_spine - 1}]."
+                    )
+                specs = f_spec if isinstance(f_spec, list) else [f_spec]
+                for item in specs:
+                    if isinstance(item, QuiverNode):
+                        fnode = item
+                        fnode.is_flavor = True
+                    elif isinstance(item, int):
+                        fnode = QuiverNode(N=item, is_flavor=True)
+                    elif isinstance(item, str):
+                        fnode = QuiverNode.from_str(item)
+                        fnode.is_flavor = True
+                    elif isinstance(item, dict):
+                        fnode = QuiverNode(**{**item, "is_flavor": True})
+                    else:
+                        raise TypeError(f"Unsupported flavor spec {item!r}.")
+                    f_idx = len(node_list)
+                    node_list.append(fnode)
+                    edge_list.append((spine_idx, f_idx, 1))
+
+        return cls(node_list, edge_list, strict=strict, graph_type=graph_type)
+
+    @classmethod
+    def star(
+        cls,
+        center: int | str | QuiverNode | dict,
+        legs: list[list[int | str | QuiverNode | dict]],
+        strict: bool = False,
+        graph_type: str = "A",
+    ) -> Quiver:
+        """Construct a star-shaped quiver with a central node and outward legs.
+
+        Args:
+            center (int | str | QuiverNode | dict): Central node specification
+                (placed at node index 0).
+            legs (list[list[int | str | QuiverNode | dict]]): List of legs,
+                each ordered outward from the neighbor of the central node to
+                the leaf.
+            strict (bool): If True, raises on underbalanced gauge nodes.
+                Defaults to False.
+            graph_type (str): Quiver family label. Defaults to ``"A"``.
+
+        Returns:
+            Quiver: Constructed star-shaped quiver.
+        """
+        node_list: list[Any] = [center]
+        edge_list: list[tuple[int, int, int]] = []
+        for leg in legs:
+            prev_idx = 0
+            for item in leg:
+                cur_idx = len(node_list)
+                node_list.append(item)
+                edge_list.append((prev_idx, cur_idx, 1))
+                prev_idx = cur_idx
+        return cls(node_list, edge_list, strict=strict, graph_type=graph_type)
+
+    @classmethod
+    def affine(
+        cls,
+        label: str,
+        rank_or_scale: int = 1,
+        scale: int | None = None,
+    ) -> Quiver:
+        """Construct an affine Dynkin quiver (optionally rank-scaled).
+
+        Supports both ``Quiver.affine("D4", scale=2)`` and
+        ``Quiver.affine("D", 4, scale=2)``.
+
+        Args:
+            label (str): Affine Dynkin label (e.g. ``"A3"``, ``"D4"``,
+                ``"E6"``, ``"E6^(1)"``) or Cartan series letter (``"A"``,
+                ``"D"``, ``"E"``).
+            rank_or_scale (int): Either the Cartan rank (when ``label`` is a
+                series letter like ``"D"``) or the multiplicative scale factor
+                (when ``label`` includes the rank like ``"D4"``). Defaults to 1.
+            scale (int | None): Explicit multiplicative scale factor applied to
+                all node ranks. Defaults to None.
+
+        Returns:
+            Quiver: Affine Dynkin magnetic quiver.
+
+        Raises:
+            ValueError: If the scale factor or Dynkin label is invalid.
+        """
+        from .generation.dynkin import AffineDynkinQuivers
+
+        clean = label.replace("^(1)", "").strip()
+        m = re.match(r"^([A-Za-z]+)(\d+)$", clean)
+        if m:
+            series, rk_val = m.group(1).upper(), int(m.group(2))
+            eff_scale = rank_or_scale if scale is None else scale
+        elif re.match(r"^[A-Za-z]+$", clean):
+            series = clean.upper()
+            rk_val = rank_or_scale
+            eff_scale = 1 if scale is None else scale
+        else:
+            raise ValueError(f"Invalid affine Dynkin label {label!r}.")
+
+        if eff_scale < 1:
+            raise ValueError(f"scale must be >= 1, got {eff_scale}")
+
+        if series in ("A", "B", "C", "D"):
+            getter = getattr(AffineDynkinQuivers, f"get_{series.lower()}n")
+            q = getter(rk_val)
+        elif f"{series}{rk_val}" in ("E6", "E7", "E8", "F4", "G2"):
+            getter = getattr(
+                AffineDynkinQuivers, f"get_{series.lower()}{rk_val}"
+            )
+            q = getter()
+        else:
+            raise ValueError(f"Unsupported affine Dynkin series {label!r}.")
+
+        if q is None:
+            raise ValueError(f"Invalid affine Dynkin rank for {label!r}.")
+
+        if eff_scale > 1:
+            for node in q.nodes:
+                node.rank *= eff_scale
+            q.compute_excess()
+        return q
+
+    @classmethod
+    def from_dynkin(
+        cls, algebra: str, affine: bool = True, k: int = 1
+    ) -> Quiver:
+        """Construct a quiver from a finite or affine Dynkin diagram.
+
+        Args:
+            algebra (str): Lie algebra label such as ``"A3"``, ``"D4"``, or
+                ``"E6"``.
+            affine (bool): If True, construct the affine Dynkin quiver; if
+                False, construct the finite Dynkin quiver with unit ranks.
+                Defaults to True.
+            k (int): Rank scaling factor. Defaults to 1.
+
+        Returns:
+            Quiver: The resulting Dynkin quiver.
+        """
+        if affine:
+            return cls.affine(algebra, k)
+        from .generation.dynkin import DynkinDiagram
+
+        clean = algebra.strip()
+        m = re.match(r"^([A-Za-z]+)(\d+)$", clean)
+        if not m:
+            raise ValueError(f"Invalid Dynkin algebra label {algebra!r}.")
+        series, rk_val = m.group(1).upper(), int(m.group(2))
+        if series in ("A", "B", "C", "D"):
+            q = getattr(DynkinDiagram, f"get_{series.lower()}n")(rk_val)
+        elif f"{series}{rk_val}" in ("E6", "E7", "E8", "F4", "G2"):
+            q = getattr(DynkinDiagram, f"get_{series.lower()}{rk_val}")()
+        else:
+            raise ValueError(f"Unsupported Dynkin algebra {algebra!r}.")
+        if k > 1:
+            for node in q.nodes:
+                node.rank *= k
+            q.compute_excess()
+        return q
+
+    @classmethod
+    def from_adjacency(
+        cls,
+        adj_matrix: Any,
+        nodes: list[QuiverNode | int | str | dict[str, Any]],
+    ) -> Quiver:
+        """Construct a Quiver from a 2D adjacency matrix and a node list.
+
+        Args:
+            adj_matrix (Any): Square 2D list or NumPy array of edge weights.
+            nodes (list[QuiverNode | int | str | dict[str, Any]]): Node
+                specifications corresponding to the rows/columns of
+                ``adj_matrix``.
+
+        Returns:
+            Quiver: Constructed Quiver instance.
+        """
+        import numpy as np
+
+        arr = np.asarray(adj_matrix)
+        n = arr.shape[0]
+        edges: list[tuple[int, int, int]] = []
+        for i in range(n):
+            for j in range(i, n):
+                w = int(round(float(arr[i, j])))
+                if w > 0:
+                    edges.append((i, j, w))
+        return cls(nodes, edges)
+
+    @classmethod
+    def t_rho_sigma(
+        cls,
+        rho: list[int],
+        sigma: list[int] | None = None,
+        algebra: str = "SU",
+    ) -> Quiver:
+        r"""Construct a $T_\rho^\sigma(G)$ magnetic quiver for classical $G$.
+
+        Args:
+            rho (list[int]): Electric partition $\rho$.
+            sigma (list[int] | None): Magnetic partition $\sigma$. Defaults to
+                the trivial partition when omitted.
+            algebra (str): Classical group family (``"SU"``/``"A"``,
+                ``"SO_even"``/``"D"``, ``"USp"``/``"B"``, or
+                ``"SO_odd"``/``"C"``). Defaults to ``"SU"``.
+
+        Returns:
+            Quiver: The $T_\rho^\sigma(G)$ magnetic quiver.
+
+        Raises:
+            ValueError: If ``algebra`` is not recognized.
+        """
+        alg_key = algebra.strip().upper()
+        if alg_key in ("SU", "U", "A"):
+            return cls.t_su(rho, sigma)
+        if alg_key in ("SO_EVEN", "SO", "D"):
+            return cls.t_so_even(rho, sigma)
+        if alg_key in ("USP", "B"):
+            return cls.t_usp(rho, sigma)
+        if alg_key in ("SO_ODD", "C"):
+            return cls.t_so_odd(rho, sigma)
+        raise ValueError(f"Unsupported T_rho^sigma algebra {algebra!r}.")
+
+    @classmethod
+    def t_su(cls, rho: list[int], sigma: list[int] | None = None) -> Quiver:
+        r"""Construct the unitary $T_\rho^\sigma(\mathrm{SU}(N))$ quiver.
+
+        Args:
+            rho (list[int]): Partition $\rho$ of $N$.
+            sigma (list[int] | None): Partition $\sigma$ of $N$. Defaults to
+                $[1^N]$ when omitted.
+
+        Returns:
+            Quiver: The $T_\rho^\sigma(\mathrm{SU}(N))$ magnetic quiver.
+        """
+        from .generation.t_rho_sigma import t_su as _t_su
+
+        return _t_su(rho, sigma=sigma)
+
+    @classmethod
+    def t_so_even(
+        cls, rho: list[int], sigma: list[int] | None = None
+    ) -> Quiver:
+        r"""Construct the $T_\rho^\sigma(\mathrm{SO}(2n))$ magnetic quiver.
+
+        Args:
+            rho (list[int]): D-partition $\rho$ of $2n$.
+            sigma (list[int] | None): D-partition $\sigma$ of $2n$. Defaults to
+                $[1^{2n}]$ when omitted.
+
+        Returns:
+            Quiver: The $T_\rho^\sigma(\mathrm{SO}(2n))$ magnetic quiver.
+        """
+        from .generation.t_rho_sigma import t_so_even as _t_so_even
+
+        return _t_so_even(rho, sigma=sigma)
+
+    @classmethod
+    def t_usp(cls, rho: list[int], sigma: list[int] | None = None) -> Quiver:
+        r"""Construct the $T_\rho^\sigma(\mathrm{USp}(2n))$ magnetic quiver.
+
+        Args:
+            rho (list[int]): B-partition $\rho$ of $2n + 1$.
+            sigma (list[int] | None): C-partition $\sigma$ of $2n$. Defaults to
+                $[1^{2n}]$ when omitted.
+
+        Returns:
+            Quiver: The $T_\rho^\sigma(\mathrm{USp}(2n))$ magnetic quiver.
+        """
+        from .generation.t_rho_sigma import t_usp as _t_usp
+
+        return _t_usp(rho, sigma=sigma)
+
+    @classmethod
+    def t_so_odd(
+        cls, rho: list[int], sigma: list[int] | None = None
+    ) -> Quiver:
+        r"""Construct the $T_\rho^\sigma(\mathrm{SO}(2n+1))$ magnetic quiver.
+
+        Args:
+            rho (list[int]): C-partition $\rho$ of $2n$.
+            sigma (list[int] | None): B-partition $\sigma$ of $2n + 1$. Defaults
+                to $[1^{2n+1}]$ when omitted.
+
+        Returns:
+            Quiver: The $T_\rho^\sigma(\mathrm{SO}(2n+1))$ magnetic quiver.
+        """
+        from .generation.t_rho_sigma import t_so_odd as _t_so_odd
+
+        return _t_so_odd(rho, sigma=sigma)
 
     def validate_excess(self, strict: bool = False) -> None:
         """Validates if the quiver has any underbalanced gauge nodes.
@@ -60,26 +444,83 @@ class Quiver(CoreQuiver):
         """
         return physics.classify_quiver(self)
 
-    def dim_hb(self) -> int:
-        """Computes the dimension of the Higgs Branch.
+    @property
+    def status(self) -> str:
+        """str: Balance classification ('Good', 'Ugly', or 'Bad')."""
+        return self.classify_quiver()
+
+    @property
+    def classification(self) -> str:
+        """str: Alias for :attr:`status` ('Good', 'Ugly', or 'Bad')."""
+        return self.classify_quiver()
+
+    @property
+    def is_good(self) -> bool:
+        """bool: True if all gauge nodes have excess >= 0."""
+        return self.classify_quiver() == "Good"
+
+    @property
+    def is_ugly(self) -> bool:
+        """bool: True if the quiver classification is 'Ugly'."""
+        return self.classify_quiver() == "Ugly"
+
+    @property
+    def is_bad(self) -> bool:
+        """bool: True if any gauge node has excess < -1."""
+        return self.classify_quiver() == "Bad"
+
+    @property
+    def dim_hb(self) -> _CallableInt:
+        """int: Quaternionic dimension of the Higgs branch (also callable)."""
+        return _CallableInt(physics.dim_hb(self))
+
+    @property
+    def higgs_dim(self) -> int:
+        """int: Quaternionic dimension of the Higgs branch."""
+        return int(physics.dim_hb(self))
+
+    @property
+    def dim_cb(self) -> _CallableInt:
+        """int: Quaternionic dimension of the Coulomb branch (also callable)."""
+        return _CallableInt(physics.dim_cb(self))
+
+    @property
+    def coulomb_dim(self) -> int:
+        """int: Quaternionic dimension of the Coulomb branch."""
+        return int(physics.dim_cb(self))
+
+    def get_node_excess(self, node_idx: int) -> int | None:
+        """Return the excess number of a single gauge node.
+
+        Args:
+            node_idx (int): Graph index of the node.
 
         Returns:
-            int: The dimension of the Higgs Branch.
+            int | None: Computed excess number for a gauge node, or ``None`` if
+            ``node_idx`` is a flavor node.
         """
-        return physics.dim_hb(self)
+        node = self.graph.nodes[node_idx]["data"]
+        if node.is_flavor:
+            return None
+        return physics._compute_node_excess(self, node_idx)
 
-    def dim_cb(self) -> int:
-        """Computes the dimension of the Coulomb Branch.
+    def compute_excess(self) -> dict[int, int]:
+        """Compute and assign excess numbers to all gauge nodes in the quiver.
 
         Returns:
-            int: The dimension of the Coulomb Branch.
+            dict[int, int]: Mapping ``{gauge_node_id: excess_number}``.
         """
-        return physics.dim_cb(self)
+        return physics.compute_excess(self)
 
+    @property
+    def excess(self) -> dict[int, int]:
+        """dict[int, int]: Mapping of gauge node indices to excess numbers."""
+        return self.compute_excess()
 
-    def compute_excess(self) -> None:
-        """Computes and assigns excess numbers to all nodes in the quiver."""
-        physics.compute_excess(self)
+    @property
+    def balances(self) -> dict[int, int]:
+        """dict[int, int]: Alias for :attr:`excess` on gauge nodes."""
+        return self.excess
 
     def compute_connection(self) -> None:
         """Assigns cluster IDs to connected components of the quiver graph.
@@ -88,40 +529,76 @@ class Quiver(CoreQuiver):
         """
         self.ncc = analysis.compute_connection(self)
 
-    def drop_zeros(self) -> None:
-        """Removes nodes with rank 0 and re-indexes the graph.
+    def drop_zeros(self, inplace: bool = True) -> Quiver:
+        """Remove nodes with rank 0 and re-index the graph.
 
-        Recomputes excess numbers and connected components.
-        """
-        super().drop_zeros()
-        self.compute_excess()
-        self.compute_connection()
-
-    def unframe(self):
-        r"""Maps a framed quiver $\mathcal{Q}$ to its unframed form.
-
-        Transforms framed quiver $\mathcal{Q}$ into $\widetilde{\mathcal{Q}}$.
-
-        This operation substitutes the non-compact flavor symmetries with a
-        compact, decoupled center-of-mass $\text{U}(1)$ gauge node. The
-        algorithm preserves all internal gauge nodes in their original sequence.
-        Flavor nodes are excised. In their place, a single $\text{U}(1)$ gauge
-        node is introduced.
-
-        To preserve the total number of hypermultiplets in the moduli space, the
-        algorithm rescales incident edge weights. An edge of weight $w$
-        terminating on a flavor node of rank $r_f$ becomes an edge of weight
-        $w r_f$ connected to the new $\text{U}(1)$ node. This rescaling ensures
-        the hypermultiplet count $w r_g r_f$ is strictly conserved in the
-        unframed limit.
-
-        If $\mathcal{Q}$ is already unframed, the method returns a deep copy.
+        Args:
+            inplace (bool): If True, mutate ``self`` in place and return
+                ``self``. If False, return a pruned copy. Defaults to True.
 
         Returns:
-            Quiver: A new Quiver instance representing the unframed moduli
-                space.
+            Quiver: The pruned quiver with updated excess and connectivity.
+        """
+        target = super().drop_zeros(inplace=inplace)
+        assert isinstance(target, Quiver)
+        target.compute_excess()
+        target.compute_connection()
+        return target
+
+    def frame(
+        self, node_ids: int | list[int], inplace: bool = False
+    ) -> Quiver:
+        """Convert one or more gauge nodes into flavor nodes.
+
+        Args:
+            node_ids (int | list[int]): Single node index or list of node
+                indices to mark as flavor nodes (``is_flavor = True``).
+            inplace (bool): If True, mutate ``self`` in place; otherwise return
+                a modified copy. Defaults to False.
+
+        Returns:
+            Quiver: Quiver with the specified nodes converted to flavor nodes.
+        """
+        target = self if inplace else self.copy()
+        assert isinstance(target, Quiver)
+        ids = [node_ids] if isinstance(node_ids, int) else list(node_ids)
+        for nid in ids:
+            if nid not in target.graph:
+                raise KeyError(f"Node index {nid} not found in quiver.")
+            target.graph.nodes[nid]["data"].is_flavor = True
+            target.graph.nodes[nid]["data"].excess_number = None
+        target.compute_excess()
+        target.compute_connection()
+        return target
+
+    def unframe(self, decouple_node: int | None = None) -> Quiver:
+        r"""Map a framed quiver $\mathcal{Q}$ to its unframed form.
+
+        If ``decouple_node`` is None and flavor nodes are present, replaces all
+        flavor nodes with a single gauge $\mathrm{U}(1)$ node connected with
+        rescaled edge multiplicities $w r_f$. If ``decouple_node`` is an
+        explicit node index, converts that flavor node into a gauge node in a
+        new copy of the quiver.
+
+        Args:
+            decouple_node (int | None): Optional specific flavor node index to
+                convert into a gauge node. Defaults to None.
+
+        Returns:
+            Quiver: New unframed Quiver instance.
         """
         import copy
+
+        if decouple_node is not None:
+            if decouple_node not in self.graph:
+                raise KeyError(
+                    f"Node index {decouple_node} not found in quiver."
+                )
+            q_copy = copy.deepcopy(self)
+            q_copy.graph.nodes[decouple_node]["data"].is_flavor = False
+            q_copy.compute_excess()
+            q_copy.compute_connection()
+            return q_copy
 
         new_nodes = []
         gauge_mapping = {}
@@ -131,7 +608,6 @@ class Quiver(CoreQuiver):
                 gauge_mapping[i] = len(new_nodes)
                 new_nodes.append(copy.deepcopy(node))
 
-        # If there are no flavor nodes, return a copy of self
         if len(new_nodes) == len(self.nodes):
             return copy.deepcopy(self)
 
@@ -148,9 +624,9 @@ class Quiver(CoreQuiver):
             if not u_node.is_flavor and not v_node.is_flavor:
                 new_edges.append((gauge_mapping[u], gauge_mapping[v], w))
             elif u_node.is_flavor and not v_node.is_flavor:
-                new_edges.append((u1_idx, gauge_mapping[v], w * u_node.rank))
+                new_edges.append((u1_idx, gauge_mapping[v], w * u_node.N))
             elif v_node.is_flavor and not u_node.is_flavor:
-                new_edges.append((gauge_mapping[u], u1_idx, w * v_node.rank))
+                new_edges.append((gauge_mapping[u], u1_idx, w * v_node.N))
 
         return self.__class__(new_nodes, new_edges, graph_type=self.graph_type)
 
@@ -201,14 +677,14 @@ class Quiver(CoreQuiver):
             self, label=label, ax=ax, node_size=node_size, font_size=font_size
         )
 
-    def get_subgroups(self) -> list[list[list[tuple[int, ...]]]]:
+    def get_subgroups(self) -> analysis.SubgroupList:
         """Computes structural automorphism subgroups of the quiver.
 
-        Each subgroup is represented as a list of permutations (disjoint
-        cycle tuples), sorted by subgroup order.
+        Each subgroup is represented as a :class:`SymmetryGroup` of
+        permutations (disjoint cycle tuples), sorted by subgroup order.
 
         Returns:
-            List[List[List[Tuple[int, ...]]]]: A list of all closed subgroups.
+            SubgroupList: A list of all closed subgroups.
         """
         from .analysis import find_all_subgroups, get_symmetries
 
@@ -216,14 +692,27 @@ class Quiver(CoreQuiver):
         nodes = list(self.graph.nodes())
         return find_all_subgroups(group_cycles, nodes)
 
-    def get_symmetries(self) -> list[list[tuple[int, ...]]]:
+    def find_all_subgroups(self) -> analysis.SubgroupList:
+        """Return all closed automorphism subgroups of the quiver.
+
+        Returns:
+            SubgroupList: List of closed subgroups of the automorphism group.
+        """
+        return self.get_subgroups()
+
+    def get_symmetries(self) -> analysis.SymmetryGroup:
         """Computes the structural automorphism group of the quiver.
 
         Returns:
-            list[list[tuple[int, ...]]]: Non-trivial node permutations in
-                disjoint cycle notation.
+            SymmetryGroup: Automorphism group permutations in disjoint cycle
+            notation.
         """
         return analysis.get_symmetries(self)
+
+    @property
+    def symmetries(self) -> analysis.SymmetryGroup:
+        """SymmetryGroup: Automorphism group of the quiver."""
+        return self.get_symmetries()
 
     def get_wl_hash(self, include_rebalancing: bool = True) -> str:
         """Computes the Weisfeiler--Lehman graph hash of the quiver.
@@ -256,6 +745,414 @@ class Quiver(CoreQuiver):
             self, other, include_rebalancing=include_rebalancing
         )
 
+    def equals(
+        self, other: Quiver, up_to_isomorphism: bool = True
+    ) -> bool:
+        """Compare this quiver with another quiver.
 
-from . import analysis, physics, plotting  # noqa: E402
+        Args:
+            other (Quiver): The quiver to compare against.
+            up_to_isomorphism (bool): If True, check graph isomorphism; if
+                False, check exact node and edge equality. Defaults to True.
 
+        Returns:
+            bool: True if the two quivers match.
+        """
+        if up_to_isomorphism:
+            return self.is_isomorphic(other)
+        if list(self.graph.nodes()) != list(other.graph.nodes()):
+            return False
+        for i in self.graph.nodes():
+            n1 = self.graph.nodes[i]["data"]
+            n2 = other.graph.nodes[i]["data"]
+            if (n1.algebra, n1.N, n1.is_flavor) != (
+                n2.algebra,
+                n2.N,
+                n2.is_flavor,
+            ):
+                return False
+        return sorted(self.edges) == sorted(other.edges)
+
+    def hilbert_series(
+        self,
+        branch: str = "coulomb",
+        order: int | float = 10,
+        refined: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluate the Hilbert series of this quiver on the requested branch.
+
+        Args:
+            branch (str): Target moduli space branch (``"coulomb"``,
+                ``"higgs"``, or ``"wreathed"``). Defaults to ``"coulomb"``.
+            order (int | float): Maximum degree in $t$. Defaults to 10.
+            refined (bool): If True, retain global symmetry fugacities.
+                Defaults to False.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                :func:`mqtools.hilbert_series`.
+
+        Returns:
+            Any: Evaluated Hilbert series expression or coefficient list.
+        """
+        from .hilbert_series.core import hilbert_series as _hs
+
+        return _hs(
+            self, branch=branch, order=order, refined=refined, **kwargs
+        )
+
+    def coulomb_hs(
+        self,
+        order: int | float = 10,
+        refined: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluate the Coulomb branch Hilbert series of this quiver.
+
+        Args:
+            order (int | float): Maximum degree in $t$. Defaults to 10.
+            refined (bool): If True, retain topological fugacities. Defaults to
+                False.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                :func:`mqtools.hilbert_series_coulomb_branch`.
+
+        Returns:
+            Any: Evaluated Coulomb branch Hilbert series.
+        """
+        from .hilbert_series.branches.coulomb import (
+            hilbert_series_coulomb_branch,
+        )
+
+        return hilbert_series_coulomb_branch(
+            self, order=order, refined=refined, **kwargs
+        )
+
+    def higgs_hs(
+        self,
+        order: int = 10,
+        refined: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluate the Higgs branch Hilbert series of this quiver.
+
+        Args:
+            order (int): Maximum degree in $t$. Defaults to 10.
+            refined (bool): If True, retain flavor fugacities. Defaults to
+                False.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                :func:`mqtools.hilbert_series_higgs_branch`.
+
+        Returns:
+            Any: Evaluated Higgs branch Hilbert series.
+        """
+        from .hilbert_series.branches.higgs import hilbert_series_higgs_branch
+
+        return hilbert_series_higgs_branch(
+            self, order=order, refined=refined, **kwargs
+        )
+
+    def wreathed_hs(
+        self,
+        order: int | float = 10,
+        group: Any = None,
+        refined: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluate the wreathed Coulomb branch Hilbert series of this quiver.
+
+        Args:
+            order (int | float): Maximum degree in $t$. Defaults to 10.
+            group (Any): Discrete symmetry subgroup to wreath by. Defaults to
+                None (full automorphism group).
+            refined (bool): If True, retain topological fugacities. Defaults to
+                False.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                :func:`mqtools.hilbert_series_coulomb_branch_wreathed`.
+
+        Returns:
+            Any: Evaluated wreathed Coulomb branch Hilbert series.
+        """
+        from .hilbert_series.branches.coulomb import (
+            hilbert_series_coulomb_branch_wreathed,
+        )
+
+        return hilbert_series_coulomb_branch_wreathed(
+            self, order=order, group=group, refined=refined, **kwargs
+        )
+
+    def hasse_diagram(
+        self, build: bool = True, **kwargs: Any
+    ) -> Any:
+        """Construct (and optionally build) the HasseDiagram of this quiver.
+
+        Args:
+            build (bool): If True, immediately run ``hd.build(**kwargs)``.
+                Defaults to True.
+            **kwargs (Any): Keyword arguments forwarded to ``hd.build()``.
+
+        Returns:
+            HasseDiagram: Hasse diagram instance for this quiver.
+        """
+        from .diagrams.hasse import HasseDiagram
+
+        hd = HasseDiagram(self)
+        if build:
+            hd.build(**kwargs)
+        return hd
+
+    def deformer_diagram(
+        self, build: bool = True, **kwargs: Any
+    ) -> Any:
+        """Construct (and optionally build) the DeformerDiagram of this quiver.
+
+        Args:
+            build (bool): If True, immediately run ``dd.build(**kwargs)``.
+                Defaults to True.
+            **kwargs (Any): Keyword arguments forwarded to ``dd.build()``.
+
+        Returns:
+            DeformerDiagram: Deformer diagram instance for this quiver.
+        """
+        from .diagrams.deformer import DeformerDiagram
+
+        dd = DeformerDiagram(self)
+        if build:
+            dd.build(**kwargs)
+        return dd
+
+    def deformation_diagram(
+        self, build: bool = True, **kwargs: Any
+    ) -> Any:
+        """Alias for :meth:`deformer_diagram`.
+
+        Args:
+            build (bool): If True, immediately run ``dd.build(**kwargs)``.
+                Defaults to True.
+            **kwargs (Any): Keyword arguments forwarded to ``dd.build()``.
+
+        Returns:
+            DeformerDiagram: Deformer diagram instance for this quiver.
+        """
+        return self.deformer_diagram(build=build, **kwargs)
+
+    def subtract(
+        self,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+    ) -> list[tuple[str, Quiver]]:
+        """Find and apply all valid affine Dynkin quiver subtractions.
+
+        Args:
+            rank_limit (int): Maximum rank of affine templates to consider.
+                Defaults to 10.
+            algebra (str | list[str] | None): Optional algebra filter. Defaults
+                to None.
+            keep_connected (bool): If True, retain only subtractions that leave
+                the parent graph connected. Defaults to False.
+
+        Returns:
+            list[tuple[str, Quiver]]: List of ``(slice_name, child_quiver)``
+            pairs.
+        """
+        from .deformation.subtraction import QuiverSubtraction
+
+        engine = QuiverSubtraction(self.unframe())
+        results: list[tuple[str, Quiver]] = []
+        for name, subq, tmpl in engine.find_subtractions(
+            rank_limit=rank_limit,
+            algebra=algebra,
+            keep_connected=keep_connected,
+        ):
+            results.append((name, engine.apply_subtraction(subq, tmpl)))
+        return results
+
+    def deform(
+        self,
+        multiplicity: int | None = None,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+        include_affine: bool = True,
+        check_hb: bool = True,
+    ) -> list[tuple[str, int, Quiver]]:
+        """Find and apply all valid Dynkin quiver deformations.
+
+        Args:
+            multiplicity (int | None): Optional fixed multiplier $m$. Defaults
+                to None (sweeps all valid multipliers).
+            rank_limit (int): Maximum rank of Dynkin templates. Defaults to 10.
+            algebra (str | list[str] | None): Optional algebra filter. Defaults
+                to None.
+            keep_connected (bool): If True, keep only connected results.
+                Defaults to False.
+            include_affine (bool): Whether to include affine templates.
+                Defaults to True.
+            check_hb (bool): Whether to enforce Higgs branch dimension
+                conservation. Defaults to True.
+
+        Returns:
+            list[tuple[str, int, Quiver]]: List of
+            ``(algebra_name, multiplicity, deformed_quiver)`` triples.
+        """
+        from .deformation.deformer import QuiverDeformer
+
+        engine = QuiverDeformer(self.unframe())
+        return [
+            (name, mult, res)
+            for name, _subq, _tmpl, mult, res in engine.find_subtractions(
+                multiplicity=multiplicity,
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                include_affine=include_affine,
+                check_hb=check_hb,
+            )
+        ]
+
+    def quotient(
+        self,
+        templates: list[tuple[str, Quiver]] | None = None,
+        rank_limit: int = 10,
+        keep_connected: bool = False,
+    ) -> list[tuple[str, Quiver]]:
+        """Find and apply all valid hyper-Kähler quotient quiver subtractions.
+
+        Args:
+            templates (list[tuple[str, Quiver]] | None): Optional explicit list
+                of ``(name, template_quiver)`` pairs. If None, uses
+                :meth:`QuotientQuivers.get_templates`.
+            rank_limit (int): Maximum template rank when ``templates`` is None.
+                Defaults to 10.
+            keep_connected (bool): If True, keep only connected results.
+                Defaults to False.
+
+        Returns:
+            list[tuple[str, Quiver]]: List of ``(quotient_name, child_quiver)``
+            pairs.
+        """
+        from .deformation.quotient import (
+            OrthosymplecticQuotientSubtraction,
+            UnitaryQuotientSubtraction,
+        )
+        from .generation.quotient import QuotientQuivers
+
+        unframed = self.unframe()
+        is_os = any(n.algebra in ("SO", "USp") for n in unframed.nodes)
+        if templates is None:
+            templates = QuotientQuivers.get_templates(
+                rank_limit=rank_limit, orthosymplectic=is_os
+            )
+        engine = (
+            OrthosymplecticQuotientSubtraction(unframed)
+            if is_os
+            else UnitaryQuotientSubtraction(unframed)
+        )
+        return [
+            (name, engine.apply_subtraction(subs, tmpl))
+            for name, subs, tmpl in engine.find_subtractions(
+                templates=templates, keep_connected=keep_connected
+            )
+        ]
+
+    def to_tikz(
+        self,
+        include_preamble: bool = False,
+        baseline: str = "0",
+        font: str = r"\footnotesize",
+        style: str = "hanany-witten",
+        scale: float = 1.5,
+        show_excess: bool = False,
+        filename: str | None = None,
+    ) -> str:
+        r"""Export the quiver diagram as a standalone LaTeX TikZ code block.
+
+        Args:
+            include_preamble (bool): If True, prepend standard LaTeX package
+                and ``\tikzset`` definitions. Defaults to False.
+            baseline (str): TikZ baseline option. Defaults to ``"0"``.
+            font (str): TikZ font command. Defaults to ``r"\footnotesize"``.
+            style (str): Visual style preset (``"hanany-witten"``,
+                ``"minimal"``, or ``"colored"``). Defaults to
+                ``"hanany-witten"``.
+            scale (float): Coordinate spacing in centimeters between adjacent
+                nodes. Defaults to ``1.5``.
+            show_excess (bool): If True, annotate each gauge node with its
+                excess number $e_i$ below the node. Defaults to False.
+            filename (str | None): Optional file path to save the generated
+                TikZ snippet. Defaults to None.
+
+        Returns:
+            str: LaTeX ``tikzpicture`` environment string.
+        """
+        return utils._export_quiver_tikz(
+            self,
+            include_preamble=include_preamble,
+            baseline=baseline,
+            font=font,
+            style=style,
+            scale=scale,
+            show_excess=show_excess,
+            filename=filename,
+        )
+
+    def to_latex(
+        self,
+        tikz: bool = True,
+        include_preamble: bool = False,
+        **kwargs: Any,
+    ) -> str:
+        """Export the quiver to LaTeX (TikZ diagram or inline chain).
+
+        Args:
+            tikz (bool): If True, return a ``tikzpicture`` block via
+                :meth:`to_tikz`; if False, return an inline math string.
+                Defaults to True.
+            include_preamble (bool): If True and ``tikz=True``, prepend the
+                standard TikZ preamble. Defaults to False.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                :meth:`to_tikz`.
+
+        Returns:
+            str: LaTeX representation of the quiver.
+        """
+        if tikz:
+            return self.to_tikz(
+                include_preamble=include_preamble, **kwargs
+            )
+        return " - ".join(nd.latex for nd in self.nodes)
+
+    def to_mathematica(self) -> str:
+        """Export the quiver's nodes and adjacency matrix in Mathematica syntax.
+
+        Returns:
+            str: Mathematica association encoding node labels and adjacency.
+        """
+        adj = self.adjacency_matrix().astype(int).tolist()
+        nodes_str = ", ".join(f'"{nd.label}"' for nd in self.nodes)
+        rows_str = ", ".join(
+            "{" + ", ".join(str(x) for x in row) + "}" for row in adj
+        )
+        return f'<|"Nodes" -> {{{nodes_str}}}, "Adjacency" -> {{{rows_str}}}|>'
+
+    def summary(self) -> str:
+        """Return a human-readable physical diagnostic summary of the quiver.
+
+        Returns:
+            str: Formatted summary string.
+        """
+        return str(self)
+
+    def __repr__(self) -> str:
+        """Return a concise single-line summary of the quiver."""
+        return utils._format_quiver_repr(self)
+
+    def __str__(self) -> str:
+        """Return a human-readable ASCII diagram and dimension summary."""
+        return utils._format_quiver_str(self)
+
+    def _repr_html_(self) -> str:
+        """Render an HTML summary table for Jupyter notebooks."""
+        return utils._format_quiver_html(self)
+
+
+from . import analysis, physics, plotting, utils  # noqa: E402

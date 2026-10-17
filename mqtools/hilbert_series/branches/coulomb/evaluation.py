@@ -141,7 +141,11 @@ def _evaluate_hs_coulomb(
         raise ValueError("Cut vertex cannot be a flavor node")
 
     if decoupling_node is None:
-        if not has_flavor:
+        all_u = all(
+            getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in gauge_nodes
+        )
+        if not has_flavor and all_u:
             # We must fix a node. Let's pick the pivotal node first!
             cv_test = get_best_cut_vertex(quiver)
             if cv_test is not None:
@@ -183,18 +187,20 @@ def _evaluate_hs_coulomb(
 
     flux_lists = []
     for i, u in enumerate(gauge_nodes):
-        rank = quiver.graph.nodes[u]["data"].rank
-        algebra = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+        node_u = quiver.graph.nodes[u]["data"]
+        rank = node_u.rank
+        algebra = getattr(node_u, "algebra", "U")
+        flux_len = node_u.N if algebra == "SU" else rank
         if half_integer:
             f_list_raw = list(
                 itertools.combinations_with_replacement(
-                    range(2 * max_flux - 1, -2 * max_flux - 1, -2), rank
+                    range(2 * max_flux - 1, -2 * max_flux - 1, -2), flux_len
                 )
             )
         else:
             f_list_raw = list(
                 itertools.combinations_with_replacement(
-                    range(max_flux, -max_flux - 1, -1), rank
+                    range(max_flux, -max_flux - 1, -1), flux_len
                 )
             )
 
@@ -202,6 +208,9 @@ def _evaluate_hs_coulomb(
         for m in f_list_raw:
             if algebra == "U":
                 f_list.append(m)
+            elif algebra == "SU":
+                if sum(m) == 0:
+                    f_list.append(m)
             elif algebra == "USp":
                 if m[-1] >= 0:
                     f_list.append(m)
@@ -254,7 +263,9 @@ def _evaluate_hs_coulomb(
     )
 
     for i, u in enumerate(gauge_nodes):
-        ranks[i] = quiver.graph.nodes[u]["data"].rank
+        node_u = quiver.graph.nodes[u]["data"]
+        alg_u = getattr(node_u, "algebra", "U")
+        ranks[i] = node_u.N if alg_u == "SU" else node_u.rank
         fl = flux_lists[i]
         num_fluxes[i] = len(fl)
         for f_idx, m in enumerate(fl):
@@ -1262,7 +1273,11 @@ def _evaluate_hs_twisted_element(
             gauge_nodes.append(idx)
 
     if decoupling_node is None:
-        decoupling_node = not has_flavor
+        all_u = all(
+            getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in gauge_nodes
+        )
+        decoupling_node = (not has_flavor) and all_u
 
     node_to_cycle = {}
     cycles = []
@@ -1349,18 +1364,20 @@ def _evaluate_hs_twisted_element(
     flux_lists = []
     for i, cyc in enumerate(cycles):
         u = cyc[0]
-        rank = quiver.graph.nodes[u]["data"].rank
-        algebra = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+        node_u = quiver.graph.nodes[u]["data"]
+        rank = node_u.rank
+        algebra = getattr(node_u, "algebra", "U")
+        flux_len = node_u.N if algebra == "SU" else rank
         if half_integer:
             f_list_raw = list(
                 itertools.combinations_with_replacement(
-                    range(2 * max_flux - 1, -2 * max_flux - 1, -2), rank
+                    range(2 * max_flux - 1, -2 * max_flux - 1, -2), flux_len
                 )
             )
         else:
             f_list_raw = list(
                 itertools.combinations_with_replacement(
-                    range(max_flux, -max_flux - 1, -1), rank
+                    range(max_flux, -max_flux - 1, -1), flux_len
                 )
             )
 
@@ -1368,6 +1385,9 @@ def _evaluate_hs_twisted_element(
         for m in f_list_raw:
             if algebra == "U":
                 f_list.append(m)
+            elif algebra == "SU":
+                if sum(m) == 0:
+                    f_list.append(m)
             elif algebra == "USp":
                 if m[-1] >= 0:
                     f_list.append(m)
@@ -1749,7 +1769,9 @@ def _evaluate_hs_twisted_element(
         u_rep = cyc[0]
         cyc_len = len(cyc)
         cycle_lengths[i] = cyc_len
-        ranks[i] = quiver.graph.nodes[u_rep]["data"].rank
+        node_rep = quiver.graph.nodes[u_rep]["data"]
+        alg_rep = getattr(node_rep, "algebra", "U")
+        ranks[i] = node_rep.N if alg_rep == "SU" else node_rep.rank
         fl = flux_lists[i]
         num_fluxes[i] = len(fl)
 

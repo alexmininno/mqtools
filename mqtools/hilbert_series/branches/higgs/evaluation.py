@@ -76,7 +76,7 @@ def _evaluate_hs_higgs(
             n for n in neighbors if not quiver.graph.nodes[n]["data"].is_flavor
         ]
         if gauge_neighbors and all(
-            quiver.graph.nodes[n]["data"].rank == 2
+            quiver.graph.nodes[n]["data"].N == 2
             and quiver.graph.nodes[n]["data"].algebra == "SU"
             for n in gauge_neighbors
         ):
@@ -92,16 +92,15 @@ def _evaluate_hs_higgs(
     for idx in sorted_indices:
         data = quiver.graph.nodes[idx]["data"]
         rank = data.rank
+        dim_n = data.N
         algebra = data.algebra
         is_enhanced = is_enhanced_flavor.get(idx, False)
 
-        alg_rank = rank
-        if algebra == "U" or algebra == "SU":
-            alg_rank = rank - 1
+        alg_rank = dim_n - 1 if algebra in ("U", "SU") else rank
 
-        if alg_rank > 0:
+        if alg_rank > 0 or (is_enhanced and dim_n > 0):
             if is_enhanced:
-                na_vars = [sp.Symbol(f"yf{idx}_{i + 1}") for i in range(rank)]
+                na_vars = [sp.Symbol(f"yf{idx}_{i + 1}") for i in range(dim_n)]
                 flavor_vars.extend(na_vars)
             else:
                 prefix = "yf" if data.is_flavor else "y"
@@ -174,6 +173,8 @@ def _evaluate_hs_higgs(
         data_v = quiver.graph.nodes[v]["data"]
         rank_u = data_u.rank
         rank_v = data_v.rank
+        dim_u = data_u.N
+        dim_v = data_v.N
         alg_u = data_u.algebra
         alg_v = data_v.algebra
         epsilon_u = data_u.epsilon
@@ -196,13 +197,21 @@ def _evaluate_hs_higgs(
         fam_u = get_fam(alg_u, epsilon_u)
         fam_v = get_fam(alg_v, epsilon_v)
 
-        rk_u = rank_u - 1 if alg_u in ("U", "SU") else rank_u
-        rk_v = rank_v - 1 if alg_v in ("U", "SU") else rank_v
+        rk_u = dim_u - 1 if alg_u in ("U", "SU") else rank_u
+        rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
 
-        if enh_u and rank_v == 2 and alg_v == "SU":
+        raw_weight = data_edge.get("weight", 1)
+        if isinstance(raw_weight, tuple):
+            q_u, q_v = raw_weight[0], raw_weight[1]
+            mult_weight = 1
+        else:
+            q_u, q_v = 1, 1
+            mult_weight = raw_weight
+
+        if enh_u and dim_v == 2 and alg_v == "SU":
             char_f = irrep_character(
-                f"D{rank_u}",
-                get_dynkin("D", rank_u, "fundamental", slansky=slansky),
+                f"D{dim_u}",
+                get_dynkin("D", dim_u, "fundamental", slansky=slansky),
                 na_u,
                 slansky=slansky,
             )
@@ -213,10 +222,10 @@ def _evaluate_hs_higgs(
                 slansky=slansky,
             )
             edge_expr += char_f * char_g
-        elif enh_v and rank_u == 2 and alg_u == "SU":
+        elif enh_v and dim_u == 2 and alg_u == "SU":
             char_f = irrep_character(
-                f"D{rank_v}",
-                get_dynkin("D", rank_v, "fundamental", slansky=slansky),
+                f"D{dim_v}",
+                get_dynkin("D", dim_v, "fundamental", slansky=slansky),
                 na_v,
                 slansky=slansky,
             )
@@ -234,7 +243,7 @@ def _evaluate_hs_higgs(
             )
 
             if is_both_orthosymp:
-                term = x_u * x_v
+                term = (x_u**q_u) * (x_v**q_v)
                 if rk_u > 0:
                     term *= irrep_character(
                         f"{fam_u}{rk_u}",
@@ -251,7 +260,7 @@ def _evaluate_hs_higgs(
                     )
                 edge_expr += term
             else:
-                term1 = x_v / x_u
+                term1 = (x_v**q_v) / (x_u**q_u)
                 if rk_u > 0:
                     term1 *= irrep_character(
                         f"{fam_u}{rk_u}",
@@ -269,7 +278,7 @@ def _evaluate_hs_higgs(
                         slansky=slansky,
                     )
 
-                term2 = x_u / x_v
+                term2 = (x_u**q_u) / (x_v**q_v)
                 if rk_u > 0:
                     term2 *= irrep_character(
                         f"{fam_u}{rk_u}",
@@ -289,8 +298,7 @@ def _evaluate_hs_higgs(
 
                 edge_expr += term1 + term2
 
-        weight = data_edge.get("weight", 1)
-        edge_expr = edge_expr * weight
+        edge_expr = edge_expr * mult_weight
 
         edge_expr = prepare_expr(edge_expr)
         if edge_expr != 0:
@@ -312,15 +320,17 @@ def _evaluate_hs_higgs(
         na_vars, _x_var = node_to_vars[idx]
         data = quiver.graph.nodes[idx]["data"]
         rank = data.rank
+        dim_n = data.N
         alg = data.algebra
         eps = data.epsilon
 
         vectors_expr = sp.Integer(0)
 
-        if alg == "U" or alg == "SU":
-            if rank > 1:
+        if alg in ("U", "SU"):
+            su_rk = dim_n - 1
+            if su_rk > 0:
                 vectors_expr += adjoint_character(
-                    f"A{rank - 1}", na_vars, slansky=slansky
+                    f"A{su_rk}", na_vars, slansky=slansky
                 )
             if alg == "U":
                 vectors_expr += 1
@@ -358,10 +368,10 @@ def _evaluate_hs_higgs(
             pe_node = pe_node * pe_vector
 
         haar_expr = sp.Integer(1)
-        if alg == "U" or alg == "SU":
-            if rank > 1:
+        if alg in ("U", "SU"):
+            if dim_n > 1:
                 h, _ = haar_measure(
-                    "SU", rank, eps, fugacity_prefix=f"y{idx}", slansky=slansky
+                    "SU", dim_n, eps, fugacity_prefix=f"y{idx}", slansky=slansky
                 )
                 haar_expr *= h
         elif alg in ("USp", "SO") and rank > 0:

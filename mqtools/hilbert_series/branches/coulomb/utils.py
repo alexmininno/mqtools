@@ -16,16 +16,18 @@ import sympy as sp
 
 
 @functools.cache
-def prefactor(m_vec, grading_var=None):
-    """Computes the Casimir prefactor P(t, m) for a single U(N) node.
+def prefactor(m_vec, grading_var=None, algebra="U"):
+    """Computes the Casimir prefactor P(t, m) for a U(N) or SU(N) node.
 
     If m_vec breaks U(N) -> prod U(n_k),
-    P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j)
+    P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j).
+    For SU(N), one overall U(1) factor 1/(1-t) is removed.
 
     Args:
         m_vec: tuple of integers (fluxes), assumed sorted or not
             (Counter handles it).
         grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
+        algebra: Gauge algebra label (``"U"`` or ``"SU"``). Defaults to ``"U"``.
 
     Returns:
         Sympy expression.
@@ -33,25 +35,23 @@ def prefactor(m_vec, grading_var=None):
     if grading_var is None:
         grading_var = sp.Symbol("t")
 
-    # Count multiplicities of each flux value
     counts = Counter(m_vec).values()
-
-    res = 1
+    degrees = []
     for count in counts:
-        # For each block of size 'count', we have a U(count) factor
-        # Contribution is 1 / prod_{j=1}^{count} (1 - grading_var^j)
-        term = 1
-        for j in range(1, count + 1):
-            term *= 1 - grading_var**j
-        res *= 1 / term
+        degrees.extend(range(1, count + 1))
+    if algebra == "SU" and 1 in degrees:
+        degrees.remove(1)
 
-    return res
+    term = 1
+    for j in degrees:
+        term *= 1 - grading_var**j
+    return 1 / term
 
 
 def delta_contribution(quiver, m_map):
     """Computes the monopole dimension Delta(m).
 
-    Supports Unitary (U) and Orthosymplectic (SO/USp) gauge nodes,
+    Supports Unitary (U, SU) and Orthosymplectic (SO/USp) gauge nodes,
     including epsilon parity indicators for SO(odd).
 
     Args:
@@ -78,7 +78,7 @@ def delta_contribution(quiver, m_map):
         eps_v = getattr(node_v, "epsilon", 0)
 
         if u != v:
-            if alg_u == "U" and alg_v == "U":
+            if alg_u in ("U", "SU") and alg_v in ("U", "SU"):
                 pair_sum = sum(abs(x - y) for x in m_u for y in m_v)
                 total += sp.Rational(1, 2) * w * pair_sum
             else:
@@ -93,7 +93,7 @@ def delta_contribution(quiver, m_map):
                 total += term
         else:
             # Self-loop
-            if alg_u == "U":
+            if alg_u in ("U", "SU"):
                 self_sum = sum(
                     abs(m_u[a] - m_u[b])
                     for a in range(len(m_u))
@@ -121,7 +121,7 @@ def delta_contribution(quiver, m_map):
         alg = node.algebra
         eps = getattr(node, "epsilon", 0)
 
-        if alg == "U":
+        if alg in ("U", "SU"):
             vec_sum = sum(
                 abs(m[a] - m[b])
                 for a in range(len(m))
@@ -179,7 +179,7 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
 
     Constructs the polynomial expansion of the residual unbroken gauge group
     contribution up to a specified truncation order `order_2x`. The algorithm
-    handles varying gauge algebras (U, USp, SO) and properly evaluates the
+    handles varying gauge algebras (U, SU, USp, SO) and properly evaluates the
     invariant polynomials matching the unbroken symmetry dictated by the
     magnetic flux vector `m_vec`.
 
@@ -187,7 +187,7 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
         m_vec: Tuple of integers defining the magnetic fluxes.
         order_2x: Integer setting the maximum exponent in the $t^2$ series
             expansion.
-        algebra: String denoting the gauge algebra ("U", "USp", or "SO").
+        algebra: String denoting the gauge algebra ("U", "SU", "USp", or "SO").
             Defaults to "U".
         N: Integer specifying the fundamental rank/dimension for SO algebras.
             Defaults to None.
@@ -200,11 +200,13 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
 
     res = {0: 1}
 
-    if algebra == "U":
+    if algebra in ("U", "SU"):
         counts = Counter(m_vec).values()
         degrees = []
         for count in counts:
             degrees.extend([2 * j for j in range(1, count + 1)])
+        if algebra == "SU" and 2 in degrees:
+            degrees.remove(2)
     elif algebra in ("USp", "SO"):
         fzeros = sum(1 for x in m_vec if x == 0)
         fnonzeros = [abs(x) for x in m_vec if x != 0]
@@ -369,7 +371,11 @@ def estimate_hs_complexity(
             gauge_nodes.append(idx)
 
     if decoupling_node is None:
-        decoupling_node = not has_flavor
+        all_u = all(
+            getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in gauge_nodes
+        )
+        decoupling_node = (not has_flavor) and all_u
 
     gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
     if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
@@ -387,11 +393,13 @@ def estimate_hs_complexity(
 
     num_fluxes = []
     for i, u in enumerate(gauge_nodes):
-        rank = quiver.graph.nodes[u]["data"].rank
-        algebra = getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+        node_u = quiver.graph.nodes[u]["data"]
+        rank = node_u.rank
+        algebra = getattr(node_u, "algebra", "U")
+        flux_len = node_u.N if algebra == "SU" else rank
         f_list_raw = list(
             itertools.combinations_with_replacement(
-                range(max_flux, -max_flux - 1, -1), rank
+                range(max_flux, -max_flux - 1, -1), flux_len
             )
         )
 
@@ -399,6 +407,9 @@ def estimate_hs_complexity(
         for m in f_list_raw:
             if algebra == "U":
                 f_list.append(m)
+            elif algebra == "SU":
+                if sum(m) == 0:
+                    f_list.append(m)
             elif algebra == "USp":
                 if m[-1] >= 0:
                     f_list.append(m)

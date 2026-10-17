@@ -29,6 +29,8 @@ from . import (
     utils,
 )
 from .analysis import (
+    SubgroupList,
+    SymmetryGroup,
     are_isomorphic,
     compute_connection,
     find_all_subgroups,
@@ -42,7 +44,7 @@ from .analysis import (
     is_scaled_affine,
     is_star_shaped,
 )
-from .core import CoreQuiver, QuiverNode
+from .core import CoreQuiver, EdgeList, QuiverNode
 from .deformation import (
     BaseDeformer,
     BaseQuotientSubtraction,
@@ -199,6 +201,8 @@ from .utils import (
     dual_partition,
     sort_algebra_labels,
     symbols,
+    tikz_preamble,
+    to_tikz,
     var,
 )
 
@@ -217,6 +221,7 @@ __all__ = [
     "E7QuiverDatabase",
     "E8QuiverDatabase",
     "EXCEPTIONAL_ORBITS",
+    "EdgeList",
     "HasseDiagram",
     "HighestWeight",
     "NilpotentOrbit",
@@ -236,6 +241,8 @@ __all__ = [
     "StarQuiverDatabase",
     "SubQuiver",
     "SubQuiverIterator",
+    "SubgroupList",
+    "SymmetryGroup",
     "TRhoSigmaMerger",
     "UnitaryQuotientSubtraction",
     "_ParametrizedSpecialEmbeddings",
@@ -364,8 +371,10 @@ __all__ = [
     "t_usp_prime_ranks",
     "t_usp_ranks",
     "tensor_products",
+    "tikz_preamble",
     "to_latex",
     "to_mathematica",
+    "to_tikz",
     "utils",
     "validate_excess",
     "var",

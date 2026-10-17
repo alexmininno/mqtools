@@ -131,8 +131,9 @@ def get_legs_lengths(quiver: Quiver) -> list[int]:
 def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
     r"""Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
 
-    Encodes node ranks, flavor flags, and optionally rebalancing flags into
-    node labels, and edge multiplicities (`weight`) into edge attributes.
+    Encodes node algebras, dimensions, ranks, flavor flags, and optionally
+    rebalancing flags into node labels, and edge multiplicities (`weight`)
+    into edge attributes.
 
     Args:
         quiver (Quiver): The quiver object to hash.
@@ -145,13 +146,15 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
     g = quiver.graph.copy()
     for i, data in g.nodes(data=True):
         node_data = data["data"]
+        alg = getattr(node_data, "algebra", "U")
+        dim_n = getattr(node_data, "N", node_data.rank)
         if include_rebalancing:
             label = (
-                f"{node_data.rank}_{node_data.is_flavor}_"
+                f"{alg}_{dim_n}_{node_data.rank}_{node_data.is_flavor}_"
                 f"{node_data.is_rebalancing}"
             )
         else:
-            label = f"{node_data.rank}_{node_data.is_flavor}"
+            label = f"{alg}_{dim_n}_{node_data.rank}_{node_data.is_flavor}"
         g.nodes[i]["label"] = label
     return nx.weisfeiler_lehman_graph_hash(
         g, node_attr="label", edge_attr="weight"
@@ -163,8 +166,9 @@ def are_isomorphic(
 ) -> bool:
     r"""Checks whether two magnetic quivers are graph-isomorphic.
 
-    Compares underlying graph topologies, edge weights, node ranks, flavor
-    flags, and optionally rebalancing flags via the VF2 isomorphism algorithm.
+    Compares underlying graph topologies, edge weights, node algebras,
+    dimensions, ranks, flavor flags, and optionally rebalancing flags via
+    the VF2 isomorphism algorithm.
 
     Args:
         quiver1 (Quiver): First quiver to compare.
@@ -183,12 +187,20 @@ def are_isomorphic(
         node_match=(
             (
                 lambda d1, d2: d1["data"].rank == d2["data"].rank
+                and getattr(d1["data"], "N", d1["data"].rank)
+                == getattr(d2["data"], "N", d2["data"].rank)
+                and getattr(d1["data"], "algebra", "U")
+                == getattr(d2["data"], "algebra", "U")
                 and d1["data"].is_flavor == d2["data"].is_flavor
                 and d1["data"].is_rebalancing == d2["data"].is_rebalancing
             )
             if include_rebalancing
             else (
                 lambda d1, d2: d1["data"].rank == d2["data"].rank
+                and getattr(d1["data"], "N", d1["data"].rank)
+                == getattr(d2["data"], "N", d2["data"].rank)
+                and getattr(d1["data"], "algebra", "U")
+                == getattr(d2["data"], "algebra", "U")
                 and d1["data"].is_flavor == d2["data"].is_flavor
             )
         ),
@@ -434,18 +446,210 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
     return partitions
 
 
-def get_symmetries(quiver: Quiver) -> list[list[tuple[int, ...]]]:
+def _format_cycle_element(cycles: list[tuple[int, ...]]) -> str:
+    """Format a permutation given as disjoint cycle tuples into cycle string."""
+    if not cycles:
+        return "id"
+    return "".join(f"({' '.join(str(x) for x in c)})" for c in cycles)
+
+
+def _element_order(cycles: list[tuple[int, ...]]) -> int:
+    """Return the group order of a permutation from its cycle lengths."""
+    if not cycles:
+        return 1
+    order = 1
+    for c in cycles:
+        order = int(np.lcm(order, len(c)))
+    return order
+
+
+def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
+    """Identify the isomorphism class of a small finite permutation group."""
+    order = len(elements)
+    if order == 0:
+        return "∅"
+    if order == 1:
+        return "1"
+    if order == 2:
+        return "Z2"
+    if order == 3:
+        return "Z3"
+    if order == 5:
+        return "Z5"
+    if order == 7:
+        return "Z7"
+
+    elem_orders = sorted(_element_order(g) for g in elements)
+    max_ord = elem_orders[-1]
+
+    if order == 4:
+        return "Z4" if max_ord == 4 else "Z2 x Z2"
+    if order == 6:
+        return "Z6" if max_ord == 6 else "S3"
+    if order == 8:
+        if max_ord == 8:
+            return "Z8"
+        if elem_orders.count(2) == 7:
+            return "Z2^3"
+        if elem_orders.count(4) == 2 and elem_orders.count(2) == 5:
+            return "D4"
+        if elem_orders.count(4) == 6:
+            return "Q8"
+        return "Z4 x Z2"
+    if order == 12 and elem_orders.count(3) == 8:
+        return "A4"
+    if order == 24 and max_ord == 4 and elem_orders.count(4) == 6:
+        return "S4"
+    return f"G(|G|={order})"
+
+
+class SymmetryGroup(list):
+    """List of quiver automorphisms in disjoint cycle tuple representation.
+
+    Subclasses ``list`` so existing code expecting
+    ``list[list[tuple[int, ...]]]`` (such as wreathed Hilbert series and
+    subgroup enumeration) operates without modification, while providing
+    human-readable cycle notation, isomorphism-type detection, and dictionary
+    conversion.
+    """
+
+    def __init__(
+        self,
+        elements: list[list[tuple[int, ...]]] | None = None,
+        nodes: list[int] | None = None,
+    ) -> None:
+        """Initialize the SymmetryGroup.
+
+        Args:
+            elements (list[list[tuple[int, ...]]] | None): Disjoint cycle tuple
+                representations of the group elements.
+            nodes (list[int] | None): Graph node indices acted upon by the
+                group. Defaults to None.
+        """
+        super().__init__(elements or [])
+        self.nodes = list(nodes) if nodes is not None else []
+
+    @property
+    def order(self) -> int:
+        """int: Order (number of elements) of the symmetry group."""
+        return len(self)
+
+    @property
+    def name(self) -> str:
+        """str: Isomorphism class label of the finite group."""
+        return _identify_finite_group(list(self))
+
+    def cycle_strings(self) -> list[str]:
+        """Return each permutation formatted in cycle notation.
+
+        Returns:
+            list[str]: Cycle strings such as ``['id', '(0 2)']``.
+        """
+        return [_format_cycle_element(g) for g in self]
+
+    def to_dicts(self, nodes: list[int] | None = None) -> list[dict[int, int]]:
+        """Convert each permutation to a full node-to-node mapping dictionary.
+
+        Args:
+            nodes (list[int] | None): Explicit node index list. If None, uses
+                ``self.nodes`` or the union of indices appearing in cycles.
+
+        Returns:
+            list[dict[int, int]]: List of permutation dictionaries.
+        """
+        node_set = set(nodes if nodes is not None else self.nodes)
+        for g in self:
+            for c in g:
+                node_set.update(c)
+        sorted_nodes = sorted(node_set)
+
+        dicts: list[dict[int, int]] = []
+        for g in self:
+            mapping = {n: n for n in sorted_nodes}
+            for c in g:
+                for idx, u in enumerate(c):
+                    mapping[u] = c[(idx + 1) % len(c)]
+            dicts.append(mapping)
+        return dicts
+
+    def __str__(self) -> str:
+        """Return concise cycle-notation summary of the symmetry group."""
+        cycles_str = ", ".join(self.cycle_strings())
+        return f"SymmetryGroup({self.name}, order={self.order}: [{cycles_str}])"
+
+    def __repr__(self) -> str:
+        """Return detailed representation of the symmetry group."""
+        return self.__str__()
+
+    def _repr_html_(self) -> str:
+        """Render an HTML summary table for Jupyter notebooks."""
+        rows = "".join(
+            f"<tr><td style='padding:2px 8px;'>{idx}</td>"
+            f"<td style='padding:2px 8px;'><code>{_format_cycle_element(g)}"
+            f"</code></td>"
+            f"<td style='padding:2px 8px;'>{_element_order(g)}</td></tr>"
+            for idx, g in enumerate(self)
+        )
+        return (
+            f"<div><strong>SymmetryGroup</strong>: <code>{self.name}</code> "
+            f"(order {self.order})"
+            "<table style='margin-top:4px;border-collapse:collapse;'>"
+            "<thead><tr><th style='padding:2px 8px;text-align:left;'>#</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Cycle</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Order</th></tr>"
+            f"</thead><tbody>{rows}</tbody></table></div>"
+        )
+
+
+class SubgroupList(list):
+    """List of :class:`SymmetryGroup` subgroups ordered by group size."""
+
+    def __str__(self) -> str:
+        """Return a summary of all subgroups and their isomorphism classes."""
+        items = ", ".join(
+            f"{sg.name} (order {sg.order}: [{', '.join(sg.cycle_strings())}])"
+            for sg in self
+        )
+        return f"SubgroupList(count={len(self)}: [{items}])"
+
+    def __repr__(self) -> str:
+        """Return detailed representation of the subgroup list."""
+        return self.__str__()
+
+    def _repr_html_(self) -> str:
+        """Render an HTML table of all subgroups for Jupyter notebooks."""
+        rows = "".join(
+            f"<tr><td style='padding:2px 8px;'>{idx}</td>"
+            f"<td style='padding:2px 8px;'><code>{sg.name}</code></td>"
+            f"<td style='padding:2px 8px;'>{sg.order}</td>"
+            f"<td style='padding:2px 8px;'><code>"
+            f"{', '.join(sg.cycle_strings())}</code></td></tr>"
+            for idx, sg in enumerate(self)
+        )
+        return (
+            f"<div><strong>SubgroupList</strong> ({len(self)} subgroups)"
+            "<table style='margin-top:4px;border-collapse:collapse;'>"
+            "<thead><tr><th style='padding:2px 8px;text-align:left;'>#</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Group</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Order</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Elements</th></tr>"
+            f"</thead><tbody>{rows}</tbody></table></div>"
+        )
+
+
+def get_symmetries(quiver: Quiver) -> SymmetryGroup:
     """Computes the structural automorphism group of the quiver.
 
-    The group is returned as a list of permutations, where each permutation
-    is represented by its disjoint cycle tuples. Nodes are matched based on
-    rank, algebra, and flavor status, while edges are matched by weight.
+    The group is returned as a :class:`SymmetryGroup` (subclass of ``list``),
+    where each permutation is represented by its disjoint cycle tuples. Nodes
+    are matched based on rank, defining dimension ``N``, algebra, and flavor
+    status, while edges are matched by weight.
 
     Args:
         quiver (Quiver): The quiver object.
 
     Returns:
-        List[List[Tuple[int, ...]]]: The automorphism group elements.
+        SymmetryGroup: Automorphism group elements in disjoint cycle notation.
     """
     from networkx.algorithms import isomorphism
 
@@ -456,6 +660,7 @@ def get_symmetries(quiver: Quiver) -> list[list[tuple[int, ...]]]:
             return True
         return (
             d1.rank == d2.rank
+            and getattr(d1, "N", d1.rank) == getattr(d2, "N", d2.rank)
             and getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U")
             and d1.is_flavor == d2.is_flavor
         )
@@ -484,25 +689,26 @@ def get_symmetries(quiver: Quiver) -> list[list[tuple[int, ...]]]:
                     cycles.append(tuple(cycle))
         group_cycles.append(cycles)
 
-    return group_cycles
+    group_cycles.sort(key=lambda g: (len(g), g))
+    return SymmetryGroup(group_cycles, nodes=nodes)
 
 
 def generate_subgroup(
     generators: list[list[tuple[int, ...]]], nodes: list[int]
-) -> list[list[tuple[int, ...]]]:
+) -> SymmetryGroup:
     """Generates the closed subgroup from a list of permutation generators.
 
     This function iteratively applies group composition starting from the
     identity permutation to find the complete subgroup closure.
 
     Args:
-        generators (List[List[Tuple[int, ...]]]): A list of generators, where
+        generators (list[list[tuple[int, ...]]]): A list of generators, where
             each is a list of disjoint cycle tuples.
-        nodes (List[int]): The list of node identifiers being permuted.
+        nodes (list[int]): The list of node identifiers being permuted.
 
     Returns:
-        List[List[Tuple[int, ...]]]: The generated subgroup, formatted as
-            disjoint cycle tuples.
+        SymmetryGroup: The generated subgroup, formatted as disjoint cycle
+        tuples.
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
@@ -541,18 +747,19 @@ def generate_subgroup(
     while queue:
         curr = queue.pop(0)
         for g in gen_perms:
-            # Composition: next_state[i] = g[curr[i]]
             next_state = tuple(g[curr[i]] for i in range(n_nodes))
             if next_state not in subgroup_perms:
                 subgroup_perms.add(next_state)
                 queue.append(next_state)
 
-    return [perm_to_cycles(p) for p in subgroup_perms]
+    elems = [perm_to_cycles(p) for p in subgroup_perms]
+    elems.sort(key=lambda g: (len(g), g))
+    return SymmetryGroup(elems, nodes=nodes)
 
 
 def find_all_subgroups(
     group: list[list[tuple[int, ...]]], nodes: list[int]
-) -> list[list[list[tuple[int, ...]]]]:
+) -> SubgroupList:
     """Computes all possible subgroups of a given symmetry group.
 
     Given the full symmetry group (as a list of disjoint cycle tuples), this
@@ -565,8 +772,8 @@ def find_all_subgroups(
         nodes (list[int]): The list of node identifiers.
 
     Returns:
-        list[list[list[tuple[int, ...]]]]: A list of subgroups, sorted by their
-            order (size).
+        SubgroupList: A list of :class:`SymmetryGroup` subgroups, sorted by
+        their order (size).
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
@@ -596,11 +803,9 @@ def find_all_subgroups(
                     cycles.append(tuple(cycle))
         return cycles
 
-    # Convert all group elements to permutations
     perms = [cycles_to_perm(g) for g in group]
     id_perm = tuple(range(n_nodes))
 
-    # Precompute cyclic subgroups for every element
     cyclic_subgroups = []
     for p in perms:
         curr = p
@@ -610,29 +815,24 @@ def find_all_subgroups(
             curr = tuple(p[curr[i]] for i in range(n_nodes))
         cyclic_subgroups.append(frozenset(subgroup))
 
-    # Start with cyclic subgroups
     all_subgroups = set(cyclic_subgroups)
     queue = list(all_subgroups)
 
-    # Iteratively join subgroups to find all closures
     while queue:
         curr_subgroup = queue.pop(0)
         for cyc in cyclic_subgroups:
-            # We want to find the closure of curr_subgroup U cyc
             if not cyc.issubset(curr_subgroup):
                 new_subgroup_set = set(curr_subgroup)
                 q = list(cyc)
                 while q:
                     elem = q.pop(0)
                     for existing in list(new_subgroup_set):
-                        # Compose elem * existing
                         new_elem = tuple(
                             elem[existing[i]] for i in range(n_nodes)
                         )
                         if new_elem not in new_subgroup_set:
                             new_subgroup_set.add(new_elem)
                             q.append(new_elem)
-                        # Compose existing * elem
                         new_elem2 = tuple(
                             existing[elem[i]] for i in range(n_nodes)
                         )
@@ -645,6 +845,10 @@ def find_all_subgroups(
                     all_subgroups.add(new_fs)
                     queue.append(new_fs)
 
-    # Convert back to cycle notation and sort by order
-    result = [[perm_to_cycles(p) for p in sg] for sg in all_subgroups]
-    return sorted(result, key=len)
+    result = []
+    for sg in all_subgroups:
+        elems = [perm_to_cycles(p) for p in sg]
+        elems.sort(key=lambda g: (len(g), g))
+        result.append(SymmetryGroup(elems, nodes=nodes))
+    result.sort(key=lambda sg: (len(sg), sg.cycle_strings()))
+    return SubgroupList(result)
