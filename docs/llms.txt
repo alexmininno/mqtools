@@ -4,18 +4,18 @@ Use these functions and classes by importing them directly from mqtools (e.g., `
 
 class AffineDynkinQuivers(rank_limit: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, algebra: str | list[str] | None = None, unique: bool = True): Database of Affine Dynkin Quivers up to a given algebra rank.
 class BaseDeformer(quiver: mqtools.quiver.Quiver): Base class for Quiver deformations and subtractions.
-class BaseDiagram(quiver: mqtools.quiver.Quiver): Base class for hierarchical diagram generation.
+class BaseDiagram(quiver: 'Quiver', auto_build: 'bool' = False, **build_kwargs: 'Any'): Base class for hierarchical diagram generation.
 class BaseQuotientSubtraction(quiver: mqtools.quiver.Quiver): Base class for evaluating quotient quiver subtractions on moduli space.
 class BranchingEngine(*args, **kwargs): Computes maximal subalgebras and corresponding projection matrices.
 class ClassicalQuotientSubtraction(quiver: mqtools.quiver.Quiver, target_graph_type: str, subtraction_type: str = 'SO'): Implements classical quotient quiver subtractions.
 class CoreQuiver(node_list: 'list[QuiverNode | int | str | dict[str, Any]]', edges_list: 'list[tuple[int, int] | tuple[int, int, Any]]', graph_type: 'str' = 'A'): Core Quiver class handling graph structure and basic operations.
-class DeformerDiagram(quiver: mqtools.quiver.Quiver): Constructs a directed graph of valid quiver deformations (transitions).
+class DeformerDiagram(quiver: 'Quiver', auto_build: 'bool' = False, **build_kwargs: 'Any'): Constructs a directed graph of valid quiver deformations (transitions).
 class DiskQueue(directory: str, N: int, hb: int): A disk-based queue implementation for large-scale BFS.
 class DynkinDiagram(*args, **kwargs): Database of Finite Dynkin Diagrams.
 class E7QuiverDatabase(N: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Specialized generator for E7-type star-shaped quivers.
 class E8QuiverDatabase(N: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U'): Specialized generator for E8-type star-shaped quivers.
 class EdgeList(*args, **kwargs): List of ``(u, v, weight)`` edge tuples that is also callable.
-class HasseDiagram(quiver: mqtools.quiver.Quiver): Constructs a Hasse diagram of quiver subtractions.
+class HasseDiagram(quiver: 'Quiver', auto_build: 'bool' = False, **build_kwargs: 'Any'): Constructs a Hasse diagram of quiver subtractions.
 class HighestWeight(*args, **kwargs): Highest weight Dynkin vector carrying representation metadata.
 class NilpotentOrbit(algebra: str, label: str, dim: int, weighted_dynkin: list[int], centralizer: str = '-', partition: list[int] | None = None): Represents a nilpotent orbit $\mathcal{O}_e$ in algebra $\mathfrak{g}$.
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and branching embeddings.
@@ -99,7 +99,7 @@ def hilbert_series_higgs_branch(quiver: 'Quiver', order: 'int' = 10, refined: 'b
 def hwg_to_hs(expr, algebra, hw_fugacities, fugacities=None, grading_var=None, order=10, as_list=False): Inverts HWG mapping to reconstruct algebraic Hilbert series.
 def identify_algebra(expr, source_fugacities, target_fugacities=None, depth: int = 2, nodes=None, allow_inverses: bool = False, return_all: bool = False, verbose: bool = False): Identify Lie algebra and evaluate fugacity isomorphism map.
 def index_of(root_space: mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool = False) -> int: Computes the Dynkin index of an irreducible representation.
-def interactive_spine_plot(hasse_diagram: mqtools.diagrams.hasse.HasseDiagram, filename: str = 'spine_plot.png', spine_choice: int | None = None, **kwargs): Renders a maximal totally ordered sub-chain from a Hasse diagram.
+def interactive_spine_plot(hasse_diagram: 'HasseDiagram', filename: 'str | None' = None, spine_choice: 'int | str | None' = None, side_by_side: 'bool' = False, save_to: 'str | None' = None, **kwargs: 'Any') -> 'Any': Render one or more maximal totally ordered sub-chains from a Hasse diagram.
 def irrep_character(algebra, highest_weight, fugacities=None, slansky: bool = False): Compute representation character polynomial.
 def is_complex_irrep(algebra: str, highest_weight: tuple, slansky: bool = False) -> bool: Assesses whether an irreducible representation is complex.
 def is_e_shaped(quiver: mqtools.quiver.Quiver, algebra: str) -> bool: Checks if quiver leg lengths match an E-series Dynkin diagram.
@@ -121,7 +121,7 @@ def pe(expr, variables=None, order=10, as_list=False, fugacities=None): Plethyst
 def pef(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
 def pl(expr, variables=None, order=10, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
 def plf(expr, variables=None, order=10, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
-def plot_quiver(quiver: mqtools.quiver.Quiver, label: str = 'rank', ax=None, node_size: int = 1200, font_size: int = 12): Plots the quiver graph using NetworkX and Matplotlib.
+def plot_quiver(quiver: 'Quiver', ax: 'Any' = None, layout: 'str | dict[int, tuple[float, float]]' = 'auto', label: 'str' = 'N', show_legend: 'bool | None' = None, title: 'str | None' = None, figsize: 'tuple[float, float] | None' = None, filename: 'str | None' = None, save_to: 'str | None' = None, dpi: 'int' = 300, show: 'bool' = True, return_fig: 'bool' = False, layout_seed: 'int' = 42, node_size: 'int' = 900, font_size: 'int' = 10, edge_color: 'str' = 'black') -> 'Figure | None': Plot a magnetic quiver graph using NetworkX and Matplotlib.
 def prefactor(m_vec, grading_var=None, algebra='U'): Computes the Casimir prefactor P(t, m) for a U(N) or SU(N) node.
 def prefactor_series_2x(m_vec, order_2x, algebra='U', N=None): Generates the Taylor expansion of Casimir prefactor $P(t, m)$ for $t^2$.
 def process_hb_seeds(hb, seeds, current_max_depth, output_dir): Worker function to process seeds for a specific (N, HB).

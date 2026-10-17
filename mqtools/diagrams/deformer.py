@@ -55,6 +55,7 @@ class DeformerDiagram(BaseDiagram):
             max_depth (int, optional): The maximum depth to traverse in the
                 deformation tree.
         """
+        self._reset_state()
         root_id = self._add_quiver_node(self.quiver)
         target_hb = self.quiver.dim_hb()
 
@@ -122,6 +123,9 @@ class DeformerDiagram(BaseDiagram):
                 if result_id not in processed:
                     queue.append((result_id, depth + 1))
 
+        self._built = True
+        return self
+
     def plot(self, **kwargs):
         """Renders the directed graph of valid quiver deformations.
 
@@ -133,8 +137,10 @@ class DeformerDiagram(BaseDiagram):
             **kwargs: Arbitrary keyword arguments passed directly to the
                 `BaseDiagram.plot` method.
         """
+        self._ensure_built()
         if "title" not in kwargs:
             kwargs["title"] = "Deformer Diagram of Quiver Deformations"
         if "node_color" not in kwargs:
             kwargs["node_color"] = "lightgreen"
-        super().plot(**kwargs)
+        return super().plot(**kwargs)
+

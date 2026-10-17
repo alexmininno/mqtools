@@ -658,24 +658,79 @@ class Quiver(CoreQuiver):
 
     def plot(
         self,
-        label: str = "rank",
-        ax=None,
-        node_size: int = 500,
-        font_size: int = 12,
-    ) -> None:
-        """Plots the quiver using NetworkX and Matplotlib.
+        ax: Any = None,
+        layout: str | dict[int, tuple[float, float]] = "auto",
+        label: str = "N",
+        show_legend: bool | None = None,
+        title: str | None = None,
+        figsize: tuple[float, float] | None = None,
+        filename: str | None = None,
+        save_to: str | None = None,
+        dpi: int = 300,
+        show: bool = True,
+        return_fig: bool = False,
+        layout_seed: int = 42,
+        node_size: int = 900,
+        font_size: int = 10,
+        edge_color: str = "black",
+    ) -> Any:
+        r"""Plot the quiver graph using NetworkX and Matplotlib.
 
         Args:
-            label (str): The node attribute to display as label (e.g., 'rank'
-                or 'excess_number').
-            ax (matplotlib.axes.Axes, optional): The axes to plot on. If None,
-                uses current axes.
-            node_size (int): Size of the nodes.
-            font_size (int): Size of the font for node labels.
+            ax (Any, optional): Target Matplotlib ``Axes``. If a string is
+                passed positionally, it is interpreted as ``label``. Defaults
+                to None.
+            layout (str | dict): Graph layout mode (``"auto"``, ``"linear"``,
+                ``"kamada_kawai"``, ``"spring"``, ``"spectral"``,
+                ``"circular"``) or a coordinate dictionary. Defaults to
+                ``"auto"``.
+            label (str): Node label mode (``"N"``, ``"algebra"``, ``"index"``,
+                ``"excess"``, ``"rank"``, ``"excess_number"``, ``"cluster"``,
+                or ``"count"``). Defaults to ``"N"``.
+            show_legend (bool | None, optional): Whether to display a color and
+                shape legend. Defaults to None (auto-enabled when multiple
+                algebras are present).
+            title (str | None, optional): Optional figure/axes title. Defaults
+                to None.
+            figsize (tuple[float, float] | None, optional): Figure dimensions
+                ``(width, height)`` in inches. Defaults to None.
+            filename (str | None, optional): Output path to save the figure.
+                Defaults to None.
+            save_to (str | None, optional): Alias for ``filename``. Defaults to
+                None.
+            dpi (int): Resolution in dots per inch when saving. Defaults to 300.
+            show (bool): Whether to call ``plt.show()`` when ``ax`` is None.
+                Defaults to True.
+            return_fig (bool): If True, return the ``matplotlib.figure.Figure``
+                instance. Defaults to False.
+            layout_seed (int): Random seed for spring layout. Defaults to 42.
+            node_size (int): Marker size for nodes. Defaults to 900.
+            font_size (int): Font size for node and edge labels. Defaults to 10.
+            edge_color (str): Color of graph edges. Defaults to ``"black"``.
+
+        Returns:
+            Figure | None: The Matplotlib ``Figure`` if ``return_fig=True``,
+            else None.
         """
-        plotting.plot_quiver(
-            self, label=label, ax=ax, node_size=node_size, font_size=font_size
+        return plotting.plot_quiver(
+            self,
+            ax=ax,
+            layout=layout,
+            label=label,
+            show_legend=show_legend,
+            title=title,
+            figsize=figsize,
+            filename=filename,
+            save_to=save_to,
+            dpi=dpi,
+            show=show,
+            return_fig=return_fig,
+            layout_seed=layout_seed,
+            node_size=node_size,
+            font_size=font_size,
+            edge_color=edge_color,
         )
+
 
     def get_subgroups(self) -> analysis.SubgroupList:
         """Computes structural automorphism subgroups of the quiver.

@@ -4,6 +4,11 @@ Provides graph-building workflows, layout engines, and Matplotlib rendering
 utilities for hierarchical moduli space directed graphs.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any
+
 import matplotlib.pyplot as plt
 import networkx as nx
 
@@ -11,45 +16,149 @@ from ..quiver import Quiver
 from ..utils import sort_algebra_labels
 
 
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
+
+def _normalize_diagram_key(key: int | str) -> int | str:
+    """Normalize a diagram node identifier (e.g. ``0``, ``"Q0"``, ``"0"``)."""
+    if isinstance(key, int):
+        return key
+    if isinstance(key, str):
+        s = key.strip()
+        if len(s) > 1 and s[0] in ("Q", "q") and s[1:].isdigit():
+            return int(s[1:])
+        if s.isdigit():
+            return int(s)
+    return key
+
+
+class _TheoryStore(dict):
+    """Dictionary mapping integer node IDs (and ``'Q0'`` aliases) to Quivers."""
+
+    def __getitem__(self, key: int | str) -> Quiver:
+        norm = _normalize_diagram_key(key)
+        return super().__getitem__(norm)
+
+    def __contains__(self, key: object) -> bool:
+        if isinstance(key, (int, str)):
+            norm = _normalize_diagram_key(key)
+            return super().__contains__(norm)
+        return super().__contains__(key)
+
+    def get(self, key: int | str, default: Any = None) -> Any:
+        norm = _normalize_diagram_key(key)
+        return super().get(norm, default)
+
+
 class BaseDiagram:
     """Base class for hierarchical diagram generation.
 
-    This class provides the core engine for maintaining a directed graph of
-    `Quiver` objects (theories). It handles isomorphism checking,
-    Weisfeiler-Lehman hashing for fast node lookups, and provides robust layout
-    and plotting capabilities (hierarchical, dimensional, circular, spring).
+    Maintains a directed graph of :class:`Quiver` objects (theories),
+    deduplicating nodes via Weisfeiler--Lehman hashing and isomorphism checks,
+    and providing hierarchical, dimensional, circular, and spring layouts.
     """
 
-    def __init__(self, quiver: Quiver):
-        """Initializes the diagram engine for a given parent quiver.
+    def __init__(
+        self,
+        quiver: Quiver,
+        auto_build: bool = False,
+        **build_kwargs: Any,
+    ) -> None:
+        """Initialize the diagram engine for a given parent quiver.
 
         Args:
-            quiver (Quiver): The initial quiver defining the parent
-                theory.
+            quiver (Quiver): The initial quiver defining the parent theory.
+            auto_build (bool): If True, immediately call ``self.build()`` upon
+                initialization. Defaults to False.
+            **build_kwargs (Any): Default keyword arguments forwarded to
+                :meth:`build` when built automatically or lazily.
         """
         self.quiver = quiver
-        self.graph = nx.DiGraph()
-        # theory_store: {node_id: Quiver}
-        self.theory_store: dict[int, Quiver] = {}
-        # hash_map: {hash_str: [node_id1, node_id2, ...]}
+        self._built: bool = False
+        self._build_kwargs: dict[str, Any] = dict(build_kwargs)
+        self.graph: nx.DiGraph = nx.DiGraph()
+        self.theory_store: _TheoryStore = _TheoryStore()
         self.hash_map: dict[str, list[int]] = {}
+        self._node_counter: int = 0
+        if auto_build:
+            self.build(**self._build_kwargs)
+
+    def _reset_state(self) -> None:
+        """Reset internal graph and theory stores before building."""
+        self.graph = nx.DiGraph()
+        self.theory_store = _TheoryStore()
+        self.hash_map = {}
         self._node_counter = 0
+
+    def _ensure_built(self) -> None:
+        """Lazily build the diagram if it has not been constructed yet."""
+        if (
+            not self._built
+            and len(self.theory_store) == 0
+            and type(self) is not BaseDiagram
+        ):
+            self.build(**self._build_kwargs)
 
     @property
     def parent_quiver(self) -> Quiver:
-        """Compatibility property for legacy parent_quiver access."""
+        """Compatibility property for legacy ``parent_quiver`` access."""
         return self.quiver
 
+    @property
+    def diagram(self) -> nx.DiGraph:
+        """Return the underlying NetworkX ``DiGraph`` (alias for ``graph``)."""
+        self._ensure_built()
+        return self.graph
+
+    @property
+    def nodes(self) -> list[int]:
+        """Return the list of node IDs in the diagram."""
+        self._ensure_built()
+        return list(self.graph.nodes())
+
+    @property
+    def edges(self) -> list[tuple[int, int, dict[str, Any]]]:
+        """Return the list of directed transition edges ``(u, v, data)``."""
+        self._ensure_built()
+        return [(u, v, dict(d)) for u, v, d in self.graph.edges(data=True)]
+
+    @property
+    def theories(self) -> _TheoryStore:
+        """Return mapping of diagram node IDs (``0`` or ``'Q0'``) to Quivers."""
+        self._ensure_built()
+        return self.theory_store
+
+    def __len__(self) -> int:
+        """Return the number of quiver theories in the diagram."""
+        self._ensure_built()
+        return len(self.theory_store)
+
+    def __iter__(self) -> Iterator[int]:
+        """Iterate over the integer node IDs in the diagram."""
+        self._ensure_built()
+        return iter(self.theory_store)
+
+    def __contains__(self, key: int | str) -> bool:
+        """Check whether a node ID (``0`` or ``'Q0'``) is in the diagram."""
+        self._ensure_built()
+        return key in self.theory_store
+
+    def __getitem__(self, key: int | str) -> Quiver:
+        """Retrieve a Quiver by integer ID ``0`` or string label ``'Q0'``."""
+        self._ensure_built()
+        if key not in self.theory_store:
+            raise KeyError(
+                f"Theory node {key!r} not found in {self.__class__.__name__}."
+            )
+        return self.theory_store[key]
+
     def _get_quiver_hash(self, quiver: Quiver) -> str:
-        """Generates a Weisfeiler-Lehman graph hash for a quiver."""
+        """Generate a Weisfeiler--Lehman graph hash for a quiver."""
         return quiver.get_wl_hash(include_rebalancing=True)
 
     def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
-        """Checks if two quivers are isomorphic.
-
-        Default implementation checks rank, flavor, and rebalancing.
-        Override in subclasses if needed.
-        """
+        """Check whether two quivers are isomorphic."""
         return quiver1.is_isomorphic(quiver2, include_rebalancing=True)
 
     def _find_existing_node(self, quiver: Quiver) -> int | None:
@@ -80,14 +189,11 @@ class BaseDiagram:
         self.graph.add_node(node_id)
         return node_id
 
-    def build(self, **kwargs):
-        """Constructs the hierarchical directed graph of theories.
-
-        This method must be overridden by subclasses to define the specific
-        generation algorithm.
+    def build(self, **kwargs: Any) -> BaseDiagram:
+        """Construct the hierarchical directed graph of theories.
 
         Args:
-            **kwargs: Additional parameters for diagram generation.
+            **kwargs (Any): Additional parameters for diagram generation.
 
         Raises:
             NotImplementedError: Subclasses must implement this method.
@@ -95,16 +201,18 @@ class BaseDiagram:
         raise NotImplementedError("Subclasses must implement build.")
 
     def _get_levels(self) -> dict[int, int]:
-        """Computes the topological level of each node in the directed graph.
+        """Compute the topological level of each node in the directed graph.
 
         The level corresponds to the longest path from the source node (node
         0). In the presence of a cycle, the computation falls back to the
         shortest path length from the source.
 
         Returns:
-            Dict[int, int]: A dictionary mapping node IDs to their topological
-                level.
+            dict[int, int]: Dictionary mapping node IDs to their topological
+            level.
         """
+        if not self.graph.nodes:
+            return {}
         levels = {0: 0}
         try:
             for node in nx.topological_sort(self.graph):
@@ -116,28 +224,27 @@ class BaseDiagram:
                 else:
                     levels[node] = 0
         except nx.NetworkXUnfeasible:
-            # Cycle detected
             levels = dict(nx.single_source_shortest_path_length(self.graph, 0))
         return levels
 
     def _hierarchical_layout(self) -> dict[int, list[float]]:
-        """Computes a hierarchical layout for the directed graph.
+        """Compute a hierarchical layout for the directed graph.
 
         Nodes are arranged into horizontal layers according to their
         topological level.
 
         Returns:
-            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$
-                coordinates.
+            dict[int, list[float]]: Dictionary mapping node IDs to $(x, y)$
+            coordinates.
         """
         levels = self._get_levels()
-        level_map = {}
+        level_map: dict[int, list[int]] = {}
         for node, level in levels.items():
             if level not in level_map:
                 level_map[level] = []
             level_map[level].append(node)
 
-        pos = {}
+        pos: dict[int, list[float]] = {}
         max_level = max(level_map.keys()) if level_map else 0
 
         for level, nodes in level_map.items():
@@ -149,18 +256,17 @@ class BaseDiagram:
         return pos
 
     def _dimension_layout(self) -> dict[int, list[float]]:
-        r"""Computes a layout based on the Higgs branch dimension.
+        r"""Compute a layout based on the Higgs branch dimension.
 
         Nodes are arranged into horizontal layers corresponding to
         $\dim_{\mathbb{H}} \mathcal{H}$.
 
         Returns:
-            Dict[int, List[float]]: A dictionary mapping node IDs to $(x, y)$
-                coordinates.
+            dict[int, list[float]]: Dictionary mapping node IDs to $(x, y)$
+            coordinates.
         """
-        pos = {}
+        pos: dict[int, list[float]] = {}
         dims = {i: q.dim_hb() for i, q in self.theory_store.items()}
-        # Handle empty case
         if not dims:
             return {}
 
@@ -168,7 +274,7 @@ class BaseDiagram:
         min_dim = min(dims.values())
         span = max_dim - min_dim
 
-        dim_map = {}
+        dim_map: dict[int, list[int]] = {}
         for node_id, dim in dims.items():
             if dim not in dim_map:
                 dim_map[dim] = []
@@ -191,24 +297,51 @@ class BaseDiagram:
         hide_nodes: bool = False,
         title: str = "Diagram",
         node_color: str = "lightblue",
-    ):
-        """Plots the directed graph diagram of theories.
+        ax: Any = None,
+        figsize: tuple[float, float] | None = None,
+        save_to: str | None = None,
+        dpi: int = 300,
+        show: bool = True,
+        return_fig: bool = False,
+    ) -> Figure | None:
+        """Plot the directed graph diagram of theories.
 
         Args:
-            filename (str, optional): If provided, saves the plot to this file
-                path. Otherwise, displays the plot interactively.
-            layout (str): The graph layout algorithm to use. Options are
-                'hierarchical', 'dimension', 'circular', or 'spring'. Defaults
-                to 'hierarchical'.
+            filename (str | None, optional): If provided, saves the plot to
+                this file path. Defaults to None.
+            layout (str): Graph layout algorithm (``"hierarchical"``,
+                ``"dimension"``, ``"circular"``, or ``"spring"``). Defaults to
+                ``"hierarchical"``.
             draw_quivers (bool): If True, draws mini quiver plots inside the
-                diagram nodes.
-            quiver_size (float): The relative size of the mini quivers when
-                `draw_quivers=True`.
-            hide_nodes (bool): If True, hides the underlying networkx nodes
-                when drawing quivers.
-            title (str): The title of the plot.
-            node_color (str): The color of the networkx nodes.
+                diagram nodes. Defaults to False.
+            quiver_size (float): Relative size of the mini quivers when
+                ``draw_quivers=True``. Defaults to 0.15.
+            hide_nodes (bool): If True, hides the underlying NetworkX nodes
+                when drawing quivers. Defaults to False.
+            title (str): Title of the plot. Defaults to ``"Diagram"``.
+            node_color (str): Fill color of the NetworkX nodes. Defaults to
+                ``"lightblue"``.
+            ax (Any, optional): Target Matplotlib ``Axes``. If None, creates a
+                new figure. Defaults to None.
+            figsize (tuple[float, float] | None, optional): Figure size
+                ``(width, height)`` in inches. Defaults to ``(12, 8)``.
+            save_to (str | None, optional): Alias for ``filename``. Defaults to
+                None.
+            dpi (int): Resolution in dots per inch when saving to ``filename``.
+                Defaults to 300.
+            show (bool): Whether to call ``plt.show()`` when ``filename`` is
+                None and ``ax`` was not externally provided. Defaults to True.
+            return_fig (bool): If True, return the ``matplotlib.figure.Figure``
+                instance. Defaults to False.
+
+        Returns:
+            Figure | None: The Matplotlib ``Figure`` if ``return_fig=True``,
+            else None.
         """
+        if filename is None and save_to is not None:
+            filename = save_to
+        self._ensure_built()
+
         if layout == "hierarchical":
             pos = self._hierarchical_layout()
         elif layout == "dimension":
@@ -221,16 +354,24 @@ class BaseDiagram:
             except ImportError:
                 pos = nx.circular_layout(self.graph)
 
-        plt.figure(figsize=(12, 8))
+        created_fig = ax is None
+        if created_fig:
+            fig, ax = plt.subplots(figsize=figsize or (12, 8))
+        else:
+            fig = ax.figure
 
         node_size_q = max(50, int(300 * quiver_size))
         font_size_q = max(4, int(40 * quiver_size))
 
         if not (draw_quivers and hide_nodes):
             nx.draw_networkx_nodes(
-                self.graph, pos, node_size=700, node_color=node_color
+                self.graph,
+                pos,
+                node_size=700,
+                node_color=node_color,
+                ax=ax,
             )
-            nx.draw_networkx_labels(self.graph, pos)
+            nx.draw_networkx_labels(self.graph, pos, ax=ax)
 
         solid_edges = [
             (u, v)
@@ -251,6 +392,7 @@ class BaseDiagram:
                 arrowstyle="->",
                 arrowsize=20,
                 style="solid",
+                ax=ax,
             )
         if dashed_edges:
             nx.draw_networkx_edges(
@@ -260,15 +402,17 @@ class BaseDiagram:
                 arrowstyle="->",
                 arrowsize=20,
                 style="dashed",
+                ax=ax,
             )
         edge_labels = {
             (u, v): ", ".join(sort_algebra_labels(d.get("types", [])))
             for u, v, d in self.graph.edges(data=True)
         }
-        nx.draw_networkx_edge_labels(self.graph, pos, edge_labels=edge_labels)
+        nx.draw_networkx_edge_labels(
+            self.graph, pos, edge_labels=edge_labels, ax=ax
+        )
 
         if draw_quivers:
-            ax = plt.gca()
             for node_id, p in pos.items():
                 q = self.theory_store[node_id]
                 trans = ax.transData.transform(p)
@@ -282,7 +426,13 @@ class BaseDiagram:
                         size,
                     ]
                 )
-                q.plot(ax=box_ax, node_size=node_size_q, font_size=font_size_q)
+                q.plot(
+                    ax=box_ax,
+                    node_size=node_size_q,
+                    font_size=font_size_q,
+                    show=False,
+                    show_legend=False,
+                )
                 box_ax.set_axis_off()
                 if hide_nodes:
                     box_ax.set_title(f"Node {node_id}", fontsize=8, pad=0)
@@ -291,54 +441,228 @@ class BaseDiagram:
                     spine.set_color("gray")
                     spine.set_linewidth(0.5)
 
-        plt.title(title)
+        if title:
+            ax.set_title(title)
         if filename:
-            plt.savefig(filename)
+            fig.savefig(filename, dpi=dpi, bbox_inches="tight")
             print(f"{title} saved to {filename}")
-        else:
+        elif created_fig and show:
             plt.show()
+        if return_fig:
+            return fig
+        return None
 
     def get_minimal_theories(self) -> list[int]:
-        """Returns the node IDs of the minimal theories in the diagram.
+        """Return the node IDs of the minimal theories in the diagram.
 
         A minimal theory is defined as a node with no outgoing edges
         (out-degree 0).
 
         Returns:
-            List[int]: A list of node IDs corresponding to minimal theories.
+            list[int]: Node IDs corresponding to minimal theories.
         """
+        self._ensure_built()
         return [n for n in self.graph.nodes() if self.graph.out_degree(n) == 0]
 
-    def plot_theory_gallery(self, cols: int = 3, filename: str | None = None):
-        """Plots a grid gallery of distinct theory quivers in the diagram.
+    def plot_theory_gallery(
+        self,
+        cols: int = 3,
+        filename: str | None = None,
+        save_to: str | None = None,
+        figsize: tuple[float, float] | None = None,
+        dpi: int = 300,
+        show: bool = True,
+        return_fig: bool = False,
+        label: str = "N",
+    ) -> Figure | None:
+        """Plot a grid gallery of distinct theory quivers in the diagram.
 
         Args:
-            cols (int): The number of columns in the gallery grid. Defaults
-                to 3.
-            filename (str, optional): If provided, saves the gallery to this
-                file.
+            cols (int): Number of columns in the gallery grid. Defaults to 3.
+            filename (str | None, optional): If provided, saves the gallery to
+                this file. Defaults to None.
+            save_to (str | None, optional): Alias for ``filename``. Defaults to
+                None.
+            figsize (tuple[float, float] | None, optional): Explicit figure
+                size ``(width, height)`` in inches. Defaults to None.
+            dpi (int): Resolution in dots per inch when saving. Defaults to 300.
+            show (bool): Whether to call ``plt.show()`` when ``filename`` is
+                None. Defaults to True.
+            return_fig (bool): If True, return the ``matplotlib.figure.Figure``
+                instance. Defaults to False.
+            label (str): Node label mode passed to ``Quiver.plot``. Defaults to
+                ``"N"``.
+
+        Returns:
+            Figure | None: The Matplotlib ``Figure`` if ``return_fig=True``,
+            else None.
         """
+        if filename is None and save_to is not None:
+            filename = save_to
+        self._ensure_built()
         node_ids = sorted(self.theory_store.keys())
         num_theories = len(node_ids)
-        rows = (num_theories + cols - 1) // cols
+        if num_theories == 0:
+            fig, _ax = plt.subplots(figsize=figsize or (4, 4))
+            if filename:
+                fig.savefig(filename, dpi=dpi, bbox_inches="tight")
+            elif show:
+                plt.show()
+            return fig if return_fig else None
 
-        _fig, axes = plt.subplots(
-            rows, cols, figsize=(cols * 4, rows * 4), squeeze=False
+        rows = (num_theories + cols - 1) // cols
+        fig, axes = plt.subplots(
+            rows,
+            cols,
+            figsize=figsize or (cols * 4, rows * 4),
+            squeeze=False,
         )
         axes_flat = axes.flatten()
 
         for i, node_id in enumerate(node_ids):
             ax = axes_flat[i]
             q = self.theory_store[node_id]
-            q.plot(ax=ax)
-            ax.set_title(f"Node {node_id}")
+            q.plot(ax=ax, label=label, show=False, show_legend=False)
+            ax.set_title(f"Q{node_id} (Node {node_id})")
 
         for i in range(num_theories, len(axes_flat)):
             axes_flat[i].axis("off")
 
         plt.tight_layout()
         if filename:
-            plt.savefig(filename)
+            fig.savefig(filename, dpi=dpi, bbox_inches="tight")
             print(f"Theory gallery saved to {filename}")
-        else:
+        elif show:
             plt.show()
+        if return_fig:
+            return fig
+        return None
+
+    def _spine_summary_info(self) -> tuple[int, int] | None:
+        """Return ``(num_spines, max_spine_len)`` if supported by subclass."""
+        return None
+
+    def __repr__(self) -> str:
+        """Return a concise single-line summary of the diagram."""
+        cls_name = self.__class__.__name__
+        if not self._built and len(self.theory_store) == 0:
+            return f"{cls_name}(root={self.quiver!r}, built=False)"
+        n_nodes = self.graph.number_of_nodes()
+        n_edges = self.graph.number_of_edges()
+        min_ids = [
+            f"Q{n}" for n in self.graph.nodes() if self.graph.out_degree(n) == 0
+        ]
+        spine_info = self._spine_summary_info()
+        if spine_info is not None:
+            n_spines, max_len = spine_info
+            return (
+                f"{cls_name}(theories={n_nodes}, transitions={n_edges}, "
+                f"minimal={min_ids}, spines={n_spines}, "
+                f"max_spine_length={max_len})"
+            )
+        return (
+            f"{cls_name}(theories={n_nodes}, transitions={n_edges}, "
+            f"minimal={min_ids})"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable multi-line summary of the diagram."""
+        cls_name = self.__class__.__name__
+        if not self._built and len(self.theory_store) == 0:
+            return (
+                f"{cls_name} (unbuilt — call .build(), .plot(), or index "
+                f"diagram['Q0'] to construct)\nRoot: {self.quiver!r}"
+            )
+        n_nodes = self.graph.number_of_nodes()
+        n_edges = self.graph.number_of_edges()
+        min_nodes = [
+            n for n in self.graph.nodes() if self.graph.out_degree(n) == 0
+        ]
+        min_str = ", ".join(
+            f"Q{n} (dim_CB={self.theory_store[n].dim_cb()}, "
+            f"dim_HB={self.theory_store[n].dim_hb()})"
+            for n in min_nodes
+        )
+        lines = [
+            f"{cls_name}: {n_nodes} theories, {n_edges} transitions",
+            f"Minimal theories: {min_str or 'none'}",
+        ]
+        spine_info = self._spine_summary_info()
+        if spine_info is not None:
+            n_spines, max_len = spine_info
+            lines.append(
+                f"Spines: {n_spines} (max length: {max_len} transitions)"
+            )
+        if n_edges > 0:
+            edge_strs = [
+                f"Q{u} -> Q{v} [{', '.join(d.get('types', []))}]"
+                for u, v, d in self.graph.edges(data=True)
+            ]
+            lines.append("Transitions: " + "; ".join(edge_strs))
+        return "\n".join(lines)
+
+    def _repr_html_(self) -> str:
+        """Render an HTML summary table of the diagram for Jupyter notebooks."""
+        cls_name = self.__class__.__name__
+        if not self._built and len(self.theory_store) == 0:
+            return (
+                f"<div><strong>{cls_name}</strong> (unbuilt &mdash; call "
+                "<code>.build()</code>, <code>.plot()</code>, or index "
+                "<code>['Q0']</code> to construct)</div>"
+            )
+        n_nodes = self.graph.number_of_nodes()
+        n_edges = self.graph.number_of_edges()
+        min_nodes = [
+            f"Q{n}" for n in self.graph.nodes() if self.graph.out_degree(n) == 0
+        ]
+        spine_info = self._spine_summary_info()
+        spine_html = ""
+        if spine_info is not None:
+            n_spines, max_len = spine_info
+            spine_html = (
+                f", <code>spines = {n_spines}</code> "
+                f"(max length {max_len})"
+            )
+
+        header = (
+            f"<div><strong>{cls_name}</strong> ({n_nodes} theories, "
+            f"{n_edges} transitions) &mdash; minimal: "
+            f"<code>{', '.join(min_nodes) or 'none'}</code>{spine_html}</div>"
+        )
+        rows = []
+        for nid in sorted(self.theory_store.keys()):
+            q = self.theory_store[nid]
+            is_min = self.graph.out_degree(nid) == 0
+            if is_min:
+                role = "Minimal (leaf)"
+            elif nid == 0:
+                role = "Root"
+            else:
+                role = "Intermediate"
+            out_transitions = ", ".join(
+                f"Q{v} ({', '.join(self.graph.edges[nid, v].get('types', []))})"
+                for v in sorted(self.graph.successors(nid))
+            )
+            nodes_desc = ", ".join(nd.label for nd in q.nodes)
+            trans_cell = out_transitions or "-"
+            rows.append(
+                f"<tr><td style='padding:2px 8px;'><code>Q{nid}</code></td>"
+                f"<td style='padding:2px 8px;'>{role}</td>"
+                f"<td style='padding:2px 8px;'><code>{nodes_desc}</code></td>"
+                f"<td style='padding:2px 8px;'>{q.dim_cb()}</td>"
+                f"<td style='padding:2px 8px;'>{q.dim_hb()}</td>"
+                f"<td style='padding:2px 8px;'>{trans_cell}</td></tr>"
+            )
+        table = (
+            "<table style='margin-top:4px;border-collapse:collapse;'>"
+            "<thead><tr>"
+            "<th style='padding:2px 8px;text-align:left;'>ID</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Role</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Nodes</th>"
+            "<th style='padding:2px 8px;text-align:left;'>dim_CB</th>"
+            "<th style='padding:2px 8px;text-align:left;'>dim_HB</th>"
+            "<th style='padding:2px 8px;text-align:left;'>Transitions</th>"
+            f"</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+        )
+        return f"<div>{header}{table}</div>"
+

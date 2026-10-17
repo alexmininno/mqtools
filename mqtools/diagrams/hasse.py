@@ -52,7 +52,11 @@ class HasseDiagram(BaseDiagram):
         if allowed_transitions is None:
             allowed_transitions = ["kraft_procesi"]
 
-        root_id = self._add_quiver_node(self.quiver)
+        self._reset_state()
+        root_quiver = (
+            self.quiver.unframe() if self.quiver.flavor_nodes else self.quiver
+        )
+        root_id = self._add_quiver_node(root_quiver)
         queue = [(root_id, 0)]
         processed = set()
 
@@ -168,6 +172,9 @@ class HasseDiagram(BaseDiagram):
                             if result_id not in processed:
                                 queue.append((result_id, depth + 1))
 
+        self._built = True
+        return self
+
     def plot(self, **kwargs):
         """Renders the topological structure of the computed Hasse diagram.
 
@@ -181,12 +188,12 @@ class HasseDiagram(BaseDiagram):
                 plotting backend. Overrides default title and color if
                 specified.
         """
-        # Default title and color for Hasse
+        self._ensure_built()
         if "title" not in kwargs:
             kwargs["title"] = "Hasse Diagram of Quiver Subtractions"
         if "node_color" not in kwargs:
             kwargs["node_color"] = "lightblue"
-        super().plot(**kwargs)
+        return super().plot(**kwargs)
 
     def identify_nilpotent_orbit(self, algebra: str) -> list[str]:
         """Attempts to identify the nilpotent orbit of this Hasse diagram.
@@ -203,8 +210,15 @@ class HasseDiagram(BaseDiagram):
         """
         from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
 
+        self._ensure_built()
         target_dim = self.quiver.dim_cb()
         return NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
+
+    def _spine_summary_info(self) -> tuple[int, int]:
+        """Return ``(num_spines, max_spine_len)`` for this Hasse diagram."""
+        spines = self.get_spines()
+        max_len = max((len(v) for v in spines.values()), default=0)
+        return len(spines), max_len
 
     def get_spines(self) -> dict:
         r"""Extracts maximal totally ordered sub-chains from the Hasse diagram.
@@ -230,6 +244,8 @@ class HasseDiagram(BaseDiagram):
                 'SU(2)']``).
         """
         import networkx as nx
+
+        self._ensure_built()
 
         roots = [n for n, d in self.graph.in_degree() if d == 0]
         if not roots:

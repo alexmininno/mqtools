@@ -1,85 +1,128 @@
-r"""Command-line visualization tools for extracting and plotting spines.
+r"""Command-line and notebook visualization tools for extracting Hasse spines.
 
 Implements depth-first search graph traversal to trace individual physical
-transition chains through complex moduli space Hasse diagrams.
+transition chains through moduli space Hasse diagrams.
 """
 
+from __future__ import annotations
+
 import copy
+import os
+import sys
+from typing import Any
+
+import matplotlib.pyplot as plt
 
 from .hasse import HasseDiagram
 
 
 def interactive_spine_plot(
     hasse_diagram: HasseDiagram,
-    filename: str = "spine_plot.png",
-    spine_choice: int | None = None,
-    **kwargs,
-):
-    r"""Renders a maximal totally ordered sub-chain from a Hasse diagram.
+    filename: str | None = None,
+    spine_choice: int | str | None = None,
+    side_by_side: bool = False,
+    save_to: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    r"""Render one or more maximal totally ordered spines from a Hasse diagram.
 
-    This function performs a depth-first traversal of the `HasseDiagram` DAG
-    starting from the maximal (UV) state, filtering the multi-graph to isolate
-    a single, continuous physical transition sequence. This resolves
-    overlapping topological branches, allowing for the linear visualization
-    of sequential Kraft-Procesi and quotient transitions.
+    Performs a depth-first traversal of the :class:`HasseDiagram` DAG starting
+    from the maximal (UV) state, filtering the multi-graph to isolate
+    continuous physical transition sequences (spines) for sequential
+    Kraft--Procesi and quotient transitions.
 
     Args:
-        hasse_diagram (HasseDiagram): The populated moduli space graph from
-            which the topological sub-chain is extracted.
-        filename (str, optional): The file path for the resulting PNG
-            rendering. Defaults to "spine_plot.png".
-        spine_choice (int, optional): An integer (1-indexed) dictating the exact
-            topological spine to extract, bypassing the interactive terminal
-            prompt.
-        **kwargs: Additional rendering configuration passed to
-            `HasseDiagram.plot()`, such as `layout`, `title`, and
-            `draw_quivers`.
+        hasse_diagram (HasseDiagram): The moduli space diagram from which the
+            topological sub-chain is extracted (built lazily if unbuilt).
+        filename (str | None, optional): Output file path for saving the plot.
+            When None, displays inline via ``plt.show()``. Defaults to None.
+        spine_choice (int | str | None, optional): Spine selector:
+            ``1..N`` (1-indexed) or ``0`` (first spine), ``"longest"`` (or
+            ``"main"``), ``"all"`` (all spines), or an exact spine name key.
+            When None, prompts interactively if ``sys.stdin.isatty()`` is True,
+            and otherwise defaults to ``"longest"``. Defaults to None.
+        side_by_side (bool): When ``spine_choice="all"``, if True renders all
+            spines side-by-side as subplots in a single figure; if False,
+            renders each spine as a separate plot. Defaults to False.
+        save_to (str | None, optional): Alias for ``filename``. Defaults to
+            None.
+        **kwargs (Any): Additional rendering options forwarded to
+            :meth:`HasseDiagram.plot` (e.g. ``layout``, ``title``,
+            ``draw_quivers``, ``quiver_size``, ``figsize``, ``dpi``, ``show``,
+            ``return_fig``).
 
-    Notes:
-        The DFS path reconstruction matches edge transition symmetry strings
-        against the sequence arrays returned by `hasse_diagram.get_spines()`.
-        Unmatched branches are pruned from the underlying `networkx` graph
-        before invoking the plot renderer.
+    Returns:
+        Figure | list[Figure] | None: The Matplotlib ``Figure`` (or list of
+        ``Figure`` objects when ``spine_choice="all"`` and
+        ``side_by_side=False``) if ``return_fig=True``, else None.
     """
+    out_fn = kwargs.pop("output_filename", None)
+    if filename is None:
+        filename = save_to if save_to is not None else out_fn
+    hasse_diagram._ensure_built()
     spines = hasse_diagram.get_spines()
     if not spines:
         print("No spines found in the diagram.")
-        return
+        return None
 
     keys = list(spines.keys())
+    selected_names: list[str] = []
 
     if spine_choice is None:
-        print("\n--- Available Spines ---")
-        for idx, name in enumerate(keys):
-            print(f"[{idx + 1}] {name}")
-            print(f"    Transitions: {' -> '.join(spines[name])}")
+        if sys.stdin is not None and sys.stdin.isatty():
+            print("\n--- Available Spines ---")
+            for idx, name in enumerate(keys):
+                print(f"[{idx + 1}] {name}")
+                print(f"    Transitions: {' -> '.join(spines[name])}")
 
-        print("\nSelect spine: ", end="")
-        try:
-            choice = int(input().strip())
-        except ValueError:
-            print("Invalid input.")
-            return
+            print("\nSelect spine (number, 'longest', 'all', or 'q'): ", end="")
+            raw = input().strip()
+            if raw.lower() in ("q", "quit"):
+                return None
+            spine_choice = raw
+        else:
+            spine_choice = "longest"
+
+    if isinstance(spine_choice, int):
+        if spine_choice == 0:
+            selected_names = [keys[0]]
+        elif 1 <= spine_choice <= len(keys):
+            selected_names = [keys[spine_choice - 1]]
+        else:
+            print("Invalid choice.")
+            return None
+    elif isinstance(spine_choice, str):
+        sc = spine_choice.strip()
+        if sc.lower() == "all":
+            selected_names = list(keys)
+        elif sc.lower() in ("longest", "main"):
+            longest_key = max(keys, key=lambda k: len(spines[k]))
+            selected_names = [longest_key]
+        elif sc in spines:
+            selected_names = [sc]
+        elif sc.isdigit():
+            idx = int(sc)
+            if idx == 0:
+                selected_names = [keys[0]]
+            elif 1 <= idx <= len(keys):
+                selected_names = [keys[idx - 1]]
+            else:
+                print("Invalid choice.")
+                return None
+        else:
+            print("Invalid choice.")
+            return None
     else:
-        choice = spine_choice
-
-    if choice < 1 or choice > len(keys):
         print("Invalid choice.")
-        return
-
-    selected_name = keys[choice - 1]
-    expected_sequence = spines[selected_name]
-
-    print(f"\nExtracting spine: {selected_name}")
+        return None
 
     roots = [n for n, d in hasse_diagram.graph.in_degree() if d == 0]
     if not roots:
         print("Error: No root found in the diagram.")
-        return
+        return None
     root = roots[0]
 
-    nodes_to_keep = {root}
-    edges_to_keep = []
+    expected_sequence: list[str] = []
 
     def find_path(
         current_node, sequence_idx, current_path_nodes, current_path_edges
@@ -141,39 +184,97 @@ def interactive_spine_plot(
                     return res_nodes, res_edges
         return None, None
 
-    path_nodes, path_edges = find_path(root, 0, [], [])
+    pruned_diagrams: list[tuple[str, HasseDiagram]] = []
+    for selected_name in selected_names:
+        expected_sequence = spines[selected_name]
+        print(f"\nExtracting spine: {selected_name}")
+        path_nodes, path_edges = find_path(root, 0, [], [])
 
-    if not path_nodes:
-        print(f"Debug: expected_sequence = {expected_sequence}")
-        print(
-            f"Debug: root = {root}, out_edges = "
-            f"{list(hasse_diagram.graph.edges(root, data=True))}"
-        )
+        if not path_nodes:
+            print(f"Debug: expected_sequence = {expected_sequence}")
+            print(
+                f"Debug: root = {root}, out_edges = "
+                f"{list(hasse_diagram.graph.edges(root, data=True))}"
+            )
+            print("Error: Could not reconstruct the path in the diagram.")
+            continue
 
-    if path_nodes:
-        nodes_to_keep.update(path_nodes)
-        edges_to_keep.extend(path_edges)
-
-        pruned_graph = hasse_diagram.graph.edge_subgraph(edges_to_keep).copy()
-
+        pruned_graph = hasse_diagram.graph.edge_subgraph(path_edges).copy()
         pruned_diagram = copy.copy(hasse_diagram)
         pruned_diagram.graph = pruned_graph
+        pruned_diagrams.append((selected_name, pruned_diagram))
 
-        print(f"Spine extracted. Plotting to {filename}...")
+    if not pruned_diagrams:
+        return None
 
-        title = kwargs.pop("title", f"Spine: {selected_name}")
-        draw_quivers = kwargs.pop("draw_quivers", True)
-        quiver_size = kwargs.pop("quiver_size", 0.15)
-        layout = kwargs.pop("layout", "hierarchical")
+    user_title = kwargs.pop("title", None)
+    draw_quivers = kwargs.pop("draw_quivers", True)
+    quiver_size = kwargs.pop("quiver_size", 0.15)
+    layout = kwargs.pop("layout", "hierarchical")
+    figsize = kwargs.pop("figsize", None)
+    dpi = kwargs.pop("dpi", 300)
+    show = kwargs.pop("show", True)
+    return_fig = kwargs.pop("return_fig", False)
 
-        pruned_diagram.plot(
-            filename=filename,
+    if len(pruned_diagrams) > 1 and side_by_side:
+        n_panels = len(pruned_diagrams)
+        fig, axes = plt.subplots(
+            1,
+            n_panels,
+            figsize=figsize or (6 * n_panels, 8),
+            squeeze=False,
+        )
+        for idx, (sname, p_diag) in enumerate(pruned_diagrams):
+            p_diag.plot(
+                ax=axes[0, idx],
+                layout=layout,
+                title=f"Spine: {sname}",
+                draw_quivers=draw_quivers,
+                quiver_size=quiver_size,
+                show=False,
+                return_fig=False,
+                **kwargs,
+            )
+        if user_title:
+            fig.suptitle(user_title)
+        plt.tight_layout()
+        if filename is not None:
+            print(f"Spines extracted. Plotting to {filename}...")
+            fig.savefig(filename, dpi=dpi, bbox_inches="tight")
+            print("Done!")
+        elif show:
+            plt.show()
+        return fig if return_fig else None
+
+    figs: list[Any] = []
+    for idx, (sname, p_diag) in enumerate(pruned_diagrams):
+        if filename is None:
+            out_file = None
+        elif len(pruned_diagrams) == 1:
+            out_file = filename
+        else:
+            stem, ext = os.path.splitext(filename)
+            out_file = f"{stem}_{idx + 1}{ext or '.png'}"
+
+        if out_file is not None:
+            print(f"Spine extracted. Plotting to {out_file}...")
+        fig = p_diag.plot(
+            filename=out_file,
             layout=layout,
-            title=title,
+            title=user_title or f"Spine: {sname}",
             draw_quivers=draw_quivers,
             quiver_size=quiver_size,
+            figsize=figsize,
+            dpi=dpi,
+            show=show,
+            return_fig=return_fig,
             **kwargs,
         )
-        print("Done!")
-    else:
-        print("Error: Could not reconstruct the path in the diagram.")
+        if out_file is not None:
+            print("Done!")
+        figs.append(fig)
+
+    if return_fig:
+        return figs[0] if len(figs) == 1 else figs
+    return None
+
