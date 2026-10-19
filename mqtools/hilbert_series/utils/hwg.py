@@ -292,9 +292,7 @@ def hwg_to_hs(
             hw_fugacities,
             grading_var=g_var,
             expected_rank=total_rank if total_rank > 0 else None,
-            default_prefix="m"
-            if isinstance(hw_fugacities, str)
-            else "m",
+            default_prefix="m" if isinstance(hw_fugacities, str) else "m",
         )
 
     if fugacities is None:

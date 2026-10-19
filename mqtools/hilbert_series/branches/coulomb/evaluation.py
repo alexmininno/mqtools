@@ -1230,9 +1230,7 @@ def _average_twisted_hs(
             decoupling_node = cv
 
     total_series = None
-    for _i_g, g in enumerate(
-        tqdm(group, desc="Evaluating group elements")
-    ):
+    for _i_g, g in enumerate(tqdm(group, desc="Evaluating group elements")):
         res = _evaluate_hs_twisted_element(
             quiver,
             g,
@@ -2158,8 +2156,7 @@ def _evaluate_hs_twisted_element(
         flux_scale = 2 if half_integer else 1
         for i in range(num_cycles):
             has_u_i = any(
-                quiver.graph.nodes[u]["data"].algebra == "U"
-                for u in cycles[i]
+                quiver.graph.nodes[u]["data"].algebra == "U" for u in cycles[i]
             )
             cyc_refined = any(u in refined_set for u in cycles[i]) or (
                 decoupling_node is not False
@@ -2176,9 +2173,7 @@ def _evaluate_hs_twisted_element(
                     )
                 )
                 weight_shifts[i] = curr_shift
-                weight_offsets[i] = (
-                    r * max_flux * flux_scale * cycle_lengths[i]
-                )
+                weight_offsets[i] = r * max_flux * flux_scale * cycle_lengths[i]
                 curr_shift += bits
             else:
                 weight_shifts[i] = curr_shift

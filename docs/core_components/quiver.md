@@ -107,13 +107,17 @@ Purges rank-zero nodes and re-evaluates connectivity and excess numbers.
 
 **Example Usage:**
 ```python
-nodes2 = [QuiverNode(rank=1), QuiverNode(rank=0), QuiverNode(rank=1, is_flavor=True)]
+nodes2 = [
+    QuiverNode(rank=1),
+    QuiverNode(rank=0),
+    QuiverNode(rank=1, is_flavor=True),
+]
 edges2 = [(0, 1), (1, 2)]
 q2 = Quiver(nodes2, edges2)
 print(f"Nodes before: {q2.n}")
 q2.drop_zeros()
 print(f"Nodes after: {q2.n}")
-# Output: 
+# Output:
 # Nodes before: 3
 # Nodes after: 2
 ```
@@ -129,15 +133,15 @@ from mqtools.core import QuiverNode
 q = Quiver(
     node_list=[
         QuiverNode(rank=2, is_flavor=False, algebra="U"),
-        QuiverNode(rank=3, is_flavor=True, algebra="U")
+        QuiverNode(rank=3, is_flavor=True, algebra="U"),
     ],
-    edges_list=[(0, 1, 1)]
+    edges_list=[(0, 1, 1)],
 )
 q_unframed = q.unframe()
 
 print(f"Unframed Nodes: {[node.rank for node in q_unframed.nodes]}")
 print(f"Unframed Edges: {list(q_unframed.graph.edges(data=True))}")
-# Output: 
+# Output:
 # Unframed Nodes: [2, 1]
 # Unframed Edges: [(0, 1, {'weight': 3})]
 ```
@@ -174,7 +178,7 @@ Computes the structural automorphism group of the quiver and returns a list of a
 subgroups = q.get_subgroups()
 print(f"Subgroups count: {len(subgroups)}")
 print(f"Subgroups: {subgroups}")
-# Output: 
+# Output:
 # Subgroups count: 6
 # Subgroups: [[[]], [[], [(1, 3)]], [[], [(2, 3)]], [[(1, 2)], []], [[], [(1, 2, 3)], [(1, 3, 2)]], [[(1, 2)], [], [(2, 3)], [(1, 3, 2)], [(1, 3)], [(1, 2, 3)]]]
 ```

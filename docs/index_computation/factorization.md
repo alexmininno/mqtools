@@ -99,7 +99,10 @@ The function identifies equivalence classes $[B_k]$ of isomorphic branches and r
 ```python
 from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
-from mqtools.hilbert_series.utils.factorization import decompose_branches, group_isomorphic_branches
+from mqtools.hilbert_series.utils.factorization import (
+    decompose_branches,
+    group_isomorphic_branches,
+)
 
 node_list = [
     QuiverNode(rank=2, is_flavor=True),

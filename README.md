@@ -56,8 +56,8 @@ from mqtools.hilbert_series import (
 )
 
 # D4-shaped quiver: central U(2) node, four U(1) legs
-nodes = [QuiverNode(rank=1)]*4 + [QuiverNode(rank=2)]
-edges = [(0,4,1),(1,4,1),(2,4,1),(3,4,1)]
+nodes = [QuiverNode(rank=1)] * 4 + [QuiverNode(rank=2)]
+edges = [(0, 4, 1), (1, 4, 1), (2, 4, 1), (3, 4, 1)]
 q = Quiver(nodes, edges)
 
 print(q.dim_cb(), q.dim_hb(), q.classify_quiver())
@@ -107,9 +107,9 @@ mqtools/
 ```python
 hs = hilbert_series_coulomb_branch(
     quiver,
-    order=10,          # physical truncation order
-    gauge_fix=True,    # remove decoupled overall U(1)
-    as_list=True,      # return list of integer coefficients for t^{k/2}
+    order=10,  # physical truncation order
+    gauge_fix=True,  # remove decoupled overall U(1)
+    as_list=True,  # return list of integer coefficients for t^{k/2}
 )
 ```
 
@@ -142,22 +142,26 @@ q = Quiver(nodes, edges)
 
 # 1. Full symmetry group (E4 wr D_10)
 # By default, hilbert_series_coulomb_branch_wreathed automatically finds and gauges the full automorphism group
-hs_d10 = hilbert_series_coulomb_branch_wreathed(q, order=12, decoupling_node=True, as_list=True)
+hs_d10 = hilbert_series_coulomb_branch_wreathed(
+    q, order=12, decoupling_node=True, as_list=True
+)
 print("E4 wr D10 HS:", hs_d10)
 
 # 2. Subgroup (E4 wr Z_2)
 # You can find all possible subgroups of the quiver's symmetry group using `get_subgroups()`.
-# The method `Quiver.get_symmetries()` internally returns the *entire* symmetry group, 
+# The method `Quiver.get_symmetries()` internally returns the *entire* symmetry group,
 # and `get_subgroups()` efficiently computes the complete subgroup lattice from it.
 all_subgroups = q.get_subgroups()
 
 # The subgroups are returned as lists of disjoint cycle permutations, sorted by their order.
 # For D_10 (order 10), there are 5 conjugate Z_2 subgroups (the 5 reflections).
-# Since they are conjugate, wreathing over any of them yields the same physical HS. 
+# Since they are conjugate, wreathing over any of them yields the same physical HS.
 # We can just pick the first one we find of order 2:
 z2_group = next(sg for sg in all_subgroups if len(sg) == 2)
 
-hs_z2 = hilbert_series_coulomb_branch_wreathed(q, group=z2_group, order=12, decoupling_node=True, as_list=True)
+hs_z2 = hilbert_series_coulomb_branch_wreathed(
+    q, group=z2_group, order=12, decoupling_node=True, as_list=True
+)
 print("E4 wr Z2 HS:", hs_z2)
 
 # 3. Comprehensive Example: E5 Affine Quiver (D_8 Symmetry Lattice)
@@ -166,9 +170,12 @@ print("E4 wr Z2 HS:", hs_z2)
 
 # Nodes: A2 (rank 2), A3 (rank 2), Al1 (rank 1), Al2 (rank 1), Ar1 (rank 1), Ar2 (rank 1)
 nodes_e5 = [
-    QuiverNode(rank=2), QuiverNode(rank=2), 
-    QuiverNode(rank=1), QuiverNode(rank=1), 
-    QuiverNode(rank=1), QuiverNode(rank=1)
+    QuiverNode(rank=2),
+    QuiverNode(rank=2),
+    QuiverNode(rank=1),
+    QuiverNode(rank=1),
+    QuiverNode(rank=1),
+    QuiverNode(rank=1),
 ]
 edges_e5 = [(0, 1, 1), (2, 0, 1), (3, 0, 1), (4, 1, 1), (5, 1, 1)]
 q_e5 = Quiver(nodes_e5, edges_e5)
@@ -187,30 +194,44 @@ e5_subgroups = q_e5.get_subgroups()
 # >>>   [(), [(2, 3)], [(4, 5)], [(2, 3), (4, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 1), (2, 5), (3, 4)], [(0, 1), (2, 4, 3, 5)], [(0, 1), (2, 5, 3, 4)]] # Order 8 (D_8)
 # >>> ]
 
+
 def max_cycle_len(perm):
     return max([len(cycle) for cycle in perm] + [1])
 
+
 # Z_4 subgroup: Contains an element of order 4 (a 4-cycle)
-z4_group = next(sg for sg in e5_subgroups if len(sg) == 4 and any(max_cycle_len(p) == 4 for p in sg))
+z4_group = next(
+    sg
+    for sg in e5_subgroups
+    if len(sg) == 4 and any(max_cycle_len(p) == 4 for p in sg)
+)
 # >>> [(), [(2, 3), (4, 5)], [(0, 1), (2, 4, 3, 5)], [(0, 1), (2, 5, 3, 4)]]
 
 # Z_2^(1) x Z_2^(2) subgroup: Order 4, all non-trivial elements have order 2.
 # This subgroup flips the left and right legs independently (no left-right A2/A3 exchange, meaning no (0, 1) cycle)
 z2xz2_1 = next(
-    sg for sg in e5_subgroups 
-    if len(sg) == 4 and all(max_cycle_len(p) <= 2 for p in sg) and not any((0, 1) in p for p in sg)
+    sg
+    for sg in e5_subgroups
+    if len(sg) == 4
+    and all(max_cycle_len(p) <= 2 for p in sg)
+    and not any((0, 1) in p for p in sg)
 )
 # >>> [(), [(2, 3)], [(4, 5)], [(2, 3), (4, 5)]]
 
 # Z_2^DT x Z_2^(3) subgroup: Order 4, all elements have order 2, but includes left-right exchange (0, 1 cycle)
 z2xz2_2 = next(
-    sg for sg in e5_subgroups 
-    if len(sg) == 4 and all(max_cycle_len(p) <= 2 for p in sg) and any((0, 1) in p for p in sg)
+    sg
+    for sg in e5_subgroups
+    if len(sg) == 4
+    and all(max_cycle_len(p) <= 2 for p in sg)
+    and any((0, 1) in p for p in sg)
 )
 # >>> [(), [(2, 3), (4, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 1), (2, 5), (3, 4)]]
 
 # You can then compute their distinct wreathed Hilbert series
-hs_z4 = hilbert_series_coulomb_branch_wreathed(q_e5, group=z4_group, order=12, decoupling_node=True, as_list=True)
+hs_z4 = hilbert_series_coulomb_branch_wreathed(
+    q_e5, group=z4_group, order=12, decoupling_node=True, as_list=True
+)
 ```
 
 
@@ -219,10 +240,10 @@ hs_z4 = hilbert_series_coulomb_branch_wreathed(q_e5, group=z4_group, order=12, d
 ```python
 hs = hilbert_series_higgs_branch(
     quiver,
-    order=5,           # physical truncation order
-    max_mem_gb=0.0,    # memory cap in GB for intermediate PolySeries (0.0 disables limit)
-    refined=False,     # if True, keep gauge fugacities in coefficients
-    as_list=True,      # return list of integer coefficients for t^{k/2}
+    order=5,  # physical truncation order
+    max_mem_gb=0.0,  # memory cap in GB for intermediate PolySeries (0.0 disables limit)
+    refined=False,  # if True, keep gauge fugacities in coefficients
+    as_list=True,  # return list of integer coefficients for t^{k/2}
 )
 ```
 
@@ -265,10 +286,10 @@ pl_coeffs = pl(hs_list, order=10, as_list=True)
 from mqtools.liealgebras.characters import identify_algebra
 import sympy
 
-z1, z2 = sympy.symbols('z1 z2')
-poly = z1 + 1/z1 + z2 + 1/z2 + 2
+z1, z2 = sympy.symbols("z1 z2")
+poly = z1 + 1 / z1 + z2 + 1 / z2 + 2
 # The target list length sets the initial target rank; internal variables y1, y2 are used.
-result = identify_algebra(poly, [z1, z2], ['y1', 'y2'])
+result = identify_algebra(poly, [z1, z2], ["y1", "y2"])
 if isinstance(result, dict):
     print(f"Symmetry: {result['config']}")
     # Output: Symmetry: D2

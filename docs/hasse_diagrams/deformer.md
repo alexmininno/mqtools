@@ -68,10 +68,10 @@ diagram.build(max_depth=3)
 # Pass draw_quivers=True to natively utilize mqtools.plotting
 # and render the quiver graphs inside the diagram nodes.
 diagram.plot(
-    title="Deformer Diagram (Affine E6)", 
-    draw_quivers=True, 
+    title="Deformer Diagram (Affine E6)",
+    draw_quivers=True,
     quiver_size=0.15,
-    filename="docs/../images/mqtools_deformer_diagram.png"
+    filename="docs/../images/mqtools_deformer_diagram.png",
 )
 ```
 

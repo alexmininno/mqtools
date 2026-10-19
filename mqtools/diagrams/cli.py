@@ -277,4 +277,3 @@ def interactive_spine_plot(
     if return_fig:
         return figs[0] if len(figs) == 1 else figs
     return None
-

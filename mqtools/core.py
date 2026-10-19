@@ -54,9 +54,7 @@ def _resolve_algebra_rank_n(
     if eps not in (0, 1):
         raise ValueError(f"epsilon must be 0 or 1, got {eps}")
     if eps == 1 and algebra != "SO":
-        raise ValueError(
-            "epsilon can only be 1 for SO gauge groups (SO(odd))"
-        )
+        raise ValueError("epsilon can only be 1 for SO gauge groups (SO(odd))")
 
     if N is not None and rank is None:
         if N < 0:
@@ -441,8 +439,7 @@ class CoreQuiver:
     def N_dict(self) -> dict[int, int]:  # noqa: N802
         """dict[int, int]: Mapping of node indices to dimensions ``N``."""
         return {
-            i: self.graph.nodes[i]["data"].N
-            for i in sorted(self.graph.nodes())
+            i: self.graph.nodes[i]["data"].N for i in sorted(self.graph.nodes())
         }
 
     def adjacency_matrix(self, absent_value: float = 0.0) -> np.ndarray:

@@ -4,6 +4,9 @@ Provides routines for identifying connected components, graph automorphisms,
 isomorphisms, and topological invariants of quiver gauge theories.
 """
 
+from collections.abc import Sequence
+from typing import Any
+
 import networkx as nx
 import numpy as np
 
@@ -186,27 +189,30 @@ def are_isomorphic(
         quiver2.graph,
         node_match=(
             (
-                lambda d1, d2: d1["data"].rank == d2["data"].rank
-                and getattr(d1["data"], "N", d1["data"].rank)
-                == getattr(d2["data"], "N", d2["data"].rank)
-                and getattr(d1["data"], "algebra", "U")
-                == getattr(d2["data"], "algebra", "U")
-                and d1["data"].is_flavor == d2["data"].is_flavor
-                and d1["data"].is_rebalancing == d2["data"].is_rebalancing
+                lambda d1, d2: (
+                    d1["data"].rank == d2["data"].rank
+                    and getattr(d1["data"], "N", d1["data"].rank)
+                    == getattr(d2["data"], "N", d2["data"].rank)
+                    and getattr(d1["data"], "algebra", "U")
+                    == getattr(d2["data"], "algebra", "U")
+                    and d1["data"].is_flavor == d2["data"].is_flavor
+                    and d1["data"].is_rebalancing == d2["data"].is_rebalancing
+                )
             )
             if include_rebalancing
             else (
-                lambda d1, d2: d1["data"].rank == d2["data"].rank
-                and getattr(d1["data"], "N", d1["data"].rank)
-                == getattr(d2["data"], "N", d2["data"].rank)
-                and getattr(d1["data"], "algebra", "U")
-                == getattr(d2["data"], "algebra", "U")
-                and d1["data"].is_flavor == d2["data"].is_flavor
+                lambda d1, d2: (
+                    d1["data"].rank == d2["data"].rank
+                    and getattr(d1["data"], "N", d1["data"].rank)
+                    == getattr(d2["data"], "N", d2["data"].rank)
+                    and getattr(d1["data"], "algebra", "U")
+                    == getattr(d2["data"], "algebra", "U")
+                    and d1["data"].is_flavor == d2["data"].is_flavor
+                )
             )
         ),
         edge_match=lambda d1, d2: d1.get("weight", 1) == d2.get("weight", 1),
     )
-
 
 
 def is_scaled_affine(quiver: Quiver) -> bool:
@@ -414,10 +420,7 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
     candidates = get_partitions(n_val, algebra=algebra)
     forward_map = {}
     for p in candidates:
-        seq = tuple(
-            (g[0], g[1])
-            for (g, f) in reversed(tail_func(p))
-        )
+        seq = tuple((g[0], g[1]) for (g, f) in reversed(tail_func(p)))
         forward_map.setdefault(seq, []).append(p)
 
     partitions = []
@@ -852,3 +855,159 @@ def find_all_subgroups(
         result.append(SymmetryGroup(elems, nodes=nodes))
     result.sort(key=lambda sg: (len(sg), sg.cycle_strings()))
     return SubgroupList(result)
+
+
+def _normalize_cycle_element(elem: Any) -> list[tuple[int, ...]]:
+    """Normalize a single permutation element into disjoint cycle tuples."""
+    if not elem:
+        return []
+    cycles: list[tuple[int, ...]] = []
+    for c in elem:
+        if not c:
+            continue
+        if isinstance(c, (int, np.integer)):
+            t_elem = tuple(int(x) for x in elem)
+            return [t_elem] if len(t_elem) > 1 else []
+        t_c = tuple(int(x) for x in c)
+        if len(t_c) > 1:
+            cycles.append(t_c)
+    return cycles
+
+
+def _resolve_wreathing_group(
+    quiver: Quiver,
+    group: Any = None,
+    generators: list | None = None,
+) -> list[list[tuple[int, ...]]]:
+    r"""Resolve a discrete wreathing group specification into cycle elements.
+
+    Args:
+        quiver (Quiver): The quiver diagram $\mathcal{Q}$.
+        group (str | Sequence | None, optional): Group name (e.g. ``"1"``,
+            ``"Z2"``, ``"S2"``, ``"double_transposition"``, ``"Z3"``,
+            ``"Z4"``, ``"normal_klein"``, ``"non_normal_klein"``,
+            ``"Z2 x Z2"``, ``"S3"``, ``"D4"``, ``"A4"``, ``"S4"``, ``"full"``),
+            a :class:`SymmetryGroup`, a single permutation cycle list, or an
+            explicit list of permutation elements. Defaults to None.
+        generators (list | None, optional): Explicit permutation generators
+            used to generate the closed subgroup when ``group`` is None.
+            Defaults to None.
+
+    Returns:
+        list[list[tuple[int, ...]]]: Elements of $\Gamma$ in disjoint cycle
+        notation.
+
+    Raises:
+        ValueError: If a string ``group`` name does not match any subgroup of
+            $\text{Aut}(\mathcal{Q})$.
+    """
+    nodes = list(quiver.graph.nodes())
+
+    if group is False:
+        return [[]]
+
+    if group is None or group is True:
+        if generators is None:
+            return list(get_symmetries(quiver))
+        if not generators:
+            return [[]]
+        if all(
+            isinstance(c, (tuple, list))
+            and len(c) > 0
+            and all(isinstance(x, (int, np.integer)) for x in c)
+            for c in generators
+        ):
+            norm_gens = [_normalize_cycle_element(generators)]
+        else:
+            norm_gens = [_normalize_cycle_element(g) for g in generators]
+        return list(generate_subgroup(norm_gens, nodes))
+
+    if isinstance(group, SymmetryGroup):
+        return list(group) if len(group) > 0 else [[]]
+
+    if isinstance(group, str):
+        key = group.strip().lower().replace("-", "_").replace(" ", "_")
+        if key in ("1", "id", "trivial", "s1", "z1", "c1"):
+            return [[]]
+        if key in ("full", "aut", "all", "automorphism"):
+            return list(get_symmetries(quiver))
+
+        subgroups = quiver.get_subgroups()
+
+        if key in ("s2", "transposition", "single_transposition"):
+            for sg in subgroups:
+                if sg.order == 2 and any(
+                    len(g) == 1 and len(g[0]) == 2 for g in sg if g
+                ):
+                    return list(sg)
+            for sg in subgroups:
+                if sg.order == 2:
+                    return list(sg)
+
+        if key in ("double_transposition", "z2_double", "double_z2"):
+            for sg in subgroups:
+                if sg.order == 2 and any(
+                    len(g) == 2 and all(len(c) == 2 for c in g) for g in sg if g
+                ):
+                    return list(sg)
+
+        if key in ("normal_klein", "klein_normal", "v4_normal"):
+            for sg in subgroups:
+                if sg.order == 4 and sg.name == "Z2 x Z2":
+                    non_id = [g for g in sg if g]
+                    if all(
+                        len(g) == 2 and all(len(c) == 2 for c in g)
+                        for g in non_id
+                    ):
+                        return list(sg)
+
+        if key in ("non_normal_klein", "klein_non_normal", "v4_non_normal"):
+            for sg in subgroups:
+                if sg.order == 4 and sg.name == "Z2 x Z2":
+                    non_id = [g for g in sg if g]
+                    if any(len(g) == 1 and len(g[0]) == 2 for g in non_id):
+                        return list(sg)
+
+        alias_map = {
+            "c2": "z2",
+            "c3": "z3",
+            "c4": "z4",
+            "c5": "z5",
+            "c6": "z6",
+            "dih4": "d4",
+            "d8": "d4",
+            "klein": "z2 x z2",
+            "v4": "z2 x z2",
+            "z2_x_z2": "z2 x z2",
+            "z2xz2": "z2 x z2",
+        }
+        target_name = alias_map.get(key, group.strip().lower())
+        for sg in subgroups:
+            if sg.name.lower() == target_name:
+                return list(sg)
+
+        avail = sorted({sg.name for sg in subgroups})
+        raise ValueError(
+            f"Unknown or unavailable wreathing subgroup {group!r} for quiver; "
+            f"available isomorphism classes: {avail}."
+        )
+
+    if isinstance(group, Sequence):
+        if len(group) == 0:
+            return [[]]
+        if all(isinstance(x, (int, np.integer)) for x in group):
+            cyc = tuple(int(x) for x in group)
+            return list(
+                generate_subgroup([[cyc]] if len(cyc) > 1 else [[]], nodes)
+            )
+        if all(
+            isinstance(c, (tuple, list))
+            and len(c) > 0
+            and all(isinstance(x, (int, np.integer)) for x in c)
+            for c in group
+        ):
+            perm = _normalize_cycle_element(group)
+            return list(generate_subgroup([perm], nodes))
+        return [_normalize_cycle_element(g) for g in group]
+
+    raise TypeError(f"Unsupported wreathing group specification: {group!r}")

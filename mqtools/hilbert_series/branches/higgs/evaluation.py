@@ -32,10 +32,7 @@ def _resolve_custom_flavor_syms(spec, count: int) -> list[sp.Expr]:
             parts = [
                 p.strip() for p in spec.replace(",", " ").split() if p.strip()
             ]
-            return [
-                sp.Integer(1) if p == "1" else sp.Symbol(p)
-                for p in parts
-            ]
+            return [sp.Integer(1) if p == "1" else sp.Symbol(p) for p in parts]
         if count == 1:
             return [sp.Symbol(spec)]
         return [sp.Symbol(f"{spec}_{i + 1}") for i in range(count)]
@@ -52,6 +49,90 @@ def _resolve_custom_flavor_syms(spec, count: int) -> list[sp.Expr]:
     return [sp.Symbol(str(spec))]
 
 
+def _scale_char(
+    expr: sp.Expr | SeriesResult,
+    vars_list: list[sp.Symbol],
+    power: int,
+) -> sp.Expr:
+    r"""Substitute each symbol $v$ in ``vars_list`` with $v^{\text{power}}$."""
+    raw = expr.expr if isinstance(expr, SeriesResult) else expr
+    if power == 1 or not vars_list:
+        return raw
+    return raw.subs(
+        {v: v**power for v in vars_list if isinstance(v, sp.Symbol)}
+    )
+
+
+def _eliminate_gauge_vars(
+    factors: list[PolySeries],
+    gauge_vars: list[sp.Symbol],
+    var_to_idx: dict[sp.Symbol, int],
+) -> list[PolySeries]:
+    """Eliminate gauge fugacities greedily by minimal coupling degree."""
+    rem_indices = [var_to_idx[v] for v in gauge_vars if v in var_to_idx]
+    rem_set = set(rem_indices)
+
+    def _factor_active_gauge(f: PolySeries) -> set[int]:
+        active: set[int] = set()
+        for c in f.coeffs:
+            for k in c:
+                for vi in rem_set:
+                    if k[vi] != 0:
+                        active.add(vi)
+        return active
+
+    tagged: list[tuple[set[int], PolySeries]] = [
+        (_factor_active_gauge(f), f) for f in factors
+    ]
+
+    while rem_indices:
+        best_vi = rem_indices[0]
+        best_cost: tuple[int, int, int, int] | None = None
+        for vi in rem_indices:
+            coupling_count = 0
+            neighbors: set[int] = set()
+            term_count = 0
+            for af, f in tagged:
+                if vi in af:
+                    others = (af & rem_set) - {vi}
+                    if others:
+                        coupling_count += 1
+                        neighbors.update(others)
+                    term_count += sum(len(c) for c in f.coeffs)
+            cost = (coupling_count, len(neighbors), term_count, vi)
+            if best_cost is None or cost < best_cost:
+                best_cost = cost
+                best_vi = vi
+
+        rem_indices.remove(best_vi)
+        rem_set.remove(best_vi)
+
+        active_tagged: list[tuple[set[int], PolySeries]] = []
+        keep_tagged: list[tuple[set[int], PolySeries]] = []
+        for af, f in tagged:
+            if best_vi in af:
+                active_tagged.append((af, f))
+            else:
+                keep_tagged.append((af, f))
+
+        if active_tagged:
+            active_tagged.sort(
+                key=lambda item: (
+                    len(item[0] & rem_set),
+                    sum(len(c) for c in item[1].coeffs),
+                )
+            )
+            merged = active_tagged[0][1]
+            for _, f in active_tagged[1:]:
+                merged = merged * f
+            merged = merged.integrate_vars([best_vi])
+            keep_tagged.append((_factor_active_gauge(merged), merged))
+
+        tagged = keep_tagged
+
+    return [f for _, f in tagged]
+
+
 def _evaluate_hs_higgs(
     quiver,
     order=10,
@@ -63,8 +144,10 @@ def _evaluate_hs_higgs(
     as_list=False,
     verbose=False,
     slansky=False,
+    decoupling_node=None,
+    double_charge: bool = False,
 ):
-    """Evaluates the Higgs branch Hilbert series via Molien--Weyl integration.
+    r"""Evaluates the Higgs branch Hilbert series via Molien--Weyl integration.
 
     Edges correspond to matter transforming in bifundamental or fundamental
     representations, while nodes dictate gauge vector multiplet contributions
@@ -93,6 +176,11 @@ def _evaluate_hs_higgs(
         slansky (bool, optional): Whether to express flavor representation
             highest weights using Slansky Dynkin labels rather than Bourbaki.
             Defaults to False.
+        decoupling_node (int | bool | None, optional): Explicit gauge node index
+            or boolean selector for overall U(1) decoupling. Defaults to None.
+        double_charge (bool, optional): If True, rescales $t^{1/2} \\to t$ so
+            half-hypermultiplet weights have integer degree 1. Defaults to
+            False.
 
     Returns:
         SeriesResult or list: The Hilbert series evaluated as a formal expansion
@@ -184,15 +272,11 @@ def _evaluate_hs_higgs(
 
         if alg_rank > 0 or (is_enhanced and dim_n > 0):
             if is_enhanced:
-                na_vars = [
-                    sp.Symbol(f"yf{idx}_{i + 1}")
-                    for i in range(dim_n)
-                ]
+                na_vars = [sp.Symbol(f"yf{idx}_{i + 1}") for i in range(dim_n)]
             else:
                 prefix = "yf" if data.is_flavor else "y"
                 na_vars = [
-                    sp.Symbol(f"{prefix}{idx}_{i + 1}")
-                    for i in range(alg_rank)
+                    sp.Symbol(f"{prefix}{idx}_{i + 1}") for i in range(alg_rank)
                 ]
         else:
             na_vars = []
@@ -252,7 +336,7 @@ def _evaluate_hs_higgs(
     any_refined = len(flavor_vars) > 0
 
     # U(1) decoupling early (only for unframed pure unitary quivers with unit
-    # charges)
+    # charges, unless explicitly controlled by decoupling_node)
     from mqtools.physics import _has_non_unit_charges, _unpack_edge_weight
 
     x_decouple = None
@@ -266,18 +350,30 @@ def _evaluate_hs_higgs(
         and len(gauge_node_indices) > 0
     )
     non_unit_charges = _has_non_unit_charges(quiver)
-    if (
-        not has_flavor
+    should_decouple = (
+        decoupling_node is not False
+        and not has_flavor
         and all_unitary
         and not non_unit_charges
-        and gauge_vars
-    ):
-        for idx in gauge_node_indices:
-            _na_v, u1_v = node_to_vars[idx]
+        and bool(gauge_vars)
+    )
+    if should_decouple:
+        if (
+            isinstance(decoupling_node, int)
+            and not isinstance(decoupling_node, bool)
+            and decoupling_node in node_to_vars
+        ):
+            _na_v, u1_v = node_to_vars[decoupling_node]
             if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
                 x_decouple = u1_v
-                decouple_node_idx = idx
-                break
+                decouple_node_idx = decoupling_node
+        if x_decouple is None:
+            for idx in gauge_node_indices:
+                _na_v, u1_v = node_to_vars[idx]
+                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                    x_decouple = u1_v
+                    decouple_node_idx = idx
+                    break
         if x_decouple:
             gauge_vars.remove(x_decouple)
 
@@ -578,32 +674,7 @@ def _evaluate_hs_higgs(
         factors.append(pe_node)
 
     # 3. Variable Elimination (DP)
-    for v in gauge_vars:
-        if v not in var_to_idx:
-            continue
-        v_idx = var_to_idx[v]
-
-        active_factors = []
-        keep_factors = []
-        for f in factors:
-            has_var = False
-            for c in f.coeffs:
-                if any(k[v_idx] != 0 for k in c):
-                    has_var = True
-                    break
-            if has_var:
-                active_factors.append(f)
-            else:
-                keep_factors.append(f)
-
-        if active_factors:
-            merged = active_factors[0]
-            for f in active_factors[1:]:
-                merged = merged * f
-            merged = merged.integrate_vars([v_idx])
-            keep_factors.append(merged)
-
-        factors = keep_factors
+    factors = _eliminate_gauge_vars(factors, gauge_vars, var_to_idx)
 
     if factors:
         res = factors[0]
@@ -641,7 +712,7 @@ def _evaluate_hs_higgs(
     for i, p in enumerate(res_orders):
         if not p:
             continue
-        t_pow = sp.Rational(i, 2)
+        t_pow = sp.Integer(i) if double_charge else sp.Rational(i, 2)
         if not any_refined:
             val = p.get_constant_term()
             coeff = round(val.real) if isinstance(val, complex) else round(val)
@@ -654,9 +725,1045 @@ def _evaluate_hs_higgs(
         res_expr,
         grading_var=t_sym,
         fugacities=flavor_vars if any_refined else [],
-        order=order,
+        order=2 * order if double_charge else order,
         branch="higgs",
         node_fugacities=node_fugacities,
-        double_charge=False,
+        double_charge=double_charge,
     )
 
+
+def _evaluate_hs_higgs_twisted_element(
+    quiver,
+    element,
+    order: int = 10,
+    max_mem_gb: float = 0.0,
+    max_terms: int = 10_000_000,
+    refined: bool | list[int] | set[int] | tuple[int, ...] = False,
+    unrefine_nodes=None,
+    fugacities=None,
+    slansky: bool = False,
+    decoupling_node=None,
+    global_flavor_rep: dict[int, int] | None = None,
+) -> tuple[
+    PolySeries,
+    list[sp.Symbol],
+    list[sp.Symbol],
+    dict[int, tuple[sp.Symbol, ...]],
+    bool,
+]:
+    r"""Evaluate the twisted Molien--Weyl integral for $\gamma \in \Gamma$.
+
+    Decomposes $\gamma$ into disjoint gauge vertex cycles
+    $c \in \mathcal{C}_{\text{gauge}}(\gamma)$ with monodromy fugacities
+    $Z_c \in T_{H_c}$ and Haar measure $\mathrm{d}\mu_{H_c}(Z_c)$, scales
+    vector multiplet F-term numerators by $t^2 \mapsto t^{2|c|}$, and evaluates
+    directed half-hypermultiplet edge orbits of length $L$ with
+    $t \mapsto t^L$ and fugacity powers $Z_{c_u}^{L/|c_u|}, Z_{c_v}^{L/|c_v|}$.
+
+    Args:
+        quiver (Quiver): The quiver gauge theory.
+        element (Sequence[tuple[int, ...]]): Permutation $\gamma \in \Gamma$ in
+            disjoint cycle tuple notation.
+        order (int): Polynomial truncation degree in $t$. Defaults to 10.
+        max_mem_gb (float): Memory cap in GB for ``PolySeries``. Defaults to
+            0.0.
+        max_terms (int): Term cap for ``PolySeries``. Defaults to 10_000_000.
+        refined (bool | Sequence[int]): Flavor refinement selector. Defaults to
+            False.
+        unrefine_nodes (Sequence[int] | int | None, optional): Flavor nodes to
+            exclude from refinement. Defaults to None.
+        fugacities (dict | Sequence | str | None, optional): Custom flavor
+            fugacity mapping. Defaults to None.
+        slansky (bool, optional): Whether to use Slansky Dynkin label ordering.
+            Defaults to False.
+        decoupling_node (int | bool | None, optional): Node index (preferring a
+            $\Gamma$-fixed unitary node) or boolean flag for overall
+            $\text{U}(1)$ decoupling. Defaults to None.
+        global_flavor_rep (dict[int, int] | None, optional): Mapping from each
+            flavor node index to the canonical representative of its global
+            $\Gamma$-orbit. Defaults to None.
+
+    Returns:
+        tuple: ``(res_poly_series, actual_vars, flavor_vars, node_fugacities,
+        any_refined)``.
+    """
+    from mqtools.physics import _has_non_unit_charges, _unpack_edge_weight
+
+    sorted_indices = sorted(quiver.graph.nodes())
+    gauge_node_indices = [
+        i for i in sorted_indices if not quiver.graph.nodes[i]["data"].is_flavor
+    ]
+    flavor_node_indices = [
+        i for i in sorted_indices if quiver.graph.nodes[i]["data"].is_flavor
+    ]
+
+    if global_flavor_rep is None:
+        global_flavor_rep = {idx: idx for idx in flavor_node_indices}
+
+    if isinstance(refined, (list, tuple, set)):
+        raw_ref = {int(i) for i in refined} & set(flavor_node_indices)
+        refined_flavor_set = {
+            idx
+            for idx in flavor_node_indices
+            if global_flavor_rep[idx] in {global_flavor_rep[r] for r in raw_ref}
+        }
+    elif refined or fugacities is not None:
+        refined_flavor_set = set(flavor_node_indices)
+    else:
+        refined_flavor_set = set()
+
+    if unrefine_nodes is not None:
+        un_set = (
+            {int(unrefine_nodes)}
+            if isinstance(unrefine_nodes, int)
+            else {int(i) for i in unrefine_nodes}
+        )
+        un_reps = {
+            global_flavor_rep[i] for i in un_set if i in global_flavor_rep
+        }
+        refined_flavor_set = {
+            idx
+            for idx in refined_flavor_set
+            if global_flavor_rep[idx] not in un_reps
+        }
+
+    if isinstance(fugacities, dict):
+        for k, v in fugacities.items():
+            if (v == 1 or v is False) and int(k) in global_flavor_rep:
+                rep_k = global_flavor_rep[int(k)]
+                refined_flavor_set = {
+                    idx
+                    for idx in refined_flavor_set
+                    if global_flavor_rep[idx] != rep_k
+                }
+
+    is_enhanced_flavor = {}
+    for idx in flavor_node_indices:
+        neighbors = list(quiver.graph.neighbors(idx))
+        gauge_neighbors = [
+            n for n in neighbors if not quiver.graph.nodes[n]["data"].is_flavor
+        ]
+        if gauge_neighbors and all(
+            quiver.graph.nodes[n]["data"].N == 2
+            and quiver.graph.nodes[n]["data"].algebra == "SU"
+            for n in gauge_neighbors
+        ):
+            is_enhanced_flavor[idx] = True
+        else:
+            is_enhanced_flavor[idx] = False
+
+    # Build vertex permutation map and validate cycle node compatibility
+    perm_map = {u: u for u in sorted_indices}
+    for cycle in element:
+        k_c = len(cycle)
+        if k_c > 1:
+            u_ref = cycle[0]
+            if u_ref not in perm_map:
+                raise ValueError(f"Cycle node {u_ref} is not in quiver.")
+            d_ref = quiver.graph.nodes[u_ref]["data"]
+            sig_ref = (d_ref.algebra, d_ref.N, d_ref.rank, d_ref.is_flavor)
+            for idx_c, u in enumerate(cycle):
+                if u not in perm_map:
+                    raise ValueError(f"Cycle node {u} is not in quiver.")
+                d_u = quiver.graph.nodes[u]["data"]
+                sig_u = (d_u.algebra, d_u.N, d_u.rank, d_u.is_flavor)
+                if sig_u != sig_ref:
+                    raise ValueError(
+                        f"Invalid wreathing cycle {cycle}: node {u} ({sig_u}) "
+                        f"is incompatible with node {u_ref} ({sig_ref})."
+                    )
+                perm_map[u] = cycle[(idx_c + 1) % k_c]
+
+    visited = set()
+    gauge_cycles: list[tuple[int, ...]] = []
+    node_to_cycle: dict[int, tuple[int, ...]] = {}
+    for u in gauge_node_indices:
+        if u not in visited:
+            cyc = []
+            curr = u
+            while curr not in visited:
+                visited.add(curr)
+                cyc.append(curr)
+                curr = perm_map[curr]
+            min_pos = cyc.index(min(cyc))
+            cyc_t = tuple(cyc[min_pos:] + cyc[:min_pos])
+            gauge_cycles.append(cyc_t)
+            for v in cyc_t:
+                node_to_cycle[v] = cyc_t
+
+    for u in flavor_node_indices:
+        if u not in visited:
+            cyc = []
+            curr = u
+            while curr not in visited:
+                visited.add(curr)
+                cyc.append(curr)
+                curr = perm_map[curr]
+            min_pos = cyc.index(min(cyc))
+            cyc_t = tuple(cyc[min_pos:] + cyc[:min_pos])
+            for v in cyc_t:
+                node_to_cycle[v] = cyc_t
+
+    # 1. Setup Cycle & Flavor Variables
+    gauge_vars: list[sp.Symbol] = []
+    flavor_vars: list[sp.Symbol] = []
+    unrefined_flavor_vars: list[sp.Symbol] = []
+    cycle_to_vars: dict[tuple[int, ...], tuple[list[sp.Symbol], sp.Expr]] = {}
+    flavor_rep_to_vars: dict[int, tuple[list[sp.Expr], sp.Expr]] = {}
+    node_fugacities: dict[int, tuple[sp.Symbol, ...]] = {}
+
+    unique_flavor_reps = sorted(
+        {global_flavor_rep[i] for i in flavor_node_indices}
+    )
+    seq_fugacities_map: dict[int, Any] = {}
+    if fugacities is not None and not isinstance(fugacities, dict):
+        if isinstance(fugacities, (list, tuple)):
+            target_list = (
+                unique_flavor_reps
+                if len(fugacities) == len(unique_flavor_reps)
+                else flavor_node_indices
+            )
+            for f_idx, spec in zip(target_list, fugacities, strict=False):
+                rep_f = global_flavor_rep.get(f_idx, f_idx)
+                seq_fugacities_map[rep_f] = spec
+                if spec == 1 or spec is False:
+                    refined_flavor_set = {
+                        idx
+                        for idx in refined_flavor_set
+                        if global_flavor_rep[idx] != rep_f
+                    }
+        elif len(unique_flavor_reps) == 1:
+            seq_fugacities_map[unique_flavor_reps[0]] = fugacities
+
+    for rep in unique_flavor_reps:
+        data = quiver.graph.nodes[rep]["data"]
+        rank = data.rank
+        dim_n = data.N
+        algebra = data.algebra
+        is_enhanced = is_enhanced_flavor.get(rep, False)
+        alg_rank = dim_n - 1 if algebra in ("U", "SU") else rank
+
+        if alg_rank > 0 or (is_enhanced and dim_n > 0):
+            if is_enhanced:
+                na_vars: list[sp.Expr] = [
+                    sp.Symbol(f"yf{rep}_{i + 1}") for i in range(dim_n)
+                ]
+            else:
+                na_vars = [
+                    sp.Symbol(f"yf{rep}_{i + 1}") for i in range(alg_rank)
+                ]
+        else:
+            na_vars = []
+
+        if not is_enhanced and algebra == "U":
+            u1_var: sp.Expr = sp.Symbol(f"xf{rep}")
+        else:
+            u1_var = sp.Integer(1)
+
+        node_syms = [s for s in na_vars if isinstance(s, sp.Symbol)] + (
+            [u1_var] if isinstance(u1_var, sp.Symbol) else []
+        )
+        custom_spec = None
+        if isinstance(fugacities, dict):
+            for f_member in flavor_node_indices:
+                if (
+                    global_flavor_rep[f_member] == rep
+                    and f_member in fugacities
+                ):
+                    custom_spec = fugacities[f_member]
+                    break
+        elif rep in seq_fugacities_map:
+            custom_spec = seq_fugacities_map[rep]
+
+        if custom_spec is not None and node_syms:
+            custom_syms = _resolve_custom_flavor_syms(
+                custom_spec, len(node_syms)
+            )
+            if len(custom_syms) == len(node_syms):
+                na_vars = custom_syms[: len(na_vars)]
+                if isinstance(u1_var, sp.Symbol):
+                    u1_var = custom_syms[-1]
+                node_syms = [s for s in custom_syms if isinstance(s, sp.Symbol)]
+            elif len(custom_syms) == len(na_vars) and len(na_vars) > 0:
+                na_vars = custom_syms
+                node_syms = [
+                    s for s in custom_syms if isinstance(s, sp.Symbol)
+                ] + ([u1_var] if isinstance(u1_var, sp.Symbol) else [])
+
+        if rep in refined_flavor_set and node_syms:
+            for s in node_syms:
+                if s not in flavor_vars:
+                    flavor_vars.append(s)
+            node_fugacities[rep] = tuple(node_syms)
+        else:
+            unrefined_flavor_vars.extend(node_syms)
+
+        flavor_rep_to_vars[rep] = (na_vars, u1_var)
+
+    for cyc in gauge_cycles:
+        rep = cyc[0]
+        data = quiver.graph.nodes[rep]["data"]
+        rank = data.rank
+        dim_n = data.N
+        algebra = data.algebra
+        alg_rank = dim_n - 1 if algebra in ("U", "SU") else rank
+        na_vars_g = [sp.Symbol(f"y{rep}_{i + 1}") for i in range(alg_rank)]
+        u1_var_g = sp.Symbol(f"x{rep}") if algebra == "U" else sp.Integer(1)
+        gauge_vars.extend(na_vars_g)
+        if isinstance(u1_var_g, sp.Symbol):
+            gauge_vars.append(u1_var_g)
+        cycle_to_vars[cyc] = (na_vars_g, u1_var_g)
+
+    any_refined = len(flavor_vars) > 0
+
+    # Overall U(1) decoupling
+    x_decouple = None
+    decouple_cycle = None
+    has_flavor = len(flavor_node_indices) > 0
+    all_unitary = (
+        all(
+            quiver.graph.nodes[idx]["data"].algebra == "U"
+            for idx in gauge_node_indices
+        )
+        and len(gauge_node_indices) > 0
+    )
+    non_unit_charges = _has_non_unit_charges(quiver)
+    should_decouple = (
+        decoupling_node is not False
+        and not has_flavor
+        and all_unitary
+        and not non_unit_charges
+        and bool(gauge_vars)
+    )
+    if should_decouple:
+        if (
+            isinstance(decoupling_node, int)
+            and not isinstance(decoupling_node, bool)
+            and decoupling_node in node_to_cycle
+        ):
+            cand_cyc = node_to_cycle[decoupling_node]
+            if cand_cyc in cycle_to_vars:
+                _na_v, u1_v = cycle_to_vars[cand_cyc]
+                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                    x_decouple = u1_v
+                    decouple_cycle = cand_cyc
+
+        if x_decouple is None:
+            sorted_cycles = sorted(gauge_cycles, key=lambda c: (len(c), c[0]))
+            for cyc in sorted_cycles:
+                _na_v, u1_v = cycle_to_vars[cyc]
+                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                    x_decouple = u1_v
+                    decouple_cycle = cyc
+                    break
+        if x_decouple:
+            gauge_vars.remove(x_decouple)
+
+    actual_vars = list(gauge_vars)
+    if any_refined:
+        actual_vars.extend(flavor_vars)
+
+    var_to_idx = {v: i for i, v in enumerate(actual_vars)}
+    actual_by_name = {v.name: v for v in actual_vars}
+    num_vars = len(actual_vars)
+
+    def prepare_expr(expr):
+        raw = expr.expr if isinstance(expr, SeriesResult) else expr
+        if x_decouple:
+            raw = raw.subs(x_decouple, 1)
+        if unrefined_flavor_vars:
+            raw = raw.subs(dict.fromkeys(unrefined_flavor_vars, 1))
+        if not any_refined and flavor_vars:
+            raw = raw.subs(dict.fromkeys(flavor_vars, 1))
+        if hasattr(raw, "free_symbols") and raw.free_symbols:
+            rep = {
+                s: actual_by_name[s.name]
+                for s in raw.free_symbols
+                if s.name in actual_by_name and s != actual_by_name[s.name]
+            }
+            if rep:
+                raw = raw.xreplace(rep)
+        return raw
+
+    poly_min_free_gb = float(max_mem_gb)
+    factors: list[PolySeries] = []
+
+    def _get_node_vars(node_idx: int) -> tuple[list[sp.Expr], sp.Expr]:
+        if quiver.graph.nodes[node_idx]["data"].is_flavor:
+            return flavor_rep_to_vars[global_flavor_rep[node_idx]]
+        return cycle_to_vars[node_to_cycle[node_idx]]
+
+    # 2. Hypermultiplet Edge Orbits under element
+    raw_edges = list(quiver.graph.edges(data=True))
+    edge_lookup = {}
+    for u, v, data_edge in raw_edges:
+        key = (min(u, v), max(u, v))
+        edge_lookup[key] = data_edge
+
+    visited_edges = set()
+    for key in sorted(edge_lookup.keys()):
+        if key in visited_edges:
+            continue
+        u0, v0 = key
+        data_edge = edge_lookup[key]
+
+        curr_u, curr_v = u0, v0
+        l_undir = 0
+        flipped = False
+        while True:
+            e_key = (min(curr_u, curr_v), max(curr_u, curr_v))
+            visited_edges.add(e_key)
+            curr_u, curr_v = perm_map[curr_u], perm_map[curr_v]
+            l_undir += 1
+            if (min(curr_u, curr_v), max(curr_u, curr_v)) == key:
+                if curr_u == v0 and curr_v == u0 and u0 != v0:
+                    flipped = True
+                break
+
+        u, v = u0, v0
+        cyc_u = node_to_cycle[u]
+        cyc_v = node_to_cycle[v]
+        na_u, x_u = _get_node_vars(u)
+        na_v, x_v = _get_node_vars(v)
+
+        data_u = quiver.graph.nodes[u]["data"]
+        data_v = quiver.graph.nodes[v]["data"]
+        rank_u = data_u.rank
+        rank_v = data_v.rank
+        dim_u = data_u.N
+        dim_v = data_v.N
+        alg_u = data_u.algebra
+        alg_v = data_v.algebra
+        epsilon_u = data_u.epsilon
+        epsilon_v = data_v.epsilon
+
+        enh_u = is_enhanced_flavor.get(u, False)
+        enh_v = is_enhanced_flavor.get(v, False)
+
+        l_dir = 2 * l_undir if flipped else l_undir
+        d_u = l_dir if data_u.is_flavor else (l_dir // len(cyc_u))
+        d_v = l_dir if data_v.is_flavor else (l_dir // len(cyc_v))
+
+        x_u_s = x_u**d_u
+        x_v_s = x_v**d_v
+
+        def get_fam(algebra, epsilon):
+            if algebra in ("U", "SU"):
+                return "A"
+            if algebra == "USp":
+                return "C"
+            if algebra == "SO":
+                return "B" if epsilon == 1 else "D"
+            return "A"
+
+        fam_u = get_fam(alg_u, epsilon_u)
+        fam_v = get_fam(alg_v, epsilon_v)
+
+        rk_u = dim_u - 1 if alg_u in ("U", "SU") else rank_u
+        rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
+
+        raw_weight = data_edge.get("weight", 1)
+        mult_weight, q_u, q_v = _unpack_edge_weight(
+            raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+        )
+
+        edge_expr = sp.Integer(0)
+
+        if u == v:
+            if isinstance(raw_weight, tuple) and q_u > 1:
+                term1 = x_u_s ** (-q_u)
+                term2 = x_u_s**q_u
+                if rk_u > 0:
+                    c_u1 = irrep_character(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
+                        na_u,
+                        slansky=slansky,
+                    )
+                    c_u2 = irrep_character(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(
+                            fam_u, rk_u, "antifundamental", slansky=slansky
+                        ),
+                        na_u,
+                        slansky=slansky,
+                    )
+                    term1 *= _scale_char(c_u1, na_u, d_u)
+                    term2 *= _scale_char(c_u2, na_u, d_u)
+                edge_expr += term1 + term2
+            else:
+                adj_u = sp.Integer(0)
+                if alg_u in ("U", "SU"):
+                    if rk_u > 0:
+                        adj_u += _scale_char(
+                            adjoint_character(
+                                f"A{rk_u}", na_u, slansky=slansky
+                            ),
+                            na_u,
+                            d_u,
+                        )
+                    if alg_u == "U":
+                        adj_u += 1
+                elif alg_u == "USp":
+                    if rk_u > 0:
+                        adj_u += _scale_char(
+                            adjoint_character(
+                                f"C{rk_u}", na_u, slansky=slansky
+                            ),
+                            na_u,
+                            d_u,
+                        )
+                elif alg_u == "SO" and rk_u > 0:
+                    adj_u += _scale_char(
+                        adjoint_character(
+                            f"{fam_u}{rk_u}", na_u, slansky=slansky
+                        ),
+                        na_u,
+                        d_u,
+                    )
+                edge_expr += 2 * adj_u
+        elif enh_u and dim_v == 2 and alg_v == "SU":
+            char_f = _scale_char(
+                irrep_character(
+                    f"D{dim_u}",
+                    get_dynkin("D", dim_u, "fundamental", slansky=slansky),
+                    na_u,
+                    slansky=slansky,
+                ),
+                na_u,
+                d_u,
+            )
+            char_g = _scale_char(
+                irrep_character(
+                    "A1",
+                    get_dynkin("A", 1, "fundamental", slansky=slansky),
+                    na_v,
+                    slansky=slansky,
+                ),
+                na_v,
+                d_v,
+            )
+            edge_expr += char_f * char_g
+        elif enh_v and dim_u == 2 and alg_u == "SU":
+            char_f = _scale_char(
+                irrep_character(
+                    f"D{dim_v}",
+                    get_dynkin("D", dim_v, "fundamental", slansky=slansky),
+                    na_v,
+                    slansky=slansky,
+                ),
+                na_v,
+                d_v,
+            )
+            char_g = _scale_char(
+                irrep_character(
+                    "A1",
+                    get_dynkin("A", 1, "fundamental", slansky=slansky),
+                    na_u,
+                    slansky=slansky,
+                ),
+                na_u,
+                d_u,
+            )
+            edge_expr += char_f * char_g
+        else:
+            is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in (
+                "SO",
+                "USp",
+            )
+
+            if is_both_orthosymp:
+                term = (x_u_s**q_u) * (x_v_s**q_v)
+                if rk_u > 0:
+                    c_u = irrep_character(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
+                        na_u,
+                        slansky=slansky,
+                    )
+                    term *= _scale_char(c_u, na_u, d_u)
+                if rk_v > 0:
+                    c_v = irrep_character(
+                        f"{fam_v}{rk_v}",
+                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
+                        na_v,
+                        slansky=slansky,
+                    )
+                    term *= _scale_char(c_v, na_v, d_v)
+                edge_expr += term
+            else:
+                term1 = (x_v_s**q_v) / (x_u_s**q_u)
+                if rk_u > 0:
+                    c_u = irrep_character(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
+                        na_u,
+                        slansky=slansky,
+                    )
+                    term1 *= _scale_char(c_u, na_u, d_u)
+                if rk_v > 0:
+                    c_v = irrep_character(
+                        f"{fam_v}{rk_v}",
+                        get_dynkin(
+                            fam_v, rk_v, "antifundamental", slansky=slansky
+                        ),
+                        na_v,
+                        slansky=slansky,
+                    )
+                    term1 *= _scale_char(c_v, na_v, d_v)
+
+                term2 = (x_u_s**q_u) / (x_v_s**q_v)
+                if rk_u > 0:
+                    c_u = irrep_character(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(
+                            fam_u, rk_u, "antifundamental", slansky=slansky
+                        ),
+                        na_u,
+                        slansky=slansky,
+                    )
+                    term2 *= _scale_char(c_u, na_u, d_u)
+                if rk_v > 0:
+                    c_v = irrep_character(
+                        f"{fam_v}{rk_v}",
+                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
+                        na_v,
+                        slansky=slansky,
+                    )
+                    term2 *= _scale_char(c_v, na_v, d_v)
+
+                edge_expr += term1 if flipped else (term1 + term2)
+
+        edge_expr = prepare_expr(edge_expr * mult_weight)
+        if edge_expr != 0:
+            f_hyper = PolySeries.from_sympy(
+                edge_expr,
+                actual_vars,
+                t_power=l_dir,
+                num_vars=num_vars,
+                order=2 * order,
+                max_terms=max_terms,
+            )
+            f_hyper.min_free_gb = poly_min_free_gb
+            pe_hyper = PolySeries._plethystic_exp(f_hyper, 2 * order, num_vars)
+            pe_hyper.min_free_gb = poly_min_free_gb
+            factors.append(pe_hyper)
+
+    # 3. Gauge Cycles (Vector multiplets & Haar measure)
+    for cyc in gauge_cycles:
+        rep = cyc[0]
+        k_c = len(cyc)
+        na_vars_g, _x_var = cycle_to_vars[cyc]
+        data = quiver.graph.nodes[rep]["data"]
+        rank = data.rank
+        dim_n = data.N
+        alg = data.algebra
+        eps = data.epsilon
+
+        vectors_expr = sp.Integer(0)
+        if alg in ("U", "SU"):
+            su_rk = dim_n - 1
+            if su_rk > 0:
+                vectors_expr += adjoint_character(
+                    f"A{su_rk}", na_vars_g, slansky=slansky
+                )
+            if alg == "U" and not (cyc == decouple_cycle and k_c == 1):
+                vectors_expr += 1
+        elif alg == "USp":
+            if rank > 0:
+                vectors_expr += adjoint_character(
+                    f"C{rank}", na_vars_g, slansky=slansky
+                )
+        elif alg == "SO":
+            if rank > 0:
+                fam = "B" if eps == 1 else "D"
+                vectors_expr += adjoint_character(
+                    f"{fam}{rank}", na_vars_g, slansky=slansky
+                )
+
+        vectors_expr = prepare_expr(vectors_expr)
+        pe_node = PolySeries.from_scalar(
+            1.0, num_vars, order=2 * order, max_terms=max_terms
+        )
+        pe_node.min_free_gb = poly_min_free_gb
+        if vectors_expr != 0:
+            f_vector = PolySeries.from_sympy(
+                -vectors_expr,
+                actual_vars,
+                t_power=2 * k_c,
+                num_vars=num_vars,
+                order=2 * order,
+                max_terms=max_terms,
+            )
+            f_vector.min_free_gb = poly_min_free_gb
+            pe_vector = PolySeries._plethystic_exp(
+                f_vector, 2 * order, num_vars
+            )
+            pe_vector.min_free_gb = poly_min_free_gb
+            pe_node = pe_node * pe_vector
+
+        if cyc == decouple_cycle and k_c > 1:
+            f_dec = PolySeries.from_sympy(
+                sp.Integer(1),
+                actual_vars,
+                t_power=2,
+                num_vars=num_vars,
+                order=2 * order,
+                max_terms=max_terms,
+            )
+            f_dec.min_free_gb = poly_min_free_gb
+            pe_dec = PolySeries._plethystic_exp(f_dec, 2 * order, num_vars)
+            pe_dec.min_free_gb = poly_min_free_gb
+            pe_node = pe_node * pe_dec
+
+        haar_expr = sp.Integer(1)
+        if alg in ("U", "SU"):
+            if dim_n > 1:
+                h, _ = haar_measure(
+                    "SU", dim_n, eps, fugacity_prefix=f"y{rep}", slansky=slansky
+                )
+                haar_expr *= h
+        elif alg in ("USp", "SO") and rank > 0:
+            h, _ = haar_measure(
+                alg, rank, eps, fugacity_prefix=f"y{rep}", slansky=slansky
+            )
+            haar_expr *= h
+
+        haar_expr = prepare_expr(haar_expr)
+        if haar_expr != 1:
+            p_haar = PolySeries.from_sympy(
+                haar_expr,
+                actual_vars,
+                t_power=0,
+                num_vars=num_vars,
+                order=2 * order,
+                max_terms=max_terms,
+            )
+            pe_node = pe_node * p_haar
+
+        factors.append(pe_node)
+
+    # 4. Variable Elimination (DP)
+    factors = _eliminate_gauge_vars(factors, gauge_vars, var_to_idx)
+
+    if factors:
+        res = factors[0]
+        for f in factors[1:]:
+            res = res * f
+    else:
+        res = PolySeries.from_scalar(
+            1.0, num_vars, 2 * order, max_terms=max_terms
+        )
+        res.min_free_gb = poly_min_free_gb
+
+    # Project exponent tuples onto flavor_vars (stripping integrated gauge_vars)
+    n_fv = len(flavor_vars) if any_refined else 0
+    proj_coeffs_list = []
+    for c_dict in res.coeffs:
+        if not c_dict:
+            proj_coeffs_list.append({})
+        elif n_fv > 0:
+            proj_coeffs_list.append({k[-n_fv:]: v for k, v in c_dict.items()})
+        else:
+            total_c = sum(c_dict.values())
+            proj_coeffs_list.append(
+                {(): total_c} if abs(total_c) > 1e-12 else {}
+            )
+
+    res_projected = PolySeries(
+        proj_coeffs_list, res.order, res.min_free_gb, res.max_terms
+    )
+    return res_projected, flavor_vars, node_fugacities, any_refined
+
+
+def _map_conjugacy_representatives(
+    group: list[list[tuple[int, ...]]],
+    nodes: list[int],
+) -> list[tuple[tuple[int, ...], ...]]:
+    r"""Map each $g \in \Gamma$ to the canonical key of its conjugacy class."""
+    if not group:
+        return [()]
+
+    def _to_perm(cycles):
+        p = {u: u for u in nodes}
+        for c in cycles:
+            k = len(c)
+            if k > 1:
+                for i, u in enumerate(c):
+                    if u in p:
+                        p[u] = c[(i + 1) % k]
+        return p
+
+    def _to_canon_cycles(p):
+        vis = set()
+        cycs = []
+        for u in sorted(nodes):
+            if u not in vis:
+                cur = u
+                c = []
+                while cur not in vis:
+                    vis.add(cur)
+                    c.append(cur)
+                    cur = p[cur]
+                if len(c) > 1:
+                    m_idx = c.index(min(c))
+                    cycs.append(tuple(c[m_idx:] + c[:m_idx]))
+        cycs.sort()
+        return tuple(cycs)
+
+    perms = [_to_perm(g) for g in group]
+    canon_elems = [_to_canon_cycles(p) for p in perms]
+    elem_set = set(canon_elems)
+
+    rep_for_elem: dict[
+        tuple[tuple[int, ...], ...], tuple[tuple[int, ...], ...]
+    ] = {}
+    for p_g, c_g in zip(perms, canon_elems, strict=False):
+        if c_g in rep_for_elem:
+            continue
+        conj_set: set[tuple[tuple[int, ...], ...]] = set()
+        for p_h in perms:
+            p_h_inv = {v: k for k, v in p_h.items()}
+            p_conj = {u: p_h[p_g[p_h_inv[u]]] for u in nodes}
+            c_conj = _to_canon_cycles(p_conj)
+            if c_conj in elem_set:
+                conj_set.add(c_conj)
+        for c_el in conj_set:
+            rep_for_elem[c_el] = c_g
+
+    return [rep_for_elem[c_el] for c_el in canon_elems]
+
+
+def _average_twisted_hs_higgs(
+    quiver,
+    group,
+    order: int = 10,
+    max_mem_gb: float = 0.0,
+    max_terms: int = 10_000_000,
+    refined: bool | list[int] | set[int] | tuple[int, ...] = False,
+    unrefine_nodes=None,
+    fugacities=None,
+    as_list: bool = False,
+    verbose: bool = False,
+    slansky: bool = False,
+    decoupling_node=None,
+    double_charge: bool = False,
+):
+    r"""Average the twisted Higgs branch Hilbert series over $\Gamma$.
+
+    Computes the Molien--Weyl integral over the disconnected gauge group
+    $\widetilde{G} = G \rtimes \Gamma$:
+
+    .. math::
+        \mathrm{HS}_{\mathcal{H}}^{\Gamma}(t) = \frac{1}{|\Gamma|}
+        \sum_{g \in \Gamma}
+        \int_{T_G^g} \mathrm{d}\mu_{G^g}(Z) \,
+        \frac{\det_{\mathrm{Adj}}(\mathbf{1} - t^2 \mathrm{Ad}(Z g))}
+             {\det_{\mathcal{R}}(\mathbf{1} - t \rho(Z g))} \, .
+
+    Args:
+        quiver (Quiver): The quiver gauge theory.
+        group (Sequence[Sequence[tuple[int, ...]]]): Elements of the discrete
+            automorphism subgroup $\Gamma$.
+        order (int): Maximum expansion order in $t$. Defaults to 10.
+        max_mem_gb (float): Memory cap in GB for ``PolySeries``. Defaults to
+            0.0.
+        max_terms (int): Term cap for ``PolySeries``. Defaults to 10_000_000.
+        refined (bool | Sequence[int]): Flavor refinement selector. Defaults to
+            False.
+        unrefine_nodes (Sequence[int] | int | None, optional): Flavor nodes to
+            exclude from refinement. Defaults to None.
+        fugacities (dict | Sequence | str | None, optional): Custom flavor
+            fugacity mapping. Defaults to None.
+        as_list (bool): If True, return a list of expansion coefficients.
+            Defaults to False.
+        verbose (bool): If True, print progress. Defaults to False.
+        slansky (bool, optional): Whether to use Slansky Dynkin label ordering.
+            Defaults to False.
+        decoupling_node (int | bool | None, optional): Explicit gauge node index
+            or boolean flag for overall $\text{U}(1)$ decoupling. Defaults to
+            None.
+        double_charge (bool, optional): If True, rescales $t^{1/2} \to t$.
+            Defaults to False.
+
+    Returns:
+        SeriesResult | list: The wreathed Higgs branch Hilbert series.
+    """
+    import logging
+
+    from tqdm import tqdm
+
+    from mqtools.hilbert_series.utils.factorization import get_best_cut_vertex
+
+    sorted_indices = sorted(quiver.graph.nodes())
+    gauge_node_indices = [
+        i for i in sorted_indices if not quiver.graph.nodes[i]["data"].is_flavor
+    ]
+    flavor_node_indices = [
+        i for i in sorted_indices if quiver.graph.nodes[i]["data"].is_flavor
+    ]
+
+    # Compute global orbits of flavor nodes under the full subgroup Gamma
+    global_flavor_rep: dict[int, int] = {}
+    visited_f = set()
+    for f_u in flavor_node_indices:
+        if f_u not in visited_f:
+            orb = {f_u}
+            queue = [f_u]
+            while queue:
+                curr = queue.pop(0)
+                for g in group:
+                    for cyc in g:
+                        if curr in cyc:
+                            for v in cyc:
+                                if v in flavor_node_indices and v not in orb:
+                                    orb.add(v)
+                                    queue.append(v)
+            rep_f = min(orb)
+            for v in orb:
+                global_flavor_rep[v] = rep_f
+            visited_f.update(orb)
+
+    # Identify a Gamma-fixed unitary gauge node for overall U(1) decoupling
+    moved_nodes = {u for g in group for cyc in g if len(cyc) > 1 for u in cyc}
+    fixed_unitary = [
+        u
+        for u in gauge_node_indices
+        if u not in moved_nodes and quiver.graph.nodes[u]["data"].algebra == "U"
+    ]
+
+    user_provided_node = (
+        decoupling_node is not None and decoupling_node is not True
+    )
+    eff_decouple = decoupling_node
+
+    if (
+        user_provided_node
+        and isinstance(decoupling_node, int)
+        and not isinstance(decoupling_node, bool)
+        and decoupling_node in moved_nodes
+    ):
+        cv = get_best_cut_vertex(quiver)
+        fallback = (
+            cv
+            if cv in fixed_unitary
+            else (fixed_unitary[0] if fixed_unitary else cv)
+        )
+        logging.warning(
+            "Decoupling node %s breaks the symmetry of the wreathed group. "
+            "Defaulting to decoupling at the pivotal node %s.",
+            decoupling_node,
+            fallback,
+        )
+        eff_decouple = fallback
+    elif eff_decouple is None or eff_decouple is True:
+        if fixed_unitary:
+            cv = get_best_cut_vertex(quiver)
+            eff_decouple = cv if cv in fixed_unitary else fixed_unitary[0]
+
+    group_list = list(group) if group else [[]]
+    group_order = len(group_list)
+    conj_keys = _map_conjugacy_representatives(group_list, sorted_indices)
+
+    if verbose:
+        print(
+            f"Evaluating wreathed Higgs branch Hilbert series "
+            f"(|Gamma|={group_order}, order={order})..."
+        )
+
+    total_series: PolySeries | None = None
+    flavor_vars: list[sp.Symbol] = []
+    node_fugacities: dict[int, tuple[sp.Symbol, ...]] = {}
+    any_refined = False
+
+    class_cache: dict[
+        tuple[tuple[int, ...], ...],
+        tuple[
+            PolySeries,
+            list[sp.Symbol],
+            dict[int, tuple[sp.Symbol, ...]],
+            bool,
+        ],
+    ] = {}
+
+    for i_g, g in enumerate(tqdm(group_list, desc="Evaluating group elements")):
+        c_key = conj_keys[i_g]
+        if c_key in class_cache:
+            res_g, f_vars, node_fugs, is_ref = class_cache[c_key]
+        else:
+            res_g, f_vars, node_fugs, is_ref = (
+                _evaluate_hs_higgs_twisted_element(
+                    quiver=quiver,
+                    element=g,
+                    order=order,
+                    max_mem_gb=max_mem_gb,
+                    max_terms=max_terms,
+                    refined=refined,
+                    unrefine_nodes=unrefine_nodes,
+                    fugacities=fugacities,
+                    slansky=slansky,
+                    decoupling_node=eff_decouple,
+                    global_flavor_rep=global_flavor_rep,
+                )
+            )
+            class_cache[c_key] = (res_g, f_vars, node_fugs, is_ref)
+
+        flavor_vars = f_vars
+        node_fugacities = node_fugs
+        any_refined = is_ref
+
+        total_series = res_g if total_series is None else (total_series + res_g)
+
+    assert total_series is not None
+    avg_series = (1.0 / group_order) * total_series
+
+    res_orders = []
+    for n in range(2 * order + 1):
+        if n <= avg_series.order and avg_series.coeffs[n]:
+            res_orders.append(
+                ResPoly(
+                    avg_series.coeffs[n], flavor_vars if any_refined else []
+                )
+            )
+        else:
+            res_orders.append(None)
+
+    def _to_exact_scalar(val):
+        val_r = val.real if isinstance(val, complex) else float(val)
+        if abs(val_r - round(val_r)) < 1e-9:
+            return int(round(val_r))
+        return sp.nsimplify(val_r, rational=True)
+
+    if as_list:
+        out_list = []
+        for p in res_orders:
+            if not p:
+                out_list.append(0)
+            elif not any_refined:
+                out_list.append(_to_exact_scalar(p.get_constant_term()))
+            else:
+                out_list.append(sp.expand(p.to_sympy()))
+        return out_list
+
+    t_sym = sp.Symbol("t")
+    res_expr = sp.Integer(0)
+    for i, p in enumerate(res_orders):
+        if not p:
+            continue
+        t_pow = sp.Integer(i) if double_charge else sp.Rational(i, 2)
+        if not any_refined:
+            coeff = _to_exact_scalar(p.get_constant_term())
+            res_expr += coeff * (t_sym**t_pow)
+        else:
+            coeff = sp.expand(p.to_sympy())
+            res_expr += coeff * (t_sym**t_pow)
+
+    return SeriesResult(
+        res_expr,
+        grading_var=t_sym,
+        fugacities=flavor_vars if any_refined else [],
+        order=2 * order if double_charge else order,
+        branch="wreathed_higgs",
+        node_fugacities=node_fugacities,
+        double_charge=double_charge,
+    )

@@ -37,11 +37,13 @@ where $r_v$ is the rank of the gauge group at node $v$, and $A_{uv}$ is the adja
 ```python
 from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
-from mqtools.hilbert_series.branches.coulomb.core import hilbert_series_coulomb_branch
+from mqtools.hilbert_series.branches.coulomb.core import (
+    hilbert_series_coulomb_branch,
+)
 
 nodes = [
     QuiverNode(rank=1, is_flavor=False, algebra="U"),
-    QuiverNode(rank=2, is_flavor=True, algebra="U")
+    QuiverNode(rank=2, is_flavor=True, algebra="U"),
 ]
 edges = [(0, 1)]
 Q = Quiver(nodes, edges)
@@ -84,7 +86,9 @@ where $H_C(g, t)$ is the Coulomb branch Hilbert series twisted by the group elem
 ```python
 from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
-from mqtools.hilbert_series.branches.coulomb.core import hilbert_series_coulomb_branch_wreathed
+from mqtools.hilbert_series.branches.coulomb.core import (
+    hilbert_series_coulomb_branch_wreathed,
+)
 
 nodes_A2 = [
     QuiverNode(rank=1, is_flavor=False, algebra="U"),
@@ -95,7 +99,9 @@ nodes_A2 = [
 edges_A2 = [(0, 1), (0, 2), (1, 3)]
 Q_A2 = Quiver(nodes_A2, edges_A2)
 
-hs_wreathed = hilbert_series_coulomb_branch_wreathed(Q_A2, order=4, as_list=False)
+hs_wreathed = hilbert_series_coulomb_branch_wreathed(
+    Q_A2, order=4, as_list=False
+)
 print(hs_wreathed)
 ```
 Output:

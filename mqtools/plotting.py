@@ -310,9 +310,7 @@ def plot_quiver(
             ax=ax,
         )
 
-    non_loop_edges = [
-        (u, v) for u, v in quiver.graph.edges() if u != v
-    ]
+    non_loop_edges = [(u, v) for u, v in quiver.graph.edges() if u != v]
     if non_loop_edges:
         nx.draw_networkx_edges(
             quiver.graph,
@@ -422,4 +420,3 @@ def plot_quiver(
     if return_fig:
         return fig
     return None
-

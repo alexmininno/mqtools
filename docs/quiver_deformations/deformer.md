@@ -35,11 +35,7 @@ from mqtools.deformation.deformer import QuiverDeformer
 
 # Initialize an affine E6 quiver with scaled ranks
 nodes = [QuiverNode(rank=r * 2) for r in [1, 2, 3, 2, 1, 2, 1]]
-edges = [
-    (2, 1, 1), (1, 0, 1),
-    (2, 3, 1), (3, 4, 1),
-    (2, 5, 1), (5, 6, 1)
-]
+edges = [(2, 1, 1), (1, 0, 1), (2, 3, 1), (3, 4, 1), (2, 5, 1), (5, 6, 1)]
 q = Quiver(nodes, edges)
 
 deformer = QuiverDeformer(q)
@@ -76,9 +72,13 @@ where $e_i(Q)$ specifies the target original excess and $e_i(\widetilde{Q}_{\tex
 # Continuing from the previous example
 if subtractions:
     name, sub, temp, m, res = subtractions[0]
-    res_applied = deformer.apply_subtraction(sub, temp, multiplicity=m, check_hb=True)
+    res_applied = deformer.apply_subtraction(
+        sub, temp, multiplicity=m, check_hb=True
+    )
     if res_applied:
-        print(f"Resulting nodes: {res_applied.n}, Ranks: {[res_applied.nodes[n].rank for n in range(res_applied.n)]}")
+        print(
+            f"Resulting nodes: {res_applied.n}, Ranks: {[res_applied.nodes[n].rank for n in range(res_applied.n)]}"
+        )
 ```
 Output:
 ```

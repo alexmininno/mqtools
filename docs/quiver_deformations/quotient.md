@@ -87,10 +87,15 @@ Implements quotient quiver subtraction for orthosymplectic theories. To rebalanc
 ```python
 from mqtools.generation.quotients import QuotientQuivers
 from mqtools.generation.merging import TRhoSigmaMerger
-from mqtools.deformation.quotient import UnitaryQuotientSubtraction, OrthosymplecticQuotientSubtraction
+from mqtools.deformation.quotient import (
+    UnitaryQuotientSubtraction,
+    OrthosymplecticQuotientSubtraction,
+)
 
 # Test SU(2) quotient on min.E8-like star
-q_e8 = TRhoSigmaMerger.merge([[1, 1, 1], [1, 1, 1], [2, 1]], central_node_type="U")
+q_e8 = TRhoSigmaMerger.merge(
+    [[1, 1, 1], [1, 1, 1], [2, 1]], central_node_type="U"
+)
 su2_template = QuotientQuivers.get_su_n(2)
 subtractor = UnitaryQuotientSubtraction(q_e8)
 
@@ -102,7 +107,9 @@ if subs:
     print(f"Result Nodes: {res.n}")
 
 # Test SU(2)_OS quotient on Orthosymplectic E6
-e6_os = TRhoSigmaMerger.merge([[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]], central_node_type="USp")
+e6_os = TRhoSigmaMerger.merge(
+    [[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]], central_node_type="USp"
+)
 e6_os.graph_type = "OS"
 su2_os = QuotientQuivers.get_orthosymplectic("SU(2)")
 os_subtractor = OrthosymplecticQuotientSubtraction(e6_os)

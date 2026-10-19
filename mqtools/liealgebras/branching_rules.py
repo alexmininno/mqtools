@@ -987,12 +987,8 @@ class BranchingEngine:
         source_algebra: str, target_algebra: str, matrix_slansky: np.ndarray
     ) -> np.ndarray:
         """Translates projection matrix from Slansky to Bourbaki basis."""
-        p_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(
-            source_algebra
-        )
-        p_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(
-            target_algebra
-        )
+        p_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(source_algebra)
+        p_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(target_algebra)
         p_targ_inv = p_targ.T
         return p_targ_inv @ matrix_slansky @ p_orig
 
@@ -1755,10 +1751,8 @@ def projection_matrix(
         )
     if embedding_index >= len(discovered_matrices):
         raise IndexError(
-
-                f"Requested embedding_index {embedding_index}, but only "
-                f"{len(discovered_matrices)} valid embeddings exist."
-
+            f"Requested embedding_index {embedding_index}, but only "
+            f"{len(discovered_matrices)} valid embeddings exist."
         )
 
     proj_mat = discovered_matrices[embedding_index]

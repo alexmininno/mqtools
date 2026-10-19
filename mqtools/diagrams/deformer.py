@@ -143,4 +143,3 @@ class DeformerDiagram(BaseDiagram):
         if "node_color" not in kwargs:
             kwargs["node_color"] = "lightgreen"
         return super().plot(**kwargs)
-

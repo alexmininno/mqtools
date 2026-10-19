@@ -206,10 +206,7 @@ def _coerce_character_fugacities(
             )
             if rank == 0 or len(cands) == rank:
                 return cands
-        return [
-            _lookup_sym(f"{default_prefix}{i + 1}")
-            for i in range(rank)
-        ]
+        return [_lookup_sym(f"{default_prefix}{i + 1}") for i in range(rank)]
 
     if isinstance(fugacities, sp.Symbol):
         return [_lookup_sym(fugacities.name)]
@@ -230,10 +227,7 @@ def _coerce_character_fugacities(
         cand_sep = [f"{s_clean}_{i + 1}" for i in range(rank)]
         if rank > 0 and all(c in free_by_name for c in cand_sep):
             return [free_by_name[c] for c in cand_sep]
-        return [
-            _lookup_sym(f"{s_clean}{i + 1}")
-            for i in range(rank)
-        ]
+        return [_lookup_sym(f"{s_clean}{i + 1}") for i in range(rank)]
 
     out = []
     for v in fugacities:
@@ -385,8 +379,7 @@ def make_character(
         return adjoint_character(configs, fugacities, slansky=slansky)
 
     return [
-        adjoint_character(cfg, fugacities, slansky=slansky)
-        for cfg in configs
+        adjoint_character(cfg, fugacities, slansky=slansky) for cfg in configs
     ]
 
 
@@ -760,9 +753,7 @@ def character_decomposition(
             poly_dict[w] = poly_dict.get(w, 0) + c
 
     poly_dict = {
-        w: sp.simplify(c)
-        for w, c in poly_dict.items()
-        if sp.simplify(c) != 0
+        w: sp.simplify(c) for w, c in poly_dict.items() if sp.simplify(c) != 0
     }
 
     iteration = 0
@@ -985,9 +976,9 @@ def find_fugacity_mapping(
             if abs(power - round(power)) < 1e-6:
                 power = round(power)
             else:
-                power = sp.Rational(
-                    str(np.round(power, 6))
-                ).limit_denominator(100)
+                power = sp.Rational(str(np.round(power, 6))).limit_denominator(
+                    100
+                )
             val *= target_fugacities[j] ** power
         rules[source_fugacities[i]] = val
     return rules
@@ -1083,9 +1074,7 @@ def identify_algebra(
             source_fugacities, 0, expr=expr
         )
     else:
-        free_by_name = {
-            s.name: s for s in getattr(expr, "free_symbols", set())
-        }
+        free_by_name = {s.name: s for s in getattr(expr, "free_symbols", set())}
         vars_source_found = [
             free_by_name.get(v, sp.Symbol(v))
             if isinstance(v, str)
@@ -1162,8 +1151,7 @@ def identify_algebra(
         target_syms = _coerce_character_fugacities(target_fugacities, k)
     else:
         target_syms = [
-            sp.Symbol(v) if isinstance(v, str) else v
-            for v in target_fugacities
+            sp.Symbol(v) if isinstance(v, str) else v for v in target_fugacities
         ]
         if len(target_syms) < k:
             target_syms = target_syms + [
@@ -1461,8 +1449,8 @@ def identify_algebra(
                     if depth >= 4:
                         depth4_queue.append((g_alg, curr_alg, p_acc, path))
                     try:
-                        branchings = (
-                            BranchingEngine.get_subalgebras_composite(curr_alg)
+                        branchings = BranchingEngine.get_subalgebras_composite(
+                            curr_alg
                         )
                         for child_alg, p_step, _ in branchings:
                             if len(child_alg.split(" + ")) <= 3:
@@ -1482,9 +1470,7 @@ def identify_algebra(
     # Depth 4: Partial unrefinements / fugacity identifications
     if depth >= 4 and (
         return_all
-        or not any(
-            m.get("depth") in (1, 2) for m in successful_matches
-        )
+        or not any(m.get("depth") in (1, 2) for m in successful_matches)
     ):
         if verbose:
             print(
@@ -1535,8 +1521,7 @@ def identify_algebra(
 
         primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
         prime_map = {
-            vars_source_found[i]: primes[i % len(primes)]
-            for i in range(k)
+            vars_source_found[i]: primes[i % len(primes)] for i in range(k)
         }
         try:
             n_poly = float(expr.subs(prime_map))

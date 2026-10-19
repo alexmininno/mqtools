@@ -50,7 +50,9 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # --- Main Generation Logic ---
 def main():
-    print(f"Starting LAYER-WISE PARALLEL Database Generation (Disk-Based Queue).")
+    print(
+        f"Starting LAYER-WISE PARALLEL Database Generation (Disk-Based Queue)."
+    )
     print(f"Central Node N: {MIN_CENTRAL_NODE_N} to {MAX_CENTRAL_NODE_N}")
     print(f"Max HB Dimension: {MAX_HB_DIM}")
     print(f"Parallel Workers: {MAX_WORKERS}")
@@ -101,7 +103,9 @@ def main():
             existing_quivers = []
 
             if os.path.exists(filename):
-                print(f"  Loading existing database from {filename} to expand...")
+                print(
+                    f"  Loading existing database from {filename} to expand..."
+                )
                 try:
                     full_graph = load_database_graph(filename)
                     visited_ids = set(full_graph.nodes())
@@ -121,7 +125,9 @@ def main():
                                     if w > 0 and w != float("inf"):
                                         edges_list.append((r, c, int(w)))
 
-                            q_rec = Quiver(node_list=ranks, edges_list=edges_list)
+                            q_rec = Quiver(
+                                node_list=ranks, edges_list=edges_list
+                            )
                             existing_quivers.append(q_rec)
 
                     print(
@@ -159,8 +165,9 @@ def main():
                 # Initialize DiskQueue
                 # Use local temp dir to avoid Google Drive sync timeouts
                 queue_dir = os.path.expanduser("~/.cache/mqtools_temp")
-                with DiskQueue(directory=queue_dir, N=n_val, hb=hb) as disk_queue:
-
+                with DiskQueue(
+                    directory=queue_dir, N=n_val, hb=hb
+                ) as disk_queue:
                     # Enqueue Seeds AND Existing Quivers
                     enqueued_ids = set()
 
@@ -202,7 +209,9 @@ def main():
 
                     # BFS Loop
                     layer_count = 0
-                    with ProcessPoolExecutor(max_workers=MAX_WORKERS) as executor:
+                    with ProcessPoolExecutor(
+                        max_workers=MAX_WORKERS
+                    ) as executor:
                         # We use a manual loop instead of queue boolean check because of disk swapping
 
                         while True:  # layer loop
@@ -218,7 +227,9 @@ def main():
                                 while True:
                                     DISK_CHUNK_SIZE = 100000
 
-                                    chunk = disk_queue.fetch_batch(DISK_CHUNK_SIZE)
+                                    chunk = disk_queue.fetch_batch(
+                                        DISK_CHUNK_SIZE
+                                    )
                                     if not chunk:
                                         # Layer done
                                         break
@@ -234,11 +245,18 @@ def main():
                                         # Pack arguments for worker: (batch, n_val, hb, max_depth)
                                         # Note: batch now contains tuples of 4 elements
                                         batches.append(
-                                            (batch, n_val, hb, current_max_depth)
+                                            (
+                                                batch,
+                                                n_val,
+                                                hb,
+                                                current_max_depth,
+                                            )
                                         )
 
                                     # Execute
-                                    all_results = executor.map(expand_batch, batches)
+                                    all_results = executor.map(
+                                        expand_batch, batches
+                                    )
 
                                     # Process Results
                                     for batch_results in all_results:
@@ -254,7 +272,10 @@ def main():
                                                     db_graph.add_node(
                                                         res_id,
                                                         adj=res_q.get_adj_matrix(),
-                                                        ranks=[n.rank for n in res_q.nodes],
+                                                        ranks=[
+                                                            n.rank
+                                                            for n in res_q.nodes
+                                                        ],
                                                         dimHB=hb,
                                                     )
                                                     visited_ids.add(res_id)
@@ -278,9 +299,10 @@ def main():
                                                     # However, we should try to avoid adding if we know it exists.
                                                     # For now, we add it to delta.
 
-                                                    deformation_name, multiplier = res[
-                                                        "edge_info"
-                                                    ]
+                                                    (
+                                                        deformation_name,
+                                                        multiplier,
+                                                    ) = res["edge_info"]
                                                     db_graph.add_edge(
                                                         parent_id,
                                                         res_id,
@@ -320,7 +342,6 @@ def main():
                                 print(f"    BFS Complete for HB={hb}.")
                                 break
 
-
                 # Final Cleanup / Deduplication for this HB
                 # Ensure the file is clean and has no duplicate edges
                 if os.path.exists(filename):
@@ -335,7 +356,9 @@ def main():
             except KeyboardInterrupt:
                 print(f"\nCaught KeyboardInterrupt during HB={hb} processing.")
                 if len(db_graph) > 0:
-                    print(f"Saving {len(db_graph)} pending items to {filename}...")
+                    print(
+                        f"Saving {len(db_graph)} pending items to {filename}..."
+                    )
                     merge_and_save(db_graph, filename)
                 print("Exiting safely.")
                 sys.exit(0)

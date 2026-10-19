@@ -27,6 +27,7 @@ where $\epsilon \in \{0, 1\}$ parameterizes the parity for orthogonal algebras (
 **Example Usage:**
 ```python
 from mqtools.core import QuiverNode
+
 u_node = QuiverNode(rank=3, algebra="U")
 so_node_odd = QuiverNode(rank=2, algebra="SO", epsilon=1)
 usp_node = QuiverNode(rank=2, algebra="USp")
@@ -132,11 +133,7 @@ Removes any node $v$ from the quiver graph where its associated rank is identica
 ```python
 from mqtools.core import Quiver, QuiverNode
 
-nodes = [
-    QuiverNode(rank=3),
-    QuiverNode(rank=0),
-    QuiverNode(rank=4)
-]
+nodes = [QuiverNode(rank=3), QuiverNode(rank=0), QuiverNode(rank=4)]
 edges = [(0, 1, 1), (1, 2, 1), (0, 2, 1)]
 q = Quiver(node_list=nodes, edges_list=edges)
 

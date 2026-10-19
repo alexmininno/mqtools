@@ -12,9 +12,7 @@ from mqtools.liealgebras import (
 from mqtools.liealgebras.characters import irrep_character
 
 
-def get_dynkin(
-    algebra, rank, irrep="fundamental", slansky: bool = False
-):
+def get_dynkin(algebra, rank, irrep="fundamental", slansky: bool = False):
     """Returns the Dynkin labels for a given representation.
 
     Args:
@@ -122,13 +120,18 @@ class ResPoly:
         Applies exact integer casting for numerical coefficients evaluated
         within machine precision bounds.
         """
+        import sympy as sp
+
         expr = 0
         for k, v in self.data_dict.items():
             term = v
             if isinstance(term, complex) and abs(term.imag) < 1e-10:
                 term = term.real
-                if abs(term - round(term)) < 1e-10:
-                    term = round(term)
+            if isinstance(term, float):
+                if abs(term - round(term)) < 1e-9:
+                    term = int(round(term))
+                else:
+                    term = sp.nsimplify(term, rational=True)
             for i, var in enumerate(self.fugacities):
                 if k[i] != 0:
                     term *= var ** int(k[i])

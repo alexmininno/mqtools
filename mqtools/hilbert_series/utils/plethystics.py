@@ -4,6 +4,7 @@ Implements fermionic and bosonic plethystic exponentials (PE) and logarithms
 (PL) order-by-order for multi-graded moduli space Hilbert series.
 """
 
+import operator
 from collections import defaultdict
 from functools import singledispatch
 from typing import Any, Literal, overload
@@ -881,6 +882,7 @@ class PolySeries:
         """Compute Cauchy product of two polynomial series or scalar product."""
         if isinstance(other, (int, float, complex)):
             return self.__rmul__(other)
+        _add = operator.add
         res = [defaultdict(int) for _ in range(self.order + 1)]
         for n1 in range(self.order + 1):
             c1 = self.coeffs[n1]
@@ -893,9 +895,7 @@ class PolySeries:
                 tgt = res[n1 + n2]
                 for k1, v1 in c1.items():
                     for k2, v2 in c2.items():
-                        key = tuple(
-                            a + b for a, b in zip(k1, k2, strict=False)
-                        )
+                        key = tuple(map(_add, k1, k2))
                         tgt[key] += v1 * v2
         res = [dict(c) for c in res]
         out = PolySeries(res, self.order, self.min_free_gb, self.max_terms)
@@ -942,12 +942,66 @@ class PolySeries:
 
     @classmethod
     def _plethystic_exp(cls, expr, order, num_vars):
-        """Computes ``PE[expr]`` using the Newton–Girard recurrence.
+        """Compute ``PE[expr]`` via product expansion or Newton--Girard.
 
-        This recurrence operates on the coefficient dicts.
-        This is the *fast* dict-based version used for HB HS integration.
-        For symbolic Sympy expressions use the module-level :func:`PE`.
+        When all coefficients in ``expr`` are real integers, evaluates
+        ``prod (1 - t^d x^p)^{-m}`` directly by in-place recurrence. Falls back
+        to the Newton--Girard recurrence for fractional or complex weights.
         """
+        _add = operator.add
+        all_int = True
+        int_terms = []
+        for d in range(1, order + 1):
+            c_f = expr.coeffs[d]
+            if not c_f:
+                continue
+            for p, coeff in c_f.items():
+                c_re = (
+                    coeff.real if isinstance(coeff, complex) else float(coeff)
+                )
+                c_im = coeff.imag if isinstance(coeff, complex) else 0.0
+                if abs(c_im) > 1e-9 or abs(c_re - round(c_re)) > 1e-9:
+                    all_int = False
+                    break
+                m = int(round(c_re))
+                if m != 0:
+                    int_terms.append((d, p, m))
+            if not all_int:
+                break
+
+        if all_int:
+            a_coeffs = [{} for _ in range(order + 1)]
+            a_coeffs[0][tuple([0] * num_vars)] = 1.0
+            for d, p, m in int_terms:
+                if m > 0:
+                    for _ in range(m):
+                        for n in range(d, order + 1):
+                            src = a_coeffs[n - d]
+                            if not src:
+                                continue
+                            tgt = a_coeffs[n]
+                            for p_a, c_a in src.items():
+                                key = tuple(map(_add, p_a, p))
+                                tgt[key] = tgt.get(key, 0.0) + c_a
+                else:
+                    for _ in range(-m):
+                        for n in range(order, d - 1, -1):
+                            src = a_coeffs[n - d]
+                            if not src:
+                                continue
+                            tgt = a_coeffs[n]
+                            for p_a, c_a in src.items():
+                                key = tuple(map(_add, p_a, p))
+                                nv = tgt.get(key, 0.0) - c_a
+                                if abs(nv) < 1e-12:
+                                    tgt.pop(key, None)
+                                else:
+                                    tgt[key] = nv
+            out = cls(a_coeffs, order, expr.min_free_gb, expr.max_terms)
+            out.prune_tol()
+            out.check_memory()
+            return out
+
         l_coeffs = [defaultdict(int) for _ in range(order + 1)]
         for n in range(1, order + 1):
             c_f = expr.coeffs[n]
@@ -970,9 +1024,7 @@ class PolySeries:
                     continue
                 for p_l, c_l in l_k.items():
                     for p_a, c_a in a_nk.items():
-                        key = tuple(
-                            a + b for a, b in zip(p_l, p_a, strict=False)
-                        )
+                        key = tuple(map(_add, p_l, p_a))
                         tgt[key] += k * c_l * c_a
             for p in list(a_coeffs[n].keys()):
                 a_coeffs[n][p] /= n
@@ -997,6 +1049,7 @@ class PolySeries:
 
             L_n = A_n - (1/n) Σ_{k=1}^{n-1} k·L_k·A_{n-k}
         """
+        _add = operator.add
         a_coeffs = expr.coeffs
         l_coeffs = [defaultdict(int) for _ in range(order + 1)]
         for n in range(1, order + 1):
@@ -1005,9 +1058,7 @@ class PolySeries:
             for k in range(1, n):
                 for p_l, c_l in l_coeffs[k].items():
                     for p_a, c_a in a_coeffs[n - k].items():
-                        key = tuple(
-                            a + b for a, b in zip(p_l, p_a, strict=False)
-                        )
+                        key = tuple(map(_add, p_l, p_a))
                         l_coeffs[n][key] -= k * c_l * c_a
             for p in list(l_coeffs[n].keys()):
                 l_coeffs[n][p] /= n
@@ -1023,6 +1074,7 @@ class PolySeries:
 
         Weights each k-th image by ``(-1)^(k+1)`` like :meth:`_plethystic_exp`.
         """
+        _add = operator.add
         l_coeffs = [defaultdict(int) for _ in range(order + 1)]
         for n in range(1, order + 1):
             c_f = expr.coeffs[n]
@@ -1046,9 +1098,7 @@ class PolySeries:
                     continue
                 for p_l, c_l in l_k.items():
                     for p_a, c_a in a_nk.items():
-                        key = tuple(
-                            a + b for a, b in zip(p_l, p_a, strict=False)
-                        )
+                        key = tuple(map(_add, p_l, p_a))
                         tgt[key] += k * c_l * c_a
             for p in list(a_coeffs[n].keys()):
                 a_coeffs[n][p] /= n
@@ -1360,4 +1410,3 @@ def _(
 ):
     eff_order = expr.order if order is None else int(order)
     return PolySeries._fermionic_log(expr, eff_order)
-

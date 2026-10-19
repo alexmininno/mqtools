@@ -34,7 +34,7 @@ $$ P(t, m) = \prod_k P_{U(n_k)}(0) = \prod_k \prod_{j=1}^{n_k} \frac{1}{1 - t^j}
 import sympy as sp
 from mqtools.hilbert_series.branches.coulomb.utils import prefactor
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 m_vec = (2, 2, 0, 0, -1)
 print(prefactor(m_vec, t))
 ```
@@ -75,17 +75,13 @@ from mqtools.hilbert_series.branches.coulomb.utils import delta_contribution
 node_list = [
     QuiverNode(rank=2, algebra="U"),
     QuiverNode(rank=3, algebra="U"),
-    QuiverNode(rank=1, algebra="U")
+    QuiverNode(rank=1, algebra="U"),
 ]
 quiver = Quiver(node_list, [(0, 1), (1, 2)])
-quiver.graph[0][1]['weight'] = 1
-quiver.graph[1][2]['weight'] = 1
+quiver.graph[0][1]["weight"] = 1
+quiver.graph[1][2]["weight"] = 1
 
-m_map = {
-    0: (1, 0),
-    1: (1, 0, -1),
-    2: (0,)
-}
+m_map = {0: (1, 0), 1: (1, 0, -1), 2: (0,)}
 print(delta_contribution(quiver, m_map))
 ```
 **Output:**
@@ -206,7 +202,7 @@ from mqtools.hilbert_series.branches.coulomb.utils import local_monopole_dim_2x
 node_list = [
     QuiverNode(rank=2, algebra="U"),
     QuiverNode(rank=3, algebra="U"),
-    QuiverNode(rank=1, algebra="U")
+    QuiverNode(rank=1, algebra="U"),
 ]
 quiver = Quiver(node_list, [(0, 1), (1, 2)])
 
@@ -244,7 +240,7 @@ from mqtools.hilbert_series.branches.coulomb.utils import estimate_hs_complexity
 node_list = [
     QuiverNode(rank=2, algebra="U"),
     QuiverNode(rank=3, algebra="U"),
-    QuiverNode(rank=1, algebra="U")
+    QuiverNode(rank=1, algebra="U"),
 ]
 quiver = Quiver(node_list, [(0, 1), (1, 2)])
 print(estimate_hs_complexity(quiver, max_flux=2, dp_state_threshold=10))
@@ -278,10 +274,10 @@ from mqtools.core import QuiverNode
 from mqtools.hilbert_series.branches.coulomb.utils import get_best_cut_vertex
 
 star_node_list = [
-    QuiverNode(rank=2), 
-    QuiverNode(rank=1), 
-    QuiverNode(rank=1), 
-    QuiverNode(rank=1)
+    QuiverNode(rank=2),
+    QuiverNode(rank=1),
+    QuiverNode(rank=1),
+    QuiverNode(rank=1),
 ]
 star_q = Quiver(star_node_list, [(0, 1), (0, 2), (0, 3)])
 print(get_best_cut_vertex(star_q))

@@ -37,7 +37,9 @@ q = Quiver([gauge_node, flavor_node], [(0, 1, 1)])
 compute_excess(q)
 
 for i, data in q.graph.nodes(data=True):
-    print(f"Node {i} (Flavor={data['data'].is_flavor}, rank={data['data'].rank}): excess = {data['data'].excess_number}")
+    print(
+        f"Node {i} (Flavor={data['data'].is_flavor}, rank={data['data'].rank}): excess = {data['data'].excess_number}"
+    )
 ```
 
 **Output:**

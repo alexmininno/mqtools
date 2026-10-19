@@ -32,12 +32,12 @@ from mqtools.quiver import Quiver
 from mqtools.deformation.base import BaseDeformer
 
 quiver_dict = {
-    0: {'name': 'SU(2)', 'type': 'gauge', 'rank': 2},
-    1: {'name': 'SU(4)', 'type': 'flavor', 'rank': 4}
+    0: {"name": "SU(2)", "type": "gauge", "rank": 2},
+    1: {"name": "SU(4)", "type": "flavor", "rank": 4},
 }
 edges = [(0, 1, 1)]
 q = Quiver(quiver_dict, edges)
-    
+
 deformer = BaseDeformer(q)
 print("Successfully instantiated BaseDeformer.")
 print(f"Stored Quiver instance: {deformer.quiver.__class__.__name__}")

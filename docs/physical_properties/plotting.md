@@ -47,16 +47,24 @@ q_left = AffineDynkinQuivers(6).get_e6()
 
 # Right Quiver: Orthosymplectic dual
 nodes = [
-    QuiverNode(4, algebra="USp"), # 0: Center
+    QuiverNode(4, algebra="USp"),  # 0: Center
     QuiverNode(4, algebra="SO"),  # 1: Branch 1
-    QuiverNode(2, algebra="USp"), # 2: Branch 1
+    QuiverNode(2, algebra="USp"),  # 2: Branch 1
     QuiverNode(2, algebra="SO"),  # 3: Branch 1
     QuiverNode(4, algebra="SO"),  # 4: Branch 2
-    QuiverNode(2, algebra="USp"), # 5: Branch 2
+    QuiverNode(2, algebra="USp"),  # 5: Branch 2
     QuiverNode(2, algebra="SO"),  # 6: Branch 2
-    QuiverNode(2, algebra="SO")   # 7: Branch 3
+    QuiverNode(2, algebra="SO"),  # 7: Branch 3
 ]
-edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (0, 4, 1), (4, 5, 1), (5, 6, 1), (0, 7, 1)]
+edges = [
+    (0, 1, 1),
+    (1, 2, 1),
+    (2, 3, 1),
+    (0, 4, 1),
+    (4, 5, 1),
+    (5, 6, 1),
+    (0, 7, 1),
+]
 q_right = Quiver(nodes, edges)
 
 fig, axes = plt.subplots(1, 2, figsize=(12, 6))

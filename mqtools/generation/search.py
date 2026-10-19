@@ -59,9 +59,7 @@ def get_partitions(n: int, algebra: str = "A") -> list[list[int]]:
     for p in accel_asc(n):
         partitions.append(sorted(p, reverse=True))
 
-    return [
-        p for p in partitions if is_partition(p, algebra=algebra, n=n)
-    ]
+    return [p for p in partitions if is_partition(p, algebra=algebra, n=n)]
 
 
 class StarQuiverDatabase:

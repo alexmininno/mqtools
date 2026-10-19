@@ -50,13 +50,13 @@ from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
 from mqtools.hilbert_series.branches.higgs.evaluation import _evaluate_hs_higgs
 
-# Ensure Required Modules are initialized 
+# Ensure Required Modules are initialized
 # (mqtools.hilbert_series.utils.plethystics, mqtools.liealgebras.characters)
 # These are loaded internally by _evaluate_hs_higgs.
 
 nodes = [
     QuiverNode(rank=2, algebra="SU", is_flavor=False, epsilon=0),
-    QuiverNode(rank=4, algebra="U", is_flavor=True, epsilon=0)
+    QuiverNode(rank=4, algebra="U", is_flavor=True, epsilon=0),
 ]
 q = Quiver(nodes, [(0, 1)])
 

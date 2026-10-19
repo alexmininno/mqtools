@@ -410,9 +410,7 @@ class Quiver(CoreQuiver):
         return _t_usp(rho, sigma=sigma)
 
     @classmethod
-    def t_so_odd(
-        cls, rho: list[int], sigma: list[int] | None = None
-    ) -> Quiver:
+    def t_so_odd(cls, rho: list[int], sigma: list[int] | None = None) -> Quiver:
         r"""Construct the $T_\rho^\sigma(\mathrm{SO}(2n+1))$ magnetic quiver.
 
         Args:
@@ -545,9 +543,7 @@ class Quiver(CoreQuiver):
         target.compute_connection()
         return target
 
-    def frame(
-        self, node_ids: int | list[int], inplace: bool = False
-    ) -> Quiver:
+    def frame(self, node_ids: int | list[int], inplace: bool = False) -> Quiver:
         """Convert one or more gauge nodes into flavor nodes.
 
         Args:
@@ -634,7 +630,6 @@ class Quiver(CoreQuiver):
         """Identifies the central node of a star-shaped quiver."""
         return analysis.find_center_node(self)
 
-
     def is_star_shaped(self) -> bool:
         """Checks if the quiver is star-shaped."""
         return analysis.is_star_shaped(self)
@@ -650,7 +645,6 @@ class Quiver(CoreQuiver):
     def is_e_shaped(self, algebra: str) -> bool:
         """Checks if quiver matches specified E-series leg structure."""
         return analysis.is_e_shaped(self, algebra)
-
 
     def get_generating_partitions(self) -> list[list[int]]:
         """Recovers the partitions rho that generate the tails (legs)."""
@@ -731,7 +725,6 @@ class Quiver(CoreQuiver):
             edge_color=edge_color,
         )
 
-
     def get_subgroups(self) -> analysis.SubgroupList:
         """Computes structural automorphism subgroups of the quiver.
 
@@ -800,9 +793,7 @@ class Quiver(CoreQuiver):
             self, other, include_rebalancing=include_rebalancing
         )
 
-    def equals(
-        self, other: Quiver, up_to_isomorphism: bool = True
-    ) -> bool:
+    def equals(self, other: Quiver, up_to_isomorphism: bool = True) -> bool:
         """Compare this quiver with another quiver.
 
         Args:
@@ -839,7 +830,8 @@ class Quiver(CoreQuiver):
 
         Args:
             branch (str): Target moduli space branch (``"coulomb"``,
-                ``"higgs"``, or ``"wreathed"``). Defaults to ``"coulomb"``.
+                ``"higgs"``, ``"wreathed_coulomb"``, ``"wreathed_higgs"``, or
+                ``"both"``). Defaults to ``"coulomb"``.
             order (int | float): Maximum degree in $t$. Defaults to 10.
             refined (bool): If True, retain global symmetry fugacities.
                 Defaults to False.
@@ -851,9 +843,7 @@ class Quiver(CoreQuiver):
         """
         from .hilbert_series.core import hilbert_series as _hs
 
-        return _hs(
-            self, branch=branch, order=order, refined=refined, **kwargs
-        )
+        return _hs(self, branch=branch, order=order, refined=refined, **kwargs)
 
     def coulomb_hs(
         self,
@@ -867,18 +857,17 @@ class Quiver(CoreQuiver):
             order (int | float): Maximum degree in $t$. Defaults to 10.
             refined (bool): If True, retain topological fugacities. Defaults to
                 False.
-            **kwargs (Any): Additional keyword arguments forwarded to
+            **kwargs (Any): Additional keyword arguments (including
+                ``wreathed``, ``group``, and ``generators``) forwarded to
                 :func:`mqtools.hilbert_series_coulomb_branch`.
 
         Returns:
             Any: Evaluated Coulomb branch Hilbert series.
         """
         if "wreathing" in kwargs or "wreath_group" in kwargs:
-            from .hilbert_series.core import hilbert_series
-
-            return hilbert_series(
-                self, order=order, branch="coulomb", refined=refined, **kwargs
-            )
+            kwargs = dict(kwargs)
+            group = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
+            kwargs.setdefault("group", group)
 
         from .hilbert_series.branches.coulomb import (
             hilbert_series_coulomb_branch,
@@ -900,12 +889,18 @@ class Quiver(CoreQuiver):
             order (int): Maximum degree in $t$. Defaults to 10.
             refined (bool): If True, retain flavor fugacities. Defaults to
                 False.
-            **kwargs (Any): Additional keyword arguments forwarded to
+            **kwargs (Any): Additional keyword arguments (including
+                ``wreathed``, ``group``, and ``generators``) forwarded to
                 :func:`mqtools.hilbert_series_higgs_branch`.
 
         Returns:
             Any: Evaluated Higgs branch Hilbert series.
         """
+        if "wreathing" in kwargs or "wreath_group" in kwargs:
+            kwargs = dict(kwargs)
+            group = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
+            kwargs.setdefault("group", group)
+
         from .hilbert_series.branches.higgs import hilbert_series_higgs_branch
 
         return hilbert_series_higgs_branch(
@@ -917,22 +912,69 @@ class Quiver(CoreQuiver):
         order: int | float = 10,
         group: Any = None,
         refined: bool = False,
+        branch: str = "coulomb",
         **kwargs: Any,
     ) -> Any:
-        """Evaluate the wreathed Coulomb branch Hilbert series of this quiver.
+        r"""Evaluate the wreathed Hilbert series of this quiver.
 
         Args:
             order (int | float): Maximum degree in $t$. Defaults to 10.
-            group (Any): Discrete symmetry subgroup to wreath by. Defaults to
-                None (full automorphism group).
-            refined (bool): If True, retain topological fugacities. Defaults to
-                False.
-            **kwargs (Any): Additional keyword arguments forwarded to
-                :func:`mqtools.hilbert_series_coulomb_branch_wreathed`.
+            group (Any): Discrete symmetry subgroup $\Gamma$ to wreath by.
+                Defaults to None (full automorphism group).
+            refined (bool): If True, retain global symmetry fugacities.
+                Defaults to False.
+            branch (str): Target moduli space branch (``"coulomb"``,
+                ``"higgs"``, or ``"both"``). Defaults to ``"coulomb"``.
+            **kwargs (Any): Additional keyword arguments forwarded to the
+                underlying wreathed branch evaluator.
 
         Returns:
-            Any: Evaluated wreathed Coulomb branch Hilbert series.
+            Any: Evaluated wreathed Hilbert series (or a 2-tuple of Coulomb
+            and Higgs wreathed series when ``branch="both"``).
         """
+        b = branch.strip().lower()
+        if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
+            from .hilbert_series.branches.higgs import (
+                hilbert_series_higgs_branch_wreathed,
+            )
+
+            return hilbert_series_higgs_branch_wreathed(
+                self, order=int(order), group=group, refined=refined, **kwargs
+            )
+        if b in ("both", "all"):
+            from .hilbert_series.branches.coulomb import (
+                hilbert_series_coulomb_branch_wreathed,
+            )
+            from .hilbert_series.branches.higgs import (
+                hilbert_series_higgs_branch_wreathed,
+            )
+
+            generators = kwargs.get("generators")
+            decoupling_node = kwargs.get("decoupling_node")
+            double_charge = kwargs.get("double_charge", False)
+            unrefine_nodes = kwargs.get("unrefine_nodes")
+            fugacities = kwargs.get("fugacities")
+            as_list = kwargs.get("as_list", False)
+            max_mem_gb = kwargs.get("max_mem_gb", 0.0)
+
+            hs_cb = hilbert_series_coulomb_branch_wreathed(
+                self, order=order, group=group, refined=refined, **kwargs
+            )
+            hs_hb = hilbert_series_higgs_branch_wreathed(
+                self,
+                order=int(order),
+                group=group,
+                generators=generators,
+                refined=refined,
+                unrefine_nodes=unrefine_nodes,
+                fugacities=fugacities,
+                as_list=as_list,
+                decoupling_node=decoupling_node,
+                double_charge=double_charge,
+                max_mem_gb=max_mem_gb,
+            )
+            return (hs_cb, hs_hb)
+
         from .hilbert_series.branches.coulomb import (
             hilbert_series_coulomb_branch_wreathed,
         )
@@ -941,9 +983,7 @@ class Quiver(CoreQuiver):
             self, order=order, group=group, refined=refined, **kwargs
         )
 
-    def hasse_diagram(
-        self, build: bool = True, **kwargs: Any
-    ) -> Any:
+    def hasse_diagram(self, build: bool = True, **kwargs: Any) -> Any:
         """Construct (and optionally build) the HasseDiagram of this quiver.
 
         Args:
@@ -961,9 +1001,7 @@ class Quiver(CoreQuiver):
             hd.build(**kwargs)
         return hd
 
-    def deformer_diagram(
-        self, build: bool = True, **kwargs: Any
-    ) -> Any:
+    def deformer_diagram(self, build: bool = True, **kwargs: Any) -> Any:
         """Construct (and optionally build) the DeformerDiagram of this quiver.
 
         Args:
@@ -981,9 +1019,7 @@ class Quiver(CoreQuiver):
             dd.build(**kwargs)
         return dd
 
-    def deformation_diagram(
-        self, build: bool = True, **kwargs: Any
-    ) -> Any:
+    def deformation_diagram(self, build: bool = True, **kwargs: Any) -> Any:
         """Alias for :meth:`deformer_diagram`.
 
         Args:
@@ -1178,9 +1214,7 @@ class Quiver(CoreQuiver):
             str: LaTeX representation of the quiver.
         """
         if tikz:
-            return self.to_tikz(
-                include_preamble=include_preamble, **kwargs
-            )
+            return self.to_tikz(include_preamble=include_preamble, **kwargs)
         return " - ".join(nd.latex for nd in self.nodes)
 
     def to_mathematica(self) -> str:

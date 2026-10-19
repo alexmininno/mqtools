@@ -122,9 +122,7 @@ def delta_contribution(
             val = raw_map[idx]
             if isinstance(val, (int, float, np.integer, sp.Basic)):
                 c_val = _coerce_flux_val(val)
-                norm_map[idx] = (
-                    (0,) * flux_len if c_val == 0 else (c_val,)
-                )
+                norm_map[idx] = (0,) * flux_len if c_val == 0 else (c_val,)
             else:
                 norm_map[idx] = tuple(_coerce_flux_val(x) for x in val)
 
@@ -148,9 +146,7 @@ def delta_contribution(
 
         if u != v:
             if alg_u in ("U", "SU") and alg_v in ("U", "SU"):
-                pair_sum = sum(
-                    abs(q_u * x - q_v * y) for x in m_u for y in m_v
-                )
+                pair_sum = sum(abs(q_u * x - q_v * y) for x in m_u for y in m_v)
                 total += sp.Rational(1, 2) * w * pair_sum
             else:
                 pair_sum = sum(
@@ -171,9 +167,7 @@ def delta_contribution(
         else:
             # Self-loop
             if isinstance(raw_w, tuple) and q_u > 1:
-                total += (
-                    sp.Rational(1, 2) * w * q_u * sum(abs(x) for x in m_u)
-                )
+                total += sp.Rational(1, 2) * w * q_u * sum(abs(x) for x in m_u)
             elif alg_u in ("U", "SU"):
                 self_sum = sum(
                     abs(m_u[a] - m_u[b])
@@ -242,7 +236,6 @@ def delta_contribution(
     if isinstance(total, sp.Rational) and total.q == 1:
         return int(total)
     return total
-
 
 
 def generate_fluxes(rank, max_flux):
@@ -665,21 +658,11 @@ def get_best_cut_vertex(quiver):
         Integer representing the optimal cut-vertex node index, or None if
         no valid articulation point exists.
     """
-    from mqtools.hilbert_series.utils.factorization import decompose_branches
+    from mqtools.hilbert_series.utils.factorization import (
+        get_best_cut_vertex as _get_best_cut_vertex,
+    )
 
-    gauge_nodes = [
-        n
-        for n, d in quiver.graph.nodes(data=True)
-        if not getattr(d.get("data"), "is_flavor", False)
-    ]
-    best_cv = None
-    max_components = 0
-    for u in gauge_nodes:
-        branches = decompose_branches(quiver, u)
-        if len(branches) > max_components:
-            max_components = len(branches)
-            best_cv = u
-    return best_cv if max_components > 1 else None
+    return _get_best_cut_vertex(quiver)
 
 
 def _truncate_poly(expr, grading_var, order):

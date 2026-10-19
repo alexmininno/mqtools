@@ -44,7 +44,18 @@ The labels are ordered according to the standard lexicographical ordering of the
 ```python
 from mqtools.utils import sort_algebra_labels
 
-labels = ["E6^(1)", "A1", "D4", "B3", "F4", "G2", "E8", "A2", "C3^(1)", "A1^(1)"]
+labels = [
+    "E6^(1)",
+    "A1",
+    "D4",
+    "B3",
+    "F4",
+    "G2",
+    "E8",
+    "A2",
+    "C3^(1)",
+    "A1^(1)",
+]
 sorted_labels = sort_algebra_labels(labels)
 print(f"Original: {labels}")
 print(f"Sorted: {sorted_labels}")

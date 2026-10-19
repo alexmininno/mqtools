@@ -50,6 +50,7 @@ where $\epsilon \in \{0, 1\}$ parameterizes the parity for orthogonal algebras (
 **Example Usage:**
 ```python
 from mqtools.core import QuiverNode
+
 u_node = QuiverNode(rank=3, algebra="U")
 so_node_odd = QuiverNode(rank=2, algebra="SO", epsilon=1)
 usp_node = QuiverNode(rank=2, algebra="USp")
@@ -155,11 +156,7 @@ Removes any node $v$ from the quiver graph where its associated rank is identica
 ```python
 from mqtools.core import Quiver, QuiverNode
 
-nodes = [
-    QuiverNode(rank=3),
-    QuiverNode(rank=0),
-    QuiverNode(rank=4)
-]
+nodes = [QuiverNode(rank=3), QuiverNode(rank=0), QuiverNode(rank=4)]
 edges = [(0, 1, 1), (1, 2, 1), (0, 2, 1)]
 q = Quiver(node_list=nodes, edges_list=edges)
 
@@ -287,13 +284,17 @@ Purges rank-zero nodes and re-evaluates connectivity and excess numbers.
 
 **Example Usage:**
 ```python
-nodes2 = [QuiverNode(rank=1), QuiverNode(rank=0), QuiverNode(rank=1, is_flavor=True)]
+nodes2 = [
+    QuiverNode(rank=1),
+    QuiverNode(rank=0),
+    QuiverNode(rank=1, is_flavor=True),
+]
 edges2 = [(0, 1), (1, 2)]
 q2 = Quiver(nodes2, edges2)
 print(f"Nodes before: {q2.n}")
 q2.drop_zeros()
 print(f"Nodes after: {q2.n}")
-# Output: 
+# Output:
 # Nodes before: 3
 # Nodes after: 2
 ```
@@ -330,7 +331,7 @@ Computes the structural automorphism group of the quiver and returns a list of a
 subgroups = q.get_subgroups()
 print(f"Subgroups count: {len(subgroups)}")
 print(f"Subgroups: {subgroups}")
-# Output: 
+# Output:
 # Subgroups count: 6
 # Subgroups: [[[]], [[], [(1, 3)]], [[], [(2, 3)]], [[(1, 2)], []], [[], [(1, 2, 3)], [(1, 3, 2)]], [[(1, 2)], [], [(2, 3)], [(1, 3, 2)], [(1, 3)], [(1, 2, 3)]]]
 ```
@@ -526,7 +527,18 @@ The labels are ordered according to the standard lexicographical ordering of the
 ```python
 from mqtools.utils import sort_algebra_labels
 
-labels = ["E6^(1)", "A1", "D4", "B3", "F4", "G2", "E8", "A2", "C3^(1)", "A1^(1)"]
+labels = [
+    "E6^(1)",
+    "A1",
+    "D4",
+    "B3",
+    "F4",
+    "G2",
+    "E8",
+    "A2",
+    "C3^(1)",
+    "A1^(1)",
+]
 sorted_labels = sort_algebra_labels(labels)
 print(f"Original: {labels}")
 print(f"Sorted: {sorted_labels}")
@@ -580,7 +592,9 @@ q = Quiver([gauge_node, flavor_node], [(0, 1, 1)])
 compute_excess(q)
 
 for i, data in q.graph.nodes(data=True):
-    print(f"Node {i} (Flavor={data['data'].is_flavor}, rank={data['data'].rank}): excess = {data['data'].excess_number}")
+    print(
+        f"Node {i} (Flavor={data['data'].is_flavor}, rank={data['data'].rank}): excess = {data['data'].excess_number}"
+    )
 ```
 
 **Output:**
@@ -758,7 +772,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import compute_connection
 
 # Define a disconnected quiver with two A_2 components
-edges = [[0,1], [2,3]]
+edges = [[0, 1], [2, 3]]
 nodes = [1, 1, 1, 1]
 q = Quiver(nodes, edges)
 
@@ -784,7 +798,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import find_center_node
 
 # Define an E_6 shaped star quiver
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -806,7 +820,7 @@ A quiver is defined to be star-shaped if its graph is a tree (acyclic and connec
 from mqtools.core import Quiver
 from mqtools.analysis import is_star_shaped
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -827,7 +841,7 @@ For a star-shaped quiver with central node $i_c$, removing $i_c$ decomposes the 
 from mqtools.core import Quiver
 from mqtools.analysis import get_legs_lengths
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -857,7 +871,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import is_scaled_affine
 
 # Scaled affine A_3 with ranks k=2
-edges = [[0,1], [1,2], [2,3], [3,0]]
+edges = [[0, 1], [1, 2], [2, 3], [3, 0]]
 nodes = [2, 2, 2, 2]
 q = Quiver(nodes, edges)
 
@@ -879,7 +893,7 @@ We match the leg lengths of a star quiver against the known structure of $E$-ser
 from mqtools.core import Quiver
 from mqtools.analysis import is_e_shaped
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -910,7 +924,7 @@ followed by the terminal rank $\rho^{(k)}_{L_k+1} = r^{(k)}_{L_k}$. We truncate 
 from mqtools.core import Quiver
 from mqtools.analysis import get_generating_partitions
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -936,7 +950,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import get_symmetries
 
 # D_4 star quiver with 3 identical legs
-edges = [[0,1], [0,2], [0,3]]
+edges = [[0, 1], [0, 2], [0, 3]]
 nodes = [1, 1, 1, 1]
 qd4 = Quiver(nodes, edges)
 
@@ -978,7 +992,7 @@ Given the full automorphism group $\text{Aut}(\mathcal{Q})$, we systematically i
 from mqtools.core import Quiver
 from mqtools.analysis import get_symmetries, find_all_subgroups
 
-edges = [[0,1], [0,2], [0,3]]
+edges = [[0, 1], [0, 2], [0, 3]]
 nodes = [1, 1, 1, 1]
 qd4 = Quiver(nodes, edges)
 
@@ -1042,16 +1056,24 @@ q_left = AffineDynkinQuivers(6).get_e6()
 
 # Right Quiver: Orthosymplectic dual
 nodes = [
-    QuiverNode(4, algebra="USp"), # 0: Center
+    QuiverNode(4, algebra="USp"),  # 0: Center
     QuiverNode(4, algebra="SO"),  # 1: Branch 1
-    QuiverNode(2, algebra="USp"), # 2: Branch 1
+    QuiverNode(2, algebra="USp"),  # 2: Branch 1
     QuiverNode(2, algebra="SO"),  # 3: Branch 1
     QuiverNode(4, algebra="SO"),  # 4: Branch 2
-    QuiverNode(2, algebra="USp"), # 5: Branch 2
+    QuiverNode(2, algebra="USp"),  # 5: Branch 2
     QuiverNode(2, algebra="SO"),  # 6: Branch 2
-    QuiverNode(2, algebra="SO")   # 7: Branch 3
+    QuiverNode(2, algebra="SO"),  # 7: Branch 3
 ]
-edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (0, 4, 1), (4, 5, 1), (5, 6, 1), (0, 7, 1)]
+edges = [
+    (0, 1, 1),
+    (1, 2, 1),
+    (2, 3, 1),
+    (0, 4, 1),
+    (4, 5, 1),
+    (5, 6, 1),
+    (0, 7, 1),
+]
 q_right = Quiver(nodes, edges)
 
 fig, axes = plt.subplots(1, 2, figsize=(12, 6))
@@ -1634,6 +1656,7 @@ We generate integer partitions of $n$ subject to algebraic constraints associate
 
 ```python
 from mqtools.generation.search import get_partitions
+
 print(get_partitions(6, "C"))
 ```
 Output:
@@ -1677,7 +1700,10 @@ where $\Delta \mathcal{C}_0 = N - 1$ for $\text{U}(N)$ and $\lfloor N/2 \rfloor$
 
 ```python
 from mqtools.generation.search import StarQuiverDatabase
-sq_db = StarQuiverDatabase(N=4, k=3, min_hb=0, max_hb=100, min_cb=0, max_cb=100, central_node_type="U")
+
+sq_db = StarQuiverDatabase(
+    N=4, k=3, min_hb=0, max_hb=100, min_cb=0, max_cb=100, central_node_type="U"
+)
 sq_list = sq_db.to_list()
 print("StarQuiver count:", sq_db.count())
 print("First configuration:", sq_list[0])
@@ -1706,7 +1732,10 @@ The evaluations of the excess, $\dim \mathcal{H}$, and $\dim \mathcal{C}$ follow
 
 ```python
 from mqtools.generation.search import E8QuiverDatabase
-e8_db = E8QuiverDatabase(N=6, min_hb=0, max_hb=150, min_cb=0, max_cb=150, central_node_type="U")
+
+e8_db = E8QuiverDatabase(
+    N=6, min_hb=0, max_hb=150, min_cb=0, max_cb=150, central_node_type="U"
+)
 e8_list = e8_db.to_list()
 print("E8Quiver count:", e8_db.count())
 print("First E8 configuration:", e8_list[0])
@@ -1735,7 +1764,10 @@ The computations of the quiver excess and branch dimensions proceed as defined i
 
 ```python
 from mqtools.generation.search import E7QuiverDatabase
-e7_db = E7QuiverDatabase(N=8, min_hb=0, max_hb=200, min_cb=0, max_cb=200, central_node_type="U")
+
+e7_db = E7QuiverDatabase(
+    N=8, min_hb=0, max_hb=200, min_cb=0, max_cb=200, central_node_type="U"
+)
 e7_list = e7_db.to_list()
 print("E7Quiver count:", e7_db.count())
 print("First E7 configuration:", e7_list[0])
@@ -2032,7 +2064,7 @@ from mqtools.generation_worker import get_quiver_id
 nodes = [
     QuiverNode(rank=1, algebra="U"),
     QuiverNode(rank=2, algebra="U"),
-    QuiverNode(rank=3, algebra="U")
+    QuiverNode(rank=3, algebra="U"),
 ]
 edges = [(0, 1, 1), (1, 2, 1)]
 q = Quiver(node_list=nodes, edges_list=edges)
@@ -2059,7 +2091,7 @@ import networkx as nx
 from mqtools.generation_worker import save_database_graph
 
 g = nx.DiGraph()
-g.add_node("18accab9f60333a80c422eea3800ea33", rank=[1,2,3], dimHB=5)
+g.add_node("18accab9f60333a80c422eea3800ea33", rank=[1, 2, 3], dimHB=5)
 
 save_database_graph(g, "test_db.json")
 ```
@@ -2132,11 +2164,7 @@ The search imposes a strict condition that any daughter quiver $\widetilde{\math
 from mqtools.generation_worker import process_hb_seeds
 
 out_msg = process_hb_seeds(
-    n_val=2, 
-    hb=-5, 
-    seeds=[q], 
-    current_max_depth=1, 
-    output_dir="."
+    n_val=2, hb=-5, seeds=[q], current_max_depth=1, output_dir="."
 )
 print(out_msg)
 ```
@@ -2208,12 +2236,12 @@ from mqtools.quiver import Quiver
 from mqtools.deformation.base import BaseDeformer
 
 quiver_dict = {
-    0: {'name': 'SU(2)', 'type': 'gauge', 'rank': 2},
-    1: {'name': 'SU(4)', 'type': 'flavor', 'rank': 4}
+    0: {"name": "SU(2)", "type": "gauge", "rank": 2},
+    1: {"name": "SU(4)", "type": "flavor", "rank": 4},
 }
 edges = [(0, 1, 1)]
 q = Quiver(quiver_dict, edges)
-    
+
 deformer = BaseDeformer(q)
 print("Successfully instantiated BaseDeformer.")
 print(f"Stored Quiver instance: {deformer.quiver.__class__.__name__}")
@@ -2267,11 +2295,7 @@ from mqtools.deformation.deformer import QuiverDeformer
 
 # Initialize an affine E6 quiver with scaled ranks
 nodes = [QuiverNode(rank=r * 2) for r in [1, 2, 3, 2, 1, 2, 1]]
-edges = [
-    (2, 1, 1), (1, 0, 1),
-    (2, 3, 1), (3, 4, 1),
-    (2, 5, 1), (5, 6, 1)
-]
+edges = [(2, 1, 1), (1, 0, 1), (2, 3, 1), (3, 4, 1), (2, 5, 1), (5, 6, 1)]
 q = Quiver(nodes, edges)
 
 deformer = QuiverDeformer(q)
@@ -2310,7 +2334,9 @@ if subtractions:
     name, sub, temp, m, res = subtractions[0]
     res_applied = deformer.apply_subtraction(sub, temp, m, check_hb=True)
     if res_applied:
-        print(f"Resulting nodes: {res_applied.n}, Ranks: {[res_applied.nodes[n].rank for n in range(res_applied.n)]}")
+        print(
+            f"Resulting nodes: {res_applied.n}, Ranks: {[res_applied.nodes[n].rank for n in range(res_applied.n)]}"
+        )
 ```
 Output:
 ```
@@ -2523,9 +2549,9 @@ from mqtools.deformation.subtraction import QuiverSubtraction
 from mqtools.generation.dynkin import AffineDynkinQuivers
 
 # Construct an E6^(1) quiver and scale its ranks by 2
-q = AffineDynkinQuivers('SU').get_e6()
+q = AffineDynkinQuivers("SU").get_e6()
 for n in q.graph.nodes:
-    q.graph.nodes[n]['data'].rank *= 2
+    q.graph.nodes[n]["data"].rank *= 2
 
 subtractor = QuiverSubtraction(q)
 subtractions = list(subtractor.find_subtractions())
@@ -2564,9 +2590,9 @@ from mqtools.deformation.subtraction import QuiverSubtraction
 from mqtools.generation.dynkin import AffineDynkinQuivers
 
 # Construct an E6^(1) quiver and scale its ranks by 2
-q = AffineDynkinQuivers('SU').get_e6()
+q = AffineDynkinQuivers("SU").get_e6()
 for n in q.graph.nodes:
-    q.graph.nodes[n]['data'].rank *= 2
+    q.graph.nodes[n]["data"].rank *= 2
 
 subtractor = QuiverSubtraction(q)
 name, sub, template = next(subtractor.find_subtractions())
@@ -2575,7 +2601,7 @@ q_new = subtractor.apply_subtraction(sub, template)
 
 print("Nodes in subtracted quiver:")
 for n, data in q_new.graph.nodes(data=True):
-    node = data['data']
+    node = data["data"]
     print(f"Node {n}: rank={node.rank}, rebalancing={node.is_rebalancing}")
 ```
 **Output:**
@@ -2657,7 +2683,9 @@ This method renders the directed graph diagram of theories. The layout can be ar
 **Example Usage:**
 ```python
 # Assuming nodes and edges have been populated
-diagram.plot(filename='test_plot.png', layout='hierarchical', draw_quivers=False)
+diagram.plot(
+    filename="test_plot.png", layout="hierarchical", draw_quivers=False
+)
 ```
 *Output:*
 ```
@@ -2680,7 +2708,7 @@ where $\text{deg}^+(v)$ denotes the number of outgoing edges from $v$. Physicall
 q_child = generator.get_an(1)
 node_parent = diagram._add_quiver_node(q_parent)
 node_child = diagram._add_quiver_node(q_child)
-diagram.graph.add_edge(node_parent, node_child, types=['higgs'])
+diagram.graph.add_edge(node_parent, node_child, types=["higgs"])
 
 print(f"Nodes in diagram: {diagram.graph.nodes()}")
 print(f"Minimal theories: {diagram.get_minimal_theories()}")
@@ -2701,7 +2729,7 @@ This method renders a grid gallery of all distinct theory quivers $\mathcal{T}_v
 
 **Example Usage:**
 ```python
-diagram.plot_theory_gallery(filename='test_gallery.png')
+diagram.plot_theory_gallery(filename="test_gallery.png")
 ```
 *Output:*
 ```
@@ -2780,10 +2808,10 @@ diagram.build(max_depth=3)
 # Pass draw_quivers=True to natively utilize mqtools.plotting
 # and render the quiver graphs inside the diagram nodes.
 diagram.plot(
-    title="Deformer Diagram (Affine E6)", 
-    draw_quivers=True, 
+    title="Deformer Diagram (Affine E6)",
+    draw_quivers=True,
     quiver_size=0.15,
-    filename="docs/images/mqtools_deformer_diagram.png"
+    filename="docs/images/mqtools_deformer_diagram.png",
 )
 ```
 
@@ -2858,10 +2886,10 @@ diagram = HasseDiagram(parent_quiver=q)
 diagram.build(rank_limit=4, max_depth=2)
 
 diagram.plot(
-    title="Hasse Diagram of Affine D4", 
-    draw_quivers=True, 
-    quiver_size=0.15, 
-    filename="docs/images/mqtools_hasse_diagram.png"
+    title="Hasse Diagram of Affine D4",
+    draw_quivers=True,
+    quiver_size=0.15,
+    filename="docs/images/mqtools_hasse_diagram.png",
 )
 ```
 
@@ -2948,7 +2976,7 @@ from mqtools.hilbert_series.branches.coulomb.core import hilbert_series_coulomb
 
 nodes = [
     QuiverNode(rank=1, is_flavor=False, algebra="U"),
-    QuiverNode(rank=2, is_flavor=True, algebra="U")
+    QuiverNode(rank=2, is_flavor=True, algebra="U"),
 ]
 edges = [(0, 1)]
 Q = Quiver(nodes, edges)
@@ -2991,7 +3019,9 @@ where $H_C(g, t)$ is the Coulomb branch Hilbert series twisted by the group elem
 ```python
 from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
-from mqtools.hilbert_series.branches.coulomb.core import hilbert_series_wreathed_coulomb
+from mqtools.hilbert_series.branches.coulomb.core import (
+    hilbert_series_wreathed_coulomb,
+)
 
 nodes_A2 = [
     QuiverNode(rank=1, is_flavor=False, algebra="U"),
@@ -3041,13 +3071,19 @@ $$2\Delta = \text{weight} \sum_{i=0}^{\text{rank}_u-1} \sum_{j=0}^{\text{rank}_v
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import mixing_dim_2x_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    mixing_dim_2x_numba,
+)
 
 m_u = np.array([1, 0, -1], dtype=np.int64)
 m_v = np.array([2, 0], dtype=np.int64)
 
-res_unitary = mixing_dim_2x_numba(m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=0)
-res_orthogonal = mixing_dim_2x_numba(m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=1)
+res_unitary = mixing_dim_2x_numba(
+    m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=0
+)
+res_orthogonal = mixing_dim_2x_numba(
+    m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=1
+)
 
 print("2\Delta (Unitary):", res_unitary)
 print("2\Delta (Orthogonal):", res_orthogonal)
@@ -3086,7 +3122,9 @@ where $\Delta(m)$ is the conformal dimension of the bare monopole and $P(m; t)$ 
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dp_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dp_numba_branch,
+)
 
 num_nodes = 2
 order_2x = 4
@@ -3102,10 +3140,31 @@ coeff_arr = np.zeros((2, 2, order_2x + 201), dtype=np.int64)
 coeff_arr[0, 0, 0], coeff_arr[0, 1, 0] = 1, 2
 coeff_arr[1, 0, 0], coeff_arr[1, 1, 0] = 1, 2
 
-edge_u, edge_v, edge_w, edge_t = np.array([0], dtype=np.int32), np.array([1], dtype=np.int32), np.array([1], dtype=np.int64), np.array([0], dtype=np.int32)
+edge_u, edge_v, edge_w, edge_t = (
+    np.array([0], dtype=np.int32),
+    np.array([1], dtype=np.int32),
+    np.array([1], dtype=np.int64),
+    np.array([0], dtype=np.int32),
+)
 bits_arr = np.array([4, 4], dtype=np.int64)
 
-out_keys, out_vals = compute_dp_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0, max_mem_gb=1.0, bits_arr=bits_arr)
+out_keys, out_vals = compute_dp_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_int_flag=0,
+    max_mem_gb=1.0,
+    bits_arr=bits_arr,
+)
 print("Keys:", out_keys)
 print("Values:", out_vals[0][:5])
 ```
@@ -3138,10 +3197,28 @@ Evaluates the unrefined Coulomb branch Hilbert series via Dynamic Programming (D
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dp_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dp_numba,
+)
 
 # Using the same definitions as above
-res_dp = compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0, max_mem_gb=1.0, bits_arr=bits_arr)
+res_dp = compute_dp_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_int_flag=0,
+    max_mem_gb=1.0,
+    bits_arr=bits_arr,
+)
 print("Series:", res_dp)
 ```
 **Output:**
@@ -3173,10 +3250,26 @@ The DFS iterates through the combinations of monopole fluxes across all nodes re
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_numba_branch,
+)
 
 # Using the same definitions as above
-out_keys_dfs, out_vals_dfs = compute_dfs_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0)
+out_keys_dfs, out_vals_dfs = compute_dfs_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_int_flag=0,
+)
 print("Keys:", out_keys_dfs)
 print("Values:", out_vals_dfs[0][:5])
 ```
@@ -3207,9 +3300,25 @@ Evaluates the unrefined Coulomb branch Hilbert series via a sequential Depth Fir
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_numba,
+)
 
-res_dfs = compute_dfs_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0)
+res_dfs = compute_dfs_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_int_flag=0,
+)
 print("Series:", res_dfs)
 ```
 **Output:**
@@ -3238,9 +3347,25 @@ Evaluates the unrefined Coulomb branch Hilbert series via parallelized Depth Fir
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_parallel_numba,
+)
 
-res_dfs_par = compute_dfs_parallel_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_int_flag=0)
+res_dfs_par = compute_dfs_parallel_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_int_flag=0,
+)
 print("Series:", res_dfs_par)
 ```
 **Output:**
@@ -3275,12 +3400,30 @@ These weights are packed into a single 64-bit integer using predetermined shifts
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_refined_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_refined_numba,
+)
 
 weight_shifts = np.array([0, 8], dtype=np.int64)
 weight_offsets = np.array([0, 0], dtype=np.int64)
 
-res_dfs_ref = compute_dfs_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref = compute_dfs_refined_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_int_flag=0,
+)
 print("Refined Keys:", list(res_dfs_ref.keys()))
 ```
 **Output:**
@@ -3311,9 +3454,27 @@ Evaluates the refined Coulomb branch Hilbert series via parallelized Depth First
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_refined_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_parallel_refined_numba,
+)
 
-res_dfs_ref_par = compute_dfs_parallel_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref_par = compute_dfs_parallel_refined_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_int_flag=0,
+)
 print("Parallel Refined Keys:", list(res_dfs_ref_par.keys()))
 ```
 **Output:**
@@ -3345,9 +3506,27 @@ Evaluates the refined Coulomb branch Hilbert series partitioned by a target bran
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_refined_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_refined_numba_branch,
+)
 
-res_dfs_ref_branch = compute_dfs_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref_branch = compute_dfs_refined_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_int_flag=0,
+)
 print("Refined Branch Keys:", list(res_dfs_ref_branch.keys()))
 ```
 **Output:**
@@ -3379,9 +3558,27 @@ Evaluates the refined Coulomb branch Hilbert series partitioned by a target bran
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_refined_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_parallel_refined_numba_branch,
+)
 
-res_dfs_ref_par_branch = compute_dfs_parallel_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_int_flag=0)
+res_dfs_ref_par_branch = compute_dfs_parallel_refined_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_int_flag=0,
+)
 print("Parallel Refined Branch Keys:", list(res_dfs_ref_par_branch.keys()))
 ```
 **Output:**
@@ -3428,7 +3625,7 @@ $$ P(t, m) = \prod_k P_{U(n_k)}(0) = \prod_k \prod_{j=1}^{n_k} \frac{1}{1 - t^j}
 import sympy as sp
 from mqtools.hilbert_series.branches.coulomb.utils import prefactor
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 m_vec = (2, 2, 0, 0, -1)
 print(prefactor(m_vec, t))
 ```
@@ -3469,17 +3666,13 @@ from mqtools.hilbert_series.branches.coulomb.utils import delta_contribution
 node_list = [
     QuiverNode(rank=2, algebra="U"),
     QuiverNode(rank=3, algebra="U"),
-    QuiverNode(rank=1, algebra="U")
+    QuiverNode(rank=1, algebra="U"),
 ]
 quiver = Quiver(node_list, [(0, 1), (1, 2)])
-quiver.graph[0][1]['weight'] = 1
-quiver.graph[1][2]['weight'] = 1
+quiver.graph[0][1]["weight"] = 1
+quiver.graph[1][2]["weight"] = 1
 
-m_map = {
-    0: (1, 0),
-    1: (1, 0, -1),
-    2: (0,)
-}
+m_map = {0: (1, 0), 1: (1, 0, -1), 2: (0,)}
 print(delta_contribution(quiver, m_map))
 ```
 **Output:**
@@ -3600,7 +3793,7 @@ from mqtools.hilbert_series.branches.coulomb.utils import local_monopole_dim_2x
 node_list = [
     QuiverNode(rank=2, algebra="U"),
     QuiverNode(rank=3, algebra="U"),
-    QuiverNode(rank=1, algebra="U")
+    QuiverNode(rank=1, algebra="U"),
 ]
 quiver = Quiver(node_list, [(0, 1), (1, 2)])
 
@@ -3638,7 +3831,7 @@ from mqtools.hilbert_series.branches.coulomb.utils import estimate_hs_complexity
 node_list = [
     QuiverNode(rank=2, algebra="U"),
     QuiverNode(rank=3, algebra="U"),
-    QuiverNode(rank=1, algebra="U")
+    QuiverNode(rank=1, algebra="U"),
 ]
 quiver = Quiver(node_list, [(0, 1), (1, 2)])
 print(estimate_hs_complexity(quiver, max_flux=2, dp_state_threshold=10))
@@ -3672,10 +3865,10 @@ from mqtools.core import QuiverNode
 from mqtools.hilbert_series.branches.coulomb.utils import get_best_cut_vertex
 
 star_node_list = [
-    QuiverNode(rank=2), 
-    QuiverNode(rank=1), 
-    QuiverNode(rank=1), 
-    QuiverNode(rank=1)
+    QuiverNode(rank=2),
+    QuiverNode(rank=1),
+    QuiverNode(rank=1),
+    QuiverNode(rank=1),
 ]
 star_q = Quiver(star_node_list, [(0, 1), (0, 2), (0, 3)])
 print(get_best_cut_vertex(star_q))
@@ -3725,7 +3918,7 @@ from mqtools.hilbert_series.branches.higgs.core import hilbert_series_higgs
 # Define a quiver with an SU(2) gauge node and an SU(4) global flavor node
 nodes = [
     QuiverNode(rank=2, algebra="SU", is_flavor=False),
-    QuiverNode(rank=4, algebra="U", is_flavor=True)
+    QuiverNode(rank=4, algebra="U", is_flavor=True),
 ]
 edges = [(0, 1)]
 q = Quiver(nodes, edges)
@@ -3795,13 +3988,13 @@ from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
 from mqtools.hilbert_series.branches.higgs.evaluation import _evaluate_hs_higgs
 
-# Ensure Required Modules are initialized 
+# Ensure Required Modules are initialized
 # (mqtools.hilbert_series.utils.plethystics, mqtools.liealgebras.characters)
 # These are loaded internally by _evaluate_hs_higgs.
 
 nodes = [
     QuiverNode(rank=2, algebra="SU", is_flavor=False, epsilon=0),
-    QuiverNode(rank=4, algebra="U", is_flavor=True, epsilon=0)
+    QuiverNode(rank=4, algebra="U", is_flavor=True, epsilon=0),
 ]
 q = Quiver(nodes, [(0, 1)])
 
@@ -3847,9 +4040,9 @@ where $a_i \ge 0$ are the Dynkin labels. This function constructs the array $a =
 ```python
 from mqtools.hilbert_series.branches.higgs.utils import get_dynkin
 
-print("SU(3) fundamental (A2):", get_dynkin('A', 2, 'fundamental'))
-print("SO(5) adjoint (B2):", get_dynkin('B', 2, 'adjoint'))
-print("Sp(2) antifundamental (C2):", get_dynkin('C', 2, 'antifundamental'))
+print("SU(3) fundamental (A2):", get_dynkin("A", 2, "fundamental"))
+print("SO(5) adjoint (B2):", get_dynkin("B", 2, "adjoint"))
+print("Sp(2) antifundamental (C2):", get_dynkin("C", 2, "antifundamental"))
 ```
 ```text
 SU(3) fundamental (A2): [1, 0]
@@ -3874,13 +4067,8 @@ $$ P(\mathbf{z}) = \sum_{\mathbf{k}} c_{\mathbf{k}} \prod_{i=1}^n z_i^{k_i} $$
 import sympy as sp
 from mqtools.hilbert_series.branches.higgs.utils import ResPoly
 
-x, y = sp.symbols('x y')
-data = {
-    (0, 0): 5.0 + 0j,       
-    (1, 0): 2.0 + 1e-11j,   
-    (0, 2): 3.0,            
-    (1, 1): 1.5             
-}
+x, y = sp.symbols("x y")
+data = {(0, 0): 5.0 + 0j, (1, 0): 2.0 + 1e-11j, (0, 2): 3.0, (1, 1): 1.5}
 poly = ResPoly(data_dict=data, actual_vars=[x, y])
 print("ResPoly initialized with data:", poly.data_dict)
 ```
@@ -3954,7 +4142,7 @@ import sympy as sp
 from mqtools.liealgebras.characters import StarProduct
 
 A = [[1, 0], [0, 1], [-1, 1]]
-T = [sp.Symbol('t1'), sp.Symbol('t2')]
+T = [sp.Symbol("t1"), sp.Symbol("t2")]
 print(StarProduct(A, T))
 ```
 **Output:**
@@ -3978,7 +4166,7 @@ $$ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 import sympy as sp
 from mqtools.liealgebras.characters import FugRoots
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 print(sp.expand(FugRoots("A2", x)))
 ```
 **Output:**
@@ -4004,7 +4192,7 @@ where each weight appears according to its multiplicity $m_w$.
 import sympy as sp
 from mqtools.liealgebras.characters import FugRep
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 print([sp.expand(item) for item in FugRep("A2", [1, 0], x)])
 ```
 **Output:**
@@ -4029,7 +4217,7 @@ $$ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} $$
 import sympy as sp
 from mqtools.liealgebras.characters import TFRep
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 print(sp.expand(TFRep("A2", [1, 0], x)))
 ```
 **Output:**
@@ -4053,7 +4241,7 @@ $$ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}
 import sympy as sp
 from mqtools.liealgebras.characters import GetAdjointChar
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 print(sp.expand(GetAdjointChar("A2", x)))
 ```
 **Output:**
@@ -4078,7 +4266,7 @@ where $v^{(a)}$ represents the subset of variables allocated to the $a$-th algeb
 import sympy as sp
 from mqtools.liealgebras.characters import MakeItCharacter
 
-vars_list = [sp.Symbol('v1'), sp.Symbol('v2'), sp.Symbol('v3')]
+vars_list = [sp.Symbol("v1"), sp.Symbol("v2"), sp.Symbol("v3")]
 print([sp.expand(item) for item in MakeItCharacter(["A2 + U1"], vars_list)])
 ```
 **Output:**
@@ -4104,8 +4292,8 @@ followed by the identification of the permutation matrix matching $\text{vars}_{
 import sympy as sp
 from mqtools.liealgebras.characters import IdentifyAndMap, GetAdjointChar
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
+y_vars = [sp.Symbol("y1"), sp.Symbol("y2")]
 poly_src = GetAdjointChar("A2", x)
 print(IdentifyAndMap(poly_src, x, y_vars))
 ```
@@ -4136,8 +4324,8 @@ Extracts the coefficient of $\prod_i \text{vars}_i^{\text{exponents}_i}$.
 import sympy as sp
 from mqtools.liealgebras.characters import monomial_coefficient
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-expr = 3 * x[0]**2 * x[1] + 5 * x[0] * x[1]**2
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
+expr = 3 * x[0] ** 2 * x[1] + 5 * x[0] * x[1] ** 2
 print(monomial_coefficient(expr, x, [2, 1]))
 ```
 **Output:**
@@ -4162,7 +4350,7 @@ Extracts $w$ such that $w \ge w'$ for all weights $w'$ in the support of the cha
 import sympy as sp
 from mqtools.liealgebras.characters import highest_weights_from, GetAdjointChar
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 char_adj = GetAdjointChar("A2", x)
 print(highest_weights_from(char_adj, x, "A2"))
 ```
@@ -4190,7 +4378,7 @@ Returns a dictionary mapping the highest weight of $R$ to its multiplicity $m_R$
 import sympy as sp
 from mqtools.liealgebras.characters import character_decomposition, TFRep
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 expr2 = TFRep("A2", [1, 0], x) * TFRep("A2", [0, 1], x)
 print(character_decomposition(expr2, x, "A2"))
 ```
@@ -4219,8 +4407,8 @@ Evaluates and returns $\chi_U$ and $\chi_V$.
 import sympy as sp
 from mqtools import higgs_bifundamental_character
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-y = [sp.Symbol('y1')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
+y = [sp.Symbol("y1")]
 char_u, char_v = higgs_bifundamental_character("A2", [1, 0], "A1", [1], x, y)
 print("char_u:", [sp.expand(item) for item in char_u])
 print("char_v:", [sp.expand(item) for item in char_v])
@@ -4249,8 +4437,8 @@ Finds a mapping $M$ such that $\chi(x_1, \dots, x_n) = \chi(y_{M(1)}, \dots, y_{
 import sympy as sp
 from mqtools.liealgebras.characters import FindWeylMapping, GetAdjointChar
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
+y_vars = [sp.Symbol("y1"), sp.Symbol("y2")]
 poly_src = GetAdjointChar("A2", x)
 poly_tgt = GetAdjointChar("A2", y_vars)
 print(FindWeylMapping(poly_src, x, poly_tgt, y_vars))
@@ -4312,6 +4500,7 @@ The construction of the Cartan matrix in `RootSpace` follows a specific labeling
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print("Simple roots:", rs.get_positive_roots_simple())
 ```
@@ -4332,6 +4521,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_positive_roots_simple())
 ```
@@ -4352,6 +4542,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_positive_roots_dynkin())
 ```
@@ -4375,6 +4566,7 @@ where $\alpha_i$ is expressed in Dynkin labels (which is simply the $i$-th row o
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.weyl_reflect([1, 0], 0))
 ```
@@ -4396,6 +4588,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.dominant_weight_system([1, 0]))
 ```
@@ -4412,6 +4605,7 @@ Constructs an explicit matrix of simple roots embedded in an orthogonal basis in
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_orthogonal_simple_roots())
 ```
@@ -4428,6 +4622,7 @@ Computes the $\Omega$ matrix, which maps weights from the Dynkin basis to the or
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_omega_matrix())
 ```
@@ -4444,6 +4639,7 @@ Returns the set of positive roots evaluated in the orthogonal basis.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_orthogonal_positive_roots())
 ```
@@ -4463,6 +4659,7 @@ We associate to the representation an inner product matrix $G = A^{-1} D$, where
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print("Multiplicity:", rep.weight_multiplicity_dominant((0, 0)))
 ```
@@ -4485,6 +4682,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.inner_product([1, 0], [1, 0]))
 ```
@@ -4506,6 +4704,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.reflect_to_dominant([-1, 1]))
 ```
@@ -4528,6 +4727,7 @@ where $\rho$ is the Weyl vector. This is evaluated recursively, reflecting $\mu 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.weight_multiplicity_dominant((0, 0)))
 ```
@@ -4544,6 +4744,7 @@ Generates the complete set of weights and their associated multiplicities for th
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.generate_full_weight_system())
 ```
@@ -4564,6 +4765,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.generate_orthogonal_weight_system())
 ```
@@ -4581,7 +4783,8 @@ Instantiates a `RootSpace` object given the standard string name of the algebra.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import parse_algebra
-print(type(parse_algebra('A2')).__name__)
+
+print(type(parse_algebra("A2")).__name__)
 ```
 Output:
 ```
@@ -4597,7 +4800,8 @@ Returns the dimension of the specified Lie algebra.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import dim_of
-print(dim_of('A2'))
+
+print(dim_of("A2"))
 ```
 Output:
 ```
@@ -4613,7 +4817,8 @@ Returns the rank of the specified Lie algebra or a direct sum of Lie algebras.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import rank_of
-print(rank_of('A2'))
+
+print(rank_of("A2"))
 ```
 Output:
 ```
@@ -4631,6 +4836,7 @@ Given an integer dimension $d$, this function identifies combinations of semi-si
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import find_lie_algebras_by_dimension
+
 print(find_lie_algebras_by_dimension(8))
 ```
 Output:
@@ -4770,7 +4976,7 @@ by generating all partitions via `get_classical_partitions` and filtering them b
 ```python
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
 
-print(NilpotentOrbitCatalog.identify_classical('A', 4, 12))
+print(NilpotentOrbitCatalog.identify_classical("A", 4, 12))
 ```
 ```text
 [[4]]
@@ -4790,7 +4996,7 @@ The dimension map $D_{\mathfrak{g}}$ for an exceptional algebra $\mathfrak{g}$ a
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
 
 orbits = NilpotentOrbitCatalog.get_exceptional_orbits()
-print(orbits.get('G2'))
+print(orbits.get("G2"))
 ```
 ```text
 {'A1': 6, '~A1': 8, 'G2(a1)': 10, 'G2': 12}
@@ -4814,7 +5020,7 @@ using the dictionary provided by `get_exceptional_orbits`.
 ```python
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
 
-print(NilpotentOrbitCatalog.identify_exceptional('G2', 10))
+print(NilpotentOrbitCatalog.identify_exceptional("G2", 10))
 ```
 ```text
 ['G2(a1)']
@@ -4840,8 +5046,8 @@ For an algebra $\mathfrak{g}$ with rank $r$, the method returns the string repre
 ```python
 from mqtools.nilpotent_orbits.catalog import NilpotentOrbitCatalog
 
-print(NilpotentOrbitCatalog.identify_orbit('A3', 12))
-print(NilpotentOrbitCatalog.identify_orbit('G2', 10))
+print(NilpotentOrbitCatalog.identify_orbit("A3", 12))
+print(NilpotentOrbitCatalog.identify_orbit("G2", 10))
 ```
 ```text
 ['[4]']
@@ -4952,7 +5158,10 @@ The function identifies equivalence classes $[B_k]$ of isomorphic branches and r
 ```python
 from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
-from mqtools.hilbert_series.utils.factorization import decompose_branches, group_isomorphic_branches
+from mqtools.hilbert_series.utils.factorization import (
+    decompose_branches,
+    group_isomorphic_branches,
+)
 
 node_list = [
     QuiverNode(rank=2, is_flavor=True),
@@ -5006,7 +5215,7 @@ The implementation supports multiple input types via single dispatch: lists of s
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PE
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PE list:", PE(f_list))
 
@@ -5037,12 +5246,20 @@ where $\mu(k)$ denotes the Möbius function. The implementation requires the con
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PE, PL
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PL list:", PL(PE(f_list)))
 
 f_expr = t + t**2
-print("PL expr:", PL(PE(f_expr, vars_or_order=[t], order=3, as_list=False), vars_or_order=[t], order=3, as_list=False))
+print(
+    "PL expr:",
+    PL(
+        PE(f_expr, vars_or_order=[t], order=3, as_list=False),
+        vars_or_order=[t],
+        order=3,
+        as_list=False,
+    ),
+)
 ```
 Output:
 ```text
@@ -5068,7 +5285,7 @@ The implementation mirrors that of `PE`, but weights the $k$-th term in the expo
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PEF
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PEF list:", PEF(f_list))
 
@@ -5099,12 +5316,20 @@ The code calculates the formal logarithm $L_n$ via the standard recurrence relat
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PEF, PLF
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PLF list:", PLF(PEF(f_list)))
 
 f_expr = t + t**2
-print("PLF expr:", PLF(PEF(f_expr, vars_or_order=[t], order=3, as_list=False), vars_or_order=[t], order=3, as_list=False))
+print(
+    "PLF expr:",
+    PLF(
+        PEF(f_expr, vars_or_order=[t], order=3, as_list=False),
+        vars_or_order=[t],
+        order=3,
+        as_list=False,
+    ),
+)
 ```
 Output:
 ```text
@@ -5193,7 +5418,7 @@ The `check_memory` method ensures that the memory footprint of the `PolySeries` 
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
 ps = PolySeries.from_scalar(1.5, num_vars=2, max_order=2)
-ps.check_memory() # Returns silently if memory is sufficient
+ps.check_memory()  # Returns silently if memory is sufficient
 print("Memory check passed.")
 ```
 Output:
@@ -5237,8 +5462,10 @@ In the implementation, this is achieved by filtering the sparse dictionaries at 
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
-x = sp.Symbol('x')
-ps_sympy = PolySeries.from_sympy(x**2 + 2*x + 1, variables=[x], t_power=1, num_vars=1, max_order=2)
+x = sp.Symbol("x")
+ps_sympy = PolySeries.from_sympy(
+    x**2 + 2 * x + 1, variables=[x], t_power=1, num_vars=1, max_order=2
+)
 ps_integrated = ps_sympy.integrate_vars([0])
 print("ps_integrated:", ps_integrated.coeffs)
 ```
@@ -5260,8 +5487,10 @@ The method returns a list of these scalar coefficients $[c_0', c_1', \dots, c_{n
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
-x = sp.Symbol('x')
-ps_sympy = PolySeries.from_sympy(x**2 + 2*x + 1, variables=[x], t_power=1, num_vars=1, max_order=2)
+x = sp.Symbol("x")
+ps_sympy = PolySeries.from_sympy(
+    x**2 + 2 * x + 1, variables=[x], t_power=1, num_vars=1, max_order=2
+)
 print("ps_constant_term_series:", ps_sympy.get_constant_term_series())
 ```
 Output:
@@ -5289,8 +5518,10 @@ It assigns this polynomial as the coefficient of $t^{n_{\text{power}}}$ in the c
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
-x = sp.Symbol('x')
-ps_sympy = PolySeries.from_sympy(x**2 + 2*x + 1, variables=[x], t_power=1, num_vars=1, max_order=2)
+x = sp.Symbol("x")
+ps_sympy = PolySeries.from_sympy(
+    x**2 + 2 * x + 1, variables=[x], t_power=1, num_vars=1, max_order=2
+)
 print("ps_sympy:", ps_sympy.coeffs)
 ```
 Output:
@@ -5327,8 +5558,8 @@ where $c_k(\mathbf{x})$ are polynomials in the remaining fugacities $\mathbf{x}$
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import collect_expansion
 
-t, x = sp.symbols('t x')
-expr = t**2 * x + t**2 * x**2 + t * x + t**(sp.Rational(1, 2)) * x
+t, x = sp.symbols("t x")
+expr = t**2 * x + t**2 * x**2 + t * x + t ** (sp.Rational(1, 2)) * x
 print(collect_expansion(expr, t))
 ```
 **Output:**
@@ -5352,8 +5583,8 @@ Physically, $\omega$ tracks a $\mathbb{Z}_2$ topological symmetry, such as the $
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import omega_z2_replace
 
-t, omega = sp.symbols('t omega')
-expr2 = omega**4 + omega**3*t**2 + omega**2*t + omega*t**3
+t, omega = sp.symbols("t omega")
+expr2 = omega**4 + omega**3 * t**2 + omega**2 * t + omega * t**3
 print(omega_z2_replace(expr2, omega))
 ```
 **Output:**
@@ -5371,7 +5602,7 @@ Converts a SymPy expression or polynomial into a LaTeX formatted string. The fun
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import to_latex
 
-t, x_1, z_0 = sp.symbols('t x_1 z_0')
+t, x_1, z_0 = sp.symbols("t x_1 z_0")
 expr3 = t**2 * x_1 + 3 * z_0**2
 print(to_latex(expr3))
 ```
@@ -5390,7 +5621,7 @@ Converts a SymPy expression or polynomial into a format directly parsable by Mat
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import to_mathematica
 
-t, x_1, z_0 = sp.symbols('t x_1 z_0')
+t, x_1, z_0 = sp.symbols("t x_1 z_0")
 expr3 = t**2 * x_1 + 3 * z_0**2
 print(to_mathematica(expr3))
 ```
@@ -5420,7 +5651,7 @@ import sympy as sp
 from mqtools.hilbert_series.utils.utils import resume_it
 from mqtools.hilbert_series.utils.plethystics import PL
 
-t = sp.symbols('t')
+t = sp.symbols("t")
 f = (1 + t**3) / ((1 - t) * (1 - t**2))
 poly = sp.series(f, t, 0, 10).removeO()
 

@@ -31,7 +31,6 @@ __all__ = [
 ]
 
 
-
 # Complete exceptional nilpotent orbit classifications
 # Format: {algebra: {label: {"dim": complex_dim,
 #                            "d": weighted_dynkin_bourbaki,
@@ -257,9 +256,7 @@ def classical_partition_to_weighted_dynkin(
             f"Algebra {algebra} is not a classical Lie algebra (A, B, C, D)."
         )
 
-    _validate_partition(
-        partition, algebra=fam, n=expected_n, name="partition"
-    )
+    _validate_partition(partition, algebra=fam, n=expected_n, name="partition")
 
     # Generate sl_2 weights for each block
     weights = []

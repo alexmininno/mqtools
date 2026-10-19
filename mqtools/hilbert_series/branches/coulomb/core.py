@@ -4,8 +4,6 @@ Provides entry points for computing unrefined and refined Coulomb branch
 Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
 """
 
-
-
 from __future__ import annotations
 
 import warnings
@@ -213,6 +211,9 @@ def hilbert_series_coulomb_branch(
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
     half_integer: bool | None = None,
+    group: str | list | bool | None = None,
+    generators: list | None = None,
+    wreathed: bool | str | list | None = False,
 ) -> list | SeriesResult:
     r"""Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 
@@ -220,7 +221,9 @@ def hilbert_series_coulomb_branch(
     whether to use a Dynamic Programming (DP) algorithm or Depth-First Search
     (DFS) algorithm based on the estimated computational complexity (width of
     the gauge node dependency graph). For orthosymplectic quivers, it evaluates
-    both integer and half-integer flux sectors.
+    both integer and half-integer flux sectors. When ``wreathed``, ``group``, or
+    ``generators`` is supplied, delegates to
+    :func:`hilbert_series_coulomb_branch_wreathed`.
 
     Args:
         quiver (Quiver): The quiver diagram object.
@@ -259,10 +262,44 @@ def hilbert_series_coulomb_branch(
             diagonal $\\mathbb{Z}_2$ subgroup). If False, sums only over the
             integer flux sector. If None, defaults to True when orthosymplectic
             gauge nodes are present and False otherwise. Defaults to None.
+        group (str | list | bool | None, optional): Discrete wreathing subgroup
+            specification. Defaults to None.
+        generators (list | None, optional): Explicit permutation generators for
+            discrete wreathing. Defaults to None.
+        wreathed (bool | str | list | None, optional): If True (or a group
+            specification), evaluates the wreathed Coulomb branch Hilbert
+            series. Defaults to False.
 
     Returns:
         list | SeriesResult: The evaluated Coulomb branch Hilbert series.
     """
+    if wreathed not in (False, None) and group is None:
+        group = None if wreathed is True else wreathed
+    if (
+        (wreathed not in (False, None))
+        or (group not in (False, None))
+        or (generators is not None)
+    ):
+        return hilbert_series_coulomb_branch_wreathed(
+            quiver=quiver,
+            order=order,
+            refined=refined,
+            as_list=as_list,
+            group=None if group is True else group,
+            generators=generators,
+            max_flux=max_flux,
+            decoupling_node=decoupling_node,
+            double_charge=double_charge,
+            max_mem_gb=max_mem_gb,
+            dp_width_threshold=dp_width_threshold,
+            dp_state_threshold=dp_state_threshold,
+            num_cpus=num_cpus,
+            force_dfs=force_dfs,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            half_integer=half_integer,
+        )
+
     if max_flux is None:
         max_flux = order
 
@@ -436,15 +473,11 @@ def hilbert_series_coulomb_branch_wreathed(
     Returns:
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
     """
-    from mqtools.analysis import generate_subgroup, get_symmetries
+    from mqtools.analysis import _resolve_wreathing_group
 
-    if group is None:
-        if generators is None:
-            generators = get_symmetries(quiver)
-        nodes = list(quiver.graph.nodes())
-        group = generate_subgroup(generators, nodes)
-
-    group_elements = group
+    group_elements = _resolve_wreathing_group(
+        quiver, group=group, generators=generators
+    )
 
     if max_flux is None:
         max_flux = order
@@ -549,7 +582,6 @@ def hilbert_series_coulomb_branch_wreathed(
         unrefine_nodes=unrefine_nodes,
         fugacities=fugacities,
         double_charge=double_charge,
-        branch="wreathed",
+        branch="wreathed_coulomb",
         has_ortho=use_half_integer,
     )
-

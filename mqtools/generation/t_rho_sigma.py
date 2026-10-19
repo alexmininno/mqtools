@@ -242,9 +242,7 @@ def is_partition(
     )
 
 
-def collapse_partition(
-    partition: list[int], algebra: str = "A"
-) -> list[int]:
+def collapse_partition(partition: list[int], algebra: str = "A") -> list[int]:
     r"""Computes the maximal B-, C-, or D-partition dominated by `partition`.
 
     Given an arbitrary partition $\lambda$ of $M$ (where $M = 2N+1$ is odd for
@@ -320,9 +318,7 @@ def collapse_partition(
         p = [x for x in p_ext if x > 0]
 
 
-def spaltenstein_dual(
-    partition: list[int], algebra: str = "A"
-) -> list[int]:
+def spaltenstein_dual(partition: list[int], algebra: str = "A") -> list[int]:
     r"""Computes the Barbasch--Vogan / Spaltenstein dual $\sigma^\vee$.
 
     Maps a partition $\sigma$ of a classical group $G$ to its dual partition
@@ -891,5 +887,3 @@ def t_usp_prime(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     """
     ranks = t_usp_prime_ranks(rho, sigma)
     return _build_orthosymplectic_quiver(ranks)
-
-

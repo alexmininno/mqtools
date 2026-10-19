@@ -26,7 +26,7 @@ The implementation supports multiple input types via single dispatch: lists of s
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PE
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PE list:", PE(f_list))
 
@@ -57,12 +57,20 @@ where $\mu(k)$ denotes the Möbius function. The implementation requires the con
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PE, PL
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PL list:", PL(PE(f_list)))
 
 f_expr = t + t**2
-print("PL expr:", PL(PE(f_expr, vars_or_order=[t], order=3, as_list=False), vars_or_order=[t], order=3, as_list=False))
+print(
+    "PL expr:",
+    PL(
+        PE(f_expr, vars_or_order=[t], order=3, as_list=False),
+        vars_or_order=[t],
+        order=3,
+        as_list=False,
+    ),
+)
 ```
 Output:
 ```text
@@ -88,7 +96,7 @@ The implementation mirrors that of `PE`, but weights the $k$-th term in the expo
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PEF
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PEF list:", PEF(f_list))
 
@@ -119,12 +127,20 @@ The code calculates the formal logarithm $L_n$ via the standard recurrence relat
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PEF, PLF
 
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 f_list = [0, 1, 1, 1]
 print("PLF list:", PLF(PEF(f_list)))
 
 f_expr = t + t**2
-print("PLF expr:", PLF(PEF(f_expr, vars_or_order=[t], order=3, as_list=False), vars_or_order=[t], order=3, as_list=False))
+print(
+    "PLF expr:",
+    PLF(
+        PEF(f_expr, vars_or_order=[t], order=3, as_list=False),
+        vars_or_order=[t],
+        order=3,
+        as_list=False,
+    ),
+)
 ```
 Output:
 ```text
@@ -213,7 +229,7 @@ The `check_memory` method ensures that the memory footprint of the `PolySeries` 
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
 ps = PolySeries.from_scalar(1.5, num_vars=2, max_order=2)
-ps.check_memory() # Returns silently if memory is sufficient
+ps.check_memory()  # Returns silently if memory is sufficient
 print("Memory check passed.")
 ```
 Output:
@@ -257,8 +273,10 @@ In the implementation, this is achieved by filtering the sparse dictionaries at 
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
-x = sp.Symbol('x')
-ps_sympy = PolySeries.from_sympy(x**2 + 2*x + 1, variables=[x], t_power=1, num_vars=1, max_order=2)
+x = sp.Symbol("x")
+ps_sympy = PolySeries.from_sympy(
+    x**2 + 2 * x + 1, variables=[x], t_power=1, num_vars=1, max_order=2
+)
 ps_integrated = ps_sympy.integrate_vars([0])
 print("ps_integrated:", ps_integrated.coeffs)
 ```
@@ -280,8 +298,10 @@ The method returns a list of these scalar coefficients $[c_0', c_1', \dots, c_{n
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
-x = sp.Symbol('x')
-ps_sympy = PolySeries.from_sympy(x**2 + 2*x + 1, variables=[x], t_power=1, num_vars=1, max_order=2)
+x = sp.Symbol("x")
+ps_sympy = PolySeries.from_sympy(
+    x**2 + 2 * x + 1, variables=[x], t_power=1, num_vars=1, max_order=2
+)
 print("ps_constant_term_series:", ps_sympy.get_constant_term_series())
 ```
 Output:
@@ -309,8 +329,10 @@ It assigns this polynomial as the coefficient of $t^{n_{\text{power}}}$ in the c
 import sympy as sp
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
-x = sp.Symbol('x')
-ps_sympy = PolySeries.from_sympy(x**2 + 2*x + 1, variables=[x], t_power=1, num_vars=1, max_order=2)
+x = sp.Symbol("x")
+ps_sympy = PolySeries.from_sympy(
+    x**2 + 2 * x + 1, variables=[x], t_power=1, num_vars=1, max_order=2
+)
 print("ps_sympy:", ps_sympy.coeffs)
 ```
 Output:

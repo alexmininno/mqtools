@@ -620,8 +620,7 @@ class BaseDiagram:
         if spine_info is not None:
             n_spines, max_len = spine_info
             spine_html = (
-                f", <code>spines = {n_spines}</code> "
-                f"(max length {max_len})"
+                f", <code>spines = {n_spines}</code> (max length {max_len})"
             )
 
         header = (
@@ -665,4 +664,3 @@ class BaseDiagram:
             f"</tr></thead><tbody>{''.join(rows)}</tbody></table>"
         )
         return f"<div>{header}{table}</div>"
-

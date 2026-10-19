@@ -411,9 +411,7 @@ def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
     return expr.subs(replacements) if replacements else expr
 
 
-def to_latex(
-    expr: Any, grading_var: str | sp.Symbol | None = None
-) -> str:
+def to_latex(expr: Any, grading_var: str | sp.Symbol | None = None) -> str:
     r"""Convert a series or polynomial to LaTeX in ascending powers of $t$.
 
     Numbered variables (such as ``z0``, ``z1``, ``x_1``) are formatted with
@@ -698,9 +696,7 @@ def resum_hilbert_series(
             return expr._clone(restored, grading_var=g_var)
         return SeriesResult(restored, grading_var=g_var, order=order)
 
-    order = (
-        int(sp.degree(raw_expr, gen=g_var)) if order is None else int(order)
-    )
+    order = int(sp.degree(raw_expr, gen=g_var)) if order is None else int(order)
 
     coeffs = [
         raw_expr.subs(g_var, 0) if i == 0 else raw_expr.coeff(g_var, i)
@@ -735,9 +731,7 @@ def resum_hilbert_series(
             generators.append((i, int(c)))
 
     poly_norm_coeffs = [
-        int(
-            poly_norm.subs(g_var, 0) if i == 0 else poly_norm.coeff(g_var, i)
-        )
+        int(poly_norm.subs(g_var, 0) if i == 0 else poly_norm.coeff(g_var, i))
         for i in range(order_limit + 1)
     ]
 
@@ -759,9 +753,7 @@ def resum_hilbert_series(
         )
 
         if pal:
-            full_num = sum(
-                c * (g_var**i) for i, c in enumerate(full_coeffs)
-            )
+            full_num = sum(c * (g_var**i) for i, c in enumerate(full_coeffs))
             denom = sp.Integer(1)
             for (d, _c), a in zip(generators, a_vals, strict=False):
                 if a > 0:

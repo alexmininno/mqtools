@@ -132,3 +132,31 @@ def group_isomorphic_branches(
         grouped.append((rep_branch, mappings))
 
     return grouped
+
+
+def get_best_cut_vertex(quiver: Quiver) -> int | None:
+    """Identify the optimal gauge node to factorize the quiver graph.
+
+    Iterates through the gauge nodes to find the cut-vertex that maximizes
+    the number of disconnected sub-quiver branches when removed.
+
+    Args:
+        quiver (Quiver): The Quiver object to analyze.
+
+    Returns:
+        int | None: Optimal cut-vertex node index, or None if no valid
+        articulation point exists.
+    """
+    gauge_nodes = [
+        n
+        for n, d in quiver.graph.nodes(data=True)
+        if not getattr(d.get("data"), "is_flavor", False)
+    ]
+    best_cv = None
+    max_components = 0
+    for u in gauge_nodes:
+        branches = decompose_branches(quiver, u)
+        if len(branches) > max_components:
+            max_components = len(branches)
+            best_cv = u
+    return best_cv if max_components > 1 else None

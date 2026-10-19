@@ -12,10 +12,14 @@ from tqdm import tqdm
 
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(
+    0, os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+)
 
 from mqtools import QuiverNode, Quiver
-from mqtools.hilbert_series.branches.coulomb import hilbert_series_coulomb_branch
+from mqtools.hilbert_series.branches.coulomb import (
+    hilbert_series_coulomb_branch,
+)
 from mqtools.hilbert_series.branches.coulomb.utils import estimate_hs_complexity
 from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs_branch
 from mqtools.hilbert_series.utils.plethystics import pl
@@ -35,7 +39,7 @@ def checkpoint_results(temp_path: str, output_path: str):
         shutil.copy2(temp_path, checkpoint_path)
         with open(checkpoint_path, "a") as f:
             f.write("\n]")
-    # Atomic move to the final output path
+        # Atomic move to the final output path
         os.replace(checkpoint_path, output_path)
     except Exception as e:
         print(f"\n[WARNING] Failed to save checkpoint to {output_path}: {e}")
@@ -47,19 +51,21 @@ def checkpoint_results(temp_path: str, output_path: str):
 # Nauty-based connected multigraph generation
 # ---------------------------------------------------------------------------
 
+
 def _get_simple_connected_topologies(n_nodes):
     """Return all non-isomorphic connected simple graphs on *n_nodes* vertices.
-    
+
     Relies on NetworkX graph atlas which covers up to 7 nodes.
     """
     if n_nodes <= 7:
         from networkx.generators.atlas import graph_atlas_g
+
         return [
             g
             for g in graph_atlas_g()
             if len(g) == n_nodes and nx.is_connected(g)
         ]
-    
+
     raise RuntimeError(
         f"Cannot enumerate simple connected graphs for n={n_nodes}: "
         "NetworkX atlas only covers n <= 7."
@@ -100,18 +106,24 @@ def generate_connected_graphs(
         edges = list(topo.edges())
         num_edges = len(edges)
 
-        for weights in itertools.product(range(1, max_edges + 1), repeat=num_edges):
+        for weights in itertools.product(
+            range(1, max_edges + 1), repeat=num_edges
+        ):
             g = nx.Graph()
             g.add_nodes_from(range(n_nodes))
             for (ei, ej), w in zip(edges, weights):
                 g.add_edge(ei, ej, weight=w)
 
             # Hash for quick checking, rigorous isomorphism for collisions
-            h = nx.weisfeiler_lehman_graph_hash(g, edge_attr='weight')
+            h = nx.weisfeiler_lehman_graph_hash(g, edge_attr="weight")
             if h in seen_certs:
                 is_iso = False
                 for existing_g in seen_certs[h]:
-                    if nx.is_isomorphic(g, existing_g, edge_match=lambda e1, e2: e1['weight'] == e2['weight']):
+                    if nx.is_isomorphic(
+                        g,
+                        existing_g,
+                        edge_match=lambda e1, e2: e1["weight"] == e2["weight"],
+                    ):
                         is_iso = True
                         break
                 if is_iso:
@@ -135,11 +147,15 @@ def check_isomorphism(q1: Quiver, q2: Quiver) -> bool:
         ) == getattr(n2["data"], "is_flavor", False)
 
     em = nx.algorithms.isomorphism.categorical_edge_match(["weight"], [1])
-    return nx.is_isomorphic(q1.graph, q2.graph, node_match=node_match, edge_match=em)
+    return nx.is_isomorphic(
+        q1.graph, q2.graph, node_match=node_match, edge_match=em
+    )
 
 
 def process_quiver_task(task_data: dict) -> Dict[str, Any]:
-    configs = task_data.get("configs", [(r, False) for r in task_data.get("ranks", [])])
+    configs = task_data.get(
+        "configs", [(r, False) for r in task_data.get("ranks", [])]
+    )
     edges = task_data["edges"]
     adj = task_data["adj"]
     max_order = task_data["max_order"]
@@ -281,7 +297,8 @@ def _process_single_topology(args):
 
         classification = q.classify_quiver()
         if (
-            classification == "Good" or (include_ugly and classification == "Ugly")
+            classification == "Good"
+            or (include_ugly and classification == "Ugly")
         ) and not q.is_scaled_affine():
             cb_dim = q.dim_cb()
             hb_dim = q.dim_hb()
@@ -379,7 +396,9 @@ def generate_quiver_tasks_for_n(
         tasks.extend(res_tasks)
 
     # Sort tasks for this node count
-    tasks.sort(key=lambda t: (t["dimCB"], t["dimHB"], tuple(sorted(t["configs"]))))
+    tasks.sort(
+        key=lambda t: (t["dimCB"], t["dimHB"], tuple(sorted(t["configs"])))
+    )
     return tasks
 
 
@@ -414,11 +433,12 @@ def generate_quiver_db(
             f_temp.write("[\n")
             first = True
 
-            with multiprocessing.Pool(
-                processes=num_cpus
-            ) as gen_pool, multiprocessing.Pool(
-                processes=num_cpus, maxtasksperchild=1
-            ) as pool:
+            with (
+                multiprocessing.Pool(processes=num_cpus) as gen_pool,
+                multiprocessing.Pool(
+                    processes=num_cpus, maxtasksperchild=1
+                ) as pool,
+            ):
                 for n in nodes:
                     tasks = generate_quiver_tasks_for_n(
                         n,
@@ -450,7 +470,9 @@ def generate_quiver_db(
                         for t in simple_tasks:
                             t["num_cpus"] = 1
                         for result in tqdm(
-                            pool.imap(process_quiver_task, simple_tasks, chunksize=2),
+                            pool.imap(
+                                process_quiver_task, simple_tasks, chunksize=2
+                            ),
                             total=len(simple_tasks),
                             desc=f"HS & PL (n={n}, Simple)",
                             leave=False,
@@ -466,7 +488,9 @@ def generate_quiver_db(
 
                     if complex_tasks:
                         for t in tqdm(
-                            complex_tasks, desc=f"HS & PL (n={n}, Complex)", leave=False
+                            complex_tasks,
+                            desc=f"HS & PL (n={n}, Complex)",
+                            leave=False,
                         ):
                             t["num_cpus"] = num_cpus
                             result = process_quiver_task(t)
@@ -478,8 +502,6 @@ def generate_quiver_db(
                             f_temp.flush()
                             first = False
                             total_processed += 1
-
-
 
                     # Checkpoint after each node count batch
                     f_temp.flush()
@@ -625,7 +647,9 @@ def main():
     )
 
     quiver_type_str = "good and ugly" if args.ugly else "good"
-    print(f"Found and saved {num_found} unique {quiver_type_str} connected quivers to {args.output}")
+    print(
+        f"Found and saved {num_found} unique {quiver_type_str} connected quivers to {args.output}"
+    )
 
 
 if __name__ == "__main__":

@@ -31,12 +31,14 @@ where $\chi_{e}^{\text{hyper}}$ is the character of the bifundamental matter con
 ```python
 from mqtools.core import QuiverNode
 from mqtools.quiver import Quiver
-from mqtools.hilbert_series.branches.higgs.core import hilbert_series_higgs_branch
+from mqtools.hilbert_series.branches.higgs.core import (
+    hilbert_series_higgs_branch,
+)
 
 # Define a quiver with an SU(2) gauge node and an SU(4) global flavor node
 nodes = [
     QuiverNode(rank=2, algebra="SU", is_flavor=False),
-    QuiverNode(rank=4, algebra="U", is_flavor=True)
+    QuiverNode(rank=4, algebra="U", is_flavor=True),
 ]
 edges = [(0, 1)]
 q = Quiver(nodes, edges)

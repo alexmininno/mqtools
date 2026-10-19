@@ -4,7 +4,10 @@ Provides algorithms for evaluating Higgs branch Hilbert series via
 plethystic exponential integration and bifundamental character traces.
 """
 
-from .core import hilbert_series_higgs_branch
+from .core import (
+    hilbert_series_higgs_branch,
+    hilbert_series_higgs_branch_wreathed,
+)
 from .utils import ResPoly, get_dynkin, higgs_bifundamental_character
 
 
@@ -13,4 +16,5 @@ __all__ = [
     "get_dynkin",
     "higgs_bifundamental_character",
     "hilbert_series_higgs_branch",
+    "hilbert_series_higgs_branch_wreathed",
 ]

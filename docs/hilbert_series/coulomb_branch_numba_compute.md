@@ -26,13 +26,19 @@ $$2\Delta = \text{weight} \sum_{i=0}^{\text{rank}_u-1} \sum_{j=0}^{\text{rank}_v
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import mixing_dim_2x_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    mixing_dim_2x_numba,
+)
 
 m_u = np.array([1, 0, -1], dtype=np.int64)
 m_v = np.array([2, 0], dtype=np.int64)
 
-res_unitary = mixing_dim_2x_numba(m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=0)
-res_orthogonal = mixing_dim_2x_numba(m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=1)
+res_unitary = mixing_dim_2x_numba(
+    m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=0
+)
+res_orthogonal = mixing_dim_2x_numba(
+    m_u, m_v, weight=1, rank_u=3, rank_v=2, edge_t=1
+)
 
 print("2\Delta (Unitary):", res_unitary)
 print("2\Delta (Orthogonal):", res_orthogonal)
@@ -71,7 +77,9 @@ where $\Delta(m)$ is the conformal dimension of the bare monopole and $P(m; t)$ 
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dp_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dp_numba_branch,
+)
 
 num_nodes = 2
 order_2x = 4
@@ -87,10 +95,31 @@ coeff_arr = np.zeros((2, 2, order_2x + 201), dtype=np.int64)
 coeff_arr[0, 0, 0], coeff_arr[0, 1, 0] = 1, 2
 coeff_arr[1, 0, 0], coeff_arr[1, 1, 0] = 1, 2
 
-edge_u, edge_v, edge_w, edge_t = np.array([0], dtype=np.int32), np.array([1], dtype=np.int32), np.array([1], dtype=np.int64), np.array([0], dtype=np.int32)
+edge_u, edge_v, edge_w, edge_t = (
+    np.array([0], dtype=np.int32),
+    np.array([1], dtype=np.int32),
+    np.array([1], dtype=np.int64),
+    np.array([0], dtype=np.int32),
+)
 bits_arr = np.array([4, 4], dtype=np.int64)
 
-out_keys, out_vals = compute_dp_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0, max_mem_gb=1.0, bits_arr=bits_arr)
+out_keys, out_vals = compute_dp_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_integer=0,
+    max_mem_gb=1.0,
+    bits_arr=bits_arr,
+)
 print("Keys:", out_keys)
 print("Values:", out_vals[0][:5])
 ```
@@ -123,10 +152,28 @@ Evaluates the unrefined Coulomb branch Hilbert series via Dynamic Programming (D
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dp_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dp_numba,
+)
 
 # Using the same definitions as above
-res_dp = compute_dp_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0, max_mem_gb=1.0, bits_arr=bits_arr)
+res_dp = compute_dp_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_integer=0,
+    max_mem_gb=1.0,
+    bits_arr=bits_arr,
+)
 print("Series:", res_dp)
 ```
 **Output:**
@@ -158,10 +205,26 @@ The DFS iterates through the combinations of monopole fluxes across all nodes re
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_numba_branch,
+)
 
 # Using the same definitions as above
-out_keys_dfs, out_vals_dfs = compute_dfs_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0)
+out_keys_dfs, out_vals_dfs = compute_dfs_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_integer=0,
+)
 print("Keys:", out_keys_dfs)
 print("Values:", out_vals_dfs[0][:5])
 ```
@@ -192,9 +255,25 @@ Evaluates the unrefined Coulomb branch Hilbert series via a sequential Depth Fir
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_numba,
+)
 
-res_dfs = compute_dfs_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0)
+res_dfs = compute_dfs_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_integer=0,
+)
 print("Series:", res_dfs)
 ```
 **Output:**
@@ -223,9 +302,25 @@ Evaluates the unrefined Coulomb branch Hilbert series via parallelized Depth Fir
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_parallel_numba,
+)
 
-res_dfs_par = compute_dfs_parallel_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, half_integer=0)
+res_dfs_par = compute_dfs_parallel_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    half_integer=0,
+)
 print("Series:", res_dfs_par)
 ```
 **Output:**
@@ -260,12 +355,30 @@ These weights are packed into a single 64-bit integer using predetermined shifts
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_refined_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_refined_numba,
+)
 
 weight_shifts = np.array([0, 8], dtype=np.int64)
 weight_offsets = np.array([0, 0], dtype=np.int64)
 
-res_dfs_ref = compute_dfs_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
+res_dfs_ref = compute_dfs_refined_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_integer=0,
+)
 print("Refined Keys:", list(res_dfs_ref.keys()))
 ```
 **Output:**
@@ -296,9 +409,27 @@ Evaluates the refined Coulomb branch Hilbert series via parallelized Depth First
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_refined_numba
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_parallel_refined_numba,
+)
 
-res_dfs_ref_par = compute_dfs_parallel_refined_numba(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
+res_dfs_ref_par = compute_dfs_parallel_refined_numba(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_integer=0,
+)
 print("Parallel Refined Keys:", list(res_dfs_ref_par.keys()))
 ```
 **Output:**
@@ -330,9 +461,27 @@ Evaluates the refined Coulomb branch Hilbert series partitioned by a target bran
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_refined_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_refined_numba_branch,
+)
 
-res_dfs_ref_branch = compute_dfs_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
+res_dfs_ref_branch = compute_dfs_refined_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_integer=0,
+)
 print("Refined Branch Keys:", list(res_dfs_ref_branch.keys()))
 ```
 **Output:**
@@ -364,9 +513,27 @@ Evaluates the refined Coulomb branch Hilbert series partitioned by a target bran
 
 ```python
 import numpy as np
-from mqtools.hilbert_series.branches.coulomb.numba_compute import compute_dfs_parallel_refined_numba_branch
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    compute_dfs_parallel_refined_numba_branch,
+)
 
-res_dfs_ref_par_branch = compute_dfs_parallel_refined_numba_branch(num_nodes, order_2x, ranks, num_fluxes, flux_arr, dim2_arr, coeff_arr, edge_u, edge_v, edge_w, edge_t, offset=0, weight_shifts=weight_shifts, weight_offsets=weight_offsets, half_integer=0)
+res_dfs_ref_par_branch = compute_dfs_parallel_refined_numba_branch(
+    num_nodes,
+    order_2x,
+    ranks,
+    num_fluxes,
+    flux_arr,
+    dim2_arr,
+    coeff_arr,
+    edge_u,
+    edge_v,
+    edge_w,
+    edge_t,
+    offset=0,
+    weight_shifts=weight_shifts,
+    weight_offsets=weight_offsets,
+    half_integer=0,
+)
 print("Parallel Refined Branch Keys:", list(res_dfs_ref_par_branch.keys()))
 ```
 **Output:**

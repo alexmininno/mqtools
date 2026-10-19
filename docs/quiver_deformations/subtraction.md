@@ -29,9 +29,9 @@ from mqtools.deformation.subtraction import QuiverSubtraction
 from mqtools.generation.dynkin import AffineDynkinQuivers
 
 # Construct an E6^(1) quiver and scale its ranks by 2
-q = AffineDynkinQuivers('SU').get_e6()
+q = AffineDynkinQuivers("SU").get_e6()
 for n in q.graph.nodes:
-    q.graph.nodes[n]['data'].rank *= 2
+    q.graph.nodes[n]["data"].rank *= 2
 
 subtractor = QuiverSubtraction(q)
 subtractions = list(subtractor.find_subtractions())
@@ -70,9 +70,9 @@ from mqtools.deformation.subtraction import QuiverSubtraction
 from mqtools.generation.dynkin import AffineDynkinQuivers
 
 # Construct an E6^(1) quiver and scale its ranks by 2
-q = AffineDynkinQuivers('SU').get_e6()
+q = AffineDynkinQuivers("SU").get_e6()
 for n in q.graph.nodes:
-    q.graph.nodes[n]['data'].rank *= 2
+    q.graph.nodes[n]["data"].rank *= 2
 
 subtractor = QuiverSubtraction(q)
 name, sub, template = next(subtractor.find_subtractions())
@@ -81,7 +81,7 @@ q_new = subtractor.apply_subtraction(sub, template)
 
 print("Nodes in subtracted quiver:")
 for n, data in q_new.graph.nodes(data=True):
-    node = data['data']
+    node = data["data"]
     print(f"Node {n}: rank={node.rank}, rebalancing={node.is_rebalancing}")
 ```
 **Output:**
@@ -123,7 +123,9 @@ name, subquiver, template = subtractions[0]
 res = subtractor.apply_subtraction(subquiver, template)
 rebalance_node = res.graph.nodes[res.n - 1]["data"]
 
-print(f"Rebalancing Node: Rank {rebalance_node.rank}, Algebra {rebalance_node.algebra}, Is Rebalancing: {rebalance_node.is_rebalancing}")
+print(
+    f"Rebalancing Node: Rank {rebalance_node.rank}, Algebra {rebalance_node.algebra}, Is Rebalancing: {rebalance_node.is_rebalancing}"
+)
 ```
 **Output:**
 ```text

@@ -22,6 +22,7 @@ We generate integer partitions of $n$ subject to algebraic constraints associate
 
 ```python
 from mqtools.generation.search import get_partitions
+
 print(get_partitions(6, "C"))
 ```
 Output:
@@ -65,7 +66,10 @@ where $\Delta \mathcal{C}_0 = N - 1$ for $\text{U}(N)$ and $\lfloor N/2 \rfloor$
 
 ```python
 from mqtools.generation.search import StarQuiverDatabase
-sq_db = StarQuiverDatabase(N=4, k=3, min_hb=0, max_hb=100, min_cb=0, max_cb=100, central_node_type="U")
+
+sq_db = StarQuiverDatabase(
+    N=4, k=3, min_hb=0, max_hb=100, min_cb=0, max_cb=100, central_node_type="U"
+)
 sq_list = sq_db.to_list()
 print("StarQuiver count:", sq_db.count())
 print("First configuration:", sq_list[0])
@@ -94,7 +98,10 @@ The evaluations of the excess, $\dim \mathcal{H}$, and $\dim \mathcal{C}$ follow
 
 ```python
 from mqtools.generation.search import E8QuiverDatabase
-e8_db = E8QuiverDatabase(N=6, min_hb=0, max_hb=150, min_cb=0, max_cb=150, central_node_type="U")
+
+e8_db = E8QuiverDatabase(
+    N=6, min_hb=0, max_hb=150, min_cb=0, max_cb=150, central_node_type="U"
+)
 e8_list = e8_db.to_list()
 print("E8Quiver count:", e8_db.count())
 print("First E8 configuration:", e8_list[0])
@@ -123,7 +130,10 @@ The computations of the quiver excess and branch dimensions proceed as defined i
 
 ```python
 from mqtools.generation.search import E7QuiverDatabase
-e7_db = E7QuiverDatabase(N=8, min_hb=0, max_hb=200, min_cb=0, max_cb=200, central_node_type="U")
+
+e7_db = E7QuiverDatabase(
+    N=8, min_hb=0, max_hb=200, min_cb=0, max_cb=200, central_node_type="U"
+)
 e7_list = e7_db.to_list()
 print("E7Quiver count:", e7_db.count())
 print("First E7 configuration:", e7_list[0])

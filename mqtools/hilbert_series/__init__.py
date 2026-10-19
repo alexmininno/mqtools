@@ -24,6 +24,7 @@ from .branches.higgs import (
     get_dynkin,
     higgs_bifundamental_character,
     hilbert_series_higgs_branch,
+    hilbert_series_higgs_branch_wreathed,
 )
 from .core import _CallableHilbertSeriesModule, hilbert_series
 from .result import SeriesResult, unrefine
@@ -72,6 +73,7 @@ __all__ = [
     "hilbert_series_coulomb_branch",
     "hilbert_series_coulomb_branch_wreathed",
     "hilbert_series_higgs_branch",
+    "hilbert_series_higgs_branch_wreathed",
     "hwg_to_hs",
     "integrate_series",
     "local_monopole_dim_2x",
@@ -91,4 +93,3 @@ __all__ = [
 ]
 
 sys.modules[__name__].__class__ = _CallableHilbertSeriesModule
-

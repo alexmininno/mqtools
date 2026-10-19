@@ -22,7 +22,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import compute_connection
 
 # Define a disconnected quiver with two A_2 components
-edges = [[0,1], [2,3]]
+edges = [[0, 1], [2, 3]]
 nodes = [1, 1, 1, 1]
 q = Quiver(nodes, edges)
 
@@ -48,7 +48,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import find_center_node
 
 # Define an E_6 shaped star quiver
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -70,7 +70,7 @@ A quiver is defined to be star-shaped if its graph is a tree (acyclic and connec
 from mqtools.core import Quiver
 from mqtools.analysis import is_star_shaped
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -91,7 +91,7 @@ For a star-shaped quiver with central node $i_c$, removing $i_c$ decomposes the 
 from mqtools.core import Quiver
 from mqtools.analysis import get_legs_lengths
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -121,7 +121,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import is_scaled_affine
 
 # Scaled affine A_3 with ranks k=2
-edges = [[0,1], [1,2], [2,3], [3,0]]
+edges = [[0, 1], [1, 2], [2, 3], [3, 0]]
 nodes = [2, 2, 2, 2]
 q = Quiver(nodes, edges)
 
@@ -143,7 +143,7 @@ We match the leg lengths of a star quiver against the known structure of $E$-ser
 from mqtools.core import Quiver
 from mqtools.analysis import is_e_shaped
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -174,7 +174,7 @@ followed by the terminal rank $\rho^{(k)}_{L_k+1} = r^{(k)}_{L_k}$. We truncate 
 from mqtools.core import Quiver
 from mqtools.analysis import get_generating_partitions
 
-edges = [[0,1], [0,2], [2,3], [0,4], [4,5]]
+edges = [[0, 1], [0, 2], [2, 3], [0, 4], [4, 5]]
 nodes = [3, 1, 2, 1, 2, 1]
 q = Quiver(nodes, edges)
 
@@ -200,7 +200,7 @@ from mqtools.core import Quiver
 from mqtools.analysis import get_symmetries
 
 # D_4 star quiver with 3 identical legs
-edges = [[0,1], [0,2], [0,3]]
+edges = [[0, 1], [0, 2], [0, 3]]
 nodes = [1, 1, 1, 1]
 qd4 = Quiver(nodes, edges)
 
@@ -242,7 +242,7 @@ Given the full automorphism group $\text{Aut}(\mathcal{Q})$, we systematically i
 from mqtools.core import Quiver
 from mqtools.analysis import get_symmetries, find_all_subgroups
 
-edges = [[0,1], [0,2], [0,3]]
+edges = [[0, 1], [0, 2], [0, 3]]
 nodes = [1, 1, 1, 1]
 qd4 = Quiver(nodes, edges)
 

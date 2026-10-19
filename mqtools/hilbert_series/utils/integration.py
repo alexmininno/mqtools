@@ -99,9 +99,7 @@ def _get_binary_polyhedral_classes(
         ]
         for k in range(1, n):
             theta = cmath.pi * k / n
-            classes.append(
-                (2, [cmath.exp(1j * theta), cmath.exp(-1j * theta)])
-            )
+            classes.append((2, [cmath.exp(1j * theta), cmath.exp(-1j * theta)]))
         classes.append((n, [1j, -1j]))
         classes.append((n, [1j, -1j]))
         return classes
@@ -543,10 +541,7 @@ def integrate_series(
                 root_grids.append([1, sp.I, -1, -sp.I])
             else:
                 root_grids.append(
-                    [
-                        cmath.exp(2j * cmath.pi * j / n_ord)
-                        for j in range(n_ord)
-                    ]
+                    [cmath.exp(2j * cmath.pi * j / n_ord) for j in range(n_ord)]
                 )
 
         terms = _extract_ascending_terms(sr.expr, g_var)

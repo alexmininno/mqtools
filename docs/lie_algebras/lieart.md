@@ -24,6 +24,7 @@ The construction of the Cartan matrix in `RootSpace` follows a specific labeling
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print("Simple roots:", rs.get_positive_roots_simple())
 ```
@@ -41,6 +42,7 @@ Evaluates the diagonal scaling matrix $D$ mapping the symmetrized inner product 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("C3")
 print(repr(rs.D_int))
 ```
@@ -61,6 +63,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_positive_roots_simple())
 ```
@@ -81,6 +84,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_positive_roots_dynkin())
 ```
@@ -104,6 +108,7 @@ where $\alpha_i$ is expressed in Dynkin labels (which is simply the $i$-th row o
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.weyl_reflect([1, 0], 0))
 ```
@@ -126,6 +131,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.dominant_weight_system([1, 0]))
 ```
@@ -142,6 +148,7 @@ Constructs an explicit matrix of simple roots embedded in an orthogonal basis in
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_orthogonal_simple_roots())
 ```
@@ -158,6 +165,7 @@ Computes the $\Omega$ matrix, which maps weights from the Dynkin basis to the or
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_omega_matrix())
 ```
@@ -174,6 +182,7 @@ Returns the set of positive roots evaluated in the orthogonal basis.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace
+
 rs = RootSpace("A2")
 print(rs.get_orthogonal_positive_roots())
 ```
@@ -194,6 +203,7 @@ We associate to the representation an inner product matrix $G = A^{-1} D$, where
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print("Multiplicity:", rep.weight_multiplicity_dominant((0, 0)))
 ```
@@ -211,6 +221,7 @@ Constructs the symmetric inner product metric $G$ required to evaluate scalar pr
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("G2"), [1, 0])
 print(repr(rep.G))
 ```
@@ -234,6 +245,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.inner_product([1, 0], [1, 0]))
 ```
@@ -255,6 +267,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.reflect_to_dominant([-1, 1]))
 ```
@@ -277,6 +290,7 @@ where $\rho$ is the Weyl vector. This is evaluated recursively, reflecting $\mu 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.weight_multiplicity_dominant((0, 0)))
 ```
@@ -293,6 +307,7 @@ Generates the complete set of weights and their associated multiplicities for th
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.generate_full_weight_system())
 ```
@@ -313,6 +328,7 @@ $$
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, Representation
+
 rep = Representation(RootSpace("A2"), [1, 0])
 print(rep.generate_orthogonal_weight_system())
 ```
@@ -330,6 +346,7 @@ Normalizes isomorphic Lie algebra aliases to their canonical string representati
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import canonicalize_algebra
+
 print(canonicalize_algebra("B2 + C2 + D3"))
 ```
 Output:
@@ -346,7 +363,8 @@ Instantiates a `RootSpace` object given the standard string name of the algebra.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import parse_algebra
-print(type(parse_algebra('A2')).__name__)
+
+print(type(parse_algebra("A2")).__name__)
 ```
 Output:
 ```
@@ -362,7 +380,8 @@ Returns the dimension of the specified Lie algebra.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import dim_of
-print(dim_of('A2'))
+
+print(dim_of("A2"))
 ```
 Output:
 ```
@@ -378,7 +397,8 @@ Returns the rank of the specified Lie algebra or a direct sum of Lie algebras.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import rank_of
-print(rank_of('A2'))
+
+print(rank_of("A2"))
 ```
 Output:
 ```
@@ -396,6 +416,7 @@ Given an integer dimension $d$, this function identifies combinations of semi-si
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import find_lie_algebras_by_dimension
+
 print(find_lie_algebras_by_dimension(8))
 ```
 Output:
@@ -413,6 +434,7 @@ Converts a tuple of Dynkin labels from the standard Bourbaki numbering conventio
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import dynkin_bourbaki_to_slansky
+
 print(dynkin_bourbaki_to_slansky("E6", (0, 1, 0, 0, 0, 0)))
 ```
 Output:
@@ -430,6 +452,7 @@ Converts a tuple of Dynkin labels from the Slansky numbering convention to the s
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import dynkin_slansky_to_bourbaki
+
 print(dynkin_slansky_to_bourbaki("E6", (0, 0, 0, 0, 0, 1)))
 ```
 Output:
@@ -448,6 +471,7 @@ Computes the dimension of the irreducible representation specified by a highest 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, weyl_dimension
+
 rs = RootSpace("A2")
 print(weyl_dimension(rs, (1, 1)))
 ```
@@ -552,12 +576,12 @@ Constructs the standard theoretical physics LaTeX nomenclature (e.g., $\overline
 from mqtools.liealgebras.lieart import RootSpace, find_name_by_highest_weights
 
 rs_d5 = RootSpace("D5")
-print(find_name_by_highest_weights(rs_d5, (0, 0, 0, 1, 0))) # Spinor
-print(find_name_by_highest_weights(rs_d5, (0, 0, 0, 0, 1))) # Conjugate spinor
+print(find_name_by_highest_weights(rs_d5, (0, 0, 0, 1, 0)))  # Spinor
+print(find_name_by_highest_weights(rs_d5, (0, 0, 0, 0, 1)))  # Conjugate spinor
 
 rs_e6 = RootSpace("E6")
-print(find_name_by_highest_weights(rs_e6, (1, 0, 0, 0, 0, 0))) # Fundamental
-print(find_name_by_highest_weights(rs_e6, (0, 0, 0, 0, 0, 1))) # Conjugate
+print(find_name_by_highest_weights(rs_e6, (1, 0, 0, 0, 0, 0)))  # Fundamental
+print(find_name_by_highest_weights(rs_e6, (0, 0, 0, 0, 0, 1)))  # Conjugate
 ```
 Output:
 ```text
@@ -578,6 +602,7 @@ Computes the quadratic Casimir invariant $C_2(\lambda)$ for the representation w
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, casimir_invariant
+
 rs = RootSpace("A2")
 print(casimir_invariant(rs, (1, 0)))
 ```
@@ -597,6 +622,7 @@ Computes the Dynkin index of an irreducible representation, $I = \frac{\dim(\lam
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, index_of
+
 rs = RootSpace("A2")
 print(index_of(rs, (1, 0)))
 ```
@@ -616,6 +642,7 @@ Generates the complete Weyl orbit of a weight. Iterative application of simple W
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, orbit
+
 rs = RootSpace("A2")
 for w in orbit(rs, (1, 0)):
     print(w)
@@ -638,6 +665,7 @@ Returns the cardinality of the Weyl orbit for a specified weight.
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, dim_orbit
+
 rs = RootSpace("A2")
 print(dim_orbit(rs, (1, 0)))
 ```
@@ -655,6 +683,7 @@ Constructs the Weyl orbit of the highest weight defining the minimal-dimensional
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, lowest_orbit
+
 rs = RootSpace("A2")
 for w in lowest_orbit(rs):
     print(w)
@@ -676,6 +705,7 @@ The `RepSum` class models a formal sum of irreducible representations of a semi-
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import RootSpace, RepSum
+
 rs = RootSpace("A2")
 rsum1 = RepSum(rs, {(1, 0): 2, (0, 1): 1})
 rsum2 = RepSum(rs, {(1, 0): 1})
@@ -700,7 +730,12 @@ Here, $\Phi(\lambda_1)$ is the set of weights of $V_{\lambda_1}$, $\rho$ is the 
 
 **Example Usage:**
 ```python
-from mqtools.liealgebras.lieart import RootSpace, Representation, decompose_product
+from mqtools.liealgebras.lieart import (
+    RootSpace,
+    Representation,
+    decompose_product,
+)
+
 rs = RootSpace("A2")
 rep1 = Representation(rs, (1, 0))
 rep2 = Representation(rs, (0, 1))
@@ -721,7 +756,13 @@ Branches an irreducible representation of a Lie algebra into a regular subalgebr
 
 **Example Usage:**
 ```python
-from mqtools.liealgebras.lieart import RootSpace, Representation, BranchingEngine, decompose_irrep
+from mqtools.liealgebras.lieart import (
+    RootSpace,
+    Representation,
+    BranchingEngine,
+    decompose_irrep,
+)
+
 rs_G2 = RootSpace("G2")
 rs_A2 = RootSpace("A2")
 proj = next(p for a, p in BranchingEngine.get_subalgebras("G2") if a == "A2")
@@ -749,6 +790,7 @@ Computes the highest weight of the conjugate representation $\bar{\lambda}$ corr
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import get_conjugate_weight
+
 print(get_conjugate_weight("A2", (1, 0)))
 ```
 Output:
@@ -767,6 +809,7 @@ Evaluates the conjugation transformation over a representation structure, servin
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import get_conjugate_irrep
+
 print(get_conjugate_irrep("A2", (1, 0)))
 ```
 Output:
@@ -785,6 +828,7 @@ Assesses whether an irreducible representation is real (or pseudo-real) by verif
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import is_real_irrep
+
 print(is_real_irrep("A2", (1, 1)))
 ```
 Output:
@@ -803,6 +847,7 @@ Assesses whether an irreducible representation is complex by verifying if it tra
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import is_complex_irrep
+
 print(is_complex_irrep("A2", (1, 0)))
 ```
 Output:
@@ -819,6 +864,7 @@ Returns the Dynkin labels of the highest weight of the adjoint representation fo
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import adjoint_highest_weight
+
 print(adjoint_highest_weight("F4"))
 ```
 Output:
@@ -869,9 +915,11 @@ Evaluates the origin classical Lie algebra against mathematical rules for infini
 from mqtools.liealgebras.lieart import _ParametrizedSpecialEmbeddings
 
 for alg, proj in _ParametrizedSpecialEmbeddings.generate("A3"):
-    print(f"{alg}:\
+    print(
+        f"{alg}:\
 {proj}\
-")
+"
+    )
 ```
 Output:
 ```text
@@ -893,6 +941,7 @@ Constructs the block-diagonal permutation matrix mapping the simple root basis f
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import BranchingEngine
+
 print(repr(BranchingEngine._get_bourbaki_to_slansky_matrix("E6")))
 ```
 Output:
@@ -914,6 +963,7 @@ Retrieves the exact integer Cartan matrix corresponding to the specified simple 
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import BranchingEngine
+
 print(repr(BranchingEngine._get_standard_cartan("A2")))
 ```
 Output:
@@ -931,9 +981,12 @@ Maps a Cartan matrix to a directed graph. Simple roots map to nodes, and non-zer
 **Example Usage:**
 ```python
 from mqtools.liealgebras.lieart import BranchingEngine
-G = BranchingEngine._cartan_to_digraph(BranchingEngine._get_standard_cartan("B2"))
+
+G = BranchingEngine._cartan_to_digraph(
+    BranchingEngine._get_standard_cartan("B2")
+)
 print("Nodes:", list(G.nodes))
-print("Edges:", [(u, v, d['weight']) for u, v, d in G.edges(data=True)])
+print("Edges:", [(u, v, d["weight"]) for u, v, d in G.edges(data=True)])
 ```
 Output:
 ```
@@ -951,11 +1004,8 @@ Topologically matches an unknown Cartan sub-matrix to a standard simple Lie alge
 ```python
 import numpy as np
 from mqtools.liealgebras.lieart import BranchingEngine
-A_sub = np.array([
-    [ 2, -1,  0],
-    [-1,  2, -1],
-    [ 0, -1,  2]
-])
+
+A_sub = np.array([[2, -1, 0], [-1, 2, -1], [0, -1, 2]])
 alg_name, perm = BranchingEngine._identify_component(A_sub)
 print("Algorithm:", alg_name)
 print("Permutation:", perm)
@@ -974,9 +1024,11 @@ Extracts maximal special embeddings (S-subalgebras) by evaluating the origin alg
 from mqtools.liealgebras.lieart import BranchingEngine
 
 for alg, proj in BranchingEngine._discover_special_subalgebras("F4"):
-    print(f"{alg}:\
+    print(
+        f"{alg}:\
 {proj}\
-")
+"
+    )
 ```
 Output:
 ```text
@@ -1140,7 +1192,11 @@ print("\nE7 -> E6 + U1 (Bourbaki Convention)")
 print(decompose_representation("E7", "E6 + U1", (0, 0, 0, 0, 0, 0, 1)))
 
 print("\nE7 -> E6 + U1 (Slansky Convention)")
-print(decompose_representation("E7", "E6 + U1", (0, 0, 0, 0, 0, 1, 0), slanski=True))
+print(
+    decompose_representation(
+        "E7", "E6 + U1", (0, 0, 0, 0, 0, 1, 0), slanski=True
+    )
+)
 ```
 Output:
 ```text

@@ -62,10 +62,10 @@ diagram = HasseDiagram(parent_quiver=q)
 diagram.build(rank_limit=4, max_depth=2)
 
 diagram.plot(
-    title="Hasse Diagram of Affine D4", 
-    draw_quivers=True, 
-    quiver_size=0.15, 
-    filename="docs/../images/mqtools_hasse_diagram.png"
+    title="Hasse Diagram of Affine D4",
+    draw_quivers=True,
+    quiver_size=0.15,
+    filename="docs/../images/mqtools_hasse_diagram.png",
 )
 ```
 
@@ -128,17 +128,15 @@ parent_quiver = AffineDynkinQuivers.get_e6()
 diagram = HasseDiagram(parent_quiver)
 
 # Define the quotient templates to branch into
-quotient_templates = [
-    ("SU(2)", QuotientQuivers.get_su_n(2))
-]
+quotient_templates = [("SU(2)", QuotientQuivers.get_su_n(2))]
 
 # Build the DAG, allowing both standard KP transitions and Unitary quotient jumps
 diagram.build(
-    rank_limit=10, 
+    rank_limit=10,
     algebra=["A", "D", "E"],
     quotient_templates=quotient_templates,
     quotient_depth_limit=3,
-    allowed_transitions=["kraft_procesi", "unitary"]
+    allowed_transitions=["kraft_procesi", "unitary"],
 )
 
 # Extract and print the topological spines

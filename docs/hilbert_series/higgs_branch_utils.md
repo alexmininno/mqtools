@@ -23,9 +23,9 @@ where $a_i \ge 0$ are the Dynkin labels. This function constructs the array $a =
 ```python
 from mqtools.hilbert_series.branches.higgs.utils import get_dynkin
 
-print("SU(3) fundamental (A2):", get_dynkin('A', 2, 'fundamental'))
-print("SO(5) adjoint (B2):", get_dynkin('B', 2, 'adjoint'))
-print("Sp(2) antifundamental (C2):", get_dynkin('C', 2, 'antifundamental'))
+print("SU(3) fundamental (A2):", get_dynkin("A", 2, "fundamental"))
+print("SO(5) adjoint (B2):", get_dynkin("B", 2, "adjoint"))
+print("Sp(2) antifundamental (C2):", get_dynkin("C", 2, "antifundamental"))
 ```
 ```text
 SU(3) fundamental (A2): [1, 0]
@@ -50,13 +50,8 @@ $$ P(\mathbf{z}) = \sum_{\mathbf{k}} c_{\mathbf{k}} \prod_{i=1}^n z_i^{k_i} $$
 import sympy as sp
 from mqtools.hilbert_series.branches.higgs.utils import ResPoly
 
-x, y = sp.symbols('x y')
-data = {
-    (0, 0): 5.0 + 0j,       
-    (1, 0): 2.0 + 1e-11j,   
-    (0, 2): 3.0,            
-    (1, 1): 1.5             
-}
+x, y = sp.symbols("x y")
+data = {(0, 0): 5.0 + 0j, (1, 0): 2.0 + 1e-11j, (0, 2): 3.0, (1, 1): 1.5}
 poly = ResPoly(data_dict=data, actual_vars=[x, y])
 print("ResPoly initialized with data:", poly.data_dict)
 ```

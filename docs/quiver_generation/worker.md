@@ -27,7 +27,7 @@ from mqtools.generation_worker import get_quiver_id
 nodes = [
     QuiverNode(rank=1, algebra="U"),
     QuiverNode(rank=2, algebra="U"),
-    QuiverNode(rank=3, algebra="U")
+    QuiverNode(rank=3, algebra="U"),
 ]
 edges = [(0, 1, 1), (1, 2, 1)]
 q = Quiver(node_list=nodes, edges_list=edges)
@@ -54,7 +54,7 @@ import networkx as nx
 from mqtools.generation_worker import save_database_graph
 
 g = nx.DiGraph()
-g.add_node("18accab9f60333a80c422eea3800ea33", rank=[1,2,3], dimHB=5)
+g.add_node("18accab9f60333a80c422eea3800ea33", rank=[1, 2, 3], dimHB=5)
 
 save_database_graph(g, "test_db.json")
 ```
@@ -126,10 +126,7 @@ The search imposes a strict condition that any daughter quiver $\widetilde{\math
 from mqtools.generation_worker import process_hb_seeds
 
 out_msg = process_hb_seeds(
-    hb=-5, 
-    seeds=[q], 
-    current_max_depth=1, 
-    output_dir="."
+    hb=-5, seeds=[q], current_max_depth=1, output_dir="."
 )
 print(out_msg)
 ```

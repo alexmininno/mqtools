@@ -26,9 +26,7 @@ class BaseQuotientSubtraction(BaseDeformer):
             structure is subtracted.
     """
 
-    def _match_quotient_subgraph(
-        self, template: Quiver
-    ) -> Generator[dict]:
+    def _match_quotient_subgraph(self, template: Quiver) -> Generator[dict]:
         r"""Yields valid graph mappings obeying External Leg and Junction Rules.
 
         Subtracting a quotient quiver $\mathcal{Q}$ from a parent quiver
@@ -118,10 +116,7 @@ class BaseQuotientSubtraction(BaseDeformer):
             # be <= 2.
             # (A rigorous check would ensure it's on the descending slope,
             # but rank <= 2 is standard)
-            if (
-                q_g.degree(quiver) > 2
-                and t_g.nodes[t_node]["data"].rank > 2
-            ):
+            if q_g.degree(quiver) > 2 and t_g.nodes[t_node]["data"].rank > 2:
                 visited.remove(quiver)
                 return
 

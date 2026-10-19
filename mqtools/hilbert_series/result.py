@@ -139,9 +139,7 @@ def _resolve_symbol_list(
         ):
             return [free_by_name[s_clean]]
         if expected_rank is not None:
-            if expected_rank == 1 and re.fullmatch(
-                r"[a-zA-Z]+_?\d+", s_clean
-            ):
+            if expected_rank == 1 and re.fullmatch(r"[a-zA-Z]+_?\d+", s_clean):
                 return [_lookup_sym(s_clean)]
             # Check if symbols like x1..xr or x_1..x_r are in free_by_name
             cand_no_sep = [f"{s_clean}{i + 1}" for i in range(expected_rank)]
@@ -153,8 +151,7 @@ def _resolve_symbol_list(
             if expected_rank == 1 and s_clean in free_by_name:
                 return [free_by_name[s_clean]]
             return [
-                _lookup_sym(f"{s_clean}{i + 1}")
-                for i in range(expected_rank)
+                _lookup_sym(f"{s_clean}{i + 1}") for i in range(expected_rank)
             ]
         # No expected_rank: match prefix against free_symbols if possible
         if s_clean in free_by_name:
@@ -281,9 +278,13 @@ def _format_ascending_str(expr: sp.Expr, grading_var: sp.Symbol) -> str:
             parts.append(str(coeff))
             continue
 
-        t_str = t_name if deg == 1 else f"{t_name}**({deg})" if isinstance(
-            deg, sp.Rational
-        ) and deg.q != 1 else f"{t_name}**{deg}"
+        t_str = (
+            t_name
+            if deg == 1
+            else f"{t_name}**({deg})"
+            if isinstance(deg, sp.Rational) and deg.q != 1
+            else f"{t_name}**{deg}"
+        )
 
         if coeff == 1:
             parts.append(t_str)
@@ -329,7 +330,8 @@ class SeriesResult:
         order (int | float | None, optional): Truncation degree in
             ``grading_var``. Defaults to ``None``.
         branch (str | None, optional): Moduli space branch identifier
-            (``"coulomb"``, ``"higgs"``, ``"wreathed"``, or ``None``).
+            (``"coulomb"``, ``"higgs"``, ``"wreathed_coulomb"``,
+            ``"wreathed_higgs"``, or ``None``).
         node_fugacities (dict[int, tuple[sp.Symbol, ...]] | None, optional):
             Mapping from quiver node indices to their associated fugacity
             symbols. Defaults to ``None``.
@@ -432,9 +434,7 @@ class SeriesResult:
     def _align_expr(self, other: Any) -> sp.Expr:
         """Coerce ``other`` to ``sp.Expr`` and align symbols by name."""
         raw = (
-            other.expr
-            if isinstance(other, SeriesResult)
-            else sp.sympify(other)
+            other.expr if isinstance(other, SeriesResult) else sp.sympify(other)
         )
         if not hasattr(raw, "free_symbols") or not raw.free_symbols:
             return raw
@@ -538,9 +538,11 @@ class SeriesResult:
             step = 1 if degree.step is None else int(degree.step)
             return [self[k] for k in range(start, stop, step)]
 
-        deg_rat = sp.Rational(str(degree)) if isinstance(
-            degree, float
-        ) else sp.sympify(degree)
+        deg_rat = (
+            sp.Rational(str(degree))
+            if isinstance(degree, float)
+            else sp.sympify(degree)
+        )
 
         terms = _extract_ascending_terms(self.expr, self.grading_var)
         if terms is not None:
@@ -692,9 +694,7 @@ class SeriesResult:
         )
         has_half = bool(
             terms
-            and any(
-                isinstance(d, sp.Rational) and d.q == 2 for d, _ in terms
-            )
+            and any(isinstance(d, sp.Rational) and d.q == 2 for d, _ in terms)
         )
         if has_half:
             max_2x = int(round(2 * float(max_deg)))
@@ -721,9 +721,7 @@ class SeriesResult:
 
         def _coerce_key(k: Any) -> Any:
             if isinstance(k, str):
-                return _resolve_symbol_list(
-                    self.expr, k, self.grading_var
-                )[0]
+                return _resolve_symbol_list(self.expr, k, self.grading_var)[0]
             if isinstance(k, sp.Symbol):
                 return _resolve_symbol_list(
                     self.expr, k.name, self.grading_var
@@ -810,16 +808,12 @@ class SeriesResult:
                         # Fallback to standard Coulomb (z{idx}, z_{idx}) and
                         # Higgs (yf{idx}_*, xf{idx}) naming conventions
                         for name, sym in free_by_name.items():
-                            if (
-                                name
-                                in (
-                                    f"z{tgt}",
-                                    f"z_{tgt}",
-                                    f"xf{tgt}",
-                                    f"x{tgt}",
-                                )
-                                or re.fullmatch(rf"yf?{tgt}_\d+", name)
-                            ):
+                            if name in (
+                                f"z{tgt}",
+                                f"z_{tgt}",
+                                f"xf{tgt}",
+                                f"x{tgt}",
+                            ) or re.fullmatch(rf"yf?{tgt}_\d+", name):
                                 sub_map[sym] = 1
                 elif isinstance(tgt, str):
                     resolved_syms = _resolve_symbol_list(
@@ -841,9 +835,7 @@ class SeriesResult:
                     sub_map[resolved] = 1
 
             for k, v in subs.items():
-                sym = _resolve_symbol_list(
-                    self.expr, k, self.grading_var
-                )[0]
+                sym = _resolve_symbol_list(self.expr, k, self.grading_var)[0]
                 sub_map[sym] = (
                     free_by_name.get(v, sp.Symbol(v, positive=True))
                     if isinstance(v, str)
@@ -1435,9 +1427,7 @@ class SeriesResult:
         )
         return to_latex(self.expr, grading_var=g_var)
 
-    def to_mathematica(
-        self, grading_var: str | sp.Symbol | None = None
-    ) -> str:
+    def to_mathematica(self, grading_var: str | sp.Symbol | None = None) -> str:
         r"""Convert the series to Mathematica syntax in ascending powers of $t$.
 
         Args:

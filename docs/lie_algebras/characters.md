@@ -21,7 +21,7 @@ import sympy as sp
 from mqtools.liealgebras.characters import star_product
 
 matrix = [[1, 0], [0, 1], [-1, 1]]
-fugacities = [sp.Symbol('t1'), sp.Symbol('t2')]
+fugacities = [sp.Symbol("t1"), sp.Symbol("t2")]
 print(star_product(matrix, fugacities))
 ```
 **Output:**
@@ -46,7 +46,7 @@ $$ \sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i} $$
 import sympy as sp
 from mqtools.liealgebras.characters import _fug_roots
 
-fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+fugacities = [sp.Symbol("x1"), sp.Symbol("x2")]
 print(sp.expand(_fug_roots("A2", fugacities)))
 ```
 **Output:**
@@ -73,7 +73,7 @@ where each weight appears according to its multiplicity $m_w$.
 import sympy as sp
 from mqtools.liealgebras.characters import _fug_rep
 
-fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+fugacities = [sp.Symbol("x1"), sp.Symbol("x2")]
 print([sp.expand(item) for item in _fug_rep("A2", [1, 0], fugacities)])
 ```
 **Output:**
@@ -99,7 +99,7 @@ $$ \chi_R(z) = \sum_{w \in R} m_w \prod_i z_i^{w_i} $$
 import sympy as sp
 from mqtools.liealgebras.characters import irrep_character
 
-fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+fugacities = [sp.Symbol("x1"), sp.Symbol("x2")]
 print(sp.expand(irrep_character("A2", [1, 0], fugacities)))
 ```
 **Output:**
@@ -124,7 +124,7 @@ $$ \chi_{\text{adj}}(x) = \text{rank}(G) + \sum_{\alpha \in \Phi \setminus \{0\}
 import sympy as sp
 from mqtools.liealgebras.characters import adjoint_character
 
-fugacities = [sp.Symbol('x1'), sp.Symbol('x2')]
+fugacities = [sp.Symbol("x1"), sp.Symbol("x2")]
 print(sp.expand(adjoint_character("A2", fugacities)))
 ```
 **Output:**
@@ -149,7 +149,7 @@ where $v^{(a)}$ represents the subset of variables allocated to the $a$-th algeb
 import sympy as sp
 from mqtools.liealgebras.characters import make_character
 
-vars_list = [sp.Symbol('v1'), sp.Symbol('v2'), sp.Symbol('v3')]
+vars_list = [sp.Symbol("v1"), sp.Symbol("v2"), sp.Symbol("v3")]
 print([sp.expand(item) for item in make_character(["A2 + U1"], vars_list)])
 ```
 **Output:**
@@ -194,26 +194,29 @@ from mqtools.liealgebras.characters import identify_algebra, make_character
 from mqtools.liealgebras.branching_rules import projection_matrix
 
 # Depth 1: Simple algebra isomorphism
-z1, z2 = sp.symbols('z1 z2')
-c_a2 = make_character(['A2'], [z1, z2])[0]
+z1, z2 = sp.symbols("z1 z2")
+c_a2 = make_character(["A2"], [z1, z2])[0]
 print(identify_algebra(c_a2, [z1, z2], depth=1))
 
 # Depth 2: Direct sum isomorphism
-z1, z2, z3 = sp.symbols('z1 z2 z3')
-c_sum = make_character(['A1 + A2'], [z1, z2, z3])[0]
+z1, z2, z3 = sp.symbols("z1 z2 z3")
+c_sum = make_character(["A1 + A2"], [z1, z2, z3])[0]
 print(identify_algebra(c_sum, [z1, z2, z3], depth=2))
 
 # Depth 3: Subalgebra branching embedding (C4 in E6)
-P = projection_matrix('E6', 'F4')
-x = [sp.Symbol(f'x{i+1}') for i in range(6)]
-y = [sp.Symbol(f'y{j+1}') for j in range(4)]
-c_e6 = make_character(['E6'], x)[0]
-rules = {x[i]: sp.Mul(*[y[j]**int(round(P[j, i])) for j in range(4)]) for i in range(6)}
+P = projection_matrix("E6", "F4")
+x = [sp.Symbol(f"x{i + 1}") for i in range(6)]
+y = [sp.Symbol(f"y{j + 1}") for j in range(4)]
+c_e6 = make_character(["E6"], x)[0]
+rules = {
+    x[i]: sp.Mul(*[y[j] ** int(round(P[j, i])) for j in range(4)])
+    for i in range(6)
+}
 c_branched = sp.expand(c_e6.subs(rules))
 print(identify_algebra(c_branched, y, depth=3, nodes=7))
 
 # Depth 4: Partial unrefinement with root-lattice fractional powers (SO(4) x SO(4) in D5 wreathed quiver)
-z2 = sp.Symbol('z2')
+z2 = sp.Symbol("z2")
 c_wreathed = 4 * z2 + 4 + 4 / z2
 print(identify_algebra(c_wreathed, [z2], depth=4, allow_inverses=True))
 ```
@@ -242,8 +245,8 @@ Extracts the coefficient of $\prod_i \text{vars}_i^{\text{exponents}_i}$.
 import sympy as sp
 from mqtools.liealgebras.characters import monomial_coefficient
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-expr = 3 * x[0]**2 * x[1] + 5 * x[0] * x[1]**2
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
+expr = 3 * x[0] ** 2 * x[1] + 5 * x[0] * x[1] ** 2
 print(monomial_coefficient(expr, x, [2, 1]))
 ```
 **Output:**
@@ -266,9 +269,12 @@ Extracts $w$ such that $w \ge w'$ for all weights $w'$ in the support of the cha
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import highest_weights_from, adjoint_character
+from mqtools.liealgebras.characters import (
+    highest_weights_from,
+    adjoint_character,
+)
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 char_adj = adjoint_character("A2", x)
 print(highest_weights_from(char_adj, x, "A2"))
 ```
@@ -294,9 +300,12 @@ Returns a dictionary mapping the highest weight of $R$ to its multiplicity $m_R$
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import character_decomposition, irrep_character
+from mqtools.liealgebras.characters import (
+    character_decomposition,
+    irrep_character,
+)
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
 expr2 = irrep_character("A2", [1, 0], x) * irrep_character("A2", [0, 1], x)
 print(character_decomposition(expr2, x, "A2"))
 ```
@@ -325,8 +334,8 @@ Evaluates and returns $\chi_U$ and $\chi_V$.
 import sympy as sp
 from mqtools import higgs_bifundamental_character
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-y = [sp.Symbol('y1')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
+y = [sp.Symbol("y1")]
 char_u, char_v = higgs_bifundamental_character("A2", [1, 0], "A1", [1], x, y)
 print("char_u:", [sp.expand(item) for item in char_u])
 print("char_v:", [sp.expand(item) for item in char_v])
@@ -353,10 +362,13 @@ Finds a mapping $M$ such that $\chi(x_1, \dots, x_n) = \chi(y_{M(1)}, \dots, y_{
 **Example Usage:**
 ```python
 import sympy as sp
-from mqtools.liealgebras.characters import find_fugacity_mapping, adjoint_character
+from mqtools.liealgebras.characters import (
+    find_fugacity_mapping,
+    adjoint_character,
+)
 
-x = [sp.Symbol('x1'), sp.Symbol('x2')]
-y_vars = [sp.Symbol('y1'), sp.Symbol('y2')]
+x = [sp.Symbol("x1"), sp.Symbol("x2")]
+y_vars = [sp.Symbol("y1"), sp.Symbol("y2")]
 poly_src = adjoint_character("A2", x)
 poly_tgt = adjoint_character("A2", y_vars)
 print(find_fugacity_mapping(poly_src, x, poly_tgt, y_vars))

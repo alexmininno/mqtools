@@ -21,7 +21,7 @@ import sympy as sp
 import mqtools
 
 # Suppose hs_list is a graded expansion of a Hilbert series
-y1, y2, z = sp.symbols('y1 y2 z')
+y1, y2, z = sp.symbols("y1 y2 z")
 m = {z: y1 * y2}
 hs_z = mqtools.rewrite_in_fugacities(hs_list, m)
 ```
@@ -42,7 +42,7 @@ import sympy as sp
 import mqtools
 
 # Suppose hs_z is an expanded polynomial series in terms of E6 variables and grading t
-t = sp.Symbol('t')
+t = sp.Symbol("t")
 hs_reps = mqtools.decompose_series_characters(hs_z, y_vars, "E6", grading_var=t)
 # Resulting format: [1, {(0, 1, 0, 0, 0, 0): 1}, {(0, 2, 0, 0, 0, 0): 1}]
 ```
@@ -64,8 +64,8 @@ where $c_k(\mathbf{x})$ are polynomials in the remaining fugacities $\mathbf{x}$
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import collect_expansion
 
-t, x = sp.symbols('t x')
-expr = t**2 * x + t**2 * x**2 + t * x + t**(sp.Rational(1, 2)) * x
+t, x = sp.symbols("t x")
+expr = t**2 * x + t**2 * x**2 + t * x + t ** (sp.Rational(1, 2)) * x
 print(collect_expansion(expr, t))
 ```
 **Output:**
@@ -89,8 +89,8 @@ Physically, $\omega$ tracks a $\mathbb{Z}_2$ topological symmetry, such as the $
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import omega_z2_replace
 
-t, omega = sp.symbols('t omega')
-expr2 = omega**4 + omega**3*t**2 + omega**2*t + omega*t**3
+t, omega = sp.symbols("t omega")
+expr2 = omega**4 + omega**3 * t**2 + omega**2 * t + omega * t**3
 print(omega_z2_replace(expr2, omega))
 ```
 **Output:**
@@ -108,7 +108,7 @@ Converts a SymPy expression or polynomial into a LaTeX formatted string. The fun
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import to_latex
 
-t, x_1, z_0 = sp.symbols('t x_1 z_0')
+t, x_1, z_0 = sp.symbols("t x_1 z_0")
 expr3 = t**2 * x_1 + 3 * z_0**2
 print(to_latex(expr3))
 ```
@@ -127,7 +127,7 @@ Converts a SymPy expression or polynomial into a format directly parsable by Mat
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import to_mathematica
 
-t, x_1, z_0 = sp.symbols('t x_1 z_0')
+t, x_1, z_0 = sp.symbols("t x_1 z_0")
 expr3 = t**2 * x_1 + 3 * z_0**2
 print(to_mathematica(expr3))
 ```
@@ -155,7 +155,7 @@ The algorithm searches for a palindromic (or anti-palindromic) prefix of degree 
 import sympy as sp
 from mqtools.hilbert_series.utils.utils import resum_hilbert_series
 
-t = sp.symbols('t')
+t = sp.symbols("t")
 f = (1 + t**3) / ((1 - t) * (1 - t**2))
 poly = sp.series(f, t, 0, 10).removeO()
 

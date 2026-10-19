@@ -150,9 +150,7 @@ class RepresentationList(list):
     def by_name(self) -> dict[str, HighestWeight]:
         """Maps canonical representation names to highest weight tuples."""
         return {
-            getattr(w, "name", ""): w
-            for w in self
-            if getattr(w, "name", "")
+            getattr(w, "name", ""): w for w in self if getattr(w, "name", "")
         }
 
     @property
@@ -184,9 +182,7 @@ class RepresentationList(list):
         return (
             r"\begin{array}{ccc}"
             r"\text{Representation} & \text{Highest Weight} & \text{Dimension} "
-            r"\\ \hline "
-            + " ".join(rows)
-            + r" \end{array}"
+            r"\\ \hline " + " ".join(rows) + r" \end{array}"
         )
 
 
@@ -338,22 +334,15 @@ class Representation:
             if self.root_space.cartan_matrix[i, i] > 0
         ):
             for i in range(self.root_space.rank):
-                if (
-                    self.root_space.cartan_matrix[i, i] > 0
-                    and curr[i] < 0
-                ):
+                if self.root_space.cartan_matrix[i, i] > 0 and curr[i] < 0:
                     curr = self.root_space.weyl_reflect(
                         curr, i, slansky=self.root_space.slansky
                     )
         if slansky != self.root_space.slansky:
             if slansky:
-                curr = dynkin_bourbaki_to_slansky(
-                    self.root_space.algebra, curr
-                )
+                curr = dynkin_bourbaki_to_slansky(self.root_space.algebra, curr)
             else:
-                curr = dynkin_slansky_to_bourbaki(
-                    self.root_space.algebra, curr
-                )
+                curr = dynkin_slansky_to_bourbaki(self.root_space.algebra, curr)
         return curr
 
     def weight_multiplicity_dominant(
@@ -875,8 +864,7 @@ def _assign_rep_names(
         return tuple(reversed(highest_weight)) <= tuple(reversed(wc))
 
     is_barred: dict[tuple, bool] = {
-        w: (w != conjugates[w] and not is_unbarred(w))
-        for w in weights_bourbaki
+        w: (w != conjugates[w] and not is_unbarred(w)) for w in weights_bourbaki
     }
     subscripts: dict[tuple, str] = {
         w: get_subscript(w) for w in weights_bourbaki
@@ -951,9 +939,7 @@ def find_highest_weights_by_dimension(
             ]
         names = _assign_rep_names(root_space, res, target_dim)
         items = [
-            HighestWeight(
-                w, name=n, dim=target_dim, algebra=root_space.algebra
-            )
+            HighestWeight(w, name=n, dim=target_dim, algebra=root_space.algebra)
             for w, n in zip(res, names, strict=False)
         ]
         return RepresentationList(

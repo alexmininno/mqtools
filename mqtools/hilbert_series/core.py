@@ -18,7 +18,10 @@ from .branches.coulomb.core import (
     hilbert_series_coulomb_branch,
     hilbert_series_coulomb_branch_wreathed,
 )
-from .branches.higgs.core import hilbert_series_higgs_branch
+from .branches.higgs.core import (
+    hilbert_series_higgs_branch,
+    hilbert_series_higgs_branch_wreathed,
+)
 from .result import SeriesResult
 
 
@@ -32,8 +35,9 @@ def hilbert_series(
     order: int | float | None = 10,
     refined: bool | Sequence[int] | set[int] = False,
     as_list: bool = False,
-    group: str | list | None = None,
+    group: str | list | bool | None = None,
     generators: list | None = None,
+    wreathed: bool | str | list | None = False,
     max_flux: int | None = None,
     decoupling_node: int | bool | None = None,
     double_charge: bool = False,
@@ -55,32 +59,39 @@ def hilbert_series(
     $3\text{d}$ $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$ according to
     the ``branch`` selector:
 
-    1. **Coulomb branch** (``branch="coulomb"``, ``"cb"``, or ``"wreathed"``):
-       When ``group`` and ``generators`` are both ``None`` and
-       ``branch != "wreathed"``, evaluates the standard monopole formula
+    1. **Coulomb branch** (``branch="coulomb"``, ``"cb"``,
+       ``"wreathed_coulomb"``, or ``"wreathed_cb"``):
+       When ``wreathed=False``, ``group=None``, and ``generators=None``,
+       evaluates the standard monopole formula
 
        .. math::
            \text{HS}_{\mathcal{C}}(t, z) = \sum_{\vec{m}}
            t^{2\Delta(\vec{m})} z^{\vec{J}(\vec{m})}
            P_{\text{G}}(\vec{m}; t) \, ,
 
-       via :func:`hilbert_series_coulomb_branch`. When ``group``,
-       ``generators``, or ``branch="wreathed"`` is supplied, evaluates the
-       discrete wreathing orbifold projection
+       via :func:`hilbert_series_coulomb_branch`. When ``wreathed``, ``group``,
+       ``generators``, or ``branch="wreathed_coulomb"`` is supplied, evaluates
+       the discrete wreathing orbifold projection
        $\mathcal{C}(\mathcal{Q}) / \Gamma$ via
        :func:`hilbert_series_coulomb_branch_wreathed`.
-    2. **Higgs branch** (``branch="higgs"`` or ``"hb"``): Evaluates the
-       Molien--Weyl plethystic integral over the hypermultiplet and F-term
-       representations via :func:`hilbert_series_higgs_branch`.
-    3. **Both branches** (``branch="both"`` or ``"all"``): Evaluates and returns
-       the ordered pair $(\text{HS}_{\mathcal{C}}, \text{HS}_{\mathcal{H}})$.
+    2. **Higgs branch** (``branch="higgs"``, ``"hb"``, ``"wreathed_higgs"``, or
+       ``"wreathed_hb"``): Evaluates the Molien--Weyl plethystic integral over
+       the hypermultiplet and F-term representations via
+       :func:`hilbert_series_higgs_branch` (or
+       :func:`hilbert_series_higgs_branch_wreathed` when ``wreathed``,
+       ``group``, ``generators``, or ``branch="wreathed_higgs"`` is passed).
+    3. **Both branches** (``branch="both"``, ``"all"``, ``"wreathed_both"``, or
+       ``"wreathed_all"``): Evaluates and returns the ordered pair
+       $(\text{HS}_{\mathcal{C}}, \text{HS}_{\mathcal{H}})$.
 
     Args:
         quiver (Quiver): The quiver graph $\mathcal{Q}$ of the gauge theory.
         branch (str, optional): Target moduli space branch selector:
-            ``"coulomb"`` (or ``"cb"``), ``"wreathed"``, ``"higgs"`` (or
-            ``"hb"``), or ``"both"`` (or ``"all"``). Case-insensitive. Defaults
-            to ``"coulomb"``.
+            ``"coulomb"`` (or ``"cb"``), ``"wreathed_coulomb"`` (or
+            ``"wreathed_cb"``), ``"higgs"`` (or ``"hb"``),
+            ``"wreathed_higgs"`` (or ``"wreathed_hb"``), or ``"both"`` (or
+            ``"all"``, ``"wreathed_both"``). Case-insensitive. Defaults to
+            ``"coulomb"``.
         order (int | float | None, optional): Maximum truncation degree in the
             grading variable $t$. Defaults to 10.
         refined (bool | Sequence[int] | set[int], optional): If True, retains
@@ -90,18 +101,21 @@ def hilbert_series(
         as_list (bool, optional): If True, returns the expansion coefficients
             as a dense list instead of a :class:`SeriesResult`. Defaults to
             False.
-        group (str | list | None, optional): Discrete wreathing group identifier
-            or list of permutation generators for wreathed Coulomb branch
-            evaluations. Defaults to None.
+        group (str | list | bool | None, optional): Discrete wreathing group
+            identifier or list of permutation elements for wreathed Coulomb or
+            Higgs branch evaluations. Defaults to None.
         generators (list | None, optional): Explicit permutation generators for
             the discrete wreathing group $\Gamma$. Defaults to None.
+        wreathed (bool | str | list | None, optional): If True (or a group
+            specification), evaluates the wreathed Hilbert series on the
+            requested branch(es). Defaults to False.
         max_flux (int | None, optional): Explicit upper bound $M$ on the
             magnetic lattice truncation $[-M, M]^{r_i}$ on the Coulomb branch.
             Defaults to None.
         decoupling_node (int | bool | None, optional): Node index (or boolean
             selector) at which the overall $\text{U}(1)$ gauge factor is
-            decoupled on the Coulomb branch. Defaults to None.
-        double_charge (bool, optional): If True, rescales the monopole R-charge
+            decoupled. Defaults to None.
+        double_charge (bool, optional): If True, rescales the R-charge
             grading $t \to t^2$ so half-integer conformal dimensions map to
             integer powers. Defaults to False.
         max_mem_gb (float, optional): Maximum memory allocation cap in gigabytes
@@ -122,7 +136,7 @@ def hilbert_series(
             10_000_000.
         verbose (bool, optional): If True, prints intermediate integration
             progress on the Higgs branch. Defaults to False.
-        slansky (bool, optional): If True, orders flavor Dynkin labels in the
+        slansky (bool): If True, orders flavor Dynkin labels in the
             Slansky convention on the Higgs branch. Defaults to False.
         unrefine_nodes (Sequence[int] | int | None, optional): Node index or
             indices to exclude from refinement during evaluation. Defaults to
@@ -139,28 +153,75 @@ def hilbert_series(
         ``"all"``.
 
     Raises:
-        ValueError: If ``branch`` is not one of ``"coulomb"``, ``"cb"``,
-            ``"wreathed"``, ``"higgs"``, ``"hb"``, ``"both"``, or ``"all"``.
+        ValueError: If ``branch`` is not a recognized branch selector.
     """
     b = branch.strip().lower()
-    if b not in ("coulomb", "cb", "wreathed", "higgs", "hb", "both", "all"):
+    valid_branches = (
+        "coulomb",
+        "cb",
+        "wreathed",
+        "wreathed_coulomb",
+        "wreathed_cb",
+        "higgs",
+        "hb",
+        "wreathed_higgs",
+        "wreathed_hb",
+        "both",
+        "all",
+        "wreathed_both",
+        "wreathed_all",
+    )
+    if b not in valid_branches:
         raise ValueError(
             f"Unknown branch '{branch}'. Expected 'coulomb' ('cb'), "
-            f"'wreathed', 'higgs' ('hb'), or 'both' ('all')."
+            f"'wreathed_coulomb' ('wreathed_cb'), 'higgs' ('hb'), "
+            f"'wreathed_higgs' ('wreathed_hb'), or 'both' ('all')."
         )
 
-    if group is None and ("wreathing" in kwargs or "wreath_group" in kwargs):
-        group = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
+    if "wreathing" in kwargs or "wreath_group" in kwargs:
+        w_kw = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
+        if group is None and w_kw not in (False, None):
+            group = True if w_kw is True else w_kw
+
+    if wreathed not in (False, None) and group is None:
+        group = True if wreathed is True else wreathed
+
+    is_wreathed = (
+        b
+        in (
+            "wreathed",
+            "wreathed_coulomb",
+            "wreathed_cb",
+            "wreathed_higgs",
+            "wreathed_hb",
+            "wreathed_both",
+            "wreathed_all",
+        )
+        or (wreathed not in (False, None))
+        or (group not in (False, None))
+        or (generators is not None)
+    )
+    eff_group = None if group is True else group
 
     hs_cb = None
-    if b in ("coulomb", "cb", "wreathed", "both", "all"):
-        if b == "wreathed" or group is not None or generators is not None:
+    if b in (
+        "coulomb",
+        "cb",
+        "wreathed",
+        "wreathed_coulomb",
+        "wreathed_cb",
+        "both",
+        "all",
+        "wreathed_both",
+        "wreathed_all",
+    ):
+        if is_wreathed:
             hs_cb = hilbert_series_coulomb_branch_wreathed(
                 quiver,
                 order=order,
                 refined=refined,
                 as_list=as_list,
-                group=group,
+                group=eff_group,
                 generators=generators,
                 max_flux=max_flux,
                 decoupling_node=decoupling_node,
@@ -192,24 +253,51 @@ def hilbert_series(
                 fugacities=fugacities,
                 **kwargs,
             )
-        if b in ("coulomb", "cb", "wreathed"):
+        if b in (
+            "coulomb",
+            "cb",
+            "wreathed",
+            "wreathed_coulomb",
+            "wreathed_cb",
+        ):
             return hs_cb
 
     higgs_order = 10 if order is None else int(order)
-    hs_hb = hilbert_series_higgs_branch(
-        quiver,
-        order=higgs_order,
-        refined=refined,
-        as_list=as_list,
-        max_mem_gb=max_mem_gb,
-        max_terms=max_terms,
-        verbose=verbose,
-        slansky=slansky,
-        unrefine_nodes=unrefine_nodes,
-        fugacities=fugacities,
-        **kwargs,
-    )
-    if b in ("higgs", "hb"):
+    if is_wreathed:
+        hs_hb = hilbert_series_higgs_branch_wreathed(
+            quiver,
+            order=higgs_order,
+            refined=refined,
+            as_list=as_list,
+            group=eff_group,
+            generators=generators,
+            decoupling_node=decoupling_node,
+            double_charge=double_charge,
+            max_mem_gb=max_mem_gb,
+            max_terms=max_terms,
+            verbose=verbose,
+            slansky=slansky,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            **kwargs,
+        )
+    else:
+        hs_hb = hilbert_series_higgs_branch(
+            quiver,
+            order=higgs_order,
+            refined=refined,
+            as_list=as_list,
+            decoupling_node=decoupling_node,
+            double_charge=double_charge,
+            max_mem_gb=max_mem_gb,
+            max_terms=max_terms,
+            verbose=verbose,
+            slansky=slansky,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            **kwargs,
+        )
+    if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
         return hs_hb
 
     return (hs_cb, hs_hb)

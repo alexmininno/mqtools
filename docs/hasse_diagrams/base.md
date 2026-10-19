@@ -61,7 +61,9 @@ This method renders the directed graph diagram of theories. The layout can be ar
 **Example Usage:**
 ```python
 # Assuming nodes and edges have been populated
-diagram.plot(filename='test_plot.png', layout='hierarchical', draw_quivers=False)
+diagram.plot(
+    filename="test_plot.png", layout="hierarchical", draw_quivers=False
+)
 ```
 *Output:*
 ```
@@ -84,7 +86,7 @@ where $\text{deg}^+(v)$ denotes the number of outgoing edges from $v$. Physicall
 q_child = generator.get_an(1)
 node_parent = diagram._add_quiver_node(q_parent)
 node_child = diagram._add_quiver_node(q_child)
-diagram.graph.add_edge(node_parent, node_child, types=['higgs'])
+diagram.graph.add_edge(node_parent, node_child, types=["higgs"])
 
 print(f"Nodes in diagram: {diagram.graph.nodes()}")
 print(f"Minimal theories: {diagram.get_minimal_theories()}")
@@ -105,7 +107,7 @@ This method renders a grid gallery of all distinct theory quivers $\mathcal{T}_v
 
 **Example Usage:**
 ```python
-diagram.plot_theory_gallery(filename='test_gallery.png')
+diagram.plot_theory_gallery(filename="test_gallery.png")
 ```
 *Output:*
 ```

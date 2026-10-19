@@ -21,7 +21,11 @@ from tqdm import tqdm
 
 from mqtools.generation.search import get_partitions
 from mqtools.generation.merging import TRhoSigmaMerger
-from mqtools.analysis import get_symmetries, generate_subgroup, find_all_subgroups
+from mqtools.analysis import (
+    get_symmetries,
+    generate_subgroup,
+    find_all_subgroups,
+)
 from mqtools.hilbert_series.branches.coulomb import (
     hilbert_series_coulomb_branch_wreathed,
 )
@@ -147,7 +151,11 @@ def main():
         help="List of N parameters (where N is the defining representation dimension 2r+1)",
     )
     parser.add_argument(
-        "--T", type=int, nargs="+", required=True, help="List of number of tails"
+        "--T",
+        type=int,
+        nargs="+",
+        required=True,
+        help="List of number of tails",
     )
     parser.add_argument(
         "--max_order", type=int, default=8, help="Maximum order for t expansion"
@@ -159,7 +167,10 @@ def main():
         help="Output directory path",
     )
     parser.add_argument(
-        "--workers", type=int, default=os.cpu_count(), help="Number of parallel workers"
+        "--workers",
+        type=int,
+        default=os.cpu_count(),
+        help="Number of parallel workers",
     )
     parser.add_argument(
         "--only_full",
@@ -167,13 +178,17 @@ def main():
         help="Only consider the full partition [1...1] for all tails",
     )
     parser.add_argument(
-        "--refine", action="store_true", help="Compute refined Hilbert Series and PL"
+        "--refine",
+        action="store_true",
+        help="Compute refined Hilbert Series and PL",
     )
     args = parser.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
 
-    executor = ProcessPoolExecutor(max_workers=args.workers, initializer=init_worker)
+    executor = ProcessPoolExecutor(
+        max_workers=args.workers, initializer=init_worker
+    )
 
     try:
         for n in args.N:
@@ -185,7 +200,9 @@ def main():
                 print(f"\nProcessing N={n}, T={t_tails}")
 
                 partitions = get_partitions(n - 1, algebra="C")
-                print(f"Found {len(partitions)} C-type partitions of {n - 1} for SO({n})")
+                print(
+                    f"Found {len(partitions)} C-type partitions of {n - 1} for SO({n})"
+                )
 
                 if args.only_full:
                     full_partition = [1] * (n - 1)
@@ -195,7 +212,9 @@ def main():
                     )
                 else:
                     tail_configs = list(
-                        itertools.combinations_with_replacement(partitions, t_tails)
+                        itertools.combinations_with_replacement(
+                            partitions, t_tails
+                        )
                     )
                     print(
                         f"Found {len(tail_configs)} unique combinations of {t_tails} tails."
@@ -203,10 +222,13 @@ def main():
 
                 tasks_to_run = []
                 for config in tqdm(
-                    tail_configs, desc="Validating quivers and extracting subgroups"
+                    tail_configs,
+                    desc="Validating quivers and extracting subgroups",
                 ):
                     try:
-                        q = TRhoSigmaMerger.merge(list(config), central_node_type="SO_odd")
+                        q = TRhoSigmaMerger.merge(
+                            list(config), central_node_type="SO_odd"
+                        )
                     except Exception:
                         continue
 
@@ -220,7 +242,12 @@ def main():
 
                     for subgroup in all_subgroups:
                         tasks_to_run.append(
-                            (list(config), subgroup, args.max_order, args.refine)
+                            (
+                                list(config),
+                                subgroup,
+                                args.max_order,
+                                args.refine,
+                            )
                         )
 
                 print(f"Total wreathing tasks to compute: {len(tasks_to_run)}")

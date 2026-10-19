@@ -121,17 +121,11 @@ def dual_partition(partition: list[int]) -> list[int]:
     return [sum(1 for x in p if x >= i) for i in range(1, p[0] + 1)]
 
 
-_EDGE_TOKEN_RE = re.compile(
-    r"(\s*(?:=\d+=|~(\d+)~|={2,}|-)\s*)"
-)
-_NODE_WITH_LOOP_RE = re.compile(
-    r"^\s*(?P<core>.*?)\s*(?:@(?P<loop>\d*))?\s*$"
-)
+_EDGE_TOKEN_RE = re.compile(r"(\s*(?:=\d+=|~(\d+)~|={2,}|-)\s*)")
+_NODE_WITH_LOOP_RE = re.compile(r"^\s*(?P<core>.*?)\s*(?:@(?P<loop>\d*))?\s*$")
 
 
-_INLINE_FLAVOR_RE = re.compile(
-    r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\])\s*\)$"
-)
+_INLINE_FLAVOR_RE = re.compile(r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\])\s*\)$")
 
 
 def _parse_single_node_token(
@@ -253,8 +247,7 @@ def _format_quiver_repr(quiver: Any) -> str:
         f"{i}:{quiver.graph.nodes[i]['data'].label}" for i in node_ids
     )
     edges_str = ", ".join(
-        f"{u}-{v}" if w == 1 else f"{u}-{v}({w})"
-        for u, v, w in quiver.edges
+        f"{u}-{v}" if w == 1 else f"{u}-{v}({w})" for u, v, w in quiver.edges
     )
     try:
         dim_c = quiver.dim_cb()
@@ -284,13 +277,10 @@ def _format_quiver_str(quiver: Any) -> str:
         simple_g.remove_edge(u, u)
 
     degrees = dict(simple_g.degree())
-    is_path = (
-        quiver.n == 1
-        or (
-            simple_g.number_of_edges() == quiver.n - 1
-            and all(d <= 2 for d in degrees.values())
-            and sum(1 for d in degrees.values() if d == 1) == 2
-        )
+    is_path = quiver.n == 1 or (
+        simple_g.number_of_edges() == quiver.n - 1
+        and all(d <= 2 for d in degrees.values())
+        and sum(1 for d in degrees.values() if d == 1) == 2
     )
 
     if is_path:
@@ -334,9 +324,7 @@ def _format_quiver_str(quiver: Any) -> str:
             )
         )
 
-    exc_str = ", ".join(
-        f"{i}:{e}" for i, e in quiver.excess.items()
-    )
+    exc_str = ", ".join(f"{i}:{e}" for i, e in quiver.excess.items())
     try:
         dim_c = quiver.dim_cb()
         dim_h = quiver.dim_hb()
@@ -433,13 +421,10 @@ def _compute_tikz_positions(
             g_sub.remove_edge(u, u)
 
     degs = dict(g_sub.degree())
-    is_linear_gauge = (
-        len(gauge_ids) == 1
-        or (
-            g_sub.number_of_edges() == len(gauge_ids) - 1
-            and all(d <= 2 for d in degs.values())
-            and sum(1 for d in degs.values() if d == 1) == 2
-        )
+    is_linear_gauge = len(gauge_ids) == 1 or (
+        g_sub.number_of_edges() == len(gauge_ids) - 1
+        and all(d <= 2 for d in degs.values())
+        and sum(1 for d in degs.values() if d == 1) == 2
     )
 
     if is_linear_gauge:
@@ -471,9 +456,7 @@ def _compute_tikz_positions(
     # Place flavor nodes above (or offset around) their adjacent gauge nodes
     flavor_counts_at_gauge: dict[int, int] = {}
     for fid in flavor_ids:
-        g_nbrs = [
-            nb for nb in sorted(quiver.graph.neighbors(fid)) if nb in pos
-        ]
+        g_nbrs = [nb for nb in sorted(quiver.graph.neighbors(fid)) if nb in pos]
         if len(g_nbrs) == 1:
             gid = g_nbrs[0]
             k = flavor_counts_at_gauge.get(gid, 0)
@@ -611,11 +594,7 @@ def _export_quiver_tikz(
 
     for u, v, w in quiver.edges:
         if u == v:
-            snake = (
-                ", snake it"
-                if (isinstance(w, tuple) and 2 in w)
-                else ""
-            )
+            snake = ", snake it" if (isinstance(w, tuple) and 2 in w) else ""
             lines.append(
                 f"    \\draw{f'[{snake[2:]}]' if snake else ''} (n{u}) "
                 f"to[out=45, in=135, loop, min distance=5mm] (n{u});"
@@ -694,5 +673,3 @@ __all__ = [
     "to_tikz",
     "var",
 ]
-
-
