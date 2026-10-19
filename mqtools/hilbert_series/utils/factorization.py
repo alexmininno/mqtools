@@ -32,7 +32,8 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
     """Removes the cut vertex and finds components of remaining graph.
 
     Returns a list of sets, where each set contains the nodes of a branch (tail)
-    PLUS the cut_vertex.
+    including flavor nodes attached to the branch gauge nodes, PLUS the
+    cut_vertex.
     """
     gauge_nodes = [
         n
@@ -46,6 +47,12 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
     branches = []
     for comp in nx.connected_components(g_gauge):
         branch = set(comp)
+        for u_g in comp:
+            for nb in quiver.graph.neighbors(u_g):
+                if getattr(
+                    quiver.graph.nodes[nb].get("data"), "is_flavor", False
+                ):
+                    branch.add(nb)
         branch.add(cut_vertex)
         branches.append(branch)
 
@@ -73,6 +80,7 @@ def group_isomorphic_branches(
             return True
         match_base = (
             d1.rank == d2.rank
+            and getattr(d1, "N", d1.rank) == getattr(d2, "N", d2.rank)
             and getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U")
             and getattr(d1, "is_flavor", False)
             == getattr(d2, "is_flavor", False)

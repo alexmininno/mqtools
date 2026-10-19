@@ -13,6 +13,49 @@ if TYPE_CHECKING:
     from .quiver import Quiver
 
 
+def _unpack_edge_weight(
+    w: int | tuple,
+    u: int,
+    v: int,
+    is_u_flavor: bool = False,
+    is_v_flavor: bool = False,
+) -> tuple[int, int, int]:
+    """Unpack an edge weight into ``(multiplicity, q_u, q_v)``."""
+    if not isinstance(w, tuple):
+        return int(w), 1, 1
+    if len(w) == 3:
+        mult, q0, q1 = int(w[0]), int(w[1]), int(w[2])
+        if u > v:
+            q0, q1 = q1, q0
+        return mult, q0, q1
+    if u == v:
+        q, mult = int(w[0]), int(w[1])
+        return mult, q, q
+    q0, q1 = int(w[0]), int(w[1])
+    if u > v:
+        q0, q1 = q1, q0
+    if is_u_flavor and not is_v_flavor and q1 == 1 and q0 > 1:
+        q0, q1 = 1, q0
+    elif is_v_flavor and not is_u_flavor and q0 == 1 and q1 > 1:
+        q0, q1 = q1, 1
+    return 1, q0, q1
+
+
+def _has_non_unit_charges(quiver: Quiver) -> bool:
+    """Return True if any edge in the quiver carries non-unit U(1) charges."""
+    for u, v, data in quiver.graph.edges(data=True):
+        w = data.get("weight", 1)
+        if isinstance(w, tuple):
+            node_u = quiver.graph.nodes[u]["data"]
+            node_v = quiver.graph.nodes[v]["data"]
+            _, q_u, q_v = _unpack_edge_weight(
+                w, u, v, node_u.is_flavor, node_v.is_flavor
+            )
+            if (u == v and q_u > 1) or (u != v and q_u != q_v):
+                return True
+    return False
+
+
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
     r"""Compute node excess for a single gauge node from algebra and neighbors.
 
@@ -25,7 +68,7 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
       $e_{\mathrm{USp}(2r)} = \lfloor N_f / 2 \rfloor - 2r - 1$
 
     where $N_f$ is the sum of neighbor fundamental dimensions $N_j$ weighted by
-    edge multiplicity.
+    edge multiplicity, charge $q_i$, and self-loop adjoint contributions.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -39,9 +82,27 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
     n_f = 0
     for neighbor in quiver.graph.neighbors(node_idx):
         w = quiver.graph.edges[node_idx, neighbor].get("weight", 1)
-        w_val = 1 if isinstance(w, tuple) else w
         neigh_node = quiver.graph.nodes[neighbor]["data"]
-        n_f += w_val * neigh_node.N
+        mult, q_node, _ = _unpack_edge_weight(
+            w, node_idx, neighbor, node_data.is_flavor, neigh_node.is_flavor
+        )
+        if neighbor == node_idx:
+            if isinstance(w, tuple) and q_node > 1:
+                n_f += mult * q_node * node_data.N
+            elif node_data.algebra == "SO":
+                n_f += 2 * mult * max(0, node_data.N - 1)
+            elif node_data.algebra == "USp":
+                n_f += 2 * mult * max(0, node_data.N - 2)
+            else:
+                n_f += 2 * mult * node_data.N
+        else:
+            neigh_eff_n = neigh_node.N
+            if node_data.algebra in ("SO", "USp") and neigh_node.algebra in (
+                "U",
+                "SU",
+            ):
+                neigh_eff_n = 2 * neigh_node.N
+            n_f += mult * q_node * neigh_eff_n
 
     if node_data.algebra == "SO":
         return (n_f // 2) - node_data.N + 1
@@ -84,8 +145,8 @@ def dim_cb(quiver: Quiver) -> int:
     - \delta_{\text{decouple}}$, where $r_v$ is the Cartan rank of gauge node
     $v$ ($N$ for $\mathrm{U}(N)$, $N-1$ for $\mathrm{SU}(N)$, $\lfloor N/2
     \rfloor$ for $\mathrm{SO}(N)$, $r$ for $\mathrm{USp}(2r)$) and
-    $\delta_{\text{decouple}} = 1$ if and only if the quiver is unframed and
-    every gauge node is $\mathrm{U}(N)$.
+    $\delta_{\text{decouple}} = 1$ if and only if the quiver is unframed,
+    every gauge node is $\mathrm{U}(N)$, and all edges carry equal charges.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -102,8 +163,9 @@ def dim_cb(quiver: Quiver) -> int:
 
     has_flavor = any(node.is_flavor and node.N > 0 for node in quiver.nodes)
     all_unitary = all(node.algebra == "U" for node in gauge_nodes)
+    non_unit = _has_non_unit_charges(quiver)
 
-    decouple = 1 if (not has_flavor and all_unitary) else 0
+    decouple = 1 if (not has_flavor and all_unitary and not non_unit) else 0
 
     return sum(node.rank for node in gauge_nodes) - decouple
 
@@ -111,13 +173,14 @@ def dim_cb(quiver: Quiver) -> int:
 def dim_hb(quiver: Quiver) -> int:
     r"""Compute the quaternionic dimension of the Higgs branch.
 
-    For unitary and special unitary quivers, evaluates
-    $\dim_{\mathbb{H}} \mathcal{H} = n_H - n_V$, where each $\mathrm{U}(N)$
-    gauge node contributes $N^2$ to $n_V$, each $\mathrm{SU}(N)$ gauge node
-    contributes $N^2 - 1$ to $n_V$, and an overall $\mathrm{U}(1)$ decouples
-    ($-1$ to $n_V$) when all gauge nodes are $\mathrm{U}(N)$ and no flavor
-    nodes are present. For orthosymplectic quivers, evaluates the half-hyper
-    minus vector multiplet count and checks for parity anomalies.
+    Evaluates $\dim_{\mathbb{H}} \mathcal{H} = n_H - n_V$ across unitary,
+    special unitary, orthosymplectic, and mixed unitary-orthosymplectic
+    quivers. Each gauge node $G_i$ contributes $\dim(G_i)$ to $n_V$ ($N^2$ for
+    $\mathrm{U}(N)$, $N^2 - 1$ for $\mathrm{SU}(N)$, $N(N-1)/2$ for
+    $\mathrm{SO}(N)$, $r(2r+1)$ for $\mathrm{USp}(2r)$), self-loops `@`
+    contribute $a_{ii} \dim(G_i)$ to $n_H$, and an overall $\mathrm{U}(1)$
+    decouples ($-1$ to $n_V$) when all gauge nodes are $\mathrm{U}(N)$, no
+    flavor nodes are present, and all edges carry equal charges.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -133,59 +196,58 @@ def dim_hb(quiver: Quiver) -> int:
         return 0
 
     gauge_nodes = [node for node in quiver.nodes if not node.is_flavor]
-    is_orthosymplectic = any(
-        node.algebra in ("SO", "USp") for node in quiver.nodes
+    has_flavor = any(node.is_flavor and node.N > 0 for node in quiver.nodes)
+    all_unitary = (
+        all(node.algebra == "U" for node in gauge_nodes)
+        and len(gauge_nodes) > 0
     )
-
-    if not is_orthosymplectic:
-        has_flavor = any(
-            node.is_flavor and node.N > 0 for node in quiver.nodes
-        )
-        all_unitary = (
-            all(node.algebra == "U" for node in gauge_nodes)
-            and len(gauge_nodes) > 0
-        )
-        decouple = -1 if (not has_flavor and all_unitary) else 0
-
-        nv = decouple
-        for node in gauge_nodes:
-            if node.algebra == "SU":
-                nv += (node.N**2 - 1) if node.N > 0 else 0
-            else:
-                nv += node.N**2
-
-        nh = 0
-        for u, v, data in quiver.graph.edges(data=True):
-            w = data.get("weight", 1)
-            w_val = 1 if isinstance(w, tuple) else w
-            n_u = quiver.graph.nodes[u]["data"].N
-            n_v = quiver.graph.nodes[v]["data"].N
-            nh += n_u * n_v * w_val
-
-        return nh - nv
+    non_unit = _has_non_unit_charges(quiver)
 
     dim_h = 0.0
+    if not has_flavor and all_unitary and not non_unit:
+        dim_h += 1.0
 
     for u, v, data in quiver.graph.edges(data=True):
         if u != v:
             w = data.get("weight", 1)
-            w_val = 1 if isinstance(w, tuple) else w
             node_u = quiver.graph.nodes[u]["data"]
             node_v = quiver.graph.nodes[v]["data"]
-            dim_h += 0.5 * w_val * node_u.N * node_v.N
+            mult, _, _ = _unpack_edge_weight(
+                w, u, v, node_u.is_flavor, node_v.is_flavor
+            )
+            if node_u.algebra in ("SO", "USp") and node_v.algebra in (
+                "SO",
+                "USp",
+            ):
+                dim_h += 0.5 * mult * node_u.N * node_v.N
+            else:
+                dim_h += float(mult * node_u.N * node_v.N)
 
     for i in quiver.graph.nodes():
         node = quiver.graph.nodes[i]["data"]
         if not node.is_flavor:
+            if node.algebra == "U":
+                dim_g = node.N**2
+            elif node.algebra == "SU":
+                dim_g = (node.N**2 - 1) if node.N > 0 else 0
+            elif node.algebra == "USp":
+                dim_g = node.rank * (2 * node.rank + 1)
+            else:
+                e_i = getattr(node, "epsilon", 0)
+                dim_g = node.rank * (2 * node.rank - 1 + 2 * e_i)
+
+            nh_self = 0.0
             if quiver.graph.has_edge(i, i):
                 w_self = quiver.graph.edges[i, i].get("weight", 1)
-                a_ii = 1 if isinstance(w_self, tuple) else w_self
-            else:
-                a_ii = 0
+                mult, q_self, _ = _unpack_edge_weight(
+                    w_self, i, i, node.is_flavor, node.is_flavor
+                )
+                if isinstance(w_self, tuple) and q_self > 1:
+                    nh_self = float(mult * node.N)
+                else:
+                    nh_self = float(mult * dim_g)
 
-            e_i = getattr(node, "epsilon", 0)
-            s_i = 1 if node.algebra == "USp" else -1
-            dim_h += (a_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
+            dim_h += nh_self - float(dim_g)
 
     if dim_h % 1 != 0:
         raise ValueError(

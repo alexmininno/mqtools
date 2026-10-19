@@ -251,13 +251,32 @@ def _evaluate_hs_higgs(
 
     any_refined = len(flavor_vars) > 0
 
-    # U(1) decoupling early
+    # U(1) decoupling early (only for unframed pure unitary quivers with unit
+    # charges)
+    from mqtools.physics import _has_non_unit_charges, _unpack_edge_weight
+
     x_decouple = None
+    decouple_node_idx = None
     has_flavor = len(flavor_node_indices) > 0
-    if not has_flavor and gauge_vars:
-        for v in gauge_vars:
-            if v.name.startswith("x"):
-                x_decouple = v
+    all_unitary = (
+        all(
+            quiver.graph.nodes[idx]["data"].algebra == "U"
+            for idx in gauge_node_indices
+        )
+        and len(gauge_node_indices) > 0
+    )
+    non_unit_charges = _has_non_unit_charges(quiver)
+    if (
+        not has_flavor
+        and all_unitary
+        and not non_unit_charges
+        and gauge_vars
+    ):
+        for idx in gauge_node_indices:
+            _na_v, u1_v = node_to_vars[idx]
+            if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                x_decouple = u1_v
+                decouple_node_idx = idx
                 break
         if x_decouple:
             gauge_vars.remove(x_decouple)
@@ -329,14 +348,50 @@ def _evaluate_hs_higgs(
         rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
 
         raw_weight = data_edge.get("weight", 1)
-        if isinstance(raw_weight, tuple):
-            q_u, q_v = raw_weight[0], raw_weight[1]
-            mult_weight = 1
-        else:
-            q_u, q_v = 1, 1
-            mult_weight = raw_weight
+        mult_weight, q_u, q_v = _unpack_edge_weight(
+            raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+        )
 
-        if enh_u and dim_v == 2 and alg_v == "SU":
+        if u == v:
+            if isinstance(raw_weight, tuple) and q_u > 1:
+                term1 = x_u ** (-q_u)
+                term2 = x_u**q_u
+                if rk_u > 0:
+                    term1 *= irrep_character(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
+                        na_u,
+                        slansky=slansky,
+                    )
+                    term2 *= irrep_character(
+                        f"{fam_u}{rk_u}",
+                        get_dynkin(
+                            fam_u, rk_u, "antifundamental", slansky=slansky
+                        ),
+                        na_u,
+                        slansky=slansky,
+                    )
+                edge_expr += term1 + term2
+            else:
+                adj_u = sp.Integer(0)
+                if alg_u in ("U", "SU"):
+                    if rk_u > 0:
+                        adj_u += adjoint_character(
+                            f"A{rk_u}", na_u, slansky=slansky
+                        )
+                    if alg_u == "U":
+                        adj_u += 1
+                elif alg_u == "USp":
+                    if rk_u > 0:
+                        adj_u += adjoint_character(
+                            f"C{rk_u}", na_u, slansky=slansky
+                        )
+                elif alg_u == "SO" and rk_u > 0:
+                    adj_u += adjoint_character(
+                        f"{fam_u}{rk_u}", na_u, slansky=slansky
+                    )
+                edge_expr += 2 * adj_u
+        elif enh_u and dim_v == 2 and alg_v == "SU":
             char_f = irrep_character(
                 f"D{dim_u}",
                 get_dynkin("D", dim_u, "fundamental", slansky=slansky),
@@ -460,7 +515,7 @@ def _evaluate_hs_higgs(
                 vectors_expr += adjoint_character(
                     f"A{su_rk}", na_vars, slansky=slansky
                 )
-            if alg == "U":
+            if alg == "U" and idx != decouple_node_idx:
                 vectors_expr += 1
         elif alg == "USp":
             if rank > 0:

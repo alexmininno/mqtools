@@ -212,8 +212,9 @@ def hilbert_series_coulomb_branch(
     force_dfs: bool = False,
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
+    half_integer: bool | None = None,
 ) -> list | SeriesResult:
-    """Computes the Coulomb Branch Hilbert Series of the given quiver theory.
+    r"""Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 
     This function implements the monopole formula. It automatically determines
     whether to use a Dynamic Programming (DP) algorithm or Depth-First Search
@@ -253,6 +254,11 @@ def hilbert_series_coulomb_branch(
         fugacities (dict | Sequence | None, optional): Custom topological
             fugacity names or symbols, specified either as a mapping
             ``{node_id: name_or_symbol}`` or a sequence. Defaults to None.
+        half_integer (bool | None, optional): If True, sums over both integer
+            and half-integer magnetic flux sectors (e.g. when decoupling a
+            diagonal $\\mathbb{Z}_2$ subgroup). If False, sums only over the
+            integer flux sector. If None, defaults to True when orthosymplectic
+            gauge nodes are present and False otherwise. Defaults to None.
 
     Returns:
         list | SeriesResult: The evaluated Coulomb branch Hilbert series.
@@ -283,6 +289,8 @@ def hilbert_series_coulomb_branch(
             elif alg == "U":
                 has_unitary = True
 
+    use_half_integer = has_ortho if half_integer is None else bool(half_integer)
+
     if has_ortho and has_unitary and bool(eff_refined):
         warnings.warn(
             "Continuous topological fugacities for unitary nodes are currently "
@@ -292,7 +300,7 @@ def hilbert_series_coulomb_branch(
             stacklevel=2,
         )
 
-    if has_ortho:
+    if use_half_integer:
         if decoupling_node is None:
             decoupling_node = False
         hs_int = _evaluate_hs_coulomb(
@@ -356,7 +364,7 @@ def hilbert_series_coulomb_branch(
         fugacities=fugacities,
         double_charge=double_charge,
         branch="coulomb",
-        has_ortho=has_ortho,
+        has_ortho=use_half_integer,
     )
 
 
@@ -377,6 +385,7 @@ def hilbert_series_coulomb_branch_wreathed(
     force_dfs: bool = False,
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
+    half_integer: bool | None = None,
 ) -> list | SeriesResult:
     """Computes Wreathed Coulomb Branch Hilbert Series of quiver theory.
 
@@ -418,6 +427,11 @@ def hilbert_series_coulomb_branch_wreathed(
             kernel evaluation. Defaults to None.
         fugacities (dict | Sequence | None, optional): Custom topological
             fugacity names or symbols. Defaults to None.
+        half_integer (bool | None, optional): If True, sums over both integer
+            and half-integer magnetic flux sectors. If False, sums only over
+            the integer flux sector. If None, defaults to True when
+            orthosymplectic gauge nodes are present and False otherwise.
+            Defaults to None.
 
     Returns:
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
@@ -458,6 +472,8 @@ def hilbert_series_coulomb_branch_wreathed(
             elif alg == "U":
                 has_unitary = True
 
+    use_half_integer = has_ortho if half_integer is None else bool(half_integer)
+
     if has_ortho and has_unitary and bool(eff_refined):
         warnings.warn(
             "Continuous topological fugacities for unitary nodes are currently "
@@ -467,7 +483,7 @@ def hilbert_series_coulomb_branch_wreathed(
             stacklevel=2,
         )
 
-    if has_ortho:
+    if use_half_integer:
         if decoupling_node is None:
             decoupling_node = False
         hs_int = _average_twisted_hs(
@@ -534,6 +550,6 @@ def hilbert_series_coulomb_branch_wreathed(
         fugacities=fugacities,
         double_charge=double_charge,
         branch="wreathed",
-        has_ortho=has_ortho,
+        has_ortho=use_half_integer,
     )
 

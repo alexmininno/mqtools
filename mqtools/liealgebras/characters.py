@@ -141,6 +141,13 @@ def _fug_rep(algebra, highest_weight, fugacities, slansky: bool = False):
         if algebra == "U1":
             charge = highest_weight[0]
             return [fugacities[0] ** charge]
+        if algebra == "D1":
+            charge = highest_weight[0]
+            return (
+                [fugacities[0] ** charge, fugacities[0] ** (-charge)]
+                if charge != 0
+                else [1]
+            )
         if algebra == "A0":
             return [1]
         rs = RootSpace(algebra)

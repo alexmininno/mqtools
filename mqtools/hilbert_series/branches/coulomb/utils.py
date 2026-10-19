@@ -103,7 +103,16 @@ def delta_contribution(
         if isinstance(m_map, (list, tuple))
         else dict(m_map)
     )
-    norm_map: dict[int, tuple[int, ...]] = {}
+    from mqtools.physics import _unpack_edge_weight
+
+    def _coerce_flux_val(x):
+        if isinstance(x, (int, np.integer)):
+            return int(x)
+        if isinstance(x, float) and x.is_integer():
+            return int(x)
+        return sp.nsimplify(x)
+
+    norm_map: dict[int, tuple] = {}
     for idx in quiver.graph.nodes():
         node = quiver.graph.nodes[idx]["data"]
         flux_len = node.N if node.algebra == "SU" else node.rank
@@ -111,19 +120,19 @@ def delta_contribution(
             norm_map[idx] = (0,) * flux_len
         else:
             val = raw_map[idx]
-            if isinstance(val, (int, float, np.integer)):
+            if isinstance(val, (int, float, np.integer, sp.Basic)):
+                c_val = _coerce_flux_val(val)
                 norm_map[idx] = (
-                    (int(val),) * flux_len if val == 0 else (int(val),)
+                    (0,) * flux_len if c_val == 0 else (c_val,)
                 )
             else:
-                norm_map[idx] = tuple(int(x) for x in val)
+                norm_map[idx] = tuple(_coerce_flux_val(x) for x in val)
 
     total = 0
 
     # Iterate over all edges (including self-loops)
     for u, v, data in quiver.graph.edges(data=True):
         raw_w = data.get("weight", 1)
-        w = raw_w[0] * raw_w[1] if isinstance(raw_w, tuple) else raw_w
         m_u = norm_map[u]
         m_v = norm_map[v]
 
@@ -133,24 +142,39 @@ def delta_contribution(
         alg_v = node_v.algebra
         eps_u = getattr(node_u, "epsilon", 0)
         eps_v = getattr(node_v, "epsilon", 0)
+        w, q_u, q_v = _unpack_edge_weight(
+            raw_w, u, v, node_u.is_flavor, node_v.is_flavor
+        )
 
         if u != v:
             if alg_u in ("U", "SU") and alg_v in ("U", "SU"):
-                pair_sum = sum(abs(x - y) for x in m_u for y in m_v)
+                pair_sum = sum(
+                    abs(q_u * x - q_v * y) for x in m_u for y in m_v
+                )
                 total += sp.Rational(1, 2) * w * pair_sum
             else:
                 pair_sum = sum(
-                    abs(x - y) + abs(x + y) for x in m_u for y in m_v
+                    abs(q_u * x - q_v * y) + abs(q_u * x + q_v * y)
+                    for x in m_u
+                    for y in m_v
                 )
                 term = sp.Rational(1, 2) * w * pair_sum
                 if eps_u == 1:
-                    term += sp.Rational(1, 2) * w * sum(abs(y) for y in m_v)
+                    term += (
+                        sp.Rational(1, 2) * w * sum(abs(q_v * y) for y in m_v)
+                    )
                 if eps_v == 1:
-                    term += sp.Rational(1, 2) * w * sum(abs(x) for x in m_u)
+                    term += (
+                        sp.Rational(1, 2) * w * sum(abs(q_u * x) for x in m_u)
+                    )
                 total += term
         else:
             # Self-loop
-            if alg_u in ("U", "SU"):
+            if isinstance(raw_w, tuple) and q_u > 1:
+                total += (
+                    sp.Rational(1, 2) * w * q_u * sum(abs(x) for x in m_u)
+                )
+            elif alg_u in ("U", "SU"):
                 self_sum = sum(
                     abs(m_u[a] - m_u[b])
                     for a in range(len(m_u))
@@ -235,16 +259,16 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
 
     Evaluates the interaction term between adjacent gauge nodes $u$ and $v$
     parameterized by their respective magnetic flux vectors $m_u$ and $m_v$,
-    scaled by the link multiplicity (`edge_weight`). This function isolates the
-    specific pairwise sum of absolute differences.
+    scaled by the link multiplicity or charge pair (`edge_weight`).
 
     Args:
         m_u: Tuple of integers (or scalar int) representing the magnetic flux
             at node u.
         m_v: Tuple of integers (or scalar int) representing the magnetic flux
             at node v.
-        edge_weight: Integer specifying the multiplicity (number of edges)
-            between u and v. Defaults to 1.
+        edge_weight: Integer specifying the multiplicity between u and v, or
+            tuple ``(q_u, q_v)`` / ``(multiplicity, q_u, q_v)`` specifying
+            node charges. Defaults to 1.
 
     Returns:
         Integer representing the rescaled mixing dimension.
@@ -259,8 +283,21 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
         if isinstance(m_v, (int, np.integer))
         else tuple(int(x) for x in m_v)
     )
-    pair_sum = sum(abs(val_u - val_v) for val_u in m_u_tup for val_v in m_v_tup)
-    return edge_weight * pair_sum
+    if isinstance(edge_weight, tuple):
+        if len(edge_weight) == 3:
+            mult, q_u, q_v = (
+                int(edge_weight[0]),
+                int(edge_weight[1]),
+                int(edge_weight[2]),
+            )
+        else:
+            mult, q_u, q_v = 1, int(edge_weight[0]), int(edge_weight[1])
+    else:
+        mult, q_u, q_v = int(edge_weight), 1, 1
+    pair_sum = sum(
+        abs(q_u * val_u - q_v * val_v) for val_u in m_u_tup for val_v in m_v_tup
+    )
+    return mult * pair_sum
 
 
 def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
@@ -359,6 +396,8 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
     """
+    from mqtools.physics import _unpack_edge_weight
+
     if isinstance(m_vec, (int, np.integer)):
         m_vec = (int(m_vec),)
     if flavor_map is None:
@@ -367,64 +406,59 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
             for n, d in quiver.graph.nodes(data=True)
             if getattr(d.get("data"), "is_flavor", False)
         }
-    alg = getattr(quiver.graph.nodes[node_idx]["data"], "algebra", "U")
-    rank = quiver.graph.nodes[node_idx]["data"].rank
-    N = (
-        quiver.graph.nodes[node_idx]["data"].N
-        if hasattr(quiver.graph.nodes[node_idx]["data"], "N")
-        else 2 * rank
-    )
-    if alg == "SO" and hasattr(quiver.graph.nodes[node_idx]["data"], "N"):
-        N = quiver.graph.nodes[node_idx]["data"].N
-    elif alg == "SO":
-        # we can guess N from rank, but SO(2r) vs SO(2r+1) is tricky.
-        # mqtools QuiverNode sets N.
-        N = getattr(quiver.graph.nodes[node_idx]["data"], "N", 2 * rank)
+    node_data = quiver.graph.nodes[node_idx]["data"]
+    alg = getattr(node_data, "algebra", "U")
+    rank = node_data.rank
+    N = getattr(node_data, "N", 2 * rank)
 
-    term2_2x = 0
+    mixed_2x = 0
     for a in range(len(m_vec)):
         for b in range(a + 1, len(m_vec)):
             if alg in ("SO", "USp"):
-                term2_2x += 2 * (
+                mixed_2x += 2 * (
                     abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b])
                 )
             else:
-                term2_2x += 2 * abs(m_vec[a] - m_vec[b])
+                mixed_2x += 2 * abs(m_vec[a] - m_vec[b])
 
+    if alg == "SO" and (N % 2 == 1):
+        mixed_2x += 2 * sum(abs(x) for x in m_vec)
+
+    term2_2x = mixed_2x
     if alg == "USp":
         term2_2x += 2 * sum(abs(2 * x) for x in m_vec)
-    elif alg == "SO" and (N % 2 == 1):
-        term2_2x += 2 * sum(abs(x) for x in m_vec)
 
     term1_l_2x = 0
     for n1, n2, data in quiver.graph.edges(node_idx, data=True):
         w = data.get("weight", 1)
         if n1 == node_idx and n2 == node_idx:
-            term1_l_2x += w * 2 * term2_2x
+            mult, q_self, _ = _unpack_edge_weight(
+                w, node_idx, node_idx, node_data.is_flavor, node_data.is_flavor
+            )
+            if isinstance(w, tuple) and q_self > 1:
+                term1_l_2x += 2 * mult * q_self * sum(abs(x) for x in m_vec)
+            else:
+                term1_l_2x += mult * 2 * mixed_2x
         else:
             flavor_n = (
                 n2 if n2 in flavor_map else (n1 if n1 in flavor_map else None)
             )
             if flavor_n is not None:
-                f_alg = getattr(
-                    quiver.graph.nodes[flavor_n]["data"], "algebra", "U"
+                f_node = quiver.graph.nodes[flavor_n]["data"]
+                f_alg = getattr(f_node, "algebra", "U")
+                f_rank = f_node.rank
+                f_n = getattr(f_node, "N", 2 * f_rank)
+                mult, q_node, _ = _unpack_edge_weight(
+                    w, node_idx, flavor_n, node_data.is_flavor, True
                 )
-                f_rank = quiver.graph.nodes[flavor_n]["data"].rank
-                f_n = getattr(
-                    quiver.graph.nodes[flavor_n]["data"], "N", 2 * f_rank
+                eff_f_n = (
+                    2 * f_n
+                    if (alg in ("SO", "USp") and f_alg in ("U", "SU"))
+                    else f_n
                 )
-
-                if alg in ("SO", "USp") or f_alg in ("SO", "USp"):
-                    # Flavor contribution for orthosymplectic:
-                    # (1/2) * 2 * floor(N_f / 2) * sum|m|
-                    # + (1/2) * (N_f mod 2) * sum|m| = (N_f / 2) sum|m|
-                    # So in 2x: N_f * sum|m| -> Wait, N_f * sum|m| in 2x units
-                    # requires adding 2 * f_n * sum|m| here.
-                    term1_l_2x += 2 * w * f_n * sum(abs(x) for x in m_vec)
-                else:
-                    # U(N) flavor: N_f * sum|m| in 2x units requires adding
-                    # 2 * f_n * sum|m| here.
-                    term1_l_2x += 2 * w * f_n * sum(abs(x) for x in m_vec)
+                term1_l_2x += (
+                    2 * mult * q_node * eff_f_n * sum(abs(x) for x in m_vec)
+                )
 
     return term1_l_2x // 2 - term2_2x
 
@@ -471,11 +505,15 @@ def estimate_hs_complexity(
             gauge_nodes.append(idx)
 
     if decoupling_node is None:
+        from mqtools.physics import _has_non_unit_charges
+
         all_u = all(
             getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
             for u in gauge_nodes
         )
-        decoupling_node = (not has_flavor) and all_u
+        decoupling_node = (
+            (not has_flavor) and all_u and not _has_non_unit_charges(quiver)
+        )
 
     gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
     if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):

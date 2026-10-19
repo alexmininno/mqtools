@@ -16,23 +16,37 @@ def mixing_dim_2x_numba(m_u, m_v, edge_weight, rank_u, rank_v, edge_t):
     r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v).
 
     Calculates the mixing dimension between magnetic charges m_u and m_v
-    localized at connected gauge nodes u,v.
-    For unitary quiver edges, it computes:
-    2\Delta = \sum_{i,j} |m_{u,i} - m_{v,j}|.
-    For wreathed edges, the sum includes image Weyl reflections, giving
-    2\Delta = \sum_{i,j} ( |m_{u,i} - m_{v,j}| + |m_{u,i} + m_{v,j}| ).
+    localized at connected gauge nodes u,v, supporting packed charge pairs
+    (q_u, q_v) and SO(2r+1) zero-weight terms encoded in edge_t.
     """
+    t_mode = edge_t & 0xF
+    q_u = (edge_t >> 4) & 0xFFF
+    q_v = (edge_t >> 16) & 0xFFF
+    if q_u == 0:
+        q_u = 1
+    if q_v == 0:
+        q_v = 1
     pair_sum = 0
     for i in range(rank_u):
+        mu_i = q_u * m_u[i]
         for j in range(rank_v):
-            val1 = m_u[i] - m_v[j]
-            if edge_t == 0:
+            mv_j = q_v * m_v[j]
+            val1 = mu_i - mv_j
+            if t_mode == 0:
                 pair_sum += val1 if val1 > 0 else -val1
             else:
-                val2 = m_u[i] + m_v[j]
+                val2 = mu_i + mv_j
                 pair_sum += (val1 if val1 > 0 else -val1) + (
                     val2 if val2 > 0 else -val2
                 )
+    if t_mode == 2 or t_mode == 4:
+        for j in range(rank_v):
+            mv_j = q_v * m_v[j]
+            pair_sum += mv_j if mv_j > 0 else -mv_j
+    if t_mode == 3 or t_mode == 4:
+        for i in range(rank_u):
+            mu_i = q_u * m_u[i]
+            pair_sum += mu_i if mu_i > 0 else -mu_i
     return edge_weight * pair_sum
 
 
@@ -333,7 +347,7 @@ def compute_dfs_numba_branch(
     Uses Depth First Search (DFS) partitioned by the magnetic fluxes of a
     designated branch node.
     """
-    series_size = np.int64(order_2x + offset + 1)
+    series_size = np.int64(order_2x + offset + 201)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
 
@@ -356,10 +370,8 @@ def compute_dfs_numba_branch(
     while True:
         if node_idx == num_nodes:
             key_idx = flux_indices[keep_node_flux]
-            for i in range(order_2x + 1):
-                out_vals[key_idx, i + offset] += depth_series[
-                    num_nodes, i + offset
-                ]
+            for i in range(series_size):
+                out_vals[key_idx, i] += depth_series[num_nodes, i]
             node_idx -= 1
             if node_idx < 0:
                 break
