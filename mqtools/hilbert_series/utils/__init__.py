@@ -11,6 +11,7 @@ from .factorization import (
     group_isomorphic_branches,
 )
 from .hwg import highest_weight_generating_function, hwg_to_hs
+from .integration import integrate_series
 from .plethystics import (
     PolySeries,
     pe,
@@ -38,6 +39,7 @@ __all__ = [
     "group_isomorphic_branches",
     "highest_weight_generating_function",
     "hwg_to_hs",
+    "integrate_series",
     "omega_z2_replace",
     "pe",
     "pef",

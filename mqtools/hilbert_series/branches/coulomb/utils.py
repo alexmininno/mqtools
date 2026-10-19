@@ -16,25 +16,9 @@ import sympy as sp
 
 
 @functools.cache
-def prefactor(m_vec, grading_var=None, algebra="U"):
-    """Computes the Casimir prefactor P(t, m) for a U(N) or SU(N) node.
-
-    If m_vec breaks U(N) -> prod U(n_k),
-    P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j).
-    For SU(N), one overall U(1) factor 1/(1-t) is removed.
-
-    Args:
-        m_vec: tuple of integers (fluxes), assumed sorted or not
-            (Counter handles it).
-        grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
-        algebra: Gauge algebra label (``"U"`` or ``"SU"``). Defaults to ``"U"``.
-
-    Returns:
-        Sympy expression.
-    """
-    if grading_var is None:
-        grading_var = sp.Symbol("t")
-
+def _prefactor_cached(
+    m_vec: tuple[int, ...], grading_var: sp.Symbol, algebra: str
+):
     counts = Counter(m_vec).values()
     degrees = []
     for count in counts:
@@ -48,27 +32,100 @@ def prefactor(m_vec, grading_var=None, algebra="U"):
     return 1 / term
 
 
-def delta_contribution(quiver, m_map):
-    """Computes the monopole dimension Delta(m).
+def prefactor(m_vec, grading_var=None, algebra="U"):
+    """Computes the Casimir prefactor P(t, m) for a U(N) or SU(N) node.
 
-    Supports Unitary (U, SU) and Orthosymplectic (SO/USp) gauge nodes,
-    including epsilon parity indicators for SO(odd).
+    If m_vec breaks U(N) -> prod U(n_k),
+    P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j).
+    For SU(N), one overall U(1) factor 1/(1-t) is removed.
 
     Args:
-        quiver: Quiver object.
-        m_map: Dictionary mapping node_index (int) -> tuple of fluxes.
-               Flavor nodes should map to tuple of 0s.
+        m_vec ( Sequence[int] | int ): Flux vector or scalar flux.
+        grading_var ( str | sp.Symbol | None ): Grading variable. Defaults to
+            ``t``.
+        algebra ( str ): Gauge algebra label (``"U"`` or ``"SU"``). Defaults to
+            ``"U"``.
 
     Returns:
-        Integer or Float (dimension).
+        SeriesResult: Casimir prefactor wrapped in ``SeriesResult``.
     """
+    from mqtools.hilbert_series.result import SeriesResult
+
+    if grading_var is None:
+        g_var = sp.Symbol("t")
+    elif isinstance(grading_var, str):
+        g_var = sp.Symbol(grading_var)
+    else:
+        g_var = grading_var
+
+    m_tuple = (
+        (int(m_vec),)
+        if isinstance(m_vec, (int, np.integer))
+        else tuple(int(x) for x in m_vec)
+    )
+    return SeriesResult(
+        _prefactor_cached(m_tuple, g_var, algebra), grading_var=g_var
+    )
+
+
+def delta_contribution(
+    quiver,
+    m_map,
+    grading_var=None,
+    as_exponent: bool = False,
+):
+    r"""Computes the monopole conformal dimension $\Delta(\vec{m})$.
+
+    Supports Unitary (U, SU) and Orthosymplectic (SO/USp) gauge nodes,
+    including epsilon parity indicators for SO(odd). Missing gauge or flavor
+    nodes in ``m_map`` automatically default to zero flux tuples
+    ``(0, ..., 0)``, and scalar integer fluxes for rank-1 nodes are promoted to
+    1-tuples.
+
+    Args:
+        quiver (Quiver): Quiver object.
+        m_map (dict[int, Sequence[int] | int] | Sequence[Sequence[int] | int]):
+            Mapping from ``node_index`` to flux tuple (or scalar integer for
+            rank-1 nodes). Missing nodes default to zero flux.
+        grading_var (str | sp.Symbol | None, optional): If provided (and
+            ``as_exponent=False``), returns the monomial $t^{\Delta(\vec{m})}$
+            wrapped in ``SeriesResult``. Defaults to ``None``.
+        as_exponent (bool, optional): If ``True``, returns $\Delta(\vec{m})$ as
+            a Python ``int`` or ``float``. Defaults to ``False``.
+
+    Returns:
+        int | float | sp.Rational | SeriesResult: Monopole dimension
+        $\Delta(\vec{m})$ (or $t^{\Delta(\vec{m})}$ when ``grading_var`` is
+        specified).
+    """
+    raw_map = (
+        dict(enumerate(m_map))
+        if isinstance(m_map, (list, tuple))
+        else dict(m_map)
+    )
+    norm_map: dict[int, tuple[int, ...]] = {}
+    for idx in quiver.graph.nodes():
+        node = quiver.graph.nodes[idx]["data"]
+        flux_len = node.N if node.algebra == "SU" else node.rank
+        if idx not in raw_map or raw_map[idx] is None:
+            norm_map[idx] = (0,) * flux_len
+        else:
+            val = raw_map[idx]
+            if isinstance(val, (int, float, np.integer)):
+                norm_map[idx] = (
+                    (int(val),) * flux_len if val == 0 else (int(val),)
+                )
+            else:
+                norm_map[idx] = tuple(int(x) for x in val)
+
     total = 0
 
     # Iterate over all edges (including self-loops)
     for u, v, data in quiver.graph.edges(data=True):
-        w = data.get("weight", 1)
-        m_u = m_map[u]
-        m_v = m_map[v]
+        raw_w = data.get("weight", 1)
+        w = raw_w[0] * raw_w[1] if isinstance(raw_w, tuple) else raw_w
+        m_u = norm_map[u]
+        m_v = norm_map[v]
 
         node_u = quiver.graph.nodes[u]["data"]
         node_v = quiver.graph.nodes[v]["data"]
@@ -117,7 +174,7 @@ def delta_contribution(quiver, m_map):
         if node.is_flavor:
             continue
 
-        m = m_map[i]
+        m = norm_map[i]
         alg = node.algebra
         eps = getattr(node, "epsilon", 0)
 
@@ -141,7 +198,27 @@ def delta_contribution(quiver, m_map):
                 term -= sum(abs(x) for x in m)
             total += term
 
+    if as_exponent:
+        if isinstance(total, sp.Rational) and total.q == 1:
+            return int(total)
+        if isinstance(total, (int, np.integer)):
+            return int(total)
+        return float(total)
+
+    if grading_var is not None:
+        from mqtools.hilbert_series.result import SeriesResult
+
+        g_var = (
+            sp.Symbol(grading_var, positive=True)
+            if isinstance(grading_var, str)
+            else grading_var
+        )
+        return SeriesResult(g_var**total, grading_var=g_var)
+
+    if isinstance(total, sp.Rational) and total.q == 1:
+        return int(total)
     return total
+
 
 
 def generate_fluxes(rank, max_flux):
@@ -153,7 +230,7 @@ def generate_fluxes(rank, max_flux):
     return itertools.combinations_with_replacement(rev_range, rank)
 
 
-def mixing_dim_2x(m_u, m_v, edge_weight):
+def mixing_dim_2x(m_u, m_v, edge_weight=1):
     """Computes 2x rescaled mixing dimension from a bifundamental hyper.
 
     Evaluates the interaction term between adjacent gauge nodes $u$ and $v$
@@ -162,15 +239,27 @@ def mixing_dim_2x(m_u, m_v, edge_weight):
     specific pairwise sum of absolute differences.
 
     Args:
-        m_u: Tuple of integers representing the magnetic flux at node u.
-        m_v: Tuple of integers representing the magnetic flux at node v.
+        m_u: Tuple of integers (or scalar int) representing the magnetic flux
+            at node u.
+        m_v: Tuple of integers (or scalar int) representing the magnetic flux
+            at node v.
         edge_weight: Integer specifying the multiplicity (number of edges)
-            between u and v.
+            between u and v. Defaults to 1.
 
     Returns:
         Integer representing the rescaled mixing dimension.
     """
-    pair_sum = sum(abs(val_u - val_v) for val_u in m_u for val_v in m_v)
+    m_u_tup = (
+        (int(m_u),)
+        if isinstance(m_u, (int, np.integer))
+        else tuple(int(x) for x in m_u)
+    )
+    m_v_tup = (
+        (int(m_v),)
+        if isinstance(m_v, (int, np.integer))
+        else tuple(int(x) for x in m_v)
+    )
+    pair_sum = sum(abs(val_u - val_v) for val_u in m_u_tup for val_v in m_v_tup)
     return edge_weight * pair_sum
 
 
@@ -197,6 +286,9 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
         corresponding integer coefficients.
     """
     from collections import Counter
+
+    if isinstance(m_vec, (int, np.integer)):
+        m_vec = (int(m_vec),)
 
     res = {0: 1}
 
@@ -247,7 +339,7 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
     return res
 
 
-def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map):
+def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     r"""Evaluates local monopole dimension at a gauge node, rescaled by 2.
 
     Computes the localized conformal dimension $\Delta(m_u)$ restricted to
@@ -259,14 +351,22 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map):
     Args:
         quiver: The Quiver object defining the gauge theory structure.
         node_idx: Integer index of the target gauge node.
-        m_vec: Tuple of integers representing the magnetic flux at node
-            `node_idx`.
+        m_vec: Tuple of integers (or scalar int) representing the magnetic flux
+            at node `node_idx`.
         flavor_map: Dictionary mapping adjacent node indices to flavor
-            configurations.
+            configurations. Defaults to None (auto-detected from ``quiver``).
 
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
     """
+    if isinstance(m_vec, (int, np.integer)):
+        m_vec = (int(m_vec),)
+    if flavor_map is None:
+        flavor_map = {
+            n: True
+            for n, d in quiver.graph.nodes(data=True)
+            if getattr(d.get("data"), "is_flavor", False)
+        }
     alg = getattr(quiver.graph.nodes[node_idx]["data"], "algebra", "U")
     rank = quiver.graph.nodes[node_idx]["data"].rank
     N = (

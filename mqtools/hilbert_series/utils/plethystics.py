@@ -12,6 +12,60 @@ import psutil
 import sympy as sp
 from sympy.functions.combinatorial.numbers import mobius
 
+from mqtools.hilbert_series.result import (
+    SeriesResult,
+    _resolve_grading_var,
+    _resolve_symbol_list,
+)
+
+
+def _prepare_list_fugacities(hs_list: list, fugacities: Any) -> list[sp.Symbol]:
+    """Resolve string or Symbol fugacities against a coefficient list."""
+    if not fugacities:
+        return []
+    dummy = sp.Add(
+        *[
+            x.expr if isinstance(x, SeriesResult) else sp.sympify(x)
+            for x in hs_list
+            if x != 0
+        ]
+    )
+    return _resolve_symbol_list(dummy, fugacities)
+
+
+def _prepare_symbolic_plethystic_inputs(
+    expr: sp.Expr | SeriesResult,
+    variables: Any,
+    order: int | float | None,
+    fugacities: Any,
+) -> tuple[sp.Expr, sp.Symbol, int, list[sp.Symbol]]:
+    """Resolve expression, grading variable, order, and fugacity list."""
+    raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
+    if order is None:
+        eff_order = (
+            int(expr.order)
+            if isinstance(expr, SeriesResult) and expr.order is not None
+            else 10
+        )
+    else:
+        eff_order = int(order)
+
+    if variables is None:
+        main_var = _resolve_grading_var(expr, None)
+    elif isinstance(variables, (list, tuple)):
+        main_var = _resolve_grading_var(expr, variables[0])
+    else:
+        main_var = _resolve_grading_var(expr, variables)
+
+    if fugacities is not None:
+        fugacs = _resolve_symbol_list(expr, fugacities, main_var)
+    elif isinstance(expr, SeriesResult) and expr.fugacities:
+        fugacs = _resolve_symbol_list(expr, list(expr.fugacities), main_var)
+    else:
+        fugacs = list(raw_expr.free_symbols - {main_var})
+
+    return raw_expr, main_var, eff_order, fugacs
+
 
 # =====================================================================
 # Type Stubs & Dispatchers
@@ -22,7 +76,7 @@ from sympy.functions.combinatorial.numbers import mobius
 def pe(
     expr: list,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list: ...
@@ -30,9 +84,9 @@ def pe(
 
 @overload
 def pe(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
 ) -> list: ...
@@ -40,19 +94,19 @@ def pe(
 
 @overload
 def pe(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
-) -> sp.Expr: ...
+) -> SeriesResult: ...
 
 
 @overload
 def pe(
     expr: "PolySeries",
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> "PolySeries": ...
@@ -62,7 +116,7 @@ def pe(
 def pe(
     expr,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
@@ -72,7 +126,7 @@ def pe(
 
     Accepts:
       - `list`: directly applies PE loop.
-      - `sp.Expr`: symbolic path (pass variables as list of variables).
+      - `sp.Expr` or `SeriesResult`: symbolic path (defaults to variable `t`).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"pe not supported for type {type(expr)}")
@@ -82,11 +136,12 @@ def pe(
 def _(
     expr: list,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,
 ):
-    hs_list = expr
+    hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
+    resolved_fugs = _prepare_list_fugacities(hs_list, fugacities)
     N = len(hs_list) - 1
     if N < 0:
         return []
@@ -96,8 +151,8 @@ def _(
         for k in range(1, n + 1):
             if n % k == 0:
                 term = hs_list[n // k]
-                if fugacities and isinstance(term, sp.Expr):
-                    subs_map = {v: v**k for v in fugacities}
+                if resolved_fugs and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in resolved_fugs}
                     term = term.subs(subs_map)
                 p_n += sp.Rational(1, k) * term
         p_list[n] = sp.expand(p_n)
@@ -114,34 +169,49 @@ def _(
 
 @pe.register(sp.Expr)
 def _(
-    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=None, as_list=False, fugacities=None
 ):
-    vars = variables
-    if vars is None:
-        raise TypeError(
-            "pe: pass a list of Sympy variables for symbolic input."
-        )
-    if not isinstance(vars, (list, tuple)):
-        vars = [vars]
-
-    main_var = vars[0]
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(expr.subs(main_var, u**2))
-    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
-
-    fugacs = (
-        fugacities
-        if fugacities is not None
-        else list(expr.free_symbols - {main_var})
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
     )
+    u = sp.Symbol("u", positive=True)
+    f_u = sp.expand(raw_expr.subs(main_var, u**2))
+    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+
     pe_list = pe(pl_list, fugacities=fugacs)
 
     if as_list:
         return pe_list
-    return sum(
+    res_expr = sum(
         sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
         for n, c in enumerate(pe_list)
     )
+    return SeriesResult(
+        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
+    )
+
+
+@pe.register(SeriesResult)
+def _(
+    expr: SeriesResult,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
+    )
+    res = pe(
+        raw_expr,
+        variables=main_var,
+        order=eff_order,
+        as_list=as_list,
+        fugacities=fugacs,
+    )
+    if as_list:
+        return res
+    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -151,7 +221,7 @@ def _(
 def pl(
     expr: list,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list: ...
@@ -159,9 +229,9 @@ def pl(
 
 @overload
 def pl(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
 ) -> list: ...
@@ -169,19 +239,19 @@ def pl(
 
 @overload
 def pl(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
-) -> sp.Expr: ...
+) -> SeriesResult: ...
 
 
 @overload
 def pl(
     expr: "PolySeries",
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> "PolySeries": ...
@@ -191,7 +261,7 @@ def pl(
 def pl(
     expr,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
@@ -201,7 +271,7 @@ def pl(
 
     Accepts:
       - `list`: directly applies PL loop.
-      - `sp.Expr`: symbolic path (pass variables as list of variables).
+      - `sp.Expr` or `SeriesResult`: symbolic path (defaults to variable `t`).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"pl not supported for type {type(expr)}")
@@ -211,13 +281,14 @@ def pl(
 def _(
     expr: list,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,
 ):
-    hs_list = expr
+    hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
     if not hs_list:
         raise ValueError("HS list is empty.")
+    resolved_fugs = _prepare_list_fugacities(hs_list, fugacities)
 
     c0 = hs_list[0]
     if c0 != 1 and c0 != 0:
@@ -262,8 +333,8 @@ def _(
         for k in range(1, n + 1):
             if n % k == 0:
                 term = l_list[n // k]
-                if fugacities and isinstance(term, sp.Expr):
-                    subs_map = {v: v**k for v in fugacities}
+                if resolved_fugs and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in resolved_fugs}
                     term = term.subs(subs_map)
                 pl_n += sp.Rational(mobius(k), k) * term
         pl_list[n] = sp.expand(pl_n)
@@ -273,35 +344,49 @@ def _(
 
 @pl.register(sp.Expr)
 def _(
-    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=None, as_list=False, fugacities=None
 ):
-    vars = variables
-    if vars is None:
-        raise TypeError(
-            "pl: pass a list of Sympy variables for symbolic input."
-        )
-    if not isinstance(vars, (list, tuple)):
-        vars = [vars]
-
-    main_var = vars[0]
-
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(expr.subs(main_var, u**2))
-    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
-
-    fugacs = (
-        fugacities
-        if fugacities is not None
-        else list(expr.free_symbols - {main_var})
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
     )
+    u = sp.Symbol("u", positive=True)
+    f_u = sp.expand(raw_expr.subs(main_var, u**2))
+    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+
     pl_list = pl(hs_list, fugacities=fugacs)
 
     if as_list:
         return pl_list
-    return sum(
+    res_expr = sum(
         sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
         for n, c in enumerate(pl_list)
     )
+    return SeriesResult(
+        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
+    )
+
+
+@pl.register(SeriesResult)
+def _(
+    expr: SeriesResult,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
+    )
+    res = pl(
+        raw_expr,
+        variables=main_var,
+        order=eff_order,
+        as_list=as_list,
+        fugacities=fugacs,
+    )
+    if as_list:
+        return res
+    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -311,7 +396,7 @@ def _(
 def pef(
     expr: list,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list: ...
@@ -319,9 +404,9 @@ def pef(
 
 @overload
 def pef(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
 ) -> list: ...
@@ -329,19 +414,19 @@ def pef(
 
 @overload
 def pef(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
-) -> sp.Expr: ...
+) -> SeriesResult: ...
 
 
 @overload
 def pef(
     expr: "PolySeries",
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> "PolySeries": ...
@@ -351,7 +436,7 @@ def pef(
 def pef(
     expr,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
@@ -361,7 +446,7 @@ def pef(
 
     Accepts:
       - `list`: directly applies PEF loop.
-      - `sp.Expr`: symbolic path (pass variables as list of variables).
+      - `sp.Expr` or `SeriesResult`: symbolic path (defaults to variable `t`).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"pef not supported for type {type(expr)}")
@@ -371,11 +456,12 @@ def pef(
 def _(
     expr: list,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,
 ):
-    hs_list = expr
+    hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
+    resolved_fugs = _prepare_list_fugacities(hs_list, fugacities)
     N = len(hs_list) - 1
     if N < 0:
         return []
@@ -386,8 +472,8 @@ def _(
             if n % k == 0:
                 sign = -1 if k % 2 == 0 else 1
                 term = hs_list[n // k]
-                if fugacities and isinstance(term, sp.Expr):
-                    subs_map = {v: v**k for v in fugacities}
+                if resolved_fugs and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in resolved_fugs}
                     term = term.subs(subs_map)
                 p_n += sp.Rational(sign, k) * term
         p_list[n] = sp.expand(p_n)
@@ -404,35 +490,49 @@ def _(
 
 @pef.register(sp.Expr)
 def _(
-    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=None, as_list=False, fugacities=None
 ):
-    vars = variables
-    if vars is None:
-        raise TypeError(
-            "pef: pass a list of Sympy variables for symbolic input."
-        )
-    if not isinstance(vars, (list, tuple)):
-        vars = [vars]
-
-    main_var = vars[0]
-
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(expr.subs(main_var, u**2))
-    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
-
-    fugacs = (
-        fugacities
-        if fugacities is not None
-        else list(expr.free_symbols - {main_var})
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
     )
+    u = sp.Symbol("u", positive=True)
+    f_u = sp.expand(raw_expr.subs(main_var, u**2))
+    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+
     pe_list = pef(pl_list, fugacities=fugacs)
 
     if as_list:
         return pe_list
-    return sum(
+    res_expr = sum(
         sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
         for n, c in enumerate(pe_list)
     )
+    return SeriesResult(
+        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
+    )
+
+
+@pef.register(SeriesResult)
+def _(
+    expr: SeriesResult,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
+    )
+    res = pef(
+        raw_expr,
+        variables=main_var,
+        order=eff_order,
+        as_list=as_list,
+        fugacities=fugacs,
+    )
+    if as_list:
+        return res
+    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -442,7 +542,7 @@ def _(
 def plf(
     expr: list,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list: ...
@@ -450,9 +550,9 @@ def plf(
 
 @overload
 def plf(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
 ) -> list: ...
@@ -460,19 +560,19 @@ def plf(
 
 @overload
 def plf(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
-) -> sp.Expr: ...
+) -> SeriesResult: ...
 
 
 @overload
 def plf(
     expr: "PolySeries",
     variables: Any = None,
-    order: int = 10,
+    order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> "PolySeries": ...
@@ -482,7 +582,7 @@ def plf(
 def plf(
     expr,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
@@ -492,7 +592,7 @@ def plf(
 
     Accepts:
       - `list`: directly applies PLF loop.
-      - `sp.Expr`: symbolic path (pass variables as list of variables).
+      - `sp.Expr` or `SeriesResult`: symbolic path (defaults to variable `t`).
       - `PolySeries`: fast numerical path.
     """
     raise TypeError(f"plf not supported for type {type(expr)}")
@@ -502,13 +602,14 @@ def plf(
 def _(
     expr: list,
     variables=None,  # noqa: ARG001
-    order=10,  # noqa: ARG001
+    order=None,  # noqa: ARG001
     as_list=False,  # noqa: ARG001
     fugacities=None,
 ):
-    hs_list = expr
+    hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
     if not hs_list:
         return []
+    resolved_fugs = _prepare_list_fugacities(hs_list, fugacities)
 
     c0 = hs_list[0]
     if c0 != 1 and c0 != 0:
@@ -554,8 +655,8 @@ def _(
             if n % k == 0:
                 sign = -1 if k % 2 == 0 else 1
                 term = l_list[n // k]
-                if fugacities and isinstance(term, sp.Expr):
-                    subs_map = {v: v**k for v in fugacities}
+                if resolved_fugs and isinstance(term, sp.Expr):
+                    subs_map = {v: v**k for v in resolved_fugs}
                     term = term.subs(subs_map)
                 pl_n += sign * sp.Rational(mobius(k), k) * term
         pl_list[n] = sp.expand(pl_n)
@@ -564,35 +665,49 @@ def _(
 
 @plf.register(sp.Expr)
 def _(
-    expr: sp.Expr, variables=None, order=10, as_list=False, fugacities=None
+    expr: sp.Expr, variables=None, order=None, as_list=False, fugacities=None
 ):
-    vars = variables
-    if vars is None:
-        raise TypeError(
-            "plf: pass a list of Sympy variables for symbolic input."
-        )
-    if not isinstance(vars, (list, tuple)):
-        vars = [vars]
-
-    main_var = vars[0]
-
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(expr.subs(main_var, u**2))
-    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * order + 1)]
-
-    fugacs = (
-        fugacities
-        if fugacities is not None
-        else list(expr.free_symbols - {main_var})
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
     )
+    u = sp.Symbol("u", positive=True)
+    f_u = sp.expand(raw_expr.subs(main_var, u**2))
+    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+
     pl_list = plf(hs_list, fugacities=fugacs)
 
     if as_list:
         return pl_list
-    return sum(
+    res_expr = sum(
         sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
         for n, c in enumerate(pl_list)
     )
+    return SeriesResult(
+        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
+    )
+
+
+@plf.register(SeriesResult)
+def _(
+    expr: SeriesResult,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
+        expr, variables, order, fugacities
+    )
+    res = plf(
+        raw_expr,
+        variables=main_var,
+        order=eff_order,
+        as_list=as_list,
+        fugacities=fugacs,
+    )
+    if as_list:
+        return res
+    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -734,8 +849,38 @@ class PolySeries:
         out.prune_tol()
         return out
 
+    def __neg__(self):
+        """Negate all series coefficients."""
+        res = [
+            {k: -v for k, v in self.coeffs[n].items()}
+            for n in range(self.order + 1)
+        ]
+        return PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+
+    def __sub__(self, other):
+        """Subtract two polynomial series order-by-order."""
+        return self + (-other)
+
+    def __rmul__(self, other):
+        """Multiply polynomial series by a scalar from the left."""
+        if isinstance(other, (int, float, complex)):
+            if other == 0:
+                return PolySeries.zero(
+                    self.order, self.min_free_gb, self.max_terms
+                )
+            res = [
+                {k: other * v for k, v in self.coeffs[n].items()}
+                for n in range(self.order + 1)
+            ]
+            out = PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+            out.prune_tol()
+            return out
+        return NotImplemented
+
     def __mul__(self, other):
-        """Compute Cauchy product of two polynomial series."""
+        """Compute Cauchy product of two polynomial series or scalar product."""
+        if isinstance(other, (int, float, complex)):
+            return self.__rmul__(other)
         res = [defaultdict(int) for _ in range(self.order + 1)]
         for n1 in range(self.order + 1):
             c1 = self.coeffs[n1]
@@ -979,6 +1124,188 @@ class PolySeries:
         s.prune_tol()
         return s
 
+    def to_sympy(
+        self,
+        fugacities: Any = None,
+        grading_var: str | sp.Symbol = "t",
+    ) -> SeriesResult:
+        r"""Convert this ``PolySeries`` into a symbolic ``SeriesResult``.
+
+        Args:
+            fugacities (Sequence[sp.Symbol | str] | str | None, optional):
+                Fugacity symbols corresponding to the exponent tuples. If
+                ``None``, uses ``x1, ..., xN``.
+            grading_var (str | sp.Symbol, optional): Grading variable $t$.
+                Defaults to ``"t"``.
+
+        Returns:
+            SeriesResult: Symbolic power series representation.
+        """
+        num_vars = _infer_num_vars(self)
+        g_var = (
+            grading_var
+            if isinstance(grading_var, sp.Symbol)
+            else sp.Symbol(str(grading_var), positive=True)
+        )
+        if fugacities is None:
+            fugs = [
+                sp.Symbol(f"x{i + 1}", positive=True) for i in range(num_vars)
+            ]
+        elif isinstance(fugacities, str):
+            fugs = _resolve_symbol_list(
+                sp.Integer(1),
+                fugacities,
+                grading_var=g_var,
+                expected_rank=num_vars,
+                default_prefix=fugacities,
+            )
+        else:
+            fugs = [
+                s
+                if isinstance(s, sp.Symbol)
+                else sp.Symbol(str(s), positive=True)
+                for s in fugacities
+            ]
+
+        total_expr = sp.Integer(0)
+        for n, c_dict in enumerate(self.coeffs):
+            if not c_dict:
+                continue
+            order_poly = sp.Integer(0)
+            for exp_tuple, val in c_dict.items():
+                if abs(val) < 1e-12:
+                    continue
+                val_real = val.real if isinstance(val, complex) else float(val)
+                if abs(val_real - round(val_real)) < 1e-9:
+                    coeff_sym = sp.Integer(int(round(val_real)))
+                else:
+                    coeff_sym = sp.nsimplify(val_real, rational=True)
+                mono = sp.Integer(1)
+                for var_sym, p in zip(fugs, exp_tuple, strict=False):
+                    if p != 0:
+                        mono *= var_sym ** int(p)
+                order_poly += coeff_sym * mono
+            if order_poly != 0:
+                total_expr += sp.expand(order_poly) * (g_var**n)
+
+        return SeriesResult(
+            total_expr,
+            grading_var=g_var,
+            fugacities=fugs,
+            order=self.order,
+        )
+
+    def to_latex(
+        self,
+        fugacities: Any = None,
+        grading_var: str | sp.Symbol = "t",
+    ) -> str:
+        """Convert this ``PolySeries`` to a LaTeX string in ascending powers."""
+        return self.to_sympy(
+            fugacities=fugacities, grading_var=grading_var
+        ).to_latex()
+
+    def to_mathematica(
+        self,
+        fugacities: Any = None,
+        grading_var: str | sp.Symbol = "t",
+    ) -> str:
+        """Convert this PolySeries to a Mathematica string."""
+        return self.to_sympy(
+            fugacities=fugacities, grading_var=grading_var
+        ).to_mathematica()
+
+    def __str__(self) -> str:
+        """Return ascending-power string representation."""
+        return str(self.to_sympy())
+
+    def __repr__(self) -> str:
+        """Return unambiguous ascending-power representation."""
+        return repr(self.to_sympy())
+
+    def _repr_latex_(self) -> str:
+        """Return math-mode LaTeX representation for Jupyter display."""
+        return self.to_sympy()._repr_latex_()
+
+
+def _parse_str_series(expr_str: str) -> sp.Expr:
+    """Parse a string polynomial/series expression with positive symbols."""
+    parsed = sp.sympify(expr_str.replace("^", "**"))
+    subs_pos = {
+        s: sp.Symbol(s.name, positive=True)
+        for s in parsed.free_symbols
+        if isinstance(s, sp.Symbol)
+    }
+    return parsed.subs(subs_pos)
+
+
+@pe.register(str)
+def _(
+    expr: str,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    return pe(
+        _parse_str_series(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+    )
+
+
+@pl.register(str)
+def _(
+    expr: str,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    return pl(
+        _parse_str_series(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+    )
+
+
+@pef.register(str)
+def _(
+    expr: str,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    return pef(
+        _parse_str_series(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+    )
+
+
+@plf.register(str)
+def _(
+    expr: str,
+    variables=None,
+    order=None,
+    as_list=False,
+    fugacities=None,
+):
+    return plf(
+        _parse_str_series(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+    )
+
 
 # ---------------------------------------------------------------------
 # PolySeries Dispatch Registration
@@ -989,43 +1316,48 @@ class PolySeries:
 def _(
     expr: PolySeries,
     variables=None,  # noqa: ARG001
-    order=10,
+    order=None,
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
+    eff_order = expr.order if order is None else int(order)
     num_vars = _infer_num_vars(expr)
-    return PolySeries._plethystic_exp(expr, order, num_vars)
+    return PolySeries._plethystic_exp(expr, eff_order, num_vars)
 
 
 @pl.register(PolySeries)
 def _(
     expr: PolySeries,
     variables=None,  # noqa: ARG001
-    order=10,
+    order=None,
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
-    return PolySeries._plethystic_log(expr, order)
+    eff_order = expr.order if order is None else int(order)
+    return PolySeries._plethystic_log(expr, eff_order)
 
 
 @pef.register(PolySeries)
 def _(
     expr: PolySeries,
     variables=None,  # noqa: ARG001
-    order=10,
+    order=None,
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
+    eff_order = expr.order if order is None else int(order)
     num_vars = _infer_num_vars(expr)
-    return PolySeries._fermionic_exp(expr, order, num_vars)
+    return PolySeries._fermionic_exp(expr, eff_order, num_vars)
 
 
 @plf.register(PolySeries)
 def _(
     expr: PolySeries,
     variables=None,  # noqa: ARG001
-    order=10,
+    order=None,
     as_list=False,  # noqa: ARG001
     fugacities=None,  # noqa: ARG001
 ):
-    return PolySeries._fermionic_log(expr, order)
+    eff_order = expr.order if order is None else int(order)
+    return PolySeries._fermionic_log(expr, eff_order)
+

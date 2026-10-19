@@ -6,9 +6,9 @@ Hilbert series via plethystic exponentials and Molien--Weyl integrals.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-import sympy as sp
+from mqtools.hilbert_series.result import SeriesResult
 
 from .evaluation import _evaluate_hs_higgs
 
@@ -20,13 +20,15 @@ if TYPE_CHECKING:
 def hilbert_series_higgs_branch(
     quiver: Quiver,
     order: int = 10,
-    refined: bool = False,
+    refined: bool | list[int] | set[int] | tuple[int, ...] = False,
+    unrefine_nodes: list[int] | set[int] | tuple[int, ...] | None = None,
+    fugacities: Any = None,
     as_list: bool = False,
     max_mem_gb: float = 0.0,
     max_terms: int = 10_000_000,
     verbose: bool = False,
     slansky: bool = False,
-) -> list | sp.Expr:
+) -> list | SeriesResult:
     """High-performance Higgs Branch Hilbert Series computation.
 
     Uses Dynamic Programming (Variable Elimination). This function computes
@@ -42,8 +44,14 @@ def hilbert_series_higgs_branch(
     Args:
         quiver (Quiver): The quiver diagram object.
         order (int): The maximum order of the t expansion. Defaults to 10.
-        refined (bool): If True, retains global symmetry fugacities (flavor
-            parameters). If False, evaluates them to 1. Defaults to False.
+        refined (bool | Sequence[int]): If True, retains global symmetry
+            fugacities (flavor parameters). If a collection of flavor node
+            indices, refines only those flavor nodes. Defaults to False.
+        unrefine_nodes (Sequence[int] | None, optional): Flavor node indices to
+            exclude from refinement when ``refined=True``. Defaults to None.
+        fugacities (dict | Sequence | str | None, optional): Custom flavor
+            fugacity mapping ``{node_idx: symbols}`` or symbol list. Defaults to
+            None.
         as_list (bool): If True, returns a list of coefficients per t^n.
             Defaults to False.
         max_mem_gb (float): Minimum free memory required to continue
@@ -55,8 +63,8 @@ def hilbert_series_higgs_branch(
             labels. Defaults to False.
 
     Returns:
-        sympy.Expr or List: The Higgs Branch Hilbert series, either as a
-            sympy expression or a list of coefficients.
+        SeriesResult or List: The Higgs Branch Hilbert series, either as a
+        ``SeriesResult`` or a list of coefficients.
     """
     return _evaluate_hs_higgs(
         quiver=quiver,
@@ -64,6 +72,8 @@ def hilbert_series_higgs_branch(
         max_mem_gb=max_mem_gb,
         max_terms=max_terms,
         refined=refined,
+        unrefine_nodes=unrefine_nodes,
+        fugacities=fugacities,
         as_list=as_list,
         verbose=verbose,
         slansky=slansky,

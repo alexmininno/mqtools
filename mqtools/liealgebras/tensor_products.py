@@ -25,17 +25,26 @@ class RepSum(dict):
     including scalar multiplication, addition, and subtraction are supported.
     """
 
-    def __init__(self, root_space, *args, **kwargs):
+    def __init__(self, root_space=None, *args, **kwargs):
         """Initializes the formal representation sum over a root space.
 
         Args:
-            root_space (RootSpace): Root space instance defining the Lie
-                algebra and Cartan matrix.
+            root_space (RootSpace | str | dict | None): Root space instance,
+                algebra string, or mapping dictionary ``{weight: mult}``.
             *args: Positional arguments forwarded to `dict.__init__`.
             **kwargs: Keyword arguments forwarded to `dict.__init__`.
         """
-        super().__init__(*args, **kwargs)
-        self.root_space = root_space
+        if isinstance(root_space, dict):
+            super().__init__(root_space, *args, **kwargs)
+            self.root_space = None
+        else:
+            super().__init__(*args, **kwargs)
+            if isinstance(root_space, str):
+                from .root_space import RootSpace
+
+                self.root_space = RootSpace(root_space)
+            else:
+                self.root_space = root_space
 
     def __add__(self, other):
         """Add two representation sums sharing the same root space."""

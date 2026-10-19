@@ -135,6 +135,42 @@ class ResPoly:
             expr += term
         return expr
 
+    def to_latex(self) -> str:
+        """Return LaTeX string of the residue polynomial."""
+        from mqtools.hilbert_series.result import SeriesResult
+
+        return SeriesResult(
+            self.to_sympy(), fugacities=self.fugacities
+        ).to_latex()
+
+    def to_mathematica(self) -> str:
+        """Return Mathematica string of the residue polynomial."""
+        from mqtools.hilbert_series.result import SeriesResult
+
+        return SeriesResult(
+            self.to_sympy(), fugacities=self.fugacities
+        ).to_mathematica()
+
+    def __str__(self) -> str:
+        """Return string representation of the residue polynomial."""
+        from mqtools.hilbert_series.result import SeriesResult
+
+        return str(SeriesResult(self.to_sympy(), fugacities=self.fugacities))
+
+    def __repr__(self) -> str:
+        """Return unambiguous representation of the residue polynomial."""
+        from mqtools.hilbert_series.result import SeriesResult
+
+        return repr(SeriesResult(self.to_sympy(), fugacities=self.fugacities))
+
+    def _repr_latex_(self) -> str:
+        """Return math-mode LaTeX representation for Jupyter display."""
+        from mqtools.hilbert_series.result import SeriesResult
+
+        return SeriesResult(
+            self.to_sympy(), fugacities=self.fugacities
+        )._repr_latex_()
+
 
 def higgs_bifundamental_character(
     u_algebra,

@@ -736,6 +736,8 @@ def compute_dfs_refined_numba(
         if node_idx == num_nodes:
             packed_w = np.int64(0)
             for i in range(num_nodes):
+                if weight_offsets[i] < 0:
+                    continue
                 m_vec = flux_arr[i, flux_indices[i]]
                 net_flux = 0
                 for r_idx in range(ranks[i]):
@@ -924,6 +926,8 @@ def compute_dfs_parallel_refined_numba(
                 if node_idx == num_nodes:
                     packed_w = np.int64(0)
                     for i in range(num_nodes):
+                        if weight_offsets[i] < 0:
+                            continue
                         m_vec = flux_arr[i, flux_indices[i]]
                         net_flux = 0
                         for r_idx in range(ranks[i]):
@@ -998,6 +1002,8 @@ def compute_dfs_parallel_refined_numba(
         else:
             packed_w = np.int64(0)
             for i in range(num_nodes):
+                if weight_offsets[i] < 0:
+                    continue
                 m_vec = flux_arr[i, flux_indices[i]]
                 net_flux = 0
                 for r_idx in range(ranks[i]):
@@ -1068,6 +1074,8 @@ def compute_dfs_refined_numba_branch(
         if node_idx == num_nodes:
             packed_w = np.int64(0)
             for i in range(num_nodes):
+                if weight_offsets[i] < 0:
+                    continue
                 m_vec = flux_arr[i, flux_indices[i]]
                 net_flux = 0
                 for r_idx in range(ranks[i]):
@@ -1273,6 +1281,8 @@ def compute_dfs_parallel_refined_numba_branch(
                 if node_idx == num_nodes:
                     packed_w = np.int64(0)
                     for i in range(num_nodes):
+                        if weight_offsets[i] < 0:
+                            continue
                         m_vec = flux_arr[i, flux_indices[i]]
                         net_flux = 0
                         for r_idx in range(ranks[i]):

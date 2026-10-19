@@ -873,6 +873,13 @@ class Quiver(CoreQuiver):
         Returns:
             Any: Evaluated Coulomb branch Hilbert series.
         """
+        if "wreathing" in kwargs or "wreath_group" in kwargs:
+            from .hilbert_series.core import hilbert_series
+
+            return hilbert_series(
+                self, order=order, branch="coulomb", refined=refined, **kwargs
+            )
+
         from .hilbert_series.branches.coulomb import (
             hilbert_series_coulomb_branch,
         )

@@ -1,69 +1,272 @@
 r"""Fugacity substitution and character decomposition helpers for graded series.
 
-Provides utilities for rewriting polynomial series in terms of root fugacities
-and decomposing graded expansions into irreducible Lie algebra representations.
+Provides utilities for rewriting polynomial series in terms of root fugacities,
+decomposing graded expansions into irreducible Lie algebra representations,
+formatting expansions in ascending powers of the grading variable $t$, and
+resumming truncated Hilbert series into palindromic rational functions.
 """
 
+from __future__ import annotations
+
+import math
+import re
+import warnings
+from typing import Any
+
 import sympy as sp
+from sympy.printing.mathematica import mathematica_code
+
+from mqtools.hilbert_series.result import (
+    SeriesResult,
+    _extract_ascending_terms,
+    _resolve_grading_var,
+    _resolve_symbol_list,
+)
 
 
-def rewrite_in_fugacities(series, fugacity_map):
-    """Rewrites a series in terms of new fugacities using a substitution map.
+def _algebra_total_rank(algebra: Any) -> int | None:
+    """Compute the total Cartan rank of a simple or direct-sum Lie algebra."""
+    from mqtools.liealgebras.root_space import RootSpace
 
-    Handles lists of coefficients (like the output of HS or PL up to some
-    order) or single sympy expressions, gracefully bypassing constants
-    (integers/floats) that don't have a `.subs` method.
+    if algebra is None:
+        return None
+    if hasattr(algebra, "rank"):
+        return int(algebra.rank)
+    if isinstance(algebra, str):
+        parts = [p.strip() for p in algebra.split("+") if p.strip()]
+        total = 0
+        for p in parts:
+            if p.upper() in ("U1", "U(1)", "SO(2)", "D1"):
+                total += 1
+            elif p.upper() == "A0":
+                total += 0
+            else:
+                total += RootSpace(p).rank
+        return total
+    return None
+
+
+def rewrite_in_fugacities(
+    series: Any,
+    fugacity_map: Any,
+    fugacities: Any = None,
+    target_fugacities: Any = None,
+) -> Any:
+    r"""Rewrite a series in new fugacities via a substitution map or algebra.
+
+    Handles lists of coefficients (such as the output of ``hilbert_series`` or
+    ``pl`` with ``as_list=True``), ``SeriesResult`` instances, or ``sympy.Expr``
+    objects. When ``fugacity_map`` is a Lie algebra identifier string (e.g.
+    ``"A2"`` or ``"E6"``), the isomorphism mapping from the source fugacities to
+    canonical simple-root fugacities is automatically determined from the
+    adjoint coefficient of ``series``.
 
     Args:
-        series: A single sympy expression, or a list of expressions/numbers.
-        fugacity_map (dict): A dictionary mapping old variables to new
-            expressions.
+        series (SeriesResult | sp.Expr | list): A single series expression or a
+            list of graded coefficient expressions.
+        fugacity_map (dict | str): Dictionary mapping old variables to new
+            expressions, a match dictionary returned by ``identify_algebra``, or
+            a target Lie algebra string.
+        fugacities (Sequence[sp.Symbol | str] | None, optional): Source
+            fugacity variables when ``fugacity_map`` is an algebra string.
+            Defaults to ``None`` (auto-detected).
+        target_fugacities (Sequence[sp.Symbol | str] | None, optional): Target
+            simple-root fugacity variables when ``fugacity_map`` is an algebra
+            string. Defaults to ``None``.
 
     Returns:
-        The rewritten series in the same format as the input.
+        SeriesResult | list: The rewritten series in the same container format
+        (``SeriesResult`` for single expressions, ``list`` for coefficient
+        lists).
     """
-    if isinstance(series, list):
-        return [
-            c.subs(fugacity_map) if hasattr(c, "subs") else c for c in series
-        ]
-    else:
-        return series.subs(fugacity_map) if hasattr(series, "subs") else series
-
-
-def decompose_series_characters(series, fugacities, algebra, grading_var=None):
-    """Decomposes a graded series into Lie algebra representations.
-
-    Decomposes order by order into irreducible representations.
-
-    Args:
-        series: A single sympy expression or a list of graded polynomials
-            (e.g. from PL or HS).
-        fugacities (list): The character variables (fugacities) associated
-            with the algebra.
-        algebra (str or RootSpace): The target algebra, e.g. "E6".
-        grading_var (sympy.Symbol, optional): The grading variable (e.g. t)
-            to expand the polynomial over. If provided and `series` is a
-            polynomial, returns a list of decompositions up to the max
-            degree. If None and `series` is a polynomial with 't' as a free
-            symbol, defaults to 't'.
-
-    Returns:
-        The decomposed series, where polynomials are replaced by
-        dictionaries mapping Dynkin labels (tuples) to integer
-        multiplicities. Constant integer/float coefficients (like 0 or 1)
-        are preserved as scalars.
-    """
-    import sympy as sp
-
     from mqtools.liealgebras.characters import (
-        character_decomposition,
+        adjoint_character,
+        find_fugacity_mapping,
     )
 
-    def _decompose(c):
-        if c == 0 or c == 1 or isinstance(c, (int, float)):
-            return c
+    is_sr = isinstance(series, SeriesResult)
+    raw_series = series.expr if is_sr else series
+
+    # Resolve fugacity_map if an identify_algebra dict or algebra name string
+    actual_map: dict[Any, Any] = {}
+    if isinstance(fugacity_map, dict):
+        if "mapping" in fugacity_map and isinstance(
+            fugacity_map["mapping"], dict
+        ):
+            raw_map = fugacity_map["mapping"]
+        else:
+            raw_map = fugacity_map
+    elif isinstance(fugacity_map, str):
+        alg_rank = _algebra_total_rank(fugacity_map)
+        g_var = _resolve_grading_var(series)
+        src_fugs = _resolve_symbol_list(
+            series, fugacities, grading_var=g_var, expected_rank=alg_rank
+        )
+        tgt_fugs = (
+            _resolve_symbol_list(
+                series,
+                target_fugacities,
+                grading_var=g_var,
+                expected_rank=alg_rank,
+                default_prefix="y",
+            )
+            if target_fugacities is not None
+            else [
+                sp.Symbol(f"y{i + 1}", positive=True)
+                for i in range(alg_rank or len(src_fugs))
+            ]
+        )
+        if isinstance(raw_series, list):
+            adj_coeff = raw_series[1] if len(raw_series) > 1 else raw_series[0]
+        else:
+            sr_temp = (
+                series if is_sr else SeriesResult(raw_series, grading_var=g_var)
+            )
+            deg = 2 if sr_temp.double_charge else 1
+            adj_coeff = sr_temp[deg] if sr_temp.expr.has(g_var) else raw_series
+            if adj_coeff == 0 and sr_temp.expr.has(g_var):
+                adj_coeff = sr_temp[2 if deg == 1 else 1]
+
+        target_adj = adjoint_character(fugacity_map, tgt_fugs)
+        found_map = find_fugacity_mapping(
+            sp.sympify(adj_coeff),
+            src_fugs,
+            sp.sympify(target_adj),
+            tgt_fugs,
+        )
+        if found_map is None:
+            raise ValueError(
+                f"Could not find a fugacity mapping from {src_fugs} to "
+                f"algebra '{fugacity_map}'."
+            )
+        raw_map = found_map
+    else:
+        raise TypeError(
+            f"fugacity_map must be a dict or algebra string, got "
+            f"{type(fugacity_map)}."
+        )
+
+    # Match string or Symbol keys against free symbols in series
+    free_by_name: dict[str, sp.Symbol] = {}
+    if isinstance(raw_series, list):
+        for c in raw_series:
+            if hasattr(c, "free_symbols"):
+                for s in c.free_symbols:
+                    free_by_name[s.name] = s
+    elif hasattr(raw_series, "free_symbols"):
+        for s in raw_series.free_symbols:
+            free_by_name[s.name] = s
+
+    for k, v in raw_map.items():
+        key_sym = (
+            free_by_name.get(k, sp.Symbol(k, positive=True))
+            if isinstance(k, str)
+            else free_by_name.get(k.name, k)
+            if isinstance(k, sp.Symbol)
+            else k
+        )
+        val_sym = (
+            free_by_name.get(v, sp.Symbol(v, positive=True))
+            if isinstance(v, str)
+            else v.expr
+            if isinstance(v, SeriesResult)
+            else v
+        )
+        actual_map[key_sym] = val_sym
+
+    if isinstance(raw_series, list):
+        return [
+            c.subs(actual_map) if hasattr(c, "subs") else c for c in raw_series
+        ]
+
+    rewritten = (
+        raw_series.subs(actual_map)
+        if hasattr(raw_series, "subs")
+        else raw_series
+    )
+    if is_sr:
+        return series._clone(rewritten)
+    return SeriesResult(rewritten)
+
+
+def decompose_series_characters(
+    series: Any,
+    fugacities: Any = None,
+    algebra: Any = None,
+    grading_var: str | sp.Symbol | None = None,
+    slansky: bool = False,
+) -> Any:
+    r"""Decompose a graded series order-by-order into Lie algebra irreps.
+
+    Supports both the three-argument signature
+    ``decompose_series_characters(series, fugacities, algebra)`` and the
+    two-argument shorthand ``decompose_series_characters(series, algebra)``
+    where ``fugacities`` are automatically detected from the non-grading free
+    symbols of ``series``.
+
+    Args:
+        series (SeriesResult | sp.Expr | list): A single series expression or a
+            list of graded polynomials.
+        fugacities (Sequence[sp.Symbol | str] | str | None, optional): Character
+            fugacities, or the target ``algebra`` when ``algebra is None``.
+        algebra (str | RootSpace | None, optional): Target Lie algebra (e.g.
+            ``"E6"``, ``"A2"``). Defaults to ``None``.
+        grading_var (str | sp.Symbol | None, optional): Grading variable $t$ to
+            expand over. Defaults to ``None`` (auto-detected as ``t``).
+        slansky (bool, optional): If ``True``, uses the Slansky convention for
+            Dynkin labels. Defaults to ``False``.
+
+    Returns:
+        list | dict: Decomposed series where polynomial coefficients are
+        replaced by dictionaries mapping Dynkin label tuples to multiplicities.
+    """
+    from mqtools.liealgebras.characters import character_decomposition
+    from mqtools.liealgebras.root_space import RootSpace
+
+    # Support 2-argument call decompose_series_characters(series, "A2")
+    if algebra is None and isinstance(fugacities, (str, RootSpace)):
+        algebra = fugacities
+        fugacities = None
+
+    if algebra is None:
+        raise ValueError(
+            "Target 'algebra' must be specified for character decomposition."
+        )
+
+    g_var = _resolve_grading_var(series, grading_var)
+    alg_rank = _algebra_total_rank(algebra)
+
+    # Resolve fugacities against series (or list of expressions)
+    if isinstance(series, list):
+        dummy_expr = sp.Add(
+            *[
+                c.expr if isinstance(c, SeriesResult) else sp.sympify(c)
+                for c in series
+                if c != 0
+            ]
+        )
+        resolved_fugs = _resolve_symbol_list(
+            dummy_expr, fugacities, grading_var=g_var, expected_rank=alg_rank
+        )
+    else:
+        resolved_fugs = _resolve_symbol_list(
+            series, fugacities, grading_var=g_var, expected_rank=alg_rank
+        )
+
+    def _decompose(c: Any) -> Any:
+        c_raw = c.expr if isinstance(c, SeriesResult) else c
+        if c_raw == 0 or c_raw == 1 or isinstance(c_raw, (int, float)):
+            return int(c_raw) if c_raw in (0, 1) else c_raw
+        if (
+            isinstance(c_raw, (sp.Integer, sp.Rational))
+            and not c_raw.free_symbols
+            and c_raw in (0, 1)
+        ):
+            return int(c_raw)
         try:
-            return character_decomposition(c, fugacities, algebra)
+            return character_decomposition(
+                c_raw, resolved_fugs, algebra, slansky=slansky
+            )
         except (
             ValueError,
             TypeError,
@@ -72,166 +275,282 @@ def decompose_series_characters(series, fugacities, algebra, grading_var=None):
             AttributeError,
             ZeroDivisionError,
         ) as e:
-            import warnings
-
             warnings.warn(f"Failed to decompose character: {e}", stacklevel=2)
-            return c
+            return c_raw
 
     if isinstance(series, list):
         return [_decompose(c) for c in series]
 
-    # If not a list, treat it as a polynomial
-    if grading_var is None:
-        t_sym = sp.Symbol("t")
-        if hasattr(series, "free_symbols") and t_sym in series.free_symbols:
-            grading_var = t_sym
-
-    if grading_var is not None and hasattr(series, "coeff"):
-        series = sp.expand(series)
-        max_deg = sp.degree(series, gen=grading_var)
-
-        # sp.degree returns -oo for 0, check if it's an integer
+    raw_expr = series.expr if isinstance(series, SeriesResult) else series
+    if (
+        g_var is not None
+        and hasattr(raw_expr, "free_symbols")
+        and g_var in raw_expr.free_symbols
+    ):
+        expanded = sp.expand(raw_expr)
+        max_deg = sp.degree(expanded, gen=g_var)
         if hasattr(max_deg, "is_number") and max_deg.is_number and max_deg >= 0:
             return [
-                _decompose(series.coeff(grading_var, k))
+                _decompose(
+                    expanded.subs(g_var, 0)
+                    if k == 0
+                    else expanded.coeff(g_var, k)
+                )
                 for k in range(int(max_deg) + 1)
             ]
 
-    return _decompose(series)
+    return _decompose(raw_expr)
 
 
-def collect_expansion(expr, grading_var=None):
-    """Collects terms in an expanded Hilbert Series with respect to a variable.
+def collect_expansion(
+    expr: Any, grading_var: str | sp.Symbol | None = None
+) -> SeriesResult:
+    r"""Collect terms in an expanded series with respect to ``grading_var``.
 
-    Simplifies powers (including fractional and negative), expands
-    coefficients, and collects the variable. Equivalent to Mathematica's
-    Collect[expr, grading_var].
+    Simplifies fractional and negative exponents over topological fugacities,
+    expands each coefficient, and collects terms in powers of ``grading_var``
+    (analogous to Mathematica's ``Collect[expr, grading_var]``).
 
     Args:
-        expr: Expanded Hilbert series expression.
-        grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
+        expr (SeriesResult | sp.Expr): Expanded Hilbert series expression.
+        grading_var (str | sp.Symbol | None, optional): Grading variable symbol
+            or string name. Defaults to ``t``.
 
     Returns:
-        SymPy expression collected in powers of ``grading_var``.
+        SeriesResult: Series expression collected in powers of ``grading_var``.
     """
-    import sympy as sp
+    is_sr = isinstance(expr, SeriesResult)
+    g_var = _resolve_grading_var(expr, grading_var)
+    raw_expr = expr.expr if is_sr else sp.sympify(expr)
 
-    if grading_var is None:
-        grading_var = sp.Symbol("t")
-
-    # Ensure fractional powers over topological fugacities are simplified
-    expr, reps = sp.posify(expr)
-    expr = expr.subs(reps)
-
-    expr = sp.powsimp(expr)
-    collected = sp.collect(expr, grading_var, evaluate=False)
+    pos_expr, reps = sp.posify(raw_expr)
+    clean_expr = sp.powsimp(pos_expr).subs(reps)
+    collected = sp.collect(clean_expr, g_var, evaluate=False)
 
     if isinstance(collected, dict):
-        terms = []
-        for p, coeff in collected.items():
-            terms.append(sp.expand(coeff) * p)
+        terms = [sp.expand(coeff) * p for p, coeff in collected.items()]
         res = sp.Add(*terms) if terms else sp.Integer(0)
     else:
-        # If collect didn't return a dict (e.g. no grading_var), just expand
         res = sp.expand(collected)
 
-    return res
+    if is_sr:
+        return expr._clone(res, grading_var=g_var)
+    return SeriesResult(res, grading_var=g_var)
 
 
-def omega_z2_replace(expr, omega_var):
-    """Replaces integer powers of a Z2 symmetry fugacity with Z2 equivalents.
+def omega_z2_replace(
+    expr: Any, omega_var: str | sp.Symbol = "w"
+) -> SeriesResult:
+    r"""Reduce integer powers of a $\mathbb{Z}_2$ fugacity modulo $\omega^2=1$.
 
-    omega^n -> omega if n is odd else 1.
-    Equivalent to replacing omega^2 -> 1 iteratively.
+    Replaces $\omega^n \to \omega$ for odd $n$ and $\omega^n \to 1$ for even
+    $n$.
+
+    Args:
+        expr (SeriesResult | sp.Expr): Input series or polynomial expression.
+        omega_var (str | sp.Symbol, optional): Discrete $\mathbb{Z}_2$ fugacity
+            variable or name. Defaults to ``"w"``.
+
+    Returns:
+        SeriesResult: Reduced series expression.
     """
-    return expr.replace(
-        lambda e: e.is_Pow and e.base == omega_var and e.exp.is_Integer,
-        lambda e: omega_var if e.exp % 2 != 0 else 1,
-    )
+    is_sr = isinstance(expr, SeriesResult)
+    raw_expr = expr.expr if is_sr else sp.sympify(expr)
 
-
-def to_latex(expr):
-    """Converts a sympy polynomial/expression to LaTeX.
-
-    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted
-    with subscripts.
-    """
-    import re
-
-    import sympy as sp
-
-    t = sp.Symbol("t")
-
-    expr = sp.powsimp(expr)
-    collected = sp.collect(expr, t, evaluate=False)
-
-    if isinstance(collected, dict):
-        res = sp.Integer(0)
-        for p, coeff in collected.items():
-            res += sp.expand(coeff) * p
+    if isinstance(omega_var, str):
+        target_name = omega_var
+        omega_sym = None
+        if hasattr(raw_expr, "free_symbols"):
+            for s in raw_expr.free_symbols:
+                if s.name == target_name:
+                    omega_sym = s
+                    break
+        if omega_sym is None:
+            omega_sym = sp.Symbol(target_name, positive=True)
     else:
-        res = sp.expand(collected)
+        omega_sym = omega_var
+        if hasattr(raw_expr, "free_symbols"):
+            for s in raw_expr.free_symbols:
+                if s.name == omega_var.name:
+                    omega_sym = s
+                    break
 
+    res = raw_expr.replace(
+        lambda e: e.is_Pow and e.base == omega_sym and e.exp.is_Integer,
+        lambda e: omega_sym if e.exp % 2 != 0 else sp.Integer(1),
+    )
+    if is_sr:
+        return expr._clone(res)
+    return SeriesResult(res)
+
+
+def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
+    """Replace numbered symbol names ``z0`` with subscripted ``z_0``."""
+    if not hasattr(expr, "free_symbols"):
+        return expr
     replacements = {}
-    for sym in res.free_symbols:
+    for sym in expr.free_symbols:
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:
-            new_name = f"{match.group(1)}_{match.group(2)}"
+            new_name = f"{match.group(1)}_{{{match.group(2)}}}"
             if new_name != sym.name:
                 replacements[sym] = sp.Symbol(new_name)
-
-    if replacements:
-        res = res.subs(replacements)
-
-    return sp.latex(res, order="rev-lex")
+    return expr.subs(replacements) if replacements else expr
 
 
-def to_mathematica(expr):
-    """Converts a sympy polynomial/expression to Mathematica syntax.
-
-    Variables with numbering (e.g., z0, z1, x_1) will be properly formatted
-    as arrays (e.g., z[0]).
-    """
-    import re
-
-    import sympy as sp
-    from sympy.printing.mathematica import mathematica_code
-
-    t = sp.Symbol("t")
-
-    expr = sp.powsimp(expr)
-    collected = sp.collect(expr, t, evaluate=False)
-
-    if isinstance(collected, dict):
-        res = sp.Integer(0)
-        for p, coeff in collected.items():
-            res += sp.expand(coeff) * p
-    else:
-        res = sp.expand(collected)
-
+def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
+    """Replace numbered symbol names ``z0`` with ``z(0)`` for Mathematica."""
+    if not hasattr(expr, "free_symbols"):
+        return expr
     replacements = {}
-    for sym in res.free_symbols:
+    for sym in expr.free_symbols:
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:
             func = sp.Function(match.group(1))
             replacements[sym] = func(int(match.group(2)))
+    return expr.subs(replacements) if replacements else expr
 
-    if replacements:
-        res = res.subs(replacements)
 
-    return mathematica_code(res)
+def to_latex(
+    expr: Any, grading_var: str | sp.Symbol | None = None
+) -> str:
+    r"""Convert a series or polynomial to LaTeX in ascending powers of $t$.
+
+    Numbered variables (such as ``z0``, ``z1``, ``x_1``) are formatted with
+    LaTeX subscripts ($z_{0}, z_{1}, x_{1}$), and series terms are ordered from
+    $t^0$ upward.
+
+    Args:
+        expr (SeriesResult | sp.Expr): Symbolic series or polynomial expression.
+        grading_var (str | sp.Symbol | None, optional): Grading variable $t$.
+            Defaults to ``None`` (auto-detected as ``t``).
+
+    Returns:
+        str: LaTeX representation of ``expr``.
+    """
+    g_var = _resolve_grading_var(expr, grading_var)
+    raw_expr = expr.expr if isinstance(expr, SeriesResult) else sp.sympify(expr)
+
+    terms = _extract_ascending_terms(raw_expr, g_var)
+    if terms is None:
+        sub_expr = _apply_subscript_replacements(sp.powsimp(raw_expr))
+        return sp.latex(sub_expr)
+
+    t_latex = sp.latex(_apply_subscript_replacements(g_var))
+    parts: list[str] = []
+    for deg, coeff in terms:
+        if coeff == 0:
+            continue
+        c_sub = _apply_subscript_replacements(coeff)
+        c_ltx = sp.latex(c_sub)
+
+        if deg == 0:
+            parts.append(c_ltx)
+            continue
+
+        if deg == 1:
+            t_part = t_latex
+        else:
+            t_part = f"{t_latex}^{{{sp.latex(sp.sympify(deg))}}}"
+
+        if coeff == 1:
+            parts.append(t_part)
+        elif coeff == -1:
+            parts.append(f"- {t_part}")
+        elif isinstance(coeff, sp.Add):
+            parts.append(f"\\left({c_ltx}\\right) {t_part}")
+        else:
+            parts.append(f"{c_ltx} {t_part}")
+
+    if not parts:
+        return "0"
+
+    out = parts[0]
+    for p in parts[1:]:
+        p_strip = p.strip()
+        if p_strip.startswith("-"):
+            out += f" - {p_strip[1:].strip()}"
+        else:
+            out += f" + {p_strip}"
+    return out
+
+
+def to_mathematica(
+    expr: Any, grading_var: str | sp.Symbol | None = None
+) -> str:
+    r"""Convert a series or polynomial to Mathematica in ascending powers.
+
+    Numbered variables (such as ``z0``, ``z1``, ``x_1``) are formatted as
+    indexed expressions (``z[0]``, ``z[1]``, ``x[1]``), and series terms are
+    ordered from $t^0$ upward.
+
+    Args:
+        expr (SeriesResult | sp.Expr): Symbolic series or polynomial expression.
+        grading_var (str | sp.Symbol | None, optional): Grading variable $t$.
+            Defaults to ``None`` (auto-detected as ``t``).
+
+    Returns:
+        str: Mathematica code representation of ``expr``.
+    """
+    g_var = _resolve_grading_var(expr, grading_var)
+    raw_expr = expr.expr if isinstance(expr, SeriesResult) else sp.sympify(expr)
+
+    terms = _extract_ascending_terms(raw_expr, g_var)
+    if terms is None:
+        sub_expr = _apply_mathematica_replacements(sp.powsimp(raw_expr))
+        return mathematica_code(sub_expr)
+
+    t_m = mathematica_code(_apply_mathematica_replacements(g_var))
+    parts: list[str] = []
+    for deg, coeff in terms:
+        if coeff == 0:
+            continue
+        c_sub = _apply_mathematica_replacements(coeff)
+        c_m = mathematica_code(c_sub)
+
+        if deg == 0:
+            parts.append(c_m)
+            continue
+
+        if deg == 1:
+            t_part = t_m
+        elif isinstance(deg, sp.Rational) and deg.q != 1:
+            t_part = f"{t_m}^({deg.p}/{deg.q})"
+        else:
+            t_part = f"{t_m}^{deg}"
+
+        if coeff == 1:
+            parts.append(t_part)
+        elif coeff == -1:
+            parts.append(f"-{t_part}")
+        elif isinstance(coeff, sp.Add):
+            parts.append(f"({c_m})*{t_part}")
+        else:
+            parts.append(f"{c_m}*{t_part}")
+
+    if not parts:
+        return "0"
+
+    out = parts[0]
+    for p in parts[1:]:
+        if p.startswith("-"):
+            out += f" - {p[1:]}"
+        else:
+            out += f" + {p}"
+    return out
 
 
 def _detect_palindromic_prefix(coeffs, order):
-    """Checks if a truncated coefficient array is a palindromic prefix.
+    """Check if a truncated coefficient array is a palindromic prefix.
 
-    Checks if `coeffs` (up to `order`) is the prefix of a palindromic
-    (or anti-palindromic) array of some degree D.
-    If it is, returns (True, D, sign, full_reconstructed_coeffs).
+    Checks if ``coeffs`` (up to ``order``) is the prefix of a palindromic
+    (or anti-palindromic) array of some degree $D$.
+    If it is, returns ``(True, D, sign, full_reconstructed_coeffs)``.
     """
-    # We search for a true degree D from 0 to 2*order - 1.
     for deg in range(2 * order):
-        # check palindromic
+        if any(coeffs[i] != 0 for i in range(deg + 1, order + 1)):
+            continue
+
         pal_ok = True
         pal_checked = 0
         for i in range(order + 1):
@@ -242,7 +561,7 @@ def _detect_palindromic_prefix(coeffs, order):
                     pal_ok = False
                     break
 
-        if pal_ok and pal_checked > 0:
+        if pal_ok and (pal_checked > 0 or deg == 0):
             full_coeffs = [0] * (deg + 1)
             for i in range(deg + 1):
                 if i <= order:
@@ -252,7 +571,6 @@ def _detect_palindromic_prefix(coeffs, order):
 
             return True, deg, 1, full_coeffs
 
-        # check anti-palindromic
         anti_ok = True
         anti_checked = 0
         for i in range(order + 1):
@@ -290,7 +608,7 @@ def _yield_a_vals(generators, max_sum):
             for tail in recurse(idx + 1, remaining_sum - a):
                 yield (a,) + tail
 
-    for s in range(max_sum + 1):
+    for s in list(range(1, max_sum + 1)) + [0]:
         yield from recurse(0, s)
 
 
@@ -307,10 +625,7 @@ def _poly_mul_trunc(c1, c2, order):
 
 
 def _binomial_expansion(a, d, order):
-    import math
-
     res = [0] * (order + 1)
-    # (1 - x^d)^a = sum_{k=0}^a binom(a, k) (-1)^k x^{d*k}
     for k in range(a + 1):
         deg = d * k
         if deg > order:
@@ -323,63 +638,109 @@ def _binomial_expansion(a, d, order):
 
 
 def resum_hilbert_series(
-    expr, grading_var=None, order=None, max_denom_power=50
-):
-    """Reconstructs the rational function form of a truncated polynomial.
+    expr: Any,
+    grading_var: str | sp.Symbol | None = None,
+    order: int | float | None = None,
+    max_denom_power: int = 50,
+) -> SeriesResult | None:
+    r"""Reconstruct the closed rational form of a truncated Hilbert series.
 
-    Attempts to reconstruct an unrefined Hilbert Series such that its
-    numerator is palindromic. It can aggressively mirror partial
-    palindromes to find the full function.
+    Searches for a denominator $\prod_i (1 - t^{d_i})^{a_i}$ from the positive
+    generators of the plethystic logarithm such that the resulting numerator is
+    a palindromic (or anti-palindromic) polynomial in ``grading_var``.
 
     Args:
-        expr: A sympy polynomial in `grading_var`.
-        grading_var: SymPy symbol for the grading variable. Defaults to ``t``.
-        order: The maximum order the polynomial is truncated to. If None,
-            uses degree of `expr`.
-        max_denom_power: The maximum sum of exponents in the trial denominator
-            to prevent combinatorial explosion.
+        expr (SeriesResult | sp.Expr): Truncated polynomial in ``grading_var``.
+        grading_var (str | sp.Symbol | None, optional): Grading variable symbol
+            or name. Defaults to ``t``.
+        order (int | float | None, optional): Maximum truncation order of
+            ``expr``. If ``None``, inferred from ``expr.order`` or polynomial
+            degree.
+        max_denom_power (int, optional): Upper bound on $\sum_i a_i$ in trial
+            denominators. Defaults to ``50``.
+
+    Returns:
+        SeriesResult | None: Closed rational function wrapped in
+        ``SeriesResult``, or ``None`` if no palindromic rational reconstruction
+        is found.
     """
     from .plethystics import pl
 
-    if grading_var is None:
-        grading_var = sp.Symbol("t")
+    is_sr = isinstance(expr, SeriesResult)
+    g_var = _resolve_grading_var(expr, grading_var)
+    if order is None and is_sr and expr.order is not None:
+        order = expr.order
 
-    expr = sp.expand(expr)
-    if order is None:
-        order = sp.degree(expr, gen=grading_var)
+    raw_expr = sp.expand(expr.expr if is_sr else sp.sympify(expr))
+    terms = _extract_ascending_terms(raw_expr, g_var)
+    has_half_int = terms is not None and any(
+        isinstance(d, sp.Rational) and d.q == 2 for d, _ in terms
+    )
 
-    coeffs = [expr.coeff(grading_var, i) for i in range(order + 1)]
+    if has_half_int:
+        u_var = sp.Symbol("_u_resum", positive=True)
+        u_expr = sp.expand(raw_expr.subs(g_var, u_var**2))
+        u_order = (
+            int(2 * order)
+            if order is not None
+            else int(sp.degree(u_expr, gen=u_var))
+        )
+        u_res = resum_hilbert_series(
+            u_expr,
+            grading_var=u_var,
+            order=u_order,
+            max_denom_power=max_denom_power,
+        )
+        if u_res is None:
+            return None
+        restored = u_res.expr.subs(u_var, g_var ** sp.Rational(1, 2))
+        if is_sr:
+            return expr._clone(restored, grading_var=g_var)
+        return SeriesResult(restored, grading_var=g_var, order=order)
+
+    order = (
+        int(sp.degree(raw_expr, gen=g_var)) if order is None else int(order)
+    )
+
+    coeffs = [
+        raw_expr.subs(g_var, 0) if i == 0 else raw_expr.coeff(g_var, i)
+        for i in range(order + 1)
+    ]
     min_degree = 0
     while min_degree <= order and coeffs[min_degree] == 0:
         min_degree += 1
 
     if min_degree > order:
-        return sp.Integer(0)
+        return (
+            expr._clone(sp.Integer(0), grading_var=g_var)
+            if is_sr
+            else SeriesResult(sp.Integer(0), grading_var=g_var)
+        )
 
     leading_coeff = coeffs[min_degree]
-    factor = leading_coeff * grading_var**min_degree
+    factor = leading_coeff * (g_var**min_degree)
 
-    # poly_norm is normalized to start with 1
-    poly_norm = sp.expand(expr / factor)
+    poly_norm = sp.expand(raw_expr / factor)
 
-    # We only take the PL of poly_norm up to the remaining known order
     order_limit = order - min_degree
-    pl_res = pl(poly_norm, [grading_var], order=order_limit)
-    pl_res = sp.expand(pl_res)
+    pl_res = pl(poly_norm, [g_var], order=order_limit)
+    pl_expr = sp.expand(
+        pl_res.expr if isinstance(pl_res, SeriesResult) else pl_res
+    )
 
-    # Extract generators (positive coefficients in PL)
     generators = []
     for i in range(1, order_limit + 1):
-        c = pl_res.coeff(grading_var, i)
-        if c > 0:
+        c = pl_expr.coeff(g_var, i)
+        if c.is_number and c > 0:
             generators.append((i, int(c)))
 
     poly_norm_coeffs = [
-        int(poly_norm.coeff(grading_var, i)) for i in range(order_limit + 1)
+        int(
+            poly_norm.subs(g_var, 0) if i == 0 else poly_norm.coeff(g_var, i)
+        )
+        for i in range(order_limit + 1)
     ]
 
-    # We yield combinations of powers for denominators bounded by
-    # max_denom_power
     for a_vals in _yield_a_vals(generators, max_denom_power):
         denom_coeffs = [1] + [0] * order_limit
         for (d, _c), a in zip(generators, a_vals, strict=False):
@@ -398,17 +759,16 @@ def resum_hilbert_series(
         )
 
         if pal:
-            # We found a prefix that matches a palindrome.
-            # Reconstruct the numerator symbolically
             full_num = sum(
-                c * grading_var**i for i, c in enumerate(full_coeffs)
+                c * (g_var**i) for i, c in enumerate(full_coeffs)
             )
-
-            # Construct the final denominator symbolically for the output
             denom = sp.Integer(1)
             for (d, _c), a in zip(generators, a_vals, strict=False):
                 if a > 0:
-                    denom *= (1 - grading_var**d) ** a
-            return factor * (full_num / denom)
+                    denom *= (1 - g_var**d) ** a
+            rational_expr = factor * (full_num / denom)
+            if is_sr:
+                return expr._clone(rational_expr, grading_var=g_var)
+            return SeriesResult(rational_expr, grading_var=g_var, order=order)
 
     return None

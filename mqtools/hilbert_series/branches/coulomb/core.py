@@ -9,14 +9,17 @@ Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import sympy as sp
 
+from ...result import SeriesResult
 from .evaluation import (
     _average_twisted_hs,
     _evaluate_hs_coulomb,
+    _resolve_refined_set,
 )
 
 
@@ -74,10 +77,130 @@ def _combine_flux_series(
             return sp.expand(hs_int + hs_half)
 
 
+def _postprocess_coulomb_result(
+    quiver: Quiver,
+    res: list | sp.Expr,
+    order: int | float | None,
+    as_list: bool,
+    eff_refined: bool | Sequence[int] | set[int],
+    unrefine_nodes: Sequence[int] | int | None,
+    fugacities: dict | Sequence | None,
+    double_charge: bool,
+    branch: str,
+    has_ortho: bool,
+) -> list | SeriesResult:
+    """Wrap Coulomb branch output in SeriesResult and apply fugacities."""
+    if as_list and isinstance(res, list) and fugacities is None:
+        return res
+
+    node_fugacities: dict[int, tuple[sp.Symbol, ...]] = {}
+    if not has_ortho:
+        refined_set = _resolve_refined_set(quiver, eff_refined, unrefine_nodes)
+        free_by_name = (
+            {s.name: s for s in res.free_symbols}
+            if isinstance(res, sp.Basic)
+            else {}
+        )
+        for n in sorted(refined_set):
+            if f"z{n}" in free_by_name:
+                node_fugacities[n] = (free_by_name[f"z{n}"],)
+            elif f"z_{n}" in free_by_name:
+                node_fugacities[n] = (free_by_name[f"z_{n}"],)
+            elif not free_by_name:
+                node_fugacities[n] = (sp.Symbol(f"z{n}", positive=True),)
+
+    sub_dict: dict[Any, Any] = {}
+    if fugacities is not None:
+        if isinstance(fugacities, dict):
+            for k, v in fugacities.items():
+                if isinstance(v, str):
+                    v_sym = sp.Symbol(v, positive=True)
+                elif isinstance(v, (list, tuple)) and len(v) == 1:
+                    v_sym = (
+                        sp.Symbol(v[0], positive=True)
+                        if isinstance(v[0], str)
+                        else sp.sympify(v[0])
+                    )
+                else:
+                    v_sym = sp.sympify(v)
+
+                if isinstance(k, (int, np.integer)):
+                    k_int = int(k)
+                    for nm in (f"z{k_int}", f"z_{k_int}"):
+                        sub_dict[sp.Symbol(nm, positive=True)] = v_sym
+                        sub_dict[sp.Symbol(nm)] = v_sym
+                    if isinstance(v_sym, sp.Symbol):
+                        node_fugacities[k_int] = (v_sym,)
+                elif isinstance(k, str):
+                    sub_dict[sp.Symbol(k, positive=True)] = v_sym
+                    sub_dict[sp.Symbol(k)] = v_sym
+                    if k.startswith("z_") and k[2:].isdigit():
+                        idx_k = int(k[2:])
+                        sub_dict[sp.Symbol(f"z{idx_k}", positive=True)] = v_sym
+                        sub_dict[sp.Symbol(f"z{idx_k}")] = v_sym
+                        if isinstance(v_sym, sp.Symbol):
+                            node_fugacities[idx_k] = (v_sym,)
+                    elif k.startswith("z") and k[1:].isdigit():
+                        idx_k = int(k[1:])
+                        sub_dict[sp.Symbol(f"z_{idx_k}", positive=True)] = v_sym
+                        sub_dict[sp.Symbol(f"z_{idx_k}")] = v_sym
+                        if isinstance(v_sym, sp.Symbol):
+                            node_fugacities[idx_k] = (v_sym,)
+                elif isinstance(k, sp.Basic):
+                    sub_dict[k] = v_sym
+        elif isinstance(fugacities, (list, tuple)):
+            if has_ortho and len(fugacities) >= 1:
+                v0 = fugacities[0]
+                v_sym = (
+                    sp.Symbol(v0, positive=True)
+                    if isinstance(v0, str)
+                    else sp.sympify(v0)
+                )
+                sub_dict[sp.Symbol("w", positive=True)] = v_sym
+                sub_dict[sp.Symbol("w")] = v_sym
+            else:
+                active_nodes = sorted(node_fugacities.keys())
+                for n_idx, v in zip(active_nodes, fugacities, strict=False):
+                    v_sym = (
+                        sp.Symbol(v, positive=True)
+                        if isinstance(v, str)
+                        else sp.sympify(v)
+                    )
+                    for nm in (f"z{n_idx}", f"z_{n_idx}"):
+                        sub_dict[sp.Symbol(nm, positive=True)] = v_sym
+                        sub_dict[sp.Symbol(nm)] = v_sym
+                    if isinstance(v_sym, sp.Symbol):
+                        node_fugacities[n_idx] = (v_sym,)
+        if sub_dict and isinstance(res, sp.Basic):
+            res = sp.expand(res.subs(sub_dict))
+
+    if isinstance(res, list):
+        if sub_dict:
+            return [
+                sp.expand(sp.sympify(item).subs(sub_dict))
+                if isinstance(item, sp.Basic)
+                else item
+                for item in res
+            ]
+        return res
+
+    sr = SeriesResult(
+        res,
+        grading_var=sp.Symbol("t", positive=True),
+        order=order,
+        branch=branch,
+        node_fugacities=node_fugacities,
+        double_charge=double_charge,
+    )
+    if as_list:
+        return sr.to_list(order=order)
+    return sr
+
+
 def hilbert_series_coulomb_branch(
     quiver: Quiver,
     order: int | float | None = 10,
-    refined: bool = False,
+    refined: bool | Sequence[int] | set[int] = False,
     as_list: bool = False,
     max_flux: int | None = None,
     decoupling_node: int | bool | None = None,
@@ -87,23 +210,27 @@ def hilbert_series_coulomb_branch(
     dp_state_threshold: int = 1000000,
     num_cpus: int = 1,
     force_dfs: bool = False,
-) -> list | sp.Expr:
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
+) -> list | SeriesResult:
     """Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 
     This function implements the monopole formula. It automatically determines
     whether to use a Dynamic Programming (DP) algorithm or Depth-First Search
     (DFS) algorithm based on the estimated computational complexity (width of
     the gauge node dependency graph). For orthosymplectic quivers, it evaluates
-    both integer and half-integer flux sectors and returns them as a tuple.
+    both integer and half-integer flux sectors.
 
     Args:
         quiver (Quiver): The quiver diagram object.
         order (int | float | None): The maximum order of the t expansion.
             Defaults to 10.
-        refined (bool): If True, retains global symmetry fugacities
-            (topological fugacities). Defaults to False.
+        refined (bool | Sequence[int] | set[int]): If True, retains global
+            symmetry fugacities (topological fugacities) for all unitary gauge
+            nodes. If a sequence or set of node indices is given, refines only
+            those nodes. Defaults to False.
         as_list (bool): If True, returns a list of coefficients. If False,
-            returns a sympy expression. Defaults to False.
+            returns a ``SeriesResult`` object. Defaults to False.
         max_flux (int | None, optional): The maximum flux value to truncate the
             infinite sum. Defaults to `order`.
         decoupling_node (int | bool | None, optional): Whether to decouple an
@@ -120,16 +247,30 @@ def hilbert_series_coulomb_branch(
             execution. Defaults to 1.
         force_dfs (bool): If True, forces the use of the DFS algorithm.
             Defaults to False.
+        unrefine_nodes (Sequence[int] | int | None, optional): Gauge node
+            index or indices whose topological fugacity is set to $1$ during
+            kernel evaluation. Defaults to None.
+        fugacities (dict | Sequence | None, optional): Custom topological
+            fugacity names or symbols, specified either as a mapping
+            ``{node_id: name_or_symbol}`` or a sequence. Defaults to None.
 
     Returns:
-        list | sp.Expr: The evaluated Coulomb branch Hilbert series. For
-            orthosymplectic quivers, this is the unified sum of integer and
-            half-integer flux sectors (weighted by discrete fugacity w if
-            refined=True, or w=1 if refined=False).
+        list | SeriesResult: The evaluated Coulomb branch Hilbert series.
     """
     if max_flux is None:
         max_flux = order
-    2 * order
+
+    eff_refined: bool | Sequence[int] | set[int] = refined
+    if fugacities is not None and refined is False and unrefine_nodes is None:
+        if isinstance(fugacities, dict):
+            int_keys = [
+                int(k)
+                for k in fugacities
+                if isinstance(k, (int, np.integer)) and not isinstance(k, bool)
+            ]
+            eff_refined = int_keys if int_keys else True
+        else:
+            eff_refined = True
 
     has_ortho = False
     has_unitary = False
@@ -142,7 +283,7 @@ def hilbert_series_coulomb_branch(
             elif alg == "U":
                 has_unitary = True
 
-    if has_ortho and has_unitary and refined:
+    if has_ortho and has_unitary and bool(eff_refined):
         warnings.warn(
             "Continuous topological fugacities for unitary nodes are currently "
             "not implemented in mixed orthosymplectic-unitary quivers; "
@@ -184,11 +325,11 @@ def hilbert_series_coulomb_branch(
             half_integer=True,
             double_charge=double_charge,
         )
-        return _combine_flux_series(
-            hs_int, hs_half, as_list=as_list, refined=refined
+        res = _combine_flux_series(
+            hs_int, hs_half, as_list=as_list, refined=bool(eff_refined)
         )
     else:
-        return _evaluate_hs_coulomb(
+        res = _evaluate_hs_coulomb(
             quiver,
             max_flux,
             order,
@@ -199,16 +340,30 @@ def hilbert_series_coulomb_branch(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            refined,
+            eff_refined,
             half_integer=False,
             double_charge=double_charge,
+            unrefine_nodes=unrefine_nodes,
         )
+
+    return _postprocess_coulomb_result(
+        quiver=quiver,
+        res=res,
+        order=order,
+        as_list=as_list,
+        eff_refined=eff_refined,
+        unrefine_nodes=unrefine_nodes,
+        fugacities=fugacities,
+        double_charge=double_charge,
+        branch="coulomb",
+        has_ortho=has_ortho,
+    )
 
 
 def hilbert_series_coulomb_branch_wreathed(
     quiver: Quiver,
     order: int | float | None = 10,
-    refined: bool = False,
+    refined: bool | Sequence[int] | set[int] = False,
     as_list: bool = False,
     group: str | list | None = None,
     generators: list | None = None,
@@ -220,7 +375,9 @@ def hilbert_series_coulomb_branch_wreathed(
     dp_state_threshold: int = 1000000,
     num_cpus: int = 1,
     force_dfs: bool = False,
-) -> list | sp.Expr:
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
+) -> list | SeriesResult:
     """Computes Wreathed Coulomb Branch Hilbert Series of quiver theory.
 
     This function computes the twisted Hilbert series by averaging over
@@ -231,10 +388,11 @@ def hilbert_series_coulomb_branch_wreathed(
         quiver (Quiver): The quiver diagram object.
         order (int | float | None): The maximum order of the t expansion.
             Defaults to 10.
-        refined (bool): If True, retains global symmetry fugacities. Defaults
-            to False.
+        refined (bool | Sequence[int] | set[int]): If True, retains global
+            symmetry fugacities. If a sequence or set of node indices is
+            provided, refines only those nodes. Defaults to False.
         as_list (bool): If True, returns a list of coefficients. If False,
-            returns a sympy expression. Defaults to False.
+            returns a ``SeriesResult`` object. Defaults to False.
         group (str | list | None, optional): Explicit group elements
             (permutations) to average over.
         generators (list | None, optional): Group generators to construct the
@@ -255,12 +413,14 @@ def hilbert_series_coulomb_branch_wreathed(
             Defaults to 1.
         force_dfs (bool): If True, forces the use of the DFS algorithm.
             Defaults to False.
+        unrefine_nodes (Sequence[int] | int | None, optional): Gauge node
+            index or indices whose topological fugacity is set to $1$ during
+            kernel evaluation. Defaults to None.
+        fugacities (dict | Sequence | None, optional): Custom topological
+            fugacity names or symbols. Defaults to None.
 
     Returns:
-        list | sp.Expr: Averaged twisted Coulomb branch Hilbert series. For
-            orthosymplectic quivers, this is the unified sum of integer and
-            half-integer flux sectors (weighted by discrete fugacity w if
-            refined=True, or w=1 if refined=False).
+        list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
     """
     from mqtools.analysis import generate_subgroup, get_symmetries
 
@@ -275,6 +435,18 @@ def hilbert_series_coulomb_branch_wreathed(
     if max_flux is None:
         max_flux = order
 
+    eff_refined: bool | Sequence[int] | set[int] = refined
+    if fugacities is not None and refined is False and unrefine_nodes is None:
+        if isinstance(fugacities, dict):
+            int_keys = [
+                int(k)
+                for k in fugacities
+                if isinstance(k, (int, np.integer)) and not isinstance(k, bool)
+            ]
+            eff_refined = int_keys if int_keys else True
+        else:
+            eff_refined = True
+
     has_ortho = False
     has_unitary = False
     for n in quiver.graph.nodes():
@@ -286,7 +458,7 @@ def hilbert_series_coulomb_branch_wreathed(
             elif alg == "U":
                 has_unitary = True
 
-    if has_ortho and has_unitary and refined:
+    if has_ortho and has_unitary and bool(eff_refined):
         warnings.warn(
             "Continuous topological fugacities for unitary nodes are currently "
             "not implemented in mixed orthosymplectic-unitary quivers; "
@@ -330,11 +502,11 @@ def hilbert_series_coulomb_branch_wreathed(
             half_integer=True,
             double_charge=double_charge,
         )
-        return _combine_flux_series(
-            hs_int, hs_half, as_list=as_list, refined=refined
+        res = _combine_flux_series(
+            hs_int, hs_half, as_list=as_list, refined=bool(eff_refined)
         )
     else:
-        return _average_twisted_hs(
+        res = _average_twisted_hs(
             quiver,
             group_elements,
             max_flux,
@@ -346,7 +518,22 @@ def hilbert_series_coulomb_branch_wreathed(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            refined,
+            eff_refined,
             False,
             double_charge,
+            unrefine_nodes=unrefine_nodes,
         )
+
+    return _postprocess_coulomb_result(
+        quiver=quiver,
+        res=res,
+        order=order,
+        as_list=as_list,
+        eff_refined=eff_refined,
+        unrefine_nodes=unrefine_nodes,
+        fugacities=fugacities,
+        double_charge=double_charge,
+        branch="wreathed",
+        has_ortho=has_ortho,
+    )
+

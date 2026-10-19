@@ -80,6 +80,7 @@ def group_isomorphic_branches(
             == n2.get("_is_gauge_fixed", False)
             and n1.get("_is_cut_vertex", False)
             == n2.get("_is_cut_vertex", False)
+            and n1.get("_is_refined", True) == n2.get("_is_refined", True)
         )
 
         nf1 = n1.get("_num_fluxes")

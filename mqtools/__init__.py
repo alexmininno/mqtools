@@ -99,6 +99,7 @@ from .generation_worker import (
 from .hilbert_series import (
     PolySeries,
     ResPoly,
+    SeriesResult,
     collect_expansion,
     decompose_branches,
     decompose_series_characters,
@@ -116,6 +117,7 @@ from .hilbert_series import (
     hilbert_series_coulomb_branch_wreathed,
     hilbert_series_higgs_branch,
     hwg_to_hs,
+    integrate_series,
     local_monopole_dim_2x,
     mixing_dim_2x,
     omega_z2_replace,
@@ -129,6 +131,7 @@ from .hilbert_series import (
     rewrite_in_fugacities,
     to_latex,
     to_mathematica,
+    unrefine,
 )
 from .liealgebras import (
     BranchingEngine,
@@ -238,6 +241,7 @@ __all__ = [
     "RepresentationList",
     "ResPoly",
     "RootSpace",
+    "SeriesResult",
     "StarQuiverDatabase",
     "SubQuiver",
     "SubQuiverIterator",
@@ -314,6 +318,7 @@ __all__ = [
     "hwg_to_hs",
     "identify_algebra",
     "index_of",
+    "integrate_series",
     "interactive_spine_plot",
     "irrep_character",
     "is_complex_irrep",
@@ -375,6 +380,7 @@ __all__ = [
     "to_latex",
     "to_mathematica",
     "to_tikz",
+    "unrefine",
     "utils",
     "validate_excess",
     "var",

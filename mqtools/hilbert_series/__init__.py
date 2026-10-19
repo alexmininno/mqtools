@@ -26,12 +26,14 @@ from .branches.higgs import (
     hilbert_series_higgs_branch,
 )
 from .core import _CallableHilbertSeriesModule, hilbert_series
+from .result import SeriesResult, unrefine
 from .utils.factorization import (
     decompose_branches,
     find_cut_vertices,
     group_isomorphic_branches,
 )
 from .utils.hwg import highest_weight_generating_function, hwg_to_hs
+from .utils.integration import integrate_series
 from .utils.plethystics import (
     PolySeries,
     pe,
@@ -53,6 +55,7 @@ from .utils.utils import (
 __all__ = [
     "PolySeries",
     "ResPoly",
+    "SeriesResult",
     "collect_expansion",
     "decompose_branches",
     "decompose_series_characters",
@@ -70,6 +73,7 @@ __all__ = [
     "hilbert_series_coulomb_branch_wreathed",
     "hilbert_series_higgs_branch",
     "hwg_to_hs",
+    "integrate_series",
     "local_monopole_dim_2x",
     "mixing_dim_2x",
     "omega_z2_replace",
@@ -83,6 +87,7 @@ __all__ = [
     "rewrite_in_fugacities",
     "to_latex",
     "to_mathematica",
+    "unrefine",
 ]
 
 sys.modules[__name__].__class__ = _CallableHilbertSeriesModule

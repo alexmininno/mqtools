@@ -4,8 +4,11 @@ Evaluates the Molien--Weyl formula by computing matrix integrals over the
 compact gauge group using Haar measures and plethystic exponentials.
 """
 
+from typing import Any
+
 import sympy as sp
 
+from mqtools.hilbert_series.result import SeriesResult
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 from mqtools.liealgebras.characters import (
     adjoint_character,
@@ -16,12 +19,47 @@ from mqtools.liealgebras.characters import (
 from .utils import ResPoly, get_dynkin
 
 
+def _resolve_custom_flavor_syms(spec, count: int) -> list[sp.Expr]:
+    """Coerce a custom flavor fugacity specification into symbols or 1."""
+    if spec == 1 or spec is False:
+        return [sp.Integer(1)] * count
+    if isinstance(spec, sp.Basic):
+        return [spec] * count if count > 1 and spec == 1 else [spec]
+    if isinstance(spec, str):
+        if spec.strip() == "1":
+            return [sp.Integer(1)] * count
+        if "," in spec or " " in spec:
+            parts = [
+                p.strip() for p in spec.replace(",", " ").split() if p.strip()
+            ]
+            return [
+                sp.Integer(1) if p == "1" else sp.Symbol(p)
+                for p in parts
+            ]
+        if count == 1:
+            return [sp.Symbol(spec)]
+        return [sp.Symbol(f"{spec}_{i + 1}") for i in range(count)]
+    if isinstance(spec, (list, tuple)):
+        out = []
+        for s in spec:
+            if s == 1 or s == "1" or s is False:
+                out.append(sp.Integer(1))
+            elif isinstance(s, sp.Basic):
+                out.append(s)
+            else:
+                out.append(sp.Symbol(str(s)))
+        return out
+    return [sp.Symbol(str(spec))]
+
+
 def _evaluate_hs_higgs(
     quiver,
     order=10,
     max_mem_gb: float = 0.0,
     max_terms=10_000_000,
     refined=True,
+    unrefine_nodes=None,
+    fugacities=None,
     as_list=False,
     verbose=False,
     slansky=False,
@@ -40,8 +78,15 @@ def _evaluate_hs_higgs(
             to 0.0.
         max_terms (int): Maximum terms to keep in the polynomial series.
             Defaults to 10_000_000.
-        refined (bool): Whether to keep the flavor fugacities unrefined.
-            Defaults to True.
+        refined (bool | Sequence[int]): Whether to keep flavor fugacities
+            refined, or a collection of flavor node indices to refine. Defaults
+            to True.
+        unrefine_nodes (Sequence[int] | int | None, optional): Flavor node
+            indices to exclude from refinement when ``refined=True``. Defaults
+            to None.
+        fugacities (dict | Sequence | str | None, optional): Custom flavor
+            fugacity mapping ``{node_idx: symbols}`` or symbol list. Defaults to
+            None.
         as_list (bool): Whether to return the series as a list of
             coefficients. Defaults to False.
         verbose (bool): Whether to print progress. Defaults to False.
@@ -50,7 +95,7 @@ def _evaluate_hs_higgs(
             Defaults to False.
 
     Returns:
-        sympy.Expr or list: The Hilbert series evaluated as a formal expansion
+        SeriesResult or list: The Hilbert series evaluated as a formal expansion
             in the fugacity t.
     """
     if verbose:
@@ -68,6 +113,28 @@ def _evaluate_hs_higgs(
     flavor_node_indices = [
         i for i in sorted_indices if quiver.graph.nodes[i]["data"].is_flavor
     ]
+
+    if isinstance(refined, (list, tuple, set)):
+        refined_flavor_set = {int(i) for i in refined} & set(
+            flavor_node_indices
+        )
+    elif refined or fugacities is not None:
+        refined_flavor_set = set(flavor_node_indices)
+    else:
+        refined_flavor_set = set()
+
+    if unrefine_nodes is not None:
+        if isinstance(unrefine_nodes, int):
+            refined_flavor_set.discard(unrefine_nodes)
+        else:
+            refined_flavor_set -= {int(i) for i in unrefine_nodes}
+
+    if isinstance(fugacities, dict):
+        for k, v in fugacities.items():
+            if v == 1 or v is False:
+                refined_flavor_set.discard(int(k))
+
+    any_refined = len(refined_flavor_set) > 0
 
     is_enhanced_flavor = {}
     for idx in flavor_node_indices:
@@ -87,7 +154,24 @@ def _evaluate_hs_higgs(
     # 1. Setup Variables
     gauge_vars = []
     flavor_vars = []
+    unrefined_flavor_vars = []
     node_to_vars = {}
+    node_fugacities: dict[int, tuple[sp.Symbol, ...]] = {}
+
+    # Normalize sequence fugacities if not a dict
+    seq_fugacities_map: dict[int, Any] = {}
+    if fugacities is not None and not isinstance(fugacities, dict):
+        if isinstance(fugacities, (list, tuple)) and len(fugacities) == len(
+            flavor_node_indices
+        ):
+            for f_idx, spec in zip(
+                flavor_node_indices, fugacities, strict=False
+            ):
+                seq_fugacities_map[f_idx] = spec
+                if spec == 1 or spec is False:
+                    refined_flavor_set.discard(f_idx)
+        elif len(flavor_node_indices) == 1:
+            seq_fugacities_map[flavor_node_indices[0]] = fugacities
 
     for idx in sorted_indices:
         data = quiver.graph.nodes[idx]["data"]
@@ -100,17 +184,16 @@ def _evaluate_hs_higgs(
 
         if alg_rank > 0 or (is_enhanced and dim_n > 0):
             if is_enhanced:
-                na_vars = [sp.Symbol(f"yf{idx}_{i + 1}") for i in range(dim_n)]
-                flavor_vars.extend(na_vars)
+                na_vars = [
+                    sp.Symbol(f"yf{idx}_{i + 1}")
+                    for i in range(dim_n)
+                ]
             else:
                 prefix = "yf" if data.is_flavor else "y"
                 na_vars = [
-                    sp.Symbol(f"{prefix}{idx}_{i + 1}") for i in range(alg_rank)
+                    sp.Symbol(f"{prefix}{idx}_{i + 1}")
+                    for i in range(alg_rank)
                 ]
-                if data.is_flavor:
-                    flavor_vars.extend(na_vars)
-                else:
-                    gauge_vars.extend(na_vars)
         else:
             na_vars = []
 
@@ -123,16 +206,50 @@ def _evaluate_hs_higgs(
                     if data.is_flavor
                     else sp.Symbol(f"x{idx}")
                 )
-                if data.is_flavor:
-                    flavor_vars.append(u1_var)
-                else:
-                    gauge_vars.append(u1_var)
             else:
                 u1_var = sp.Integer(1)
         else:
             u1_var = sp.Integer(1)
 
+        if data.is_flavor:
+            node_syms = list(na_vars) + (
+                [u1_var] if isinstance(u1_var, sp.Symbol) else []
+            )
+            custom_spec = None
+            if isinstance(fugacities, dict) and idx in fugacities:
+                custom_spec = fugacities[idx]
+            elif idx in seq_fugacities_map:
+                custom_spec = seq_fugacities_map[idx]
+
+            if custom_spec is not None and node_syms:
+                custom_syms = _resolve_custom_flavor_syms(
+                    custom_spec, len(node_syms)
+                )
+                if len(custom_syms) == len(node_syms):
+                    na_vars = custom_syms[: len(na_vars)]
+                    if isinstance(u1_var, sp.Symbol):
+                        u1_var = custom_syms[-1]
+                    node_syms = [
+                        s for s in custom_syms if isinstance(s, sp.Symbol)
+                    ]
+                elif len(custom_syms) == len(na_vars) and len(na_vars) > 0:
+                    na_vars = custom_syms
+                    node_syms = [
+                        s for s in custom_syms if isinstance(s, sp.Symbol)
+                    ] + ([u1_var] if isinstance(u1_var, sp.Symbol) else [])
+            if idx in refined_flavor_set and node_syms:
+                flavor_vars.extend(node_syms)
+                node_fugacities[idx] = tuple(node_syms)
+            else:
+                unrefined_flavor_vars.extend(node_syms)
+        else:
+            gauge_vars.extend(na_vars)
+            if isinstance(u1_var, sp.Symbol):
+                gauge_vars.append(u1_var)
+
         node_to_vars[idx] = (na_vars, u1_var)
+
+    any_refined = len(flavor_vars) > 0
 
     # U(1) decoupling early
     x_decouple = None
@@ -145,20 +262,31 @@ def _evaluate_hs_higgs(
         if x_decouple:
             gauge_vars.remove(x_decouple)
 
-    gauge_vars + flavor_vars
     actual_vars = list(gauge_vars)
-    if refined:
+    if any_refined:
         actual_vars.extend(flavor_vars)
 
     var_to_idx = {v: i for i, v in enumerate(actual_vars)}
+    actual_by_name = {v.name: v for v in actual_vars}
     num_vars = len(actual_vars)
 
     def prepare_expr(expr):
+        raw = expr.expr if isinstance(expr, SeriesResult) else expr
         if x_decouple:
-            expr = expr.subs(x_decouple, 1)
-        if not refined and flavor_vars:
-            expr = expr.subs(dict.fromkeys(flavor_vars, 1))
-        return expr
+            raw = raw.subs(x_decouple, 1)
+        if unrefined_flavor_vars:
+            raw = raw.subs(dict.fromkeys(unrefined_flavor_vars, 1))
+        if not any_refined and flavor_vars:
+            raw = raw.subs(dict.fromkeys(flavor_vars, 1))
+        if hasattr(raw, "free_symbols") and raw.free_symbols:
+            rep = {
+                s: actual_by_name[s.name]
+                for s in raw.free_symbols
+                if s.name in actual_by_name and s != actual_by_name[s.name]
+            }
+            if rep:
+                raw = raw.xreplace(rep)
+        return raw
 
     poly_min_free_gb = float(max_mem_gb)
 
@@ -444,7 +572,7 @@ def _evaluate_hs_higgs(
         for p in res_orders:
             if not p:
                 out_list.append(0)
-            elif not refined:
+            elif not any_refined:
                 val = p.get_constant_term()
                 out_list.append(
                     round(val.real) if isinstance(val, complex) else round(val)
@@ -459,7 +587,7 @@ def _evaluate_hs_higgs(
         if not p:
             continue
         t_pow = sp.Rational(i, 2)
-        if not refined:
+        if not any_refined:
             val = p.get_constant_term()
             coeff = round(val.real) if isinstance(val, complex) else round(val)
             res_expr += coeff * (t_sym**t_pow)
@@ -467,4 +595,13 @@ def _evaluate_hs_higgs(
             coeff = sp.expand(p.to_sympy())
             res_expr += coeff * (t_sym**t_pow)
 
-    return res_expr
+    return SeriesResult(
+        res_expr,
+        grading_var=t_sym,
+        fugacities=flavor_vars if any_refined else [],
+        order=order,
+        branch="higgs",
+        node_fugacities=node_fugacities,
+        double_charge=False,
+    )
+

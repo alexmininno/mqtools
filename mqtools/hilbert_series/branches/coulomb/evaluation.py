@@ -34,6 +34,45 @@ from .utils import (
 )
 
 
+def _resolve_refined_set(
+    quiver, refined, unrefine_nodes=None, fugacities=None
+) -> set[int]:
+    """Resolve the active set of refined gauge node indices."""
+    all_gauge = sorted(
+        u
+        for u in quiver.graph.nodes()
+        if not getattr(quiver.graph.nodes[u]["data"], "is_flavor", False)
+    )
+    all_gauge_set = set(all_gauge)
+    if isinstance(refined, (list, tuple, set)):
+        ref_set = {int(u) for u in refined} & all_gauge_set
+    elif refined is True or (refined is False and fugacities is not None):
+        ref_set = set(all_gauge_set)
+    else:
+        return set()
+
+    if unrefine_nodes is not None:
+        if isinstance(unrefine_nodes, int) and not isinstance(
+            unrefine_nodes, bool
+        ):
+            ref_set.discard(unrefine_nodes)
+        else:
+            ref_set -= {int(u) for u in unrefine_nodes}
+
+    if isinstance(fugacities, dict):
+        for k, v in fugacities.items():
+            if isinstance(k, int) and (v == 1 or v == "1" or v is False):
+                ref_set.discard(k)
+    elif isinstance(fugacities, (list, tuple)) and len(fugacities) == len(
+        all_gauge
+    ):
+        for u, v in zip(all_gauge, fugacities, strict=False):
+            if v == 1 or v == "1" or v is False:
+                ref_set.discard(u)
+
+    return ref_set
+
+
 def _evaluate_hs_coulomb(
     quiver,
     max_flux=None,
@@ -50,6 +89,8 @@ def _evaluate_hs_coulomb(
     double_charge=False,
     is_branch_eval=False,
     cut_vertex=None,
+    unrefine_nodes=None,
+    fugacities=None,
 ):
     """Numba-optimized Coulomb Branch Hilbert Series computation.
 
@@ -73,8 +114,9 @@ def _evaluate_hs_coulomb(
             Defaults to 1.
         force_dfs (bool): If True, forces depth-first search summation.
             Defaults to False.
-        refined (bool): If True, retains topological fugacities ``z_i``.
-            Defaults to False.
+        refined (bool | Sequence[int] | set[int]): If True or a collection of
+            node indices, retains topological fugacities ``z_i`` for those
+            nodes. Defaults to False.
         half_integer (bool): If True, evaluates the half-integer magnetic flux
             sector. Defaults to False.
         double_charge (bool): If True, rescales powers of ``t`` by 2. Defaults
@@ -83,6 +125,10 @@ def _evaluate_hs_coulomb(
             Defaults to False.
         cut_vertex (int | None): Pivotal cut vertex index for branch
             decomposition. Defaults to None.
+        unrefine_nodes (Sequence[int] | int | None): Node indices to exclude
+            from refinement. Defaults to None.
+        fugacities (dict | Sequence | None): Custom topological fugacity
+            mapping. Defaults to None.
 
     Returns:
         list | sp.Expr | tuple: Evaluated Hilbert series coefficients, symbolic
@@ -362,7 +408,26 @@ def _evaluate_hs_coulomb(
         dp_state_threshold,
     )
 
-    if not refined and is_branch_eval:
+    if isinstance(refined, set) and is_branch_eval:
+        refined_set = refined & set(gauge_nodes)
+        is_refined = True
+        pack_set = set(refined)
+    else:
+        refined_set = _resolve_refined_set(
+            quiver, refined, unrefine_nodes, fugacities
+        )
+        is_refined = len(refined_set) > 0
+        pack_set = set(refined_set)
+        if (
+            is_refined
+            and isinstance(decoupling_node, int)
+            and not isinstance(decoupling_node, bool)
+            and decoupling_node in quiver.graph
+            and quiver.graph.nodes[decoupling_node]["data"].rank > 1
+        ):
+            pack_set.add(decoupling_node)
+
+    if not is_refined and is_branch_eval:
         bits_arr = np.zeros(num_nodes, dtype=np.int32)
         total_bits = 0
         for idx in range(num_nodes):
@@ -426,8 +491,8 @@ def _evaluate_hs_coulomb(
         if cv is not None:
             branches = decompose_branches(quiver, cv)
 
-            # Temporarily mark the gauge_fixed node so it doesn't match other
-            # nodes
+            # Temporarily mark the gauge_fixed node and refinement state so
+            # isomorphic branch grouping respects selective refinement
             if (
                 decoupling_node is not False
                 and decoupling_node is not None
@@ -437,6 +502,10 @@ def _evaluate_hs_coulomb(
                 quiver.graph.nodes[decoupling_node]["_is_gauge_fixed"] = True
 
             quiver.graph.nodes[cv]["_is_cut_vertex"] = True
+            for u_mark in quiver.graph.nodes():
+                quiver.graph.nodes[u_mark]["_is_refined"] = (
+                    u_mark in refined_set
+                )
 
             # Note: group_isomorphic_branches returns a list of tuples
             # (branch_nodes, multiplicity)
@@ -450,6 +519,8 @@ def _evaluate_hs_coulomb(
             ):
                 del quiver.graph.nodes[decoupling_node]["_is_gauge_fixed"]
             del quiver.graph.nodes[cv]["_is_cut_vertex"]
+            for u_mark in quiver.graph.nodes():
+                quiver.graph.nodes[u_mark].pop("_is_refined", None)
 
             cv_idx = gauge_nodes.index(cv)
             cv_alg = getattr(quiver.graph.nodes[cv]["data"], "algebra", "U")
@@ -480,14 +551,14 @@ def _evaluate_hs_coulomb(
                     dp_state_threshold,
                     num_cpus,
                     force_dfs,
-                    refined,
+                    pack_set if is_refined else False,
                     half_integer,
                     double_charge,
                     is_branch_eval=True,
                     cut_vertex=cv,
                 )
 
-                if refined:
+                if is_refined:
                     import sympy as sp
 
                     t_sym = sp.Symbol("t", positive=True)
@@ -582,30 +653,10 @@ def _evaluate_hs_coulomb(
                                 )[offset : offset + arr_size]
                         combined_table = new_table
 
-            if refined:
+            if is_refined:
                 import sympy as sp
 
                 t_sym = sp.Symbol("t", positive=True)
-
-                # Debug Refined combined_table sum at z=1
-                refined_sum = sp.Integer(0)
-                for k, poly in combined_table.items():
-                    m = flux_lists[cv_idx][k]
-                    if (
-                        decoupling_node is not False
-                        and decoupling_node is not None
-                        and decoupling_node == cv
-                        and m[-1] != 0
-                    ):
-                        continue
-                    poly_at_1 = poly.subs(
-                        {
-                            s: 1
-                            for s in poly.free_symbols
-                            if str(s).startswith("z")
-                        }
-                    )
-                    refined_sum += poly_at_1
 
                 res_expr = sp.Integer(0)
                 for k, poly in combined_table.items():
@@ -618,7 +669,7 @@ def _evaluate_hs_coulomb(
                     ):
                         continue
 
-                    if refined:
+                    if is_refined and cv in pack_set:
                         cv_z_power = (
                             sum(m) if isinstance(m, (list, tuple)) else m
                         )
@@ -675,7 +726,10 @@ def _evaluate_hs_coulomb(
                             r0 = quiver.graph.nodes[node_to_fix]["data"].rank
                             rhs = 1
                             for u_idx in quiver.graph.nodes():
-                                if u_idx == node_to_fix:
+                                if (
+                                    u_idx == node_to_fix
+                                    or u_idx not in refined_set
+                                ):
                                     continue
                                 if getattr(
                                     quiver.graph.nodes[u_idx]["data"],
@@ -773,7 +827,7 @@ def _evaluate_hs_coulomb(
                         res_expr += int(total_res[e]) * (t_sym**power)
                 return res_expr
 
-    if not refined:
+    if not is_refined:
         if use_dfs:
             if num_cpus > 1:
                 numba.set_num_threads(num_cpus)
@@ -870,7 +924,7 @@ def _evaluate_hs_coulomb(
                     bits_arr,
                 )
 
-    if refined:
+    if is_refined:
         keep_node_flux = (
             gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
         )
@@ -878,11 +932,17 @@ def _evaluate_hs_coulomb(
         weight_offsets = np.zeros(num_nodes, dtype=np.int64)
         curr_shift = 0
         for i in range(num_nodes):
-            r = ranks[i]
-            bits = int(np.ceil(np.log2(2 * r * order + 2)))
-            weight_shifts[i] = curr_shift
-            weight_offsets[i] = r * order
-            curr_shift += bits
+            u_node = gauge_nodes[i]
+            alg_i = getattr(quiver.graph.nodes[u_node]["data"], "algebra", "U")
+            if u_node in pack_set and alg_i == "U":
+                r = ranks[i]
+                bits = int(np.ceil(np.log2(2 * r * order + 2)))
+                weight_shifts[i] = curr_shift
+                weight_offsets[i] = r * order
+                curr_shift += bits
+            else:
+                weight_shifts[i] = curr_shift
+                weight_offsets[i] = -1
         weight_shifts[num_nodes] = curr_shift
 
         if curr_shift > 64:
@@ -1007,6 +1067,8 @@ def _evaluate_hs_coulomb(
                     if i == node_to_fix:
                         continue
                     u_idx = gauge_nodes[i]
+                    if u_idx not in refined_set:
+                        continue
                     if quiver.graph.nodes[u_idx]["data"].algebra != "U":
                         continue
                     ri = quiver.graph.nodes[u_idx]["data"].rank
@@ -1016,13 +1078,16 @@ def _evaluate_hs_coulomb(
         for w_key, series in res_dict.items():
             term_weight = sp.Integer(1)
             for i in range(num_nodes):
+                if weight_offsets[i] < 0:
+                    continue
                 if quiver.graph.nodes[gauge_nodes[i]]["data"].algebra != "U":
                     continue
                 net_flux = (
                     (w_key >> weight_shifts[i])
                     & ((1 << (weight_shifts[i + 1] - weight_shifts[i])) - 1)
                 ) - weight_offsets[i]
-                term_weight *= z_map[gauge_nodes[i]] ** int(net_flux)
+                if net_flux != 0:
+                    term_weight *= z_map[gauge_nodes[i]] ** int(net_flux)
 
             if sub_map:
                 term_weight = sp.simplify(term_weight.subs(sub_map))
@@ -1074,7 +1139,6 @@ def _evaluate_hs_coulomb(
             else:
                 fix_res[e] = total_res[e] - total_res[e - 2]
         total_res = fix_res
-        total_res = fix_res
 
     if as_list:
         return [int(total_res[i]) for i in range(order_2x + 1)]
@@ -1105,10 +1169,17 @@ def _average_twisted_hs(
     refined,
     half_integer,
     double_charge,
+    unrefine_nodes=None,
+    fugacities=None,
 ):
     import logging
 
     from tqdm import tqdm
+
+    refined_set = _resolve_refined_set(
+        quiver, refined, unrefine_nodes, fugacities
+    )
+    is_refined = len(refined_set) > 0
 
     user_provided_node = (
         decoupling_node is not None and decoupling_node is not True
@@ -1157,14 +1228,14 @@ def _average_twisted_hs(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            refined,
+            refined_set if is_refined else False,
             half_integer,
             double_charge,
         )
         if total_series is None:
             total_series = res
         else:
-            if refined or not as_list:
+            if is_refined or not as_list:
                 total_series += res
             else:
                 if len(res) > len(total_series):
@@ -1199,20 +1270,23 @@ def _average_twisted_hs(
         for u in orbit:
             global_z_map[sp.Symbol(f"z{u}", positive=True)] = sym
 
-    if refined or not as_list:
+    if is_refined or not as_list:
         total_series = sp.expand(total_series / len(group))
-        if refined:
+        if is_refined:
             total_series = sp.expand(total_series.subs(global_z_map))
             if decoupling_node is not False:
                 # Resolve the residual overall U(1) constraint of the folded
                 # theory. The constraint is \prod_O z_O^{R_O} = 1 where R_O is
                 # the sum of ranks in orbit O
                 orbit_ranks = {}
+                orbit_refined = {}
                 for orbit in global_orbits:
                     rep = min(orbit)
-                    orbit_ranks[sp.Symbol(f"z{rep}", positive=True)] = sum(
+                    rep_sym = sp.Symbol(f"z{rep}", positive=True)
+                    orbit_ranks[rep_sym] = sum(
                         quiver.nodes[n].rank for n in orbit
                     )
+                    orbit_refined[rep_sym] = bool(set(orbit) & refined_set)
 
                 if decoupling_node is None or isinstance(decoupling_node, bool):
                     cv = get_best_cut_vertex(quiver)
@@ -1228,10 +1302,20 @@ def _average_twisted_hs(
                     # z_cv_rep = \prod z_i^{-R_i / R_cv}
                     rhs = 1
                     for rep_sym, r_rep in orbit_ranks.items():
-                        if rep_sym != cv_rep:
+                        if rep_sym != cv_rep and orbit_refined.get(
+                            rep_sym, True
+                        ):
                             rhs *= rep_sym ** sp.Rational(-r_rep, r_cv)
 
                     total_series = sp.expand(total_series.subs({cv_rep: rhs}))
+
+                unrefined_subs = {
+                    rep_sym: 1
+                    for rep_sym, is_ref in orbit_refined.items()
+                    if not is_ref and rep_sym != cv_rep
+                }
+                if unrefined_subs:
+                    total_series = sp.expand(total_series.subs(unrefined_subs))
 
         return total_series
     else:
@@ -1256,6 +1340,8 @@ def _evaluate_hs_twisted_element(
     is_branch_eval=False,
     cut_cycle_nodes=None,
 ):
+    refined_set = _resolve_refined_set(quiver, refined)
+    is_refined = len(refined_set) > 0
 
     order_2x = 2 * order
     gauge_nodes = []
@@ -1307,7 +1393,7 @@ def _evaluate_hs_twisted_element(
             dp_state_threshold=dp_state_threshold,
             num_cpus=num_cpus,
             force_dfs=force_dfs,
-            refined=refined,
+            refined=refined_set if is_refined else False,
             half_integer=half_integer,
         )
 
@@ -1446,7 +1532,7 @@ def _evaluate_hs_twisted_element(
             f_list = [m for m in f_list if m[-1] == 0]
         flux_lists.append(f_list)
 
-    if num_cycles > 1 and not is_branch_eval and not refined:
+    if num_cycles > 1 and not is_branch_eval and not is_refined:
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
         if cut_cycles_indices:
             from mqtools.quiver import Quiver
@@ -1888,7 +1974,7 @@ def _evaluate_hs_twisted_element(
     edge_t = np.array(edge_t, dtype=np.int32)
 
     if num_cycles == 0:
-        if refined:
+        if is_refined:
             return sp.Integer(1)
         else:
             res = [0] * (order + 1)
@@ -1911,96 +1997,127 @@ def _evaluate_hs_twisted_element(
                 break
     keep_node_flux = keep_idx
 
-    if total_bits > 64:
-        if num_cpus > 1:
-            import numba
+    if not is_refined:
+        if total_bits > 64:
+            if num_cpus > 1:
+                import numba
 
-            numba.set_num_threads(num_cpus)
-            total_res = compute_dfs_parallel_numba(
-                num_cycles,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-            )
+                numba.set_num_threads(num_cpus)
+                total_res = compute_dfs_parallel_numba(
+                    num_cycles,
+                    order_2x,
+                    ranks,
+                    num_fluxes,
+                    flux_arr,
+                    dim2_arr,
+                    coeff_arr,
+                    edge_u,
+                    edge_v,
+                    edge_w,
+                    edge_t,
+                    offset,
+                    half_integer,
+                )
+            else:
+                total_res = compute_dfs_numba(
+                    num_cycles,
+                    order_2x,
+                    ranks,
+                    num_fluxes,
+                    flux_arr,
+                    dim2_arr,
+                    coeff_arr,
+                    edge_u,
+                    edge_v,
+                    edge_w,
+                    edge_t,
+                    offset,
+                    half_integer,
+                )
         else:
-            total_res = compute_dfs_numba(
-                num_cycles,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-            )
-    else:
-        if is_branch_eval:
-            valid_keys, valid_arrays = compute_dp_numba_branch(
-                num_cycles,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-                max_mem_gb,
-                bits_arr,
-                keep_node_flux=keep_idx,
-            )
-            fl_keep = flux_lists[keep_idx]
-            valid_keys_tuples = [tuple(fl_keep[k]) for k in valid_keys]
-            return valid_keys_tuples, valid_arrays
-        else:
-            total_res = compute_dp_numba(
-                num_cycles,
-                order_2x,
-                ranks,
-                num_fluxes,
-                flux_arr,
-                dim2_arr,
-                coeff_arr,
-                edge_u,
-                edge_v,
-                edge_w,
-                edge_t,
-                offset,
-                half_integer,
-                max_mem_gb,
-                bits_arr,
-            )
+            if is_branch_eval:
+                valid_keys, valid_arrays = compute_dp_numba_branch(
+                    num_cycles,
+                    order_2x,
+                    ranks,
+                    num_fluxes,
+                    flux_arr,
+                    dim2_arr,
+                    coeff_arr,
+                    edge_u,
+                    edge_v,
+                    edge_w,
+                    edge_t,
+                    offset,
+                    half_integer,
+                    max_mem_gb,
+                    bits_arr,
+                    keep_node_flux=keep_idx,
+                )
+                fl_keep = flux_lists[keep_idx]
+                valid_keys_tuples = [tuple(fl_keep[k]) for k in valid_keys]
+                return valid_keys_tuples, valid_arrays
+            else:
+                total_res = compute_dp_numba(
+                    num_cycles,
+                    order_2x,
+                    ranks,
+                    num_fluxes,
+                    flux_arr,
+                    dim2_arr,
+                    coeff_arr,
+                    edge_u,
+                    edge_v,
+                    edge_w,
+                    edge_t,
+                    offset,
+                    half_integer,
+                    max_mem_gb,
+                    bits_arr,
+                )
 
-    if refined:
+    if is_refined:
+        cycle_to_fix = 0
+        if decoupling_node is not False and decoupling_node is not None:
+            if isinstance(decoupling_node, int) and not isinstance(
+                decoupling_node, bool
+            ):
+                for idx, cyc_test in enumerate(cycles):
+                    if decoupling_node in cyc_test:
+                        cycle_to_fix = idx
+                        break
+            else:
+                for idx, cyc_test in enumerate(cycles):
+                    if len(cyc_test) == 1:
+                        u_test = cyc_test[0]
+                        if quiver.graph.nodes[u_test]["data"].rank == 1:
+                            cycle_to_fix = idx
+                            break
+
         weight_shifts = np.zeros(num_cycles + 1, dtype=np.int64)
         weight_offsets = np.zeros(num_cycles, dtype=np.int64)
         curr_shift = 0
         for i in range(num_cycles):
-            r = ranks[i]
-            bits = int(
-                np.ceil(np.log2(2 * r * max_flux * cycle_lengths[i] + 2))
+            has_u_i = any(
+                quiver.graph.nodes[u]["data"].algebra == "U"
+                for u in cycles[i]
             )
-            weight_shifts[i] = curr_shift
-            weight_offsets[i] = r * max_flux * cycle_lengths[i]
-            curr_shift += bits
+            cyc_refined = any(u in refined_set for u in cycles[i]) or (
+                decoupling_node is not False
+                and decoupling_node is not None
+                and i == cycle_to_fix
+            )
+            if has_u_i and cyc_refined:
+                r = ranks[i]
+                bits = int(
+                    np.ceil(np.log2(2 * r * max_flux * cycle_lengths[i] + 2))
+                )
+                weight_shifts[i] = curr_shift
+                weight_offsets[i] = r * max_flux * cycle_lengths[i]
+                curr_shift += bits
+            else:
+                weight_shifts[i] = curr_shift
+                weight_offsets[i] = -1
         weight_shifts[num_cycles] = curr_shift
 
         if curr_shift > 64:
@@ -2102,22 +2219,6 @@ def _evaluate_hs_twisted_element(
 
         sub_map = {}
         if decoupling_node is not False and decoupling_node is not None:
-            cycle_to_fix = 0
-            if isinstance(decoupling_node, int) and not isinstance(
-                decoupling_node, bool
-            ):
-                for idx, cyc_test in enumerate(cycles):
-                    if decoupling_node in cyc_test:
-                        cycle_to_fix = idx
-                        break
-            else:
-                for idx, cyc_test in enumerate(cycles):
-                    if len(cyc_test) == 1:
-                        u_test = cyc_test[0]
-                        if quiver.graph.nodes[u_test]["data"].rank == 1:
-                            cycle_to_fix = idx
-                            break
-
             node0_idx = cycles[cycle_to_fix][0]
             # Ensure the decoupled cycle has a U node
             has_u = any(
@@ -2133,11 +2234,14 @@ def _evaluate_hs_twisted_element(
                 for i in range(num_cycles):
                     if i == cycle_to_fix:
                         continue
+                    if not any(u in refined_set for u in cycles[i]):
+                        continue
                     # Only U nodes contribute to topological fugacity
                     ri_total = sum(
                         quiver.graph.nodes[u]["data"].rank
                         for u in cycles[i]
                         if quiver.graph.nodes[u]["data"].algebra == "U"
+                        and u in refined_set
                     )
                     if ri_total > 0:
                         rhs *= z_map[cycles[i][0]] ** (ri_total)
@@ -2146,14 +2250,22 @@ def _evaluate_hs_twisted_element(
         for packed_w, series in res_dict.items():
             term_z = sp.Integer(1)
             for i in range(num_cycles):
+                if weight_offsets[i] < 0:
+                    continue
                 net_flux = (packed_w >> weight_shifts[i]) & (
                     (1 << (weight_shifts[i + 1] - weight_shifts[i])) - 1
                 )
                 net_flux -= weight_offsets[i]
                 if net_flux != 0:
                     for u in cycles[i]:
-                        if quiver.graph.nodes[u]["data"].algebra == "U":
+                        if (
+                            quiver.graph.nodes[u]["data"].algebra == "U"
+                            and u in refined_set
+                        ):
                             term_z *= z_map[u] ** int(net_flux)
+
+            if sub_map:
+                term_z = sp.simplify(term_z.subs(sub_map))
 
             if decoupling_node is not False and decoupling_node is not None:
                 fix_series = np.zeros(order_2x + 1, dtype=np.int64)
