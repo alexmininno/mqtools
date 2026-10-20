@@ -271,29 +271,47 @@ class Quiver(CoreQuiver):
         cls,
         adj_matrix: Any,
         nodes: list[QuiverNode | int | str | dict[str, Any]],
+        strict: bool = False,
+        graph_type: str = "A",
     ) -> Quiver:
         """Construct a Quiver from a 2D adjacency matrix and a node list.
 
+        Supports numeric weights (with ``0`` or ``np.inf`` denoting absent
+        edges, and diagonal entries encoding self-loops) as well as 2-tuples
+        ``(q_u, q_v)`` for directed hypermultiplet charges.
+
         Args:
-            adj_matrix (Any): Square 2D list or NumPy array of edge weights.
+            adj_matrix (Any): Square 2D list or NumPy array of edge weights or
+                charge tuples ``(q_u, q_v)``.
             nodes (list[QuiverNode | int | str | dict[str, Any]]): Node
                 specifications corresponding to the rows/columns of
                 ``adj_matrix``.
+            strict (bool): If True, raises on underbalanced gauge nodes.
+                Defaults to False.
+            graph_type (str): Quiver family label. Defaults to ``"A"``.
 
         Returns:
             Quiver: Constructed Quiver instance.
         """
-        import numpy as np
+        import math
 
-        arr = np.asarray(adj_matrix)
-        n = arr.shape[0]
-        edges: list[tuple[int, int, int]] = []
+        rows = [list(row) for row in adj_matrix]
+        n = len(rows)
+        edges: list[tuple[int, int, int | tuple[int, int]]] = []
         for i in range(n):
             for j in range(i, n):
-                w = int(round(float(arr[i, j])))
-                if w > 0:
-                    edges.append((i, j, w))
-        return cls(nodes, edges)
+                entry = rows[i][j]
+                if isinstance(entry, (tuple, list)) and len(entry) == 2:
+                    q_u, q_v = int(entry[0]), int(entry[1])
+                    if q_u > 0 and q_v > 0:
+                        edges.append((i, j, (q_u, q_v)))
+                elif entry is not None:
+                    val = float(entry)
+                    if not math.isinf(val) and not math.isnan(val):
+                        w = int(round(val))
+                        if w > 0:
+                            edges.append((i, j, w))
+        return cls(nodes, edges, strict=strict, graph_type=graph_type)
 
     @classmethod
     def t_rho_sigma(
@@ -668,6 +686,7 @@ class Quiver(CoreQuiver):
         new_nodes.append(u1_node)
 
         new_edges = []
+        u1_weights: dict[int, int] = {}
         for u, v, data in self.graph.edges(data=True):
             w = data.get("weight", 1)
             u_node = self.nodes[u]
@@ -676,9 +695,14 @@ class Quiver(CoreQuiver):
             if not u_node.is_flavor and not v_node.is_flavor:
                 new_edges.append((gauge_mapping[u], gauge_mapping[v], w))
             elif u_node.is_flavor and not v_node.is_flavor:
-                new_edges.append((u1_idx, gauge_mapping[v], w * u_node.N))
+                g_idx = gauge_mapping[v]
+                u1_weights[g_idx] = u1_weights.get(g_idx, 0) + w * u_node.N
             elif v_node.is_flavor and not u_node.is_flavor:
-                new_edges.append((gauge_mapping[u], u1_idx, w * v_node.N))
+                g_idx = gauge_mapping[u]
+                u1_weights[g_idx] = u1_weights.get(g_idx, 0) + w * v_node.N
+
+        for g_idx, total_w in u1_weights.items():
+            new_edges.append((g_idx, u1_idx, total_w))
 
         return self.__class__(new_nodes, new_edges, graph_type=self.graph_type)
 

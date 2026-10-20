@@ -121,7 +121,7 @@ def dual_partition(partition: list[int]) -> list[int]:
     return [sum(1 for x in p if x >= i) for i in range(1, p[0] + 1)]
 
 
-_EDGE_TOKEN_RE = re.compile(r"(\s*(?:=\d+=|~(\d+)~|={2,}|-)\s*)")
+_EDGE_TOKEN_RE = re.compile(r"(\s*(?:=\d+=|~(\d+)~|=+|-)\s*)")
 _NODE_WITH_LOOP_RE = re.compile(r"^\s*(?P<core>.*?)\s*(?:@(?P<loop>\d*))?\s*$")
 
 
@@ -164,6 +164,8 @@ def _parse_edge_connector(conn: str) -> int | tuple[int, int]:
         return 1
     if c.startswith("=") and c.endswith("=") and c[1:-1].isdigit():
         return int(c[1:-1])
+    if c in ("=", "=="):
+        return 2
     if set(c) == {"="}:
         return len(c)
     if c.startswith("~") and c.endswith("~") and c[1:-1].isdigit():

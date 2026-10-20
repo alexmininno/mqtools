@@ -1,0 +1,515 @@
+# %% [markdown]
+# # Tutorial 01: Quiver Construction, Topologies, and Structural Manipulation
+#
+# Every public class and function in `mqtools` is hoisted to the root namespace
+# `mqtools/__init__.py`. You never need to memorize internal submodule paths.
+# A single top-level preamble—`import mqtools as mq` together with
+# `from mqtools import Quiver, QuiverNode, ...`—suffices across scripts and
+# notebooks, much like standard workflows in NumPy or SymPy.
+
+# %%
+# Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
+import numpy as np
+
+import mqtools as mq
+from mqtools import (
+    EdgeList,
+    Quiver,
+    QuiverNode,
+    affine_dynkin_quiver,
+    dynkin_quiver,
+    star_quiver,
+    t_rho_sigma,
+    tikz_preamble,
+    to_tikz,
+)
+
+# %% [markdown]
+# ## Block 1: Generic Node and Edge List Construction
+#
+# ### 1.1 `QuiverNode` Algebras, Cartan Ranks $r$, and Defining Dimensions $N$
+#
+# In $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories, each vertex carries a
+# gauge or flavor group belonging to one of four classical families:
+# $\text{U}(N)$, $\text{SU}(N)$, $\text{SO}(N)$, or $\text{USp}(2r)$. Within
+# `QuiverNode`, the Cartan rank $r$ (`node.rank`) and the defining
+# representation dimension $N$ (`node.N`) obey
+# $$
+# N = \begin{cases}
+# r, & \mathfrak{g} = \text{U}(r), \\
+# r + 1, & \mathfrak{g} = \text{SU}(r+1), \\
+# 2r + \epsilon, & \mathfrak{g} = \text{SO}(2r+\epsilon), \quad \epsilon \in \{0, 1\}, \\
+# 2r, & \mathfrak{g} = \text{USp}(2r).
+# \end{cases}
+# \tag{1}
+# $$
+# Nodes can be instantiated from `rank` (with optional orthogonal parity
+# `epsilon`), from the defining dimension `N=...`, or from a string token via
+# `QuiverNode(...)` and `QuiverNode.from_str(...)`. Square brackets such as
+# `"[SO(8)]"` or `"[3]"` mark flavor nodes (`is_flavor=True`).
+
+# %%
+# 1. Instantiating QuiverNode across all four classical gauge/flavor families
+node_u3 = QuiverNode(rank=3, algebra="U")
+node_su3 = QuiverNode(N=3, algebra="SU")  # rank = 2, N = 3
+node_so5 = QuiverNode(rank=2, algebra="SO", epsilon=1)  # SO(2*2 + 1) = SO(5)
+node_usp4 = QuiverNode(N=4, algebra="USp")  # rank = 2, N = 4
+
+# 2. String parsing via QuiverNode(...) and QuiverNode.from_str(...)
+node_flav_u = QuiverNode.from_str("[3]")
+node_flav_so8 = QuiverNode("[SO(8)]", cluster="flavor_wing")
+node_rebal = QuiverNode("U(1)", is_rebalancing=True, excess_number=0)
+
+for nd in (
+    node_u3,
+    node_su3,
+    node_so5,
+    node_usp4,
+    node_flav_u,
+    node_flav_so8,
+    node_rebal,
+):
+    print(
+        f"{str(nd):<10} | repr={nd!r:<58} | "
+        f"is_gauge={nd.is_gauge!s:<5} | latex={nd.latex}"
+    )
+
+# Dynamic dimension setter: updating N automatically updates Cartan rank
+node_su3.N = 5
+print(f"\nUpdated SU node: {node_su3} -> rank={node_su3.rank}, N={node_su3.N}")
+
+# %% [markdown]
+# ### 1.2 Star-Shaped, Non-Star, and Looped Quivers via `Quiver(node_list, edges_list)`
+#
+# The constructor `Quiver(node_list, edges_list)` accepts heterogeneous node
+# lists mixing integers (cast to gauge $\text{U}(N)$ nodes), string tokens
+# (`"SO(4)"`, `"USp(2)"`, `"[3]"`), dictionaries, and `QuiverNode` objects.
+# Edges are specified as unweighted pairs `(u, v)`, multiplicity-weighted
+# triples `(u, v, w)`, self-loops `(u, u, w)` for adjoint or antisymmetric
+# hypermultiplets, or directed charge pairs `(u, v, (q_u, q_v))`.
+#
+# We construct four benchmark families here:
+# 1. **Unitary Affine $E_6$ ($\hat{E}_6$)**: The $3\text{d}$ mirror of the
+#    rank-$1$ $E_6$ Minahan--Nemeschansky SCFT, with
+#    $\dim_{\mathbb{H}}\mathcal{M}_C = \dim_{\mathbb{H}}\mathcal{M}_H = 11$ and
+#    $\mathcal{M}_C = \overline{\mathcal{O}}_{\min}^{\mathfrak{e}_6}$.
+# 2. **Pure Orthosymplectic $E_6$**: The $8$-node star-shaped orthosymplectic
+#    quiver with a central $\text{USp}(4)$ node, two
+#    $\text{SO}(4)-\text{USp}(2)-\text{SO}(2)$ legs, and one $\text{SO}(2)$ leg.
+# 3. **Mixed Unitary--Orthosymplectic $E_6$**: Both the $8$-node star
+#    realization (replacing the $\text{SO}(2)$ leg on $\text{USp}(4)$ by
+#    $\text{U}(1)$) and the $4$-node folded realization
+#    $\text{SO}(2) - \text{USp}(2) - \text{USp}(4)\text{@} \stackrel{(2,1)}{\sim} \text{U}(1)$
+#    featuring an antisymmetric loop on $\text{USp}(4)$ and a charge-$(2,1)$
+#    hypermultiplet to $\text{U}(1)$.
+# 4. **Unitary Affine $D_5$ ($\hat{D}_5$) and the ADHM Quiver**: The $6$-node
+#    non-star-shaped $\hat{D}_5$ quiver with two trivalent $\text{U}(2)$
+#    junctions ($\dim_{\mathbb{H}}\mathcal{M}_C = 7$,
+#    $\mathcal{M}_C = \overline{\mathcal{O}}_{\min}^{\mathfrak{so}(10)}$),
+#    paired with the $\text{U}(k)$ ADHM instanton quiver carrying an adjoint
+#    loop `(0, 0, 1)`.
+
+# %%
+# 1. Unitary Affine E6 built with mixed node specs in Quiver(node_list, edges_list)
+e6_u_nodes = [
+    QuiverNode(N=3, algebra="U"),  # 0: central U(3)
+    2,  # 1: leg 1 U(2) (int shorthand)
+    "U(1)",  # 2: leg 1 U(1) (string shorthand)
+    {"N": 2, "algebra": "U"},  # 3: leg 2 U(2) (dict shorthand)
+    1,  # 4: leg 2 U(1)
+    "2",  # 5: leg 3 U(2)
+    QuiverNode(rank=1),  # 6: leg 3 U(1)
+]
+e6_u_edges = [(0, 1), (1, 2), (0, 3), (3, 4), (0, 5), (5, 6)]
+
+q_e6_u = Quiver(e6_u_nodes, e6_u_edges, strict=True)
+print("=== Unitary Affine E6 ===")
+print(q_e6_u)
+
+# 2. Pure Orthosymplectic Affine E6 (8 nodes: central USp(4))
+e6_os_nodes = [
+    "USp(4)",  # 0: central USp(4)
+    "SO(4)",  # 1: leg 1
+    "USp(2)",  # 2: leg 1
+    "SO(2)",  # 3: leg 1 leaf
+    "SO(4)",  # 4: leg 2
+    "USp(2)",  # 5: leg 2
+    "SO(2)",  # 6: leg 2 leaf
+    "SO(2)",  # 7: leg 3 short leaf
+]
+e6_os_edges = [(0, 1), (1, 2), (2, 3), (0, 4), (4, 5), (5, 6), (0, 7)]
+q_e6_os = Quiver(e6_os_nodes, e6_os_edges, graph_type="OS")
+print("\n=== Pure Orthosymplectic E6 ===")
+print(q_e6_os)
+
+# 3a. Mixed Unitary-Orthosymplectic E6 (8-node star: leg 3 is U(1))
+e6_mixed_star = Quiver(e6_os_nodes[:-1] + ["U(1)"], e6_os_edges)
+print("\n=== Mixed Unitary-Orthosymplectic E6 (8-node Star) ===")
+print(e6_mixed_star)
+
+# 3b. Mixed Unitary-Orthosymplectic E6 (4-node folded with loop and charge-(2,1) edge)
+q_e6_folded_mixed = Quiver(
+    ["SO(2)", "USp(2)", "USp(4)", "U(1)"],
+    [
+        (0, 1, 1),
+        (1, 2, 1),
+        (2, 2, 1),  # antisymmetric self-loop @ on USp(4)
+        (2, 3, (2, 1)),  # directed hypermultiplet of charge (2, 1)
+    ],
+)
+print("\n=== Mixed Unitary-Orthosymplectic E6 (4-node Looped/Charge-2) ===")
+print(q_e6_folded_mixed)
+
+# 4. Non-star-shaped Unitary Affine D5 and ADHM Instanton Quiver with Adjoint Loop
+q_d5_u = Quiver(
+    [2, 2, 1, 1, 1, 1],
+    [(0, 1), (0, 2), (0, 3), (1, 4), (1, 5)],
+    strict=True,
+)
+q_adhm = Quiver(
+    ["U(2)", "[U(4)]"],
+    [(0, 0, 1), (0, 1, 1)],  # (0, 0, 1) is the adjoint hypermultiplet on U(2)
+)
+print("\n=== Unitary Affine D5 (Non-Star) ===")
+print(q_d5_u)
+print("\n=== ADHM Quiver (Adjoint Loop + Flavor) ===")
+print(q_adhm)
+
+# Inspecting the EdgeList container (iterable as triples AND callable like NetworkX)
+print("\nEdgeList inspection on folded mixed E6:")
+print("  isinstance(q.edges, EdgeList):", isinstance(q_e6_folded_mixed.edges, EdgeList))
+print("  list(q.edges):               ", list(q_e6_folded_mixed.edges))
+print("  q.edges(data=False):         ", q_e6_folded_mixed.edges(data=False))
+print("  q.edges(data=True):          ", q_e6_folded_mixed.edges(data=True))
+
+# %% [markdown]
+# ## Block 2: Adjacency Matrix Construction and Round-Trip Mutation
+#
+# ### 2.1 Building Quivers via `Quiver.from_adjacency` and Matrix Round-Trips
+#
+# `Quiver.from_adjacency(adj_matrix, nodes)` builds a quiver from a square
+# $n \times n$ matrix and a node list. Off-diagonal entries specify
+# hypermultiplet multiplicities $w_{uv}$ or charge tuples `(q_u, q_v)` (with
+# `0` or `np.inf` denoting absent edges); diagonal entries $A_{uu} > 0$ encode
+# self-loops. Conversely, `q.adjacency_matrix()` returns a $0$-padded
+# `numpy.ndarray`, whereas `q.get_adj_matrix()` returns a nested Python list
+# with `np.inf` on absent edges. Mutating the extracted matrix and node list
+# provides a fast algebraic route for graph surgery.
+
+# %%
+# 1. Construct Affine D5 from its 6x6 adjacency matrix
+adj_d5 = [
+    [0, 1, 1, 1, 0, 0],
+    [1, 0, 0, 0, 1, 1],
+    [1, 0, 0, 0, 0, 0],
+    [1, 0, 0, 0, 0, 0],
+    [0, 1, 0, 0, 0, 0],
+    [0, 1, 0, 0, 0, 0],
+]
+q_d5_from_adj = Quiver.from_adjacency(adj_d5, [2, 2, 1, 1, 1, 1], strict=True)
+print("Affine D5 from adjacency matrix:")
+print(repr(q_d5_from_adj))
+
+# 2. Construct the 4-node looped/charge-(2,1) mixed E6 quiver from a matrix
+#    Diagonal entry [2][2] = 1 encodes the loop on USp(4);
+#    Entry [2][3] = (2, 1) encodes the charge-(2,1) edge to U(1).
+adj_mixed_loop = [
+    [0, 1, 0, 0],
+    [1, 0, 1, 0],
+    [0, 1, 1, (2, 1)],
+    [0, 0, (1, 2), 0],
+]
+q_mixed_from_adj = Quiver.from_adjacency(
+    adj_mixed_loop, ["SO(2)", "USp(2)", "USp(4)", "U(1)"]
+)
+print("\nLooped mixed E6 from adjacency matrix (edges):", list(q_mixed_from_adj.edges))
+
+# 3. Round-trip extraction and mutation:
+#    Extract the adjacency matrix and node dimensions of Affine E6 (unitary),
+#    scale all ranks by k = 2, and reconstruct the scaled 2 * E6^(1) quiver.
+e6_mat = q_e6_u.adjacency_matrix()
+e6_legacy_mat = q_e6_u.get_adj_matrix()  # uses np.inf for absent edges
+scaled_ranks = [2 * r for r in q_e6_u.ranks.values()]
+
+q_e6_scaled = Quiver.from_adjacency(e6_mat, scaled_ranks)
+q_e6_from_legacy = Quiver.from_adjacency(e6_legacy_mat, list(q_e6_u.ranks.values()))
+print("\nExtracted E6 adjacency matrix shape:", e6_mat.shape)
+print("Scaled k=2 Affine E6 reconstructed from matrix:")
+print(repr(q_e6_scaled))
+print("Round-trip from get_adj_matrix() matches original:", q_e6_from_legacy.equals(q_e6_u))
+
+# %% [markdown]
+# ## Block 3: String DSL and Parametric Family Constructors
+#
+# ### 3.1 Direct String Initialization `Quiver("...")` and `Quiver.from_string`
+#
+# Linear chains and single-branch quivers can be parsed from ASCII notation via
+# `Quiver("...")` or `Quiver.from_string("...")`:
+# - Edge connectors: `-` (single bifundamental), `=` (double), `===` (triple),
+#   `=m=` (multiplicity $m$), and `~q~` (charge-$(q,1)$ hypermultiplet).
+# - Self-loops: `@` (single loop) or `@m` ($m$ loops).
+# - Inline flavor attachments: `node([flavor])` attaches a square flavor node
+#   to `node` along the spine.
+
+# %%
+# 1. Direct string initialization for unitary, SU(N), and orthosymplectic chains
+q_str_t_su4 = Quiver("1 - 2 - 3 - [4]")
+q_str_su2_flav = Quiver.from_string("SU(2) - [4]")
+q_str_os_chain = Quiver.from_string("SO(2) - USp(2) - SO(4) - [USp(4)]")
+
+# 2. Multi-edges (=, ===, =4=), self-loops (@, @2), and charge-2 wiggle edges (~2~)
+q_str_mult = Quiver.from_string("1 = 2 === 3 =4= [4]")
+q_str_folded_e6 = Quiver.from_string("SO(2) - USp(2) - USp(4)@ ~2~ U(1)")
+
+# 3. Inline flavor attachments node([flavor]) for branched quivers:
+#    - Framed Unitary D5: spine 1 - 2 - 2 - 1 with inline [1] flavors on both U(2) nodes
+#    - Framed Orthosymplectic E6: central USp(4) with an inline [SO(2)] flavor
+#    - Framed Mixed E6: central USp(4) with an inline [U(1)] flavor
+#    - Framed Mixed E5 (cong D5): central SO(4) with an inline [U(1)] flavor
+q_str_d5_u_framed = Quiver("1 - 2([1]) - 2([1]) - 1")
+q_str_e6_os_framed = Quiver.from_string(
+    "SO(2) - USp(2) - SO(4) - USp(4)([SO(2)]) - SO(4) - USp(2) - SO(2)"
+)
+q_str_e6_mixed_framed = Quiver.from_string(
+    "SO(2) - USp(2) - SO(4) - USp(4)([U(1)]) - SO(4) - USp(2) - SO(2)"
+)
+q_str_e5_mixed_framed = Quiver.from_string(
+    "SO(2) - USp(2) - SO(4)([U(1)]) - USp(2) - SO(2)"
+)
+
+for label, q_obj in (
+    ("T(SU(4)) chain", q_str_t_su4),
+    ("SU(2) w/ 4 flavors", q_str_su2_flav),
+    ("OS chain", q_str_os_chain),
+    ("Multi-edge chain", q_str_mult),
+    ("Folded Mixed E6", q_str_folded_e6),
+    ("Framed Unitary D5", q_str_d5_u_framed),
+    ("Framed OS E6", q_str_e6_os_framed),
+    ("Framed Mixed E6", q_str_e6_mixed_framed),
+    ("Framed Mixed E5", q_str_e5_mixed_framed),
+):
+    print(f"{label:<20} -> {q_obj!r}")
+
+# %% [markdown]
+# ### 3.2 Parametric Family Factories: `linear`, `star`, `star_quiver`, `affine`, `from_dynkin`, and `t_rho_sigma`
+#
+# Parametric quiver families are exposed both as `Quiver` classmethods and as
+# top-level functions in `mqtools`:
+# - `Quiver.linear(nodes, flavors=..., edges=...)`: Spine chains with attached
+#   flavor nodes and custom link weights.
+# - `Quiver.star(center, legs)`: Star-shaped quivers built from an explicit
+#   central node and outward leg lists.
+# - `Quiver.star_quiver(partitions, central_node_type=...)` and
+#   `mq.star_quiver(...)`: Star-shaped quivers formed by gauging
+#   $T_{\rho^{(i)}}[G]$ tails at a central $\text{U}$, $\text{SO}$, or
+#   $\text{USp}$ node.
+# - `Quiver.affine(...)` / `mq.affine_dynkin_quiver(...)` and
+#   `Quiver.from_dynkin(...)` / `mq.dynkin_quiver(...)`: Finite and affine
+#   Dynkin quivers with optional rank scaling $k$.
+# - `Quiver.t_rho_sigma(...)` / `mq.t_rho_sigma(...)` and classical family
+#   shortcuts (`Quiver.t_su`, `Quiver.t_so_even`, `Quiver.t_usp`,
+#   `Quiver.t_so_odd`, `Quiver.t_usp_prime`): Linear $T^\sigma_\rho[G]$
+#   magnetic quivers specified by partitions $(\rho, \sigma)$ of $G^\vee$
+#   and $G$.
+
+# %%
+# 1. Quiver.linear: Framed D5 spine (two U(2) gauge nodes, each with two [U(1)] flavors)
+q_d5_linear_framed = Quiver.linear(
+    nodes=[2, 2],
+    flavors={0: [1, 1], 1: [1, 1]},
+    edges=[1],
+)
+print("1. Framed D5 spine via Quiver.linear:")
+print(repr(q_d5_linear_framed))
+
+# 2. Quiver.star (explicit nodes) vs Quiver.star_quiver / mq.star_quiver (from partitions)
+#    a) Unitary Affine E6: central U(3) with three [1, 1, 1] SU(3) tails
+q_e6_u_star = Quiver.star(center=3, legs=[[2, 1], [2, 1], [2, 1]])
+q_e6_u_part = Quiver.star_quiver([[1, 1, 1], [1, 1, 1], [1, 1, 1]], central_node_type="U")
+
+#    b) Pure Orthosymplectic E6: central USp(4) with B-partitions [1^5], [1^5], [3, 1, 1] of 2N+1 = 5
+q_e6_os_star = Quiver.star(
+    center="USp(4)",
+    legs=[
+        ["SO(4)", "USp(2)", "SO(2)"],
+        ["SO(4)", "USp(2)", "SO(2)"],
+        ["SO(2)"],
+    ],
+)
+q_e6_os_part = star_quiver(
+    [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [3, 1, 1]], central_node_type="USp"
+)
+
+#    c) Mixed Unitary-Orthosymplectic E6 and Mixed E5 (cong D5) via Quiver.star
+q_e6_mixed_star2 = Quiver.star(
+    center="USp(4)",
+    legs=[
+        ["SO(4)", "USp(2)", "SO(2)"],
+        ["SO(4)", "USp(2)", "SO(2)"],
+        ["U(1)"],
+    ],
+)
+q_e5_mixed_star = Quiver.star(
+    center="SO(4)",
+    legs=[["USp(2)", "SO(2)"], ["USp(2)", "SO(2)"], ["U(1)"]],
+)
+print("\n2. Star constructors verification:")
+print("  Unitary E6 (star == star_quiver):    ", q_e6_u_star.equals(q_e6_u_part))
+print("  Pure OS E6 (star == star_quiver):    ", q_e6_os_star.equals(q_e6_os_part))
+print("  Pure OS E6 generating partitions:    ", q_e6_os_part.generating_partitions)
+print("  Mixed E5 (SO(10)) star quiver:       ", repr(q_e5_mixed_star))
+
+# 3. Quiver.affine / affine_dynkin_quiver and Quiver.from_dynkin / dynkin_quiver
+q_e6_aff = Quiver.affine("E6")
+q_d5_aff = affine_dynkin_quiver("D5")
+q_d5_scaled = Quiver.from_dynkin("SO(10)", affine=True, k=2)
+q_e6_finite = dynkin_quiver("E6", affine=False)
+q_f4_aff = Quiver.affine("F4")  # non-simply-laced affine F4^(1)
+print("\n3. Dynkin & Affine Dynkin constructors:")
+print("  Quiver.affine('E6') == q_e6_u:       ", q_e6_aff.equals(q_e6_u))
+print("  affine_dynkin_quiver('D5') == q_d5_u:", q_d5_aff.equals(q_d5_u))
+print("  Scaled k=2 D5^(1) via 'SO(10)':      ", repr(q_d5_scaled))
+print("  Finite E6 Dynkin quiver (6 nodes):   ", repr(q_e6_finite))
+print("  Non-simply-laced F4^(1) edges:       ", list(q_f4_aff.edges))
+
+# 4. T^sigma_rho[G] constructors (Quiver.t_rho_sigma, mq.t_rho_sigma, and classical shortcuts)
+leg_su3 = Quiver.t_rho_sigma([1, 1, 1], algebra="SU")
+leg_so4_long = Quiver.t_so_even([1, 1, 1, 1])
+leg_so4_short = Quiver.t_so_even([2, 2])
+leg_usp4 = Quiver.t_usp([1, 1, 1, 1, 1])
+leg_so5 = Quiver.t_so_odd([1, 1, 1, 1])
+leg_usp4_prime = t_rho_sigma([1, 1, 1, 1], algebra="USp_prime")
+print("\n4. T^sigma_rho[G] building blocks:")
+print("  T_[1,1,1](SU(3)) leg:                ", repr(leg_su3))
+print("  T_[1,1,1,1](SO(4)) long OS leg:      ", repr(leg_so4_long))
+print("  T_[2,2](SO(4)) short OS leg:         ", repr(leg_so4_short))
+print("  T_[1^5](USp(4)) leg:                 ", repr(leg_usp4))
+print("  T_[1^4](SO(5)) leg:                  ", repr(leg_so5))
+print("  T_[1^4](USp'(4)) leg:                ", repr(leg_usp4_prime))
+
+# %% [markdown]
+# ## Block 4: Progressive Structural Manipulation and Export
+#
+# ### 4.1 Container Protocols and Graph Accessors
+#
+# Every `Quiver` instance supports Python's container protocols
+# (`len(q)`, `q[i]`, `i in q`, `node in q`, and `for node in q:`), alongside
+# structured accessors (`.n`, `.nodes`, `.nodes_data`, `.edges`, `.gauge_nodes`,
+# `.flavor_nodes`, `.ranks`, `.N_dict`, and `.graph_type`).
+
+# %%
+# Inspecting container protocols and rank vs N dictionaries on Framed OS E6
+print("=== Inspecting Framed Orthosymplectic E6 ===")
+print("q.n / len(q):       ", q_str_e6_os_framed.n, len(q_str_e6_os_framed))
+print("q.graph_type:       ", q_str_e6_os_framed.graph_type)
+print("Node 3 (q[3]):      ", repr(q_str_e6_os_framed[3]))
+print("3 in q / 99 in q:   ", (3 in q_str_e6_os_framed), (99 in q_str_e6_os_framed))
+print("q[3] in q:          ", q_str_e6_os_framed[3] in q_str_e6_os_framed)
+print("Gauge node IDs:     ", list(q_str_e6_os_framed.gauge_nodes.keys()))
+print("Flavor node IDs:    ", list(q_str_e6_os_framed.flavor_nodes.keys()))
+print("Cartan ranks (.ranks):", q_str_e6_os_framed.ranks)
+print("Dimensions (.N_dict):", q_str_e6_os_framed.N_dict)
+print("Node labels via iter:", [nd.label for nd in q_str_e6_os_framed])
+
+# %% [markdown]
+# ### 4.2 Cloning, Framing, Unframing, and Pruning Zero-Rank Nodes
+#
+# Switching between framed and unframed descriptions is handled by four
+# structural methods:
+# - `q.copy()` creates an independent deep copy.
+# - `q.frame(node_ids, inplace=False)` converts selected gauge nodes into flavor
+#   nodes (`is_flavor=True`).
+# - `q.unframe(decouple_node=None)` supports two physical operations:
+#   1. Passing an explicit flavor index `decouple_node=idx` promotes that
+#      individual flavor node into a gauge node.
+#   2. Calling `q.unframe()` with `decouple_node=None` collapses all flavor
+#      nodes $f \in V_F$ into a single decoupled center-of-mass $\text{U}(1)$
+#      gauge node with rescaled edge weights
+#      $$
+#      w_{\text{U}(1), g} = \sum_{f \in V_F} w_{f, g}\, N_f.
+#      \tag{2}
+#      $$
+# - `q.drop_zeros(inplace=True/False)` removes nodes with $N = 0$ (or
+#   $\text{rank} = 0$) and relabels the remaining vertices contiguously as
+#   $0, 1, \dots, n-1$.
+
+# %%
+# 1. Promoting an inline flavor node to a gauge node via unframe(decouple_node=7):
+#    In q_str_e6_os_framed, node 7 is the inline [SO(2)] flavor attached to USp(4).
+q_e6_os_unframed = q_str_e6_os_framed.unframe(decouple_node=7)
+print("1. Unframing [SO(2)] on Framed OS E6 recovers the 8-node OS E6 star quiver:")
+print("   Isomorphic to q_e6_os:", q_e6_os_unframed.equals(q_e6_os))
+print("  ", repr(q_e6_os_unframed))
+
+#    Similarly, unframing the four [U(1)] flavors (nodes 2, 3, 4, 5) of q_d5_linear_framed
+#    one by one recovers the unframed 6-node Affine D5 quiver:
+q_d5_recovered = q_d5_linear_framed.copy()
+for flav_id in (2, 3, 4, 5):
+    q_d5_recovered = q_d5_recovered.unframe(decouple_node=flav_id)
+print("\n2. Unframing all 4 [U(1)] leaves on linear D5 spine:")
+print("   Isomorphic to Affine D5:", q_d5_recovered.equals(q_d5_u))
+
+# 2. Center-of-mass U(1) unframing via q.unframe() (decouple_node=None):
+#    Collapses all flavors into a single U(1) gauge node with rescaled weights w * N_f.
+q_d5_com_unframed = q_d5_linear_framed.unframe()
+print("\n3. Center-of-mass q.unframe() on Framed D5 spine (collapses flavors to one U(1)):")
+print("  ", repr(q_d5_com_unframed))
+
+# 3. Framing gauge nodes via q.frame(node_ids, inplace=False):
+#    Frame one U(1) leaf (node 2) of Unitary Affine E6, or frame all 4 U(1) leaves of D5.
+q_e6_framed_leaf = q_e6_u.frame(2, inplace=False)
+q_d5_framed_leaves = q_d5_u.frame([2, 3, 4, 5], inplace=False)
+print("\n4. Framing leaf gauge nodes via q.frame():")
+print("   Framed E6 leaf 2:        ", repr(q_e6_framed_leaf))
+print("   Framed D5 leaves 2..5:   ", repr(q_d5_framed_leaves))
+
+# 4. Cloning with q.copy() and pruning depleted nodes with q.drop_zeros():
+#    Suppose we Higgs/deplete the two nodes of the third leg (nodes 5 and 6) of Unitary E6
+#    down to N = 0; drop_zeros() prunes them and leaves the A5 chain 1 - 2 - 3 - 2 - 1.
+q_mut = q_e6_u.copy()
+q_mut[5].N = 0
+q_mut[6].N = 0
+q_pruned = q_mut.drop_zeros(inplace=False)
+print("\n5. Pruning zero-rank nodes via q.drop_zeros(inplace=False):")
+print("   Before drop_zeros (len):", len(q_mut))
+print("   After drop_zeros:       ", repr(q_pruned))
+print(q_pruned)
+
+# %% [markdown]
+# ### 4.3 Rich Summaries and Exporting to TikZ, LaTeX, and Mathematica
+#
+# Quivers provide text and HTML diagnostics via `repr(q)`, `str(q)`,
+# `q.summary()`, and `q._repr_html_()`. For manuscript preparation and
+# cross-platform checks, `q.to_tikz()`, `mq.to_tikz()`, `mq.tikz_preamble()`,
+# and `q.to_latex(tikz=True/False)` emit LaTeX/TikZ source following
+# Hanany--Witten conventions (white $\mathfrak{u}/\mathfrak{su}$ nodes, red
+# $\mathfrak{so}$ nodes, blue $\mathfrak{usp}$ nodes, and `snake it` wiggle
+# lines for charge-$2$ hypermultiplets), while `q.to_mathematica()` exports a
+# Mathematica association.
+
+# %%
+# 1. Summary, inline LaTeX, and Mathematica export on Mixed E5 (SO(10)) and Folded Mixed E6
+print("=== Diagnostic Summary: Mixed E5 (SO(10)) ===")
+print(q_e5_mixed_star.summary())
+
+print("\n=== Inline LaTeX (tikz=False): Folded Mixed E6 ===")
+print(q_e6_folded_mixed.to_latex(tikz=False))
+
+print("\n=== Mathematica Export: Affine D5 ===")
+print(q_d5_u.to_mathematica())
+
+# 2. TikZ export across Unitary E6, Orthosymplectic E6, and Looped/Charge-2 Mixed E6
+print("\n=== TikZ Preamble Snippet (first 12 lines of tikz_preamble()) ===")
+print("\n".join(tikz_preamble().splitlines()[:12]))
+
+print("\n=== TikZ Export: Unitary Affine E6 (with excess annotations) ===")
+print(q_e6_u.to_tikz(show_excess=True))
+
+print("\n=== TikZ Export: Pure Orthosymplectic E6 (red SO / blue USp nodes) ===")
+print(to_tikz(q_e6_os))
+
+print("\n=== TikZ Export: Looped & Charge-2 Mixed E6 (loop + snake it wiggle edge) ===")
+print(q_e6_folded_mixed.to_latex(tikz=True, include_preamble=False))
+
+# Display q_e6_os as the final expression so Jupyter renders its rich _repr_html_() table
+q_e6_os
