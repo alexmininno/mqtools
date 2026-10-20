@@ -6,7 +6,7 @@ operations are crucial for exploring the Higgs and Coulomb branches of the
 moduli space and identifying nilpotent orbits.
 """
 
-from .base import BaseDeformer
+from .base import BaseDeformer, SubtractionMatch, SubtractionMatchList
 from .deformer import QuiverDeformer
 from .quotient import (
     BaseQuotientSubtraction,
@@ -27,5 +27,7 @@ __all__ = [
     "QuiverSubtraction",
     "SubQuiver",
     "SubQuiverIterator",
+    "SubtractionMatch",
+    "SubtractionMatchList",
     "UnitaryQuotientSubtraction",
 ]

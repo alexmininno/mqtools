@@ -405,11 +405,17 @@ class QuotientQuivers:
             elif upper in ("C", "USP", "SP"):
                 for r in range(1, rank_limit + 1):
                     templates.append((f"USp({2 * r})", cls.get_usp_2n(r)))
-            elif upper in ("D", "SO_EVEN", "SO_2N"):
+            elif upper in ("D", "SO_EVEN", "SO_2N", "SO(2N)"):
                 for r in range(1, rank_limit + 1):
                     templates.append((f"SO({2 * r})", cls.get_so_2n(r)))
-            elif upper in ("B", "SO_ODD", "SO_2N_PLUS_1"):
+            elif upper in ("B", "SO_ODD", "SO_2N_PLUS_1", "SO(2N+1)"):
                 for r in range(1, rank_limit + 1):
+                    templates.append(
+                        (f"SO({2 * r + 1})", cls.get_so_2n_plus_1(r))
+                    )
+            elif upper == "SO":
+                for r in range(1, rank_limit + 1):
+                    templates.append((f"SO({2 * r})", cls.get_so_2n(r)))
                     templates.append(
                         (f"SO({2 * r + 1})", cls.get_so_2n_plus_1(r))
                     )

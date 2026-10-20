@@ -5,70 +5,116 @@ over valid topological embeddings of Dynkin diagrams inside parent quivers.
 """
 
 from collections.abc import Generator
-from dataclasses import dataclass
 
 import networkx as nx
 
 from ..quiver import Quiver, QuiverNode
 
 
-@dataclass
-class SubQuiver:
-    """Represents a connected subgraph of a parent `Quiver`.
+class SubQuiver(Quiver):
+    r"""Induced subquiver $\mathcal{Q}_{\text{sub}} \subset \mathcal{Q}$.
 
-    This dataclass holds the indices of the parent quiver's nodes that make up
-    the subgraph, as well as the induced `networkx.Graph` itself.
+    Inherits from :class:`~mqtools.quiver.Quiver` so that dimension
+    calculations (:meth:`dim_cb`, :meth:`dim_hb`), balance classification
+    (:meth:`classify_quiver`), Hilbert series evaluation
+    (:meth:`hilbert_series`), and plotting (:meth:`plot`, :meth:`to_tikz`)
+    operate directly on the subquiver without explicit conversion. The
+    topological embedding into the parent graph is tracked through
+    ``node_indices`` and the parent-indexed ``subgraph``.
 
     Attributes:
-        quiver (Quiver): The original quiver from which this subquiver
-            was extracted.
-        node_indices (List[int]): The original node indices from the parent
-            quiver.
-        graph (nx.Graph): The induced subgraph containing the subquiver
-            topology.
+        quiver (Quiver): The parent quiver from which this subquiver was
+            extracted.
+        parent_quiver (Quiver): Alias for ``quiver``.
+        node_indices (list[int]): Node indices in the parent quiver.
+        subgraph (nx.Graph): Induced subgraph carrying the original parent
+            node indices.
     """
 
-    quiver: Quiver
-    node_indices: list[int]  # Indices of nodes in the parent quiver
-    graph: nx.Graph  # The induced subgraph (shape)
-
-    @property
-    def n(self) -> int:
-        """Retrieves the node cardinality of the induced subquiver.
-
-        Returns:
-            int: The total number of nodes present in the subgraph.
-        """
-        return self.graph.number_of_nodes()
-
-    def get_quiver(self, ranks: int | list[int] | None = None) -> Quiver:
-        """Converts the subgraph into a standalone `Quiver` object.
-
-        By default, it preserves the node ranks, algebras, and flavor status
-        from the parent.
+    def __init__(
+        self,
+        quiver: Quiver,
+        node_indices: list[int],
+        graph: nx.Graph | None = None,
+        mapping: dict[int, int] | None = None,
+    ) -> None:
+        """Initialize the induced SubQuiver as a full-featured Quiver.
 
         Args:
-            ranks (Union[int, List[int]], optional):
-                New ranks to assign to the subquiver nodes.
-                - If int: the same rank is assigned to all nodes.
-                - If list: assigned individually (order must match the
-                  sorted `node_indices`).
-                - If None: original ranks from the parent are preserved.
+            quiver (Quiver): Parent quiver instance.
+            node_indices (list[int]): Indices of the parent quiver nodes that
+                form the induced subgraph.
+            graph (nx.Graph | None, optional): Pre-sliced induced subgraph of
+                ``quiver.graph``. If ``None``, extracted automatically via
+                ``quiver.graph.subgraph(node_indices).copy()``.
+            mapping (dict[int, int] | None, optional): Optional isomorphism map
+                ``{parent_node_idx: template_node_idx}`` attached during
+                template matching. Defaults to ``None``.
+        """
+        self.quiver = quiver
+        self.parent_quiver = quiver
+        self.node_indices = list(node_indices)
+        if graph is None:
+            graph = quiver.graph.subgraph(self.node_indices).copy()
+        self.subgraph = graph
+        if mapping is not None:
+            self.mapping = mapping
+
+        sorted_indices = sorted(self.node_indices)
+        self.parent_to_local = {
+            old_idx: new_idx for new_idx, old_idx in enumerate(sorted_indices)
+        }
+        self.local_to_parent = dict(enumerate(sorted_indices))
+
+        new_nodes: list[QuiverNode] = []
+        for old_idx in sorted_indices:
+            parent_node_data = quiver.graph.nodes[old_idx]["data"]
+            new_nodes.append(
+                QuiverNode(
+                    rank=parent_node_data.rank,
+                    is_flavor=parent_node_data.is_flavor,
+                    is_rebalancing=parent_node_data.is_rebalancing,
+                    algebra=parent_node_data.algebra,
+                    epsilon=parent_node_data.epsilon,
+                )
+            )
+
+        new_edges: list[tuple[int, int, int | tuple]] = []
+        for u, v, data in self.subgraph.edges(data=True):
+            if u in self.parent_to_local and v in self.parent_to_local:
+                weight = data.get("weight", 1)
+                new_edges.append(
+                    (self.parent_to_local[u], self.parent_to_local[v], weight)
+                )
+
+        super().__init__(new_nodes, new_edges, graph_type=quiver.graph_type)
+
+    def get_quiver(self, ranks: int | list[int] | None = None) -> Quiver:
+        """Convert the subgraph into a standalone :class:`~mqtools.Quiver`.
+
+        By default, preserves the node ranks, algebras, parities, and flavor
+        flags from the parent quiver.
+
+        Args:
+            ranks (int | list[int] | None, optional): New ranks to assign to
+                the subquiver nodes:
+                - If ``int``: the same rank is assigned to all nodes.
+                - If ``list``: assigned individually in sorted
+                  ``node_indices`` order.
+                - If ``None``: original ranks from the parent are preserved.
 
         Returns:
-            Quiver: A new standalone Quiver instance.
+            Quiver: A standalone ``Quiver`` instance.
 
         Raises:
-            ValueError: If `ranks` is a list and its length does not match the
-                number of nodes.
+            ValueError: If ``ranks`` is a list whose length does not equal
+                ``self.n``.
         """
-        # Mapping from old index (in parent) to new index (0..n-1)
+        sorted_indices = sorted(self.node_indices)
         mapping = {
-            old_idx: new_idx
-            for new_idx, old_idx in enumerate(sorted(self.node_indices))
+            old_idx: new_idx for new_idx, old_idx in enumerate(sorted_indices)
         }
 
-        # Handle ranks argument
         new_ranks = None
         if isinstance(ranks, int):
             new_ranks = [ranks] * self.n
@@ -79,26 +125,44 @@ class SubQuiver:
                 )
             new_ranks = ranks
 
-        # Create new nodes
         new_nodes = []
-        for i, old_idx in enumerate(sorted(self.node_indices)):
-            # Deep copy data from parent
+        for i, old_idx in enumerate(sorted_indices):
             parent_node_data = self.quiver.graph.nodes[old_idx]["data"]
             rank = parent_node_data.rank if new_ranks is None else new_ranks[i]
             new_node = QuiverNode(
                 rank=rank,
                 is_flavor=parent_node_data.is_flavor,
                 is_rebalancing=parent_node_data.is_rebalancing,
+                algebra=parent_node_data.algebra,
+                epsilon=parent_node_data.epsilon,
             )
             new_nodes.append(new_node)
-        # Create new edges
+
         new_edges = []
-        # Iterate over edges in the subgraph
-        for u, v, data in self.graph.edges(data=True):
+        for u, v, data in self.subgraph.edges(data=True):
             if u in mapping and v in mapping:
                 weight = data.get("weight", 1)
                 new_edges.append((mapping[u], mapping[v], weight))
-        return Quiver(new_nodes, new_edges)
+        return Quiver(new_nodes, new_edges, graph_type=self.quiver.graph_type)
+
+    def __repr__(self) -> str:
+        """Return a concise summary string of the subquiver."""
+        nodes_str = ", ".join(
+            f"{p_idx}: {nd.label}"
+            for p_idx, nd in zip(
+                sorted(self.node_indices), self.nodes, strict=False
+            )
+        )
+        mapping_val = getattr(self, "mapping", None)
+        mapping_str = (
+            f", mapping={mapping_val}" if mapping_val is not None else ""
+        )
+        return (
+            f"SubQuiver(node_indices={self.node_indices}, "
+            f"nodes=[{nodes_str}], status={self.status!r}, "
+            f"dim_cb={int(self.dim_cb)}, "
+            f"dim_hb={int(self.dim_hb)}{mapping_str})"
+        )
 
 
 class SubQuiverIterator:
@@ -206,6 +270,42 @@ class SubQuiverIterator:
         Returns:
             List[SubQuiver]: The comprehensive ordered list of all evaluated
                 subquivers.
+        """
+        return list(self)
+
+    def get_subquivers_of_size(
+        self, k: int, connected: bool = True
+    ) -> list[SubQuiver]:
+        r"""Return all induced subquivers with exactly ``k`` nodes.
+
+        Args:
+            k (int): Target node count ($1 \le k \le |V|$).
+            connected (bool): If True, return only connected induced subgraphs.
+                Defaults to True.
+
+        Returns:
+            list[SubQuiver]: Induced :class:`SubQuiver` instances of size ``k``.
+        """
+        if k < 1 or k > self.quiver.n:
+            return []
+        if connected:
+            it = SubQuiverIterator(self.quiver, min_nodes=k, max_nodes=k)
+            return list(it)
+        from itertools import combinations
+
+        results: list[SubQuiver] = []
+        for combo in combinations(sorted(self.quiver.graph.nodes()), k):
+            indices = list(combo)
+            subgraph = self.quiver.graph.subgraph(indices).copy()
+            results.append(SubQuiver(self.quiver, indices, subgraph))
+        return results
+
+    def get_all_connected_subquivers(self) -> list[SubQuiver]:
+        """Return all connected induced subquivers across the configured range.
+
+        Returns:
+            list[SubQuiver]: Materialized list of connected :class:`SubQuiver`
+            objects.
         """
         return list(self)
 

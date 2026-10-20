@@ -10,7 +10,12 @@ from collections.abc import Generator
 import networkx as nx
 
 from ..quiver import Quiver, QuiverNode
-from .base import BaseDeformer
+from .base import (
+    BaseDeformer,
+    SubtractionMatch,
+    SubtractionMatchList,
+    _find_match_by_name,
+)
 from .subquiver import SubQuiver
 
 
@@ -146,31 +151,67 @@ class BaseQuotientSubtraction(BaseDeformer):
                     seen_mappings.append(mapping)
                     yield mapping
 
-    def find_subtractions(
+    def _resolve_quotient_templates(
         self,
-        templates: list[tuple[str, Quiver]],
+        templates: (
+            list[tuple[str, Quiver]] | list[str] | str | Quiver | None
+        ) = None,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+    ) -> list[tuple[str, Quiver]]:
+        """Resolve flexible quotient template arguments into pairs."""
+        from ..generation.quotients import QuotientQuivers
+
+        is_os = (
+            isinstance(self, OrthosymplecticQuotientSubtraction)
+            or self.quiver.graph_type == "OS"
+        )
+        if templates is None:
+            alg = algebra
+            if alg is None and not is_os:
+                if isinstance(self, ClassicalQuotientSubtraction):
+                    alg = self.subtraction_type
+                else:
+                    alg = "SU"
+            return QuotientQuivers.get_templates(
+                rank_limit=rank_limit, algebra=alg, orthosymplectic=is_os
+            )
+        if isinstance(templates, Quiver):
+            return [("quotient", templates)]
+        if isinstance(templates, str):
+            os_flag = is_os or templates.strip().upper().endswith("_OS")
+            return QuotientQuivers.get_templates(
+                rank_limit=rank_limit,
+                algebra=templates,
+                orthosymplectic=os_flag,
+            )
+        if (
+            isinstance(templates, list)
+            and templates
+            and isinstance(templates[0], str)
+        ):
+            return QuotientQuivers.get_templates(
+                rank_limit=rank_limit, algebra=templates, orthosymplectic=is_os
+            )
+        return list(templates)  # type: ignore[arg-type]
+
+    def _iter_subtractions(
+        self,
+        templates: (
+            list[tuple[str, Quiver]] | list[str] | str | Quiver | None
+        ) = None,
         keep_connected: bool = False,
-    ) -> Generator[tuple[str, list[SubQuiver], Quiver]]:
-        r"""Yields quotient quiver subtractions.
-
-        If a subtraction extends past a junction, multiple alignments may
-        exist. The Union Rule dictates that these are yielded together as a
-        list of SubQuivers.
-
-        Args:
-            templates (list[tuple[str, Quiver]]): Quotient quiver templates
-                available for subtraction.
-            keep_connected (bool): If True, only yield subtractions that keep
-                the resulting quiver connected. Defaults to False.
-
-        Yields:
-            tuple[str, list[SubQuiver], Quiver]: Matched transition tuple
-                containing the algebra template name, the list of matched
-                `SubQuiver` branches forming the union, and the template quiver.
-        """
+        *,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+    ) -> Generator[SubtractionMatch]:
+        """Yield valid quotient subtractions as SubtractionMatch items."""
+        resolved_templates = self._resolve_quotient_templates(
+            templates=templates, rank_limit=rank_limit, algebra=algebra
+        )
         seen_signatures = set()
 
-        for name, template in templates:
+        for name, template in resolved_templates:
             q_legs = self._find_external_legs()
 
             for leg in q_legs:
@@ -213,7 +254,9 @@ class BaseQuotientSubtraction(BaseDeformer):
 
                         indices = list(mapping.keys())
                         subgraph = self.quiver.graph.subgraph(indices).copy()
-                        sub = SubQuiver(self.quiver, indices, subgraph)
+                        sub = SubQuiver(
+                            self.quiver, indices, subgraph, mapping=mapping
+                        )
                         if not self._is_physically_valid(sub):
                             continue
 
@@ -227,11 +270,60 @@ class BaseQuotientSubtraction(BaseDeformer):
                             ):
                                 continue
 
-                        sub.mapping = mapping
                         union_subs.append(sub)
 
                 if union_subs:
-                    yield name, union_subs, template
+                    yield SubtractionMatch(
+                        (name, union_subs, template),
+                        mode="quotient",
+                        deformer=self,
+                    )
+
+    def find_subtractions(
+        self,
+        templates: (
+            list[tuple[str, Quiver]] | list[str] | str | Quiver | None
+        ) = None,
+        keep_connected: bool = False,
+        *,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+    ) -> SubtractionMatchList:
+        r"""Return valid quotient quiver subtractions on the parent quiver.
+
+        If a subtraction extends past a junction, multiple alignments may
+        exist. The Union Rule dictates that these are grouped together as a
+        list of :class:`~mqtools.deformation.subquiver.SubQuiver` branches.
+        Each element of the returned list is a
+        :class:`~mqtools.deformation.base.SubtractionMatch` that unpacks as
+        ``(name, union_subs, template)`` and exposes ``.name``, ``.nodes``,
+        ``.mapping``, ``.template``, ``.mode``, and ``.apply()``.
+
+        Args:
+            templates (list[tuple[str, Quiver]] | list[str] | str | Quiver):
+                Quotient quiver templates available for subtraction. If
+                ``None``, automatically resolves templates from
+                :meth:`~mqtools.generation.quotients.QuotientQuivers.get_templates`
+                matching this engine.
+            keep_connected (bool): If True, only retain subtractions that keep
+                the resulting quiver connected. Defaults to False.
+            rank_limit (int): Maximum template rank when ``templates`` is
+                ``None`` or a family string. Defaults to 10.
+            algebra (str | list[str] | None): Optional algebra filter when
+                ``templates`` is ``None``. Defaults to None.
+
+        Returns:
+            SubtractionMatchList: List of valid :class:`SubtractionMatch`
+            instances.
+        """
+        return SubtractionMatchList(
+            self._iter_subtractions(
+                templates=templates,
+                keep_connected=keep_connected,
+                rank_limit=rank_limit,
+                algebra=algebra,
+            )
+        )
 
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
@@ -256,7 +348,19 @@ class BaseQuotientSubtraction(BaseDeformer):
         raise NotImplementedError("Subclasses must implement _rebalance.")
 
     def apply_subtraction(
-        self, subquiver: list[SubQuiver], template: Quiver
+        self,
+        subquiver: (
+            list[SubQuiver]
+            | SubQuiver
+            | SubtractionMatch
+            | dict[int, int]
+            | str
+            | int
+        ),
+        template: Quiver | None = None,
+        *,
+        rank_limit: int = 10,
+        keep_connected: bool = False,
     ) -> Quiver:
         r"""Applies subtraction to all subquivers in the union.
 
@@ -264,17 +368,82 @@ class BaseQuotientSubtraction(BaseDeformer):
         union of the moduli spaces.
 
         Args:
-            subquiver (list[SubQuiver]): Matched subquiver instances to
-                subtract.
-            template (Quiver): The quotient template quiver to subtract.
+            subquiver (list[SubQuiver] | SubQuiver | SubtractionMatch | dict):
+                Target quotient subtraction specification:
+                - :class:`~mqtools.deformation.base.SubtractionMatch`: applied
+                  directly.
+                - ``str``: quotient group/algebra name (e.g. ``"SU(2)"``,
+                  ``"USp(4)"``), automatically matched against
+                  :meth:`find_subtractions`.
+                - ``int``: 0-based index into :meth:`find_subtractions`.
+                - ``dict[int, int]``: explicit node map ``{q_idx: t_idx}``
+                  paired with ``template``.
+                - :class:`~mqtools.deformation.subquiver.SubQuiver` or
+                  ``list[SubQuiver]``: matched subquiver branch(es) paired with
+                  ``template``.
+            template (Quiver | None, optional): The quotient template quiver
+                to subtract when ``subquiver`` is a ``SubQuiver`` (list) or
+                mapping ``dict``. Defaults to ``None``.
+            rank_limit (int): Maximum template rank when resolving ``subquiver``
+                by ``str`` or ``int``. Defaults to 10.
+            keep_connected (bool): Connectivity filter when resolving
+                ``subquiver`` by ``str`` or ``int``. Defaults to False.
 
         Returns:
             Quiver: Disjoint union of the subtracted quivers.
         """
+        if isinstance(subquiver, SubtractionMatch):
+            template = subquiver.template
+            sub_list = subquiver.subquivers
+        elif isinstance(subquiver, int) and not isinstance(subquiver, bool):
+            matches = self.find_subtractions(
+                keep_connected=keep_connected, rank_limit=rank_limit
+            )
+            return self.apply_subtraction(matches[subquiver])
+        elif isinstance(subquiver, str):
+            matches = self.find_subtractions(
+                keep_connected=keep_connected, rank_limit=rank_limit
+            )
+            try:
+                matched = _find_match_by_name(matches, subquiver)
+            except ValueError:
+                targeted = self.find_subtractions(
+                    templates=subquiver,
+                    keep_connected=keep_connected,
+                    rank_limit=rank_limit,
+                )
+                matched = _find_match_by_name(targeted, subquiver)
+            return self.apply_subtraction(matched)
+        elif isinstance(subquiver, dict):
+            if template is None:
+                raise ValueError(
+                    "Template quiver must be provided when applying a mapping "
+                    "dictionary."
+                )
+            indices = list(subquiver.keys())
+            subgraph = self.quiver.graph.subgraph(indices).copy()
+            sub_list = [
+                SubQuiver(self.quiver, indices, subgraph, mapping=subquiver)
+            ]
+        elif isinstance(subquiver, SubQuiver):
+            if template is None:
+                raise ValueError(
+                    "Template quiver must be provided when applying a "
+                    "SubQuiver."
+                )
+            sub_list = [subquiver]
+        else:
+            if template is None:
+                raise ValueError(
+                    "Template quiver must be provided when applying a list "
+                    "of SubQuivers."
+                )
+            sub_list = list(subquiver)
+
         result_quivers = []
 
-        for sub in subquiver:
-            if not hasattr(sub, "mapping"):
+        for sub in sub_list:
+            if getattr(sub, "mapping", None) is None:
                 raise ValueError(
                     "SubQuiver must have mapping. Use find_subtractions."
                 )
@@ -387,19 +556,24 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     def __init__(
         self,
         quiver: Quiver,
-        target_graph_type: str,
+        target_graph_type: str | None = None,
         subtraction_type: str = "SO",
     ):
         """Initializes the classical quotient quiver subtraction engine.
 
         Args:
             quiver (Quiver): The parent quiver subject to quotient subtraction.
-            target_graph_type (str): The Cartan classification of the folded
-                quiver (e.g., "B", "C").
-            subtraction_type (str): Classical family subtracted ("SO" or
-                "USp"). Defaults to "SO".
+            target_graph_type (str | None): The Cartan classification of the
+                folded quiver (e.g., ``"B"``, ``"C"``). Defaults to ``"C"``
+                when ``subtraction_type == "USp"`` and ``"B"`` otherwise.
+            subtraction_type (str): Classical family subtracted (``"SO"`` or
+                ``"USp"``). Defaults to ``"SO"``.
         """
         super().__init__(quiver)
+        if target_graph_type is None:
+            target_graph_type = (
+                "C" if subtraction_type.strip().upper() == "USP" else "B"
+            )
         self.target_graph_type = target_graph_type
         self.subtraction_type = subtraction_type
 

@@ -1088,13 +1088,13 @@ class Quiver(CoreQuiver):
         """
         return self.deformer_diagram(build=build, **kwargs)
 
-    def subtract(
+    def available_subtractions(
         self,
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
-    ) -> list[tuple[str, Quiver]]:
-        """Find and apply all valid affine Dynkin quiver subtractions.
+    ) -> Any:
+        """Return a :class:`SubtractionMatchList` of valid affine subtractions.
 
         Args:
             rank_limit (int): Maximum rank of affine templates to consider.
@@ -1105,22 +1105,18 @@ class Quiver(CoreQuiver):
                 the parent graph connected. Defaults to False.
 
         Returns:
-            list[tuple[str, Quiver]]: List of ``(slice_name, child_quiver)``
-            pairs.
+            SubtractionMatchList: List of :class:`SubtractionMatch` objects.
         """
         from .deformation.subtraction import QuiverSubtraction
 
         engine = QuiverSubtraction(self.unframe())
-        results: list[tuple[str, Quiver]] = []
-        for name, subq, tmpl in engine.find_subtractions(
+        return engine.find_subtractions(
             rank_limit=rank_limit,
             algebra=algebra,
             keep_connected=keep_connected,
-        ):
-            results.append((name, engine.apply_subtraction(subq, tmpl)))
-        return results
+        )
 
-    def deform(
+    def available_deformations(
         self,
         multiplicity: int | None = None,
         rank_limit: int = 10,
@@ -1128,12 +1124,12 @@ class Quiver(CoreQuiver):
         keep_connected: bool = False,
         include_affine: bool = True,
         check_hb: bool = True,
-    ) -> list[tuple[str, int, Quiver]]:
-        """Find and apply all valid Dynkin quiver deformations.
+    ) -> Any:
+        """Return a :class:`SubtractionMatchList` of valid Dynkin deformations.
 
         Args:
             multiplicity (int | None): Optional fixed multiplier $m$. Defaults
-                to None (sweeps all valid multipliers).
+                to None.
             rank_limit (int): Maximum rank of Dynkin templates. Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
                 to None.
@@ -1145,15 +1141,197 @@ class Quiver(CoreQuiver):
                 conservation. Defaults to True.
 
         Returns:
-            list[tuple[str, int, Quiver]]: List of
-            ``(algebra_name, multiplicity, deformed_quiver)`` triples.
+            SubtractionMatchList: List of :class:`SubtractionMatch` objects.
         """
         from .deformation.deformer import QuiverDeformer
 
         engine = QuiverDeformer(self.unframe())
+        return engine.find_subtractions(
+            multiplicity=multiplicity,
+            rank_limit=rank_limit,
+            algebra=algebra,
+            keep_connected=keep_connected,
+            include_affine=include_affine,
+            check_hb=check_hb,
+        )
+
+    def available_quotients(
+        self,
+        templates: Any = None,
+        rank_limit: int = 10,
+        keep_connected: bool = False,
+        *,
+        algebra: str | list[str] | None = None,
+    ) -> Any:
+        """Return a :class:`SubtractionMatchList` of quotient subtractions.
+
+        Args:
+            templates (Any): Optional template specification (``None``, a slice
+                name ``str``, a ``list[str]``, a single :class:`Quiver`, or a
+                ``list[tuple[str, Quiver]]``). Defaults to None.
+            rank_limit (int): Maximum template rank when ``templates`` is None.
+                Defaults to 10.
+            keep_connected (bool): If True, keep only connected results.
+                Defaults to False.
+            algebra (str | list[str] | None): Optional algebra family filter.
+                Defaults to None.
+
+        Returns:
+            SubtractionMatchList: List of :class:`SubtractionMatch` objects.
+        """
+        from .deformation.quotient import (
+            ClassicalQuotientSubtraction,
+            OrthosymplecticQuotientSubtraction,
+            UnitaryQuotientSubtraction,
+        )
+
+        unframed = self.unframe()
+        is_os = any(n.algebra in ("SO", "USp") for n in unframed.nodes)
+        if is_os:
+            engine: Any = OrthosymplecticQuotientSubtraction(unframed)
+        elif isinstance(algebra, str) and algebra.strip().upper().startswith(
+            ("SO", "USP", "B", "C", "D")
+        ):
+            sub_type = (
+                "USp"
+                if algebra.strip().upper().startswith(("USP", "C"))
+                else "SO"
+            )
+            engine = ClassicalQuotientSubtraction(
+                unframed, subtraction_type=sub_type
+            )
+        else:
+            engine = UnitaryQuotientSubtraction(unframed)
+        return engine.find_subtractions(
+            templates=templates,
+            keep_connected=keep_connected,
+            rank_limit=rank_limit,
+            algebra=algebra,
+        )
+
+    def subquivers(
+        self, k: int | None = None, connected: bool = True
+    ) -> list[Any]:
+        r"""Enumerate induced :class:`SubQuiver` instances of this quiver.
+
+        Args:
+            k (int | None): Optional node count filter. If None, enumerates all
+                sizes $1 \le k \le |V|$. Defaults to None.
+            connected (bool): If True, restrict to connected induced subgraphs.
+                Defaults to True.
+
+        Returns:
+            list[SubQuiver]: List of :class:`SubQuiver` instances (each a
+            subclass of :class:`Quiver`).
+        """
+        from .deformation.subquiver import SubQuiverIterator
+
+        iterator = SubQuiverIterator(self)
+        if k is not None:
+            return list(iterator.get_subquivers_of_size(k, connected=connected))
+        if connected:
+            return list(iterator.get_all_connected_subquivers())
+        results = []
+        for size in range(1, self.n_nodes + 1):
+            results.extend(
+                iterator.get_subquivers_of_size(size, connected=False)
+            )
+        return results
+
+    def subtract(
+        self,
+        target: Any = None,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+    ) -> Any:
+        """Apply a single affine subtraction or return all valid subtractions.
+
+        Args:
+            target (str | int | SubtractionMatch | None): Optional slice name
+                (e.g. ``"e8"``), match index, or :class:`SubtractionMatch`. If
+                None, returns all valid ``(slice_name, child_quiver)`` pairs.
+            rank_limit (int): Maximum rank of affine templates to consider.
+                Defaults to 10.
+            algebra (str | list[str] | None): Optional algebra filter. Defaults
+                to None.
+            keep_connected (bool): If True, retain only subtractions that leave
+                the parent graph connected. Defaults to False.
+
+        Returns:
+            Quiver | list[tuple[str, Quiver]]: Residual :class:`Quiver` when
+            ``target`` is provided, or list of ``(slice_name, child_quiver)``
+            pairs when ``target`` is None.
+        """
+        from .deformation.subtraction import QuiverSubtraction
+
+        engine = QuiverSubtraction(self.unframe())
+        if target is not None:
+            return engine.apply_subtraction(
+                target,
+                rank_limit=rank_limit,
+                keep_connected=keep_connected,
+            )
         return [
-            (name, mult, res)
-            for name, _subq, _tmpl, mult, res in engine.find_subtractions(
+            (m.name, m.apply())
+            for m in engine.find_subtractions(
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+            )
+        ]
+
+    def deform(
+        self,
+        target: Any = None,
+        multiplicity: int | None = None,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+        include_affine: bool = True,
+        check_hb: bool = True,
+    ) -> Any:
+        """Apply a single Dynkin deformation or return all valid deformations.
+
+        Args:
+            target (str | int | SubtractionMatch | None): Optional slice name
+                (e.g. ``"D4"``), match index, or :class:`SubtractionMatch`. If
+                None, returns all valid
+                ``(algebra_name, multiplicity, deformed_quiver)`` triples.
+            multiplicity (int | None): Optional fixed multiplier $m$. Defaults
+                to None (or 1 when ``target`` is a slice name).
+            rank_limit (int): Maximum rank of Dynkin templates. Defaults to 10.
+            algebra (str | list[str] | None): Optional algebra filter. Defaults
+                to None.
+            keep_connected (bool): If True, keep only connected results.
+                Defaults to False.
+            include_affine (bool): Whether to include affine templates.
+                Defaults to True.
+            check_hb (bool): Whether to enforce Higgs branch dimension
+                conservation. Defaults to True.
+
+        Returns:
+            Quiver | list[tuple[str, int, Quiver]]: Deformed :class:`Quiver`
+            when ``target`` is provided, or list of
+            ``(algebra_name, multiplicity, deformed_quiver)`` triples when
+            ``target`` is None.
+        """
+        from .deformation.deformer import QuiverDeformer
+
+        engine = QuiverDeformer(self.unframe())
+        if target is not None:
+            mult = 1 if multiplicity is None else multiplicity
+            return engine.apply_subtraction(
+                target,
+                multiplicity=mult,
+                rank_limit=rank_limit,
+                keep_connected=keep_connected,
+                include_affine=include_affine,
+                check_hb=check_hb,
+            )
+        return [
+            (m.name, m.multiplicity, m.apply())
+            for m in engine.find_subtractions(
                 multiplicity=multiplicity,
                 rank_limit=rank_limit,
                 algebra=algebra,
@@ -1165,58 +1343,81 @@ class Quiver(CoreQuiver):
 
     def quotient(
         self,
-        templates: list[tuple[str, Quiver]] | None = None,
+        templates: Any = None,
         rank_limit: int = 10,
         keep_connected: bool = False,
-    ) -> list[tuple[str, Quiver]]:
-        """Find and apply all valid hyper-Kähler quotient quiver subtractions.
+        *,
+        target: Any = None,
+    ) -> Any:
+        """Apply a single quotient subtraction or return all valid quotients.
 
         Args:
-            templates (list[tuple[str, Quiver]] | None): Optional explicit list
-                of ``(name, template_quiver)`` pairs. If None, uses
-                :meth:`QuotientQuivers.get_templates`.
+            templates (Any): Optional quotient slice name (e.g. ``"SU(2)"``),
+                match index, :class:`SubtractionMatch`, or explicit template
+                list ``list[tuple[str, Quiver]]``. If None and ``target`` is
+                None, evaluates all standard quotient templates up to
+                ``rank_limit``.
             rank_limit (int): Maximum template rank when ``templates`` is None.
                 Defaults to 10.
             keep_connected (bool): If True, keep only connected results.
                 Defaults to False.
+            target (str | int | SubtractionMatch | None): Explicit single-step
+                target selector.
 
         Returns:
-            list[tuple[str, Quiver]]: List of ``(quotient_name, child_quiver)``
-            pairs.
+            Quiver | list[tuple[str, Quiver]]: Quotiented :class:`Quiver` when
+            a single target (``str``, ``int``, or :class:`SubtractionMatch`) is
+            supplied, or list of ``(quotient_name, child_quiver)`` pairs
+            otherwise.
         """
+        from .deformation.base import SubtractionMatch
         from .deformation.quotient import (
+            ClassicalQuotientSubtraction,
             OrthosymplecticQuotientSubtraction,
             UnitaryQuotientSubtraction,
         )
-        from .generation.quotients import QuotientQuivers
 
         unframed = self.unframe()
         is_os = any(n.algebra in ("SO", "USp") for n in unframed.nodes)
-        if templates is None:
-            templates = QuotientQuivers.get_templates(
-                rank_limit=rank_limit, orthosymplectic=is_os
+        single_target = (
+            target
+            if target is not None
+            else (
+                templates
+                if isinstance(templates, (str, int, SubtractionMatch))
+                else None
             )
-        elif isinstance(templates, str) or (
-            isinstance(templates, list)
-            and templates
-            and isinstance(templates[0], str)
-        ):
-            templates = QuotientQuivers.get_templates(
-                rank_limit=rank_limit,
-                algebra=templates,
-                orthosymplectic=is_os,
-            )
-        engine = (
-            OrthosymplecticQuotientSubtraction(unframed)
-            if is_os
-            else UnitaryQuotientSubtraction(unframed)
         )
-        return [
-            (name, engine.apply_subtraction(subs, tmpl))
-            for name, subs, tmpl in engine.find_subtractions(
-                templates=templates, keep_connected=keep_connected
+        if single_target is not None:
+            if is_os:
+                engine: Any = OrthosymplecticQuotientSubtraction(unframed)
+            elif isinstance(
+                single_target, str
+            ) and single_target.strip().upper().startswith(
+                ("SO", "USP", "B", "C", "D")
+            ):
+                sub_type = (
+                    "USp"
+                    if single_target.strip().upper().startswith(("USP", "C"))
+                    else "SO"
+                )
+                engine = ClassicalQuotientSubtraction(
+                    unframed, subtraction_type=sub_type
+                )
+            else:
+                engine = UnitaryQuotientSubtraction(unframed)
+            return engine.apply_subtraction(
+                single_target,
+                rank_limit=rank_limit,
+                keep_connected=keep_connected,
             )
-        ]
+
+        matches = self.available_quotients(
+            templates=templates,
+            rank_limit=rank_limit,
+            keep_connected=keep_connected,
+        )
+        return [(m.name, m.apply()) for m in matches]
 
     def to_tikz(
         self,

@@ -10,7 +10,12 @@ from collections.abc import Generator
 import networkx as nx
 
 from ..quiver import Quiver, QuiverNode
-from .base import BaseDeformer
+from .base import (
+    BaseDeformer,
+    SubtractionMatch,
+    SubtractionMatchList,
+    _find_match_by_name,
+)
 from .subquiver import SubQuiver, SubQuiverIterator
 
 
@@ -23,30 +28,13 @@ class QuiverSubtraction(BaseDeformer):
     gauge nodes.
     """
 
-    def find_subtractions(
+    def _iter_subtractions(
         self,
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
-    ) -> Generator[tuple[str, SubQuiver, Quiver]]:
-        """Yields all valid affine quiver subtractions.
-
-        A subtraction is valid if the target subquiver matches an affine
-        Dynkin template and the ranks of the subquiver nodes are greater
-        than or equal to the template's.
-
-        Args:
-            rank_limit (int): The maximum rank size of templates to consider.
-                Defaults to 10.
-            algebra (Union[str, List[str]], optional): Specific algebra
-                families to search for.
-            keep_connected (bool): If True, only yield subtractions that do not
-                disconnect the remaining parent quiver. Defaults to False.
-
-        Yields:
-            Tuple[str, SubQuiver, Quiver]: A tuple containing the algebra name,
-                the matched `SubQuiver`, and the affine `Quiver` template.
-        """
+    ) -> Generator[SubtractionMatch]:
+        """Yield valid affine quiver subtractions as SubtractionMatch items."""
         # 1. Get Subquivers (min_nodes=1 for Subtraction)
         it = SubQuiverIterator(self.quiver, min_nodes=1)
 
@@ -97,7 +85,46 @@ class QuiverSubtraction(BaseDeformer):
                             ):
                                 continue
 
-                        yield name, sub_with_mapping, template
+                        yield SubtractionMatch(
+                            (name, sub_with_mapping, template),
+                            mode="subtract",
+                            deformer=self,
+                        )
+
+    def find_subtractions(
+        self,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+    ) -> SubtractionMatchList:
+        """Return all valid affine quiver subtractions on the parent quiver.
+
+        A subtraction is valid if the target subquiver matches an affine
+        Dynkin template and the ranks of the subquiver nodes are greater
+        than or equal to the template's. Each element is a
+        :class:`~mqtools.deformation.base.SubtractionMatch` that unpacks as
+        ``(name, subquiver, template)`` and also exposes ``.name``,
+        ``.nodes``, ``.mapping``, ``.template``, ``.mode``, and ``.apply()``.
+
+        Args:
+            rank_limit (int): The maximum rank size of templates to consider.
+                Defaults to 10.
+            algebra (Union[str, List[str]], optional): Specific algebra
+                families to search for.
+            keep_connected (bool): If True, only retain subtractions that do
+                not disconnect the remaining parent quiver. Defaults to False.
+
+        Returns:
+            SubtractionMatchList: List of valid :class:`SubtractionMatch`
+            instances.
+        """
+        return SubtractionMatchList(
+            self._iter_subtractions(
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+            )
+        )
 
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
@@ -149,32 +176,81 @@ class QuiverSubtraction(BaseDeformer):
                 quiver.graph.add_edge(i, rebalance_idx, weight=diff)
 
     def apply_subtraction(
-        self, subquiver: SubQuiver, template: Quiver
+        self,
+        subquiver: SubQuiver | SubtractionMatch | dict[int, int] | str | int,
+        template: Quiver | None = None,
+        *,
+        rank_limit: int = 10,
+        keep_connected: bool = False,
     ) -> Quiver:
         """Performs the subtraction operation and rebalances the quiver.
 
         The ranks of the target nodes are reduced by the template ranks. A
-        new U(1) node is introduced and connected to the remaining nodes to
-        ensure their excess numbers remain unchanged.
+        new rebalancing node is introduced and connected to the remaining
+        nodes to ensure their excess numbers remain unchanged.
 
         Args:
-            subquiver (SubQuiver): The matched subquiver containing the mapping.
-            template (Quiver): The affine template to subtract.
+            subquiver (SubQuiver | SubtractionMatch | dict | str | int):
+                Target subtraction specification:
+                - :class:`~mqtools.deformation.base.SubtractionMatch`: applied
+                  directly without needing ``template``.
+                - ``str``: slice or algebra label (e.g. ``"a2"``, ``"E6^(1)"``),
+                  automatically matched against :meth:`find_subtractions`.
+                - ``int``: 0-based index into :meth:`find_subtractions`.
+                - ``dict[int, int]``: explicit node map ``{q_idx: t_idx}``
+                  paired with ``template``.
+                - :class:`~mqtools.deformation.subquiver.SubQuiver`: matched
+                  subquiver carrying ``.mapping`` paired with ``template``.
+            template (Quiver | None, optional): The affine template to subtract
+                when ``subquiver`` is a ``SubQuiver`` or mapping ``dict``.
+                Defaults to ``None``.
+            rank_limit (int): Maximum rank when resolving ``subquiver`` by
+                ``str`` or ``int``. Defaults to 10.
+            keep_connected (bool): Connectivity filter when resolving
+                ``subquiver`` by ``str`` or ``int``. Defaults to False.
 
         Returns:
-            Quiver: A new `Quiver` instance representing the state after
-                subtraction.
+            Quiver: A new ``Quiver`` instance representing the state after
+            subtraction.
 
         Raises:
-            ValueError: If the `subquiver` argument does not contain the
-                `mapping` attribute (usually generated by `find_subtractions`).
+            ValueError: If no matching subtraction is found or required mapping
+                or template information is missing.
+            IndexError: If an integer index is out of range.
         """
-        if not hasattr(subquiver, "mapping"):
-            raise ValueError(
-                "SubQuiver must have mapping. Use find_subtractions."
+        if isinstance(subquiver, SubtractionMatch):
+            template = subquiver.template
+            mapping = subquiver.mapping
+        elif isinstance(subquiver, int) and not isinstance(subquiver, bool):
+            matches = self.find_subtractions(
+                rank_limit=rank_limit, keep_connected=keep_connected
             )
+            return self.apply_subtraction(matches[subquiver])
+        elif isinstance(subquiver, str):
+            matches = self.find_subtractions(
+                rank_limit=rank_limit, keep_connected=keep_connected
+            )
+            matched = _find_match_by_name(matches, subquiver)
+            return self.apply_subtraction(matched)
+        elif isinstance(subquiver, dict):
+            if template is None:
+                raise ValueError(
+                    "Template quiver must be provided when applying a mapping "
+                    "dictionary."
+                )
+            mapping = subquiver
+        else:
+            if getattr(subquiver, "mapping", None) is None:
+                raise ValueError(
+                    "SubQuiver must have mapping. Use find_subtractions."
+                )
+            if template is None:
+                raise ValueError(
+                    "Template quiver must be provided when applying a "
+                    "SubQuiver."
+                )
+            mapping = subquiver.mapping
 
-        mapping = subquiver.mapping
         result = copy.deepcopy(self.quiver)
 
         # 1. Rank Subtraction

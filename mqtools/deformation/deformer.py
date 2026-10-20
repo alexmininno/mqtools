@@ -11,7 +11,12 @@ from collections.abc import Generator
 import networkx as nx
 
 from ..quiver import Quiver, QuiverNode
-from .base import BaseDeformer
+from .base import (
+    BaseDeformer,
+    SubtractionMatch,
+    SubtractionMatchList,
+    _find_match_by_name,
+)
 from .subquiver import SubQuiver, SubQuiverIterator
 
 
@@ -23,7 +28,7 @@ class QuiverDeformer(BaseDeformer):
     is introduced to rebalance the quiver.
     """
 
-    def find_subtractions(
+    def _iter_subtractions(
         self,
         multiplicity: int | None = None,
         rank_limit: int = 10,
@@ -31,32 +36,8 @@ class QuiverDeformer(BaseDeformer):
         keep_connected: bool = False,
         include_affine: bool = True,
         check_hb: bool = True,
-    ) -> Generator[tuple[str, SubQuiver, Quiver, int, Quiver]]:
-        """Yields all valid quiver deformations (transitions).
-
-        A deformation is valid if the target subquiver matches a Dynkin
-        template and the node ranks are >= `multiplicity * template_rank`.
-
-        Args:
-            multiplicity (int, optional): The multiplier. If None, sweeps from
-                1 up to the max rank.
-            rank_limit (int): The maximum rank size of templates to consider.
-                Defaults to 10.
-            algebra (Union[str, List[str]], optional): Specific algebra
-                families to search for.
-            keep_connected (bool): If True, only yield deformations that do not
-                disconnect the parent quiver. Defaults to False.
-            include_affine (bool): Whether to include affine templates.
-                Defaults to True.
-            check_hb (bool): If True, filters out transitions that
-                inadvertently change the Higgs Branch dimension. Defaults to
-                True.
-
-        Yields:
-            Tuple[str, SubQuiver, Quiver, int, Quiver]: A tuple of the form
-                (algebra_name, subquiver_obj, template_quiver, multiplier,
-                result_quiver).
-        """
+    ) -> Generator[SubtractionMatch]:
+        """Yield valid quiver deformations as 5-element SubtractionMatch."""
         # 1. Get Subquivers (min_nodes=2 for Deformer)
         it = SubQuiverIterator(self.quiver, min_nodes=2)
 
@@ -127,45 +108,169 @@ class QuiverDeformer(BaseDeformer):
                                 sub_with_mapping, template, multiplier, check_hb
                             )
                             if result is not None:
-                                yield (
-                                    name,
-                                    sub_with_mapping,
-                                    template,
-                                    multiplier,
-                                    result,
+                                yield SubtractionMatch(
+                                    (
+                                        name,
+                                        sub_with_mapping,
+                                        template,
+                                        multiplier,
+                                        result,
+                                    ),
+                                    mode="deform",
+                                    deformer=self,
+                                    multiplicity=multiplier,
+                                    result=result,
                                 )
+
+    def find_subtractions(
+        self,
+        multiplicity: int | None = None,
+        rank_limit: int = 10,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+        include_affine: bool = True,
+        check_hb: bool = True,
+        *,
+        allow_bad_quivers: bool = False,
+        allow_bad_leaves: bool = False,
+    ) -> SubtractionMatchList:
+        """Return all valid quiver deformations (transitions).
+
+        A deformation is valid if the target subquiver matches a Dynkin
+        template and the node ranks are >= ``multiplicity * template_rank``.
+        Each element is a :class:`~mqtools.deformation.base.SubtractionMatch`
+        that unpacks as ``(algebra_name, subquiver_obj, template_quiver,
+        multiplier, result_quiver)`` and also exposes ``.name``, ``.nodes``,
+        ``.mapping``, ``.template``, ``.mode``, ``.multiplicity``,
+        ``.result``, and ``.apply()``.
+
+        Args:
+            multiplicity (int, optional): The multiplier. If None, sweeps from
+                1 up to the max rank.
+            rank_limit (int): The maximum rank size of templates to consider.
+                Defaults to 10.
+            algebra (Union[str, List[str]], optional): Specific algebra
+                families to search for.
+            keep_connected (bool): If True, only retain deformations that do
+                not disconnect the parent quiver. Defaults to False.
+            include_affine (bool): Whether to include affine templates.
+                Defaults to True.
+            check_hb (bool): If True, filters out transitions that
+                inadvertently change the Higgs Branch dimension. Defaults to
+                True.
+            allow_bad_quivers (bool): Optional compatibility flag. Defaults to
+                False.
+            allow_bad_leaves (bool): Optional compatibility flag. Defaults to
+                False.
+
+        Returns:
+            SubtractionMatchList: List of valid :class:`SubtractionMatch`
+            instances.
+        """
+        _ = (allow_bad_quivers, allow_bad_leaves)
+        return SubtractionMatchList(
+            self._iter_subtractions(
+                multiplicity=multiplicity,
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                include_affine=include_affine,
+                check_hb=check_hb,
+            )
+        )
 
     def apply_subtraction(
         self,
-        subquiver: SubQuiver,
-        template: Quiver,
-        multiplicity: int,
+        subquiver: SubQuiver | SubtractionMatch | dict[int, int] | str | int,
+        template: Quiver | None = None,
+        multiplicity: int = 1,
         check_hb: bool = True,
+        *,
+        mode: str | None = None,
+        rank_limit: int = 10,
+        keep_connected: bool = False,
+        include_affine: bool = True,
     ) -> Quiver | None:
         """Performs the scaled subtraction and rebalances with a U(m) node.
 
         The ranks of the target nodes are reduced by
-        `multiplicity * template_ranks`. A new U(multiplicity) node is added and
-        connected to the remaining nodes to restore their original excess
+        ``multiplicity * template_ranks``. A new U(multiplicity) node is added
+        and connected to the remaining nodes to restore their original excess
         numbers. The connecting edge weight is
-        `(target_excess - current_excess) // multiplicity`.
+        ``(target_excess - current_excess) // multiplicity``.
 
         Args:
-            subquiver (SubQuiver): The matched subquiver containing the mapping.
-            template (Quiver): The template to subtract.
+            subquiver (SubQuiver | SubtractionMatch | dict | str | int):
+                Target deformation specification:
+                - :class:`~mqtools.deformation.base.SubtractionMatch`: applied
+                  directly.
+                - ``str``: algebra/slice name (e.g. ``"a2"``, ``"A1^(1)"``),
+                  automatically matched against :meth:`find_subtractions`.
+                - ``int``: 0-based index into :meth:`find_subtractions`.
+                - ``dict[int, int]``: explicit node map ``{q_idx: t_idx}``
+                  paired with ``template``.
+                - :class:`~mqtools.deformation.subquiver.SubQuiver`: matched
+                  subquiver carrying ``.mapping`` paired with ``template``.
+            template (Quiver | None, optional): The template to subtract when
+                ``subquiver`` is a ``SubQuiver`` or mapping ``dict``.
             multiplicity (int): The multiplier for the template ranks.
+                Defaults to 1.
             check_hb (bool): If True and the resulting Higgs Branch dimension
-                differs from the original, returns None.
+                differs from the original, returns None. Defaults to True.
+            mode (str | None, optional): Optional mode tag compatibility
+                parameter. Defaults to None.
+            rank_limit (int): Maximum rank when resolving ``subquiver`` by
+                ``str`` or ``int``. Defaults to 10.
+            keep_connected (bool): Connectivity filter when resolving
+                ``subquiver`` by ``str`` or ``int``. Defaults to False.
+            include_affine (bool): Whether to include affine templates when
+                resolving ``subquiver`` by ``str`` or ``int``. Defaults to True.
 
         Returns:
-            Quiver or None: The deformed Quiver, or None if `check_hb` fails.
+            Quiver or None: The deformed Quiver, or None if ``check_hb`` fails.
         """
-        if not hasattr(subquiver, "mapping"):
-            raise ValueError(
-                "SubQuiver must have mapping. Use find_subtractions."
+        _ = mode
+        if isinstance(subquiver, SubtractionMatch):
+            template = subquiver.template
+            multiplicity = subquiver.multiplicity
+            mapping = subquiver.mapping
+        elif isinstance(subquiver, int) and not isinstance(subquiver, bool):
+            matches = self.find_subtractions(
+                rank_limit=rank_limit,
+                keep_connected=keep_connected,
+                include_affine=include_affine,
+                check_hb=check_hb,
             )
+            return self.apply_subtraction(matches[subquiver], check_hb=check_hb)
+        elif isinstance(subquiver, str):
+            matches = self.find_subtractions(
+                multiplicity=multiplicity if multiplicity != 1 else None,
+                rank_limit=rank_limit,
+                keep_connected=keep_connected,
+                include_affine=include_affine,
+                check_hb=check_hb,
+            )
+            matched = _find_match_by_name(matches, subquiver)
+            return self.apply_subtraction(matched, check_hb=check_hb)
+        elif isinstance(subquiver, dict):
+            if template is None:
+                raise ValueError(
+                    "Template quiver must be provided when applying a mapping "
+                    "dictionary."
+                )
+            mapping = subquiver
+        else:
+            if getattr(subquiver, "mapping", None) is None:
+                raise ValueError(
+                    "SubQuiver must have mapping. Use find_subtractions."
+                )
+            if template is None:
+                raise ValueError(
+                    "Template quiver must be provided when applying a "
+                    "SubQuiver."
+                )
+            mapping = subquiver.mapping
 
-        mapping = subquiver.mapping
         result = copy.deepcopy(self.quiver)
 
         dim_hb_orig = self.quiver.dim_hb()

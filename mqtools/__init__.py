@@ -54,6 +54,8 @@ from .deformation import (
     QuiverSubtraction,
     SubQuiver,
     SubQuiverIterator,
+    SubtractionMatch,
+    SubtractionMatchList,
     UnitaryQuotientSubtraction,
 )
 from .diagrams import (
@@ -263,6 +265,8 @@ __all__ = [
     "SubQuiver",
     "SubQuiverIterator",
     "SubgroupList",
+    "SubtractionMatch",
+    "SubtractionMatchList",
     "SymmetryGroup",
     "TRhoSigmaMerger",
     "UnitaryQuotientSubtraction",

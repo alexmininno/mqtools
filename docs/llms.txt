@@ -4,11 +4,11 @@ Use these functions and classes by importing them directly from mqtools (e.g., `
 
 class AffineDynkinQuivers(rank_limit: int | None = None, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, algebra: str | list[str] | None = None, unique: bool = True, rank_algebra: int | None = None): Database of Affine Dynkin Quivers up to a given algebra rank.
 class AlgebraMatch(data: dict, source_fugacities: list | None = None, target_fugacities: list | None = None): Dictionary subclass representing a global symmetry identification match.
-class BaseDeformer(quiver: mqtools.quiver.Quiver): Base class for Quiver deformations and subtractions.
+class BaseDeformer(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Base class for Quiver deformations and subtractions.
 class BaseDiagram(quiver: 'Quiver', auto_build: 'bool' = False, **build_kwargs: 'Any'): Base class for hierarchical diagram generation.
-class BaseQuotientSubtraction(quiver: mqtools.quiver.Quiver): Base class for evaluating quotient quiver subtractions on moduli space.
+class BaseQuotientSubtraction(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Base class for evaluating quotient quiver subtractions on moduli space.
 class BranchingEngine(*args, **kwargs): Computes maximal subalgebras and corresponding projection matrices.
-class ClassicalQuotientSubtraction(quiver: mqtools.quiver.Quiver, target_graph_type: str, subtraction_type: str = 'SO'): Implements classical quotient quiver subtractions.
+class ClassicalQuotientSubtraction(quiver: mqtools.quiver.Quiver, target_graph_type: str | None = None, subtraction_type: str = 'SO'): Implements classical quotient quiver subtractions.
 class CoreQuiver(node_list: 'list[QuiverNode | int | str | dict[str, Any]]', edges_list: 'list[tuple[int, int] | tuple[int, int, Any]]', graph_type: 'str' = 'A'): Core Quiver class handling graph structure and basic operations.
 class DeformerDiagram(quiver: 'Quiver', auto_build: 'bool' = False, **build_kwargs: 'Any'): Constructs a directed graph of valid quiver deformations (transitions).
 class DiskQueue(directory: str, N: int | None = None, hb: int = 0, n_val: int | None = None): A disk-based queue implementation for large-scale BFS.
@@ -21,12 +21,12 @@ class HighestWeight(*args, **kwargs): Highest weight Dynkin vector carrying repr
 class NilpotentOrbit(algebra: str, label: str, dim: int, weighted_dynkin: list[int], centralizer: str = '-', partition: list[int] | None = None): Represents a nilpotent orbit $\mathcal{O}_e$ in algebra $\mathfrak{g}$.
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and branching embeddings.
 class NilpotentOrbitList(orbits: list[mqtools.liealgebras.nilpotent_orbits.NilpotentOrbit] | None = None, algebra: str = ''): List subclass holding `NilpotentOrbit` instances with tabular display.
-class OrthosymplecticQuotientSubtraction(quiver: mqtools.quiver.Quiver): Implements quotient quiver subtraction for orthosymplectic theories.
+class OrthosymplecticQuotientSubtraction(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Implements quotient quiver subtraction for orthosymplectic theories.
 class PolySeries(coeffs, order, min_free_gb=0.0, max_terms=10000000): Power series in `t` with sparse multivariate polynomial coefficients.
 class Quiver(node_list: 'list[QuiverNode | int | str | dict] | str', edges_list: 'list[tuple[int, int] | tuple[int, int, int | tuple]] | None' = None, strict: 'bool' = False, graph_type: 'str' = 'A'): Full-featured Quiver class for analytical, physical, and visual logic.
-class QuiverDeformer(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Quiver Deformations (Transitions).
+class QuiverDeformer(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Engine for identifying and performing Quiver Deformations (Transitions).
 class QuiverNode(rank: 'int | str | None' = None, is_flavor: 'bool' = False, is_rebalancing: 'bool' = False, excess_number: 'int | None' = None, cluster: 'str | None' = None, algebra: 'str' = 'U', epsilon: 'int | None' = None, N: 'int | None' = None): Data class representing a single gauge or flavor node in a quiver.
-class QuiverSubtraction(quiver: mqtools.quiver.Quiver): Engine for identifying and performing Affine Dynkin Quiver Subtractions.
+class QuiverSubtraction(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Engine for identifying and performing Affine Dynkin Quiver Subtractions.
 class QuotientQuivers(*args, **kwargs): Constructs quotient quiver templates for Coulomb branch subtractions.
 class RepSum(root_space=None, *args, **kwargs): Formal sum of irreducible representations of a semi-simple Lie algebra.
 class Representation(root_space: mqtools.liealgebras.root_space.RootSpace | str, highest_weight: list | tuple | str | int | mqtools.liealgebras.representations.HighestWeight | typing.Any, slansky: bool = False): Computes weights, multiplicities, and invariants for Lie algebra irreps.
@@ -35,12 +35,14 @@ class ResPoly(data_dict, fugacities): Dictionary-backed multivariate polynomial 
 class RootSpace(algebra, slansky: bool = False): Provides algebraic structure of semi-simple Lie algebras.
 class SeriesResult(expr: 'Any', grading_var: 'str | sp.Symbol | None' = None, fugacities: 'Any' = None, order: 'int | float | None' = None, branch: 'str | None' = None, node_fugacities: 'dict[int, tuple[sp.Symbol, ...]] | None' = None, double_charge: 'bool' = False, decompositions: 'list | dict | None' = None): SymPy-compatible power series container for moduli space Hilbert series.
 class StarQuiverDatabase(N: int, k: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U', as_quivers: bool = True): Generator for creating databases of star-shaped quivers.
-class SubQuiver(quiver: mqtools.quiver.Quiver, node_indices: list[int], graph: networkx.classes.graph.Graph): Represents a connected subgraph of a parent `Quiver`.
+class SubQuiver(quiver: mqtools.quiver.Quiver, node_indices: list[int], graph: networkx.classes.graph.Graph | None = None, mapping: dict[int, int] | None = None): Induced subquiver $\mathcal{Q}_{\text{sub}} \subset \mathcal{Q}$.
 class SubQuiverIterator(quiver: mqtools.quiver.Quiver, min_nodes: int = 2, max_nodes: int | None = None): Iterate over connected induced subquivers of a parent quiver.
 class SubgroupList(*args, **kwargs): List of :class:`SymmetryGroup` subgroups ordered by group size.
+class SubtractionMatch(*args, **kwargs): Hybrid :class:`tuple` subclass encoding a quiver subtraction match.
+class SubtractionMatchList(*args, **kwargs): List of :class:`SubtractionMatch` returned by ``find_subtractions``.
 class SymmetryGroup(elements: list[list[tuple[int, ...]]] | None = None, nodes: list[int] | None = None): List of quiver automorphisms in disjoint cycle tuple representation.
 class TRhoSigmaMerger(*args, **kwargs): Utility to merge multiple T^sigma_rho[G] quivers into a star quiver.
-class UnitaryQuotientSubtraction(quiver: mqtools.quiver.Quiver): Implements $\text{SU}(n)$ quotient quiver subtraction.
+class UnitaryQuotientSubtraction(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Implements $\text{SU}(n)$ quotient quiver subtraction.
 class _ParametrizedSpecialEmbeddings(*args, **kwargs): Encodes infinite parameterized families of maximal special embeddings.
 def _repsum_to_slansky(irrep_sum: mqtools.liealgebras.tensor_products.RepSum) -> mqtools.liealgebras.tensor_products.RepSum: Maps keys of a RepSum from Bourbaki to Slansky convention.
 def adjoint_character(algebra, fugacities=None, slansky: bool = False): Compute adjoint representation character for Lie algebra configurations.
