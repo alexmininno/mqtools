@@ -17,14 +17,30 @@ class DiskQueue:
     2. 'next' file: write-only, accumulating items for the next layer.
     """
 
-    def __init__(self, directory: str, N: int, hb: int):
+    def __init__(
+        self,
+        directory: str,
+        N: int | None = None,
+        hb: int = 0,
+        *,
+        n_val: int | None = None,
+    ):
         """Initializes the disk queue for BFS over quiver topologies.
 
         Args:
             directory (str): Path where layer files are stored.
-            N (int): Node count parameterizing the search stratum.
-            hb (int): Higgs branch dimension indexing the search slice.
+            N (int | None, optional): Node count parameterizing the search
+                stratum.
+            hb (int, optional): Higgs branch dimension indexing the search
+                slice. Defaults to `0`.
+            n_val (int | None, optional): Alias for `N`.
         """
+        if N is None:
+            if n_val is None:
+                raise ValueError(
+                    "DiskQueue requires either 'N' or 'n_val' to be specified."
+                )
+            N = n_val
         self.directory = directory
         self.N = N
         self.hb = hb
@@ -145,6 +161,13 @@ class DiskQueue:
     def __len__(self):
         """Return total items pending (current + next)."""
         return self.current_count + self.next_count
+
+    def __repr__(self) -> str:
+        """Return a summary string of the disk queue state."""
+        return (
+            f"DiskQueue(directory={self.directory!r}, N={self.N}, "
+            f"hb={self.hb}, pending={len(self)})"
+        )
 
     def __enter__(self):
         """Enter context manager, returning the disk queue instance."""

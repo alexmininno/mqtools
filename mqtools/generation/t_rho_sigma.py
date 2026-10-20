@@ -4,6 +4,8 @@ Implements Gaiotto--Witten boundary theories for unitary, orthogonal, and
 symplectic gauge groups parametrized by pairs of dual partitions.
 """
 
+import re
+
 from ..quiver import Quiver, QuiverNode
 from ..utils import dual_partition
 
@@ -35,25 +37,38 @@ def r_usp(a: int) -> int:
 def _normalize_partition_algebra(algebra: str) -> str:
     """Normalize algebra or group identifiers to Cartan family codes."""
     raw = algebra.strip()
-    upper = raw.upper()
-    if upper in ("A", "SU", "U") or (
-        upper.startswith("A") and upper[1:].isdigit()
+    upper = re.sub(r"\s+", "", raw.upper())
+    if (
+        upper in ("A", "SU", "U", "SL")
+        or re.match(r"^A_?\d+$", upper)
+        or re.match(r"^(?:SU|SL|U)\(\d+\)$", upper)
     ):
         return "A"
-    if upper in ("B", "SO_ODD") or (
-        upper.startswith("B") and upper[1:].isdigit()
+    if (
+        upper in ("B", "SO_ODD", "SO(2N+1)")
+        or re.match(r"^B_?\d+$", upper)
     ):
         return "B"
-    if upper in ("USP_PRIME", "C_PRIME", "USP'"):
+    if (
+        upper in ("USP_PRIME", "C_PRIME", "USP'", "SP'")
+        or re.match(r"^(?:USP_PRIME|C_PRIME|USP'|SP')\(\d+\)$", upper)
+    ):
         return "C_PRIME"
-    if upper in ("C", "USP", "SP") or (
-        upper.startswith("C") and upper[1:].isdigit()
+    if (
+        upper in ("C", "USP", "SP", "USP(2N)", "SP(2N)")
+        or re.match(r"^C_?\d+$", upper)
+        or re.match(r"^(?:USP|SP)\(\d+\)$", upper)
     ):
         return "C"
-    if upper in ("D", "SO_EVEN") or (
-        upper.startswith("D") and upper[1:].isdigit()
+    if (
+        upper in ("D", "SO_EVEN", "SO(2N)")
+        or re.match(r"^D_?\d+$", upper)
     ):
         return "D"
+    m_so = re.match(r"^SO\((\d+)\)$", upper)
+    if m_so:
+        dim_val = int(m_so.group(1))
+        return "B" if dim_val % 2 == 1 else "D"
     raise ValueError(
         f"Invalid algebra={algebra!r}. Expected one of 'A' ('SU'), "
         f"'B' ('SO_odd'), 'C' ('USp'), 'D' ('SO_even'), or 'USp_prime'."
@@ -370,8 +385,148 @@ def spaltenstein_dual(partition: list[int], algebra: str = "A") -> list[int]:
     raise ValueError(f"Unsupported algebra={algebra!r} for spaltenstein_dual.")
 
 
+def _resolve_t_partitions(
+    rho: list[int] | int | None,
+    sigma: list[int] | None,
+    sigma_legacy: list[int] | None,
+    family: str,
+    n: int | None = None,
+) -> tuple[list[int], list[int]]:
+    """Resolve flexible `(rho, sigma)` / `(n)` / `(n, rho, sigma)` arguments."""
+    if isinstance(rho, int) and not isinstance(rho, bool):
+        n_arg = rho
+        if sigma is None:
+            actual_rho = None
+            actual_sigma = None
+        else:
+            actual_rho = list(sigma)
+            actual_sigma = (
+                list(sigma_legacy) if sigma_legacy is not None else None
+            )
+    else:
+        n_arg = n
+        actual_rho = list(rho) if rho is not None else None
+        actual_sigma = list(sigma) if sigma is not None else None
+
+    if family == "SU":
+        if actual_rho is None:
+            if n_arg is None or n_arg < 1:
+                raise ValueError(
+                    "For T[SU(N)] without explicit rho, an integer N >= 1 "
+                    "must be provided."
+                )
+            actual_rho = [1] * n_arg
+        _validate_partition(actual_rho, algebra="A", n=n_arg, name="rho")
+        n_su = sum(actual_rho)
+        if actual_sigma is None:
+            actual_sigma = [1] * n_su
+        else:
+            _validate_partition(
+                actual_sigma, algebra="A", n=n_su, name="sigma"
+            )
+        return actual_rho, actual_sigma
+
+    if family == "SO_even":
+        if actual_rho is None:
+            if n_arg is None or n_arg < 2 or n_arg % 2 != 0:
+                raise ValueError(
+                    f"For T[SO(2N)] without explicit rho, an even integer "
+                    f"2N >= 2 must be provided, got {n_arg!r}."
+                )
+            actual_rho = [1] * n_arg
+        _validate_partition(actual_rho, algebra="D", name="rho")
+        n2 = sum(actual_rho)
+        if n_arg is not None and n_arg not in (n2, n2 // 2):
+            raise ValueError(
+                f"Invalid rho={actual_rho}: sum(rho)={n2} does not match "
+                f"n={n_arg} for SO(2N)."
+            )
+        if actual_sigma is None:
+            actual_sigma = [1] * n2
+        else:
+            _validate_partition(actual_sigma, algebra="D", n=n2, name="sigma")
+        return actual_rho, actual_sigma
+
+    if family == "USp":
+        if actual_rho is None:
+            if n_arg is None or n_arg < 2:
+                raise ValueError(
+                    f"For T[USp(2N)] without explicit rho, 2N >= 2 (or B-rank "
+                    f"2N+1 >= 3) must be provided, got {n_arg!r}."
+                )
+            n_b = n_arg + 1 if n_arg % 2 == 0 else n_arg
+            actual_rho = [1] * n_b
+        _validate_partition(actual_rho, algebra="B", name="rho")
+        n2 = sum(actual_rho) - 1
+        if n_arg is not None and n_arg not in (sum(actual_rho), n2, n2 // 2):
+            raise ValueError(
+                f"Invalid rho={actual_rho}: sum(rho)={sum(actual_rho)} does "
+                f"not match n={n_arg} for USp(2N)."
+            )
+        if actual_sigma is None:
+            actual_sigma = [1] * n2
+        else:
+            _validate_partition(actual_sigma, algebra="C", n=n2, name="sigma")
+        return actual_rho, actual_sigma
+
+    if family == "SO_odd":
+        if actual_rho is None:
+            if n_arg is None or n_arg < 2:
+                raise ValueError(
+                    f"For T[SO(2N+1)] without explicit rho, 2N+1 >= 3 (or "
+                    f"C-rank 2N >= 2) must be provided, got {n_arg!r}."
+                )
+            n_c = n_arg - 1 if n_arg % 2 == 1 else n_arg
+            actual_rho = [1] * n_c
+        _validate_partition(actual_rho, algebra="C", name="rho")
+        n_so = sum(actual_rho) + 1
+        if n_arg is not None and n_arg not in (
+            sum(actual_rho),
+            n_so,
+            sum(actual_rho) // 2,
+        ):
+            raise ValueError(
+                f"Invalid rho={actual_rho}: sum(rho)={sum(actual_rho)} does "
+                f"not match n={n_arg} for SO(2N+1)."
+            )
+        if actual_sigma is None:
+            actual_sigma = [1] * n_so
+        else:
+            _validate_partition(
+                actual_sigma, algebra="B", n=n_so, name="sigma"
+            )
+        return actual_rho, actual_sigma
+
+    if family == "USp_prime":
+        if actual_rho is None:
+            if n_arg is None or n_arg < 2 or n_arg % 2 != 0:
+                raise ValueError(
+                    f"For T[USp'(2N)] without explicit rho, an even integer "
+                    f"2N >= 2 must be provided, got {n_arg!r}."
+                )
+            actual_rho = [1] * n_arg
+        _validate_partition(actual_rho, algebra="C", name="rho")
+        n2 = sum(actual_rho)
+        if n_arg is not None and n_arg not in (n2, n2 // 2):
+            raise ValueError(
+                f"Invalid rho={actual_rho}: sum(rho)={n2} does not match "
+                f"n={n_arg} for USp'(2N)."
+            )
+        if actual_sigma is None:
+            actual_sigma = [1] * n2
+        else:
+            _validate_partition(actual_sigma, algebra="C", n=n2, name="sigma")
+        return actual_rho, actual_sigma
+
+    raise ValueError(f"Unsupported T_rho^sigma family {family!r}.")
+
+
 def t_su_ranks(
-    rho: list[int], sigma: list[int] | None = None
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
 ) -> list[tuple[int, int]]:
     r"""Computes the gauge and flavor ranks for $T^\sigma_\rho[SU(N)]$.
 
@@ -381,10 +536,17 @@ def t_su_ranks(
     $N_j = \sum_{k=j+1}^{\ell'} \rho_k - \sum_{i=j+1}^{\hat{\ell}}
     \hat{\sigma}_i$.
 
+    Supports calling as ``t_su_ranks(rho, sigma)``, ``t_su_ranks(rho)``,
+    ``t_su_ranks(N)``, or ``t_su_ranks(N, rho, sigma)``.
+
     Args:
-        rho (list[int]): A-partition $\rho$ of $N$.
-        sigma (list[int] | None, optional): A-partition $\sigma$ of $N$.
-            Defaults to $[1]^N$.
+        rho (list[int] | int): A-partition $\rho$ of $N$, or integer $N$.
+        sigma (list[int] | None, optional): A-partition $\sigma$ of $N$ (or
+            $\rho$ when the first positional argument is $N$). Defaults to
+            $[1]^N$.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $N$.
+        n (int | None, optional): Optional explicit $N$ validation parameter.
 
     Returns:
         list[tuple[int, int]]: Ordered pairs `(gauge_rank, flavor_rank)` from
@@ -393,12 +555,7 @@ def t_su_ranks(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid A-partition of $N$.
     """
-    _validate_partition(rho, algebra="A", name="rho")
-    n = sum(rho)
-    if sigma is None:
-        sigma = [1] * n
-    else:
-        _validate_partition(sigma, algebra="A", n=n, name="sigma")
+    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "SU", n=n)
 
     lsig = len(sigma)
     lrho = len(rho)
@@ -430,7 +587,11 @@ def t_su_ranks(
 
 
 def t_so_even_ranks(
-    rho: list[int], sigma: list[int] | None = None
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     r"""Computes gauge and flavor ranks for $T^\sigma_\rho[SO(2N)]$.
 
@@ -441,9 +602,12 @@ def t_so_even_ranks(
     $M_j = \hat{\sigma}_j - \hat{\sigma}_{j+1}$.
 
     Args:
-        rho (list[int]): D-partition $\rho$ of $2N$.
+        rho (list[int] | int): D-partition $\rho$ of $2N$, or even integer $2N$.
         sigma (list[int] | None, optional): D-partition $\sigma$ of $2N$.
             Defaults to $[1]^{2N}$.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N$.
+        n (int | None, optional): Optional explicit $2N$ validation parameter.
 
     Returns:
         list[tuple[tuple[str, int], tuple[str, int]]]: List of
@@ -452,12 +616,7 @@ def t_so_even_ranks(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid D-partition of $2N$.
     """
-    _validate_partition(rho, algebra="D", name="rho")
-    n2 = sum(rho)
-    if sigma is None:
-        sigma = [1] * n2
-    else:
-        _validate_partition(sigma, algebra="D", n=n2, name="sigma")
+    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "SO_even", n=n)
 
     lsig = len(sigma)
     lrho = len(rho)
@@ -501,7 +660,11 @@ def t_so_even_ranks(
 
 
 def t_usp_ranks(
-    rho: list[int], sigma: list[int] | None = None
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     r"""Computes gauge and flavor ranks for $T^\sigma_\rho[USp(2N)]$.
 
@@ -514,10 +677,13 @@ def t_usp_ranks(
     $SO(N_{2k-1})$ gauge nodes.
 
     Args:
-        rho (list[int]): B-partition $\rho$ of $2N+1$ (even parts have even
-            multiplicity).
+        rho (list[int] | int): B-partition $\rho$ of $2N+1$, or integer $2N$
+            (or $2N+1$).
         sigma (list[int] | None, optional): C-partition $\sigma$ of $2N$ (odd
             parts have even multiplicity). Defaults to $[1]^{2N}$.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N$.
+        n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
         list[tuple[tuple[str, int], tuple[str, int]]]: List of
@@ -527,12 +693,7 @@ def t_usp_ranks(
         ValueError: If `rho` is not a valid B-partition of $2N+1$ or `sigma` is
             not a valid C-partition of $2N$.
     """
-    _validate_partition(rho, algebra="B", name="rho")
-    n2 = sum(rho) - 1
-    if sigma is None:
-        sigma = [1] * n2
-    else:
-        _validate_partition(sigma, algebra="C", n=n2, name="sigma")
+    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "USp", n=n)
 
     lsig = len(sigma)
     lrho = len(rho)
@@ -576,7 +737,11 @@ def t_usp_ranks(
 
 
 def t_so_odd_ranks(
-    rho: list[int], sigma: list[int] | None = None
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     r"""Computes gauge and flavor ranks for $T^\sigma_\rho[SO(2N+1)]$.
 
@@ -589,10 +754,13 @@ def t_so_odd_ranks(
     gauge nodes.
 
     Args:
-        rho (list[int]): C-partition $\rho$ of $2N$ (odd parts have even
-            multiplicity).
+        rho (list[int] | int): C-partition $\rho$ of $2N$, or integer $2N+1$
+            (or $2N$).
         sigma (list[int] | None, optional): B-partition $\sigma$ of $2N+1$
             (even parts have even multiplicity). Defaults to $[1]^{2N+1}$.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N+1$.
+        n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
         list[tuple[tuple[str, int], tuple[str, int]]]: List of
@@ -602,12 +770,7 @@ def t_so_odd_ranks(
         ValueError: If `rho` is not a valid C-partition of $2N$ or `sigma` is
             not a valid B-partition of $2N+1$.
     """
-    _validate_partition(rho, algebra="C", name="rho")
-    n_so = sum(rho) + 1
-    if sigma is None:
-        sigma = [1] * n_so
-    else:
-        _validate_partition(sigma, algebra="B", n=n_so, name="sigma")
+    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "SO_odd", n=n)
 
     lsig = len(sigma)
     lrho = len(rho)
@@ -651,7 +814,11 @@ def t_so_odd_ranks(
 
 
 def t_usp_prime_ranks(
-    rho: list[int], sigma: list[int] | None = None
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
     r"""Computes gauge and flavor ranks for $T^\sigma_\rho[USp'(2N)]$.
 
@@ -662,10 +829,12 @@ def t_usp_prime_ranks(
     $SO(N_{2k-1})$ and $USp(N_{2k})$ gauge nodes.
 
     Args:
-        rho (list[int]): C-partition $\rho$ of $2N$ (odd parts have even
-            multiplicity).
+        rho (list[int] | int): C-partition $\rho$ of $2N$, or even integer $2N$.
         sigma (list[int] | None, optional): C-partition $\sigma$ of $2N$ (odd
             parts have even multiplicity). Defaults to $[1]^{2N}$.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N$.
+        n (int | None, optional): Optional explicit $2N$ validation parameter.
 
     Returns:
         list[tuple[tuple[str, int], tuple[str, int]]]: List of
@@ -674,12 +843,7 @@ def t_usp_prime_ranks(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid C-partition of $2N$.
     """
-    _validate_partition(rho, algebra="C", name="rho")
-    n2 = sum(rho)
-    if sigma is None:
-        sigma = [1] * n2
-    else:
-        _validate_partition(sigma, algebra="C", n=n2, name="sigma")
+    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "USp_prime", n=n)
 
     lsig = len(sigma)
     lrho = len(rho)
@@ -770,13 +934,27 @@ def _build_orthosymplectic_quiver(
     return Quiver(quiver_nodes, quiver_edges)
 
 
-def t_su(rho: list[int], sigma: list[int] | None = None) -> Quiver:
+def t_su(
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
+) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[SU(N)]$ theory.
 
+    Supports ``t_su(rho, sigma)``, ``t_su(rho)``, ``t_su(N)`` (for
+    $T[\mathrm{SU}(N)]$ with $\rho = \sigma = [1]^N$), and
+    ``t_su(N, rho, sigma)``.
+
     Args:
-        rho (list[int]): A-partition $\rho$ of $N$.
-        sigma (list[int] | None, optional): A-partition $\sigma$ of $N$.
-            Defaults to $[1]^N$.
+        rho (list[int] | int): A-partition $\rho$ of $N$, or integer $N$.
+        sigma (list[int] | None, optional): A-partition $\sigma$ of $N$ (or
+            $\rho$ when the first positional argument is $N$). Defaults to
+            $[1]^N$.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $N$.
+        n (int | None, optional): Optional explicit $N$ validation parameter.
 
     Returns:
         Quiver: The constructed linear quiver for the $T^\sigma_\rho[SU(N)]$
@@ -785,7 +963,7 @@ def t_su(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     Raises:
         ValueError: If `rho` or `sigma` is not a valid A-partition of $N$.
     """
-    ranks = t_su_ranks(rho, sigma)
+    ranks = t_su_ranks(rho, sigma, _sigma, n=n)
     quiver_nodes = []
     quiver_edges = []
     gauge_indices = []
@@ -810,14 +988,23 @@ def t_su(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     return Quiver(quiver_nodes, quiver_edges)
 
 
-def t_so_even(rho: list[int], sigma: list[int] | None = None) -> Quiver:
+def t_so_even(
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
+) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[SO(2N)]$ theory.
 
     Args:
-        rho (list[int]): D-partition $\rho$ of $2N$ (even parts have even
-            multiplicity).
+        rho (list[int] | int): D-partition $\rho$ of $2N$ (even parts have even
+            multiplicity), or even integer $2N$.
         sigma (list[int] | None, optional): D-partition $\sigma$ of $2N$.
             Defaults to $[1]^{2N}$ if `None`.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N$.
+        n (int | None, optional): Optional explicit $2N$ validation parameter.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
@@ -825,18 +1012,27 @@ def t_so_even(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     Raises:
         ValueError: If `rho` or `sigma` is not a valid D-partition of $2N$.
     """
-    ranks = t_so_even_ranks(rho, sigma)
+    ranks = t_so_even_ranks(rho, sigma, _sigma, n=n)
     return _build_orthosymplectic_quiver(ranks)
 
 
-def t_usp(rho: list[int], sigma: list[int] | None = None) -> Quiver:
+def t_usp(
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
+) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[USp(2N)]$ theory.
 
     Args:
-        rho (list[int]): B-partition $\rho$ of $2N+1$ (even parts have even
-            multiplicity).
+        rho (list[int] | int): B-partition $\rho$ of $2N+1$ (even parts have
+            even multiplicity), or integer $2N$ (or $2N+1$).
         sigma (list[int] | None, optional): C-partition $\sigma$ of $2N$ (odd
             parts have even multiplicity). Defaults to $[1]^{2N}$ if `None`.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N$.
+        n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
@@ -845,19 +1041,28 @@ def t_usp(rho: list[int], sigma: list[int] | None = None) -> Quiver:
         ValueError: If `rho` is not a valid B-partition of $2N+1$ or `sigma` is
             not a valid C-partition of $2N$.
     """
-    ranks = t_usp_ranks(rho, sigma)
+    ranks = t_usp_ranks(rho, sigma, _sigma, n=n)
     return _build_orthosymplectic_quiver(ranks)
 
 
-def t_so_odd(rho: list[int], sigma: list[int] | None = None) -> Quiver:
+def t_so_odd(
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
+) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[SO(2N+1)]$ theory.
 
     Args:
-        rho (list[int]): C-partition $\rho$ of $2N$ (odd parts have even
-            multiplicity).
+        rho (list[int] | int): C-partition $\rho$ of $2N$ (odd parts have even
+            multiplicity), or integer $2N+1$ (or $2N$).
         sigma (list[int] | None, optional): B-partition $\sigma$ of $2N+1$
             (even parts have even multiplicity). Defaults to $[1]^{2N+1}$ if
             `None`.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N+1$.
+        n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
@@ -866,18 +1071,27 @@ def t_so_odd(rho: list[int], sigma: list[int] | None = None) -> Quiver:
         ValueError: If `rho` is not a valid C-partition of $2N$ or `sigma` is
             not a valid B-partition of $2N+1$.
     """
-    ranks = t_so_odd_ranks(rho, sigma)
+    ranks = t_so_odd_ranks(rho, sigma, _sigma, n=n)
     return _build_orthosymplectic_quiver(ranks)
 
 
-def t_usp_prime(rho: list[int], sigma: list[int] | None = None) -> Quiver:
+def t_usp_prime(
+    rho: list[int] | int,
+    sigma: list[int] | None = None,
+    _sigma: list[int] | None = None,
+    *,
+    n: int | None = None,
+) -> Quiver:
     r"""Generates the Quiver for the $T^\sigma_\rho[USp'(2N)]$ theory.
 
     Args:
-        rho (list[int]): C-partition $\rho$ of $2N$ (odd parts have even
-            multiplicity).
+        rho (list[int] | int): C-partition $\rho$ of $2N$ (odd parts have even
+            multiplicity), or even integer $2N$.
         sigma (list[int] | None, optional): C-partition $\sigma$ of $2N$ (odd
             parts have even multiplicity). Defaults to $[1]^{2N}$ if `None`.
+        _sigma (list[int] | None, optional): Legacy third positional argument
+            for $\sigma$ when the first argument is $2N$.
+        n (int | None, optional): Optional explicit $2N$ validation parameter.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
@@ -885,5 +1099,142 @@ def t_usp_prime(rho: list[int], sigma: list[int] | None = None) -> Quiver:
     Raises:
         ValueError: If `rho` or `sigma` is not a valid C-partition of $2N$.
     """
-    ranks = t_usp_prime_ranks(rho, sigma)
+    ranks = t_usp_prime_ranks(rho, sigma, _sigma, n=n)
     return _build_orthosymplectic_quiver(ranks)
+
+
+def _resolve_t_rho_sigma_algebra(
+    algebra: str,
+    rho: list[int] | int | None,
+    sigma: list[int] | None,
+    n: int | None,
+) -> tuple[str, int | None]:
+    """Resolve `algebra` into `(family_name, inferred_n)` for `t_rho_sigma`."""
+    if not isinstance(algebra, str) or not algebra.strip():
+        raise ValueError(f"Invalid T_rho^sigma algebra {algebra!r}.")
+    compact = re.sub(r"\s+", "", algebra.strip().upper())
+
+    if compact in ("SU", "U", "A", "SL"):
+        return "SU", n
+    if compact in ("SO_EVEN", "D", "SO(2N)"):
+        return "SO_even", n
+    if compact in ("SO_ODD", "B", "SO(2N+1)"):
+        return "SO_odd", n
+    if compact in ("USP", "SP", "C", "USP(2N)", "SP(2N)"):
+        return "USp", n
+    if compact in ("USP_PRIME", "C_PRIME", "USP'", "SP'", "USP'(2N)"):
+        return "USp_prime", n
+
+    m_su = re.match(r"^(?:SU|SL|U)\((\d+)\)$", compact)
+    if m_su:
+        inferred = int(m_su.group(1))
+        return "SU", inferred if n is None else n
+
+    m_a = re.match(r"^A_?(\d+)$", compact)
+    if m_a:
+        inferred = int(m_a.group(1)) + 1
+        return "SU", inferred if n is None else n
+
+    m_d = re.match(r"^D_?(\d+)$", compact)
+    if m_d:
+        inferred = 2 * int(m_d.group(1))
+        return "SO_even", inferred if n is None else n
+
+    m_b = re.match(r"^B_?(\d+)$", compact)
+    if m_b:
+        inferred = 2 * int(m_b.group(1)) + 1
+        return "SO_odd", inferred if n is None else n
+
+    m_c = re.match(r"^C_?(\d+)$", compact)
+    if m_c:
+        inferred = 2 * int(m_c.group(1))
+        return "USp", inferred if n is None else n
+
+    m_usp_p = re.match(r"^(?:USP_PRIME|C_PRIME|USP'|SP')\((\d+)\)$", compact)
+    if m_usp_p:
+        inferred = int(m_usp_p.group(1))
+        return "USp_prime", inferred if n is None else n
+
+    m_usp = re.match(r"^(?:USP|SP)\((\d+)\)$", compact)
+    if m_usp:
+        inferred = int(m_usp.group(1))
+        return "USp", inferred if n is None else n
+
+    m_so = re.match(r"^SO\((\d+)\)$", compact)
+    if m_so:
+        inferred = int(m_so.group(1))
+        fam = "SO_odd" if inferred % 2 == 1 else "SO_even"
+        return fam, inferred if n is None else n
+
+    if compact == "SO":
+        is_int_rho = isinstance(rho, int) and not isinstance(rho, bool)
+        eff_n = rho if is_int_rho else n
+        if eff_n is not None:
+            return ("SO_odd" if eff_n % 2 == 1 else "SO_even"), n
+        if sigma is not None and isinstance(sigma, (list, tuple)) and sigma:
+            return ("SO_odd" if sum(sigma) % 2 == 1 else "SO_even"), n
+        if isinstance(rho, (list, tuple)) and rho:
+            if is_partition(list(rho), "D"):
+                return "SO_even", n
+            if is_partition(list(rho), "C"):
+                return "SO_odd", n
+        return "SO_even", n
+
+    raise ValueError(
+        f"Unsupported T_rho^sigma algebra {algebra!r}. Expected 'SU' ('A'), "
+        f"'SO_even' ('D', 'SO(2N)'), 'SO_odd' ('B', 'SO(2N+1)'), "
+        f"'USp' ('C', 'USp(2N)'), or 'USp_prime'."
+    )
+
+
+def t_rho_sigma(
+    rho: list[int] | int | None = None,
+    sigma: list[int] | None = None,
+    algebra: str = "SU",
+    n: int | None = None,
+    framed: bool = True,
+) -> Quiver:
+    r"""Construct the $T^\sigma_\rho[G]$ magnetic quiver for classical $G$.
+
+    Unifies :func:`t_su`, :func:`t_so_even`, :func:`t_so_odd`, :func:`t_usp`,
+    and :func:`t_usp_prime` behind a single functional entry point. Accepts
+    both Cartan symbols (``"A"``, ``"B"``, ``"C"``, ``"D"``, ``"A3"``,
+    ``"D4"``) and physics group names (``"SU"``, ``"SU(4)"``, ``"SO_even"``,
+    ``"SO(8)"``, ``"SO_odd"``, ``"SO(7)"``, ``"USp"``, ``"USp(4)"``,
+    ``"USp_prime"``).
+
+    Args:
+        rho (list[int] | int | None, optional): Electric partition $\rho$ (or
+            integer group parameter $N$ for $T[G]$ with trivial partitions).
+            Defaults to `None` (inferred from `n` or `algebra`).
+        sigma (list[int] | None, optional): Magnetic partition $\sigma$.
+            Defaults to the trivial $[1, \dots, 1]$ partition when `None`.
+        algebra (str, optional): Classical group or Cartan family identifier.
+            Defaults to ``"SU"``.
+        n (int | None, optional): Explicit group parameter $N$ (or $2N$ /
+            $2N+1$). When `rho` is omitted, constructs $T[G]$ with trivial
+            partitions. Defaults to `None`.
+        framed (bool, optional): If `True`, retains flavor framing nodes; if
+            `False`, returns the unframed quiver via :meth:`Quiver.unframe`.
+            Defaults to `True`.
+
+    Returns:
+        Quiver: The constructed $T^\sigma_\rho[G]$ quiver.
+
+    Raises:
+        ValueError: If `algebra`, `rho`, or `sigma` is invalid.
+    """
+    family, eff_n = _resolve_t_rho_sigma_algebra(algebra, rho, sigma, n)
+    arg_rho = eff_n if rho is None else rho
+    dispatch = {
+        "SU": t_su,
+        "SO_even": t_so_even,
+        "USp": t_usp,
+        "SO_odd": t_so_odd,
+        "USp_prime": t_usp_prime,
+    }
+    q = dispatch[family](
+        arg_rho, sigma, n=eff_n if not isinstance(arg_rho, int) else None
+    )
+    return q if framed else q.unframe()
+

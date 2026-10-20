@@ -5,9 +5,14 @@ constructing T^sigma_rho(G) theories, and searching through configuration
 spaces of star-shaped quivers for valid theories.
 """
 
-from .dynkin import AffineDynkinQuivers, DynkinDiagram
-from .merging import TRhoSigmaMerger
-from .quotients import QuotientQuivers
+from .dynkin import (
+    AffineDynkinQuivers,
+    DynkinDiagram,
+    affine_dynkin_quiver,
+    dynkin_quiver,
+)
+from .merging import TRhoSigmaMerger, star_quiver
+from .quotients import QuotientQuivers, quotient_quiver
 from .search import (
     E7QuiverDatabase,
     E8QuiverDatabase,
@@ -21,6 +26,7 @@ from .t_rho_sigma import (
     r_o_odd,
     r_usp,
     spaltenstein_dual,
+    t_rho_sigma,
     t_so_even,
     t_so_even_ranks,
     t_so_odd,
@@ -42,13 +48,18 @@ __all__ = [
     "QuotientQuivers",
     "StarQuiverDatabase",
     "TRhoSigmaMerger",
+    "affine_dynkin_quiver",
     "collapse_partition",
+    "dynkin_quiver",
     "get_partitions",
     "is_partition",
+    "quotient_quiver",
     "r_o_even",
     "r_o_odd",
     "r_usp",
     "spaltenstein_dual",
+    "star_quiver",
+    "t_rho_sigma",
     "t_so_even",
     "t_so_even_ranks",
     "t_so_odd",

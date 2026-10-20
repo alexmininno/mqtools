@@ -7,8 +7,8 @@ structured databases of 3d N=4 star-shaped magnetic quivers.
 import itertools
 from collections.abc import Generator
 
-# Clean imports from new structure
-from .merging import TRhoSigmaMerger
+from ..quiver import Quiver
+from .merging import TRhoSigmaMerger, _normalize_central_node_type
 from .t_rho_sigma import is_partition
 
 
@@ -79,6 +79,7 @@ class StarQuiverDatabase:
         min_cb: int | None = None,
         max_cb: int | None = None,
         central_node_type: str = "U",
+        as_quivers: bool = True,
     ):
         r"""Initialize the database iterator for star-shaped quivers.
 
@@ -86,7 +87,7 @@ class StarQuiverDatabase:
             N (int): Dimension $N$ of the central gauge group ($U(N)$,
                 $SO(2n)$ with $N=2n$, $USp(2n)$ with $N=2n$, or $SO(2n+1)$
                 with $N=2n+1$).
-            k (int): Number of $T_\\rho[G]$ tails to attach.
+            k (int): Number of $T_\rho[G]$ tails to attach.
             min_hb (int, optional): Minimum Higgs Branch dimension
                 (inclusive).
             max_hb (int, optional): Maximum Higgs Branch dimension
@@ -98,7 +99,12 @@ class StarQuiverDatabase:
             central_node_type (str, optional): Lie algebra type of the central
                 gauge node (`"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, or
                 `"USp_prime"`). Defaults to `"U"`.
+            as_quivers (bool, optional): If `True`, iterating over the database
+                yields merged `Quiver` instances (with `.generating_partitions`
+                attached). If `False`, yields raw partition lists
+                `list[list[int]]`. Defaults to `True`.
         """
+        central_node_type = _normalize_central_node_type(central_node_type)
         self.N = N
         self.k = k
         self.min_hb = min_hb
@@ -106,6 +112,7 @@ class StarQuiverDatabase:
         self.min_cb = min_cb
         self.max_cb = max_cb
         self.central_node_type = central_node_type
+        self.as_quivers = as_quivers
 
         if central_node_type == "SO_even":
             algebra = "D"
@@ -278,27 +285,24 @@ class StarQuiverDatabase:
 
         return True
 
-    def __iter__(self) -> Generator[list[list[int]]]:
-        """Iterates over all 'Good' star-shaped configurations.
-
-        Yields:
-            List[List[int]]: A list of k partitions (rhos) forming a good
-                              quiver.
-        """
-        # Iterate over all combinations of k partitions with replacement
+    def _iter_configs_and_quivers(
+        self,
+    ) -> Generator[tuple[list[list[int]], Quiver]]:
+        """Yield `(partition_config, merged_quiver)` for admissible configs."""
         for tail_config in itertools.combinations_with_replacement(
             self.partitions, self.k
         ):
             if self._check_config(tail_config):
-                # Additional check for scaled affine
-                # Construct the quiver to check its shape/ranks
                 try:
+                    parts = [list(p) for p in tail_config]
                     q = TRhoSigmaMerger.merge(
-                        list(tail_config),
+                        parts,
                         central_node_type=self.central_node_type,
                     )
                     if q.is_scaled_affine():
                         continue
+                    q.generating_partitions = parts
+                    yield parts, q
                 except (
                     ValueError,
                     KeyError,
@@ -306,22 +310,83 @@ class StarQuiverDatabase:
                     TypeError,
                     AttributeError,
                 ) as e:
-                    # If merging fails (shouldn't if check_config passed),
-                    # ignore but log it
                     print(
                         f"Warning: Failed to merge TSUs for "
                         f"tail_config {tail_config}: {e}"
                     )
 
-                yield list(tail_config)
+    def iter_partitions(self) -> Generator[list[list[int]]]:
+        """Yield raw partition configurations `list[list[int]]`."""
+        for parts, _ in self._iter_configs_and_quivers():
+            yield parts
+
+    def to_partitions(self) -> list[list[list[int]]]:
+        """Materialize all admissible partition configurations into a list."""
+        return list(self.iter_partitions())
+
+    def iter_quivers(self) -> Generator[Quiver]:
+        """Yield merged `Quiver` instances (with `.generating_partitions`)."""
+        for _, q in self._iter_configs_and_quivers():
+            yield q
+
+    def to_quivers(self) -> list[Quiver]:
+        """Materialize all admissible star-shaped `Quiver` objects."""
+        return list(self.iter_quivers())
+
+    def generate(
+        self, as_quivers: bool | None = None
+    ) -> list[Quiver] | list[list[list[int]]]:
+        """Materialize the database as `Quiver` objects or partition configs.
+
+        Args:
+            as_quivers (bool | None, optional): If `True`, returns a list of
+                `Quiver` objects; if `False`, returns a list of partition
+                lists. Defaults to `self.as_quivers`.
+
+        Returns:
+            list[Quiver] | list[list[list[int]]]: Materialized database items.
+        """
+        use_quivers = self.as_quivers if as_quivers is None else as_quivers
+        return self.to_quivers() if use_quivers else self.to_partitions()
+
+    def __iter__(self) -> Generator[Quiver | list[list[int]]]:
+        """Iterate over all 'Good' star-shaped quivers (or partition configs).
+
+        Yields:
+            Quiver | list[list[int]]: Merged `Quiver` objects when
+            `self.as_quivers=True` (default), or `list[list[int]]` partition
+            configurations when `self.as_quivers=False`.
+        """
+        if self.as_quivers:
+            yield from self.iter_quivers()
+        else:
+            yield from self.iter_partitions()
 
     def count(self) -> int:
         """Returns the total number of Good quivers in this database."""
-        return sum(1 for _ in self)
+        return sum(1 for _ in self._iter_configs_and_quivers())
 
-    def to_list(self) -> list[list[list[int]]]:
-        """Materializes the database into a list of configurations."""
+    def to_list(self) -> list[Quiver | list[list[int]]]:
+        """Materialize the database into a list of quivers or configs."""
         return list(self)
+
+    def __len__(self) -> int:
+        """Return the total number of items in the database."""
+        return self.count()
+
+    def __getitem__(
+        self, index: int | slice
+    ) -> Quiver | list[list[int]] | list[Quiver | list[list[int]]]:
+        """Index or slice into the materialized database."""
+        return self.to_list()[index]
+
+    def __repr__(self) -> str:
+        """Return a concise summary string of the database configuration."""
+        return (
+            f"{self.__class__.__name__}(N={self.N}, k={self.k}, "
+            f"central_node_type={self.central_node_type!r}, "
+            f"as_quivers={self.as_quivers})"
+        )
 
 
 class E8QuiverDatabase(StarQuiverDatabase):
@@ -335,6 +400,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
         min_cb: int | None = None,
         max_cb: int | None = None,
         central_node_type: str = "U",
+        as_quivers: bool = True,
     ):
         """Initialize the E8 Quiver Database for a central rank N.
 
@@ -353,6 +419,9 @@ class E8QuiverDatabase(StarQuiverDatabase):
             central_node_type (str, optional): Lie algebra type of the central
                 gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
                 to "U".
+            as_quivers (bool, optional): If `True`, yields merged `Quiver`
+                objects; if `False`, yields raw partition lists. Defaults to
+                `True`.
         """
         super().__init__(
             N,
@@ -362,6 +431,7 @@ class E8QuiverDatabase(StarQuiverDatabase):
             min_cb=min_cb,
             max_cb=max_cb,
             central_node_type=central_node_type,
+            as_quivers=as_quivers,
         )
 
         # Filter partitions
@@ -369,22 +439,25 @@ class E8QuiverDatabase(StarQuiverDatabase):
         self.s2 = [p for p in self.partitions if len(p) == 3]
         self.s5 = [p for p in self.partitions if len(p) >= 6]
 
-    def __iter__(self) -> Generator[list[list[int]]]:
-        """Yield admissible partition configurations for E8 star quivers."""
-        # Iterate over product of sets
+    def _iter_configs_and_quivers(
+        self,
+    ) -> Generator[tuple[list[list[int]], Quiver]]:
+        """Yield admissible `(partition_config, merged_quiver)` for E8."""
         for p1 in self.s1:
             for p2 in self.s2:
                 for p5 in self.s5:
                     tail_config = (p1, p2, p5)
                     if self._check_config(tail_config):
-                        # Additional check for scaled affine
                         try:
+                            parts = [list(p) for p in tail_config]
                             q = TRhoSigmaMerger.merge(
-                                list(tail_config),
+                                parts,
                                 central_node_type=self.central_node_type,
                             )
                             if q.is_scaled_affine():
                                 continue
+                            q.generating_partitions = parts
+                            yield parts, q
                         except (
                             ValueError,
                             KeyError,
@@ -396,8 +469,6 @@ class E8QuiverDatabase(StarQuiverDatabase):
                                 f"Warning: Failed to merge TSUs for "
                                 f"tail_config {tail_config}: {e}"
                             )
-
-                        yield list(tail_config)
 
 
 class E7QuiverDatabase(StarQuiverDatabase):
@@ -411,6 +482,7 @@ class E7QuiverDatabase(StarQuiverDatabase):
         min_cb: int | None = None,
         max_cb: int | None = None,
         central_node_type: str = "U",
+        as_quivers: bool = True,
     ):
         """Initialize the E7 Quiver Database for a central rank N.
 
@@ -429,6 +501,9 @@ class E7QuiverDatabase(StarQuiverDatabase):
             central_node_type (str, optional): Lie algebra type of the central
                 gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
                 to "U".
+            as_quivers (bool, optional): If `True`, yields merged `Quiver`
+                objects; if `False`, yields raw partition lists. Defaults to
+                `True`.
         """
         super().__init__(
             N,
@@ -438,27 +513,30 @@ class E7QuiverDatabase(StarQuiverDatabase):
             min_cb=min_cb,
             max_cb=max_cb,
             central_node_type=central_node_type,
+            as_quivers=as_quivers,
         )
 
         self.s1 = [p for p in self.partitions if len(p) == 2]
         self.s3 = [p for p in self.partitions if len(p) >= 4]
 
-    def __iter__(self) -> Generator[list[list[int]]]:
-        """Yield admissible partition configurations for E7 star quivers."""
-        # Iterate p1 in s1
+    def _iter_configs_and_quivers(
+        self,
+    ) -> Generator[tuple[list[list[int]], Quiver]]:
+        """Yield admissible `(partition_config, merged_quiver)` for E7."""
         for p1 in self.s1:
-            # Iterate (p2, p3) in combinations_with_replacement(s3, 2)
             for p2, p3 in itertools.combinations_with_replacement(self.s3, 2):
                 tail_config = (p1, p2, p3)
                 if self._check_config(tail_config):
-                    # Additional check for scaled affine
                     try:
+                        parts = [list(p) for p in tail_config]
                         q = TRhoSigmaMerger.merge(
-                            list(tail_config),
+                            parts,
                             central_node_type=self.central_node_type,
                         )
                         if q.is_scaled_affine():
                             continue
+                        q.generating_partitions = parts
+                        yield parts, q
                     except (
                         ValueError,
                         KeyError,
@@ -471,4 +549,3 @@ class E7QuiverDatabase(StarQuiverDatabase):
                             f"tail_config {tail_config}: {e}"
                         )
 
-                    yield list(tail_config)

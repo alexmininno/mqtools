@@ -199,21 +199,25 @@ class Quiver(CoreQuiver):
         label: str,
         rank_or_scale: int = 1,
         scale: int | None = None,
+        *,
+        k: int | None = None,
     ) -> Quiver:
         """Construct an affine Dynkin quiver (optionally rank-scaled).
 
         Supports both ``Quiver.affine("D4", scale=2)`` and
-        ``Quiver.affine("D", 4, scale=2)``.
+        ``Quiver.affine("D", 4, scale=2)``, as well as physics group names
+        such as ``Quiver.affine("SU(4)")``.
 
         Args:
             label (str): Affine Dynkin label (e.g. ``"A3"``, ``"D4"``,
-                ``"E6"``, ``"E6^(1)"``) or Cartan series letter (``"A"``,
-                ``"D"``, ``"E"``).
+                ``"E6"``, ``"E6^(1)"``, ``"SU(4)"``) or Cartan series letter
+                (``"A"``, ``"D"``, ``"E"``).
             rank_or_scale (int): Either the Cartan rank (when ``label`` is a
                 series letter like ``"D"``) or the multiplicative scale factor
                 (when ``label`` includes the rank like ``"D4"``). Defaults to 1.
             scale (int | None): Explicit multiplicative scale factor applied to
                 all node ranks. Defaults to None.
+            k (int | None): Alias for ``scale``. Defaults to None.
 
         Returns:
             Quiver: Affine Dynkin magnetic quiver.
@@ -223,78 +227,44 @@ class Quiver(CoreQuiver):
         """
         from .generation.dynkin import AffineDynkinQuivers
 
+        if k is not None:
+            scale = k
         clean = label.replace("^(1)", "").strip()
-        m = re.match(r"^([A-Za-z]+)(\d+)$", clean)
-        if m:
-            series, rk_val = m.group(1).upper(), int(m.group(2))
-            eff_scale = rank_or_scale if scale is None else scale
-        elif re.match(r"^[A-Za-z]+$", clean):
-            series = clean.upper()
-            rk_val = rank_or_scale
+        if re.match(r"^[A-Za-z_]+$", clean):
+            n_val: int | None = rank_or_scale
             eff_scale = 1 if scale is None else scale
         else:
-            raise ValueError(f"Invalid affine Dynkin label {label!r}.")
-
-        if eff_scale < 1:
-            raise ValueError(f"scale must be >= 1, got {eff_scale}")
-
-        if series in ("A", "B", "C", "D"):
-            getter = getattr(AffineDynkinQuivers, f"get_{series.lower()}n")
-            q = getter(rk_val)
-        elif f"{series}{rk_val}" in ("E6", "E7", "E8", "F4", "G2"):
-            getter = getattr(
-                AffineDynkinQuivers, f"get_{series.lower()}{rk_val}"
-            )
-            q = getter()
-        else:
-            raise ValueError(f"Unsupported affine Dynkin series {label!r}.")
-
-        if q is None:
-            raise ValueError(f"Invalid affine Dynkin rank for {label!r}.")
-
-        if eff_scale > 1:
-            for node in q.nodes:
-                node.rank *= eff_scale
-            q.compute_excess()
-        return q
+            n_val = None
+            eff_scale = rank_or_scale if scale is None else scale
+        return AffineDynkinQuivers.get(label, n=n_val, k=eff_scale)
 
     @classmethod
     def from_dynkin(
-        cls, algebra: str, affine: bool = True, k: int = 1
+        cls,
+        algebra: str,
+        affine: bool = True,
+        k: int = 1,
+        *,
+        n: int | None = None,
     ) -> Quiver:
         """Construct a quiver from a finite or affine Dynkin diagram.
 
         Args:
-            algebra (str): Lie algebra label such as ``"A3"``, ``"D4"``, or
-                ``"E6"``.
+            algebra (str): Lie algebra or group label such as ``"A3"``,
+                ``"D4"``, ``"E6"``, or ``"SU(4)"``.
             affine (bool): If True, construct the affine Dynkin quiver; if
                 False, construct the finite Dynkin quiver with unit ranks.
                 Defaults to True.
             k (int): Rank scaling factor. Defaults to 1.
+            n (int | None): Optional Cartan rank when ``algebra`` is a series
+                letter. Defaults to None.
 
         Returns:
             Quiver: The resulting Dynkin quiver.
         """
-        if affine:
-            return cls.affine(algebra, k)
-        from .generation.dynkin import DynkinDiagram
+        from .generation.dynkin import dynkin_quiver
 
-        clean = algebra.strip()
-        m = re.match(r"^([A-Za-z]+)(\d+)$", clean)
-        if not m:
-            raise ValueError(f"Invalid Dynkin algebra label {algebra!r}.")
-        series, rk_val = m.group(1).upper(), int(m.group(2))
-        if series in ("A", "B", "C", "D"):
-            q = getattr(DynkinDiagram, f"get_{series.lower()}n")(rk_val)
-        elif f"{series}{rk_val}" in ("E6", "E7", "E8", "F4", "G2"):
-            q = getattr(DynkinDiagram, f"get_{series.lower()}{rk_val}")()
-        else:
-            raise ValueError(f"Unsupported Dynkin algebra {algebra!r}.")
-        if k > 1:
-            for node in q.nodes:
-                node.rank *= k
-            q.compute_excess()
-        return q
+        return dynkin_quiver(algebra, n=n, affine=affine, k=k)
 
     @classmethod
     def from_adjacency(
@@ -328,19 +298,26 @@ class Quiver(CoreQuiver):
     @classmethod
     def t_rho_sigma(
         cls,
-        rho: list[int],
+        rho: list[int] | int | None = None,
         sigma: list[int] | None = None,
         algebra: str = "SU",
+        n: int | None = None,
+        framed: bool = True,
     ) -> Quiver:
         r"""Construct a $T_\rho^\sigma(G)$ magnetic quiver for classical $G$.
 
         Args:
-            rho (list[int]): Electric partition $\rho$.
+            rho (list[int] | int | None): Electric partition $\rho$, or integer
+                group parameter $N$ for $T(G)$ with trivial partitions.
             sigma (list[int] | None): Magnetic partition $\sigma$. Defaults to
                 the trivial partition when omitted.
-            algebra (str): Classical group family (``"SU"``/``"A"``,
-                ``"SO_even"``/``"D"``, ``"USp"``/``"B"``, or
-                ``"SO_odd"``/``"C"``). Defaults to ``"SU"``.
+            algebra (str): Classical group or Cartan identifier
+                (``"SU"``/``"A"``, ``"SO_even"``/``"D"``, ``"USp"``/``"C"``,
+                ``"SO_odd"``/``"B"``, ``"USp_prime"``, or explicit group
+                labels such as ``"SU(4)"``). Defaults to ``"SU"``.
+            n (int | None): Optional group parameter $N$ (or $2N$ / $2N+1$).
+            framed (bool): If True, retains flavor nodes; if False, unframes
+                the resulting quiver. Defaults to True.
 
         Returns:
             Quiver: The $T_\rho^\sigma(G)$ magnetic quiver.
@@ -348,82 +325,161 @@ class Quiver(CoreQuiver):
         Raises:
             ValueError: If ``algebra`` is not recognized.
         """
-        alg_key = algebra.strip().upper()
-        if alg_key in ("SU", "U", "A"):
-            return cls.t_su(rho, sigma)
-        if alg_key in ("SO_EVEN", "SO", "D"):
-            return cls.t_so_even(rho, sigma)
-        if alg_key in ("USP", "B"):
-            return cls.t_usp(rho, sigma)
-        if alg_key in ("SO_ODD", "C"):
-            return cls.t_so_odd(rho, sigma)
-        raise ValueError(f"Unsupported T_rho^sigma algebra {algebra!r}.")
+        from .generation.t_rho_sigma import t_rho_sigma as _t_rho_sigma
+
+        return _t_rho_sigma(
+            rho=rho, sigma=sigma, algebra=algebra, n=n, framed=framed
+        )
 
     @classmethod
-    def t_su(cls, rho: list[int], sigma: list[int] | None = None) -> Quiver:
+    def t_su(
+        cls,
+        rho: list[int] | int,
+        sigma: list[int] | None = None,
+        _sigma: list[int] | None = None,
+        *,
+        n: int | None = None,
+    ) -> Quiver:
         r"""Construct the unitary $T_\rho^\sigma(\mathrm{SU}(N))$ quiver.
 
         Args:
-            rho (list[int]): Partition $\rho$ of $N$.
+            rho (list[int] | int): Partition $\rho$ of $N$, or integer $N$.
             sigma (list[int] | None): Partition $\sigma$ of $N$. Defaults to
                 $[1^N]$ when omitted.
+            n (int | None): Optional explicit $N$ validation parameter.
 
         Returns:
             Quiver: The $T_\rho^\sigma(\mathrm{SU}(N))$ magnetic quiver.
         """
         from .generation.t_rho_sigma import t_su as _t_su
 
-        return _t_su(rho, sigma=sigma)
+        return _t_su(rho, sigma, _sigma, n=n)
 
     @classmethod
     def t_so_even(
-        cls, rho: list[int], sigma: list[int] | None = None
+        cls,
+        rho: list[int] | int,
+        sigma: list[int] | None = None,
+        _sigma: list[int] | None = None,
+        *,
+        n: int | None = None,
     ) -> Quiver:
         r"""Construct the $T_\rho^\sigma(\mathrm{SO}(2n))$ magnetic quiver.
 
         Args:
-            rho (list[int]): D-partition $\rho$ of $2n$.
+            rho (list[int] | int): D-partition $\rho$ of $2n$, or even integer
+                $2n$.
             sigma (list[int] | None): D-partition $\sigma$ of $2n$. Defaults to
                 $[1^{2n}]$ when omitted.
+            n (int | None): Optional explicit $2n$ validation parameter.
 
         Returns:
             Quiver: The $T_\rho^\sigma(\mathrm{SO}(2n))$ magnetic quiver.
         """
         from .generation.t_rho_sigma import t_so_even as _t_so_even
 
-        return _t_so_even(rho, sigma=sigma)
+        return _t_so_even(rho, sigma, _sigma, n=n)
 
     @classmethod
-    def t_usp(cls, rho: list[int], sigma: list[int] | None = None) -> Quiver:
+    def t_usp(
+        cls,
+        rho: list[int] | int,
+        sigma: list[int] | None = None,
+        _sigma: list[int] | None = None,
+        *,
+        n: int | None = None,
+    ) -> Quiver:
         r"""Construct the $T_\rho^\sigma(\mathrm{USp}(2n))$ magnetic quiver.
 
         Args:
-            rho (list[int]): B-partition $\rho$ of $2n + 1$.
+            rho (list[int] | int): B-partition $\rho$ of $2n + 1$, or integer
+                $2n$ (or $2n + 1$).
             sigma (list[int] | None): C-partition $\sigma$ of $2n$. Defaults to
                 $[1^{2n}]$ when omitted.
+            n (int | None): Optional explicit rank validation parameter.
 
         Returns:
             Quiver: The $T_\rho^\sigma(\mathrm{USp}(2n))$ magnetic quiver.
         """
         from .generation.t_rho_sigma import t_usp as _t_usp
 
-        return _t_usp(rho, sigma=sigma)
+        return _t_usp(rho, sigma, _sigma, n=n)
 
     @classmethod
-    def t_so_odd(cls, rho: list[int], sigma: list[int] | None = None) -> Quiver:
+    def t_so_odd(
+        cls,
+        rho: list[int] | int,
+        sigma: list[int] | None = None,
+        _sigma: list[int] | None = None,
+        *,
+        n: int | None = None,
+    ) -> Quiver:
         r"""Construct the $T_\rho^\sigma(\mathrm{SO}(2n+1))$ magnetic quiver.
 
         Args:
-            rho (list[int]): C-partition $\rho$ of $2n$.
+            rho (list[int] | int): C-partition $\rho$ of $2n$, or integer
+                $2n + 1$ (or $2n$).
             sigma (list[int] | None): B-partition $\sigma$ of $2n + 1$. Defaults
                 to $[1^{2n+1}]$ when omitted.
+            n (int | None): Optional explicit rank validation parameter.
 
         Returns:
             Quiver: The $T_\rho^\sigma(\mathrm{SO}(2n+1))$ magnetic quiver.
         """
         from .generation.t_rho_sigma import t_so_odd as _t_so_odd
 
-        return _t_so_odd(rho, sigma=sigma)
+        return _t_so_odd(rho, sigma, _sigma, n=n)
+
+    @classmethod
+    def t_usp_prime(
+        cls,
+        rho: list[int] | int,
+        sigma: list[int] | None = None,
+        _sigma: list[int] | None = None,
+        *,
+        n: int | None = None,
+    ) -> Quiver:
+        r"""Construct the $T_\rho^\sigma(\mathrm{USp}'(2n))$ magnetic quiver.
+
+        Args:
+            rho (list[int] | int): C-partition $\rho$ of $2n$, or even integer
+                $2n$.
+            sigma (list[int] | None): C-partition $\sigma$ of $2n$. Defaults to
+                $[1^{2n}]$ when omitted.
+            n (int | None): Optional explicit $2n$ validation parameter.
+
+        Returns:
+            Quiver: The $T_\rho^\sigma(\mathrm{USp}'(2n))$ magnetic quiver.
+        """
+        from .generation.t_rho_sigma import t_usp_prime as _t_usp_prime
+
+        return _t_usp_prime(rho, sigma, _sigma, n=n)
+
+    @classmethod
+    def star_quiver(
+        cls,
+        partitions: list[list[int]] | Quiver,
+        central_node_type: str = "U",
+        *,
+        algebra: str | None = None,
+    ) -> Quiver:
+        r"""Construct a star-shaped quiver by gauging $T_\rho[G]$ tails.
+
+        Args:
+            partitions (list[list[int]] | Quiver): List of partitions defining
+                the $T_\rho[G]$ legs attached to the central gauge node.
+            central_node_type (str): Lie algebra type of the central gauge
+                node. Defaults to ``"U"``.
+            algebra (str | None): Alias for ``central_node_type``.
+
+        Returns:
+            Quiver: The merged star-shaped magnetic quiver.
+        """
+        from .generation.merging import star_quiver as _star_quiver
+
+        return _star_quiver(
+            partitions, central_node_type=central_node_type, algebra=algebra
+        )
 
     def validate_excess(self, strict: bool = False) -> None:
         """Validates if the quiver has any underbalanced gauge nodes.
@@ -1132,13 +1188,23 @@ class Quiver(CoreQuiver):
             OrthosymplecticQuotientSubtraction,
             UnitaryQuotientSubtraction,
         )
-        from .generation.quotient import QuotientQuivers
+        from .generation.quotients import QuotientQuivers
 
         unframed = self.unframe()
         is_os = any(n.algebra in ("SO", "USp") for n in unframed.nodes)
         if templates is None:
             templates = QuotientQuivers.get_templates(
                 rank_limit=rank_limit, orthosymplectic=is_os
+            )
+        elif isinstance(templates, str) or (
+            isinstance(templates, list)
+            and templates
+            and isinstance(templates[0], str)
+        ):
+            templates = QuotientQuivers.get_templates(
+                rank_limit=rank_limit,
+                algebra=templates,
+                orthosymplectic=is_os,
             )
         engine = (
             OrthosymplecticQuotientSubtraction(unframed)

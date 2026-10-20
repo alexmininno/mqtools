@@ -4,8 +4,48 @@ Glues multiple 3d N=4 boundary theories into star-shaped quivers by identifying
 common gauge and flavor nodes across shared junctions.
 """
 
+import re
+
 from ..quiver import Quiver, QuiverNode
 from .t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp, t_usp_prime
+
+
+def _normalize_central_node_type(central_node_type: str) -> str:
+    """Normalize central node algebra aliases to canonical merger keys."""
+    if not isinstance(central_node_type, str) or not central_node_type.strip():
+        raise ValueError(f"Unknown central_node_type: {central_node_type!r}")
+    compact = re.sub(r"\s+", "", central_node_type.strip().upper())
+    if (
+        compact in ("U", "SU", "SL", "A")
+        or re.match(r"^A_?\d+$", compact)
+        or re.match(r"^(?:U|SU|SL)\(\d+\)$", compact)
+    ):
+        return "U"
+    if (
+        compact in ("SO_EVEN", "D", "SO(2N)")
+        or re.match(r"^D_?\d+$", compact)
+    ):
+        return "SO_even"
+    if (
+        compact in ("USP_PRIME", "C_PRIME", "USP'", "SP'")
+        or re.match(r"^(?:USP_PRIME|C_PRIME|USP'|SP')\(\d+\)$", compact)
+    ):
+        return "USp_prime"
+    if (
+        compact in ("USP", "SP", "C", "USP(2N)", "SP(2N)")
+        or re.match(r"^C_?\d+$", compact)
+        or re.match(r"^(?:USP|SP)\(\d+\)$", compact)
+    ):
+        return "USp"
+    if (
+        compact in ("SO_ODD", "B", "SO(2N+1)")
+        or re.match(r"^B_?\d+$", compact)
+    ):
+        return "SO_odd"
+    m_so = re.match(r"^SO\((\d+)\)$", compact)
+    if m_so:
+        return "SO_odd" if int(m_so.group(1)) % 2 == 1 else "SO_even"
+    raise ValueError(f"Unknown central_node_type: {central_node_type}")
 
 
 class TRhoSigmaMerger:
@@ -13,20 +53,27 @@ class TRhoSigmaMerger:
 
     @staticmethod
     def merge(
-        partitions: list[list[int]], central_node_type: str = "U"
+        partitions: list[list[int]] | Quiver,
+        central_node_type: str = "U",
+        *,
+        algebra: str | None = None,
     ) -> Quiver:
         r"""Merges partitions `rho` into a star Quiver by gauging flavor nodes.
 
         Args:
-            partitions (list[list[int]]): List of integer partitions, where each
-                partition corresponds to a $T_\\rho[G]$ tail:
-                - `"U"`: A-partitions of $N$ for $T_\\rho[SU(N)]$.
-                - `"SO_even"`: D-partitions of $2N$ for $T_\\rho[SO(2N)]$.
-                - `"USp"`: B-partitions of $2N+1$ for $T_\\rho[USp(2N)]$.
-                - `"SO_odd"`: C-partitions of $2N$ for $T_\\rho[SO(2N+1)]$.
-                - `"USp_prime"`: C-partitions of $2N$ for $T_\\rho[USp'(2N)]$.
-            central_node_type (str): Type of the central node. Options:
-                `"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`.
+            partitions (list[list[int]] | Quiver): List of integer partitions,
+                where each partition corresponds to a $T_\rho[G]$ tail:
+                - `"U"`: A-partitions of $N$ for $T_\rho[SU(N)]$.
+                - `"SO_even"`: D-partitions of $2N$ for $T_\rho[SO(2N)]$.
+                - `"USp"`: B-partitions of $2N+1$ for $T_\rho[USp(2N)]$.
+                - `"SO_odd"`: C-partitions of $2N$ for $T_\rho[SO(2N+1)]$.
+                - `"USp_prime"`: C-partitions of $2N$ for $T_\rho[USp'(2N)]$.
+                If a `Quiver` instance is passed, a copy is returned directly.
+            central_node_type (str, optional): Type of the central node.
+                Accepts `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"`
+                (`"C"`), `"SO_odd"` (`"B"`), or `"USp_prime"`. Defaults to
+                `"U"`.
+            algebra (str | None, optional): Alias for `central_node_type`.
 
         Returns:
             Quiver: A merged `Quiver` representing the star-shaped theory.
@@ -36,8 +83,20 @@ class TRhoSigmaMerger:
                 to the same value, or if any partition is invalid for the
                 specified `central_node_type`.
         """
+        if isinstance(partitions, Quiver):
+            q_copy = partitions.copy()
+            if hasattr(partitions, "generating_partitions"):
+                q_copy.generating_partitions = [
+                    list(p) for p in partitions.generating_partitions
+                ]
+            return q_copy
+
         if not partitions:
             raise ValueError("partitions cannot be empty")
+
+        if algebra is not None:
+            central_node_type = algebra
+        central_node_type = _normalize_central_node_type(central_node_type)
 
         # Determine N
         n_val = sum(partitions[0])
@@ -141,4 +200,33 @@ class TRhoSigmaMerger:
                     if u in mapping and v in mapping:
                         merged_edges.append((mapping[u], mapping[v], w))
 
-        return Quiver(merged_nodes, merged_edges, strict=False)
+        q = Quiver(merged_nodes, merged_edges, strict=False)
+        q.generating_partitions = [list(p) for p in partitions]
+        return q
+
+
+def star_quiver(
+    partitions: list[list[int]] | Quiver,
+    central_node_type: str = "U",
+    *,
+    algebra: str | None = None,
+) -> Quiver:
+    r"""Construct a star-shaped quiver by gauging $T_\rho[G]$ tail flavors.
+
+    Convenience wrapper around :meth:`TRhoSigmaMerger.merge`.
+
+    Args:
+        partitions (list[list[int]] | Quiver): List of integer partitions
+            defining the $T_\rho[G]$ legs attached to the central gauge node.
+        central_node_type (str, optional): Lie algebra type of the central
+            gauge node (`"U"`/`"SU"`, `"SO_even"`/`"D"`, `"USp"`/`"C"`,
+            `"SO_odd"`/`"B"`, or `"USp_prime"`). Defaults to `"U"`.
+        algebra (str | None, optional): Alias for `central_node_type`.
+
+    Returns:
+        Quiver: The merged star-shaped `Quiver`.
+    """
+    return TRhoSigmaMerger.merge(
+        partitions, central_node_type=central_node_type, algebra=algebra
+    )
+

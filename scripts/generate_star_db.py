@@ -73,8 +73,9 @@ def main():
 
         seeds_by_hb = {}
         seed_count = 0
-        for rhos in e8_db:
-            q = TRhoSigmaMerger.merge(rhos)
+        for q in e8_db:
+            if not isinstance(q, Quiver):
+                q = TRhoSigmaMerger.merge(q)
 
             # Validation Checks for Seeds
             if q.classify_quiver() != "Good":

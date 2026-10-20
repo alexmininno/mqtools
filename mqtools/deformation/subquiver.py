@@ -208,3 +208,19 @@ class SubQuiverIterator:
                 subquivers.
         """
         return list(self)
+
+    def __len__(self) -> int:
+        """Return the total number of subquivers yielded by the iterator."""
+        return self.count()
+
+    def __getitem__(self, index: int | slice) -> SubQuiver | list[SubQuiver]:
+        """Index or slice into the materialized list of subquivers."""
+        return self.to_list()[index]
+
+    def __repr__(self) -> str:
+        """Return a concise summary string of the subquiver iterator."""
+        return (
+            f"SubQuiverIterator(n_parent={self.quiver.n}, "
+            f"min_nodes={self.min_nodes}, max_nodes={self.max_nodes})"
+        )
+
