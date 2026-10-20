@@ -1,143 +1,124 @@
-"""
-Script: generate_D_star_wreathed_db.py
-Description:
-    Generates a database of D-type star-shaped quivers with a central node SO_even(2N) and T tails.
-    For each unique combination of partitions (tails), computes all possible wreathing
-    subgroups and computes the wreathed Coulomb Branch Hilbert Series.
+r"""Generate databases of wreathed orthosymplectic ($D$-type) star quivers.
 
-Usage:
-    python generate_D_star_wreathed_db.py --N 4 6 --T 3 --max_order 8 --out_dir databases/
+Enumerates $T$-tuples of $D$-partitions $\rho^{(i)}$ of $2r = N$ defining
+$T_{\rho^{(i)}}[\text{SO}(2r)] \equiv T^{[1^N]}_{\rho^{(i)}}[\text{SO}(2r)]$
+tails (keeping $\sigma = [1^N]$ fixed to the full $D$-partition so the maximal
+$\text{SO}(2r)$ flavor node on each leg is gauged at the central
+$\text{SO}(2r)$ node). For each good star quiver $\mathcal{Q}$, extracts all
+closed subgroups $\Gamma \subset \text{Aut}(\mathcal{Q})$ and evaluates the
+wreathed Coulomb branch Hilbert series and its $\mathbb{Z}_2$-reduced
+plethystic logarithm.
 """
 
 import argparse
+import contextlib
+import itertools
 import json
 import os
-import itertools
 import signal
-import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
-import sympy as sp
+from typing import Any
+
 from tqdm import tqdm
 
-from mqtools.generation.search import get_partitions
-from mqtools.generation.merging import TRhoSigmaMerger
-from mqtools.analysis import (
-    get_symmetries,
-    generate_subgroup,
-    find_all_subgroups,
-)
-from mqtools.hilbert_series.branches.coulomb import (
-    hilbert_series_coulomb_branch_wreathed,
-)
-from mqtools.hilbert_series.utils.plethystics import pl
-from mqtools.hilbert_series.utils.utils import (
-    collect_expansion,
-    omega_z2_replace,
-)
+from mqtools import get_partitions, omega_z2_replace, star_quiver
 
 
-def init_worker():
-    """Ignore SIGINT in workers so the parent can handle it cleanly."""
+def init_worker() -> None:
+    """Ignore `SIGINT` in workers so the parent process handles interrupts."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
-def process_wreathing(args):
-    """Worker function to process a single quiver and subgroup combination."""
+def process_wreathing(
+    args: tuple[list[list[int]], list[list[tuple[int, ...]]], int, bool],
+) -> dict[str, Any]:
+    r"""Evaluate the wreathed Coulomb branch Hilbert series for one subgroup.
+
+    Args:
+        args (tuple[list[list[int]], list[list[tuple[int, ...]]], int, bool]):
+            4-tuple `(tail_config, subgroup_cycles, max_order, refine)`
+            specifying the leg partitions $\rho^{(i)}$, permutation cycles of
+            $\Gamma$, monopole truncation order, and discrete $\mathbb{Z}_2$
+            refinement flag.
+
+    Returns:
+        dict[str, Any]: Dictionary containing the partition list, quaternionic
+        moduli space dimensions $\dim_{\mathbb{H}}\mathcal{M}_C$ and
+        $\dim_{\mathbb{H}}\mathcal{M}_H$, subgroup order $|\Gamma|$, cycle
+        list, and serialized Hilbert series and plethystic logarithm expansions
+        (or an `"error"` diagnostic key on failure).
+    """
     tail_config, subgroup_cycles, max_order, refine = args
 
     try:
-        # Reconstruct the quiver in the worker process
-        q = TRhoSigmaMerger.merge(
-            list(tail_config), central_node_type="SO_even"
-        )
-    except Exception as e:
-        return {"error": f"Failed to merge partitions {tail_config}: {e}"}
-
-    t = sp.Symbol("t")
-    w = sp.Symbol("w")
+        q = star_quiver(list(tail_config), central_node_type="SO_even")
+    except (ValueError, TypeError, KeyError) as exc:
+        return {"error": f"Failed to merge partitions {tail_config}: {exc}"}
 
     try:
         if refine:
-            hs_ref_result = hilbert_series_coulomb_branch_wreathed(
-                q,
-                group=subgroup_cycles,
+            hs_ref = q.wreathed_hs(
                 order=max_order,
-                as_list=False,
-                double_charge=True,
+                group=subgroup_cycles,
                 refined=True,
-            )
-
-            if isinstance(hs_ref_result, tuple):
-                hs_ref = hs_ref_result[0] + w * hs_ref_result[1]
-            else:
-                hs_ref = hs_ref_result
-
-            hs_ref = sp.series(hs_ref, t, 0, 2 * max_order + 1).removeO()
-            pl_ref = pl(hs_ref, variables=[t], order=2 * max_order)
-
-            if w in hs_ref.free_symbols or isinstance(hs_ref_result, tuple):
-                pl_ref = omega_z2_replace(pl_ref, w)
-
-            fugacities = hs_ref.free_symbols - {t, w}
-            hs = (
-                hs_ref.subs({f: 1 for f in fugacities})
-                if fugacities
-                else hs_ref
-            )
-        else:
-            hs_result = hilbert_series_coulomb_branch_wreathed(
-                q,
-                group=subgroup_cycles,
-                order=max_order,
-                as_list=False,
                 double_charge=True,
+            )
+            hs = hs_ref
+        else:
+            hs_ref = None
+            hs = q.wreathed_hs(
+                order=max_order,
+                group=subgroup_cycles,
                 refined=False,
+                double_charge=True,
             )
 
-            if isinstance(hs_result, tuple):
-                hs = hs_result[0] + w * hs_result[1]
-            else:
-                hs = hs_result
+        pl_val = omega_z2_replace(hs.pl(order=2 * max_order))
+        pl_ref = pl_val if hs_ref is not None else None
 
-            hs = sp.series(hs, t, 0, 2 * max_order + 1).removeO()
-
-        try:
-            pl_val = pl(hs, variables=[t], order=2 * max_order)
-        except ValueError as ve:
-            if "must start with 1 (the constant term)" in str(ve):
-                return {
-                    "secretly_bad": True,
-                    "error": (
-                        "Quiver is secretly bad (flat directions at t^0). "
-                        "Skipping."
-                    ),
-                }
-            raise
-
-        if w in hs.free_symbols:
-            pl_val = omega_z2_replace(pl_val, w)
-
-        result = {
+        return {
             "partitions": tail_config,
             "dim_CB": q.dim_cb(),
             "dim_HB": q.dim_hb(),
             "wreathing_group_order": len(subgroup_cycles),
             "wreathing_group": subgroup_cycles,
-            "hs": str(collect_expansion(hs, t)),
-            "pl": str(collect_expansion(pl_val, t)),
-            "hs_refined": str(collect_expansion(hs_ref, t)) if refine else "",
-            "pl_refined": str(collect_expansion(pl_ref, t)) if refine else "",
+            "hs": str(hs.collect()),
+            "pl": str(pl_val.collect()),
+            "hs_refined": str(hs_ref.collect()) if hs_ref is not None else "",
+            "pl_refined": str(pl_ref.collect()) if pl_ref is not None else "",
         }
-
-        return result
-    except Exception as e:
+    except (ValueError, TypeError, KeyError, ArithmeticError, MemoryError) as e:
+        if isinstance(e, ValueError) and (
+            "must start with 1 (the constant term)" in str(e)
+        ):
+            return {
+                "secretly_bad": True,
+                "error": (
+                    "Quiver is secretly bad (flat directions at t^0). "
+                    "Skipping."
+                ),
+            }
         return {
-            "error": f"Failed to compute HS for {tail_config} with subgroup size {len(subgroup_cycles)}: {e}"
+            "error": (
+                f"Failed to compute HS for {tail_config} with subgroup size "
+                f"{len(subgroup_cycles)}: {e}"
+            )
         }
 
 
-def main():
-    def sigterm_handler(signum, frame):
+def main() -> None:
+    """Parse command-line arguments and execute parallel database generation."""
+
+    def sigterm_handler(_signum: int, _frame: Any) -> None:
+        """Convert `SIGTERM` into `KeyboardInterrupt` for clean shutdown.
+
+        Args:
+            _signum (int): Signal number.
+            _frame (Any): Current stack frame.
+
+        Raises:
+            KeyboardInterrupt: Always raised to trigger worker cleanup.
+        """
         raise KeyboardInterrupt()
 
     signal.signal(signal.SIGTERM, sigterm_handler)
@@ -150,7 +131,7 @@ def main():
         type=int,
         nargs="+",
         required=True,
-        help="List of N parameters (2N is the central node rank)",
+        help="List of N parameters (defining dimension 2r of SO(2r))",
     )
     parser.add_argument(
         "--T",
@@ -202,13 +183,17 @@ def main():
                 print(f"\nProcessing N={n}, T={t_tails}")
 
                 partitions = get_partitions(n, algebra="D")
-                print(f"Found {len(partitions)} D-type partitions for N={n}")
+                print(
+                    f"Found {len(partitions)} D-type rho partitions of "
+                    f"{n} for T_rho[SO({n})] (keeping sigma=[1^{n}] full)"
+                )
 
                 if args.only_full:
                     full_partition = [1] * n
                     tail_configs = [tuple([full_partition] * t_tails)]
                     print(
-                        f"Restricted to only full partitions. Found 1 unique combination."
+                        "Restricted to only full partitions. "
+                        "Found 1 unique combination."
                     )
                 else:
                     tail_configs = list(
@@ -217,7 +202,8 @@ def main():
                         )
                     )
                     print(
-                        f"Found {len(tail_configs)} unique combinations of {t_tails} tails."
+                        f"Found {len(tail_configs)} unique combinations "
+                        f"of {t_tails} tails."
                     )
 
                 tasks_to_run = []
@@ -226,25 +212,20 @@ def main():
                     desc="Validating quivers and extracting subgroups",
                 ):
                     try:
-                        q = TRhoSigmaMerger.merge(
+                        q = star_quiver(
                             list(config), central_node_type="SO_even"
                         )
-                    except Exception:
+                    except (ValueError, TypeError, KeyError):
                         continue
 
                     if q.classify_quiver() != "Good":
                         continue
 
-                    generators = get_symmetries(q)
-                    nodes = list(q.graph.nodes())
-                    full_group = generate_subgroup(generators, nodes)
-                    all_subgroups = find_all_subgroups(full_group, nodes)
-
-                    for subgroup in all_subgroups:
+                    for subgroup in q.get_subgroups():
                         tasks_to_run.append(
                             (
                                 list(config),
-                                subgroup,
+                                list(subgroup),
                                 args.max_order,
                                 args.refine,
                             )
@@ -293,10 +274,8 @@ def main():
         print("\nInterrupted by user! Terminating workers forcefully...")
         executor.shutdown(wait=False, cancel_futures=True)
         for p in executor._processes.values():
-            try:
+            with contextlib.suppress(OSError):
                 os.kill(p.pid, signal.SIGKILL)
-            except Exception:
-                pass
         os._exit(130)
     finally:
         executor.shutdown(wait=True)

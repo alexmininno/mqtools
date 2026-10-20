@@ -34,7 +34,15 @@ def get_partitions(n: int, algebra: str = "A") -> list[list[int]]:
         return []
     partitions = []
 
-    def accel_asc(target_n):
+    def accel_asc(target_n: int) -> Generator[list[int]]:
+        """Yield integer partitions of ``target_n`` in ascending part order.
+
+        Args:
+            target_n (int): Positive integer to partition.
+
+        Yields:
+            list[int]: Ascending integer partition of ``target_n``.
+        """
         a = [0 for _ in range(target_n + 1)]
         k = 1
         y = target_n - 1
@@ -149,6 +157,10 @@ class StarQuiverDatabase:
         Returns:
             tuple[int, int, int]: Tuple of (excess_contrib, hb_contrib,
                 cb_contrib).
+
+        Raises:
+            ValueError: If :meth:`TRhoSigmaMerger.merge` fails with an error
+                other than an ungaugeable tail.
         """
         try:
             q = TRhoSigmaMerger.merge(
@@ -228,7 +240,15 @@ class StarQuiverDatabase:
         return excess_contrib, hb_contrib, cb_contrib
 
     def _check_config(self, tail_config: tuple[list[int], ...]) -> bool:
-        """Checks if a configuration satisfies all constraints."""
+        """Check whether a tail configuration satisfies balance and bounds.
+
+        Args:
+            tail_config (tuple[list[int], ...]): Tuple of ``k`` tail partitions.
+
+        Returns:
+            bool: True if the central node has non-negative balance and the
+            Higgs and Coulomb branch dimensions satisfy the configured bounds.
+        """
         total_excess_contrib = 0
         total_hb_contrib = 0
         total_cb_contrib = 0
@@ -288,7 +308,12 @@ class StarQuiverDatabase:
     def _iter_configs_and_quivers(
         self,
     ) -> Generator[tuple[list[list[int]], Quiver]]:
-        """Yield `(partition_config, merged_quiver)` for admissible configs."""
+        """Yield ``(partition_config, merged_quiver)`` for admissible configs.
+
+        Yields:
+            tuple[list[list[int]], Quiver]: Pair of tail partition list and the
+            corresponding merged star-shaped :class:`Quiver`.
+        """
         for tail_config in itertools.combinations_with_replacement(
             self.partitions, self.k
         ):
@@ -316,21 +341,37 @@ class StarQuiverDatabase:
                     )
 
     def iter_partitions(self) -> Generator[list[list[int]]]:
-        """Yield raw partition configurations `list[list[int]]`."""
+        """Yield raw partition configurations ``list[list[int]]``.
+
+        Yields:
+            list[list[int]]: Admissible list of ``k`` tail partitions.
+        """
         for parts, _ in self._iter_configs_and_quivers():
             yield parts
 
     def to_partitions(self) -> list[list[list[int]]]:
-        """Materialize all admissible partition configurations into a list."""
+        """Materialize all admissible partition configurations into a list.
+
+        Returns:
+            list[list[list[int]]]: List of admissible tail partition lists.
+        """
         return list(self.iter_partitions())
 
     def iter_quivers(self) -> Generator[Quiver]:
-        """Yield merged `Quiver` instances (with `.generating_partitions`)."""
+        """Yield merged ``Quiver`` instances (with ``.generating_partitions``).
+
+        Yields:
+            Quiver: Merged star-shaped :class:`Quiver` instance.
+        """
         for _, q in self._iter_configs_and_quivers():
             yield q
 
     def to_quivers(self) -> list[Quiver]:
-        """Materialize all admissible star-shaped `Quiver` objects."""
+        """Materialize all admissible star-shaped ``Quiver`` objects.
+
+        Returns:
+            list[Quiver]: List of merged star-shaped :class:`Quiver` instances.
+        """
         return list(self.iter_quivers())
 
     def generate(
@@ -363,25 +404,49 @@ class StarQuiverDatabase:
             yield from self.iter_partitions()
 
     def count(self) -> int:
-        """Returns the total number of Good quivers in this database."""
+        """Return the total number of Good quivers in this database.
+
+        Returns:
+            int: Total count of admissible star-shaped quivers.
+        """
         return sum(1 for _ in self._iter_configs_and_quivers())
 
     def to_list(self) -> list[Quiver | list[list[int]]]:
-        """Materialize the database into a list of quivers or configs."""
+        """Materialize the database into a list of quivers or configs.
+
+        Returns:
+            list[Quiver | list[list[int]]]: Materialized database entries.
+        """
         return list(self)
 
     def __len__(self) -> int:
-        """Return the total number of items in the database."""
+        """Return the total number of items in the database.
+
+        Returns:
+            int: Total count of admissible items in the database.
+        """
         return self.count()
 
     def __getitem__(
         self, index: int | slice
     ) -> Quiver | list[list[int]] | list[Quiver | list[list[int]]]:
-        """Index or slice into the materialized database."""
+        """Index or slice into the materialized database.
+
+        Args:
+            index (int | slice): Integer index or slice object.
+
+        Returns:
+            Quiver | list[list[int]] | list[Quiver | list[list[int]]]: Selected
+            database entry or slice of entries.
+        """
         return self.to_list()[index]
 
     def __repr__(self) -> str:
-        """Return a concise summary string of the database configuration."""
+        """Return a concise summary string of the database configuration.
+
+        Returns:
+            str: String representation of the database parameters.
+        """
         return (
             f"{self.__class__.__name__}(N={self.N}, k={self.k}, "
             f"central_node_type={self.central_node_type!r}, "
@@ -442,7 +507,12 @@ class E8QuiverDatabase(StarQuiverDatabase):
     def _iter_configs_and_quivers(
         self,
     ) -> Generator[tuple[list[list[int]], Quiver]]:
-        """Yield admissible `(partition_config, merged_quiver)` for E8."""
+        """Yield admissible ``(partition_config, merged_quiver)`` for E8.
+
+        Yields:
+            tuple[list[list[int]], Quiver]: Pair of E8 tail partition list and
+            merged :class:`Quiver`.
+        """
         for p1 in self.s1:
             for p2 in self.s2:
                 for p5 in self.s5:
@@ -522,7 +592,12 @@ class E7QuiverDatabase(StarQuiverDatabase):
     def _iter_configs_and_quivers(
         self,
     ) -> Generator[tuple[list[list[int]], Quiver]]:
-        """Yield admissible `(partition_config, merged_quiver)` for E7."""
+        """Yield admissible ``(partition_config, merged_quiver)`` for E7.
+
+        Yields:
+            tuple[list[list[int]], Quiver]: Pair of E7 tail partition list and
+            merged :class:`Quiver`.
+        """
         for p1 in self.s1:
             for p2, p3 in itertools.combinations_with_replacement(self.s3, 2):
                 tail_config = (p1, p2, p3)

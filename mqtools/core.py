@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -251,7 +252,11 @@ class QuiverNode:
 
     @N.setter
     def N(self, value: int) -> None:
-        """Update rank and epsilon from a new defining dimension N."""
+        r"""Update rank and epsilon from a new defining dimension N.
+
+        Args:
+            value (int): New fundamental representation dimension $N$.
+        """
         _, resolved_rank, eps = _resolve_algebra_rank_n(
             algebra=self.algebra, rank=None, N=value, epsilon=None
         )
@@ -260,7 +265,11 @@ class QuiverNode:
 
     @property
     def is_gauge(self) -> bool:
-        """Return True if this node is a gauge node (not a flavor node)."""
+        """Return True if this node is a gauge node (not a flavor node).
+
+        Returns:
+            bool: True if ``self.is_flavor`` is False, False otherwise.
+        """
         return not self.is_flavor
 
     @property
@@ -285,11 +294,19 @@ class QuiverNode:
         return f"[{core}]" if self.is_flavor else core
 
     def __str__(self) -> str:
-        """Return the concise human-readable node label."""
+        """Return the concise human-readable node label.
+
+        Returns:
+            str: Node label string.
+        """
         return self.label
 
     def __repr__(self) -> str:
-        """Return a detailed representation with algebra, role, rank, and N."""
+        """Return a detailed representation with algebra, role, rank, and N.
+
+        Returns:
+            str: Detailed string representation of the :class:`QuiverNode`.
+        """
         role = "flavor" if self.is_flavor else "gauge"
         parts = [f"{self.label}", role, f"rank={self.rank}", f"N={self.N}"]
         if self.excess_number is not None:
@@ -301,7 +318,11 @@ class QuiverNode:
         return f"QuiverNode({', '.join(parts)})"
 
     def __hash__(self) -> int:
-        """Return the object identity hash."""
+        """Return the object identity hash.
+
+        Returns:
+            int: Identity hash of this node instance.
+        """
         return hash(id(self))
 
 
@@ -388,22 +409,38 @@ class CoreQuiver:
 
     @property
     def n(self) -> int:
-        """int: Total number of nodes currently in the quiver."""
+        """Return the total number of nodes currently in the quiver.
+
+        Returns:
+            int: Total node count.
+        """
         return self.graph.number_of_nodes()
 
     @property
     def nodes(self) -> list[QuiverNode]:
-        """list[QuiverNode]: QuiverNode objects ordered by graph index."""
+        """Return QuiverNode objects ordered by graph index.
+
+        Returns:
+            list[QuiverNode]: Nodes ordered by ascending vertex index.
+        """
         return [self.graph.nodes[i]["data"] for i in sorted(self.graph.nodes())]
 
     @property
     def nodes_data(self) -> list[QuiverNode]:
-        """list[QuiverNode]: Dynamic compatibility accessor for quiver nodes."""
+        """Return dynamic compatibility accessor for quiver nodes.
+
+        Returns:
+            list[QuiverNode]: Nodes ordered by ascending vertex index.
+        """
         return self.nodes
 
     @property
     def edges(self) -> EdgeList:
-        """EdgeList: List of ``(u, v, weight)`` triples in the quiver."""
+        """Return the list of ``(u, v, weight)`` triples in the quiver.
+
+        Returns:
+            EdgeList: Callable list of ``(u, v, weight)`` edge tuples.
+        """
         return EdgeList(
             (u, v, data.get("weight", 1))
             for u, v, data in self.graph.edges(data=True)
@@ -411,7 +448,11 @@ class CoreQuiver:
 
     @property
     def gauge_nodes(self) -> dict[int, QuiverNode]:
-        """dict[int, QuiverNode]: Mapping of gauge node indices to nodes."""
+        """Return mapping of gauge node indices to QuiverNode instances.
+
+        Returns:
+            dict[int, QuiverNode]: Dictionary of gauge nodes keyed by index.
+        """
         return {
             i: self.graph.nodes[i]["data"]
             for i in sorted(self.graph.nodes())
@@ -420,7 +461,11 @@ class CoreQuiver:
 
     @property
     def flavor_nodes(self) -> dict[int, QuiverNode]:
-        """dict[int, QuiverNode]: Mapping of flavor node indices to nodes."""
+        """Return mapping of flavor node indices to QuiverNode instances.
+
+        Returns:
+            dict[int, QuiverNode]: Dictionary of flavor nodes keyed by index.
+        """
         return {
             i: self.graph.nodes[i]["data"]
             for i in sorted(self.graph.nodes())
@@ -429,7 +474,11 @@ class CoreQuiver:
 
     @property
     def ranks(self) -> dict[int, int]:
-        """dict[int, int]: Mapping of node indices to Cartan ranks ``rank``."""
+        """Return mapping of node indices to Cartan ranks ``rank``.
+
+        Returns:
+            dict[int, int]: Node index to Cartan rank dictionary.
+        """
         return {
             i: self.graph.nodes[i]["data"].rank
             for i in sorted(self.graph.nodes())
@@ -437,7 +486,11 @@ class CoreQuiver:
 
     @property
     def N_dict(self) -> dict[int, int]:  # noqa: N802
-        """dict[int, int]: Mapping of node indices to dimensions ``N``."""
+        """Return mapping of node indices to defining dimensions ``N``.
+
+        Returns:
+            dict[int, int]: Node index to fundamental dimension dictionary.
+        """
         return {
             i: self.graph.nodes[i]["data"].N for i in sorted(self.graph.nodes())
         }
@@ -484,7 +537,11 @@ class CoreQuiver:
         return adj.tolist()
 
     def copy(self) -> CoreQuiver:
-        """Return a deep copy of the quiver."""
+        """Return a deep copy of the quiver.
+
+        Returns:
+            CoreQuiver: Deep copy of this quiver instance.
+        """
         return copy.deepcopy(self)
 
     def drop_zeros(self, inplace: bool = True) -> CoreQuiver:
@@ -518,15 +575,31 @@ class CoreQuiver:
         return target
 
     def __len__(self) -> int:
-        """Return the number of nodes in the quiver."""
+        """Return the number of nodes in the quiver.
+
+        Returns:
+            int: Total node count.
+        """
         return self.graph.number_of_nodes()
 
-    def __iter__(self):
-        """Iterate over the QuiverNode instances in sorted node index order."""
+    def __iter__(self) -> Iterator[QuiverNode]:
+        """Iterate over the QuiverNode instances in sorted node index order.
+
+        Returns:
+            Iterator[QuiverNode]: Iterator over :class:`QuiverNode` instances.
+        """
         return iter(self.nodes)
 
     def __contains__(self, item: int | QuiverNode) -> bool:
-        """Check whether a node index or QuiverNode belongs to the quiver."""
+        """Check whether a node index or QuiverNode belongs to the quiver.
+
+        Args:
+            item (int | QuiverNode): Graph vertex index or :class:`QuiverNode`
+                instance.
+
+        Returns:
+            bool: True if ``item`` is present in the quiver, False otherwise.
+        """
         if isinstance(item, QuiverNode):
             return any(
                 data["data"] is item or data["data"] == item
@@ -535,7 +608,17 @@ class CoreQuiver:
         return item in self.graph
 
     def __getitem__(self, node_id: int) -> QuiverNode:
-        """Return the QuiverNode stored at graph vertex ``node_id``."""
+        """Return the QuiverNode stored at graph vertex ``node_id``.
+
+        Args:
+            node_id (int): Graph vertex identifier.
+
+        Returns:
+            QuiverNode: The node data stored at ``node_id``.
+
+        Raises:
+            KeyError: If ``node_id`` is not a vertex in ``self.graph``.
+        """
         if node_id not in self.graph:
             raise KeyError(f"Node index {node_id} not found in quiver.")
         return self.graph.nodes[node_id]["data"]

@@ -22,7 +22,7 @@ class NilpotentOrbit(algebra: str, label: str, dim: int, weighted_dynkin: list[i
 class NilpotentOrbitCatalog(*args, **kwargs): Catalog of nilpotent orbits and branching embeddings.
 class NilpotentOrbitList(orbits: list[mqtools.liealgebras.nilpotent_orbits.NilpotentOrbit] | None = None, algebra: str = ''): List subclass holding `NilpotentOrbit` instances with tabular display.
 class OrthosymplecticQuotientSubtraction(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Implements quotient quiver subtraction for orthosymplectic theories.
-class PolySeries(coeffs, order, min_free_gb=0.0, max_terms=10000000): Power series in `t` with sparse multivariate polynomial coefficients.
+class PolySeries(coeffs: list[dict], order: int, min_free_gb: float = 0.0, max_terms: int = 10000000): Power series in `t` with sparse multivariate polynomial coefficients.
 class Quiver(node_list: 'list[QuiverNode | int | str | dict] | str', edges_list: 'list[tuple[int, int] | tuple[int, int, int | tuple]] | None' = None, strict: 'bool' = False, graph_type: 'str' = 'A'): Full-featured Quiver class for analytical, physical, and visual logic.
 class QuiverDeformer(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary'): Engine for identifying and performing Quiver Deformations (Transitions).
 class QuiverNode(rank: 'int | str | None' = None, is_flavor: 'bool' = False, is_rebalancing: 'bool' = False, excess_number: 'int | None' = None, cluster: 'str | None' = None, algebra: 'str' = 'U', epsilon: 'int | None' = None, N: 'int | None' = None): Data class representing a single gauge or flavor node in a quiver.
@@ -32,7 +32,7 @@ class RepSum(root_space=None, *args, **kwargs): Formal sum of irreducible repres
 class Representation(root_space: mqtools.liealgebras.root_space.RootSpace | str, highest_weight: list | tuple | str | int | mqtools.liealgebras.representations.HighestWeight | typing.Any, slansky: bool = False): Computes weights, multiplicities, and invariants for Lie algebra irreps.
 class RepresentationList(weights: list[mqtools.liealgebras.representations.HighestWeight] | None = None, algebra: str = '', target_dim: int = 0): Sequence of highest weights returned for a Lie algebra and dimension.
 class ResPoly(data_dict, fugacities): Dictionary-backed multivariate polynomial over character fugacities.
-class RootSpace(algebra, slansky: bool = False): Provides algebraic structure of semi-simple Lie algebras.
+class RootSpace(algebra: 'RootSpace | str', slansky: bool = False): Provides algebraic structure of semi-simple Lie algebras.
 class SeriesResult(expr: 'Any', grading_var: 'str | sp.Symbol | None' = None, fugacities: 'Any' = None, order: 'int | float | None' = None, branch: 'str | None' = None, node_fugacities: 'dict[int, tuple[sp.Symbol, ...]] | None' = None, double_charge: 'bool' = False, decompositions: 'list | dict | None' = None): SymPy-compatible power series container for moduli space Hilbert series.
 class StarQuiverDatabase(N: int, k: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U', as_quivers: bool = True): Generator for creating databases of star-shaped quivers.
 class SubQuiver(quiver: mqtools.quiver.Quiver, node_indices: list[int], graph: networkx.classes.graph.Graph | None = None, mapping: dict[int, int] | None = None): Induced subquiver $\mathcal{Q}_{\text{sub}} \subset \mathcal{Q}$.
@@ -133,11 +133,11 @@ def monomial_coefficient(expr, fugacities, exponents=None): Extract coefficient 
 def nilpotent_orbits(algebra: str | mqtools.liealgebras.root_space.RootSpace) -> mqtools.liealgebras.nilpotent_orbits.NilpotentOrbitList: Returns all nilpotent orbits of `algebra` as a `NilpotentOrbitList`.
 def omega_z2_replace(expr: 'Any', omega_var: 'str | sp.Symbol' = 'w') -> 'SeriesResult': Reduce integer powers of a $\mathbb{Z}_2$ fugacity modulo $\omega^2=1$.
 def orbit(root_space: mqtools.liealgebras.root_space.RootSpace | str, weight: tuple | list, slansky: bool = False) -> list: Generates the complete Weyl orbit of a weight.
-def parse_algebra(algebra): Instantiates a RootSpace given standard algebra name.
-def pe(expr, variables=None, order=None, as_list=False, fugacities=None): Plethystic Exponential.
-def pef(expr, variables=None, order=None, as_list=False, fugacities=None): Fermionic Plethystic Exponential.
-def pl(expr, variables=None, order=None, as_list=False, fugacities=None): Plethystic Logarithm — inverse of PE.
-def plf(expr, variables=None, order=None, as_list=False, fugacities=None): Fermionic Plethystic Logarithm — inverse of PEF.
+def parse_algebra(algebra: str | mqtools.liealgebras.root_space.RootSpace) -> mqtools.liealgebras.root_space.RootSpace | None: Instantiates a RootSpace given standard algebra name.
+def pe(expr: Any, variables: Any = None, order: int | None = None, as_list: bool = False, fugacities: Any = None) -> Any: Evaluate the bosonic Plethystic Exponential of a graded series.
+def pef(expr: Any, variables: Any = None, order: int | None = None, as_list: bool = False, fugacities: Any = None) -> Any: Evaluate the fermionic Plethystic Exponential of a graded series.
+def pl(expr: Any, variables: Any = None, order: int | None = None, as_list: bool = False, fugacities: Any = None) -> Any: Evaluate the bosonic Plethystic Logarithm (inverse of ``pe``).
+def plf(expr: Any, variables: Any = None, order: int | None = None, as_list: bool = False, fugacities: Any = None) -> Any: Evaluate the fermionic Plethystic Logarithm (inverse of ``pef``).
 def plot_quiver(quiver: 'Quiver', ax: 'Any' = None, layout: 'str | dict[int, tuple[float, float]]' = 'auto', label: 'str' = 'N', show_legend: 'bool | None' = None, title: 'str | None' = None, figsize: 'tuple[float, float] | None' = None, filename: 'str | None' = None, save_to: 'str | None' = None, dpi: 'int' = 300, show: 'bool' = True, return_fig: 'bool' = False, layout_seed: 'int' = 42, node_size: 'int' = 900, font_size: 'int' = 10, edge_color: 'str' = 'black') -> 'Figure | None': Plot a magnetic quiver graph using NetworkX and Matplotlib.
 def prefactor(m_vec, grading_var=None, algebra='U'): Computes the Casimir prefactor P(t, m) for a U(N) or SU(N) node.
 def prefactor_series_2x(m_vec, order_2x, algebra='U', N=None): Generates the Taylor expansion of Casimir prefactor $P(t, m)$ for $t^2$.

@@ -70,6 +70,10 @@ def _resolve_symbol_list(
 
     Returns:
         list[sp.Symbol]: Ordered list of resolved ``sp.Symbol`` instances.
+
+    Raises:
+        ValueError: If ``expected_rank`` is specified and auto-detected
+            fugacities do not match the expected count.
     """
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
     g_var = _resolve_grading_var(expr, grading_var)
@@ -79,6 +83,14 @@ def _resolve_symbol_list(
             free_by_name[s.name] = s
 
     def _lookup_sym(name: str) -> sp.Symbol:
+        """Resolves a symbol name against free symbols in `expr`.
+
+        Args:
+            name (str): Target symbol name.
+
+        Returns:
+            sp.Symbol: Matched free symbol or a positive `sp.Symbol`.
+        """
         if name in free_by_name:
             return free_by_name[name]
         m_sep = re.fullmatch(r"([a-zA-Z]+)_(\d+)", name)
@@ -94,6 +106,14 @@ def _resolve_symbol_list(
         return sp.Symbol(name, positive=True)
 
     def _natural_key(sym: sp.Symbol) -> tuple:
+        """Constructs a natural alphanumeric sort key for a SymPy symbol.
+
+        Args:
+            sym (sp.Symbol): Symbol to sort.
+
+        Returns:
+            tuple: Alternating string and integer token tuple.
+        """
         parts = re.split(r"(\d+)", sym.name)
         return tuple(int(p) if p.isdigit() else p for p in parts)
 
@@ -352,7 +372,21 @@ class SeriesResult:
         double_charge: bool = False,
         decompositions: list | dict | None = None,
     ) -> None:
-        """Initialize the ``SeriesResult`` wrapper."""
+        """Initialize the ``SeriesResult`` wrapper.
+
+        Args:
+            expr (Any): Underlying symbolic expression or `SeriesResult`.
+            grading_var (str | sp.Symbol | None): Grading variable symbol.
+            fugacities (Any): Non-grading fugacity specification.
+            order (int | float | None): Truncation degree in `grading_var`.
+            branch (str | None): Moduli space branch identifier.
+            node_fugacities (dict[int, tuple[sp.Symbol, ...]] | None): Mapping
+                from quiver node indices to fugacity symbols.
+            double_charge (bool): Whether monopole R-charge exponents are
+                doubled.
+            decompositions (list | dict | None): Precomputed character
+                decompositions per $t$-order.
+        """
         if isinstance(expr, SeriesResult):
             if grading_var is None:
                 grading_var = expr.grading_var
@@ -393,7 +427,15 @@ class SeriesResult:
         self._decompositions = decompositions
 
     def _clone(self, new_expr: Any, **overrides: Any) -> SeriesResult:
-        """Construct a derived ``SeriesResult`` preserving metadata."""
+        """Construct a derived ``SeriesResult`` preserving metadata.
+
+        Args:
+            new_expr (Any): Symbolic expression for the new `SeriesResult`.
+            **overrides (Any): Metadata fields to override on the clone.
+
+        Returns:
+            SeriesResult: Derived `SeriesResult` instance.
+        """
         kwargs = {
             "grading_var": self.grading_var,
             "fugacities": None,
@@ -410,15 +452,35 @@ class SeriesResult:
     # ------------------------------------------------------------------
 
     def _sympy_(self) -> sp.Expr:
-        """Return the underlying ``sympy.Expr`` for SymPy coercion."""
+        """Return the underlying ``sympy.Expr`` for SymPy coercion.
+
+        Returns:
+            sp.Expr: Underlying symbolic expression.
+        """
         return self.expr
 
     def __getattr__(self, name: str) -> Any:
-        """Delegate unknown attribute and method lookups to ``self.expr``."""
+        """Delegate unknown attribute and method lookups to ``self.expr``.
+
+        Args:
+            name (str): Attribute or method name to look up on `self.expr`.
+
+        Returns:
+            Any: Attribute value or wrapped callable delegating to `self.expr`.
+        """
         attr = getattr(self.expr, name)
         if callable(attr):
 
             def _wrapped(*args: Any, **kwargs: Any) -> Any:
+                """Invokes `attr` and wraps `sp.Expr` outputs in `SeriesResult`.
+
+                Args:
+                    *args (Any): Positional arguments forwarded to `attr`.
+                    **kwargs (Any): Keyword arguments forwarded to `attr`.
+
+                Returns:
+                    Any: Wrapped `SeriesResult` or raw return value.
+                """
                 res = attr(*args, **kwargs)
                 if isinstance(res, sp.Expr):
                     return self._clone(res)
@@ -432,7 +494,14 @@ class SeriesResult:
     # ------------------------------------------------------------------
 
     def _align_expr(self, other: Any) -> sp.Expr:
-        """Coerce ``other`` to ``sp.Expr`` and align symbols by name."""
+        """Coerce ``other`` to ``sp.Expr`` and align symbols by name.
+
+        Args:
+            other (Any): Expression or `SeriesResult` to coerce and align.
+
+        Returns:
+            sp.Expr: Symbolic expression with free symbols aligned to `self`.
+        """
         raw = (
             other.expr if isinstance(other, SeriesResult) else sp.sympify(other)
         )
@@ -450,51 +519,129 @@ class SeriesResult:
         return raw.xreplace(rep) if rep else raw
 
     def __add__(self, other: Any) -> SeriesResult:
-        """Add ``other`` to this series."""
+        """Add ``other`` to this series.
+
+        Args:
+            other (Any): Right-hand addend.
+
+        Returns:
+            SeriesResult: Sum wrapped in a `SeriesResult`.
+        """
         return self._clone(self.expr + self._align_expr(other))
 
     def __radd__(self, other: Any) -> SeriesResult:
-        """Add this series to ``other``."""
+        """Add this series to ``other``.
+
+        Args:
+            other (Any): Left-hand addend.
+
+        Returns:
+            SeriesResult: Sum wrapped in a `SeriesResult`.
+        """
         return self._clone(self._align_expr(other) + self.expr)
 
     def __sub__(self, other: Any) -> SeriesResult:
-        """Subtract ``other`` from this series."""
+        """Subtract ``other`` from this series.
+
+        Args:
+            other (Any): Subtrahend expression or series.
+
+        Returns:
+            SeriesResult: Difference wrapped in a `SeriesResult`.
+        """
         return self._clone(self.expr - self._align_expr(other))
 
     def __rsub__(self, other: Any) -> SeriesResult:
-        """Subtract this series from ``other``."""
+        """Subtract this series from ``other``.
+
+        Args:
+            other (Any): Minuend expression or series.
+
+        Returns:
+            SeriesResult: Difference wrapped in a `SeriesResult`.
+        """
         return self._clone(self._align_expr(other) - self.expr)
 
     def __mul__(self, other: Any) -> SeriesResult:
-        """Multiply this series by ``other``."""
+        """Multiply this series by ``other``.
+
+        Args:
+            other (Any): Right-hand multiplier.
+
+        Returns:
+            SeriesResult: Product wrapped in a `SeriesResult`.
+        """
         return self._clone(self.expr * self._align_expr(other))
 
     def __rmul__(self, other: Any) -> SeriesResult:
-        """Multiply ``other`` by this series."""
+        """Multiply ``other`` by this series.
+
+        Args:
+            other (Any): Left-hand multiplier.
+
+        Returns:
+            SeriesResult: Product wrapped in a `SeriesResult`.
+        """
         return self._clone(self._align_expr(other) * self.expr)
 
     def __truediv__(self, other: Any) -> SeriesResult:
-        """Divide this series by ``other``."""
+        """Divide this series by ``other``.
+
+        Args:
+            other (Any): Divisor expression or series.
+
+        Returns:
+            SeriesResult: Quotient wrapped in a `SeriesResult`.
+        """
         return self._clone(self.expr / self._align_expr(other))
 
     def __rtruediv__(self, other: Any) -> SeriesResult:
-        """Divide ``other`` by this series."""
+        """Divide ``other`` by this series.
+
+        Args:
+            other (Any): Dividend expression or series.
+
+        Returns:
+            SeriesResult: Quotient wrapped in a `SeriesResult`.
+        """
         return self._clone(self._align_expr(other) / self.expr)
 
     def __pow__(self, power: Any) -> SeriesResult:
-        """Raise this series to ``power``."""
+        """Raise this series to ``power``.
+
+        Args:
+            power (Any): Exponent expression or number.
+
+        Returns:
+            SeriesResult: Exponentiated series wrapped in a `SeriesResult`.
+        """
         return self._clone(self.expr ** self._align_expr(power))
 
     def __neg__(self) -> SeriesResult:
-        """Negate this series."""
+        """Negate this series.
+
+        Returns:
+            SeriesResult: Negated series.
+        """
         return self._clone(-self.expr)
 
     def __pos__(self) -> SeriesResult:
-        """Unary positive operator."""
+        """Unary positive operator.
+
+        Returns:
+            SeriesResult: This `SeriesResult` instance unchanged.
+        """
         return self
 
     def __eq__(self, other: object) -> bool:
-        """Compare equality with another ``SeriesResult`` or ``sp.Expr``."""
+        """Compare equality with another ``SeriesResult`` or ``sp.Expr``.
+
+        Args:
+            other (object): Object or expression to compare against.
+
+        Returns:
+            bool: True if the underlying symbolic expressions are equal.
+        """
         try:
             other_expr = self._align_expr(other)
         except (ValueError, TypeError, sp.SympifyError):
@@ -507,11 +654,19 @@ class SeriesResult:
             return False
 
     def __hash__(self) -> int:
-        """Return hash of the underlying ``sympy.Expr``."""
+        """Return hash of the underlying ``sympy.Expr``.
+
+        Returns:
+            int: Hash value of `self.expr`.
+        """
         return hash(self.expr)
 
     def __bool__(self) -> bool:
-        """Return ``True`` if the underlying expression is non-zero."""
+        """Return ``True`` if the underlying expression is non-zero.
+
+        Returns:
+            bool: True if `self.expr` is non-zero.
+        """
         return bool(self.expr != 0)
 
     # ------------------------------------------------------------------
@@ -716,10 +871,21 @@ class SeriesResult:
 
         Returns:
             SeriesResult: Transformed series with substitutions applied.
+
+        Raises:
+            TypeError: If more than two positional arguments are provided.
         """
         free_by_name = {s.name: s for s in self.expr.free_symbols}
 
         def _coerce_key(k: Any) -> Any:
+            """Coerces a substitution key into a matched `sp.Symbol` or expr.
+
+            Args:
+                k (Any): Variable name, symbol, or expression.
+
+            Returns:
+                Any: Coerced SymPy key.
+            """
             if isinstance(k, str):
                 return _resolve_symbol_list(self.expr, k, self.grading_var)[0]
             if isinstance(k, sp.Symbol):
@@ -731,6 +897,14 @@ class SeriesResult:
             return k
 
         def _coerce_val(v: Any) -> Any:
+            """Coerces a substitution replacement into a symbol or expression.
+
+            Args:
+                v (Any): Replacement value or variable name.
+
+            Returns:
+                Any: Coerced replacement value.
+            """
             if isinstance(v, str):
                 return free_by_name.get(v, sp.Symbol(v, positive=True))
             if isinstance(v, SeriesResult):
@@ -1098,7 +1272,12 @@ class SeriesResult:
 
     @property
     def decompositions(self) -> dict[int, Any] | list | None:
-        """Return character decompositions indexed by $t$-order if computed."""
+        """Return character decompositions indexed by $t$-order if computed.
+
+        Returns:
+            dict[int, Any] | list | None: Character decompositions per
+                $t$-order, or `None` if not yet decomposed.
+        """
         return self._decompositions
 
     def decompose(
@@ -1447,15 +1626,27 @@ class SeriesResult:
         return to_mathematica(self.expr, grading_var=g_var)
 
     def __str__(self) -> str:
-        """Return string representation in ascending powers of $t$."""
+        """Return string representation in ascending powers of $t$.
+
+        Returns:
+            str: String representation in ascending powers of $t$.
+        """
         return _format_ascending_str(self.expr, self.grading_var)
 
     def __repr__(self) -> str:
-        """Return unambiguous ascending-power representation."""
+        """Return unambiguous ascending-power representation.
+
+        Returns:
+            str: Ascending-power string representation.
+        """
         return _format_ascending_str(self.expr, self.grading_var)
 
     def _repr_latex_(self) -> str:
-        """Return math-mode LaTeX representation for Jupyter display."""
+        """Return math-mode LaTeX representation for Jupyter display.
+
+        Returns:
+            str: Math-mode LaTeX representation.
+        """
         return f"${self.to_latex()}$"
 
 

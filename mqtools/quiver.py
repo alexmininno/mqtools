@@ -17,7 +17,11 @@ class _CallableInt(int):
     """Integer value that can also be called as a zero-argument method."""
 
     def __call__(self) -> int:
-        """Return the integer value when called as a method."""
+        """Returns the integer value when called as a method.
+
+        Returns:
+            int: Evaluated integer value.
+        """
         return int(self)
 
 
@@ -364,6 +368,8 @@ class Quiver(CoreQuiver):
             rho (list[int] | int): Partition $\rho$ of $N$, or integer $N$.
             sigma (list[int] | None): Partition $\sigma$ of $N$. Defaults to
                 $[1^N]$ when omitted.
+            _sigma (list[int] | None): Positional alias for ``sigma`` when
+                ``rho`` is a legacy algebra label.
             n (int | None): Optional explicit $N$ validation parameter.
 
         Returns:
@@ -389,6 +395,8 @@ class Quiver(CoreQuiver):
                 $2n$.
             sigma (list[int] | None): D-partition $\sigma$ of $2n$. Defaults to
                 $[1^{2n}]$ when omitted.
+            _sigma (list[int] | None): Positional alias for ``sigma`` when
+                ``rho`` is a legacy algebra label.
             n (int | None): Optional explicit $2n$ validation parameter.
 
         Returns:
@@ -414,6 +422,8 @@ class Quiver(CoreQuiver):
                 $2n$ (or $2n + 1$).
             sigma (list[int] | None): C-partition $\sigma$ of $2n$. Defaults to
                 $[1^{2n}]$ when omitted.
+            _sigma (list[int] | None): Positional alias for ``sigma`` when
+                ``rho`` is a legacy algebra label.
             n (int | None): Optional explicit rank validation parameter.
 
         Returns:
@@ -439,6 +449,8 @@ class Quiver(CoreQuiver):
                 $2n + 1$ (or $2n$).
             sigma (list[int] | None): B-partition $\sigma$ of $2n + 1$. Defaults
                 to $[1^{2n+1}]$ when omitted.
+            _sigma (list[int] | None): Positional alias for ``sigma`` when
+                ``rho`` is a legacy algebra label.
             n (int | None): Optional explicit rank validation parameter.
 
         Returns:
@@ -464,6 +476,8 @@ class Quiver(CoreQuiver):
                 $2n$.
             sigma (list[int] | None): C-partition $\sigma$ of $2n$. Defaults to
                 $[1^{2n}]$ when omitted.
+            _sigma (list[int] | None): Positional alias for ``sigma`` when
+                ``rho`` is a legacy algebra label.
             n (int | None): Optional explicit $2n$ validation parameter.
 
         Returns:
@@ -506,7 +520,7 @@ class Quiver(CoreQuiver):
             strict (bool): If True, raises a ValueError when underbalanced
                 nodes are present. Defaults to False.
         """
-        return physics.validate_excess(self, strict)
+        physics.validate_excess(self, strict)
 
     def classify_quiver(self) -> str:
         """Classifies quiver balance ('Good', 'Bad', or 'Ugly') via excess.
@@ -518,47 +532,83 @@ class Quiver(CoreQuiver):
 
     @property
     def status(self) -> str:
-        """str: Balance classification ('Good', 'Ugly', or 'Bad')."""
+        """Returns the balance classification ('Good', 'Ugly', or 'Bad').
+
+        Returns:
+            str: Balance classification ('Good', 'Ugly', or 'Bad').
+        """
         return self.classify_quiver()
 
     @property
     def classification(self) -> str:
-        """str: Alias for :attr:`status` ('Good', 'Ugly', or 'Bad')."""
+        """Returns the balance classification alias for :attr:`status`.
+
+        Returns:
+            str: Balance classification ('Good', 'Ugly', or 'Bad').
+        """
         return self.classify_quiver()
 
     @property
     def is_good(self) -> bool:
-        """bool: True if all gauge nodes have excess >= 0."""
+        """Checks whether all gauge nodes have excess >= 0.
+
+        Returns:
+            bool: True if all gauge nodes have excess >= 0.
+        """
         return self.classify_quiver() == "Good"
 
     @property
     def is_ugly(self) -> bool:
-        """bool: True if the quiver classification is 'Ugly'."""
+        """Checks whether the quiver classification is 'Ugly'.
+
+        Returns:
+            bool: True if the quiver classification is 'Ugly'.
+        """
         return self.classify_quiver() == "Ugly"
 
     @property
     def is_bad(self) -> bool:
-        """bool: True if any gauge node has excess < -1."""
+        """Checks whether any gauge node has excess < -1.
+
+        Returns:
+            bool: True if any gauge node has excess < -1.
+        """
         return self.classify_quiver() == "Bad"
 
     @property
     def dim_hb(self) -> _CallableInt:
-        """int: Quaternionic dimension of the Higgs branch (also callable)."""
+        """Returns the quaternionic dimension of the Higgs branch.
+
+        Returns:
+            _CallableInt: Quaternionic dimension of the Higgs branch.
+        """
         return _CallableInt(physics.dim_hb(self))
 
     @property
     def higgs_dim(self) -> int:
-        """int: Quaternionic dimension of the Higgs branch."""
+        """Returns the quaternionic dimension of the Higgs branch.
+
+        Returns:
+            int: Quaternionic dimension of the Higgs branch.
+        """
         return int(physics.dim_hb(self))
 
     @property
     def dim_cb(self) -> _CallableInt:
-        """int: Quaternionic dimension of the Coulomb branch (also callable)."""
+        """Returns the quaternionic dimension of the Coulomb branch.
+
+        Returns:
+            _CallableInt: Quaternionic dimension of the Coulomb branch.
+        """
         return _CallableInt(physics.dim_cb(self))
 
     @property
     def coulomb_dim(self) -> int:
-        """int: Quaternionic dimension of the Coulomb branch."""
+        """Returns the quaternionic dimension of the Coulomb branch.
+
+        Returns:
+            int: Quaternionic dimension of the Coulomb branch.
+        """
         return int(physics.dim_cb(self))
 
     def get_node_excess(self, node_idx: int) -> int | None:
@@ -586,12 +636,20 @@ class Quiver(CoreQuiver):
 
     @property
     def excess(self) -> dict[int, int]:
-        """dict[int, int]: Mapping of gauge node indices to excess numbers."""
+        """Returns mapping of gauge node indices to excess numbers.
+
+        Returns:
+            dict[int, int]: Mapping of gauge node indices to excess numbers.
+        """
         return self.compute_excess()
 
     @property
     def balances(self) -> dict[int, int]:
-        """dict[int, int]: Alias for :attr:`excess` on gauge nodes."""
+        """Returns alias for :attr:`excess` on gauge nodes.
+
+        Returns:
+            dict[int, int]: Mapping of gauge node indices to excess numbers.
+        """
         return self.excess
 
     def compute_connection(self) -> None:
@@ -628,6 +686,9 @@ class Quiver(CoreQuiver):
 
         Returns:
             Quiver: Quiver with the specified nodes converted to flavor nodes.
+
+        Raises:
+            KeyError: If any specified node index is not found in the quiver.
         """
         target = self if inplace else self.copy()
         assert isinstance(target, Quiver)
@@ -656,6 +717,9 @@ class Quiver(CoreQuiver):
 
         Returns:
             Quiver: New unframed Quiver instance.
+
+        Raises:
+            KeyError: If `decouple_node` is not found in the quiver graph.
         """
         import copy
 
@@ -707,27 +771,60 @@ class Quiver(CoreQuiver):
         return self.__class__(new_nodes, new_edges, graph_type=self.graph_type)
 
     def find_center_node(self) -> int | None:
-        """Identifies the central node of a star-shaped quiver."""
+        """Identifies the central node of a star-shaped quiver.
+
+        Returns:
+            int | None: Graph index of the central node, or `None` if not
+                star-shaped.
+        """
         return analysis.find_center_node(self)
 
     def is_star_shaped(self) -> bool:
-        """Checks if the quiver is star-shaped."""
+        """Checks if the quiver is star-shaped.
+
+        Returns:
+            bool: True if the quiver is a tree with at most one node of degree
+                greater than 2.
+        """
         return analysis.is_star_shaped(self)
 
     def get_legs_lengths(self) -> list[int]:
-        """Returns sorted list of leg lengths connected to central node."""
+        """Returns sorted list of leg lengths connected to central node.
+
+        Returns:
+            list[int]: Sorted leg lengths radiating from the central node.
+        """
         return analysis.get_legs_lengths(self)
 
     def is_scaled_affine(self) -> bool:
-        """Checks if quiver is a non-trivially scaled affine Dynkin diagram."""
+        """Checks if quiver is a non-trivially scaled affine Dynkin diagram.
+
+        Returns:
+            bool: True if all gauge nodes are balanced ($e_i = 0$) with gcd of
+                ranks greater than 1.
+        """
         return analysis.is_scaled_affine(self)
 
     def is_e_shaped(self, algebra: str) -> bool:
-        """Checks if quiver matches specified E-series leg structure."""
+        """Checks if quiver matches specified E-series leg structure.
+
+        Args:
+            algebra (str): Target E-series identifier (``"E6"``, ``"E7"``, or
+                ``"E8"``).
+
+        Returns:
+            bool: True if the quiver leg lengths match the affine $E_n$
+                topology.
+        """
         return analysis.is_e_shaped(self, algebra)
 
     def get_generating_partitions(self) -> list[list[int]]:
-        """Recovers the partitions rho that generate the tails (legs)."""
+        r"""Recovers the partitions $\rho$ that generate the tails (legs).
+
+        Returns:
+            list[list[int]]: Generating partitions $\rho$ for each leg of the
+                star-shaped quiver.
+        """
         return analysis.get_generating_partitions(self)
 
     def plot(
@@ -839,7 +936,11 @@ class Quiver(CoreQuiver):
 
     @property
     def symmetries(self) -> analysis.SymmetryGroup:
-        """SymmetryGroup: Automorphism group of the quiver."""
+        """Returns the structural automorphism group of the quiver.
+
+        Returns:
+            SymmetryGroup: Automorphism group of the quiver.
+        """
         return self.get_symmetries()
 
     def get_wl_hash(self, include_rebalancing: bool = True) -> str:
@@ -1530,15 +1631,27 @@ class Quiver(CoreQuiver):
         return str(self)
 
     def __repr__(self) -> str:
-        """Return a concise single-line summary of the quiver."""
+        """Return a concise single-line summary of the quiver.
+
+        Returns:
+            str: Single-line summary representation of the quiver.
+        """
         return utils._format_quiver_repr(self)
 
     def __str__(self) -> str:
-        """Return a human-readable ASCII diagram and dimension summary."""
+        """Return a human-readable ASCII diagram and dimension summary.
+
+        Returns:
+            str: Multi-line ASCII diagram and moduli space summary.
+        """
         return utils._format_quiver_str(self)
 
     def _repr_html_(self) -> str:
-        """Render an HTML summary table for Jupyter notebooks."""
+        """Render an HTML summary table for Jupyter notebooks.
+
+        Returns:
+            str: HTML table markup of the quiver properties.
+        """
         return utils._format_quiver_html(self)
 
 

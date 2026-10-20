@@ -1,30 +1,56 @@
-import json
+r"""Compile wreathed star-quiver JSON databases into LaTeX `longtable` files.
+
+Reads serialized JSON outputs from the $A$-, $B$-, $C$-, and $D$-type wreathed
+star-quiver generators, identifies the induced permutation action of each
+wreathing subgroup $\Gamma$ on the $T$ tails, renders radial TikZ quiver
+diagrams, and formats the plethystic logarithm series into multi-page LaTeX
+tables grouped by puncture count $T$.
+"""
+
 import argparse
-import sympy as sp
-from collections import Counter
 import glob
+import json
 import os
 import re
+import sys
+from collections import Counter
 
-from mqtools.generation.merging import TRhoSigmaMerger
-from mqtools.generation.t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp
-from mqtools.hilbert_series.utils.utils import to_latex
+import sympy as sp
 from sympy.combinatorics import Permutation, PermutationGroup
 
+from mqtools import star_quiver, t_so_even, t_so_odd, t_su, t_usp, to_latex
 
-def get_tail_ranges(rho_list, central_node_type="U"):
-    if central_node_type == "U":
-        tail_func = t_su
-    elif central_node_type == "SO_even":
-        tail_func = t_so_even
-    elif central_node_type == "USp":
-        tail_func = t_usp
-    elif central_node_type == "SO_odd":
-        tail_func = t_so_odd
-    else:
+
+def get_tail_ranges(
+    rho_list: list[list[int]], central_node_type: str = "U"
+) -> list[list[int]]:
+    r"""Compute the contiguous node-index ranges of each tail in a star quiver.
+
+    Args:
+        rho_list (list[list[int]]): List of partitions $\rho^{(i)}$ defining
+            the $T$ legs.
+        central_node_type (str, optional): Central gauge algebra identifier
+            (`"U"`, `"SO_even"`, `"USp"`, or `"SO_odd"`). Defaults to `"U"`.
+
+    Returns:
+        list[list[int]]: Node index lists in the merged star quiver (where node
+        `0` is the central vertex) for each leg.
+
+    Raises:
+        ValueError: If `central_node_type` is not one of the supported
+            classical types.
+    """
+    tail_builders = {
+        "U": t_su,
+        "SO_even": t_so_even,
+        "USp": t_usp,
+        "SO_odd": t_so_odd,
+    }
+    if central_node_type not in tail_builders:
         raise ValueError(f"Unknown central_node_type: {central_node_type}")
+    tail_func = tail_builders[central_node_type]
 
-    ranges = []
+    ranges: list[list[int]] = []
     current_idx = 1
     for rho in rho_list:
         sub_q = tail_func(rho)
@@ -34,20 +60,34 @@ def get_tail_ranges(rho_list, central_node_type="U"):
     return ranges
 
 
-def map_permutation_to_tails(rho_list, central_node_type, perm_cycles):
+def map_permutation_to_tails(
+    rho_list: list[list[int]],
+    central_node_type: str,
+    perm_cycles: list[list[int]] | list[tuple[int, ...]],
+) -> list[int]:
+    """Project a node-level automorphism permutation onto tail indices.
+
+    Args:
+        rho_list (list[list[int]]): List of tail partitions.
+        central_node_type (str): Central gauge node family identifier.
+        perm_cycles (list[list[int]] | list[tuple[int, ...]]): Disjoint cycle
+            decomposition of the quiver automorphism on graph vertices.
+
+    Returns:
+        list[int]: Permutation image `[sigma(0), ..., sigma(T-1)]` of the $T$
+        tails.
+    """
     ranges = get_tail_ranges(rho_list, central_node_type)
-    # find tail for each node
-    node_to_tail = {}
+    node_to_tail: dict[int, int] = {}
     for tail_idx, node_list in enumerate(ranges):
         for node in node_list:
             node_to_tail[node] = tail_idx
 
-    # apply to first node of each tail
     tail_perm = list(range(len(rho_list)))
-    for tail_idx in range(len(rho_list)):
-        if not ranges[tail_idx]:
+    for tail_idx, tail_nodes in enumerate(ranges):
+        if not tail_nodes:
             continue
-        first_node = ranges[tail_idx][0]
+        first_node = tail_nodes[0]
         mapped_node = first_node
         for cycle in perm_cycles:
             if first_node in cycle:
@@ -60,15 +100,26 @@ def map_permutation_to_tails(rho_list, central_node_type, perm_cycles):
     return tail_perm
 
 
-def identify_group_and_format(perms, T):
+def identify_group_and_format(perms: list[Permutation], num_tails: int) -> str:
+    r"""Identify the isomorphism class of a tail permutation group in LaTeX.
+
+    Args:
+        perms (list[Permutation]): SymPy `Permutation` instances acting on
+            $\{0, \dots, T-1\}$.
+        num_tails (int): Total number of tails $T$.
+
+    Returns:
+        str: LaTeX string naming the finite group $\Gamma$ and its non-trivial
+        tail orbits.
+    """
     if not perms:
         return r"$\mathbb{Z}_1$"
 
     if not any(p.is_Identity for p in perms):
-        perms.append(Permutation(T - 1))
+        perms.append(Permutation(num_tails - 1))
 
-    G = PermutationGroup(perms)
-    order = G.order()
+    grp = PermutationGroup(perms)
+    order = grp.order()
 
     if order == 1:
         group_name = r"\mathbb{Z}_1"
@@ -77,31 +128,30 @@ def identify_group_and_format(perms, T):
     elif order == 3:
         group_name = r"\mathbb{Z}_3"
     elif order == 4:
-        if G.is_abelian:
-            max_order = max([p.order() for p in G.elements])
+        if grp.is_abelian:
+            max_order = max(p.order() for p in grp.elements)
             if max_order == 4:
                 group_name = r"\mathbb{Z}_4"
+            elif num_tails == 4:
+                is_normal = all(
+                    len(p.cyclic_form) == 2
+                    for p in grp.elements
+                    if not p.is_Identity
+                )
+                group_name = (
+                    r"V_4^{\text{n}}" if is_normal else r"V_4^{\text{nn}}"
+                )
             else:
-                if T == 4:
-                    is_normal = all(
-                        len(p.cyclic_form) == 2
-                        for p in G.elements
-                        if not p.is_Identity
-                    )
-                    group_name = (
-                        r"V_4^{\text{n}}" if is_normal else r"V_4^{\text{nn}}"
-                    )
-                else:
-                    group_name = r"V_4"
+                group_name = r"V_4"
         else:
             group_name = r"\text{Non-abelian 4}"
     elif order == 5:
         group_name = r"\mathbb{Z}_5"
     elif order == 6:
-        group_name = r"\mathbb{Z}_6" if G.is_abelian else r"S_3"
+        group_name = r"\mathbb{Z}_6" if grp.is_abelian else r"S_3"
     elif order == 8:
-        if G.is_abelian:
-            max_order = max([p.order() for p in G.elements])
+        if grp.is_abelian:
+            max_order = max(p.order() for p in grp.elements)
             if max_order == 8:
                 group_name = r"\mathbb{Z}_8"
             elif max_order == 4:
@@ -125,11 +175,10 @@ def identify_group_and_format(perms, T):
     else:
         group_name = rf"\text{{Order {order}}}"
 
-    # get the orbits (partitions involved) for printing
     orbit_strs = []
-    for orbit in G.orbits():
+    for orbit in grp.orbits():
         if len(orbit) > 1:
-            orbit_list = sorted(list(orbit))
+            orbit_list = sorted(orbit)
             orbit_strs.append(
                 "(" + " ".join(str(c + 1) for c in orbit_list) + ")"
             )
@@ -147,30 +196,52 @@ def identify_group_and_format(perms, T):
     )
 
 
-def format_partition(part):
+def format_partition(part: list[int]) -> str:
+    r"""Format a partition into exponential multiplicity notation.
+
+    Args:
+        part (list[int]): Integer partition $[p_1, p_2, \dots]$.
+
+    Returns:
+        str: Formatted string such as `"[2^{2}, 1^{4}]"`.
+    """
     counts = Counter(part)
-    elements = []
-    for k in sorted(counts.keys(), reverse=True):
-        if counts[k] > 1:
-            elements.append(f"{k}^{{{counts[k]}}}")
-        else:
-            elements.append(f"{k}")
+    elements = [
+        f"{k}^{{{counts[k]}}}" if counts[k] > 1 else f"{k}"
+        for k in sorted(counts.keys(), reverse=True)
+    ]
     return "[" + ", ".join(elements) + "]"
 
 
-def format_partitions(parts_list):
-    return (
-        r"$\begin{array}{c}"
-        + r" \\ ".join([f"{{{format_partition(p)}}}" for p in parts_list])
-        + r"\end{array}$"
-    )
+def format_partitions(parts_list: list[list[int]]) -> str:
+    """Format a list of tail partitions as a stacked LaTeX `array` block.
+
+    Args:
+        parts_list (list[list[int]]): List of integer partitions for the $T$
+            legs.
+
+    Returns:
+        str: LaTeX math mode `array` string.
+    """
+    rows = r" \\ ".join(f"{{{format_partition(p)}}}" for p in parts_list)
+    return r"$\begin{array}{c}" + rows + r"\end{array}$"
 
 
-def format_pl_latex(pl_expr, terms_per_line=3):
-    pl_tex = to_latex(pl_expr)
-    pl_tex = pl_tex.replace("w", r"\omega")
+def format_pl_latex(pl_expr: sp.Expr, terms_per_line: int = 3) -> str:
+    """Format a plethystic logarithm polynomial into a wrapped LaTeX block.
 
-    tokens = []
+    Args:
+        pl_expr (sp.Expr): Symbolic plethystic logarithm expression in $t$ (and
+            optional discrete fugacity $w$).
+        terms_per_line (int, optional): Maximum top-level additive terms per
+            line before wrapping in an `aligned` environment. Defaults to 3.
+
+    Returns:
+        str: Inline LaTeX math string or multi-line `aligned` math block.
+    """
+    pl_tex = to_latex(pl_expr).replace("w", r"\omega")
+
+    tokens: list[str] = []
     current = ""
     depth = 0
     i = 0
@@ -196,10 +267,7 @@ def format_pl_latex(pl_expr, terms_per_line=3):
         ):
             if current:
                 tokens.append(current)
-            if pl_tex[i:].startswith(" + "):
-                tokens.append(" + ")
-            else:
-                tokens.append(" - ")
+            tokens.append(" + " if pl_tex[i:].startswith(" + ") else " - ")
             i += 3
             current = ""
         else:
@@ -213,68 +281,77 @@ def format_pl_latex(pl_expr, terms_per_line=3):
         return f"${pl_tex}$"
 
     all_terms = [tokens[0]]
-    for i in range(1, len(tokens), 2):
-        if i + 1 < len(tokens):
-            all_terms.append(tokens[i] + tokens[i + 1])
+    for idx in range(1, len(tokens), 2):
+        if idx + 1 < len(tokens):
+            all_terms.append(tokens[idx] + tokens[idx + 1])
         else:
-            all_terms.append(tokens[i])
+            all_terms.append(tokens[idx])
 
-    lines = []
-    for i in range(0, len(all_terms), terms_per_line):
-        line = "".join(all_terms[i : i + terms_per_line])
-        lines.append(line)
+    lines = [
+        "".join(all_terms[idx : idx + terms_per_line])
+        for idx in range(0, len(all_terms), terms_per_line)
+    ]
 
     if len(lines) == 1:
         return f"${lines[0]}$"
-    else:
-        return (
-            r"$\begin{aligned} & " + r" \\ & ".join(lines) + r"\end{aligned}$"
-        )
+    return r"$\begin{aligned} & " + r" \\ & ".join(lines) + r"\end{aligned}$"
 
 
-def generate_tikz_quiver(partitions, central_node_type):
-    q = TRhoSigmaMerger.merge(partitions, central_node_type)
+def generate_tikz_quiver(
+    partitions: list[list[int]], central_node_type: str
+) -> str:
+    """Render a star-shaped quiver with radial legs as an inline TikZ picture.
+
+    Args:
+        partitions (list[list[int]]): Tail partitions defining the star quiver.
+        central_node_type (str): Central gauge node type (`"U"`, `"SO_even"`,
+            `"USp"`, or `"SO_odd"`).
+
+    Returns:
+        str: LaTeX `tikzpicture` environment string.
+    """
+    q = star_quiver(partitions, central_node_type=central_node_type)
     ranges = get_tail_ranges(partitions, central_node_type)
 
-    T = len(partitions)
-    if T == 3:
-        angles = [180, 0, 90]
-    elif T == 4:
+    num_tails = len(partitions)
+    if num_tails == 3:
+        angles: list[float] = [180, 0, 90]
+    elif num_tails == 4:
         angles = [180, 0, 90, 270]
     else:
-        angles = [i * 360 / T for i in range(T)]
+        angles = [i * 360 / num_tails for i in range(num_tails)]
 
-    tikz_nodes = []
-    tikz_edges = []
+    def _get_color(alg: str) -> str:
+        """Return the TikZ fill option for a gauge node algebra.
 
-    def get_N_val(n):
-        if n.algebra == "SO":
-            return 2 * n.rank + getattr(n, "epsilon", 0)
-        elif n.algebra == "USp":
-            return 2 * n.rank
-        else:
-            return n.rank
+        Args:
+            alg (str): Node algebra (`"U"`, `"SO"`, or `"USp"`).
 
-    def get_color(n):
-        if n.algebra == "SO":
+        Returns:
+            str: TikZ fill specification (`",fill=red"`, `",fill=blue"`, or
+            `""`).
+        """
+        if alg == "SO":
             return ",fill=red"
-        elif n.algebra == "USp":
+        if alg == "USp":
             return ",fill=blue"
         return ""
 
+    tikz_nodes: list[str] = []
+    tikz_edges: list[str] = []
+
     c_node = q.nodes[0]
-    N_val = get_N_val(c_node)
-    color = get_color(c_node)
+    c_color = _get_color(c_node.algebra)
     tikz_nodes.append(
-        f"\\node[node, label=below:{{${N_val}$}}{color}] (N0) at (0,0) {{}};"
+        f"\\node[node, label=below:{{${c_node.N}$}}{c_color}] "
+        "(N0) at (0,0) {};"
     )
 
     for k, tail_nodes in enumerate(ranges):
         angle = angles[k]
-        if 45 <= angle <= 135 or 225 <= angle <= 315:
-            label_pos = "right"
-        else:
-            label_pos = "below"
+        label_pos = (
+            "right" if (45 <= angle <= 135 or 225 <= angle <= 315) else "below"
+        )
 
         dist_step = 0.5
         if angle % 180 == 0:
@@ -284,38 +361,49 @@ def generate_tikz_quiver(partitions, central_node_type):
 
         prev_node_id = "N0"
         for i, node_idx in enumerate(reversed(tail_nodes)):
-            n = q.nodes[node_idx]
-            N_val = get_N_val(n)
-            color = get_color(n)
+            nd = q.nodes[node_idx]
+            color = _get_color(nd.algebra)
             dist = dist_step * (i + 1)
             node_id = f"N{node_idx}"
             tikz_nodes.append(
-                f"\\node[node, label={label_pos}:{{${N_val}$}}{color}] ({node_id}) at ({angle}:{dist}) {{}};"
+                f"\\node[node, label={label_pos}:{{${nd.N}$}}{color}] "
+                f"({node_id}) at ({angle}:{dist}) {{}};"
             )
             tikz_edges.append(f"\\draw ({prev_node_id}) -- ({node_id});")
             prev_node_id = node_id
 
-    tikz_str = "\\begin{tikzpicture}[baseline=0,font=\\footnotesize]"
-    tikz_str += "".join(tikz_nodes)
-    tikz_str += "".join(tikz_edges)
-    tikz_str += "\\end{tikzpicture}"
+    return (
+        "\\begin{tikzpicture}[baseline=0,font=\\footnotesize]"
+        + "".join(tikz_nodes)
+        + "".join(tikz_edges)
+        + "\\end{tikzpicture}"
+    )
 
-    return tikz_str
 
+def generate_latex_table(
+    json_files: list[str], central_node_type: str, label: str
+) -> str:
+    """Compile JSON database files into chunked LaTeX `longtable` blocks.
 
-def generate_latex_table(json_files, central_node_type, label):
-    t, w = sp.symbols("t w")
+    Args:
+        json_files (list[str]): Paths to wreathed star-quiver JSON files.
+        central_node_type (str): Central gauge node type (`"U"`, `"SO_even"`,
+            `"USp"`, or `"SO_odd"`).
+        label (str): Base LaTeX table label prefix.
 
+    Returns:
+        str: Concatenated LaTeX `longtable` source code.
+    """
     all_data = []
     for json_path in json_files:
-        with open(json_path, "r") as f:
+        with open(json_path) as f:
             all_data.extend(json.load(f))
 
-    # Sort by N (sum of first partition) ascending, then by CB descending
     all_data.sort(key=lambda row: (sum(row["partitions"][0]), -row["dim_CB"]))
 
-    latex_code = []
+    latex_code: list[str] = []
     chunk_size = 50
+    header_cols = "Partitions & Quiver & CB & Wr. Group & Wr. Order & PL \\\\"
 
     for i in range(0, len(all_data), chunk_size):
         chunk = all_data[i : i + chunk_size]
@@ -327,10 +415,10 @@ def generate_latex_table(json_files, central_node_type, label):
                 r" \setlength{\tabcolsep}{4pt}",
                 r" \pagestyle{empty}\renewcommand{\arraystretch}{1.2}",
                 r" \begin{longtable}{c|c|c|c|c|c}",
-                rf" \label{{{label}_{i // chunk_size}}} Partitions & Quiver & CB & Wr. Group & Wr. Order & PL \\",
+                rf" \label{{{label}_{i // chunk_size}}} {header_cols}",
                 r" \hhline{=|=|=|=|=|=}",
                 r" \endfirsthead",
-                r" Partitions & Quiver & CB & Wr. Group & Wr. Order & PL \\",
+                f" {header_cols}",
                 r" \hhline{=|=|=|=|=|=}",
                 r" \endhead",
             ]
@@ -339,10 +427,9 @@ def generate_latex_table(json_files, central_node_type, label):
         for row in chunk:
             parts_tex = format_partitions(row["partitions"])
             cb = row["dim_CB"]
-            hb = row["dim_HB"]
             wr_order = row["wreathing_group_order"]
 
-            tail_perms = []
+            tail_perms: list[Permutation] = []
             for elem in row["wreathing_group"]:
                 if not elem:
                     tail_perms.append(Permutation(len(row["partitions"]) - 1))
@@ -364,7 +451,8 @@ def generate_latex_table(json_files, central_node_type, label):
             )
 
             latex_code.append(
-                f" {parts_tex} & {quiver_tex} & ${cb}$ & {wr_group_tex} & ${wr_order}$ & {pl_tex} \\\\"
+                f" {parts_tex} & {quiver_tex} & ${cb}$ & "
+                f"{wr_group_tex} & ${wr_order}$ & {pl_tex} \\\\"
             )
             latex_code.append(r" \hline")
 
@@ -377,7 +465,8 @@ def generate_latex_table(json_files, central_node_type, label):
     return "\n".join(latex_code)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Parse command-line arguments and write the combined LaTeX tables."""
     parser = argparse.ArgumentParser(
         description="Convert Quiver Database JSON to LaTeX Tables"
     )
@@ -402,7 +491,7 @@ if __name__ == "__main__":
     db_dir = args.db_dir
     if not os.path.isdir(db_dir):
         print(f"Directory {db_dir} not found.")
-        exit(1)
+        sys.exit(1)
 
     a_pattern = (
         f"A_star_*_T{args.T}_*.json" if args.T is not None else "A_star_*.json"
@@ -426,47 +515,53 @@ if __name__ == "__main__":
 
     all_files = {"A": a_files, "D": d_files, "C": c_files, "B": b_files}
 
-    t_values = set()
+    t_values: set[int] = set()
     for files in all_files.values():
-        for f in files:
-            m = re.search(r"_T(\d+)_", f)
+        for fname in files:
+            m = re.search(r"_T(\d+)_", fname)
             if m:
                 t_values.add(int(m.group(1)))
 
-    final_latex = []
+    final_latex: list[str] = []
 
-    for T in sorted(list(t_values)):
-        final_latex.append(f"\\section{{Tables for {T}-Punctured Spheres}}")
+    for num_tails in sorted(t_values):
+        final_latex.append(
+            f"\\section{{Tables for {num_tails}-Punctured Spheres}}"
+        )
 
-        a_for_T = [f for f in a_files if f"_T{T}_" in f]
-        if a_for_T:
+        a_for_t = [f for f in a_files if f"_T{num_tails}_" in f]
+        if a_for_t:
             final_latex.append(r"\subsection{A-type}")
             final_latex.append(
-                generate_latex_table(a_for_T, "U", f"tbl:a_type-T{T}")
+                generate_latex_table(a_for_t, "U", f"tbl:a_type-T{num_tails}")
             )
             final_latex.append("\n")
 
-        d_for_T = [f for f in d_files if f"_T{T}_" in f]
-        if d_for_T:
+        d_for_t = [f for f in d_files if f"_T{num_tails}_" in f]
+        if d_for_t:
             final_latex.append(r"\subsection{D-type}")
             final_latex.append(
-                generate_latex_table(d_for_T, "SO_even", f"tbl:d_type-T{T}")
+                generate_latex_table(
+                    d_for_t, "SO_even", f"tbl:d_type-T{num_tails}"
+                )
             )
             final_latex.append("\n")
 
-        c_for_T = [f for f in c_files if f"_T{T}_" in f]
-        if c_for_T:
+        c_for_t = [f for f in c_files if f"_T{num_tails}_" in f]
+        if c_for_t:
             final_latex.append(r"\subsection{C-type}")
             final_latex.append(
-                generate_latex_table(c_for_T, "USp", f"tbl:c_type-T{T}")
+                generate_latex_table(c_for_t, "USp", f"tbl:c_type-T{num_tails}")
             )
             final_latex.append("\n")
 
-        b_for_T = [f for f in b_files if f"_T{T}_" in f]
-        if b_for_T:
+        b_for_t = [f for f in b_files if f"_T{num_tails}_" in f]
+        if b_for_t:
             final_latex.append(r"\subsection{B-type}")
             final_latex.append(
-                generate_latex_table(b_for_T, "SO_odd", f"tbl:b_type-T{T}")
+                generate_latex_table(
+                    b_for_t, "SO_odd", f"tbl:b_type-T{num_tails}"
+                )
             )
             final_latex.append("\n")
 
@@ -478,3 +573,7 @@ if __name__ == "__main__":
         print(f"LaTeX tables saved to {args.output}")
     else:
         print(tex_output)
+
+
+if __name__ == "__main__":
+    main()

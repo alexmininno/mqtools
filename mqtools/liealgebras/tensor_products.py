@@ -63,7 +63,12 @@ class RepSum(dict):
                     self[k] = v
 
     def _components_and_ranks(self) -> tuple[list[str], list[int]]:
-        """Returns canonical component names and their ranks."""
+        """Returns canonical component names and their ranks.
+
+        Returns:
+            tuple[list[str], list[int]]: Pair of canonical algebra component
+                strings and their integer ranks.
+        """
         if self.root_space is None:
             return [], []
         comps = [
@@ -73,7 +78,15 @@ class RepSum(dict):
         return comps, ranks
 
     def _coerce_key(self, key: Any) -> Any:
-        """Coerces a weight tuple key into `HighestWeight`."""
+        """Coerces a weight tuple key into `HighestWeight`.
+
+        Args:
+            key (Any): Raw highest weight tuple, list, or `HighestWeight`.
+
+        Returns:
+            Any: Coerced `HighestWeight` or nested tuple of `HighestWeight`
+                instances.
+        """
         if self.root_space is None:
             return tuple(key) if isinstance(key, list) else key
 
@@ -130,21 +143,40 @@ class RepSum(dict):
         return key
 
     def __setitem__(self, key: Any, value: int) -> None:
-        """Sets multiplicity while coercing the key to `HighestWeight`."""
+        """Sets multiplicity while coercing the key to `HighestWeight`.
+
+        Args:
+            key (Any): Highest weight key.
+            value (int): Integer multiplicity of the irreducible summand.
+        """
         ckey = self._coerce_key(key)
         if ckey in self:
             super().pop(ckey)
         super().__setitem__(ckey, value)
 
     def __getitem__(self, key: Any) -> int:
-        """Retrieves multiplicity, supporting flat and nested tuple keys."""
+        """Retrieves multiplicity, supporting flat and nested tuple keys.
+
+        Args:
+            key (Any): Highest weight key.
+
+        Returns:
+            int: Multiplicity of the irreducible summand.
+        """
         if super().__contains__(key):
             return super().__getitem__(key)
         ckey = self._coerce_key(key)
         return super().__getitem__(ckey)
 
     def __contains__(self, key: object) -> bool:
-        """Checks membership for either raw or coerced tuple keys."""
+        """Checks membership for either raw or coerced tuple keys.
+
+        Args:
+            key (object): Highest weight key to test.
+
+        Returns:
+            bool: True if `key` is present in the direct sum.
+        """
         if super().__contains__(key):
             return True
         try:
@@ -154,7 +186,15 @@ class RepSum(dict):
             return False
 
     def get(self, key: Any, default: Any = None) -> Any:
-        """Returns multiplicity for `key` if present, else `default`."""
+        """Returns multiplicity for `key` if present, else `default`.
+
+        Args:
+            key (Any): Highest weight key.
+            default (Any): Fallback value returned if `key` is absent.
+
+        Returns:
+            Any: Multiplicity of `key`, or `default`.
+        """
         if super().__contains__(key):
             return super().__getitem__(key)
         try:
@@ -166,7 +206,14 @@ class RepSum(dict):
         return default
 
     def _term_dim(self, w: Any) -> int:
-        """Computes the dimension of a single representation key `w`."""
+        """Computes the dimension of a single representation key `w`.
+
+        Args:
+            w (Any): Highest weight key.
+
+        Returns:
+            int: Dimension of the irreducible representation `w`.
+        """
         if isinstance(w, HighestWeight) and w.algebra:
             return w.dim
         if self.root_space is None:
@@ -191,7 +238,14 @@ class RepSum(dict):
         return prod_dim
 
     def _term_name(self, w: Any) -> str:
-        """Computes the Slansky/LaTeX name for a single representation key."""
+        """Computes the Slansky/LaTeX name for a single representation key.
+
+        Args:
+            w (Any): Highest weight key.
+
+        Returns:
+            str: Canonical Slansky representation name.
+        """
         if isinstance(w, HighestWeight) and w.algebra:
             return w.name
         if self.root_space is None:
@@ -208,7 +262,14 @@ class RepSum(dict):
         return "(" + ", ".join(parts) + ")"
 
     def _term_weight_str(self, w: Any) -> str:
-        """Formats the pure Dynkin tuple representation of a key `w`."""
+        """Formats the pure Dynkin tuple representation of a key `w`.
+
+        Args:
+            w (Any): Highest weight key.
+
+        Returns:
+            str: Formatted Dynkin coordinate tuple string.
+        """
         if (
             isinstance(w, tuple)
             and w
@@ -219,30 +280,57 @@ class RepSum(dict):
 
     @property
     def total_dimension(self) -> int:
-        """Returns the sum of dimensions weighted by multiplicities."""
+        """Returns the sum of dimensions weighted by multiplicities.
+
+        Returns:
+            int: Total dimension of the direct sum representation.
+        """
         return sum(int(m) * self._term_dim(w) for w, m in self.items())
 
     @property
     def dim(self) -> int:
-        """Alias for `total_dimension`."""
+        """Alias for `total_dimension`.
+
+        Returns:
+            int: Total dimension of the direct sum representation.
+        """
         return self.total_dimension
 
     @property
     def dimension(self) -> int:
-        """Alias for `total_dimension`."""
+        """Alias for `total_dimension`.
+
+        Returns:
+            int: Total dimension of the direct sum representation.
+        """
         return self.total_dimension
 
     @property
     def by_name(self) -> dict[str, int]:
-        """Returns a dictionary mapping Slansky names to multiplicities."""
+        """Returns a dictionary mapping Slansky names to multiplicities.
+
+        Returns:
+            dict[str, int]: Mapping from canonical Slansky name to integer
+                multiplicity.
+        """
         out: dict[str, int] = {}
         for w, m in self.items():
             nm = self._term_name(w)
             out[nm] = out.get(nm, 0) + int(m)
         return out
 
-    def character(self, fugacities=None) -> "SeriesResult":
-        """Evaluates the character of the direct sum as a `SeriesResult`."""
+    def character(self, fugacities: Any = None) -> "SeriesResult":
+        """Evaluates the character of the direct sum as a `SeriesResult`.
+
+        Args:
+            fugacities (Any): Optional sequence of symbolic Cartan fugacities.
+
+        Returns:
+            SeriesResult: Character polynomial wrapped in a `SeriesResult`.
+
+        Raises:
+            ValueError: If `self.root_space` is `None`.
+        """
         if self.root_space is None:
             raise ValueError(
                 "Cannot evaluate character on a RepSum without a root_space."
@@ -285,8 +373,15 @@ class RepSum(dict):
             branch="character",
         )
 
-    def _sort_key(self, item: tuple[Any, int]):
-        """Sorting key ordering representations by dimension / weight."""
+    def _sort_key(self, item: tuple[Any, int]) -> tuple[int, int, tuple]:
+        """Sorting key ordering representations by dimension / weight.
+
+        Args:
+            item (tuple[Any, int]): Pair `(weight, multiplicity)`.
+
+        Returns:
+            tuple[int, int, tuple]: Sort key `(-dim, -sum(weight), weight)`.
+        """
         w, _ = item
         if (
             isinstance(w, tuple)
@@ -307,6 +402,9 @@ class RepSum(dict):
 
         Returns:
             str: Formatted string representation.
+
+        Raises:
+            ValueError: If `style` is not `'weights'`, `'names'`, or `'both'`.
         """
         if not self:
             return "0"
@@ -330,15 +428,27 @@ class RepSum(dict):
         return " + ".join(terms)
 
     def __str__(self) -> str:
-        """Returns plain-text weight representation of the direct sum."""
+        """Returns plain-text weight representation of the direct sum.
+
+        Returns:
+            str: Plain-text weight representation.
+        """
         return self.format(style="weights")
 
     def __repr__(self) -> str:
-        """Returns developer string representation of the direct sum."""
+        """Returns developer string representation of the direct sum.
+
+        Returns:
+            str: Developer string representation.
+        """
         return self.format(style="weights")
 
     def to_latex(self) -> str:
-        r"""Returns LaTeX representation (without surrounding `$`)."""
+        r"""Returns LaTeX representation (without surrounding `$`).
+
+        Returns:
+            str: LaTeX representation of the direct sum.
+        """
         if not self:
             return "0"
         terms = []
@@ -356,11 +466,19 @@ class RepSum(dict):
         return r" \oplus ".join(terms)
 
     def _repr_latex_(self) -> str:
-        r"""Returns math-mode LaTeX representation for IPython/Jupyter."""
+        r"""Returns math-mode LaTeX representation for IPython/Jupyter.
+
+        Returns:
+            str: Math-mode LaTeX string.
+        """
         return f"${self.to_latex()}$"
 
     def _repr_html_(self) -> str:
-        """Returns HTML table representation for Jupyter notebooks."""
+        """Returns HTML table representation for Jupyter notebooks.
+
+        Returns:
+            str: HTML table markup of the direct sum.
+        """
         if not self:
             return "<p>0</p>"
         rows = []
@@ -385,7 +503,11 @@ class RepSum(dict):
         )
 
     def to_mathematica(self) -> str:
-        """Returns Mathematica representation of the direct sum."""
+        """Returns Mathematica representation of the direct sum.
+
+        Returns:
+            str: Mathematica expression string.
+        """
         if not self:
             return "0"
         terms = []
@@ -396,8 +518,19 @@ class RepSum(dict):
             terms.append(f"{m}*{w_str}")
         return " + ".join(terms)
 
-    def __add__(self, other):
-        """Add two representation sums sharing the same root space."""
+    def __add__(self, other: Any) -> "RepSum":
+        """Add two representation sums sharing the same root space.
+
+        Args:
+            other (Any): Right-hand `RepSum` addend.
+
+        Returns:
+            RepSum: Combined direct sum with summed multiplicities.
+
+        Raises:
+            TypeError: If `other` is not a `RepSum`.
+            ValueError: If `self` and `other` have incompatible root spaces.
+        """
         if not isinstance(other, RepSum):
             raise TypeError("Can only add RepSum to RepSum.")
         if (
@@ -417,8 +550,19 @@ class RepSum(dict):
                 del res[w]
         return res
 
-    def __sub__(self, other):
-        """Subtract one representation sum from another."""
+    def __sub__(self, other: Any) -> "RepSum":
+        """Subtract one representation sum from another.
+
+        Args:
+            other (Any): Subtrahend `RepSum`.
+
+        Returns:
+            RepSum: Difference direct sum with zero-multiplicity terms removed.
+
+        Raises:
+            TypeError: If `other` is not a `RepSum`.
+            ValueError: If `self` and `other` have incompatible root spaces.
+        """
         if not isinstance(other, RepSum):
             raise TypeError("Can only subtract RepSum from RepSum.")
         if (
@@ -438,8 +582,18 @@ class RepSum(dict):
                 del res[w]
         return res
 
-    def __rmul__(self, scalar):
-        """Scale representation multiplicities by an integer scalar."""
+    def __rmul__(self, scalar: int) -> "RepSum":
+        """Scale representation multiplicities by an integer scalar.
+
+        Args:
+            scalar (int): Integer multiplier.
+
+        Returns:
+            RepSum: Scaled direct sum representation.
+
+        Raises:
+            TypeError: If `scalar` is not an integer.
+        """
         if not isinstance(scalar, int):
             raise TypeError("Scalar multiplication must be an integer.")
         res = RepSum(self.root_space)
@@ -447,8 +601,15 @@ class RepSum(dict):
             res[w] = m * scalar
         return res
 
-    def __mul__(self, scalar):
-        """Scale representation multiplicities by an integer scalar."""
+    def __mul__(self, scalar: int) -> "RepSum":
+        """Scale representation multiplicities by an integer scalar.
+
+        Args:
+            scalar (int): Integer multiplier.
+
+        Returns:
+            RepSum: Scaled direct sum representation.
+        """
         return self.__rmul__(scalar)
 
 
@@ -521,6 +682,10 @@ def decompose_product(
 
     Returns:
         RepSum: Direct sum decomposition of the tensor product.
+
+    Raises:
+        ValueError: If `spec2_or_slansky` is omitted in 3-argument mode or if
+            the representations belong to different Lie algebras.
     """
     if isinstance(algebra_or_irrep1, Representation) and isinstance(
         irrep2_or_spec1, Representation

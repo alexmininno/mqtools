@@ -31,7 +31,17 @@ __all__ = [
 def _coerce_root_space(
     rs_or_str: "RootSpace | str", slansky: bool = False
 ) -> "RootSpace":
-    """Coerces an algebra string or RootSpace instance into a RootSpace."""
+    """Coerces an algebra string or RootSpace instance into a RootSpace.
+
+    Args:
+        rs_or_str (RootSpace | str): Algebra specification string or
+            `RootSpace` instance.
+        slansky (bool, optional): If True, uses the Slansky numbering
+            convention when instantiating a new `RootSpace`. Defaults to False.
+
+    Returns:
+        RootSpace: Coerced `RootSpace` instance.
+    """
     if isinstance(rs_or_str, RootSpace):
         return rs_or_str
     return RootSpace(rs_or_str, slansky=slansky)
@@ -44,11 +54,20 @@ class RootSpace:
     Weyl reflections.
     """
 
-    def __init__(self, algebra, slansky: bool = False):
+    def __init__(
+        self, algebra: "RootSpace | str", slansky: bool = False
+    ) -> None:
         """Initializes the root space of a semi-simple Lie algebra.
 
         Constructs its Cartan matrix natively using Bourbaki conventions.
         Supports product algebras separated by ' + ' (e.g. 'A2 + U1').
+
+        Args:
+            algebra (RootSpace | str): Simple or direct-sum Lie algebra
+                identifier (e.g., ``"A2"``, ``"E6"``, ``"A2 + U1"``) or
+                existing `RootSpace`.
+            slansky (bool, optional): If True, permutes the Cartan matrix into
+                the Slansky convention. Defaults to False.
         """
         if isinstance(algebra, RootSpace):
             self.algebra = algebra.algebra
@@ -164,11 +183,15 @@ class RootSpace:
         self._positive_roots_dynkin = None
         self.D_int = self._compute_diagonal_metric()
 
-    def _compute_diagonal_metric(self):
+    def _compute_diagonal_metric(self) -> np.ndarray:
         r"""Evaluates diagonal scaling matrix $D$ for symmetrized metric $G$.
 
         Maps $G = A^{-1} D$ to ensure exact rational arithmetic for
         non-simply laced root lengths.
+
+        Returns:
+            np.ndarray: Integer diagonal entries of the symmetrizing matrix
+                $D$.
         """
         n = self.rank
         cartan = self.cartan_matrix
@@ -192,11 +215,15 @@ class RootSpace:
         lcm = np.lcm.reduce([x.denominator for x in d_diag])
         return np.array([int(x * lcm) for x in d_diag], dtype=int)
 
-    def get_positive_roots_simple(self):
-        """Constructs positive roots expressed in the basis of simple roots.
+    def get_positive_roots_simple(self) -> list[tuple[int, ...]]:
+        r"""Constructs positive roots expressed in the basis of simple roots.
 
         Iteratively adds simple roots and verifies containment within the root
         system.
+
+        Returns:
+            list[tuple[int, ...]]: Positive root vectors in the simple root
+                ($\alpha$) basis.
         """
         if self._positive_roots_simple is not None:
             return self._positive_roots_simple
@@ -227,10 +254,14 @@ class RootSpace:
         self._positive_roots_simple = list(positive_roots)
         return self._positive_roots_simple
 
-    def get_positive_roots_dynkin(self):
-        """Constructs positive roots expressed in Dynkin labels.
+    def get_positive_roots_dynkin(self) -> list[tuple[int, ...]]:
+        r"""Constructs positive roots expressed in Dynkin labels.
 
         Computes labels via the inner product with the simple coroots.
+
+        Returns:
+            list[tuple[int, ...]]: Positive root vectors in the Dynkin
+                ($\omega$) basis.
         """
         if self._positive_roots_dynkin is not None:
             return self._positive_roots_dynkin
@@ -249,10 +280,26 @@ class RootSpace:
         self._positive_roots_dynkin = roots_dynkin
         return self._positive_roots_dynkin
 
-    def weyl_reflect(self, weight, i, slansky: bool = False):
-        """Applies the i-th simple Weyl reflection to a weight in Dynkin labels.
+    def weyl_reflect(
+        self,
+        weight: tuple[int, ...] | list[int],
+        i: int,
+        slansky: bool = False,
+    ) -> tuple[int, ...]:
+        r"""Applies the i-th simple Weyl reflection to a Dynkin weight.
 
         Reflection corresponds to the i-th simple root.
+
+        Args:
+            weight (tuple[int, ...] | list[int]): Weight vector in Dynkin
+                labels.
+            i (int): Zero-indexed simple root index $0 \le i < \mathrm{rank}$.
+            slansky (bool, optional): If True, interprets input and formats
+                output in the Slansky convention. Defaults to False.
+
+        Returns:
+            tuple[int, ...]: Reflected weight vector $w - w_i A_{i,\bullet}$
+                in Dynkin labels.
         """
         if slansky != self.slansky:
             if slansky:
@@ -271,10 +318,24 @@ class RootSpace:
                 res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
         return res_tup
 
-    def dominant_weight_system(self, highest_weight, slansky: bool = False):
+    def dominant_weight_system(
+        self,
+        highest_weight: tuple[int, ...] | list[int],
+        slansky: bool = False,
+    ) -> list[tuple[int, ...]]:
         """Constructs system of dominant weights bounded by a highest weight.
 
         Iteratively subtracts positive roots.
+
+        Args:
+            highest_weight (tuple[int, ...] | list[int]): Dominant highest
+                weight in Dynkin labels.
+            slansky (bool, optional): If True, interprets input and formats
+                output in the Slansky convention. Defaults to False.
+
+        Returns:
+            list[tuple[int, ...]]: Dominant weights in the weight system of
+                `highest_weight`.
         """
         if slansky != self.slansky:
             if slansky:
@@ -311,8 +372,17 @@ class RootSpace:
                 res = [dynkin_slansky_to_bourbaki(self.algebra, w) for w in res]
         return res
 
-    def get_orthogonal_simple_roots(self):
-        """Constructs matrix of simple roots in an orthogonal basis."""
+    def get_orthogonal_simple_roots(self) -> sp.Matrix:
+        """Constructs matrix of simple roots in an orthogonal basis.
+
+        Returns:
+            sp.Matrix: Matrix whose rows are the simple roots in the Euclidean
+                orthogonal basis.
+
+        Raises:
+            NotImplementedError: If the orthogonal basis is not implemented
+                for the algebra.
+        """
         n = self.rank
         alg = self.algebra[0]
 
@@ -449,10 +519,14 @@ class RootSpace:
                 res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
         return res_tup
 
-    def get_omega_matrix(self):
-        """Computes the Omega matrix for the root space.
+    def get_omega_matrix(self) -> sp.Matrix:
+        r"""Computes the Omega matrix for the root space.
 
         Maps weights from the Dynkin basis to the orthogonal basis.
+
+        Returns:
+            sp.Matrix: Fundamental weight matrix $\Omega$ mapping Dynkin
+                labels to orthogonal coordinates.
         """
         roots = self.get_orthogonal_simple_roots()
         n = self.rank
@@ -463,8 +537,13 @@ class RootSpace:
             coroots[i, :] = 2 * row / norm_sq
         return coroots.pinv().T
 
-    def get_orthogonal_positive_roots(self):
-        """Returns positive roots evaluated in the orthogonal basis."""
+    def get_orthogonal_positive_roots(self) -> list[tuple[sp.Expr, ...]]:
+        """Returns positive roots evaluated in the orthogonal basis.
+
+        Returns:
+            list[tuple[sp.Expr, ...]]: Positive root vectors evaluated in the
+                orthogonal basis.
+        """
         pos_simple = self.get_positive_roots_simple()
         simple_ort = self.get_orthogonal_simple_roots()
         roots_ort = []
@@ -476,22 +555,38 @@ class RootSpace:
 
     @property
     def dim(self) -> int:
-        """Returns the adjoint dimension of the Lie algebra."""
+        """Returns the adjoint dimension of the Lie algebra.
+
+        Returns:
+            int: Adjoint dimension of the Lie algebra.
+        """
         return dim_of(self.algebra)
 
     @property
     def dimension(self) -> int:
-        """Alias for `dim` returning the adjoint dimension of the algebra."""
+        """Alias for `dim` returning the adjoint dimension of the algebra.
+
+        Returns:
+            int: Adjoint dimension of the Lie algebra.
+        """
         return self.dim
 
     @property
     def positive_roots(self) -> list[tuple[int, ...]]:
-        """Returns positive roots expressed in Dynkin labels."""
+        """Returns positive roots expressed in Dynkin labels.
+
+        Returns:
+            list[tuple[int, ...]]: Positive root vectors in Dynkin labels.
+        """
         return self.get_positive_roots_dynkin()
 
     @property
     def simple_roots(self) -> list[tuple[int, ...]]:
-        """Returns simple roots expressed in Dynkin labels (rows of Cartan)."""
+        """Returns simple roots expressed in Dynkin labels (rows of Cartan).
+
+        Returns:
+            list[tuple[int, ...]]: Simple root vectors in Dynkin labels.
+        """
         return [
             tuple(int(x) for x in self.cartan_matrix[i])
             for i in range(self.rank)
@@ -499,11 +594,19 @@ class RootSpace:
 
     @property
     def omega_matrix(self) -> sp.Matrix:
-        """Returns the Omega matrix mapping Dynkin to orthogonal basis."""
+        r"""Returns the Omega matrix mapping Dynkin to orthogonal basis.
+
+        Returns:
+            sp.Matrix: Fundamental weight matrix $\Omega$.
+        """
         return self.get_omega_matrix()
 
     def __repr__(self) -> str:
-        """Returns developer string representation of the RootSpace."""
+        """Returns developer string representation of the RootSpace.
+
+        Returns:
+            str: Unambiguous string representation.
+        """
         slansky_str = f", slansky={self.slansky}" if self.slansky else ""
         return (
             f"RootSpace({self.algebra!r}, rank={self.rank}, "
@@ -511,11 +614,19 @@ class RootSpace:
         )
 
     def __str__(self) -> str:
-        """Returns human-readable string representation of the RootSpace."""
+        """Returns human-readable string representation of the RootSpace.
+
+        Returns:
+            str: String representation of the `RootSpace`.
+        """
         return self.__repr__()
 
     def _repr_latex_(self) -> str:
-        r"""Returns LaTeX representation of the RootSpace and Cartan matrix."""
+        r"""Returns LaTeX representation of the RootSpace and Cartan matrix.
+
+        Returns:
+            str: Inline LaTeX representation string.
+        """
         mat_latex = sp.latex(sp.Matrix(self.cartan_matrix.tolist()))
         return (
             rf"$\text{{RootSpace}}({self.algebra}, \text{{rank}}={self.rank}, "
@@ -523,7 +634,11 @@ class RootSpace:
         )
 
     def _repr_html_(self) -> str:
-        """Returns HTML summary table of the RootSpace for Jupyter notebooks."""
+        """Returns HTML summary table of the RootSpace for Jupyter notebooks.
+
+        Returns:
+            str: HTML representation string.
+        """
         mat_rows = "".join(
             "<tr>"
             + "".join(
@@ -544,8 +659,17 @@ class RootSpace:
         )
 
 
-def parse_algebra(algebra):
-    """Instantiates a RootSpace given standard algebra name."""
+def parse_algebra(algebra: str | RootSpace) -> RootSpace | None:
+    """Instantiates a RootSpace given standard algebra name.
+
+    Args:
+        algebra (str | RootSpace): Lie algebra identifier or `RootSpace`
+            instance.
+
+    Returns:
+        RootSpace | None: Instantiated `RootSpace`, or ``None`` if `algebra`
+            is ``"U1"``.
+    """
     algebra = canonicalize_algebra(algebra)
     if algebra == "U1":
         return None  # U1 handler
@@ -559,6 +683,16 @@ def orbit(
 
     Iterative application of simple Weyl reflections constructs the set of
     weights generated by the Weyl group.
+
+    Args:
+        root_space (RootSpace | str): Target `RootSpace` or algebra string.
+        weight (tuple | list): Weight vector in Dynkin labels (or
+            representation label/dimension).
+        slansky (bool, optional): If True, interprets input and formats output
+            in the Slansky convention. Defaults to False.
+
+    Returns:
+        list: Lexicographically sorted list of weight tuples in the Weyl orbit.
     """
     root_space = _coerce_root_space(root_space, slansky=slansky)
     if isinstance(weight, (str, int)):
@@ -601,7 +735,18 @@ def orbit(
 def dim_orbit(
     root_space: RootSpace | str, weight: tuple | list, slansky: bool = False
 ) -> int:
-    """Returns the cardinality of the Weyl orbit for a specified weight."""
+    """Returns the cardinality of the Weyl orbit for a specified weight.
+
+    Args:
+        root_space (RootSpace | str): Target `RootSpace` or algebra string.
+        weight (tuple | list): Weight vector in Dynkin labels (or
+            representation label/dimension).
+        slansky (bool, optional): If True, interprets `weight` in the Slansky
+            convention. Defaults to False.
+
+    Returns:
+        int: Number of distinct weights in the Weyl orbit.
+    """
     root_space = _coerce_root_space(root_space, slansky=slansky)
     if isinstance(weight, (str, int)):
         from .representations import resolve_representation
@@ -619,6 +764,14 @@ def lowest_orbit(root_space: RootSpace | str, slansky: bool = False) -> list:
     """Constructs Weyl orbit of highest weight of minimal representation.
 
     The choice of Dynkin node strictly follows the Bourbaki convention.
+
+    Args:
+        root_space (RootSpace | str): Target `RootSpace` or algebra string.
+        slansky (bool, optional): If True, formats the returned orbit weights
+            in the Slansky convention. Defaults to False.
+
+    Returns:
+        list: Weyl orbit of the minimal representation highest weight.
     """
     root_space = _coerce_root_space(root_space, slansky=slansky)
     alg = root_space.algebra[0]

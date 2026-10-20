@@ -95,8 +95,18 @@ def decompose_irrep_by_projection(
         if not dominant_weights:
             break
 
-        def level(weight):
-            return sum(np.dot(weight, target_root_space.cartan_matrix_inv))
+        def level(weight: tuple[int, ...]) -> float:
+            """Computes the root-height level sorting key for a weight vector.
+
+            Args:
+                weight (tuple[int, ...]): Projected Dynkin label tuple.
+
+            Returns:
+                float: Scalar root-height level sorting key.
+            """
+            return float(
+                sum(np.dot(weight, target_root_space.cartan_matrix_inv))
+            )
 
         dominant_weights.sort(key=level, reverse=True)
         hw = dominant_weights[0]
@@ -188,6 +198,10 @@ def decompose_irrep(
 
     Returns:
         RepSum: Formal direct sum of subalgebra irreducible representations.
+
+    Raises:
+        ValueError: If `highest_weight` is omitted when `source_algebra` is
+            not a `Representation`.
     """
     if rule_index is not None:
         embedding_index = rule_index
@@ -261,8 +275,16 @@ class _ParametrizedSpecialEmbeddings:
     """
 
     @staticmethod
-    def _to_dynkin_b(weight, rank):
-        r"""Converts orthogonal weight to $B_{\mathrm{rank}}$ Dynkin labels."""
+    def _to_dynkin_b(weight: np.ndarray, rank: int) -> np.ndarray:
+        r"""Converts orthogonal weight to $B_{\mathrm{rank}}$ Dynkin labels.
+
+        Args:
+            weight (np.ndarray): Weight vector in the orthogonal basis.
+            rank (int): Rank of the $B_{\mathrm{rank}}$ algebra.
+
+        Returns:
+            np.ndarray: Integer array of $B_{\mathrm{rank}}$ Dynkin labels.
+        """
         d = np.zeros(rank, dtype=int)
         if rank > 0:
             for idx in range(rank - 1):
@@ -271,8 +293,16 @@ class _ParametrizedSpecialEmbeddings:
         return d
 
     @staticmethod
-    def _to_dynkin_d(weight, rank):
-        r"""Converts orthogonal weight to $D_{\mathrm{rank}}$ Dynkin labels."""
+    def _to_dynkin_d(weight: np.ndarray, rank: int) -> np.ndarray:
+        r"""Converts orthogonal weight to $D_{\mathrm{rank}}$ Dynkin labels.
+
+        Args:
+            weight (np.ndarray): Weight vector in the orthogonal basis.
+            rank (int): Rank of the $D_{\mathrm{rank}}$ algebra.
+
+        Returns:
+            np.ndarray: Integer array of $D_{\mathrm{rank}}$ Dynkin labels.
+        """
         d = np.zeros(rank, dtype=int)
         if rank > 1:
             for idx in range(rank - 1):
@@ -281,7 +311,7 @@ class _ParametrizedSpecialEmbeddings:
         return d
 
     @staticmethod
-    def generate(algebra):
+    def generate(algebra: str) -> list[tuple[str, np.ndarray]]:
         r"""Generates special embeddings for infinite parametrized families.
 
         Evaluates the origin classical Lie algebra against mathematical rules
@@ -289,6 +319,14 @@ class _ParametrizedSpecialEmbeddings:
         a list of target representations and their Slansky projection
         matrices, computing symmetric and antisymmetric tensor product
         decompositions natively.
+
+        Args:
+            algebra (str): Canonical origin Lie algebra identifier
+                (e.g., ``"A5"``).
+
+        Returns:
+            list[tuple[str, np.ndarray]]: List of
+                ``(target_algebra, matrix_slansky)`` pairs.
         """
         import re
 
@@ -301,7 +339,19 @@ class _ParametrizedSpecialEmbeddings:
         rank = int(match.group(2))
 
         class SafeList(list):
-            def append(self, item):
+            """List container converting appended matrices to NumPy arrays."""
+
+            def append(self, item: tuple[str, list | np.ndarray]) -> None:
+                """Validates and appends a `(name, matrix)` pair as an array.
+
+                Args:
+                    item (tuple[str, list | np.ndarray]): Target algebra name
+                        and projection matrix.
+
+                Raises:
+                    Exception: If `item` cannot be unpacked or converted to a
+                        NumPy array.
+                """
                 try:
                     name, mat = item
                     _ = np.array(mat)
@@ -990,6 +1040,13 @@ class BranchingEngine:
         root basis from the Bourbaki convention to the Slansky convention.
         Essential for recovering proper target alignments after evaluating
         legacy branching rules.
+
+        Args:
+            algebra (str): Simple or direct-sum Lie algebra identifier.
+
+        Returns:
+            np.ndarray: Block-diagonal integer permutation matrix mapping
+                Bourbaki labels to Slansky labels.
         """
         algebras = [a.strip() for a in algebra.split("+")]
         matrices = []
@@ -1014,7 +1071,18 @@ class BranchingEngine:
     def _slansky_to_bourbaki(
         source_algebra: str, target_algebra: str, matrix_slansky: np.ndarray
     ) -> np.ndarray:
-        """Translates projection matrix from Slansky to Bourbaki basis."""
+        """Translates projection matrix from Slansky to Bourbaki basis.
+
+        Args:
+            source_algebra (str): Parent Lie algebra identifier.
+            target_algebra (str): Subalgebra identifier.
+            matrix_slansky (np.ndarray): Projection matrix in the Slansky
+                convention.
+
+        Returns:
+            np.ndarray: Projection matrix transformed into the Bourbaki
+                convention.
+        """
         p_orig = BranchingEngine._get_bourbaki_to_slansky_matrix(source_algebra)
         p_targ = BranchingEngine._get_bourbaki_to_slansky_matrix(target_algebra)
         p_targ_inv = p_targ.T
@@ -1022,7 +1090,15 @@ class BranchingEngine:
 
     @staticmethod
     def _apply_permutation(matrix: list, cycles: list) -> list:
-        """Applies 1-indexed permutation cycles to the matrix."""
+        """Applies 1-indexed permutation cycles to the matrix.
+
+        Args:
+            matrix (list): Nested list representing the projection matrix rows.
+            cycles (list): List of 1-indexed row permutation cycles.
+
+        Returns:
+            list: Row-permuted projection matrix as a nested list.
+        """
         mat = np.array(matrix)
         for cycle in cycles:
             for i in range(len(cycle) - 1):
@@ -1038,6 +1114,13 @@ class BranchingEngine:
         embeddings and parameterized infinite classical families.
         Translates all extracted Slansky projection matrices natively into
         the Bourbaki convention.
+
+        Args:
+            algebra (str): Canonical origin Lie algebra identifier.
+
+        Returns:
+            list: List of ``(target_algebra, matrix_bourbaki)`` tuples for
+                maximal special embeddings.
         """
         special_branchings = []
 
@@ -1100,7 +1183,14 @@ class BranchingEngine:
 
     @staticmethod
     def _get_standard_cartan(algebra: str) -> np.ndarray:
-        r"""Retrieves exact integer Cartan matrix for a simple Lie algebra."""
+        r"""Retrieves exact integer Cartan matrix for a simple Lie algebra.
+
+        Args:
+            algebra (str): Simple Lie algebra identifier.
+
+        Returns:
+            np.ndarray: Two-dimensional integer Cartan matrix.
+        """
         return RootSpace(algebra).cartan_matrix
 
     @staticmethod
@@ -1109,6 +1199,13 @@ class BranchingEngine:
 
         Simple roots map to nodes, and non-zero Cartan matrix elements
         dictate integer weights of the directed edges connecting them.
+
+        Args:
+            cartan_matrix (np.ndarray): Integer Cartan matrix.
+
+        Returns:
+            nx.DiGraph: Directed graph with root indices as nodes and
+                off-diagonal Cartan entries as edge weights.
         """
         import networkx as nx
 
@@ -1123,12 +1220,22 @@ class BranchingEngine:
         return graph
 
     @staticmethod
-    def _identify_component(cartan_sub: np.ndarray):
+    def _identify_component(
+        cartan_sub: np.ndarray,
+    ) -> tuple[str | None, list[int] | None]:
         r"""Topologically matches unknown Cartan sub-matrix to a Lie algebra.
 
         Performs a directed graph isomorphism search to recognize the simple
         algebra identifier and the precise node permutation required to align
         their simple roots.
+
+        Args:
+            cartan_sub (np.ndarray): Connected Cartan sub-matrix.
+
+        Returns:
+            tuple[str | None, list[int] | None]: Matched canonical algebra
+                identifier and node permutation list, or ``(None, None)`` if
+                no match is found.
         """
         import networkx as nx
 
@@ -1155,8 +1262,17 @@ class BranchingEngine:
                         BranchingEngine._get_standard_cartan(alg)
                     )
 
-        def edge_match(e1, e2):
-            return e1["weight"] == e2["weight"]
+        def edge_match(e1: dict, e2: dict) -> bool:
+            """Checks whether two directed graph edges carry equal weights.
+
+            Args:
+                e1 (dict): Edge attribute dictionary of the first graph.
+                e2 (dict): Edge attribute dictionary of the second graph.
+
+            Returns:
+                bool: True if the edge weights are equal.
+            """
+            return bool(e1["weight"] == e2["weight"])
 
         for alg, g_std in standard_digraphs.items():
             matcher = nx.algorithms.isomorphism.DiGraphMatcher(
@@ -1170,12 +1286,22 @@ class BranchingEngine:
         return None, None
 
     @staticmethod
-    def _get_extended_cartan_and_projection(algebra: str):
-        """Constructs the extended Cartan matrix $A^{(1)}$ for a Lie algebra.
+    def _get_extended_cartan_and_projection(
+        algebra: str,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        r"""Constructs the extended Cartan matrix $A^{(1)}$ for a Lie algebra.
 
         Adjoins the affine node associated with the adjoint representation's
         highest weight. Simultaneously computes the canonical projection matrix
         $P$ that maps the extended root system back to the finite algebra.
+
+        Args:
+            algebra (str): Simple Lie algebra identifier.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Extended Cartan matrix $A^{(1)}$
+                of shape ``(n + 1, n + 1)`` and full ``(n + 1, n)`` root
+                projection matrix.
         """
         rs = RootSpace(algebra)
         cartan = rs.cartan_matrix
@@ -1226,6 +1352,13 @@ class BranchingEngine:
         identifier and the corresponding Bourbaki projection matrix $P$,
         resolving the $U(1)$ charge vectors for non-semisimple targets by
         enforcing Weyl group invariance.
+
+        Args:
+            algebra (str): Simple Lie algebra identifier.
+
+        Returns:
+            list: List of unique ``(target_algebra, proj_mat)`` tuples for
+                maximal regular embeddings.
         """
         import networkx as nx
 
@@ -1240,7 +1373,15 @@ class BranchingEngine:
         c = np.linalg.solve(rs.cartan_matrix.T, hw)
         c_labels = [1] + [round(x) for x in c]
 
-        def is_prime(num):
+        def is_prime(num: int) -> bool:
+            """Tests whether an integer is prime.
+
+            Args:
+                num (int): Integer to test.
+
+            Returns:
+                bool: True if `num` is a prime integer.
+            """
             if num <= 1:
                 return False
             return all(num % i != 0 for i in range(2, int(num**0.5) + 1))
@@ -1418,6 +1559,13 @@ class BranchingEngine:
         S-subalgebras. The function yields the projection matrix $P$ in the
         Bourbaki convention, mapping the weight space of $\mathfrak{g}$ to
         that of $\mathfrak{h}$.
+
+        Args:
+            algebra (str): Simple Lie algebra identifier.
+
+        Returns:
+            list: List of ``(target_algebra, projection_matrix, type)``
+                tuples.
         """
         import numpy as np
 
@@ -1506,7 +1654,15 @@ class BranchingEngine:
         single_step_branchings = []
         seen_hashes = set()
 
-        def get_rank(c):
+        def get_rank(c: str) -> int:
+            """Returns the Cartan rank of a simple or U(1) algebra component.
+
+            Args:
+                c (str): Component algebra identifier.
+
+            Returns:
+                int: Rank of the component algebra (1 for ``"U1"``).
+            """
             if c == "U1":
                 return 1
             return rank_of(c)
@@ -1711,7 +1867,16 @@ def projection_matrix(
 
     import numpy as np
 
-    def get_comps(t):
+    def get_comps(t: str | list) -> list[str]:
+        """Parses a target algebra specification into canonical components.
+
+        Args:
+            t (str | list): Target algebra string or sequence of component
+                strings.
+
+        Returns:
+            list[str]: Canonical component algebra identifiers.
+        """
         if isinstance(t, str):
             c_str = canonicalize_algebra(t)
             return [s.strip() for s in c_str.split("+") if s.strip()]
@@ -1726,6 +1891,14 @@ def projection_matrix(
         return comps
 
     def _iso_norm(comp: str) -> str:
+        """Normalizes low-rank classical algebra aliases (C2 -> B2, D3 -> A3).
+
+        Args:
+            comp (str): Canonical component algebra identifier.
+
+        Returns:
+            str: Isomorphism-normalized component identifier.
+        """
         if comp == "C2":
             return "B2"
         if comp == "D3":
@@ -1737,7 +1910,15 @@ def projection_matrix(
 
     source_algebra = canonicalize_algebra(source_algebra)
 
-    def get_rank(c):
+    def get_rank(c: str) -> int:
+        """Returns the Cartan rank of a simple or U(1) algebra component.
+
+        Args:
+            c (str): Component algebra identifier.
+
+        Returns:
+            int: Rank of the component algebra (1 for ``"U1"``).
+        """
         if c == "U1":
             return 1
         return rank_of(c)

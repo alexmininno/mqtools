@@ -4,6 +4,7 @@ Evaluates the Molien--Weyl formula by computing matrix integrals over the
 compact gauge group using Haar measures and plethystic exponentials.
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 import sympy as sp
@@ -19,8 +20,17 @@ from mqtools.liealgebras.characters import (
 from .utils import ResPoly, get_dynkin
 
 
-def _resolve_custom_flavor_syms(spec, count: int) -> list[sp.Expr]:
-    """Coerce a custom flavor fugacity specification into symbols or 1."""
+def _resolve_custom_flavor_syms(spec: Any, count: int) -> list[sp.Expr]:
+    """Coerce a custom flavor fugacity specification into symbols or 1.
+
+    Args:
+        spec (Any): Fugacity specification (integer ``1``, boolean ``False``,
+            SymPy expression, string, or sequence).
+        count (int): Expected number of fugacity variables.
+
+    Returns:
+        list[sp.Expr]: Resolved list of SymPy symbols or ``sp.Integer(1)``.
+    """
     if spec == 1 or spec is False:
         return [sp.Integer(1)] * count
     if isinstance(spec, sp.Basic):
@@ -54,7 +64,16 @@ def _scale_char(
     vars_list: list[sp.Symbol],
     power: int,
 ) -> sp.Expr:
-    r"""Substitute each symbol $v$ in ``vars_list`` with $v^{\text{power}}$."""
+    r"""Substitute each symbol $v$ in ``vars_list`` with $v^{\text{power}}$.
+
+    Args:
+        expr (sp.Expr | SeriesResult): Character expression or series result.
+        vars_list (list[sp.Symbol]): Fugacity symbols to raise to ``power``.
+        power (int): Exponent applied to each symbol in ``vars_list``.
+
+    Returns:
+        sp.Expr: Scaled SymPy character expression.
+    """
     raw = expr.expr if isinstance(expr, SeriesResult) else expr
     if power == 1 or not vars_list:
         return raw
@@ -68,11 +87,30 @@ def _eliminate_gauge_vars(
     gauge_vars: list[sp.Symbol],
     var_to_idx: dict[sp.Symbol, int],
 ) -> list[PolySeries]:
-    """Eliminate gauge fugacities greedily by minimal coupling degree."""
+    """Eliminate gauge fugacities greedily by minimal coupling degree.
+
+    Args:
+        factors (list[PolySeries]): Local Laurent polynomial series factors.
+        gauge_vars (list[sp.Symbol]): Gauge fugacity symbols to integrate out.
+        var_to_idx (dict[sp.Symbol, int]): Mapping from fugacity symbol to
+            exponent tuple index.
+
+    Returns:
+        list[PolySeries]: Remaining factors after projecting all gauge
+        fugacities onto their zero-charge sectors.
+    """
     rem_indices = [var_to_idx[v] for v in gauge_vars if v in var_to_idx]
     rem_set = set(rem_indices)
 
     def _factor_active_gauge(f: PolySeries) -> set[int]:
+        """Return remaining gauge variable indices active in ``f``.
+
+        Args:
+            f (PolySeries): Polynomial series factor to inspect.
+
+        Returns:
+            set[int]: Set of active gauge variable indices in ``rem_set``.
+        """
         active: set[int] = set()
         for c in f.coeffs:
             for k in c:
@@ -385,7 +423,15 @@ def _evaluate_hs_higgs(
     actual_by_name = {v.name: v for v in actual_vars}
     num_vars = len(actual_vars)
 
-    def prepare_expr(expr):
+    def prepare_expr(expr: sp.Expr | SeriesResult) -> sp.Expr:
+        """Substitute decoupled and unrefined fugacities and align symbols.
+
+        Args:
+            expr (sp.Expr | SeriesResult): Raw character or measure expression.
+
+        Returns:
+            sp.Expr: Normalized SymPy expression over ``actual_vars``.
+        """
         raw = expr.expr if isinstance(expr, SeriesResult) else expr
         if x_decouple:
             raw = raw.subs(x_decouple, 1)
@@ -428,7 +474,17 @@ def _evaluate_hs_higgs(
 
         edge_expr = sp.Integer(0)
 
-        def get_fam(algebra, epsilon):
+        def get_fam(algebra: str, epsilon: int) -> str:
+            """Map node algebra and orthogonal parity to Cartan family label.
+
+            Args:
+                algebra (str): Node Lie algebra label.
+                epsilon (int): Orthogonal parity indicator (0 or 1).
+
+            Returns:
+                str: Cartan family label (``"A"``, ``"B"``, ``"C"``, or
+                ``"D"``).
+            """
             if algebra in ("U", "SU"):
                 return "A"
             if algebra == "USp":
@@ -733,20 +789,19 @@ def _evaluate_hs_higgs(
 
 
 def _evaluate_hs_higgs_twisted_element(
-    quiver,
-    element,
+    quiver: Any,
+    element: Sequence[tuple[int, ...]],
     order: int = 10,
     max_mem_gb: float = 0.0,
     max_terms: int = 10_000_000,
     refined: bool | list[int] | set[int] | tuple[int, ...] = False,
-    unrefine_nodes=None,
-    fugacities=None,
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict[int, Any] | Sequence[Any] | str | None = None,
     slansky: bool = False,
-    decoupling_node=None,
+    decoupling_node: int | bool | None = None,
     global_flavor_rep: dict[int, int] | None = None,
 ) -> tuple[
     PolySeries,
-    list[sp.Symbol],
     list[sp.Symbol],
     dict[int, tuple[sp.Symbol, ...]],
     bool,
@@ -784,8 +839,12 @@ def _evaluate_hs_higgs_twisted_element(
             $\Gamma$-orbit. Defaults to None.
 
     Returns:
-        tuple: ``(res_poly_series, actual_vars, flavor_vars, node_fugacities,
-        any_refined)``.
+        tuple: ``(res_projected, flavor_vars, node_fugacities, any_refined)``.
+
+    Raises:
+        ValueError: If any node index in ``element`` is absent from ``quiver``
+            or if nodes within a cycle have mismatched algebras, dimensions,
+            ranks, or flavor status.
     """
     from mqtools.physics import _has_non_unit_charges, _unpack_edge_weight
 
@@ -1067,7 +1126,15 @@ def _evaluate_hs_higgs_twisted_element(
     actual_by_name = {v.name: v for v in actual_vars}
     num_vars = len(actual_vars)
 
-    def prepare_expr(expr):
+    def prepare_expr(expr: sp.Expr | SeriesResult) -> sp.Expr:
+        """Substitute decoupled and unrefined fugacities and align symbols.
+
+        Args:
+            expr (sp.Expr | SeriesResult): Raw character or measure expression.
+
+        Returns:
+            sp.Expr: Normalized SymPy expression over ``actual_vars``.
+        """
         raw = expr.expr if isinstance(expr, SeriesResult) else expr
         if x_decouple:
             raw = raw.subs(x_decouple, 1)
@@ -1089,6 +1156,15 @@ def _evaluate_hs_higgs_twisted_element(
     factors: list[PolySeries] = []
 
     def _get_node_vars(node_idx: int) -> tuple[list[sp.Expr], sp.Expr]:
+        """Return non-abelian and U(1) fugacity variables for ``node_idx``.
+
+        Args:
+            node_idx (int): Graph vertex identifier.
+
+        Returns:
+            tuple[list[sp.Expr], sp.Expr]: Pair ``(na_vars, u1_var)`` for the
+            node's global flavor orbit or gauge cycle representative.
+        """
         if quiver.graph.nodes[node_idx]["data"].is_flavor:
             return flavor_rep_to_vars[global_flavor_rep[node_idx]]
         return cycle_to_vars[node_to_cycle[node_idx]]
@@ -1147,7 +1223,17 @@ def _evaluate_hs_higgs_twisted_element(
         x_u_s = x_u**d_u
         x_v_s = x_v**d_v
 
-        def get_fam(algebra, epsilon):
+        def get_fam(algebra: str, epsilon: int) -> str:
+            """Map node algebra and orthogonal parity to Cartan family label.
+
+            Args:
+                algebra (str): Node Lie algebra label.
+                epsilon (int): Orthogonal parity indicator (0 or 1).
+
+            Returns:
+                str: Cartan family label (``"A"``, ``"B"``, ``"C"``, or
+                ``"D"``).
+            """
             if algebra in ("U", "SU"):
                 return "A"
             if algebra == "USp":
@@ -1480,11 +1566,29 @@ def _map_conjugacy_representatives(
     group: list[list[tuple[int, ...]]],
     nodes: list[int],
 ) -> list[tuple[tuple[int, ...], ...]]:
-    r"""Map each $g \in \Gamma$ to the canonical key of its conjugacy class."""
+    r"""Map each $g \in \Gamma$ to the canonical key of its conjugacy class.
+
+    Args:
+        group (list[list[tuple[int, ...]]]): Group elements in disjoint cycle
+            notation.
+        nodes (list[int]): Graph node indices acted upon by $\Gamma$.
+
+    Returns:
+        list[tuple[tuple[int, ...], ...]]: Canonical conjugacy class cycle keys
+        aligned with ``group``.
+    """
     if not group:
         return [()]
 
-    def _to_perm(cycles):
+    def _to_perm(cycles: Sequence[tuple[int, ...]]) -> dict[int, int]:
+        """Convert disjoint cycle tuples into a node permutation dictionary.
+
+        Args:
+            cycles (Sequence[tuple[int, ...]]): Disjoint cycle tuples on nodes.
+
+        Returns:
+            dict[int, int]: Mapping from each node index to its image.
+        """
         p = {u: u for u in nodes}
         for c in cycles:
             k = len(c)
@@ -1494,7 +1598,18 @@ def _map_conjugacy_representatives(
                         p[u] = c[(i + 1) % k]
         return p
 
-    def _to_canon_cycles(p):
+    def _to_canon_cycles(
+        p: dict[int, int],
+    ) -> tuple[tuple[int, ...], ...]:
+        """Decompose a node permutation dictionary into canonical cycle tuples.
+
+        Args:
+            p (dict[int, int]): Node-to-node permutation mapping.
+
+        Returns:
+            tuple[tuple[int, ...], ...]: Sorted tuple of rotated non-trivial
+            cycle tuples.
+        """
         vis = set()
         cycs = []
         for u in sorted(nodes):
@@ -1728,7 +1843,15 @@ def _average_twisted_hs_higgs(
         else:
             res_orders.append(None)
 
-    def _to_exact_scalar(val):
+    def _to_exact_scalar(val: float | complex) -> int | sp.Expr:
+        """Convert a numerical constant term to an exact integer or rational.
+
+        Args:
+            val (float | complex): Numerical constant term.
+
+        Returns:
+            int | sp.Expr: Exact integer or rational SymPy scalar.
+        """
         val_r = val.real if isinstance(val, complex) else float(val)
         if abs(val_r - round(val_r)) < 1e-9:
             return int(round(val_r))

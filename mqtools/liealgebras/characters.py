@@ -169,9 +169,27 @@ def _fug_rep(algebra, highest_weight, fugacities, slansky: bool = False):
 
 
 def _coerce_character_fugacities(
-    fugacities, rank: int, expr=None, default_prefix: str = "z"
+    fugacities: list | tuple | sp.Symbol | str | None,
+    rank: int,
+    expr: sp.Expr | object = None,
+    default_prefix: str = "z",
 ) -> list[sp.Symbol]:
-    """Coerce a fugacity argument into an ordered list of ``sp.Symbol``."""
+    """Coerce a fugacity argument into an ordered list of ``sp.Symbol``.
+
+    Args:
+        fugacities (list | tuple | sp.Symbol | str | None): Fugacity
+            specification (sequence of symbols/names, prefix string, or
+            ``None``).
+        rank (int): Target Cartan rank.
+        expr (sp.Expr | object, optional): Optional symbolic expression or
+            ``SeriesResult`` from which existing ``sp.Symbol`` instances are
+            matched. Defaults to ``None``.
+        default_prefix (str, optional): Default symbol prefix when
+            ``fugacities`` is ``None``. Defaults to ``"z"``.
+
+    Returns:
+        list[sp.Symbol]: Ordered list of fugacity symbols.
+    """
     import re
 
     from mqtools.hilbert_series.result import SeriesResult
@@ -183,6 +201,15 @@ def _coerce_character_fugacities(
             free_by_name[s.name] = s
 
     def _lookup_sym(name: str) -> sp.Symbol:
+        """Resolves a variable name against symbols present in `expr`.
+
+        Args:
+            name (str): Variable identifier string.
+
+        Returns:
+            sp.Symbol: Matching existing symbol or newly constructed
+                `sp.Symbol`.
+        """
         if name in free_by_name:
             return free_by_name[name]
         m_sep = re.fullmatch(r"([a-zA-Z]+)_(\d+)", name)
@@ -419,7 +446,12 @@ def haar_measure(
         slansky: If True, evaluates the Haar measure in the Slansky basis.
 
     Returns:
-        (measure_expr, variables_list)
+        tuple[sp.Expr | int, list[sp.Symbol]]: Tuple
+            ``(measure_expr, variables_list)``.
+
+    Raises:
+        ValueError: If an odd dimension is passed for a `USp`/`Sp` algebra.
+        NotImplementedError: If the requested algebra family is unsupported.
     """
     import re
 
@@ -624,6 +656,10 @@ def monomial_coefficient(expr, fugacities, exponents=None):
 
     Returns:
         sp.Expr: Extracted coefficient of the target monomial.
+
+    Raises:
+        ValueError: If the number of fugacity variables and exponents do not
+            match.
     """
     from mqtools.hilbert_series.result import SeriesResult
 
@@ -682,7 +718,18 @@ def highest_weights_from(
 def _composite_weight_system(
     rs: RootSpace, highest_w: tuple[int, ...], slansky: bool = False
 ) -> list[tuple[tuple[int, ...], int]]:
-    """Generates the full weight system for simple or composite RootSpaces."""
+    """Generates the full weight system for simple or composite RootSpaces.
+
+    Args:
+        rs (RootSpace): Simple or composite `RootSpace` instance.
+        highest_w (tuple[int, ...]): Concatenated highest weight Dynkin labels.
+        slansky (bool, optional): If True, evaluates weights in the Slansky
+            convention. Defaults to False.
+
+    Returns:
+        list[tuple[tuple[int, ...], int]]: List of
+            ``(weight_tuple, multiplicity)`` pairs across the representation.
+    """
     if " + " not in rs.algebra:
         if rs.algebra == "U1":
             return [(tuple(highest_w), 1)]
@@ -828,7 +875,18 @@ def character_decomposition(
             break
 
         # O(N) Highest Weight Search
-        def get_level(weight):
+        def get_level(
+            weight: tuple[int, ...],
+        ) -> tuple[float, int, tuple[int, ...]]:
+            """Computes the root-height level sorting key for a weight.
+
+            Args:
+                weight (tuple[int, ...]): Candidate dominant weight tuple.
+
+            Returns:
+                tuple[float, int, tuple[int, ...]]: Tuple of root-height
+                    level, L1 norm, and weight tuple.
+            """
             if " + " not in rs.algebra and rs.algebra != "U1":
                 w_b = (
                     dynkin_slansky_to_bourbaki(rs.algebra, weight)
@@ -911,7 +969,19 @@ def find_fugacity_mapping(
         target_fugacities, len(source_fugacities), expr=target_expr
     )
 
-    def extract_exponents(expr, fugacities):
+    def extract_exponents(
+        expr: sp.Expr, fugacities: list[sp.Symbol]
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Extracts non-constant monomial exponent vectors and coefficients.
+
+        Args:
+            expr (sp.Expr): Expanded character polynomial.
+            fugacities (list[sp.Symbol]): Ordered fugacity symbols.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Unique exponent matrix and
+                corresponding coefficient array.
+        """
         terms = expr.args if expr.is_Add else [expr]
 
         exps = []
@@ -968,7 +1038,15 @@ def find_fugacity_mapping(
     n_src = len(source_fugacities)
     n_tgt = len(target_fugacities)
 
-    def get_simple_roots(roots):
+    def get_simple_roots(roots: np.ndarray) -> np.ndarray:
+        """Extracts indecomposable positive roots from a root vector array.
+
+        Args:
+            roots (np.ndarray): Two-dimensional array of root exponent vectors.
+
+        Returns:
+            np.ndarray: Two-dimensional array of simple root vectors.
+        """
         # Generate random t vector
         while True:
             t = np.array([random.uniform(-1, 1) for _ in range(roots.shape[1])])
@@ -1111,7 +1189,18 @@ def _compute_inverse_monomial_map(
     source_syms: list[sp.Symbol],
     target_syms: list[sp.Symbol],
 ) -> dict:
-    """Computes the inverse monomial mapping from target to source."""
+    """Computes the inverse monomial mapping from target to source.
+
+    Args:
+        mapping (dict): Forward monomial substitution map from source to
+            target symbols.
+        source_syms (list[sp.Symbol]): Ordered source fugacity symbols.
+        target_syms (list[sp.Symbol]): Ordered target fugacity symbols.
+
+    Returns:
+        dict: Inverse monomial substitution map from target to source symbols,
+            or an empty dictionary if singular.
+    """
     if not mapping or not source_syms or not target_syms:
         return {}
     if len(source_syms) != len(target_syms):
@@ -1155,8 +1244,17 @@ class AlgebraMatch(dict):
         data: dict,
         source_fugacities: list | None = None,
         target_fugacities: list | None = None,
-    ):
-        """Initializes an `AlgebraMatch` from a match dictionary."""
+    ) -> None:
+        """Initializes an `AlgebraMatch` from a match dictionary.
+
+        Args:
+            data (dict): Raw identification dictionary containing
+                ``"config"``, ``"mapping"``, and ``"depth"``.
+            source_fugacities (list | None, optional): Ordered source fugacity
+                symbols. Defaults to ``None``.
+            target_fugacities (list | None, optional): Ordered target fugacity
+                symbols. Defaults to ``None``.
+        """
         super().__init__(data)
         self["algebra"] = self.get("config", "")
         self["forward_map"] = self.get("mapping", {})
@@ -1173,47 +1271,87 @@ class AlgebraMatch(dict):
 
     @property
     def algebra(self) -> str:
-        """Returns the identified canonical Lie algebra string."""
+        """Returns the identified canonical Lie algebra string.
+
+        Returns:
+            str: Canonical Lie algebra string.
+        """
         return self.get("config", "")
 
     @property
     def config(self) -> str:
-        """Alias for `algebra`."""
+        """Alias for `algebra`.
+
+        Returns:
+            str: Canonical Lie algebra string.
+        """
         return self.get("config", "")
 
     @property
     def mapping(self) -> dict:
-        """Returns the fugacity substitution mapping."""
+        """Returns the fugacity substitution mapping.
+
+        Returns:
+            dict: Forward monomial mapping dictionary.
+        """
         return self.get("mapping", {})
 
     @property
     def forward_map(self) -> dict:
-        """Returns the forward fugacity mapping."""
+        """Returns the forward fugacity mapping.
+
+        Returns:
+            dict: Forward monomial mapping dictionary.
+        """
         return self.get("forward_map", {})
 
     @property
     def inverse_map(self) -> dict:
-        """Returns the inverse fugacity mapping."""
+        """Returns the inverse fugacity mapping.
+
+        Returns:
+            dict: Inverse monomial mapping dictionary.
+        """
         return self.get("inverse_map", {})
 
     @property
     def target_fugacities(self) -> list:
-        """Returns the target fugacity symbols."""
+        """Returns the target fugacity symbols.
+
+        Returns:
+            list: Ordered target fugacity symbols.
+        """
         return self.get("target_fugacities", [])
 
     @property
     def depth(self) -> int:
-        """Returns the identification depth (1 to 4)."""
+        """Returns the identification depth (1 to 4).
+
+        Returns:
+            int: Search depth tier at which the match was found.
+        """
         return int(self.get("depth", 1))
 
-    def rewrite(self, series):
-        """Rewrites `series` in terms of the identified root-space basis."""
+    def rewrite(self, series: object) -> object:
+        """Rewrites `series` in terms of the identified root-space basis.
+
+        Args:
+            series (object): Symbolic expression or `SeriesResult` to rewrite
+                in the target fugacity basis.
+
+        Returns:
+            object: Rewritten `SeriesResult` or symbolic expression.
+        """
         from mqtools.hilbert_series.utils.utils import rewrite_in_fugacities
 
         return rewrite_in_fugacities(series, self)
 
     def _repr_latex_(self) -> str:
-        r"""Returns LaTeX summary of the algebra identification."""
+        r"""Returns LaTeX summary of the algebra identification.
+
+        Returns:
+            str: Inline LaTeX representation string.
+        """
         map_items = ", ".join(
             f"{sp.latex(k)} \\mapsto {sp.latex(v)}"
             for k, v in self.mapping.items()
@@ -1230,7 +1368,11 @@ class AlgebraMatch(dict):
         )
 
     def _repr_html_(self) -> str:
-        """Returns HTML table summary for Jupyter notebooks."""
+        """Returns HTML table summary for Jupyter notebooks.
+
+        Returns:
+            str: HTML representation string.
+        """
         map_rows = "".join(
             f"<tr><td>${sp.latex(k)}$</td><td>$\\mapsto$</td>"
             f"<td>${sp.latex(v)}$</td></tr>"
@@ -1424,7 +1566,21 @@ def identify_algebra(
                 sp.Symbol(f"y{i + 1}") for i in range(len(target_syms), k)
             ]
 
-    def _format_mapping(mapping_dict, source_fugacities, target_fugacities):
+    def _format_mapping(
+        mapping_dict: dict,
+        source_fugacities: list[sp.Symbol],
+        target_fugacities: list[sp.Symbol],
+    ) -> dict:
+        """Substitutes temporary target symbols with user target fugacities.
+
+        Args:
+            mapping_dict (dict): Raw monomial mapping dictionary.
+            source_fugacities (list[sp.Symbol]): Temporary target symbols.
+            target_fugacities (list[sp.Symbol]): Final user target symbols.
+
+        Returns:
+            dict: Formatted fugacity substitution dictionary.
+        """
         sub_map = {
             source_fugacities[j]: target_fugacities[j]
             for j in range(len(source_fugacities))
@@ -1438,7 +1594,16 @@ def identify_algebra(
             for src_var, val_expr in mapping_dict.items()
         }
 
-    def _match_sort_key(m):
+    def _match_sort_key(m: dict) -> tuple[int, int, int, int, str]:
+        """Computes the priority sorting key for an identification match.
+
+        Args:
+            m (dict): Candidate `AlgebraMatch` dictionary.
+
+        Returns:
+            tuple[int, int, int, int, str]: Sorting tuple ordering matches by
+                tier, negative rank, factor count, depth, and name.
+        """
         d_m = m.get("depth", 4)
         cfg = m.get("config", "")
         r = rank_of(cfg)
@@ -1605,7 +1770,17 @@ def identify_algebra(
                 continue
             parents.append(p)
 
-        def _parent_sort_key(p):
+        def _parent_sort_key(p: str) -> tuple[int, int, int, str]:
+            """Computes the traversal priority key for a parent algebra string.
+
+            Args:
+                p (str): Canonical parent algebra specification.
+
+            Returns:
+                tuple[int, int, int, str]: Sorting tuple prioritizing
+                    exceptional and simple algebras by component count and
+                    rank.
+            """
             comps = p.split(" + ")
             num_comps = len(comps)
             is_exc = num_comps == 1 and p[0] in "EFG"

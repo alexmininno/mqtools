@@ -20,7 +20,15 @@ from .subquiver import SubQuiver
 
 
 def _normalize_slice_token(label: str) -> str:
-    """Normalize a slice or algebra label for case-insensitive matching."""
+    """Normalize a slice or algebra label for case-insensitive matching.
+
+    Args:
+        label (str): Slice or algebra label string.
+
+    Returns:
+        str: Lowercase alphanumeric slice token stripped of affine/OS
+            suffixes.
+    """
     s = label.strip().lower()
     if s.endswith("^(1)"):
         s = s[:-4]
@@ -30,7 +38,15 @@ def _normalize_slice_token(label: str) -> str:
 
 
 def _canonical_slice_algebra(label: str) -> str:
-    """Attempt to map a slice or group label to its Cartan identifier."""
+    """Attempt to map a slice or group label to its Cartan identifier.
+
+    Args:
+        label (str): Slice or Lie group label string.
+
+    Returns:
+        str: Canonical lowercase Cartan identifier, or normalized token if
+            unmapped.
+    """
     norm = _normalize_slice_token(label)
     try:
         return canonicalize_algebra(norm.upper()).lower().replace(" ", "")
@@ -142,12 +158,20 @@ class SubtractionMatch(tuple):
 
     @property
     def name(self) -> str:
-        """str: Slice or template algebra name."""
+        """Returns the slice or template algebra name.
+
+        Returns:
+            str: Slice or template algebra name.
+        """
         return str(self[0])
 
     @property
     def subquivers(self) -> list[SubQuiver]:
-        """list[SubQuiver]: List of matched subquiver branches."""
+        """Returns the list of matched subquiver branches.
+
+        Returns:
+            list[SubQuiver]: List of matched subquiver branches.
+        """
         raw = self[1]
         if isinstance(raw, list):
             return list(raw)
@@ -157,7 +181,12 @@ class SubtractionMatch(tuple):
 
     @property
     def subquiver(self) -> SubQuiver | list[SubQuiver]:
-        """SubQuiver | list[SubQuiver]: Matched subquiver (or union list)."""
+        """Returns the matched subquiver (or union list).
+
+        Returns:
+            SubQuiver | list[SubQuiver]: Matched subquiver or list of branch
+                subquivers.
+        """
         raw = self[1]
         if isinstance(raw, list):
             return raw[0] if len(raw) == 1 else raw
@@ -165,7 +194,11 @@ class SubtractionMatch(tuple):
 
     @property
     def mapping(self) -> dict[int, int]:
-        """dict[int, int]: Node map ``{parent_node_idx: template_node_idx}``."""
+        """Returns the node map ``{parent_node_idx: template_node_idx}``.
+
+        Returns:
+            dict[int, int]: Node index mapping dictionary.
+        """
         raw = self[1]
         if isinstance(raw, SubQuiver):
             return dict(getattr(raw, "mapping", {}) or {})
@@ -177,7 +210,11 @@ class SubtractionMatch(tuple):
 
     @property
     def mappings(self) -> list[dict[int, int]]:
-        """list[dict[int, int]]: All branch mappings in a union match."""
+        """Returns all branch mappings in a union match.
+
+        Returns:
+            list[dict[int, int]]: List of node index mapping dictionaries.
+        """
         subs = self.subquivers
         if subs:
             return [dict(getattr(s, "mapping", {}) or {}) for s in subs]
@@ -186,7 +223,11 @@ class SubtractionMatch(tuple):
 
     @property
     def nodes(self) -> list[int]:
-        """list[int]: Matched parent quiver node indices."""
+        """Returns the matched parent quiver node indices.
+
+        Returns:
+            list[int]: Matched parent quiver node indices.
+        """
         subs = self.subquivers
         if len(subs) == 1:
             m = self.mapping
@@ -203,32 +244,57 @@ class SubtractionMatch(tuple):
 
     @property
     def template(self) -> Quiver:
-        """Quiver: The Dynkin or quotient template quiver."""
+        """Returns the Dynkin or quotient template quiver.
+
+        Returns:
+            Quiver: Template quiver instance.
+        """
         return self[2]
 
     @property
     def mode(self) -> str:
-        """str: Transition mode (subtract, deform, or quotient)."""
+        """Returns the transition mode.
+
+        Returns:
+            str: Transition mode (``"subtract"``, ``"deform"``, or
+                ``"quotient"``).
+        """
         return self._mode
 
     @property
     def multiplicity(self) -> int:
-        """int: Rank scaling factor $m$ applied to the template."""
+        r"""Returns the rank scaling factor $m$ applied to the template.
+
+        Returns:
+            int: Template rank scaling factor $m$.
+        """
         return self._multiplicity
 
     @property
     def multiplier(self) -> int:
-        """int: Alias for :attr:`multiplicity`."""
+        """Alias for :attr:`multiplicity`.
+
+        Returns:
+            int: Template rank scaling factor $m$.
+        """
         return self._multiplicity
 
     @property
     def deformer(self) -> BaseDeformer | None:
-        """BaseDeformer | None: Parent deformation engine."""
+        """Returns the parent deformation engine.
+
+        Returns:
+            BaseDeformer | None: Parent deformer instance, or None.
+        """
         return self._deformer
 
     @property
     def result(self) -> Quiver | None:
-        """Quiver | None: Resulting quiver after applying the subtraction."""
+        """Returns the resulting quiver after applying the subtraction.
+
+        Returns:
+            Quiver | None: Resulting quiver after subtraction, or None.
+        """
         if self._result is None and self._deformer is not None:
             self._result = self.apply()
         return self._result
@@ -258,7 +324,11 @@ class SubtractionMatch(tuple):
         return res
 
     def __repr__(self) -> str:
-        """Return a concise readable summary of the subtraction match."""
+        """Return a concise readable summary of the subtraction match.
+
+        Returns:
+            str: Developer summary string.
+        """
         if self._multiplicity != 1:
             return (
                 f"SubtractionMatch(name={self.name!r}, nodes={self.nodes}, "
@@ -270,7 +340,11 @@ class SubtractionMatch(tuple):
         )
 
     def _repr_html_(self) -> str:
-        """Render an HTML summary row for Jupyter notebooks."""
+        """Render an HTML summary row for Jupyter notebooks.
+
+        Returns:
+            str: HTML table string.
+        """
         return (
             "<table><thead><tr><th>Name</th><th>Mode</th>"
             "<th>Multiplicity</th><th>Matched Nodes</th>"
@@ -294,12 +368,21 @@ class SubtractionMatchList(list):
 
     @property
     def names(self) -> list[str]:
-        """list[str]: Slice/template names of all matches in order."""
+        """Returns the slice/template names of all matches in order.
+
+        Returns:
+            list[str]: Ordered list of slice/template names.
+        """
         return [m.name for m in self]
 
     @property
     def by_name(self) -> dict[str, SubtractionMatch]:
-        """dict[str, SubtractionMatch]: Map of slice names to first match."""
+        """Returns a map of slice names to their first match.
+
+        Returns:
+            dict[str, SubtractionMatch]: Dictionary mapping slice names and
+                normalized tokens to `SubtractionMatch` instances.
+        """
         out: dict[str, SubtractionMatch] = {}
         for m in self:
             if m.name not in out:
@@ -355,7 +438,11 @@ class SubtractionMatchList(list):
         return results
 
     def _repr_html_(self) -> str:
-        """Render an HTML table of all subtraction matches for Jupyter."""
+        """Render an HTML table of all subtraction matches for Jupyter.
+
+        Returns:
+            str: HTML table string.
+        """
         if not self:
             return "<p><em>SubtractionMatchList([])</em></p>"
         rows = [

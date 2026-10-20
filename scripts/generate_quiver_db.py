@@ -1,61 +1,61 @@
+r"""Generate databases of connected unitary quivers and their Hilbert series.
+
+Enumerates non-isomorphic connected multigraph topologies on $n \le 7$ vertices
+from the NetworkX graph atlas, assigns gauge and optional flavor ranks
+$r_i \in \{1, \dots, r_{\max}\}$ and edge multiplicities
+$w_{ij} \in \{1, \dots, w_{\max}\}$, filters by the Gaiotto--Witten balance
+criterion, and evaluates the Coulomb and optional Higgs branch Hilbert series
+alongside their plethystic logarithms.
+"""
+
 import argparse
 import itertools
 import json
 import multiprocessing
 import os
 import shutil
-import subprocess
 import tempfile
+from typing import Any
+
 import networkx as nx
-from typing import List, Tuple, Dict, Any
 from tqdm import tqdm
 
-import sys
-
-sys.path.insert(
-    0, os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-)
-
-from mqtools import QuiverNode, Quiver
-from mqtools.hilbert_series.branches.coulomb import (
-    hilbert_series_coulomb_branch,
-)
-from mqtools.hilbert_series.branches.coulomb.utils import estimate_hs_complexity
-from mqtools.hilbert_series.branches.higgs import hilbert_series_higgs_branch
-from mqtools.hilbert_series.utils.plethystics import pl
-import sympy as sp
-import shutil
+from mqtools import Quiver, QuiverNode, estimate_hs_complexity, pl
 
 
-def checkpoint_results(temp_path: str, output_path: str):
-    """Saves the current progress from the temporary file to the output path as valid JSON."""
+def checkpoint_results(temp_path: str, output_path: str) -> None:
+    """Write an atomic JSON snapshot from the incremental temporary file.
+
+    Args:
+        temp_path (str): Path to the open temporary JSON stream file.
+        output_path (str): Destination JSON file path for the snapshot.
+    """
     if not os.path.exists(temp_path):
         return
 
-    # We want to keep the temp file open and unchanged, so we work on a copy.
-    # The temp file is in format: [ \n result1, \n result2, \n ... (no closing bracket)
     checkpoint_path = output_path + f".tmp.{os.getpid()}"
     try:
         shutil.copy2(temp_path, checkpoint_path)
         with open(checkpoint_path, "a") as f:
             f.write("\n]")
-        # Atomic move to the final output path
         os.replace(checkpoint_path, output_path)
-    except Exception as e:
-        print(f"\n[WARNING] Failed to save checkpoint to {output_path}: {e}")
+    except OSError as exc:
+        print(f"\n[WARNING] Failed to save checkpoint to {output_path}: {exc}")
         if os.path.exists(checkpoint_path):
             os.remove(checkpoint_path)
 
 
-# ---------------------------------------------------------------------------
-# Nauty-based connected multigraph generation
-# ---------------------------------------------------------------------------
+def _get_simple_connected_topologies(n_nodes: int) -> list[nx.Graph]:
+    r"""Return all non-isomorphic connected simple graphs on `n_nodes` vertices.
 
+    Args:
+        n_nodes (int): Number of vertices ($1 \le n \le 7$).
 
-def _get_simple_connected_topologies(n_nodes):
-    """Return all non-isomorphic connected simple graphs on *n_nodes* vertices.
+    Returns:
+        list[nx.Graph]: Connected simple graphs from the NetworkX graph atlas.
 
-    Relies on NetworkX graph atlas which covers up to 7 nodes.
+    Raises:
+        RuntimeError: If `n_nodes > 7`, exceeding the NetworkX graph atlas.
     """
     if n_nodes <= 7:
         from networkx.generators.atlas import graph_atlas_g
@@ -73,34 +73,30 @@ def _get_simple_connected_topologies(n_nodes):
 
 
 def generate_connected_graphs(
-    n_nodes: int, max_edges: int, pool=None
-) -> List[nx.Graph]:
-    """Generate all non-isomorphic connected multigraphs on *n_nodes* vertices.
+    n_nodes: int,
+    max_edges: int,
+) -> list[nx.Graph]:
+    r"""Generate all non-isomorphic connected multigraphs on `n_nodes` vertices.
 
-    Each pair of nodes may be connected by 0 to *max_edges* edges.
+    Each pair of adjacent vertices in a connected simple topology is assigned
+    an integer edge weight $w_{ij} \in \{1, \dots, w_{\max}\}$ and deduplicated
+    via Weisfeiler--Lehman hashing followed by exact VF2 isomorphism testing.
 
-    Algorithm (two-step):
-      1. Enumerate all non-isomorphic connected *simple* topologies using
-         nauty's ``geng`` (canonical augmentation — no duplicates generated).
-      2. For each simple topology with E edges, iterate over weight
-         assignments (1 … max_edges)^E and deduplicate using exact canonical
-         certificates from ``pynauty.certificate()``.
+    Args:
+        n_nodes (int): Number of vertices in each graph.
+        max_edges (int): Maximum edge multiplicity $w_{\max}$ per edge.
 
-    This replaces the previous brute-force approach that iterated over
-    (max_edges+1)^(N(N-1)/2) weight vectors and used the heuristic
-    Weisfeiler–Lehman hash for deduplication.
+    Returns:
+        list[nx.Graph]: Non-isomorphic connected edge-weighted graphs.
     """
     if n_nodes == 1:
         g = nx.Graph()
         g.add_node(0)
         return [g]
 
-    # Step 1 — non-isomorphic connected simple topologies
     simple_topologies = _get_simple_connected_topologies(n_nodes)
-
-    # Step 2 — assign edge weights and deduplicate
-    seen_certs = {}
-    valid_graphs = []
+    seen_certs: dict[str, list[nx.Graph]] = {}
+    valid_graphs: list[nx.Graph] = []
 
     for topo in simple_topologies:
         edges = list(topo.edges())
@@ -111,48 +107,52 @@ def generate_connected_graphs(
         ):
             g = nx.Graph()
             g.add_nodes_from(range(n_nodes))
-            for (ei, ej), w in zip(edges, weights):
+            for (ei, ej), w in zip(edges, weights, strict=False):
                 g.add_edge(ei, ej, weight=w)
 
-            # Hash for quick checking, rigorous isomorphism for collisions
             h = nx.weisfeiler_lehman_graph_hash(g, edge_attr="weight")
             if h in seen_certs:
-                is_iso = False
-                for existing_g in seen_certs[h]:
-                    if nx.is_isomorphic(
+                is_iso = any(
+                    nx.is_isomorphic(
                         g,
                         existing_g,
                         edge_match=lambda e1, e2: e1["weight"] == e2["weight"],
-                    ):
-                        is_iso = True
-                        break
+                    )
+                    for existing_g in seen_certs[h]
+                )
                 if is_iso:
                     continue
                 seen_certs[h].append(g)
             else:
                 seen_certs[h] = [g]
 
-            # Already created nx.Graph for WL hash and isomorphism check
             valid_graphs.append(g)
 
     return valid_graphs
 
 
-def check_isomorphism(q1: Quiver, q2: Quiver) -> bool:
-    """Checks if two Quivers are isomorphic, respecting node ranks and edge weights."""
+def process_quiver_task(task_data: dict[str, Any]) -> dict[str, Any] | None:
+    """Evaluate Coulomb and optional Higgs branch Hilbert series for one quiver.
 
-    def node_match(n1, n2):
-        return n1["data"].rank == n2["data"].rank and getattr(
-            n1["data"], "is_flavor", False
-        ) == getattr(n2["data"], "is_flavor", False)
+    Args:
+        task_data (dict[str, Any]): Serialized quiver specification and
+            evaluation parameters (`configs`, `edges`, `adj`, `max_order`,
+            `compute_higgs`, `with_flavors`, `num_cpus`, `force_dfs`,
+            `mem_limit`, `max_terms`, `strict_hs`).
 
-    em = nx.algorithms.isomorphism.categorical_edge_match(["weight"], [1])
-    return nx.is_isomorphic(
-        q1.graph, q2.graph, node_match=node_match, edge_match=em
-    )
+    Returns:
+        dict[str, Any] | None: Dictionary of quiver invariants and Hilbert
+        series / plethystic logarithm coefficient lists, or `None` if skipped.
 
-
-def process_quiver_task(task_data: dict) -> Dict[str, Any]:
+    Raises:
+        MemoryError: If `strict_hs` is True and Higgs branch evaluation exceeds
+            available memory.
+        ValueError: If `strict_hs` is True and plethystic logarithm evaluation
+            encounters a series whose constant term differs from $1$.
+        ArithmeticError: If `strict_hs` is True and series inversion fails.
+        TypeError: If `strict_hs` is True and series coefficients have an
+            incompatible type.
+    """
     configs = task_data.get(
         "configs", [(r, False) for r in task_data.get("ranks", [])]
     )
@@ -167,8 +167,7 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     cb_dim = task_data.get("dimCB", q.dim_cb())
     hb_dim = task_data.get("dimHB", q.dim_hb())
 
-    hs_coeffs = hilbert_series_coulomb_branch(
-        q,
+    hs_coeffs = q.coulomb_hs(
         max_flux=max_order,
         decoupling_node=not task_data.get("with_flavors", False),
         order=max_order,
@@ -177,13 +176,11 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
         force_dfs=task_data.get("force_dfs", False),
     )
 
-    # Classification: Good, Ugly, Bad
     classification = q.classify_quiver()
 
     if compute_higgs:
         try:
-            hs_higgs_coeffs = hilbert_series_higgs_branch(
-                q,
+            hs_higgs_coeffs = q.higgs_hs(
                 order=max_order,
                 max_mem_gb=task_data.get("mem_limit", 0.0),
                 max_terms=task_data.get("max_terms", 10_000_000),
@@ -191,9 +188,9 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
                 as_list=True,
                 verbose=False,
             )
-        except MemoryError as me:
+        except MemoryError:
             if task_data.get("strict_hs", False):
-                raise me
+                raise
             print(
                 f"\n[HB HS] MemoryError on quiver {configs} — "
                 "too many intermediate terms; skipping HB HS."
@@ -202,33 +199,31 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     else:
         hs_higgs_coeffs = []
 
-    if compute_higgs:
+    if compute_higgs and hs_higgs_coeffs:
         try:
-            pl_higgs = pl(hs_higgs_coeffs, order=max_order, as_list=True)
-            pl_higgs = [int(p) for p in pl_higgs]
-        except Exception as e:
+            pl_higgs_raw = pl(hs_higgs_coeffs, order=max_order, as_list=True)
+            pl_higgs = [int(p) for p in pl_higgs_raw]
+        except (ValueError, TypeError, ArithmeticError):
             if task_data.get("strict_hs", False):
-                raise e
-            else:
-                pl_higgs = []
+                raise
+            pl_higgs = []
     else:
         pl_higgs = []
 
-    # Compute PL exactly over the length of the list
     try:
-        pl_coeffs = pl(hs_coeffs, order=max_order, as_list=True)
-        pl_coeffs = [int(p) for p in pl_coeffs]
-    except Exception as e:
+        pl_coeffs_raw = pl(hs_coeffs, order=max_order, as_list=True)
+        pl_coeffs = [int(p) for p in pl_coeffs_raw]
+    except (ValueError, TypeError, ArithmeticError):
         if task_data.get("strict_hs", False):
             print(f"\nCRASH on Quiver! Ranks: {configs}")
             print(f"Adjacency: {adj}")
             print(f"HS Coeffs: {hs_coeffs}")
-            raise e
-        else:
-            print(
-                f"\n[WARNING] Quiver skipped (HS doesn't start with 1). Ranks: {configs} | Adj: {adj}"
-            )
-            return None
+            raise
+        print(
+            f"\n[WARNING] Quiver skipped (HS doesn't start with 1). "
+            f"Ranks: {configs} | Adj: {adj}"
+        )
+        return None
 
     hs_coeffs = [int(h) for h in hs_coeffs]
 
@@ -245,7 +240,18 @@ def process_quiver_task(task_data: dict) -> Dict[str, Any]:
     }
 
 
-def _process_single_topology(args):
+def _process_single_topology(args: tuple[Any, ...]) -> list[dict[str, Any]]:
+    """Enumerate non-isomorphic rank and flavor assignments on one topology.
+
+    Args:
+        args (tuple[Any, ...]): 12-tuple `(topo, n, max_rank, max_order,
+            strict_hs, num_cpus, force_dfs, with_flavors, compute_higgs,
+            mem_limit, max_terms, include_ugly)`.
+
+    Returns:
+        list[dict[str, Any]]: Task dictionaries for unique valid quivers built
+        on `topo`.
+    """
     (
         topo,
         n,
@@ -260,38 +266,35 @@ def _process_single_topology(args):
         max_terms,
         include_ugly,
     ) = args
-    n_node_quivers = {}
-    tasks = []
+    n_node_quivers: dict[tuple[Any, ...], list[Quiver]] = {}
+    tasks: list[dict[str, Any]] = []
 
     if with_flavors:
-        possible_configs = []
+        possible_configs: list[tuple[int, bool]] = []
         for r in range(1, max_rank + 1):
             possible_configs.append((r, False))
             possible_configs.append((r, True))
     else:
         possible_configs = [(r, False) for r in range(1, max_rank + 1)]
 
-    combinations = itertools.product(possible_configs, repeat=n)
-    for configs in combinations:
-        if with_flavors:
-            valid = True
-            for u, v, data in topo.edges(data=True):
-                if configs[u][1] and configs[v][1] and data["weight"] > 0:
-                    valid = False
-                    break
-            if not valid:
-                continue
+    edges = [(u, v, data["weight"]) for u, v, data in topo.edges(data=True)]
+    adj = [[0] * n for _ in range(n)]
+    for u, v, data in topo.edges(data=True):
+        adj[u][v] = data["weight"]
+        adj[v][u] = data["weight"]
 
+    for configs in itertools.product(possible_configs, repeat=n):
+        if with_flavors:
+            if any(
+                configs[u][1] and configs[v][1] and data["weight"] > 0
+                for u, v, data in topo.edges(data=True)
+            ):
+                continue
             if all(c[1] for c in configs):
                 continue
 
         sorted_configs = tuple(sorted(configs))
-
         nodes = [QuiverNode(rank=c[0], is_flavor=c[1]) for c in configs]
-        edges = []
-        for u, v, data in topo.edges(data=True):
-            edges.append((u, v, data["weight"]))
-
         q = Quiver(nodes, edges)
         q.compute_excess()
 
@@ -304,23 +307,15 @@ def _process_single_topology(args):
             hb_dim = q.dim_hb()
             invariant_key = (cb_dim, hb_dim, sorted_configs)
 
-            is_isomorphic = False
+            is_iso = False
             if invariant_key in n_node_quivers:
-                for existing_q in n_node_quivers[invariant_key]:
-                    if check_isomorphism(q, existing_q):
-                        is_isomorphic = True
-                        break
+                is_iso = any(
+                    q.is_isomorphic(existing_q, include_rebalancing=False)
+                    for existing_q in n_node_quivers[invariant_key]
+                )
 
-            if not is_isomorphic:
-                if invariant_key not in n_node_quivers:
-                    n_node_quivers[invariant_key] = []
-                n_node_quivers[invariant_key].append(q)
-
-                adj = [[0] * n for _ in range(n)]
-                for u, v, data in topo.edges(data=True):
-                    adj[u][v] = data["weight"]
-                    adj[v][u] = data["weight"]
-
+            if not is_iso:
+                n_node_quivers.setdefault(invariant_key, []).append(q)
                 tasks.append(
                     {
                         "configs": configs,
@@ -362,13 +357,34 @@ def generate_quiver_tasks_for_n(
     mem_limit: float,
     max_terms: int,
     include_ugly: bool = False,
-    pool=None,
-) -> List[dict]:
-    """Generates all unique valid quiver tasks for a specific number of nodes."""
-    print(f"Generating topologies for {n} nodes...")
-    topologies = generate_connected_graphs(n, max_edges, pool=pool)
+    pool: Any = None,
+) -> list[dict[str, Any]]:
+    r"""Construct sorted quiver evaluation tasks for a fixed vertex count `n`.
 
-    tasks = []
+    Args:
+        n (int): Number of vertices in each quiver.
+        max_rank (int): Maximum rank $r_{\max}$ assigned to each vertex.
+        max_edges (int): Maximum edge multiplicity $w_{\max}$ between vertices.
+        max_order (int): Truncation order for Hilbert series expansions.
+        strict_hs (bool): Whether to raise an exception on invalid series.
+        num_cpus (int): Number of CPU threads allocated for complex quivers.
+        force_dfs (bool): Whether to force DFS evaluation over DP.
+        with_flavors (bool): Whether to include flavor vertex assignments.
+        compute_higgs (bool): Whether to evaluate Higgs branch Hilbert series.
+        mem_limit (float): Minimum free system RAM threshold in GB.
+        max_terms (int): Maximum polynomial term count in `PolySeries`.
+        include_ugly (bool, optional): Whether to retain ugly quivers alongside
+            good quivers. Defaults to False.
+        pool (Any, optional): Multiprocessing pool for topology enumeration.
+            Defaults to None.
+
+    Returns:
+        list[dict[str, Any]]: Sorted list of quiver evaluation task
+        dictionaries.
+    """
+    print(f"Generating topologies for {n} nodes...")
+    topologies = generate_connected_graphs(n, max_edges)
+
     topo_args = [
         (
             topo,
@@ -392,10 +408,10 @@ def generate_quiver_tasks_for_n(
     else:
         results = map(_process_single_topology, topo_args)
 
+    tasks: list[dict[str, Any]] = []
     for res_tasks in results:
         tasks.extend(res_tasks)
 
-    # Sort tasks for this node count
     tasks.sort(
         key=lambda t: (t["dimCB"], t["dimHB"], tuple(sorted(t["configs"])))
     )
@@ -403,14 +419,13 @@ def generate_quiver_tasks_for_n(
 
 
 def generate_quiver_db(
-    nodes: List[int],
+    nodes: list[int],
     max_rank: int,
     max_edges: int,
     max_order: int,
     output_path: str,
     strict_hs: bool = False,
-    num_cpus: int = None,
-    parallelize_hs: bool = False,
+    num_cpus: int | None = None,
     force_dfs: bool = False,
     with_flavors: bool = False,
     compute_higgs: bool = False,
@@ -418,15 +433,42 @@ def generate_quiver_db(
     max_terms: int = 10_000_000,
     include_ugly: bool = False,
 ) -> int:
+    r"""Execute parallel quiver enumeration, HS evaluation, and checkpointing.
+
+    Args:
+        nodes (list[int]): Vertex counts to enumerate.
+        max_rank (int): Maximum rank $r_{\max}$ per vertex.
+        max_edges (int): Maximum edge multiplicity $w_{\max}$ per edge.
+        max_order (int): Maximum $t$-expansion order for Hilbert series.
+        output_path (str): Output JSON database file path.
+        strict_hs (bool, optional): If True, raise on invalid series instead of
+            skipping. Defaults to False.
+        num_cpus (int | None, optional): Worker process / thread count.
+            Defaults to `multiprocessing.cpu_count()`.
+        force_dfs (bool, optional): If True, force DFS monopole evaluation.
+            Defaults to False.
+        with_flavors (bool, optional): If True, enumerate flavor node
+            combinations. Defaults to False.
+        compute_higgs (bool, optional): If True, compute Higgs branch Hilbert
+            series. Defaults to False.
+        mem_limit (float, optional): Minimum free RAM in GB for Higgs branch
+            evaluation. Defaults to 0.0.
+        max_terms (int, optional): Maximum intermediate terms in `PolySeries`.
+            Defaults to 10,000,000.
+        include_ugly (bool, optional): If True, include ugly quivers. Defaults
+            to False.
+
+    Returns:
+        int: Total number of quivers written to `output_path`.
+    """
     if num_cpus is None:
         num_cpus = multiprocessing.cpu_count()
 
     temp_fd, temp_path = tempfile.mkstemp(suffix=".json")
     print(f"Incremental results being saved to: {temp_path}")
 
-    import gc
-
     total_processed = 0
+    completed = False
 
     try:
         with os.fdopen(temp_fd, "w") as f_temp:
@@ -463,7 +505,9 @@ def generate_quiver_db(
                     complex_tasks = [t for t in tasks if t["is_complex"]]
 
                     print(
-                        f"Processing n={n} quivers: {len(simple_tasks)} simple, {len(complex_tasks)} complex"
+                        f"Processing n={n} quivers: "
+                        f"{len(simple_tasks)} simple, "
+                        f"{len(complex_tasks)} complex"
                     )
 
                     if simple_tasks:
@@ -503,27 +547,31 @@ def generate_quiver_db(
                             first = False
                             total_processed += 1
 
-                    # Checkpoint after each node count batch
                     f_temp.flush()
                     checkpoint_results(temp_path, output_path)
                     if total_processed > 0:
                         print(
-                            f"Checkpoint saved to {output_path} ({total_processed} quivers total)"
+                            f"Checkpoint saved to {output_path} "
+                            f"({total_processed} quivers total)"
                         )
 
             f_temp.write("\n]")
 
         shutil.move(temp_path, output_path)
+        completed = True
         return total_processed
-    except Exception as e:
-        print(f"\n[CRASH] Exception occurred! Attempting final checkpoint...")
-        checkpoint_results(temp_path, output_path)
-        print(f"Partial results preserved in: {output_path}")
-        print(f"Original temporary file remains at: {temp_path}")
-        raise e
+    finally:
+        if not completed and os.path.exists(temp_path):
+            print(
+                "\n[CRASH] Exception occurred! Attempting final checkpoint..."
+            )
+            checkpoint_results(temp_path, output_path)
+            print(f"Partial results preserved in: {output_path}")
+            print(f"Original temporary file remains at: {temp_path}")
 
 
-def main():
+def main() -> None:
+    """Parse command-line arguments and run the quiver database generator."""
     parser = argparse.ArgumentParser(
         description="Generate a database of valid (Good and connected) quivers."
     )
@@ -558,7 +606,7 @@ def main():
         "--num_cpus",
         type=int,
         default=None,
-        help="Number of CPUs to use for parallel HS computation (default: all available)",
+        help="Number of CPUs to use for parallel HS computation",
     )
     parser.add_argument(
         "--output",
@@ -569,12 +617,12 @@ def main():
     parser.add_argument(
         "--strict_hs",
         action="store_true",
-        help="Raise an error and crash if the HS does not start with 1 (otherwise silently skips invalid graphs)",
+        help="Raise an error if the HS does not start with 1",
     )
     parser.add_argument(
         "--parallelize_hs",
         action="store_true",
-        help="Parallelize within the HS computation (sequential quiver processing)",
+        help="Parallelize within the HS computation",
     )
     parser.add_argument(
         "--force_dfs",
@@ -584,12 +632,12 @@ def main():
     parser.add_argument(
         "--higgs",
         action="store_true",
-        help="Include Higgs Branch Hilbert Series computation using higgs.py",
+        help="Include Higgs Branch Hilbert Series computation",
     )
     parser.add_argument(
         "--with_flavors",
         action="store_true",
-        help="Attribute every node optionally as flavor flag (connected nodes cannot both be flavors)",
+        help="Include flavor node assignments (adjacent flavors disallowed)",
     )
     parser.add_argument(
         "--mem_limit",
@@ -601,22 +649,18 @@ def main():
         "--max_terms",
         type=int,
         default=None,
-        help="Hard cap on total term count in PolySeries (default: 10M, or 0 if mem_limit is 0.0)",
+        help="Hard cap on total term count in PolySeries",
     )
     parser.add_argument(
         "--ugly",
         action="store_true",
-        help="Include 'Ugly' quivers in the database (otherwise only 'Good' ones)",
+        help="Include 'Ugly' quivers in the database alongside 'Good' ones",
     )
 
     args = parser.parse_args()
 
-    # If mem_limit is 0.0 and max_terms is not explicitly given, disable it (max_terms=0)
     if args.max_terms is None:
-        if args.mem_limit == 0.0:
-            args.max_terms = 0
-        else:
-            args.max_terms = 10_000_000
+        args.max_terms = 0 if args.mem_limit == 0.0 else 10_000_000
 
     if args.nodes:
         nodes_list = sorted(args.nodes)
@@ -637,7 +681,6 @@ def main():
         args.output,
         strict_hs=args.strict_hs,
         num_cpus=args.num_cpus,
-        parallelize_hs=args.parallelize_hs,
         force_dfs=args.force_dfs,
         with_flavors=args.with_flavors,
         compute_higgs=args.higgs,
@@ -648,7 +691,8 @@ def main():
 
     quiver_type_str = "good and ugly" if args.ugly else "good"
     print(
-        f"Found and saved {num_found} unique {quiver_type_str} connected quivers to {args.output}"
+        f"Found and saved {num_found} unique {quiver_type_str} "
+        f"connected quivers to {args.output}"
     )
 
 

@@ -21,7 +21,16 @@ if TYPE_CHECKING:
 
 
 def _normalize_diagram_key(key: int | str) -> int | str:
-    """Normalize a diagram node identifier (e.g. ``0``, ``"Q0"``, ``"0"``)."""
+    """Normalize a diagram node identifier (e.g. ``0``, ``"Q0"``, ``"0"``).
+
+    Args:
+        key (int | str): Diagram node key (integer ID or ``"Q0"``/``"0"``
+            string alias).
+
+    Returns:
+        int | str: Integer node ID if parseable, otherwise the original string
+            key.
+    """
     if isinstance(key, int):
         return key
     if isinstance(key, str):
@@ -37,16 +46,42 @@ class _TheoryStore(dict):
     """Dictionary mapping integer node IDs (and ``'Q0'`` aliases) to Quivers."""
 
     def __getitem__(self, key: int | str) -> Quiver:
+        """Retrieves a stored quiver theory by integer ID or string alias.
+
+        Args:
+            key (int | str): Node ID or ``"Q0"`` string alias.
+
+        Returns:
+            Quiver: Stored quiver theory instance.
+        """
         norm = _normalize_diagram_key(key)
         return super().__getitem__(norm)
 
     def __contains__(self, key: object) -> bool:
+        """Checks whether a node ID or string alias exists in the store.
+
+        Args:
+            key (object): Candidate node ID or string alias.
+
+        Returns:
+            bool: True if the normalized key exists in the store.
+        """
         if isinstance(key, (int, str)):
             norm = _normalize_diagram_key(key)
             return super().__contains__(norm)
         return super().__contains__(key)
 
     def get(self, key: int | str, default: Any = None) -> Any:
+        """Returns the quiver theory for `key` if present, else `default`.
+
+        Args:
+            key (int | str): Node ID or ``"Q0"`` string alias.
+            default (Any, optional): Fallback value when `key` is absent.
+                Defaults to None.
+
+        Returns:
+            Any: Stored `Quiver` instance or `default`.
+        """
         norm = _normalize_diagram_key(key)
         return super().get(norm, default)
 
@@ -102,50 +137,97 @@ class BaseDiagram:
 
     @property
     def parent_quiver(self) -> Quiver:
-        """Compatibility property for legacy ``parent_quiver`` access."""
+        """Compatibility property for legacy ``parent_quiver`` access.
+
+        Returns:
+            Quiver: Root quiver theory of the diagram.
+        """
         return self.quiver
 
     @property
     def diagram(self) -> nx.DiGraph:
-        """Return the underlying NetworkX ``DiGraph`` (alias for ``graph``)."""
+        """Return the underlying NetworkX ``DiGraph`` (alias for ``graph``).
+
+        Returns:
+            nx.DiGraph: Directed transition graph.
+        """
         self._ensure_built()
         return self.graph
 
     @property
     def nodes(self) -> list[int]:
-        """Return the list of node IDs in the diagram."""
+        """Return the list of node IDs in the diagram.
+
+        Returns:
+            list[int]: Integer node IDs in the diagram.
+        """
         self._ensure_built()
         return list(self.graph.nodes())
 
     @property
     def edges(self) -> list[tuple[int, int, dict[str, Any]]]:
-        """Return the list of directed transition edges ``(u, v, data)``."""
+        """Return the list of directed transition edges ``(u, v, data)``.
+
+        Returns:
+            list[tuple[int, int, dict[str, Any]]]: Directed edges with
+                metadata dictionaries.
+        """
         self._ensure_built()
         return [(u, v, dict(d)) for u, v, d in self.graph.edges(data=True)]
 
     @property
     def theories(self) -> _TheoryStore:
-        """Return mapping of diagram node IDs (``0`` or ``'Q0'``) to Quivers."""
+        """Return mapping of diagram node IDs (``0`` or ``'Q0'``) to Quivers.
+
+        Returns:
+            _TheoryStore: Dictionary-like mapping of node IDs to `Quiver`
+                instances.
+        """
         self._ensure_built()
         return self.theory_store
 
     def __len__(self) -> int:
-        """Return the number of quiver theories in the diagram."""
+        """Return the number of quiver theories in the diagram.
+
+        Returns:
+            int: Number of distinct quiver theories.
+        """
         self._ensure_built()
         return len(self.theory_store)
 
     def __iter__(self) -> Iterator[int]:
-        """Iterate over the integer node IDs in the diagram."""
+        """Iterate over the integer node IDs in the diagram.
+
+        Returns:
+            Iterator[int]: Iterator over integer node IDs.
+        """
         self._ensure_built()
         return iter(self.theory_store)
 
     def __contains__(self, key: int | str) -> bool:
-        """Check whether a node ID (``0`` or ``'Q0'``) is in the diagram."""
+        """Check whether a node ID (``0`` or ``'Q0'``) is in the diagram.
+
+        Args:
+            key (int | str): Node ID or ``"Q0"`` string alias.
+
+        Returns:
+            bool: True if the node exists in the diagram.
+        """
         self._ensure_built()
         return key in self.theory_store
 
     def __getitem__(self, key: int | str) -> Quiver:
-        """Retrieve a Quiver by integer ID ``0`` or string label ``'Q0'``."""
+        """Retrieve a Quiver by integer ID ``0`` or string label ``'Q0'``.
+
+        Args:
+            key (int | str): Node ID or ``"Q0"`` string alias.
+
+        Returns:
+            Quiver: Stored quiver theory instance.
+
+        Raises:
+            KeyError: If `key` is not present in the diagram.
+        """
         self._ensure_built()
         if key not in self.theory_store:
             raise KeyError(
@@ -154,14 +236,37 @@ class BaseDiagram:
         return self.theory_store[key]
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
-        """Generate a Weisfeiler--Lehman graph hash for a quiver."""
+        """Generate a Weisfeiler--Lehman graph hash for a quiver.
+
+        Args:
+            quiver (Quiver): Quiver theory to hash.
+
+        Returns:
+            str: Hexadecimal Weisfeiler--Lehman graph hash.
+        """
         return quiver.get_wl_hash(include_rebalancing=True)
 
     def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
-        """Check whether two quivers are isomorphic."""
+        """Check whether two quivers are isomorphic.
+
+        Args:
+            quiver1 (Quiver): First quiver theory.
+            quiver2 (Quiver): Second quiver theory.
+
+        Returns:
+            bool: True if the two quivers are topologically isomorphic.
+        """
         return quiver1.is_isomorphic(quiver2, include_rebalancing=True)
 
     def _find_existing_node(self, quiver: Quiver) -> int | None:
+        """Searches for an existing node ID isomorphic to `quiver`.
+
+        Args:
+            quiver (Quiver): Candidate quiver theory.
+
+        Returns:
+            int | None: Matching integer node ID if present, otherwise None.
+        """
         q_hash = self._get_quiver_hash(quiver)
         if q_hash not in self.hash_map:
             return None
@@ -172,6 +277,14 @@ class BaseDiagram:
         return None
 
     def _add_quiver_node(self, quiver: Quiver) -> int:
+        """Inserts `quiver` into the diagram or returns its existing node ID.
+
+        Args:
+            quiver (Quiver): Quiver theory to register.
+
+        Returns:
+            int: Assigned or existing integer node ID.
+        """
         existing_id = self._find_existing_node(quiver)
         if existing_id is not None:
             return existing_id
@@ -539,11 +652,20 @@ class BaseDiagram:
         return None
 
     def _spine_summary_info(self) -> tuple[int, int] | None:
-        """Return ``(num_spines, max_spine_len)`` if supported by subclass."""
+        """Return ``(num_spines, max_spine_len)`` if supported by subclass.
+
+        Returns:
+            tuple[int, int] | None: Spine count and maximum spine length, or
+                None if not applicable.
+        """
         return None
 
     def __repr__(self) -> str:
-        """Return a concise single-line summary of the diagram."""
+        """Return a concise single-line summary of the diagram.
+
+        Returns:
+            str: Single-line developer summary string.
+        """
         cls_name = self.__class__.__name__
         if not self._built and len(self.theory_store) == 0:
             return f"{cls_name}(root={self.quiver!r}, built=False)"
@@ -566,7 +688,11 @@ class BaseDiagram:
         )
 
     def __str__(self) -> str:
-        """Return a human-readable multi-line summary of the diagram."""
+        """Return a human-readable multi-line summary of the diagram.
+
+        Returns:
+            str: Multi-line summary string.
+        """
         cls_name = self.__class__.__name__
         if not self._built and len(self.theory_store) == 0:
             return (
@@ -602,7 +728,11 @@ class BaseDiagram:
         return "\n".join(lines)
 
     def _repr_html_(self) -> str:
-        """Render an HTML summary table of the diagram for Jupyter notebooks."""
+        """Render an HTML summary table of the diagram for Jupyter notebooks.
+
+        Returns:
+            str: HTML summary table string.
+        """
         cls_name = self.__class__.__name__
         if not self._built and len(self.theory_store) == 0:
             return (
