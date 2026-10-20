@@ -159,7 +159,23 @@ class BaseQuotientSubtraction(BaseDeformer):
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
     ) -> list[tuple[str, Quiver]]:
-        """Resolve flexible quotient template arguments into pairs."""
+        """Resolve flexible quotient template arguments into pairs.
+
+        Args:
+            templates (list[tuple[str, Quiver]] | list[str] | str | Quiver):
+                Explicit template pairs, algebra family name(s), a single
+                template :class:`Quiver`, or ``None`` to query default
+                quotient templates. Defaults to None.
+            rank_limit (int): Maximum template rank when resolving templates
+                from :class:`~mqtools.generation.quotients.QuotientQuivers`.
+                Defaults to 10.
+            algebra (str | list[str] | None): Optional algebra filter when
+                ``templates`` is ``None``. Defaults to None.
+
+        Returns:
+            list[tuple[str, Quiver]]: Resolved list of
+            ``(name, template_quiver)`` pairs.
+        """
         from ..generation.quotients import QuotientQuivers
 
         is_os = (
@@ -205,7 +221,23 @@ class BaseQuotientSubtraction(BaseDeformer):
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
     ) -> Generator[SubtractionMatch]:
-        """Yield valid quotient subtractions as SubtractionMatch items."""
+        """Yield valid quotient subtractions as SubtractionMatch items.
+
+        Args:
+            templates (list[tuple[str, Quiver]] | list[str] | str | Quiver):
+                Quotient quiver templates available for subtraction. Defaults
+                to None.
+            keep_connected (bool): If True, only retain subtractions that
+                preserve connectivity of the parent quiver. Defaults to False.
+            rank_limit (int): Maximum template rank when resolving
+                ``templates``. Defaults to 10.
+            algebra (str | list[str] | None): Optional algebra filter when
+                ``templates`` is ``None``. Defaults to None.
+
+        Yields:
+            SubtractionMatch: Quotient subtraction match bundling
+            ``(name, union_subs, template)``.
+        """
         resolved_templates = self._resolve_quotient_templates(
             templates=templates, rank_limit=rank_limit, algebra=algebra
         )
@@ -344,6 +376,9 @@ class BaseQuotientSubtraction(BaseDeformer):
                 non-flavor gauge nodes.
             original_excess (dict): Mapping from gauge node index to initial
                 topological excess before subtraction.
+
+        Raises:
+            NotImplementedError: Always raised in the abstract base class.
         """
         raise NotImplementedError("Subclasses must implement _rebalance.")
 
@@ -362,7 +397,7 @@ class BaseQuotientSubtraction(BaseDeformer):
         rank_limit: int = 10,
         keep_connected: bool = False,
     ) -> Quiver:
-        r"""Applies subtraction to all subquivers in the union.
+        r"""Apply subtraction to all subquivers in the union.
 
         Returns the disjoint union of the resulting quivers, representing the
         union of the moduli spaces.
@@ -391,6 +426,12 @@ class BaseQuotientSubtraction(BaseDeformer):
 
         Returns:
             Quiver: Disjoint union of the subtracted quivers.
+
+        Raises:
+            ValueError: If ``template`` is omitted when applying a raw mapping
+                or :class:`SubQuiver`, if a :class:`SubQuiver` lacks a node
+                mapping, or if a string ``subquiver`` name matches no valid
+                subtraction.
         """
         if isinstance(subquiver, SubtractionMatch):
             template = subquiver.template
@@ -521,6 +562,16 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
+        r"""Rebalance a unitary quiver by attaching a $\text{U}(1)$ gauge node.
+
+        Args:
+            quiver (Quiver): Intermediate unframed quiver after rank
+                subtraction.
+            remaining_nodes (list[int]): Indices of surviving non-flavor gauge
+                nodes.
+            original_excess (dict): Mapping from surviving node index to its
+                pre-subtraction topological excess.
+        """
         # Adds a single U(1) gauge node
         u1_idx = quiver.n
         u1_node = QuiverNode(rank=1, is_rebalancing=True)
@@ -580,6 +631,21 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
+        r"""Rebalance a classical quotient subtraction via folding or splitting.
+
+        For $\text{USp}$ subtractions, splits the junction node $\text{U}(j)$
+        into $\text{U}(\lceil j/2 \rceil)$ and $\text{U}(\lfloor j/2 \rfloor)$.
+        For $\text{SO}$ subtractions, doubles the multiplicity of edges
+        incident to the junction node.
+
+        Args:
+            quiver (Quiver): Intermediate unframed quiver after rank
+                subtraction.
+            remaining_nodes (list[int]): Indices of surviving non-flavor gauge
+                nodes.
+            original_excess (dict): Mapping from surviving node index to its
+                pre-subtraction topological excess.
+        """
         quiver.graph_type = self.target_graph_type
         import math
 
@@ -651,6 +717,16 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
+        r"""Rebalance an orthosymplectic quiver by attaching a $C_1$ gauge node.
+
+        Args:
+            quiver (Quiver): Intermediate unframed quiver after rank
+                subtraction.
+            remaining_nodes (list[int]): Indices of surviving non-flavor gauge
+                nodes.
+            original_excess (dict): Mapping from surviving node index to its
+                pre-subtraction topological excess.
+        """
         # Adds a C1 (USp(2)) gauge node
         c1_idx = quiver.n
         # rank=1 for USp means USp(2), which is C1

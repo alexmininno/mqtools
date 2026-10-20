@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import re
 import warnings
+from collections.abc import Generator
 from typing import Any
 
 import sympy as sp
@@ -25,7 +26,16 @@ from mqtools.hilbert_series.result import (
 
 
 def _algebra_total_rank(algebra: Any) -> int | None:
-    """Compute the total Cartan rank of a simple or direct-sum Lie algebra."""
+    """Compute the total Cartan rank of a simple or direct-sum Lie algebra.
+
+    Args:
+        algebra (Any): Lie algebra string, direct-sum string, or `RootSpace`
+            instance.
+
+    Returns:
+        int | None: Total Cartan rank of the algebra, or `None` if
+            unspecified.
+    """
     from mqtools.liealgebras.root_space import RootSpace
 
     if algebra is None:
@@ -78,6 +88,12 @@ def rewrite_in_fugacities(
         SeriesResult | list: The rewritten series in the same container format
         (``SeriesResult`` for single expressions, ``list`` for coefficient
         lists).
+
+    Raises:
+        ValueError: If no fugacity mapping is found for a target algebra
+            string.
+        TypeError: If ``fugacity_map`` is neither a dictionary nor an algebra
+            string.
     """
     from mqtools.liealgebras.characters import (
         adjoint_character,
@@ -174,7 +190,15 @@ def rewrite_in_fugacities(
         )
         actual_map[key_sym] = val_sym
 
-    def _sub_and_powsimp(expr_item):
+    def _sub_and_powsimp(expr_item: Any) -> Any:
+        """Substitute fugacities and simplify exponents under `posify`.
+
+        Args:
+            expr_item (Any): Symbolic expression or scalar constant.
+
+        Returns:
+            Any: Substituted and exponent-simplified expression.
+        """
         if not hasattr(expr_item, "subs"):
             return expr_item
         subbed = expr_item.subs(actual_map)
@@ -220,6 +244,9 @@ def decompose_series_characters(
     Returns:
         list | dict: Decomposed series where polynomial coefficients are
         replaced by dictionaries mapping Dynkin label tuples to multiplicities.
+
+    Raises:
+        ValueError: If the target ``algebra`` is not specified.
     """
     from mqtools.liealgebras.characters import character_decomposition
     from mqtools.liealgebras.root_space import RootSpace
@@ -255,6 +282,15 @@ def decompose_series_characters(
         )
 
     def _decompose(c: Any) -> Any:
+        """Decompose a single graded coefficient into irreducible characters.
+
+        Args:
+            c (Any): Polynomial coefficient expression or scalar constant.
+
+        Returns:
+            Any: Dictionary of highest-weight multiplicities or scalar
+                constant.
+        """
         c_raw = c.expr if isinstance(c, SeriesResult) else c
         if c_raw == 0 or c_raw == 1 or isinstance(c_raw, (int, float)):
             return int(c_raw) if c_raw in (0, 1) else c_raw
@@ -386,7 +422,15 @@ def omega_z2_replace(
 
 
 def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
-    """Replace numbered symbol names ``z0`` with subscripted ``z_0``."""
+    """Replace numbered symbol names ``z0`` with subscripted ``z_0``.
+
+    Args:
+        expr (sp.Expr): Symbolic expression containing numbered variables.
+
+    Returns:
+        sp.Expr: Expression with numbered variables formatted as LaTeX
+            subscripts.
+    """
     if not hasattr(expr, "free_symbols"):
         return expr
     replacements = {}
@@ -400,7 +444,15 @@ def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
 
 
 def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
-    """Replace numbered symbol names ``z0`` with ``z(0)`` for Mathematica."""
+    """Replace numbered symbol names ``z0`` with ``z(0)`` for Mathematica.
+
+    Args:
+        expr (sp.Expr): Symbolic expression containing numbered variables.
+
+    Returns:
+        sp.Expr: Expression with numbered variables formatted as indexed
+            functions.
+    """
     if not hasattr(expr, "free_symbols"):
         return expr
     replacements = {}
@@ -539,12 +591,22 @@ def to_mathematica(
     return out
 
 
-def _detect_palindromic_prefix(coeffs, order):
+def _detect_palindromic_prefix(
+    coeffs: list[int], order: int
+) -> tuple[bool, int, int, list[int] | None]:
     """Check if a truncated coefficient array is a palindromic prefix.
 
     Checks if ``coeffs`` (up to ``order``) is the prefix of a palindromic
     (or anti-palindromic) array of some degree $D$.
     If it is, returns ``(True, D, sign, full_reconstructed_coeffs)``.
+
+    Args:
+        coeffs (list[int]): Truncated polynomial coefficients up to ``order``.
+        order (int): Maximum truncation degree.
+
+    Returns:
+        tuple[bool, int, int, list[int] | None]: Tuple
+            ``(is_palindromic, degree, sign, full_coeffs)``.
     """
     for deg in range(2 * order):
         if any(coeffs[i] != 0 for i in range(deg + 1, order + 1)):
@@ -591,14 +653,35 @@ def _detect_palindromic_prefix(coeffs, order):
     return False, 0, 0, None
 
 
-def _yield_a_vals(generators, max_sum):
+def _yield_a_vals(
+    generators: list[tuple[int, int]], max_sum: int
+) -> Generator[tuple[int, ...]]:
+    r"""Yield candidate denominator exponent tuples ordered by total weight.
+
+    Args:
+        generators (list[tuple[int, int]]): Pairs ``(degree, max_mult)`` from
+            the positive generators of the plethystic logarithm.
+        max_sum (int): Maximum sum of denominator exponents.
+
+    Yields:
+        tuple[int, ...]: Candidate exponent tuple $(a_1, \dots, a_k)$.
+    """
     if not generators:
         yield ()
         return
 
     k = len(generators)
 
-    def recurse(idx, remaining_sum):
+    def recurse(idx: int, remaining_sum: int) -> Generator[tuple[int, ...]]:
+        """Recursively partition `remaining_sum` across generator bounds.
+
+        Args:
+            idx (int): Current generator index.
+            remaining_sum (int): Remaining exponent sum to allocate.
+
+        Yields:
+            tuple[int, ...]: Partial exponent tuple for ``generators[idx:]``.
+        """
         if idx == k - 1:
             if remaining_sum <= generators[idx][1]:
                 yield (remaining_sum,)
@@ -611,7 +694,17 @@ def _yield_a_vals(generators, max_sum):
         yield from recurse(0, s)
 
 
-def _poly_mul_trunc(c1, c2, order):
+def _poly_mul_trunc(c1: list[int], c2: list[int], order: int) -> list[int]:
+    """Multiply two dense univariate polynomials truncated at degree `order`.
+
+    Args:
+        c1 (list[int]): First polynomial coefficient list.
+        c2 (list[int]): Second polynomial coefficient list.
+        order (int): Maximum degree to retain.
+
+    Returns:
+        list[int]: Truncated product coefficient list of length ``order + 1``.
+    """
     res = [0] * (order + 1)
     for i in range(len(c1)):
         if c1[i] == 0:
@@ -623,7 +716,17 @@ def _poly_mul_trunc(c1, c2, order):
     return res
 
 
-def _binomial_expansion(a, d, order):
+def _binomial_expansion(a: int, d: int, order: int) -> list[int]:
+    r"""Compute the truncated expansion of $(1 - t^d)^a$ up to degree `order`.
+
+    Args:
+        a (int): Non-negative integer exponent.
+        d (int): Generator degree step.
+        order (int): Maximum degree to retain.
+
+    Returns:
+        list[int]: Coefficient list of $(1 - t^d)^a$ truncated at ``order``.
+    """
     res = [0] * (order + 1)
     for k in range(a + 1):
         deg = d * k

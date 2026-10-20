@@ -4,6 +4,8 @@ Identifies articulation points in gauge graphs to factorize high-rank Hilbert
 series computations into independent lower-rank subquiver evaluations.
 """
 
+from typing import Any
+
 import networkx as nx
 
 from mqtools.quiver import Quiver
@@ -14,6 +16,12 @@ def find_cut_vertices(quiver: Quiver) -> set[int]:
 
     Only considers gauge nodes, as flavor nodes are essentially boundary
     conditions.
+
+    Args:
+        quiver (Quiver): The quiver graph to inspect.
+
+    Returns:
+        set[int]: Set of gauge node indices that act as articulation points.
     """
     # Create an induced subgraph of only gauge nodes
     gauge_nodes = [
@@ -29,11 +37,18 @@ def find_cut_vertices(quiver: Quiver) -> set[int]:
 
 
 def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
-    """Removes the cut vertex and finds components of remaining graph.
+    """Remove the cut vertex and find components of the remaining graph.
 
-    Returns a list of sets, where each set contains the nodes of a branch (tail)
-    including flavor nodes attached to the branch gauge nodes, PLUS the
-    cut_vertex.
+    Returns a list of sets, where each set contains the nodes of a branch
+    (tail) including flavor nodes attached to the branch gauge nodes, plus
+    ``cut_vertex``.
+
+    Args:
+        quiver (Quiver): The parent quiver graph.
+        cut_vertex (int): Articulation gauge node index.
+
+    Returns:
+        list[set[int]]: Node index sets for each branch sharing ``cut_vertex``.
     """
     gauge_nodes = [
         n
@@ -62,18 +77,36 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
 def group_isomorphic_branches(
     quiver: Quiver, branches: list[set[int]]
 ) -> list[tuple[set[int], list[dict[int, int]]]]:
-    """Groups branches that are structurally identical (isomorphic).
+    """Group branches that are structurally identical (isomorphic).
 
-    Returns a list of tuples: (branch_nodes, list_of_mappings).
-    Each mapping in list_of_mappings maps a node in the isomorphic branch
-    to the corresponding node in the representative branch.
+    Returns a list of tuples ``(branch_nodes, list_of_mappings)``. Each
+    mapping in ``list_of_mappings`` maps a node in the isomorphic branch to
+    the corresponding node in the representative branch.
+
+    Args:
+        quiver (Quiver): The parent quiver graph.
+        branches (list[set[int]]): Branch node sets returned by
+            :func:`decompose_branches`.
+
+    Returns:
+        list[tuple[set[int], list[dict[int, int]]]]: List of
+        ``(rep_branch, mappings)`` pairs for each isomorphism class.
     """
     # Create subgraphs for each branch
     branch_subgraphs = [quiver.graph.subgraph(b) for b in branches]
 
     # We define a node matching function that checks rank, algebra, and flavor
     # status, and _num_fluxes if present
-    def node_match(n1, n2):
+    def node_match(n1: dict[str, Any], n2: dict[str, Any]) -> bool:
+        """Compare two NetworkX node attribute dicts for branch isomorphism.
+
+        Args:
+            n1 (dict[str, Any]): First node attribute dictionary.
+            n2 (dict[str, Any]): Second node attribute dictionary.
+
+        Returns:
+            bool: True if both nodes share identical rank, algebra, and flags.
+        """
         d1 = n1.get("data")
         d2 = n2.get("data")
         if not d1 or not d2:
@@ -97,7 +130,16 @@ def group_isomorphic_branches(
             return match_base and nf1 == nf2
         return match_base
 
-    def edge_match(e1, e2):
+    def edge_match(e1: dict[str, Any], e2: dict[str, Any]) -> bool:
+        """Compare two NetworkX edge attribute dicts for weight equality.
+
+        Args:
+            e1 (dict[str, Any]): First edge attribute dictionary.
+            e2 (dict[str, Any]): Second edge attribute dictionary.
+
+        Returns:
+            bool: True if both edges have identical multiplicity weights.
+        """
         return e1.get("weight", 1) == e2.get("weight", 1)
 
     equivalence_classes = []

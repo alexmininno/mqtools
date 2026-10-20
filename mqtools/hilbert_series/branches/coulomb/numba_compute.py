@@ -4,6 +4,8 @@ Accelerates conformal dimension calculations and multi-variable polynomial
 convolutions over G-monopole flux configurations.
 """
 
+from __future__ import annotations
+
 import numpy as np
 
 # Numba imports
@@ -12,12 +14,30 @@ from numba.typed import Dict, List
 
 
 @njit
-def mixing_dim_2x_numba(m_u, m_v, edge_weight, rank_u, rank_v, edge_t):
+def mixing_dim_2x_numba(
+    m_u: np.ndarray,
+    m_v: np.ndarray,
+    edge_weight: int,
+    rank_u: int,
+    rank_v: int,
+    edge_t: int,
+) -> int:
     r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v).
 
     Calculates the mixing dimension between magnetic charges m_u and m_v
     localized at connected gauge nodes u,v, supporting packed charge pairs
     (q_u, q_v) and SO(2r+1) zero-weight terms encoded in edge_t.
+
+    Args:
+        m_u (np.ndarray): Magnetic flux vector at gauge node `u`.
+        m_v (np.ndarray): Magnetic flux vector at gauge node `v`.
+        edge_weight (int): Edge multiplicity connecting nodes `u` and `v`.
+        rank_u (int): Cartan rank of gauge node `u`.
+        rank_v (int): Cartan rank of gauge node `v`.
+        edge_t (int): Bit-packed edge mode and `(q_u, q_v)` charge pair.
+
+    Returns:
+        int: Twice the hypermultiplet mixing dimension $2\Delta(m_u, m_v)$.
     """
     t_mode = edge_t & 0xF
     q_u = (edge_t >> 4) & 0xFFF
@@ -52,28 +72,57 @@ def mixing_dim_2x_numba(m_u, m_v, edge_weight, rank_u, rank_v, edge_t):
 
 @njit
 def compute_dp_numba_branch(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    half_integer,
-    max_mem_gb,
-    bits_arr,
-    keep_node_flux=-1,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+    max_mem_gb: float,
+    bits_arr: np.ndarray,
+    keep_node_flux: int = -1,
+) -> tuple[np.ndarray, np.ndarray]:
     """Evaluates the unrefined Coulomb branch Hilbert series via DP.
 
     Uses Dynamic Programming (DP) state-compression over the quiver nodes,
     retaining the series factorized along a fixed topological branch partitioned
     by the magnetic fluxes of the branch node.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+        max_mem_gb (float): Memory limit in gigabytes for DP state tables.
+        bits_arr (np.ndarray): Bit widths allocated per node in packed DP keys.
+        keep_node_flux (int, optional): Index of the cut-vertex node whose flux
+            index is retained. Defaults to `-1`.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Pair `(out_keys, out_vals)` mapping
+            retained flux indices to their series coefficient arrays.
+
+    Raises:
+        MemoryError: If the active DP state dictionary exceeds `max_mem_gb`.
     """
     # Calculate shifts and masks for variable bit-packing
     shifts = np.zeros(num_nodes, dtype=np.int64)
@@ -199,25 +248,51 @@ def compute_dp_numba_branch(
 
 @njit
 def compute_dp_numba(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    half_integer,
-    max_mem_gb,
-    bits_arr,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+    max_mem_gb: float,
+    bits_arr: np.ndarray,
+) -> np.ndarray:
     """Evaluates the unrefined Coulomb branch Hilbert series via DP.
 
     Uses Dynamic Programming (DP) state-compression over the quiver nodes.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+        max_mem_gb (float): Memory limit in gigabytes for DP state tables.
+        bits_arr (np.ndarray): Bit widths allocated per node in packed DP keys.
+
+    Returns:
+        np.ndarray: Unrefined series coefficients up to `order_2x`.
+
+    Raises:
+        MemoryError: If the active DP state dictionary exceeds `max_mem_gb`.
     """
     # Calculate shifts and masks for variable bit-packing
     shifts = np.zeros(num_nodes, dtype=np.int64)
@@ -327,25 +402,49 @@ def compute_dp_numba(
 
 @njit
 def compute_dfs_numba_branch(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    half_integer,
-    keep_node_flux=-1,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+    keep_node_flux: int = -1,
+) -> tuple[np.ndarray, np.ndarray]:
     """Evaluates unrefined Coulomb branch Hilbert series via partitioned DFS.
 
     Uses Depth First Search (DFS) partitioned by the magnetic fluxes of a
     designated branch node.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+        keep_node_flux (int, optional): Index of the cut-vertex node whose flux
+            index is retained. Defaults to `-1`.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: Pair `(out_keys, out_vals)` mapping
+            retained flux indices to their series coefficient arrays.
     """
     series_size = np.int64(order_2x + offset + 201)
     if keep_node_flux == -1:
@@ -438,23 +537,44 @@ def compute_dfs_numba_branch(
 
 @njit
 def compute_dfs_numba(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    half_integer,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+) -> np.ndarray:
     """Evaluates unrefined Coulomb branch Hilbert series via DFS.
 
     Uses Depth First Search (DFS) over the quiver nodes.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+
+    Returns:
+        np.ndarray: Unrefined series coefficients up to `order_2x`.
     """
     series_size = np.int64(order_2x + offset + 1)
     total_res = np.zeros(order_2x + 1, dtype=np.int64)
@@ -537,23 +657,44 @@ def compute_dfs_numba(
 
 @njit(parallel=True)
 def compute_dfs_parallel_numba(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    half_integer,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+) -> np.ndarray:
     """Evaluates unrefined Coulomb branch Hilbert series via parallel DFS.
 
     Uses parallelized Depth First Search (DFS) across independent flux tasks.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+
+    Returns:
+        np.ndarray: Unrefined series coefficients up to `order_2x`.
     """
     series_size = np.int64(order_2x + offset + 1)
 
@@ -711,26 +852,52 @@ def compute_dfs_parallel_numba(
 
 @njit
 def compute_dfs_refined_numba(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    weight_shifts,
-    weight_offsets,
-    half_integer,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    weight_shifts: np.ndarray,
+    weight_offsets: np.ndarray,
+    half_integer: int,
+) -> Dict:
     """Evaluates refined Coulomb branch Hilbert series via Depth First Search.
 
     Returns a dictionary mapping packed topological fugacity weights to
     their series expansions.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        weight_shifts (np.ndarray): Bit shifts for packing topological fugacity
+            exponents.
+        weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
+            fluxes before bit packing.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+
+    Returns:
+        Dict: Numba typed dictionary mapping packed topological weight keys to
+            series coefficient arrays.
     """
     series_size = np.int64(order_2x + offset + 1)
     total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
@@ -829,26 +996,52 @@ def compute_dfs_refined_numba(
 
 @njit(parallel=True)
 def compute_dfs_parallel_refined_numba(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    weight_shifts,
-    weight_offsets,
-    half_integer,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    weight_shifts: np.ndarray,
+    weight_offsets: np.ndarray,
+    half_integer: int,
+) -> Dict:
     """Evaluates refined Coulomb branch Hilbert series via parallelized DFS.
 
     Returns a dictionary mapping packed topological fugacity weights to
     their series expansions.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        weight_shifts (np.ndarray): Bit shifts for packing topological fugacity
+            exponents.
+        weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
+            fluxes before bit packing.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+
+    Returns:
+        Dict: Numba typed dictionary mapping packed topological weight keys to
+            series coefficient arrays.
     """
     series_size = np.int64(order_2x + offset + 1)
 
@@ -1043,27 +1236,55 @@ def compute_dfs_parallel_refined_numba(
 
 @njit
 def compute_dfs_refined_numba_branch(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    weight_shifts,
-    weight_offsets,
-    half_integer,
-    keep_node_flux=-1,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    weight_shifts: np.ndarray,
+    weight_offsets: np.ndarray,
+    half_integer: int,
+    keep_node_flux: int = -1,
+) -> Dict:
     """Evaluates refined Coulomb branch Hilbert series via partitioned DFS.
 
     Partitions by a target branch node via Depth First Search (DFS),
     retaining topological fugacities.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        weight_shifts (np.ndarray): Bit shifts for packing topological fugacity
+            exponents.
+        weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
+            fluxes before bit packing.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+        keep_node_flux (int, optional): Index of the cut-vertex node whose flux
+            index is retained. Defaults to `-1`.
+
+    Returns:
+        Dict: Numba typed dictionary mapping packed topological weight keys to
+            2D arrays indexed by `(cut_flux_idx, t_power)`.
     """
     series_size = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:
@@ -1175,27 +1396,55 @@ def compute_dfs_refined_numba_branch(
 
 @njit(parallel=True)
 def compute_dfs_parallel_refined_numba_branch(
-    num_nodes,
-    order_2x,
-    ranks,
-    num_fluxes,
-    flux_arr,
-    dim2_arr,
-    coeff_arr,
-    edge_u,
-    edge_v,
-    edge_w,
-    edge_t,
-    offset,
-    weight_shifts,
-    weight_offsets,
-    half_integer,
-    keep_node_flux=-1,
-):
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    weight_shifts: np.ndarray,
+    weight_offsets: np.ndarray,
+    half_integer: int,
+    keep_node_flux: int = -1,
+) -> Dict:
     """Evaluates refined Coulomb branch Hilbert series via parallel DFS.
 
     Partitions by a target branch node via parallelized Depth First Search
     (DFS), retaining topological fugacities.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        ranks (np.ndarray): Array of gauge node ranks.
+        num_fluxes (np.ndarray): Number of dominant flux configurations per
+            node.
+        flux_arr (np.ndarray): Precomputed Weyl-ordered magnetic flux vectors.
+        dim2_arr (np.ndarray): Precomputed local monopole dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir prefactor Taylor
+            coefficients.
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Bit-packed edge type and charge flags.
+        offset (int): Index offset accommodating negative conformal dimensions.
+        weight_shifts (np.ndarray): Bit shifts for packing topological fugacity
+            exponents.
+        weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
+            fluxes before bit packing.
+        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
+            integer).
+        keep_node_flux (int, optional): Index of the cut-vertex node whose flux
+            index is retained. Defaults to `-1`.
+
+    Returns:
+        Dict: Numba typed dictionary mapping packed topological weight keys to
+            2D arrays indexed by `(cut_flux_idx, t_power)`.
     """
     series_size = np.int64(order_2x + offset + 1)
     if keep_node_flux == -1:

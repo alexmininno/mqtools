@@ -4,6 +4,10 @@ Constructs directed state-space graphs capturing elementary quiver
 deformations and leaf transitions across parent and daughter theories.
 """
 
+from __future__ import annotations
+
+from typing import Any
+
 import networkx as nx
 
 from ..deformation.deformer import QuiverDeformer
@@ -20,14 +24,28 @@ class DeformerDiagram(BaseDiagram):
     """
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
-        """Generates a graph hash for a quiver, ignoring is_rebalancing."""
+        """Generate a Weisfeiler--Lehman hash ignoring ``is_rebalancing``.
+
+        Args:
+            quiver (Quiver): The quiver graph to hash.
+
+        Returns:
+            str: Hexadecimal Weisfeiler--Lehman graph hash.
+        """
         return quiver.get_wl_hash(include_rebalancing=False)
 
     def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
-        """Override to ignore is_rebalancing in node matching.
+        """Check whether two quivers are isomorphic ignoring ``is_rebalancing``.
 
         Physically, quivers with the same rank and flavor structure are
         identical even if the rebalancing flag differs.
+
+        Args:
+            quiver1 (Quiver): First quiver graph.
+            quiver2 (Quiver): Second quiver graph.
+
+        Returns:
+            bool: True if ``quiver1`` and ``quiver2`` are isomorphic.
         """
         return quiver1.is_isomorphic(quiver2, include_rebalancing=False)
 
@@ -36,8 +54,8 @@ class DeformerDiagram(BaseDiagram):
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
         max_depth: int | None = None,
-    ):
-        """Recursively builds diagram by applying `QuiverDeformer`.
+    ) -> DeformerDiagram:
+        """Recursively build diagram by applying ``QuiverDeformer``.
 
         Valid transitions are retained only if the resulting quiver is:
         1. Connected.
@@ -54,6 +72,9 @@ class DeformerDiagram(BaseDiagram):
                 families to search for during subtraction.
             max_depth (int, optional): The maximum depth to traverse in the
                 deformation tree.
+
+        Returns:
+            DeformerDiagram: The populated diagram instance (``self``).
         """
         self._reset_state()
         root_id = self._add_quiver_node(self.quiver)
@@ -126,16 +147,19 @@ class DeformerDiagram(BaseDiagram):
         self._built = True
         return self
 
-    def plot(self, **kwargs):
-        """Renders the directed graph of valid quiver deformations.
+    def plot(self, **kwargs: Any) -> Any:
+        """Render the directed graph of valid quiver deformations.
 
         Nodes are labelled by their respective quiver geometries and connected
         by directed edges that correspond to the applied scaled Dynkin
         subtractions.
 
         Args:
-            **kwargs: Arbitrary keyword arguments passed directly to the
-                `BaseDiagram.plot` method.
+            **kwargs (Any): Arbitrary keyword arguments passed directly to the
+                ``BaseDiagram.plot`` method.
+
+        Returns:
+            Any: Result returned by :meth:`BaseDiagram.plot`.
         """
         self._ensure_built()
         if "title" not in kwargs:

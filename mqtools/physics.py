@@ -14,13 +14,29 @@ if TYPE_CHECKING:
 
 
 def _unpack_edge_weight(
-    w: int | tuple,
+    w: int | tuple[int, ...],
     u: int,
     v: int,
     is_u_flavor: bool = False,
     is_v_flavor: bool = False,
 ) -> tuple[int, int, int]:
-    """Unpack an edge weight into ``(multiplicity, q_u, q_v)``."""
+    """Unpack an edge weight into ``(multiplicity, q_u, q_v)``.
+
+    Args:
+        w (int | tuple[int, ...]): Raw edge weight stored on a ``Quiver``
+            multigraph edge, given either as an integer multiplicity or as a
+            charge tuple.
+        u (int): First endpoint node index of the edge.
+        v (int): Second endpoint node index of the edge.
+        is_u_flavor (bool, optional): Whether ``u`` is a flavor node
+            (``u < 0``). Defaults to ``False``.
+        is_v_flavor (bool, optional): Whether ``v`` is a flavor node
+            (``v < 0``). Defaults to ``False``.
+
+    Returns:
+        tuple[int, int, int]: Unpacked ``(multiplicity, q_u, q_v)`` tuple
+        aligned with endpoints ``u`` and ``v``.
+    """
     if not isinstance(w, tuple):
         return int(w), 1, 1
     if len(w) == 3:
@@ -42,7 +58,16 @@ def _unpack_edge_weight(
 
 
 def _has_non_unit_charges(quiver: Quiver) -> bool:
-    """Return True if any edge in the quiver carries non-unit U(1) charges."""
+    """Return True if any edge in the quiver carries non-unit U(1) charges.
+
+    Args:
+        quiver (Quiver): Quiver object whose gauge-gauge and gauge-flavor
+            edges are inspected.
+
+    Returns:
+        bool: ``True`` if any edge carries a hypermultiplet charge different
+        from 1, ``False`` otherwise.
+    """
     for u, v, data in quiver.graph.edges(data=True):
         w = data.get("weight", 1)
         if isinstance(w, tuple):

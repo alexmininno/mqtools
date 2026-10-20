@@ -122,7 +122,19 @@ def canonicalize_algebra(algebra: str | Any) -> str:
 
 
 def dim_of(algebra: str | Any) -> int:
-    """Returns the adjoint dimension of the specified Lie algebra."""
+    """Return the adjoint dimension of the specified Lie algebra.
+
+    Args:
+        algebra (str | Any): Lie algebra identifier, direct-sum string (e.g.
+            ``"A2 + U1"``), or sequence of component labels.
+
+    Returns:
+        int: Total dimension of the adjoint representation.
+
+    Raises:
+        ValueError: If ``algebra`` cannot be parsed as a recognized classical,
+            exceptional, or abelian Lie algebra.
+    """
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
         return sum(dim_of(c) for c in algebra.split(" + "))
@@ -154,12 +166,31 @@ def dim_of(algebra: str | Any) -> int:
 
 
 def dimension_of(algebra: str | Any) -> int:
-    """Alias for `dim_of` returning the adjoint dimension of a Lie algebra."""
+    """Return the adjoint dimension of a Lie algebra (alias for :func:`dim_of`).
+
+    Args:
+        algebra (str | Any): Lie algebra identifier, direct-sum string, or
+            sequence of component labels.
+
+    Returns:
+        int: Total dimension of the adjoint representation.
+    """
     return dim_of(algebra)
 
 
 def rank_of(algebra: str | Any) -> int:
-    """Returns the rank of a Lie algebra or direct sum of Lie algebras."""
+    """Return the rank of a Lie algebra or direct sum of Lie algebras.
+
+    Args:
+        algebra (str | Any): Lie algebra identifier, direct-sum string, or
+            sequence of component labels.
+
+    Returns:
+        int: Total rank of the Lie algebra.
+
+    Raises:
+        ValueError: If ``algebra`` is not a recognized Lie algebra identifier.
+    """
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
         return sum(rank_of(a) for a in algebra.split(" + "))
@@ -177,11 +208,18 @@ def rank_of(algebra: str | Any) -> int:
 
 
 def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:
-    """Converts a tuple of Dynkin labels from Bourbaki to Slansky numbering.
+    r"""Convert a tuple of Dynkin labels from Bourbaki to Slansky numbering.
 
-    While identical for the classical algebras (A, B, C, D) and F4,
-    the function correctly maps the specific permutations required for
-    the exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
+    While identical for the classical algebras ($A_n$, $B_n$, $C_n$, $D_n$)
+    and $F_4$, the function maps the specific permutations required for the
+    exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
+
+    Args:
+        algebra (str): Simple Lie algebra identifier.
+        highest_weight (tuple): Dynkin label tuple in Bourbaki ordering.
+
+    Returns:
+        tuple: Dynkin label tuple in Slansky ordering.
     """
     if isinstance(highest_weight, list):
         highest_weight = tuple(highest_weight)
@@ -233,9 +271,16 @@ def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:
 
 
 def dynkin_slansky_to_bourbaki(algebra: str, highest_weight: tuple) -> tuple:
-    """Converts a tuple of Dynkin labels from Slansky to Bourbaki numbering.
+    """Convert a tuple of Dynkin labels from Slansky to Bourbaki numbering.
 
     Applies the inverse permutation to restore standard Bourbaki ordering.
+
+    Args:
+        algebra (str): Simple Lie algebra identifier.
+        highest_weight (tuple): Dynkin label tuple in Slansky ordering.
+
+    Returns:
+        tuple: Dynkin label tuple in Bourbaki ordering.
     """
     if isinstance(highest_weight, list):
         highest_weight = tuple(highest_weight)
@@ -282,8 +327,8 @@ def find_lie_algebras_by_dimension(
     target_dim: int,
     target_rank: int | None = None,
     include_u1: bool = False,
-):
-    r"""Identifies Lie algebra combinations of dimension `target_dim`.
+) -> list[str]:
+    r"""Identify Lie algebra combinations of dimension ``target_dim``.
 
     Args:
         target_dim (int): Target total adjoint dimension.
@@ -294,7 +339,7 @@ def find_lie_algebras_by_dimension(
 
     Returns:
         list[str]: Formatted semisimple/reductive Lie algebra strings matching
-            `target_dim` and `target_rank`.
+        ``target_dim`` and ``target_rank``.
     """
     valid_algebras = []
     if include_u1:
@@ -322,8 +367,20 @@ def find_lie_algebras_by_dimension(
 
     # Recursive backtracking to find combinations that exactly sum to target_dim
     def find_combinations(
-        idx, current_dim_sum, current_rank_sum, current_mults
-    ):
+        idx: int,
+        current_dim_sum: int,
+        current_rank_sum: int,
+        current_mults: list[int],
+    ) -> None:
+        """Recursively enumerate algebra multiplicities matching target_dim.
+
+        Args:
+            idx (int): Current index into ``valid_algebras``.
+            current_dim_sum (int): Accumulated adjoint dimension sum.
+            current_rank_sum (int): Accumulated rank sum.
+            current_mults (list[int]): Multiplicity counts assigned to
+                algebras up to ``idx - 1``.
+        """
         if current_dim_sum == target_dim:
             if target_rank is None or current_rank_sum == target_rank:
                 full_mults = current_mults + [0] * (
@@ -365,11 +422,18 @@ def find_lie_algebras_by_dimension(
 
 
 def get_slansky_permutation(comps: list) -> list:
-    """Returns index permutation P mapping Slansky nodes to Bourbaki indices.
+    """Return index permutation P mapping Slansky nodes to Bourbaki indices.
 
-    `P[i]` is the Bourbaki index corresponding to the i-th Slansky node.
-    Correctly handles product algebras by shifting the indices of each
-    component.
+    ``P[i]`` is the Bourbaki index corresponding to the ``i``-th Slansky node.
+    Handles product algebras by shifting the indices of each component.
+
+    Args:
+        comps (list): Ordered list of simple or ``"U1"`` component algebra
+            labels.
+
+    Returns:
+        list: Zero-based permutation indices mapping Slansky order to Bourbaki
+        order.
     """
     perm = []
     offset = 0

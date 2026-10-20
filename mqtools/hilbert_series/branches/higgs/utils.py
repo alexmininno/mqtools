@@ -4,6 +4,11 @@ Provides residue polynomial classes and Dynkin label generators for fundamental
 and adjoint representations of classical and exceptional gauge algebras.
 """
 
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
 from mqtools.liealgebras import (
     adjoint_highest_weight,
     dynkin_bourbaki_to_slansky,
@@ -12,7 +17,12 @@ from mqtools.liealgebras import (
 from mqtools.liealgebras.characters import irrep_character
 
 
-def get_dynkin(algebra, rank, irrep="fundamental", slansky: bool = False):
+def get_dynkin(
+    algebra: str,
+    rank: int,
+    irrep: str = "fundamental",
+    slansky: bool = False,
+) -> list[int]:
     """Returns the Dynkin labels for a given representation.
 
     Args:
@@ -85,7 +95,11 @@ class ResPoly:
     extraction in Higgs branch contour integrals.
     """
 
-    def __init__(self, data_dict, fugacities):
+    def __init__(
+        self,
+        data_dict: dict[tuple[int, ...], Any],
+        fugacities: list[Any],
+    ) -> None:
         """Initializes the polynomial from monomial weight mappings.
 
         Args:
@@ -99,26 +113,36 @@ class ResPoly:
         self.vals = list(data_dict.values())
 
     @property
-    def actual_vars(self):
-        """Compatibility property for legacy actual_vars attribute."""
+    def actual_vars(self) -> list[Any]:
+        """Compatibility property for legacy actual_vars attribute.
+
+        Returns:
+            list[Any]: Coordinate symbols indexing the exponent vectors.
+        """
         return self.fugacities
 
-    def get_constant_term(self):
+    def get_constant_term(self) -> Any:
         """Evaluates and returns the constant term of the polynomial.
 
         Returns the zero-weight coefficient corresponding to the
         gauge-invariant residue evaluated over the maximal torus.
+
+        Returns:
+            Any: Zero-weight gauge-invariant residue coefficient.
         """
         if not self.fugacities:
             return sum(self.data_dict.values())
         zero_key = tuple([0] * len(self.fugacities))
         return self.data_dict.get(zero_key, 0.0)
 
-    def to_sympy(self):
+    def to_sympy(self) -> Any:
         """Converts the dictionary-based polynomial into a `sympy` expression.
 
         Applies exact integer casting for numerical coefficients evaluated
         within machine precision bounds.
+
+        Returns:
+            Any: Converted SymPy polynomial expression or scalar constant.
         """
         import sympy as sp
 
@@ -139,7 +163,11 @@ class ResPoly:
         return expr
 
     def to_latex(self) -> str:
-        """Return LaTeX string of the residue polynomial."""
+        """Return LaTeX string of the residue polynomial.
+
+        Returns:
+            str: LaTeX representation of the residue polynomial.
+        """
         from mqtools.hilbert_series.result import SeriesResult
 
         return SeriesResult(
@@ -147,7 +175,11 @@ class ResPoly:
         ).to_latex()
 
     def to_mathematica(self) -> str:
-        """Return Mathematica string of the residue polynomial."""
+        """Return Mathematica string of the residue polynomial.
+
+        Returns:
+            str: Mathematica representation of the residue polynomial.
+        """
         from mqtools.hilbert_series.result import SeriesResult
 
         return SeriesResult(
@@ -155,19 +187,31 @@ class ResPoly:
         ).to_mathematica()
 
     def __str__(self) -> str:
-        """Return string representation of the residue polynomial."""
+        """Return string representation of the residue polynomial.
+
+        Returns:
+            str: Human-readable string of the residue polynomial.
+        """
         from mqtools.hilbert_series.result import SeriesResult
 
         return str(SeriesResult(self.to_sympy(), fugacities=self.fugacities))
 
     def __repr__(self) -> str:
-        """Return unambiguous representation of the residue polynomial."""
+        """Return unambiguous representation of the residue polynomial.
+
+        Returns:
+            str: Unambiguous string representation of the residue polynomial.
+        """
         from mqtools.hilbert_series.result import SeriesResult
 
         return repr(SeriesResult(self.to_sympy(), fugacities=self.fugacities))
 
     def _repr_latex_(self) -> str:
-        """Return math-mode LaTeX representation for Jupyter display."""
+        """Return math-mode LaTeX representation for Jupyter display.
+
+        Returns:
+            str: Math-mode LaTeX string for Jupyter rendering.
+        """
         from mqtools.hilbert_series.result import SeriesResult
 
         return SeriesResult(
@@ -176,14 +220,14 @@ class ResPoly:
 
 
 def higgs_bifundamental_character(
-    u_algebra,
-    u_highest_weight,
-    v_algebra,
-    v_highest_weight,
-    u_fugacities,
-    v_fugacities,
+    u_algebra: str,
+    u_highest_weight: Sequence[int],
+    v_algebra: str,
+    v_highest_weight: Sequence[int],
+    u_fugacities: Sequence[Any],
+    v_fugacities: Sequence[Any],
     slansky: bool = False,
-):
+) -> Any:
     r"""Evaluates the character polynomial for a bifundamental hypermultiplet.
 
     The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.

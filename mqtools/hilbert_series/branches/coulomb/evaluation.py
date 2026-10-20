@@ -4,7 +4,11 @@ Computes magnetic lattice sums, Weyl group symmetry factors, topological
 fugacity weightings, and cut-vertex branch recombinations.
 """
 
+from __future__ import annotations
+
 import itertools
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import networkx as nx
 
@@ -35,10 +39,29 @@ from .utils import (
 )
 
 
+if TYPE_CHECKING:
+    from mqtools.quiver import Quiver
+
+
 def _resolve_refined_set(
-    quiver, refined, unrefine_nodes=None, fugacities=None
+    quiver: Quiver,
+    refined: bool | Sequence[int] | set[int],
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
 ) -> set[int]:
-    """Resolve the active set of refined gauge node indices."""
+    """Resolve the active set of refined gauge node indices.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        refined (bool | Sequence[int] | set[int]): Refinement specification.
+        unrefine_nodes (Sequence[int] | int | None): Node indices to exclude
+            from refinement. Defaults to None.
+        fugacities (dict | Sequence | None): Custom topological fugacity
+            mapping. Defaults to None.
+
+    Returns:
+        set[int]: Set of gauge node indices retaining topological fugacities.
+    """
     all_gauge = sorted(
         u
         for u in quiver.graph.nodes()
@@ -75,25 +98,25 @@ def _resolve_refined_set(
 
 
 def _evaluate_hs_coulomb(
-    quiver,
-    max_flux=None,
-    order=10,
-    decoupling_node=None,
-    as_list=True,
-    max_mem_gb=0.0,
-    dp_width_threshold=5,
-    dp_state_threshold=1000000,
-    num_cpus=1,
-    force_dfs=False,
-    refined=False,
-    half_integer=False,
-    double_charge=False,
-    is_branch_eval=False,
-    cut_vertex=None,
-    unrefine_nodes=None,
-    fugacities=None,
-):
-    """Numba-optimized Coulomb Branch Hilbert Series computation.
+    quiver: Quiver,
+    max_flux: int | None = None,
+    order: int | float = 10,
+    decoupling_node: int | bool | None = None,
+    as_list: bool = True,
+    max_mem_gb: float = 0.0,
+    dp_width_threshold: int = 5,
+    dp_state_threshold: int = 1000000,
+    num_cpus: int = 1,
+    force_dfs: bool = False,
+    refined: bool | Sequence[int] | set[int] = False,
+    half_integer: bool = False,
+    double_charge: bool = False,
+    is_branch_eval: bool = False,
+    cut_vertex: int | None = None,
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
+) -> list | sp.Expr | tuple:
+    """Compute the Numba-optimized Coulomb branch Hilbert series.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -133,7 +156,11 @@ def _evaluate_hs_coulomb(
 
     Returns:
         list | sp.Expr | tuple: Evaluated Hilbert series coefficients, symbolic
-            series, or branch evaluation tuple.
+        series, or branch evaluation tuple.
+
+    Raises:
+        ValueError: If ``is_branch_eval`` is True and ``cut_vertex`` is a
+            flavor node.
     """
     if max_flux is None:
         max_flux = order
@@ -1172,23 +1199,57 @@ def _evaluate_hs_coulomb(
 
 
 def _average_twisted_hs(
-    quiver,
-    group,
-    max_flux,
-    order,
-    decoupling_node,
-    as_list,
-    max_mem_gb,
-    dp_width_threshold,
-    dp_state_threshold,
-    num_cpus,
-    force_dfs,
-    refined,
-    half_integer,
-    double_charge,
-    unrefine_nodes=None,
-    fugacities=None,
-):
+    quiver: Quiver,
+    group: Sequence[Sequence[Sequence[int]]],
+    max_flux: int | None,
+    order: int | float,
+    decoupling_node: int | bool | None,
+    as_list: bool,
+    max_mem_gb: float,
+    dp_width_threshold: int,
+    dp_state_threshold: int,
+    num_cpus: int,
+    force_dfs: bool,
+    refined: bool | Sequence[int] | set[int],
+    half_integer: bool,
+    double_charge: bool,
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
+) -> list[int] | sp.Expr:
+    r"""Average the twisted Coulomb branch monopole formula over a finite group.
+
+    Evaluates the Burnside/Molien average $\frac{1}{|\Gamma|} \sum_{g \in
+    \Gamma} \mathrm{HS}_g(t; \vec{z})$ across all permutation elements $g \in
+    \Gamma$ and identifies topological fugacities along $\Gamma$-orbits.
+
+    Args:
+        quiver (Quiver): The parent quiver graph.
+        group (Sequence[Sequence[Sequence[int]]]): Finite permutation subgroup
+            elements in disjoint cycle notation.
+        max_flux (int | None): Maximum monopole flux per gauge node.
+        order (int | float): Series truncation order in $t$.
+        decoupling_node (int | bool | None): Pivotal node index or flag for
+            decoupling the overall $\text{U}(1)$ factor.
+        as_list (bool): If True, returns unrefined series coefficients as a
+            list.
+        max_mem_gb (float): Memory cap in gigabytes for DP state tables.
+        dp_width_threshold (int): Maximum cutwidth before switching to DFS.
+        dp_state_threshold (int): Maximum state count before switching to DFS.
+        num_cpus (int): Number of parallel CPU threads for Numba DFS kernels.
+        force_dfs (bool): If True, forces depth-first search summation.
+        refined (bool | Sequence[int] | set[int]): Refinement specification.
+        half_integer (bool): If True, evaluates the half-integer magnetic flux
+            sector.
+        double_charge (bool): If True, rescales powers of $t$ by 2.
+        unrefine_nodes (Sequence[int] | int | None): Node indices to exclude
+            from refinement. Defaults to None.
+        fugacities (dict | Sequence | None): Custom topological fugacity
+            mapping. Defaults to None.
+
+    Returns:
+        list[int] | sp.Expr: Orbit-averaged wreathed Coulomb branch Hilbert
+        series.
+    """
     import logging
 
     from tqdm import tqdm
@@ -1338,23 +1399,68 @@ def _average_twisted_hs(
 
 
 def _evaluate_hs_twisted_element(
-    quiver,
-    element,
-    max_flux,
-    order,
-    decoupling_node=None,
-    as_list=True,
+    quiver: Quiver,
+    element: Sequence[Sequence[int]],
+    max_flux: int | None,
+    order: int | float,
+    decoupling_node: int | bool | None = None,
+    as_list: bool = True,
     max_mem_gb: float = 0.0,
-    dp_width_threshold=5,
-    dp_state_threshold=1000000,
-    num_cpus=1,
-    force_dfs=False,
-    refined=False,
-    half_integer=False,
-    double_charge=False,
-    is_branch_eval=False,
-    cut_cycle_nodes=None,
-):
+    dp_width_threshold: int = 5,
+    dp_state_threshold: int = 1000000,
+    num_cpus: int = 1,
+    force_dfs: bool = False,
+    refined: bool | Sequence[int] | set[int] = False,
+    half_integer: bool = False,
+    double_charge: bool = False,
+    is_branch_eval: bool = False,
+    cut_cycle_nodes: Sequence[int] | None = None,
+) -> list[int] | sp.Expr | tuple[Any, ...]:
+    r"""Evaluate the Coulomb branch monopole formula twisted by an element $g$.
+
+    Restricts magnetic fluxes $\vec{m}$ to the $g$-invariant sublattice where
+    $m_{g(u)} = m_u$ along each cycle of $g$ and sums the folded conformal
+    dimension and Casimir factors.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        element (Sequence[Sequence[int]]): Permutation element in cycle
+            notation.
+        max_flux (int | None): Maximum monopole flux per gauge node.
+        order (int | float): Series truncation order in $t$.
+        decoupling_node (int | bool | None): Node index or flag for decoupling
+            the overall $\text{U}(1)$ factor. Defaults to None.
+        as_list (bool): If True, returns unrefined series coefficients as a
+            list. Defaults to True.
+        max_mem_gb (float): Memory cap in gigabytes for DP state tables.
+            Defaults to 0.0.
+        dp_width_threshold (int): Maximum cutwidth before switching to DFS.
+            Defaults to 5.
+        dp_state_threshold (int): Maximum state count before switching to DFS.
+            Defaults to 1000000.
+        num_cpus (int): Number of parallel CPU threads for Numba DFS kernels.
+            Defaults to 1.
+        force_dfs (bool): If True, forces depth-first search summation.
+            Defaults to False.
+        refined (bool | Sequence[int] | set[int]): Refinement specification.
+            Defaults to False.
+        half_integer (bool): If True, evaluates the half-integer magnetic flux
+            sector. Defaults to False.
+        double_charge (bool): If True, rescales powers of $t$ by 2. Defaults
+            to False.
+        is_branch_eval (bool): Internal flag for cut-cycle branch evaluation.
+            Defaults to False.
+        cut_cycle_nodes (Sequence[int] | None): Nodes belonging to the cut
+            cycle during branch decomposition. Defaults to None.
+
+    Returns:
+        list[int] | sp.Expr | tuple[Any, ...]: Twisted Hilbert series
+        coefficients, symbolic series, or branch evaluation tuple.
+
+    Raises:
+        ValueError: If an invalid cut-cycle configuration or unsupported node
+            attribute is encountered during twisted evaluation.
+    """
     refined_set = _resolve_refined_set(quiver, refined)
     is_refined = len(refined_set) > 0
 
@@ -1578,7 +1684,18 @@ def _evaluate_hs_twisted_element(
                 offset = max(200, 10 * order)
 
                 # Group branches into orbits under element
-                def apply_g(node_idx, element):
+                def apply_g(
+                    node_idx: int, element: Sequence[Sequence[int]]
+                ) -> int:
+                    r"""Return the image of ``node_idx`` under ``element``.
+
+                    Args:
+                        node_idx (int): Quiver node index.
+                        element (Sequence[Sequence[int]]): Disjoint cycle list.
+
+                    Returns:
+                        int: Mapped node index $g(\text{node\_idx})$.
+                    """
                     for c in element:
                         if node_idx in c:
                             idx = c.index(node_idx)

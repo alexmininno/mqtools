@@ -11,7 +11,21 @@ from .t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp, t_usp_prime
 
 
 def _normalize_central_node_type(central_node_type: str) -> str:
-    """Normalize central node algebra aliases to canonical merger keys."""
+    """Normalize central node algebra aliases to canonical merger keys.
+
+    Args:
+        central_node_type (str): Raw central gauge group type string (e.g.,
+            ``'u'``, ``'su'``, ``'so_even'``, ``'so_odd'``, ``'usp'``,
+            ``'usp_prime'``).
+
+    Returns:
+        str: Canonical central node type key (``'U'``, ``'SO_even'``,
+        ``'SO_odd'``, ``'USp'``, or ``'USp_prime'``).
+
+    Raises:
+        ValueError: If ``central_node_type`` is empty or not a supported gauge
+            group alias.
+    """
     if not isinstance(central_node_type, str) or not central_node_type.strip():
         raise ValueError(f"Unknown central_node_type: {central_node_type!r}")
     compact = re.sub(r"\s+", "", central_node_type.strip().upper())

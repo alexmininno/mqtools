@@ -4,6 +4,10 @@ Builds partially ordered sets of theories reachable via affine Dynkin and
 quotient quiver subtractions, mapping the geometry of moduli spaces.
 """
 
+from __future__ import annotations
+
+from typing import Any
+
 from ..deformation.subtraction import QuiverSubtraction
 from .base import BaseDiagram
 
@@ -24,15 +28,15 @@ class HasseDiagram(BaseDiagram):
         quotient_templates: list[tuple] | None = None,
         quotient_depth_limit: int = 0,
         allowed_transitions: list[str] | None = None,
-    ):
-        """Recursively builds the Hasse diagram by applying `QuiverSubtraction`.
+    ) -> HasseDiagram:
+        """Recursively build the Hasse diagram via ``QuiverSubtraction``.
 
         It starts with the parent quiver at the root and recursively finds all
         valid affine subtractions. The result is a directed acyclic graph
         mapping the hierarchy of accessible quivers. If quotient transitions
-        are enabled via `allowed_transitions`, it will also evaluate and branch
-        the graph using quotient subtractions for the provided
-        `quotient_templates`, represented visually by dashed edges.
+        are enabled via ``allowed_transitions``, it will also evaluate and
+        branch the graph using quotient subtractions for the provided
+        ``quotient_templates``, represented visually by dashed edges.
 
         Args:
             rank_limit (int): The maximum rank of affine Dynkin templates to
@@ -48,6 +52,9 @@ class HasseDiagram(BaseDiagram):
             allowed_transitions (List[str], optional): List of allowed
                 transitions, e.g., ["kraft_procesi", "unitary", "classical",
                 "orthosymplectic"].
+
+        Returns:
+            HasseDiagram: The populated Hasse diagram instance (``self``).
         """
         if allowed_transitions is None:
             allowed_transitions = ["kraft_procesi"]
@@ -175,8 +182,8 @@ class HasseDiagram(BaseDiagram):
         self._built = True
         return self
 
-    def plot(self, **kwargs):
-        """Renders the topological structure of the computed Hasse diagram.
+    def plot(self, **kwargs: Any) -> Any:
+        """Render the topological structure of the computed Hasse diagram.
 
         This method visually instantiates the partially ordered set of theories
         computed via quiver subtraction. It inherits the graph generation
@@ -184,9 +191,12 @@ class HasseDiagram(BaseDiagram):
         topological presentation properties characteristic of Hasse diagrams.
 
         Args:
-            **kwargs: Arbitrary keyword arguments parsed to the underlying
-                plotting backend. Overrides default title and color if
-                specified.
+            **kwargs (Any): Arbitrary keyword arguments passed to the
+                underlying plotting backend. Overrides default title and color
+                if specified.
+
+        Returns:
+            Any: Result returned by :meth:`BaseDiagram.plot`.
         """
         self._ensure_built()
         if "title" not in kwargs:
@@ -215,7 +225,12 @@ class HasseDiagram(BaseDiagram):
         return NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
 
     def _spine_summary_info(self) -> tuple[int, int]:
-        """Return ``(num_spines, max_spine_len)`` for this Hasse diagram."""
+        """Return ``(num_spines, max_spine_len)`` for this Hasse diagram.
+
+        Returns:
+            tuple[int, int]: Number of extracted spines and maximum spine
+            length.
+        """
         spines = self.get_spines()
         max_len = max((len(v) for v in spines.values()), default=0)
         return len(spines), max_len

@@ -87,7 +87,16 @@ def sort_algebra_labels(labels: list[str]) -> list[str]:
     """
     priority = {"A": 1, "D": 2, "E": 3, "C": 4, "B": 5, "F": 6, "G": 7}
 
-    def get_key(label):
+    def get_key(label: str) -> tuple[int, int, str]:
+        """Compute the sorting key tuple for a Lie algebra label.
+
+        Args:
+            label (str): Algebra label string.
+
+        Returns:
+            tuple[int, int, str]: Tuple ``(series_priority, is_affine,
+            label)``.
+        """
         match = re.search(r"^([A-G])", label)
         if match:
             alg = match.group(1)
@@ -131,7 +140,19 @@ _INLINE_FLAVOR_RE = re.compile(r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\])\s*\)$")
 def _parse_single_node_token(
     token: str,
 ) -> tuple[Any, int, Any | None]:
-    """Parse a single node token (with optional ``@`` loop or inline flavor)."""
+    """Parse a single node token (with optional ``@`` loop or inline flavor).
+
+    Args:
+        token (str): Node specification token.
+
+    Returns:
+        tuple[Any, int, Any | None]: Tuple
+            ``(node, self_loop_weight, inline_flavor_node)``.
+
+    Raises:
+        ValueError: If ``token`` cannot be parsed as a valid node
+            specification.
+    """
     from .core import QuiverNode
 
     m = _NODE_WITH_LOOP_RE.match(token)
@@ -158,7 +179,17 @@ def _parse_single_node_token(
 
 
 def _parse_edge_connector(conn: str) -> int | tuple[int, int]:
-    """Parse an edge connector string into a weight or charge tuple."""
+    """Parse an edge connector string into a weight or charge tuple.
+
+    Args:
+        conn (str): Edge connector string.
+
+    Returns:
+        int | tuple[int, int]: Edge multiplicity or directed charge tuple.
+
+    Raises:
+        ValueError: If ``conn`` is not a supported edge connector.
+    """
     c = conn.strip()
     if c == "-":
         return 1
@@ -176,7 +207,19 @@ def _parse_edge_connector(conn: str) -> int | tuple[int, int]:
 def _parse_quiver_string(
     spec: str,
 ) -> tuple[list[Any], list[tuple[int, int, Any]]]:
-    """Parse a linear quiver string into node and edge lists."""
+    """Parse a linear quiver string into node and edge lists.
+
+    Args:
+        spec (str): Quiver string specification.
+
+    Returns:
+        tuple[list[Any], list[tuple[int, int, Any]]]: Parsed node list and
+            weighted edge list.
+
+    Raises:
+        ValueError: If ``spec`` contains an empty or malformed node or edge
+            token.
+    """
     parts = _EDGE_TOKEN_RE.split(spec.strip())
     nodes: list[Any] = []
     edges: list[tuple[int, int, Any]] = []
@@ -216,7 +259,14 @@ def _parse_quiver_string(
 
 
 def _format_edge_ascii(weight: Any) -> str:
-    """Format an edge weight as an ASCII connector."""
+    """Format an edge weight as an ASCII connector.
+
+    Args:
+        weight (Any): Integer multiplicity or charge tuple.
+
+    Returns:
+        str: ASCII edge connector string.
+    """
     if isinstance(weight, tuple):
         return f"~{weight[0]}~"
     if weight == 1:
@@ -229,7 +279,16 @@ def _format_edge_ascii(weight: Any) -> str:
 
 
 def _format_node_ascii(node: Any, self_loop: int = 0) -> str:
-    """Format a QuiverNode for ASCII quiver display."""
+    """Format a QuiverNode for ASCII quiver display.
+
+    Args:
+        node (Any): `QuiverNode` instance.
+        self_loop (int, optional): Number of adjoint self-loops on the node.
+            Defaults to 0.
+
+    Returns:
+        str: ASCII node token string.
+    """
     base = (
         node.label
         if node.is_flavor
@@ -243,7 +302,14 @@ def _format_node_ascii(node: Any, self_loop: int = 0) -> str:
 
 
 def _format_quiver_repr(quiver: Any) -> str:
-    """Build a single-line summary representation for a Quiver."""
+    """Build a single-line summary representation for a Quiver.
+
+    Args:
+        quiver (Any): `Quiver` instance.
+
+    Returns:
+        str: Single-line representation string.
+    """
     node_ids = sorted(quiver.graph.nodes())
     node_str = ", ".join(
         f"{i}:{quiver.graph.nodes[i]['data'].label}" for i in node_ids
@@ -264,7 +330,14 @@ def _format_quiver_repr(quiver: Any) -> str:
 
 
 def _format_quiver_str(quiver: Any) -> str:
-    """Build a multi-line human-readable summary of a Quiver."""
+    """Build a multi-line human-readable summary of a Quiver.
+
+    Args:
+        quiver (Any): `Quiver` instance.
+
+    Returns:
+        str: Multi-line ASCII summary string.
+    """
     if quiver.n == 0:
         return "Quiver(empty)"
 
@@ -342,7 +415,14 @@ def _format_quiver_str(quiver: Any) -> str:
 
 
 def _format_quiver_html(quiver: Any) -> str:
-    """Render an HTML summary table of the Quiver for Jupyter notebooks."""
+    """Render an HTML summary table of the Quiver for Jupyter notebooks.
+
+    Args:
+        quiver (Any): `Quiver` instance.
+
+    Returns:
+        str: HTML summary table string.
+    """
     node_ids = sorted(quiver.graph.nodes())
     rows = []
     for i in node_ids:
@@ -399,7 +479,16 @@ def _format_quiver_html(quiver: Any) -> str:
 def _compute_tikz_positions(
     quiver: Any, scale: float
 ) -> dict[int, tuple[float, float]]:
-    """Compute 2D coordinates for TikZ quiver export."""
+    """Compute 2D coordinates for TikZ quiver export.
+
+    Args:
+        quiver (Any): `Quiver` instance.
+        scale (float): Grid coordinate spacing in centimeters.
+
+    Returns:
+        dict[int, tuple[float, float]]: Mapping from node ID to `(x, y)`
+            coordinates.
+    """
     node_ids = sorted(quiver.graph.nodes())
     if not node_ids:
         return {}
@@ -559,7 +648,27 @@ def _export_quiver_tikz(
     show_excess: bool = False,
     filename: str | None = None,
 ) -> str:
-    """Generate a LaTeX TikZ code block representing the quiver diagram."""
+    r"""Generate a LaTeX TikZ code block representing the quiver diagram.
+
+    Args:
+        quiver (Any): `Quiver` instance to export.
+        include_preamble (bool, optional): If `True`, prepend LaTeX package
+            and TikZ style definitions. Defaults to `False`.
+        baseline (str, optional): TikZ baseline option. Defaults to `"0"`.
+        font (str, optional): TikZ font size macro. Defaults to
+            `r"\footnotesize"`.
+        style (str, optional): Visual style preset. Defaults to
+            `"hanany-witten"`.
+        scale (float, optional): Coordinate spacing in centimeters. Defaults
+            to `1.5`.
+        show_excess (bool, optional): If `True`, display gauge node excess
+            numbers. Defaults to `False`.
+        filename (str | None, optional): Output `.tex` file path. Defaults to
+            `None`.
+
+    Returns:
+        str: Complete TikZ `tikzpicture` source block.
+    """
     pos = _compute_tikz_positions(quiver, scale=scale)
     node_ids = sorted(quiver.graph.nodes())
 

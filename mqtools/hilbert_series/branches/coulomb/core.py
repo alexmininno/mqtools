@@ -77,17 +77,44 @@ def _combine_flux_series(
 
 def _postprocess_coulomb_result(
     quiver: Quiver,
-    res: list | sp.Expr,
+    res: list[Any] | sp.Expr,
     order: int | float | None,
     as_list: bool,
     eff_refined: bool | Sequence[int] | set[int],
     unrefine_nodes: Sequence[int] | int | None,
-    fugacities: dict | Sequence | None,
+    fugacities: dict[Any, Any] | Sequence[Any] | None,
     double_charge: bool,
     branch: str,
     has_ortho: bool,
-) -> list | SeriesResult:
-    """Wrap Coulomb branch output in SeriesResult and apply fugacities."""
+) -> list[Any] | SeriesResult:
+    r"""Wrap Coulomb branch output in SeriesResult and apply fugacities.
+
+    Args:
+        quiver (Quiver): Quiver object for which the Coulomb branch series was
+            computed.
+        res (list[Any] | sp.Expr): Raw coefficient list or symbolic rational
+            expression returned by the Coulomb branch evaluator.
+        order (int | float | None): Maximum monopole scaling dimension for
+            series truncation, or ``np.inf`` / ``None`` for exact evaluation.
+        as_list (bool): If ``True``, returns the raw list of series
+            coefficients.
+        eff_refined (bool | Sequence[int] | set[int]): Effective refinement
+            flag or collection of refined gauge node indices.
+        unrefine_nodes (Sequence[int] | int | None): Node index or sequence of
+            node indices whose topological fugacities are specialized to 1.
+        fugacities (dict[Any, Any] | Sequence[Any] | None): Custom topological
+            fugacity mapping or sequence.
+        double_charge (bool): Whether exponents of $t$ use the doubled
+            $U(1)_R$ charge convention $2\Delta$.
+        branch (str): Moduli space branch identifier passed to
+            ``SeriesResult``.
+        has_ortho (bool): Whether the quiver contains orthosymplectic gauge or
+            flavor nodes.
+
+    Returns:
+        list[Any] | SeriesResult: Raw coefficient list when ``as_list`` is
+        ``True``, or a wrapped ``SeriesResult`` instance otherwise.
+    """
     if as_list and isinstance(res, list) and fugacities is None:
         return res
 

@@ -4,9 +4,13 @@ Provides cut-vertex detection, branch decomposition of gauge graphs, and
 fugacity coordinate mappings across disconnected subquivers.
 """
 
+from __future__ import annotations
+
 import functools
 import itertools
 from collections import Counter, defaultdict
+from collections.abc import Sequence
+from typing import Any
 
 import networkx as nx
 
@@ -18,7 +22,17 @@ import sympy as sp
 @functools.cache
 def _prefactor_cached(
     m_vec: tuple[int, ...], grading_var: sp.Symbol, algebra: str
-):
+) -> sp.Expr:
+    r"""Compute the cached rational Casimir prefactor for a unitary flux vector.
+
+    Args:
+        m_vec (tuple[int, ...]): Monopole flux vector $\vec{m}$.
+        grading_var (sp.Symbol): Grading variable $t$.
+        algebra (str): Gauge algebra label (``"U"`` or ``"SU"``).
+
+    Returns:
+        sp.Expr: Rational Casimir prefactor $P(t, \vec{m})$.
+    """
     counts = Counter(m_vec).values()
     degrees = []
     for count in counts:
@@ -105,7 +119,15 @@ def delta_contribution(
     )
     from mqtools.physics import _unpack_edge_weight
 
-    def _coerce_flux_val(x):
+    def _coerce_flux_val(x: Any) -> int | sp.Expr:
+        """Coerce a flux component to an ``int`` or exact SymPy rational.
+
+        Args:
+            x (Any): Raw flux entry (integer, float, or SymPy number).
+
+        Returns:
+            int | sp.Expr: Normalized integer or exact rational flux value.
+        """
         if isinstance(x, (int, np.integer)):
             return int(x)
         if isinstance(x, float) and x.is_integer():
@@ -238,10 +260,20 @@ def delta_contribution(
     return total
 
 
-def generate_fluxes(rank, max_flux):
-    """Generates Weyl-ordered flux vectors (m1 >= m2 >= ... >= mN).
+def generate_fluxes(
+    rank: int, max_flux: int
+) -> itertools.combinations_with_replacement[tuple[int, ...]]:
+    r"""Generate Weyl-ordered flux vectors $m_1 \ge m_2 \ge \dots \ge m_N$.
 
-    Generates vectors satisfying |mi| <= max_flux.
+    Generates vectors satisfying $|m_i| \le \text{max\_flux}$.
+
+    Args:
+        rank (int): Gauge rank $N$ (number of flux components).
+        max_flux (int): Maximum absolute flux value $\text{max\_flux}$.
+
+    Returns:
+        itertools.combinations_with_replacement[tuple[int, ...]]: Iterator of
+        Weyl-ordered flux tuples.
     """
     rev_range = range(max_flux, -max_flux - 1, -1)
     return itertools.combinations_with_replacement(rev_range, rank)
@@ -625,7 +657,22 @@ def estimate_hs_complexity(
     return total_bits > 64
 
 
-def _get_vector_dim_2x(m_vec, algebra, N):
+def _get_vector_dim_2x(
+    m_vec: Sequence[int], algebra: str, N: int | None
+) -> int:
+    r"""Compute twice the vector multiplet contribution to $2\Delta(\vec{m})$.
+
+    Args:
+        m_vec (Sequence[int]): Magnetic flux vector at a single gauge node.
+        algebra (str): Gauge algebra family (``"U"``, ``"SU"``, ``"SO"``, or
+            ``"USp"``).
+        N (int | None): Fundamental dimension $N$ (used to check parity for
+            $\text{SO}(N)$).
+
+    Returns:
+        int: Positive integer $2 \sum_{\alpha \in \Phi^+} |\alpha(\vec{m})|$
+        subtracted by the vector multiplet in $2\Delta(\vec{m})$.
+    """
     term2_2x = 0
     for a in range(len(m_vec)):
         for b in range(a + 1, len(m_vec)):

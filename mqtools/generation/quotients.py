@@ -32,6 +32,9 @@ class QuotientQuivers:
 
         Returns:
             Quiver: The $\text{SU}(n)$ quotient quiver template.
+
+        Raises:
+            ValueError: If ``n < 2``.
         """
         if n < 2:
             raise ValueError("n must be >= 2 for SU(n) quotient quiver")
@@ -119,6 +122,10 @@ class QuotientQuivers:
 
         Returns:
             Quiver: The corresponding orthosymplectic quotient quiver template.
+
+        Raises:
+            ValueError: If ``group`` is not a supported orthosymplectic
+                quotient group.
         """
         if group == "SU(2)":
             sequence = [("SO", 1), ("USp", 1), ("SO", 1), ("USp", 1)]

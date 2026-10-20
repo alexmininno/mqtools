@@ -48,6 +48,9 @@ def _parse_abelian_discrete(group_str: str) -> list[int] | None:
     Returns:
         list[int] | None: List of cyclic group orders $[n_1, \dots, n_k]$, or
         ``None`` if ``group_str`` is not an abelian cyclic product.
+
+    Raises:
+        ValueError: If a parsed cyclic group order is less than 1.
     """
     parts = [p.strip() for p in re.split(r"(?:\s+x\s+|\*|\+)", group_str)]
     orders: list[int] = []
@@ -86,6 +89,9 @@ def _get_binary_polyhedral_classes(
         list[tuple[int, list[complex]]] | None: Conjugacy classes as
         ``(size, [eig1, eig2])`` tuples, or ``None`` if not a built-in binary
         polyhedral group.
+
+    Raises:
+        ValueError: If a binary dihedral index $n < 1$ is specified.
     """
     s = group_str.strip()
     m_bd = re.fullmatch(r"(?:BD|bd|Dic|dic)_?(\d+)", s)
@@ -166,6 +172,10 @@ def _parse_single_lie_factor(token: str) -> list[str]:
     Returns:
         list[str]: Canonical Cartan factor strings (e.g. ``["A1", "A1"]`` for
         ``"SO(4)"``).
+
+    Raises:
+        ValueError: If a symplectic group has odd fundamental dimension or an
+            orthogonal group has dimension less than 2.
     """
     t = token.strip()
     if t.upper() in ("U1", "U(1)", "SO(2)", "SO2", "D1"):
@@ -237,7 +247,17 @@ def _parse_continuous_factors(group_str: str) -> list[str]:
 
 
 def _clean_numeric(val: Any, tol: float = 1e-9) -> sp.Expr | int:
-    r"""Round near-integer complex or float values to exact SymPy scalars."""
+    r"""Round near-integer complex or float values to exact SymPy scalars.
+
+    Args:
+        val (Any): Numeric or symbolic scalar value to simplify.
+        tol (float): Absolute tolerance for imaginary parts and integer
+            rounding. Defaults to 1e-9.
+
+    Returns:
+        sp.Expr | int: Exact integer, rational approximation, or simplified
+        SymPy expression.
+    """
     if isinstance(val, (int, sp.Integer)):
         return int(val)
     if isinstance(val, complex) and abs(val.imag) < tol:
@@ -387,6 +407,11 @@ def integrate_series(
 
     Returns:
         SeriesResult: Invariant / gauged Hilbert series.
+
+    Raises:
+        ValueError: If neither ``group`` nor ``conjugacy_classes`` is provided,
+            if ``conjugacy_classes`` or ``irrep_chi`` is malformed, or if the
+            supplied fugacity count does not match the group rank.
     """
     sr = series if isinstance(series, SeriesResult) else SeriesResult(series)
     g_var = _resolve_grading_var(sr, grading_var)

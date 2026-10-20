@@ -146,7 +146,12 @@ class SubQuiver(Quiver):
         return Quiver(new_nodes, new_edges, graph_type=self.quiver.graph_type)
 
     def __repr__(self) -> str:
-        """Return a concise summary string of the subquiver."""
+        """Return a concise summary string of the subquiver.
+
+        Returns:
+            str: Formatted summary including node indices, labels, balance
+            status, and branch dimensions.
+        """
         nodes_str = ", ".join(
             f"{p_idx}: {nd.label}"
             for p_idx, nd in zip(
@@ -184,6 +189,9 @@ class SubQuiverIterator:
                 2.
             max_nodes (int, optional): Maximum size of subquivers. Defaults to
                 None (all).
+
+        Raises:
+            ValueError: If ``min_nodes`` exceeds ``max_nodes``.
         """
         self.quiver = quiver
         self.min_nodes = max(1, min_nodes)
@@ -310,15 +318,31 @@ class SubQuiverIterator:
         return list(self)
 
     def __len__(self) -> int:
-        """Return the total number of subquivers yielded by the iterator."""
+        """Return the total number of subquivers yielded by the iterator.
+
+        Returns:
+            int: Total count of connected induced subquivers.
+        """
         return self.count()
 
     def __getitem__(self, index: int | slice) -> SubQuiver | list[SubQuiver]:
-        """Index or slice into the materialized list of subquivers."""
+        """Index or slice into the materialized list of subquivers.
+
+        Args:
+            index (int | slice): Zero-based integer index or slice.
+
+        Returns:
+            SubQuiver | list[SubQuiver]: Selected subquiver or list of
+            subquivers.
+        """
         return self.to_list()[index]
 
     def __repr__(self) -> str:
-        """Return a concise summary string of the subquiver iterator."""
+        """Return a concise summary string of the subquiver iterator.
+
+        Returns:
+            str: String representation displaying parent size and node bounds.
+        """
         return (
             f"SubQuiverIterator(n_parent={self.quiver.n}, "
             f"min_nodes={self.min_nodes}, max_nodes={self.max_nodes})"

@@ -18,7 +18,14 @@ from mqtools.hilbert_series.result import (
 
 
 def _flatten_tuple(t: Any) -> tuple:
-    """Recursively flatten a nested tuple or list into a single flat tuple."""
+    """Recursively flatten a nested tuple or list into a single flat tuple.
+
+    Args:
+        t (Any): Scalar, tuple, or nested sequence of weight labels.
+
+    Returns:
+        tuple: Flattened 1D tuple of elements.
+    """
     if not isinstance(t, (tuple, list)):
         return (t,)
     res = []
@@ -31,7 +38,15 @@ def _flatten_tuple(t: Any) -> tuple:
 
 
 def _algebra_total_rank(algebra: Any) -> int:
-    """Compute total rank of a simple or direct-sum Lie algebra spec."""
+    """Compute total rank of a simple or direct-sum Lie algebra spec.
+
+    Args:
+        algebra (Any): Lie algebra string, sequence of strings, or
+            :class:`RootSpace` instance.
+
+    Returns:
+        int: Total rank across all simple and abelian factors.
+    """
     from mqtools.liealgebras.characters import RootSpace
 
     if algebra is None:
@@ -106,6 +121,11 @@ def highest_weight_generating_function(
     Returns:
         SeriesResult: Highest Weight Generating polynomial wrapped in
         ``SeriesResult``.
+
+    Raises:
+        ValueError: If an undecomposed ``SeriesResult`` or symbolic expression
+            is passed without specifying ``algebra``, or if a weight tuple
+            length mismatches the number of highest weight fugacity symbols.
     """
     from mqtools.hilbert_series.utils.utils import decompose_series_characters
 
@@ -309,6 +329,14 @@ def hwg_to_hs(
         )
 
     def _replace_in_poly(poly_expr: Any) -> sp.Expr:
+        r"""Replace HWG monomials $\prod_i \mu_i^{\lambda_i}$ with characters.
+
+        Args:
+            poly_expr (Any): Polynomial coefficient at a single $t$-order.
+
+        Returns:
+            sp.Expr: Expanded Weyl character sum in ``fugs``.
+        """
         p_exp = sp.expand(
             poly_expr.expr if isinstance(poly_expr, SeriesResult) else poly_expr
         )

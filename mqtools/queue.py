@@ -4,6 +4,8 @@ Provides persistent file-based queues for large-scale graph exploration and
 quiver deformation state-space traversals.
 """
 
+from __future__ import annotations
+
 import os
 import pickle
 from typing import Any
@@ -24,7 +26,7 @@ class DiskQueue:
         hb: int = 0,
         *,
         n_val: int | None = None,
-    ):
+    ) -> None:
         """Initializes the disk queue for BFS over quiver topologies.
 
         Args:
@@ -34,6 +36,9 @@ class DiskQueue:
             hb (int, optional): Higgs branch dimension indexing the search
                 slice. Defaults to `0`.
             n_val (int | None, optional): Alias for `N`.
+
+        Raises:
+            ValueError: If neither `N` nor `n_val` is specified.
         """
         if N is None:
             if n_val is None:
@@ -70,11 +75,19 @@ class DiskQueue:
 
     @property
     def n_val(self) -> int:
-        """Compatibility property for legacy n_val attribute."""
+        """Compatibility property for legacy n_val attribute.
+
+        Returns:
+            int: Node count parameter `N`.
+        """
         return self.N
 
-    def enqueue(self, item: Any):
-        """Add an item to the 'next' layer queue."""
+    def enqueue(self, item: Any) -> None:
+        """Add an item to the 'next' layer queue.
+
+        Args:
+            item (Any): Picklable quiver or state object to enqueue.
+        """
         if self.next_file is None:
             # Reopen stream in append mode across incremental enqueue calls.
             self.next_file = open(self.next_file_path, "ab")  # noqa: SIM115
@@ -86,6 +99,12 @@ class DiskQueue:
         """Fetch a batch of items from the 'current' layer queue.
 
         Returns fewer than batch_size if end of file is reached.
+
+        Args:
+            batch_size (int): Maximum number of items to read.
+
+        Returns:
+            list[Any]: Deserialized items from the current layer.
         """
         if self.current_file is None:
             return []
@@ -146,7 +165,7 @@ class DiskQueue:
 
         return True
 
-    def cleanup(self):
+    def cleanup(self) -> None:
         """Remove all temporary queue files."""
         if self.current_file:
             self.current_file.close()
@@ -158,21 +177,41 @@ class DiskQueue:
         if os.path.exists(self.next_file_path):
             os.remove(self.next_file_path)
 
-    def __len__(self):
-        """Return total items pending (current + next)."""
+    def __len__(self) -> int:
+        """Return total items pending (current + next).
+
+        Returns:
+            int: Total items pending across current and next layers.
+        """
         return self.current_count + self.next_count
 
     def __repr__(self) -> str:
-        """Return a summary string of the disk queue state."""
+        """Return a summary string of the disk queue state.
+
+        Returns:
+            str: Summary string of the disk queue state.
+        """
         return (
             f"DiskQueue(directory={self.directory!r}, N={self.N}, "
             f"hb={self.hb}, pending={len(self)})"
         )
 
-    def __enter__(self):
-        """Enter context manager, returning the disk queue instance."""
+    def __enter__(self) -> DiskQueue:
+        """Enter context manager, returning the disk queue instance.
+
+        Returns:
+            DiskQueue: The active disk queue instance.
+        """
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        """Exit context manager and clean up disk queue storage."""
+    def __exit__(
+        self, exc_type: Any, exc_val: Any, exc_tb: Any
+    ) -> None:
+        """Exit context manager and clean up disk queue storage.
+
+        Args:
+            exc_type (Any): Exception class if raised within the context.
+            exc_val (Any): Exception instance if raised within the context.
+            exc_tb (Any): Traceback object if raised within the context.
+        """
         self.cleanup()

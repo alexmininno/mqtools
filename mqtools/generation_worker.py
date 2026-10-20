@@ -15,7 +15,14 @@ from mqtools.quiver import Quiver
 
 # --- Helper Functions (Duplicated here for worker process access) ---
 def get_quiver_id(quiver: Quiver) -> str:
-    """Generate unique ID based on graph structure, ranks, and edge weights."""
+    """Generate unique ID based on graph structure, ranks, and edge weights.
+
+    Args:
+        quiver (Quiver): The quiver graph to hash.
+
+    Returns:
+        str: Hexadecimal Weisfeiler--Lehman hash including rebalancing flags.
+    """
     return quiver.get_wl_hash(include_rebalancing=True)
 
 
@@ -54,9 +61,15 @@ def load_database_graph(filename: str) -> nx.DiGraph:
 
 
 def load_visited_ids(filename: str) -> set:
-    """Efficiently load only the node IDs from a JSON graph file.
+    """Load only the node IDs from a JSON graph file.
 
     Avoids constructing the full NetworkX graph to save memory.
+
+    Args:
+        filename (str): Path to the JSON graph file on disk.
+
+    Returns:
+        set: Set of visited quiver node ID strings.
     """
     if os.path.exists(filename):
         with open(filename) as f:
@@ -69,14 +82,22 @@ def load_visited_ids(filename: str) -> set:
 
 
 # --- Worker Function for Parallel Processing ---
-def process_hb_seeds(hb, seeds, current_max_depth, output_dir):
-    """Worker function to process seeds for a specific (N, HB).
+def process_hb_seeds(
+    hb: int,
+    seeds: list[Quiver],
+    current_max_depth: int,
+    output_dir: str,
+) -> str:
+    """Process seed quivers for a specific Higgs branch dimension ``hb``.
 
     Args:
-        hb: Higgs Branch Dimension
-        seeds: List of seed Quivers
-        current_max_depth: Maximum recursion depth for non-star quivers
-        output_dir: Directory to save database files
+        hb (int): Higgs branch dimension.
+        seeds (list[Quiver]): List of seed quivers.
+        current_max_depth (int): Maximum recursion depth for non-star quivers.
+        output_dir (str): Directory to save database files.
+
+    Returns:
+        str: Status summary message reporting the number of processed items.
     """
     filename = os.path.join(output_dir, f"dataquiver_hb{hb}.json")
 

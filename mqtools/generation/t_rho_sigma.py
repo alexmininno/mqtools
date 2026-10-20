@@ -14,6 +14,12 @@ def r_o_even(a: int) -> int:
     """Computes the rank shift for even orthogonal algebras.
 
     Returns the smallest even integer greater than or equal to the input value.
+
+    Args:
+        a (int): Input integer rank parameter.
+
+    Returns:
+        int: Smallest even integer greater than or equal to `a`.
     """
     return a + 1 if a % 2 != 0 else a
 
@@ -22,6 +28,12 @@ def r_o_odd(a: int) -> int:
     """Computes the rank shift for odd orthogonal algebras.
 
     Returns the smallest odd integer greater than or equal to the input value.
+
+    Args:
+        a (int): Input integer rank parameter.
+
+    Returns:
+        int: Smallest odd integer greater than or equal to `a`.
     """
     return a + 1 if a % 2 == 0 else a
 
@@ -30,12 +42,30 @@ def r_usp(a: int) -> int:
     """Computes the rank shift for unitary symplectic algebras.
 
     Returns the largest even integer less than or equal to the input value.
+
+    Args:
+        a (int): Input integer rank parameter.
+
+    Returns:
+        int: Largest even integer less than or equal to `a`.
     """
     return a - 1 if a % 2 != 0 else a
 
 
 def _normalize_partition_algebra(algebra: str) -> str:
-    """Normalize algebra or group identifiers to Cartan family codes."""
+    """Normalize algebra or group identifiers to Cartan family codes.
+
+    Args:
+        algebra (str): Classical Cartan type or physics group identifier.
+
+    Returns:
+        str: Canonical family code (`"A"`, `"B"`, `"C"`, `"D"`, or
+            `"C_PRIME"`).
+
+    Raises:
+        ValueError: If `algebra` cannot be mapped to a supported classical
+            family.
+    """
     raw = algebra.strip()
     upper = re.sub(r"\s+", "", raw.upper())
     if (
@@ -82,7 +112,23 @@ def _explain_partition_failure(
     dual: bool = False,
     name: str = "partition",
 ) -> str | None:
-    """Return an explanation if `partition` is invalid, else None."""
+    """Return an explanation if `partition` is invalid, else None.
+
+    Args:
+        partition (list[int]): Candidate integer partition.
+        algebra (str, optional): Classical family identifier. Defaults to
+            `"A"`.
+        n (int | None, optional): Expected total sum of the partition. Defaults
+            to `None`.
+        dual (bool, optional): If `True`, validates the Young transpose of
+            `partition`. Defaults to `False`.
+        name (str, optional): Parameter label used in diagnostic messages.
+            Defaults to `"partition"`.
+
+    Returns:
+        str | None: Diagnostic error string if validation fails, or `None` if
+            valid.
+    """
     fam = _normalize_partition_algebra(algebra)
     base_fam = "C" if fam == "C_PRIME" else fam
 
@@ -197,7 +243,23 @@ def _validate_partition(
     dual: bool = False,
     name: str = "partition",
 ) -> None:
-    """Validate `partition` against classical nilpotent orbit parity rules."""
+    """Validate `partition` against classical nilpotent orbit parity rules.
+
+    Args:
+        partition (list[int]): Candidate integer partition.
+        algebra (str, optional): Classical family identifier. Defaults to
+            `"A"`.
+        n (int | None, optional): Expected total sum of the partition. Defaults
+            to `None`.
+        dual (bool, optional): If `True`, validates the Young transpose of
+            `partition`. Defaults to `False`.
+        name (str, optional): Parameter label used in error messages. Defaults
+            to `"partition"`.
+
+    Raises:
+        ValueError: If `partition` violates ordering, sum, or parity
+            multiplicity rules.
+    """
     err = _explain_partition_failure(
         partition, algebra=algebra, n=n, dual=dual, name=name
     )
@@ -392,7 +454,28 @@ def _resolve_t_partitions(
     family: str,
     n: int | None = None,
 ) -> tuple[list[int], list[int]]:
-    """Resolve flexible `(rho, sigma)` / `(n)` / `(n, rho, sigma)` arguments."""
+    """Resolve flexible `(rho, sigma)` / `(n)` / `(n, rho, sigma)` arguments.
+
+    Args:
+        rho (list[int] | int | None): Partition `rho` or integer rank
+            parameter.
+        sigma (list[int] | None): Partition `sigma` (or `rho` when the first
+            positional argument is an integer).
+        sigma_legacy (list[int] | None): Legacy third positional argument for
+            `sigma`.
+        family (str): Target theory family (`"SU"`, `"SO_even"`, `"USp"`,
+            `"SO_odd"`, or `"USp_prime"`).
+        n (int | None, optional): Explicit rank validation parameter. Defaults
+            to `None`.
+
+    Returns:
+        tuple[list[int], list[int]]: Validated `(rho, sigma)` integer
+            partitions.
+
+    Raises:
+        ValueError: If the partitions or rank arguments are invalid for
+            `family`.
+    """
     if isinstance(rho, int) and not isinstance(rho, bool):
         n_arg = rho
         if sigma is None:
@@ -633,7 +716,15 @@ def t_so_even_ranks(
         lsflv.append(("SO", diff[2 * j - 2]))
         lsflv.append(("USp", diff[2 * j - 1]))
 
-    def usig1(j_idx):
+    def usig1(j_idx: int) -> int:
+        """Compute the tail sum of partition parts from `j_idx` onward.
+
+        Args:
+            j_idx (int): Zero-based starting index in `rho`.
+
+        Returns:
+            int: Partial sum of `rho[b]` for `b >= j_idx`.
+        """
         return sum(rho[b] for b in range(j_idx, lrho))
 
     uo_sig1 = []
@@ -710,7 +801,15 @@ def t_usp_ranks(
         lsflv.append(("USp", diff[2 * j - 2]))
         lsflv.append(("SO", diff[2 * j - 1]))
 
-    def usig1(j_idx):
+    def usig1(j_idx: int) -> int:
+        """Compute the tail sum of partition parts from `j_idx` onward.
+
+        Args:
+            j_idx (int): Zero-based starting index in `rho`.
+
+        Returns:
+            int: Partial sum of `rho[b]` for `b >= j_idx`.
+        """
         return sum(rho[b] for b in range(j_idx, lrho))
 
     usp_sig1 = []
@@ -787,7 +886,15 @@ def t_so_odd_ranks(
         lsflv.append(("SO", diff[2 * j - 2]))
         lsflv.append(("USp", diff[2 * j - 1]))
 
-    def usig1(j_idx):
+    def usig1(j_idx: int) -> int:
+        """Compute one plus the tail sum of partition parts from `j_idx`.
+
+        Args:
+            j_idx (int): Zero-based starting index in `rho`.
+
+        Returns:
+            int: Shifted partial sum `1 + sum(rho[b] for b >= j_idx)`.
+        """
         return 1 + sum(rho[b] for b in range(j_idx, lrho))
 
     uo_sig1 = []
@@ -863,7 +970,15 @@ def t_usp_prime_ranks(
         else:
             lsflv.append(("SO", diff[j - 1]))
 
-    def usig1(j_idx):
+    def usig1(j_idx: int) -> int:
+        """Compute the tail sum of partition parts from `j_idx` onward.
+
+        Args:
+            j_idx (int): Zero-based starting index in `rho`.
+
+        Returns:
+            int: Partial sum of `rho[b]` for `b >= j_idx`.
+        """
         return sum(rho[b] for b in range(j_idx, lrho))
 
     uo_sig1 = []
@@ -900,7 +1015,17 @@ def t_usp_prime_ranks(
 def _build_orthosymplectic_quiver(
     ranks: list[tuple[tuple[str, int], tuple[str, int]]],
 ) -> Quiver:
-    """Build linear quiver with alternating orthogonal and symplectic nodes."""
+    """Build linear quiver with alternating orthogonal and symplectic nodes.
+
+    Args:
+        ranks (list[tuple[tuple[str, int], tuple[str, int]]]): Sequence of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))` pairs ordered from
+            tail to head.
+
+    Returns:
+        Quiver: Linear orthosymplectic quiver with alternating `SO` and `USp`
+            gauge nodes.
+    """
     quiver_nodes = []
     quiver_edges = []
     gauge_indices = []
@@ -1109,7 +1234,21 @@ def _resolve_t_rho_sigma_algebra(
     sigma: list[int] | None,
     n: int | None,
 ) -> tuple[str, int | None]:
-    """Resolve `algebra` into `(family_name, inferred_n)` for `t_rho_sigma`."""
+    """Resolve `algebra` into `(family_name, inferred_n)` for `t_rho_sigma`.
+
+    Args:
+        algebra (str): Classical Cartan or physics group string.
+        rho (list[int] | int | None): Partition `rho` or integer dimension.
+        sigma (list[int] | None): Partition `sigma`.
+        n (int | None): Explicit dimension or rank override.
+
+    Returns:
+        tuple[str, int | None]: Normalized family identifier and inferred
+            dimension parameter.
+
+    Raises:
+        ValueError: If `algebra` is empty or does not match a classical family.
+    """
     if not isinstance(algebra, str) or not algebra.strip():
         raise ValueError(f"Invalid T_rho^sigma algebra {algebra!r}.")
     compact = re.sub(r"\s+", "", algebra.strip().upper())

@@ -79,7 +79,23 @@ def _resolve_quiver_layout(
     layout: str | dict[int, tuple[float, float]] = "auto",
     layout_seed: int = 42,
 ) -> dict[int, tuple[float, float]]:
-    """Compute 2D node positions for a quiver graph."""
+    """Compute 2D node positions for a quiver graph.
+
+    Args:
+        quiver (Quiver): The quiver graph to lay out.
+        layout (str | dict[int, tuple[float, float]]): Layout algorithm name
+            (``"auto"``, ``"linear"``, ``"kamada_kawai"``, ``"spring"``,
+            ``"spectral"``, ``"circular"``) or explicit coordinate dictionary.
+            Defaults to ``"auto"``.
+        layout_seed (int): Random seed for spring layout. Defaults to 42.
+
+    Returns:
+        dict[int, tuple[float, float]]: Mapping ``{node_id: (x, y)}``.
+
+    Raises:
+        ValueError: If ``layout`` is not a recognized layout mode or
+            dictionary.
+    """
     if isinstance(layout, dict):
         return {int(k): (float(v[0]), float(v[1])) for k, v in layout.items()}
 
@@ -135,7 +151,21 @@ def _resolve_quiver_layout(
 
 
 def _format_node_plot_label(node_id: int, node: Any, label: str) -> Any:
-    """Format the text label for a quiver node according to ``label`` mode."""
+    """Format the text label for a quiver node according to ``label`` mode.
+
+    Args:
+        node_id (int): Integer node identifier in the quiver graph.
+        node (Any): :class:`QuiverNode` data instance.
+        label (str): Label mode (``"N"``, ``"rank"``, ``"algebra"``,
+            ``"index"``, ``"excess"``, ``"excess_number"``, ``"cluster"``, or
+            ``"count"``).
+
+    Returns:
+        Any: Formatted display value or string for the node.
+
+    Raises:
+        ValueError: If ``label`` is not a supported label mode.
+    """
     mode = label.strip()
     if mode in ("N", "rank"):
         return node.N
@@ -265,6 +295,15 @@ def plot_quiver(
     )
 
     def get_color(algebra: str) -> str:
+        """Return the fill color corresponding to a gauge/flavor algebra.
+
+        Args:
+            algebra (str): Node algebra family (``"SO"``, ``"USp"``, ``"U"``,
+                or ``"SU"``).
+
+        Returns:
+            str: Matplotlib color name or hex code.
+        """
         if algebra == "SO":
             return "red"
         if algebra == "USp":

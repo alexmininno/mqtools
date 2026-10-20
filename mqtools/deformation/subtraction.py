@@ -34,7 +34,20 @@ class QuiverSubtraction(BaseDeformer):
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
     ) -> Generator[SubtractionMatch]:
-        """Yield valid affine quiver subtractions as SubtractionMatch items."""
+        """Yield valid affine quiver subtractions as SubtractionMatch items.
+
+        Args:
+            rank_limit (int, optional): Maximum algebra rank considered when
+                generating affine Dynkin templates. Defaults to 10.
+            algebra (str | list[str] | None, optional): Specific algebra label
+                or list of labels to restrict the template search. Defaults to
+                ``None``.
+            keep_connected (bool, optional): If ``True``, discards subtraction
+                results that disconnect the quiver. Defaults to ``False``.
+
+        Yields:
+            SubtractionMatch: Valid affine Dynkin subtraction match.
+        """
         # 1. Get Subquivers (min_nodes=1 for Subtraction)
         it = SubQuiverIterator(self.quiver, min_nodes=1)
 

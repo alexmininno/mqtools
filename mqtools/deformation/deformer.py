@@ -37,7 +37,30 @@ class QuiverDeformer(BaseDeformer):
         include_affine: bool = True,
         check_hb: bool = True,
     ) -> Generator[SubtractionMatch]:
-        """Yield valid quiver deformations as 5-element SubtractionMatch."""
+        """Yield valid quiver deformations as 5-element SubtractionMatch.
+
+        Args:
+            multiplicity (int | None, optional): Multiplicity factor scaling
+                the subtracted template ranks. If ``None``, searches over all
+                admissible multiplicities down to 1. Defaults to ``None``.
+            rank_limit (int, optional): Maximum algebra rank considered when
+                generating candidate templates. Defaults to 10.
+            algebra (str | list[str] | None, optional): Specific algebra label
+                or list of labels to restrict the template search. Defaults to
+                ``None``.
+            keep_connected (bool, optional): If ``True``, discards subtraction
+                results that disconnect the quiver. Defaults to ``False``.
+            include_affine (bool, optional): If ``True``, includes unframed
+                affine Dynkin templates alongside finite slices. Defaults to
+                ``True``.
+            check_hb (bool, optional): If ``True``, enforces Higgs branch
+                dimension conservation across the deformation step. Defaults
+                to ``True``.
+
+        Yields:
+            SubtractionMatch: Validated subtraction match produced by the
+            deformation step.
+        """
         # 1. Get Subquivers (min_nodes=2 for Deformer)
         it = SubQuiverIterator(self.quiver, min_nodes=2)
 
@@ -228,6 +251,11 @@ class QuiverDeformer(BaseDeformer):
 
         Returns:
             Quiver or None: The deformed Quiver, or None if ``check_hb`` fails.
+
+        Raises:
+            ValueError: If ``subquiver`` is given as an unmatched string, a
+                mapping without a ``template``, an unrecognized type, or
+                exceeds the parent quiver ranks or edge weights.
         """
         _ = mode
         if isinstance(subquiver, SubtractionMatch):
