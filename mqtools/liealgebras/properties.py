@@ -8,11 +8,14 @@ and Slansky conventions.
 
 import contextlib
 import math
+import re
+from typing import Any
 
 
 __all__ = [
     "canonicalize_algebra",
     "dim_of",
+    "dimension_of",
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
     "find_lie_algebras_by_dimension",
@@ -21,35 +24,104 @@ __all__ = [
 ]
 
 
-def canonicalize_algebra(algebra: str) -> str:
-    """Normalizes isomorphic Lie algebra aliases to canonical representations.
+def canonicalize_algebra(algebra: str | Any) -> str:
+    r"""Normalizes Lie algebra or physics group identifiers to Cartan strings.
 
-    Automatically handles product algebras by canonicalizing each component.
+    Accepts Cartan labels (case-insensitive, with optional underscores such as
+    ``"a2"`` or ``"e_6"``), physics group strings (``"SU(N)"``, ``"SL(N)"``,
+    ``"U(1)"``, ``"U(N)"``, ``"SO(M)"``, ``"USp(2N)"``, ``"Sp(2N)"``), or a
+    `RootSpace` instance. Semisimple and reductive direct sums separated by
+    ``"+"`` or ``"\\oplus"`` are canonicalized component-wise.
+
+    Args:
+        algebra (str | Any): Algebra identifier string or `RootSpace` object.
+
+    Returns:
+        str: Canonical Cartan string (e.g., ``"A2"``, ``"C2"``, ``"A2 + U1"``).
+
+    Raises:
+        ValueError: If a physics group specification has an invalid rank or
+            parity.
     """
-    if " + " in algebra:
-        comps = [s.strip() for s in algebra.split("+") if s.strip()]
+    if hasattr(algebra, "algebra_id"):
+        return canonicalize_algebra(algebra.algebra_id)
+    if not isinstance(algebra, str):
+        raise ValueError(
+            f"Expected algebra string or RootSpace, got {algebra!r}"
+        )
+
+    normalized = algebra.replace(r"\oplus", "+").replace("⊕", "+")
+    if "+" in normalized:
+        comps = [s.strip() for s in normalized.split("+") if s.strip()]
         res = []
         for c in comps:
             canon = canonicalize_algebra(c)
             if " + " in canon:
-                res.extend([x.strip() for x in canon.split("+")])
+                res.extend([x.strip() for x in canon.split("+") if x.strip()])
             else:
                 res.append(canon)
         return " + ".join(res)
 
-    c = algebra.strip()
+    c = normalized.strip()
+    if not c:
+        raise ValueError("Empty algebra specification.")
+
+    m_su = re.match(r"^(?:SU|SL)\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
+    if m_su:
+        n = int(m_su.group(1))
+        if n < 1:
+            raise ValueError(f"Invalid group rank in {algebra!r}.")
+        if n == 1:
+            return "U1"
+        return f"A{n - 1}"
+
+    m_u = re.match(r"^U\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
+    if m_u:
+        n = int(m_u.group(1))
+        if n < 1:
+            raise ValueError(f"Invalid group rank in {algebra!r}.")
+        if n == 1:
+            return "U1"
+        return f"A{n - 1} + U1"
+
+    m_so = re.match(r"^SO\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
+    if m_so:
+        m_val = int(m_so.group(1))
+        if m_val < 2:
+            raise ValueError(
+                f"Orthogonal group {algebra!r} requires dimension >= 2."
+            )
+        if m_val == 2:
+            return "U1"
+        if m_val % 2 == 1:
+            return canonicalize_algebra(f"B{(m_val - 1) // 2}")
+        return canonicalize_algebra(f"D{m_val // 2}")
+
+    m_sp = re.match(r"^(?:USp|Sp)\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
+    if m_sp:
+        m_val = int(m_sp.group(1))
+        if m_val < 2 or m_val % 2 != 0:
+            raise ValueError(
+                f"Symplectic group {algebra!r} requires an even dimension 2N."
+            )
+        return canonicalize_algebra(f"C{m_val // 2}")
+
+    m_cartan = re.match(r"^([A-Za-z])_?(\d+)$", c)
+    if m_cartan:
+        fam = m_cartan.group(1).upper()
+        rk = int(m_cartan.group(2))
+        if fam == "U" and rk == 1:
+            return "U1"
+        c = f"{fam}{rk}"
+
     if c in ["B1", "C1"]:
         return "A1"
     if c == "D1":
         return "U1"
-    if c == "B2":
-        return "C2"
-    if c == "D3":
-        return "A3"
     return c
 
 
-def dim_of(algebra: str) -> int:
+def dim_of(algebra: str | Any) -> int:
     """Returns the adjoint dimension of the specified Lie algebra."""
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
@@ -58,28 +130,35 @@ def dim_of(algebra: str) -> int:
     if algebra == "U1":
         return 1
     fam = algebra[0]
+    n = None
     with contextlib.suppress(ValueError):
         n = int(algebra[1:])
-    if fam == "A":
-        return n * (n + 2)
-    elif fam == "B" or fam == "C":
-        return n * (2 * n + 1)
-    elif fam == "D":
-        return n * (2 * n - 1)
-    elif algebra == "G2":
+    if n is not None and n >= 1:
+        if fam == "A":
+            return n * (n + 2)
+        if fam in ("B", "C"):
+            return n * (2 * n + 1)
+        if fam == "D" and n >= 2:
+            return n * (2 * n - 1)
+    if algebra == "G2":
         return 14
-    elif algebra == "F4":
+    if algebra == "F4":
         return 52
-    elif algebra == "E6":
+    if algebra == "E6":
         return 78
-    elif algebra == "E7":
+    if algebra == "E7":
         return 133
-    elif algebra == "E8":
+    if algebra == "E8":
         return 248
     raise ValueError(f"Unknown algebra: {algebra}")
 
 
-def rank_of(algebra: str) -> int:
+def dimension_of(algebra: str | Any) -> int:
+    """Alias for `dim_of` returning the adjoint dimension of a Lie algebra."""
+    return dim_of(algebra)
+
+
+def rank_of(algebra: str | Any) -> int:
     """Returns the rank of a Lie algebra or direct sum of Lie algebras."""
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
@@ -89,7 +168,12 @@ def rank_of(algebra: str) -> int:
         return 1
     if algebra in ["G2", "F4", "E6", "E7", "E8"]:
         return int(algebra[1])
-    return int(algebra[1:])
+    if len(algebra) >= 2 and algebra[0] in ("A", "B", "C", "D"):
+        with contextlib.suppress(ValueError):
+            rk = int(algebra[1:])
+            if rk >= 1:
+                return rk
+    raise ValueError(f"Unknown algebra: {algebra}")
 
 
 def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:

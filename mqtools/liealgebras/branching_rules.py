@@ -119,12 +119,22 @@ def decompose_irrep_by_projection(
         ]
         ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
 
-        new_result = RepSum(target_root_space)
+        new_result = RepSum(
+            RootSpace(target_root_space.algebra, slansky=slansky)
+        )
         for w, m in result.items():
+            if (
+                isinstance(w, tuple)
+                and w
+                and all(isinstance(x, tuple) for x in w)
+            ):
+                flat_w = tuple(v for chunk in w for v in chunk)
+            else:
+                flat_w = tuple(w)
             chunked_w = []
             curr = 0
             for comp, r in zip(comps, ranks, strict=False):
-                chunk = w[curr : curr + r]
+                chunk = flat_w[curr : curr + r]
                 if comp != "U1":
                     if slansky:
                         chunk = dynkin_bourbaki_to_slansky(comp, chunk)
@@ -142,13 +152,14 @@ def decompose_irrep_by_projection(
 
 
 def decompose_irrep(
-    source_algebra: str,
-    target_algebra: str,
-    highest_weight: tuple,
+    source_algebra: str | RootSpace | Representation,
+    target_algebra: str | RootSpace,
+    highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
     embedding_type: str | None = None,
     embedding_index: int = 0,
-) -> dict:
+    rule_index: int | None = None,
+) -> RepSum:
     r"""Computes the branching rule of an irrep into a subalgebra.
 
     Decomposes representations of a Lie algebra $\mathfrak{g}$ into a
@@ -157,35 +168,50 @@ def decompose_irrep(
     embeddings through automated graph-traversal and composite projection
     matrix chains.
 
-    Given a highest weight $\Lambda_{\mathfrak{g}}$, the algorithm evaluates
-    the full weight system of the representation by computing Weyl orbits and
-    Freudenthal multiplicities. A projection matrix $P$ maps every origin
-    weight $w$ to a projected weight $P w$ in the weight space of
-    $\mathfrak{h}$.
+    Supports both ``decompose_irrep(source_algebra, target_algebra, rep_spec)``
+    and the 2-argument shorthand
+    ``decompose_irrep(rep_instance, target_algebra)``.
 
-    Isolating the direct sum components of $\mathfrak{h}$ requires
-    iteratively identifying the highest weight in the projected pool,
-    generating its full target weight system, and subtracting these weights
-    with their multiplicities from the pool until exhaustion. The procedure
-    returns a dictionary mapping the highest weights of the extracted
-    $\mathfrak{h}$-representations to their multiplicities. For product
-    subalgebras $\mathfrak{h}_1 \oplus \mathfrak{h}_2$, the keys are
-    partitioned into nested tuples corresponding to each semisimple factor.
-    Any $U(1)$ factors are explicitly separated as 1-tuples representing the
-    $U(1)$ charge.
+    Args:
+        source_algebra (str | RootSpace | Representation): Parent Lie algebra
+            identifier, `RootSpace`, or `Representation` instance.
+        target_algebra (str | RootSpace): Subalgebra identifier or `RootSpace`.
+        highest_weight (tuple | list | str | int | None): Highest weight Dynkin
+            coefficients or representation spec (e.g., ``"27"``, ``"adjoint"``).
+            Optional when `source_algebra` is a `Representation`.
+        slansky (bool): If True, interprets input and formats output Dynkin
+            labels according to the Slansky numbering convention.
+        embedding_type (str | None): Optional filter (``"R"``, ``"S"``,
+            ``"D"``).
+        embedding_index (int): Index among distinct embeddings. Defaults to 0.
+        rule_index (int | None): Alias for `embedding_index`.
 
-    Setting `slansky=True` interprets the input highest weight and formats
-    the output Dynkin labels according to the Slansky numbering convention.
-    All internal algebraic evaluations strictly adhere to the Bourbaki
-    convention.
+    Returns:
+        RepSum: Formal direct sum of subalgebra irreducible representations.
     """
-    orig_rs = RootSpace(source_algebra, slansky=slansky)
-    orig_rep = Representation(orig_rs, highest_weight, slansky=slansky)
+    if rule_index is not None:
+        embedding_index = rule_index
 
-    targ_rs = RootSpace(target_algebra, slansky=slansky)
+    if isinstance(source_algebra, Representation) and highest_weight is None:
+        orig_rep = source_algebra
+        orig_rs = orig_rep.root_space
+        source_alg_str = orig_rs.algebra
+        slansky = slansky or orig_rs.slansky
+    else:
+        if highest_weight is None:
+            raise ValueError(
+                "highest_weight specification must be provided when "
+                "source_algebra is not a Representation."
+            )
+        source_alg_str = canonicalize_algebra(source_algebra)
+        orig_rs = RootSpace(source_alg_str, slansky=slansky)
+        orig_rep = Representation(orig_rs, highest_weight, slansky=slansky)
+
+    target_alg_str = canonicalize_algebra(target_algebra)
+    targ_rs = RootSpace(target_alg_str, slansky=slansky)
     proj_mat = projection_matrix(
-        source_algebra,
-        target_algebra,
+        source_alg_str,
+        target_alg_str,
         slansky=slansky,
         embedding_type=embedding_type,
         embedding_index=embedding_index,
@@ -195,20 +221,23 @@ def decompose_irrep(
         orig_rep, targ_rs, proj_mat, slansky=slansky
     )
 
-    comps = [s.strip() for s in target_algebra.split("+") if s.strip()]
-    ranks = []
-    for comp in comps:
-        if comp == "U1":
-            ranks.append(1)
-        else:
-            ranks.append(rank_of(comp))
+    comps = [s.strip() for s in target_alg_str.split("+") if s.strip()]
+    ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
 
-    result = {}
+    result = RepSum(targ_rs)
     for w, m in rep_sum.items():
+        if (
+            isinstance(w, tuple)
+            and w
+            and all(isinstance(x, tuple) for x in w)
+        ):
+            flat_w = tuple(v for chunk in w for v in chunk)
+        else:
+            flat_w = tuple(w)
         chunked_w = []
         curr = 0
         for comp, r in zip(comps, ranks, strict=False):
-            chunk = w[curr : curr + r]
+            chunk = flat_w[curr : curr + r]
             if slansky != RootSpace(comp).slansky and comp != "U1":
                 if slansky:
                     chunk = dynkin_bourbaki_to_slansky(comp, chunk)
@@ -218,7 +247,6 @@ def decompose_irrep(
             curr += r
 
         final_key = chunked_w[0] if len(chunked_w) == 1 else tuple(chunked_w)
-
         result[final_key] = m
 
     return result
@@ -1393,6 +1421,7 @@ class BranchingEngine:
         """
         import numpy as np
 
+        algebra = canonicalize_algebra(algebra)
         cache_file = os.path.join(
             os.path.dirname(__file__), "branching_cache.json"
         )
@@ -1408,6 +1437,24 @@ class BranchingEngine:
                             entry.get("type", "R"),
                         )
                         for entry in cache[algebra]
+                    ]
+                if algebra == "C2" and "B2" in cache:
+                    return [
+                        (
+                            entry["target"],
+                            np.array(entry["projection_matrix"])[:, [1, 0]],
+                            entry.get("type", "R"),
+                        )
+                        for entry in cache["B2"]
+                    ]
+                if algebra == "D3" and "A3" in cache:
+                    return [
+                        (
+                            entry["target"],
+                            np.array(entry["projection_matrix"])[:, [1, 0, 2]],
+                            entry.get("type", "R"),
+                        )
+                        for entry in cache["A3"]
                     ]
             except (
                 OSError,
@@ -1454,6 +1501,7 @@ class BranchingEngine:
         """
         import numpy as np
 
+        algebra = canonicalize_algebra(algebra)
         comps = [s.strip() for s in algebra.split("+") if s.strip()]
         single_step_branchings = []
         seen_hashes = set()
@@ -1677,8 +1725,15 @@ def projection_matrix(
                 comps.append(canon)
         return comps
 
+    def _iso_norm(comp: str) -> str:
+        if comp == "C2":
+            return "B2"
+        if comp == "D3":
+            return "A3"
+        return comp
+
     user_comps = get_comps(target_algebra)
-    sorted_target_comps = sorted(user_comps)
+    sorted_target_comps = sorted(_iso_norm(c) for c in user_comps)
 
     source_algebra = canonicalize_algebra(source_algebra)
 
@@ -1706,13 +1761,13 @@ def projection_matrix(
         visited.add(sig)
 
         curr_comps = [s.strip() for s in curr_alg.split("+") if s.strip()]
-        if sorted(curr_comps) == sorted_target_comps:
+        if sorted(_iso_norm(c) for c in curr_comps) == sorted_target_comps:
             row_perm = []
             used_blocks = set()
 
             curr_row = 0
             sorted_blocks = []
-            for comp in sorted_target_comps:
+            for comp in curr_comps:
                 r = get_rank(comp)
                 sorted_blocks.append(
                     (comp, list(range(curr_row, curr_row + r)))
@@ -1721,9 +1776,20 @@ def projection_matrix(
 
             for u_comp in user_comps:
                 for idx, (c_comp, c_range) in enumerate(sorted_blocks):
-                    if c_comp == u_comp and idx not in used_blocks:
+                    if idx not in used_blocks and _iso_norm(
+                        c_comp
+                    ) == _iso_norm(u_comp):
                         used_blocks.add(idx)
-                        row_perm.extend(c_range)
+                        if c_comp == u_comp:
+                            row_perm.extend(c_range)
+                        elif {c_comp, u_comp} == {"B2", "C2"}:
+                            row_perm.extend([c_range[1], c_range[0]])
+                        elif {c_comp, u_comp} == {"A3", "D3"}:
+                            row_perm.extend(
+                                [c_range[1], c_range[0], c_range[2]]
+                            )
+                        else:
+                            row_perm.extend(c_range)
                         break
 
             p_aligned = p_acc[row_perm, :]
@@ -1763,9 +1829,37 @@ def projection_matrix(
     return proj_mat
 
 
+def get_subalgebras(
+    algebra: str | RootSpace, include_details: bool = False
+) -> list:
+    """Returns available maximal subalgebras of `algebra`.
+
+    Args:
+        algebra (str | RootSpace): Lie algebra identifier or `RootSpace`.
+        include_details (bool): If True, returns full ``(target, P, type)``
+            tuples instead of unique target subalgebra strings.
+
+    Returns:
+        list: Sorted list of maximal subalgebra names (or detailed tuples).
+    """
+    alg_str = canonicalize_algebra(algebra)
+    entries = BranchingEngine.get_subalgebras_composite(alg_str)
+    if include_details:
+        return [
+            {"target": t, "projection_matrix": p, "type": e}
+            for t, p, e in entries
+        ]
+    seen = []
+    for target, _, _ in entries:
+        if target not in seen:
+            seen.append(target)
+    return seen
+
+
 __all__ = [
     "_ParametrizedSpecialEmbeddings",
     "BranchingEngine",
+    "get_subalgebras",
     "projection_matrix",
     "decompose_irrep",
     "decompose_irrep_by_projection",

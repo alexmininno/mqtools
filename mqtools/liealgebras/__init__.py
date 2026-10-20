@@ -8,20 +8,24 @@ for semi-simple Lie algebras and direct product groups.
 from . import (
     branching_rules,
     characters,
-    nilpotent_orbits,
     properties,
     representations,
     root_space,
     tensor_products,
+)
+from . import (
+    nilpotent_orbits as _nilpotent_orbits_mod,
 )
 from .branching_rules import (
     BranchingEngine,
     _ParametrizedSpecialEmbeddings,
     decompose_irrep,
     decompose_irrep_by_projection,
+    get_subalgebras,
     projection_matrix,
 )
 from .characters import (
+    AlgebraMatch,
     adjoint_character,
     character_decomposition,
     find_fugacity_mapping,
@@ -37,11 +41,19 @@ from .nilpotent_orbits import (
     EXCEPTIONAL_ORBITS,
     NilpotentOrbit,
     NilpotentOrbitCatalog,
+    NilpotentOrbitList,
     classical_partition_to_weighted_dynkin,
+    dim_so,
+    dim_su,
+    dim_usp,
+    get_nilpotent_orbit,
+    identify_classical,
+    nilpotent_orbits,
 )
 from .properties import (
     canonicalize_algebra,
     dim_of,
+    dimension_of,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     find_lie_algebras_by_dimension,
@@ -61,6 +73,7 @@ from .representations import (
     index_of,
     is_complex_irrep,
     is_real_irrep,
+    resolve_representation,
     weyl_dimension,
 )
 from .root_space import (
@@ -77,6 +90,15 @@ from .tensor_products import (
 )
 
 
+nilpotent_orbits.__dict__.update(
+    {
+        k: v
+        for k, v in _nilpotent_orbits_mod.__dict__.items()
+        if not k.startswith("__")
+    }
+)
+
+
 __all__ = [
     # Submodules
     "branching_rules",
@@ -90,14 +112,23 @@ __all__ = [
     "EXCEPTIONAL_ORBITS",
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",
+    "NilpotentOrbitList",
     "classical_partition_to_weighted_dynkin",
+    "dim_so",
+    "dim_su",
+    "dim_usp",
+    "get_nilpotent_orbit",
+    "identify_classical",
+    "nilpotent_orbits",
     # Branching Rules
     "BranchingEngine",
     "_ParametrizedSpecialEmbeddings",
     "decompose_irrep",
     "decompose_irrep_by_projection",
+    "get_subalgebras",
     "projection_matrix",
     # Characters
+    "AlgebraMatch",
     "adjoint_character",
     "character_decomposition",
     "find_fugacity_mapping",
@@ -111,6 +142,7 @@ __all__ = [
     # Properties
     "canonicalize_algebra",
     "dim_of",
+    "dimension_of",
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
     "find_lie_algebras_by_dimension",
@@ -129,6 +161,7 @@ __all__ = [
     "index_of",
     "is_complex_irrep",
     "is_real_irrep",
+    "resolve_representation",
     "weyl_dimension",
     # Root Space
     "RootSpace",

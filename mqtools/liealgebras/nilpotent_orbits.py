@@ -6,6 +6,8 @@ $\mathfrak{sl}_2$-triples, weighted Dynkin diagrams, and representation
 branching decompositions.
 """
 
+import re
+
 import numpy as np
 
 from ..utils import dual_partition
@@ -23,11 +25,29 @@ from .root_space import RootSpace
 from .tensor_products import RepSum
 
 
+def _canonicalize_orbit_algebra(algebra: str | RootSpace) -> str:
+    """Preserves B1 (SO(3)) and C1 (USp(2)) for classical orbit partitions."""
+    if isinstance(algebra, str):
+        s = algebra.strip()
+        if re.match(r"^(?:SO\s*\(\s*3\s*\)|B_?1)$", s, re.IGNORECASE):
+            return "B1"
+        if re.match(r"^(?:(?:USp|Sp)\s*\(\s*2\s*\)|C_?1)$", s, re.IGNORECASE):
+            return "C1"
+    return canonicalize_algebra(algebra)
+
+
 __all__ = [
     "EXCEPTIONAL_ORBITS",
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",
+    "NilpotentOrbitList",
     "classical_partition_to_weighted_dynkin",
+    "dim_so",
+    "dim_su",
+    "dim_usp",
+    "get_nilpotent_orbit",
+    "identify_classical",
+    "nilpotent_orbits",
 ]
 
 
@@ -223,7 +243,7 @@ def classical_partition_to_weighted_dynkin(
     labels $d_i = \alpha_i(h)$.
 
     Args:
-        algebra: Classical algebra Cartan label (e.g., 'A3', 'B2', 'C3', 'D4').
+        algebra: Classical algebra Cartan label or physics group string.
         partition: Integer partition specifying Jordan block sizes.
         slansky: If True, returns labels in Slansky convention.
 
@@ -234,6 +254,7 @@ def classical_partition_to_weighted_dynkin(
         ValueError: If the partition violates parity constraints for the
             algebra family.
     """
+    algebra = _canonicalize_orbit_algebra(algebra)
     fam = algebra[0].upper()
     try:
         rank = int(algebra[1:])
@@ -280,7 +301,7 @@ def classical_partition_to_weighted_dynkin(
         d.append(m[-2] + m[-1])
 
     if slansky:
-        d = dynkin_bourbaki_to_slansky(algebra, d)
+        d = list(dynkin_bourbaki_to_slansky(algebra, d))
     return d
 
 
@@ -321,18 +342,23 @@ class NilpotentOrbit:
         partition: list[int] | None = None,
     ):
         """Initializes a NilpotentOrbit instance."""
-        self.algebra = canonicalize_algebra(algebra)
+        self.algebra = _canonicalize_orbit_algebra(algebra)
         self.label = str(label)
         self.dim = int(dim)
         self.weighted_dynkin = list(weighted_dynkin)
         self.centralizer = str(centralizer)
         self.partition = list(partition) if partition is not None else None
 
+    @property
+    def dimension(self) -> int:
+        """Alias for `dim` returning the complex dimension of the orbit."""
+        return self.dim
+
     def weighted_dynkin_diagram(self, slansky: bool = False) -> list[int]:
         """Returns weighted Dynkin diagram in Bourbaki or Slansky basis."""
         if slansky:
-            return dynkin_bourbaki_to_slansky(
-                self.algebra, self.weighted_dynkin
+            return list(
+                dynkin_bourbaki_to_slansky(self.algebra, self.weighted_dynkin)
             )
         return list(self.weighted_dynkin)
 
@@ -364,7 +390,7 @@ class NilpotentOrbit:
         return proj_mat
 
     def branch_sl2_irrep(
-        self, highest_weight: list | tuple, slansky: bool = False
+        self, highest_weight: list | tuple | str | int, slansky: bool = False
     ) -> RepSum:
         r"""Decomposes an irrep under the orbit $\mathfrak{sl}_2$ triple.
 
@@ -372,7 +398,7 @@ class NilpotentOrbit:
         $\mathfrak{sl}_2 \hookrightarrow \mathfrak{g}$.
 
         Args:
-            highest_weight: Highest weight Dynkin labels of the representation.
+            highest_weight: Highest weight Dynkin labels or representation spec.
             slansky: If True, interprets highest_weight in Slansky convention.
 
         Returns:
@@ -389,6 +415,12 @@ class NilpotentOrbit:
 
     def branch_sl2_adjoint(self, slansky: bool = False) -> RepSum:
         r"""Decomposes the adjoint representation under $\mathfrak{sl}_2$."""
+        if self.algebra == "D2":
+            r1 = self.branch_sl2_irrep((2, 0), slansky=slansky)
+            r2 = self.branch_sl2_irrep((0, 2), slansky=slansky)
+            for k, v in r2.items():
+                r1[k] = r1.get(k, 0) + v
+            return r1
         adj_hw = adjoint_highest_weight(self.algebra, slansky=slansky)
         return self.branch_sl2_irrep(adj_hw, slansky=slansky)
 
@@ -403,6 +435,21 @@ class NilpotentOrbit:
         g_dim = dim_of(self.algebra)
         return int(g_dim - c_dim)
 
+    def __eq__(self, other: object) -> bool:
+        """Compares equality against `NilpotentOrbit`, label, or partition."""
+        if isinstance(other, NilpotentOrbit):
+            return (
+                self.algebra == other.algebra
+                and self.label == other.label
+                and self.dim == other.dim
+                and self.weighted_dynkin == other.weighted_dynkin
+            )
+        if isinstance(other, str):
+            return self.label == other
+        if isinstance(other, (list, tuple)) and self.partition is not None:
+            return list(other) == self.partition
+        return False
+
     def __repr__(self) -> str:
         """Returns the string representation of the NilpotentOrbit instance."""
         part_str = (
@@ -416,52 +463,245 @@ class NilpotentOrbit:
             f"centralizer={self.centralizer!r}{part_str})"
         )
 
+    def _repr_latex_(self) -> str:
+        r"""Returns LaTeX representation for IPython/Jupyter."""
+        return (
+            rf"$\mathcal{{O}}_{{{self.label}}}(\text{{{self.algebra}}}): "
+            rf"\dim_{{\mathbb{{C}}}} = {self.dim},"
+            rf"\; d = {self.weighted_dynkin},"
+            rf"\; \mathfrak{{f}} = \text{{{self.centralizer}}}$"
+        )
+
+    def _repr_html_(self) -> str:
+        """Returns HTML summary table for Jupyter notebooks."""
+        return (
+            "<table><thead><tr><th>Algebra</th><th>Orbit / Partition</th>"
+            "<th>Dimension</th><th>Weighted Dynkin</th>"
+            "<th>Centralizer</th></tr></thead>"
+            f"<tbody><tr><td>{self.algebra}</td>"
+            f"<td><code>{self.label}</code></td>"
+            f"<td>{self.dim}</td>"
+            f"<td><code>{self.weighted_dynkin}</code></td>"
+            f"<td><code>{self.centralizer}</code></td></tr></tbody></table>"
+        )
+
+
+class NilpotentOrbitList(list):
+    """List subclass holding `NilpotentOrbit` instances with tabular display."""
+
+    def __init__(
+        self, orbits: list[NilpotentOrbit] | None = None, algebra: str = ""
+    ):
+        """Initializes a `NilpotentOrbitList`."""
+        super().__init__(orbits or [])
+        self.algebra = _canonicalize_orbit_algebra(algebra) if algebra else ""
+
+    @property
+    def labels(self) -> list[str]:
+        """Returns the list of orbit Bala-Carter or partition labels."""
+        return [orb.label for orb in self]
+
+    @property
+    def partitions(self) -> list[list[int] | None]:
+        """Returns the list of classical integer partitions."""
+        return [orb.partition for orb in self]
+
+    @property
+    def by_label(self) -> dict[str, NilpotentOrbit]:
+        """Maps orbit labels to `NilpotentOrbit` instances."""
+        return {orb.label: orb for orb in self}
+
+    def _repr_html_(self) -> str:
+        """Returns HTML table representation for Jupyter notebooks."""
+        rows = [
+            f"<tr><td>{orb.algebra}</td>"
+            f"<td><code>{orb.label}</code></td>"
+            f"<td>{orb.dim}</td>"
+            f"<td><code>{orb.weighted_dynkin}</code></td>"
+            f"<td><code>{orb.centralizer}</code></td></tr>"
+            for orb in self
+        ]
+        return (
+            "<table><thead><tr><th>Algebra</th><th>Orbit / Partition</th>"
+            "<th>Dimension</th><th>Weighted Dynkin</th>"
+            "<th>Centralizer</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>"
+        )
+
+    def _repr_latex_(self) -> str:
+        r"""Returns LaTeX table representation for IPython/Jupyter."""
+        rows = [
+            rf"\text{{{orb.algebra}}} & \text{{{orb.label}}} & {orb.dim} & "
+            rf"{orb.weighted_dynkin} & \text{{{orb.centralizer}}} \\"
+            for orb in self
+        ]
+        return (
+            r"\begin{array}{ccccc}"
+            r"\text{Algebra} & \text{Orbit} & \text{Dim} & "
+            r"\text{Weighted Dynkin} & \text{Centralizer} \\ \hline "
+            + " ".join(rows)
+            + r" \end{array}"
+        )
+
+
+def dim_su(
+    n_or_partition: int | list[int] | tuple[int, ...],
+    partition: list[int] | tuple[int, ...] | None = None,
+) -> int:
+    r"""Complex dimension of nilpotent orbit for $\mathfrak{su}(n)$.
+
+    Supports both ``dim_su(n, partition)`` and ``dim_su(partition)`` (inferring
+    $n = \sum \lambda_i$).
+    """
+    from ..generation.t_rho_sigma import is_partition
+
+    if partition is None:
+        if not isinstance(n_or_partition, (list, tuple)):
+            raise ValueError("partition must be provided.")
+        part = list(n_or_partition)
+        n = sum(part)
+    else:
+        n = int(n_or_partition)
+        part = list(partition)
+
+    if not is_partition(part, algebra="A", n=n):
+        return -1
+    dual = dual_partition(part)
+    return n**2 - sum(x**2 for x in dual)
+
+
+def dim_so(
+    n_or_partition: int | list[int] | tuple[int, ...],
+    partition: list[int] | tuple[int, ...] | None = None,
+) -> int:
+    r"""Complex dimension of nilpotent orbit for $\mathfrak{so}(n)$.
+
+    Supports both ``dim_so(n, partition)`` and ``dim_so(partition)`` (inferring
+    $n = \sum \lambda_i$).
+    """
+    from ..generation.t_rho_sigma import is_partition
+
+    if partition is None:
+        if not isinstance(n_or_partition, (list, tuple)):
+            raise ValueError("partition must be provided.")
+        part = list(n_or_partition)
+        n = sum(part)
+    else:
+        n = int(n_or_partition)
+        part = list(partition)
+
+    alg = "B" if n % 2 == 1 else "D"
+    if not is_partition(part, algebra=alg, n=n):
+        return -1
+    dual = dual_partition(part)
+    odd_parts_count = sum(1 for x in part if x % 2 != 0)
+    return (n**2 - n - sum(x**2 for x in dual) + odd_parts_count) // 2
+
+
+def dim_usp(
+    n_or_partition: int | list[int] | tuple[int, ...],
+    partition: list[int] | tuple[int, ...] | None = None,
+) -> int:
+    r"""Complex dimension of a nilpotent orbit in $\mathfrak{usp}(n)$.
+
+    Supports both ``dim_usp(n, partition)`` and ``dim_usp(partition)``
+    (inferring $n = \sum \lambda_i$).
+    """
+    from ..generation.t_rho_sigma import is_partition
+
+    if partition is None:
+        if not isinstance(n_or_partition, (list, tuple)):
+            raise ValueError("partition must be provided.")
+        part = list(n_or_partition)
+        n = sum(part)
+    else:
+        n = int(n_or_partition)
+        part = list(partition)
+
+    if not is_partition(part, algebra="C", n=n):
+        return -1
+    dual = dual_partition(part)
+    odd_parts_count = sum(1 for x in part if x % 2 != 0)
+    return (n**2 + n - sum(x**2 for x in dual) - odd_parts_count) // 2
+
+
+def identify_classical(
+    algebra: str,
+    n_or_target_dim: int,
+    target_dim: int | None = None,
+) -> NilpotentOrbitList:
+    """Identifies classical nilpotent orbits by their dimension.
+
+    Supports both ``identify_classical("A", 4, 6)`` /
+    ``identify_classical("SU", 4, 6)`` and ``identify_classical("SU(4)", 6)`` /
+    ``identify_classical("A3", 6)``.
+    """
+    if target_dim is None:
+        target_dim = int(n_or_target_dim)
+        canon = _canonicalize_orbit_algebra(algebra)
+        fam = canon[0].upper()
+        rk = rank_of(canon)
+        if fam == "A":
+            n = rk + 1
+        elif fam == "B":
+            n = 2 * rk + 1
+        elif fam in ("C", "D"):
+            n = 2 * rk
+        else:
+            return NilpotentOrbitList([], algebra=canon)
+        algebra = fam
+    else:
+        n = int(n_or_target_dim)
+        alg_up = algebra.strip().upper()
+        if alg_up in ("SU", "SL", "A"):
+            algebra = "A"
+            canon = f"A{n - 1}"
+        elif alg_up in ("USP", "SP", "C"):
+            algebra = "C"
+            canon = f"C{n // 2}"
+        elif alg_up in ("SO", "B", "D"):
+            if n % 2 == 1:
+                algebra = "B"
+                canon = f"B{(n - 1) // 2}"
+            else:
+                algebra = "D"
+                canon = f"D{n // 2}"
+        elif len(alg_up) > 1:
+            canon = _canonicalize_orbit_algebra(algebra)
+            algebra = canon[0].upper()
+        else:
+            algebra = alg_up
+            canon = ""
+
+    candidates = []
+    partitions = NilpotentOrbitCatalog.get_classical_partitions(n)
+    for p in partitions:
+        if algebra == "A":
+            d = dim_su(n, p)
+        elif algebra in ["B", "D"]:
+            d = dim_so(n, p)
+        elif algebra == "C":
+            d = dim_usp(n, p)
+        else:
+            continue
+
+        if d == target_dim:
+            candidates.append(p)
+    if canon:
+        return NilpotentOrbitList(
+            [NilpotentOrbitCatalog.get_orbit(canon, p) for p in candidates],
+            algebra=canon,
+        )
+    return NilpotentOrbitList(candidates)
+
 
 class NilpotentOrbitCatalog:
     """Catalog of nilpotent orbits and branching embeddings."""
 
-    @staticmethod
-    def dim_su(n: int, partition: list[int]) -> int:
-        """Complex dimension of nilpotent orbit for su(N) given partition."""
-        from ..generation.t_rho_sigma import is_partition
-
-        if not is_partition(partition, algebra="A", n=n):
-            return -1
-        dual = dual_partition(partition)
-        return n**2 - sum(x**2 for x in dual)
-
-    @staticmethod
-    def dim_so(n: int, partition: list[int]) -> int:
-        """Complex dimension of nilpotent orbit for so(N)."""
-        from ..generation.t_rho_sigma import is_partition
-
-        alg = "B" if n % 2 == 1 else "D"
-        if not is_partition(partition, algebra=alg, n=n):
-            return -1
-        dual = dual_partition(partition)
-        odd_parts_count = sum(1 for x in partition if x % 2 != 0)
-        return (n**2 - n - sum(x**2 for x in dual) + odd_parts_count) // 2
-
-    @staticmethod
-    def dim_usp(n: int, partition: list[int]) -> int:
-        r"""Complex dimension of a nilpotent orbit in $\mathfrak{usp}(n)$.
-
-        Args:
-            n (int): Defining symplectic dimension $n = 2N$.
-            partition (list[int]): C-partition $\lambda$ of $n$ (odd parts have
-                even multiplicity).
-
-        Returns:
-            int: Complex dimension $\dim_{\mathbb{C}} \mathcal{O}_\lambda$, or
-                `-1` if `partition` is invalid.
-        """
-        from ..generation.t_rho_sigma import is_partition
-
-        if not is_partition(partition, algebra="C", n=n):
-            return -1
-        dual = dual_partition(partition)
-        odd_parts_count = sum(1 for x in partition if x % 2 != 0)
-        return (n**2 + n - sum(x**2 for x in dual) - odd_parts_count) // 2
+    dim_su = staticmethod(dim_su)
+    dim_so = staticmethod(dim_so)
+    dim_usp = staticmethod(dim_usp)
+    identify_classical = staticmethod(identify_classical)
 
     @staticmethod
     def get_classical_partitions(n: int) -> list[list[int]]:
@@ -476,27 +716,6 @@ class NilpotentOrbitCatalog:
                     yield [i] + p
 
         return list(generate_partitions(n, n))
-
-    @staticmethod
-    def identify_classical(
-        algebra: str, n: int, target_dim: int
-    ) -> list[list[int]]:
-        """Identifies classical nilpotent orbits by their dimension."""
-        candidates = []
-        partitions = NilpotentOrbitCatalog.get_classical_partitions(n)
-        for p in partitions:
-            if algebra == "A":
-                d = NilpotentOrbitCatalog.dim_su(n, p)
-            elif algebra in ["B", "D"]:
-                d = NilpotentOrbitCatalog.dim_so(n, p)
-            elif algebra == "C":
-                d = NilpotentOrbitCatalog.dim_usp(n, p)
-            else:
-                continue
-
-            if d == target_dim:
-                candidates.append(p)
-        return candidates
 
     @staticmethod
     def get_exceptional_orbits() -> dict[str, dict[str, int]]:
@@ -521,44 +740,53 @@ class NilpotentOrbitCatalog:
                 candidates.append(label)
         return candidates
 
-    @staticmethod
-    def identify_orbit(algebra: str, target_dim: int) -> list[str]:
+    @classmethod
+    def identify_orbit(
+        cls, algebra: str, target_dim: int
+    ) -> NilpotentOrbitList:
         """Main entry point for identifying nilpotent orbits by dimension."""
-        canon = canonicalize_algebra(algebra)
+        canon = _canonicalize_orbit_algebra(algebra)
         fam = canon[0].upper()
         if fam in ["G", "F", "E"]:
-            return NilpotentOrbitCatalog.identify_exceptional(canon, target_dim)
+            labels = cls.identify_exceptional(canon, target_dim)
+            return NilpotentOrbitList(
+                [cls.get_orbit(canon, lbl) for lbl in labels],
+                algebra=canon,
+            )
 
         try:
             rank = int(canon[1:])
         except ValueError:
-            return []
+            return NilpotentOrbitList([], algebra=canon)
 
         if fam == "A":
             n = rank + 1
-            parts = NilpotentOrbitCatalog.identify_classical("A", n, target_dim)
-            return [str(p) for p in parts]
+            parts = cls.identify_classical("A", n, target_dim)
         elif fam == "B":
             n = 2 * rank + 1
-            parts = NilpotentOrbitCatalog.identify_classical("B", n, target_dim)
-            return [str(p) for p in parts]
+            parts = cls.identify_classical("B", n, target_dim)
         elif fam == "C":
             n = 2 * rank
-            parts = NilpotentOrbitCatalog.identify_classical("C", n, target_dim)
-            return [str(p) for p in parts]
+            parts = cls.identify_classical("C", n, target_dim)
         elif fam == "D":
             n = 2 * rank
-            parts = NilpotentOrbitCatalog.identify_classical("D", n, target_dim)
-            return [str(p) for p in parts]
+            parts = cls.identify_classical("D", n, target_dim)
+        else:
+            parts = []
 
-        return []
+        return NilpotentOrbitList(
+            [cls.get_orbit(canon, p) for p in parts],
+            algebra=canon,
+        )
 
     @classmethod
     def get_orbit(
-        cls, algebra: str, label_or_partition: str | list[int]
+        cls, algebra: str, label_or_partition: str | list[int] | tuple[int, ...]
     ) -> NilpotentOrbit:
         """Retrieves NilpotentOrbit by algebra and label or partition."""
-        canon = canonicalize_algebra(algebra)
+        if isinstance(label_or_partition, NilpotentOrbit):
+            return label_or_partition
+        canon = _canonicalize_orbit_algebra(algebra)
         fam = canon[0].upper()
 
         if fam in ["G", "F", "E"]:
@@ -586,6 +814,8 @@ class NilpotentOrbitCatalog:
 
             try:
                 part = ast.literal_eval(label_or_partition)
+                if isinstance(part, tuple):
+                    part = list(part)
                 if not isinstance(part, list):
                     raise ValueError
             except Exception as err:
@@ -615,50 +845,53 @@ class NilpotentOrbitCatalog:
         )
 
     @classmethod
-    def get_orbits(cls, algebra: str) -> list[NilpotentOrbit]:
-        """Returns all nilpotent orbits for an algebra."""
-        canon = canonicalize_algebra(algebra)
+    def get_orbits(cls, algebra: str) -> NilpotentOrbitList:
+        """Returns all nilpotent orbits as a `NilpotentOrbitList`."""
+        canon = _canonicalize_orbit_algebra(algebra)
         fam = canon[0].upper()
         if fam in ["G", "F", "E"]:
             orbits = EXCEPTIONAL_ORBITS.get(canon, {})
-            return [
-                NilpotentOrbit(
-                    algebra=canon,
-                    label=label,
-                    dim=info["dim"],
-                    weighted_dynkin=info["d"],
-                    centralizer=info["f"],
-                )
-                for label, info in orbits.items()
-            ]
+            return NilpotentOrbitList(
+                [
+                    NilpotentOrbit(
+                        algebra=canon,
+                        label=label,
+                        dim=info["dim"],
+                        weighted_dynkin=info["d"],
+                        centralizer=info["f"],
+                    )
+                    for label, info in orbits.items()
+                ],
+                algebra=canon,
+            )
 
         # Classical algebra
         rank = rank_of(canon)
         if fam == "A":
             n = rank + 1
             parts = cls.get_classical_partitions(n)
-            res = []
-            for p in parts:
-                res.append(cls.get_orbit(canon, p))
-            return res
+            res = [cls.get_orbit(canon, p) for p in parts]
+            return NilpotentOrbitList(res, algebra=canon)
         elif fam == "C":
             n = 2 * rank
             parts = cls.get_classical_partitions(n)
-            res = []
-            for p in parts:
-                if cls.dim_usp(n, p) >= 0:
-                    res.append(cls.get_orbit(canon, p))
-            return res
+            res = [
+                cls.get_orbit(canon, p)
+                for p in parts
+                if cls.dim_usp(n, p) >= 0
+            ]
+            return NilpotentOrbitList(res, algebra=canon)
         elif fam in ["B", "D"]:
             n = 2 * rank + 1 if fam == "B" else 2 * rank
             parts = cls.get_classical_partitions(n)
-            res = []
-            for p in parts:
-                if cls.dim_so(n, p) >= 0:
-                    res.append(cls.get_orbit(canon, p))
-            return res
+            res = [
+                cls.get_orbit(canon, p)
+                for p in parts
+                if cls.dim_so(n, p) >= 0
+            ]
+            return NilpotentOrbitList(res, algebra=canon)
 
-        return []
+        return NilpotentOrbitList([], algebra=canon)
 
     @classmethod
     def weighted_dynkin_diagram(
@@ -687,9 +920,26 @@ class NilpotentOrbitCatalog:
         cls,
         algebra: str,
         label_or_partition: str | list[int],
-        highest_weight: list | tuple,
+        highest_weight: list | tuple | str | int,
         slansky: bool = False,
     ) -> RepSum:
         r"""Branches an irrep under a nilpotent orbit $\mathfrak{sl}_2$."""
         orb = cls.get_orbit(algebra, label_or_partition)
         return orb.branch_sl2_irrep(highest_weight, slansky=slansky)
+
+
+def nilpotent_orbits(algebra: str | RootSpace) -> NilpotentOrbitList:
+    """Returns all nilpotent orbits of `algebra` as a `NilpotentOrbitList`."""
+    return NilpotentOrbitCatalog.get_orbits(
+        _canonicalize_orbit_algebra(algebra)
+    )
+
+
+def get_nilpotent_orbit(
+    algebra: str | RootSpace,
+    label_or_partition: str | list[int] | tuple[int, ...],
+) -> NilpotentOrbit:
+    """Retrieves a `NilpotentOrbit` by Bala-Carter label or partition."""
+    return NilpotentOrbitCatalog.get_orbit(
+        _canonicalize_orbit_algebra(algebra), label_or_partition
+    )

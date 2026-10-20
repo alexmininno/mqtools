@@ -174,16 +174,17 @@ def rewrite_in_fugacities(
         )
         actual_map[key_sym] = val_sym
 
-    if isinstance(raw_series, list):
-        return [
-            c.subs(actual_map) if hasattr(c, "subs") else c for c in raw_series
-        ]
+    def _sub_and_powsimp(expr_item):
+        if not hasattr(expr_item, "subs"):
+            return expr_item
+        subbed = expr_item.subs(actual_map)
+        pos_e, reps = sp.posify(subbed)
+        return sp.powsimp(pos_e).subs(reps)
 
-    rewritten = (
-        raw_series.subs(actual_map)
-        if hasattr(raw_series, "subs")
-        else raw_series
-    )
+    if isinstance(raw_series, list):
+        return [_sub_and_powsimp(c) for c in raw_series]
+
+    rewritten = _sub_and_powsimp(raw_series)
     if is_sr:
         return series._clone(rewritten)
     return SeriesResult(rewritten)
