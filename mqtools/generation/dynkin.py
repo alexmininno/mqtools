@@ -1,4 +1,4 @@
-r"""Generation and database of affine Dynkin quivers.
+"""Generation and database of affine Dynkin quivers.
 
 Constructs simply laced and non-simply laced affine Dynkin diagrams across
 infinite families (A, B, C, D) and exceptional algebras (E6, E7, E8, F4, G2).
@@ -68,7 +68,7 @@ def _resolve_dynkin_spec(
         k (int, optional): Multiplicative rank scaling factor. Defaults to 1.
 
     Returns:
-        tuple[str, int, int]: Resolved ``(cartan_series, cartan_rank, scale)``
+        tuple[str, int, int]: Resolved `(cartan_series, cartan_rank, scale)`
             tuple.
 
     Raises:
@@ -370,13 +370,13 @@ class AffineDynkinQuivers:
 
     @classmethod
     def get(cls, algebra: str, n: int | None = None, *, k: int = 1) -> Quiver:
-        r"""Construct the affine Dynkin quiver $\hat{\mathfrak{g}}$.
+        """Construct the affine Dynkin quiver `g^(1)`.
 
-        Supports both Cartan identifiers (``"A3"``, ``"D4"``, ``"E6"``,
-        ``"E6^(1)"``, or ``("A", 3)``) and physics group names (``"SU(4)"``,
-        ``"SO(8)"``, ``"USp(4)"``, ``"SO(7)"``). Low-rank classical
-        isomorphisms ($B_1 \cong C_1 \cong A_1$, $B_2 \cong C_2$,
-        $D_3 \cong A_3$) are resolved automatically.
+        Supports both Cartan identifiers (`"A3"`, `"D4"`, `"E6"`,
+        `"E6^(1)"`, or `("A", 3)`) and physics group names (`"SU(4)"`,
+        `"SO(8)"`, `"USp(4)"`, `"SO(7)"`). Low-rank classical
+        isomorphisms (`B_1 ~= C_1 ~= A_1`, `B_2 ~= C_2`,
+        `D_3 ~= A_3`) are resolved automatically.
 
         Args:
             algebra (str): Lie algebra or group name, or Cartan series letter
@@ -458,7 +458,7 @@ class AffineDynkinQuivers:
         """Checks whether a Cartan label matches the configured algebra filter.
 
         Args:
-            algebra (str): Candidate Cartan algebra label (e.g., ``"A3"``).
+            algebra (str): Candidate Cartan algebra label (e.g., `"A3"`).
 
         Returns:
             bool: True if the candidate matches `self.algebra` (or if no
@@ -538,7 +538,7 @@ class AffineDynkinQuivers:
                 or Cartan label filter. Defaults to None.
 
         Yields:
-            tuple[str, Quiver]: Pair ``(name, quiver)`` for each matching
+            tuple[str, Quiver]: Pair `(name, quiver)` for each matching
                 affine Dynkin diagram.
         """
         temp_db = cls(rank_limit=rank_limit, algebra=algebra, unique=True)
@@ -821,12 +821,12 @@ class DynkinDiagram:
 
     @classmethod
     def get(cls, algebra: str, n: int | None = None, *, k: int = 1) -> Quiver:
-        r"""Construct the finite Dynkin quiver $\mathfrak{g}$ for `algebra`.
+        """Construct the finite Dynkin quiver `g` for `algebra`.
 
-        Supports both Cartan identifiers (``"A3"``, ``"D4"``, ``"E6"``, or
-        ``("A", 3)``) and physics group names (``"SU(4)"``, ``"SO(8)"``,
-        ``"USp(4)"``, ``"SO(7)"``). Low-rank classical isomorphisms
-        ($B_1 \cong C_1 \cong A_1$, $B_2 \cong C_2$, $D_3 \cong A_3$) are
+        Supports both Cartan identifiers (`"A3"`, `"D4"`, `"E6"`, or
+        `("A", 3)`) and physics group names (`"SU(4)"`, `"SO(8)"`,
+        `"USp(4)"`, `"SO(7)"`). Low-rank classical isomorphisms
+        (`B_1 ~= C_1 ~= A_1`, `B_2 ~= C_2`, `D_3 ~= A_3`) are
         resolved automatically.
 
         Args:
@@ -872,7 +872,7 @@ class DynkinDiagram:
                 or Cartan label filter. Defaults to None.
 
         Yields:
-            tuple[str, Quiver]: Pair ``(name, quiver)`` for each matching
+            tuple[str, Quiver]: Pair `(name, quiver)` for each matching
                 finite Dynkin diagram.
         """
 
@@ -1004,11 +1004,11 @@ class DynkinDiagram:
 def dynkin_quiver(
     algebra: str, n: int | None = None, *, affine: bool = False, k: int = 1
 ) -> Quiver:
-    r"""Construct a finite or affine Dynkin quiver by algebra name.
+    """Construct a finite or affine Dynkin quiver by algebra name.
 
-    Supports both Cartan strings (``"A3"``, ``"D4"``, ``"E6"``, or
-    ``("A", 3)``) and physics group names (``"SU(4)"``, ``"SO(8)"``,
-    ``"USp(4)"``, ``"SO(7)"``).
+    Supports both Cartan strings (`"A3"`, `"D4"`, `"E6"`, or
+    `("A", 3)`) and physics group names (`"SU(4)"`, `"SO(8)"`,
+    `"USp(4)"`, `"SO(7)"`).
 
     Args:
         algebra (str): Lie algebra or group identifier, or Cartan series letter
@@ -1016,8 +1016,8 @@ def dynkin_quiver(
         n (int | None, optional): Cartan rank when `algebra` is a series letter.
             Defaults to `None`.
         affine (bool, optional): If `True`, constructs the extended affine
-            Dynkin quiver $\hat{\mathfrak{g}}$; if `False`, constructs the
-            finite Dynkin quiver $\mathfrak{g}$. Defaults to `False`.
+            Dynkin quiver `g^(1)`; if `False`, constructs the
+            finite Dynkin quiver `g`. Defaults to `False`.
         k (int, optional): Multiplicative rank scaling factor applied to all
             node ranks. Defaults to `1`.
 
@@ -1032,11 +1032,11 @@ def dynkin_quiver(
 def affine_dynkin_quiver(
     algebra: str, n: int | None = None, *, k: int = 1
 ) -> Quiver:
-    r"""Construct an affine Dynkin quiver $\hat{\mathfrak{g}}$ by algebra name.
+    """Construct an affine Dynkin quiver `g^(1)` by algebra name.
 
     Args:
-        algebra (str): Lie algebra or group identifier (e.g. ``"A3"``,
-            ``"E6"``, ``"E6^(1)"``, ``"SU(4)"``, ``"SO(8)"``), or Cartan series
+        algebra (str): Lie algebra or group identifier (e.g. `"A3"`,
+            `"E6"`, `"E6^(1)"`, `"SU(4)"`, `"SO(8)"`), or Cartan series
             letter when `n` is supplied.
         n (int | None, optional): Cartan rank when `algebra` is a series letter.
             Defaults to `None`.

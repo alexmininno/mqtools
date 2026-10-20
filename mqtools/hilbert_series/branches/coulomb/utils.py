@@ -1,4 +1,4 @@
-r"""Topological graph utilities for Coulomb branch Hilbert series evaluation.
+"""Topological graph utilities for Coulomb branch Hilbert series evaluation.
 
 Provides cut-vertex detection, branch decomposition of gauge graphs, and
 fugacity coordinate mappings across disconnected subquivers.
@@ -23,15 +23,15 @@ import sympy as sp
 def _prefactor_cached(
     m_vec: tuple[int, ...], grading_var: sp.Symbol, algebra: str
 ) -> sp.Expr:
-    r"""Compute the cached rational Casimir prefactor for a unitary flux vector.
+    """Compute the cached rational Casimir prefactor for a unitary flux vector.
 
     Args:
-        m_vec (tuple[int, ...]): Monopole flux vector $\vec{m}$.
-        grading_var (sp.Symbol): Grading variable $t$.
-        algebra (str): Gauge algebra label (``"U"`` or ``"SU"``).
+        m_vec (tuple[int, ...]): Monopole flux vector `m`.
+        grading_var (sp.Symbol): Grading variable `t`.
+        algebra (str): Gauge algebra label (`"U"` or `"SU"`).
 
     Returns:
-        sp.Expr: Rational Casimir prefactor $P(t, \vec{m})$.
+        sp.Expr: Rational Casimir prefactor `P(t, m)`.
     """
     counts = Counter(m_vec).values()
     degrees = []
@@ -56,12 +56,12 @@ def prefactor(m_vec, grading_var=None, algebra="U"):
     Args:
         m_vec ( Sequence[int] | int ): Flux vector or scalar flux.
         grading_var ( str | sp.Symbol | None ): Grading variable. Defaults to
-            ``t``.
-        algebra ( str ): Gauge algebra label (``"U"`` or ``"SU"``). Defaults to
-            ``"U"``.
+            `t`.
+        algebra ( str ): Gauge algebra label (`"U"` or `"SU"`). Defaults to
+            `"U"`.
 
     Returns:
-        SeriesResult: Casimir prefactor wrapped in ``SeriesResult``.
+        SeriesResult: Casimir prefactor wrapped in `SeriesResult`.
     """
     from mqtools.hilbert_series.result import SeriesResult
 
@@ -88,28 +88,28 @@ def delta_contribution(
     grading_var=None,
     as_exponent: bool = False,
 ):
-    r"""Computes the monopole conformal dimension $\Delta(\vec{m})$.
+    """Computes the monopole conformal dimension `Delta(m)`.
 
     Supports Unitary (U, SU) and Orthosymplectic (SO/USp) gauge nodes,
     including epsilon parity indicators for SO(odd). Missing gauge or flavor
-    nodes in ``m_map`` automatically default to zero flux tuples
-    ``(0, ..., 0)``, and scalar integer fluxes for rank-1 nodes are promoted to
+    nodes in `m_map` automatically default to zero flux tuples
+    `(0, ..., 0)`, and scalar integer fluxes for rank-1 nodes are promoted to
     1-tuples.
 
     Args:
         quiver (Quiver): Quiver object.
         m_map (dict[int, Sequence[int] | int] | Sequence[Sequence[int] | int]):
-            Mapping from ``node_index`` to flux tuple (or scalar integer for
+            Mapping from `node_index` to flux tuple (or scalar integer for
             rank-1 nodes). Missing nodes default to zero flux.
         grading_var (str | sp.Symbol | None, optional): If provided (and
-            ``as_exponent=False``), returns the monomial $t^{\Delta(\vec{m})}$
-            wrapped in ``SeriesResult``. Defaults to ``None``.
-        as_exponent (bool, optional): If ``True``, returns $\Delta(\vec{m})$ as
-            a Python ``int`` or ``float``. Defaults to ``False``.
+            `as_exponent=False`), returns the monomial `t^Delta(m)`
+            wrapped in `SeriesResult`. Defaults to `None`.
+        as_exponent (bool, optional): If `True`, returns `Delta(m)` as
+            a Python `int` or `float`. Defaults to `False`.
 
     Returns:
         int | float | sp.Rational | SeriesResult: Monopole dimension
-        $\Delta(\vec{m})$ (or $t^{\Delta(\vec{m})}$ when ``grading_var`` is
+        `Delta(m)` (or `t^Delta(m)` when `grading_var` is
         specified).
     """
     raw_map = (
@@ -120,7 +120,7 @@ def delta_contribution(
     from mqtools.physics import _unpack_edge_weight
 
     def _coerce_flux_val(x: Any) -> int | sp.Expr:
-        """Coerce a flux component to an ``int`` or exact SymPy rational.
+        """Coerce a flux component to an `int` or exact SymPy rational.
 
         Args:
             x (Any): Raw flux entry (integer, float, or SymPy number).
@@ -263,13 +263,13 @@ def delta_contribution(
 def generate_fluxes(
     rank: int, max_flux: int
 ) -> itertools.combinations_with_replacement[tuple[int, ...]]:
-    r"""Generate Weyl-ordered flux vectors $m_1 \ge m_2 \ge \dots \ge m_N$.
+    """Generate Weyl-ordered flux vectors `m_1 >= m_2 >= ... >= m_N`.
 
-    Generates vectors satisfying $|m_i| \le \text{max\_flux}$.
+    Generates vectors satisfying `|m_i| <= max_flux`.
 
     Args:
-        rank (int): Gauge rank $N$ (number of flux components).
-        max_flux (int): Maximum absolute flux value $\text{max\_flux}$.
+        rank (int): Gauge rank `N` (number of flux components).
+        max_flux (int): Maximum absolute flux value `max_flux`.
 
     Returns:
         itertools.combinations_with_replacement[tuple[int, ...]]: Iterator of
@@ -282,8 +282,8 @@ def generate_fluxes(
 def mixing_dim_2x(m_u, m_v, edge_weight=1):
     """Computes 2x rescaled mixing dimension from a bifundamental hyper.
 
-    Evaluates the interaction term between adjacent gauge nodes $u$ and $v$
-    parameterized by their respective magnetic flux vectors $m_u$ and $m_v$,
+    Evaluates the interaction term between adjacent gauge nodes `u` and `v`
+    parameterized by their respective magnetic flux vectors `m_u` and `m_v`,
     scaled by the link multiplicity or charge pair (`edge_weight`).
 
     Args:
@@ -292,7 +292,7 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
         m_v: Tuple of integers (or scalar int) representing the magnetic flux
             at node v.
         edge_weight: Integer specifying the multiplicity between u and v, or
-            tuple ``(q_u, q_v)`` / ``(multiplicity, q_u, q_v)`` specifying
+            tuple `(q_u, q_v)` / `(multiplicity, q_u, q_v)` specifying
             node charges. Defaults to 1.
 
     Returns:
@@ -326,7 +326,7 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
 
 
 def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
-    """Generates the Taylor expansion of Casimir prefactor $P(t, m)$ for $t^2$.
+    """Generates the Taylor expansion of Casimir prefactor `P(t, m)` for `t^2`.
 
     Constructs the polynomial expansion of the residual unbroken gauge group
     contribution up to a specified truncation order `order_2x`. The algorithm
@@ -336,7 +336,7 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
 
     Args:
         m_vec: Tuple of integers defining the magnetic fluxes.
-        order_2x: Integer setting the maximum exponent in the $t^2$ series
+        order_2x: Integer setting the maximum exponent in the `t^2` series
             expansion.
         algebra: String denoting the gauge algebra ("U", "SU", "USp", or "SO").
             Defaults to "U".
@@ -344,7 +344,7 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
             Defaults to None.
 
     Returns:
-        Dictionary mapping the integer exponents of $t^2$ to their
+        Dictionary mapping the integer exponents of `t^2` to their
         corresponding integer coefficients.
     """
     from collections import Counter
@@ -402,9 +402,9 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
 
 
 def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
-    r"""Evaluates local monopole dimension at a gauge node, rescaled by 2.
+    """Evaluates local monopole dimension at a gauge node, rescaled by 2.
 
-    Computes the localized conformal dimension $\Delta(m_u)$ restricted to
+    Computes the localized conformal dimension `Delta(m_u)` restricted to
     the topological neighborhood of the node `node_idx`. The algorithm
     aggregates the negative vector multiplet contributions (including roots of
     U, SO, USp algebras) and the positive hypermultiplet contributions arising
@@ -416,7 +416,7 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
         m_vec: Tuple of integers (or scalar int) representing the magnetic flux
             at node `node_idx`.
         flavor_map: Dictionary mapping adjacent node indices to flavor
-            configurations. Defaults to None (auto-detected from ``quiver``).
+            configurations. Defaults to None (auto-detected from `quiver`).
 
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
@@ -660,18 +660,18 @@ def estimate_hs_complexity(
 def _get_vector_dim_2x(
     m_vec: Sequence[int], algebra: str, N: int | None
 ) -> int:
-    r"""Compute twice the vector multiplet contribution to $2\Delta(\vec{m})$.
+    """Compute twice the vector multiplet contribution to `2*Delta(m)`.
 
     Args:
         m_vec (Sequence[int]): Magnetic flux vector at a single gauge node.
-        algebra (str): Gauge algebra family (``"U"``, ``"SU"``, ``"SO"``, or
-            ``"USp"``).
-        N (int | None): Fundamental dimension $N$ (used to check parity for
-            $\text{SO}(N)$).
+        algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"SO"`, or
+            `"USp"`).
+        N (int | None): Fundamental dimension `N` (used to check parity for
+            SO(N)).
 
     Returns:
-        int: Positive integer $2 \sum_{\alpha \in \Phi^+} |\alpha(\vec{m})|$
-        subtracted by the vector multiplet in $2\Delta(\vec{m})$.
+        int: Positive integer `2 * sum_{alpha in Phi^+} |alpha(m)|`
+        subtracted by the vector multiplet in `2*Delta(m)`.
     """
     term2_2x = 0
     for a in range(len(m_vec)):
@@ -713,15 +713,15 @@ def get_best_cut_vertex(quiver):
 
 
 def _truncate_poly(expr, grading_var, order):
-    r"""Truncates a polynomial in ``grading_var`` to degree ``order``.
+    """Truncates a polynomial in `grading_var` to degree `order`.
 
     Args:
         expr: SymPy expression to expand and truncate.
         grading_var: SymPy symbol for the grading variable.
-        order: Maximum exponent of ``grading_var`` retained in the sum.
+        order: Maximum exponent of `grading_var` retained in the sum.
 
     Returns:
-        SymPy expression with exponents $0 \\le k \\le \\text{order}$.
+        SymPy expression with exponents `0 <= k <= order`.
     """
     import sympy as sp
 

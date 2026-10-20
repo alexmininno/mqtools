@@ -1,4 +1,4 @@
-r"""Numba-accelerated kernels for Coulomb branch magnetic lattice evaluations.
+"""Numba-accelerated kernels for Coulomb branch magnetic lattice evaluations.
 
 Accelerates conformal dimension calculations and multi-variable polynomial
 convolutions over G-monopole flux configurations.
@@ -22,7 +22,7 @@ def mixing_dim_2x_numba(
     rank_v: int,
     edge_t: int,
 ) -> int:
-    r"""Evaluates twice the mixing dimension 2\Delta(m_u, m_v).
+    """Evaluates twice the mixing dimension `2*Delta(m_u, m_v)`.
 
     Calculates the mixing dimension between magnetic charges m_u and m_v
     localized at connected gauge nodes u,v, supporting packed charge pairs
@@ -37,7 +37,7 @@ def mixing_dim_2x_numba(
         edge_t (int): Bit-packed edge mode and `(q_u, q_v)` charge pair.
 
     Returns:
-        int: Twice the hypermultiplet mixing dimension $2\Delta(m_u, m_v)$.
+        int: Twice the hypermultiplet mixing dimension `2*Delta(m_u, m_v)`.
     """
     t_mode = edge_t & 0xF
     q_u = (edge_t >> 4) & 0xFFF

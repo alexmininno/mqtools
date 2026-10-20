@@ -1,4 +1,4 @@
-r"""Cut-vertex factorization and graph decomposition algorithms.
+"""Cut-vertex factorization and graph decomposition algorithms.
 
 Identifies articulation points in gauge graphs to factorize high-rank Hilbert
 series computations into independent lower-rank subquiver evaluations.
@@ -41,14 +41,14 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
 
     Returns a list of sets, where each set contains the nodes of a branch
     (tail) including flavor nodes attached to the branch gauge nodes, plus
-    ``cut_vertex``.
+    `cut_vertex`.
 
     Args:
         quiver (Quiver): The parent quiver graph.
         cut_vertex (int): Articulation gauge node index.
 
     Returns:
-        list[set[int]]: Node index sets for each branch sharing ``cut_vertex``.
+        list[set[int]]: Node index sets for each branch sharing `cut_vertex`.
     """
     gauge_nodes = [
         n
@@ -79,18 +79,18 @@ def group_isomorphic_branches(
 ) -> list[tuple[set[int], list[dict[int, int]]]]:
     """Group branches that are structurally identical (isomorphic).
 
-    Returns a list of tuples ``(branch_nodes, list_of_mappings)``. Each
-    mapping in ``list_of_mappings`` maps a node in the isomorphic branch to
+    Returns a list of tuples `(branch_nodes, list_of_mappings)`. Each
+    mapping in `list_of_mappings` maps a node in the isomorphic branch to
     the corresponding node in the representative branch.
 
     Args:
         quiver (Quiver): The parent quiver graph.
         branches (list[set[int]]): Branch node sets returned by
-            :func:`decompose_branches`.
+            `decompose_branches`.
 
     Returns:
         list[tuple[set[int], list[dict[int, int]]]]: List of
-        ``(rep_branch, mappings)`` pairs for each isomorphism class.
+        `(rep_branch, mappings)` pairs for each isomorphism class.
     """
     # Create subgraphs for each branch
     branch_subgraphs = [quiver.graph.subgraph(b) for b in branches]

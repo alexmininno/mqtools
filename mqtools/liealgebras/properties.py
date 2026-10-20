@@ -28,16 +28,16 @@ def canonicalize_algebra(algebra: str | Any) -> str:
     r"""Normalizes Lie algebra or physics group identifiers to Cartan strings.
 
     Accepts Cartan labels (case-insensitive, with optional underscores such as
-    ``"a2"`` or ``"e_6"``), physics group strings (``"SU(N)"``, ``"SL(N)"``,
-    ``"U(1)"``, ``"U(N)"``, ``"SO(M)"``, ``"USp(2N)"``, ``"Sp(2N)"``), or a
+    `"a2"` or `"e_6"`), physics group strings (`"SU(N)"`, `"SL(N)"`,
+    `"U(1)"`, `"U(N)"`, `"SO(M)"`, `"USp(2N)"`, `"Sp(2N)"`), or a
     `RootSpace` instance. Semisimple and reductive direct sums separated by
-    ``"+"`` or ``"\\oplus"`` are canonicalized component-wise.
+    `"+"` or `"\\oplus"` are canonicalized component-wise.
 
     Args:
         algebra (str | Any): Algebra identifier string or `RootSpace` object.
 
     Returns:
-        str: Canonical Cartan string (e.g., ``"A2"``, ``"C2"``, ``"A2 + U1"``).
+        str: Canonical Cartan string (e.g., `"A2"`, `"C2"`, `"A2 + U1"`).
 
     Raises:
         ValueError: If a physics group specification has an invalid rank or
@@ -126,13 +126,13 @@ def dim_of(algebra: str | Any) -> int:
 
     Args:
         algebra (str | Any): Lie algebra identifier, direct-sum string (e.g.
-            ``"A2 + U1"``), or sequence of component labels.
+            `"A2 + U1"`), or sequence of component labels.
 
     Returns:
         int: Total dimension of the adjoint representation.
 
     Raises:
-        ValueError: If ``algebra`` cannot be parsed as a recognized classical,
+        ValueError: If `algebra` cannot be parsed as a recognized classical,
             exceptional, or abelian Lie algebra.
     """
     algebra = canonicalize_algebra(algebra)
@@ -166,7 +166,7 @@ def dim_of(algebra: str | Any) -> int:
 
 
 def dimension_of(algebra: str | Any) -> int:
-    """Return the adjoint dimension of a Lie algebra (alias for :func:`dim_of`).
+    """Return the adjoint dimension of a Lie algebra (alias for `dim_of`).
 
     Args:
         algebra (str | Any): Lie algebra identifier, direct-sum string, or
@@ -189,7 +189,7 @@ def rank_of(algebra: str | Any) -> int:
         int: Total rank of the Lie algebra.
 
     Raises:
-        ValueError: If ``algebra`` is not a recognized Lie algebra identifier.
+        ValueError: If `algebra` is not a recognized Lie algebra identifier.
     """
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
@@ -208,11 +208,11 @@ def rank_of(algebra: str | Any) -> int:
 
 
 def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:
-    r"""Convert a tuple of Dynkin labels from Bourbaki to Slansky numbering.
+    """Convert a tuple of Dynkin labels from Bourbaki to Slansky numbering.
 
-    While identical for the classical algebras ($A_n$, $B_n$, $C_n$, $D_n$)
-    and $F_4$, the function maps the specific permutations required for the
-    exceptional algebras $E_6$, $E_7$, $E_8$, and $G_2$.
+    While identical for the classical algebras (`A_n`, `B_n`, `C_n`, `D_n`)
+    and `F_4`, the function maps the specific permutations required for the
+    exceptional algebras `E_6`, `E_7`, `E_8`, and `G_2`.
 
     Args:
         algebra (str): Simple Lie algebra identifier.
@@ -328,18 +328,18 @@ def find_lie_algebras_by_dimension(
     target_rank: int | None = None,
     include_u1: bool = False,
 ) -> list[str]:
-    r"""Identify Lie algebra combinations of dimension ``target_dim``.
+    """Identify Lie algebra combinations of dimension `target_dim`.
 
     Args:
         target_dim (int): Target total adjoint dimension.
         target_rank (int | None, optional): Optional constraint on the total
             rank. Defaults to None.
-        include_u1 (bool, optional): Whether to include $\mathfrak{u}(1)$
+        include_u1 (bool, optional): Whether to include `u(1)`
             factors. Defaults to False.
 
     Returns:
         list[str]: Formatted semisimple/reductive Lie algebra strings matching
-        ``target_dim`` and ``target_rank``.
+        `target_dim` and `target_rank`.
     """
     valid_algebras = []
     if include_u1:
@@ -375,11 +375,11 @@ def find_lie_algebras_by_dimension(
         """Recursively enumerate algebra multiplicities matching target_dim.
 
         Args:
-            idx (int): Current index into ``valid_algebras``.
+            idx (int): Current index into `valid_algebras`.
             current_dim_sum (int): Accumulated adjoint dimension sum.
             current_rank_sum (int): Accumulated rank sum.
             current_mults (list[int]): Multiplicity counts assigned to
-                algebras up to ``idx - 1``.
+                algebras up to `idx - 1`.
         """
         if current_dim_sum == target_dim:
             if target_rank is None or current_rank_sum == target_rank:
@@ -424,11 +424,11 @@ def find_lie_algebras_by_dimension(
 def get_slansky_permutation(comps: list) -> list:
     """Return index permutation P mapping Slansky nodes to Bourbaki indices.
 
-    ``P[i]`` is the Bourbaki index corresponding to the ``i``-th Slansky node.
+    `P[i]` is the Bourbaki index corresponding to the `i`-th Slansky node.
     Handles product algebras by shifting the indices of each component.
 
     Args:
-        comps (list): Ordered list of simple or ``"U1"`` component algebra
+        comps (list): Ordered list of simple or `"U1"` component algebra
             labels.
 
     Returns:

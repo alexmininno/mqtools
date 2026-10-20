@@ -1,4 +1,4 @@
-r"""Quotient quiver template generators for hyper-K\"ahler subtractions.
+"""Quotient quiver template generators for hyper-Kahler subtractions.
 
 Generates unitary, classical, and orthosymplectic quotient quiver templates
 encoding isolated singularity transitions along the Coulomb branch.
@@ -21,20 +21,20 @@ class QuotientQuivers:
 
     @staticmethod
     def get_su_n(n: int) -> Quiver:
-        r"""Constructs the unframed $\text{SU}(n)$ quotient quiver.
+        """Constructs the unframed `SU(n)` quotient quiver.
 
-        The quiver forms a one-dimensional chain of $2n-1$ nodes with ranks
-        $[1, 2, \ldots, n, \ldots, 2, 1]$. The connecting edges represent
+        The quiver forms a one-dimensional chain of `2n-1` nodes with ranks
+        `[1, 2, ..., n, ..., 2, 1]`. The connecting edges represent
         bifundamental hypermultiplets carrying unit weight.
 
         Args:
-            n (int): The rank $n$ determining the $\text{SU}(n)$ algebra.
+            n (int): The rank `n` determining the `SU(n)` algebra.
 
         Returns:
-            Quiver: The $\text{SU}(n)$ quotient quiver template.
+            Quiver: The `SU(n)` quotient quiver template.
 
         Raises:
-            ValueError: If ``n < 2``.
+            ValueError: If `n < 2`.
         """
         if n < 2:
             raise ValueError("n must be >= 2 for SU(n) quotient quiver")
@@ -49,17 +49,17 @@ class QuotientQuivers:
 
     @staticmethod
     def get_usp_2n(n: int) -> Quiver:
-        r"""Constructs the unframed $\text{USp}(2n)$ quotient quiver.
+        """Constructs the unframed `USp(2n)` quotient quiver.
 
-        This linear chain comprises $2n$ unitary nodes. The node ranks follow
-        the sequence $[1, 2, \ldots, 2n]$. It serves as the subtraction template
-        associated with $C_n$ singularities in the moduli space.
+        This linear chain comprises `2n` unitary nodes. The node ranks follow
+        the sequence `[1, 2, ..., 2n]`. It serves as the subtraction template
+        associated with `C_n` singularities in the moduli space.
 
         Args:
-            n (int): The Cartan rank $n$ of the $\text{USp}(2n)$ algebra.
+            n (int): The Cartan rank `n` of the `USp(2n)` algebra.
 
         Returns:
-            Quiver: The $\text{USp}(2n)$ quotient quiver template.
+            Quiver: The `USp(2n)` quotient quiver template.
         """
         ranks = list(range(1, 2 * n + 1))
         nodes = [QuiverNode(rank=r) for r in ranks]
@@ -68,17 +68,17 @@ class QuotientQuivers:
 
     @staticmethod
     def get_so_2n(n: int) -> Quiver:
-        r"""Constructs the unframed $\text{SO}(2n)$ quotient quiver.
+        """Constructs the unframed `SO(2n)` quotient quiver.
 
-        The topology is a linear chain of $2n-1$ unitary nodes. The ranks
-        monotonically increase as $[1, 2, \ldots, 2n-1]$. This template dictates
-        the localized subtraction mechanics for $D_n$ singularities.
+        The topology is a linear chain of `2n-1` unitary nodes. The ranks
+        monotonically increase as `[1, 2, ..., 2n-1]`. This template dictates
+        the localized subtraction mechanics for `D_n` singularities.
 
         Args:
-            n (int): The Cartan rank $n$ of the $\text{SO}(2n)$ algebra.
+            n (int): The Cartan rank `n` of the `SO(2n)` algebra.
 
         Returns:
-            Quiver: The $\text{SO}(2n)$ quotient quiver template.
+            Quiver: The `SO(2n)` quotient quiver template.
         """
         ranks = list(range(1, 2 * n))
         nodes = [QuiverNode(rank=r) for r in ranks]
@@ -87,18 +87,18 @@ class QuotientQuivers:
 
     @staticmethod
     def get_so_2n_plus_1(n: int) -> Quiver:
-        r"""Constructs the unframed $\text{SO}(2n+1)$ quotient quiver.
+        """Constructs the unframed `SO(2n+1)` quotient quiver.
 
-        The structure forms a linear array of $2n$ unitary nodes. The rank
-        distribution follows $[1, 2, \ldots, 2n]$. It governs the subtraction
-        rules for $B_n$ type singularities.
+        The structure forms a linear array of `2n` unitary nodes. The rank
+        distribution follows `[1, 2, ..., 2n]`. It governs the subtraction
+        rules for `B_n` type singularities.
 
         Args:
-            n (int): Integer parameter $n$ defining the $\text{SO}(2n+1)$
+            n (int): Integer parameter `n` defining the `SO(2n+1)`
                 algebra.
 
         Returns:
-            Quiver: The $\text{SO}(2n+1)$ quotient quiver template.
+            Quiver: The `SO(2n+1)` quotient quiver template.
         """
         ranks = list(range(1, 2 * n + 1))
         nodes = [QuiverNode(rank=r) for r in ranks]
@@ -107,14 +107,14 @@ class QuotientQuivers:
 
     @staticmethod
     def get_orthosymplectic(group: str) -> Quiver:
-        r"""Constructs orthosymplectic quivers for exceptional subgroups.
+        """Constructs orthosymplectic quivers for exceptional subgroups.
 
         Unlike standard classical quotients, orthosymplectic quivers mandate an
-        alternating sequence of $\text{SO}$ and $\text{USp}$ gauge nodes. The
+        alternating sequence of `SO` and `USp` gauge nodes. The
         generated structures instantiate the `graph_type="OS"` property,
         enforcing orthosymplectic rebalancing mechanisms during Kraft--Procesi
-        transitions. Supported configurations are restricted to $\text{SU}(2)$,
-        $\text{SU}(3)$, $G_2$, and $\text{SO}(7)$.
+        transitions. Supported configurations are restricted to `SU(2)`,
+        `SU(3)`, `G_2`, and `SO(7)`.
 
         Args:
             group (str): The identifier string specifying the exceptional
@@ -124,7 +124,7 @@ class QuotientQuivers:
             Quiver: The corresponding orthosymplectic quotient quiver template.
 
         Raises:
-            ValueError: If ``group`` is not a supported orthosymplectic
+            ValueError: If `group` is not a supported orthosymplectic
                 quotient group.
         """
         if group == "SU(2)":
@@ -180,21 +180,21 @@ class QuotientQuivers:
         orthosymplectic: bool = False,
         k: int = 1,
     ) -> Quiver:
-        r"""Construct a quotient quiver template by Lie algebra or group name.
+        """Construct a quotient quiver template by Lie algebra or group name.
 
-        Supports both physics group strings (``"SU(3)"``, ``"USp(4)"``,
-        ``"SO(8)"``, ``"SO(7)"``, ``"SO(2)"``, ``"G2"``) and Cartan labels
-        (``"A2"``, ``"C2"``, ``"D4"``, ``"B3"``, ``"D1"``, or two-argument
-        forms like ``("A", 2)`` and ``("C", 2)``). When
-        `orthosymplectic=True` (or when `algebra` ends with ``"_OS"``),
+        Supports both physics group strings (`"SU(3)"`, `"USp(4)"`,
+        `"SO(8)"`, `"SO(7)"`, `"SO(2)"`, `"G2"`) and Cartan labels
+        (`"A2"`, `"C2"`, `"D4"`, `"B3"`, `"D1"`, or two-argument
+        forms like `("A", 2)` and `("C", 2)`). When
+        `orthosymplectic=True` (or when `algebra` ends with `"_OS"`),
         returns the alternating orthosymplectic quotient quiver for
-        $\mathrm{SU}(2)$, $\mathrm{SU}(3)$, $G_2$, or $\mathrm{SO}(7)$.
+        `SU(2)`, `SU(3)`, `G_2`, or `SO(7)`.
 
         Args:
             algebra (str): Group or Cartan algebra identifier, or family prefix
                 when `n` is supplied.
-            n (int | None, optional): Cartan rank (for ``"A"``, ``"B"``,
-                ``"C"``, ``"D"``) or group parameter when `algebra` is a family
+            n (int | None, optional): Cartan rank (for `"A"`, `"B"`,
+                `"C"`, `"D"`) or group parameter when `algebra` is a family
                 prefix. Defaults to `None`.
             orthosymplectic (bool, optional): If `True`, constructs the
                 orthosymplectic quotient template (`graph_type="OS"`). Defaults
@@ -365,15 +365,15 @@ class QuotientQuivers:
         algebra: str | list[str] | None = None,
         orthosymplectic: bool = False,
     ) -> list[tuple[str, Quiver]]:
-        r"""Return `(name, template_quiver)` pairs up to `rank_limit`.
+        """Return `(name, template_quiver)` pairs up to `rank_limit`.
 
         Args:
             rank_limit (int, optional): Maximum Cartan rank of classical
                 templates when `orthosymplectic=False`. Defaults to `10`.
             algebra (str | list[str] | None, optional): Optional filter for
                 specific families or group names. When `None` and
-                `orthosymplectic=False`, defaults to unitary $\mathrm{SU}(n)$
-                quotient templates ($2 \le n \le \text{rank\_limit} + 1$).
+                `orthosymplectic=False`, defaults to unitary `SU(n)`
+                quotient templates (`2 <= n <= rank_limit + 1`).
             orthosymplectic (bool, optional): If `True`, returns the
                 orthosymplectic quotient templates (`SU(2)`, `SU(3)`, `G2`,
                 `SO(7)`). Defaults to `False`.
@@ -438,13 +438,13 @@ def quotient_quiver(
     orthosymplectic: bool = False,
     k: int = 1,
 ) -> Quiver:
-    r"""Construct a quotient quiver template by Lie algebra or group name.
+    """Construct a quotient quiver template by Lie algebra or group name.
 
-    Convenience wrapper around :meth:`QuotientQuivers.get`.
+    Convenience wrapper around `QuotientQuivers.get`.
 
     Args:
-        algebra (str): Group or Cartan algebra identifier (e.g. ``"SU(3)"``,
-            ``"USp(4)"``, ``"SO(7)"``, ``"A2"``, ``"C2"``), or family prefix
+        algebra (str): Group or Cartan algebra identifier (e.g. `"SU(3)"`,
+            `"USp(4)"`, `"SO(7)"`, `"A2"`, `"C2"`), or family prefix
             when `n` is supplied.
         n (int | None, optional): Cartan rank or group parameter when `algebra`
             is a family prefix. Defaults to `None`.

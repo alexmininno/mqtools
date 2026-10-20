@@ -56,14 +56,14 @@ __all__ = [
 class HighestWeight(tuple):
     r"""Highest weight Dynkin vector carrying representation metadata.
 
-    Subclasses :class:`tuple` to maintain exact interoperability with Dynkin
+    Subclasses `tuple` to maintain exact interoperability with Dynkin
     coordinate arithmetic, sequence unpacking, coordinate indexing, and
     hashing, while associating canonical representation nomenclature and
     dimensions.
 
     Attributes:
         name (str): Canonical LaTeX/Slansky representation identifier
-            (e.g., ``"15"``, ``r"\overline{15}"``, ``"16_s"``).
+            (e.g., `"15"`, `r"\overline{15}"`, `"16_s"`).
         dim (int): Representation dimension given by the Weyl dimension formula.
         algebra (str): Cartan identifier of the underlying Lie algebra.
     """
@@ -81,7 +81,7 @@ class HighestWeight(tuple):
         algebra: str = "",
         slansky: bool = False,
     ):
-        r"""Initializes a HighestWeight instance.
+        """Initializes a HighestWeight instance.
 
         Args:
             coords (tuple | list): Sequence of integers representing Dynkin
@@ -163,7 +163,7 @@ class HighestWeight(tuple):
         return f"{nm}: {super().__repr__()}" if nm else super().__repr__()
 
     def _repr_latex_(self) -> str:
-        r"""Returns formatted LaTeX representation for IPython/Jupyter.
+        """Returns formatted LaTeX representation for IPython/Jupyter.
 
         Returns:
             str: Math-mode LaTeX string for the highest weight.
@@ -177,9 +177,9 @@ class HighestWeight(tuple):
 
 
 class RepresentationList(list):
-    r"""Sequence of highest weights returned for a Lie algebra and dimension.
+    """Sequence of highest weights returned for a Lie algebra and dimension.
 
-    Subclasses :class:`list` to preserve direct compatibility with list
+    Subclasses `list` to preserve direct compatibility with list
     operations, tuple element extraction, slicing, and equality comparisons
     against lists of Dynkin tuples, while providing mapping accessors and
     formatted tabular displays.
@@ -198,7 +198,7 @@ class RepresentationList(list):
         algebra: str = "",
         target_dim: int = 0,
     ):
-        r"""Initializes a RepresentationList instance.
+        """Initializes a RepresentationList instance.
 
         Args:
             weights (list[HighestWeight] | None): List of highest weight
@@ -242,7 +242,7 @@ class RepresentationList(list):
         return {tuple(w): getattr(w, "name", "") for w in self}
 
     def _repr_html_(self) -> str:
-        r"""HTML table representation for Jupyter notebooks.
+        """HTML table representation for Jupyter notebooks.
 
         Returns:
             str: HTML table markup of the representations.
@@ -260,7 +260,7 @@ class RepresentationList(list):
         )
 
     def _repr_latex_(self) -> str:
-        r"""LaTeX table representation for Jupyter/LaTeX export.
+        """LaTeX table representation for Jupyter/LaTeX export.
 
         Returns:
             str: LaTeX array markup of the representations.
@@ -284,7 +284,7 @@ def _get_metric_matrices(root_space: RootSpace) -> tuple[sp.Matrix, np.ndarray]:
         root_space (RootSpace): Lie algebra root space instance.
 
     Returns:
-        tuple[sp.Matrix, np.ndarray]: Pair ``(G_sp, G_float)`` of exact SymPy
+        tuple[sp.Matrix, np.ndarray]: Pair `(G_sp, G_float)` of exact SymPy
             and floating-point Cartan metric matrices.
     """
     if hasattr(root_space, "_G_sp") and hasattr(root_space, "_G_float"):
@@ -344,10 +344,10 @@ class Representation:
 
         Args:
             root_space (RootSpace | str): RootSpace instance or algebra string
-                (e.g., ``"A2"``, ``"SU(3)"``, ``"E6"``).
+                (e.g., `"A2"`, `"SU(3)"`, `"E6"`).
             highest_weight (list | tuple | str | int | HighestWeight): Dynkin
-                labels, Slansky dimension label (e.g., ``"27"``, ``"27bar"``,
-                ``"16_s"``), common name (``"fundamental"``, ``"adjoint"``),
+                labels, Slansky dimension label (e.g., `"27"`, `"27bar"`,
+                `"16_s"`), common name (`"fundamental"`, `"adjoint"`),
                 or unambiguous integer dimension.
             slansky (bool): Whether input labels use Slansky numbering.
         """
@@ -400,13 +400,13 @@ class Representation:
         )
 
         def level(weight: tuple[int, ...]) -> int:
-            r"""Computes the root lattice depth below the highest weight.
+            """Computes the root lattice depth below the highest weight.
 
             Args:
                 weight (tuple[int, ...]): Dominant weight Dynkin labels.
 
             Returns:
-                int: Sum of simple root coefficients in $\lambda - \mu$.
+                int: Sum of simple root coefficients in `lambda - mu`.
             """
             diff_dynkin = np.array(self.highest_weight) - np.array(weight)
             c = np.dot(diff_dynkin, self.root_space.cartan_matrix_inv)
@@ -415,9 +415,9 @@ class Representation:
         self.dominant_weights.sort(key=level)
 
     def _build_metric_matrix(self):
-        r"""Constructs the symmetric inner product metric $G$.
+        """Constructs the symmetric inner product metric `G`.
 
-        Evaluates scalar products $(\lambda, \mu)$ across the dominant weight
+        Evaluates scalar products `(lambda, mu)` across the dominant weight
         lattice.
         """
         self.G_sp, self.G = _get_metric_matrices(self.root_space)
@@ -460,10 +460,10 @@ class Representation:
 
     @property
     def casimir(self) -> sp.Rational:
-        r"""Returns the exact quadratic Casimir invariant $C_2(\lambda)$.
+        """Returns the exact quadratic Casimir invariant `C_2(lambda)`.
 
         Returns:
-            sp.Rational: Exact quadratic Casimir invariant $C_2(\lambda)$.
+            sp.Rational: Exact quadratic Casimir invariant `C_2(lambda)`.
         """
         return casimir_invariant(
             self.root_space,
@@ -948,7 +948,7 @@ class Representation:
 
         Returns:
             list[tuple[tuple[int, ...], int | sp.Rational]]: Sequence of
-                ``(weight, multiplicity)`` pairs spanning all Weyl orbits.
+                `(weight, multiplicity)` pairs spanning all Weyl orbits.
         """
         system = []
         for dom_w in self.dominant_weights:
@@ -990,7 +990,7 @@ class Representation:
 
         Returns:
             list[tuple[tuple[Any, ...], int | sp.Rational]]: Sequence of
-                ``(orthogonal_weight, multiplicity)`` pairs.
+                `(orthogonal_weight, multiplicity)` pairs.
         """
         system = self.generate_full_weight_system(
             slansky=self.root_space.slansky
@@ -1123,10 +1123,10 @@ def casimir_invariant(
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
 ) -> sp.Rational:
-    r"""Computes quadratic Casimir $C_2(\lambda)$ for a representation.
+    """Computes quadratic Casimir `C_2(lambda)` for a representation.
 
-    Evaluates inner product $\frac{1}{2}\langle \lambda, \lambda+2\rho\rangle$
-    in the Dynkin basis using the Cartan metric $G$.
+    Evaluates inner product `(1/2) <lambda, lambda + 2*rho>` in the Dynkin
+    basis using the Cartan metric `G`.
 
     Args:
         root_space (RootSpace | str | Representation): Lie algebra root space
@@ -1166,9 +1166,9 @@ def index_of(
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
 ) -> int:
-    r"""Computes the Dynkin index of an irreducible representation.
+    """Computes the Dynkin index of an irreducible representation.
 
-    $I = \frac{\dim(\lambda)}{\dim(G)} 2 C_2(\lambda)$.
+    Evaluates `I = (dim(lambda) / dim(G)) * 2 * C_2(lambda)`.
 
     Args:
         root_space (RootSpace | str | Representation): Lie algebra root space
@@ -1210,7 +1210,7 @@ def index_of(
 def get_conjugate_weight(
     algebra: str | RootSpace, highest_weight: Any, slansky: bool = False
 ) -> tuple:
-    r"""Computes highest weight of conjugate representation $\bar{\lambda}$.
+    """Computes highest weight of conjugate representation `bar(lambda)`.
 
     The conjugation automorphism is explicitly applied onto the Dynkin labels,
     operating natively within the Bourbaki convention.
@@ -1278,11 +1278,11 @@ def get_conjugate_irrep(
     irrep: tuple | object | None = None,
     slansky: bool = False,
 ) -> tuple | object:
-    r"""Evaluates conjugation transformation over a representation structure.
+    """Evaluates conjugation transformation over a representation structure.
 
     Serves as the LieART equivalent to `Bar` and `ConjugateIrrep`. Maps the
     conjugation automorphism across the entire weight space, translating
-    keys $\lambda \to \bar{\lambda}$ while preserving multiplicities.
+    keys `lambda -> bar(lambda)` while preserving multiplicities.
 
     Args:
         algebra (str | object): Cartan algebra string, `Representation`, or
@@ -1324,9 +1324,9 @@ def is_real_irrep(
     highest_weight: Any = None,
     slansky: bool = False,
 ) -> bool:
-    r"""Assesses whether an irreducible representation is real or pseudo-real.
+    """Assesses whether an irreducible representation is real or pseudo-real.
 
-    Verifies if it is invariant under conjugation $\bar{\lambda} = \lambda$.
+    Verifies if it is invariant under conjugation `bar(lambda) = lambda`.
 
     Args:
         algebra (str | RootSpace | Representation): Cartan identifier,
@@ -1356,9 +1356,9 @@ def is_complex_irrep(
     highest_weight: Any = None,
     slansky: bool = False,
 ) -> bool:
-    r"""Assesses whether an irreducible representation is complex.
+    """Assesses whether an irreducible representation is complex.
 
-    Verifies if it transforms under conjugation $\bar{\lambda} \neq \lambda$.
+    Verifies if it transforms under conjugation `bar(lambda) != lambda`.
 
     Args:
         algebra (str | RootSpace | Representation): Cartan identifier,
@@ -1477,7 +1477,7 @@ def _parse_slansky_string(spec: str) -> tuple[int, bool, str, str] | None:
     """Parses a Slansky/dimension string into `(dim, is_barred, primes, sub)`.
 
     Args:
-        spec (str): Representation string specification (e.g., ``"27bar"``).
+        spec (str): Representation string specification (e.g., `"27bar"`).
 
     Returns:
         tuple[int, bool, str, str] | None: Parsed `(dim, is_barred, primes,
@@ -1523,15 +1523,15 @@ def resolve_representation(
     r"""Resolves a flexible representation specification into a `HighestWeight`.
 
     Accepts:
-        - Dynkin label tuple or list: ``(1, 0, 0, 0, 0, 0)`` or ``[1, 0]``
+        - Dynkin label tuple or list: `(1, 0, 0, 0, 0, 0)` or `[1, 0]`
         - `HighestWeight` or `Representation` instance
-        - Dimension / Slansky string: ``"27"``, ``"27bar"``, ``"27*"``,
-          ``r"\overline{27}"``, ``"15'"``, ``"16_s"``, ``"8_v"``
-        - Common name: ``"trivial"``, ``"singlet"``, ``"fundamental"``,
-          ``"antifundamental"``, ``"adjoint"``, ``"vector"``, ``"spinor"``,
-          ``"cospinor"``
-        - Integer dimension: ``27`` (when unambiguous; raises `ValueError`
-          listing candidate irreps if ambiguous, e.g., $8_v, 8_s, 8_c$ in $D_4$)
+        - Dimension / Slansky string: `"27"`, `"27bar"`, `"27*"`,
+          `r"\overline{27}"`, `"15'"`, `"16_s"`, `"8_v"`
+        - Common name: `"trivial"`, `"singlet"`, `"fundamental"`,
+          `"antifundamental"`, `"adjoint"`, `"vector"`, `"spinor"`,
+          `"cospinor"`
+        - Integer dimension: `27` (when unambiguous; raises `ValueError`
+          listing candidate irreps if ambiguous, e.g., `8_v, 8_s, 8_c` in D_4)
 
     Args:
         algebra (str | RootSpace): Algebra identifier or `RootSpace`.
@@ -1749,12 +1749,12 @@ def resolve_representation(
 def _assign_rep_names(
     root_space: RootSpace, weights: list[tuple], dim: int
 ) -> list[str]:
-    r"""Batch resolves canonical Slansky names for highest weights.
+    """Batch resolves canonical Slansky names for highest weights.
 
     Enforces LieART and Slansky naming and sorting conventions across an
     entire list of degenerate weights sharing dimension `dim`. Evaluates
-    complex conjugation, orthogonal subscripts ($v, s, c$), and assigns prime
-    superscripts based on quadratic Casimir ordering in a single $O(k \log k)$
+    complex conjugation, orthogonal subscripts (`v, s, c`), and assigns prime
+    superscripts based on quadratic Casimir ordering in a single `O(k log k)`
     pass without redundant breadth-first search.
 
     Args:
@@ -1795,7 +1795,7 @@ def _assign_rep_names(
             highest_weight (tuple): Highest weight in Bourbaki Dynkin labels.
 
         Returns:
-            str: Subscript label for $B_n$ / $D_n$ fundamental irreps, or `""`.
+            str: Subscript label for B_n / D_n fundamental irreps, or `""`.
         """
         if alg_fam in ["B", "D"]:
             if highest_weight == hw_v:
@@ -1875,7 +1875,7 @@ def _assign_rep_names(
 def find_highest_weights_by_dimension(
     algebra: str | RootSpace, target_dim: int, slansky: bool = False
 ) -> RepresentationList:
-    r"""Finds highest weights corresponding to a specified dimension.
+    """Finds highest weights corresponding to a specified dimension.
 
     Uses a breadth-first search across the highest weight lattice. Since the
     Weyl dimension formula is strictly monotonically increasing with respect
@@ -1883,9 +1883,9 @@ def find_highest_weights_by_dimension(
     guaranteed to safely terminate once the evaluated dimensions exceed the
     `target_dim` without needing arbitrary combinatorial bounds.
 
-    Returns a :class:`RepresentationList` containing :class:`HighestWeight`
-    tuples equipped with canonical Slansky representation nomenclature,
-    supporting tuple coordinate arithmetic and indexing alongside name lookup.
+    Returns a `RepresentationList` containing `HighestWeight` tuples equipped
+    with canonical Slansky representation nomenclature, supporting tuple
+    coordinate arithmetic and indexing alongside name lookup.
 
     Args:
         algebra (str | RootSpace): Lie algebra string identifier or RootSpace.
@@ -1983,7 +1983,7 @@ def find_name_by_highest_weights(
     r"""Generates canonical LaTeX string for a given highest weight.
 
     Enforces LieART/Slansky naming and sorting conventions
-    (e.g., \overline{16}_s, 105').
+    (e.g., `r"\overline{16}_s"`, `"105'"`).
 
     Args:
         algebra (str | RootSpace): Lie algebra string identifier or RootSpace.

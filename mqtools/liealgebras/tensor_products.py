@@ -39,7 +39,7 @@ class RepSum(dict):
 
         Args:
             root_space (RootSpace | str | dict | None): Root space instance,
-                algebra string, or mapping dictionary ``{weight: mult}``.
+                algebra string, or mapping dictionary `{weight: mult}`.
             *args: Positional arguments forwarded to `dict.__init__`.
             **kwargs: Keyword arguments forwarded to `dict.__init__`.
         """
@@ -396,9 +396,9 @@ class RepSum(dict):
         """Formats the representation sum according to `style`.
 
         Args:
-            style (str): One of ``"weights"`` (``"1*(0, 0) + 1*(1, 1)"``),
-                ``"names"`` (``"1*1 + 1*8"``), or ``"both"``
-                (``"1*1 (0, 0) + 1*8 (1, 1)"``).
+            style (str): One of `"weights"` (`"1*(0, 0) + 1*(1, 1)"`),
+                `"names"` (`"1*1 + 1*8"`), or `"both"`
+                (`"1*1 (0, 0) + 1*8 (1, 1)"`).
 
         Returns:
             str: Formatted string representation.
@@ -444,7 +444,7 @@ class RepSum(dict):
         return self.format(style="weights")
 
     def to_latex(self) -> str:
-        r"""Returns LaTeX representation (without surrounding `$`).
+        """Returns LaTeX representation (without surrounding `$`).
 
         Returns:
             str: LaTeX representation of the direct sum.
@@ -466,7 +466,7 @@ class RepSum(dict):
         return r" \oplus ".join(terms)
 
     def _repr_latex_(self) -> str:
-        r"""Returns math-mode LaTeX representation for IPython/Jupyter.
+        """Returns math-mode LaTeX representation for IPython/Jupyter.
 
         Returns:
             str: Math-mode LaTeX string.
@@ -659,8 +659,8 @@ def decompose_product(
     """Computes Clebsch--Gordan decomposition via Klimyk's formula.
 
     Supports both two-argument
-    ``decompose_product(irrep1, irrep2, slansky=...)`` and three-argument
-    ``decompose_product(algebra, rep1_spec, rep2_spec, slansky=...)``
+    `decompose_product(irrep1, irrep2, slansky=...)` and three-argument
+    `decompose_product(algebra, rep1_spec, rep2_spec, slansky=...)`
     calling conventions.
 
     Shifts the full weight system of the first representation by the Weyl vector

@@ -170,29 +170,27 @@ def decompose_irrep(
     embedding_index: int = 0,
     rule_index: int | None = None,
 ) -> RepSum:
-    r"""Computes the branching rule of an irrep into a subalgebra.
+    """Computes the branching rule of an irrep into a subalgebra.
 
-    Decomposes representations of a Lie algebra $\mathfrak{g}$ into a
-    regular or special maximal subalgebra $\mathfrak{h}$ via the peeling
-    algorithm. Supports maximal, non-maximal, and tensor-product diagonal
-    embeddings through automated graph-traversal and composite projection
-    matrix chains.
+    Decomposes representations of a Lie algebra `g` into a regular or special
+    maximal subalgebra `h` via the peeling algorithm. Supports maximal,
+    non-maximal, and tensor-product diagonal embeddings through automated
+    graph-traversal and composite projection matrix chains.
 
-    Supports both ``decompose_irrep(source_algebra, target_algebra, rep_spec)``
+    Supports both `decompose_irrep(source_algebra, target_algebra, rep_spec)`
     and the 2-argument shorthand
-    ``decompose_irrep(rep_instance, target_algebra)``.
+    `decompose_irrep(rep_instance, target_algebra)`.
 
     Args:
         source_algebra (str | RootSpace | Representation): Parent Lie algebra
             identifier, `RootSpace`, or `Representation` instance.
         target_algebra (str | RootSpace): Subalgebra identifier or `RootSpace`.
         highest_weight (tuple | list | str | int | None): Highest weight Dynkin
-            coefficients or representation spec (e.g., ``"27"``, ``"adjoint"``).
+            coefficients or representation spec (e.g., `"27"`, `"adjoint"`).
             Optional when `source_algebra` is a `Representation`.
         slansky (bool): If True, interprets input and formats output Dynkin
             labels according to the Slansky numbering convention.
-        embedding_type (str | None): Optional filter (``"R"``, ``"S"``,
-            ``"D"``).
+        embedding_type (str | None): Optional filter (`"R"`, `"S"`, `"D"`).
         embedding_index (int): Index among distinct embeddings. Defaults to 0.
         rule_index (int | None): Alias for `embedding_index`.
 
@@ -267,23 +265,23 @@ def decompose_irrep(
 
 
 class _ParametrizedSpecialEmbeddings:
-    r"""Encodes infinite parameterized families of maximal special embeddings.
+    """Encodes infinite parameterized families of maximal special embeddings.
 
     Encodes S-subalgebras for classical Lie algebras. It generates topological
-    mapping matrices across families such as $A_{2k} \supset B_k$ and
-    $C_t \supset C_m \oplus D_s$.
+    mapping matrices across families such as `A_{2k} supset B_k` and
+    `C_t supset C_m + D_s`.
     """
 
     @staticmethod
     def _to_dynkin_b(weight: np.ndarray, rank: int) -> np.ndarray:
-        r"""Converts orthogonal weight to $B_{\mathrm{rank}}$ Dynkin labels.
+        """Converts orthogonal weight to `B_rank` Dynkin labels.
 
         Args:
             weight (np.ndarray): Weight vector in the orthogonal basis.
-            rank (int): Rank of the $B_{\mathrm{rank}}$ algebra.
+            rank (int): Rank of the `B_rank` algebra.
 
         Returns:
-            np.ndarray: Integer array of $B_{\mathrm{rank}}$ Dynkin labels.
+            np.ndarray: Integer array of `B_rank` Dynkin labels.
         """
         d = np.zeros(rank, dtype=int)
         if rank > 0:
@@ -294,14 +292,14 @@ class _ParametrizedSpecialEmbeddings:
 
     @staticmethod
     def _to_dynkin_d(weight: np.ndarray, rank: int) -> np.ndarray:
-        r"""Converts orthogonal weight to $D_{\mathrm{rank}}$ Dynkin labels.
+        """Converts orthogonal weight to `D_rank` Dynkin labels.
 
         Args:
             weight (np.ndarray): Weight vector in the orthogonal basis.
-            rank (int): Rank of the $D_{\mathrm{rank}}$ algebra.
+            rank (int): Rank of the `D_rank` algebra.
 
         Returns:
-            np.ndarray: Integer array of $D_{\mathrm{rank}}$ Dynkin labels.
+            np.ndarray: Integer array of `D_rank` Dynkin labels.
         """
         d = np.zeros(rank, dtype=int)
         if rank > 1:
@@ -312,7 +310,7 @@ class _ParametrizedSpecialEmbeddings:
 
     @staticmethod
     def generate(algebra: str) -> list[tuple[str, np.ndarray]]:
-        r"""Generates special embeddings for infinite parametrized families.
+        """Generates special embeddings for infinite parametrized families.
 
         Evaluates the origin classical Lie algebra against mathematical rules
         for infinite parametrized families of special embeddings. Synthesizes
@@ -322,11 +320,11 @@ class _ParametrizedSpecialEmbeddings:
 
         Args:
             algebra (str): Canonical origin Lie algebra identifier
-                (e.g., ``"A5"``).
+                (e.g., `"A5"`).
 
         Returns:
             list[tuple[str, np.ndarray]]: List of
-                ``(target_algebra, matrix_slansky)`` pairs.
+                `(target_algebra, matrix_slansky)` pairs.
         """
         import re
 
@@ -1010,18 +1008,15 @@ class _ParametrizedSpecialEmbeddings:
 
 
 class BranchingEngine:
-    r"""Computes maximal subalgebras and corresponding projection matrices.
+    """Computes maximal subalgebras and corresponding projection matrices.
 
-    Evaluates maximal regular and special subalgebras
-    $\mathfrak{h} \subset \mathfrak{g}$ and their projection matrices $P$.
-    The projection matrix $P$ maps the weight space of the origin algebra
-    $\mathfrak{g}$ to the target subalgebra $\mathfrak{h}$. For a given
-    representation $R_{\mathfrak{g}}$ with highest weight
-    $\Lambda_{\mathfrak{g}}$, the branching rule decomposes
-    $R_{\mathfrak{g}} = \bigoplus (R_{\mathfrak{h}})$, where the target
-    highest weights $\Lambda_{\mathfrak{h}}$ are given by evaluating
-    $\Lambda_{\mathfrak{h}} = P \cdot \Lambda_{\mathfrak{g}}$ and
-    recursively subtracting simple roots of $\mathfrak{h}$.
+    Evaluates maximal regular and special subalgebras `h subset g` and their
+    projection matrices `P`. The projection matrix `P` maps the weight space of
+    the origin algebra `g` to the target subalgebra `h`. For a given
+    representation `R_g` with highest weight `Lambda_g`, the branching rule
+    decomposes `R_g = sum(R_h)`, where the target highest weights `Lambda_h`
+    are given by evaluating `Lambda_h = P * Lambda_g` and recursively
+    subtracting simple roots of `h`.
 
     This class supports exhaustive classification of both regular maximal
     subalgebras (via extended Dynkin diagram folding and node deletion) and
@@ -1034,7 +1029,7 @@ class BranchingEngine:
 
     @staticmethod
     def _get_bourbaki_to_slansky_matrix(algebra: str) -> np.ndarray:
-        r"""Constructs matrix mapping Bourbaki roots to Slansky convention.
+        """Constructs matrix mapping Bourbaki roots to Slansky convention.
 
         Constructs the block-diagonal permutation matrix mapping the simple
         root basis from the Bourbaki convention to the Slansky convention.
@@ -1119,7 +1114,7 @@ class BranchingEngine:
             algebra (str): Canonical origin Lie algebra identifier.
 
         Returns:
-            list: List of ``(target_algebra, matrix_bourbaki)`` tuples for
+            list: List of `(target_algebra, matrix_bourbaki)` tuples for
                 maximal special embeddings.
         """
         special_branchings = []
@@ -1183,7 +1178,7 @@ class BranchingEngine:
 
     @staticmethod
     def _get_standard_cartan(algebra: str) -> np.ndarray:
-        r"""Retrieves exact integer Cartan matrix for a simple Lie algebra.
+        """Retrieves exact integer Cartan matrix for a simple Lie algebra.
 
         Args:
             algebra (str): Simple Lie algebra identifier.
@@ -1195,7 +1190,7 @@ class BranchingEngine:
 
     @staticmethod
     def _cartan_to_digraph(cartan_matrix: np.ndarray):
-        r"""Maps a Cartan matrix to a directed graph.
+        """Maps a Cartan matrix to a directed graph.
 
         Simple roots map to nodes, and non-zero Cartan matrix elements
         dictate integer weights of the directed edges connecting them.
@@ -1223,7 +1218,7 @@ class BranchingEngine:
     def _identify_component(
         cartan_sub: np.ndarray,
     ) -> tuple[str | None, list[int] | None]:
-        r"""Topologically matches unknown Cartan sub-matrix to a Lie algebra.
+        """Topologically matches unknown Cartan sub-matrix to a Lie algebra.
 
         Performs a directed graph isomorphism search to recognize the simple
         algebra identifier and the precise node permutation required to align
@@ -1234,7 +1229,7 @@ class BranchingEngine:
 
         Returns:
             tuple[str | None, list[int] | None]: Matched canonical algebra
-                identifier and node permutation list, or ``(None, None)`` if
+                identifier and node permutation list, or `(None, None)` if
                 no match is found.
         """
         import networkx as nx
@@ -1289,18 +1284,18 @@ class BranchingEngine:
     def _get_extended_cartan_and_projection(
         algebra: str,
     ) -> tuple[np.ndarray, np.ndarray]:
-        r"""Constructs the extended Cartan matrix $A^{(1)}$ for a Lie algebra.
+        """Constructs the extended Cartan matrix `A^(1)` for a Lie algebra.
 
         Adjoins the affine node associated with the adjoint representation's
         highest weight. Simultaneously computes the canonical projection matrix
-        $P$ that maps the extended root system back to the finite algebra.
+        `P` that maps the extended root system back to the finite algebra.
 
         Args:
             algebra (str): Simple Lie algebra identifier.
 
         Returns:
-            tuple[np.ndarray, np.ndarray]: Extended Cartan matrix $A^{(1)}$
-                of shape ``(n + 1, n + 1)`` and full ``(n + 1, n)`` root
+            tuple[np.ndarray, np.ndarray]: Extended Cartan matrix `A^(1)`
+                of shape `(n + 1, n + 1)` and full `(n + 1, n)` root
                 projection matrix.
         """
         rs = RootSpace(algebra)
@@ -1345,19 +1340,19 @@ class BranchingEngine:
 
     @staticmethod
     def _discover_regular_subalgebras(algebra: str) -> list:
-        r"""Extracts maximal regular subalgebras $\mathfrak{h}$.
+        """Extracts maximal regular subalgebras `h`.
 
         Systematically deletes nodes from the extended Dynkin diagram
         characterized by prime Dynkin labels. It yields the subalgebra
-        identifier and the corresponding Bourbaki projection matrix $P$,
-        resolving the $U(1)$ charge vectors for non-semisimple targets by
+        identifier and the corresponding Bourbaki projection matrix `P`,
+        resolving the U(1) charge vectors for non-semisimple targets by
         enforcing Weyl group invariance.
 
         Args:
             algebra (str): Simple Lie algebra identifier.
 
         Returns:
-            list: List of unique ``(target_algebra, proj_mat)`` tuples for
+            list: List of unique `(target_algebra, proj_mat)` tuples for
                 maximal regular embeddings.
         """
         import networkx as nx
@@ -1551,20 +1546,19 @@ class BranchingEngine:
 
     @staticmethod
     def get_subalgebras(algebra: str) -> list:
-        r"""Extracts maximal subalgebras $\mathfrak{h} \subset \mathfrak{g}$.
+        """Extracts maximal subalgebras `h subset g`.
 
         Extracts the complete set of maximal subalgebras for a given simple
-        Lie algebra $\mathfrak{g}$. This includes both regular subalgebras
-        obtained via node deletion of the extended Dynkin diagram and special
-        S-subalgebras. The function yields the projection matrix $P$ in the
-        Bourbaki convention, mapping the weight space of $\mathfrak{g}$ to
-        that of $\mathfrak{h}$.
+        Lie algebra `g`. This includes both regular subalgebras obtained via
+        node deletion of the extended Dynkin diagram and special
+        S-subalgebras. The function yields the projection matrix `P` in the
+        Bourbaki convention, mapping the weight space of `g` to that of `h`.
 
         Args:
             algebra (str): Simple Lie algebra identifier.
 
         Returns:
-            list: List of ``(target_algebra, projection_matrix, type)``
+            list: List of `(target_algebra, projection_matrix, type)`
                 tuples.
         """
         import numpy as np
@@ -1626,26 +1620,26 @@ class BranchingEngine:
 
     @classmethod
     def get_subalgebras_composite(cls, algebra: str) -> list:
-        r"""Evaluates single-step maximal embeddings for a composite algebra.
+        """Evaluates single-step maximal embeddings for a composite algebra.
 
-        Decomposes a direct sum $\mathfrak{g} = \bigoplus_i \mathfrak{g}_i$ into
-        single-step maximal subalgebras. The procedure evaluates factor-wise
-        branchings (maximal regular and special subalgebras of each factor) and
-        diagonal contractions $\mathfrak{h} \subset \mathfrak{h} \oplus
-        \mathfrak{h}$ for identical components. Projection matrices are formed
-        via block-diagonal embedding with identity spectator blocks, followed
-        by canonical component sorting and row-permutation synchronization.
+        Decomposes a direct sum `g = sum_i g_i` into single-step maximal
+        subalgebras. The procedure evaluates factor-wise branchings (maximal
+        regular and special subalgebras of each factor) and diagonal
+        contractions `h subset h + h` for identical components. Projection
+        matrices are formed via block-diagonal embedding with identity
+        spectator blocks, followed by canonical component sorting and
+        row-permutation synchronization.
 
         Args:
             algebra (str): Direct-sum Lie algebra specification
-                (e.g., ``"A1 + A2"``).
+                (e.g., `"A1 + A2"`).
 
         Returns:
-            list: List of tuples ``(canonical_str, P_step, emb_type)`` where
-                ``canonical_str`` is the sorted direct-sum string,
-                ``P_step`` is the integer projection matrix in Bourbaki
-                convention, and ``emb_type`` designates regular (``"R"``),
-                special (``"S"``), or diagonal (``"D"``) embeddings.
+            list: List of tuples `(canonical_str, P_step, emb_type)` where
+                `canonical_str` is the sorted direct-sum string,
+                `P_step` is the integer projection matrix in Bourbaki
+                convention, and `emb_type` designates regular (`"R"`),
+                special (`"S"`), or diagonal (`"D"`) embeddings.
         """
         import numpy as np
 
@@ -1661,7 +1655,7 @@ class BranchingEngine:
                 c (str): Component algebra identifier.
 
             Returns:
-                int: Rank of the component algebra (1 for ``"U1"``).
+                int: Rank of the component algebra (1 for `"U1"`).
             """
             if c == "U1":
                 return 1
@@ -1826,27 +1820,26 @@ def projection_matrix(
     embedding_index: int = 0,
     slansky: bool = False,
 ) -> np.ndarray:
-    r"""Computes or retrieves projection matrix $P$ mapping weight spaces.
+    """Computes or retrieves projection matrix `P` mapping weight spaces.
 
-    Maps weight space of origin $\mathfrak{g}$ to subalgebra $\mathfrak{h}$.
-    The returned projection matrix is strictly expressed in the Bourbaki
-    convention unless `slansky=True`. It evaluates branchings via
+    Maps weight space of origin `g` to subalgebra `h`. The returned projection
+    matrix is strictly expressed in the Bourbaki convention unless
+    `slansky=True`. It evaluates branchings via
     `BranchingEngine.get_subalgebras()`, which queries a precomputed cache
-    for ranks $\le 30$. If the origin is uncached, it dynamically generates
+    for ranks `<= 30`. If the origin is uncached, it dynamically generates
     maximal embeddings by deleting nodes from the extended Dynkin diagram
     (regular subalgebras) or applying parameterized matrix rules (special
     S-subalgebras).
 
     The function acts invariantly under permutations of target direct product
     components. The target subalgebra may be provided either as a string sum
-    (e.g., ``"A1 + A5"``) or a list of components (e.g., ``["A5", "A1"]``).
+    (e.g., `"A1 + A5"`) or a list of components (e.g., `["A5", "A1"]`).
     The resulting matrix rows are permuted to match user component ordering.
 
     Args:
-        source_algebra (str): Origin Lie algebra $\mathfrak{g}$
-            (e.g., ``"E6"``).
-        target_algebra (str | list): Target maximal subalgebra $\mathfrak{h}$
-            (e.g., ``"A1 + A5"`` or ``["A5", "A1"]``).
+        source_algebra (str): Origin Lie algebra `g` (e.g., `"E6"`).
+        target_algebra (str | list): Target maximal subalgebra `h`
+            (e.g., `"A1 + A5"` or `["A5", "A1"]`).
         embedding_type (str, optional): 'R' for Regular or 'S' for Special
             embedding.
         embedding_index (int, optional): When multiple embeddings exist to the
@@ -1856,12 +1849,12 @@ def projection_matrix(
             Defaults to False.
 
     Returns:
-        np.ndarray: Integer-valued projection matrix $P$ mapping weights
-            $w_{\mathfrak{h}} = P w_{\mathfrak{g}}$.
+        np.ndarray: Integer-valued projection matrix `P` mapping weights
+            `w_h = P * w_g`.
 
     Raises:
-        ValueError: If target $\mathfrak{h}$ is not a valid maximal embedding
-            within $\mathfrak{g}$.
+        ValueError: If target `h` is not a valid maximal embedding
+            within `g`.
     """
     import collections
 
@@ -1917,7 +1910,7 @@ def projection_matrix(
             c (str): Component algebra identifier.
 
         Returns:
-            int: Rank of the component algebra (1 for ``"U1"``).
+            int: Rank of the component algebra (1 for `"U1"`).
         """
         if c == "U1":
             return 1
@@ -2017,7 +2010,7 @@ def get_subalgebras(
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier or `RootSpace`.
-        include_details (bool): If True, returns full ``(target, P, type)``
+        include_details (bool): If True, returns full `(target, P, type)`
             tuples instead of unique target subalgebra strings.
 
     Returns:

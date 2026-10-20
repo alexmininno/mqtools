@@ -1,4 +1,4 @@
-r"""Quiver deformation engine driving Kraft--Procesi and Higgs branch flows.
+"""Quiver deformation engine driving Kraft--Procesi and Higgs branch flows.
 
 Implements combinatorial subgraph subtraction, parent-to-child quiver
 mutations, and state-space transitions between adjacent moduli space leaves.
@@ -41,21 +41,21 @@ class QuiverDeformer(BaseDeformer):
 
         Args:
             multiplicity (int | None, optional): Multiplicity factor scaling
-                the subtracted template ranks. If ``None``, searches over all
-                admissible multiplicities down to 1. Defaults to ``None``.
+                the subtracted template ranks. If `None`, searches over all
+                admissible multiplicities down to 1. Defaults to `None`.
             rank_limit (int, optional): Maximum algebra rank considered when
                 generating candidate templates. Defaults to 10.
             algebra (str | list[str] | None, optional): Specific algebra label
                 or list of labels to restrict the template search. Defaults to
-                ``None``.
-            keep_connected (bool, optional): If ``True``, discards subtraction
-                results that disconnect the quiver. Defaults to ``False``.
-            include_affine (bool, optional): If ``True``, includes unframed
+                `None`.
+            keep_connected (bool, optional): If `True`, discards subtraction
+                results that disconnect the quiver. Defaults to `False`.
+            include_affine (bool, optional): If `True`, includes unframed
                 affine Dynkin templates alongside finite slices. Defaults to
-                ``True``.
-            check_hb (bool, optional): If ``True``, enforces Higgs branch
+                `True`.
+            check_hb (bool, optional): If `True`, enforces Higgs branch
                 dimension conservation across the deformation step. Defaults
-                to ``True``.
+                to `True`.
 
         Yields:
             SubtractionMatch: Validated subtraction match produced by the
@@ -160,12 +160,11 @@ class QuiverDeformer(BaseDeformer):
         """Return all valid quiver deformations (transitions).
 
         A deformation is valid if the target subquiver matches a Dynkin
-        template and the node ranks are >= ``multiplicity * template_rank``.
-        Each element is a :class:`~mqtools.deformation.base.SubtractionMatch`
-        that unpacks as ``(algebra_name, subquiver_obj, template_quiver,
-        multiplier, result_quiver)`` and also exposes ``.name``, ``.nodes``,
-        ``.mapping``, ``.template``, ``.mode``, ``.multiplicity``,
-        ``.result``, and ``.apply()``.
+        template and the node ranks are >= `multiplicity * template_rank`.
+        Each element is a `SubtractionMatch` that unpacks as
+        `(algebra_name, subquiver_obj, template_quiver, multiplier,
+        result_quiver)` and also exposes `.name`, `.nodes`, `.mapping`,
+        `.template`, `.mode`, `.multiplicity`, `.result`, and `.apply()`.
 
         Args:
             multiplicity (int, optional): The multiplier. If None, sweeps from
@@ -187,8 +186,7 @@ class QuiverDeformer(BaseDeformer):
                 False.
 
         Returns:
-            SubtractionMatchList: List of valid :class:`SubtractionMatch`
-            instances.
+            SubtractionMatchList: List of valid `SubtractionMatch` instances.
         """
         _ = (allow_bad_quivers, allow_bad_leaves)
         return SubtractionMatchList(
@@ -217,44 +215,43 @@ class QuiverDeformer(BaseDeformer):
         """Performs the scaled subtraction and rebalances with a U(m) node.
 
         The ranks of the target nodes are reduced by
-        ``multiplicity * template_ranks``. A new U(multiplicity) node is added
+        `multiplicity * template_ranks`. A new U(multiplicity) node is added
         and connected to the remaining nodes to restore their original excess
         numbers. The connecting edge weight is
-        ``(target_excess - current_excess) // multiplicity``.
+        `(target_excess - current_excess) // multiplicity`.
 
         Args:
             subquiver (SubQuiver | SubtractionMatch | dict | str | int):
                 Target deformation specification:
-                - :class:`~mqtools.deformation.base.SubtractionMatch`: applied
-                  directly.
-                - ``str``: algebra/slice name (e.g. ``"a2"``, ``"A1^(1)"``),
-                  automatically matched against :meth:`find_subtractions`.
-                - ``int``: 0-based index into :meth:`find_subtractions`.
-                - ``dict[int, int]``: explicit node map ``{q_idx: t_idx}``
-                  paired with ``template``.
-                - :class:`~mqtools.deformation.subquiver.SubQuiver`: matched
-                  subquiver carrying ``.mapping`` paired with ``template``.
+                - `SubtractionMatch`: applied directly.
+                - `str`: algebra/slice name (e.g. `"a2"`, `"A1^(1)"`),
+                  automatically matched against `find_subtractions`.
+                - `int`: 0-based index into `find_subtractions`.
+                - `dict[int, int]`: explicit node map `{q_idx: t_idx}` paired
+                  with `template`.
+                - `SubQuiver`: matched subquiver carrying `.mapping` paired
+                  with `template`.
             template (Quiver | None, optional): The template to subtract when
-                ``subquiver`` is a ``SubQuiver`` or mapping ``dict``.
+                `subquiver` is a `SubQuiver` or mapping `dict`.
             multiplicity (int): The multiplier for the template ranks.
                 Defaults to 1.
             check_hb (bool): If True and the resulting Higgs Branch dimension
                 differs from the original, returns None. Defaults to True.
             mode (str | None, optional): Optional mode tag compatibility
                 parameter. Defaults to None.
-            rank_limit (int): Maximum rank when resolving ``subquiver`` by
-                ``str`` or ``int``. Defaults to 10.
+            rank_limit (int): Maximum rank when resolving `subquiver` by `str`
+                or `int`. Defaults to 10.
             keep_connected (bool): Connectivity filter when resolving
-                ``subquiver`` by ``str`` or ``int``. Defaults to False.
+                `subquiver` by `str` or `int`. Defaults to False.
             include_affine (bool): Whether to include affine templates when
-                resolving ``subquiver`` by ``str`` or ``int``. Defaults to True.
+                resolving `subquiver` by `str` or `int`. Defaults to True.
 
         Returns:
-            Quiver or None: The deformed Quiver, or None if ``check_hb`` fails.
+            Quiver or None: The deformed Quiver, or None if `check_hb` fails.
 
         Raises:
-            ValueError: If ``subquiver`` is given as an unmatched string, a
-                mapping without a ``template``, an unrecognized type, or
+            ValueError: If `subquiver` is given as an unmatched string, a
+                mapping without a `template`, an unrecognized type, or
                 exceeds the parent quiver ranks or edge weights.
         """
         _ = mode

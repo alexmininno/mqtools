@@ -1,4 +1,4 @@
-r"""Hyper-K\"ahler quotient subtraction engine for magnetic quivers.
+"""Hyper-Kahler quotient subtraction engine for magnetic quivers.
 
 Implements unitary, classical, and orthosymplectic quotient subtractions
 governed by external leg and junction matching rules with node rebalancing.
@@ -20,7 +20,7 @@ from .subquiver import SubQuiver
 
 
 class BaseQuotientSubtraction(BaseDeformer):
-    r"""Base class for evaluating quotient quiver subtractions on moduli space.
+    """Base class for evaluating quotient quiver subtractions on moduli space.
 
     It implements topological matching algorithms---specifically the External
     Leg Rule and the Junction Rule---which govern how singular or
@@ -32,22 +32,19 @@ class BaseQuotientSubtraction(BaseDeformer):
     """
 
     def _match_quotient_subgraph(self, template: Quiver) -> Generator[dict]:
-        r"""Yields valid graph mappings obeying External Leg and Junction Rules.
+        """Yields valid graph mappings obeying External Leg and Junction Rules.
 
-        Subtracting a quotient quiver $\mathcal{Q}$ from a parent quiver
-        $\mathcal{G}$ requires aligning $\mathcal{Q}$ along the external
-        topological boundaries of $\mathcal{G}$. Assuming $\mathcal{Q}$ has a
-        linear topology, we extract leaf nodes $n \in \mathcal{Q}$ satisfying
-        $\text{deg}(n) \le 1$ and trace external legs of $\mathcal{G}$ via
-        depth-first search. Alignment maps the leaf of $\mathcal{Q}$ to a
-        corresponding leaf in $\mathcal{G}$. If the path intersects a junction
-        $v \in \mathcal{G}$ with $\text{deg}(v) > 2$, the Junction Rule
-        dictates that the mapped node $u \in \mathcal{Q}$ carries rank
-        $\text{rank}(u) \le 2$.
+        Subtracting a quotient quiver Q from a parent quiver G requires
+        aligning Q along the external topological boundaries of G. Assuming Q
+        has a linear topology, we extract leaf nodes n in Q satisfying
+        deg(n) <= 1 and trace external legs of G via depth-first search.
+        Alignment maps the leaf of Q to a corresponding leaf in G. If the path
+        intersects a junction v in G with deg(v) > 2, the Junction Rule
+        dictates that the mapped node u in Q carries rank rank(u) <= 2.
 
         Args:
-            template (Quiver): The linear quotient quiver $\mathcal{Q}$ acting
-                as the subtraction template.
+            template (Quiver): The linear quotient quiver Q acting as the
+                subtraction template.
 
         Yields:
             dict: Valid index mappings from parent nodes to template nodes.
@@ -86,13 +83,13 @@ class BaseQuotientSubtraction(BaseDeformer):
         def find_paths(
             quiver: int, path_idx: int, current_mapping: dict, visited: set
         ):
-            r"""Traces parent paths matching template length via DFS.
+            """Traces parent paths matching template length via DFS.
 
             This topological trace enforces two strict conditions. Edges
             traversed between parent nodes have unit weight, restricting paths
             to simply-laced connections. The trace also enforces the Junction
-            Rule: if a parent node $q$ is a junction ($\text{deg}(q) > 2$), the
-            corresponding template node $t$ must satisfy $\text{rank}(t) \le 2$.
+            Rule: if a parent node q is a junction (deg(q) > 2), the
+            corresponding template node t must satisfy rank(t) <= 2.
 
             Args:
                 quiver (int): Current node index in the parent quiver.
@@ -164,17 +161,16 @@ class BaseQuotientSubtraction(BaseDeformer):
         Args:
             templates (list[tuple[str, Quiver]] | list[str] | str | Quiver):
                 Explicit template pairs, algebra family name(s), a single
-                template :class:`Quiver`, or ``None`` to query default
-                quotient templates. Defaults to None.
+                template `Quiver`, or `None` to query default quotient
+                templates. Defaults to None.
             rank_limit (int): Maximum template rank when resolving templates
-                from :class:`~mqtools.generation.quotients.QuotientQuivers`.
-                Defaults to 10.
+                from `QuotientQuivers`. Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter when
-                ``templates`` is ``None``. Defaults to None.
+                `templates` is `None`. Defaults to None.
 
         Returns:
             list[tuple[str, Quiver]]: Resolved list of
-            ``(name, template_quiver)`` pairs.
+            `(name, template_quiver)` pairs.
         """
         from ..generation.quotients import QuotientQuivers
 
@@ -230,13 +226,13 @@ class BaseQuotientSubtraction(BaseDeformer):
             keep_connected (bool): If True, only retain subtractions that
                 preserve connectivity of the parent quiver. Defaults to False.
             rank_limit (int): Maximum template rank when resolving
-                ``templates``. Defaults to 10.
+                `templates`. Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter when
-                ``templates`` is ``None``. Defaults to None.
+                `templates` is `None`. Defaults to None.
 
         Yields:
             SubtractionMatch: Quotient subtraction match bundling
-            ``(name, union_subs, template)``.
+            `(name, union_subs, template)`.
         """
         resolved_templates = self._resolve_quotient_templates(
             templates=templates, rank_limit=rank_limit, algebra=algebra
@@ -321,32 +317,29 @@ class BaseQuotientSubtraction(BaseDeformer):
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
     ) -> SubtractionMatchList:
-        r"""Return valid quotient quiver subtractions on the parent quiver.
+        """Return valid quotient quiver subtractions on the parent quiver.
 
         If a subtraction extends past a junction, multiple alignments may
         exist. The Union Rule dictates that these are grouped together as a
-        list of :class:`~mqtools.deformation.subquiver.SubQuiver` branches.
-        Each element of the returned list is a
-        :class:`~mqtools.deformation.base.SubtractionMatch` that unpacks as
-        ``(name, union_subs, template)`` and exposes ``.name``, ``.nodes``,
-        ``.mapping``, ``.template``, ``.mode``, and ``.apply()``.
+        list of `SubQuiver` branches. Each element of the returned list is a
+        `SubtractionMatch` that unpacks as `(name, union_subs, template)` and
+        exposes `.name`, `.nodes`, `.mapping`, `.template`, `.mode`, and
+        `.apply()`.
 
         Args:
             templates (list[tuple[str, Quiver]] | list[str] | str | Quiver):
-                Quotient quiver templates available for subtraction. If
-                ``None``, automatically resolves templates from
-                :meth:`~mqtools.generation.quotients.QuotientQuivers.get_templates`
-                matching this engine.
+                Quotient quiver templates available for subtraction. If `None`,
+                automatically resolves templates from
+                `QuotientQuivers.get_templates` matching this engine.
             keep_connected (bool): If True, only retain subtractions that keep
                 the resulting quiver connected. Defaults to False.
-            rank_limit (int): Maximum template rank when ``templates`` is
-                ``None`` or a family string. Defaults to 10.
+            rank_limit (int): Maximum template rank when `templates` is `None`
+                or a family string. Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter when
-                ``templates`` is ``None``. Defaults to None.
+                `templates` is `None`. Defaults to None.
 
         Returns:
-            SubtractionMatchList: List of valid :class:`SubtractionMatch`
-            instances.
+            SubtractionMatchList: List of valid `SubtractionMatch` instances.
         """
         return SubtractionMatchList(
             self._iter_subtractions(
@@ -360,14 +353,13 @@ class BaseQuotientSubtraction(BaseDeformer):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
-        r"""Hook defining gauge node rebalancing post-subtraction.
+        """Hook defining gauge node rebalancing post-subtraction.
 
-        Subtracting a quotient subgraph leaves remaining nodes
-        $\mathcal{N} \subset \mathcal{G}$ with an excess deficit. We rebalance
-        the quiver to restore the original excess configuration $\mathcal{E}$
-        for non-flavor nodes. Subclasses override this method to inject
-        appropriate gauge nodes (e.g. $\text{U}(1)$ or $C_1$) and add edges to
-        absorb the deficit.
+        Subtracting a quotient subgraph leaves remaining nodes N subset G with
+        an excess deficit. We rebalance the quiver to restore the original
+        excess configuration E for non-flavor nodes. Subclasses override this
+        method to inject appropriate gauge nodes (e.g. U(1) or C_1) and add
+        edges to absorb the deficit.
 
         Args:
             quiver (Quiver): The intermediate quiver object post-rank
@@ -397,7 +389,7 @@ class BaseQuotientSubtraction(BaseDeformer):
         rank_limit: int = 10,
         keep_connected: bool = False,
     ) -> Quiver:
-        r"""Apply subtraction to all subquivers in the union.
+        """Apply subtraction to all subquivers in the union.
 
         Returns the disjoint union of the resulting quivers, representing the
         union of the moduli spaces.
@@ -405,33 +397,30 @@ class BaseQuotientSubtraction(BaseDeformer):
         Args:
             subquiver (list[SubQuiver] | SubQuiver | SubtractionMatch | dict):
                 Target quotient subtraction specification:
-                - :class:`~mqtools.deformation.base.SubtractionMatch`: applied
-                  directly.
-                - ``str``: quotient group/algebra name (e.g. ``"SU(2)"``,
-                  ``"USp(4)"``), automatically matched against
-                  :meth:`find_subtractions`.
-                - ``int``: 0-based index into :meth:`find_subtractions`.
-                - ``dict[int, int]``: explicit node map ``{q_idx: t_idx}``
-                  paired with ``template``.
-                - :class:`~mqtools.deformation.subquiver.SubQuiver` or
-                  ``list[SubQuiver]``: matched subquiver branch(es) paired with
-                  ``template``.
+                - `SubtractionMatch`: applied directly.
+                - `str`: quotient group/algebra name (e.g. `"SU(2)"`,
+                  `"USp(4)"`), automatically matched against
+                  `find_subtractions`.
+                - `int`: 0-based index into `find_subtractions`.
+                - `dict[int, int]`: explicit node map `{q_idx: t_idx}` paired
+                  with `template`.
+                - `SubQuiver` or `list[SubQuiver]`: matched subquiver
+                  branch(es) paired with `template`.
             template (Quiver | None, optional): The quotient template quiver
-                to subtract when ``subquiver`` is a ``SubQuiver`` (list) or
-                mapping ``dict``. Defaults to ``None``.
-            rank_limit (int): Maximum template rank when resolving ``subquiver``
-                by ``str`` or ``int``. Defaults to 10.
+                to subtract when `subquiver` is a `SubQuiver` (list) or
+                mapping `dict`. Defaults to `None`.
+            rank_limit (int): Maximum template rank when resolving `subquiver`
+                by `str` or `int`. Defaults to 10.
             keep_connected (bool): Connectivity filter when resolving
-                ``subquiver`` by ``str`` or ``int``. Defaults to False.
+                `subquiver` by `str` or `int`. Defaults to False.
 
         Returns:
             Quiver: Disjoint union of the subtracted quivers.
 
         Raises:
-            ValueError: If ``template`` is omitted when applying a raw mapping
-                or :class:`SubQuiver`, if a :class:`SubQuiver` lacks a node
-                mapping, or if a string ``subquiver`` name matches no valid
-                subtraction.
+            ValueError: If `template` is omitted when applying a raw mapping
+                or `SubQuiver`, if a `SubQuiver` lacks a node mapping, or if a
+                string `subquiver` name matches no valid subtraction.
         """
         if isinstance(subquiver, SubtractionMatch):
             template = subquiver.template
@@ -548,11 +537,10 @@ class BaseQuotientSubtraction(BaseDeformer):
 
 
 class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
-    r"""Implements $\text{SU}(n)$ quotient quiver subtraction.
+    """Implements SU(n) quotient quiver subtraction.
 
-    To rebalance the configuration, the algorithm connects a single
-    $\text{U}(1)$ gauge node to restore the original excess configuration
-    of the surviving nodes.
+    To rebalance the configuration, the algorithm connects a single U(1) gauge
+    node to restore the original excess configuration of the surviving nodes.
 
     Args:
         quiver (Quiver): The parent quiver from which the quotient
@@ -562,7 +550,7 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
-        r"""Rebalance a unitary quiver by attaching a $\text{U}(1)$ gauge node.
+        """Rebalance a unitary quiver by attaching a U(1) gauge node.
 
         Args:
             quiver (Quiver): Intermediate unframed quiver after rank
@@ -588,14 +576,12 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
 
 
 class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
-    r"""Implements classical quotient quiver subtractions.
+    """Implements classical quotient quiver subtractions.
 
-    Supports $\text{USp}(2n)$, $\text{SO}(2n)$, and $\text{SO}(2n+1)$
-    configurations. For $\text{USp}$ subtractions, the junction gauge node
-    $\text{U}(j)$ splits into $\text{U}(\lceil j/2 \rceil)$ and
-    $\text{U}(\lfloor j/2 \rfloor)$, preserving all incident edges. For
-    $\text{SO}$ subtractions, the connecting edge weights double,
-    identifying the junction as a long root.
+    Supports USp(2n), SO(2n), and SO(2n+1) configurations. For USp
+    subtractions, the junction gauge node U(j) splits into U(ceil(j/2)) and
+    U(floor(j/2)), preserving all incident edges. For SO subtractions, the
+    connecting edge weights double, identifying the junction as a long root.
 
     Args:
         quiver (Quiver): The parent quiver from which the quotient
@@ -615,10 +601,10 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
         Args:
             quiver (Quiver): The parent quiver subject to quotient subtraction.
             target_graph_type (str | None): The Cartan classification of the
-                folded quiver (e.g., ``"B"``, ``"C"``). Defaults to ``"C"``
-                when ``subtraction_type == "USp"`` and ``"B"`` otherwise.
-            subtraction_type (str): Classical family subtracted (``"SO"`` or
-                ``"USp"``). Defaults to ``"SO"``.
+                folded quiver (e.g., `"B"`, `"C"`). Defaults to `"C"` when
+                `subtraction_type == "USp"` and `"B"` otherwise.
+            subtraction_type (str): Classical family subtracted (`"SO"` or
+                `"USp"`). Defaults to `"SO"`.
         """
         super().__init__(quiver)
         if target_graph_type is None:
@@ -631,12 +617,11 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
-        r"""Rebalance a classical quotient subtraction via folding or splitting.
+        """Rebalance a classical quotient subtraction via folding or splitting.
 
-        For $\text{USp}$ subtractions, splits the junction node $\text{U}(j)$
-        into $\text{U}(\lceil j/2 \rceil)$ and $\text{U}(\lfloor j/2 \rfloor)$.
-        For $\text{SO}$ subtractions, doubles the multiplicity of edges
-        incident to the junction node.
+        For USp subtractions, splits the junction node U(j) into U(ceil(j/2))
+        and U(floor(j/2)). For SO subtractions, doubles the multiplicity of
+        edges incident to the junction node.
 
         Args:
             quiver (Quiver): Intermediate unframed quiver after rank
@@ -703,11 +688,11 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
 
 
 class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
-    r"""Implements quotient quiver subtraction for orthosymplectic theories.
+    """Implements quotient quiver subtraction for orthosymplectic theories.
 
     To rebalance the configuration and preserve the alternating algebra,
-    the engine connects a $C_1$ (i.e., $\text{USp}(2)$) gauge node to the
-    surviving junction nodes.
+    the engine connects a C_1 (i.e., USp(2)) gauge node to the surviving
+    junction nodes.
 
     Args:
         quiver (Quiver): The parent quiver from which the quotient
@@ -717,7 +702,7 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
-        r"""Rebalance an orthosymplectic quiver by attaching a $C_1$ gauge node.
+        """Rebalance an orthosymplectic quiver by attaching a C_1 gauge node.
 
         Args:
             quiver (Quiver): Intermediate unframed quiver after rank

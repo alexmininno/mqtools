@@ -1,15 +1,15 @@
-r"""Continuous Molien--Weyl and discrete finite-group gauging for series.
+"""Continuous Molien--Weyl and discrete finite-group gauging for series.
 
-Implements :func:`integrate_series` (accessible on ``SeriesResult`` via
-``hs.integrate(...)``), projecting graded character series onto invariants of:
+Implements `integrate_series` (accessible on `SeriesResult` via
+`hs.integrate(...)`), projecting graded character series onto invariants of:
 
 1. Continuous Lie groups and algebras via the Weyl integration formula and unit
    circle residue extraction.
-2. Abelian discrete symmetries $\mathbb{Z}_{n_1} \times \dots \times
-   \mathbb{Z}_{n_k}$ via roots-of-unity averaging.
-3. Non-abelian finite subgroups $\Gamma \subset G_F$ (including the binary
-   polyhedral subgroups $\mathbb{BD}_n, 2T, 2O, 2I \subset \mathrm{SU}(2)$ and
-   custom conjugacy class tables) via Molien's theorem.
+2. Abelian discrete symmetries Z_{n_1} x ... x Z_{n_k} via roots-of-unity
+   averaging.
+3. Non-abelian finite subgroups Gamma subset G_F (including the binary
+   polyhedral subgroups BD_n, 2T, 2O, 2I subset SU(2) and custom conjugacy
+   class tables) via Molien's theorem.
 """
 
 from __future__ import annotations
@@ -37,17 +37,17 @@ from mqtools.liealgebras.root_space import RootSpace
 
 
 def _parse_abelian_discrete(group_str: str) -> list[int] | None:
-    r"""Parse an abelian discrete group specification into cyclic orders.
+    """Parse an abelian discrete group specification into cyclic orders.
 
-    Recognizes ``"Zn"``, ``"Z_n"``, and direct products delimited by ``"x"``,
-    ``"*"``, or ``"+"`` (e.g. ``"Z2"``, ``"Z3"``, ``"Z2 x Z2"``).
+    Recognizes `"Zn"`, `"Z_n"`, and direct products delimited by `"x"`,
+    `"*"`, or `"+"` (e.g. `"Z2"`, `"Z3"`, `"Z2 x Z2"`).
 
     Args:
         group_str (str): Group specification string.
 
     Returns:
-        list[int] | None: List of cyclic group orders $[n_1, \dots, n_k]$, or
-        ``None`` if ``group_str`` is not an abelian cyclic product.
+        list[int] | None: List of cyclic group orders [n_1, ..., n_k], or
+        `None` if `group_str` is not an abelian cyclic product.
 
     Raises:
         ValueError: If a parsed cyclic group order is less than 1.
@@ -68,30 +68,30 @@ def _parse_abelian_discrete(group_str: str) -> list[int] | None:
 def _get_binary_polyhedral_classes(
     group_str: str,
 ) -> list[tuple[int, list[complex]]] | None:
-    r"""Return conjugacy classes $(|C|, [\lambda_1, \lambda_2])$ for $\Gamma$.
+    """Return conjugacy classes `(|C|, [lambda_1, lambda_2])` for Gamma.
 
     Supports:
-    - Binary dihedral / dicyclic groups ``"BDn"``, ``"BD_n"``, ``"Dn"``,
-      ``"D_n"``, ``"Dic_n"`` of order $4n$ ($n \ge 2$). Note that ``"D2"`` and
-      ``"D3"`` are only treated as binary dihedral when prefixed with ``"BD"``
-      or ``"Dic"``, or when ``conjugacy_classes`` context is finite; for
-      unambiguous Lie algebra vs. finite group parsing, ``"BDn"`` is always
-      binary dihedral, and ``"Dn"`` is Lie algebra $\mathfrak{so}_{2n}$
-      unless prefixed with ``"BD"`` or ``"Dic"``.
-    - Binary tetrahedral group ``"2T"`` / ``"BT"`` (order $24$, $E_6$).
-    - Binary octahedral group ``"2O"`` / ``"BO"`` (order $48$, $E_7$).
-    - Binary icosahedral group ``"2I"`` / ``"BI"`` (order $120$, $E_8$).
+    - Binary dihedral / dicyclic groups `"BDn"`, `"BD_n"`, `"Dn"`,
+      `"D_n"`, `"Dic_n"` of order 4n (n >= 2). Note that `"D2"` and
+      `"D3"` are only treated as binary dihedral when prefixed with `"BD"`
+      or `"Dic"`, or when `conjugacy_classes` context is finite; for
+      unambiguous Lie algebra vs. finite group parsing, `"BDn"` is always
+      binary dihedral, and `"Dn"` is Lie algebra so(2n) unless prefixed
+      with `"BD"` or `"Dic"`.
+    - Binary tetrahedral group `"2T"` / `"BT"` (order 24, E_6).
+    - Binary octahedral group `"2O"` / `"BO"` (order 48, E_7).
+    - Binary icosahedral group `"2I"` / `"BI"` (order 120, E_8).
 
     Args:
         group_str (str): Finite group identifier.
 
     Returns:
         list[tuple[int, list[complex]]] | None: Conjugacy classes as
-        ``(size, [eig1, eig2])`` tuples, or ``None`` if not a built-in binary
+        `(size, [eig1, eig2])` tuples, or `None` if not a built-in binary
         polyhedral group.
 
     Raises:
-        ValueError: If a binary dihedral index $n < 1$ is specified.
+        ValueError: If a binary dihedral index n < 1 is specified.
     """
     s = group_str.strip()
     m_bd = re.fullmatch(r"(?:BD|bd|Dic|dic)_?(\d+)", s)
@@ -163,15 +163,15 @@ def _get_binary_polyhedral_classes(
 
 
 def _parse_single_lie_factor(token: str) -> list[str]:
-    r"""Normalize a single physics group or Cartan token into canonical factors.
+    """Normalize a single physics group or Cartan token into canonical factors.
 
     Args:
-        token (str): Group or algebra token (e.g. ``"SU(3)"``, ``"SO(4)"``,
-            ``"USp(4)"``, ``"U(2)"``, ``"A2"``).
+        token (str): Group or algebra token (e.g. `"SU(3)"`, `"SO(4)"`,
+            `"USp(4)"`, `"U(2)"`, `"A2"`).
 
     Returns:
-        list[str]: Canonical Cartan factor strings (e.g. ``["A1", "A1"]`` for
-        ``"SO(4)"``).
+        list[str]: Canonical Cartan factor strings (e.g. `["A1", "A1"]` for
+        `"SO(4)"`).
 
     Raises:
         ValueError: If a symplectic group has odd fundamental dimension or an
@@ -227,10 +227,10 @@ def _parse_single_lie_factor(token: str) -> list[str]:
 
 
 def _parse_continuous_factors(group_str: str) -> list[str]:
-    r"""Parse a composite Lie group/algebra string into canonical factors.
+    """Parse a composite Lie group/algebra string into canonical factors.
 
     Args:
-        group_str (str): Group or algebra spec (e.g. ``"SU(2) + U(1)"``).
+        group_str (str): Group or algebra spec (e.g. `"SU(2) + U(1)"`).
 
     Returns:
         list[str]: Canonical factor list.
@@ -247,7 +247,7 @@ def _parse_continuous_factors(group_str: str) -> list[str]:
 
 
 def _clean_numeric(val: Any, tol: float = 1e-9) -> sp.Expr | int:
-    r"""Round near-integer complex or float values to exact SymPy scalars.
+    """Round near-integer complex or float values to exact SymPy scalars.
 
     Args:
         val (Any): Numeric or symbolic scalar value to simplify.
@@ -288,18 +288,18 @@ def _clean_numeric(val: Any, tol: float = 1e-9) -> sp.Expr | int:
 def _extract_constant_term_laurent(
     poly_expr: sp.Expr, target_vars: list[sp.Symbol]
 ) -> sp.Expr:
-    r"""Extract the constant term $(\vec{z}^0)$ of a Laurent polynomial.
+    """Extract the constant term (z^0) of a Laurent polynomial.
 
-    Uses :class:`ResPoly` when coefficients are purely numerical and falls back
+    Uses `ResPoly` when coefficients are purely numerical and falls back
     to symbolic power inspection when spectators (unrelated fugacities) are
     present.
 
     Args:
-        poly_expr (sp.Expr): Laurent polynomial in ``target_vars``.
-        target_vars (list[sp.Symbol]): Integration variables $\vec{z}$.
+        poly_expr (sp.Expr): Laurent polynomial in `target_vars`.
+        target_vars (list[sp.Symbol]): Integration variables `z`.
 
     Returns:
-        sp.Expr: Coefficient of $\prod_i z_i^0$.
+        sp.Expr: Coefficient of prod_i z_i^0.
     """
     expanded = sp.expand(poly_expr)
     if expanded == 0:
@@ -348,69 +348,62 @@ def integrate_series(
     grading_var: str | sp.Symbol | None = None,
     slansky: bool = False,
 ) -> SeriesResult:
-    r"""Project a graded series onto invariants of a group $G$.
+    """Project a graded series onto invariants of a group G.
 
     Implements three physical gauging mechanisms:
 
     1. **Continuous Lie Groups / Algebras**: Evaluates the Molien--Weyl contour
-       integral over the maximal torus $T_G$:
+       integral over the maximal torus T_G:
 
-       .. math::
-           \mathrm{HS}_{\text{gauged}}(t) = \oint_{|z_i|=1}
-           \prod_{i=1}^{\mathrm{rk}(G)} \frac{dz_i}{2\pi i z_i} \,
-           \mu_G(\vec{z}) \, \mathcal{V}_G(t, \vec{z}) \,
-           \mathrm{HS}(t; \vec{z}) \, ,
+           HS_gauged(t) = oint_{|z_i|=1} prod_{i=1..rank(G)}
+                          (dz_i / (2 pi i z_i)) mu_G(z) V_G(t, z) HS(t; z)
 
-       where $\mu_G(\vec{z}) = \prod_{\alpha \in \Phi^+} (1 - \vec{z}^\alpha)$
-       is the reduced Haar measure and $\mathcal{V}_G(t, \vec{z}) =
-       (1 - t^p)^{\mathrm{rk}(G)} \prod_{\alpha \in \Phi} (1 - t^p
-       \vec{z}^\alpha)$ is included when ``vector_factor=True``.
-    2. **Abelian Discrete Groups** ($\mathbb{Z}_{n_1} \times \dots \times
-       \mathbb{Z}_{n_k}$): Averages the series over roots of unity
-       $\omega_j = e^{2\pi i m_j / n_j}$.
-    3. **Non-Abelian Finite Subgroups** ($\Gamma \subset G_F$): Evaluates the
-       discrete Molien sum over the conjugacy classes $C \subset \Gamma$:
+       where mu_G(z) = prod_{alpha in Phi^+} (1 - z^alpha) is the reduced Haar
+       measure and V_G(t, z) = (1 - t^p)^{rank(G)} prod_{alpha in Phi}
+       (1 - t^p z^alpha) is included when `vector_factor=True`.
+    2. **Abelian Discrete Groups** (Z_{n_1} x ... x Z_{n_k}): Averages the
+       series over roots of unity omega_j = exp(2 pi i m_j / n_j).
+    3. **Non-Abelian Finite Subgroups** (Gamma subset G_F): Evaluates the
+       discrete Molien sum over the conjugacy classes C subset Gamma:
 
-       .. math::
-           \mathrm{HS}_{\text{gauged}}(t) = \frac{1}{|\Gamma|}
-           \sum_{C \subset \Gamma} |C| \, \overline{\chi_{\text{irrep}}(g_C)} \,
-           \mathrm{HS}(t, g_C) \, .
+           HS_gauged(t) = (1 / |Gamma|) sum_{C subset Gamma} |C|
+                          * bar(chi_irrep(g_C)) HS(t, g_C)
 
     Args:
         series (SeriesResult | sp.Expr): Input graded Hilbert series.
-        group (str | None, optional): Group or Lie algebra name (e.g. ``"SU2"``,
-            ``"A2"``, ``"U1"``, ``"Z2"``, ``"Z2 x Z2"``, ``"BD2"``, ``"2T"``,
-            ``"2O"``, ``"2I"``). Optional when ``conjugacy_classes`` is
+        group (str | None, optional): Group or Lie algebra name (e.g. `"SU2"`,
+            `"A2"`, `"U1"`, `"Z2"`, `"Z2 x Z2"`, `"BD2"`, `"2T"`,
+            `"2O"`, `"2I"`). Optional when `conjugacy_classes` is
             explicitly provided.
         fugacities (Any, optional): Target fugacity symbol(s), string names, or
-            quiver node indices. Defaults to ``None`` (auto-detected).
-        vector_factor (bool, optional): If ``True``, multiplies the integrand by
-            the 3d $\mathcal{N}=4$ vector multiplet / F-term factor prior to
-            Haar integration. Defaults to ``False``.
-        vector_power (int | float | None, optional): Power $p$ of $t^p$ in the
-            vector multiplet factor. When ``None``, defaults to ``2`` if
-            ``series.double_charge`` is ``True`` and ``1`` otherwise.
+            quiver node indices. Defaults to `None` (auto-detected).
+        vector_factor (bool, optional): If `True`, multiplies the integrand by
+            the 3d N=4 vector multiplet / F-term factor prior to
+            Haar integration. Defaults to `False`.
+        vector_power (int | float | None, optional): Power p of t^p in the
+            vector multiplet factor. When `None`, defaults to `2` if
+            `series.double_charge` is `True` and `1` otherwise.
         representation (str, optional): Eigenvalue substitution mode for finite
-            subgroups: ``"fundamental"`` or ``"torus"``. Defaults to
-            ``"fundamental"``.
+            subgroups: `"fundamental"` or `"torus"`. Defaults to
+            `"fundamental"`.
         conjugacy_classes (list[tuple[int, list[Any]]] | None, optional):
-            List of ``(class_size, eigenvalues)`` tuples for finite-group Molien
-            averaging. Defaults to ``None``.
+            List of `(class_size, eigenvalues)` tuples for finite-group Molien
+            averaging. Defaults to `None`.
         irrep_chi (list[Any] | None, optional): Character values
-            $\chi_{\text{irrep}}(g_C)$ for each conjugacy class when projecting
-            onto a non-trivial $\Gamma$-isotypic component. Defaults to
-            ``None``.
-        grading_var (str | sp.Symbol | None, optional): Grading variable $t$.
-            Defaults to ``None`` (auto-detected from ``series``).
-        slansky (bool, optional): If ``True``, uses Slansky root coordinates for
-            continuous Lie group Haar measures. Defaults to ``False``.
+            chi_irrep(g_C) for each conjugacy class when projecting
+            onto a non-trivial Gamma-isotypic component. Defaults to
+            `None`.
+        grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
+            Defaults to `None` (auto-detected from `series`).
+        slansky (bool, optional): If `True`, uses Slansky root coordinates for
+            continuous Lie group Haar measures. Defaults to `False`.
 
     Returns:
         SeriesResult: Invariant / gauged Hilbert series.
 
     Raises:
-        ValueError: If neither ``group`` nor ``conjugacy_classes`` is provided,
-            if ``conjugacy_classes`` or ``irrep_chi`` is malformed, or if the
+        ValueError: If neither `group` nor `conjugacy_classes` is provided,
+            if `conjugacy_classes` or `irrep_chi` is malformed, or if the
             supplied fugacity count does not match the group rank.
     """
     sr = series if isinstance(series, SeriesResult) else SeriesResult(series)

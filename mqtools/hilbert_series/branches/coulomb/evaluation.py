@@ -1,4 +1,4 @@
-r"""Evaluation algorithms for the Coulomb branch monopole formula.
+"""Evaluation algorithms for the Coulomb branch monopole formula.
 
 Computes magnetic lattice sums, Weyl group symmetry factors, topological
 fugacity weightings, and cut-vertex branch recombinations.
@@ -121,7 +121,7 @@ def _evaluate_hs_coulomb(
     Args:
         quiver (Quiver): The quiver graph representation.
         max_flux (int | None): Maximum monopole flux per gauge node. Defaults
-            to ``order``.
+            to `order`.
         order (int | float): Truncation order of the series expansion. Defaults
             to 10.
         decoupling_node (int | bool | None): Gauge node index or flag for
@@ -139,11 +139,11 @@ def _evaluate_hs_coulomb(
         force_dfs (bool): If True, forces depth-first search summation.
             Defaults to False.
         refined (bool | Sequence[int] | set[int]): If True or a collection of
-            node indices, retains topological fugacities ``z_i`` for those
+            node indices, retains topological fugacities `z_i` for those
             nodes. Defaults to False.
         half_integer (bool): If True, evaluates the half-integer magnetic flux
             sector. Defaults to False.
-        double_charge (bool): If True, rescales powers of ``t`` by 2. Defaults
+        double_charge (bool): If True, rescales powers of `t` by 2. Defaults
             to False.
         is_branch_eval (bool): Internal flag for cut-vertex branch evaluation.
             Defaults to False.
@@ -159,7 +159,7 @@ def _evaluate_hs_coulomb(
         series, or branch evaluation tuple.
 
     Raises:
-        ValueError: If ``is_branch_eval`` is True and ``cut_vertex`` is a
+        ValueError: If `is_branch_eval` is True and `cut_vertex` is a
             flavor node.
     """
     if max_flux is None:
@@ -1216,20 +1216,20 @@ def _average_twisted_hs(
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
 ) -> list[int] | sp.Expr:
-    r"""Average the twisted Coulomb branch monopole formula over a finite group.
+    """Average the twisted Coulomb branch monopole formula over a finite group.
 
-    Evaluates the Burnside/Molien average $\frac{1}{|\Gamma|} \sum_{g \in
-    \Gamma} \mathrm{HS}_g(t; \vec{z})$ across all permutation elements $g \in
-    \Gamma$ and identifies topological fugacities along $\Gamma$-orbits.
+    Evaluates the Burnside/Molien average `(1/|Gamma|) sum_{g in Gamma}
+    HS_g(t; z)` across all permutation elements `g in Gamma` and identifies
+    topological fugacities along `Gamma`-orbits.
 
     Args:
         quiver (Quiver): The parent quiver graph.
         group (Sequence[Sequence[Sequence[int]]]): Finite permutation subgroup
             elements in disjoint cycle notation.
         max_flux (int | None): Maximum monopole flux per gauge node.
-        order (int | float): Series truncation order in $t$.
+        order (int | float): Series truncation order in `t`.
         decoupling_node (int | bool | None): Pivotal node index or flag for
-            decoupling the overall $\text{U}(1)$ factor.
+            decoupling the overall U(1) factor.
         as_list (bool): If True, returns unrefined series coefficients as a
             list.
         max_mem_gb (float): Memory cap in gigabytes for DP state tables.
@@ -1240,7 +1240,7 @@ def _average_twisted_hs(
         refined (bool | Sequence[int] | set[int]): Refinement specification.
         half_integer (bool): If True, evaluates the half-integer magnetic flux
             sector.
-        double_charge (bool): If True, rescales powers of $t$ by 2.
+        double_charge (bool): If True, rescales powers of `t` by 2.
         unrefine_nodes (Sequence[int] | int | None): Node indices to exclude
             from refinement. Defaults to None.
         fugacities (dict | Sequence | None): Custom topological fugacity
@@ -1416,10 +1416,10 @@ def _evaluate_hs_twisted_element(
     is_branch_eval: bool = False,
     cut_cycle_nodes: Sequence[int] | None = None,
 ) -> list[int] | sp.Expr | tuple[Any, ...]:
-    r"""Evaluate the Coulomb branch monopole formula twisted by an element $g$.
+    """Evaluate the Coulomb branch monopole formula twisted by an element `g`.
 
-    Restricts magnetic fluxes $\vec{m}$ to the $g$-invariant sublattice where
-    $m_{g(u)} = m_u$ along each cycle of $g$ and sums the folded conformal
+    Restricts magnetic fluxes `m` to the `g`-invariant sublattice where
+    `m_{g(u)} = m_u` along each cycle of `g` and sums the folded conformal
     dimension and Casimir factors.
 
     Args:
@@ -1427,9 +1427,9 @@ def _evaluate_hs_twisted_element(
         element (Sequence[Sequence[int]]): Permutation element in cycle
             notation.
         max_flux (int | None): Maximum monopole flux per gauge node.
-        order (int | float): Series truncation order in $t$.
+        order (int | float): Series truncation order in `t`.
         decoupling_node (int | bool | None): Node index or flag for decoupling
-            the overall $\text{U}(1)$ factor. Defaults to None.
+            the overall U(1) factor. Defaults to None.
         as_list (bool): If True, returns unrefined series coefficients as a
             list. Defaults to True.
         max_mem_gb (float): Memory cap in gigabytes for DP state tables.
@@ -1446,7 +1446,7 @@ def _evaluate_hs_twisted_element(
             Defaults to False.
         half_integer (bool): If True, evaluates the half-integer magnetic flux
             sector. Defaults to False.
-        double_charge (bool): If True, rescales powers of $t$ by 2. Defaults
+        double_charge (bool): If True, rescales powers of `t` by 2. Defaults
             to False.
         is_branch_eval (bool): Internal flag for cut-cycle branch evaluation.
             Defaults to False.
@@ -1687,14 +1687,14 @@ def _evaluate_hs_twisted_element(
                 def apply_g(
                     node_idx: int, element: Sequence[Sequence[int]]
                 ) -> int:
-                    r"""Return the image of ``node_idx`` under ``element``.
+                    """Return the image of `node_idx` under `element`.
 
                     Args:
                         node_idx (int): Quiver node index.
                         element (Sequence[Sequence[int]]): Disjoint cycle list.
 
                     Returns:
-                        int: Mapped node index $g(\text{node\_idx})$.
+                        int: Mapped node index `g(node_idx)`.
                     """
                     for c in element:
                         if node_idx in c:

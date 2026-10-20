@@ -1,4 +1,4 @@
-r"""Topological and graph-theoretic analysis of magnetic quivers.
+"""Topological and graph-theoretic analysis of magnetic quivers.
 
 Provides routines for identifying connected components, graph automorphisms,
 isomorphisms, and topological invariants of quiver gauge theories.
@@ -456,7 +456,7 @@ def _format_cycle_element(cycles: list[tuple[int, ...]]) -> str:
         cycles (list[tuple[int, ...]]): Non-trivial disjoint cycle tuples.
 
     Returns:
-        str: Cycle notation string (``"id"`` if ``cycles`` is empty).
+        str: Cycle notation string (`"id"` if `cycles` is empty).
     """
     if not cycles:
         return "id"
@@ -488,8 +488,7 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
             cycle notation.
 
     Returns:
-        str: Isomorphism class label (e.g. ``"1"``, ``"Z2"``, ``"S3"``,
-            ``"D4"``).
+        str: Isomorphism class label (e.g. `"1"`, `"Z2"`, `"S3"`, `"D4"`).
     """
     order = len(elements)
     if order == 0:
@@ -532,11 +531,10 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
 class SymmetryGroup(list):
     """List of quiver automorphisms in disjoint cycle tuple representation.
 
-    Subclasses ``list`` so existing code expecting
-    ``list[list[tuple[int, ...]]]`` (such as wreathed Hilbert series and
-    subgroup enumeration) operates without modification, while providing
-    human-readable cycle notation, isomorphism-type detection, and dictionary
-    conversion.
+    Subclasses `list` so existing code expecting `list[list[tuple[int, ...]]]`
+    (such as wreathed Hilbert series and subgroup enumeration) operates without
+    modification, while providing human-readable cycle notation,
+    isomorphism-type detection, and dictionary conversion.
     """
 
     def __init__(
@@ -577,7 +575,7 @@ class SymmetryGroup(list):
         """Return each permutation formatted in cycle notation.
 
         Returns:
-            list[str]: Cycle strings such as ``['id', '(0 2)']``.
+            list[str]: Cycle strings such as `['id', '(0 2)']`.
         """
         return [_format_cycle_element(g) for g in self]
 
@@ -586,7 +584,7 @@ class SymmetryGroup(list):
 
         Args:
             nodes (list[int] | None): Explicit node index list. If None, uses
-                ``self.nodes`` or the union of indices appearing in cycles.
+                `self.nodes` or the union of indices appearing in cycles.
 
         Returns:
             list[dict[int, int]]: List of permutation dictionaries.
@@ -648,7 +646,7 @@ class SymmetryGroup(list):
 
 
 class SubgroupList(list):
-    """List of :class:`SymmetryGroup` subgroups ordered by group size."""
+    """List of `SymmetryGroup` subgroups ordered by group size."""
 
     def __str__(self) -> str:
         """Return a summary of all subgroups and their isomorphism classes.
@@ -698,10 +696,10 @@ class SubgroupList(list):
 def get_symmetries(quiver: Quiver) -> SymmetryGroup:
     """Computes the structural automorphism group of the quiver.
 
-    The group is returned as a :class:`SymmetryGroup` (subclass of ``list``),
-    where each permutation is represented by its disjoint cycle tuples. Nodes
-    are matched based on rank, defining dimension ``N``, algebra, and flavor
-    status, while edges are matched by weight.
+    The group is returned as a `SymmetryGroup` (subclass of `list`), where each
+    permutation is represented by its disjoint cycle tuples. Nodes are matched
+    based on rank, defining dimension `N`, algebra, and flavor status, while
+    edges are matched by weight.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -797,7 +795,7 @@ def generate_subgroup(
             cycles (list[tuple[int, ...]]): Disjoint cycle tuples on node IDs.
 
         Returns:
-            tuple[int, ...]: Zero-indexed image tuple of length ``n_nodes``.
+            tuple[int, ...]: Zero-indexed image tuple of length `n_nodes`.
         """
         perm = list(range(n_nodes))
         for cycle in cycles:
@@ -864,8 +862,8 @@ def find_all_subgroups(
         nodes (list[int]): The list of node identifiers.
 
     Returns:
-        SubgroupList: A list of :class:`SymmetryGroup` subgroups, sorted by
-        their order (size).
+        SubgroupList: A list of `SymmetryGroup` subgroups, sorted by their
+        order (size).
     """
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
@@ -878,7 +876,7 @@ def find_all_subgroups(
             cycles (list[tuple[int, ...]]): Disjoint cycle tuples on node IDs.
 
         Returns:
-            tuple[int, ...]: Zero-indexed image tuple of length ``n_nodes``.
+            tuple[int, ...]: Zero-indexed image tuple of length `n_nodes`.
         """
         perm = list(range(n_nodes))
         for cycle in cycles:
@@ -993,28 +991,28 @@ def _resolve_wreathing_group(
     group: Any = None,
     generators: list | None = None,
 ) -> list[list[tuple[int, ...]]]:
-    r"""Resolve a discrete wreathing group specification into cycle elements.
+    """Resolve a discrete wreathing group specification into cycle elements.
 
     Args:
-        quiver (Quiver): The quiver diagram $\mathcal{Q}$.
-        group (str | Sequence | None, optional): Group name (e.g. ``"1"``,
-            ``"Z2"``, ``"S2"``, ``"double_transposition"``, ``"Z3"``,
-            ``"Z4"``, ``"normal_klein"``, ``"non_normal_klein"``,
-            ``"Z2 x Z2"``, ``"S3"``, ``"D4"``, ``"A4"``, ``"S4"``, ``"full"``),
-            a :class:`SymmetryGroup`, a single permutation cycle list, or an
-            explicit list of permutation elements. Defaults to None.
+        quiver (Quiver): The quiver diagram Q.
+        group (str | Sequence | None, optional): Group name (e.g. `"1"`,
+            `"Z2"`, `"S2"`, `"double_transposition"`, `"Z3"`, `"Z4"`,
+            `"normal_klein"`, `"non_normal_klein"`, `"Z2 x Z2"`, `"S3"`,
+            `"D4"`, `"A4"`, `"S4"`, `"full"`), a `SymmetryGroup`, a single
+            permutation cycle list, or an explicit list of permutation
+            elements. Defaults to None.
         generators (list | None, optional): Explicit permutation generators
-            used to generate the closed subgroup when ``group`` is None.
+            used to generate the closed subgroup when `group` is None.
             Defaults to None.
 
     Returns:
-        list[list[tuple[int, ...]]]: Elements of $\Gamma$ in disjoint cycle
+        list[list[tuple[int, ...]]]: Elements of Gamma in disjoint cycle
         notation.
 
     Raises:
-        ValueError: If a string ``group`` name does not match any subgroup of
-            $\text{Aut}(\mathcal{Q})$.
-        TypeError: If ``group`` is not a supported specification type.
+        ValueError: If a string `group` name does not match any subgroup of
+            Aut(Q).
+        TypeError: If `group` is not a supported specification type.
     """
     nodes = list(quiver.graph.nodes())
 

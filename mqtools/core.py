@@ -1,4 +1,4 @@
-r"""Core data structures representing quiver nodes, edges, and topologies.
+"""Core data structures representing quiver nodes, edges, and topologies.
 
 Defines the foundational QuiverNode and CoreQuiver container classes that encode
 gauge algebra assignments, flavor flags, and adjacency data for moduli spaces.
@@ -39,7 +39,7 @@ def _resolve_algebra_rank_n(
         epsilon (int | None): Parity indicator (0 or 1) for orthogonal groups.
 
     Returns:
-        tuple[str, int, int]: Normalized ``(algebra, rank, epsilon)``.
+        tuple[str, int, int]: Normalized `(algebra, rank, epsilon)`.
 
     Raises:
         ValueError: If the algebra is unsupported or parameters conflict.
@@ -104,30 +104,26 @@ def _resolve_algebra_rank_n(
 
 @dataclass(init=False)
 class QuiverNode:
-    r"""Data class representing a single gauge or flavor node in a quiver.
+    """Data class representing a single gauge or flavor node in a quiver.
 
-    Stores the Cartan rank ``rank`` ($r$), the Lie algebra family ``algebra``
-    ($\mathrm{U}$, $\mathrm{SU}$, $\mathrm{SO}$, or $\mathrm{USp}$), and the
-    orthogonal parity flag ``epsilon`` ($\epsilon \in \{0, 1\}$), while exposing
-    the fundamental representation dimension ``N``:
+    Stores the Cartan rank `rank` (r), the Lie algebra family `algebra` (U, SU,
+    SO, or USp), and the orthogonal parity flag `epsilon` (epsilon in {0, 1}),
+    while exposing the fundamental representation dimension `N`:
 
-    * $\mathrm{U}(N)$: $\text{rank} = N$, $N = \text{rank}$.
-    * $\mathrm{SU}(N)$: $\text{rank} = N - 1$, $N = \text{rank} + 1$.
-    * $\mathrm{SO}(N)$: $\text{rank} = \lfloor N / 2 \rfloor$,
-      $\epsilon = N \bmod 2$, $N = 2\,\text{rank} + \epsilon$.
-    * $\mathrm{USp}(2r)$: $\text{rank} = r = N / 2$, $\epsilon = 0$, $N = 2r$
-      (following the convention $\mathrm{USp}(2) \cong \mathrm{SU}(2)$).
+    * U(N): rank = N, N = rank.
+    * SU(N): rank = N - 1, N = rank + 1.
+    * SO(N): rank = floor(N / 2), epsilon = N mod 2, N = 2*rank + epsilon.
+    * USp(2r): rank = r = N / 2, epsilon = 0, N = 2r (following the convention
+      USp(2) ~= SU(2)).
 
     Attributes:
-        rank (int): Cartan rank $r$ of the Lie algebra.
+        rank (int): Cartan rank r of the Lie algebra.
         is_flavor (bool): True if the node is a flavor node (drawn as a square).
         is_rebalancing (bool): True if the node was inserted for rebalancing.
-        excess_number (int | None): Node excess $e_i$ (balance parameter).
+        excess_number (int | None): Node excess e_i (balance parameter).
         cluster (str | None): Cluster identifier for grouped nodes.
-        algebra (str): Lie algebra type (``"U"``, ``"SU"``, ``"SO"``,
-            ``"USp"``).
-        epsilon (int): Parity indicator $N \bmod 2 \in \{0, 1\}$ for
-            $\mathrm{SO}(N)$ nodes.
+        algebra (str): Lie algebra type (`"U"`, `"SU"`, `"SO"`, `"USp"`).
+        epsilon (int): Parity indicator N mod 2 in {0, 1} for SO(N) nodes.
     """
 
     rank: int
@@ -153,8 +149,8 @@ class QuiverNode:
         """Initialize a QuiverNode from rank, defining dimension N, or string.
 
         Args:
-            rank (int | str | None): Cartan rank $r$, or a string specification
-                such as ``"U(2)"``, ``"[SU(3)]"``, ``"SO(5)"``, or ``"USp(4)"``.
+            rank (int | str | None): Cartan rank r, or a string specification
+                such as `"U(2)"`, `"[SU(3)]"`, `"SO(5)"`, or `"USp(4)"`.
             is_flavor (bool): Whether the node is a flavor node. Defaults to
                 False.
             is_rebalancing (bool): Whether the node is a rebalancing node.
@@ -162,12 +158,12 @@ class QuiverNode:
             excess_number (int | None): Precomputed excess number. Defaults to
                 None.
             cluster (str | None): Cluster label. Defaults to None.
-            algebra (str): Lie algebra family (``"U"``, ``"SU"``, ``"SO"``,
-                ``"USp"``). Defaults to ``"U"``.
-            epsilon (int | None): Parity indicator for ``"SO"`` algebras.
-                Defaults to None (inferred from ``N`` or set to 0).
-            N (int | None): Defining representation dimension $N$. If given
-                instead of ``rank``, ``rank`` and ``epsilon`` are derived
+            algebra (str): Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"USp"`).
+                Defaults to `"U"`.
+            epsilon (int | None): Parity indicator for `"SO"` algebras.
+                Defaults to None (inferred from `N` or set to 0).
+            N (int | None): Defining representation dimension N. If given
+                instead of `rank`, `rank` and `epsilon` are derived
                 automatically.
         """
         if isinstance(rank, str):
@@ -196,9 +192,9 @@ class QuiverNode:
     def from_str(cls, spec: str) -> QuiverNode:
         """Parse a concise string specification into a QuiverNode.
 
-        Supports gauge strings such as ``"U(2)"``, ``"SU(3)"``, ``"SO(5)"``,
-        ``"USp(4)"``, or bare integer strings ``"2"``, and bracketed flavor
-        strings such as ``"[U(3)]"``, ``"[SO(8)]"``, or ``"[4]"``.
+        Supports gauge strings such as `"U(2)"`, `"SU(3)"`, `"SO(5)"`,
+        `"USp(4)"`, or bare integer strings `"2"`, and bracketed flavor
+        strings such as `"[U(3)]"`, `"[SO(8)]"`, or `"[4]"`.
 
         Args:
             spec (str): Node specification string.
@@ -233,12 +229,11 @@ class QuiverNode:
 
     @property
     def N(self) -> int:
-        r"""Return the fundamental representation dimension N.
+        """Return the fundamental representation dimension N.
 
         Returns:
-            int: Defining dimension $N$ ($r$ for $\mathrm{U}(r)$, $r+1$ for
-            $\mathrm{SU}(r+1)$, $2r+\epsilon$ for $\mathrm{SO}(2r+\epsilon)$,
-            and $2r$ for $\mathrm{USp}(2r)$).
+            int: Defining dimension N (r for U(r), r+1 for SU(r+1),
+            2r+epsilon for SO(2r+epsilon), and 2r for USp(2r)).
         """
         if self.algebra == "U":
             return self.rank
@@ -252,10 +247,10 @@ class QuiverNode:
 
     @N.setter
     def N(self, value: int) -> None:
-        r"""Update rank and epsilon from a new defining dimension N.
+        """Update rank and epsilon from a new defining dimension N.
 
         Args:
-            value (int): New fundamental representation dimension $N$.
+            value (int): New fundamental representation dimension N.
         """
         _, resolved_rank, eps = _resolve_algebra_rank_n(
             algebra=self.algebra, rank=None, N=value, epsilon=None
@@ -268,7 +263,7 @@ class QuiverNode:
         """Return True if this node is a gauge node (not a flavor node).
 
         Returns:
-            bool: True if ``self.is_flavor`` is False, False otherwise.
+            bool: True if `self.is_flavor` is False, False otherwise.
         """
         return not self.is_flavor
 
@@ -277,7 +272,7 @@ class QuiverNode:
         """Return the human-readable algebra label of the node.
 
         Returns:
-            str: Label such as ``"U(2)"``, ``"SO(5)"``, or ``"[USp(4)]"``.
+            str: Label such as `"U(2)"`, `"SO(5)"`, or `"[USp(4)]"`.
         """
         core = f"{self.algebra}({self.N})"
         return f"[{core}]" if self.is_flavor else core
@@ -287,8 +282,8 @@ class QuiverNode:
         r"""Return the LaTeX-formatted algebra label of the node.
 
         Returns:
-            str: LaTeX string such as ``r"\mathrm{U}(2)"`` or
-            ``r"[\mathrm{SO}(5)]"``.
+            str: LaTeX string such as `r"\mathrm{U}(2)"` or
+            `r"[\mathrm{SO}(5)]"`.
         """
         core = rf"\mathrm{{{self.algebra}}}({self.N})"
         return f"[{core}]" if self.is_flavor else core
@@ -305,7 +300,7 @@ class QuiverNode:
         """Return a detailed representation with algebra, role, rank, and N.
 
         Returns:
-            str: Detailed string representation of the :class:`QuiverNode`.
+            str: Detailed string representation of the `QuiverNode`.
         """
         role = "flavor" if self.is_flavor else "gauge"
         parts = [f"{self.label}", role, f"rank={self.rank}", f"N={self.N}"]
@@ -327,11 +322,11 @@ class QuiverNode:
 
 
 class EdgeList(list):
-    """List of ``(u, v, weight)`` edge tuples that is also callable.
+    """List of `(u, v, weight)` edge tuples that is also callable.
 
-    Iterating over ``quiver.edges`` yields ``(u, v, weight)`` triples directly,
-    while calling ``quiver.edges(data=True)`` or ``quiver.edges(data=False)``
-    emulates the NetworkX ``Graph.edges`` interface.
+    Iterating over `quiver.edges` yields `(u, v, weight)` triples directly,
+    while calling `quiver.edges(data=True)` or `quiver.edges(data=False)`
+    emulates the NetworkX `Graph.edges` interface.
     """
 
     def __call__(
@@ -341,10 +336,10 @@ class EdgeList(list):
 
         Args:
             data (bool): If True, include edge attribute dictionaries
-                ``{"weight": w}``. Defaults to False.
+                `{"weight": w}`. Defaults to False.
 
         Returns:
-            list: List of ``(u, v)`` pairs or ``(u, v, {"weight": w})`` triples.
+            list: List of `(u, v)` pairs or `(u, v, {"weight": w})` triples.
         """
         if data:
             return [(u, v, {"weight": w}) for u, v, w in self]
@@ -354,9 +349,9 @@ class EdgeList(list):
 class CoreQuiver:
     """Core Quiver class handling graph structure and basic operations.
 
-    Represents a quiver diagram as a ``networkx.Graph`` whose nodes store
-    :class:`QuiverNode` instances under the ``"data"`` key and whose edges
-    carry a ``"weight"`` attribute encoding link multiplicity or charge pairs.
+    Represents a quiver diagram as a `networkx.Graph` whose nodes store
+    `QuiverNode` instances under the `"data"` key and whose edges carry a
+    `"weight"` attribute encoding link multiplicity or charge pairs.
     """
 
     def __init__(
@@ -369,19 +364,19 @@ class CoreQuiver:
 
         Args:
             node_list (list[QuiverNode | int | str | dict[str, Any]]): Sequence
-                of :class:`QuiverNode` objects, integers (cast to gauge
-                ``U(N)`` nodes), node strings (parsed via
-                :meth:`QuiverNode.from_str`), or keyword dictionaries.
+                of `QuiverNode` objects, integers (cast to gauge `U(N)` nodes),
+                node strings (parsed via `QuiverNode.from_str`), or keyword
+                dictionaries.
             edges_list (list[tuple[int, int] | tuple[int, int, Any]]): Sequence
-                of edges given as ``(u, v)`` (default weight 1) or
-                ``(u, v, weight)``.
-            graph_type (str): Quiver family identifier (e.g. ``"A"`` for simply
-                laced or ``"B"``, ``"C"``, ``"D"`` for folded quivers). Defaults
-                to ``"A"``.
+                of edges given as `(u, v)` (default weight 1) or
+                `(u, v, weight)`.
+            graph_type (str): Quiver family identifier (e.g. `"A"` for simply
+                laced or `"B"`, `"C"`, `"D"` for folded quivers). Defaults to
+                `"A"`.
 
         Raises:
-            TypeError: If an element of ``node_list`` cannot be coerced into a
-                :class:`QuiverNode`.
+            TypeError: If an element of `node_list` cannot be coerced into a
+                `QuiverNode`.
         """
         self.graph_type = graph_type
         self.graph = nx.Graph()
@@ -436,10 +431,10 @@ class CoreQuiver:
 
     @property
     def edges(self) -> EdgeList:
-        """Return the list of ``(u, v, weight)`` triples in the quiver.
+        """Return the list of `(u, v, weight)` triples in the quiver.
 
         Returns:
-            EdgeList: Callable list of ``(u, v, weight)`` edge tuples.
+            EdgeList: Callable list of `(u, v, weight)` edge tuples.
         """
         return EdgeList(
             (u, v, data.get("weight", 1))
@@ -474,7 +469,7 @@ class CoreQuiver:
 
     @property
     def ranks(self) -> dict[int, int]:
-        """Return mapping of node indices to Cartan ranks ``rank``.
+        """Return mapping of node indices to Cartan ranks `rank`.
 
         Returns:
             dict[int, int]: Node index to Cartan rank dictionary.
@@ -486,7 +481,7 @@ class CoreQuiver:
 
     @property
     def N_dict(self) -> dict[int, int]:  # noqa: N802
-        """Return mapping of node indices to defining dimensions ``N``.
+        """Return mapping of node indices to defining dimensions `N`.
 
         Returns:
             dict[int, int]: Node index to fundamental dimension dictionary.
@@ -496,15 +491,15 @@ class CoreQuiver:
         }
 
     def adjacency_matrix(self, absent_value: float = 0.0) -> np.ndarray:
-        r"""Return the adjacency matrix of the quiver as a 2D NumPy array.
+        """Return the adjacency matrix of the quiver as a 2D NumPy array.
 
         Args:
             absent_value (float): Value placed at entries with no edge between
-                distinct nodes. Defaults to ``0.0``.
+                distinct nodes. Defaults to `0.0`.
 
         Returns:
-            np.ndarray: Symmetric $n \times n$ adjacency matrix indexed in
-            sorted node order.
+            np.ndarray: Symmetric n x n adjacency matrix indexed in sorted node
+            order.
         """
         node_ids = sorted(self.graph.nodes())
         idx_map = {nid: pos for pos, nid in enumerate(node_ids)}
@@ -521,7 +516,7 @@ class CoreQuiver:
         return adj
 
     def get_adj_matrix(self) -> list[list[float]]:
-        """Return the legacy adjacency matrix with ``np.inf`` for absent edges.
+        """Return the legacy adjacency matrix with `np.inf` for absent edges.
 
         Returns:
             list[list[float]]: 2D list representing the adjacency matrix.
@@ -549,8 +544,8 @@ class CoreQuiver:
 
         Args:
             inplace (bool): If True, mutate this quiver in place and return
-                ``self``. If False, return a pruned copy without modifying
-                ``self``. Defaults to True.
+                `self`. If False, return a pruned copy without modifying
+                `self`. Defaults to True.
 
         Returns:
             CoreQuiver: The pruned quiver instance.
@@ -586,7 +581,7 @@ class CoreQuiver:
         """Iterate over the QuiverNode instances in sorted node index order.
 
         Returns:
-            Iterator[QuiverNode]: Iterator over :class:`QuiverNode` instances.
+            Iterator[QuiverNode]: Iterator over `QuiverNode` instances.
         """
         return iter(self.nodes)
 
@@ -594,11 +589,11 @@ class CoreQuiver:
         """Check whether a node index or QuiverNode belongs to the quiver.
 
         Args:
-            item (int | QuiverNode): Graph vertex index or :class:`QuiverNode`
+            item (int | QuiverNode): Graph vertex index or `QuiverNode`
                 instance.
 
         Returns:
-            bool: True if ``item`` is present in the quiver, False otherwise.
+            bool: True if `item` is present in the quiver, False otherwise.
         """
         if isinstance(item, QuiverNode):
             return any(
@@ -608,16 +603,16 @@ class CoreQuiver:
         return item in self.graph
 
     def __getitem__(self, node_id: int) -> QuiverNode:
-        """Return the QuiverNode stored at graph vertex ``node_id``.
+        """Return the QuiverNode stored at graph vertex `node_id`.
 
         Args:
             node_id (int): Graph vertex identifier.
 
         Returns:
-            QuiverNode: The node data stored at ``node_id``.
+            QuiverNode: The node data stored at `node_id`.
 
         Raises:
-            KeyError: If ``node_id`` is not a vertex in ``self.graph``.
+            KeyError: If `node_id` is not a vertex in `self.graph`.
         """
         if node_id not in self.graph:
             raise KeyError(f"Node index {node_id} not found in quiver.")

@@ -1,4 +1,4 @@
-r"""Subquiver data structures and subgraph iteration utilities.
+"""Subquiver data structures and subgraph iteration utilities.
 
 Encapsulates matched subquiver instances and provides generators to iterate
 over valid topological embeddings of Dynkin diagrams inside parent quivers.
@@ -12,20 +12,19 @@ from ..quiver import Quiver, QuiverNode
 
 
 class SubQuiver(Quiver):
-    r"""Induced subquiver $\mathcal{Q}_{\text{sub}} \subset \mathcal{Q}$.
+    """Induced subquiver Q_sub subset Q.
 
-    Inherits from :class:`~mqtools.quiver.Quiver` so that dimension
-    calculations (:meth:`dim_cb`, :meth:`dim_hb`), balance classification
-    (:meth:`classify_quiver`), Hilbert series evaluation
-    (:meth:`hilbert_series`), and plotting (:meth:`plot`, :meth:`to_tikz`)
-    operate directly on the subquiver without explicit conversion. The
-    topological embedding into the parent graph is tracked through
-    ``node_indices`` and the parent-indexed ``subgraph``.
+    Inherits from `Quiver` so that dimension calculations (`dim_cb`, `dim_hb`),
+    balance classification (`classify_quiver`), Hilbert series evaluation
+    (`hilbert_series`), and plotting (`plot`, `to_tikz`) operate directly on the
+    subquiver without explicit conversion. The topological embedding into the
+    parent graph is tracked through `node_indices` and the parent-indexed
+    `subgraph`.
 
     Attributes:
         quiver (Quiver): The parent quiver from which this subquiver was
             extracted.
-        parent_quiver (Quiver): Alias for ``quiver``.
+        parent_quiver (Quiver): Alias for `quiver`.
         node_indices (list[int]): Node indices in the parent quiver.
         subgraph (nx.Graph): Induced subgraph carrying the original parent
             node indices.
@@ -45,11 +44,11 @@ class SubQuiver(Quiver):
             node_indices (list[int]): Indices of the parent quiver nodes that
                 form the induced subgraph.
             graph (nx.Graph | None, optional): Pre-sliced induced subgraph of
-                ``quiver.graph``. If ``None``, extracted automatically via
-                ``quiver.graph.subgraph(node_indices).copy()``.
+                `quiver.graph`. If `None`, extracted automatically via
+                `quiver.graph.subgraph(node_indices).copy()`.
             mapping (dict[int, int] | None, optional): Optional isomorphism map
-                ``{parent_node_idx: template_node_idx}`` attached during
-                template matching. Defaults to ``None``.
+                `{parent_node_idx: template_node_idx}` attached during
+                template matching. Defaults to `None`.
         """
         self.quiver = quiver
         self.parent_quiver = quiver
@@ -90,7 +89,7 @@ class SubQuiver(Quiver):
         super().__init__(new_nodes, new_edges, graph_type=quiver.graph_type)
 
     def get_quiver(self, ranks: int | list[int] | None = None) -> Quiver:
-        """Convert the subgraph into a standalone :class:`~mqtools.Quiver`.
+        """Convert the subgraph into a standalone `Quiver`.
 
         By default, preserves the node ranks, algebras, parities, and flavor
         flags from the parent quiver.
@@ -98,17 +97,17 @@ class SubQuiver(Quiver):
         Args:
             ranks (int | list[int] | None, optional): New ranks to assign to
                 the subquiver nodes:
-                - If ``int``: the same rank is assigned to all nodes.
-                - If ``list``: assigned individually in sorted
-                  ``node_indices`` order.
-                - If ``None``: original ranks from the parent are preserved.
+                - If `int`: the same rank is assigned to all nodes.
+                - If `list`: assigned individually in sorted `node_indices`
+                  order.
+                - If `None`: original ranks from the parent are preserved.
 
         Returns:
-            Quiver: A standalone ``Quiver`` instance.
+            Quiver: A standalone `Quiver` instance.
 
         Raises:
-            ValueError: If ``ranks`` is a list whose length does not equal
-                ``self.n``.
+            ValueError: If `ranks` is a list whose length does not equal
+                `self.n`.
         """
         sorted_indices = sorted(self.node_indices)
         mapping = {
@@ -171,11 +170,11 @@ class SubQuiver(Quiver):
 
 
 class SubQuiverIterator:
-    r"""Iterate over connected induced subquivers of a parent quiver.
+    """Iterate over connected induced subquivers of a parent quiver.
 
     Generates all connected induced subgraphs with node cardinality within
-    the interval $[k_{\text{min}}, k_{\text{max}}]$, yielding smaller
-    subquivers prior to larger ones via breadth-first search over node subsets.
+    the interval [k_min, k_max], yielding smaller subquivers prior to larger
+    ones via breadth-first search over node subsets.
     """
 
     def __init__(
@@ -191,7 +190,7 @@ class SubQuiverIterator:
                 None (all).
 
         Raises:
-            ValueError: If ``min_nodes`` exceeds ``max_nodes``.
+            ValueError: If `min_nodes` exceeds `max_nodes`.
         """
         self.quiver = quiver
         self.min_nodes = max(1, min_nodes)
@@ -284,15 +283,15 @@ class SubQuiverIterator:
     def get_subquivers_of_size(
         self, k: int, connected: bool = True
     ) -> list[SubQuiver]:
-        r"""Return all induced subquivers with exactly ``k`` nodes.
+        """Return all induced subquivers with exactly `k` nodes.
 
         Args:
-            k (int): Target node count ($1 \le k \le |V|$).
+            k (int): Target node count (1 <= k <= |V|).
             connected (bool): If True, return only connected induced subgraphs.
                 Defaults to True.
 
         Returns:
-            list[SubQuiver]: Induced :class:`SubQuiver` instances of size ``k``.
+            list[SubQuiver]: Induced `SubQuiver` instances of size `k`.
         """
         if k < 1 or k > self.quiver.n:
             return []
@@ -312,7 +311,7 @@ class SubQuiverIterator:
         """Return all connected induced subquivers across the configured range.
 
         Returns:
-            list[SubQuiver]: Materialized list of connected :class:`SubQuiver`
+            list[SubQuiver]: Materialized list of connected `SubQuiver`
             objects.
         """
         return list(self)

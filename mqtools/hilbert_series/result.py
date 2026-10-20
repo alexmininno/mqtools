@@ -1,8 +1,8 @@
-r"""Symbolic power series container and algebraic manipulation interface.
+"""Symbolic power series container and algebraic manipulation interface.
 
-Provides ``SeriesResult``, a SymPy-interoperable wrapper for moduli space
+Provides `SeriesResult`, a SymPy-interoperable wrapper for moduli space
 Hilbert series, plethystic generating functions, and Lie algebra characters.
-Enforces ascending-degree display in the grading variable $t$ and exposes
+Enforces ascending-degree display in the grading variable `t` and exposes
 fluent methods for coefficient extraction, fugacity specialization, plethystic
 operations, character decomposition, highest weight generating functions, and
 Molien--Weyl / discrete group integration.
@@ -19,15 +19,15 @@ import sympy as sp
 def _resolve_grading_var(
     expr: sp.Expr | Any, grading_var: str | sp.Symbol | None = None
 ) -> sp.Symbol:
-    r"""Resolve the grading variable symbol against free symbols.
+    """Resolve the grading variable symbol against free symbols.
 
     Args:
-        expr (sp.Expr | Any): Target symbolic expression or ``SeriesResult``.
+        expr (sp.Expr | Any): Target symbolic expression or `SeriesResult`.
         grading_var (str | sp.Symbol | None, optional): Explicit grading symbol
-            or variable name. Defaults to ``None`` (which resolves to ``"t"``).
+            or variable name. Defaults to `None` (which resolves to `"t"`).
 
     Returns:
-        sp.Symbol: Matching ``sp.Symbol`` instance.
+        sp.Symbol: Matching `sp.Symbol` instance.
     """
     if isinstance(expr, SeriesResult):
         if grading_var is None:
@@ -51,28 +51,28 @@ def _resolve_symbol_list(
     expected_rank: int | None = None,
     default_prefix: str = "z",
 ) -> list[sp.Symbol]:
-    r"""Coerce a user-supplied fugacity specification into an ordered list.
+    """Coerce a user-supplied fugacity specification into an ordered list.
 
-    Supports ``None`` (auto-detecting non-grading free symbols), a string prefix
-    such as ``"x"`` (generating ``[x1, ..., xr]``), a comma/space-delimited
-    string ``"x1, x2"``, or an iterable of strings and ``sp.Symbol`` objects.
+    Supports `None` (auto-detecting non-grading free symbols), a string prefix
+    such as `"x"` (generating `[x1, ..., xr]`), a comma/space-delimited
+    string `"x1, x2"`, or an iterable of strings and `sp.Symbol` objects.
 
     Args:
         expr (sp.Expr | Any): Expression whose free symbols are matched by name.
         symbols_spec (Any): Fugacity specification.
         grading_var (sp.Symbol | None, optional): Grading variable excluded from
-            automatic symbol detection. Defaults to ``None``.
-        expected_rank (int | None, optional): Algebra rank $r$ used when
+            automatic symbol detection. Defaults to `None`.
+        expected_rank (int | None, optional): Algebra rank r used when
             expanding a string prefix or validating auto-detected symbols.
-            Defaults to ``None``.
+            Defaults to `None`.
         default_prefix (str, optional): Prefix used when no free symbols exist
-            and ``expected_rank`` is known. Defaults to ``"z"``.
+            and `expected_rank` is known. Defaults to `"z"`.
 
     Returns:
-        list[sp.Symbol]: Ordered list of resolved ``sp.Symbol`` instances.
+        list[sp.Symbol]: Ordered list of resolved `sp.Symbol` instances.
 
     Raises:
-        ValueError: If ``expected_rank`` is specified and auto-detected
+        ValueError: If `expected_rank` is specified and auto-detected
             fugacities do not match the expected count.
     """
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
@@ -208,17 +208,17 @@ def _resolve_symbol_list(
 def _extract_ascending_terms(
     expr: sp.Expr, grading_var: sp.Symbol
 ) -> list[tuple[int | sp.Rational, sp.Expr]] | None:
-    r"""Decompose a polynomial or Laurent series in ``grading_var``.
+    """Decompose a polynomial or Laurent series in `grading_var`.
 
     Args:
         expr (sp.Expr): Symbolic expression to decompose.
-        grading_var (sp.Symbol): Grading variable $t$.
+        grading_var (sp.Symbol): Grading variable `t`.
 
     Returns:
         list[tuple[int | sp.Rational, sp.Expr]] | None: List of
-        ``(degree, coeff)`` pairs sorted in ascending order of ``degree``, or
-        ``None`` if ``expr`` is a non-Laurent rational function of
-        ``grading_var``.
+        `(degree, coeff)` pairs sorted in ascending order of `degree`, or
+        `None` if `expr` is a non-Laurent rational function of
+        `grading_var`.
     """
     expr_s = expr.expr if isinstance(expr, SeriesResult) else expr
     if not isinstance(expr_s, sp.Basic):
@@ -276,14 +276,14 @@ def _extract_ascending_terms(
 
 
 def _format_ascending_str(expr: sp.Expr, grading_var: sp.Symbol) -> str:
-    r"""Format a series expression as a string in ascending powers of $t$.
+    """Format a series expression as a string in ascending powers of `t`.
 
     Args:
         expr (sp.Expr): Symbolic expression.
-        grading_var (sp.Symbol): Grading variable $t$.
+        grading_var (sp.Symbol): Grading variable `t`.
 
     Returns:
-        str: Human-readable string with terms ordered from $t^0$ upward.
+        str: Human-readable string with terms ordered from `t^0` upward.
     """
     terms = _extract_ascending_terms(expr, grading_var)
     if terms is None:
@@ -328,35 +328,34 @@ def _format_ascending_str(expr: sp.Expr, grading_var: sp.Symbol) -> str:
 
 
 class SeriesResult:
-    r"""SymPy-compatible power series container for moduli space Hilbert series.
+    """SymPy-compatible power series container for moduli space Hilbert series.
 
-    Wraps a ``sympy.Expr`` representing a graded Hilbert series, plethystic
+    Wraps a `sympy.Expr` representing a graded Hilbert series, plethystic
     logarithm, highest weight generating function, or Lie algebra character
     polynomial. Preserves full arithmetic and symbolic interoperability with
-    SymPy via ``_sympy_()`` and attribute delegation while displaying series in
-    ascending powers of the grading variable $t$:
+    SymPy via `_sympy_()` and attribute delegation while displaying series in
+    ascending powers of the grading variable `t`:
 
-    .. math::
-        \mathrm{HS}(t; \vec{z}) = \sum_{k \ge 0} c_k(\vec{z}) \, t^k \, .
+        HS(t; z) = sum_{k >= 0} c_k(z) t^k
 
     Args:
         expr (sp.Expr | int | float | SeriesResult): Underlying symbolic
             expression.
         grading_var (str | sp.Symbol | None, optional): Grading variable symbol
-            (defaults to $t$).
+            (defaults to `t`).
         fugacities (Sequence[sp.Symbol | str] | None, optional): Non-grading
-            fugacity symbols present in the series. If ``None``, auto-detected
-            from ``expr.free_symbols``.
+            fugacity symbols present in the series. If `None`, auto-detected
+            from `expr.free_symbols`.
         order (int | float | None, optional): Truncation degree in
-            ``grading_var``. Defaults to ``None``.
+            `grading_var`. Defaults to `None`.
         branch (str | None, optional): Moduli space branch identifier
-            (``"coulomb"``, ``"higgs"``, ``"wreathed_coulomb"``,
-            ``"wreathed_higgs"``, or ``None``).
+            (`"coulomb"`, `"higgs"`, `"wreathed_coulomb"`,
+            `"wreathed_higgs"`, or `None`).
         node_fugacities (dict[int, tuple[sp.Symbol, ...]] | None, optional):
             Mapping from quiver node indices to their associated fugacity
-            symbols. Defaults to ``None``.
+            symbols. Defaults to `None`.
         double_charge (bool, optional): Whether monopole R-charge exponents are
-            doubled ($t \to t^2$). Defaults to ``False``.
+            doubled (t -> t^2). Defaults to `False`.
     """
 
     _op_priority = 20.0
@@ -372,7 +371,7 @@ class SeriesResult:
         double_charge: bool = False,
         decompositions: list | dict | None = None,
     ) -> None:
-        """Initialize the ``SeriesResult`` wrapper.
+        """Initialize the `SeriesResult` wrapper.
 
         Args:
             expr (Any): Underlying symbolic expression or `SeriesResult`.
@@ -385,7 +384,7 @@ class SeriesResult:
             double_charge (bool): Whether monopole R-charge exponents are
                 doubled.
             decompositions (list | dict | None): Precomputed character
-                decompositions per $t$-order.
+                decompositions per t-order.
         """
         if isinstance(expr, SeriesResult):
             if grading_var is None:
@@ -427,7 +426,7 @@ class SeriesResult:
         self._decompositions = decompositions
 
     def _clone(self, new_expr: Any, **overrides: Any) -> SeriesResult:
-        """Construct a derived ``SeriesResult`` preserving metadata.
+        """Construct a derived `SeriesResult` preserving metadata.
 
         Args:
             new_expr (Any): Symbolic expression for the new `SeriesResult`.
@@ -452,7 +451,7 @@ class SeriesResult:
     # ------------------------------------------------------------------
 
     def _sympy_(self) -> sp.Expr:
-        """Return the underlying ``sympy.Expr`` for SymPy coercion.
+        """Return the underlying `sympy.Expr` for SymPy coercion.
 
         Returns:
             sp.Expr: Underlying symbolic expression.
@@ -460,7 +459,7 @@ class SeriesResult:
         return self.expr
 
     def __getattr__(self, name: str) -> Any:
-        """Delegate unknown attribute and method lookups to ``self.expr``.
+        """Delegate unknown attribute and method lookups to `self.expr`.
 
         Args:
             name (str): Attribute or method name to look up on `self.expr`.
@@ -494,7 +493,7 @@ class SeriesResult:
     # ------------------------------------------------------------------
 
     def _align_expr(self, other: Any) -> sp.Expr:
-        """Coerce ``other`` to ``sp.Expr`` and align symbols by name.
+        """Coerce `other` to `sp.Expr` and align symbols by name.
 
         Args:
             other (Any): Expression or `SeriesResult` to coerce and align.
@@ -519,7 +518,7 @@ class SeriesResult:
         return raw.xreplace(rep) if rep else raw
 
     def __add__(self, other: Any) -> SeriesResult:
-        """Add ``other`` to this series.
+        """Add `other` to this series.
 
         Args:
             other (Any): Right-hand addend.
@@ -530,7 +529,7 @@ class SeriesResult:
         return self._clone(self.expr + self._align_expr(other))
 
     def __radd__(self, other: Any) -> SeriesResult:
-        """Add this series to ``other``.
+        """Add this series to `other`.
 
         Args:
             other (Any): Left-hand addend.
@@ -541,7 +540,7 @@ class SeriesResult:
         return self._clone(self._align_expr(other) + self.expr)
 
     def __sub__(self, other: Any) -> SeriesResult:
-        """Subtract ``other`` from this series.
+        """Subtract `other` from this series.
 
         Args:
             other (Any): Subtrahend expression or series.
@@ -552,7 +551,7 @@ class SeriesResult:
         return self._clone(self.expr - self._align_expr(other))
 
     def __rsub__(self, other: Any) -> SeriesResult:
-        """Subtract this series from ``other``.
+        """Subtract this series from `other`.
 
         Args:
             other (Any): Minuend expression or series.
@@ -563,7 +562,7 @@ class SeriesResult:
         return self._clone(self._align_expr(other) - self.expr)
 
     def __mul__(self, other: Any) -> SeriesResult:
-        """Multiply this series by ``other``.
+        """Multiply this series by `other`.
 
         Args:
             other (Any): Right-hand multiplier.
@@ -574,7 +573,7 @@ class SeriesResult:
         return self._clone(self.expr * self._align_expr(other))
 
     def __rmul__(self, other: Any) -> SeriesResult:
-        """Multiply ``other`` by this series.
+        """Multiply `other` by this series.
 
         Args:
             other (Any): Left-hand multiplier.
@@ -585,7 +584,7 @@ class SeriesResult:
         return self._clone(self._align_expr(other) * self.expr)
 
     def __truediv__(self, other: Any) -> SeriesResult:
-        """Divide this series by ``other``.
+        """Divide this series by `other`.
 
         Args:
             other (Any): Divisor expression or series.
@@ -596,7 +595,7 @@ class SeriesResult:
         return self._clone(self.expr / self._align_expr(other))
 
     def __rtruediv__(self, other: Any) -> SeriesResult:
-        """Divide ``other`` by this series.
+        """Divide `other` by this series.
 
         Args:
             other (Any): Dividend expression or series.
@@ -607,7 +606,7 @@ class SeriesResult:
         return self._clone(self._align_expr(other) / self.expr)
 
     def __pow__(self, power: Any) -> SeriesResult:
-        """Raise this series to ``power``.
+        """Raise this series to `power`.
 
         Args:
             power (Any): Exponent expression or number.
@@ -634,7 +633,7 @@ class SeriesResult:
         return self
 
     def __eq__(self, other: object) -> bool:
-        """Compare equality with another ``SeriesResult`` or ``sp.Expr``.
+        """Compare equality with another `SeriesResult` or `sp.Expr`.
 
         Args:
             other (object): Object or expression to compare against.
@@ -654,7 +653,7 @@ class SeriesResult:
             return False
 
     def __hash__(self) -> int:
-        """Return hash of the underlying ``sympy.Expr``.
+        """Return hash of the underlying `sympy.Expr`.
 
         Returns:
             int: Hash value of `self.expr`.
@@ -662,7 +661,7 @@ class SeriesResult:
         return hash(self.expr)
 
     def __bool__(self) -> bool:
-        """Return ``True`` if the underlying expression is non-zero.
+        """Return `True` if the underlying expression is non-zero.
 
         Returns:
             bool: True if `self.expr` is non-zero.
@@ -674,14 +673,14 @@ class SeriesResult:
     # ------------------------------------------------------------------
 
     def __getitem__(self, degree: int | float | sp.Rational | slice) -> Any:
-        r"""Extract the coefficient of $t^{\text{degree}}$ (or a slice).
+        """Extract the coefficient of t^degree (or a slice).
 
         Args:
-            degree (int | float | sp.Rational | slice): Target power $k$ of the
-                grading variable $t$, or an integer slice ``start:stop``.
+            degree (int | float | sp.Rational | slice): Target power k of the
+                grading variable `t`, or an integer slice `start:stop`.
 
         Returns:
-            sp.Expr | int | list: Coefficient $c_k(\vec{z})$ at $t^k$.
+            sp.Expr | int | list: Coefficient c_k(z) at t^k.
         """
         if isinstance(degree, slice):
             start = 0 if degree.start is None else int(degree.start)
@@ -716,15 +715,15 @@ class SeriesResult:
     def expand(
         self, order: int | float | None = None, **kwargs: Any
     ) -> sp.Expr:
-        r"""Return the expanded underlying ``sympy.Expr``.
+        """Return the expanded underlying `sympy.Expr`.
 
-        Provides backward compatibility with ``ResPoly.expand(order)`` and
-        ``sp.Expr.expand(**kwargs)``.
+        Provides backward compatibility with `ResPoly.expand(order)` and
+        `sp.Expr.expand(**kwargs)`.
 
         Args:
             order (int | float | None, optional): Optional truncation degree in
-                ``self.grading_var``. Defaults to ``None``.
-            **kwargs (Any): Keyword arguments forwarded to ``sympy.expand``.
+                `self.grading_var`. Defaults to `None`.
+            **kwargs (Any): Keyword arguments forwarded to `sympy.expand`.
 
         Returns:
             sp.Expr: Expanded symbolic expression.
@@ -741,20 +740,20 @@ class SeriesResult:
         return expanded
 
     def coeff(self, var_or_deg: Any, n: Any = None) -> Any:
-        r"""Extract a polynomial coefficient by degree or `(variable, degree)`.
+        """Extract a polynomial coefficient by degree or `(variable, degree)`.
 
-        Supports single-argument degree lookup ``hs.coeff(2)`` (extracting the
-        coefficient of $t^2$), ``hs.coeff(2, "z_1")`` (degree first, variable
-        second), and standard two-argument SymPy lookup ``hs.coeff("z_1", 2)``
-        or ``hs.coeff(t, 2)``.
+        Supports single-argument degree lookup `hs.coeff(2)` (extracting the
+        coefficient of t^2), `hs.coeff(2, "z_1")` (degree first, variable
+        second), and standard two-argument SymPy lookup `hs.coeff("z_1", 2)`
+        or `hs.coeff(t, 2)`.
 
         Args:
             var_or_deg (int | float | sp.Rational | str | sp.Symbol): Target
-                degree in ``self.grading_var`` when ``n is None``, target
-                degree when ``n`` is a variable identifier, or target variable
-                when ``n`` is a degree.
+                degree in `self.grading_var` when `n is None`, target
+                degree when `n` is a variable identifier, or target variable
+                when `n` is a degree.
             n (Any, optional): Variable identifier or exponent. Defaults to
-                ``None``.
+                `None`.
 
         Returns:
             sp.Expr | int: Extracted coefficient.
@@ -798,16 +797,16 @@ class SeriesResult:
     def coefficients(
         self, as_sympy: bool = False
     ) -> dict[int | sp.Rational, Any]:
-        r"""Return an ordered dictionary mapping $t$-exponents to coefficients.
+        """Return an ordered dictionary mapping t-exponents to coefficients.
 
         Args:
-            as_sympy (bool, optional): If ``True``, retains ``sp.Integer`` /
-                ``sp.Rational`` instances for scalar coefficients. If ``False``,
-                converts pure integer coefficients to Python ``int``. Defaults
-                to ``False``.
+            as_sympy (bool, optional): If `True`, retains `sp.Integer` /
+                `sp.Rational` instances for scalar coefficients. If `False`,
+                converts pure integer coefficients to Python `int`. Defaults
+                to `False`.
 
         Returns:
-            dict[int | sp.Rational, Any]: Mapping ``{degree: coeff}`` sorted by
+            dict[int | sp.Rational, Any]: Mapping `{degree: coeff}` sorted by
             ascending degree.
         """
         terms = _extract_ascending_terms(self.expr, self.grading_var)
@@ -825,16 +824,16 @@ class SeriesResult:
         return out
 
     def to_list(self, order: int | float | None = None) -> list[Any]:
-        r"""Return the dense list of expansion coefficients up to ``order``.
+        """Return the dense list of expansion coefficients up to `order`.
 
         Args:
             order (int | float | None, optional): Maximum degree in
-                ``self.grading_var``. Defaults to ``self.order`` (or maximum
+                `self.grading_var`. Defaults to `self.order` (or maximum
                 degree in the polynomial).
 
         Returns:
-            list[Any]: List of coefficients ``[c_0, c_1, ..., c_order]`` (or in
-            half-integer steps ``0, 1/2, 1, ...`` if half-integer powers are
+            list[Any]: List of coefficients `[c_0, c_1, ..., c_order]` (or in
+            half-integer steps `0, 1/2, 1, ...` if half-integer powers are
             present).
         """
         terms = _extract_ascending_terms(self.expr, self.grading_var)
@@ -857,17 +856,17 @@ class SeriesResult:
         return [self[k] for k in range(int(max_deg) + 1)]
 
     def subs(self, *args: Any, **kwargs: Any) -> SeriesResult:
-        r"""Substitute variables or expressions using string or Symbol keys.
+        """Substitute variables or expressions using string or Symbol keys.
 
-        Accepts a dictionary ``hs.subs({"z0": 1})``, a pair
-        ``hs.subs("z0", 1)``, an iterable of pairs, or keyword arguments
-        ``hs.subs(z0=1)``. String variable names are automatically matched to
-        the corresponding ``sp.Symbol`` in ``self.expr.free_symbols``.
+        Accepts a dictionary `hs.subs({"z0": 1})`, a pair
+        `hs.subs("z0", 1)`, an iterable of pairs, or keyword arguments
+        `hs.subs(z0=1)`. String variable names are automatically matched to
+        the corresponding `sp.Symbol` in `self.expr.free_symbols`.
 
         Args:
             *args: Positional substitution arguments (mapping dict, iterable of
-                pairs, or ``(old, new)``).
-            **kwargs: Keyword substitutions ``var_name=replacement``.
+                pairs, or `(old, new)`).
+            **kwargs: Keyword substitutions `var_name=replacement`.
 
         Returns:
             SeriesResult: Transformed series with substitutions applied.
@@ -937,18 +936,18 @@ class SeriesResult:
         return self._clone(new_expr)
 
     def unrefine(self, *nodes_or_fugacities: Any, **subs: Any) -> SeriesResult:
-        r"""Specialize all or selected global symmetry fugacities to $1$.
+        """Specialize all or selected global symmetry fugacities to `1`.
 
-        When called with no arguments (``hs.unrefine()``), substitutes $1$ for
+        When called with no arguments (`hs.unrefine()`), substitutes `1` for
         every non-grading fugacity variable in the series. When passed node
-        indices (``int``) or fugacity names/symbols (``str`` or ``sp.Symbol``),
-        sets only those specific fugacities to $1$.
+        indices (`int`) or fugacity names/symbols (`str` or `sp.Symbol`),
+        sets only those specific fugacities to `1`.
 
         Args:
-            *nodes_or_fugacities: Optional node indices (e.g. ``0, 2`` or
-                ``[0, 2]``) or fugacity identifiers (e.g. ``"z0"``, ``"w"``) to
+            *nodes_or_fugacities: Optional node indices (e.g. `0, 2` or
+                `[0, 2]`) or fugacity identifiers (e.g. `"z0"`, `"w"`) to
                 unrefine.
-            **subs: Explicit keyword specializations (e.g. ``z0=1``).
+            **subs: Explicit keyword specializations (e.g. `z0=1`).
 
         Returns:
             SeriesResult: Unrefined or partially unrefined series.
@@ -1032,11 +1031,11 @@ class SeriesResult:
     def collect(
         self, grading_var: str | sp.Symbol | None = None
     ) -> SeriesResult:
-        r"""Collect terms in powers of the grading variable $t$.
+        """Collect terms in powers of the grading variable `t`.
 
         Args:
             grading_var (str | sp.Symbol | None, optional): Grading variable to
-                collect in. Defaults to ``self.grading_var``.
+                collect in. Defaults to `self.grading_var`.
 
         Returns:
             SeriesResult: Collected series expression.
@@ -1057,17 +1056,17 @@ class SeriesResult:
         as_list: bool = False,
         fugacities: Any = None,
     ) -> SeriesResult | list:
-        r"""Evaluate the bosonic Plethystic Logarithm $\mathrm{PL}$.
+        """Evaluate the bosonic Plethystic Logarithm PL.
 
         Args:
-            order (int | float | None, optional): Truncation degree in $t$.
-                Defaults to ``self.order`` (or ``10`` if unset).
+            order (int | float | None, optional): Truncation degree in `t`.
+                Defaults to `self.order` (or `10` if unset).
             variables (Any, optional): Grading variable(s). Defaults to
-                ``self.grading_var``.
-            as_list (bool, optional): If ``True``, returns the list of
-                coefficients. Defaults to ``False``.
+                `self.grading_var`.
+            as_list (bool, optional): If `True`, returns the list of
+                coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
-                ``self.fugacities``.
+                `self.fugacities`.
 
         Returns:
             SeriesResult | list: Plethystic logarithm of the series.
@@ -1094,17 +1093,17 @@ class SeriesResult:
         as_list: bool = False,
         fugacities: Any = None,
     ) -> SeriesResult | list:
-        r"""Evaluate the bosonic Plethystic Exponential $\mathrm{PE}$.
+        """Evaluate the bosonic Plethystic Exponential PE.
 
         Args:
-            order (int | float | None, optional): Truncation degree in $t$.
-                Defaults to ``self.order`` (or ``10`` if unset).
+            order (int | float | None, optional): Truncation degree in `t`.
+                Defaults to `self.order` (or `10` if unset).
             variables (Any, optional): Grading variable(s). Defaults to
-                ``self.grading_var``.
-            as_list (bool, optional): If ``True``, returns the list of
-                coefficients. Defaults to ``False``.
+                `self.grading_var`.
+            as_list (bool, optional): If `True`, returns the list of
+                coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
-                ``self.fugacities``.
+                `self.fugacities`.
 
         Returns:
             SeriesResult | list: Plethystic exponential of the series.
@@ -1131,17 +1130,17 @@ class SeriesResult:
         as_list: bool = False,
         fugacities: Any = None,
     ) -> SeriesResult | list:
-        r"""Evaluate the fermionic Plethystic Exponential $\mathrm{PEF}$.
+        """Evaluate the fermionic Plethystic Exponential PEF.
 
         Args:
-            order (int | float | None, optional): Truncation degree in $t$.
-                Defaults to ``self.order`` (or ``10`` if unset).
+            order (int | float | None, optional): Truncation degree in `t`.
+                Defaults to `self.order` (or `10` if unset).
             variables (Any, optional): Grading variable(s). Defaults to
-                ``self.grading_var``.
-            as_list (bool, optional): If ``True``, returns the list of
-                coefficients. Defaults to ``False``.
+                `self.grading_var`.
+            as_list (bool, optional): If `True`, returns the list of
+                coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
-                ``self.fugacities``.
+                `self.fugacities`.
 
         Returns:
             SeriesResult | list: Fermionic plethystic exponential of the series.
@@ -1168,17 +1167,17 @@ class SeriesResult:
         as_list: bool = False,
         fugacities: Any = None,
     ) -> SeriesResult | list:
-        r"""Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}$.
+        """Evaluate the fermionic Plethystic Logarithm PLF.
 
         Args:
-            order (int | float | None, optional): Truncation degree in $t$.
-                Defaults to ``self.order`` (or ``10`` if unset).
+            order (int | float | None, optional): Truncation degree in `t`.
+                Defaults to `self.order` (or `10` if unset).
             variables (Any, optional): Grading variable(s). Defaults to
-                ``self.grading_var``.
-            as_list (bool, optional): If ``True``, returns the list of
-                coefficients. Defaults to ``False``.
+                `self.grading_var`.
+            as_list (bool, optional): If `True`, returns the list of
+                coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
-                ``self.fugacities``.
+                `self.fugacities`.
 
         Returns:
             SeriesResult | list: Fermionic plethystic logarithm of the series.
@@ -1204,19 +1203,19 @@ class SeriesResult:
         order: int | None = None,
         max_denom_power: int = 50,
     ) -> SeriesResult | None:
-        r"""Reconstruct the closed rational generating function.
+        """Reconstruct the closed rational generating function.
 
         Args:
             grading_var (str | sp.Symbol | None, optional): Grading variable.
-                Defaults to ``self.grading_var``.
+                Defaults to `self.grading_var`.
             order (int | None, optional): Truncation order. Defaults to
-                ``self.order``.
+                `self.order`.
             max_denom_power (int, optional): Upper bound on denominator exponent
-                sum. Defaults to ``50``.
+                sum. Defaults to `50`.
 
         Returns:
             SeriesResult | None: Closed rational function wrapped in
-            ``SeriesResult``, or ``None`` if no palindromic rational form is
+            `SeriesResult`, or `None` if no palindromic rational form is
             found.
         """
         from .utils.utils import resum_hilbert_series
@@ -1244,19 +1243,19 @@ class SeriesResult:
         fugacities: Any = None,
         target_fugacities: Any = None,
     ) -> SeriesResult:
-        r"""Rewrite the series in a new fugacity map or simple-root basis.
+        """Rewrite the series in a new fugacity map or simple-root basis.
 
         Args:
             fugacity_map (dict | str): Substitution dictionary mapping old
-                fugacities to new expressions, an ``identify_algebra`` match
-                dictionary, or a target Lie algebra name (e.g. ``"A2"``,
-                ``"E6"``).
+                fugacities to new expressions, an `identify_algebra` match
+                dictionary, or a target Lie algebra name (e.g. `"A2"`,
+                `"E6"`).
             fugacities (Sequence[sp.Symbol | str] | None, optional): Source
-                fugacities when ``fugacity_map`` is an algebra string. Defaults
-                to ``None`` (auto-detected).
+                fugacities when `fugacity_map` is an algebra string. Defaults
+                to `None` (auto-detected).
             target_fugacities (Sequence[sp.Symbol | str] | None, optional):
-                Target simple-root fugacities when ``fugacity_map`` is an
-                algebra string. Defaults to ``None``.
+                Target simple-root fugacities when `fugacity_map` is an
+                algebra string. Defaults to `None`.
 
         Returns:
             SeriesResult: Rewritten series.
@@ -1272,11 +1271,11 @@ class SeriesResult:
 
     @property
     def decompositions(self) -> dict[int, Any] | list | None:
-        """Return character decompositions indexed by $t$-order if computed.
+        """Return character decompositions indexed by t-order if computed.
 
         Returns:
             dict[int, Any] | list | None: Character decompositions per
-                $t$-order, or `None` if not yet decomposed.
+                t-order, or `None` if not yet decomposed.
         """
         return self._decompositions
 
@@ -1288,21 +1287,21 @@ class SeriesResult:
         slansky: bool = False,
         as_list: bool = False,
     ) -> SeriesResult | list:
-        r"""Decompose each $t^k$ coefficient into characters of ``algebra``.
+        """Decompose each t^k coefficient into characters of `algebra`.
 
         Args:
-            algebra (str | RootSpace): Target Lie algebra (e.g. ``"A2"``,
-                ``"E6"``).
+            algebra (str | RootSpace): Target Lie algebra (e.g. `"A2"`,
+                `"E6"`).
             fugacities (Sequence[sp.Symbol | str] | None, optional): Character
-                fugacities. Defaults to ``None`` (auto-detected).
+                fugacities. Defaults to `None` (auto-detected).
             grading_var (str | sp.Symbol | None, optional): Grading variable.
-                Defaults to ``self.grading_var``.
-            slansky (bool, optional): If ``True``, uses Slansky Dynkin label
-                ordering. Defaults to ``False``.
-            as_list (bool, optional): If ``True``, returns the raw list of
-                decomposition dictionaries per order. If ``False``, returns a
-                symbolic ``SeriesResult`` written in terms of ``chi[...]``
-                symbols. Defaults to ``False``.
+                Defaults to `self.grading_var`.
+            slansky (bool, optional): If `True`, uses Slansky Dynkin label
+                ordering. Defaults to `False`.
+            as_list (bool, optional): If `True`, returns the raw list of
+                decomposition dictionaries per order. If `False`, returns a
+                symbolic `SeriesResult` written in terms of `chi[...]`
+                symbols. Defaults to `False`.
 
         Returns:
             SeriesResult | list: Symbolic character series or order-by-order
@@ -1397,26 +1396,26 @@ class SeriesResult:
         grading_var: str | sp.Symbol | None = None,
         slansky: bool = False,
     ) -> SeriesResult:
-        r"""Convert the series into a Highest Weight Generating (HWG) function.
+        """Convert the series into a Highest Weight Generating (HWG) function.
 
         Args:
             algebra (str | RootSpace | None, optional): Lie algebra used to
                 decompose the series if it has not already been decomposed.
-                Defaults to ``None``.
+                Defaults to `None`.
             hw_fugacities (str | Sequence[sp.Symbol | str], optional): Highest
-                weight fugacity prefix (e.g. ``"m"`` $\to m_1, \dots, m_r$) or
-                explicit symbol list. Defaults to ``"m"``.
+                weight fugacity prefix (e.g. `"m"` -> m_1, ..., m_r) or
+                explicit symbol list. Defaults to `"m"`.
             fugacities (Sequence[sp.Symbol | str] | None, optional): Character
-                fugacities for decomposition. Defaults to ``None``
+                fugacities for decomposition. Defaults to `None`
                 (auto-detected).
             grading_var (str | sp.Symbol | None, optional): Grading variable.
-                Defaults to ``self.grading_var``.
-            slansky (bool, optional): If ``True``, uses Slansky Dynkin label
-                ordering. Defaults to ``False``.
+                Defaults to `self.grading_var`.
+            slansky (bool, optional): If `True`, uses Slansky Dynkin label
+                ordering. Defaults to `False`.
 
         Returns:
-            SeriesResult: Highest Weight Generating polynomial in $t$ and
-            $\mu_i$.
+            SeriesResult: Highest Weight Generating polynomial in `t` and
+            mu_i.
         """
         from .utils.hwg import highest_weight_generating_function
 
@@ -1450,25 +1449,25 @@ class SeriesResult:
         verbose: bool = False,
         power: int | float | None = None,
     ) -> Any:
-        r"""Identify the global symmetry algebra from the $t^1$ or $t^2$ term.
+        """Identify the global symmetry algebra from the t^1 or t^2 term.
 
         Args:
             source_fugacities (Sequence[sp.Symbol | str] | None, optional):
-                Source fugacity variables. Defaults to ``None`` (auto-detected).
+                Source fugacity variables. Defaults to `None` (auto-detected).
             target_fugacities (Sequence[sp.Symbol | str] | None, optional):
-                Target simple-root fugacities. Defaults to ``None``.
-            depth (int, optional): Search depth (1 to 4). Defaults to ``2``.
+                Target simple-root fugacities. Defaults to `None`.
+            depth (int, optional): Search depth (1 to 4). Defaults to `2`.
             nodes (int | Quiver | None, optional): Quiver or node count used to
-                bound flavor rank. Defaults to ``None``.
+                bound flavor rank. Defaults to `None`.
             allow_inverses (bool, optional): Whether to include inverse
-                monomials in Depth 4 searches. Defaults to ``False``.
+                monomials in Depth 4 searches. Defaults to `False`.
             return_all (bool, optional): Whether to return all matching
-                embeddings. Defaults to ``False``.
+                embeddings. Defaults to `False`.
             verbose (bool, optional): Whether to print search diagnostics.
-                Defaults to ``False``.
-            power (int | float | None, optional): Explicit $t$-degree from
-                which to extract the adjoint character. When ``None``, uses
-                ``2`` if ``self.double_charge`` is ``True`` and ``1``
+                Defaults to `False`.
+            power (int | float | None, optional): Explicit t-degree from
+                which to extract the adjoint character. When `None`, uses
+                `2` if `self.double_charge` is `True` and `1`
                 otherwise.
 
         Returns:
@@ -1528,42 +1527,42 @@ class SeriesResult:
         grading_var: str | sp.Symbol | None = None,
         slansky: bool = False,
     ) -> SeriesResult:
-        r"""Project the series onto invariants of a group $G$.
+        """Project the series onto invariants of a group G.
 
         Supports Molien--Weyl contour integration over continuous Lie groups
-        (``"U1"``, ``"SU2"``, ``"A2"``, ``"C2"``, ``"SO(4)"``), root-of-unity
-        averaging over abelian discrete groups (``"Z2"``, ``"Z3"``,
-        ``"Z2 x Z2"``), and Molien averaging over non-abelian finite subgroups
-        $\Gamma \subset G_F$ (``"BDn"``/``"Dn"``, ``"2T"``, ``"2O"``, ``"2I"``,
-        or user-supplied ``conjugacy_classes``).
+        (`"U1"`, `"SU2"`, `"A2"`, `"C2"`, `"SO(4)"`), root-of-unity
+        averaging over abelian discrete groups (`"Z2"`, `"Z3"`,
+        `"Z2 x Z2"`), and Molien averaging over non-abelian finite subgroups
+        Gamma subset G_F (`"BDn"`/`"Dn"`, `"2T"`, `"2O"`, `"2I"`,
+        or user-supplied `conjugacy_classes`).
 
         Args:
             group (str): Group or Lie algebra identifier.
             fugacities (Any, optional): Target fugacity symbol(s), string
-                names, or node indices to integrate over. Defaults to ``None``
+                names, or node indices to integrate over. Defaults to `None`
                 (auto-detected).
-            vector_factor (bool, optional): If ``True``, multiplies the
-                integrand by the $\mathcal{N}=4$ vector multiplet / F-term
-                constraint $(1 - t^p)^{\mathrm{rk}(G)} \prod_{\alpha \in \Phi}
-                (1 - t^p \vec{z}^\alpha)$. Defaults to ``False``.
-            vector_power (int | float | None, optional): Explicit exponent $p$
-                of $t^p$ in ``vector_factor``. When ``None``, auto-detected as
-                ``2`` if ``self.double_charge`` is ``True`` and ``1``
+            vector_factor (bool, optional): If `True`, multiplies the
+                integrand by the N=4 vector multiplet / F-term
+                constraint (1 - t^p)^{rank(G)} prod_{alpha in Phi}
+                (1 - t^p z^alpha). Defaults to `False`.
+            vector_power (int | float | None, optional): Explicit exponent p
+                of t^p in `vector_factor`. When `None`, auto-detected as
+                `2` if `self.double_charge` is `True` and `1`
                 otherwise.
             representation (str, optional): Embedding mode for non-abelian
-                discrete groups: ``"fundamental"`` or ``"torus"``. Defaults to
-                ``"fundamental"``.
+                discrete groups: `"fundamental"` or `"torus"`. Defaults to
+                `"fundamental"`.
             conjugacy_classes (list[tuple[int, list[Any]]] | None, optional):
-                Explicit list of ``(class_size, eigenvalues)`` tuples for finite
-                group Molien averaging. Defaults to ``None``.
+                Explicit list of `(class_size, eigenvalues)` tuples for finite
+                group Molien averaging. Defaults to `None`.
             irrep_chi (list[Any] | None, optional): Character values
-                $\chi_{\text{irrep}}(g_C)$ per conjugacy class for projecting
-                onto a non-trivial $\Gamma$-isotypic component. Defaults to
-                ``None``.
+                chi_irrep(g_C) per conjugacy class for projecting
+                onto a non-trivial Gamma-isotypic component. Defaults to
+                `None`.
             grading_var (str | sp.Symbol | None, optional): Grading variable.
-                Defaults to ``self.grading_var``.
-            slansky (bool, optional): If ``True``, uses Slansky root coordinates
-                for continuous Lie group Haar measures. Defaults to ``False``.
+                Defaults to `self.grading_var`.
+            slansky (bool, optional): If `True`, uses Slansky root coordinates
+                for continuous Lie group Haar measures. Defaults to `False`.
 
         Returns:
             SeriesResult: Gauged / invariant series.
@@ -1588,11 +1587,11 @@ class SeriesResult:
     # ------------------------------------------------------------------
 
     def to_latex(self, grading_var: str | sp.Symbol | None = None) -> str:
-        r"""Convert the series to a LaTeX string in ascending powers of $t$.
+        """Convert the series to a LaTeX string in ascending powers of `t`.
 
         Args:
             grading_var (str | sp.Symbol | None, optional): Grading variable.
-                Defaults to ``self.grading_var``.
+                Defaults to `self.grading_var`.
 
         Returns:
             str: LaTeX representation of the series.
@@ -1607,11 +1606,11 @@ class SeriesResult:
         return to_latex(self.expr, grading_var=g_var)
 
     def to_mathematica(self, grading_var: str | sp.Symbol | None = None) -> str:
-        r"""Convert the series to Mathematica syntax in ascending powers of $t$.
+        """Convert the series to Mathematica syntax in ascending powers of `t`.
 
         Args:
             grading_var (str | sp.Symbol | None, optional): Grading variable.
-                Defaults to ``self.grading_var``.
+                Defaults to `self.grading_var`.
 
         Returns:
             str: Mathematica expression string.
@@ -1626,10 +1625,10 @@ class SeriesResult:
         return to_mathematica(self.expr, grading_var=g_var)
 
     def __str__(self) -> str:
-        """Return string representation in ascending powers of $t$.
+        """Return string representation in ascending powers of `t`.
 
         Returns:
-            str: String representation in ascending powers of $t$.
+            str: String representation in ascending powers of `t`.
         """
         return _format_ascending_str(self.expr, self.grading_var)
 
@@ -1653,7 +1652,7 @@ class SeriesResult:
 def unrefine(
     hs: SeriesResult | sp.Expr, *nodes_or_fugacities: Any, **subs: Any
 ) -> SeriesResult:
-    r"""Specialize all or selected global symmetry fugacities in ``hs`` to $1$.
+    """Specialize all or selected global symmetry fugacities in `hs` to `1`.
 
     Args:
         hs (SeriesResult | sp.Expr): Input series or symbolic expression.
@@ -1662,7 +1661,7 @@ def unrefine(
         **subs: Explicit keyword specializations.
 
     Returns:
-        SeriesResult: Unrefined or partially unrefined ``SeriesResult``.
+        SeriesResult: Unrefined or partially unrefined `SeriesResult`.
     """
     sr = hs if isinstance(hs, SeriesResult) else SeriesResult(hs)
     return sr.unrefine(*nodes_or_fugacities, **subs)

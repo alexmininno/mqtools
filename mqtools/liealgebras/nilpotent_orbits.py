@@ -1,9 +1,9 @@
-r"""Nilpotent orbit classification and branching rules.
+"""Nilpotent orbit classification and branching rules.
 
 This module provides a rigorous algebraic catalog of nilpotent orbits for
 classical and exceptional Lie algebras, integrating their Jacobson--Morozov
-$\mathfrak{sl}_2$-triples, weighted Dynkin diagrams, and representation
-branching decompositions.
+sl(2)-triples, weighted Dynkin diagrams, and representation branching
+decompositions.
 """
 
 import re
@@ -33,7 +33,7 @@ def _canonicalize_orbit_algebra(algebra: str | RootSpace) -> str:
             instance.
 
     Returns:
-        str: Canonical Cartan label, preserving ``"B1"`` and ``"C1"``.
+        str: Canonical Cartan label, preserving `"B1"` and `"C1"`.
     """
     if isinstance(algebra, str):
         s = algebra.strip()
@@ -243,12 +243,12 @@ def classical_partition_to_weighted_dynkin(
     partition: list[int],
     slansky: bool = False,
 ) -> list[int]:
-    r"""Constructs the weighted Dynkin diagram for a classical nilpotent orbit.
+    """Constructs the weighted Dynkin diagram for a classical nilpotent orbit.
 
-    Under the Jacobson--Morozov theorem, the semisimple generator $h$ in
+    Under the Jacobson--Morozov theorem, the semisimple generator `h` in
     the standard matrix representation has integer eigenvalues sorted
-    non-increasingly. The simple roots evaluate on $h$ to yield the Dynkin
-    labels $d_i = \alpha_i(h)$.
+    non-increasingly. The simple roots evaluate on `h` to yield the Dynkin
+    labels `d_i = alpha_i(h)`.
 
     Args:
         algebra: Classical algebra Cartan label or physics group string.
@@ -314,30 +314,28 @@ def classical_partition_to_weighted_dynkin(
 
 
 class NilpotentOrbit:
-    r"""Represents a nilpotent orbit $\mathcal{O}_e$ in algebra $\mathfrak{g}$.
+    """Represents a nilpotent orbit `O_e` in a Lie algebra `g`.
 
     Under the Jacobson--Morozov theorem, any non-zero nilpotent element
-    $e \in \mathfrak{g}$ can be embedded into an $\mathfrak{sl}_2$-triple
-    $(e, h, f)$ satisfying $[h, e] = 2e$, $[h, f] = -2f$, and $[e, f] = h$.
-    The semisimple element $h$ lies in the Cartan subalgebra $\mathfrak{h}$,
-    and its eigenvalues on simple roots define the weighted Dynkin diagram
-    (Dynkin characteristic):
-    $$d_i = \alpha_i(h) \in \{0, 1, 2\}.$$
+    `e in g` can be embedded into an sl(2)-triple `(e, h, f)` satisfying
+    `[h, e] = 2e`, `[h, f] = -2f`, and `[e, f] = h`. The semisimple element
+    `h` lies in the Cartan subalgebra `h`, and its eigenvalues on simple
+    roots define the weighted Dynkin diagram (Dynkin characteristic):
 
-    The orbit $\mathcal{O}_e$ has complex dimension:
-    $$
-    \dim_{\mathbb{C}} \mathcal{O}_e =
-    \dim \mathfrak{g} - \dim \mathfrak{c}_{\mathfrak{g}}(e),
-    $$
-    where $\mathfrak{c}_{\mathfrak{g}}(e) = \ker(\mathrm{ad}_e)$ is the
-    centralizer of $e$ in $\mathfrak{g}$. Under the $\mathfrak{sl}_2$
-    branching of the adjoint representation:
-    $$
-    \mathrm{adj}(\mathfrak{g}) \downarrow \mathfrak{sl}_2 \cong
-    \bigoplus_k m_k [k],
-    $$
+        d_i = alpha_i(h) in {0, 1, 2}
+
+    The orbit `O_e` has complex dimension:
+
+        dim_C(O_e) = dim(g) - dim(c_g(e))
+
+    where `c_g(e) = ker(ad_e)` is the centralizer of `e` in `g`. Under the
+    sl(2) branching of the adjoint representation:
+
+        adj(g) -> sl(2) ~= sum_k m_k [k]
+
     the centralizer dimension equals the total multiplicity:
-    $$\dim \mathfrak{c}_{\mathfrak{g}}(e) = \sum_k m_k.$$
+
+        dim(c_g(e)) = sum_k m_k
     """
 
     def __init__(
@@ -378,14 +376,14 @@ class NilpotentOrbit:
         return self.dim
 
     def weighted_dynkin_diagram(self, slansky: bool = False) -> list[int]:
-        r"""Returns weighted Dynkin diagram in Bourbaki or Slansky basis.
+        """Returns weighted Dynkin diagram in Bourbaki or Slansky basis.
 
         Args:
             slansky (bool): If True, returns labels in Slansky numbering.
 
         Returns:
             list[int]: Weighted Dynkin diagram characteristics
-                $d_i \in \{0, 1, 2\}$.
+                `d_i in {0, 1, 2}`.
         """
         if slansky:
             return list(
@@ -394,19 +392,21 @@ class NilpotentOrbit:
         return list(self.weighted_dynkin)
 
     def sl2_projection_matrix(self, slansky: bool = False) -> np.ndarray:
-        r"""Constructs projection matrix $P$ embedding $\mathfrak{sl}_2$.
+        """Constructs projection matrix `P` embedding sl(2).
 
-        The projection matrix maps weight vectors $w$ in the Dynkin basis of
-        $\mathfrak{g}$ to the weight lattice of $\mathfrak{sl}_2$:
-        $$P = (A^{-1} d)^T,$$
-        where $A$ is the Cartan matrix of $\mathfrak{g}$ and $d$ is the
-        weighted Dynkin diagram.
+        The projection matrix maps weight vectors `w` in the Dynkin basis of
+        `g` to the weight lattice of sl(2):
+
+            P = (A^-1 d)^T
+
+        where `A` is the Cartan matrix of `g` and `d` is the weighted Dynkin
+        diagram.
 
         Args:
             slansky: If True, aligns columns with Slansky simple root indexing.
 
         Returns:
-            A $1 \times r$ projection matrix.
+            A `1 x r` projection matrix.
         """
         rs = RootSpace(self.algebra, slansky=False)
         inv_a = rs.cartan_matrix_inv
@@ -423,17 +423,16 @@ class NilpotentOrbit:
     def branch_sl2_irrep(
         self, highest_weight: list | tuple | str | int, slansky: bool = False
     ) -> RepSum:
-        r"""Decomposes an irrep under the orbit $\mathfrak{sl}_2$ triple.
+        """Decomposes an irrep under the orbit sl(2) triple.
 
-        Decomposes under the Jacobson--Morozov embedding
-        $\mathfrak{sl}_2 \hookrightarrow \mathfrak{g}$.
+        Decomposes under the Jacobson--Morozov embedding `sl(2) -> g`.
 
         Args:
             highest_weight: Highest weight Dynkin labels or representation spec.
             slansky: If True, interprets highest_weight in Slansky convention.
 
         Returns:
-            RepSum object containing the $\mathfrak{sl}_2$ irreducible summands.
+            RepSum object containing the sl(2) irreducible summands.
         """
         from .branching_rules import decompose_irrep_by_projection
 
@@ -445,14 +444,13 @@ class NilpotentOrbit:
         )
 
     def branch_sl2_adjoint(self, slansky: bool = False) -> RepSum:
-        r"""Decomposes the adjoint representation under $\mathfrak{sl}_2$.
+        """Decomposes the adjoint representation under sl(2).
 
         Args:
             slansky (bool): If True, interprets weights in Slansky numbering.
 
         Returns:
-            RepSum: Direct-sum decomposition of $\mathrm{adj}(\mathfrak{g})$
-                under $\mathfrak{sl}_2$.
+            RepSum: Direct-sum decomposition of `adj(g)` under sl(2).
         """
         if self.algebra == "D2":
             r1 = self.branch_sl2_irrep((2, 0), slansky=slansky)
@@ -464,17 +462,15 @@ class NilpotentOrbit:
         return self.branch_sl2_irrep(adj_hw, slansky=slansky)
 
     def dim_from_branching(self, slansky: bool = False) -> int:
-        r"""Evaluates orbit dimension via adjoint branching.
+        """Evaluates orbit dimension via adjoint branching.
 
-        Computes $\dim_{\mathbb{C}} \mathcal{O}_e = \dim \mathfrak{g} -
-        \dim \mathfrak{c}_{\mathfrak{g}}(e)$.
+        Computes `dim_C(O_e) = dim(g) - dim(c_g(e))`.
 
         Args:
             slansky (bool): If True, evaluates branching in Slansky numbering.
 
         Returns:
-            int: Complex dimension $\dim_{\mathbb{C}} \mathcal{O}_e$ of the
-                orbit.
+            int: Complex dimension `dim_C(O_e)` of the orbit.
         """
         decomp = self.branch_sl2_adjoint(slansky=slansky)
         c_dim = sum(decomp.values())
@@ -642,17 +638,17 @@ def dim_su(
     n_or_partition: int | list[int] | tuple[int, ...],
     partition: list[int] | tuple[int, ...] | None = None,
 ) -> int:
-    r"""Complex dimension of nilpotent orbit for $\mathfrak{su}(n)$.
+    """Complex dimension of nilpotent orbit for su(n).
 
-    Supports both ``dim_su(n, partition)`` and ``dim_su(partition)`` (inferring
-    $n = \sum \lambda_i$).
+    Supports both `dim_su(n, partition)` and `dim_su(partition)` (inferring
+    `n = sum(lambda_i)`).
 
     Args:
         n_or_partition (int | list[int] | tuple[int, ...]): Fundamental
-            dimension $n$ of $\mathfrak{su}(n)$, or the integer partition
-            $\lambda$ directly.
+            dimension `n` of su(n), or the integer partition `lambda`
+            directly.
         partition (list[int] | tuple[int, ...] | None): Integer partition of
-            $n$ when `n_or_partition` is an integer.
+            `n` when `n_or_partition` is an integer.
 
     Returns:
         int: Complex dimension of the nilpotent orbit, or `-1` if invalid.
@@ -682,16 +678,15 @@ def dim_so(
     n_or_partition: int | list[int] | tuple[int, ...],
     partition: list[int] | tuple[int, ...] | None = None,
 ) -> int:
-    r"""Complex dimension of nilpotent orbit for $\mathfrak{so}(n)$.
+    """Complex dimension of nilpotent orbit for so(n).
 
-    Supports both ``dim_so(n, partition)`` and ``dim_so(partition)`` (inferring
-    $n = \sum \lambda_i$).
+    Supports both `dim_so(n, partition)` and `dim_so(partition)` (inferring
+    `n = sum(lambda_i)`).
 
     Args:
         n_or_partition (int | list[int] | tuple[int, ...]): Fundamental vector
-            dimension $n$ of $\mathfrak{so}(n)$, or the BD-partition $\lambda$
-            directly.
-        partition (list[int] | tuple[int, ...] | None): BD-partition of $n$
+            dimension `n` of so(n), or the BD-partition `lambda` directly.
+        partition (list[int] | tuple[int, ...] | None): BD-partition of `n`
             when `n_or_partition` is an integer.
 
     Returns:
@@ -724,16 +719,16 @@ def dim_usp(
     n_or_partition: int | list[int] | tuple[int, ...],
     partition: list[int] | tuple[int, ...] | None = None,
 ) -> int:
-    r"""Complex dimension of a nilpotent orbit in $\mathfrak{usp}(n)$.
+    """Complex dimension of a nilpotent orbit in usp(n).
 
-    Supports both ``dim_usp(n, partition)`` and ``dim_usp(partition)``
-    (inferring $n = \sum \lambda_i$).
+    Supports both `dim_usp(n, partition)` and `dim_usp(partition)`
+    (inferring `n = sum(lambda_i)`).
 
     Args:
         n_or_partition (int | list[int] | tuple[int, ...]): Fundamental
-            symplectic dimension $n = 2r$ of $\mathfrak{usp}(2r)$, or the
-            C-partition $\lambda$ directly.
-        partition (list[int] | tuple[int, ...] | None): C-partition of $n$
+            symplectic dimension `n = 2r` of usp(2r), or the C-partition
+            `lambda` directly.
+        partition (list[int] | tuple[int, ...] | None): C-partition of `n`
             when `n_or_partition` is an integer.
 
     Returns:
@@ -768,15 +763,15 @@ def identify_classical(
 ) -> NilpotentOrbitList:
     """Identifies classical nilpotent orbits by their dimension.
 
-    Supports both ``identify_classical("A", 4, 6)`` /
-    ``identify_classical("SU", 4, 6)`` and ``identify_classical("SU(4)", 6)`` /
-    ``identify_classical("A3", 6)``.
+    Supports both `identify_classical("A", 4, 6)` /
+    `identify_classical("SU", 4, 6)` and `identify_classical("SU(4)", 6)` /
+    `identify_classical("A3", 6)`.
 
     Args:
-        algebra (str): Classical series letter (``"A"``, ``"B"``, ``"C"``,
-            ``"D"``, ``"SU"``, ``"SO"``, ``"USp"``) or full algebra label
-            (e.g., ``"SU(4)"``, ``"A3"``).
-        n_or_target_dim (int): Matrix size $n$ when `algebra` is a series
+        algebra (str): Classical series letter (`"A"`, `"B"`, `"C"`,
+            `"D"`, `"SU"`, `"SO"`, `"USp"`) or full algebra label
+            (e.g., `"SU(4)"`, `"A3"`).
+        n_or_target_dim (int): Matrix size `n` when `algebra` is a series
             letter, or `target_dim` when `algebra` includes the rank.
         target_dim (int | None): Target complex orbit dimension when `algebra`
             is a series letter.
@@ -1148,7 +1143,7 @@ class NilpotentOrbitCatalog:
         highest_weight: list | tuple | str | int,
         slansky: bool = False,
     ) -> RepSum:
-        r"""Branches an irrep under a nilpotent orbit $\mathfrak{sl}_2$.
+        """Branches an irrep under a nilpotent orbit sl(2).
 
         Args:
             algebra (str): Lie algebra identifier.
@@ -1159,7 +1154,7 @@ class NilpotentOrbitCatalog:
             slansky (bool): If True, interprets weights in Slansky numbering.
 
         Returns:
-            RepSum: Direct-sum decomposition under $\mathfrak{sl}_2$.
+            RepSum: Direct-sum decomposition under sl(2).
         """
         orb = cls.get_orbit(algebra, label_or_partition)
         return orb.branch_sl2_irrep(highest_weight, slansky=slansky)

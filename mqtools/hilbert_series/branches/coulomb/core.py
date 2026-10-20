@@ -1,4 +1,4 @@
-r"""Core orchestration routines for Coulomb branch Hilbert series.
+"""Core orchestration routines for Coulomb branch Hilbert series.
 
 Provides entry points for computing unrefined and refined Coulomb branch
 Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
@@ -87,7 +87,7 @@ def _postprocess_coulomb_result(
     branch: str,
     has_ortho: bool,
 ) -> list[Any] | SeriesResult:
-    r"""Wrap Coulomb branch output in SeriesResult and apply fugacities.
+    """Wrap Coulomb branch output in SeriesResult and apply fugacities.
 
     Args:
         quiver (Quiver): Quiver object for which the Coulomb branch series was
@@ -95,8 +95,8 @@ def _postprocess_coulomb_result(
         res (list[Any] | sp.Expr): Raw coefficient list or symbolic rational
             expression returned by the Coulomb branch evaluator.
         order (int | float | None): Maximum monopole scaling dimension for
-            series truncation, or ``np.inf`` / ``None`` for exact evaluation.
-        as_list (bool): If ``True``, returns the raw list of series
+            series truncation, or `np.inf` / `None` for exact evaluation.
+        as_list (bool): If `True`, returns the raw list of series
             coefficients.
         eff_refined (bool | Sequence[int] | set[int]): Effective refinement
             flag or collection of refined gauge node indices.
@@ -104,16 +104,16 @@ def _postprocess_coulomb_result(
             node indices whose topological fugacities are specialized to 1.
         fugacities (dict[Any, Any] | Sequence[Any] | None): Custom topological
             fugacity mapping or sequence.
-        double_charge (bool): Whether exponents of $t$ use the doubled
-            $U(1)_R$ charge convention $2\Delta$.
+        double_charge (bool): Whether exponents of `t` use the doubled
+            U(1)_R charge convention `2*Delta`.
         branch (str): Moduli space branch identifier passed to
-            ``SeriesResult``.
+            `SeriesResult`.
         has_ortho (bool): Whether the quiver contains orthosymplectic gauge or
             flavor nodes.
 
     Returns:
-        list[Any] | SeriesResult: Raw coefficient list when ``as_list`` is
-        ``True``, or a wrapped ``SeriesResult`` instance otherwise.
+        list[Any] | SeriesResult: Raw coefficient list when `as_list` is
+        `True`, or a wrapped `SeriesResult` instance otherwise.
     """
     if as_list and isinstance(res, list) and fugacities is None:
         return res
@@ -242,15 +242,15 @@ def hilbert_series_coulomb_branch(
     generators: list | None = None,
     wreathed: bool | str | list | None = False,
 ) -> list | SeriesResult:
-    r"""Computes the Coulomb Branch Hilbert Series of the given quiver theory.
+    """Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 
     This function implements the monopole formula. It automatically determines
     whether to use a Dynamic Programming (DP) algorithm or Depth-First Search
     (DFS) algorithm based on the estimated computational complexity (width of
     the gauge node dependency graph). For orthosymplectic quivers, it evaluates
-    both integer and half-integer flux sectors. When ``wreathed``, ``group``, or
-    ``generators`` is supplied, delegates to
-    :func:`hilbert_series_coulomb_branch_wreathed`.
+    both integer and half-integer flux sectors. When `wreathed`, `group`, or
+    `generators` is supplied, delegates to
+    `hilbert_series_coulomb_branch_wreathed`.
 
     Args:
         quiver (Quiver): The quiver diagram object.
@@ -261,7 +261,7 @@ def hilbert_series_coulomb_branch(
             nodes. If a sequence or set of node indices is given, refines only
             those nodes. Defaults to False.
         as_list (bool): If True, returns a list of coefficients. If False,
-            returns a ``SeriesResult`` object. Defaults to False.
+            returns a `SeriesResult` object. Defaults to False.
         max_flux (int | None, optional): The maximum flux value to truncate the
             infinite sum. Defaults to `order`.
         decoupling_node (int | bool | None, optional): Whether to decouple an
@@ -279,16 +279,16 @@ def hilbert_series_coulomb_branch(
         force_dfs (bool): If True, forces the use of the DFS algorithm.
             Defaults to False.
         unrefine_nodes (Sequence[int] | int | None, optional): Gauge node
-            index or indices whose topological fugacity is set to $1$ during
+            index or indices whose topological fugacity is set to 1 during
             kernel evaluation. Defaults to None.
         fugacities (dict | Sequence | None, optional): Custom topological
             fugacity names or symbols, specified either as a mapping
-            ``{node_id: name_or_symbol}`` or a sequence. Defaults to None.
+            `{node_id: name_or_symbol}` or a sequence. Defaults to None.
         half_integer (bool | None, optional): If True, sums over both integer
             and half-integer magnetic flux sectors (e.g. when decoupling a
-            diagonal $\\mathbb{Z}_2$ subgroup). If False, sums only over the
-            integer flux sector. If None, defaults to True when orthosymplectic
-            gauge nodes are present and False otherwise. Defaults to None.
+            diagonal Z_2 subgroup). If False, sums only over the integer flux
+            sector. If None, defaults to True when orthosymplectic gauge nodes
+            are present and False otherwise. Defaults to None.
         group (str | list | bool | None, optional): Discrete wreathing subgroup
             specification. Defaults to None.
         generators (list | None, optional): Explicit permutation generators for
@@ -465,7 +465,7 @@ def hilbert_series_coulomb_branch_wreathed(
             symmetry fugacities. If a sequence or set of node indices is
             provided, refines only those nodes. Defaults to False.
         as_list (bool): If True, returns a list of coefficients. If False,
-            returns a ``SeriesResult`` object. Defaults to False.
+            returns a `SeriesResult` object. Defaults to False.
         group (str | list | None, optional): Explicit group elements
             (permutations) to average over.
         generators (list | None, optional): Group generators to construct the
@@ -487,7 +487,7 @@ def hilbert_series_coulomb_branch_wreathed(
         force_dfs (bool): If True, forces the use of the DFS algorithm.
             Defaults to False.
         unrefine_nodes (Sequence[int] | int | None, optional): Gauge node
-            index or indices whose topological fugacity is set to $1$ during
+            index or indices whose topological fugacity is set to 1 during
             kernel evaluation. Defaults to None.
         fugacities (dict | Sequence | None, optional): Custom topological
             fugacity names or symbols. Defaults to None.

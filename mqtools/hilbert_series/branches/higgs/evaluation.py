@@ -1,4 +1,4 @@
-r"""Contour residue evaluation and character integration for Higgs branches.
+"""Contour residue evaluation and character integration for Higgs branches.
 
 Evaluates the Molien--Weyl formula by computing matrix integrals over the
 compact gauge group using Haar measures and plethystic exponentials.
@@ -24,12 +24,12 @@ def _resolve_custom_flavor_syms(spec: Any, count: int) -> list[sp.Expr]:
     """Coerce a custom flavor fugacity specification into symbols or 1.
 
     Args:
-        spec (Any): Fugacity specification (integer ``1``, boolean ``False``,
+        spec (Any): Fugacity specification (integer `1`, boolean `False`,
             SymPy expression, string, or sequence).
         count (int): Expected number of fugacity variables.
 
     Returns:
-        list[sp.Expr]: Resolved list of SymPy symbols or ``sp.Integer(1)``.
+        list[sp.Expr]: Resolved list of SymPy symbols or `sp.Integer(1)`.
     """
     if spec == 1 or spec is False:
         return [sp.Integer(1)] * count
@@ -64,12 +64,12 @@ def _scale_char(
     vars_list: list[sp.Symbol],
     power: int,
 ) -> sp.Expr:
-    r"""Substitute each symbol $v$ in ``vars_list`` with $v^{\text{power}}$.
+    """Substitute each symbol `v` in `vars_list` with `v^power`.
 
     Args:
         expr (sp.Expr | SeriesResult): Character expression or series result.
-        vars_list (list[sp.Symbol]): Fugacity symbols to raise to ``power``.
-        power (int): Exponent applied to each symbol in ``vars_list``.
+        vars_list (list[sp.Symbol]): Fugacity symbols to raise to `power`.
+        power (int): Exponent applied to each symbol in `vars_list`.
 
     Returns:
         sp.Expr: Scaled SymPy character expression.
@@ -103,13 +103,13 @@ def _eliminate_gauge_vars(
     rem_set = set(rem_indices)
 
     def _factor_active_gauge(f: PolySeries) -> set[int]:
-        """Return remaining gauge variable indices active in ``f``.
+        """Return remaining gauge variable indices active in `f`.
 
         Args:
             f (PolySeries): Polynomial series factor to inspect.
 
         Returns:
-            set[int]: Set of active gauge variable indices in ``rem_set``.
+            set[int]: Set of active gauge variable indices in `rem_set`.
         """
         active: set[int] = set()
         for c in f.coeffs:
@@ -185,7 +185,7 @@ def _evaluate_hs_higgs(
     decoupling_node=None,
     double_charge: bool = False,
 ):
-    r"""Evaluates the Higgs branch Hilbert series via Molien--Weyl integration.
+    """Evaluates the Higgs branch Hilbert series via Molien--Weyl integration.
 
     Edges correspond to matter transforming in bifundamental or fundamental
     representations, while nodes dictate gauge vector multiplet contributions
@@ -203,10 +203,10 @@ def _evaluate_hs_higgs(
             refined, or a collection of flavor node indices to refine. Defaults
             to True.
         unrefine_nodes (Sequence[int] | int | None, optional): Flavor node
-            indices to exclude from refinement when ``refined=True``. Defaults
+            indices to exclude from refinement when `refined=True`. Defaults
             to None.
         fugacities (dict | Sequence | str | None, optional): Custom flavor
-            fugacity mapping ``{node_idx: symbols}`` or symbol list. Defaults to
+            fugacity mapping `{node_idx: symbols}` or symbol list. Defaults to
             None.
         as_list (bool): Whether to return the series as a list of
             coefficients. Defaults to False.
@@ -216,13 +216,13 @@ def _evaluate_hs_higgs(
             Defaults to False.
         decoupling_node (int | bool | None, optional): Explicit gauge node index
             or boolean selector for overall U(1) decoupling. Defaults to None.
-        double_charge (bool, optional): If True, rescales $t^{1/2} \\to t$ so
+        double_charge (bool, optional): If True, rescales `t^(1/2) -> t` so
             half-hypermultiplet weights have integer degree 1. Defaults to
             False.
 
     Returns:
         SeriesResult or list: The Hilbert series evaluated as a formal expansion
-            in the fugacity t.
+            in the fugacity `t`.
     """
     if verbose:
         print(
@@ -430,7 +430,7 @@ def _evaluate_hs_higgs(
             expr (sp.Expr | SeriesResult): Raw character or measure expression.
 
         Returns:
-            sp.Expr: Normalized SymPy expression over ``actual_vars``.
+            sp.Expr: Normalized SymPy expression over `actual_vars`.
         """
         raw = expr.expr if isinstance(expr, SeriesResult) else expr
         if x_decouple:
@@ -482,8 +482,7 @@ def _evaluate_hs_higgs(
                 epsilon (int): Orthogonal parity indicator (0 or 1).
 
             Returns:
-                str: Cartan family label (``"A"``, ``"B"``, ``"C"``, or
-                ``"D"``).
+                str: Cartan family label (`"A"`, `"B"`, `"C"`, or `"D"`).
             """
             if algebra in ("U", "SU"):
                 return "A"
@@ -806,23 +805,23 @@ def _evaluate_hs_higgs_twisted_element(
     dict[int, tuple[sp.Symbol, ...]],
     bool,
 ]:
-    r"""Evaluate the twisted Molien--Weyl integral for $\gamma \in \Gamma$.
+    """Evaluate the twisted Molien--Weyl integral for `gamma in Gamma`.
 
-    Decomposes $\gamma$ into disjoint gauge vertex cycles
-    $c \in \mathcal{C}_{\text{gauge}}(\gamma)$ with monodromy fugacities
-    $Z_c \in T_{H_c}$ and Haar measure $\mathrm{d}\mu_{H_c}(Z_c)$, scales
-    vector multiplet F-term numerators by $t^2 \mapsto t^{2|c|}$, and evaluates
-    directed half-hypermultiplet edge orbits of length $L$ with
-    $t \mapsto t^L$ and fugacity powers $Z_{c_u}^{L/|c_u|}, Z_{c_v}^{L/|c_v|}$.
+    Decomposes `gamma` into disjoint gauge vertex cycles
+    `c in C_gauge(gamma)` with monodromy fugacities `Z_c in T_{H_c}` and
+    Haar measure `dmu_{H_c}(Z_c)`, scales vector multiplet F-term
+    numerators by `t^2 |-> t^(2|c|)`, and evaluates directed
+    half-hypermultiplet edge orbits of length `L` with `t |-> t^L` and
+    fugacity powers `Z_{c_u}^(L/|c_u|), Z_{c_v}^(L/|c_v|)`.
 
     Args:
         quiver (Quiver): The quiver gauge theory.
-        element (Sequence[tuple[int, ...]]): Permutation $\gamma \in \Gamma$ in
+        element (Sequence[tuple[int, ...]]): Permutation `gamma in Gamma` in
             disjoint cycle tuple notation.
-        order (int): Polynomial truncation degree in $t$. Defaults to 10.
-        max_mem_gb (float): Memory cap in GB for ``PolySeries``. Defaults to
+        order (int): Polynomial truncation degree in `t`. Defaults to 10.
+        max_mem_gb (float): Memory cap in GB for `PolySeries`. Defaults to
             0.0.
-        max_terms (int): Term cap for ``PolySeries``. Defaults to 10_000_000.
+        max_terms (int): Term cap for `PolySeries`. Defaults to 10_000_000.
         refined (bool | Sequence[int]): Flavor refinement selector. Defaults to
             False.
         unrefine_nodes (Sequence[int] | int | None, optional): Flavor nodes to
@@ -832,17 +831,17 @@ def _evaluate_hs_higgs_twisted_element(
         slansky (bool, optional): Whether to use Slansky Dynkin label ordering.
             Defaults to False.
         decoupling_node (int | bool | None, optional): Node index (preferring a
-            $\Gamma$-fixed unitary node) or boolean flag for overall
-            $\text{U}(1)$ decoupling. Defaults to None.
+            `Gamma`-fixed unitary node) or boolean flag for overall
+            U(1) decoupling. Defaults to None.
         global_flavor_rep (dict[int, int] | None, optional): Mapping from each
             flavor node index to the canonical representative of its global
-            $\Gamma$-orbit. Defaults to None.
+            `Gamma`-orbit. Defaults to None.
 
     Returns:
-        tuple: ``(res_projected, flavor_vars, node_fugacities, any_refined)``.
+        tuple: `(res_projected, flavor_vars, node_fugacities, any_refined)`.
 
     Raises:
-        ValueError: If any node index in ``element`` is absent from ``quiver``
+        ValueError: If any node index in `element` is absent from `quiver`
             or if nodes within a cycle have mismatched algebras, dimensions,
             ranks, or flavor status.
     """
@@ -1133,7 +1132,7 @@ def _evaluate_hs_higgs_twisted_element(
             expr (sp.Expr | SeriesResult): Raw character or measure expression.
 
         Returns:
-            sp.Expr: Normalized SymPy expression over ``actual_vars``.
+            sp.Expr: Normalized SymPy expression over `actual_vars`.
         """
         raw = expr.expr if isinstance(expr, SeriesResult) else expr
         if x_decouple:
@@ -1156,13 +1155,13 @@ def _evaluate_hs_higgs_twisted_element(
     factors: list[PolySeries] = []
 
     def _get_node_vars(node_idx: int) -> tuple[list[sp.Expr], sp.Expr]:
-        """Return non-abelian and U(1) fugacity variables for ``node_idx``.
+        """Return non-abelian and U(1) fugacity variables for `node_idx`.
 
         Args:
             node_idx (int): Graph vertex identifier.
 
         Returns:
-            tuple[list[sp.Expr], sp.Expr]: Pair ``(na_vars, u1_var)`` for the
+            tuple[list[sp.Expr], sp.Expr]: Pair `(na_vars, u1_var)` for the
             node's global flavor orbit or gauge cycle representative.
         """
         if quiver.graph.nodes[node_idx]["data"].is_flavor:
@@ -1231,8 +1230,7 @@ def _evaluate_hs_higgs_twisted_element(
                 epsilon (int): Orthogonal parity indicator (0 or 1).
 
             Returns:
-                str: Cartan family label (``"A"``, ``"B"``, ``"C"``, or
-                ``"D"``).
+                str: Cartan family label (`"A"`, `"B"`, `"C"`, or `"D"`).
             """
             if algebra in ("U", "SU"):
                 return "A"
@@ -1566,16 +1564,16 @@ def _map_conjugacy_representatives(
     group: list[list[tuple[int, ...]]],
     nodes: list[int],
 ) -> list[tuple[tuple[int, ...], ...]]:
-    r"""Map each $g \in \Gamma$ to the canonical key of its conjugacy class.
+    """Map each `g in Gamma` to the canonical key of its conjugacy class.
 
     Args:
         group (list[list[tuple[int, ...]]]): Group elements in disjoint cycle
             notation.
-        nodes (list[int]): Graph node indices acted upon by $\Gamma$.
+        nodes (list[int]): Graph node indices acted upon by `Gamma`.
 
     Returns:
         list[tuple[tuple[int, ...], ...]]: Canonical conjugacy class cycle keys
-        aligned with ``group``.
+        aligned with `group`.
     """
     if not group:
         return [()]
@@ -1664,26 +1662,22 @@ def _average_twisted_hs_higgs(
     decoupling_node=None,
     double_charge: bool = False,
 ):
-    r"""Average the twisted Higgs branch Hilbert series over $\Gamma$.
+    """Average the twisted Higgs branch Hilbert series over `Gamma`.
 
     Computes the Molien--Weyl integral over the disconnected gauge group
-    $\widetilde{G} = G \rtimes \Gamma$:
+    `G_tilde = G |><| Gamma`:
 
-    .. math::
-        \mathrm{HS}_{\mathcal{H}}^{\Gamma}(t) = \frac{1}{|\Gamma|}
-        \sum_{g \in \Gamma}
-        \int_{T_G^g} \mathrm{d}\mu_{G^g}(Z) \,
-        \frac{\det_{\mathrm{Adj}}(\mathbf{1} - t^2 \mathrm{Ad}(Z g))}
-             {\det_{\mathcal{R}}(\mathbf{1} - t \rho(Z g))} \, .
+        HS_H^Gamma(t) = (1 / |Gamma|) sum_{g in Gamma} int_{T_G^g} dmu_{G^g}(Z)
+                        det_Adj(1 - t^2 Ad(Z g)) / det_R(1 - t rho(Z g))
 
     Args:
         quiver (Quiver): The quiver gauge theory.
         group (Sequence[Sequence[tuple[int, ...]]]): Elements of the discrete
-            automorphism subgroup $\Gamma$.
-        order (int): Maximum expansion order in $t$. Defaults to 10.
-        max_mem_gb (float): Memory cap in GB for ``PolySeries``. Defaults to
+            automorphism subgroup `Gamma`.
+        order (int): Maximum expansion order in `t`. Defaults to 10.
+        max_mem_gb (float): Memory cap in GB for `PolySeries`. Defaults to
             0.0.
-        max_terms (int): Term cap for ``PolySeries``. Defaults to 10_000_000.
+        max_terms (int): Term cap for `PolySeries`. Defaults to 10_000_000.
         refined (bool | Sequence[int]): Flavor refinement selector. Defaults to
             False.
         unrefine_nodes (Sequence[int] | int | None, optional): Flavor nodes to
@@ -1696,9 +1690,8 @@ def _average_twisted_hs_higgs(
         slansky (bool, optional): Whether to use Slansky Dynkin label ordering.
             Defaults to False.
         decoupling_node (int | bool | None, optional): Explicit gauge node index
-            or boolean flag for overall $\text{U}(1)$ decoupling. Defaults to
-            None.
-        double_charge (bool, optional): If True, rescales $t^{1/2} \to t$.
+            or boolean flag for overall U(1) decoupling. Defaults to None.
+        double_charge (bool, optional): If True, rescales `t^(1/2) -> t`.
             Defaults to False.
 
     Returns:

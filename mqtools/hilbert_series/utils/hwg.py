@@ -1,4 +1,4 @@
-r"""Highest Weight Generating (HWG) and inverse transformations.
+"""Highest Weight Generating (HWG) and inverse transformations.
 
 Encodes representation-graded Hilbert series into rational generating functions
 over highest weight fugacities, and inverts them back to character expansions.
@@ -42,7 +42,7 @@ def _algebra_total_rank(algebra: Any) -> int:
 
     Args:
         algebra (Any): Lie algebra string, sequence of strings, or
-            :class:`RootSpace` instance.
+            `RootSpace` instance.
 
     Returns:
         int: Total rank across all simple and abelian factors.
@@ -80,51 +80,48 @@ def highest_weight_generating_function(
     fugacities: Any = None,
     slansky: bool = False,
 ) -> SeriesResult:
-    r"""Construct the Highest Weight Generating (HWG) function.
+    """Construct the Highest Weight Generating (HWG) function.
 
     The HWG maps Lie algebra characters to scalar monomials spanned by highest
-    weight fugacities $\mu_i$. Given a Hilbert series decomposed into
+    weight fugacities mu_i. Given a Hilbert series decomposed into
     irreducible representations:
 
-    .. math::
-        \mathcal{H}(t) =
-        \sum_{k=0}^{\infty} \sum_{\lambda} c_{k,\lambda} \, \chi_\lambda t^k ,
+        H(t) = sum_{k=0..inf} sum_{lambda} c_{k,lambda} chi_lambda t^k
 
     this function constructs the polynomial generating function:
 
-    .. math::
-        \mathrm{HWG}(t, \bm{\mu}) = \sum_{k=0}^{\infty} \sum_{\lambda}
-        c_{k,\lambda} \left( \prod_{i=1}^{r} \mu_i^{\lambda_i} \right) t^k \, ,
+        HWG(t, mu) = sum_{k=0..inf} sum_{lambda}
+                     c_{k,lambda} (prod_{i=1..r} mu_i^{lambda_i}) t^k
 
-    where $r$ is the algebra rank and $\lambda_i$ are the integer Dynkin
+    where r is the algebra rank and lambda_i are the integer Dynkin
     labels.
 
     Args:
         series (list[dict] | dict | SeriesResult | sp.Expr): Order-by-order
             character decomposition list/dict, or a symbolic series (which is
-            automatically decomposed when ``algebra`` is supplied or when
-            ``series`` is a decomposed ``SeriesResult``).
+            automatically decomposed when `algebra` is supplied or when
+            `series` is a decomposed `SeriesResult`).
         hw_fugacities (str | Sequence[sp.Symbol | str], optional): Highest
-            weight fugacity prefix (e.g. ``"m"`` $\to [m_1, \dots, m_r]$) or
-            explicit symbol sequence. Defaults to ``"m"``.
-        grading_var (str | sp.Symbol | None, optional): Grading variable $t$.
-            Defaults to ``None`` (resolved from ``series`` or ``"t"``).
+            weight fugacity prefix (e.g. `"m"` -> [m_1, ..., m_r]) or
+            explicit symbol sequence. Defaults to `"m"`.
+        grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
+            Defaults to `None` (resolved from `series` or `"t"`).
         algebra (str | RootSpace | None, optional): Target Lie algebra used to
-            decompose ``series`` when ``series`` is a symbolic expression.
-            Defaults to ``None``.
+            decompose `series` when `series` is a symbolic expression.
+            Defaults to `None`.
         fugacities (Sequence[sp.Symbol | str] | str | None, optional): Source
-            character fugacities used when decomposing a symbolic ``series``.
-            Defaults to ``None`` (auto-detected).
-        slansky (bool, optional): If ``True``, uses Slansky Dynkin label
-            ordering during character decomposition. Defaults to ``False``.
+            character fugacities used when decomposing a symbolic `series`.
+            Defaults to `None` (auto-detected).
+        slansky (bool, optional): If `True`, uses Slansky Dynkin label
+            ordering during character decomposition. Defaults to `False`.
 
     Returns:
         SeriesResult: Highest Weight Generating polynomial wrapped in
-        ``SeriesResult``.
+        `SeriesResult`.
 
     Raises:
-        ValueError: If an undecomposed ``SeriesResult`` or symbolic expression
-            is passed without specifying ``algebra``, or if a weight tuple
+        ValueError: If an undecomposed `SeriesResult` or symbolic expression
+            is passed without specifying `algebra`, or if a weight tuple
             length mismatches the number of highest weight fugacity symbols.
     """
     from mqtools.hilbert_series.utils.utils import decompose_series_characters
@@ -254,32 +251,32 @@ def hwg_to_hs(
     order: int = 10,
     as_list: bool = False,
 ) -> SeriesResult | list:
-    r"""Invert an HWG function to reconstruct the refined Hilbert series.
+    """Invert an HWG function to reconstruct the refined Hilbert series.
 
     Because the character map does not distribute multiplicatively
-    ($\chi_{\lambda+\rho} \neq \chi_\lambda \chi_\rho$), reconstructing the
+    (chi_{lambda+rho} != chi_lambda chi_rho), reconstructing the
     physical Hilbert series requires isolating the weight tuple
-    $\lambda = (\lambda_1, \dots, \lambda_r)$ from each HWG monomial
-    $\prod_{i=1}^r \mu_i^{\lambda_i}$ and evaluating the corresponding Weyl
-    character polynomial $\chi_{\lambda}(\bm{z})$.
+    lambda = (lambda_1, ..., lambda_r) from each HWG monomial
+    prod_{i=1..r} mu_i^{lambda_i} and evaluating the corresponding Weyl
+    character polynomial chi_lambda(z).
 
     Args:
         expr (SeriesResult | sp.Expr | list[sp.Expr]): HWG polynomial, rational
             generating function, or coefficient list.
         algebra (str | list[str] | RootSpace): Lie algebra specification (e.g.
-            ``"E6"`` or ``"A2 + U1"``).
+            `"E6"` or `"A2 + U1"`).
         hw_fugacities (str | Sequence[sp.Symbol | str], optional): Highest
-            weight fugacity prefix (e.g. ``"m"``) or symbol sequence. Defaults
-            to ``"m"``.
+            weight fugacity prefix (e.g. `"m"`) or symbol sequence. Defaults
+            to `"m"`.
         fugacities (str | Sequence[sp.Symbol | str] | None, optional): Target
-            character fugacities $z_i$ (e.g. ``"z"`` or ``[z1, z2]``). Defaults
-            to ``None`` (generating ``z1, ..., zr``).
-        grading_var (str | sp.Symbol | None, optional): Grading variable $t$.
-            Defaults to ``None`` (auto-detected).
-        order (int, optional): Series expansion order when ``expr`` is a
-            rational function. Defaults to ``10``.
-        as_list (bool, optional): If ``True``, returns the list of coefficient
-            polynomials by order. Defaults to ``False``.
+            character fugacities z_i (e.g. `"z"` or `[z1, z2]`). Defaults
+            to `None` (generating `z1, ..., zr`).
+        grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
+            Defaults to `None` (auto-detected).
+        order (int, optional): Series expansion order when `expr` is a
+            rational function. Defaults to `10`.
+        as_list (bool, optional): If `True`, returns the list of coefficient
+            polynomials by order. Defaults to `False`.
 
     Returns:
         SeriesResult | list[sp.Expr]: Reconstructed refined Hilbert series.
@@ -329,13 +326,13 @@ def hwg_to_hs(
         )
 
     def _replace_in_poly(poly_expr: Any) -> sp.Expr:
-        r"""Replace HWG monomials $\prod_i \mu_i^{\lambda_i}$ with characters.
+        """Replace HWG monomials prod_i mu_i^{lambda_i} with characters.
 
         Args:
-            poly_expr (Any): Polynomial coefficient at a single $t$-order.
+            poly_expr (Any): Polynomial coefficient at a single t-order.
 
         Returns:
-            sp.Expr: Expanded Weyl character sum in ``fugs``.
+            sp.Expr: Expanded Weyl character sum in `fugs`.
         """
         p_exp = sp.expand(
             poly_expr.expr if isinstance(poly_expr, SeriesResult) else poly_expr

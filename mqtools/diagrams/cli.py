@@ -1,4 +1,4 @@
-r"""Command-line and notebook visualization tools for extracting Hasse spines.
+"""Command-line and notebook visualization tools for extracting Hasse spines.
 
 Implements depth-first search graph traversal to trace individual physical
 transition chains through moduli space Hasse diagrams.
@@ -24,37 +24,36 @@ def interactive_spine_plot(
     save_to: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    r"""Render one or more maximal totally ordered spines from a Hasse diagram.
+    """Render one or more maximal totally ordered spines from a Hasse diagram.
 
-    Performs a depth-first traversal of the :class:`HasseDiagram` DAG starting
-    from the maximal (UV) state, filtering the multi-graph to isolate
-    continuous physical transition sequences (spines) for sequential
-    Kraft--Procesi and quotient transitions.
+    Performs a depth-first traversal of the `HasseDiagram` DAG starting from
+    the maximal (UV) state, filtering the multi-graph to isolate continuous
+    physical transition sequences (spines) for sequential Kraft--Procesi and
+    quotient transitions.
 
     Args:
         hasse_diagram (HasseDiagram): The moduli space diagram from which the
             topological sub-chain is extracted (built lazily if unbuilt).
         filename (str | None, optional): Output file path for saving the plot.
-            When None, displays inline via ``plt.show()``. Defaults to None.
+            When None, displays inline via `plt.show()`. Defaults to None.
         spine_choice (int | str | None, optional): Spine selector:
-            ``1..N`` (1-indexed) or ``0`` (first spine), ``"longest"`` (or
-            ``"main"``), ``"all"`` (all spines), or an exact spine name key.
-            When None, prompts interactively if ``sys.stdin.isatty()`` is True,
-            and otherwise defaults to ``"longest"``. Defaults to None.
-        side_by_side (bool): When ``spine_choice="all"``, if True renders all
+            `1..N` (1-indexed) or `0` (first spine), `"longest"` (or `"main"`),
+            `"all"` (all spines), or an exact spine name key. When None,
+            prompts interactively if `sys.stdin.isatty()` is True, and
+            otherwise defaults to `"longest"`. Defaults to None.
+        side_by_side (bool): When `spine_choice="all"`, if True renders all
             spines side-by-side as subplots in a single figure; if False,
             renders each spine as a separate plot. Defaults to False.
-        save_to (str | None, optional): Alias for ``filename``. Defaults to
+        save_to (str | None, optional): Alias for `filename`. Defaults to
             None.
         **kwargs (Any): Additional rendering options forwarded to
-            :meth:`HasseDiagram.plot` (e.g. ``layout``, ``title``,
-            ``draw_quivers``, ``quiver_size``, ``figsize``, ``dpi``, ``show``,
-            ``return_fig``).
+            `HasseDiagram.plot` (e.g. `layout`, `title`, `draw_quivers`,
+            `quiver_size`, `figsize`, `dpi`, `show`, `return_fig`).
 
     Returns:
-        Figure | list[Figure] | None: The Matplotlib ``Figure`` (or list of
-        ``Figure`` objects when ``spine_choice="all"`` and
-        ``side_by_side=False``) if ``return_fig=True``, else None.
+        Figure | list[Figure] | None: The Matplotlib `Figure` (or list of
+        `Figure` objects when `spine_choice="all"` and `side_by_side=False`)
+        if `return_fig=True`, else None.
     """
     out_fn = kwargs.pop("output_filename", None)
     if filename is None:
@@ -127,13 +126,13 @@ def interactive_spine_plot(
     def find_path(
         current_node, sequence_idx, current_path_nodes, current_path_edges
     ):
-        r"""Traces a physical transition sequence through the Hasse diagram.
+        """Traces a physical transition sequence through the Hasse diagram.
 
         Traverses the directed edges of the moduli space diagram, matching the
         topological transitions encoded in the edge metadata against the
-        expected sequence array (e.g., $A_5^{(1)}$, $d_6$). Reconstructs the
-        exact physical spine corresponding to the maximal totally ordered
-        sub-chain of quiver transitions.
+        expected sequence array (e.g., A_5^(1), d_6). Reconstructs the exact
+        physical spine corresponding to the maximal totally ordered sub-chain
+        of quiver transitions.
 
         Args:
             current_node (int): The current quiver node index in the DFS

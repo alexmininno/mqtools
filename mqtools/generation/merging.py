@@ -1,4 +1,4 @@
-r"""Star quiver merger combining multiple T_rho_sigma theories.
+"""Star quiver merger combining multiple T_rho_sigma theories.
 
 Glues multiple 3d N=4 boundary theories into star-shaped quivers by identifying
 common gauge and flavor nodes across shared junctions.
@@ -15,15 +15,15 @@ def _normalize_central_node_type(central_node_type: str) -> str:
 
     Args:
         central_node_type (str): Raw central gauge group type string (e.g.,
-            ``'u'``, ``'su'``, ``'so_even'``, ``'so_odd'``, ``'usp'``,
-            ``'usp_prime'``).
+            `'u'`, `'su'`, `'so_even'`, `'so_odd'`, `'usp'`,
+            `'usp_prime'`).
 
     Returns:
-        str: Canonical central node type key (``'U'``, ``'SO_even'``,
-        ``'SO_odd'``, ``'USp'``, or ``'USp_prime'``).
+        str: Canonical central node type key (`'U'`, `'SO_even'`,
+        `'SO_odd'`, `'USp'`, or `'USp_prime'`).
 
     Raises:
-        ValueError: If ``central_node_type`` is empty or not a supported gauge
+        ValueError: If `central_node_type` is empty or not a supported gauge
             group alias.
     """
     if not isinstance(central_node_type, str) or not central_node_type.strip():
@@ -63,7 +63,7 @@ def _normalize_central_node_type(central_node_type: str) -> str:
 
 
 class TRhoSigmaMerger:
-    """Utility to merge multiple T^sigma_rho[G] quivers into a star quiver."""
+    """Utility to merge multiple T_rho^sigma[G] quivers into a star quiver."""
 
     @staticmethod
     def merge(
@@ -72,16 +72,16 @@ class TRhoSigmaMerger:
         *,
         algebra: str | None = None,
     ) -> Quiver:
-        r"""Merges partitions `rho` into a star Quiver by gauging flavor nodes.
+        """Merges partitions `rho` into a star Quiver by gauging flavor nodes.
 
         Args:
             partitions (list[list[int]] | Quiver): List of integer partitions,
-                where each partition corresponds to a $T_\rho[G]$ tail:
-                - `"U"`: A-partitions of $N$ for $T_\rho[SU(N)]$.
-                - `"SO_even"`: D-partitions of $2N$ for $T_\rho[SO(2N)]$.
-                - `"USp"`: B-partitions of $2N+1$ for $T_\rho[USp(2N)]$.
-                - `"SO_odd"`: C-partitions of $2N$ for $T_\rho[SO(2N+1)]$.
-                - `"USp_prime"`: C-partitions of $2N$ for $T_\rho[USp'(2N)]$.
+                where each partition corresponds to a `T_rho[G]` tail:
+                - `"U"`: A-partitions of `N` for `T_rho[SU(N)]`.
+                - `"SO_even"`: D-partitions of `2N` for `T_rho[SO(2N)]`.
+                - `"USp"`: B-partitions of `2N+1` for `T_rho[USp(2N)]`.
+                - `"SO_odd"`: C-partitions of `2N` for `T_rho[SO(2N+1)]`.
+                - `"USp_prime"`: C-partitions of `2N` for `T_rho[USp'(2N)]`.
                 If a `Quiver` instance is passed, a copy is returned directly.
             central_node_type (str, optional): Type of the central node.
                 Accepts `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"`
@@ -225,13 +225,13 @@ def star_quiver(
     *,
     algebra: str | None = None,
 ) -> Quiver:
-    r"""Construct a star-shaped quiver by gauging $T_\rho[G]$ tail flavors.
+    """Construct a star-shaped quiver by gauging `T_rho[G]` tail flavors.
 
-    Convenience wrapper around :meth:`TRhoSigmaMerger.merge`.
+    Convenience wrapper around `TRhoSigmaMerger.merge`.
 
     Args:
         partitions (list[list[int]] | Quiver): List of integer partitions
-            defining the $T_\rho[G]$ legs attached to the central gauge node.
+            defining the `T_rho[G]` legs attached to the central gauge node.
         central_node_type (str, optional): Lie algebra type of the central
             gauge node (`"U"`/`"SU"`, `"SO_even"`/`"D"`, `"USp"`/`"C"`,
             `"SO_odd"`/`"B"`, or `"USp_prime"`). Defaults to `"U"`.

@@ -1,4 +1,4 @@
-r"""Quiver subtraction algorithms for Kraft--Procesi elementary transitions.
+"""Quiver subtraction algorithms for Kraft--Procesi elementary transitions.
 
 Subtracts affine Dynkin subquivers from 3d N=4 magnetic quivers and restores
 gauge balance via node rebalancing rules on spectator nodes.
@@ -41,9 +41,9 @@ class QuiverSubtraction(BaseDeformer):
                 generating affine Dynkin templates. Defaults to 10.
             algebra (str | list[str] | None, optional): Specific algebra label
                 or list of labels to restrict the template search. Defaults to
-                ``None``.
-            keep_connected (bool, optional): If ``True``, discards subtraction
-                results that disconnect the quiver. Defaults to ``False``.
+                `None`.
+            keep_connected (bool, optional): If `True`, discards subtraction
+                results that disconnect the quiver. Defaults to `False`.
 
         Yields:
             SubtractionMatch: Valid affine Dynkin subtraction match.
@@ -114,10 +114,9 @@ class QuiverSubtraction(BaseDeformer):
 
         A subtraction is valid if the target subquiver matches an affine
         Dynkin template and the ranks of the subquiver nodes are greater
-        than or equal to the template's. Each element is a
-        :class:`~mqtools.deformation.base.SubtractionMatch` that unpacks as
-        ``(name, subquiver, template)`` and also exposes ``.name``,
-        ``.nodes``, ``.mapping``, ``.template``, ``.mode``, and ``.apply()``.
+        than or equal to the template's. Each element is a `SubtractionMatch`
+        that unpacks as `(name, subquiver, template)` and also exposes
+        `.name`, `.nodes`, `.mapping`, `.template`, `.mode`, and `.apply()`.
 
         Args:
             rank_limit (int): The maximum rank size of templates to consider.
@@ -128,8 +127,7 @@ class QuiverSubtraction(BaseDeformer):
                 not disconnect the remaining parent quiver. Defaults to False.
 
         Returns:
-            SubtractionMatchList: List of valid :class:`SubtractionMatch`
-            instances.
+            SubtractionMatchList: List of valid `SubtractionMatch` instances.
         """
         return SubtractionMatchList(
             self._iter_subtractions(
@@ -142,20 +140,20 @@ class QuiverSubtraction(BaseDeformer):
     def _rebalance(
         self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
     ) -> None:
-        r"""Restores the excess invariants of the nodes surviving subtraction.
+        """Restores the excess invariants of the nodes surviving subtraction.
 
         An affine Dynkin subtraction reduces the ranks of selected gauge
-        nodes, inherently altering the topological excess $e_i$ of the
-        adjacent remaining nodes. A new rebalancing gauge node is introduced to
-        strictly restore this original excess configuration.
+        nodes, inherently altering the topological excess e_i of the adjacent
+        remaining nodes. A new rebalancing gauge node is introduced to strictly
+        restore this original excess configuration.
 
         The chosen gauge algebra depends on the overarching structure of the
         parent quiver. For standard unitary graphs, the algorithm attaches a
-        $\text{U}(1)$ gauge node. For orthosymplectic (OS) quivers undergoing
-        standard Kraft--Procesi transitions, preserving the OS algebra
-        mandates the insertion of a $C_1 \simeq \text{USp}(2)$ gauge node. The
-        method computes the rank-depleted excess and links weighted edges from
-        the surviving nodes to the rebalancing node such that $\Delta e_i = 0$.
+        U(1) gauge node. For orthosymplectic (OS) quivers undergoing standard
+        Kraft--Procesi transitions, preserving the OS algebra mandates the
+        insertion of a C_1 ~= USp(2) gauge node. The method computes the
+        rank-depleted excess and links weighted edges from the surviving nodes
+        to the rebalancing node such that Delta e_i = 0.
 
         Args:
             quiver (Quiver): The active quiver undergoing subtraction.
@@ -205,25 +203,25 @@ class QuiverSubtraction(BaseDeformer):
         Args:
             subquiver (SubQuiver | SubtractionMatch | dict | str | int):
                 Target subtraction specification:
-                - :class:`~mqtools.deformation.base.SubtractionMatch`: applied
-                  directly without needing ``template``.
-                - ``str``: slice or algebra label (e.g. ``"a2"``, ``"E6^(1)"``),
-                  automatically matched against :meth:`find_subtractions`.
-                - ``int``: 0-based index into :meth:`find_subtractions`.
-                - ``dict[int, int]``: explicit node map ``{q_idx: t_idx}``
-                  paired with ``template``.
-                - :class:`~mqtools.deformation.subquiver.SubQuiver`: matched
-                  subquiver carrying ``.mapping`` paired with ``template``.
+                - `SubtractionMatch`: applied directly without needing
+                  `template`.
+                - `str`: slice or algebra label (e.g. `"a2"`, `"E6^(1)"`),
+                  automatically matched against `find_subtractions`.
+                - `int`: 0-based index into `find_subtractions`.
+                - `dict[int, int]`: explicit node map `{q_idx: t_idx}` paired
+                  with `template`.
+                - `SubQuiver`: matched subquiver carrying `.mapping` paired
+                  with `template`.
             template (Quiver | None, optional): The affine template to subtract
-                when ``subquiver`` is a ``SubQuiver`` or mapping ``dict``.
-                Defaults to ``None``.
-            rank_limit (int): Maximum rank when resolving ``subquiver`` by
-                ``str`` or ``int``. Defaults to 10.
+                when `subquiver` is a `SubQuiver` or mapping `dict`. Defaults
+                to `None`.
+            rank_limit (int): Maximum rank when resolving `subquiver` by `str`
+                or `int`. Defaults to 10.
             keep_connected (bool): Connectivity filter when resolving
-                ``subquiver`` by ``str`` or ``int``. Defaults to False.
+                `subquiver` by `str` or `int`. Defaults to False.
 
         Returns:
-            Quiver: A new ``Quiver`` instance representing the state after
+            Quiver: A new `Quiver` instance representing the state after
             subtraction.
 
         Raises:

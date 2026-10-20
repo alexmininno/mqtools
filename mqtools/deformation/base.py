@@ -1,4 +1,4 @@
-r"""Base classes and topological traversal algorithms for quiver deformations.
+"""Base classes and topological traversal algorithms for quiver deformations.
 
 Provides abstract deformer interfaces and graph-walking routines, including
 external leg identification and subgraph matching for Kraft--Procesi
@@ -57,21 +57,21 @@ def _canonical_slice_algebra(label: str) -> str:
 def _find_match_by_name(
     matches: Iterable[SubtractionMatch], query: str
 ) -> SubtractionMatch:
-    """Find the first SubtractionMatch matching ``query`` by slice/group name.
+    """Find the first SubtractionMatch matching `query` by slice/group name.
 
     Checks exact case-insensitive equality first, then affine/OS-stripped token
     equality, and finally canonical Cartan algebra equivalence.
 
     Args:
         matches (Iterable[SubtractionMatch]): Candidate matches to search.
-        query (str): Target slice or algebra name (e.g. ``"a2"``, ``"E6^(1)"``,
-            ``"SU(2)"``).
+        query (str): Target slice or algebra name (e.g. `"a2"`, `"E6^(1)"`,
+            `"SU(2)"`).
 
     Returns:
         SubtractionMatch: The first matching transition.
 
     Raises:
-        ValueError: If no match corresponds to ``query``.
+        ValueError: If no match corresponds to `query`.
     """
     match_list = list(matches)
     q_exact = query.strip().lower()
@@ -97,16 +97,14 @@ def _find_match_by_name(
 
 
 class SubtractionMatch(tuple):
-    r"""Hybrid :class:`tuple` subclass encoding a quiver subtraction match.
+    """Hybrid `tuple` subclass encoding a quiver subtraction match.
 
-    Unpacks positionally as the 3-tuple ``(name, subquiver, template)`` for
-    :class:`~mqtools.deformation.subtraction.QuiverSubtraction` and
-    :class:`~mqtools.deformation.quotient.BaseQuotientSubtraction`, and as the
-    5-tuple ``(name, subquiver, template, multiplier, result)`` for
-    :class:`~mqtools.deformation.deformer.QuiverDeformer`. Alongside tuple
-    unpacking, exposes uniform attributes (``.name``, ``.nodes``, ``.mapping``,
-    ``.subquiver``, ``.template``, ``.mode``, ``.multiplicity``, ``.result``)
-    and a one-step :meth:`apply` execution method.
+    Unpacks positionally as the 3-tuple `(name, subquiver, template)` for
+    `QuiverSubtraction` and `BaseQuotientSubtraction`, and as the 5-tuple
+    `(name, subquiver, template, multiplier, result)` for `QuiverDeformer`.
+    Alongside tuple unpacking, exposes uniform attributes (`.name`, `.nodes`,
+    `.mapping`, `.subquiver`, `.template`, `.mode`, `.multiplicity`, `.result`)
+    and a one-step `apply` execution method.
     """
 
     _mode: str
@@ -127,14 +125,14 @@ class SubtractionMatch(tuple):
 
         Args:
             items (tuple | list): Positional tuple elements for unpacking.
-            mode (str): Transition mode (``"subtract"``, ``"deform"``, or
-                ``"quotient"``). Defaults to ``"subtract"``.
+            mode (str): Transition mode (`"subtract"`, `"deform"`, or
+                `"quotient"`). Defaults to `"subtract"`.
             deformer (BaseDeformer | None): Parent deformer engine used by
-                :meth:`apply`. Defaults to ``None``.
-            multiplicity (int | None): Template rank multiplier $m$. Defaults
-                to ``items[3]`` when present or ``1``.
+                `apply`. Defaults to `None`.
+            multiplicity (int | None): Template rank multiplier m. Defaults
+                to `items[3]` when present or `1`.
             result (Quiver | None): Pre-evaluated resulting quiver. Defaults to
-                ``items[4]`` when present or ``None``.
+                `items[4]` when present or `None`.
 
         Returns:
             SubtractionMatch: Instantiated match tuple.
@@ -194,7 +192,7 @@ class SubtractionMatch(tuple):
 
     @property
     def mapping(self) -> dict[int, int]:
-        """Returns the node map ``{parent_node_idx: template_node_idx}``.
+        """Returns the node map `{parent_node_idx: template_node_idx}`.
 
         Returns:
             dict[int, int]: Node index mapping dictionary.
@@ -256,26 +254,25 @@ class SubtractionMatch(tuple):
         """Returns the transition mode.
 
         Returns:
-            str: Transition mode (``"subtract"``, ``"deform"``, or
-                ``"quotient"``).
+            str: Transition mode (`"subtract"`, `"deform"`, or `"quotient"`).
         """
         return self._mode
 
     @property
     def multiplicity(self) -> int:
-        r"""Returns the rank scaling factor $m$ applied to the template.
+        """Returns the rank scaling factor m applied to the template.
 
         Returns:
-            int: Template rank scaling factor $m$.
+            int: Template rank scaling factor m.
         """
         return self._multiplicity
 
     @property
     def multiplier(self) -> int:
-        """Alias for :attr:`multiplicity`.
+        """Alias for `multiplicity`.
 
         Returns:
-            int: Template rank scaling factor $m$.
+            int: Template rank scaling factor m.
         """
         return self._multiplicity
 
@@ -304,7 +301,7 @@ class SubtractionMatch(tuple):
 
         Args:
             **kwargs (Any): Optional keyword arguments forwarded to the parent
-                deformer's ``apply_subtraction`` method.
+                deformer's `apply_subtraction` method.
 
         Returns:
             Quiver | None: Resulting quiver after subtraction and rebalancing.
@@ -358,12 +355,12 @@ class SubtractionMatch(tuple):
 
 
 class SubtractionMatchList(list):
-    r"""List of :class:`SubtractionMatch` returned by ``find_subtractions``.
+    """List of `SubtractionMatch` returned by `find_subtractions`.
 
-    Subclasses :class:`list` to preserve iteration, indexing, slicing, and
-    boolean length checks while providing lookup helpers (``.names``,
-    ``.by_name``, :meth:`filter`), batch application (:meth:`apply_all`), and
-    HTML table rendering in Jupyter notebooks.
+    Subclasses `list` to preserve iteration, indexing, slicing, and boolean
+    length checks while providing lookup helpers (`.names`, `.by_name`,
+    `filter`), batch application (`apply_all`), and HTML table rendering in
+    Jupyter notebooks.
     """
 
     @property
@@ -399,8 +396,8 @@ class SubtractionMatchList(list):
 
         Args:
             name (str | None): Optional slice or algebra name filter.
-            mode (str | None): Optional mode filter (``"subtract"``,
-                ``"deform"``, or ``"quotient"``).
+            mode (str | None): Optional mode filter (`"subtract"`, `"deform"`,
+                or `"quotient"`).
 
         Returns:
             SubtractionMatchList: Filtered list of matches.
@@ -425,7 +422,7 @@ class SubtractionMatchList(list):
 
         Args:
             **kwargs (Any): Keyword arguments forwarded to
-                :meth:`SubtractionMatch.apply`.
+                `SubtractionMatch.apply`.
 
         Returns:
             list[Quiver]: Resulting subtracted/deformed quivers.
@@ -478,8 +475,8 @@ class BaseDeformer:
             quiver (Quiver): The physical quiver defining the gauge and flavor
                 nodes of the theory.
             rebalancing_mode (str, optional): Rebalancing node convention
-                (e.g. ``"unitary"`` or ``"orthosymplectic"``). Defaults to
-                ``"unitary"``.
+                (e.g. `"unitary"` or `"orthosymplectic"`). Defaults to
+                `"unitary"`.
         """
         self.quiver = quiver
         self.rebalancing_mode = rebalancing_mode
@@ -569,19 +566,18 @@ class BaseDeformer:
         return False
 
     def _find_external_legs(self) -> list[list[int]]:
-        r"""Traces the quiver graph to extract all external legs.
+        """Traces the quiver graph to extract all external legs.
 
         An external leg constitutes a one-dimensional sub-quiver extending
         from a leaf node to the nearest junction node. We initiate a
-        depth-first search starting from every node $n_i$ with degree
-        $\text{deg}(n_i) = 1$. The walk proceeds strictly along adjacent
-        nodes $n_j$ satisfying $\text{deg}(n_j) \leq 2$. It terminates
-        immediately upon intersecting a junction node $n_k$ where
-        $\text{deg}(n_k) > 2$.
+        depth-first search starting from every node n_i with degree
+        deg(n_i) = 1. The walk proceeds strictly along adjacent nodes n_j
+        satisfying deg(n_j) <= 2. It terminates immediately upon intersecting
+        a junction node n_k where deg(n_k) > 2.
 
         Returns:
             List[List[int]]: A collection of paths, explicitly delineating
-                the topological sequence $n_i \to \dots \to n_k$ for each leg.
+                the topological sequence n_i -> ... -> n_k for each leg.
         """
         legs = []
         g = self.quiver.graph

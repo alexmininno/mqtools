@@ -1,4 +1,4 @@
-r"""Deformer diagram generation tracking full quiver mutation networks.
+"""Deformer diagram generation tracking full quiver mutation networks.
 
 Constructs directed state-space graphs capturing elementary quiver
 deformations and leaf transitions across parent and daughter theories.
@@ -24,7 +24,7 @@ class DeformerDiagram(BaseDiagram):
     """
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
-        """Generate a Weisfeiler--Lehman hash ignoring ``is_rebalancing``.
+        """Generate a Weisfeiler--Lehman hash ignoring `is_rebalancing`.
 
         Args:
             quiver (Quiver): The quiver graph to hash.
@@ -35,7 +35,7 @@ class DeformerDiagram(BaseDiagram):
         return quiver.get_wl_hash(include_rebalancing=False)
 
     def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
-        """Check whether two quivers are isomorphic ignoring ``is_rebalancing``.
+        """Check whether two quivers are isomorphic ignoring `is_rebalancing`.
 
         Physically, quivers with the same rank and flavor structure are
         identical even if the rebalancing flag differs.
@@ -45,7 +45,7 @@ class DeformerDiagram(BaseDiagram):
             quiver2 (Quiver): Second quiver graph.
 
         Returns:
-            bool: True if ``quiver1`` and ``quiver2`` are isomorphic.
+            bool: True if `quiver1` and `quiver2` are isomorphic.
         """
         return quiver1.is_isomorphic(quiver2, include_rebalancing=False)
 
@@ -55,7 +55,7 @@ class DeformerDiagram(BaseDiagram):
         algebra: str | list[str] | None = None,
         max_depth: int | None = None,
     ) -> DeformerDiagram:
-        """Recursively build diagram by applying ``QuiverDeformer``.
+        """Recursively build diagram by applying `QuiverDeformer`.
 
         Valid transitions are retained only if the resulting quiver is:
         1. Connected.
@@ -74,7 +74,7 @@ class DeformerDiagram(BaseDiagram):
                 deformation tree.
 
         Returns:
-            DeformerDiagram: The populated diagram instance (``self``).
+            DeformerDiagram: The populated diagram instance (`self`).
         """
         self._reset_state()
         root_id = self._add_quiver_node(self.quiver)
@@ -156,10 +156,10 @@ class DeformerDiagram(BaseDiagram):
 
         Args:
             **kwargs (Any): Arbitrary keyword arguments passed directly to the
-                ``BaseDiagram.plot`` method.
+                `BaseDiagram.plot` method.
 
         Returns:
-            Any: Result returned by :meth:`BaseDiagram.plot`.
+            Any: Result returned by `BaseDiagram.plot`.
         """
         self._ensure_built()
         if "title" not in kwargs:

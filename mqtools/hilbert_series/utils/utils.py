@@ -1,8 +1,8 @@
-r"""Fugacity substitution and character decomposition helpers for graded series.
+"""Fugacity substitution and character decomposition helpers for graded series.
 
 Provides utilities for rewriting polynomial series in terms of root fugacities,
 decomposing graded expansions into irreducible Lie algebra representations,
-formatting expansions in ascending powers of the grading variable $t$, and
+formatting expansions in ascending powers of the grading variable `t`, and
 resumming truncated Hilbert series into palindromic rational functions.
 """
 
@@ -62,37 +62,37 @@ def rewrite_in_fugacities(
     fugacities: Any = None,
     target_fugacities: Any = None,
 ) -> Any:
-    r"""Rewrite a series in new fugacities via a substitution map or algebra.
+    """Rewrite a series in new fugacities via a substitution map or algebra.
 
-    Handles lists of coefficients (such as the output of ``hilbert_series`` or
-    ``pl`` with ``as_list=True``), ``SeriesResult`` instances, or ``sympy.Expr``
-    objects. When ``fugacity_map`` is a Lie algebra identifier string (e.g.
-    ``"A2"`` or ``"E6"``), the isomorphism mapping from the source fugacities to
+    Handles lists of coefficients (such as the output of `hilbert_series` or
+    `pl` with `as_list=True`), `SeriesResult` instances, or `sympy.Expr`
+    objects. When `fugacity_map` is a Lie algebra identifier string (e.g.
+    `"A2"` or `"E6"`), the isomorphism mapping from the source fugacities to
     canonical simple-root fugacities is automatically determined from the
-    adjoint coefficient of ``series``.
+    adjoint coefficient of `series`.
 
     Args:
         series (SeriesResult | sp.Expr | list): A single series expression or a
             list of graded coefficient expressions.
         fugacity_map (dict | str): Dictionary mapping old variables to new
-            expressions, a match dictionary returned by ``identify_algebra``, or
+            expressions, a match dictionary returned by `identify_algebra`, or
             a target Lie algebra string.
         fugacities (Sequence[sp.Symbol | str] | None, optional): Source
-            fugacity variables when ``fugacity_map`` is an algebra string.
-            Defaults to ``None`` (auto-detected).
+            fugacity variables when `fugacity_map` is an algebra string.
+            Defaults to `None` (auto-detected).
         target_fugacities (Sequence[sp.Symbol | str] | None, optional): Target
-            simple-root fugacity variables when ``fugacity_map`` is an algebra
-            string. Defaults to ``None``.
+            simple-root fugacity variables when `fugacity_map` is an algebra
+            string. Defaults to `None`.
 
     Returns:
         SeriesResult | list: The rewritten series in the same container format
-        (``SeriesResult`` for single expressions, ``list`` for coefficient
+        (`SeriesResult` for single expressions, `list` for coefficient
         lists).
 
     Raises:
         ValueError: If no fugacity mapping is found for a target algebra
             string.
-        TypeError: If ``fugacity_map`` is neither a dictionary nor an algebra
+        TypeError: If `fugacity_map` is neither a dictionary nor an algebra
             string.
     """
     from mqtools.liealgebras.characters import (
@@ -221,32 +221,32 @@ def decompose_series_characters(
     grading_var: str | sp.Symbol | None = None,
     slansky: bool = False,
 ) -> Any:
-    r"""Decompose a graded series order-by-order into Lie algebra irreps.
+    """Decompose a graded series order-by-order into Lie algebra irreps.
 
     Supports both the three-argument signature
-    ``decompose_series_characters(series, fugacities, algebra)`` and the
-    two-argument shorthand ``decompose_series_characters(series, algebra)``
-    where ``fugacities`` are automatically detected from the non-grading free
-    symbols of ``series``.
+    `decompose_series_characters(series, fugacities, algebra)` and the
+    two-argument shorthand `decompose_series_characters(series, algebra)`
+    where `fugacities` are automatically detected from the non-grading free
+    symbols of `series`.
 
     Args:
         series (SeriesResult | sp.Expr | list): A single series expression or a
             list of graded polynomials.
         fugacities (Sequence[sp.Symbol | str] | str | None, optional): Character
-            fugacities, or the target ``algebra`` when ``algebra is None``.
+            fugacities, or the target `algebra` when `algebra is None`.
         algebra (str | RootSpace | None, optional): Target Lie algebra (e.g.
-            ``"E6"``, ``"A2"``). Defaults to ``None``.
-        grading_var (str | sp.Symbol | None, optional): Grading variable $t$ to
-            expand over. Defaults to ``None`` (auto-detected as ``t``).
-        slansky (bool, optional): If ``True``, uses the Slansky convention for
-            Dynkin labels. Defaults to ``False``.
+            `"E6"`, `"A2"`). Defaults to `None`.
+        grading_var (str | sp.Symbol | None, optional): Grading variable `t` to
+            expand over. Defaults to `None` (auto-detected as `t`).
+        slansky (bool, optional): If `True`, uses the Slansky convention for
+            Dynkin labels. Defaults to `False`.
 
     Returns:
         list | dict: Decomposed series where polynomial coefficients are
         replaced by dictionaries mapping Dynkin label tuples to multiplicities.
 
     Raises:
-        ValueError: If the target ``algebra`` is not specified.
+        ValueError: If the target `algebra` is not specified.
     """
     from mqtools.liealgebras.characters import character_decomposition
     from mqtools.liealgebras.root_space import RootSpace
@@ -342,19 +342,19 @@ def decompose_series_characters(
 def collect_expansion(
     expr: Any, grading_var: str | sp.Symbol | None = None
 ) -> SeriesResult:
-    r"""Collect terms in an expanded series with respect to ``grading_var``.
+    """Collect terms in an expanded series with respect to `grading_var`.
 
     Simplifies fractional and negative exponents over topological fugacities,
-    expands each coefficient, and collects terms in powers of ``grading_var``
-    (analogous to Mathematica's ``Collect[expr, grading_var]``).
+    expands each coefficient, and collects terms in powers of `grading_var`
+    (analogous to Mathematica's `Collect[expr, grading_var]`).
 
     Args:
         expr (SeriesResult | sp.Expr): Expanded Hilbert series expression.
         grading_var (str | sp.Symbol | None, optional): Grading variable symbol
-            or string name. Defaults to ``t``.
+            or string name. Defaults to `t`.
 
     Returns:
-        SeriesResult: Series expression collected in powers of ``grading_var``.
+        SeriesResult: Series expression collected in powers of `grading_var`.
     """
     is_sr = isinstance(expr, SeriesResult)
     g_var = _resolve_grading_var(expr, grading_var)
@@ -378,15 +378,14 @@ def collect_expansion(
 def omega_z2_replace(
     expr: Any, omega_var: str | sp.Symbol = "w"
 ) -> SeriesResult:
-    r"""Reduce integer powers of a $\mathbb{Z}_2$ fugacity modulo $\omega^2=1$.
+    """Reduce integer powers of a Z_2 fugacity modulo omega^2 = 1.
 
-    Replaces $\omega^n \to \omega$ for odd $n$ and $\omega^n \to 1$ for even
-    $n$.
+    Replaces omega^n -> omega for odd n and omega^n -> 1 for even n.
 
     Args:
         expr (SeriesResult | sp.Expr): Input series or polynomial expression.
-        omega_var (str | sp.Symbol, optional): Discrete $\mathbb{Z}_2$ fugacity
-            variable or name. Defaults to ``"w"``.
+        omega_var (str | sp.Symbol, optional): Discrete Z_2 fugacity
+            variable or name. Defaults to `"w"`.
 
     Returns:
         SeriesResult: Reduced series expression.
@@ -422,7 +421,7 @@ def omega_z2_replace(
 
 
 def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
-    """Replace numbered symbol names ``z0`` with subscripted ``z_0``.
+    """Replace numbered symbol names `z0` with subscripted `z_0`.
 
     Args:
         expr (sp.Expr): Symbolic expression containing numbered variables.
@@ -444,7 +443,7 @@ def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
 
 
 def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
-    """Replace numbered symbol names ``z0`` with ``z(0)`` for Mathematica.
+    """Replace numbered symbol names `z0` with `z(0)` for Mathematica.
 
     Args:
         expr (sp.Expr): Symbolic expression containing numbered variables.
@@ -465,19 +464,19 @@ def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
 
 
 def to_latex(expr: Any, grading_var: str | sp.Symbol | None = None) -> str:
-    r"""Convert a series or polynomial to LaTeX in ascending powers of $t$.
+    """Convert a series or polynomial to LaTeX in ascending powers of `t`.
 
-    Numbered variables (such as ``z0``, ``z1``, ``x_1``) are formatted with
-    LaTeX subscripts ($z_{0}, z_{1}, x_{1}$), and series terms are ordered from
-    $t^0$ upward.
+    Numbered variables (such as `z0`, `z1`, `x_1`) are formatted with
+    LaTeX subscripts (`z_{0}`, `z_{1}`, `x_{1}`), and series terms are ordered
+    from `t^0` upward.
 
     Args:
         expr (SeriesResult | sp.Expr): Symbolic series or polynomial expression.
-        grading_var (str | sp.Symbol | None, optional): Grading variable $t$.
-            Defaults to ``None`` (auto-detected as ``t``).
+        grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
+            Defaults to `None` (auto-detected as `t`).
 
     Returns:
-        str: LaTeX representation of ``expr``.
+        str: LaTeX representation of `expr`.
     """
     g_var = _resolve_grading_var(expr, grading_var)
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else sp.sympify(expr)
@@ -529,19 +528,19 @@ def to_latex(expr: Any, grading_var: str | sp.Symbol | None = None) -> str:
 def to_mathematica(
     expr: Any, grading_var: str | sp.Symbol | None = None
 ) -> str:
-    r"""Convert a series or polynomial to Mathematica in ascending powers.
+    """Convert a series or polynomial to Mathematica in ascending powers.
 
-    Numbered variables (such as ``z0``, ``z1``, ``x_1``) are formatted as
-    indexed expressions (``z[0]``, ``z[1]``, ``x[1]``), and series terms are
-    ordered from $t^0$ upward.
+    Numbered variables (such as `z0`, `z1`, `x_1`) are formatted as
+    indexed expressions (`z[0]`, `z[1]`, `x[1]`), and series terms are
+    ordered from `t^0` upward.
 
     Args:
         expr (SeriesResult | sp.Expr): Symbolic series or polynomial expression.
-        grading_var (str | sp.Symbol | None, optional): Grading variable $t$.
-            Defaults to ``None`` (auto-detected as ``t``).
+        grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
+            Defaults to `None` (auto-detected as `t`).
 
     Returns:
-        str: Mathematica code representation of ``expr``.
+        str: Mathematica code representation of `expr`.
     """
     g_var = _resolve_grading_var(expr, grading_var)
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else sp.sympify(expr)
@@ -596,17 +595,17 @@ def _detect_palindromic_prefix(
 ) -> tuple[bool, int, int, list[int] | None]:
     """Check if a truncated coefficient array is a palindromic prefix.
 
-    Checks if ``coeffs`` (up to ``order``) is the prefix of a palindromic
-    (or anti-palindromic) array of some degree $D$.
-    If it is, returns ``(True, D, sign, full_reconstructed_coeffs)``.
+    Checks if `coeffs` (up to `order`) is the prefix of a palindromic
+    (or anti-palindromic) array of some degree D.
+    If it is, returns `(True, D, sign, full_reconstructed_coeffs)`.
 
     Args:
-        coeffs (list[int]): Truncated polynomial coefficients up to ``order``.
+        coeffs (list[int]): Truncated polynomial coefficients up to `order`.
         order (int): Maximum truncation degree.
 
     Returns:
         tuple[bool, int, int, list[int] | None]: Tuple
-            ``(is_palindromic, degree, sign, full_coeffs)``.
+            `(is_palindromic, degree, sign, full_coeffs)`.
     """
     for deg in range(2 * order):
         if any(coeffs[i] != 0 for i in range(deg + 1, order + 1)):
@@ -656,15 +655,15 @@ def _detect_palindromic_prefix(
 def _yield_a_vals(
     generators: list[tuple[int, int]], max_sum: int
 ) -> Generator[tuple[int, ...]]:
-    r"""Yield candidate denominator exponent tuples ordered by total weight.
+    """Yield candidate denominator exponent tuples ordered by total weight.
 
     Args:
-        generators (list[tuple[int, int]]): Pairs ``(degree, max_mult)`` from
+        generators (list[tuple[int, int]]): Pairs `(degree, max_mult)` from
             the positive generators of the plethystic logarithm.
         max_sum (int): Maximum sum of denominator exponents.
 
     Yields:
-        tuple[int, ...]: Candidate exponent tuple $(a_1, \dots, a_k)$.
+        tuple[int, ...]: Candidate exponent tuple `(a_1, ..., a_k)`.
     """
     if not generators:
         yield ()
@@ -680,7 +679,7 @@ def _yield_a_vals(
             remaining_sum (int): Remaining exponent sum to allocate.
 
         Yields:
-            tuple[int, ...]: Partial exponent tuple for ``generators[idx:]``.
+            tuple[int, ...]: Partial exponent tuple for `generators[idx:]`.
         """
         if idx == k - 1:
             if remaining_sum <= generators[idx][1]:
@@ -703,7 +702,7 @@ def _poly_mul_trunc(c1: list[int], c2: list[int], order: int) -> list[int]:
         order (int): Maximum degree to retain.
 
     Returns:
-        list[int]: Truncated product coefficient list of length ``order + 1``.
+        list[int]: Truncated product coefficient list of length `order + 1`.
     """
     res = [0] * (order + 1)
     for i in range(len(c1)):
@@ -717,7 +716,7 @@ def _poly_mul_trunc(c1: list[int], c2: list[int], order: int) -> list[int]:
 
 
 def _binomial_expansion(a: int, d: int, order: int) -> list[int]:
-    r"""Compute the truncated expansion of $(1 - t^d)^a$ up to degree `order`.
+    """Compute the truncated expansion of (1 - t^d)^a up to degree `order`.
 
     Args:
         a (int): Non-negative integer exponent.
@@ -725,7 +724,7 @@ def _binomial_expansion(a: int, d: int, order: int) -> list[int]:
         order (int): Maximum degree to retain.
 
     Returns:
-        list[int]: Coefficient list of $(1 - t^d)^a$ truncated at ``order``.
+        list[int]: Coefficient list of (1 - t^d)^a truncated at `order`.
     """
     res = [0] * (order + 1)
     for k in range(a + 1):
@@ -745,25 +744,25 @@ def resum_hilbert_series(
     order: int | float | None = None,
     max_denom_power: int = 50,
 ) -> SeriesResult | None:
-    r"""Reconstruct the closed rational form of a truncated Hilbert series.
+    """Reconstruct the closed rational form of a truncated Hilbert series.
 
-    Searches for a denominator $\prod_i (1 - t^{d_i})^{a_i}$ from the positive
+    Searches for a denominator prod_i (1 - t^{d_i})^{a_i} from the positive
     generators of the plethystic logarithm such that the resulting numerator is
-    a palindromic (or anti-palindromic) polynomial in ``grading_var``.
+    a palindromic (or anti-palindromic) polynomial in `grading_var`.
 
     Args:
-        expr (SeriesResult | sp.Expr): Truncated polynomial in ``grading_var``.
+        expr (SeriesResult | sp.Expr): Truncated polynomial in `grading_var`.
         grading_var (str | sp.Symbol | None, optional): Grading variable symbol
-            or name. Defaults to ``t``.
+            or name. Defaults to `t`.
         order (int | float | None, optional): Maximum truncation order of
-            ``expr``. If ``None``, inferred from ``expr.order`` or polynomial
+            `expr`. If `None`, inferred from `expr.order` or polynomial
             degree.
-        max_denom_power (int, optional): Upper bound on $\sum_i a_i$ in trial
-            denominators. Defaults to ``50``.
+        max_denom_power (int, optional): Upper bound on sum_i a_i in trial
+            denominators. Defaults to `50`.
 
     Returns:
         SeriesResult | None: Closed rational function wrapped in
-        ``SeriesResult``, or ``None`` if no palindromic rational reconstruction
+        `SeriesResult`, or `None` if no palindromic rational reconstruction
         is found.
     """
     from .plethystics import pl

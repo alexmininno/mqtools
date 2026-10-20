@@ -1,4 +1,4 @@
-r"""Plethystic operations for graded polynomial series and character rings.
+"""Plethystic operations for graded polynomial series and character rings.
 
 Implements fermionic and bosonic plethystic exponentials (PE) and logarithms
 (PL) order-by-order for multi-graded moduli space Hilbert series.
@@ -21,10 +21,10 @@ from mqtools.hilbert_series.result import (
 
 
 def _prepare_list_fugacities(hs_list: list, fugacities: Any) -> list[sp.Symbol]:
-    r"""Resolve string or Symbol fugacities against a coefficient list.
+    """Resolve string or Symbol fugacities against a coefficient list.
 
     Args:
-        hs_list (list): Graded coefficients $c_n(\vec{z})$ of the series.
+        hs_list (list): Graded coefficients c_n(z) of the series.
         fugacities (Any): Fugacity symbol, string name, or sequence of symbols.
 
     Returns:
@@ -48,18 +48,18 @@ def _prepare_symbolic_plethystic_inputs(
     order: int | float | None,
     fugacities: Any,
 ) -> tuple[sp.Expr, sp.Symbol, int, list[sp.Symbol]]:
-    r"""Resolve expression, grading variable, order, and fugacity list.
+    """Resolve expression, grading variable, order, and fugacity list.
 
     Args:
         expr (sp.Expr | SeriesResult): Symbolic series or wrapper object.
-        variables (Any): Grading variable $t$ or sequence starting with $t$.
-        order (int | float | None): Truncation degree in $t$.
-        fugacities (Any): Fugacity symbols $\vec{z}$ transformed under Adams
-            operations $z_i \mapsto z_i^k$.
+        variables (Any): Grading variable `t` or sequence starting with `t`.
+        order (int | float | None): Truncation degree in `t`.
+        fugacities (Any): Fugacity symbols `z` transformed under Adams
+            operations `z_i |-> z_i^k`.
 
     Returns:
         tuple[sp.Expr, sp.Symbol, int, list[sp.Symbol]]: Resolved tuple
-            ``(raw_expr, main_var, eff_order, fugacs)``.
+            `(raw_expr, main_var, eff_order, fugacs)`.
     """
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
     if order is None:
@@ -141,30 +141,29 @@ def pe(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> Any:
-    r"""Evaluate the bosonic Plethystic Exponential of a graded series.
+    """Evaluate the bosonic Plethystic Exponential of a graded series.
 
-    For a multi-graded series $f(t; \vec{z})$ with $f(0; \vec{z}) = 0$,
-    computes the symmetric algebra generating function:
+    For a multi-graded series f(t; z) with f(0; z) = 0, computes the
+    symmetric algebra generating function:
 
-    $$\text{PE}[f(t; \vec{z})] = \exp\left(
-    \sum_{k=1}^{\infty} \frac{f(t^k; \vec{z}^k)}{k}\right).$$
+        PE[f(t; z)] = exp(sum_{k=1}^{infinity} f(t^k; z^k) / k)
 
     Args:
-        expr (Any): Input series as a coefficient ``list``, ``sp.Expr``,
-            ``SeriesResult``, ``str``, or ``PolySeries``.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the expanded coefficient
-            list instead of a symbolic series. Defaults to ``False``.
-        fugacities (Any, optional): Fugacity variables $\vec{z}$ mapped via
-            $z_i \mapsto z_i^k$. Defaults to ``None``.
+        expr (Any): Input series as a coefficient `list`, `sp.Expr`,
+            `SeriesResult`, `str`, or `PolySeries`.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the expanded coefficient
+            list instead of a symbolic series. Defaults to `False`.
+        fugacities (Any, optional): Fugacity variables `z` mapped via
+            `z_i |-> z_i^k`. Defaults to `None`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated Plethystic Exponential.
 
     Raises:
-        TypeError: If ``expr`` is not a supported series type.
+        TypeError: If `expr` is not a supported series type.
     """
     raise TypeError(f"pe not supported for type {type(expr)}")
 
@@ -177,24 +176,24 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
 ) -> list:
-    r"""Evaluate the bosonic Plethystic Exponential on a coefficient list.
+    """Evaluate the bosonic Plethystic Exponential on a coefficient list.
 
-    Applies the Newton--Girard recurrence $n a_n = \sum_{k=1}^n k p_k a_{n-k}$
-    with power sums $p_n = \sum_{k \mid n} \frac{1}{k} c_{n/k}(\vec{z}^k)$.
+    Applies the Newton--Girard recurrence n a_n = sum_{k=1}^n k p_k a_{n-k}
+    with power sums p_n = sum_{k | n} (1 / k) c_{n/k}(z^k).
 
     Args:
-        expr (list): Graded coefficient list $[c_0, c_1, \dots, c_N]$.
+        expr (list): Graded coefficient list `[c_0, c_1, ..., c_N]`.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         order (int | None, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$ raised to power
-            $k$ in the $k$-th Adams operation. Defaults to ``None``.
+            `False`.
+        fugacities (Any, optional): Fugacity symbols `z` raised to power
+            `k` in the `k`-th Adams operation. Defaults to `None`.
 
     Returns:
-        list: Expanded coefficient list $[1, a_1, \dots, a_N]$.
+        list: Expanded coefficient list `[1, a_1, ..., a_N]`.
     """
     hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
     resolved_fugs = _prepare_list_fugacities(hs_list, fugacities)
@@ -231,24 +230,24 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the bosonic Plethystic Exponential of a SymPy expression.
+    """Evaluate the bosonic Plethystic Exponential of a SymPy expression.
 
-    Substitutes $t = u^2$ to accommodate half-integer R-charge degrees up to
-    $u^{2 \cdot \text{order}}$.
+    Substitutes `t = u^2` to accommodate half-integer R-charge degrees up to
+    `u^(2 * order)`.
 
     Args:
-        expr (sp.Expr): Symbolic input polynomial or series in $t$.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Maximum degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the $u$-graded
-            coefficient list. Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        expr (sp.Expr): Symbolic input polynomial or series in `t`.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Maximum degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the `u`-graded
+            coefficient list. Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -278,21 +277,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the bosonic Plethystic Exponential of a ``SeriesResult``.
+    """Evaluate the bosonic Plethystic Exponential of a `SeriesResult`.
 
     Args:
         expr (SeriesResult): Graded series wrapper.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            cloned ``SeriesResult`` with preserved metadata.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            cloned `SeriesResult` with preserved metadata.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -360,31 +359,30 @@ def pl(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> Any:
-    r"""Evaluate the bosonic Plethystic Logarithm (inverse of ``pe``).
+    """Evaluate the bosonic Plethystic Logarithm (inverse of `pe`).
 
-    For a Hilbert series $f(t; \vec{z})$ with constant term $f(0; \vec{z}) = 1$,
-    isolates the single-trace chiral ring generators and syzygy relations via
+    For a Hilbert series f(t; z) with constant term f(0; z) = 1, isolates
+    the single-trace chiral ring generators and syzygy relations via
     Möbius inversion:
 
-    $$\text{PL}[f(t; \vec{z})] = \sum_{k=1}^{\infty}
-    \frac{\mu(k)}{k} \log f(t^k; \vec{z}^k).$$
+        PL[f(t; z)] = sum_{k=1}^{infinity} (mu(k) / k) log f(t^k; z^k)
 
     Args:
-        expr (Any): Input Hilbert series as a coefficient ``list``,
-            ``sp.Expr``, ``SeriesResult``, ``str``, or ``PolySeries``.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity variables $\vec{z}$ mapped via
-            $z_i \mapsto z_i^k$. Defaults to ``None``.
+        expr (Any): Input Hilbert series as a coefficient `list`,
+            `sp.Expr`, `SeriesResult`, `str`, or `PolySeries`.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity variables `z` mapped via
+            `z_i |-> z_i^k`. Defaults to `None`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated Plethystic Logarithm.
 
     Raises:
-        TypeError: If ``expr`` is not a supported series type.
+        TypeError: If `expr` is not a supported series type.
     """
     raise TypeError(f"pl not supported for type {type(expr)}")
 
@@ -397,28 +395,28 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
 ) -> list:
-    r"""Evaluate the bosonic Plethystic Logarithm on a coefficient list.
+    """Evaluate the bosonic Plethystic Logarithm on a coefficient list.
 
-    Extracts logarithmic derivatives $l_n = h_n - \frac{1}{n}\sum_{k=1}^{n-1}
-    k l_k h_{n-k}$ and applies Möbius inversion $\sum_{k \mid n}
-    \frac{\mu(k)}{k} l_{n/k}(\vec{z}^k)$.
+    Extracts logarithmic derivatives l_n = h_n - (1 / n) sum_{k=1}^{n-1}
+    k l_k h_{n-k} and applies Möbius inversion
+    sum_{k | n} (mu(k) / k) l_{n/k}(z^k).
 
     Args:
-        expr (list): Hilbert series coefficient list $[1, h_1, \dots, h_N]$.
+        expr (list): Hilbert series coefficient list `[1, h_1, ..., h_N]`.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         order (int | None, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$ mapped as
-            $z_i \mapsto z_i^k$. Defaults to ``None``.
+            `False`.
+        fugacities (Any, optional): Fugacity symbols `z` mapped as
+            `z_i |-> z_i^k`. Defaults to `None`.
 
     Returns:
-        list: Coefficient list $[0, p_1, \dots, p_N]$ of $\text{PL}[f]$.
+        list: Coefficient list `[0, p_1, ..., p_N]` of `PL[f]`.
 
     Raises:
-        ValueError: If ``expr`` is empty or starts with a zero constant term.
+        ValueError: If `expr` is empty or starts with a zero constant term.
     """
     hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
     if not hs_list:
@@ -485,21 +483,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the bosonic Plethystic Logarithm of a SymPy expression.
+    """Evaluate the bosonic Plethystic Logarithm of a SymPy expression.
 
     Args:
-        expr (sp.Expr): Symbolic Hilbert series in $t$ with unit constant term.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Maximum degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the $u$-graded
-            coefficient list ($u = t^{1/2}$). Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        expr (sp.Expr): Symbolic Hilbert series in `t` with unit constant term.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Maximum degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the `u`-graded
+            coefficient list (`u = t^(1/2)`). Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -529,21 +527,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the bosonic Plethystic Logarithm of a ``SeriesResult``.
+    """Evaluate the bosonic Plethystic Logarithm of a `SeriesResult`.
 
     Args:
         expr (SeriesResult): Graded Hilbert series wrapper.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            cloned ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            cloned `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -611,30 +609,29 @@ def pef(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> Any:
-    r"""Evaluate the fermionic Plethystic Exponential of a graded series.
+    """Evaluate the fermionic Plethystic Exponential of a graded series.
 
     Generates the exterior algebra character with alternating Adams signs:
 
-    $$\text{PEF}[f(t; \vec{z})] = \exp\left(
-    \sum_{k=1}^{\infty} \frac{(-1)^{k+1} f(t^k; \vec{z}^k)}{k}\right).$$
+        PEF[f(t; z)] = exp(sum_{k=1}^{infinity} (-1)^(k+1) f(t^k; z^k) / k)
 
     Args:
-        expr (Any): Input series as a coefficient ``list``, ``sp.Expr``,
-            ``SeriesResult``, ``str``, or ``PolySeries``.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity variables $\vec{z}$ mapped via
-            $z_i \mapsto z_i^k$. Defaults to ``None``.
+        expr (Any): Input series as a coefficient `list`, `sp.Expr`,
+            `SeriesResult`, `str`, or `PolySeries`.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity variables `z` mapped via
+            `z_i |-> z_i^k`. Defaults to `None`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated fermionic Plethystic
             Exponential.
 
     Raises:
-        TypeError: If ``expr`` is not a supported series type.
+        TypeError: If `expr` is not a supported series type.
     """
     raise TypeError(f"pef not supported for type {type(expr)}")
 
@@ -647,25 +644,24 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
 ) -> list:
-    r"""Evaluate the fermionic Plethystic Exponential on a coefficient list.
+    """Evaluate the fermionic Plethystic Exponential on a coefficient list.
 
-    Weights the $k$-th Adams operation by $(-1)^{k+1}$ before applying the
+    Weights the `k`-th Adams operation by `(-1)^(k+1)` before applying the
     Newton--Girard recurrence.
 
     Args:
-        expr (list): Graded coefficient list $[c_0, c_1, \dots, c_N]$.
+        expr (list): Graded coefficient list `[c_0, c_1, ..., c_N]`.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         order (int | None, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$ mapped as
-            $z_i \mapsto z_i^k$. Defaults to ``None``.
+            `False`.
+        fugacities (Any, optional): Fugacity symbols `z` mapped as
+            `z_i |-> z_i^k`. Defaults to `None`.
 
     Returns:
-        list: Expanded coefficient list $[1, a_1, \dots, a_N]$ of
-            $\text{PEF}[f]$.
+        list: Expanded coefficient list `[1, a_1, ..., a_N]` of `PEF[f]`.
     """
     hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
     resolved_fugs = _prepare_list_fugacities(hs_list, fugacities)
@@ -703,21 +699,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the fermionic Plethystic Exponential of a SymPy expression.
+    """Evaluate the fermionic Plethystic Exponential of a SymPy expression.
 
     Args:
-        expr (sp.Expr): Symbolic series in the grading variable $t$.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Maximum degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the $u$-graded
-            coefficient list ($u = t^{1/2}$). Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        expr (sp.Expr): Symbolic series in the grading variable `t`.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Maximum degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the `u`-graded
+            coefficient list (`u = t^(1/2)`). Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -747,21 +743,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the fermionic Plethystic Exponential of a ``SeriesResult``.
+    """Evaluate the fermionic Plethystic Exponential of a `SeriesResult`.
 
     Args:
         expr (SeriesResult): Graded series wrapper.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            cloned ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            cloned `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -829,31 +825,31 @@ def plf(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> Any:
-    r"""Evaluate the fermionic Plethystic Logarithm (inverse of ``pef``).
+    """Evaluate the fermionic Plethystic Logarithm (inverse of `pef`).
 
     Inverts the exterior algebra generating function via signed Möbius
     inversion:
 
-    $$\text{PLF}[f(t; \vec{z})] = \sum_{k=1}^{\infty}
-    \frac{(-1)^{k+1} \mu(k)}{k} \log f(t^k; \vec{z}^k).$$
+        PLF[f(t; z)] = sum_{k=1}^{infinity} ((-1)^(k+1) mu(k) / k)
+                       * log f(t^k; z^k)
 
     Args:
-        expr (Any): Input series with unit constant term as a ``list``,
-            ``sp.Expr``, ``SeriesResult``, ``str``, or ``PolySeries``.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity variables $\vec{z}$ mapped via
-            $z_i \mapsto z_i^k$. Defaults to ``None``.
+        expr (Any): Input series with unit constant term as a `list`,
+            `sp.Expr`, `SeriesResult`, `str`, or `PolySeries`.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity variables `z` mapped via
+            `z_i |-> z_i^k`. Defaults to `None`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated fermionic Plethystic
             Logarithm.
 
     Raises:
-        TypeError: If ``expr`` is not a supported series type.
+        TypeError: If `expr` is not a supported series type.
     """
     raise TypeError(f"plf not supported for type {type(expr)}")
 
@@ -866,24 +862,24 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
 ) -> list:
-    r"""Evaluate the fermionic Plethystic Logarithm on a coefficient list.
+    """Evaluate the fermionic Plethystic Logarithm on a coefficient list.
 
     Args:
-        expr (list): Series coefficient list $[1, h_1, \dots, h_N]$.
+        expr (list): Series coefficient list `[1, h_1, ..., h_N]`.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         order (int | None, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$ mapped as
-            $z_i \mapsto z_i^k$. Defaults to ``None``.
+            `False`.
+        fugacities (Any, optional): Fugacity symbols `z` mapped as
+            `z_i |-> z_i^k`. Defaults to `None`.
 
     Returns:
-        list: Coefficient list $[0, p_1, \dots, p_N]$ of $\text{PLF}[f]$.
+        list: Coefficient list `[0, p_1, ..., p_N]` of `PLF[f]`.
 
     Raises:
-        ValueError: If ``expr`` starts with a zero constant term $c_0 = 0$.
+        ValueError: If `expr` starts with a zero constant term `c_0 = 0`.
     """
     hs_list = [x.expr if isinstance(x, SeriesResult) else x for x in expr]
     if not hs_list:
@@ -950,21 +946,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the fermionic Plethystic Logarithm of a SymPy expression.
+    """Evaluate the fermionic Plethystic Logarithm of a SymPy expression.
 
     Args:
-        expr (sp.Expr): Symbolic series in $t$ with unit constant term.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Maximum degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the $u$-graded
-            coefficient list ($u = t^{1/2}$). Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        expr (sp.Expr): Symbolic series in `t` with unit constant term.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Maximum degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the `u`-graded
+            coefficient list (`u = t^(1/2)`). Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -994,21 +990,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the fermionic Plethystic Logarithm of a ``SeriesResult``.
+    """Evaluate the fermionic Plethystic Logarithm of a `SeriesResult`.
 
     Args:
         expr (SeriesResult): Graded series wrapper.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            cloned ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            cloned `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
@@ -1029,13 +1025,13 @@ def _(
 
 
 def _infer_num_vars(ps: "PolySeries") -> int:
-    """Infer the number of polynomial variables from a ``PolySeries``.
+    """Infer the number of polynomial variables from a `PolySeries`.
 
     Args:
         ps (PolySeries): Sparse polynomial power series.
 
     Returns:
-        int: Length of the first non-empty exponent tuple, or ``0`` if empty.
+        int: Length of the first non-empty exponent tuple, or `0` if empty.
     """
     for c in ps.coeffs:
         if c:
@@ -1046,17 +1042,17 @@ def _infer_num_vars(ps: "PolySeries") -> int:
 class PolySeries:
     """Power series in `t` with sparse multivariate polynomial coefficients.
 
-    Coefficients are stored as dicts ``{(exp_1, ..., exp_N): float}``.
+    Coefficients are stored as dicts `{(exp_1, ..., exp_N): float}`.
 
-    Used internally by :func:`hilbert_series_higgs` for the Variable
+    Used internally by `hilbert_series_higgs` for the Variable
     Elimination (Dynamic Programming) Higgs Branch computation, but can
     be used standalone for any truncated PE/PL calculation on polynomials.
 
     Args:
-        coeffs (list[dict]): ``coeffs[n]`` is the coefficient of ``t^n``.
+        coeffs (list[dict]): `coeffs[n]` is the coefficient of `t^n`.
         order (int): Truncation order.
-        max_terms (int, optional): Memory guard: raises ``MemoryError`` if total
-            number of monomial entries in *all* ``coeffs`` dicts exceeds
+        max_terms (int, optional): Memory guard: raises `MemoryError` if total
+            number of monomial entries in *all* `coeffs` dicts exceeds
             this threshold. Defaults to 10_000_000.
     """
 
@@ -1067,12 +1063,12 @@ class PolySeries:
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
     ) -> None:
-        r"""Initialize the polynomial power series container.
+        """Initialize the polynomial power series container.
 
         Args:
             coeffs (list[dict]): Monomial coefficient dictionaries indexed by
-                the power of $t$.
-            order (int): Truncation order of the series expansion in $t$.
+                the power of `t`.
+            order (int): Truncation order of the series expansion in `t`.
             min_free_gb (float): Required free memory threshold in gigabytes.
                 Defaults to 0.0.
             max_terms (int): Maximum total monomial count allowed across all
@@ -1085,10 +1081,10 @@ class PolySeries:
 
     @property
     def max_order(self) -> int:
-        """Compatibility property for legacy ``max_order`` attribute.
+        """Compatibility property for legacy `max_order` attribute.
 
         Returns:
-            int: Truncation order ``self.order``.
+            int: Truncation order `self.order`.
         """
         return self.order
 
@@ -1103,10 +1099,10 @@ class PolySeries:
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
     ) -> "PolySeries":
-        r"""Construct the identically zero series up to $t^{\text{order}}$.
+        """Construct the identically zero series up to `t^order`.
 
         Args:
-            order (int, optional): Truncation order in $t$. Defaults to 10.
+            order (int, optional): Truncation order in `t`. Defaults to 10.
             min_free_gb (float, optional): Minimum free RAM threshold in GB.
                 Defaults to 0.0.
             max_terms (int, optional): Maximum monomial count across all orders.
@@ -1131,12 +1127,12 @@ class PolySeries:
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
     ) -> "PolySeries":
-        r"""Construct a constant series equal to ``scalar`` at $t^0$.
+        """Construct a constant series equal to `scalar` at `t^0`.
 
         Args:
-            scalar (int | float | complex): Constant term value at $t^0$.
-            num_vars (int): Length of the zero exponent tuple $(0, \dots, 0)$.
-            order (int, optional): Truncation order in $t$. Defaults to 10.
+            scalar (int | float | complex): Constant term value at `t^0`.
+            num_vars (int): Length of the zero exponent tuple `(0, ..., 0)`.
+            order (int, optional): Truncation order in `t`. Defaults to 10.
             min_free_gb (float, optional): Minimum free RAM threshold in GB.
                 Defaults to 0.0.
             max_terms (int, optional): Maximum monomial count across all orders.
@@ -1157,11 +1153,11 @@ class PolySeries:
     def check_memory(self) -> None:
         """Verify free system RAM and total monomial count against bounds.
 
-        Checks against ``min_free_gb`` and ``max_terms`` safety caps.
+        Checks against `min_free_gb` and `max_terms` safety caps.
 
         Raises:
-            MemoryError: If total monomial count exceeds ``self.max_terms`` or
-                available system RAM drops below ``self.min_free_gb``.
+            MemoryError: If total monomial count exceeds `self.max_terms` or
+                available system RAM drops below `self.min_free_gb`.
         """
         # 1. Hard cap on term count (safety net)
         if self.max_terms > 0:
@@ -1193,11 +1189,11 @@ class PolySeries:
                 pass  # Currently muted to avoid flooding tqdm
 
     def prune_tol(self, tol: float = 1e-12) -> None:
-        """Drop monomial entries with absolute coefficient below ``tol``.
+        """Drop monomial entries with absolute coefficient below `tol`.
 
         Args:
             tol (float, optional): Numerical cutoff threshold. Defaults to
-                ``1e-12``.
+                `1e-12`.
         """
         for n in range(self.order + 1):
             c = self.coeffs[n]
@@ -1216,7 +1212,7 @@ class PolySeries:
             other (PolySeries): Summand polynomial series.
 
         Returns:
-            PolySeries: Sum series truncated to ``self.order``.
+            PolySeries: Sum series truncated to `self.order`.
         """
         res = [self.coeffs[n].copy() for n in range(self.order + 1)]
         for n in range(min(self.order, other.order) + 1):
@@ -1230,7 +1226,7 @@ class PolySeries:
         """Negate all series coefficients.
 
         Returns:
-            PolySeries: Additive inverse ``-self``.
+            PolySeries: Additive inverse `-self`.
         """
         res = [
             {k: -v for k, v in self.coeffs[n].items()}
@@ -1245,7 +1241,7 @@ class PolySeries:
             other (PolySeries): Subtrahend polynomial series.
 
         Returns:
-            PolySeries: Difference series ``self - other``.
+            PolySeries: Difference series `self - other`.
         """
         return self + (-other)
 
@@ -1256,8 +1252,8 @@ class PolySeries:
             other (int | float | complex): Scalar multiplier.
 
         Returns:
-            PolySeries: Scaled polynomial series, or ``NotImplemented`` if
-                ``other`` is non-numeric.
+            PolySeries: Scaled polynomial series, or `NotImplemented` if
+                `other` is non-numeric.
         """
         if isinstance(other, (int, float, complex)):
             if other == 0:
@@ -1283,7 +1279,7 @@ class PolySeries:
                 numeric scalar factor.
 
         Returns:
-            PolySeries: Truncated product series up to ``self.order``.
+            PolySeries: Truncated product series up to `self.order`.
         """
         if isinstance(other, (int, float, complex)):
             return self.__rmul__(other)
@@ -1315,10 +1311,11 @@ class PolySeries:
     def integrate_vars(
         self, var_indices: list[int] | tuple[int, ...] | set[int]
     ) -> "PolySeries":
-        r"""Project onto the constant term $x_i^0$ for given variable axes.
+        """Project onto the constant term `x_i^0` for given variable axes.
 
-        Extracts the unit-circle contour residue $\oint \prod_{i}
-        \frac{dx_i}{2\pi i x_i}$ with respect to the specified variable axes.
+        Extracts the unit-circle contour residue
+        oint prod_i dx_i / (2 pi i x_i) with respect to the specified
+        variable axes.
 
         Args:
             var_indices (list[int] | tuple[int, ...] | set[int]): Zero-based
@@ -1326,7 +1323,7 @@ class PolySeries:
 
         Returns:
             PolySeries: Filtered series retaining only monomials with zero
-                exponents on ``var_indices``.
+                exponents on `var_indices`.
         """
         if not var_indices:
             return self
@@ -1342,11 +1339,11 @@ class PolySeries:
         return PolySeries(res, self.order, self.min_free_gb, self.max_terms)
 
     def get_constant_term_series(self) -> list[float | complex]:
-        r"""Extract the scalar constant term at $\vec{x}^{\vec{0}}$ per $t^n$.
+        """Extract the scalar constant term at `x^0` per `t^n`.
 
         Returns:
-            list[float | complex]: Coefficient of $\vec{x}^{\vec{0}}$ at each
-                degree $n \in \{0, \dots, \text{order}\}$.
+            list[float | complex]: Coefficient of `x^0` at each degree
+                `n in {0, ..., order}`.
         """
         zero_key = None
         for c in self.coeffs:
@@ -1365,20 +1362,20 @@ class PolySeries:
     def _plethystic_exp(
         cls, expr: "PolySeries", order: int, num_vars: int
     ) -> "PolySeries":
-        r"""Compute ``PE[expr]`` via product expansion or Newton--Girard.
+        """Compute `PE[expr]` via product expansion or Newton--Girard.
 
-        When all coefficients in ``expr`` are real integers, evaluates
-        $\prod (1 - t^d \vec{x}^{\vec{p}})^{-m}$ directly by in-place
-        recurrence. Falls back to the Newton--Girard recurrence for fractional
-        or complex weights.
+        When all coefficients in `expr` are real integers, evaluates
+        prod (1 - t^d x^p)^(-m) directly by in-place recurrence. Falls
+        back to the Newton--Girard recurrence for fractional or complex
+        weights.
 
         Args:
             expr (PolySeries): Input series with zero constant term.
-            order (int): Truncation order in $t$.
+            order (int): Truncation order in `t`.
             num_vars (int): Number of fugacity variables in exponent tuples.
 
         Returns:
-            PolySeries: Bosonic Plethystic Exponential truncated to ``order``.
+            PolySeries: Bosonic Plethystic Exponential truncated to `order`.
         """
         _add = operator.add
         all_int = True
@@ -1474,18 +1471,17 @@ class PolySeries:
 
     @classmethod
     def _plethystic_log(cls, expr: "PolySeries", order: int) -> "PolySeries":
-        r"""Invert :meth:`_plethystic_exp` via logarithmic Newton recurrence.
+        """Invert `_plethystic_exp` via logarithmic Newton recurrence.
 
-        From the recurrence $n A_n = \sum_{k=1}^n k L_k A_{n-k}$ with
-        $A_0 = 1$, solves for $L_n = A_n - \frac{1}{n}\sum_{k=1}^{n-1}
-        k L_k A_{n-k}$.
+        From the recurrence n A_n = sum_{k=1}^n k L_k A_{n-k} with A_0 = 1,
+        solves for L_n = A_n - (1 / n) sum_{k=1}^{n-1} k L_k A_{n-k}.
 
         Args:
-            expr (PolySeries): Input series with unit constant term $A_0 = 1$.
-            order (int): Truncation order in $t$.
+            expr (PolySeries): Input series with unit constant term `A_0 = 1`.
+            order (int): Truncation order in `t`.
 
         Returns:
-            PolySeries: Logarithmic derivative series $L(t; \vec{x})$.
+            PolySeries: Logarithmic derivative series `L(t; x)`.
         """
         _add = operator.add
         a_coeffs = expr.coeffs
@@ -1510,18 +1506,18 @@ class PolySeries:
     def _fermionic_exp(
         cls, expr: "PolySeries", order: int, num_vars: int
     ) -> "PolySeries":
-        r"""Compute fermionic Plethystic Exponential ``PEF[expr]``.
+        """Compute fermionic Plethystic Exponential `PEF[expr]`.
 
-        Weights each $k$-th Adams image by $(-1)^{k+1}$ prior to applying the
+        Weights each `k`-th Adams image by `(-1)^(k+1)` prior to applying the
         Newton--Girard recurrence.
 
         Args:
             expr (PolySeries): Input series with zero constant term.
-            order (int): Truncation order in $t$.
+            order (int): Truncation order in `t`.
             num_vars (int): Number of fugacity variables in exponent tuples.
 
         Returns:
-            PolySeries: Fermionic Plethystic Exponential truncated to ``order``.
+            PolySeries: Fermionic Plethystic Exponential truncated to `order`.
         """
         _add = operator.add
         l_coeffs = [defaultdict(int) for _ in range(order + 1)]
@@ -1560,17 +1556,16 @@ class PolySeries:
 
     @classmethod
     def _fermionic_log(cls, expr: "PolySeries", order: int) -> "PolySeries":
-        r"""Invert :meth:`_fermionic_exp` via logarithmic Newton recurrence.
+        """Invert `_fermionic_exp` via logarithmic Newton recurrence.
 
-        Applies the same $A \to L$ recurrence inversion as
-        :meth:`_plethystic_log`.
+        Applies the same `A -> L` recurrence inversion as `_plethystic_log`.
 
         Args:
-            expr (PolySeries): Input series with unit constant term $A_0 = 1$.
-            order (int): Truncation order in $t$.
+            expr (PolySeries): Input series with unit constant term `A_0 = 1`.
+            order (int): Truncation order in `t`.
 
         Returns:
-            PolySeries: Logarithmic derivative series $L(t; \vec{x})$.
+            PolySeries: Logarithmic derivative series `L(t; x)`.
         """
         return cls._plethystic_log(expr, order)
 
@@ -1589,7 +1584,7 @@ class PolySeries:
         min_free_gb=0.0,
         max_terms=10_000_000,
     ):
-        """Place a Sympy polynomial as the coefficient of ``t^t_power``.
+        """Place a Sympy polynomial as the coefficient of `t^t_power`.
 
         Places *expr* (in *fugacities*) into the series.
 
@@ -1597,7 +1592,7 @@ class PolySeries:
             expr (sp.Expr): Symbolic polynomial expression.
             fugacities (Sequence[sp.Symbol]): Ordered fugacity variables
                 indexing the exponent tuples.
-            t_power (int): Grading degree $k$ for $t^k$.
+            t_power (int): Grading degree `k` for `t^k`.
             num_vars (int): Total number of fugacity variables.
             order (int, optional): Series truncation order. Defaults to 10.
             min_free_gb (float, optional): Minimum free RAM threshold in GB.
@@ -1633,14 +1628,14 @@ class PolySeries:
         fugacities: Any = None,
         grading_var: str | sp.Symbol = "t",
     ) -> SeriesResult:
-        r"""Convert this ``PolySeries`` into a symbolic ``SeriesResult``.
+        """Convert this `PolySeries` into a symbolic `SeriesResult`.
 
         Args:
             fugacities (Sequence[sp.Symbol | str] | str | None, optional):
                 Fugacity symbols corresponding to the exponent tuples. If
-                ``None``, uses ``x1, ..., xN``.
-            grading_var (str | sp.Symbol, optional): Grading variable $t$.
-                Defaults to ``"t"``.
+                `None`, uses `x1, ..., xN`.
+            grading_var (str | sp.Symbol, optional): Grading variable `t`.
+                Defaults to `"t"`.
 
         Returns:
             SeriesResult: Symbolic power series representation.
@@ -1704,16 +1699,16 @@ class PolySeries:
         fugacities: Any = None,
         grading_var: str | sp.Symbol = "t",
     ) -> str:
-        r"""Convert this ``PolySeries`` to a LaTeX string in ascending powers.
+        """Convert this `PolySeries` to a LaTeX string in ascending powers.
 
         Args:
             fugacities (Any, optional): Fugacity symbols or prefix string.
-                Defaults to ``None``.
-            grading_var (str | sp.Symbol, optional): Grading variable $t$.
-                Defaults to ``"t"``.
+                Defaults to `None`.
+            grading_var (str | sp.Symbol, optional): Grading variable `t`.
+                Defaults to `"t"`.
 
         Returns:
-            str: LaTeX representation ordered by ascending powers of $t$.
+            str: LaTeX representation ordered by ascending powers of `t`.
         """
         return self.to_sympy(
             fugacities=fugacities, grading_var=grading_var
@@ -1724,13 +1719,13 @@ class PolySeries:
         fugacities: Any = None,
         grading_var: str | sp.Symbol = "t",
     ) -> str:
-        r"""Convert this ``PolySeries`` to a Mathematica string.
+        """Convert this `PolySeries` to a Mathematica string.
 
         Args:
             fugacities (Any, optional): Fugacity symbols or prefix string.
-                Defaults to ``None``.
-            grading_var (str | sp.Symbol, optional): Grading variable $t$.
-                Defaults to ``"t"``.
+                Defaults to `None`.
+            grading_var (str | sp.Symbol, optional): Grading variable `t`.
+                Defaults to `"t"`.
 
         Returns:
             str: Mathematica expression string.
@@ -1751,7 +1746,7 @@ class PolySeries:
         """Return unambiguous ascending-power representation.
 
         Returns:
-            str: String representation of the converted ``SeriesResult``.
+            str: String representation of the converted `SeriesResult`.
         """
         return repr(self.to_sympy())
 
@@ -1771,7 +1766,7 @@ def _parse_str_series(expr_str: str) -> sp.Expr:
         expr_str (str): Algebraic polynomial or power series string.
 
     Returns:
-        sp.Expr: Parsed SymPy expression with ``positive=True`` symbols.
+        sp.Expr: Parsed SymPy expression with `positive=True` symbols.
     """
     parsed = sp.sympify(expr_str.replace("^", "**"))
     subs_pos = {
@@ -1790,21 +1785,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the bosonic Plethystic Exponential of a string expression.
+    """Evaluate the bosonic Plethystic Exponential of a string expression.
 
     Args:
         expr (str): Input series string.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     return pe(
         _parse_str_series(expr),
@@ -1823,21 +1818,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the bosonic Plethystic Logarithm of a string expression.
+    """Evaluate the bosonic Plethystic Logarithm of a string expression.
 
     Args:
         expr (str): Input Hilbert series string with unit constant term.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     return pl(
         _parse_str_series(expr),
@@ -1856,21 +1851,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the fermionic Plethystic Exponential of a string expression.
+    """Evaluate the fermionic Plethystic Exponential of a string expression.
 
     Args:
         expr (str): Input series string.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     return pef(
         _parse_str_series(expr),
@@ -1889,21 +1884,21 @@ def _(
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    r"""Evaluate the fermionic Plethystic Logarithm of a string expression.
+    """Evaluate the fermionic Plethystic Logarithm of a string expression.
 
     Args:
         expr (str): Input series string with unit constant term.
-        variables (Any, optional): Grading variable $t$. Defaults to ``None``.
-        order (int | None, optional): Truncation degree in $t$. Defaults to
-            ``None``.
-        as_list (bool, optional): If ``True``, returns the coefficient list.
-            Defaults to ``False``.
-        fugacities (Any, optional): Fugacity symbols $\vec{z}$. Defaults to
-            ``None``.
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | None, optional): Truncation degree in `t`. Defaults to
+            `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
 
     Returns:
-        list | SeriesResult: Coefficient list if ``as_list=True``, otherwise a
-            ``SeriesResult``.
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
     """
     return plf(
         _parse_str_series(expr),
@@ -1927,18 +1922,18 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> PolySeries:
-    r"""Evaluate the bosonic Plethystic Exponential of a ``PolySeries``.
+    """Evaluate the bosonic Plethystic Exponential of a `PolySeries`.
 
     Args:
         expr (PolySeries): Sparse polynomial series with zero constant term.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
-        order (int | None, optional): Truncation order in $t$. Defaults to
-            ``expr.order``.
+            `None`.
+        order (int | None, optional): Truncation order in `t`. Defaults to
+            `expr.order`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
+            `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
 
     Returns:
         PolySeries: Truncated bosonic Plethystic Exponential.
@@ -1956,21 +1951,21 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> PolySeries:
-    r"""Evaluate the bosonic Plethystic Logarithm of a ``PolySeries``.
+    """Evaluate the bosonic Plethystic Logarithm of a `PolySeries`.
 
     Args:
         expr (PolySeries): Sparse polynomial series with unit constant term.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
-        order (int | None, optional): Truncation order in $t$. Defaults to
-            ``expr.order``.
+            `None`.
+        order (int | None, optional): Truncation order in `t`. Defaults to
+            `expr.order`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
+            `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
 
     Returns:
-        PolySeries: Logarithmic derivative series truncated to ``order``.
+        PolySeries: Logarithmic derivative series truncated to `order`.
     """
     eff_order = expr.order if order is None else int(order)
     return PolySeries._plethystic_log(expr, eff_order)
@@ -1984,18 +1979,18 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> PolySeries:
-    r"""Evaluate the fermionic Plethystic Exponential of a ``PolySeries``.
+    """Evaluate the fermionic Plethystic Exponential of a `PolySeries`.
 
     Args:
         expr (PolySeries): Sparse polynomial series with zero constant term.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
-        order (int | None, optional): Truncation order in $t$. Defaults to
-            ``expr.order``.
+            `None`.
+        order (int | None, optional): Truncation order in `t`. Defaults to
+            `expr.order`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
+            `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
 
     Returns:
         PolySeries: Truncated fermionic Plethystic Exponential.
@@ -2013,21 +2008,21 @@ def _(
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
 ) -> PolySeries:
-    r"""Evaluate the fermionic Plethystic Logarithm of a ``PolySeries``.
+    """Evaluate the fermionic Plethystic Logarithm of a `PolySeries`.
 
     Args:
         expr (PolySeries): Sparse polynomial series with unit constant term.
         variables (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
-        order (int | None, optional): Truncation order in $t$. Defaults to
-            ``expr.order``.
+            `None`.
+        order (int | None, optional): Truncation order in `t`. Defaults to
+            `expr.order`.
         as_list (bool, optional): Unused dispatch placeholder. Defaults to
-            ``False``.
+            `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
-            ``None``.
+            `None`.
 
     Returns:
-        PolySeries: Logarithmic derivative series truncated to ``order``.
+        PolySeries: Logarithmic derivative series truncated to `order`.
     """
     eff_order = expr.order if order is None else int(order)
     return PolySeries._fermionic_log(expr, eff_order)

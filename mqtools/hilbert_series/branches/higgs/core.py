@@ -1,4 +1,4 @@
-r"""Core orchestration routines for Higgs branch Hilbert series calculations.
+"""Core orchestration routines for Higgs branch Hilbert series calculations.
 
 Provides the primary interface for evaluating refined and unrefined Higgs branch
 Hilbert series via plethystic exponentials and Molien--Weyl integrals.
@@ -35,49 +35,46 @@ def hilbert_series_higgs_branch(
     verbose: bool = False,
     slansky: bool = False,
 ) -> list | SeriesResult:
-    r"""Evaluate the Higgs branch Hilbert series via Molien--Weyl integration.
+    """Evaluate the Higgs branch Hilbert series via Molien--Weyl integration.
 
-    Computes the Higgs branch Hilbert series
-    $\text{HS}_{\mathcal{H}}(t; \vec{f})$ of a $3\text{d}$ $\mathcal{N}=4$
-    quiver gauge theory $\mathcal{Q}$ by evaluating the plethystic exponential
-    of the hypermultiplet representation minus the $\mathcal{N}=2$ adjoint
-    chiral F-term constraint contribution and integrating over the maximal
-    torus of each gauge group using Weyl's integration formula. Gauge variables
-    are eliminated sequentially via greedy minimum-degree variable elimination.
-    When ``wreathed``, ``group``, or ``generators`` is supplied, delegates to
-    :func:`hilbert_series_higgs_branch_wreathed`.
+    Computes the Higgs branch Hilbert series `HS_H(t; f)` of a 3d N=4
+    quiver gauge theory `Q` by evaluating the plethystic exponential of the
+    hypermultiplet representation minus the N=2 adjoint chiral F-term
+    constraint contribution and integrating over the maximal torus of each
+    gauge group using Weyl's integration formula. Gauge variables are
+    eliminated sequentially via greedy minimum-degree variable elimination.
+    When `wreathed`, `group`, or `generators` is supplied, delegates to
+    `hilbert_series_higgs_branch_wreathed`.
 
     Args:
-        quiver (Quiver): The quiver diagram $\mathcal{Q}$.
-        order (int): Maximum truncation degree in $t$. Defaults to 10.
+        quiver (Quiver): The quiver diagram `Q`.
+        order (int): Maximum truncation degree in `t`. Defaults to 10.
         refined (bool | Sequence[int]): If True, retains flavor fugacities. If
             a collection of flavor node indices, refines only those nodes.
             Defaults to False.
         unrefine_nodes (Sequence[int] | None, optional): Flavor node indices to
-            exclude from refinement when ``refined=True``. Defaults to None.
+            exclude from refinement when `refined=True`. Defaults to None.
         fugacities (dict | Sequence | str | None, optional): Custom flavor
-            fugacity mapping ``{node_idx: symbols}`` or symbol list. Defaults
+            fugacity mapping `{node_idx: symbols}` or symbol list. Defaults
             to None.
-        as_list (bool): If True, returns a dense list of coefficients per $t^n$.
+        as_list (bool): If True, returns a dense list of coefficients per `t^n`.
             Defaults to False.
         group (str | Sequence | None, optional): Discrete wreathing subgroup
-            $\Gamma \subset \text{Aut}(\mathcal{Q})$ specification. If not None,
-            evaluates the wreathed Higgs branch Hilbert series. Defaults to
-            None.
+            `Gamma subset Aut(Q)` specification. If not None, evaluates the
+            wreathed Higgs branch Hilbert series. Defaults to None.
         generators (list | None, optional): Permutation generators for the
-            discrete wreathing subgroup $\Gamma$. Defaults to None.
+            discrete wreathing subgroup `Gamma`. Defaults to None.
         wreathed (bool | Any, optional): If True (or a group specification),
             evaluates the wreathed Higgs branch Hilbert series. Defaults to
             False.
         decoupling_node (int | bool | None, optional): Unitary node index (or
-            boolean toggle) at which an overall $\text{U}(1)$ factor is
-            decoupled in unframed unitary quivers. Defaults to None (automatic).
+            boolean toggle) at which an overall U(1) factor is decoupled in
+            unframed unitary quivers. Defaults to None (automatic).
         double_charge (bool, optional): If True, rescales the R-charge grading
-            $t \to t^2$ in the returned :class:`SeriesResult`. Defaults to
-            False.
+            `t -> t^2` in the returned `SeriesResult`. Defaults to False.
         max_mem_gb (float): Minimum free memory required to continue
             computation, in GB. Defaults to 0.0.
-        max_terms (int): Maximum number of terms allowed in ``PolySeries``
+        max_terms (int): Maximum number of terms allowed in `PolySeries`
             accumulators. Defaults to 10_000_000.
         verbose (bool): If True, prints integration progress. Defaults to False.
         slansky (bool): If True, uses the Slansky ordering convention for
@@ -142,58 +139,51 @@ def hilbert_series_higgs_branch_wreathed(
     verbose: bool = False,
     slansky: bool = False,
 ) -> list | SeriesResult:
-    r"""Evaluate the wreathed Higgs branch Hilbert series over $\Gamma$.
+    """Evaluate the wreathed Higgs branch Hilbert series over `Gamma`.
 
     Computes the Molien--Weyl integral over the disconnected gauge group
-    $\text{G} \rtimes \Gamma$ by averaging the $\gamma$-twisted characters over
-    the conjugacy classes of $\Gamma$:
+    `G |><| Gamma` by averaging the `gamma`-twisted characters over the
+    conjugacy classes of `Gamma`:
 
-    .. math::
-        \text{HS}\left[\mathcal{H}(\mathcal{Q}) / \Gamma\right](t; \vec{f}) =
-        \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
-        \int_{\text{T}_{\text{G}^\gamma}}
-        \text{d}\mu_{\text{G}^\gamma}(\vec{x}) \,
-        \frac{\det_{\mathfrak{g}_{\mathbb{C}}}\!\left(
-        \mathbf{1} - t^2 \mathcal{P}(\gamma) \rho_{\text{adj}}(\vec{x})\right)}
-        {\det_{\mathcal{R}_{\text{hyper}}}\!\left(
-        \mathbf{1} - t \mathcal{P}(\gamma)
-        \rho_{\text{hyper}}(\vec{x}, \vec{f})\right)} \, .
+        HS[H(Q) / Gamma](t; f) = (1 / |Gamma|) sum_{gamma in Gamma}
+            int_{T_{G^gamma}} dmu_{G^gamma}(x)
+            det_{g_C}(1 - t^2 P(gamma) rho_adj(x))
+            / det_{R_hyper}(1 - t P(gamma) rho_hyper(x, f))
 
-    For each permutation $\gamma \in \Gamma$, gauge nodes in a cycle $c$ of
-    length $L_c = |c|$ collapse to a single diagonal gauge subgroup
-    $\text{G}_{u_0}$ with F-term denominator graded at $t^{2 L_c}$, while each
-    directed edge orbit $\mathcal{O}$ of length $L_{\mathcal{O}}$ contributes
-    via its cycle-holonomy character at $t^{L_{\mathcal{O}}}$.
+    For each permutation `gamma in Gamma`, gauge nodes in a cycle `c` of
+    length `L_c = |c|` collapse to a single diagonal gauge subgroup `G_{u_0}`
+    with F-term denominator graded at `t^(2 L_c)`, while each directed edge
+    orbit `O` of length `L_O` contributes via its cycle-holonomy character at
+    `t^(L_O)`.
 
     Args:
-        quiver (Quiver): The quiver diagram $\mathcal{Q}$.
-        order (int): Maximum truncation degree in $t$. Defaults to 10.
-        refined (bool | Sequence[int]): If True, retains $\Gamma$-invariant
+        quiver (Quiver): The quiver diagram `Q`.
+        order (int): Maximum truncation degree in `t`. Defaults to 10.
+        refined (bool | Sequence[int]): If True, retains `Gamma`-invariant
             flavor fugacities. If a collection of flavor node indices, refines
-            only their $\Gamma$-orbits. Defaults to False.
+            only their `Gamma`-orbits. Defaults to False.
         unrefine_nodes (Sequence[int] | None, optional): Flavor node indices to
             exclude from refinement. Defaults to None.
         fugacities (dict | Sequence | str | None, optional): Custom flavor
-            fugacity mapping ``{node_idx: symbols}`` or symbol list. Defaults
+            fugacity mapping `{node_idx: symbols}` or symbol list. Defaults
             to None.
-        as_list (bool): If True, returns a dense list of coefficients per $t^n$.
+        as_list (bool): If True, returns a dense list of coefficients per `t^n`.
             Defaults to False.
         group (str | Sequence | None, optional): Discrete wreathing subgroup
-            $\Gamma \subset \text{Aut}(\mathcal{Q})$ (group name,
-            :class:`SymmetryGroup`, single cycle list, or list of permutation
-            elements). If None and ``generators`` is None, uses the full
-            automorphism group $\text{Aut}(\mathcal{Q})$. Defaults to None.
+            `Gamma subset Aut(Q)` (group name, `SymmetryGroup`, single cycle
+            list, or list of permutation elements). If None and `generators`
+            is None, uses the full automorphism group `Aut(Q)`. Defaults to
+            None.
         generators (list | None, optional): Permutation generators used to
-            construct $\Gamma$ when ``group`` is None. Defaults to None.
+            construct `Gamma` when `group` is None. Defaults to None.
         decoupling_node (int | bool | None, optional): Unitary node index (or
-            boolean toggle) at which an overall $\text{U}(1)$ factor is
-            decoupled in unframed unitary quivers. Defaults to None (automatic).
+            boolean toggle) at which an overall U(1) factor is decoupled in
+            unframed unitary quivers. Defaults to None (automatic).
         double_charge (bool, optional): If True, rescales the R-charge grading
-            $t \to t^2$ in the returned :class:`SeriesResult`. Defaults to
-            False.
+            `t -> t^2` in the returned `SeriesResult`. Defaults to False.
         max_mem_gb (float): Minimum free memory required to continue
             computation, in GB. Defaults to 0.0.
-        max_terms (int): Maximum number of terms allowed in ``PolySeries``
+        max_terms (int): Maximum number of terms allowed in `PolySeries`
             accumulators. Defaults to 10_000_000.
         verbose (bool): If True, prints integration progress. Defaults to False.
         slansky (bool): If True, uses the Slansky ordering convention for

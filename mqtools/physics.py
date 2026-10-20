@@ -1,4 +1,4 @@
-r"""Physical invariants and moduli space dimensions for quiver gauge theories.
+"""Physical invariants and moduli space dimensions for quiver gauge theories.
 
 Computes node balance vectors, global flavor symmetry ranks, and exact
 Higgs and Coulomb branch quaternionic dimensions for 3d N=4 gauge theories.
@@ -20,22 +20,22 @@ def _unpack_edge_weight(
     is_u_flavor: bool = False,
     is_v_flavor: bool = False,
 ) -> tuple[int, int, int]:
-    """Unpack an edge weight into ``(multiplicity, q_u, q_v)``.
+    """Unpack an edge weight into `(multiplicity, q_u, q_v)`.
 
     Args:
-        w (int | tuple[int, ...]): Raw edge weight stored on a ``Quiver``
+        w (int | tuple[int, ...]): Raw edge weight stored on a `Quiver`
             multigraph edge, given either as an integer multiplicity or as a
             charge tuple.
         u (int): First endpoint node index of the edge.
         v (int): Second endpoint node index of the edge.
-        is_u_flavor (bool, optional): Whether ``u`` is a flavor node
-            (``u < 0``). Defaults to ``False``.
-        is_v_flavor (bool, optional): Whether ``v`` is a flavor node
-            (``v < 0``). Defaults to ``False``.
+        is_u_flavor (bool, optional): Whether `u` is a flavor node (`u < 0`).
+            Defaults to `False`.
+        is_v_flavor (bool, optional): Whether `v` is a flavor node (`v < 0`).
+            Defaults to `False`.
 
     Returns:
-        tuple[int, int, int]: Unpacked ``(multiplicity, q_u, q_v)`` tuple
-        aligned with endpoints ``u`` and ``v``.
+        tuple[int, int, int]: Unpacked `(multiplicity, q_u, q_v)` tuple
+        aligned with endpoints `u` and `v`.
     """
     if not isinstance(w, tuple):
         return int(w), 1, 1
@@ -65,8 +65,8 @@ def _has_non_unit_charges(quiver: Quiver) -> bool:
             edges are inspected.
 
     Returns:
-        bool: ``True`` if any edge carries a hypermultiplet charge different
-        from 1, ``False`` otherwise.
+        bool: `True` if any edge carries a hypermultiplet charge different
+        from 1, `False` otherwise.
     """
     for u, v, data in quiver.graph.edges(data=True):
         w = data.get("weight", 1)
@@ -82,25 +82,24 @@ def _has_non_unit_charges(quiver: Quiver) -> bool:
 
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
-    r"""Compute node excess for a single gauge node from algebra and neighbors.
+    """Compute node excess for a single gauge node from algebra and neighbors.
 
-    The excess number $e_i$ measures the flavor balance at node $i$:
+    The excess number e_i measures the flavor balance at node i:
 
-    * $\mathrm{U}(N)$: $e_{\mathrm{U}(N)} = N_f - 2N$
-    * $\mathrm{SU}(N)$: $e_{\mathrm{SU}(N)} = N_f - 2N + 1$
-    * $\mathrm{SO}(N)$: $e_{\mathrm{SO}(N)} = \lfloor N_f / 2 \rfloor - N + 1$
-    * $\mathrm{USp}(2r)$:
-      $e_{\mathrm{USp}(2r)} = \lfloor N_f / 2 \rfloor - 2r - 1$
+    * U(N): e_i = N_f - 2N
+    * SU(N): e_i = N_f - 2N + 1
+    * SO(N): e_i = floor(N_f / 2) - N + 1
+    * USp(2r): e_i = floor(N_f / 2) - 2r - 1
 
-    where $N_f$ is the sum of neighbor fundamental dimensions $N_j$ weighted by
-    edge multiplicity, charge $q_i$, and self-loop adjoint contributions.
+    where N_f is the sum of neighbor fundamental dimensions N_j weighted by
+    edge multiplicity, charge q_i, and self-loop adjoint contributions.
 
     Args:
         quiver (Quiver): The quiver object.
         node_idx (int): Graph index of the target node.
 
     Returns:
-        int: Computed excess number $e_i$.
+        int: Computed excess number e_i.
     """
     node_data = quiver.graph.nodes[node_idx]["data"]
 
@@ -141,15 +140,15 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
 def compute_excess(quiver: Quiver) -> dict[int, int]:
     """Compute and assign excess numbers for all gauge nodes in the quiver.
 
-    Updates ``excess_number`` in place on every gauge node (setting flavor
-    nodes to ``None``) and returns a dictionary mapping gauge node indices to
+    Updates `excess_number` in place on every gauge node (setting flavor
+    nodes to `None`) and returns a dictionary mapping gauge node indices to
     their computed excess numbers.
 
     Args:
         quiver (Quiver): The quiver object to update.
 
     Returns:
-        dict[int, int]: Mapping ``{gauge_node_id: excess_number}``.
+        dict[int, int]: Mapping `{gauge_node_id: excess_number}`.
     """
     excess_map: dict[int, int] = {}
     for i in sorted(quiver.graph.nodes()):
@@ -164,14 +163,12 @@ def compute_excess(quiver: Quiver) -> dict[int, int]:
 
 
 def dim_cb(quiver: Quiver) -> int:
-    r"""Compute the quaternionic dimension of the Coulomb branch.
+    """Compute the quaternionic dimension of the Coulomb branch.
 
-    Evaluates $\dim_{\mathbb{H}} \mathcal{C} = \sum_{v \in \text{gauge}} r_v
-    - \delta_{\text{decouple}}$, where $r_v$ is the Cartan rank of gauge node
-    $v$ ($N$ for $\mathrm{U}(N)$, $N-1$ for $\mathrm{SU}(N)$, $\lfloor N/2
-    \rfloor$ for $\mathrm{SO}(N)$, $r$ for $\mathrm{USp}(2r)$) and
-    $\delta_{\text{decouple}} = 1$ if and only if the quiver is unframed,
-    every gauge node is $\mathrm{U}(N)$, and all edges carry equal charges.
+    Evaluates dim_H(C) = sum_{v in gauge} r_v - delta_decouple, where r_v is
+    the Cartan rank of gauge node v (N for U(N), N-1 for SU(N), floor(N/2) for
+    SO(N), r for USp(2r)) and delta_decouple = 1 if and only if the quiver is
+    unframed, every gauge node is U(N), and all edges carry equal charges.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -196,16 +193,15 @@ def dim_cb(quiver: Quiver) -> int:
 
 
 def dim_hb(quiver: Quiver) -> int:
-    r"""Compute the quaternionic dimension of the Higgs branch.
+    """Compute the quaternionic dimension of the Higgs branch.
 
-    Evaluates $\dim_{\mathbb{H}} \mathcal{H} = n_H - n_V$ across unitary,
-    special unitary, orthosymplectic, and mixed unitary-orthosymplectic
-    quivers. Each gauge node $G_i$ contributes $\dim(G_i)$ to $n_V$ ($N^2$ for
-    $\mathrm{U}(N)$, $N^2 - 1$ for $\mathrm{SU}(N)$, $N(N-1)/2$ for
-    $\mathrm{SO}(N)$, $r(2r+1)$ for $\mathrm{USp}(2r)$), self-loops `@`
-    contribute $a_{ii} \dim(G_i)$ to $n_H$, and an overall $\mathrm{U}(1)$
-    decouples ($-1$ to $n_V$) when all gauge nodes are $\mathrm{U}(N)$, no
-    flavor nodes are present, and all edges carry equal charges.
+    Evaluates dim_H(H) = n_H - n_V across unitary, special unitary,
+    orthosymplectic, and mixed unitary-orthosymplectic quivers. Each gauge
+    node G_i contributes dim(G_i) to n_V (N^2 for U(N), N^2 - 1 for SU(N),
+    N(N-1)/2 for SO(N), r(2r+1) for USp(2r)), self-loops `@` contribute
+    a_ii dim(G_i) to n_H, and an overall U(1) decouples (-1 to n_V) when all
+    gauge nodes are U(N), no flavor nodes are present, and all edges carry
+    equal charges.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -291,7 +287,7 @@ def validate_excess(quiver: Quiver, strict: bool = False) -> None:
             found. Defaults to False.
 
     Raises:
-        ValueError: If ``strict`` is True and the quiver is underbalanced.
+        ValueError: If `strict` is True and the quiver is underbalanced.
     """
     ub_nodes = [
         i
@@ -306,19 +302,18 @@ def validate_excess(quiver: Quiver, strict: bool = False) -> None:
 
 
 def classify_quiver(quiver: Quiver) -> str:
-    r"""Classify quiver balance from the excess numbers of its gauge nodes.
+    """Classify quiver balance from the excess numbers of its gauge nodes.
 
     Classes:
-        - ``'Good'``: All gauge nodes satisfy $e_i \ge 0$.
-        - ``'Ugly'``: At least one gauge node has $e_i = -1$ and none has
-          $e_i < -1$.
-        - ``'Bad'``: At least one gauge node has $e_i < -1$.
+        - `'Good'`: All gauge nodes satisfy e_i >= 0.
+        - `'Ugly'`: At least one gauge node has e_i = -1 and none has e_i < -1.
+        - `'Bad'`: At least one gauge node has e_i < -1.
 
     Args:
         quiver (Quiver): The quiver object to classify.
 
     Returns:
-        str: Classification label (``'Good'``, ``'Bad'``, or ``'Ugly'``).
+        str: Classification label (`'Good'`, `'Bad'`, or `'Ugly'`).
     """
     has_ugly = False
     for _i, node in quiver.graph.nodes(data=True):

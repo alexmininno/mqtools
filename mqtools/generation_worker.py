@@ -1,4 +1,4 @@
-r"""Multiprocessing worker routines for parallel quiver generation pipelines.
+"""Multiprocessing worker routines for parallel quiver generation pipelines.
 
 Executes distributed quiver deformations, canonical isomorphism hashing, and
 database export across worker subprocesses.
@@ -88,7 +88,7 @@ def process_hb_seeds(
     current_max_depth: int,
     output_dir: str,
 ) -> str:
-    """Process seed quivers for a specific Higgs branch dimension ``hb``.
+    """Process seed quivers for a specific Higgs branch dimension `hb`.
 
     Args:
         hb (int): Higgs branch dimension.

@@ -1,4 +1,4 @@
-r"""Auxiliary polynomials and Dynkin representation helpers for Higgs branches.
+"""Auxiliary polynomials and Dynkin representation helpers for Higgs branches.
 
 Provides residue polynomial classes and Dynkin label generators for fundamental
 and adjoint representations of classical and exceptional gauge algebras.
@@ -228,19 +228,19 @@ def higgs_bifundamental_character(
     v_fugacities: Sequence[Any],
     slansky: bool = False,
 ) -> Any:
-    r"""Evaluates the character polynomial for a bifundamental hypermultiplet.
+    """Evaluates the character polynomial for a bifundamental hypermultiplet.
 
-    The character is given by $\chi_U \chi_{\bar{V}} + \chi_{\bar{U}} \chi_V$.
+    The character is given by `chi_U chi_{bar(V)} + chi_{bar(U)} chi_V`.
 
     Args:
-        u_algebra (str): Lie algebra identifier $\mathfrak{g}_u$ of node $u$.
-        u_highest_weight (Sequence[int]): Dominant highest weight $\lambda_u$.
-        v_algebra (str): Lie algebra identifier $\mathfrak{g}_v$ of node $v$.
-        v_highest_weight (Sequence[int]): Dominant highest weight $\lambda_v$.
+        u_algebra (str): Lie algebra identifier `g_u` of node `u`.
+        u_highest_weight (Sequence[int]): Dominant highest weight `lambda_u`.
+        v_algebra (str): Lie algebra identifier `g_v` of node `v`.
+        v_highest_weight (Sequence[int]): Dominant highest weight `lambda_v`.
         u_fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables for
-            node $u$.
+            node `u`.
         v_fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables for
-            node $v$.
+            node `v`.
         slansky (bool, optional): If True, uses Slansky Dynkin numbering.
             Defaults to False.
 

@@ -1,4 +1,4 @@
-r"""General utility routines for sorting and formatting algebra labels.
+"""General utility routines for sorting and formatting algebra labels.
 
 Provides canonical sorting functions for classical and exceptional Lie algebra
 series according to standard classification precedence.
@@ -17,20 +17,19 @@ def symbols(
     positive: bool = True,
     **assumptions: Any,
 ) -> Any:
-    r"""Constructs SymPy symbolic variables for grading and fugacities.
+    """Constructs SymPy symbolic variables for grading and fugacities.
 
-    Variables are instantiated with ``positive=True`` by default to match the
+    Variables are instantiated with `positive=True` by default to match the
     positivity convention used for topological and flavor fugacities
-    $z_i, x_i \in \mathbb{R}_{>0}$ across Hilbert series and Weyl character
-    evaluations.
+    z_i, x_i in R_{>0} across Hilbert series and Weyl character evaluations.
 
     Args:
         names (str | Sequence[str]): Space- or comma-delimited symbol names,
-            range specifications (e.g. ``"z0:3"``), or a sequence of strings.
-        positive (bool, optional): If True, assigns ``positive=True`` unless
-            conflicting sign assumptions are specified in ``assumptions``. If
+            range specifications (e.g. `"z0:3"`), or a sequence of strings.
+        positive (bool, optional): If True, assigns `positive=True` unless
+            conflicting sign assumptions are specified in `assumptions`. If
             False, omits the positivity constraint. Defaults to True.
-        assumptions (Any): Keyword assumptions forwarded to ``sympy.symbols``.
+        assumptions (Any): Keyword assumptions forwarded to `sympy.symbols`.
 
     Returns:
         sp.Symbol | tuple[sp.Symbol, ...] | list[sp.Symbol]: The instantiated
@@ -50,17 +49,17 @@ def var(
     positive: bool = True,
     **assumptions: Any,
 ) -> Any:
-    r"""Constructs SymPy symbolic variables (alias for ``symbols``).
+    """Constructs SymPy symbolic variables (alias for `symbols`).
 
-    Instantiates symbolic grading variables or fugacities with ``positive=True``
+    Instantiates symbolic grading variables or fugacities with `positive=True`
     by default without mutating the caller's global namespace.
 
     Args:
         names (str | Sequence[str]): Space- or comma-delimited symbol names,
             range specifications, or a sequence of strings.
-        positive (bool, optional): If True, assigns ``positive=True`` to the
+        positive (bool, optional): If True, assigns `positive=True` to the
             generated symbols. Defaults to True.
-        assumptions (Any): Keyword assumptions forwarded to ``sympy.symbols``.
+        assumptions (Any): Keyword assumptions forwarded to `sympy.symbols`.
 
     Returns:
         sp.Symbol | tuple[sp.Symbol, ...] | list[sp.Symbol]: The instantiated
@@ -94,8 +93,7 @@ def sort_algebra_labels(labels: list[str]) -> list[str]:
             label (str): Algebra label string.
 
         Returns:
-            tuple[int, int, str]: Tuple ``(series_priority, is_affine,
-            label)``.
+            tuple[int, int, str]: Tuple `(series_priority, is_affine, label)`.
         """
         match = re.search(r"^([A-G])", label)
         if match:
@@ -109,20 +107,20 @@ def sort_algebra_labels(labels: list[str]) -> list[str]:
 
 
 def dual_partition(partition: list[int]) -> list[int]:
-    r"""Computes the transpose partition $\lambda^T$ of a partition $\lambda$.
+    """Computes the transpose partition lambda^T of a partition lambda.
 
-    For a non-increasing partition $\lambda = [\lambda_1, \dots, \lambda_k]$
-    with $\lambda_1 \ge \dots \ge \lambda_k > 0$, the dual partition
-    $\lambda^T = [\lambda_1^T, \dots, \lambda_{\lambda_1}^T]$ has parts
-    $\lambda_j^T = |\{i \mid \lambda_i \ge j\}|$ for $1 \le j \le \lambda_1$.
+    For a non-increasing partition lambda = [lambda_1, ..., lambda_k] with
+    lambda_1 >= ... >= lambda_k > 0, the dual partition
+    lambda^T = [lambda_1^T, ..., lambda_{lambda_1}^T] has parts
+    lambda_j^T = |{i | lambda_i >= j}| for 1 <= j <= lambda_1.
 
     Args:
-        partition (list[int]): Input integer partition $\lambda$. Zero parts
-            are ignored and non-zero parts are sorted in descending order
-            before transposition.
+        partition (list[int]): Input integer partition lambda. Zero parts are
+            ignored and non-zero parts are sorted in descending order before
+            transposition.
 
     Returns:
-        list[int]: The transpose partition $\lambda^T$ in non-increasing order.
+        list[int]: The transpose partition lambda^T in non-increasing order.
     """
     p = sorted([x for x in partition if x > 0], reverse=True)
     if not p:
@@ -140,17 +138,17 @@ _INLINE_FLAVOR_RE = re.compile(r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\])\s*\)$")
 def _parse_single_node_token(
     token: str,
 ) -> tuple[Any, int, Any | None]:
-    """Parse a single node token (with optional ``@`` loop or inline flavor).
+    """Parse a single node token (with optional `@` loop or inline flavor).
 
     Args:
         token (str): Node specification token.
 
     Returns:
         tuple[Any, int, Any | None]: Tuple
-            ``(node, self_loop_weight, inline_flavor_node)``.
+            `(node, self_loop_weight, inline_flavor_node)`.
 
     Raises:
-        ValueError: If ``token`` cannot be parsed as a valid node
+        ValueError: If `token` cannot be parsed as a valid node
             specification.
     """
     from .core import QuiverNode
@@ -188,7 +186,7 @@ def _parse_edge_connector(conn: str) -> int | tuple[int, int]:
         int | tuple[int, int]: Edge multiplicity or directed charge tuple.
 
     Raises:
-        ValueError: If ``conn`` is not a supported edge connector.
+        ValueError: If `conn` is not a supported edge connector.
     """
     c = conn.strip()
     if c == "-":
@@ -217,7 +215,7 @@ def _parse_quiver_string(
             weighted edge list.
 
     Raises:
-        ValueError: If ``spec`` contains an empty or malformed node or edge
+        ValueError: If `spec` contains an empty or malformed node or edge
             token.
     """
     parts = _EDGE_TOKEN_RE.split(spec.strip())
@@ -567,10 +565,10 @@ def _compute_tikz_positions(
 
 
 def tikz_preamble() -> str:
-    r"""Return the standard LaTeX preamble and ``\tikzset`` for quiver diagrams.
+    r"""Return the standard LaTeX preamble and `\tikzset` for quiver diagrams.
 
     Returns:
-        str: LaTeX package imports and ``\tikzset`` style definitions.
+        str: LaTeX package imports and `\tikzset` style definitions.
     """
     return (
         "% =================================================================="
@@ -746,23 +744,23 @@ def to_tikz(
     show_excess: bool = False,
     filename: str | None = None,
 ) -> str:
-    r"""Export a Quiver object to a LaTeX TikZ ``tikzpicture`` code block.
+    r"""Export a Quiver object to a LaTeX TikZ `tikzpicture` code block.
 
     Args:
         quiver (Quiver): The quiver to export.
         include_preamble (bool): If True, prepend the standard LaTeX package
-            and ``\tikzset`` definitions. Defaults to False.
-        baseline (str): TikZ baseline option. Defaults to ``"0"``.
-        font (str): TikZ font command. Defaults to ``r"\footnotesize"``.
-        style (str): Visual style preset. Defaults to ``"hanany-witten"``.
-        scale (float): Coordinate spacing in centimeters. Defaults to ``1.5``.
+            and `\tikzset` definitions. Defaults to False.
+        baseline (str): TikZ baseline option. Defaults to `"0"`.
+        font (str): TikZ font command. Defaults to `r"\footnotesize"`.
+        style (str): Visual style preset. Defaults to `"hanany-witten"`.
+        scale (float): Coordinate spacing in centimeters. Defaults to `1.5`.
         show_excess (bool): If True, annotate gauge nodes with excess numbers.
             Defaults to False.
-        filename (str | None): Optional file path to save the ``.tex`` output.
+        filename (str | None): Optional file path to save the `.tex` output.
             Defaults to None.
 
     Returns:
-        str: Complete TikZ ``tikzpicture`` source string.
+        str: Complete TikZ `tikzpicture` source string.
     """
     return _export_quiver_tikz(
         quiver,

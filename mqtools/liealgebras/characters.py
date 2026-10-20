@@ -39,23 +39,23 @@ __all__ = [
 
 
 def star_product(matrix, fugacities):
-    r"""Evaluate monomial product along weight or root matrix rows.
+    """Evaluate monomial product along weight or root matrix rows.
 
     Given a matrix or iterable `matrix` where each row corresponds to a root or
-    weight vector $\alpha$, this function computes the Laurent monomial
-    $\prod_i x_i^{\alpha_i}$ for each row, mapping lattice coordinates to
+    weight vector `alpha`, this function computes the Laurent monomial
+    `prod_i x_i**(alpha_i)` for each row, mapping lattice coordinates to
     monomials in the specified fugacities.
 
     Args:
         matrix (Iterable[Sequence[int | float]]): Matrix or iterable of
             weight/root vectors, where each row represents integer or rational
-            coordinates $(\alpha_1, \dots, \alpha_r)$.
+            coordinates `(alpha_1, ..., alpha_r)`.
         fugacities (Sequence[sp.Expr | sp.Symbol] | sp.Expr): Fugacity
-            variables $(x_1, \dots, x_r)$. If a single variable or symbol is
+            variables `(x_1, ..., x_r)`. If a single variable or symbol is
             provided, it is treated as a single-element list.
 
     Returns:
-        list[sp.Expr]: List of symbolic monomials $\prod_i x_i^{\alpha_i}$
+        list[sp.Expr]: List of symbolic monomials `prod_i x_i**(alpha_i)`
         evaluated for each row in `matrix`.
     """
     if not isinstance(fugacities, (list, tuple)):
@@ -71,10 +71,10 @@ def star_product(matrix, fugacities):
 
 
 def _fug_roots(algebra, fugacities, slansky: bool = False):
-    r"""Evaluate non-zero root fugacity sum for a Lie algebra.
+    """Evaluate non-zero root fugacity sum for a Lie algebra.
 
-    Evaluates the sum over all non-zero roots $\alpha \in \Phi$ of the
-    corresponding fugacity monomials $\prod_i x_i^{\alpha_i}$.
+    Evaluates the sum over all non-zero roots `alpha in Phi` of the
+    corresponding fugacity monomials `prod_i x_i**(alpha_i)`.
     Cartan elements (which evaluate to 1) are explicitly excluded from the
     summation.
 
@@ -82,14 +82,14 @@ def _fug_roots(algebra, fugacities, slansky: bool = False):
         algebra (str | RootSpace): Lie algebra identifier (e.g., "A2", "E6") or
             an existing `RootSpace` instance.
         fugacities (Sequence[sp.Expr | sp.Symbol]): Ordered list of fugacity
-            variables $(x_1, \dots, x_r)$ matching the rank of the algebra.
+            variables `(x_1, ..., x_r)` matching the rank of the algebra.
         slansky (bool, optional): If True, permutes the Dynkin root coordinates
             to match the Slansky Dynkin labeling convention rather than
             Bourbaki. Defaults to False.
 
     Returns:
         sp.Expr: Symbolic sum
-        $\sum_{\alpha \in \Phi \setminus \{0\}} \prod_i x_i^{\alpha_i}$.
+        `sum_{alpha != 0 in Phi} prod_i x_i**(alpha_i)`.
     """
     if isinstance(algebra, str):
         if algebra == "U1":
@@ -117,9 +117,9 @@ def _fug_roots(algebra, fugacities, slansky: bool = False):
 
 
 def _fug_rep(algebra, highest_weight, fugacities, slansky: bool = False):
-    r"""Generate weight monomials for a Lie algebra representation.
+    """Generate weight monomials for a Lie algebra representation.
 
-    Generates the list of weight monomials $\prod_i x_i^{w_i}$ for a
+    Generates the list of weight monomials `prod_i x_i**(w_i)` for a
     representation of the Lie algebra characterized by the highest
     weight `highest_weight`. Weights are expanded according to their
     multiplicities.
@@ -130,13 +130,13 @@ def _fug_rep(algebra, highest_weight, fugacities, slansky: bool = False):
         highest_weight (Sequence[int]): Highest weight Dynkin labels specifying
             the irreducible representation.
         fugacities (Sequence[sp.Expr | sp.Symbol]): Ordered list of fugacity
-            variables $(x_1, \dots, x_r)$ matching the rank of the algebra.
+            variables `(x_1, ..., x_r)` matching the rank of the algebra.
         slansky (bool, optional): If True, interprets and processes Dynkin
             labels in the Slansky convention rather than Bourbaki. Defaults
             to False.
 
     Returns:
-        list[sp.Expr]: List of weight monomials $\prod_i x_i^{w_i}$ with
+        list[sp.Expr]: List of weight monomials `prod_i x_i**(w_i)` with
         elements duplicated according to their weight multiplicities.
     """
     if isinstance(algebra, str):
@@ -174,18 +174,18 @@ def _coerce_character_fugacities(
     expr: sp.Expr | object = None,
     default_prefix: str = "z",
 ) -> list[sp.Symbol]:
-    """Coerce a fugacity argument into an ordered list of ``sp.Symbol``.
+    """Coerce a fugacity argument into an ordered list of `sp.Symbol`.
 
     Args:
         fugacities (list | tuple | sp.Symbol | str | None): Fugacity
             specification (sequence of symbols/names, prefix string, or
-            ``None``).
+            `None`).
         rank (int): Target Cartan rank.
         expr (sp.Expr | object, optional): Optional symbolic expression or
-            ``SeriesResult`` from which existing ``sp.Symbol`` instances are
-            matched. Defaults to ``None``.
+            `SeriesResult` from which existing `sp.Symbol` instances are
+            matched. Defaults to `None`.
         default_prefix (str, optional): Default symbol prefix when
-            ``fugacities`` is ``None``. Defaults to ``"z"``.
+            `fugacities` is `None`. Defaults to `"z"`.
 
     Returns:
         list[sp.Symbol]: Ordered list of fugacity symbols.
@@ -272,12 +272,12 @@ def _coerce_character_fugacities(
 def irrep_character(
     algebra, highest_weight, fugacities=None, slansky: bool = False
 ):
-    r"""Compute representation character polynomial.
+    """Compute representation character polynomial.
 
-    Computes the character $\chi_R = \sum_{w \in R} m_w \prod_i z_i^{w_i}$ of
-    the irreducible representation $R$ of the Lie algebra characterized by the
+    Computes the character `chi_R = sum_{w in R} m_w prod_i z_i**(w_i)` of
+    the irreducible representation `R` of the Lie algebra characterized by the
     highest weight `highest_weight`. If no fugacity variables are provided,
-    generic symbols $z_1, \dots, z_r$ are generated.
+    generic symbols `z_1, ..., z_r` are generated.
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier (e.g., "A2", "E6") or
@@ -285,16 +285,16 @@ def irrep_character(
         highest_weight (Sequence[int]): Highest weight Dynkin labels specifying
             the irreducible representation.
         fugacities (Sequence[sp.Expr | sp.Symbol | str] | str, optional):
-            Ordered list of fugacity variables $(z_1, \dots, z_r)$ or a string
-            prefix such as ``"x"``. If None, variables ``z1, z2, ...`` are
+            Ordered list of fugacity variables `(z_1, ..., z_r)` or a string
+            prefix such as `"x"`. If None, variables `z1, z2, ...` are
             dynamically constructed. Defaults to None.
         slansky (bool, optional): If True, interprets and evaluates the Dynkin
             labels in the Slansky convention rather than Bourbaki. Defaults
             to False.
 
     Returns:
-        SeriesResult: Character polynomial $\chi_R(z)$ wrapped in
-        ``SeriesResult``.
+        SeriesResult: Character polynomial `chi_R(z)` wrapped in
+        `SeriesResult`.
     """
     from mqtools.hilbert_series.result import SeriesResult
 
@@ -313,9 +313,9 @@ def irrep_character(
 
 
 def adjoint_character(algebra, fugacities=None, slansky: bool = False):
-    r"""Compute adjoint representation character for Lie algebra configurations.
+    """Compute adjoint representation character for Lie algebra configurations.
 
-    Evaluates the character $\chi_{\mathrm{adj}}(z)$ of the adjoint
+    Evaluates the character `chi_adj(z)` of the adjoint
     representation for the simple Lie algebra or composite direct sum specified
     by `algebra` (e.g., "A2", "E6", "U1", or "A1 + A2").
 
@@ -328,14 +328,14 @@ def adjoint_character(algebra, fugacities=None, slansky: bool = False):
             sum string, or a `RootSpace` instance.
         fugacities (Sequence[sp.Expr | sp.Symbol | str] | str | None, optional):
             Ordered list of fugacity variables matching the total rank of the
-            algebra, or a string prefix such as ``"x"``. If None, variables
-            ``z1, z2, ...`` are dynamically generated. Defaults to None.
+            algebra, or a string prefix such as `"x"`. If None, variables
+            `z1, z2, ...` are dynamically generated. Defaults to None.
         slansky (bool, optional): If True, evaluates in the Slansky Dynkin
             labeling convention rather than Bourbaki. Defaults to False.
 
     Returns:
         SeriesResult: Adjoint representation character polynomial wrapped in
-        ``SeriesResult``.
+        `SeriesResult`.
     """
     from mqtools.hilbert_series.result import SeriesResult
 
@@ -373,23 +373,23 @@ def adjoint_character(algebra, fugacities=None, slansky: bool = False):
 def make_character(
     configs, fugacities=None, third_arg=None, slansky: bool = False
 ):
-    r"""Evaluate composite characters for algebra configs or weight dicts.
+    """Evaluate composite characters for algebra configs or weight dicts.
 
-    Supports both ``make_character(["A2 + U1", "B2"], fugacities)`` (returning a
-    list of adjoint characters) and ``make_character("A1", {1: [2]}, "x")``
+    Supports both `make_character(["A2 + U1", "B2"], fugacities)` (returning a
+    list of adjoint characters) and `make_character("A1", {1: [2]}, "x")`
     (constructing a linear combination of irreducible characters from a
-    ``{multiplicity: highest_weight}`` or ``{highest_weight: multiplicity}``
+    `{multiplicity: highest_weight}` or `{highest_weight: multiplicity}`
     dictionary).
 
     Args:
-        configs: Algebra configuration string(s) (e.g. ``["A2 + U1", "B2"]``)
-            or a single algebra string when ``fugacities`` is a weight
+        configs: Algebra configuration string(s) (e.g. `["A2 + U1", "B2"]`)
+            or a single algebra string when `fugacities` is a weight
             dictionary.
-        fugacities: Fugacity variables (or weight dictionary when ``configs`` is
-            an algebra string). Defaults to ``None``.
+        fugacities: Fugacity variables (or weight dictionary when `configs` is
+            an algebra string). Defaults to `None`.
         third_arg: Optional fugacity specification when called as
-            ``make_character(algebra, weight_dict, fugacities)``. Defaults to
-            ``None``.
+            `make_character(algebra, weight_dict, fugacities)`. Defaults to
+            `None`.
         slansky (bool, optional): If True, uses the Slansky convention. Defaults
             to False.
 
@@ -433,21 +433,21 @@ def haar_measure(
     """Return Haar measure and variables for the specified algebra.
 
     Implementation matches LieART positive roots mapping. Supports both
-    two-argument calls ``haar_measure("SU", 3)`` and single-string Cartan or
-    physics notation ``haar_measure("A2")``, ``haar_measure("SU(3)")``,
-    ``haar_measure("SO(5)")``, ``haar_measure("USp(4)")``.
+    two-argument calls `haar_measure("SU", 3)` and single-string Cartan or
+    physics notation `haar_measure("A2")`, `haar_measure("SU(3)")`,
+    `haar_measure("SO(5)")`, `haar_measure("USp(4)")`.
 
     Args:
         algebra: Algebra family ("U", "SU", "USp", "SO", "E", "F", "G") or
             complete Cartan/physics string ("A2", "SU(3)", "SO(5)", "E6").
-        rank: Rank parameter (N). Optional when encoded in ``algebra``.
+        rank: Rank parameter (N). Optional when encoded in `algebra`.
         epsilon: 0 for SO(2N), 1 for SO(2N+1). Ignored for other algebras.
         fugacity_prefix: Prefix for the fugacities (default 'z').
         slansky: If True, evaluates the Haar measure in the Slansky basis.
 
     Returns:
         tuple[sp.Expr | int, list[sp.Symbol]]: Tuple
-            ``(measure_expr, variables_list)``.
+            `(measure_expr, variables_list)`.
 
     Raises:
         ValueError: If an odd dimension is passed for a `USp`/`Sp` algebra.
@@ -640,19 +640,19 @@ def haar_measure(
 
 
 def monomial_coefficient(expr, fugacities, exponents=None):
-    r"""Extract coefficient of monomial from a polynomial expression.
+    """Extract coefficient of monomial from a polynomial expression.
 
     Extracts the coefficient of the monomial
-    $\prod_i \text{fugacities}_i^{\text{exponents}_i}$ from the polynomial
+    `prod_i fugacities_i**(exponents_i)` from the polynomial
     expression `expr`.
 
     Args:
         expr (sp.Expr | SeriesResult): Multivariate polynomial expression.
         fugacities (Sequence[sp.Symbol | str] | dict): Ordered sequence of
-            fugacity variables, or a dictionary ``{var: exponent}`` when
-            ``exponents is None``.
+            fugacity variables, or a dictionary `{var: exponent}` when
+            `exponents is None`.
         exponents (Sequence[int] | int | None, optional): Target exponent tuple
-            matching ``fugacities``. Defaults to ``None``.
+            matching `fugacities`. Defaults to `None`.
 
     Returns:
         sp.Expr: Extracted coefficient of the target monomial.
@@ -688,7 +688,7 @@ def monomial_coefficient(expr, fugacities, exponents=None):
 def highest_weights_from(
     expr, fugacities=None, algebra="A", slansky: bool = False
 ):
-    r"""Identify highest weights of character polynomial for a Lie algebra.
+    """Identify highest weights of character polynomial for a Lie algebra.
 
     Identifies the highest weights of the character polynomial `expr` for the
     specified `algebra`. It extracts all weight vectors and determines the
@@ -698,8 +698,8 @@ def highest_weights_from(
         expr (sp.Expr | SeriesResult): Character polynomial expanded in
             `fugacities`.
         fugacities (Sequence[sp.Symbol | str] | str | None, optional): Fugacity
-            variables of the character. If ``None``, auto-detected from
-            ``expr``.
+            variables of the character. If `None`, auto-detected from
+            `expr`.
         algebra (str | RootSpace, optional): Target Lie algebra. Defaults to
             "A".
         slansky (bool, optional): If True, uses the Slansky convention.
@@ -728,7 +728,7 @@ def _composite_weight_system(
 
     Returns:
         list[tuple[tuple[int, ...], int]]: List of
-            ``(weight_tuple, multiplicity)`` pairs across the representation.
+            `(weight_tuple, multiplicity)` pairs across the representation.
     """
     if " + " not in rs.algebra:
         if rs.algebra == "U1":
@@ -765,7 +765,7 @@ def _composite_weight_system(
 def character_decomposition(
     expr, fugacities=None, algebra="A", max_iter=30, slansky: bool = False
 ):
-    r"""Decompose polynomial into a sum of irreducible characters.
+    """Decompose polynomial into a sum of irreducible characters.
 
     Decomposes a polynomial `expr` into a sum of irreducible characters of the
     specified `algebra`. It iteratively identifies highest weights, extracts
@@ -776,8 +776,8 @@ def character_decomposition(
         expr (sp.Expr | SeriesResult): Character polynomial expanded in
             `fugacities`.
         fugacities (Sequence[sp.Symbol | str] | str | None, optional): Fugacity
-            variables of the character. If ``None``, auto-detected from
-            ``expr``.
+            variables of the character. If `None`, auto-detected from
+            `expr`.
         algebra (str | RootSpace, optional): Target Lie algebra. Defaults to
             "A".
         max_iter (int, optional): Maximum peeling iterations. Defaults to 30.
@@ -929,7 +929,7 @@ def character_decomposition(
 def find_fugacity_mapping(
     source_expr, source_fugacities, target_expr, target_fugacities
 ):
-    r"""Determine variable transformation mapping source character to target.
+    """Determine variable transformation mapping source character to target.
 
     Determines the variable transformation from `source_fugacities` to
     `target_fugacities` that maps the character polynomial `source_expr` to
@@ -938,14 +938,14 @@ def find_fugacity_mapping(
     permutation matrix.
 
     Args:
-        source_expr: Source character polynomial in ``source_fugacities``.
+        source_expr: Source character polynomial in `source_fugacities`.
         source_fugacities: Sequence of source fugacity symbols.
-        target_expr: Target character polynomial in ``target_fugacities``.
+        target_expr: Target character polynomial in `target_fugacities`.
         target_fugacities: Sequence of target fugacity symbols.
 
     Returns:
-        dict or None: Mapping from each symbol in ``source_fugacities`` to a
-        monomial in ``target_fugacities``, or ``None`` if no isomorphism is
+        dict or None: Mapping from each symbol in `source_fugacities` to a
+        monomial in `target_fugacities`, or `None` if no isomorphism is
         found.
     """
     from mqtools.hilbert_series.result import SeriesResult
@@ -1232,10 +1232,10 @@ def _compute_inverse_monomial_map(
 class AlgebraMatch(dict):
     """Dictionary subclass representing a global symmetry identification match.
 
-    Preserves all legacy dictionary keys (``"config"``, ``"mapping"``,
-    ``"depth"``) while exposing standardized keys and attributes
-    (``"algebra"``, ``"forward_map"``, ``"inverse_map"``,
-    ``"target_fugacities"``), notebook displays, and a `.rewrite(series)`
+    Preserves all legacy dictionary keys (`"config"`, `"mapping"`,
+    `"depth"`) while exposing standardized keys and attributes
+    (`"algebra"`, `"forward_map"`, `"inverse_map"`,
+    `"target_fugacities"`), notebook displays, and a `.rewrite(series)`
     helper.
     """
 
@@ -1249,11 +1249,11 @@ class AlgebraMatch(dict):
 
         Args:
             data (dict): Raw identification dictionary containing
-                ``"config"``, ``"mapping"``, and ``"depth"``.
+                `"config"`, `"mapping"`, and `"depth"`.
             source_fugacities (list | None, optional): Ordered source fugacity
-                symbols. Defaults to ``None``.
+                symbols. Defaults to `None`.
             target_fugacities (list | None, optional): Ordered target fugacity
-                symbols. Defaults to ``None``.
+                symbols. Defaults to `None`.
         """
         super().__init__(data)
         self["algebra"] = self.get("config", "")
@@ -1347,7 +1347,7 @@ class AlgebraMatch(dict):
         return rewrite_in_fugacities(series, self)
 
     def _repr_latex_(self) -> str:
-        r"""Returns LaTeX summary of the algebra identification.
+        """Returns LaTeX summary of the algebra identification.
 
         Returns:
             str: Inline LaTeX representation string.
@@ -1402,42 +1402,40 @@ def identify_algebra(
     return_all: bool = False,
     verbose: bool = False,
 ):
-    r"""Identify Lie algebra and evaluate fugacity isomorphism map.
+    """Identify Lie algebra and evaluate fugacity isomorphism map.
 
-    Identifies the Lie algebra $\mathfrak{g}$ associated with a character
-    polynomial $\chi(z)$ (or a full Hilbert series, from which the $t^1$ or
-    $t^2$ adjoint coefficient is extracted) and evaluates the isomorphism
-    mapping from source fugacities $z_i$ to simple-root target fugacities $y_j$.
+    Identifies the Lie algebra `g` associated with a character
+    polynomial `chi(z)` (or a full Hilbert series, from which the `t` or
+    `t^2` adjoint coefficient is extracted) and evaluates the isomorphism
+    mapping from source fugacities `z_i` to simple-root target fugacities `y_j`.
 
-    The algorithm evaluates the adjoint dimension $d = \chi(1, \dots, 1)$
+    The algorithm evaluates the adjoint dimension `d = chi(1, ..., 1)`
     and traverses up to four computational depths:
-    - Depth 1: Simple Lie algebra isomorphisms where
-      $\mathrm{rank}(\mathfrak{g}) = k$.
-    - Depth 2: Semisimple direct sum isomorphisms with
-      $\sum \mathrm{rank}(\mathfrak{g}_i) = k$.
-    - Depth 3: Subalgebra branching embeddings $H \subset G$ where
-      $\mathrm{rank}(G) > k$ and $\mathrm{rank}(H) = k$, discovered via
+    - Depth 1: Simple Lie algebra isomorphisms where `rank(g) = k`.
+    - Depth 2: Semisimple direct sum isomorphisms with `sum_i rank(g_i) = k`.
+    - Depth 3: Subalgebra branching embeddings `H <= G` where
+      `rank(G) > k` and `rank(H) = k`, discovered via
       breadth-first search of projection matrices without representation
       peeling.
     - Depth 4: Partial unrefinements mapping higher-rank representations to
-      $k$ fugacities via combinatorial assignment over
-      $\{z_i\} \cup \{1\} \cup \{z_i^{-1}\}$.
+      `k` fugacities via combinatorial assignment over
+      `{z_i} union {1} union {z_i**(-1)}`.
 
     Args:
         expr (sympy.Expr | SeriesResult): Character polynomial expanded in
             source fugacities, or a full Hilbert series.
         source_fugacities (list | str | None, optional): Sequence of symbolic or
-            string variables defining the source fugacity basis. If ``None``,
-            auto-detected from ``expr``.
+            string variables defining the source fugacity basis. If `None`,
+            auto-detected from `expr`.
         target_fugacities (list | str, optional): Sequence of target symbolic or
-            string variables (or a prefix such as ``"y"``) to receive the mapped
-            simple root coordinates. Defaults to $[y_1, \dots, y_k]$.
+            string variables (or a prefix such as `"y"`) to receive the mapped
+            simple root coordinates. Defaults to `[y_1, ..., y_k]`.
         depth (int, optional): Search depth cutoff (1 to 4). Defaults to 2.
         nodes (int or Quiver, optional): Quiver node count or Quiver instance
-            used to physically bound maximal flavor rank and $U(1)$
+            used to physically bound maximal flavor rank and `U(1)`
             multiplicity.
         allow_inverses (bool, optional): If True, admits inverse monomials
-            $z_i^{-1}$ into Depth 4 unrefinement pools. Defaults to False.
+            `z_i**(-1)` into Depth 4 unrefinement pools. Defaults to False.
         return_all (bool, optional): If True, returns a list of all matching
             configurations rather than the singular primary match. Defaults
             to False.
@@ -1448,7 +1446,7 @@ def identify_algebra(
         dict or list[dict] or str: Match dictionary containing algebra
         classification, target coordinate mapping, and branching metadata,
         or a list of such dictionaries if `return_all=True`. Returns
-        "No match found" (or empty list) if unmatched.
+        `"No match found"` (or empty list) if unmatched.
     """
     from mqtools.hilbert_series.result import SeriesResult
 

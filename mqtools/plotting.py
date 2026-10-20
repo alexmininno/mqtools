@@ -1,4 +1,4 @@
-r"""Matplotlib visualization routines for magnetic quivers.
+"""Matplotlib visualization routines for magnetic quivers.
 
 Renders quiver diagrams with gauge and flavor node geometries, rank and algebra
 labels, self-loops, legends, and edge multiplicity annotations.
@@ -34,9 +34,9 @@ def _draw_self_loop(
 
     Args:
         ax (Any): Matplotlib Axes instance.
-        pos_xy (tuple[float, float] | list[float]): Node $(x, y)$ coordinates.
+        pos_xy (tuple[float, float] | list[float]): Node (x, y) coordinates.
         weight (Any): Loop multiplicity or charge tuple. Defaults to 1.
-        edge_color (str): Stroke color of the loop arc. Defaults to ``"black"``.
+        edge_color (str): Stroke color of the loop arc. Defaults to `"black"`.
         font_size (int): Font size for loop multiplicity text. Defaults to 10.
         span (float): Coordinate span of the layout used to scale the loop.
             Defaults to 1.0.
@@ -84,16 +84,16 @@ def _resolve_quiver_layout(
     Args:
         quiver (Quiver): The quiver graph to lay out.
         layout (str | dict[int, tuple[float, float]]): Layout algorithm name
-            (``"auto"``, ``"linear"``, ``"kamada_kawai"``, ``"spring"``,
-            ``"spectral"``, ``"circular"``) or explicit coordinate dictionary.
-            Defaults to ``"auto"``.
+            (`"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`,
+            `"circular"`) or explicit coordinate dictionary. Defaults to
+            `"auto"`.
         layout_seed (int): Random seed for spring layout. Defaults to 42.
 
     Returns:
-        dict[int, tuple[float, float]]: Mapping ``{node_id: (x, y)}``.
+        dict[int, tuple[float, float]]: Mapping `{node_id: (x, y)}`.
 
     Raises:
-        ValueError: If ``layout`` is not a recognized layout mode or
+        ValueError: If `layout` is not a recognized layout mode or
             dictionary.
     """
     if isinstance(layout, dict):
@@ -151,20 +151,19 @@ def _resolve_quiver_layout(
 
 
 def _format_node_plot_label(node_id: int, node: Any, label: str) -> Any:
-    """Format the text label for a quiver node according to ``label`` mode.
+    """Format the text label for a quiver node according to `label` mode.
 
     Args:
         node_id (int): Integer node identifier in the quiver graph.
-        node (Any): :class:`QuiverNode` data instance.
-        label (str): Label mode (``"N"``, ``"rank"``, ``"algebra"``,
-            ``"index"``, ``"excess"``, ``"excess_number"``, ``"cluster"``, or
-            ``"count"``).
+        node (Any): `QuiverNode` data instance.
+        label (str): Label mode (`"N"`, `"rank"`, `"algebra"`, `"index"`,
+            `"excess"`, `"excess_number"`, `"cluster"`, or `"count"`).
 
     Returns:
         Any: Formatted display value or string for the node.
 
     Raises:
-        ValueError: If ``label`` is not a supported label mode.
+        ValueError: If `label` is not a supported label mode.
     """
     mode = label.strip()
     if mode in ("N", "rank"):
@@ -214,23 +213,22 @@ def plot_quiver(
     r"""Plot a magnetic quiver graph using NetworkX and Matplotlib.
 
     Gauge nodes are drawn as circles and flavor nodes as squares, colored by
-    algebra family ($\mathrm{U}/\mathrm{SU}$ in ``#a5dff3``, $\mathrm{SO}$ in
-    ``red``, and $\mathrm{USp}$ in ``blue``). Edge multiplicities greater than
-    1, charge tuples, and self-loops are annotated on the graph.
+    algebra family (U/SU in `#a5dff3`, SO in `red`, and USp in `blue`). Edge
+    multiplicities greater than 1, charge tuples, and self-loops are annotated
+    on the graph.
 
     Args:
         quiver (Quiver): The quiver instance to visualize.
-        ax (Any, optional): Target Matplotlib ``Axes``. If a string is passed
-            positionally, it is interpreted as ``label`` for backward
+        ax (Any, optional): Target Matplotlib `Axes`. If a string is passed
+            positionally, it is interpreted as `label` for backward
             compatibility. Defaults to None.
-        layout (str | dict): Graph layout mode (``"auto"``, ``"linear"``,
-            ``"kamada_kawai"``, ``"spring"``, ``"spectral"``, ``"circular"``)
-            or an explicit ``{node_id: (x, y)}`` dictionary. Defaults to
-            ``"auto"``.
-        label (str): Node label mode: ``"N"`` (or ``"rank"``), ``"algebra"``
-            (e.g. ``U(2)``), ``"index"`` (e.g. ``#0: U(2)``), ``"excess"``
-            (e.g. ``U(2)\ne=0``), ``"excess_number"``, ``"cluster"``, or
-            ``"count"``. Defaults to ``"N"``.
+        layout (str | dict): Graph layout mode (`"auto"`, `"linear"`,
+            `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`) or an
+            explicit `{node_id: (x, y)}` dictionary. Defaults to `"auto"`.
+        label (str): Node label mode: `"N"` (or `"rank"`), `"algebra"`
+            (e.g. `U(2)`), `"index"` (e.g. `#0: U(2)`), `"excess"`
+            (e.g. `U(2)\ne=0`), `"excess_number"`, `"cluster"`, or
+            `"count"`. Defaults to `"N"`.
         show_legend (bool | None, optional): Whether to display a legend for
             algebra colors and gauge/flavor shapes. When None, automatically
             enables the legend on standalone plots containing multiple algebra
@@ -238,25 +236,25 @@ def plot_quiver(
         title (str | None, optional): Optional figure/axes title. Defaults to
             None.
         figsize (tuple[float, float] | None, optional): Figure dimensions
-            ``(width, height)`` in inches when ``ax`` is None. Defaults to
-            ``(8, 6)``.
+            `(width, height)` in inches when `ax` is None. Defaults to
+            `(8, 6)`.
         filename (str | None, optional): Output path to save the figure (PNG,
             PDF, SVG). Defaults to None.
-        save_to (str | None, optional): Alias for ``filename``. Defaults to
+        save_to (str | None, optional): Alias for `filename`. Defaults to
             None.
-        dpi (int): Resolution in dots per inch when saving to ``filename``.
+        dpi (int): Resolution in dots per inch when saving to `filename`.
             Defaults to 300.
-        show (bool): Whether to call ``plt.show()`` when ``ax`` is None.
+        show (bool): Whether to call `plt.show()` when `ax` is None.
             Defaults to True.
-        return_fig (bool): If True, return the ``matplotlib.figure.Figure``
+        return_fig (bool): If True, return the `matplotlib.figure.Figure`
             instance; otherwise return None. Defaults to False.
         layout_seed (int): Random seed for spring layout. Defaults to 42.
         node_size (int): Marker size for nodes. Defaults to 900.
         font_size (int): Font size for node and edge labels. Defaults to 10.
-        edge_color (str): Color of graph edges. Defaults to ``"black"``.
+        edge_color (str): Color of graph edges. Defaults to `"black"`.
 
     Returns:
-        Figure | None: The Matplotlib ``Figure`` if ``return_fig=True``, else
+        Figure | None: The Matplotlib `Figure` if `return_fig=True`, else
         None.
     """
     if filename is None and save_to is not None:
@@ -298,8 +296,8 @@ def plot_quiver(
         """Return the fill color corresponding to a gauge/flavor algebra.
 
         Args:
-            algebra (str): Node algebra family (``"SO"``, ``"USp"``, ``"U"``,
-                or ``"SU"``).
+            algebra (str): Node algebra family (`"SO"`, `"USp"`, `"U"`, or
+                `"SU"`).
 
         Returns:
             str: Matplotlib color name or hex code.

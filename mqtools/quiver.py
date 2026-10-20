@@ -1,4 +1,4 @@
-r"""User-facing Quiver class integrating topological, physical, and plot tools.
+"""User-facing Quiver class integrating topological, physical, and plot tools.
 
 Extends the core quiver graph representation with methods for computing moduli
 space dimensions, balance vectors, unframing operations, and visual rendering.
@@ -46,15 +46,15 @@ class Quiver(CoreQuiver):
         Args:
             node_list (list[QuiverNode | int | str | dict] | str): Node
                 specifications defining gauge algebras, ranks, and flavor
-                types, or a linear quiver string (e.g. ``"[3]-(2)-(1)"``) when
-                ``edges_list`` is omitted.
+                types, or a linear quiver string (e.g. `"[3]-(2)-(1)"`) when
+                `edges_list` is omitted.
             edges_list (list[tuple] | None): Edge connections and associated
-                hypermultiplet multiplicities. Optional when ``node_list`` is a
+                hypermultiplet multiplicities. Optional when `node_list` is a
                 string.
             strict (bool): If True, raises on underbalanced gauge
                 nodes. Defaults to False.
             graph_type (str): Dynkin classification or family identifier
-                (e.g., ``'A'``, ``'B'``, ``'C'``, ``'D'``). Defaults to ``'A'``.
+                (e.g., `'A'`, `'B'`, `'C'`, `'D'`). Defaults to `'A'`.
         """
         if isinstance(node_list, str) and edges_list is None:
             parsed_nodes, parsed_edges = utils._parse_quiver_string(node_list)
@@ -75,17 +75,17 @@ class Quiver(CoreQuiver):
     ) -> Quiver:
         """Construct a linear Quiver from a concise string notation.
 
-        Supports gauge nodes ``(2)``, ``(U(2))``, ``(SU(3))``, ``(SO(5))``,
-        ``(USp(4))``, flavor nodes ``[3]``, ``[U(3)]``, ``[SO(8)]``, self-loops
-        ``@`` or ``@m``, and edge connectors ``-`` (single), ``=`` (double),
-        ``===`` (triple), ``=m=`` (multiplicity $m$), and ``~2~`` (charge-2
+        Supports gauge nodes `(2)`, `(U(2))`, `(SU(3))`, `(SO(5))`,
+        `(USp(4))`, flavor nodes `[3]`, `[U(3)]`, `[SO(8)]`, self-loops
+        `@` or `@m`, and edge connectors `-` (single), `=` (double),
+        `===` (triple), `=m=` (multiplicity m), and `~2~` (charge-2
         hypermultiplet).
 
         Args:
             spec (str): Linear quiver specification string.
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
-            graph_type (str): Quiver family label. Defaults to ``"A"``.
+            graph_type (str): Quiver family label. Defaults to `"A"`.
 
         Returns:
             Quiver: Constructed quiver instance.
@@ -108,20 +108,20 @@ class Quiver(CoreQuiver):
             nodes (list[int | str | QuiverNode | dict]): Sequence of spine
                 nodes along the chain.
             flavors (dict[int, int | str | QuiverNode | list] | None): Optional
-                mapping ``{spine_idx: flavor_spec}`` attaching flavor nodes to
+                mapping `{spine_idx: flavor_spec}` attaching flavor nodes to
                 specific spine positions. Defaults to None.
             edges (list[int | tuple[int, int]] | None): Optional list of
-                ``len(nodes) - 1`` edge weights along the spine. Defaults to 1
+                `len(nodes) - 1` edge weights along the spine. Defaults to 1
                 on every link.
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
-            graph_type (str): Quiver family label. Defaults to ``"A"``.
+            graph_type (str): Quiver family label. Defaults to `"A"`.
 
         Returns:
             Quiver: Constructed linear quiver.
 
         Raises:
-            ValueError: If ``edges`` length does not match ``len(nodes) - 1``
+            ValueError: If `edges` length does not match `len(nodes) - 1`
                 or a flavor attachment index is out of range.
         """
         node_list: list[Any] = list(nodes)
@@ -181,7 +181,7 @@ class Quiver(CoreQuiver):
                 the leaf.
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
-            graph_type (str): Quiver family label. Defaults to ``"A"``.
+            graph_type (str): Quiver family label. Defaults to `"A"`.
 
         Returns:
             Quiver: Constructed star-shaped quiver.
@@ -208,20 +208,20 @@ class Quiver(CoreQuiver):
     ) -> Quiver:
         """Construct an affine Dynkin quiver (optionally rank-scaled).
 
-        Supports both ``Quiver.affine("D4", scale=2)`` and
-        ``Quiver.affine("D", 4, scale=2)``, as well as physics group names
-        such as ``Quiver.affine("SU(4)")``.
+        Supports both `Quiver.affine("D4", scale=2)` and
+        `Quiver.affine("D", 4, scale=2)`, as well as physics group names
+        such as `Quiver.affine("SU(4)")`.
 
         Args:
-            label (str): Affine Dynkin label (e.g. ``"A3"``, ``"D4"``,
-                ``"E6"``, ``"E6^(1)"``, ``"SU(4)"``) or Cartan series letter
-                (``"A"``, ``"D"``, ``"E"``).
-            rank_or_scale (int): Either the Cartan rank (when ``label`` is a
-                series letter like ``"D"``) or the multiplicative scale factor
-                (when ``label`` includes the rank like ``"D4"``). Defaults to 1.
+            label (str): Affine Dynkin label (e.g. `"A3"`, `"D4"`,
+                `"E6"`, `"E6^(1)"`, `"SU(4)"`) or Cartan series letter
+                (`"A"`, `"D"`, `"E"`).
+            rank_or_scale (int): Either the Cartan rank (when `label` is a
+                series letter like `"D"`) or the multiplicative scale factor
+                (when `label` includes the rank like `"D4"`). Defaults to 1.
             scale (int | None): Explicit multiplicative scale factor applied to
                 all node ranks. Defaults to None.
-            k (int | None): Alias for ``scale``. Defaults to None.
+            k (int | None): Alias for `scale`. Defaults to None.
 
         Returns:
             Quiver: Affine Dynkin magnetic quiver.
@@ -254,13 +254,13 @@ class Quiver(CoreQuiver):
         """Construct a quiver from a finite or affine Dynkin diagram.
 
         Args:
-            algebra (str): Lie algebra or group label such as ``"A3"``,
-                ``"D4"``, ``"E6"``, or ``"SU(4)"``.
+            algebra (str): Lie algebra or group label such as `"A3"`,
+                `"D4"`, `"E6"`, or `"SU(4)"`.
             affine (bool): If True, construct the affine Dynkin quiver; if
                 False, construct the finite Dynkin quiver with unit ranks.
                 Defaults to True.
             k (int): Rank scaling factor. Defaults to 1.
-            n (int | None): Optional Cartan rank when ``algebra`` is a series
+            n (int | None): Optional Cartan rank when `algebra` is a series
                 letter. Defaults to None.
 
         Returns:
@@ -280,19 +280,19 @@ class Quiver(CoreQuiver):
     ) -> Quiver:
         """Construct a Quiver from a 2D adjacency matrix and a node list.
 
-        Supports numeric weights (with ``0`` or ``np.inf`` denoting absent
+        Supports numeric weights (with `0` or `np.inf` denoting absent
         edges, and diagonal entries encoding self-loops) as well as 2-tuples
-        ``(q_u, q_v)`` for directed hypermultiplet charges.
+        `(q_u, q_v)` for directed hypermultiplet charges.
 
         Args:
             adj_matrix (Any): Square 2D list or NumPy array of edge weights or
-                charge tuples ``(q_u, q_v)``.
+                charge tuples `(q_u, q_v)`.
             nodes (list[QuiverNode | int | str | dict[str, Any]]): Node
                 specifications corresponding to the rows/columns of
-                ``adj_matrix``.
+                `adj_matrix`.
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
-            graph_type (str): Quiver family label. Defaults to ``"A"``.
+            graph_type (str): Quiver family label. Defaults to `"A"`.
 
         Returns:
             Quiver: Constructed Quiver instance.
@@ -326,26 +326,26 @@ class Quiver(CoreQuiver):
         n: int | None = None,
         framed: bool = True,
     ) -> Quiver:
-        r"""Construct a $T_\rho^\sigma(G)$ magnetic quiver for classical $G$.
+        """Construct a T_rho^sigma[G] magnetic quiver for classical G.
 
         Args:
-            rho (list[int] | int | None): Electric partition $\rho$, or integer
-                group parameter $N$ for $T(G)$ with trivial partitions.
-            sigma (list[int] | None): Magnetic partition $\sigma$. Defaults to
+            rho (list[int] | int | None): Electric partition rho, or integer
+                group parameter N for T[G] with trivial partitions.
+            sigma (list[int] | None): Magnetic partition sigma. Defaults to
                 the trivial partition when omitted.
             algebra (str): Classical group or Cartan identifier
-                (``"SU"``/``"A"``, ``"SO_even"``/``"D"``, ``"USp"``/``"C"``,
-                ``"SO_odd"``/``"B"``, ``"USp_prime"``, or explicit group
-                labels such as ``"SU(4)"``). Defaults to ``"SU"``.
-            n (int | None): Optional group parameter $N$ (or $2N$ / $2N+1$).
+                (`"SU"`/`"A"`, `"SO_even"`/`"D"`, `"USp"`/`"C"`,
+                `"SO_odd"`/`"B"`, `"USp_prime"`, or explicit group
+                labels such as `"SU(4)"`). Defaults to `"SU"`.
+            n (int | None): Optional group parameter N (or 2N / 2N+1).
             framed (bool): If True, retains flavor nodes; if False, unframes
                 the resulting quiver. Defaults to True.
 
         Returns:
-            Quiver: The $T_\rho^\sigma(G)$ magnetic quiver.
+            Quiver: The T_rho^sigma[G] magnetic quiver.
 
         Raises:
-            ValueError: If ``algebra`` is not recognized.
+            ValueError: If `algebra` is not recognized.
         """
         from .generation.t_rho_sigma import t_rho_sigma as _t_rho_sigma
 
@@ -362,18 +362,18 @@ class Quiver(CoreQuiver):
         *,
         n: int | None = None,
     ) -> Quiver:
-        r"""Construct the unitary $T_\rho^\sigma(\mathrm{SU}(N))$ quiver.
+        """Construct the unitary T_rho^sigma[SU(N)] quiver.
 
         Args:
-            rho (list[int] | int): Partition $\rho$ of $N$, or integer $N$.
-            sigma (list[int] | None): Partition $\sigma$ of $N$. Defaults to
-                $[1^N]$ when omitted.
-            _sigma (list[int] | None): Positional alias for ``sigma`` when
-                ``rho`` is a legacy algebra label.
-            n (int | None): Optional explicit $N$ validation parameter.
+            rho (list[int] | int): Partition rho of N, or integer N.
+            sigma (list[int] | None): Partition sigma of N. Defaults to
+                `[1^N]` when omitted.
+            _sigma (list[int] | None): Positional alias for `sigma` when
+                `rho` is a legacy algebra label.
+            n (int | None): Optional explicit N validation parameter.
 
         Returns:
-            Quiver: The $T_\rho^\sigma(\mathrm{SU}(N))$ magnetic quiver.
+            Quiver: The T_rho^sigma[SU(N)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_su as _t_su
 
@@ -388,19 +388,19 @@ class Quiver(CoreQuiver):
         *,
         n: int | None = None,
     ) -> Quiver:
-        r"""Construct the $T_\rho^\sigma(\mathrm{SO}(2n))$ magnetic quiver.
+        """Construct the T_rho^sigma[SO(2n)] magnetic quiver.
 
         Args:
-            rho (list[int] | int): D-partition $\rho$ of $2n$, or even integer
-                $2n$.
-            sigma (list[int] | None): D-partition $\sigma$ of $2n$. Defaults to
-                $[1^{2n}]$ when omitted.
-            _sigma (list[int] | None): Positional alias for ``sigma`` when
-                ``rho`` is a legacy algebra label.
-            n (int | None): Optional explicit $2n$ validation parameter.
+            rho (list[int] | int): D-partition rho of 2n, or even integer
+                2n.
+            sigma (list[int] | None): D-partition sigma of 2n. Defaults to
+                `[1^(2n)]` when omitted.
+            _sigma (list[int] | None): Positional alias for `sigma` when
+                `rho` is a legacy algebra label.
+            n (int | None): Optional explicit 2n validation parameter.
 
         Returns:
-            Quiver: The $T_\rho^\sigma(\mathrm{SO}(2n))$ magnetic quiver.
+            Quiver: The T_rho^sigma[SO(2n)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_so_even as _t_so_even
 
@@ -415,19 +415,19 @@ class Quiver(CoreQuiver):
         *,
         n: int | None = None,
     ) -> Quiver:
-        r"""Construct the $T_\rho^\sigma(\mathrm{USp}(2n))$ magnetic quiver.
+        """Construct the T_rho^sigma[USp(2n)] magnetic quiver.
 
         Args:
-            rho (list[int] | int): B-partition $\rho$ of $2n + 1$, or integer
-                $2n$ (or $2n + 1$).
-            sigma (list[int] | None): C-partition $\sigma$ of $2n$. Defaults to
-                $[1^{2n}]$ when omitted.
-            _sigma (list[int] | None): Positional alias for ``sigma`` when
-                ``rho`` is a legacy algebra label.
+            rho (list[int] | int): B-partition rho of 2n + 1, or integer
+                2n (or 2n + 1).
+            sigma (list[int] | None): C-partition sigma of 2n. Defaults to
+                `[1^(2n)]` when omitted.
+            _sigma (list[int] | None): Positional alias for `sigma` when
+                `rho` is a legacy algebra label.
             n (int | None): Optional explicit rank validation parameter.
 
         Returns:
-            Quiver: The $T_\rho^\sigma(\mathrm{USp}(2n))$ magnetic quiver.
+            Quiver: The T_rho^sigma[USp(2n)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_usp as _t_usp
 
@@ -442,19 +442,19 @@ class Quiver(CoreQuiver):
         *,
         n: int | None = None,
     ) -> Quiver:
-        r"""Construct the $T_\rho^\sigma(\mathrm{SO}(2n+1))$ magnetic quiver.
+        """Construct the T_rho^sigma[SO(2n+1)] magnetic quiver.
 
         Args:
-            rho (list[int] | int): C-partition $\rho$ of $2n$, or integer
-                $2n + 1$ (or $2n$).
-            sigma (list[int] | None): B-partition $\sigma$ of $2n + 1$. Defaults
-                to $[1^{2n+1}]$ when omitted.
-            _sigma (list[int] | None): Positional alias for ``sigma`` when
-                ``rho`` is a legacy algebra label.
+            rho (list[int] | int): C-partition rho of 2n, or integer
+                2n + 1 (or 2n).
+            sigma (list[int] | None): B-partition sigma of 2n + 1. Defaults
+                to `[1^(2n+1)]` when omitted.
+            _sigma (list[int] | None): Positional alias for `sigma` when
+                `rho` is a legacy algebra label.
             n (int | None): Optional explicit rank validation parameter.
 
         Returns:
-            Quiver: The $T_\rho^\sigma(\mathrm{SO}(2n+1))$ magnetic quiver.
+            Quiver: The T_rho^sigma[SO(2n+1)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_so_odd as _t_so_odd
 
@@ -469,19 +469,19 @@ class Quiver(CoreQuiver):
         *,
         n: int | None = None,
     ) -> Quiver:
-        r"""Construct the $T_\rho^\sigma(\mathrm{USp}'(2n))$ magnetic quiver.
+        """Construct the T_rho^sigma[USp'(2n)] magnetic quiver.
 
         Args:
-            rho (list[int] | int): C-partition $\rho$ of $2n$, or even integer
-                $2n$.
-            sigma (list[int] | None): C-partition $\sigma$ of $2n$. Defaults to
-                $[1^{2n}]$ when omitted.
-            _sigma (list[int] | None): Positional alias for ``sigma`` when
-                ``rho`` is a legacy algebra label.
-            n (int | None): Optional explicit $2n$ validation parameter.
+            rho (list[int] | int): C-partition rho of 2n, or even integer
+                2n.
+            sigma (list[int] | None): C-partition sigma of 2n. Defaults to
+                `[1^(2n)]` when omitted.
+            _sigma (list[int] | None): Positional alias for `sigma` when
+                `rho` is a legacy algebra label.
+            n (int | None): Optional explicit 2n validation parameter.
 
         Returns:
-            Quiver: The $T_\rho^\sigma(\mathrm{USp}'(2n))$ magnetic quiver.
+            Quiver: The T_rho^sigma[USp'(2n)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_usp_prime as _t_usp_prime
 
@@ -495,14 +495,14 @@ class Quiver(CoreQuiver):
         *,
         algebra: str | None = None,
     ) -> Quiver:
-        r"""Construct a star-shaped quiver by gauging $T_\rho[G]$ tails.
+        """Construct a star-shaped quiver by gauging T_rho[G] tails.
 
         Args:
             partitions (list[list[int]] | Quiver): List of partitions defining
-                the $T_\rho[G]$ legs attached to the central gauge node.
+                the T_rho[G] legs attached to the central gauge node.
             central_node_type (str): Lie algebra type of the central gauge
-                node. Defaults to ``"U"``.
-            algebra (str | None): Alias for ``central_node_type``.
+                node. Defaults to `"U"`.
+            algebra (str | None): Alias for `central_node_type`.
 
         Returns:
             Quiver: The merged star-shaped magnetic quiver.
@@ -541,7 +541,7 @@ class Quiver(CoreQuiver):
 
     @property
     def classification(self) -> str:
-        """Returns the balance classification alias for :attr:`status`.
+        """Returns the balance classification alias for `status`.
 
         Returns:
             str: Balance classification ('Good', 'Ugly', or 'Bad').
@@ -618,8 +618,8 @@ class Quiver(CoreQuiver):
             node_idx (int): Graph index of the node.
 
         Returns:
-            int | None: Computed excess number for a gauge node, or ``None`` if
-            ``node_idx`` is a flavor node.
+            int | None: Computed excess number for a gauge node, or `None` if
+            `node_idx` is a flavor node.
         """
         node = self.graph.nodes[node_idx]["data"]
         if node.is_flavor:
@@ -630,7 +630,7 @@ class Quiver(CoreQuiver):
         """Compute and assign excess numbers to all gauge nodes in the quiver.
 
         Returns:
-            dict[int, int]: Mapping ``{gauge_node_id: excess_number}``.
+            dict[int, int]: Mapping `{gauge_node_id: excess_number}`.
         """
         return physics.compute_excess(self)
 
@@ -645,7 +645,7 @@ class Quiver(CoreQuiver):
 
     @property
     def balances(self) -> dict[int, int]:
-        """Returns alias for :attr:`excess` on gauge nodes.
+        """Returns alias for `excess` on gauge nodes.
 
         Returns:
             dict[int, int]: Mapping of gauge node indices to excess numbers.
@@ -663,8 +663,8 @@ class Quiver(CoreQuiver):
         """Remove nodes with rank 0 and re-index the graph.
 
         Args:
-            inplace (bool): If True, mutate ``self`` in place and return
-                ``self``. If False, return a pruned copy. Defaults to True.
+            inplace (bool): If True, mutate `self` in place and return
+                `self`. If False, return a pruned copy. Defaults to True.
 
         Returns:
             Quiver: The pruned quiver with updated excess and connectivity.
@@ -680,8 +680,8 @@ class Quiver(CoreQuiver):
 
         Args:
             node_ids (int | list[int]): Single node index or list of node
-                indices to mark as flavor nodes (``is_flavor = True``).
-            inplace (bool): If True, mutate ``self`` in place; otherwise return
+                indices to mark as flavor nodes (`is_flavor = True`).
+            inplace (bool): If True, mutate `self` in place; otherwise return
                 a modified copy. Defaults to False.
 
         Returns:
@@ -703,11 +703,11 @@ class Quiver(CoreQuiver):
         return target
 
     def unframe(self, decouple_node: int | None = None) -> Quiver:
-        r"""Map a framed quiver $\mathcal{Q}$ to its unframed form.
+        """Map a framed quiver Q to its unframed form.
 
-        If ``decouple_node`` is None and flavor nodes are present, replaces all
-        flavor nodes with a single gauge $\mathrm{U}(1)$ node connected with
-        rescaled edge multiplicities $w r_f$. If ``decouple_node`` is an
+        If `decouple_node` is None and flavor nodes are present, replaces all
+        flavor nodes with a single gauge U(1) node connected with
+        rescaled edge multiplicities w r_f. If `decouple_node` is an
         explicit node index, converts that flavor node into a gauge node in a
         new copy of the quiver.
 
@@ -800,7 +800,7 @@ class Quiver(CoreQuiver):
         """Checks if quiver is a non-trivially scaled affine Dynkin diagram.
 
         Returns:
-            bool: True if all gauge nodes are balanced ($e_i = 0$) with gcd of
+            bool: True if all gauge nodes are balanced (e_i = 0) with gcd of
                 ranks greater than 1.
         """
         return analysis.is_scaled_affine(self)
@@ -809,20 +809,20 @@ class Quiver(CoreQuiver):
         """Checks if quiver matches specified E-series leg structure.
 
         Args:
-            algebra (str): Target E-series identifier (``"E6"``, ``"E7"``, or
-                ``"E8"``).
+            algebra (str): Target E-series identifier (`"E6"`, `"E7"`, or
+                `"E8"`).
 
         Returns:
-            bool: True if the quiver leg lengths match the affine $E_n$
+            bool: True if the quiver leg lengths match the affine E_n
                 topology.
         """
         return analysis.is_e_shaped(self, algebra)
 
     def get_generating_partitions(self) -> list[list[int]]:
-        r"""Recovers the partitions $\rho$ that generate the tails (legs).
+        """Recovers the partitions rho that generate the tails (legs).
 
         Returns:
-            list[list[int]]: Generating partitions $\rho$ for each leg of the
+            list[list[int]]: Generating partitions rho for each leg of the
                 star-shaped quiver.
         """
         return analysis.get_generating_partitions(self)
@@ -845,42 +845,42 @@ class Quiver(CoreQuiver):
         font_size: int = 10,
         edge_color: str = "black",
     ) -> Any:
-        r"""Plot the quiver graph using NetworkX and Matplotlib.
+        """Plot the quiver graph using NetworkX and Matplotlib.
 
         Args:
-            ax (Any, optional): Target Matplotlib ``Axes``. If a string is
-                passed positionally, it is interpreted as ``label``. Defaults
+            ax (Any, optional): Target Matplotlib `Axes`. If a string is
+                passed positionally, it is interpreted as `label`. Defaults
                 to None.
-            layout (str | dict): Graph layout mode (``"auto"``, ``"linear"``,
-                ``"kamada_kawai"``, ``"spring"``, ``"spectral"``,
-                ``"circular"``) or a coordinate dictionary. Defaults to
-                ``"auto"``.
-            label (str): Node label mode (``"N"``, ``"algebra"``, ``"index"``,
-                ``"excess"``, ``"rank"``, ``"excess_number"``, ``"cluster"``,
-                or ``"count"``). Defaults to ``"N"``.
+            layout (str | dict): Graph layout mode (`"auto"`, `"linear"`,
+                `"kamada_kawai"`, `"spring"`, `"spectral"`,
+                `"circular"`) or a coordinate dictionary. Defaults to
+                `"auto"`.
+            label (str): Node label mode (`"N"`, `"algebra"`, `"index"`,
+                `"excess"`, `"rank"`, `"excess_number"`, `"cluster"`,
+                or `"count"`). Defaults to `"N"`.
             show_legend (bool | None, optional): Whether to display a color and
                 shape legend. Defaults to None (auto-enabled when multiple
                 algebras are present).
             title (str | None, optional): Optional figure/axes title. Defaults
                 to None.
             figsize (tuple[float, float] | None, optional): Figure dimensions
-                ``(width, height)`` in inches. Defaults to None.
+                `(width, height)` in inches. Defaults to None.
             filename (str | None, optional): Output path to save the figure.
                 Defaults to None.
-            save_to (str | None, optional): Alias for ``filename``. Defaults to
+            save_to (str | None, optional): Alias for `filename`. Defaults to
                 None.
             dpi (int): Resolution in dots per inch when saving. Defaults to 300.
-            show (bool): Whether to call ``plt.show()`` when ``ax`` is None.
+            show (bool): Whether to call `plt.show()` when `ax` is None.
                 Defaults to True.
-            return_fig (bool): If True, return the ``matplotlib.figure.Figure``
+            return_fig (bool): If True, return the `matplotlib.figure.Figure`
                 instance. Defaults to False.
             layout_seed (int): Random seed for spring layout. Defaults to 42.
             node_size (int): Marker size for nodes. Defaults to 900.
             font_size (int): Font size for node and edge labels. Defaults to 10.
-            edge_color (str): Color of graph edges. Defaults to ``"black"``.
+            edge_color (str): Color of graph edges. Defaults to `"black"`.
 
         Returns:
-            Figure | None: The Matplotlib ``Figure`` if ``return_fig=True``,
+            Figure | None: The Matplotlib `Figure` if `return_fig=True`,
             else None.
         """
         return plotting.plot_quiver(
@@ -905,7 +905,7 @@ class Quiver(CoreQuiver):
     def get_subgroups(self) -> analysis.SubgroupList:
         """Computes structural automorphism subgroups of the quiver.
 
-        Each subgroup is represented as a :class:`SymmetryGroup` of
+        Each subgroup is represented as a `SymmetryGroup` of
         permutations (disjoint cycle tuples), sorted by subgroup order.
 
         Returns:
@@ -1010,14 +1010,14 @@ class Quiver(CoreQuiver):
         """Evaluate the Hilbert series of this quiver on the requested branch.
 
         Args:
-            branch (str): Target moduli space branch (``"coulomb"``,
-                ``"higgs"``, ``"wreathed_coulomb"``, ``"wreathed_higgs"``, or
-                ``"both"``). Defaults to ``"coulomb"``.
-            order (int | float): Maximum degree in $t$. Defaults to 10.
+            branch (str): Target moduli space branch (`"coulomb"`,
+                `"higgs"`, `"wreathed_coulomb"`, `"wreathed_higgs"`, or
+                `"both"`). Defaults to `"coulomb"`.
+            order (int | float): Maximum degree in t. Defaults to 10.
             refined (bool): If True, retain global symmetry fugacities.
                 Defaults to False.
             **kwargs (Any): Additional keyword arguments forwarded to
-                :func:`mqtools.hilbert_series`.
+                `mqtools.hilbert_series`.
 
         Returns:
             Any: Evaluated Hilbert series expression or coefficient list.
@@ -1035,12 +1035,12 @@ class Quiver(CoreQuiver):
         """Evaluate the Coulomb branch Hilbert series of this quiver.
 
         Args:
-            order (int | float): Maximum degree in $t$. Defaults to 10.
+            order (int | float): Maximum degree in t. Defaults to 10.
             refined (bool): If True, retain topological fugacities. Defaults to
                 False.
             **kwargs (Any): Additional keyword arguments (including
-                ``wreathed``, ``group``, and ``generators``) forwarded to
-                :func:`mqtools.hilbert_series_coulomb_branch`.
+                `wreathed`, `group`, and `generators`) forwarded to
+                `mqtools.hilbert_series_coulomb_branch`.
 
         Returns:
             Any: Evaluated Coulomb branch Hilbert series.
@@ -1067,12 +1067,12 @@ class Quiver(CoreQuiver):
         """Evaluate the Higgs branch Hilbert series of this quiver.
 
         Args:
-            order (int): Maximum degree in $t$. Defaults to 10.
+            order (int): Maximum degree in t. Defaults to 10.
             refined (bool): If True, retain flavor fugacities. Defaults to
                 False.
             **kwargs (Any): Additional keyword arguments (including
-                ``wreathed``, ``group``, and ``generators``) forwarded to
-                :func:`mqtools.hilbert_series_higgs_branch`.
+                `wreathed`, `group`, and `generators`) forwarded to
+                `mqtools.hilbert_series_higgs_branch`.
 
         Returns:
             Any: Evaluated Higgs branch Hilbert series.
@@ -1096,22 +1096,22 @@ class Quiver(CoreQuiver):
         branch: str = "coulomb",
         **kwargs: Any,
     ) -> Any:
-        r"""Evaluate the wreathed Hilbert series of this quiver.
+        """Evaluate the wreathed Hilbert series of this quiver.
 
         Args:
-            order (int | float): Maximum degree in $t$. Defaults to 10.
-            group (Any): Discrete symmetry subgroup $\Gamma$ to wreath by.
+            order (int | float): Maximum degree in t. Defaults to 10.
+            group (Any): Discrete symmetry subgroup Gamma to wreath by.
                 Defaults to None (full automorphism group).
             refined (bool): If True, retain global symmetry fugacities.
                 Defaults to False.
-            branch (str): Target moduli space branch (``"coulomb"``,
-                ``"higgs"``, or ``"both"``). Defaults to ``"coulomb"``.
+            branch (str): Target moduli space branch (`"coulomb"`,
+                `"higgs"`, or `"both"`). Defaults to `"coulomb"`.
             **kwargs (Any): Additional keyword arguments forwarded to the
                 underlying wreathed branch evaluator.
 
         Returns:
             Any: Evaluated wreathed Hilbert series (or a 2-tuple of Coulomb
-            and Higgs wreathed series when ``branch="both"``).
+            and Higgs wreathed series when `branch="both"`).
         """
         b = branch.strip().lower()
         if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
@@ -1168,9 +1168,9 @@ class Quiver(CoreQuiver):
         """Construct (and optionally build) the HasseDiagram of this quiver.
 
         Args:
-            build (bool): If True, immediately run ``hd.build(**kwargs)``.
+            build (bool): If True, immediately run `hd.build(**kwargs)`.
                 Defaults to True.
-            **kwargs (Any): Keyword arguments forwarded to ``hd.build()``.
+            **kwargs (Any): Keyword arguments forwarded to `hd.build()`.
 
         Returns:
             HasseDiagram: Hasse diagram instance for this quiver.
@@ -1186,9 +1186,9 @@ class Quiver(CoreQuiver):
         """Construct (and optionally build) the DeformerDiagram of this quiver.
 
         Args:
-            build (bool): If True, immediately run ``dd.build(**kwargs)``.
+            build (bool): If True, immediately run `dd.build(**kwargs)`.
                 Defaults to True.
-            **kwargs (Any): Keyword arguments forwarded to ``dd.build()``.
+            **kwargs (Any): Keyword arguments forwarded to `dd.build()`.
 
         Returns:
             DeformerDiagram: Deformer diagram instance for this quiver.
@@ -1201,12 +1201,12 @@ class Quiver(CoreQuiver):
         return dd
 
     def deformation_diagram(self, build: bool = True, **kwargs: Any) -> Any:
-        """Alias for :meth:`deformer_diagram`.
+        """Alias for `deformer_diagram`.
 
         Args:
-            build (bool): If True, immediately run ``dd.build(**kwargs)``.
+            build (bool): If True, immediately run `dd.build(**kwargs)`.
                 Defaults to True.
-            **kwargs (Any): Keyword arguments forwarded to ``dd.build()``.
+            **kwargs (Any): Keyword arguments forwarded to `dd.build()`.
 
         Returns:
             DeformerDiagram: Deformer diagram instance for this quiver.
@@ -1219,7 +1219,7 @@ class Quiver(CoreQuiver):
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
     ) -> Any:
-        """Return a :class:`SubtractionMatchList` of valid affine subtractions.
+        """Return a `SubtractionMatchList` of valid affine subtractions.
 
         Args:
             rank_limit (int): Maximum rank of affine templates to consider.
@@ -1230,7 +1230,7 @@ class Quiver(CoreQuiver):
                 the parent graph connected. Defaults to False.
 
         Returns:
-            SubtractionMatchList: List of :class:`SubtractionMatch` objects.
+            SubtractionMatchList: List of `SubtractionMatch` objects.
         """
         from .deformation.subtraction import QuiverSubtraction
 
@@ -1250,10 +1250,10 @@ class Quiver(CoreQuiver):
         include_affine: bool = True,
         check_hb: bool = True,
     ) -> Any:
-        """Return a :class:`SubtractionMatchList` of valid Dynkin deformations.
+        """Return a `SubtractionMatchList` of valid Dynkin deformations.
 
         Args:
-            multiplicity (int | None): Optional fixed multiplier $m$. Defaults
+            multiplicity (int | None): Optional fixed multiplier m. Defaults
                 to None.
             rank_limit (int): Maximum rank of Dynkin templates. Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
@@ -1266,7 +1266,7 @@ class Quiver(CoreQuiver):
                 conservation. Defaults to True.
 
         Returns:
-            SubtractionMatchList: List of :class:`SubtractionMatch` objects.
+            SubtractionMatchList: List of `SubtractionMatch` objects.
         """
         from .deformation.deformer import QuiverDeformer
 
@@ -1288,13 +1288,13 @@ class Quiver(CoreQuiver):
         *,
         algebra: str | list[str] | None = None,
     ) -> Any:
-        """Return a :class:`SubtractionMatchList` of quotient subtractions.
+        """Return a `SubtractionMatchList` of quotient subtractions.
 
         Args:
-            templates (Any): Optional template specification (``None``, a slice
-                name ``str``, a ``list[str]``, a single :class:`Quiver`, or a
-                ``list[tuple[str, Quiver]]``). Defaults to None.
-            rank_limit (int): Maximum template rank when ``templates`` is None.
+            templates (Any): Optional template specification (`None`, a slice
+                name `str`, a `list[str]`, a single `Quiver`, or a
+                `list[tuple[str, Quiver]]`). Defaults to None.
+            rank_limit (int): Maximum template rank when `templates` is None.
                 Defaults to 10.
             keep_connected (bool): If True, keep only connected results.
                 Defaults to False.
@@ -1302,7 +1302,7 @@ class Quiver(CoreQuiver):
                 Defaults to None.
 
         Returns:
-            SubtractionMatchList: List of :class:`SubtractionMatch` objects.
+            SubtractionMatchList: List of `SubtractionMatch` objects.
         """
         from .deformation.quotient import (
             ClassicalQuotientSubtraction,
@@ -1337,17 +1337,17 @@ class Quiver(CoreQuiver):
     def subquivers(
         self, k: int | None = None, connected: bool = True
     ) -> list[Any]:
-        r"""Enumerate induced :class:`SubQuiver` instances of this quiver.
+        """Enumerate induced `SubQuiver` instances of this quiver.
 
         Args:
             k (int | None): Optional node count filter. If None, enumerates all
-                sizes $1 \le k \le |V|$. Defaults to None.
+                sizes 1 <= k <= |V|. Defaults to None.
             connected (bool): If True, restrict to connected induced subgraphs.
                 Defaults to True.
 
         Returns:
-            list[SubQuiver]: List of :class:`SubQuiver` instances (each a
-            subclass of :class:`Quiver`).
+            list[SubQuiver]: List of `SubQuiver` instances (each a
+            subclass of `Quiver`).
         """
         from .deformation.subquiver import SubQuiverIterator
 
@@ -1374,8 +1374,8 @@ class Quiver(CoreQuiver):
 
         Args:
             target (str | int | SubtractionMatch | None): Optional slice name
-                (e.g. ``"e8"``), match index, or :class:`SubtractionMatch`. If
-                None, returns all valid ``(slice_name, child_quiver)`` pairs.
+                (e.g. `"e8"`), match index, or `SubtractionMatch`. If
+                None, returns all valid `(slice_name, child_quiver)` pairs.
             rank_limit (int): Maximum rank of affine templates to consider.
                 Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
@@ -1384,9 +1384,9 @@ class Quiver(CoreQuiver):
                 the parent graph connected. Defaults to False.
 
         Returns:
-            Quiver | list[tuple[str, Quiver]]: Residual :class:`Quiver` when
-            ``target`` is provided, or list of ``(slice_name, child_quiver)``
-            pairs when ``target`` is None.
+            Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when
+            `target` is provided, or list of `(slice_name, child_quiver)`
+            pairs when `target` is None.
         """
         from .deformation.subtraction import QuiverSubtraction
 
@@ -1420,11 +1420,11 @@ class Quiver(CoreQuiver):
 
         Args:
             target (str | int | SubtractionMatch | None): Optional slice name
-                (e.g. ``"D4"``), match index, or :class:`SubtractionMatch`. If
+                (e.g. `"D4"`), match index, or `SubtractionMatch`. If
                 None, returns all valid
-                ``(algebra_name, multiplicity, deformed_quiver)`` triples.
-            multiplicity (int | None): Optional fixed multiplier $m$. Defaults
-                to None (or 1 when ``target`` is a slice name).
+                `(algebra_name, multiplicity, deformed_quiver)` triples.
+            multiplicity (int | None): Optional fixed multiplier m. Defaults
+                to None (or 1 when `target` is a slice name).
             rank_limit (int): Maximum rank of Dynkin templates. Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
                 to None.
@@ -1436,10 +1436,10 @@ class Quiver(CoreQuiver):
                 conservation. Defaults to True.
 
         Returns:
-            Quiver | list[tuple[str, int, Quiver]]: Deformed :class:`Quiver`
-            when ``target`` is provided, or list of
-            ``(algebra_name, multiplicity, deformed_quiver)`` triples when
-            ``target`` is None.
+            Quiver | list[tuple[str, int, Quiver]]: Deformed `Quiver`
+            when `target` is provided, or list of
+            `(algebra_name, multiplicity, deformed_quiver)` triples when
+            `target` is None.
         """
         from .deformation.deformer import QuiverDeformer
 
@@ -1477,12 +1477,12 @@ class Quiver(CoreQuiver):
         """Apply a single quotient subtraction or return all valid quotients.
 
         Args:
-            templates (Any): Optional quotient slice name (e.g. ``"SU(2)"``),
-                match index, :class:`SubtractionMatch`, or explicit template
-                list ``list[tuple[str, Quiver]]``. If None and ``target`` is
+            templates (Any): Optional quotient slice name (e.g. `"SU(2)"`),
+                match index, `SubtractionMatch`, or explicit template
+                list `list[tuple[str, Quiver]]`. If None and `target` is
                 None, evaluates all standard quotient templates up to
-                ``rank_limit``.
-            rank_limit (int): Maximum template rank when ``templates`` is None.
+                `rank_limit`.
+            rank_limit (int): Maximum template rank when `templates` is None.
                 Defaults to 10.
             keep_connected (bool): If True, keep only connected results.
                 Defaults to False.
@@ -1490,9 +1490,9 @@ class Quiver(CoreQuiver):
                 target selector.
 
         Returns:
-            Quiver | list[tuple[str, Quiver]]: Quotiented :class:`Quiver` when
-            a single target (``str``, ``int``, or :class:`SubtractionMatch`) is
-            supplied, or list of ``(quotient_name, child_quiver)`` pairs
+            Quiver | list[tuple[str, Quiver]]: Quotiented `Quiver` when
+            a single target (`str`, `int`, or `SubtractionMatch`) is
+            supplied, or list of `(quotient_name, child_quiver)` pairs
             otherwise.
         """
         from .deformation.base import SubtractionMatch
@@ -1558,21 +1558,21 @@ class Quiver(CoreQuiver):
 
         Args:
             include_preamble (bool): If True, prepend standard LaTeX package
-                and ``\tikzset`` definitions. Defaults to False.
-            baseline (str): TikZ baseline option. Defaults to ``"0"``.
-            font (str): TikZ font command. Defaults to ``r"\footnotesize"``.
-            style (str): Visual style preset (``"hanany-witten"``,
-                ``"minimal"``, or ``"colored"``). Defaults to
-                ``"hanany-witten"``.
+                and `\tikzset` definitions. Defaults to False.
+            baseline (str): TikZ baseline option. Defaults to `"0"`.
+            font (str): TikZ font command. Defaults to `r"\footnotesize"`.
+            style (str): Visual style preset (`"hanany-witten"`,
+                `"minimal"`, or `"colored"`). Defaults to
+                `"hanany-witten"`.
             scale (float): Coordinate spacing in centimeters between adjacent
-                nodes. Defaults to ``1.5``.
+                nodes. Defaults to `1.5`.
             show_excess (bool): If True, annotate each gauge node with its
-                excess number $e_i$ below the node. Defaults to False.
+                excess number e_i below the node. Defaults to False.
             filename (str | None): Optional file path to save the generated
                 TikZ snippet. Defaults to None.
 
         Returns:
-            str: LaTeX ``tikzpicture`` environment string.
+            str: LaTeX `tikzpicture` environment string.
         """
         return utils._export_quiver_tikz(
             self,
@@ -1594,13 +1594,13 @@ class Quiver(CoreQuiver):
         """Export the quiver to LaTeX (TikZ diagram or inline chain).
 
         Args:
-            tikz (bool): If True, return a ``tikzpicture`` block via
-                :meth:`to_tikz`; if False, return an inline math string.
+            tikz (bool): If True, return a `tikzpicture` block via
+                `to_tikz`; if False, return an inline math string.
                 Defaults to True.
-            include_preamble (bool): If True and ``tikz=True``, prepend the
+            include_preamble (bool): If True and `tikz=True`, prepend the
                 standard TikZ preamble. Defaults to False.
             **kwargs (Any): Additional keyword arguments forwarded to
-                :meth:`to_tikz`.
+                `to_tikz`.
 
         Returns:
             str: LaTeX representation of the quiver.

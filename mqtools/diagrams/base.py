@@ -1,4 +1,4 @@
-r"""Base classes and plotting foundations for quiver transition diagrams.
+"""Base classes and plotting foundations for quiver transition diagrams.
 
 Provides graph-building workflows, layout engines, and Matplotlib rendering
 utilities for hierarchical moduli space directed graphs.
@@ -21,10 +21,10 @@ if TYPE_CHECKING:
 
 
 def _normalize_diagram_key(key: int | str) -> int | str:
-    """Normalize a diagram node identifier (e.g. ``0``, ``"Q0"``, ``"0"``).
+    """Normalize a diagram node identifier (e.g. `0`, `"Q0"`, `"0"`).
 
     Args:
-        key (int | str): Diagram node key (integer ID or ``"Q0"``/``"0"``
+        key (int | str): Diagram node key (integer ID or `"Q0"`/`"0"`
             string alias).
 
     Returns:
@@ -43,13 +43,13 @@ def _normalize_diagram_key(key: int | str) -> int | str:
 
 
 class _TheoryStore(dict):
-    """Dictionary mapping integer node IDs (and ``'Q0'`` aliases) to Quivers."""
+    """Dictionary mapping integer node IDs (and `'Q0'` aliases) to Quivers."""
 
     def __getitem__(self, key: int | str) -> Quiver:
         """Retrieves a stored quiver theory by integer ID or string alias.
 
         Args:
-            key (int | str): Node ID or ``"Q0"`` string alias.
+            key (int | str): Node ID or `"Q0"` string alias.
 
         Returns:
             Quiver: Stored quiver theory instance.
@@ -75,7 +75,7 @@ class _TheoryStore(dict):
         """Returns the quiver theory for `key` if present, else `default`.
 
         Args:
-            key (int | str): Node ID or ``"Q0"`` string alias.
+            key (int | str): Node ID or `"Q0"` string alias.
             default (Any, optional): Fallback value when `key` is absent.
                 Defaults to None.
 
@@ -89,9 +89,9 @@ class _TheoryStore(dict):
 class BaseDiagram:
     """Base class for hierarchical diagram generation.
 
-    Maintains a directed graph of :class:`Quiver` objects (theories),
-    deduplicating nodes via Weisfeiler--Lehman hashing and isomorphism checks,
-    and providing hierarchical, dimensional, circular, and spring layouts.
+    Maintains a directed graph of `Quiver` objects (theories), deduplicating
+    nodes via Weisfeiler--Lehman hashing and isomorphism checks, and providing
+    hierarchical, dimensional, circular, and spring layouts.
     """
 
     def __init__(
@@ -104,10 +104,10 @@ class BaseDiagram:
 
         Args:
             quiver (Quiver): The initial quiver defining the parent theory.
-            auto_build (bool): If True, immediately call ``self.build()`` upon
+            auto_build (bool): If True, immediately call `self.build()` upon
                 initialization. Defaults to False.
             **build_kwargs (Any): Default keyword arguments forwarded to
-                :meth:`build` when built automatically or lazily.
+                `build` when built automatically or lazily.
         """
         self.quiver = quiver
         self._built: bool = False
@@ -137,7 +137,7 @@ class BaseDiagram:
 
     @property
     def parent_quiver(self) -> Quiver:
-        """Compatibility property for legacy ``parent_quiver`` access.
+        """Compatibility property for legacy `parent_quiver` access.
 
         Returns:
             Quiver: Root quiver theory of the diagram.
@@ -146,7 +146,7 @@ class BaseDiagram:
 
     @property
     def diagram(self) -> nx.DiGraph:
-        """Return the underlying NetworkX ``DiGraph`` (alias for ``graph``).
+        """Return the underlying NetworkX `DiGraph` (alias for `graph`).
 
         Returns:
             nx.DiGraph: Directed transition graph.
@@ -166,7 +166,7 @@ class BaseDiagram:
 
     @property
     def edges(self) -> list[tuple[int, int, dict[str, Any]]]:
-        """Return the list of directed transition edges ``(u, v, data)``.
+        """Return the list of directed transition edges `(u, v, data)`.
 
         Returns:
             list[tuple[int, int, dict[str, Any]]]: Directed edges with
@@ -177,7 +177,7 @@ class BaseDiagram:
 
     @property
     def theories(self) -> _TheoryStore:
-        """Return mapping of diagram node IDs (``0`` or ``'Q0'``) to Quivers.
+        """Return mapping of diagram node IDs (`0` or `'Q0'`) to Quivers.
 
         Returns:
             _TheoryStore: Dictionary-like mapping of node IDs to `Quiver`
@@ -205,10 +205,10 @@ class BaseDiagram:
         return iter(self.theory_store)
 
     def __contains__(self, key: int | str) -> bool:
-        """Check whether a node ID (``0`` or ``'Q0'``) is in the diagram.
+        """Check whether a node ID (`0` or `'Q0'`) is in the diagram.
 
         Args:
-            key (int | str): Node ID or ``"Q0"`` string alias.
+            key (int | str): Node ID or `"Q0"` string alias.
 
         Returns:
             bool: True if the node exists in the diagram.
@@ -217,10 +217,10 @@ class BaseDiagram:
         return key in self.theory_store
 
     def __getitem__(self, key: int | str) -> Quiver:
-        """Retrieve a Quiver by integer ID ``0`` or string label ``'Q0'``.
+        """Retrieve a Quiver by integer ID `0` or string label `'Q0'`.
 
         Args:
-            key (int | str): Node ID or ``"Q0"`` string alias.
+            key (int | str): Node ID or `"Q0"` string alias.
 
         Returns:
             Quiver: Stored quiver theory instance.
@@ -347,7 +347,7 @@ class BaseDiagram:
         topological level.
 
         Returns:
-            dict[int, list[float]]: Dictionary mapping node IDs to $(x, y)$
+            dict[int, list[float]]: Dictionary mapping node IDs to (x, y)
             coordinates.
         """
         levels = self._get_levels()
@@ -369,13 +369,12 @@ class BaseDiagram:
         return pos
 
     def _dimension_layout(self) -> dict[int, list[float]]:
-        r"""Compute a layout based on the Higgs branch dimension.
+        """Compute a layout based on the Higgs branch dimension.
 
-        Nodes are arranged into horizontal layers corresponding to
-        $\dim_{\mathbb{H}} \mathcal{H}$.
+        Nodes are arranged into horizontal layers corresponding to dim_H H.
 
         Returns:
-            dict[int, list[float]]: Dictionary mapping node IDs to $(x, y)$
+            dict[int, list[float]]: Dictionary mapping node IDs to (x, y)
             coordinates.
         """
         pos: dict[int, list[float]] = {}
@@ -422,33 +421,33 @@ class BaseDiagram:
         Args:
             filename (str | None, optional): If provided, saves the plot to
                 this file path. Defaults to None.
-            layout (str): Graph layout algorithm (``"hierarchical"``,
-                ``"dimension"``, ``"circular"``, or ``"spring"``). Defaults to
-                ``"hierarchical"``.
+            layout (str): Graph layout algorithm (`"hierarchical"`,
+                `"dimension"`, `"circular"`, or `"spring"`). Defaults to
+                `"hierarchical"`.
             draw_quivers (bool): If True, draws mini quiver plots inside the
                 diagram nodes. Defaults to False.
             quiver_size (float): Relative size of the mini quivers when
-                ``draw_quivers=True``. Defaults to 0.15.
+                `draw_quivers=True`. Defaults to 0.15.
             hide_nodes (bool): If True, hides the underlying NetworkX nodes
                 when drawing quivers. Defaults to False.
-            title (str): Title of the plot. Defaults to ``"Diagram"``.
+            title (str): Title of the plot. Defaults to `"Diagram"`.
             node_color (str): Fill color of the NetworkX nodes. Defaults to
-                ``"lightblue"``.
-            ax (Any, optional): Target Matplotlib ``Axes``. If None, creates a
+                `"lightblue"`.
+            ax (Any, optional): Target Matplotlib `Axes`. If None, creates a
                 new figure. Defaults to None.
             figsize (tuple[float, float] | None, optional): Figure size
-                ``(width, height)`` in inches. Defaults to ``(12, 8)``.
-            save_to (str | None, optional): Alias for ``filename``. Defaults to
+                `(width, height)` in inches. Defaults to `(12, 8)`.
+            save_to (str | None, optional): Alias for `filename`. Defaults to
                 None.
-            dpi (int): Resolution in dots per inch when saving to ``filename``.
+            dpi (int): Resolution in dots per inch when saving to `filename`.
                 Defaults to 300.
-            show (bool): Whether to call ``plt.show()`` when ``filename`` is
-                None and ``ax`` was not externally provided. Defaults to True.
-            return_fig (bool): If True, return the ``matplotlib.figure.Figure``
+            show (bool): Whether to call `plt.show()` when `filename` is None
+                and `ax` was not externally provided. Defaults to True.
+            return_fig (bool): If True, return the `matplotlib.figure.Figure`
                 instance. Defaults to False.
 
         Returns:
-            Figure | None: The Matplotlib ``Figure`` if ``return_fig=True``,
+            Figure | None: The Matplotlib `Figure` if `return_fig=True`,
             else None.
         """
         if filename is None and save_to is not None:
@@ -594,20 +593,20 @@ class BaseDiagram:
             cols (int): Number of columns in the gallery grid. Defaults to 3.
             filename (str | None, optional): If provided, saves the gallery to
                 this file. Defaults to None.
-            save_to (str | None, optional): Alias for ``filename``. Defaults to
+            save_to (str | None, optional): Alias for `filename`. Defaults to
                 None.
             figsize (tuple[float, float] | None, optional): Explicit figure
-                size ``(width, height)`` in inches. Defaults to None.
+                size `(width, height)` in inches. Defaults to None.
             dpi (int): Resolution in dots per inch when saving. Defaults to 300.
-            show (bool): Whether to call ``plt.show()`` when ``filename`` is
-                None. Defaults to True.
-            return_fig (bool): If True, return the ``matplotlib.figure.Figure``
+            show (bool): Whether to call `plt.show()` when `filename` is None.
+                Defaults to True.
+            return_fig (bool): If True, return the `matplotlib.figure.Figure`
                 instance. Defaults to False.
-            label (str): Node label mode passed to ``Quiver.plot``. Defaults to
-                ``"N"``.
+            label (str): Node label mode passed to `Quiver.plot`. Defaults to
+                `"N"`.
 
         Returns:
-            Figure | None: The Matplotlib ``Figure`` if ``return_fig=True``,
+            Figure | None: The Matplotlib `Figure` if `return_fig=True`,
             else None.
         """
         if filename is None and save_to is not None:
@@ -652,7 +651,7 @@ class BaseDiagram:
         return None
 
     def _spine_summary_info(self) -> tuple[int, int] | None:
-        """Return ``(num_spines, max_spine_len)`` if supported by subclass.
+        """Return `(num_spines, max_spine_len)` if supported by subclass.
 
         Returns:
             tuple[int, int] | None: Spine count and maximum spine length, or
