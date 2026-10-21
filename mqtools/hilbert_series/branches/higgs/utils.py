@@ -11,15 +11,53 @@ from typing import Any
 
 from mqtools.liealgebras import (
     adjoint_highest_weight,
+    canonicalize_algebra,
     dynkin_bourbaki_to_slansky,
     get_conjugate_weight,
 )
 from mqtools.liealgebras.characters import irrep_character
 
 
+def _resolve_algebra_family_and_rank(
+    algebra: str,
+    rank: int | str | None,
+    irrep: str,
+) -> tuple[str, int, str]:
+    """Resolve `(algebra, rank, irrep)` into `(family, rank_int, irrep_str)`.
+
+    Args:
+        algebra (str): Cartan family letter (`"A"`..`"G"`), Cartan label
+            (`"A2"`, `"E6"`), or group name (`"SU(3)"`, `"SO(5)"`).
+        rank (int | str | None): Rank integer, or `irrep` string when
+            `algebra` already encodes the rank.
+        irrep (str): Representation selector (`"fundamental"`,
+            `"antifundamental"`, or `"adjoint"`).
+
+    Returns:
+        tuple[str, int, str]: Normalized `(family, rank_int, irrep_str)`.
+    """
+    eff_irrep = irrep
+    eff_rank = rank
+    if isinstance(rank, str):
+        eff_irrep = rank
+        eff_rank = None
+
+    alg_clean = algebra.strip()
+    if eff_rank is None:
+        can = canonicalize_algebra(alg_clean)
+        return can[0], int(can[1:]), eff_irrep
+
+    rk_int = int(eff_rank)
+    if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
+        return alg_clean, rk_int, eff_irrep
+
+    can = canonicalize_algebra(alg_clean)
+    return can[0], rk_int, eff_irrep
+
+
 def get_dynkin(
     algebra: str,
-    rank: int,
+    rank: int | str | None = None,
     irrep: str = "fundamental",
     slansky: bool = False,
 ) -> list[int]:
@@ -27,55 +65,63 @@ def get_dynkin(
 
     Args:
         algebra (str): The algebra family
-            ('A', 'B', 'C', 'D', 'E', 'F', 'G').
-        rank (int): The rank of the algebra.
-        irrep (str): 'fundamental', 'antifundamental', or 'adjoint'.
-        slansky (bool): If True, returns the labels in the Slansky convention.
+            (`'A'`, `'B'`, `'C'`, `'D'`, `'E'`, `'F'`, `'G'`) or a full
+            algebra/group identifier (`'A2'`, `'SU(3)'`, `'E6'`).
+        rank (int | str | None, optional): The rank of the algebra, or the
+            `irrep` selector string when `algebra` already specifies the
+            rank. Defaults to `None`.
+        irrep (str, optional): `'fundamental'`, `'antifundamental'`, or
+            `'adjoint'`. Defaults to `'fundamental'`.
+        slansky (bool, optional): If True, returns the labels in the
+            Slansky convention. Defaults to `False`.
 
     Returns:
-        list: The Dynkin labels.
+        list[int]: The Dynkin labels.
     """
-    if rank == 0:
+    fam, rk, eff_irrep = _resolve_algebra_family_and_rank(
+        algebra, rank, irrep
+    )
+    if rk == 0:
         return []
 
-    alg_str = f"{algebra}{rank}"
+    alg_str = f"{fam}{rk}"
 
-    if irrep == "adjoint":
+    if eff_irrep == "adjoint":
         return list(adjoint_highest_weight(alg_str, slansky=slansky))
 
     # Build fundamental (defining vector) representation in Bourbaki
-    dynkin = [0] * rank
-    if algebra == "A":
+    dynkin = [0] * rk
+    if fam == "A":
         dynkin[0] = 1
-    elif algebra == "B":
-        if rank == 1:
+    elif fam == "B":
+        if rk == 1:
             dynkin[0] = 2
         else:
             dynkin[0] = 1
-    elif algebra == "C":
+    elif fam == "C":
         dynkin[0] = 1
-    elif algebra == "D":
-        if rank == 2:
+    elif fam == "D":
+        if rk == 2:
             dynkin[0] = 1
             dynkin[1] = 1
-        elif rank == 3:
+        elif rk == 3:
             dynkin[1] = 1
         else:
             dynkin[0] = 1
-    elif algebra == "E":
-        if rank == 6:
+    elif fam == "E":
+        if rk == 6:
             dynkin[0] = 1
-        elif rank == 7:
+        elif rk == 7:
             dynkin[6] = 1
-        elif rank == 8:
+        elif rk == 8:
             dynkin[7] = 1
-    elif algebra == "F":
+    elif fam == "F":
         dynkin[3] = 1
-    elif algebra == "G":
+    elif fam == "G":
         dynkin[0] = 1
 
     # Dynamically conjugate if antifundamental is requested
-    if irrep == "antifundamental":
+    if eff_irrep == "antifundamental":
         dynkin = list(
             get_conjugate_weight(alg_str, tuple(dynkin), slansky=False)
         )
@@ -108,9 +154,28 @@ class ResPoly:
             fugacities (list): Coordinate symbols indexing the exponent
                 vectors.
         """
+        import sympy as sp
+
         self.data_dict = data_dict
-        self.fugacities = fugacities
+        self.fugacities = [
+            sp.Symbol(v, positive=True) if isinstance(v, str) else v
+            for v in fugacities
+        ]
         self.vals = list(data_dict.values())
+
+    def __eq__(self, other: object) -> bool:
+        """Compare two residue polynomials or symbolic expressions.
+
+        Args:
+            other (object): Another `ResPoly`, `SeriesResult`, or SymPy
+                expression.
+
+        Returns:
+            bool: True if both represent the same polynomial.
+        """
+        if isinstance(other, ResPoly):
+            return self.to_sympy() == other.to_sympy()
+        return self.to_sympy() == other
 
     @property
     def actual_vars(self) -> list[Any]:
@@ -219,11 +284,51 @@ class ResPoly:
         )._repr_latex_()
 
 
+def _normalize_bifund_leg(
+    algebra: str,
+    highest_weight: Sequence[int] | str,
+    fugacities: Sequence[Any],
+    slansky: bool,
+) -> tuple[str, list[int]]:
+    """Normalize `(algebra, highest_weight)` for a bifundamental endpoint.
+
+    Args:
+        algebra (str): Family letter (`"A"`..`"G"`), Cartan string (`"A2"`),
+            or group string (`"SU(3)"`).
+        highest_weight (Sequence[int] | str): Dynkin weight vector or
+            representation name (`"fundamental"`, `"antifundamental"`,
+            `"adjoint"`).
+        fugacities (Sequence[Any]): Fugacity variables for this endpoint.
+        slansky (bool): Whether `highest_weight` is in Slansky numbering.
+
+    Returns:
+        tuple[str, list[int]]: Normalized `(cartan_algebra, dynkin_list)`.
+    """
+    alg_clean = algebra.strip()
+    if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
+        rk = (
+            len(fugacities)
+            if isinstance(highest_weight, str)
+            else len(highest_weight)
+        )
+        alg_str = f"{alg_clean}{rk}"
+    else:
+        alg_str = canonicalize_algebra(alg_clean)
+
+    if isinstance(highest_weight, str):
+        hw_list = get_dynkin(
+            alg_str, irrep=highest_weight, slansky=slansky
+        )
+    else:
+        hw_list = [int(x) for x in highest_weight]
+    return alg_str, hw_list
+
+
 def higgs_bifundamental_character(
     u_algebra: str,
-    u_highest_weight: Sequence[int],
+    u_highest_weight: Sequence[int] | str,
     v_algebra: str,
-    v_highest_weight: Sequence[int],
+    v_highest_weight: Sequence[int] | str,
     u_fugacities: Sequence[Any],
     v_fugacities: Sequence[Any],
     slansky: bool = False,
@@ -233,10 +338,15 @@ def higgs_bifundamental_character(
     The character is given by `chi_U chi_{bar(V)} + chi_{bar(U)} chi_V`.
 
     Args:
-        u_algebra (str): Lie algebra identifier `g_u` of node `u`.
-        u_highest_weight (Sequence[int]): Dominant highest weight `lambda_u`.
-        v_algebra (str): Lie algebra identifier `g_v` of node `v`.
-        v_highest_weight (Sequence[int]): Dominant highest weight `lambda_v`.
+        u_algebra (str): Lie algebra identifier `g_u` of node `u` (e.g.,
+            `"A2"`, `"SU(3)"`, or family letter `"A"`).
+        u_highest_weight (Sequence[int] | str): Dominant highest weight
+            `lambda_u` or representation selector (`"fundamental"`,
+            `"antifundamental"`, `"adjoint"`).
+        v_algebra (str): Lie algebra identifier `g_v` of node `v` (e.g.,
+            `"A1"`, `"SU(2)"`, or family letter `"A"`).
+        v_highest_weight (Sequence[int] | str): Dominant highest weight
+            `lambda_v` or representation selector.
         u_fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables for
             node `u`.
         v_fugacities (Sequence[sp.Expr | sp.Symbol]): Fugacity variables for
@@ -245,27 +355,29 @@ def higgs_bifundamental_character(
             Defaults to False.
 
     Returns:
-        sp.Expr: The bifundamental hypermultiplet character polynomial.
+        SeriesResult: The bifundamental hypermultiplet character polynomial.
     """
-    char_u = irrep_character(
-        u_algebra, u_highest_weight, u_fugacities, slansky=slansky
+    u_alg, u_hw = _normalize_bifund_leg(
+        u_algebra, u_highest_weight, u_fugacities, slansky
     )
-    char_v = irrep_character(
-        v_algebra, v_highest_weight, v_fugacities, slansky=slansky
+    v_alg, v_hw = _normalize_bifund_leg(
+        v_algebra, v_highest_weight, v_fugacities, slansky
     )
 
-    u_bar_dynkin = get_conjugate_weight(
-        u_algebra, u_highest_weight, slansky=slansky
-    )
-    v_bar_dynkin = get_conjugate_weight(
-        v_algebra, v_highest_weight, slansky=slansky
-    )
+    char_u = irrep_character(u_alg, u_hw, u_fugacities, slansky=slansky)
+    char_v = irrep_character(v_alg, v_hw, v_fugacities, slansky=slansky)
+
+    u_bar_dynkin = get_conjugate_weight(u_alg, u_hw, slansky=slansky)
+    v_bar_dynkin = get_conjugate_weight(v_alg, v_hw, slansky=slansky)
 
     char_u_bar = irrep_character(
-        u_algebra, u_bar_dynkin, u_fugacities, slansky=slansky
+        u_alg, u_bar_dynkin, u_fugacities, slansky=slansky
     )
     char_v_bar = irrep_character(
-        v_algebra, v_bar_dynkin, v_fugacities, slansky=slansky
+        v_alg, v_bar_dynkin, v_fugacities, slansky=slansky
     )
 
-    return char_u * char_v_bar + char_u_bar * char_v
+    import sympy as sp
+
+    res = char_u * char_v_bar + char_u_bar * char_v
+    return res._clone(sp.expand(res.expr))

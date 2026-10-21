@@ -238,7 +238,7 @@ def _coerce_character_fugacities(
         return [_lookup_sym(f"{default_prefix}{i + 1}") for i in range(rank)]
 
     if isinstance(fugacities, sp.Symbol):
-        return [_lookup_sym(fugacities.name)]
+        return [free_by_name.get(fugacities.name, fugacities)]
 
     if isinstance(fugacities, str):
         s_clean = fugacities.strip()
@@ -263,7 +263,7 @@ def _coerce_character_fugacities(
         if isinstance(v, str):
             out.append(_lookup_sym(v))
         elif isinstance(v, sp.Symbol):
-            out.append(_lookup_sym(v.name))
+            out.append(free_by_name.get(v.name, v))
         else:
             out.append(v)
     return out

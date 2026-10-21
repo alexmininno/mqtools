@@ -21,44 +21,81 @@ import sympy as sp
 
 @functools.cache
 def _prefactor_cached(
-    m_vec: tuple[int, ...], grading_var: sp.Symbol, algebra: str
+    m_vec: tuple[int, ...],
+    grading_var: sp.Symbol,
+    algebra: str,
+    N: int | None = None,
 ) -> sp.Expr:
-    """Compute the cached rational Casimir prefactor for a unitary flux vector.
+    """Compute the cached rational Casimir prefactor for a flux vector.
 
     Args:
         m_vec (tuple[int, ...]): Monopole flux vector `m`.
         grading_var (sp.Symbol): Grading variable `t`.
-        algebra (str): Gauge algebra label (`"U"` or `"SU"`).
+        algebra (str): Gauge algebra label (`"U"`, `"SU"`, `"USp"`, or
+            `"SO"`).
+        N (int | None, optional): Fundamental dimension `N` for `"SO"`
+            gauge nodes. Defaults to `None`.
 
     Returns:
         sp.Expr: Rational Casimir prefactor `P(t, m)`.
     """
-    counts = Counter(m_vec).values()
-    degrees = []
-    for count in counts:
-        degrees.extend(range(1, count + 1))
-    if algebra == "SU" and 1 in degrees:
-        degrees.remove(1)
+    degrees: list[int] = []
+    if algebra in ("U", "SU"):
+        counts = Counter(m_vec).values()
+        for count in counts:
+            degrees.extend(range(1, count + 1))
+        if algebra == "SU" and 1 in degrees:
+            degrees.remove(1)
+    elif algebra in ("USp", "SO"):
+        fzeros = sum(1 for x in m_vec if x == 0)
+        fnonzeros = [abs(x) for x in m_vec if x != 0]
+        counts = Counter(fnonzeros).values()
+        if algebra == "SO" and N == 2:
+            degrees.append(1)
+        else:
+            for count in counts:
+                degrees.extend(range(1, count + 1))
+            if algebra == "USp" and fzeros > 0:
+                degrees.extend(2 * j for j in range(1, fzeros + 1))
+            elif algebra == "SO" and fzeros > 0:
+                if N is not None and N % 2 == 1:
+                    degrees.extend(2 * j for j in range(1, fzeros + 1))
+                elif fzeros == 1:
+                    degrees.append(1)
+                else:
+                    degrees.append(fzeros)
+                    degrees.extend(2 * j for j in range(1, fzeros))
 
-    term = 1
-    for j in degrees:
+    term = sp.Integer(1)
+    for j in sorted(degrees):
         term *= 1 - grading_var**j
     return 1 / term
 
 
-def prefactor(m_vec, grading_var=None, algebra="U"):
-    """Computes the Casimir prefactor P(t, m) for a U(N) or SU(N) node.
+def prefactor(
+    m_vec: Sequence[int] | int,
+    grading_var: str | sp.Symbol | None = None,
+    algebra: str = "U",
+    N: int | None = None,
+):
+    """Computes the Casimir prefactor P(t, m) for a gauge node.
 
-    If m_vec breaks U(N) -> prod U(n_k),
-    P(t, m) = prod_{k} P_{U(n_k)}(0) = prod_{k} prod_{j=1}^{n_k} 1/(1-t^j).
-    For SU(N), one overall U(1) factor 1/(1-t) is removed.
+    If `m_vec` breaks U(N) -> prod_k U(n_k), then
+    P(t, m) = prod_k P_{U(n_k)}(0) = prod_k prod_{j=1..n_k} 1/(1 - t^j).
+    For SU(N), one overall U(1) factor 1/(1 - t) is removed. For USp(2r)
+    and SO(N), non-zero flux blocks contribute U(n_k) factors while zero
+    flux components contribute Casimir degrees of the unbroken USp(2*f_0)
+    or SO(2*f_0 + epsilon) subgroup.
 
     Args:
-        m_vec ( Sequence[int] | int ): Flux vector or scalar flux.
-        grading_var ( str | sp.Symbol | None ): Grading variable. Defaults to
-            `t`.
-        algebra ( str ): Gauge algebra label (`"U"` or `"SU"`). Defaults to
-            `"U"`.
+        m_vec (Sequence[int] | int): Flux vector or scalar flux.
+        grading_var (str | sp.Symbol | None, optional): Grading variable.
+            Defaults to `t`.
+        algebra (str, optional): Gauge algebra label (`"U"`, `"SU"`,
+            `"USp"`, or `"SO"`). Defaults to `"U"`.
+        N (int | None, optional): Fundamental dimension `N` for `"SO"`
+            algebras (distinguishing `SO(2r)` from `SO(2r+1)`). Defaults
+            to `None`.
 
     Returns:
         SeriesResult: Casimir prefactor wrapped in `SeriesResult`.
@@ -77,8 +114,9 @@ def prefactor(m_vec, grading_var=None, algebra="U"):
         if isinstance(m_vec, (int, np.integer))
         else tuple(int(x) for x in m_vec)
     )
+    n_val = int(N) if N is not None else None
     return SeriesResult(
-        _prefactor_cached(m_tuple, g_var, algebra), grading_var=g_var
+        _prefactor_cached(m_tuple, g_var, algebra, n_val), grading_var=g_var
     )
 
 

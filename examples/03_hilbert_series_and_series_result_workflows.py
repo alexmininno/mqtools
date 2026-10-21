@@ -45,6 +45,7 @@
 # Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
 import mqtools as mq
 from mqtools import (
+    PolySeries,
     Quiver,
     SeriesResult,
     affine_dynkin_quiver,
@@ -721,7 +722,7 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 
 
 # %% [markdown]
-# ### 4.2 Fermionic Plethystic Exponential (`pef`) and Logarithm (`plf`)
+# ### 4.2 Fermionic Plethystic Calculus (`pef`, `plf`) & `PolySeries` Dispatch
 #
 # For grassmannian (anticommuting) generators, the **fermionic Plethystic
 # Exponential** $\text{PEF}[f]$ and its inverse $\text{PLF}[g]$ weight the
@@ -734,43 +735,86 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 # \right)\,,
 # \qquad
 # \text{PLF}\!\left[g(t; \mathbf{z})\right] =
-# \sum_{k=1}^{\infty} (-1)^{k+1} \frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k)\,.
+# \sum_{k=1}^{\infty} \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k)\,,
 # \tag{5}
 # $$
-# Because an $N$-dimensional grassmannian multiplet $\psi_1, \dots, \psi_N$
-# anticommutes ($\psi_a \psi_b = -\psi_b \psi_a$), $\text{PEF}[\chi_V\, t] =
+# where $h(k)$ is the Dirichlet inverse of $(-1)^{k+1}$ ($h(m) = \mu(m)$ for
+# odd $m$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$). Because an
+# $N$-dimensional grassmannian multiplet $\psi_1, \dots, \psi_N$ anticommutes
+# ($\psi_a \psi_b = -\psi_b \psi_a$), $\text{PEF}[\chi_V\, t] =
 # \sum_{k=0}^N \chi_{\Lambda^k V}\, t^k$ terminates at degree $t^N$.
+#
+# In addition to `SeriesResult`, `sp.Expr`, `str`, and `list`, all four
+# plethystic operators (`pe`, `pl`, `pef`, `plf`) dispatch on the sparse
+# multi-variable Laurent series class `PolySeries` (`PolySeries.zero`,
+# `PolySeries.from_scalar`, `PolySeries.from_sympy`, `ps.pe()`, `ps.pl()`,
+# `ps.pef()`, `ps.plf()`, `ps.to_sympy()`, `ps.to_latex()`, and
+# `ps.to_mathematica()`).
 
 # %%
-# Fermionic SU(3) triplet at degree t^1: chi_3(y1, y2) = y1 + y2/y1 + 1/y2
+# 1. Fermionic SU(3) triplet at degree t^1: chi_3(y1, y2) = y1 + y2/y1 + 1/y2
 t, y1, y2 = symbols("t y1 y2")
-f_ferm = SeriesResult((y1 + y2 / y1 + 1 / y2) * t, order=3)
+f_ferm = SeriesResult((y1 + y2 / y1 + 1 / y2) * t, order=4)
 
-ext_meth = f_ferm.pef(order=3)
-ext_func = pef(f_ferm, order=3)
+ext_meth = f_ferm.pef(order=4)
+ext_func = pef(f_ferm, order=4)
 ext_unr = ext_meth.unrefine()
 
 # Invert via .plf() and plf(...) across SeriesResult and coefficient lists:
-inv_meth = ext_meth.plf(order=3)
-inv_func = plf(ext_meth, order=3)
-ferm_list = pef([0, 3, 0, 0])
+inv_meth = ext_meth.plf(order=4)
+inv_func = plf(ext_meth, order=4)
+ferm_list = pef([0, 3, 0, 0, 0])
 inv_list = plf(ferm_list)
 
 assert ext_meth == ext_func
 assert inv_meth == inv_func == f_ferm
-assert ferm_list == [1, 3, 3, 1]
-assert inv_list == [0, 3, 0, 0]
+assert ferm_list == [1, 3, 3, 1, 0]
+assert inv_list == [0, 3, 0, 0, 0]
 
-print("Fermionic Plethystic Calculus (PEF & PLF) on an SU(3) triplet at t^1:")
-print(f"  Input f_ferm(t; y1, y2)     = {f_ferm}")
-print(f"  PEF[f_ferm] (order=3)       = {ext_meth}")
+print("1. Fermionic Plethystic Calculus (PEF & PLF) on an SU(3) triplet:")
+print(f"  Input f_ferm(t; y1, y2)        = {f_ferm}")
+print(f"  PEF[f_ferm] (order=4)          = {ext_meth}")
 print(
-    f"  PEF[f_ferm].unrefine()      = {ext_unr}  "
+    f"  PEF[f_ferm].unrefine()         = {ext_unr}  "
     "(exterior algebra Lambda^0 + Lambda^1 t + Lambda^2 t^2 + Lambda^3 t^3)"
 )
-print(f"  PLF[PEF[f_ferm]] == f_ferm  : {inv_meth == f_ferm}")
-print(f"  List mode pef([0, 3, 0, 0]) = {ferm_list}")
+print(f"  PLF[PEF[f_ferm]] == f_ferm     : {inv_meth == f_ferm}")
+print(f"  List mode pef([0, 3, 0, 0, 0]) = {ferm_list}")
 print(f"  List mode plf({ferm_list}) = {inv_list}")
+
+# 2. Sparse Laurent series PolySeries constructors, arithmetic & plethystics:
+x, y = symbols("x y")
+gen_xy = (x + 1 / x) * (y + 1 / y)  # SU(2)_x x SU(2)_y bifundamental (4 states)
+
+ps_zero = PolySeries.zero(order=4)
+ps_one = PolySeries.from_scalar(1.0, num_vars=2, order=4)
+ps_f = PolySeries.from_sympy(gen_xy, [x, y], t_power=1, order=4)
+assert (ps_f + ps_zero) * ps_one == ps_f
+
+ps_pe = ps_f.pe()
+ps_pl_back = ps_pe.pl()
+ps_pef = ps_f.pef()
+ps_plf_back = ps_pef.plf()
+
+assert ps_pe == pe(ps_f)
+assert ps_pl_back == pl(ps_pe) == ps_f
+assert ps_pef == pef(ps_f)
+assert ps_plf_back == plf(ps_pef) == ps_f
+
+print("\n2. PolySeries constructors, export, and plethystic round-trips:")
+print(f"  ps_f.to_sympy([x, y])          = {ps_f.to_sympy([x, y])}")
+print(f"  ps_f.to_latex([x, y])          = {ps_f.to_latex([x, y])}")
+print(f"  ps_f.to_mathematica([x, y])    = {ps_f.to_mathematica([x, y])}")
+print(
+    f"  ps_pe (unrefined counts)       = "
+    f"{ps_pe.to_sympy([x, y]).unrefine()}"
+)
+print(f"  pl(pe(ps_f)) == ps_f           : {ps_pl_back == ps_f}")
+print(
+    f"  ps_pef (exterior algebra)      = "
+    f"{ps_pef.to_sympy([x, y]).unrefine()}"
+)
+print(f"  plf(pef(ps_f)) == ps_f         : {ps_plf_back == ps_f}")
 
 
 # %% [markdown]

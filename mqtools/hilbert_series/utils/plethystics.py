@@ -861,6 +861,30 @@ def plf(
     raise TypeError(f"plf not supported for type {type(expr)}")
 
 
+def _fermionic_mobius(k: int) -> int:
+    """Return the Dirichlet inverse `h(k)` of `g(k) = (-1)^(k+1)`.
+
+    Writing `k = 2^a * m` with `m` odd:
+    - `h(k) = mu(m)` when `a == 0` (`k` odd),
+    - `h(k) = 2^(a - 1) * mu(m)` when `a >= 1` (`k` even).
+
+    Args:
+        k (int): Positive divisor index `k >= 1`.
+
+    Returns:
+        int: Exact integer Dirichlet inverse coefficient `h(k)`.
+    """
+    a = 0
+    m = int(k)
+    while m > 0 and m % 2 == 0:
+        a += 1
+        m //= 2
+    mu_m = int(mobius(m))
+    if a == 0:
+        return mu_m
+    return (1 << (a - 1)) * mu_m
+
+
 @plf.register(list)
 def _(
     expr: list,
@@ -935,12 +959,14 @@ def _(
         pl_n = 0
         for k in range(1, n + 1):
             if n % k == 0:
-                sign = -1 if k % 2 == 0 else 1
+                hk = _fermionic_mobius(k)
+                if hk == 0:
+                    continue
                 term = l_list[n // k]
                 if resolved_fugs and isinstance(term, sp.Expr):
                     subs_map = {v: v**k for v in resolved_fugs}
                     term = term.subs(subs_map)
-                pl_n += sign * sp.Rational(mobius(k), k) * term
+                pl_n += sp.Rational(hk, k) * term
         pl_list[n] = sp.expand(pl_n)
     return pl_list
 
@@ -1478,17 +1504,18 @@ class PolySeries:
 
     @classmethod
     def _plethystic_log(cls, expr: "PolySeries", order: int) -> "PolySeries":
-        """Invert `_plethystic_exp` via logarithmic Newton recurrence.
+        """Invert `_plethystic_exp` via logarithmic recurrence and Mobius sum.
 
         From the recurrence n A_n = sum_{k=1}^n k L_k A_{n-k} with A_0 = 1,
-        solves for L_n = A_n - (1 / n) sum_{k=1}^{n-1} k L_k A_{n-k}.
+        solves for L_n = A_n - (1 / n) sum_{k=1}^{n-1} k L_k A_{n-k} and
+        applies Mobius inversion p_n(x) = sum_{k | n} (mu(k) / k) L_{n/k}(x^k).
 
         Args:
             expr (PolySeries): Input series with unit constant term `A_0 = 1`.
             order (int): Truncation order in `t`.
 
         Returns:
-            PolySeries: Logarithmic derivative series `L(t; x)`.
+            PolySeries: Bosonic Plethystic Logarithm series `PL[expr]`.
         """
         _add = operator.add
         a_coeffs = expr.coeffs
@@ -1503,8 +1530,27 @@ class PolySeries:
                         l_coeffs[n][key] -= k * c_l * c_a
             for p in list(l_coeffs[n].keys()):
                 l_coeffs[n][p] /= n
+
+        pl_coeffs = [defaultdict(int) for _ in range(order + 1)]
+        for n in range(1, order + 1):
+            tgt = pl_coeffs[n]
+            for k in range(1, n + 1):
+                if n % k == 0:
+                    mu_k = int(mobius(k))
+                    if mu_k == 0:
+                        continue
+                    l_m = l_coeffs[n // k]
+                    if not l_m:
+                        continue
+                    scale = mu_k / k
+                    for powers, coeff in l_m.items():
+                        tgt[tuple(p * k for p in powers)] += scale * coeff
+
         out = cls(
-            [dict(c) for c in l_coeffs], order, expr.min_free_gb, expr.max_terms
+            [dict(c) for c in pl_coeffs],
+            order,
+            expr.min_free_gb,
+            expr.max_terms,
         )
         out.prune_tol()
         return out
@@ -1563,18 +1609,128 @@ class PolySeries:
 
     @classmethod
     def _fermionic_log(cls, expr: "PolySeries", order: int) -> "PolySeries":
-        """Invert `_fermionic_exp` via logarithmic Newton recurrence.
+        """Invert `_fermionic_exp` via logarithmic recurrence and Mobius sum.
 
-        Applies the same `A -> L` recurrence inversion as `_plethystic_log`.
+        Solves for L_n = A_n - (1 / n) sum_{k=1}^{n-1} k L_k A_{n-k} and
+        applies signed Mobius inversion
+        p_n(x) = sum_{k | n} (-1)^(k+1) (mu(k) / k) L_{n/k}(x^k).
 
         Args:
             expr (PolySeries): Input series with unit constant term `A_0 = 1`.
             order (int): Truncation order in `t`.
 
         Returns:
-            PolySeries: Logarithmic derivative series `L(t; x)`.
+            PolySeries: Fermionic Plethystic Logarithm series `PLF[expr]`.
         """
-        return cls._plethystic_log(expr, order)
+        _add = operator.add
+        a_coeffs = expr.coeffs
+        l_coeffs = [defaultdict(int) for _ in range(order + 1)]
+        for n in range(1, order + 1):
+            for p_a, c_a in a_coeffs[n].items():
+                l_coeffs[n][p_a] += n * c_a
+            for k in range(1, n):
+                for p_l, c_l in l_coeffs[k].items():
+                    for p_a, c_a in a_coeffs[n - k].items():
+                        key = tuple(map(_add, p_l, p_a))
+                        l_coeffs[n][key] -= k * c_l * c_a
+            for p in list(l_coeffs[n].keys()):
+                l_coeffs[n][p] /= n
+
+        plf_coeffs = [defaultdict(int) for _ in range(order + 1)]
+        for n in range(1, order + 1):
+            tgt = plf_coeffs[n]
+            for k in range(1, n + 1):
+                if n % k == 0:
+                    hk = _fermionic_mobius(k)
+                    if hk == 0:
+                        continue
+                    l_m = l_coeffs[n // k]
+                    if not l_m:
+                        continue
+                    scale = hk / k
+                    for powers, coeff in l_m.items():
+                        tgt[tuple(p * k for p in powers)] += scale * coeff
+
+        out = cls(
+            [dict(c) for c in plf_coeffs],
+            order,
+            expr.min_free_gb,
+            expr.max_terms,
+        )
+        out.prune_tol()
+        return out
+
+    def pe(self, order: int | None = None) -> "PolySeries":
+        """Evaluate the bosonic Plethystic Exponential `PE[self]`.
+
+        Args:
+            order (int | None, optional): Truncation order in `t`. Defaults
+                to `self.order`.
+
+        Returns:
+            PolySeries: Truncated bosonic Plethystic Exponential.
+        """
+        eff_order = self.order if order is None else int(order)
+        return self._plethystic_exp(self, eff_order, _infer_num_vars(self))
+
+    def pl(self, order: int | None = None) -> "PolySeries":
+        """Evaluate the bosonic Plethystic Logarithm `PL[self]`.
+
+        Args:
+            order (int | None, optional): Truncation order in `t`. Defaults
+                to `self.order`.
+
+        Returns:
+            PolySeries: Truncated bosonic Plethystic Logarithm.
+        """
+        eff_order = self.order if order is None else int(order)
+        return self._plethystic_log(self, eff_order)
+
+    def pef(self, order: int | None = None) -> "PolySeries":
+        """Evaluate the fermionic Plethystic Exponential `PEF[self]`.
+
+        Args:
+            order (int | None, optional): Truncation order in `t`. Defaults
+                to `self.order`.
+
+        Returns:
+            PolySeries: Truncated fermionic Plethystic Exponential.
+        """
+        eff_order = self.order if order is None else int(order)
+        return self._fermionic_exp(self, eff_order, _infer_num_vars(self))
+
+    def plf(self, order: int | None = None) -> "PolySeries":
+        """Evaluate the fermionic Plethystic Logarithm `PLF[self]`.
+
+        Args:
+            order (int | None, optional): Truncation order in `t`. Defaults
+                to `self.order`.
+
+        Returns:
+            PolySeries: Truncated fermionic Plethystic Logarithm.
+        """
+        eff_order = self.order if order is None else int(order)
+        return self._fermionic_log(self, eff_order)
+
+    def __eq__(self, other: object) -> bool:
+        """Check equality of two `PolySeries` up to numerical tolerance.
+
+        Args:
+            other (object): Another `PolySeries` instance.
+
+        Returns:
+            bool: True if orders and all non-zero monomial coefficients match.
+        """
+        if not isinstance(other, PolySeries):
+            return False
+        if self.order != other.order:
+            return False
+        for d1, d2 in zip(self.coeffs, other.coeffs, strict=False):
+            keys = set(d1.keys()) | set(d2.keys())
+            for k in keys:
+                if abs(d1.get(k, 0.0) - d2.get(k, 0.0)) > 1e-9:
+                    return False
+        return True
 
     # ------------------------------------------------------------------
     # Conversion helpers
@@ -1585,22 +1741,24 @@ class PolySeries:
         cls,
         expr,
         fugacities,
-        t_power,
-        num_vars,
-        order=10,
-        min_free_gb=0.0,
-        max_terms=10_000_000,
+        t_power: int = 1,
+        num_vars: int | None = None,
+        order: int = 10,
+        min_free_gb: float = 0.0,
+        max_terms: int = 10_000_000,
     ):
         """Place a Sympy polynomial as the coefficient of `t^t_power`.
 
         Places *expr* (in *fugacities*) into the series.
 
         Args:
-            expr (sp.Expr): Symbolic polynomial expression.
-            fugacities (Sequence[sp.Symbol]): Ordered fugacity variables
+            expr (sp.Expr | SeriesResult): Symbolic polynomial expression.
+            fugacities (Sequence[sp.Symbol | str]): Ordered fugacity variables
                 indexing the exponent tuples.
-            t_power (int): Grading degree `k` for `t^k`.
-            num_vars (int): Total number of fugacity variables.
+            t_power (int, optional): Grading degree `k` for `t^k`. Defaults
+                to `1`.
+            num_vars (int | None, optional): Total number of fugacity
+                variables. Defaults to `len(fugacities)`.
             order (int, optional): Series truncation order. Defaults to 10.
             min_free_gb (float, optional): Minimum free RAM threshold in GB.
                 Defaults to 0.0.
@@ -1610,21 +1768,35 @@ class PolySeries:
         Returns:
             PolySeries: Sparse polynomial power series with `expr` at `t_power`.
         """
+        raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
+        eff_num_vars = len(fugacities) if num_vars is None else int(num_vars)
         s = cls.zero(order, min_free_gb=min_free_gb, max_terms=max_terms)
-        if t_power > order:
+        if t_power > order or raw_expr == 0:
             return s
         var_to_idx = {v: i for i, v in enumerate(fugacities)}
+        name_to_idx = {
+            (v.name if isinstance(v, sp.Symbol) else str(v)): i
+            for i, v in enumerate(fugacities)
+        }
         c = defaultdict(int)
-        for term in sp.Add.make_args(sp.expand(expr)):
+        for term in sp.Add.make_args(sp.expand(raw_expr)):
             coeff, mono = term.as_coeff_Mul()
-            exponents = [0] * num_vars
+            exponents = [0] * eff_num_vars
             for factor in sp.Mul.make_args(mono):
                 if isinstance(factor, sp.Pow):
                     base, exp = factor.as_base_exp()
                     if base in var_to_idx:
                         exponents[var_to_idx[base]] = int(exp)
+                    elif isinstance(base, sp.Symbol) and (
+                        base.name in name_to_idx
+                    ):
+                        exponents[name_to_idx[base.name]] = int(exp)
                 elif factor in var_to_idx:
                     exponents[var_to_idx[factor]] = 1
+                elif isinstance(factor, sp.Symbol) and (
+                    factor.name in name_to_idx
+                ):
+                    exponents[name_to_idx[factor.name]] = 1
             c[tuple(exponents)] += complex(coeff)
         s.coeffs[t_power] = dict(c)
         s.prune_tol()
