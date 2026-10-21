@@ -166,35 +166,42 @@ def _evaluate_hs_coulomb(
         max_flux = order
     # Quality check: Good, Bad, or Ugly
     # We use an optimized check first to avoid overhead on huge quivers
-    try:
-        quality = quiver.classify_quiver()
-        if quality != "Good":
-            # Only do the detailed scan if the quiver is Bad or Ugly
-            bad_nodes = []
-            ugly_nodes = []
-            max_report = 10  # Cap the number of nodes reported
+    if not is_branch_eval:
+        try:
+            quality = quiver.classify_quiver()
+            if quality != "Good":
+                # Only do the detailed scan if the quiver is Bad or Ugly
+                bad_nodes = []
+                ugly_nodes = []
+                max_report = 10  # Cap the number of nodes reported
 
-            for i, node in quiver.graph.nodes(data=True):
-                exc = node["data"].excess_number
-                if exc is not None and not node["data"].is_flavor:
-                    if exc < -1:
-                        if len(bad_nodes) < max_report:
-                            bad_nodes.append((i, exc))
-                    elif exc == -1 and len(ugly_nodes) < max_report:
-                        ugly_nodes.append((i, exc))
+                for i, node in quiver.graph.nodes(data=True):
+                    exc = node["data"].excess_number
+                    if exc is not None and not node["data"].is_flavor:
+                        if exc < -1:
+                            if len(bad_nodes) < max_report:
+                                bad_nodes.append((i, exc))
+                        elif exc == -1 and len(ugly_nodes) < max_report:
+                            ugly_nodes.append((i, exc))
 
-            if quality == "Bad":
-                node_str = ", ".join([f"#{n} (e={e})" for n, e in bad_nodes])
-                if len(bad_nodes) == max_report:
-                    node_str += ", ..."
-                print(f"WARNING: Nodes {node_str} are 'Bad'. Proceeding...")
-            elif quality == "Ugly":
-                node_str = ", ".join([f"#{n} (e={e})" for n, e in ugly_nodes])
-                if len(ugly_nodes) == max_report:
-                    node_str += ", ..."
-                print(f"WARNING: Nodes {node_str} are 'Ugly'. Proceeding...")
-    except (AttributeError, KeyError, ValueError, TypeError):
-        pass
+                if quality == "Bad":
+                    node_str = ", ".join(
+                        [f"#{n} (e={e})" for n, e in bad_nodes]
+                    )
+                    if len(bad_nodes) == max_report:
+                        node_str += ", ..."
+                    print(f"WARNING: Nodes {node_str} are 'Bad'. Proceeding...")
+                elif quality == "Ugly":
+                    node_str = ", ".join(
+                        [f"#{n} (e={e})" for n, e in ugly_nodes]
+                    )
+                    if len(ugly_nodes) == max_report:
+                        node_str += ", ..."
+                    print(
+                        f"WARNING: Nodes {node_str} are 'Ugly'. Proceeding..."
+                    )
+        except (AttributeError, KeyError, ValueError, TypeError):
+            pass
 
     order_2x = 2 * order
     gauge_nodes = []
@@ -1259,12 +1266,39 @@ def _average_twisted_hs(
     )
     is_refined = len(refined_set) > 0
 
+    from mqtools.physics import _has_non_unit_charges
+
     user_provided_node = (
         decoupling_node is not None and decoupling_node is not True
     )
 
     if not user_provided_node:
-        decoupling_node = get_best_cut_vertex(quiver)
+        has_flavor = any(
+            quiver.graph.nodes[idx]["data"].is_flavor
+            for idx in quiver.graph.nodes()
+        )
+        gauge_nodes = [
+            idx
+            for idx in sorted(quiver.graph.nodes())
+            if not quiver.graph.nodes[idx]["data"].is_flavor
+        ]
+        all_u = all(
+            getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in gauge_nodes
+        )
+        non_unit = _has_non_unit_charges(quiver)
+        if decoupling_node is True or (
+            not has_flavor and all_u and not non_unit
+        ):
+            cv_best = get_best_cut_vertex(quiver)
+            if cv_best is not None:
+                decoupling_node = cv_best
+            else:
+                decoupling_node = (
+                    gauge_nodes[0] if len(gauge_nodes) > 0 else False
+                )
+        else:
+            decoupling_node = False
 
     if (
         user_provided_node
@@ -1359,10 +1393,21 @@ def _average_twisted_hs(
                 for orbit in global_orbits:
                     rep = min(orbit)
                     rep_sym = sp.Symbol(f"z{rep}", positive=True)
+                    u_orbit = [
+                        n
+                        for n in orbit
+                        if not quiver.graph.nodes[n]["data"].is_flavor
+                        and getattr(
+                            quiver.graph.nodes[n]["data"], "algebra", "U"
+                        )
+                        == "U"
+                    ]
+                    if not u_orbit:
+                        continue
                     orbit_ranks[rep_sym] = sum(
-                        quiver.nodes[n].rank for n in orbit
+                        quiver.graph.nodes[n]["data"].rank for n in u_orbit
                     )
-                    orbit_refined[rep_sym] = bool(set(orbit) & refined_set)
+                    orbit_refined[rep_sym] = bool(set(u_orbit) & refined_set)
 
                 if decoupling_node is None or isinstance(decoupling_node, bool):
                     cv = get_best_cut_vertex(quiver)

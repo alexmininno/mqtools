@@ -613,6 +613,31 @@ class SymmetryGroup(list):
         orbits.sort()
         return orbits
 
+    @property
+    def fixed_nodes(self) -> list[int]:
+        """Return the sorted node indices fixed by all elements of the group.
+
+        Returns:
+            list[int]: Sorted node indices not moved by any permutation.
+        """
+        moved = {u for g in self for c in g for u in c if len(c) > 1}
+        return sorted(n for n in self.nodes if n not in moved)
+
+    def summary(self) -> str:
+        """Return a multi-line human-readable summary of the symmetry group.
+
+        Returns:
+            str: Formatted summary including group name, order, fixed nodes,
+            orbit legs, and cycle elements.
+        """
+        cycles_str = ", ".join(self.cycle_strings())
+        return (
+            f"SymmetryGroup({self.name}, order={self.order})\n"
+            f"  Fixed nodes: {self.fixed_nodes}\n"
+            f"  Orbit legs:  {self.legs}\n"
+            f"  Elements:    [{cycles_str}]"
+        )
+
     def subgroups(self, nodes: list[int] | None = None) -> SubgroupList:
         """Enumerate all closed subgroups of this symmetry group.
 
@@ -736,6 +761,48 @@ class SubgroupList(list):
             k: (v[0] if len(v) == 1 else SubgroupList(v))
             for k, v in grouped.items()
         }
+
+    @property
+    def by_order(self) -> dict[int, SubgroupList]:
+        """Group subgroups by their order (number of elements).
+
+        Returns:
+            dict[int, SubgroupList]: Mapping from subgroup order to a
+            `SubgroupList` of subgroups of that order.
+        """
+        grouped: dict[int, list[SymmetryGroup]] = {}
+        for sg in self:
+            grouped.setdefault(sg.order, []).append(sg)
+        return {k: SubgroupList(v) for k, v in sorted(grouped.items())}
+
+    def representatives(self) -> SubgroupList:
+        """Return one representative subgroup for each isomorphism class.
+
+        Returns:
+            SubgroupList: List containing the first `SymmetryGroup` of each
+            distinct isomorphism class in order.
+        """
+        seen: set[str] = set()
+        reps: list[SymmetryGroup] = []
+        for sg in self:
+            if sg.name not in seen:
+                seen.add(sg.name)
+                reps.append(sg)
+        return SubgroupList(reps)
+
+    def summary(self) -> str:
+        """Return a multi-line human-readable summary of the subgroup list.
+
+        Returns:
+            str: Formatted summary of all subgroups and their elements.
+        """
+        lines = [f"SubgroupList ({len(self)} subgroups):"]
+        for idx, sg in enumerate(self):
+            cycles_str = ", ".join(sg.cycle_strings())
+            lines.append(
+                f"  [{idx}] {sg.name:8s} (order={sg.order:2d}): [{cycles_str}]"
+            )
+        return "\n".join(lines)
 
     def __getitem__(self, key: int | slice | str) -> Any:
         """Retrieve a subgroup by integer index, slice, or group name/alias.
@@ -1062,23 +1129,47 @@ def generate_subgroup(
 
 
 def find_all_subgroups(
-    group: list[list[tuple[int, ...]]], nodes: list[int]
+    group: list[list[tuple[int, ...]]] | SymmetryGroup | Quiver,
+    nodes: Sequence[int] | Quiver | None = None,
 ) -> SubgroupList:
     """Computes all possible subgroups of a given symmetry group.
 
-    Given the full symmetry group (as a list of disjoint cycle tuples), this
-    function computes and returns all closed subgroups by finding the closure
-    of all combinations of cyclic subgroups.
+    Given the full symmetry group (as a list of disjoint cycle tuples, a
+    `SymmetryGroup`, or a `Quiver`), this function computes and returns all
+    closed subgroups by finding the closure of all combinations of cyclic
+    subgroups.
 
     Args:
-        group (list[list[tuple[int, ...]]]): The full group elements in
-            cycle notation.
-        nodes (list[int]): The list of node identifiers.
+        group (list[list[tuple[int, ...]]] | SymmetryGroup | Quiver): The full
+            group elements in cycle notation, a `SymmetryGroup`, or a `Quiver`
+            instance.
+        nodes (Sequence[int] | Quiver | None, optional): The list of node
+            identifiers (or a `Quiver` instance). If None, inferred from
+            `group`. Defaults to None.
 
     Returns:
         SubgroupList: A list of `SymmetryGroup` subgroups, sorted by their
         order (size).
     """
+    if isinstance(group, Quiver):
+        if nodes is None:
+            nodes = list(group.graph.nodes())
+        group = get_symmetries(group)
+
+    if isinstance(nodes, Quiver):
+        node_list = list(nodes.graph.nodes())
+    elif nodes is not None:
+        node_list = [int(x) for x in nodes]
+    elif isinstance(group, SymmetryGroup) and group.nodes:
+        node_list = list(group.nodes)
+    else:
+        inferred: set[int] = set()
+        for g in group:
+            for c in g:
+                inferred.update(int(x) for x in c)
+        node_list = sorted(inferred) if inferred else [0]
+
+    nodes = node_list
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
     idx_to_node = dict(enumerate(nodes))
@@ -1238,19 +1329,29 @@ def _resolve_wreathing_group(
             return list(get_symmetries(quiver))
         if not generators:
             return [[]]
+        if isinstance(generators, dict):
+            return list(generate_subgroup([generators], nodes))
         if all(
             isinstance(c, (tuple, list))
             and len(c) > 0
             and all(isinstance(x, (int, np.integer)) for x in c)
             for c in generators
         ):
-            norm_gens = [_normalize_cycle_element(generators)]
-        else:
-            norm_gens = [_normalize_cycle_element(g) for g in generators]
-        return list(generate_subgroup(norm_gens, nodes))
+            flat = [int(x) for c in generators for x in c]
+            if len(set(flat)) == len(flat):
+                norm_gens = [_normalize_cycle_element(generators)]
+            else:
+                norm_gens = [
+                    _normalize_cycle_element([c]) for c in generators
+                ]
+            return list(generate_subgroup(norm_gens, nodes))
+        return list(generate_subgroup(generators, nodes))
 
     if isinstance(group, SymmetryGroup):
         return list(group) if len(group) > 0 else [[]]
+
+    if isinstance(group, dict):
+        return list(generate_subgroup([group], nodes))
 
     if isinstance(group, str):
         key = group.strip().lower().replace("-", "_").replace(" ", "_")
@@ -1333,8 +1434,12 @@ def _resolve_wreathing_group(
             and all(isinstance(x, (int, np.integer)) for x in c)
             for c in group
         ):
-            perm = _normalize_cycle_element(group)
-            return list(generate_subgroup([perm], nodes))
-        return [_normalize_cycle_element(g) for g in group]
+            flat = [int(x) for c in group for x in c]
+            if len(set(flat)) == len(flat):
+                perm = _normalize_cycle_element(group)
+                return list(generate_subgroup([perm], nodes))
+            norm_gens = [_normalize_cycle_element([c]) for c in group]
+            return list(generate_subgroup(norm_gens, nodes))
+        return list(generate_subgroup(group, nodes))
 
     raise TypeError(f"Unsupported wreathing group specification: {group!r}")

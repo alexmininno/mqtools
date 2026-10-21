@@ -954,6 +954,15 @@ class Quiver(CoreQuiver):
         """
         return self.get_subgroups()
 
+    @property
+    def subgroups(self) -> analysis.SubgroupList:
+        """Return all closed automorphism subgroups of the quiver.
+
+        Returns:
+            SubgroupList: List of closed subgroups of the automorphism group.
+        """
+        return self.get_subgroups()
+
     def get_symmetries(self) -> analysis.SymmetryGroup:
         """Computes the structural automorphism group of the quiver.
 
@@ -1068,15 +1077,22 @@ class Quiver(CoreQuiver):
             refined (bool): If True, retain topological fugacities. Defaults to
                 False.
             **kwargs (Any): Additional keyword arguments (including
-                `wreathed`, `group`, and `generators`) forwarded to
+                `wreathed`, `group`, `subgroup`, and `generators`) forwarded to
                 `mqtools.hilbert_series_coulomb_branch`.
 
         Returns:
             Any: Evaluated Coulomb branch Hilbert series.
         """
-        if "wreathing" in kwargs or "wreath_group" in kwargs:
+        if (
+            "wreathing" in kwargs
+            or "wreath_group" in kwargs
+            or "subgroup" in kwargs
+        ):
             kwargs = dict(kwargs)
-            group = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
+            group = kwargs.pop(
+                "subgroup",
+                kwargs.pop("wreathing", kwargs.pop("wreath_group", None)),
+            )
             kwargs.setdefault("group", group)
 
         from .hilbert_series.branches.coulomb import (
@@ -1100,15 +1116,22 @@ class Quiver(CoreQuiver):
             refined (bool): If True, retain flavor fugacities. Defaults to
                 False.
             **kwargs (Any): Additional keyword arguments (including
-                `wreathed`, `group`, and `generators`) forwarded to
+                `wreathed`, `group`, `subgroup`, and `generators`) forwarded to
                 `mqtools.hilbert_series_higgs_branch`.
 
         Returns:
             Any: Evaluated Higgs branch Hilbert series.
         """
-        if "wreathing" in kwargs or "wreath_group" in kwargs:
+        if (
+            "wreathing" in kwargs
+            or "wreath_group" in kwargs
+            or "subgroup" in kwargs
+        ):
             kwargs = dict(kwargs)
-            group = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
+            group = kwargs.pop(
+                "subgroup",
+                kwargs.pop("wreathing", kwargs.pop("wreath_group", None)),
+            )
             kwargs.setdefault("group", group)
 
         from .hilbert_series.branches.higgs import hilbert_series_higgs_branch
@@ -1119,22 +1142,26 @@ class Quiver(CoreQuiver):
 
     def wreathed_hs(
         self,
-        order: int | float = 10,
         group: Any = None,
+        order: int | float = 10,
         refined: bool = False,
         branch: str = "coulomb",
+        subgroup: Any = None,
         **kwargs: Any,
     ) -> Any:
         """Evaluate the wreathed Hilbert series of this quiver.
 
         Args:
+            group (Any): Discrete symmetry subgroup Gamma to wreath by (or
+                maximum degree in t when passed positionally as an integer or
+                float). Defaults to None (full automorphism group).
             order (int | float): Maximum degree in t. Defaults to 10.
-            group (Any): Discrete symmetry subgroup Gamma to wreath by.
-                Defaults to None (full automorphism group).
             refined (bool): If True, retain global symmetry fugacities.
                 Defaults to False.
             branch (str): Target moduli space branch (`"coulomb"`,
                 `"higgs"`, or `"both"`). Defaults to `"coulomb"`.
+            subgroup (Any): Alias for `group` specifying the discrete symmetry
+                subgroup Gamma to wreath by. Defaults to None.
             **kwargs (Any): Additional keyword arguments forwarded to the
                 underlying wreathed branch evaluator.
 
@@ -1142,6 +1169,23 @@ class Quiver(CoreQuiver):
             Any: Evaluated wreathed Hilbert series (or a 2-tuple of Coulomb
             and Higgs wreathed series when `branch="both"`).
         """
+        if isinstance(group, (int, float)) and not isinstance(group, bool):
+            order, group = (
+                group,
+                (
+                    None
+                    if isinstance(order, (int, float)) and order == 10
+                    else order
+                ),
+            )
+        if subgroup is not None and group is None:
+            group = subgroup
+        if "wreathing" in kwargs or "wreath_group" in kwargs:
+            kwargs = dict(kwargs)
+            w_kw = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
+            if group is None:
+                group = w_kw
+
         b = branch.strip().lower()
         if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
             from .hilbert_series.branches.higgs import (

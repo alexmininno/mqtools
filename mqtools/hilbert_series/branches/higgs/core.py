@@ -26,6 +26,7 @@ def hilbert_series_higgs_branch(
     fugacities: Any = None,
     as_list: bool = False,
     group: Any = None,
+    subgroup: Any = None,
     generators: list | None = None,
     wreathed: bool | Any = False,
     decoupling_node: int | bool | None = None,
@@ -62,6 +63,8 @@ def hilbert_series_higgs_branch(
         group (str | Sequence | None, optional): Discrete wreathing subgroup
             `Gamma subset Aut(Q)` specification. If not None, evaluates the
             wreathed Higgs branch Hilbert series. Defaults to None.
+        subgroup (str | Sequence | None, optional): Alias for `group`
+            specifying the discrete wreathing subgroup. Defaults to None.
         generators (list | None, optional): Permutation generators for the
             discrete wreathing subgroup `Gamma`. Defaults to None.
         wreathed (bool | Any, optional): If True (or a group specification),
@@ -83,6 +86,8 @@ def hilbert_series_higgs_branch(
     Returns:
         list | SeriesResult: The evaluated Higgs branch Hilbert series.
     """
+    if subgroup is not None and group is None:
+        group = subgroup
     if wreathed not in (False, None) and group is None:
         group = None if wreathed is True else wreathed
     if (
@@ -131,6 +136,7 @@ def hilbert_series_higgs_branch_wreathed(
     fugacities: Any = None,
     as_list: bool = False,
     group: Any = None,
+    subgroup: Any = None,
     generators: list | None = None,
     decoupling_node: int | bool | None = None,
     double_charge: bool = False,
@@ -174,6 +180,8 @@ def hilbert_series_higgs_branch_wreathed(
             list, or list of permutation elements). If None and `generators`
             is None, uses the full automorphism group `Aut(Q)`. Defaults to
             None.
+        subgroup (str | Sequence | None, optional): Alias for `group`
+            specifying the discrete wreathing subgroup. Defaults to None.
         generators (list | None, optional): Permutation generators used to
             construct `Gamma` when `group` is None. Defaults to None.
         decoupling_node (int | bool | None, optional): Unitary node index (or
@@ -192,6 +200,8 @@ def hilbert_series_higgs_branch_wreathed(
     Returns:
         list | SeriesResult: The wreathed Higgs branch Hilbert series.
     """
+    if subgroup is not None and group is None:
+        group = subgroup
     group_elements = _resolve_wreathing_group(
         quiver, group=group, generators=generators
     )

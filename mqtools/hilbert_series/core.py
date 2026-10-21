@@ -35,6 +35,7 @@ def hilbert_series(
     refined: bool | Sequence[int] | set[int] = False,
     as_list: bool = False,
     group: str | list | bool | None = None,
+    subgroup: str | list | bool | None = None,
     generators: list | None = None,
     wreathed: bool | str | list | None = False,
     max_flux: int | None = None,
@@ -96,6 +97,8 @@ def hilbert_series(
         group (str | list | bool | None, optional): Discrete wreathing group
             identifier or list of permutation elements for wreathed Coulomb or
             Higgs branch evaluations. Defaults to None.
+        subgroup (str | list | bool | None, optional): Alias for `group`
+            specifying the discrete wreathing subgroup. Defaults to None.
         generators (list | None, optional): Explicit permutation generators for
             the discrete wreathing group `Gamma`. Defaults to None.
         wreathed (bool | str | list | None, optional): If True (or a group
@@ -168,6 +171,9 @@ def hilbert_series(
             f"'wreathed_coulomb' ('wreathed_cb'), 'higgs' ('hb'), "
             f"'wreathed_higgs' ('wreathed_hb'), or 'both' ('all')."
         )
+
+    if subgroup is not None and group is None:
+        group = subgroup
 
     if "wreathing" in kwargs or "wreath_group" in kwargs:
         w_kw = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))

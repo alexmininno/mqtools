@@ -247,6 +247,7 @@ def hilbert_series_coulomb_branch(
     fugacities: dict | Sequence | None = None,
     half_integer: bool | None = None,
     group: str | list | bool | None = None,
+    subgroup: str | list | bool | None = None,
     generators: list | None = None,
     wreathed: bool | str | list | None = False,
 ) -> list | SeriesResult:
@@ -299,6 +300,8 @@ def hilbert_series_coulomb_branch(
             are present and False otherwise. Defaults to None.
         group (str | list | bool | None, optional): Discrete wreathing subgroup
             specification. Defaults to None.
+        subgroup (str | list | bool | None, optional): Alias for `group`
+            specifying the discrete wreathing subgroup. Defaults to None.
         generators (list | None, optional): Explicit permutation generators for
             discrete wreathing. Defaults to None.
         wreathed (bool | str | list | None, optional): If True (or a group
@@ -308,6 +311,8 @@ def hilbert_series_coulomb_branch(
     Returns:
         list | SeriesResult: The evaluated Coulomb branch Hilbert series.
     """
+    if subgroup is not None and group is None:
+        group = subgroup
     if wreathed not in (False, None) and group is None:
         group = None if wreathed is True else wreathed
     if (
@@ -446,6 +451,7 @@ def hilbert_series_coulomb_branch_wreathed(
     refined: bool | Sequence[int] | set[int] = False,
     as_list: bool = False,
     group: str | list | None = None,
+    subgroup: str | list | None = None,
     generators: list | None = None,
     max_flux: int | None = None,
     decoupling_node: int | bool | None = None,
@@ -475,7 +481,9 @@ def hilbert_series_coulomb_branch_wreathed(
         as_list (bool): If True, returns a list of coefficients. If False,
             returns a `SeriesResult` object. Defaults to False.
         group (str | list | None, optional): Explicit group elements
-            (permutations) to average over.
+            (permutations) or subgroup name to average over.
+        subgroup (str | list | None, optional): Alias for `group` specifying
+            the discrete wreathing subgroup. Defaults to None.
         generators (list | None, optional): Group generators to construct the
             group if not provided.
         max_flux (int | None, optional): The maximum flux value. Defaults to
@@ -509,6 +517,9 @@ def hilbert_series_coulomb_branch_wreathed(
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
     """
     from mqtools.analysis import _resolve_wreathing_group
+
+    if subgroup is not None and group is None:
+        group = subgroup
 
     group_elements = _resolve_wreathing_group(
         quiver, group=group, generators=generators
