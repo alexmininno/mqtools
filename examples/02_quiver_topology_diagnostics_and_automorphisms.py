@@ -50,9 +50,6 @@
 import mqtools as mq
 from mqtools import (
     Quiver,
-    QuiverNode,
-    SubgroupList,
-    SymmetryGroup,
     are_isomorphic,
     classify_quiver,
     compute_connection,
@@ -478,7 +475,7 @@ print(
 
 # Mark leaf node 0 as a rebalancing U(1) node and compare against q_e6_u:
 q_e6_reb = q_e6_u.copy()
-q_e6_reb.graph.nodes[0]["data"] = QuiverNode("U(1)", is_rebalancing=True)
+q_e6_reb[0].is_rebalancing = True
 assert not are_isomorphic(q_e6_u, q_e6_reb, include_rebalancing=True)
 assert are_isomorphic(q_e6_u, q_e6_reb, include_rebalancing=False)
 
@@ -535,7 +532,6 @@ automorphism_benchmarks = [
 for label, q, expected_name, expected_order in automorphism_benchmarks:
     sym = q.symmetries
     assert sym == q.get_symmetries() == get_symmetries(q)
-    assert isinstance(sym, SymmetryGroup)
     assert sym.name == sym.group_name == expected_name
     assert sym.order == len(sym) == expected_order
     assert sym.is_trivial == (expected_order == 1)
@@ -569,7 +565,7 @@ print("First non-trivial permutation dict:", sym_e6.to_dicts()[1])
 sgs_e6 = sym_e6.subgroups()
 assert sgs_e6 == q_e6_u.get_subgroups() == q_e6_u.find_all_subgroups()
 assert sgs_e6 == find_all_subgroups(sym_e6, sym_e6.nodes)
-assert isinstance(sgs_e6, SubgroupList) and len(sgs_e6) == 6
+assert len(sgs_e6) == 6
 
 print("Subgroup lattice of Aut(Unitary affine E6) = S3:")
 print(sgs_e6)

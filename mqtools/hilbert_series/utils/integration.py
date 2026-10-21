@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import cmath
 import itertools
+import math
 import re
+from collections import Counter
 from typing import Any
 
 import sympy as sp
@@ -158,6 +160,52 @@ def _get_binary_polyhedral_classes(
             (12, [w5_1, w5_1.conjugate()]),
             (12, [w5_2, w5_2.conjugate()]),
         ]
+
+    m_sym = re.fullmatch(r"(?:S|s|Sym|sym)_?\(?(\d+)\)?", s)
+    m_alt = re.fullmatch(r"(?:Alt|alt)_?\(?(\d+)\)?", s)
+    if m_sym or m_alt:
+        n = int((m_sym or m_alt).group(1))
+        if n < 1:
+            raise ValueError(f"Permutation group degree must be >= 1, got {n}.")
+        is_alt = m_alt is not None
+
+        def _partitions(rem: int, max_val: int) -> list[tuple[int, ...]]:
+            """Generate integer partitions of `rem` with parts `<= max_val`.
+
+            Args:
+                rem (int): Remaining integer sum to partition.
+                max_val (int): Maximum allowed part size.
+
+            Returns:
+                list[tuple[int, ...]]: Non-increasing partition tuples.
+            """
+            if rem == 0:
+                return [()]
+            out: list[tuple[int, ...]] = []
+            for first in range(min(rem, max_val), 0, -1):
+                for rest in _partitions(rem - first, first):
+                    out.append((first, *rest))
+            return out
+
+        parts = sorted(
+            _partitions(n, n), key=lambda p: (max(p), -len(p), p)
+        )
+        n_fact = math.factorial(n)
+        perm_classes: list[tuple[int, list[complex]]] = []
+        for part in parts:
+            if is_alt and (n - len(part)) % 2 != 0:
+                continue
+            counts = Counter(part)
+            denom = 1
+            for cyc_len, mult in counts.items():
+                denom *= (cyc_len**mult) * math.factorial(mult)
+            c_size = n_fact // denom
+            eigs: list[complex] = []
+            for cyc_len in part:
+                for r in range(cyc_len):
+                    eigs.append(cmath.exp(2j * cmath.pi * r / cyc_len))
+            perm_classes.append((c_size, eigs))
+        return perm_classes
 
     return None
 
@@ -406,7 +454,18 @@ def integrate_series(
             if `conjugacy_classes` or `irrep_chi` is malformed, or if the
             supplied fugacity count does not match the group rank.
     """
-    sr = series if isinstance(series, SeriesResult) else SeriesResult(series)
+    if hasattr(series, "to_sympy") and not isinstance(
+        series, (SeriesResult, sp.Expr)
+    ):
+        f_arg = None if isinstance(fugacities, int) else fugacities
+        sr = series.to_sympy(
+            fugacities=f_arg,
+            grading_var=grading_var if grading_var is not None else "t",
+        )
+    else:
+        sr = (
+            series if isinstance(series, SeriesResult) else SeriesResult(series)
+        )
     g_var = _resolve_grading_var(sr, grading_var)
 
     # Resolve integer node index in fugacities if present on SeriesResult
@@ -629,7 +688,8 @@ def integrate_series(
 
     haar_poly = sp.expand(haar_poly)
 
-    work_expr = sr.expr
+    max_order = sr.order
+    kernel_poly = haar_poly
     if vector_factor:
         p_exp = (
             sp.Rational(str(vector_power))
@@ -642,21 +702,109 @@ def integrate_series(
         vec_poly = (1 - t_pow_term) ** total_rank
         for root_mono in all_root_monomials:
             vec_poly *= 1 - t_pow_term * root_mono
-        work_expr = sp.expand(work_expr * sp.expand(vec_poly))
+        kernel_poly = sp.expand(haar_poly * sp.expand(vec_poly))
 
-    terms = _extract_ascending_terms(work_expr, g_var)
-    if terms is None:
-        terms = [(0, work_expr)]
+    var_to_idx = {v: i for i, v in enumerate(target_vars)}
+    name_to_idx = {v.name: i for i, v in enumerate(target_vars)}
+    n_targets = len(target_vars)
 
-    max_order = sr.order
+    def _decompose_targets(
+        poly_expr: sp.Expr,
+    ) -> dict[tuple[int, ...], sp.Expr]:
+        """Map target-fugacity exponent tuples to spectator coefficients.
+
+        Args:
+            poly_expr (sp.Expr): Laurent polynomial in `target_vars`.
+
+        Returns:
+            dict[tuple[int, ...], sp.Expr]: Mapping from exponent tuples to
+                spectator-variable coefficients.
+        """
+        expanded = sp.expand(poly_expr)
+        if expanded == 0:
+            return {}
+        out_map: dict[tuple[int, ...], sp.Expr] = {}
+        for term in sp.Add.make_args(expanded):
+            coeff, rest = term.as_coeff_Mul()
+            exps = [0] * n_targets
+            rem_factors: list[sp.Expr] = []
+            for factor in sp.Mul.make_args(rest):
+                if factor == 1:
+                    continue
+                if isinstance(factor, sp.Pow):
+                    base, exp = factor.as_base_exp()
+                    idx = var_to_idx.get(
+                        base,
+                        name_to_idx.get(base.name)
+                        if isinstance(base, sp.Symbol)
+                        else None,
+                    )
+                    if idx is not None and exp.is_Integer:
+                        exps[idx] += int(exp)
+                    else:
+                        rem_factors.append(factor)
+                elif isinstance(factor, sp.Symbol):
+                    idx = var_to_idx.get(factor, name_to_idx.get(factor.name))
+                    if idx is not None:
+                        exps[idx] += 1
+                    else:
+                        rem_factors.append(factor)
+                else:
+                    rem_factors.append(factor)
+            spec_term = coeff * sp.Mul(*rem_factors) if rem_factors else coeff
+            key = tuple(exps)
+            new_c = out_map.get(key, sp.Integer(0)) + spec_term
+            if new_c == 0:
+                out_map.pop(key, None)
+            else:
+                out_map[key] = new_c
+        return out_map
+
+    kernel_raw_terms = _extract_ascending_terms(kernel_poly, g_var)
+    if kernel_raw_terms is None:
+        kernel_raw_terms = [(0, kernel_poly)]
+    kernel_decomposed: list[tuple[Any, dict[tuple[int, ...], sp.Expr]]] = []
+    for k_deg, k_coeff in kernel_raw_terms:
+        if max_order is not None and float(k_deg) > float(max_order) + 1e-9:
+            continue
+        k_map = _decompose_targets(k_coeff)
+        if k_map:
+            kernel_decomposed.append((k_deg, k_map))
+
+    series_raw_terms = _extract_ascending_terms(sr.expr, g_var)
+    if series_raw_terms is None:
+        series_raw_terms = [(0, sr.expr)]
+    series_decomposed: list[tuple[Any, dict[tuple[int, ...], sp.Expr]]] = []
+    for s_deg, s_coeff in series_raw_terms:
+        if max_order is not None and float(s_deg) > float(max_order) + 1e-9:
+            continue
+        s_map = _decompose_targets(s_coeff)
+        if s_map:
+            series_decomposed.append((s_deg, s_map))
+
+    inv_by_deg: dict[Any, sp.Expr] = {}
+    for s_deg, s_map in series_decomposed:
+        for k_deg, k_map in kernel_decomposed:
+            tot_deg = s_deg + k_deg
+            if (
+                max_order is not None
+                and float(tot_deg) > float(max_order) + 1e-9
+            ):
+                continue
+            pair_sum = sp.Integer(0)
+            for f_exp, k_val in k_map.items():
+                neg_f = tuple(-x for x in f_exp)
+                s_val = s_map.get(neg_f)
+                if s_val is not None:
+                    pair_sum += k_val * s_val
+            if pair_sum != 0:
+                inv_by_deg[tot_deg] = (
+                    inv_by_deg.get(tot_deg, sp.Integer(0)) + pair_sum
+                )
+
     new_series_expr = sp.Integer(0)
-    for deg, coeff in terms:
-        if max_order is not None and float(deg) > float(max_order) + 1e-9:
-            continue
-        if coeff == 0:
-            continue
-        integrand_k = sp.expand(coeff * haar_poly)
-        c_inv = _extract_constant_term_laurent(integrand_k, target_vars)
+    for deg in sorted(inv_by_deg.keys(), key=lambda d: float(d)):
+        c_inv = _clean_numeric(sp.expand(inv_by_deg[deg]))
         if c_inv != 0:
             new_series_expr += c_inv * (g_var**deg)
 

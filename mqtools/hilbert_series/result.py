@@ -699,6 +699,13 @@ class SeriesResult:
         known.setdefault(self.grading_var.name, self.grading_var)
         for f in self.fugacities:
             known.setdefault(f.name, f)
+        for name, sym in list(known.items()):
+            m_sep = re.fullmatch(r"([a-zA-Z]+)_(\d+)", name)
+            if m_sep:
+                known.setdefault(f"{m_sep.group(1)}{m_sep.group(2)}", sym)
+            m_nosep = re.fullmatch(r"([a-zA-Z]+)(\d+)", name)
+            if m_nosep:
+                known.setdefault(f"{m_nosep.group(1)}_{m_nosep.group(2)}", sym)
         rep = {
             s: known[s.name]
             for s in raw.free_symbols
@@ -916,13 +923,14 @@ class SeriesResult:
 
     def expand(
         self, order: int | float | None = None, **kwargs: Any
-    ) -> sp.Expr:
-        """Return the expanded underlying `sympy.Expr`.
+    ) -> SeriesResult:
+        """Expand and optionally truncate the series in `self.grading_var`.
 
-        Provides backward compatibility with `ResPoly.expand(order)` and
-        `sp.Expr.expand(**kwargs)`. When `self.expr` is a rational function
-        in `self.grading_var`, performs a Taylor expansion around zero up to
-        `order` (defaulting to `self.order` or `10`).
+        When `self.expr` is a rational function in `self.grading_var`, performs
+        a Taylor expansion around zero up to `order` (defaulting to
+        `self.order` or `10`). When `self.expr` is a polynomial or Laurent
+        series, expands all products and truncates terms above `order` when
+        specified.
 
         Args:
             order (int | float | None, optional): Optional truncation degree in
@@ -930,7 +938,7 @@ class SeriesResult:
             **kwargs (Any): Keyword arguments forwarded to `sympy.expand`.
 
         Returns:
-            sp.Expr: Expanded symbolic expression.
+            SeriesResult: Expanded (and optionally truncated) `SeriesResult`.
         """
         is_ord_num = isinstance(order, (int, float)) and not isinstance(
             order, bool
@@ -941,9 +949,10 @@ class SeriesResult:
                 if is_ord_num
                 else (self.order if self.order is not None else 10)
             )
-            return _taylor_expand_rational(
+            exp_expr = _taylor_expand_rational(
                 self.expr, self.grading_var, order=eff_ord
             )
+            return self._clone(exp_expr, order=eff_ord)
 
         expanded = sp.expand(self.expr, **kwargs)
         if is_ord_num:
@@ -953,8 +962,23 @@ class SeriesResult:
                 for deg, c in terms:
                     if float(deg) <= float(order):
                         res += c * (self.grading_var**deg)
-                return sp.expand(res)
-        return expanded
+                return self._clone(sp.expand(res), order=order)
+        return self._clone(expanded)
+
+    def truncate(self, order: int | float | None = None) -> SeriesResult:
+        """Truncate the series to terms of degree at most `order` in `t`.
+
+        Alias for `self.expand(order=order)`.
+
+        Args:
+            order (int | float | None, optional): Maximum degree in
+                `self.grading_var`. Defaults to `self.order`.
+
+        Returns:
+            SeriesResult: Truncated `SeriesResult`.
+        """
+        eff_ord = order if order is not None else self.order
+        return self.expand(order=eff_ord)
 
     def coeff(self, var_or_deg: Any, n: Any = None) -> Any:
         """Extract a polynomial coefficient by degree or `(variable, degree)`.
@@ -962,7 +986,8 @@ class SeriesResult:
         Supports single-argument degree lookup `hs.coeff(2)` (extracting the
         coefficient of t^2), `hs.coeff(2, "z_1")` (degree first, variable
         second), and standard two-argument SymPy lookup `hs.coeff("z_1", 2)`
-        or `hs.coeff(t, 2)`.
+        or `hs.coeff(t, 2)`. When extracting the coefficient of a non-grading
+        fugacity from a series in `self.grading_var`, returns a `SeriesResult`.
 
         Args:
             var_or_deg (int | float | sp.Rational | str | sp.Symbol): Target
@@ -973,7 +998,7 @@ class SeriesResult:
                 `None`.
 
         Returns:
-            sp.Expr | int: Extracted coefficient.
+            SeriesResult | sp.Expr | int: Extracted coefficient.
         """
         if isinstance(var_or_deg, (int, float, sp.Integer, sp.Rational)):
             if n is None:
@@ -993,13 +1018,17 @@ class SeriesResult:
             var_sym = var_or_deg
 
         base_expr = (
-            self.expand()
+            self.expand().expr
             if _extract_ascending_terms(self.expr, self.grading_var) is None
             else sp.expand(self.expr)
         )
         if n is None:
             c = base_expr.coeff(var_sym)
-            return int(c) if isinstance(c, sp.Integer) else c
+            if isinstance(c, sp.Integer):
+                return int(c)
+            if isinstance(c, sp.Expr) and c.has(self.grading_var):
+                return self._clone(c)
+            return c
         if var_sym == self.grading_var:
             return self[n]
         deg_rat = sp.Rational(str(n)) if isinstance(n, float) else n
@@ -1011,9 +1040,17 @@ class SeriesResult:
                     if not term.has(var_sym)
                 )
             )
-            return int(c0) if isinstance(c0, sp.Integer) else c0
+            if isinstance(c0, sp.Integer):
+                return int(c0)
+            if isinstance(c0, sp.Expr) and c0.has(self.grading_var):
+                return self._clone(c0)
+            return c0
         c = base_expr.coeff(var_sym, deg_rat)
-        return int(c) if isinstance(c, sp.Integer) else c
+        if isinstance(c, sp.Integer):
+            return int(c)
+        if isinstance(c, sp.Expr) and c.has(self.grading_var):
+            return self._clone(c)
+        return c
 
     def coefficients(
         self,
@@ -1340,12 +1377,30 @@ class SeriesResult:
             fugacities=fugacities,
         )
 
+    def at_degree(self, degree: int | float = 1) -> SeriesResult:
+        """Multiply the series by `grading_var**degree`.
+
+        Places a static character or series at a specified R-charge degree
+        without requiring manual declaration of the grading symbol `t`.
+
+        Args:
+            degree (int | float, optional): Power of `self.grading_var` to
+                multiply by. Defaults to `1`.
+
+        Returns:
+            SeriesResult: Graded series `self * self.grading_var**degree`.
+        """
+        exp_rat = sp.nsimplify(degree, rational=True)
+        new_expr = sp.expand(self.expr * (self.grading_var**exp_rat))
+        return self._clone(new_expr)
+
     def pe(
         self,
         order: int | float | None = None,
         variables: Any = None,
         as_list: bool = False,
         fugacities: Any = None,
+        degree: int | float | None = None,
     ) -> SeriesResult | list:
         """Evaluate the bosonic Plethystic Exponential PE.
 
@@ -1358,6 +1413,10 @@ class SeriesResult:
                 coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
                 `self.fugacities`.
+            degree (int | float | None, optional): Optional power of `t` to
+                multiply `self` by prior to evaluating `PE`. When `self` is a
+                static character independent of `t`, `degree` defaults to `1`
+                automatically. Defaults to `None`.
 
         Returns:
             SeriesResult | list: Plethystic exponential of the series.
@@ -1375,6 +1434,7 @@ class SeriesResult:
             order=eff_order,
             as_list=as_list,
             fugacities=fugacities,
+            degree=degree,
         )
 
     def pef(
@@ -1383,6 +1443,7 @@ class SeriesResult:
         variables: Any = None,
         as_list: bool = False,
         fugacities: Any = None,
+        degree: int | float | None = None,
     ) -> SeriesResult | list:
         """Evaluate the fermionic Plethystic Exponential PEF.
 
@@ -1395,6 +1456,10 @@ class SeriesResult:
                 coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
                 `self.fugacities`.
+            degree (int | float | None, optional): Optional power of `t` to
+                multiply `self` by prior to evaluating `PEF`. When `self` is a
+                static character independent of `t`, `degree` defaults to `1`
+                automatically. Defaults to `None`.
 
         Returns:
             SeriesResult | list: Fermionic plethystic exponential of the series.
@@ -1412,6 +1477,7 @@ class SeriesResult:
             order=eff_order,
             as_list=as_list,
             fugacities=fugacities,
+            degree=degree,
         )
 
     def plf(

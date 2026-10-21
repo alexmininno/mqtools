@@ -24,7 +24,6 @@
 # Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
 import mqtools as mq
 from mqtools import (
-    EdgeList,
     Quiver,
     QuiverNode,
     affine_dynkin_quiver,
@@ -90,6 +89,14 @@ for nd in (
 # Dynamic dimension setter: updating N automatically updates Cartan rank
 node_su3.N = 5
 print(f"\nUpdated SU node: {node_su3} -> rank={node_su3.rank}, N={node_su3.N}")
+
+# 3. Direct node access via Quiver("SO(5)")[0] (without importing QuiverNode):
+q_so5_node = Quiver("SO(5)")[0]
+assert q_so5_node == node_so5
+print(
+    f"Quiver('SO(5)')[0] == node_so5: {q_so5_node == node_so5} "
+    f"(repr: {q_so5_node!r})"
+)
 
 # %% [markdown]
 # ### 1.2 Star, Non-Star, and Looped Quivers via `Quiver(node_list, edges_list)`
@@ -189,15 +196,11 @@ print(q_d5_u)
 print("\n=== ADHM Quiver (Adjoint Loop + Flavor) ===")
 print(q_adhm)
 
-# Inspecting EdgeList (iterable as triples AND callable like NetworkX)
-print("\nEdgeList inspection on folded mixed E6:")
-print(
-    "  isinstance(q.edges, EdgeList):",
-    isinstance(q_e6_folded_mixed.edges, EdgeList),
-)
-print("  list(q.edges):               ", list(q_e6_folded_mixed.edges))
-print("  q.edges(data=False):         ", q_e6_folded_mixed.edges(data=False))
-print("  q.edges(data=True):          ", q_e6_folded_mixed.edges(data=True))
+# Inspecting q.edges (iterable as triples AND callable like NetworkX)
+print("\nEdge inspection on folded mixed E6:")
+print("  list(q.edges):       ", list(q_e6_folded_mixed.edges))
+print("  q.edges(data=False): ", q_e6_folded_mixed.edges(data=False))
+print("  q.edges(data=True):  ", q_e6_folded_mixed.edges(data=True))
 
 # %% [markdown]
 # ## Block 2: Adjacency Matrix Construction and Round-Trip Mutation

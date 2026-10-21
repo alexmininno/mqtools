@@ -5,7 +5,9 @@ Implements fermionic and bosonic plethystic exponentials (PE) and logarithms
 """
 
 import operator
+import re
 from collections import defaultdict
+from collections.abc import Sequence
 from functools import singledispatch
 from typing import Any, Literal, overload
 
@@ -49,6 +51,8 @@ def _prepare_symbolic_plethystic_inputs(
     variables: Any,
     order: int | float | None,
     fugacities: Any,
+    degree: int | float | None = None,
+    auto_degree_1: bool = False,
 ) -> tuple[sp.Expr, sp.Symbol, int, list[sp.Symbol]]:
     """Resolve expression, grading variable, order, and fugacity list.
 
@@ -58,6 +62,11 @@ def _prepare_symbolic_plethystic_inputs(
         order (int | float | None): Truncation degree in `t`.
         fugacities (Any): Fugacity symbols `z` transformed under Adams
             operations `z_i |-> z_i^k`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluation. Defaults to `None`.
+        auto_degree_1 (bool, optional): If `True` and `degree` is `None`,
+            automatically multiplies a non-zero `t`-independent character by
+            `t^1`. Defaults to `False`.
 
     Returns:
         tuple[sp.Expr, sp.Symbol, int, list[sp.Symbol]]: Resolved tuple
@@ -87,6 +96,12 @@ def _prepare_symbolic_plethystic_inputs(
     else:
         fugacs = list(raw_expr.free_symbols - {main_var})
 
+    if degree is not None:
+        exp_rat = sp.nsimplify(degree, rational=True)
+        raw_expr = sp.expand(raw_expr * (main_var**exp_rat))
+    elif auto_degree_1 and raw_expr != 0 and not raw_expr.has(main_var):
+        raw_expr = sp.expand(raw_expr * main_var)
+
     if _extract_ascending_terms(raw_expr, main_var) is None:
         raw_expr = _taylor_expand_rational(
             raw_expr, main_var, order=eff_order
@@ -107,6 +122,7 @@ def pe(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list: ...
 
 
@@ -117,6 +133,7 @@ def pe(
     order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list: ...
 
 
@@ -127,6 +144,7 @@ def pe(
     order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> SeriesResult: ...
 
 
@@ -137,6 +155,7 @@ def pe(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> "PolySeries": ...
 
 
@@ -147,6 +166,7 @@ def pe(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    degree: int | float | None = None,  # noqa: ARG001
 ) -> Any:
     """Evaluate the bosonic Plethystic Exponential of a graded series.
 
@@ -165,6 +185,10 @@ def pe(
             list instead of a symbolic series. Defaults to `False`.
         fugacities (Any, optional): Fugacity variables `z` mapped via
             `z_i |-> z_i^k`. Defaults to `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PE`. When `expr` is a
+            static character independent of `t`, `degree` defaults to `1`
+            automatically. Defaults to `None`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated Plethystic Exponential.
@@ -182,6 +206,7 @@ def _(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
+    degree: int | float | None = None,  # noqa: ARG001
 ) -> list:
     """Evaluate the bosonic Plethystic Exponential on a coefficient list.
 
@@ -198,6 +223,8 @@ def _(
             `False`.
         fugacities (Any, optional): Fugacity symbols `z` raised to power
             `k` in the `k`-th Adams operation. Defaults to `None`.
+        degree (int | float | None, optional): Unused dispatch placeholder.
+            Defaults to `None`.
 
     Returns:
         list: Expanded coefficient list `[1, a_1, ..., a_N]`.
@@ -229,6 +256,128 @@ def _(
     return a_list
 
 
+def _try_fast_polyseries_plethystic(
+    u_list: list[Any],
+    fugacs: Sequence[sp.Symbol] | None,
+    op_name: str,
+) -> list[Any] | None:
+    """Evaluate a multivariate Laurent plethystic recurrence via `PolySeries`.
+
+    When every coefficient in `u_list` is an integer-coefficient Laurent
+    polynomial in `fugacs`, delegates `pe`, `pl`, `pef`, or `plf` to the
+    dictionary-backed `PolySeries` engine instead of expanding multivariate
+    rational expressions in SymPy. Returns `None` when any coefficient
+    contains non-integer scalars or extra symbolic parameters, falling back to
+    the general SymPy recurrence.
+
+    Args:
+        u_list (list[Any]): `u`-graded coefficient list (`u = t^(1/2)`).
+        fugacs (Sequence[sp.Symbol] | None): Fugacity symbols.
+        op_name (str): Operation name (`"pe"`, `"pl"`, `"pef"`, or `"plf"`).
+
+    Returns:
+        list[Any] | None: Evaluated `u`-graded coefficient list, or `None` if
+            the input is not a pure integer-coefficient Laurent series in
+            `fugacs`.
+    """
+    if not fugacs or len(u_list) <= 1:
+        return None
+
+    fugs = list(fugacs)
+    n_vars = len(fugs)
+    var_to_idx = {v: i for i, v in enumerate(fugs)}
+    name_to_idx = {v.name: i for i, v in enumerate(fugs)}
+
+    even_only = all(c == 0 for c in u_list[1::2])
+    work_list = u_list[::2] if even_only else u_list
+
+    coeffs_dicts: list[dict[tuple[int, ...], float]] = []
+    for c_expr in work_list:
+        if c_expr == 0:
+            coeffs_dicts.append({})
+            continue
+        expanded = sp.expand(sp.sympify(c_expr))
+        if expanded == 0:
+            coeffs_dicts.append({})
+            continue
+        d_k: dict[tuple[int, ...], float] = {}
+        for term in sp.Add.make_args(expanded):
+            coeff, rest = term.as_coeff_Mul()
+            if not coeff.is_Integer:
+                return None
+            exps = [0] * n_vars
+            for factor in sp.Mul.make_args(rest):
+                if factor == 1:
+                    continue
+                if factor.is_Symbol:
+                    idx = var_to_idx.get(factor, name_to_idx.get(factor.name))
+                    if idx is None:
+                        return None
+                    exps[idx] += 1
+                elif factor.is_Pow:
+                    base, exp = factor.args
+                    if not (base.is_Symbol and exp.is_Integer):
+                        return None
+                    idx = var_to_idx.get(base, name_to_idx.get(base.name))
+                    if idx is None:
+                        return None
+                    exps[idx] += int(exp)
+                else:
+                    return None
+            key = tuple(exps)
+            new_val = d_k.get(key, 0.0) + float(int(coeff))
+            if abs(new_val) > 1e-12:
+                d_k[key] = new_val
+            else:
+                d_k.pop(key, None)
+        coeffs_dicts.append(d_k)
+
+    zero_key = (0,) * n_vars
+    if op_name in ("pe", "pef"):
+        if coeffs_dicts[0]:
+            return None
+    elif op_name in ("pl", "plf") and coeffs_dicts[0] != {zero_key: 1.0}:
+        return None
+
+    ps = PolySeries(coeffs_dicts, order=len(work_list) - 1, fugacities=fugs)
+    res_ps: PolySeries = getattr(ps, op_name)()
+
+    out_work: list[Any] = []
+    for d in res_ps.coeffs:
+        if not d:
+            out_work.append(0)
+            continue
+        order_poly = sp.Integer(0)
+        for powers, val in d.items():
+            if abs(val) < 1e-12:
+                continue
+            val_real = val.real if isinstance(val, complex) else float(val)
+            if abs(val_real - round(val_real)) < 1e-9:
+                coeff_sym = sp.Integer(int(round(val_real)))
+            else:
+                coeff_sym = sp.nsimplify(val_real, rational=True)
+            if coeff_sym == 0:
+                continue
+            monom = sp.Integer(1)
+            for v_sym, p_exp in zip(fugs, powers, strict=False):
+                if p_exp != 0:
+                    monom *= v_sym ** int(p_exp)
+            order_poly += coeff_sym * monom
+        order_poly = sp.expand(order_poly)
+        out_work.append(
+            int(order_poly)
+            if isinstance(order_poly, sp.Integer)
+            else order_poly
+        )
+
+    if even_only:
+        full_out: list[Any] = [0] * len(u_list)
+        for idx, val in enumerate(out_work):
+            full_out[2 * idx] = val
+        return full_out
+    return out_work
+
+
 @pe.register(sp.Expr)
 def _(
     expr: sp.Expr,
@@ -236,6 +385,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list | SeriesResult:
     """Evaluate the bosonic Plethystic Exponential of a SymPy expression.
 
@@ -251,19 +401,31 @@ def _(
             coefficient list. Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PE`. When `expr` is a
+            static character independent of `t`, `degree` defaults to `1`
+            automatically. Defaults to `None`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
             `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr, variables, order, fugacities
+        expr,
+        variables,
+        order,
+        fugacities,
+        degree=degree,
+        auto_degree_1=True,
     )
     u = sp.Symbol("u", positive=True)
     f_u = sp.expand(raw_expr.subs(main_var, u**2))
     pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
 
-    pe_list = pe(pl_list, fugacities=fugacs)
+    fast_res = _try_fast_polyseries_plethystic(pl_list, fugacs, "pe")
+    pe_list = (
+        fast_res if fast_res is not None else pe(pl_list, fugacities=fugacs)
+    )
 
     if as_list:
         return pe_list
@@ -283,6 +445,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list | SeriesResult:
     """Evaluate the bosonic Plethystic Exponential of a `SeriesResult`.
 
@@ -295,13 +458,22 @@ def _(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PE`. When `expr` is a
+            static character independent of `t`, `degree` defaults to `1`
+            automatically. Defaults to `None`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
             cloned `SeriesResult` with preserved metadata.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr, variables, order, fugacities
+        expr,
+        variables,
+        order,
+        fugacities,
+        degree=degree,
+        auto_degree_1=True,
     )
     res = pe(
         raw_expr,
@@ -513,7 +685,10 @@ def _(
     f_u = sp.expand(raw_expr.subs(main_var, u**2))
     hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
 
-    pl_list = pl(hs_list, fugacities=fugacs)
+    fast_res = _try_fast_polyseries_plethystic(hs_list, fugacs, "pl")
+    pl_list = (
+        fast_res if fast_res is not None else pl(hs_list, fugacities=fugacs)
+    )
 
     if as_list:
         return pl_list
@@ -575,6 +750,7 @@ def pef(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list: ...
 
 
@@ -585,6 +761,7 @@ def pef(
     order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list: ...
 
 
@@ -595,6 +772,7 @@ def pef(
     order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> SeriesResult: ...
 
 
@@ -605,6 +783,7 @@ def pef(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> "PolySeries": ...
 
 
@@ -615,6 +794,7 @@ def pef(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    degree: int | float | None = None,  # noqa: ARG001
 ) -> Any:
     """Evaluate the fermionic Plethystic Exponential of a graded series.
 
@@ -632,6 +812,10 @@ def pef(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity variables `z` mapped via
             `z_i |-> z_i^k`. Defaults to `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PEF`. When `expr` is a
+            static character independent of `t`, `degree` defaults to `1`
+            automatically. Defaults to `None`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated fermionic Plethystic
@@ -650,6 +834,7 @@ def _(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
+    degree: int | float | None = None,  # noqa: ARG001
 ) -> list:
     """Evaluate the fermionic Plethystic Exponential on a coefficient list.
 
@@ -666,6 +851,8 @@ def _(
             `False`.
         fugacities (Any, optional): Fugacity symbols `z` mapped as
             `z_i |-> z_i^k`. Defaults to `None`.
+        degree (int | float | None, optional): Unused dispatch placeholder.
+            Defaults to `None`.
 
     Returns:
         list: Expanded coefficient list `[1, a_1, ..., a_N]` of `PEF[f]`.
@@ -705,6 +892,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list | SeriesResult:
     """Evaluate the fermionic Plethystic Exponential of a SymPy expression.
 
@@ -717,19 +905,31 @@ def _(
             coefficient list (`u = t^(1/2)`). Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PEF`. When `expr` is a
+            static character independent of `t`, `degree` defaults to `1`
+            automatically. Defaults to `None`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
             `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr, variables, order, fugacities
+        expr,
+        variables,
+        order,
+        fugacities,
+        degree=degree,
+        auto_degree_1=True,
     )
     u = sp.Symbol("u", positive=True)
     f_u = sp.expand(raw_expr.subs(main_var, u**2))
     pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
 
-    pe_list = pef(pl_list, fugacities=fugacs)
+    fast_res = _try_fast_polyseries_plethystic(pl_list, fugacs, "pef")
+    pe_list = (
+        fast_res if fast_res is not None else pef(pl_list, fugacities=fugacs)
+    )
 
     if as_list:
         return pe_list
@@ -749,6 +949,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list | SeriesResult:
     """Evaluate the fermionic Plethystic Exponential of a `SeriesResult`.
 
@@ -761,13 +962,22 @@ def _(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PEF`. When `expr` is a
+            static character independent of `t`, `degree` defaults to `1`
+            automatically. Defaults to `None`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
             cloned `SeriesResult`.
     """
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr, variables, order, fugacities
+        expr,
+        variables,
+        order,
+        fugacities,
+        degree=degree,
+        auto_degree_1=True,
     )
     res = pef(
         raw_expr,
@@ -1002,7 +1212,10 @@ def _(
     f_u = sp.expand(raw_expr.subs(main_var, u**2))
     hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
 
-    pl_list = plf(hs_list, fugacities=fugacs)
+    fast_res = _try_fast_polyseries_plethystic(hs_list, fugacs, "plf")
+    pl_list = (
+        fast_res if fast_res is not None else plf(hs_list, fugacities=fugacs)
+    )
 
     if as_list:
         return pl_list
@@ -1095,6 +1308,7 @@ class PolySeries:
         order: int,
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
+        fugacities: list[sp.Symbol] | None = None,
     ) -> None:
         """Initialize the polynomial power series container.
 
@@ -1106,11 +1320,14 @@ class PolySeries:
                 Defaults to 0.0.
             max_terms (int): Maximum total monomial count allowed across all
                 orders. Defaults to 10_000_000.
+            fugacities (list[sp.Symbol] | None, optional): Ordered fugacity
+                symbols indexing the exponent tuples. Defaults to `None`.
         """
         self.coeffs = coeffs
         self.order = order
         self.min_free_gb = min_free_gb
         self.max_terms = max_terms
+        self.fugacities = fugacities
 
     @property
     def max_order(self) -> int:
@@ -1251,7 +1468,10 @@ class PolySeries:
         for n in range(min(self.order, other.order) + 1):
             for k, v in other.coeffs[n].items():
                 res[n][k] = res[n].get(k, 0) + v
-        out = PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+        fugs = self.fugacities or getattr(other, "fugacities", None)
+        out = PolySeries(
+            res, self.order, self.min_free_gb, self.max_terms, fugacities=fugs
+        )
         out.prune_tol()
         return out
 
@@ -1265,7 +1485,13 @@ class PolySeries:
             {k: -v for k, v in self.coeffs[n].items()}
             for n in range(self.order + 1)
         ]
-        return PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+        return PolySeries(
+            res,
+            self.order,
+            self.min_free_gb,
+            self.max_terms,
+            fugacities=self.fugacities,
+        )
 
     def __sub__(self, other: "PolySeries") -> "PolySeries":
         """Subtract two polynomial series order-by-order.
@@ -1290,14 +1516,22 @@ class PolySeries:
         """
         if isinstance(other, (int, float, complex)):
             if other == 0:
-                return PolySeries.zero(
+                s = PolySeries.zero(
                     self.order, self.min_free_gb, self.max_terms
                 )
+                s.fugacities = self.fugacities
+                return s
             res = [
                 {k: other * v for k, v in self.coeffs[n].items()}
                 for n in range(self.order + 1)
             ]
-            out = PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+            out = PolySeries(
+                res,
+                self.order,
+                self.min_free_gb,
+                self.max_terms,
+                fugacities=self.fugacities,
+            )
             out.prune_tol()
             return out
         return NotImplemented
@@ -1332,7 +1566,10 @@ class PolySeries:
                         key = tuple(map(_add, k1, k2))
                         tgt[key] += v1 * v2
         res = [dict(c) for c in res]
-        out = PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+        fugs = self.fugacities or getattr(other, "fugacities", None)
+        out = PolySeries(
+            res, self.order, self.min_free_gb, self.max_terms, fugacities=fugs
+        )
         out.prune_tol()
         out.check_memory()
         return out
@@ -1341,8 +1578,73 @@ class PolySeries:
     # Integration (constant-term extraction)
     # ------------------------------------------------------------------
 
+    def _resolve_var_indices(
+        self,
+        var_indices: Any,
+    ) -> list[int]:
+        """Resolve integer indices or symbol names to zero-based axis indices.
+
+        Args:
+            var_indices (Any): `None`, integer index, symbol/string, or
+                sequence of indices/symbols/strings.
+
+        Returns:
+            list[int]: Zero-based variable axis positions.
+
+        Raises:
+            ValueError: If symbol names are provided when `self.fugacities` is
+                unset or if a symbol is not in `self.fugacities`.
+        """
+        num_v = _infer_num_vars(self)
+        if var_indices is None:
+            return list(range(num_v))
+        if isinstance(var_indices, int):
+            return [var_indices]
+        if isinstance(var_indices, str):
+            items: list[Any] = [
+                tok.strip()
+                for tok in re.split(r"[,\s]+", var_indices)
+                if tok.strip()
+            ]
+        elif isinstance(var_indices, sp.Symbol):
+            items = [var_indices]
+        else:
+            items = list(var_indices)
+
+        resolved: list[int] = []
+        name_map = (
+            {
+                (v.name if isinstance(v, sp.Symbol) else str(v)): idx
+                for idx, v in enumerate(self.fugacities)
+            }
+            if self.fugacities
+            else {}
+        )
+        for item in items:
+            if isinstance(item, int):
+                resolved.append(item)
+            else:
+                name = item.name if isinstance(item, sp.Symbol) else str(item)
+                if name in name_map:
+                    resolved.append(name_map[name])
+                else:
+                    raise ValueError(
+                        f"Cannot resolve fugacity {item!r} against "
+                        f"PolySeries.fugacities={self.fugacities}."
+                    )
+        return resolved
+
     def integrate_vars(
-        self, var_indices: list[int] | tuple[int, ...] | set[int]
+        self,
+        var_indices: (
+            list[int | sp.Symbol | str]
+            | tuple[int | sp.Symbol | str, ...]
+            | set[int | sp.Symbol | str]
+            | int
+            | sp.Symbol
+            | str
+            | None
+        ) = None,
     ) -> "PolySeries":
         """Project onto the constant term `x_i^0` for given variable axes.
 
@@ -1351,14 +1653,17 @@ class PolySeries:
         variable axes.
 
         Args:
-            var_indices (list[int] | tuple[int, ...] | set[int]): Zero-based
-                positions in the exponent tuple to integrate out.
+            var_indices (Any, optional): Zero-based positions in the exponent
+                tuple, or fugacity symbols/names (when `self.fugacities` is
+                set), to integrate out. If `None`, integrates out all fugacity
+                variables. Defaults to `None`.
 
         Returns:
             PolySeries: Filtered series retaining only monomials with zero
-                exponents on `var_indices`.
+                exponents on the integrated axes.
         """
-        if not var_indices:
+        idx_list = self._resolve_var_indices(var_indices)
+        if not idx_list:
             return self
         res = []
         for c in self.coeffs:
@@ -1366,17 +1671,23 @@ class PolySeries:
                 {
                     k: v
                     for k, v in c.items()
-                    if all(k[i] == 0 for i in var_indices)
+                    if all(k[i] == 0 for i in idx_list)
                 }
             )
-        return PolySeries(res, self.order, self.min_free_gb, self.max_terms)
+        return PolySeries(
+            res,
+            self.order,
+            self.min_free_gb,
+            self.max_terms,
+            fugacities=self.fugacities,
+        )
 
-    def get_constant_term_series(self) -> list[float | complex]:
+    def get_constant_term_series(self) -> list[int | float | complex]:
         """Extract the scalar constant term at `x^0` per `t^n`.
 
         Returns:
-            list[float | complex]: Coefficient of `x^0` at each degree
-                `n in {0, ..., order}`.
+            list[int | float | complex]: Coefficient of `x^0` at each degree
+                `n in {0, ..., order}`. Near-integer floats are cast to `int`.
         """
         zero_key = None
         for c in self.coeffs:
@@ -1384,8 +1695,16 @@ class PolySeries:
                 zero_key = tuple([0] * len(next(iter(c))))
                 break
         if zero_key is None:
-            return [0.0] * (self.order + 1)
-        return [c.get(zero_key, 0.0) for c in self.coeffs]
+            return [0] * (self.order + 1)
+        out: list[int | float | complex] = []
+        for c in self.coeffs:
+            val = c.get(zero_key, 0)
+            if isinstance(val, complex) and abs(val.imag) < 1e-9:
+                val = val.real
+            if isinstance(val, float) and abs(val - round(val)) < 1e-9:
+                val = int(round(val))
+            out.append(val)
+        return out
 
     # ------------------------------------------------------------------
     # Plethystic Exponential (fast, coefficient-level)
@@ -1671,7 +1990,9 @@ class PolySeries:
             PolySeries: Truncated bosonic Plethystic Exponential.
         """
         eff_order = self.order if order is None else int(order)
-        return self._plethystic_exp(self, eff_order, _infer_num_vars(self))
+        res = self._plethystic_exp(self, eff_order, _infer_num_vars(self))
+        res.fugacities = self.fugacities
+        return res
 
     def pl(self, order: int | None = None) -> "PolySeries":
         """Evaluate the bosonic Plethystic Logarithm `PL[self]`.
@@ -1684,7 +2005,9 @@ class PolySeries:
             PolySeries: Truncated bosonic Plethystic Logarithm.
         """
         eff_order = self.order if order is None else int(order)
-        return self._plethystic_log(self, eff_order)
+        res = self._plethystic_log(self, eff_order)
+        res.fugacities = self.fugacities
+        return res
 
     def pef(self, order: int | None = None) -> "PolySeries":
         """Evaluate the fermionic Plethystic Exponential `PEF[self]`.
@@ -1697,7 +2020,9 @@ class PolySeries:
             PolySeries: Truncated fermionic Plethystic Exponential.
         """
         eff_order = self.order if order is None else int(order)
-        return self._fermionic_exp(self, eff_order, _infer_num_vars(self))
+        res = self._fermionic_exp(self, eff_order, _infer_num_vars(self))
+        res.fugacities = self.fugacities
+        return res
 
     def plf(self, order: int | None = None) -> "PolySeries":
         """Evaluate the fermionic Plethystic Logarithm `PLF[self]`.
@@ -1710,7 +2035,9 @@ class PolySeries:
             PolySeries: Truncated fermionic Plethystic Logarithm.
         """
         eff_order = self.order if order is None else int(order)
-        return self._fermionic_log(self, eff_order)
+        res = self._fermionic_log(self, eff_order)
+        res.fugacities = self.fugacities
+        return res
 
     def __eq__(self, other: object) -> bool:
         """Check equality of two `PolySeries` up to numerical tolerance.
@@ -1753,8 +2080,8 @@ class PolySeries:
 
         Args:
             expr (sp.Expr | SeriesResult): Symbolic polynomial expression.
-            fugacities (Sequence[sp.Symbol | str]): Ordered fugacity variables
-                indexing the exponent tuples.
+            fugacities (Sequence[sp.Symbol | str] | sp.Symbol | str): Ordered
+                fugacity variables indexing the exponent tuples.
             t_power (int, optional): Grading degree `k` for `t^k`. Defaults
                 to `1`.
             num_vars (int | None, optional): Total number of fugacity
@@ -1768,15 +2095,29 @@ class PolySeries:
         Returns:
             PolySeries: Sparse polynomial power series with `expr` at `t_power`.
         """
+        if isinstance(fugacities, str):
+            norm_fugs = [
+                sp.Symbol(tok.strip(), positive=True)
+                for tok in re.split(r"[,\s]+", fugacities)
+                if tok.strip()
+            ]
+        elif isinstance(fugacities, sp.Symbol):
+            norm_fugs = [fugacities]
+        else:
+            norm_fugs = [
+                sp.Symbol(v, positive=True) if isinstance(v, str) else v
+                for v in fugacities
+            ]
         raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
-        eff_num_vars = len(fugacities) if num_vars is None else int(num_vars)
+        eff_num_vars = len(norm_fugs) if num_vars is None else int(num_vars)
         s = cls.zero(order, min_free_gb=min_free_gb, max_terms=max_terms)
+        s.fugacities = list(norm_fugs)
         if t_power > order or raw_expr == 0:
             return s
-        var_to_idx = {v: i for i, v in enumerate(fugacities)}
+        var_to_idx = {v: i for i, v in enumerate(norm_fugs)}
         name_to_idx = {
             (v.name if isinstance(v, sp.Symbol) else str(v)): i
-            for i, v in enumerate(fugacities)
+            for i, v in enumerate(norm_fugs)
         }
         c = defaultdict(int)
         for term in sp.Add.make_args(sp.expand(raw_expr)):
@@ -1812,7 +2153,7 @@ class PolySeries:
         Args:
             fugacities (Sequence[sp.Symbol | str] | str | None, optional):
                 Fugacity symbols corresponding to the exponent tuples. If
-                `None`, uses `x1, ..., xN`.
+                `None`, uses `self.fugacities` if available, else `x1, ..., xN`.
             grading_var (str | sp.Symbol, optional): Grading variable `t`.
                 Defaults to `"t"`.
 
@@ -1826,9 +2167,13 @@ class PolySeries:
             else sp.Symbol(str(grading_var), positive=True)
         )
         if fugacities is None:
-            fugs = [
-                sp.Symbol(f"x{i + 1}", positive=True) for i in range(num_vars)
-            ]
+            if self.fugacities and len(self.fugacities) == num_vars:
+                fugs = list(self.fugacities)
+            else:
+                fugs = [
+                    sp.Symbol(f"x{i + 1}", positive=True)
+                    for i in range(num_vars)
+                ]
         elif isinstance(fugacities, str):
             fugs = _resolve_symbol_list(
                 sp.Integer(1),
@@ -1837,6 +2182,8 @@ class PolySeries:
                 expected_rank=num_vars,
                 default_prefix=fugacities,
             )
+        elif isinstance(fugacities, sp.Symbol):
+            fugs = [fugacities]
         else:
             fugs = [
                 s
@@ -1963,6 +2310,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list | SeriesResult:
     """Evaluate the bosonic Plethystic Exponential of a string expression.
 
@@ -1975,6 +2323,8 @@ def _(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PE`. Defaults to `None`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
@@ -1986,6 +2336,7 @@ def _(
         order=order,
         as_list=as_list,
         fugacities=fugacities,
+        degree=degree,
     )
 
 
@@ -2029,6 +2380,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    degree: int | float | None = None,
 ) -> list | SeriesResult:
     """Evaluate the fermionic Plethystic Exponential of a string expression.
 
@@ -2041,6 +2393,8 @@ def _(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PEF`. Defaults to `None`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
@@ -2052,6 +2406,7 @@ def _(
         order=order,
         as_list=as_list,
         fugacities=fugacities,
+        degree=degree,
     )
 
 
@@ -2100,6 +2455,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    degree: int | float | None = None,  # noqa: ARG001
 ) -> PolySeries:
     """Evaluate the bosonic Plethystic Exponential of a `PolySeries`.
 
@@ -2113,6 +2469,8 @@ def _(
             `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
             `None`.
+        degree (int | float | None, optional): Unused dispatch placeholder.
+            Defaults to `None`.
 
     Returns:
         PolySeries: Truncated bosonic Plethystic Exponential.
@@ -2157,6 +2515,7 @@ def _(
     order: int | None = None,
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    degree: int | float | None = None,  # noqa: ARG001
 ) -> PolySeries:
     """Evaluate the fermionic Plethystic Exponential of a `PolySeries`.
 
@@ -2170,6 +2529,8 @@ def _(
             `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
             `None`.
+        degree (int | float | None, optional): Unused dispatch placeholder.
+            Defaults to `None`.
 
     Returns:
         PolySeries: Truncated fermionic Plethystic Exponential.

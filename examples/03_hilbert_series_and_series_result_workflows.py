@@ -45,9 +45,7 @@
 # Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
 import mqtools as mq
 from mqtools import (
-    PolySeries,
     Quiver,
-    SeriesResult,
     affine_dynkin_quiver,
     collect_expansion,
     hilbert_series,
@@ -253,6 +251,9 @@ hs_c_node0_b = q_tsu3.coulomb_hs(order=2, refined=True, unrefine_nodes=[1])
 hs_c_custom_seq = q_tsu3.coulomb_hs(
     order=2, refined=True, fugacities=[u1, u2]
 )
+hs_c_custom_str = q_tsu3.coulomb_hs(
+    order=2, refined=True, fugacities="u1, u2"
+)
 hs_c_custom_dict = q_tsu3.coulomb_hs(
     order=2, fugacities={0: "q1", 1: "q2"}
 )
@@ -261,6 +262,7 @@ hs_c_custom_part = q_tsu3.coulomb_hs(
 )
 
 assert hs_c_node0_a == hs_c_node0_b
+assert hs_c_custom_seq == hs_c_custom_str
 assert hs_c_node0_a.subs(z0=u1) == hs_c_custom_part
 
 print("Coulomb branch refinement modes on T(SU(3)) (order=2):")
@@ -425,7 +427,7 @@ print("\nOrthosymplectic flux sectors & Z_2 fugacity on SO(2) - [USp(4)]:")
 print(f"  half_integer=False (m in Z only)            : {hs_os_int_only}")
 print(f"  half_integer=True, refined=False (w=1)      : {hs_os_full_unr}")
 print(f"  half_integer=True, refined=True  (w-graded) : {hs_os_full_ref}")
-print(f"  (hs_os_ref^2) before omega_z2_replace (t<=2): {SeriesResult(sq_raw)}")
+print(f"  (hs_os_ref^2) before omega_z2_replace (t<=2): {sq_raw}")
 print(f"  (hs_os_ref^2) after  omega_z2_replace (w^2=1): {sq_z2_reduced}")
 
 
@@ -459,15 +461,15 @@ print("\n2. Flexible .coeff(...) lookups:")
 print(f"  hs_ref3.coeff(1)          (coeff of t^1)   = {hs_ref3.coeff(1)}")
 print(
     f"  hs_ref3.coeff('z0', 1)    (coeff of z0^1)  = "
-    f"{SeriesResult(hs_ref3.coeff('z0', 1))}"
+    f"{hs_ref3.coeff('z0', 1)}"
 )
 print(
     f"  hs_ref3.coeff(1, 'z0')    (degree-first)   = "
-    f"{SeriesResult(hs_ref3.coeff(1, 'z0'))}"
+    f"{hs_ref3.coeff(1, 'z0')}"
 )
 print(
-    f"  SeriesResult(hs_ref3[1]).coeff('z0', 0) (z0^0 terms at t^1) = "
-    f"{SeriesResult(hs_ref3[1]).coeff('z0', 0)}"
+    f"  hs_ref3.coeff('z0', 0)[1] (z0^0 terms at t^1) = "
+    f"{hs_ref3.coeff('z0', 0)[1]}"
 )
 assert hs_ref3.coeff("z0", 1) == hs_ref3.coeff(1, "z0") == hs_ref3.coeff(z0, 1)
 
@@ -574,7 +576,7 @@ q_disj = Quiver(
 )
 hs_a1 = q_a1.coulomb_hs(order=4)
 hs_disj = q_disj.coulomb_hs(order=4)
-hs_prod = SeriesResult((hs_a1 * hs_a1).expand(order=4), order=4)
+hs_prod = (hs_a1 * hs_a1).expand(order=4)
 assert hs_prod == hs_disj
 
 print("1. Disconnected quiver product factorization (order=4):")
@@ -722,7 +724,7 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 
 
 # %% [markdown]
-# ### 4.2 Fermionic Plethystic Calculus (`pef`, `plf`) & `PolySeries` Dispatch
+# ### 4.2 Fermionic Plethystic Calculus (`pef`, `plf`) & Multi-Fugacity Dispatch
 #
 # For grassmannian (anticommuting) generators, the **fermionic Plethystic
 # Exponential** $\text{PEF}[f]$ and its inverse $\text{PLF}[g]$ weight the
@@ -744,77 +746,67 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 # ($\psi_a \psi_b = -\psi_b \psi_a$), $\text{PEF}[\chi_V\, t] =
 # \sum_{k=0}^N \chi_{\Lambda^k V}\, t^k$ terminates at degree $t^N$.
 #
-# In addition to `SeriesResult`, `sp.Expr`, `str`, and `list`, all four
-# plethystic operators (`pe`, `pl`, `pef`, `plf`) dispatch on the sparse
-# multi-variable Laurent series class `PolySeries` (`PolySeries.zero`,
-# `PolySeries.from_scalar`, `PolySeries.from_sympy`, `ps.pe()`, `ps.pl()`,
-# `ps.pef()`, `ps.plf()`, `ps.to_sympy()`, `ps.to_latex()`, and
-# `ps.to_mathematica()`).
+# All four plethystic operators (`pe`, `pl`, `pef`, `plf`) accept symbolic
+# expressions, strings, coefficient lists, or existing series directly without
+# requiring any manual container imports, routing integer-coefficient Laurent
+# polynomials through the fast sparse `PolySeries` engine automatically.
 
 # %%
 # 1. Fermionic SU(3) triplet at degree t^1: chi_3(y1, y2) = y1 + y2/y1 + 1/y2
 t, y1, y2 = symbols("t y1 y2")
-f_ferm = SeriesResult((y1 + y2 / y1 + 1 / y2) * t, order=4)
+f_ferm = (y1 + y2 / y1 + 1 / y2) * t
 
-ext_meth = f_ferm.pef(order=4)
 ext_func = pef(f_ferm, order=4)
-ext_unr = ext_meth.unrefine()
+ext_meth = ext_func.plf(order=4).pef(order=4)
+ext_unr = ext_func.unrefine()
 
-# Invert via .plf() and plf(...) across SeriesResult and coefficient lists:
-inv_meth = ext_meth.plf(order=4)
-inv_func = plf(ext_meth, order=4)
+# Invert via .plf() and plf(...) across SeriesResult, strings, and lists:
+inv_meth = ext_func.plf(order=4)
+inv_func = plf(ext_func, order=4)
+ferm_str = pef("3*t", order=4)
 ferm_list = pef([0, 3, 0, 0, 0])
 inv_list = plf(ferm_list)
 
 assert ext_meth == ext_func
 assert inv_meth == inv_func == f_ferm
+assert ferm_str == ext_unr
 assert ferm_list == [1, 3, 3, 1, 0]
 assert inv_list == [0, 3, 0, 0, 0]
 
 print("1. Fermionic Plethystic Calculus (PEF & PLF) on an SU(3) triplet:")
 print(f"  Input f_ferm(t; y1, y2)        = {f_ferm}")
-print(f"  PEF[f_ferm] (order=4)          = {ext_meth}")
+print(f"  pef(f_ferm, order=4)           = {ext_func}")
 print(
-    f"  PEF[f_ferm].unrefine()         = {ext_unr}  "
+    f"  pef(f_ferm, order=4).unrefine()= {ext_unr}  "
     "(exterior algebra Lambda^0 + Lambda^1 t + Lambda^2 t^2 + Lambda^3 t^3)"
 )
 print(f"  PLF[PEF[f_ferm]] == f_ferm     : {inv_meth == f_ferm}")
+print(f"  String mode pef('3*t', order=4)= {ferm_str}")
 print(f"  List mode pef([0, 3, 0, 0, 0]) = {ferm_list}")
 print(f"  List mode plf({ferm_list}) = {inv_list}")
 
-# 2. Sparse Laurent series PolySeries constructors, arithmetic & plethystics:
+# 2. Multi-variable Laurent plethystic round-trips on an SU(2)_x x SU(2)_y
+#    bifundamental (4 states) without manual container imports:
 x, y = symbols("x y")
-gen_xy = (x + 1 / x) * (y + 1 / y)  # SU(2)_x x SU(2)_y bifundamental (4 states)
+gen_xy = (x + 1 / x) * (y + 1 / y) * t
 
-ps_zero = PolySeries.zero(order=4)
-ps_one = PolySeries.from_scalar(1.0, num_vars=2, order=4)
-ps_f = PolySeries.from_sympy(gen_xy, [x, y], t_power=1, order=4)
-assert (ps_f + ps_zero) * ps_one == ps_f
+bos_xy = pe(gen_xy, order=4)
+bos_pl_back = bos_xy.pl(order=4)
+ferm_xy = pef(gen_xy, order=4)
+ferm_plf_back = ferm_xy.plf(order=4)
 
-ps_pe = ps_f.pe()
-ps_pl_back = ps_pe.pl()
-ps_pef = ps_f.pef()
-ps_plf_back = ps_pef.plf()
+assert bos_pl_back == pl(bos_xy, order=4) == gen_xy
+assert ferm_plf_back == plf(ferm_xy, order=4) == gen_xy
 
-assert ps_pe == pe(ps_f)
-assert ps_pl_back == pl(ps_pe) == ps_f
-assert ps_pef == pef(ps_f)
-assert ps_plf_back == plf(ps_pef) == ps_f
-
-print("\n2. PolySeries constructors, export, and plethystic round-trips:")
-print(f"  ps_f.to_sympy([x, y])          = {ps_f.to_sympy([x, y])}")
-print(f"  ps_f.to_latex([x, y])          = {ps_f.to_latex([x, y])}")
-print(f"  ps_f.to_mathematica([x, y])    = {ps_f.to_mathematica([x, y])}")
+print("\n2. Multi-variable SU(2)_x x SU(2)_y bifundamental plethystics:")
+print(f"  Input gen_xy                   = {gen_xy}")
+print(f"  pe(gen_xy, order=4).unrefine() = {bos_xy.unrefine()} (Sym^k(C^4))")
+print(f"  pl(pe(gen_xy)) == gen_xy       : {bos_pl_back == gen_xy}")
 print(
-    f"  ps_pe (unrefined counts)       = "
-    f"{ps_pe.to_sympy([x, y]).unrefine()}"
+    f"  pef(gen_xy, order=4).unrefine()= {ferm_xy.unrefine()} "
+    "(Lambda^k(C^4), terminates at t^4)"
 )
-print(f"  pl(pe(ps_f)) == ps_f           : {ps_pl_back == ps_f}")
-print(
-    f"  ps_pef (exterior algebra)      = "
-    f"{ps_pef.to_sympy([x, y]).unrefine()}"
-)
-print(f"  plf(pef(ps_f)) == ps_f         : {ps_plf_back == ps_f}")
+print(f"  plf(pef(gen_xy)) == gen_xy     : {ferm_plf_back == gen_xy}")
 
 
 # %% [markdown]
@@ -863,7 +855,7 @@ for label, q_bench, ord_k, dbl in resum_benchmarks:
     rat_func = resum_hilbert_series(hs_trunc, order=eff_ord)
     assert rat_meth is not None and rat_meth == rat_func
     # Directly Taylor-expand rat_meth via .expand(order=eff_ord) & .to_list():
-    reexpanded = SeriesResult(rat_meth.expand(order=eff_ord), order=eff_ord)
+    reexpanded = rat_meth.expand(order=eff_ord)
     assert reexpanded == hs_trunc
     assert rat_meth.to_list(order=eff_ord) == hs_trunc.to_list(order=eff_ord)
     print(f"  {label:<30}:")
@@ -873,7 +865,7 @@ for label, q_bench, ord_k, dbl in resum_benchmarks:
     print(f"    rat.to_mathematica()= {rat_meth.to_mathematica()}")
 
 # 2. Full SeriesResult & plethystic methods on a resummed rational fraction
-#    and on a custom user-constructed rational SeriesResult:
+#    and on a refined complete-intersection series (C^2 / Z_2):
 hs_tsu3_8 = q_tsu3.coulomb_hs(order=8)
 rat_tsu3 = hs_tsu3_8.resum()
 rat_min_a2 = hs_min_a2.resum()
@@ -887,14 +879,11 @@ assert rat_min_a2[10] == rat_min_a2.coeff(10) == 1331  # (10 + 1)^3 = 1331
 assert rat_tsu3.pl(order=6) == pl(rat_tsu3, order=6) == hs_tsu3_6.pl()
 assert rat_min_a2.pl(order=6) == pl(rat_min_a2, order=6) == hs_min_a2.pl()
 
-# Custom rational SeriesResult with refined fugacities (C^2 / Z_2 with z):
-z = symbols("z")
-custom_rat = SeriesResult(
-    (1 - t**2) / ((1 - t) * (1 - z * t) * (1 - t / z)),
-    order=4,
-)
-assert custom_rat.unrefine() == Quiver("1 - [2]").coulomb_hs(order=4).resum()
-assert custom_rat.pl(order=4).unrefine() == SeriesResult(3 * t - t**2, order=4)
+# Refined complete-intersection series on C^2 / Z_2 via string pe(...) without
+# declaring symbols or importing SeriesResult:
+ref_c2z2 = pe("(1 + z + 1/z)*t - t^2", order=4)
+assert ref_c2z2.unrefine() == q_a1.coulomb_hs(order=4)
+assert str(ref_c2z2.pl(order=4).unrefine()) == "3*t - t**2"
 
 print(
     "\n2. Methods & higher-order extrapolation on resummed T(SU(3)) "
@@ -903,9 +892,9 @@ print(
 print(f"  rat_tsu3.to_list(order=8)     = {rat_tsu3.to_list(order=8)}")
 print(f"  rat_tsu3[10] (extrapolated!)  = {rat_tsu3[10]}")
 print(f"  rat_min_a2[10] ((10+1)^3)     = {rat_min_a2[10]}")
-print(f"  rat_tsu3.expand(order=4)      = {SeriesResult(rat_tsu3.expand(4))}")
+print(f"  rat_tsu3.expand(order=4)      = {rat_tsu3.expand(4)}")
 print(f"  rat_tsu3.pl(order=6)          = {rat_tsu3.pl(order=6)}")
 print(f"  rat_min_a2.pl(order=6)        = {rat_min_a2.pl(order=6)}")
-print(f"  Custom refined rational       = {custom_rat}")
-print(f"  custom_rat.unrefine()         = {custom_rat.unrefine()}")
-print(f"  custom_rat.pl(order=3)        = {custom_rat.pl(order=3)}")
+print(f"  Refined C^2/Z_2 via pe(...)   = {ref_c2z2}")
+print(f"  ref_c2z2.unrefine().resum()   = {ref_c2z2.unrefine().resum()}")
+print(f"  ref_c2z2.pl(order=3)          = {ref_c2z2.pl(order=3)}")

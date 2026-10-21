@@ -173,7 +173,15 @@ def _postprocess_coulomb_result(
                             node_fugacities[idx_k] = (v_sym,)
                 elif isinstance(k, sp.Basic):
                     sub_dict[k] = v_sym
-        elif isinstance(fugacities, (list, tuple)):
+        elif isinstance(fugacities, (list, tuple, str)):
+            if isinstance(fugacities, str):
+                import re
+
+                fugacities = [
+                    tok.strip()
+                    for tok in re.split(r"[,\s]+", fugacities.strip())
+                    if tok.strip()
+                ]
             if has_ortho and len(fugacities) >= 1:
                 v0 = fugacities[0]
                 v_sym = (

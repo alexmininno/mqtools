@@ -102,7 +102,7 @@ def _resolve_algebra_rank_n(
     return algebra, rank, eps
 
 
-@dataclass(init=False)
+@dataclass(init=False, eq=False)
 class QuiverNode:
     """Data class representing a single gauge or flavor node in a quiver.
 
@@ -311,6 +311,41 @@ class QuiverNode:
         if self.cluster is not None:
             parts.append(f"cluster={self.cluster!r}")
         return f"QuiverNode({', '.join(parts)})"
+
+    def __eq__(self, other: object) -> bool:
+        """Compare two `QuiverNode` instances by algebra, rank, and role.
+
+        If both nodes have an assigned `excess_number`, those are also
+        compared; if either node is standalone (`excess_number is None`), only
+        intrinsic node attributes are compared so that
+        `Quiver("SO(5)")[0] == QuiverNode("SO(5)")`.
+
+        Args:
+            other (object): Object to compare against.
+
+        Returns:
+            bool: `True` if both nodes represent the same gauge/flavor node.
+        """
+        if not isinstance(other, QuiverNode):
+            return NotImplemented
+        intrinsic_eq = (
+            self.rank == other.rank
+            and self.is_flavor == other.is_flavor
+            and self.is_rebalancing == other.is_rebalancing
+            and self.algebra == other.algebra
+            and self.epsilon == other.epsilon
+        )
+        if not intrinsic_eq:
+            return False
+        if (
+            self.cluster is not None
+            and other.cluster is not None
+            and self.cluster != other.cluster
+        ):
+            return False
+        if self.excess_number is not None and other.excess_number is not None:
+            return self.excess_number == other.excess_number
+        return True
 
     def __hash__(self) -> int:
         """Return the object identity hash.

@@ -96,31 +96,11 @@ print(f"Repository root  : {repo_root}")
 # %%
 # Copy-paste top-level preamble for scripts and notebooks
 from mqtools import (  # noqa: E402, F401
-    AffineDynkinQuivers,
-    BranchingEngine,
-    DeformerDiagram,
-    DynkinDiagram,
-    E7QuiverDatabase,
-    E8QuiverDatabase,
-    EdgeList,
     HasseDiagram,
-    HighestWeight,
-    NilpotentOrbit,
-    NilpotentOrbitCatalog,
-    PolySeries,
     Quiver,
     QuiverDeformer,
     QuiverNode,
     QuiverSubtraction,
-    QuotientQuivers,
-    Representation,
-    RepSum,
-    RootSpace,
-    SeriesResult,
-    StarQuiverDatabase,
-    SubQuiver,
-    SymmetryGroup,
-    TRhoSigmaMerger,
     adjoint_character,
     affine_dynkin_quiver,
     are_isomorphic,
@@ -239,9 +219,6 @@ print(f"Sample exported functions   : {exported_functions[:8]}")
 #   or `negative=True`) overrides the default positivity constraint.
 
 # %%
-import sympy as sp  # noqa: E402
-
-
 # 1. Space-delimited, comma-delimited, and range-indexed positive symbols
 t = symbols("t")
 z0, z1, z2 = symbols("z0:3")
@@ -251,28 +228,18 @@ print(f"t  assumptions : is_positive={t.is_positive}, is_real={t.is_real}")
 print(f"z0:3 tuple     : {(z0, z1, z2)}")
 print(f"x1:3 tuple     : {(x1, x2, x3)}")
 
-# 2. Fractional exponent expansion enabled by positive=True (Eq. 1)
-frac_expr_pos = sp.expand(((z1 * z2 ** (-2)) ** sp.Rational(1, 3)) ** 3)
-z1_unconstrained, z2_unconstrained = symbols("z1 z2", positive=False)
-frac_expr_unconstrained = sp.expand(
-    (z1_unconstrained * z2_unconstrained) ** sp.Rational(1, 3)
-)
-
-print(f"\nPositive fractional cube      : {frac_expr_pos}")
-print(
-    "Positive (z1*z2)**(1/3) terms : "
-    f"{sp.expand((z1 * z2) ** sp.Rational(1, 3)).as_powers_dict()}"
-)
-print(
-    "Unconstrained (z1*z2)**(1/3)  : "
-    f"{frac_expr_unconstrained.as_powers_dict()} (remains unfactored)"
-)
+# 2. String-based plethystic & series evaluation without pre-declaring symbols
+pe_from_str = pe("(z1 + 1/z1)*t", order=2)
+print(f"\nString-input pe('(z1 + 1/z1)*t', order=2): {pe_from_str}")
 
 # 3. Direct substitution compatibility with refined Hilbert series fugacities
 q_tsu3 = Quiver("1 - 2 - [3]")
 hs_tsu3_ref = q_tsu3.coulomb_hs(order=1, refined=True)
-print(f"\nRefined CB HS of 1 - 2 - [3]   : {hs_tsu3_ref}")
-print(f"Substitute z0=1, z1=1 via symbols: {hs_tsu3_ref.subs({z0: 1, z1: 1})}")
+print(f"\nRefined CB HS of 1 - 2 - [3]     : {hs_tsu3_ref}")
+print(
+    f"Substitute via symbols {{z0, z1}}  : {hs_tsu3_ref.subs({z0: 1, z1: 1})}"
+)
+print(f"Substitute via keyword z0=1, z1=1: {hs_tsu3_ref.subs(z0=1, z1=1)}")
 
 # %% [markdown]
 # ### 2.2 Console Output vs. Rich Display (`_repr_html_`, `_repr_latex_`)
@@ -314,15 +281,14 @@ print(f"Coulomb HS (Mathematica) : {hs_tsu3.to_mathematica()}")
 print(f"Plethystic Log PL(HS)    : {pl_tsu3}  (dim su(3) = 8 at t^1)")
 
 # 3. Lie algebra, representation, and nilpotent orbit display hooks
-rs_su3 = RootSpace("SU(3)")
-rep_adj = Representation("SU(3)", "adjoint")
+hw_adj = resolve_representation("SU(3)", "adjoint")
+chi_adj = adjoint_character("SU(3)")
 prod_3_3bar = decompose_product("SU(3)", "3", "3bar")
 orbits_su3 = nilpotent_orbits("SU(3)")
 
 print("\n=== 3. Lie Algebra & Nilpotent Orbit Objects ===")
-print(f"RootSpace repr           : {rs_su3!r}")
-print(f"Representation repr      : {rep_adj!r}")
-print(f"Representation latex     : {rep_adj._repr_latex_()}")
+print(f"Resolved adjoint weight  : {hw_adj!r} (dim = {hw_adj.dim})")
+print(f"Adjoint character        : {chi_adj}")
 print(
     f"Tensor product 3 x 3bar  : {prod_3_3bar} "
     f"(latex: {prod_3_3bar._repr_latex_()}, "

@@ -446,8 +446,8 @@ def haar_measure(
         slansky: If True, evaluates the Haar measure in the Slansky basis.
 
     Returns:
-        tuple[sp.Expr | int, list[sp.Symbol]]: Tuple
-            `(measure_expr, variables_list)`.
+        tuple[SeriesResult, list[sp.Symbol]]: Tuple
+            `(measure_series, variables_list)`.
 
     Raises:
         ValueError: If an odd dimension is passed for a `USp`/`Sp` algebra.
@@ -455,10 +455,13 @@ def haar_measure(
     """
     import re
 
+    from mqtools.hilbert_series.result import SeriesResult
+
     if rank is None and isinstance(algebra, str):
         s_clean = algebra.strip()
         if s_clean.upper() in ("U1", "U(1)", "U_1"):
-            return 1, [sp.Symbol(f"{fugacity_prefix}_1")]
+            vars_u1 = [sp.Symbol(f"{fugacity_prefix}_1")]
+            return SeriesResult(1, fugacities=vars_u1), vars_u1
 
         m_cartan = re.fullmatch(r"([A-G])_?(\d+)", s_clean, re.IGNORECASE)
         if m_cartan:
@@ -468,7 +471,7 @@ def haar_measure(
                 sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(r_val)
             ]
             if r_val == 0:
-                return 1, vars_list
+                return SeriesResult(1, fugacities=vars_list), vars_list
             alg_str = f"{fam}{r_val}"
             rs = RootSpace(alg_str)
             pos_roots = rs.get_positive_roots_dynkin()
@@ -481,7 +484,7 @@ def haar_measure(
             measure = 1
             for fr in fugroots:
                 measure *= 1 - fr
-            return measure, vars_list
+            return SeriesResult(measure, fugacities=vars_list), vars_list
 
         m_phys = re.fullmatch(
             r"(SU|U|SO|USP|SP)\s*(?:\(\s*(\d+)\s*\)|_?(\d+))",
@@ -537,7 +540,7 @@ def haar_measure(
 
         if su_rank == 0:
             # U(1) case, one variable
-            return 1, vars_list
+            return SeriesResult(1, fugacities=vars_list), vars_list
 
         alg_str = f"A{su_rank}"
         rs = RootSpace(alg_str)
@@ -559,14 +562,14 @@ def haar_measure(
         for fr in fugroots:
             measure *= 1 - fr
 
-        return measure, vars_list
+        return SeriesResult(measure, fugacities=vars_list), vars_list
 
     elif algebra == "USp":
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
         if rank == 0:
-            return 1, vars_list
+            return SeriesResult(1, fugacities=vars_list), vars_list
 
         alg_str = f"C{rank}"
         rs = RootSpace(alg_str)
@@ -583,14 +586,14 @@ def haar_measure(
         for fr in fugroots:
             measure *= 1 - fr
 
-        return measure, vars_list
+        return SeriesResult(measure, fugacities=vars_list), vars_list
 
     elif algebra == "SO":
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
         if rank == 0:
-            return 1, vars_list
+            return SeriesResult(1, fugacities=vars_list), vars_list
 
         alg_fam = "B" if epsilon == 1 else "D"
         alg_str = f"{alg_fam}{rank}"
@@ -608,14 +611,14 @@ def haar_measure(
         for fr in fugroots:
             measure *= 1 - fr
 
-        return measure, vars_list
+        return SeriesResult(measure, fugacities=vars_list), vars_list
 
     elif algebra in ("E", "F", "G"):
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
         if rank == 0:
-            return 1, vars_list
+            return SeriesResult(1, fugacities=vars_list), vars_list
 
         alg_str = f"{algebra}{rank}"
         rs = RootSpace(alg_str)
@@ -632,7 +635,7 @@ def haar_measure(
         for fr in fugroots:
             measure *= 1 - fr
 
-        return measure, vars_list
+        return SeriesResult(measure, fugacities=vars_list), vars_list
 
     raise NotImplementedError(
         f"Haar measure for {algebra} not yet supported in this way."

@@ -50,7 +50,6 @@
 # Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
 from mqtools import (
     Quiver,
-    SeriesResult,
     affine_dynkin_quiver,
     decompose_branches,
     delta_contribution,
@@ -349,7 +348,7 @@ t, z0, z1 = symbols("t z0 z1")
 order = 2
 max_flux = order
 
-manual_expr = 0
+manual_series = 0
 contributing_sectors = []
 
 for m0 in generate_fluxes(rank=1, max_flux=max_flux):
@@ -366,24 +365,15 @@ for m0 in generate_fluxes(rank=1, max_flux=max_flux):
             p1_t = prefactor(m1, grading_var=t, algebra="U").expand(
                 order=rem_order
             )
+            t_delta = delta_contribution(q_tsu3, {0: m0, 1: m1}, grading_var=t)
             top_monomial = (z0 ** sum(m0)) * (z1 ** sum(m1))
-            sector_poly = SeriesResult(
-                (t ** (delta_2x // 2)) * top_monomial * p0_t * p1_t,
-                grading_var=t,
-                order=order,
-            ).expand(order=order)
-            manual_expr += sector_poly
+            manual_series += (t_delta * top_monomial * p0_t * p1_t).expand(
+                order=order
+            )
             if delta_2x <= 2:
                 contributing_sectors.append((m0, m1, delta_2x // 2))
 
-hs_manual_ref = SeriesResult(
-    SeriesResult(
-        manual_expr, grading_var=t, fugacities=[z0, z1], order=order
-    ).expand(order=order),
-    grading_var=t,
-    fugacities=[z0, z1],
-    order=order,
-)
+hs_manual_ref = manual_series.expand(order=order)
 hs_kernel_ref = q_tsu3.coulomb_hs(order=order, refined=True)
 
 assert hs_manual_ref == hs_kernel_ref
@@ -611,31 +601,17 @@ for m_c in generate_fluxes(rank=2, max_flux=max_flux_star):
     for mp in leg_mappings_star:
         leaf_node = next(k for k, v in mp.items() if v == 0)
         leg_poly = z_rep_leg.subs(z0, leaf_z[leaf_node])
-        prod_legs = SeriesResult(
-            prod_legs * leg_poly, grading_var=t, order=order_star
-        ).expand(order=order_star)
+        prod_legs = (prod_legs * leg_poly).expand(order=order_star)
 
-    term_mc = SeriesResult(
+    term_mc = (
         (t ** ((loc_c_2x // 2) + parity))
         * (z1 ** sum(m_c))
         * p_c
-        * prod_legs,
-        grading_var=t,
-        order=order_star,
+        * prod_legs
     ).expand(order=order_star)
     factorized_total += term_mc
 
-hs_star_factorized = SeriesResult(
-    SeriesResult(
-        factorized_total,
-        grading_var=t,
-        fugacities=[z0, z1, z2],
-        order=order_star,
-    ).expand(order=order_star),
-    grading_var=t,
-    fugacities=[z0, z1, z2],
-    order=order_star,
-)
+hs_star_factorized = factorized_total.expand(order=order_star)
 hs_star_kernel = q_star.coulomb_hs(order=order_star, refined=True)
 
 assert hs_star_factorized == hs_star_kernel

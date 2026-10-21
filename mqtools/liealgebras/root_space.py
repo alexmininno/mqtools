@@ -68,6 +68,9 @@ class RootSpace:
                 existing `RootSpace`.
             slansky (bool, optional): If True, permutes the Cartan matrix into
                 the Slansky convention. Defaults to False.
+
+        Raises:
+            ValueError: If `algebra` has an unsupported Lie family or rank.
         """
         if isinstance(algebra, RootSpace):
             self.algebra = algebra.algebra
@@ -165,6 +168,11 @@ class RootSpace:
                 elif self.algebra == "G2":
                     # 1 => 2 (1 short, 2 long)
                     cartan = np.array([[2, -1], [-3, 2]], dtype=int)
+                else:
+                    raise ValueError(
+                        "Unknown simple Lie algebra identifier: "
+                        f"{self.algebra!r}."
+                    )
 
                 if self.slansky:
                     perm = dynkin_bourbaki_to_slansky(
