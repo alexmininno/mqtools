@@ -36,7 +36,7 @@ def _normalize_central_node_type(central_node_type: str) -> str:
     ):
         return "U"
     if (
-        compact in ("SO_EVEN", "D", "SO(2N)")
+        compact in ("SO_EVEN", "SO", "D", "SO(2N)")
         or re.match(r"^D_?\d+$", compact)
     ):
         return "SO_even"

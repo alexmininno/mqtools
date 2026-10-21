@@ -4,6 +4,8 @@ Provides routines for identifying connected components, graph automorphisms,
 isomorphisms, and topological invariants of quiver gauge theories.
 """
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from typing import Any
 
@@ -571,6 +573,67 @@ class SymmetryGroup(list):
         """
         return _identify_finite_group(list(self))
 
+    @property
+    def group_name(self) -> str:
+        """Return the isomorphism class label alias for `name`.
+
+        Returns:
+            str: Finite group isomorphism label.
+        """
+        return self.name
+
+    @property
+    def is_trivial(self) -> bool:
+        """Check whether the symmetry group contains only the identity.
+
+        Returns:
+            bool: True if the group has at most one element and all cycle lists
+            are empty, False otherwise.
+        """
+        return len(self) <= 1 and all(len(g) == 0 for g in self)
+
+    @property
+    def legs(self) -> list[tuple[int, ...]]:
+        """Return the sorted non-trivial node orbits permuted by the group.
+
+        Returns:
+            list[tuple[int, ...]]: Sorted tuples of node indices forming each
+            non-trivial permutation orbit.
+        """
+        orbit_graph = nx.Graph()
+        for g in self:
+            for c in g:
+                for idx in range(len(c)):
+                    orbit_graph.add_edge(c[idx], c[(idx + 1) % len(c)])
+        orbits = [
+            tuple(sorted(comp))
+            for comp in nx.connected_components(orbit_graph)
+            if len(comp) > 1
+        ]
+        orbits.sort()
+        return orbits
+
+    def subgroups(self, nodes: list[int] | None = None) -> SubgroupList:
+        """Enumerate all closed subgroups of this symmetry group.
+
+        Args:
+            nodes (list[int] | None): Graph node indices acted upon by the
+                group. If None, uses `self.nodes` or the union of node indices
+                appearing in cycles. Defaults to None.
+
+        Returns:
+            SubgroupList: List of closed `SymmetryGroup` subgroups ordered by
+            size.
+        """
+        target_nodes = list(nodes) if nodes is not None else list(self.nodes)
+        if not target_nodes:
+            node_set: set[int] = set()
+            for g in self:
+                for c in g:
+                    node_set.update(c)
+            target_nodes = sorted(node_set) if node_set else [0]
+        return find_all_subgroups(list(self), target_nodes)
+
     def cycle_strings(self) -> list[str]:
         """Return each permutation formatted in cycle notation.
 
@@ -647,6 +710,118 @@ class SymmetryGroup(list):
 
 class SubgroupList(list):
     """List of `SymmetryGroup` subgroups ordered by group size."""
+
+    @property
+    def names(self) -> list[str]:
+        """Return the isomorphism class labels of all subgroups in order.
+
+        Returns:
+            list[str]: Isomorphism class labels of each subgroup.
+        """
+        return [sg.name for sg in self]
+
+    @property
+    def by_name(self) -> dict[str, SymmetryGroup | SubgroupList]:
+        """Group subgroups by their isomorphism class label.
+
+        Returns:
+            dict[str, SymmetryGroup | SubgroupList]: Mapping from isomorphism
+            class label to a single `SymmetryGroup` (when unique) or a
+            `SubgroupList` of matching subgroups.
+        """
+        grouped: dict[str, list[SymmetryGroup]] = {}
+        for sg in self:
+            grouped.setdefault(sg.name, []).append(sg)
+        return {
+            k: (v[0] if len(v) == 1 else SubgroupList(v))
+            for k, v in grouped.items()
+        }
+
+    def __getitem__(self, key: int | slice | str) -> Any:
+        """Retrieve a subgroup by integer index, slice, or group name/alias.
+
+        Args:
+            key (int | slice | str): Integer position, slice, or isomorphism
+                name / wreathing alias (e.g. `"Z2"`, `"S2"`, `"Z3"`, `"S3"`,
+                `"D4"`, `"double_transposition"`, `"normal_klein"`,
+                `"non_normal_klein"`).
+
+        Returns:
+            Any: Matching `SymmetryGroup` or sliced `SubgroupList`.
+
+        Raises:
+            KeyError: If a string `key` does not match any subgroup in the
+                list.
+        """
+        if isinstance(key, slice):
+            return SubgroupList(super().__getitem__(key))
+        if isinstance(key, str):
+            norm = key.strip().lower().replace("-", "_").replace(" ", "_")
+            if norm in ("1", "id", "trivial", "s1", "z1", "c1"):
+                for sg in self:
+                    if sg.order == 1:
+                        return sg
+            if norm in ("full", "aut", "all", "automorphism") and len(self) > 0:
+                return self[-1]
+            if norm in ("s2", "transposition", "single_transposition"):
+                for sg in self:
+                    if sg.order == 2 and any(
+                        len(g) == 1 and len(g[0]) == 2 for g in sg if g
+                    ):
+                        return sg
+                for sg in self:
+                    if sg.order == 2:
+                        return sg
+            if norm in ("double_transposition", "z2_double", "double_z2"):
+                for sg in self:
+                    if sg.order == 2 and any(
+                        len(g) == 2 and all(len(c) == 2 for c in g)
+                        for g in sg
+                        if g
+                    ):
+                        return sg
+            if norm in ("normal_klein", "klein_normal", "v4_normal"):
+                for sg in self:
+                    if sg.order == 4 and sg.name == "Z2 x Z2":
+                        non_id = [g for g in sg if g]
+                        if all(
+                            len(g) >= 2 and all(len(c) == 2 for c in g)
+                            for g in non_id
+                        ):
+                            return sg
+            if norm in (
+                "non_normal_klein",
+                "klein_non_normal",
+                "v4_non_normal",
+            ):
+                for sg in self:
+                    if sg.order == 4 and sg.name == "Z2 x Z2":
+                        non_id = [g for g in sg if g]
+                        if any(len(g) == 1 and len(g[0]) == 2 for g in non_id):
+                            return sg
+            alias_map = {
+                "c2": "z2",
+                "c3": "z3",
+                "c4": "z4",
+                "c5": "z5",
+                "c6": "z6",
+                "dih4": "d4",
+                "d8": "d4",
+                "klein": "z2 x z2",
+                "v4": "z2 x z2",
+                "z2_x_z2": "z2 x z2",
+                "z2xz2": "z2 x z2",
+            }
+            target_name = alias_map.get(norm, key.strip().lower())
+            for sg in self:
+                if sg.name.lower() == target_name:
+                    return sg
+            avail = sorted({sg.name for sg in self})
+            raise KeyError(
+                f"Subgroup {key!r} not found in SubgroupList; "
+                f"available classes: {avail}."
+            )
+        return super().__getitem__(key)
 
     def __str__(self) -> str:
         """Return a summary of all subgroups and their isomorphism classes.
@@ -768,7 +943,7 @@ def get_symmetries(quiver: Quiver) -> SymmetryGroup:
 
 
 def generate_subgroup(
-    generators: list[list[tuple[int, ...]]], nodes: list[int]
+    generators: Sequence[Any], nodes: Sequence[int] | Quiver | None = None
 ) -> SymmetryGroup:
     """Generates the closed subgroup from a list of permutation generators.
 
@@ -776,17 +951,56 @@ def generate_subgroup(
     identity permutation to find the complete subgroup closure.
 
     Args:
-        generators (list[list[tuple[int, ...]]]): A list of generators, where
-            each is a list of disjoint cycle tuples.
-        nodes (list[int]): The list of node identifiers being permuted.
+        generators (Sequence[Any]): A list of generators, where each generator
+            is a list of disjoint cycle tuples, a single cycle tuple, or a
+            node-to-node permutation dictionary.
+        nodes (Sequence[int] | Quiver | None): The list of node identifiers
+            being permuted (or a `Quiver` instance). If None, inferred from the
+            indices present in `generators`. Defaults to None.
 
     Returns:
         SymmetryGroup: The generated subgroup, formatted as disjoint cycle
         tuples.
     """
-    n_nodes = len(nodes)
-    node_to_idx = {n: i for i, n in enumerate(nodes)}
-    idx_to_node = dict(enumerate(nodes))
+    norm_gens: list[list[tuple[int, ...]]] = []
+    inferred_nodes: set[int] = set()
+    for g in generators:
+        if isinstance(g, dict):
+            inferred_nodes.update(int(k) for k in g)
+            inferred_nodes.update(int(v) for v in g.values())
+            visited_d: set[int] = set()
+            cyc_list: list[tuple[int, ...]] = []
+            for start in sorted(g):
+                if start not in visited_d:
+                    curr = start
+                    cyc: list[int] = []
+                    while curr not in visited_d:
+                        visited_d.add(curr)
+                        cyc.append(int(curr))
+                        curr = g.get(curr, curr)
+                    if len(cyc) > 1:
+                        cyc_list.append(tuple(cyc))
+            norm_gens.append(cyc_list)
+        else:
+            norm = _normalize_cycle_element(g)
+            for c in norm:
+                inferred_nodes.update(c)
+            norm_gens.append(norm)
+
+    if isinstance(nodes, Quiver):
+        node_list = list(nodes.graph.nodes())
+    elif nodes is not None:
+        node_list = [int(x) for x in nodes]
+    else:
+        node_list = sorted(inferred_nodes) if inferred_nodes else [0]
+
+    for n_id in sorted(inferred_nodes):
+        if n_id not in node_list:
+            node_list.append(n_id)
+
+    n_nodes = len(node_list)
+    node_to_idx = {n: i for i, n in enumerate(node_list)}
+    idx_to_node = dict(enumerate(node_list))
 
     def cycles_to_perm(cycles: list[tuple[int, ...]]) -> tuple[int, ...]:
         """Convert disjoint cycle tuples on nodes into a zero-indexed perm.
@@ -828,7 +1042,7 @@ def generate_subgroup(
                     cycles.append(tuple(cycle))
         return cycles
 
-    gen_perms = [cycles_to_perm(g) for g in generators]
+    gen_perms = [cycles_to_perm(g) for g in norm_gens]
 
     id_perm = tuple(range(n_nodes))
     subgroup_perms = {id_perm}
@@ -844,7 +1058,7 @@ def generate_subgroup(
 
     elems = [perm_to_cycles(p) for p in subgroup_perms]
     elems.sort(key=lambda g: (len(g), g))
-    return SymmetryGroup(elems, nodes=nodes)
+    return SymmetryGroup(elems, nodes=node_list)
 
 
 def find_all_subgroups(

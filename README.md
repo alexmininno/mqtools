@@ -27,6 +27,7 @@ uv sync
 ```bash
 uv run python examples/00_configure_mqtools.py
 uv run python examples/01_quiver_construction_and_manipulation.py
+uv run python examples/02_quiver_topology_diagnostics_and_automorphisms.py
 ```
 
 Alternatively, activate `.venv` in your shell:
@@ -95,7 +96,8 @@ The [`examples/`](examples/) directory contains paired `.py` (`# %%` cell format
 
 - **`00_configure_mqtools`** ([`.py`](examples/00_configure_mqtools.py) | [`.ipynb`](examples/00_configure_mqtools.ipynb)): Kernel and `.venv` verification, flat top-level namespace imports (`import mqtools as mq` and `from mqtools import ...`), symbolic variable helpers (`symbols`, `var`), and console (`repr`, `str`, `.summary()`) vs. Jupyter rich rendering (`_repr_html_`, `_repr_latex_`).
 - **`01_quiver_construction_and_manipulation`** ([`.py`](examples/01_quiver_construction_and_manipulation.py) | [`.ipynb`](examples/01_quiver_construction_and_manipulation.ipynb)): Constructing unitary, $\text{SU}(N)$, orthosymplectic ($\text{SO}/\text{USp}$), mixed, and looped/charge-$q$ quivers from node/edge lists, adjacency matrices, ASCII string DSL, and parametric factories (`linear`, `star`, `star_quiver`, `affine`, `from_dynkin`, `t_rho_sigma`), alongside framing, unframing, and TikZ/LaTeX/Mathematica export.
-- Tutorials `02` through `12` cover quiver topology diagnostics and automorphisms, Coulomb and Higgs branch Hilbert series (`SeriesResult`), monopole formula building blocks and cut-vertex decomposition, Weyl integration and group gauging, discrete wreathing, global symmetry identification, Lie algebra representations and branching rules, nilpotent orbits and $T^\sigma_\rho[G]$ mirror symmetry, quiver subtraction and deformations, Hasse diagrams, and parallel database generation pipelines.
+- **`02_quiver_topology_diagnostics_and_automorphisms`** ([`.py`](examples/02_quiver_topology_diagnostics_and_automorphisms.py) | [`.ipynb`](examples/02_quiver_topology_diagnostics_and_automorphisms.ipynb)): Node excess and Gaiotto--Witten balance classification (`Good`, `Ugly`, `Bad`), quaternionic Coulomb and Higgs branch dimensions (`dim_cb`, `dim_hb`), star/affine/$E_{6,7,8}$ topological recognition, generating partition recovery, Weisfeiler--Lehman isomorphism hashing, and discrete graph automorphism groups (`SymmetryGroup`) and subgroup lattices (`SubgroupList`).
+- Tutorials `03` through `12` cover Coulomb and Higgs branch Hilbert series (`SeriesResult`), monopole formula building blocks and cut-vertex decomposition, Weyl integration and group gauging, discrete wreathing, global symmetry identification, Lie algebra representations and branching rules, nilpotent orbits and $T^\sigma_\rho[G]$ mirror symmetry, quiver subtraction and deformations, Hasse diagrams, and parallel database generation pipelines.
 
 ---
 

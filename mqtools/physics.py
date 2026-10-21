@@ -278,7 +278,7 @@ def dim_hb(quiver: Quiver) -> int:
     return int(dim_h)
 
 
-def validate_excess(quiver: Quiver, strict: bool = False) -> None:
+def validate_excess(quiver: Quiver, strict: bool = False) -> bool:
     """Validate whether any gauge node in the quiver has negative excess.
 
     Args:
@@ -286,9 +286,13 @@ def validate_excess(quiver: Quiver, strict: bool = False) -> None:
         strict (bool): If True, raises a ValueError when underbalanced nodes are
             found. Defaults to False.
 
+    Returns:
+        bool: True if all gauge nodes have non-negative excess, False otherwise.
+
     Raises:
         ValueError: If `strict` is True and the quiver is underbalanced.
     """
+    compute_excess(quiver)
     ub_nodes = [
         i
         for i, node in quiver.graph.nodes(data=True)
@@ -299,6 +303,7 @@ def validate_excess(quiver: Quiver, strict: bool = False) -> None:
     if ub_nodes and strict:
         msg = f"This is an underbalanced quiver. See nodes: {ub_nodes}"
         raise ValueError(msg)
+    return not ub_nodes
 
 
 def classify_quiver(quiver: Quiver) -> str:
@@ -315,6 +320,7 @@ def classify_quiver(quiver: Quiver) -> str:
     Returns:
         str: Classification label (`'Good'`, `'Bad'`, or `'Ugly'`).
     """
+    compute_excess(quiver)
     has_ugly = False
     for _i, node in quiver.graph.nodes(data=True):
         exc = node["data"].excess_number

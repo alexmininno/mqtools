@@ -513,14 +513,18 @@ class Quiver(CoreQuiver):
             partitions, central_node_type=central_node_type, algebra=algebra
         )
 
-    def validate_excess(self, strict: bool = False) -> None:
+    def validate_excess(self, strict: bool = False) -> bool:
         """Validates if the quiver has any underbalanced gauge nodes.
 
         Args:
             strict (bool): If True, raises a ValueError when underbalanced
                 nodes are present. Defaults to False.
+
+        Returns:
+            bool: True if all gauge nodes have non-negative excess, False
+            otherwise.
         """
-        physics.validate_excess(self, strict)
+        return physics.validate_excess(self, strict)
 
     def classify_quiver(self) -> str:
         """Classifies quiver balance ('Good', 'Bad', or 'Ugly') via excess.
@@ -652,12 +656,16 @@ class Quiver(CoreQuiver):
         """
         return self.excess
 
-    def compute_connection(self) -> None:
+    def compute_connection(self) -> int:
         """Assigns cluster IDs to connected components of the quiver graph.
 
         Updates `self.ncc` with the total number of connected components.
+
+        Returns:
+            int: Total number of connected components.
         """
         self.ncc = analysis.compute_connection(self)
+        return self.ncc
 
     def drop_zeros(self, inplace: bool = True) -> Quiver:
         """Remove nodes with rank 0 and re-index the graph.
@@ -826,6 +834,27 @@ class Quiver(CoreQuiver):
                 star-shaped quiver.
         """
         return analysis.get_generating_partitions(self)
+
+    @property
+    def generating_partitions(self) -> list[list[int]]:
+        """Return the generating partitions rho for each leg of the quiver.
+
+        Returns:
+            list[list[int]]: Generating partitions rho for each leg.
+        """
+        cached = self.__dict__.get("_generating_partitions")
+        if cached is not None:
+            return cached
+        return self.get_generating_partitions()
+
+    @generating_partitions.setter
+    def generating_partitions(self, value: list[list[int]]) -> None:
+        """Store explicit generating partitions on the quiver instance.
+
+        Args:
+            value (list[list[int]]): Generating partitions rho for each leg.
+        """
+        self.__dict__["_generating_partitions"] = value
 
     def plot(
         self,
