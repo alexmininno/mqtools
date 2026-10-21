@@ -232,7 +232,11 @@ def _extract_ascending_terms(
     if den.has(grading_var) and (
         isinstance(den, sp.Add)
         or any(
-            isinstance(arg, sp.Add) and arg.has(grading_var)
+            (
+                isinstance(arg, sp.Add)
+                or (isinstance(arg, sp.Pow) and isinstance(arg.base, sp.Add))
+            )
+            and arg.has(grading_var)
             for arg in sp.Mul.make_args(den)
         )
     ):
@@ -275,6 +279,137 @@ def _extract_ascending_terms(
     return sorted(deg_to_coeff.items(), key=lambda item: float(item[0]))
 
 
+def _taylor_expand_rational(
+    expr: sp.Expr,
+    grading_var: sp.Symbol,
+    order: int | float | None = None,
+) -> sp.Expr:
+    """Taylor-expand a rational expression in `grading_var` around zero.
+
+    Substitutes `grading_var = u^2` to expand both integer and half-integer
+    powers up to `grading_var^order`.
+
+    Args:
+        expr (sp.Expr): Symbolic expression to expand.
+        grading_var (sp.Symbol): Grading variable `t`.
+        order (int | float | None, optional): Maximum expansion degree in
+            `grading_var`. Defaults to `10` when `None`.
+
+    Returns:
+        sp.Expr: Expanded polynomial or Puiseux series in `grading_var`.
+    """
+    eff_order = 10.0 if order is None else float(order)
+    u = sp.Symbol("_u_taylor_temp", positive=True)
+    try:
+        expr_pos, reps = sp.posify(expr)
+        expr_clean = sp.powsimp(expr_pos).subs(reps)
+    except (ValueError, TypeError, sp.SympifyError):
+        expr_clean = expr
+
+    f_u = sp.powsimp(expr_clean.subs(grading_var, u**2))
+    u_max = max(0, int(round(2 * eff_order)))
+    try:
+        ser_u = sp.series(f_u, u, 0, u_max + 1).removeO()
+        return sp.expand(ser_u.subs(u, grading_var ** sp.Rational(1, 2)))
+    except (ValueError, TypeError, sp.PoleError, sp.SympifyError):
+        return sp.expand(expr)
+
+
+def _decompose_rational_ascending(
+    expr: sp.Expr, grading_var: sp.Symbol
+) -> tuple[sp.Expr, list[sp.Expr]] | None:
+    """Decompose a rational expression into numerator and sorted denominator.
+
+    Normalizes factor signs so each additive denominator factor has a positive
+    leading term at `grading_var = 0`, and sorts denominator factors in
+    ascending order of their lowest non-zero `grading_var` degree.
+
+    Args:
+        expr (sp.Expr): Symbolic rational expression.
+        grading_var (sp.Symbol): Grading variable `t`.
+
+    Returns:
+        tuple[sp.Expr, list[sp.Expr]] | None: Tuple `(num, den_factors)` if
+        `expr` is a rational function with `grading_var` in the denominator,
+        otherwise `None`.
+    """
+    raw = expr.expr if isinstance(expr, SeriesResult) else sp.sympify(expr)
+    if not isinstance(raw, sp.Basic):
+        return None
+    num, den = sp.fraction(raw)
+    if den == 1:
+        num, den = sp.fraction(sp.together(raw))
+    if den == 1 or not den.has(grading_var):
+        return None
+    if _extract_ascending_terms(num, grading_var) is None:
+        return None
+
+    raw_factors = list(sp.Mul.make_args(den))
+    norm_factors: list[sp.Expr] = []
+    for fac in raw_factors:
+        if (
+            isinstance(fac, sp.Pow)
+            and fac.exp.is_Integer
+            and isinstance(fac.base, sp.Add)
+        ):
+            b_terms = _extract_ascending_terms(fac.base, grading_var)
+            if (
+                b_terms
+                and b_terms[0][0] == 0
+                and b_terms[0][1].is_number
+                and b_terms[0][1] < 0
+            ):
+                norm_factors.append(
+                    sp.Pow(-fac.base, fac.exp, evaluate=False)
+                )
+                if int(fac.exp) % 2 != 0:
+                    num = -num
+                continue
+        elif isinstance(fac, sp.Add):
+            b_terms = _extract_ascending_terms(fac, grading_var)
+            if (
+                b_terms
+                and b_terms[0][0] == 0
+                and b_terms[0][1].is_number
+                and b_terms[0][1] < 0
+            ):
+                norm_factors.append(-fac)
+                num = -num
+                continue
+        elif fac.is_Number and fac < 0:
+            num = -num
+            if fac != -1:
+                norm_factors.append(-fac)
+            continue
+        norm_factors.append(fac)
+
+    if not norm_factors:
+        norm_factors = [sp.Integer(1)]
+
+    def _den_factor_sort_key(fac: sp.Expr) -> tuple[int, float, float, str]:
+        """Sort key ordering denominator factors by lowest `t`-degree.
+
+        Args:
+            fac (sp.Expr): Multiplicative denominator factor.
+
+        Returns:
+            tuple[int, float, float, str]: Ascending sort key tuple.
+        """
+        base = fac.base if isinstance(fac, sp.Pow) else fac
+        if not base.has(grading_var):
+            return (0, 0.0, 0.0, str(fac))
+        b_terms = _extract_ascending_terms(base, grading_var)
+        if not b_terms:
+            return (2, 0.0, 0.0, str(fac))
+        nz = [float(d) for d, _ in b_terms if d != 0]
+        min_nz = min(nz) if nz else 0.0
+        max_d = max(float(d) for d, _ in b_terms)
+        return (1, min_nz, max_d, str(fac))
+
+    norm_factors.sort(key=_den_factor_sort_key)
+    return sp.expand(num), norm_factors
+
+
 def _format_ascending_str(expr: sp.Expr, grading_var: sp.Symbol) -> str:
     """Format a series expression as a string in ascending powers of `t`.
 
@@ -287,7 +422,57 @@ def _format_ascending_str(expr: sp.Expr, grading_var: sp.Symbol) -> str:
     """
     terms = _extract_ascending_terms(expr, grading_var)
     if terms is None:
-        return str(expr)
+        rat_parts = _decompose_rational_ascending(expr, grading_var)
+        if rat_parts is None:
+            return str(expr)
+        num, den_factors = rat_parts
+        num_terms = _extract_ascending_terms(num, grading_var)
+        num_s = _format_ascending_str(num, grading_var)
+        if (
+            (num_terms is not None and len(num_terms) > 1)
+            or " + " in num_s
+            or " - " in num_s
+        ):
+            num_s = f"({num_s})"
+
+        fac_strs: list[str] = []
+        for fac in den_factors:
+            if isinstance(fac, sp.Pow):
+                b_s = _format_ascending_str(fac.base, grading_var)
+                b_terms = _extract_ascending_terms(fac.base, grading_var)
+                if (
+                    (b_terms is not None and len(b_terms) > 1)
+                    or isinstance(fac.base, (sp.Add, sp.Mul, sp.Pow))
+                    or " + " in b_s
+                    or " - " in b_s
+                ):
+                    b_s = f"({b_s})"
+                exp = fac.exp
+                exp_s = (
+                    f"({exp})"
+                    if (isinstance(exp, sp.Rational) and exp.q != 1)
+                    or exp.is_negative
+                    else f"{exp}"
+                )
+                fac_strs.append(f"{b_s}**{exp_s}")
+            else:
+                f_s = _format_ascending_str(fac, grading_var)
+                f_terms = _extract_ascending_terms(fac, grading_var)
+                if (
+                    (f_terms is not None and len(f_terms) > 1)
+                    or isinstance(fac, sp.Add)
+                    or " + " in f_s
+                    or " - " in f_s
+                ):
+                    f_s = f"({f_s})"
+                fac_strs.append(f_s)
+
+        den_s = (
+            fac_strs[0]
+            if len(fac_strs) == 1
+            else f"({'*'.join(fac_strs)})"
+        )
+        return f"{num_s}/{den_s}"
 
     parts: list[str] = []
     t_name = grading_var.name
@@ -414,7 +599,11 @@ class SeriesResult:
             )
         else:
             self.fugacities = tuple(
-                _resolve_symbol_list(self.expr, fugacities, self.grading_var)
+                s
+                for s in _resolve_symbol_list(
+                    self.expr, fugacities, self.grading_var
+                )
+                if isinstance(s, sp.Symbol)
             )
 
         self.order: int | float | None = order
@@ -648,7 +837,9 @@ class SeriesResult:
         if self.expr == other_expr:
             return True
         try:
-            return sp.expand(self.expr - other_expr) == 0
+            if sp.expand(self.expr - other_expr) == 0:
+                return True
+            return sp.cancel(self.expr - other_expr) == 0
         except (ValueError, TypeError, sp.SympifyError):
             return False
 
@@ -699,6 +890,17 @@ class SeriesResult:
         )
 
         terms = _extract_ascending_terms(self.expr, self.grading_var)
+        if terms is None:
+            target_ord = max(
+                float(deg_rat),
+                float(self.order) if self.order is not None else 0.0,
+                0.0,
+            )
+            exp_poly = _taylor_expand_rational(
+                self.expr, self.grading_var, order=target_ord
+            )
+            terms = _extract_ascending_terms(exp_poly, self.grading_var)
+
         if terms is not None:
             for d, c in terms:
                 if d == deg_rat:
@@ -718,7 +920,9 @@ class SeriesResult:
         """Return the expanded underlying `sympy.Expr`.
 
         Provides backward compatibility with `ResPoly.expand(order)` and
-        `sp.Expr.expand(**kwargs)`.
+        `sp.Expr.expand(**kwargs)`. When `self.expr` is a rational function
+        in `self.grading_var`, performs a Taylor expansion around zero up to
+        `order` (defaulting to `self.order` or `10`).
 
         Args:
             order (int | float | None, optional): Optional truncation degree in
@@ -728,8 +932,21 @@ class SeriesResult:
         Returns:
             sp.Expr: Expanded symbolic expression.
         """
+        is_ord_num = isinstance(order, (int, float)) and not isinstance(
+            order, bool
+        )
+        if _extract_ascending_terms(self.expr, self.grading_var) is None:
+            eff_ord = (
+                order
+                if is_ord_num
+                else (self.order if self.order is not None else 10)
+            )
+            return _taylor_expand_rational(
+                self.expr, self.grading_var, order=eff_ord
+            )
+
         expanded = sp.expand(self.expr, **kwargs)
-        if isinstance(order, (int, float)) and not isinstance(order, bool):
+        if is_ord_num:
             terms = _extract_ascending_terms(expanded, self.grading_var)
             if terms is not None:
                 res = sp.Integer(0)
@@ -775,27 +992,33 @@ class SeriesResult:
         else:
             var_sym = var_or_deg
 
+        base_expr = (
+            self.expand()
+            if _extract_ascending_terms(self.expr, self.grading_var) is None
+            else sp.expand(self.expr)
+        )
         if n is None:
-            c = sp.expand(self.expr).coeff(var_sym)
+            c = base_expr.coeff(var_sym)
             return int(c) if isinstance(c, sp.Integer) else c
         if var_sym == self.grading_var:
             return self[n]
         deg_rat = sp.Rational(str(n)) if isinstance(n, float) else n
-        expanded = sp.expand(self.expr)
         if deg_rat == 0:
             c0 = sp.Add(
                 *(
                     term
-                    for term in sp.Add.make_args(expanded)
+                    for term in sp.Add.make_args(base_expr)
                     if not term.has(var_sym)
                 )
             )
             return int(c0) if isinstance(c0, sp.Integer) else c0
-        c = expanded.coeff(var_sym, deg_rat)
+        c = base_expr.coeff(var_sym, deg_rat)
         return int(c) if isinstance(c, sp.Integer) else c
 
     def coefficients(
-        self, as_sympy: bool = False
+        self,
+        as_sympy: bool = False,
+        order: int | float | None = None,
     ) -> dict[int | sp.Rational, Any]:
         """Return an ordered dictionary mapping t-exponents to coefficients.
 
@@ -804,6 +1027,9 @@ class SeriesResult:
                 `sp.Rational` instances for scalar coefficients. If `False`,
                 converts pure integer coefficients to Python `int`. Defaults
                 to `False`.
+            order (int | float | None, optional): Maximum expansion degree when
+                `self.expr` is a rational function. Defaults to `self.order`
+                (or `10`).
 
         Returns:
             dict[int | sp.Rational, Any]: Mapping `{degree: coeff}` sorted by
@@ -811,10 +1037,22 @@ class SeriesResult:
         """
         terms = _extract_ascending_terms(self.expr, self.grading_var)
         if terms is None:
-            return {0: self.expr}
+            eff_ord = (
+                order
+                if order is not None
+                else (self.order if self.order is not None else 10)
+            )
+            exp_poly = _taylor_expand_rational(
+                self.expr, self.grading_var, order=eff_ord
+            )
+            terms = _extract_ascending_terms(exp_poly, self.grading_var)
+            if terms is None:
+                return {0: self.expr}
 
         out: dict[int | sp.Rational, Any] = {}
         for deg, c in terms:
+            if order is not None and float(deg) > float(order):
+                continue
             if not as_sympy and c.is_Integer:
                 out[deg] = int(c)
             elif not as_sympy and c.is_Rational and not c.is_Integer:
@@ -837,6 +1075,17 @@ class SeriesResult:
             present).
         """
         terms = _extract_ascending_terms(self.expr, self.grading_var)
+        if terms is None:
+            eff_ord = (
+                order
+                if order is not None
+                else (self.order if self.order is not None else 10)
+            )
+            exp_poly = _taylor_expand_rational(
+                self.expr, self.grading_var, order=eff_ord
+            )
+            terms = _extract_ascending_terms(exp_poly, self.grading_var)
+
         max_deg = (
             order
             if order is not None
@@ -1015,7 +1264,12 @@ class SeriesResult:
                     else v
                 )
 
-        new_expr = sp.expand(self.expr.subs(sub_map))
+        subbed = self.expr.subs(sub_map)
+        if _extract_ascending_terms(self.expr, self.grading_var) is None:
+            num, den = sp.fraction(subbed)
+            new_expr = sp.expand(num) / den
+        else:
+            new_expr = sp.expand(subbed)
         remaining_free = new_expr.free_symbols
         pruned_node_fugs = {
             n_id: tuple(s for s in syms if s in remaining_free)
@@ -1669,9 +1923,11 @@ def unrefine(
 
 __all__ = [
     "SeriesResult",
+    "_decompose_rational_ascending",
     "_extract_ascending_terms",
     "_format_ascending_str",
     "_resolve_grading_var",
     "_resolve_symbol_list",
+    "_taylor_expand_rational",
     "unrefine",
 ]

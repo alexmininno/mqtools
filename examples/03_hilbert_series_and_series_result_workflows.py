@@ -1,0 +1,867 @@
+"""Tutorial 03: Hilbert series and SeriesResult workflows."""
+
+# %% [markdown]
+# # Tutorial 03: Hilbert Series and `SeriesResult` Workflows
+#
+# > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
+# > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
+# > Antigravity, PyCharm), select the **"Python 3 (mqtools)"** kernel or point
+# > the notebook interpreter to `./.venv/bin/python` (register the kernel once
+# > via `uv run python -m ipykernel install --user --name mqtools`, or launch
+# > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
+# > To execute the companion script from the terminal, run:
+# > ```bash
+# > uv run python examples/03_hilbert_series_and_series_result_workflows.py
+# > ```
+#
+# For a $3\text{d}\;\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the
+# chiral rings of the Coulomb branch $\mathcal{M}_{\mathcal{C}}(\mathcal{Q})$
+# and Higgs branch $\mathcal{M}_{\mathcal{H}}(\mathcal{Q})$ are graded by the
+# Cartan subalgebra $\text{U}(1)_C \times \text{U}(1)_H \subset \text{SU}(2)_C
+# \times \text{SU}(2)_H$ of the R-symmetry group and refined by topological or
+# flavor global symmetry fugacities.
+#
+# In `mqtools`, both moduli space branches are evaluated through three
+# equivalent interfaces:
+#
+# 1. **Unified top-level dispatcher**:
+#    `hilbert_series(q, branch="coulomb" | "cb" | "higgs" | "hb" | "both" |
+#    "all", ...)` (also directly callable on the module via
+#    `mq.hilbert_series(q, ...)`),
+# 2. **Explicit top-level branch functions**:
+#    `hilbert_series_coulomb_branch(q, ...)` and
+#    `hilbert_series_higgs_branch(q, ...)`, and
+# 3. **Fluent `Quiver` methods**: `q.hilbert_series(...)`, `q.coulomb_hs(...)`,
+#    and `q.higgs_hs(...)`.
+#
+# When `as_list=False` (the default), every evaluator returns a `SeriesResult`
+# object—a SymPy-interoperable power series container that formats expansions
+# in ascending powers of the grading variable $t$ and provides methods for
+# degree indexing, fugacity substitution, progressive unrefinement, plethystic
+# calculus (`pl`, `pe`, `pef`, `plf`), palindromic rational resummation
+# (`resum`), and LaTeX or Mathematica export.
+
+# %%
+# Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
+import mqtools as mq
+from mqtools import (
+    Quiver,
+    SeriesResult,
+    affine_dynkin_quiver,
+    collect_expansion,
+    hilbert_series,
+    hilbert_series_coulomb_branch,
+    hilbert_series_higgs_branch,
+    omega_z2_replace,
+    pe,
+    pef,
+    pl,
+    plf,
+    resum_hilbert_series,
+    symbols,
+    to_latex,
+    to_mathematica,
+    unrefine,
+)
+
+
+# %% [markdown]
+# ## Block 1: All Entry Points & Aliases for Coulomb and Higgs Branches
+#
+# ### 1.1 Monopole Formula and Molien--Weyl Contour Integral
+#
+# On the Coulomb branch $\mathcal{M}_{\mathcal{C}}(\mathcal{Q})$ of a quiver
+# $\mathcal{Q}$ with gauge group $G = \prod_{i \in V_G} G_i$, the
+# Cremonesi--Hanany--Zaffaroni monopole formula sums dressed 't Hooft monopole
+# operators over the GNO magnetic weight lattice modulo the Weyl group
+# $\Gamma_{G^\vee} / \mathcal{W}_G$:
+# $$
+# \text{HS}_{\mathcal{C}}(t; \mathbf{z}) =
+# \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G}
+# t^{2\Delta(\mathbf{m})}\, \mathbf{z}^{\mathbf{J}(\mathbf{m})}\,
+# P_G(t; \mathbf{m})\,,
+# \tag{1}
+# $$
+# where $P_G(t; \mathbf{m}) = \prod_{i \in V_G} P_{G_i}(t; \mathbf{m}_i)$ is
+# the Casimir dressing factor of the residual gauge group $G(\mathbf{m})
+# \subset G$ preserved by the magnetic flux $\mathbf{m}$,
+# $\mathbf{z}^{\mathbf{J}(\mathbf{m})} = \prod_{i} z_i^{\sum_a m_{i,a}}$
+# weights unitary gauge nodes by their topological $\text{U}(1)_{J_i}$ charges,
+# and twice the conformal dimension $2\Delta(\mathbf{m})$ is
+# $$
+# 2\Delta(\mathbf{m}) =
+# \sum_{e \in E(\mathcal{Q})} \sum_{\rho_e} |\rho_e(\mathbf{m})|
+# - 2 \sum_{i \in V_G} \sum_{\alpha \in \Phi^+_i} |\alpha(\mathbf{m}_i)|\,.
+# \tag{2}
+# $$
+# By default (`double_charge=False`), `mqtools` grades the series so that
+# $\Delta = 1$ sits at $t^1$ (matching the standard nilpotent-orbit grading
+# where spin-$1$ $\text{SU}(2)_R$ generators carry degree $t^1$); passing
+# `double_charge=True` rescales $t^{1/2} \mapsto t$ so half-integer monopole
+# dimensions $\Delta \in \mathbb{Z} + \frac{1}{2}$ map to odd integer powers
+# of $t$.
+#
+# On the Higgs branch $\mathcal{M}_{\mathcal{H}}(\mathcal{Q}) =
+# \mu_{\mathbb{C}}^{-1}(0) // G_{\mathbb{C}}$, the Hilbert series is given by
+# the Molien--Weyl plethystic contour integral over the maximal torus
+# $T_G \subset G$:
+# $$
+# \text{HS}_{\mathcal{H}}(t; \mathbf{x}) =
+# \oint_{T_G} d\mu_G(\mathbf{y})\,
+# \text{PE}\!\left[
+#   \chi_{\mathcal{R}_{\text{hyper}}}(\mathbf{y}, \mathbf{x})\, t^{1/2}
+#   - \chi_{\text{adj}(G)}(\mathbf{y})\, t
+# \right]\,,
+# \tag{3}
+# $$
+# where $d\mu_G(\mathbf{y})$ is the Weyl Haar measure on $T_G$,
+# $\chi_{\mathcal{R}_{\text{hyper}}}(\mathbf{y}, \mathbf{x})$ is the character
+# of the hypermultiplet representation under $G \times G_F$, and
+# $-\chi_{\text{adj}(G)}(\mathbf{y})\, t$ subtracts the complex moment map
+# ($\mathcal{N}=2$ F-term) constraints.
+#
+# ### 1.2 Benchmark Verification on Self-Mirror $T(\text{SU}(3))$
+#
+# The linear quiver $T(\text{SU}(3)) = \text{U}(1) - \text{U}(2) -
+# [\text{SU}(3)]$ is self-dual under $3\text{d}$ mirror symmetry: both
+# $\mathcal{M}_{\mathcal{C}}(T(\text{SU}(3)))$ and
+# $\mathcal{M}_{\mathcal{H}}(T(\text{SU}(3)))$ coincide with the closure of the
+# regular nilpotent orbit $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ of
+# quaternionic dimension $\dim_{\mathbb{H}} = 3$, with unrefined Hilbert series
+# $(1 + 2t + 2t^2 + t^3)/(1 - t)^6 = 1 + 8t + 35t^2 + 111t^3 + 286t^4 + \cdots$.
+
+# %%
+# Construct T(SU(3)): node 0 = U(1), node 1 = U(2), node 2 = [3]
+q_tsu3 = Quiver("1 - 2 - [3]")
+print(
+    f"Quiver T(SU(3)): N_dict={q_tsu3.N_dict}, "
+    f"dim_cb={q_tsu3.dim_cb}, dim_hb={q_tsu3.dim_hb}"
+)
+
+# 1. Unified top-level dispatcher: hilbert_series(q, branch=..., order=6)
+hs_cb_disp = hilbert_series(q_tsu3, branch="coulomb", order=6)
+hs_cb_alias = mq.hilbert_series(q_tsu3, branch="cb", order=6)
+hs_hb_disp = hilbert_series(q_tsu3, branch="higgs", order=6)
+hs_hb_alias = mq.hilbert_series(q_tsu3, branch="hb", order=6)
+hs_both_cb, hs_both_hb = hilbert_series(q_tsu3, branch="both", order=6)
+hs_all_cb, hs_all_hb = hilbert_series(q_tsu3, branch="all", order=6)
+
+# 2. Explicit top-level branch evaluators:
+hs_cb_func = hilbert_series_coulomb_branch(q_tsu3, order=6)
+hs_hb_func = hilbert_series_higgs_branch(q_tsu3, order=6)
+
+# 3. Fluent Quiver methods:
+hs_cb_meth = q_tsu3.coulomb_hs(order=6)
+hs_hb_meth = q_tsu3.higgs_hs(order=6)
+hs_q_cb, hs_q_hb = q_tsu3.hilbert_series(branch="both", order=6)
+
+assert hs_cb_disp == hs_cb_alias == hs_both_cb == hs_all_cb
+assert hs_cb_disp == hs_cb_func == hs_cb_meth == hs_q_cb
+assert hs_hb_disp == hs_hb_alias == hs_both_hb == hs_all_hb
+assert hs_hb_disp == hs_hb_func == hs_hb_meth == hs_q_hb
+assert hs_cb_meth == hs_hb_meth  # 3d self-mirror identity: HS_C == HS_H
+
+print("\nAll Coulomb and Higgs entry points on T(SU(3)) (order=6):")
+print(f"  hilbert_series(q, 'coulomb')      : {hs_cb_disp}")
+print(f"  hilbert_series_coulomb_branch(q)  : {hs_cb_func}")
+print(f"  q.coulomb_hs(order=6)             : {hs_cb_meth}")
+print(f"  hilbert_series(q, 'higgs')        : {hs_hb_disp}")
+print(f"  hilbert_series_higgs_branch(q)    : {hs_hb_func}")
+print(f"  q.higgs_hs(order=6)               : {hs_hb_meth}")
+print(f"  3d self-mirror match (HS_C==HS_H) : {hs_cb_meth == hs_hb_meth}")
+
+
+# %% [markdown]
+# ### 1.3 Format Toggle (`as_list`), `hs.to_list()` & `SeriesResult` Metadata
+#
+# Both the Coulomb and Higgs kernels accumulate coefficients on the half-integer
+# $R$-charge grid $e = 2\Delta \in \{0, 1, \dots, 2\,\text{order}\}$
+# corresponding to powers $t^{e/2}$:
+# - Passing `as_list=True` to `hilbert_series`, `coulomb_hs`, or `higgs_hs`
+#   returns the raw `2 * order + 1` accumulator list `[c_0, c_{1/2}, c_1, ...]`.
+# - Calling `hs.to_list()` on the default `SeriesResult` (`as_list=False`)
+#   extracts `[c_0, c_1, ..., c_order]` in integer steps $t^k$ whenever odd
+#   half-integer powers vanish (and uses half-integer steps only when genuine
+#   $t^{k/2}$ terms are present).
+
+# %%
+# Compare raw kernel list (as_list=True, 2*order+1 slots) vs. hs.to_list():
+cb_list = q_tsu3.coulomb_hs(order=6, as_list=True)
+hb_list = q_tsu3.higgs_hs(order=6, as_list=True)
+assert cb_list == hb_list == [1, 0, 8, 0, 35, 0, 111, 0, 286, 0, 637, 0, 1274]
+assert (
+    hs_cb_meth.to_list()
+    == hs_hb_meth.to_list()
+    == cb_list[::2]
+    == [1, 8, 35, 111, 286, 637, 1274]
+)
+
+# Inspect SeriesResult metadata on both unrefined and refined evaluations:
+hs_cb_ref = q_tsu3.coulomb_hs(order=2, refined=True)
+hs_hb_ref = q_tsu3.higgs_hs(order=2, refined=True)
+
+print("Output format comparison (order=6):")
+print(
+    f"  as_list=False -> type={type(hs_cb_meth).__name__}: {hs_cb_meth}"
+)
+print(f"  as_list=True  (2*order+1 slots t^(e/2)): {cb_list}")
+print(f"  hs.to_list()  (integer slots t^k)      : {hs_cb_meth.to_list()}")
+
+print("\nSeriesResult metadata on refined T(SU(3)) (order=2):")
+print(
+    f"  Coulomb branch: branch={hs_cb_ref.branch!r}, order={hs_cb_ref.order}, "
+    f"grading_var={hs_cb_ref.grading_var}, "
+    f"double_charge={hs_cb_ref.double_charge}"
+)
+print(f"    fugacities     = {hs_cb_ref.fugacities}")
+print(f"    node_fugacities= {hs_cb_ref.node_fugacities}")
+print(
+    f"  Higgs branch  : branch={hs_hb_ref.branch!r}, order={hs_hb_ref.order}, "
+    f"grading_var={hs_hb_ref.grading_var}, "
+    f"double_charge={hs_hb_ref.double_charge}"
+)
+print(f"    fugacities     = {hs_hb_ref.fugacities}")
+print(f"    node_fugacities= {hs_hb_ref.node_fugacities}")
+
+
+# %% [markdown]
+# ## Block 2: Refinement Control, Custom Fugacities, Decoupling Node & Grading
+#
+# ### 2.1 Coulomb Branch Refinement (`refined`, `unrefine_nodes`, `fugacities`)
+#
+# Topological fugacity refinement on the Coulomb branch is controlled by three
+# parameters:
+# - `refined=True` retains all unitary topological fugacities $z_i$ (`i`
+#   indexing gauge nodes), whereas `refined=[i, ...]` refines only the listed
+#   gauge node indices and sets all others to $1$.
+# - `unrefine_nodes=[j, ...]` (or an integer `unrefine_nodes=j`) sets the
+#   topological fugacity of node $j$ to $1$ during kernel evaluation.
+# - `fugacities` accepts an ordered sequence of symbols/strings (mapped to the
+#   active refined gauge nodes) or a node-indexed dictionary
+#   `{node_idx: symbol_or_1}` that renames fugacities and unrefines any node
+#   mapped to `1` or `False`.
+
+# %%
+# Full, partial, and custom-fugacity refinement on T(SU(3)) = 1_0 - 2_1 - [3]_2:
+u1, u2 = symbols("u1 u2")
+
+hs_c_unref = q_tsu3.coulomb_hs(order=2, refined=False)
+hs_c_full = q_tsu3.coulomb_hs(order=2, refined=True)
+hs_c_node0_a = q_tsu3.coulomb_hs(order=2, refined=[0])
+hs_c_node0_b = q_tsu3.coulomb_hs(order=2, refined=True, unrefine_nodes=[1])
+hs_c_custom_seq = q_tsu3.coulomb_hs(
+    order=2, refined=True, fugacities=[u1, u2]
+)
+hs_c_custom_dict = q_tsu3.coulomb_hs(
+    order=2, fugacities={0: "q1", 1: "q2"}
+)
+hs_c_custom_part = q_tsu3.coulomb_hs(
+    order=2, fugacities={0: u1, 1: 1}
+)
+
+assert hs_c_node0_a == hs_c_node0_b
+assert hs_c_node0_a.subs(z0=u1) == hs_c_custom_part
+
+print("Coulomb branch refinement modes on T(SU(3)) (order=2):")
+print(f"  refined=False                       : {hs_c_unref}")
+print(f"  refined=True (t^1 su(3) adjoint)    : t^1 coeff = {hs_c_full[1]}")
+print(
+    f"  refined=[0]                         : {hs_c_node0_a}\n"
+    f"    (node_fugacities = {hs_c_node0_a.node_fugacities})"
+)
+print(
+    f"  refined=True, unrefine_nodes=[1]    : {hs_c_node0_b}\n"
+    f"    (matches refined=[0]: {hs_c_node0_a == hs_c_node0_b})"
+)
+print(
+    f"  fugacities=[u1, u2]                 : t^1 coeff = {hs_c_custom_seq[1]}"
+)
+print(
+    "  fugacities={0: 'q1', 1: 'q2'}       : "
+    f"t^1 coeff = {hs_c_custom_dict[1]}"
+)
+print(
+    f"  fugacities={{0: u1, 1: 1}} (partial)  : {hs_c_custom_part}"
+)
+
+
+# %% [markdown]
+# ### 2.2 Higgs Branch Refinement (`refined`, `unrefine_nodes`, `fugacities`)
+#
+# On the Higgs branch, each flavor node $f \in V_F$ of fundamental dimension
+# $N_f$ introduces $\text{SU}(N_f)$ Cartan fugacities
+# `yf{f}_1, ..., yf{f}_{N_f-1}` together with a baryonic $\text{U}(1)$ fugacity
+# `xf{f}` (for $\text{U}(N_f)$ flavor nodes). When a quiver has multiple flavor
+# nodes—such as $\text{U}(1)$ SQED with $N_f = 2 + 2 = 4$ flavors split into
+# `[2]_0 - 1_1 - [2]_2`—passing `refined=[0]`, `unrefine_nodes=[2]`, or
+# `fugacities={0: ("a", "b"), 2: 1}` refines only the selected flavor sector
+# prior to gauge integration.
+
+# %%
+# Two-flavor-node quiver: node 0 = [2], node 1 = U(1), node 2 = [2] (N_f = 4)
+q_sqed4 = Quiver("[2] - 1 - [2]")
+print(
+    f"Quiver [2]_0 - U(1)_1 - [2]_2: flavor_nodes={q_sqed4.flavor_nodes}, "
+    f"gauge_nodes={q_sqed4.gauge_nodes}, dim_hb={q_sqed4.dim_hb}"
+)
+
+hb_unref = q_sqed4.higgs_hs(order=3, refined=False)
+hb_full = q_sqed4.higgs_hs(order=2, refined=True)
+hb_flav0_a = q_sqed4.higgs_hs(order=2, refined=[0])
+hb_flav0_b = q_sqed4.higgs_hs(order=2, refined=True, unrefine_nodes=[2])
+hb_custom = q_sqed4.higgs_hs(order=2, fugacities={0: ("a", "b"), 2: 1})
+
+assert hb_flav0_a == hb_flav0_b
+
+print("\nHiggs branch refinement modes on [2]_0 - U(1)_1 - [2]_2:")
+print(f"  refined=False (order=3)             : {hb_unref}")
+print(
+    f"  refined=True  (node_fugacities)     : {hb_full.node_fugacities}\n"
+    f"    t^1 coeff (16 meson states)       = {hb_full[1]}"
+)
+print(
+    f"  refined=[0]   (node_fugacities)     : {hb_flav0_a.node_fugacities}\n"
+    f"    series                            = {hb_flav0_a}"
+)
+print(
+    f"  refined=True, unrefine_nodes=[2]    : {hb_flav0_b}\n"
+    f"    (matches refined=[0]: {hb_flav0_a == hb_flav0_b})"
+)
+print(
+    f"  fugacities={{0: ('a', 'b'), 2: 1}}    : {hb_custom}"
+)
+
+
+# %% [markdown]
+# ### 2.3 Overall $\text{U}(1)$ Decoupling (`decoupling_node`)
+#
+# In an unframed quiver composed exclusively of unitary gauge nodes
+# $\prod_i \text{U}(N_i)$ with unit-charge bifundamental edges, the diagonal
+# subgroup $\text{U}(1)_{\text{diag}}$ acts trivially on all hypermultiplets.
+# By default (`decoupling_node=None`), `mqtools` automatically decouples a
+# $\text{U}(1)$ factor at the optimal cut-vertex or first rank-$1$ gauge node;
+# passing `decoupling_node=i` explicitly fixes which node's $\text{U}(1)$ is
+# decoupled on both the Coulomb and Higgs branches.
+
+# %%
+# Unframed affine A2^(1) quiver: triangle of three U(1) gauge nodes {0, 1, 2}
+q_a2_aff = affine_dynkin_quiver("A2")
+print(
+    f"Affine A2^(1): N_dict={q_a2_aff.N_dict}, edges={q_a2_aff.edges}, "
+    f"dim_cb={q_a2_aff.dim_cb}, dim_hb={q_a2_aff.dim_hb}"
+)
+
+cb_dec_auto = q_a2_aff.coulomb_hs(order=3, refined=True, decoupling_node=None)
+cb_dec_0 = q_a2_aff.coulomb_hs(order=3, refined=True, decoupling_node=0)
+cb_dec_1 = q_a2_aff.coulomb_hs(order=3, refined=True, decoupling_node=1)
+cb_dec_2 = q_a2_aff.coulomb_hs(order=3, refined=True, decoupling_node=2)
+
+hb_dec_0 = q_a2_aff.higgs_hs(order=3, decoupling_node=0)
+hb_dec_1 = q_a2_aff.higgs_hs(order=3, decoupling_node=1)
+hb_dec_2 = q_a2_aff.higgs_hs(order=3, decoupling_node=2)
+
+assert cb_dec_auto == cb_dec_0
+assert cb_dec_0.unrefine() == cb_dec_1.unrefine() == cb_dec_2.unrefine()
+assert hb_dec_0 == hb_dec_1 == hb_dec_2
+
+print("\nExplicit decoupling_node choice on affine A2^(1) (order=3):")
+for idx, sr in [(0, cb_dec_0), (1, cb_dec_1), (2, cb_dec_2)]:
+    print(
+        f"  Coulomb decoupling_node={idx}: fugacities={sr.fugacities}, "
+        f"t^1={sr[1]}, unrefined={sr.unrefine()}"
+    )
+print(
+    f"  Higgs   decoupling_node=0,1,2 all equal: {hb_dec_0} "
+    f"(minimal A2 nilpotent orbit closure)"
+)
+
+
+# %% [markdown]
+# ### 2.4 Grading (`double_charge`, `half_integer`) & `omega_z2_replace`
+#
+# When a gauge node is coupled to an odd number of fundamental flavors—such as
+# $\text{U}(1)$ with $N_f = 3$ (`Quiver("1 - [3]")`, whose Coulomb branch is
+# $\mathbb{C}^2 / \mathbb{Z}_3$)—monopole operators of odd magnetic charge
+# $m \in 2\mathbb{Z} + 1$ carry half-integer conformal dimensions
+# $\Delta(m) = \frac{3}{2}|m|$. Setting `double_charge=True` rescales
+# $t^{1/2} \mapsto t$ so that all exponents become integers.
+#
+# For orthosymplectic quivers containing $\text{SO}(N)$ gauge nodes, the
+# monopole sum splits into an integer flux sector $m \in \mathbb{Z}^r$ and a
+# half-integer flux sector $m \in (\mathbb{Z} + \frac{1}{2})^r$ controlled by
+# `half_integer=True/False`. When `refined=True`, the half-integer sector is
+# weighted by the discrete $\mathbb{Z}_2$ magnetic parity fugacity $w$
+# ($w^2 = 1$), and `omega_z2_replace(expr, omega_var="w")` reduces higher
+# powers $w^{2k} \to 1$ and $w^{2k+1} \to w$.
+
+# %%
+# 1. Half-integer vs. doubled R-charge grading on U(1) with 3 flavors (C^2/Z_3):
+q_u1_nf3 = Quiver("1 - [3]")
+hs_half_grade = q_u1_nf3.coulomb_hs(order=3, double_charge=False)
+hs_doub_grade = q_u1_nf3.coulomb_hs(order=3, double_charge=True)
+
+print("Grading convention toggle on Quiver('1 - [3]') (C^2 / Z_3, order=3):")
+print(
+    f"  double_charge=False (half-int t^(3/2), t^(5/2)): {hs_half_grade}\n"
+    f"    (double_charge={hs_half_grade.double_charge})"
+)
+print(
+    f"  double_charge=True  (integer  t^3, t^5)        : {hs_doub_grade}\n"
+    f"    (double_charge={hs_doub_grade.double_charge})"
+)
+
+# 2. Integer vs. half-integer magnetic fluxes & Z_2 fugacity w on SO(2)-[USp(4)]
+q_os = Quiver("SO(2) - [USp(4)]")
+hs_os_int_only = q_os.coulomb_hs(order=3, half_integer=False)
+hs_os_full_unr = q_os.coulomb_hs(order=3, half_integer=True, refined=False)
+hs_os_full_ref = q_os.coulomb_hs(order=3, half_integer=True, refined=True)
+
+# Square the w-refined series and reduce w^2 -> 1 via omega_z2_replace:
+sq_raw = (hs_os_full_ref * hs_os_full_ref).expand(order=2)
+sq_z2_reduced = omega_z2_replace(sq_raw, omega_var="w")
+
+print("\nOrthosymplectic flux sectors & Z_2 fugacity on SO(2) - [USp(4)]:")
+print(f"  half_integer=False (m in Z only)            : {hs_os_int_only}")
+print(f"  half_integer=True, refined=False (w=1)      : {hs_os_full_unr}")
+print(f"  half_integer=True, refined=True  (w-graded) : {hs_os_full_ref}")
+print(f"  (hs_os_ref^2) before omega_z2_replace (t<=2): {SeriesResult(sq_raw)}")
+print(f"  (hs_os_ref^2) after  omega_z2_replace (w^2=1): {sq_z2_reduced}")
+
+
+# %% [markdown]
+# ## Block 3: Progressive Manipulation, Arithmetic & Export of `SeriesResult`
+#
+# ### 3.1 Indexing, Slicing, `.coeff()`, `.coefficients()` & `.to_list()`
+#
+# A `SeriesResult` supports direct subscripting `hs[k]` by integer or
+# half-integer degree $k$, slice extraction `hs[start:stop:step]`,
+# multi-signature coefficient extraction via `hs.coeff(...)`, ordered
+# dictionary conversion via `hs.coefficients(as_sympy=...)`, and dense list
+# conversion via `hs.to_list(order=...)`.
+
+# %%
+# Use refined T(SU(3)) Coulomb series (order=3) and half-integer U(1)-[3]:
+hs_ref3 = q_tsu3.coulomb_hs(order=3, refined=True)
+z0, z1 = hs_ref3.fugacities
+
+print("1. Degree indexing hs[k] and slicing hs[start:stop:step]:")
+print(f"  hs_ref3[0]         = {hs_ref3[0]}")
+print(f"  hs_ref3[1]         = {hs_ref3[1]}")
+print(f"  hs_ref3.unrefine()[0:4]   = {hs_ref3.unrefine()[0:4]}")
+print(f"  hs_ref3.unrefine()[0:4:2] = {hs_ref3.unrefine()[0:4:2]}")
+print(
+    f"  Half-integer lookup hs_half_grade[1.5] = {hs_half_grade[1.5]}, "
+    f"hs_half_grade[2.5] = {hs_half_grade[2.5]}"
+)
+
+print("\n2. Flexible .coeff(...) lookups:")
+print(f"  hs_ref3.coeff(1)          (coeff of t^1)   = {hs_ref3.coeff(1)}")
+print(
+    f"  hs_ref3.coeff('z0', 1)    (coeff of z0^1)  = "
+    f"{SeriesResult(hs_ref3.coeff('z0', 1))}"
+)
+print(
+    f"  hs_ref3.coeff(1, 'z0')    (degree-first)   = "
+    f"{SeriesResult(hs_ref3.coeff(1, 'z0'))}"
+)
+print(
+    f"  SeriesResult(hs_ref3[1]).coeff('z0', 0) (z0^0 terms at t^1) = "
+    f"{SeriesResult(hs_ref3[1]).coeff('z0', 0)}"
+)
+assert hs_ref3.coeff("z0", 1) == hs_ref3.coeff(1, "z0") == hs_ref3.coeff(z0, 1)
+
+print("\n3. .coefficients() and .to_list():")
+print(
+    f"  hs_ref3.unrefine().coefficients() = "
+    f"{hs_ref3.unrefine().coefficients()}"
+)
+print(
+    f"  hs_ref3.unrefine().to_list()      = "
+    f"{hs_ref3.unrefine().to_list()}"
+)
+print(
+    f"  hs_ref3.unrefine().to_list(order=2)= "
+    f"{hs_ref3.unrefine().to_list(order=2)}"
+)
+print(
+    f"  hs_half_grade.coefficients()      = "
+    f"{hs_half_grade.coefficients()}"
+)
+print(
+    f"  hs_half_grade.to_list() (1/2 step)= "
+    f"{hs_half_grade.to_list()}"
+)
+
+
+# %% [markdown]
+# ### 3.2 Symbolic Substitution `hs.subs(...)` & Unrefinement (`unrefine`)
+#
+# `hs.subs(...)` accepts a mapping dictionary, a positional `(old, new)` pair,
+# an iterable of pairs, or keyword arguments, automatically matching string
+# names against the free `Symbol` instances in the series.
+#
+# `hs.unrefine(...)` and top-level `unrefine(hs, ...)` specialize all or
+# selected fugacities to $1$ by quiver node index (`int`), fugacity name or
+# prefix (`str`), or `Symbol`, pruning `hs.node_fugacities` automatically.
+
+# %%
+# 1. All four calling forms of hs.subs(...):
+sub_dict = hs_ref3.subs({"z0": 1})
+sub_pair = hs_ref3.subs("z0", 1)
+sub_list = hs_ref3.subs([("z0", 1), ("z1", 1)])
+sub_kw = hs_ref3.subs(z0=1, z1=1)
+
+assert sub_dict == sub_pair
+assert sub_list == sub_kw == hs_ref3.unrefine()
+
+print("1. Symbolic substitution via hs.subs(...):")
+print(f"  hs_ref3.subs({{'z0': 1}})[1]           = {sub_dict[1]}")
+print(f"  hs_ref3.subs('z0', 1)[1]             = {sub_pair[1]}")
+print(f"  hs_ref3.subs([('z0', 1), ('z1', 1)]) = {sub_list}")
+print(f"  hs_ref3.subs(z0=1, z1=1)             = {sub_kw}")
+
+# 2. Progressive unrefinement by node index, symbol/name, prefix, or full:
+step1_node0 = hs_ref3.unrefine(0)  # unrefine gauge node 0 (z0 -> 1)
+step2_node1 = step1_node0.unrefine("z1")  # unrefine remaining fugacity z1 -> 1
+top_unref_0 = unrefine(hs_ref3, 0)
+top_unref_all = unrefine(hs_ref3)
+
+assert step1_node0 == top_unref_0
+assert step2_node1 == top_unref_all == hs_ref3.unrefine()
+
+# Prefix unrefinement on the two-flavor-node Higgs series hb_full:
+hb_drop_yf0 = hb_full.unrefine("yf0")  # drops SU(2)_0 fugacity yf0_1, keeps xf0
+hb_drop_node0 = hb_full.unrefine(0)  # drops both yf0_1 and xf0 on flavor node 0
+
+print("\n2. Progressive unrefinement on Coulomb and Higgs series:")
+print(
+    f"  hs_ref3.unrefine(0)      : t^1={step1_node0[1]}, "
+    f"node_fugacities={step1_node0.node_fugacities}"
+)
+print(
+    f"  step1_node0.unrefine('z1'): {step2_node1}, "
+    f"node_fugacities={step2_node1.node_fugacities}"
+)
+print(f"  unrefine(hs_ref3)        : {top_unref_all}")
+print(
+    f"  hb_full.unrefine('yf0')  : fugacities={hb_drop_yf0.fugacities}"
+)
+print(
+    f"  hb_full.unrefine(0)      : fugacities={hb_drop_node0.fugacities}, "
+    f"node_fugacities={hb_drop_node0.node_fugacities}"
+)
+
+
+# %% [markdown]
+# ### 3.3 Arithmetic, `.collect()` / `collect_expansion` & LaTeX / Mathematica
+#
+# Because the moduli space of a disconnected quiver $\mathcal{Q}_1 \sqcup
+# \mathcal{Q}_2$ is the direct product $\mathcal{M}(\mathcal{Q}_1) \times
+# \mathcal{M}(\mathcal{Q}_2)$, its Hilbert series equals the product
+# $\text{HS}(\mathcal{Q}_1)\,\text{HS}(\mathcal{Q}_2)$ truncated to the common
+# expansion order. Expanded multivariate polynomials are grouped by powers of
+# $t$ via `hs.collect()` or `collect_expansion(expr)`, and exported in
+# ascending powers of $t$ via `hs.to_latex()` / `to_latex(hs)` and
+# `hs.to_mathematica()` / `to_mathematica(hs)`.
+
+# %%
+# 1. Product factorization on a disconnected union Q = (1 - [2]) |_| (1 - [2]):
+q_a1 = Quiver("1 - [2]")
+q_disj = Quiver(
+    [1, "[2]", 1, "[2]"],
+    [(0, 1), (2, 3)],
+)
+hs_a1 = q_a1.coulomb_hs(order=4)
+hs_disj = q_disj.coulomb_hs(order=4)
+hs_prod = SeriesResult((hs_a1 * hs_a1).expand(order=4), order=4)
+assert hs_prod == hs_disj
+
+print("1. Disconnected quiver product factorization (order=4):")
+print(f"  HS(1 - [2])                        = {hs_a1}")
+print(f"  (HS(1 - [2])^2).expand(order=4)    = {hs_prod}")
+print(f"  HS((1 - [2]) |_| (1 - [2]))        = {hs_disj}")
+print(f"  Exact match (hs_prod == hs_disj)   : {hs_prod == hs_disj}")
+
+# 2. Grouping terms in powers of t via .collect() and collect_expansion():
+hs_c2 = q_tsu3.coulomb_hs(order=2, refined=True)
+collected_meth = hs_c2.collect()
+collected_func = collect_expansion(hs_c2.expr)
+assert collected_meth == collected_func
+
+print("\n2. Grouping in powers of t and exporting to LaTeX / Mathematica:")
+print(
+    "  hs_c2.collect() == collect_expansion(hs_c2.expr): "
+    f"{collected_meth == collected_func}"
+)
+print(f"  hs_c2.to_latex()       : {hs_c2.to_latex()}")
+print(f"  to_latex(hs_c2)        : {to_latex(hs_c2)}")
+print(f"  hs_c2._repr_latex_()   : {hs_c2._repr_latex_()}")
+print(f"  hs_c2.to_mathematica() : {hs_c2.to_mathematica()}")
+print(f"  to_mathematica(hs_c2)  : {to_mathematica(hs_c2)}")
+
+
+# %% [markdown]
+# ## Block 4: Plethystic Calculus (`pl`, `pe`, `pef`, `plf`) & Resummation
+#
+# ### 4.1 Bosonic Plethystic Logarithm (`pl`) and Exponential (`pe`)
+#
+# Given a multi-graded series $f(t; \mathbf{z}) = \sum_{n \ge 1} c_n(\mathbf{z})
+# t^n$ with vanishing constant term, the bosonic **Plethystic Exponential**
+# $\text{PE}[f]$ generates the character of the symmetric algebra
+# $\text{Sym}^\bullet(V)$, while its inverse—the **Plethystic Logarithm**
+# $\text{PL}[g]$ defined via Möbius inversion on $g(t; \mathbf{z}) = 1 +
+# \sum_{n \ge 1} a_n(\mathbf{z})\, t^n$—isolates single-trace chiral ring
+# generators and their syzygy relations:
+# $$
+# \text{PE}\!\left[f(t; \mathbf{z})\right] =
+# \exp\!\left(\sum_{k=1}^{\infty} \frac{f(t^k; \mathbf{z}^k)}{k}\right)\,,
+# \qquad
+# \text{PL}\!\left[g(t; \mathbf{z})\right] =
+# \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k)\,,
+# \tag{4}
+# $$
+# where $\mu(k)$ is the Möbius function and $\mathbf{z}^k = (z_1^k, \dots,
+# z_r^k)$ is the $k$-th Adams operation.
+#
+# In $\text{PL}[\text{HS}(t; \mathbf{z})] = \sum_{m \ge 1} p_m(\mathbf{z})\,
+# t^m$:
+# - **Positive terms ($p_m > 0$)** count single-trace chiral ring **generators**
+#   at degree $t^m$,
+# - **Negative terms ($p_m < 0$)** count **relations** (syzygies) among those
+#   generators, and
+# - **Finite termination** ($p_m = 0$ for all $m > m_{\max}$) characterizes a
+#   **complete intersection** (such as $\mathbb{C}^2 / \mathbb{Z}_N$ or the
+#   regular nilpotent orbit closure
+#   $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$), whereas an infinite
+#   alternating tail characterizes a **non-complete intersection** (such as the
+#   minimal nilpotent orbit closure
+#   $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sl}_3)$).
+
+# %%
+# 1. Complete intersection hypersurface: C^2 / Z_3 (Quiver("1 - [3]"))
+# With order=4 and double_charge=True, t^(1/2) -> t^1 so the series reaches t^8:
+hs_c2z3 = q_u1_nf3.coulomb_hs(order=4, double_charge=True)
+pl_c2z3 = hs_c2z3.pl(order=8)
+
+# 2. Complete intersection orbit closure: T(SU(3)) (regular sl_3 orbit, order=6)
+hs_tsu3_6 = q_tsu3.coulomb_hs(order=6)
+pl_tsu3_meth = hs_tsu3_6.pl()
+pl_tsu3_func = pl(hs_tsu3_6, order=6)
+assert pl_tsu3_meth == pl_tsu3_func
+
+# 3. Non-complete intersection: affine A2^(1) (minimal sl_3 orbit, order=6)
+hs_min_a2 = q_a2_aff.coulomb_hs(order=6)
+pl_min_meth = hs_min_a2.pl()
+pl_min_func = pl(hs_min_a2, order=6)
+pl_min_list_u = hs_min_a2.pl(as_list=True)  # u = t^(1/2) grid (2*order+1)
+pl_min_list_t = pl(hs_min_a2.to_list())  # integer t^k grid (order+1)
+
+assert pl_min_meth == pl_min_func
+assert (
+    pl_min_meth.to_list()
+    == pl_min_list_t
+    == pl_min_list_u[::2]
+    == [0, 8, -9, 16, -45, 144, -456]
+)
+
+# 4. Refined Plethystic Logarithm on T(SU(3)) (order=2, Adams z_i -> z_i^k):
+pl_tsu3_ref = hs_c2.pl(order=2)
+
+# 5. Exact round-trip inversion PE[PL[HS]] == HS (unrefined, refined, and list):
+pe_c2z3 = pl_c2z3.pe(order=8)
+pe_tsu3 = pl_tsu3_meth.pe(order=6)
+pe_tsu3_func = pe(pl_tsu3_meth, order=6)
+pe_min_list = pe(pl_min_list_t)
+pe_tsu3_ref = pl_tsu3_ref.pe(order=2)
+
+assert pe_c2z3 == hs_c2z3
+assert pe_tsu3 == pe_tsu3_func == hs_tsu3_6
+assert pe_min_list == hs_min_a2.to_list()
+assert pe_tsu3_ref == hs_c2
+
+print(
+    "1. Complete intersection hypersurface C^2 / Z_3 "
+    "(Quiver('1 - [3]'), double_charge=True):"
+)
+print(f"  HS(t)         = {hs_c2z3}")
+print(
+    f"  PL[HS](t)     = {pl_c2z3}  "
+    "(terminates at t^6: 1 gen at t^2, 2 gens at t^3, 1 relation at t^6)"
+)
+print(f"  PE[PL[HS]](t) = {pe_c2z3}  (matches HS: {pe_c2z3 == hs_c2z3})")
+
+print(
+    "\n2. Complete intersection orbit closure T(SU(3)) "
+    "(regular sl_3 orbit, order=6):"
+)
+print(f"  HS(t)         = {hs_tsu3_6}")
+print(
+    f"  PL[HS](t)     = {pl_tsu3_meth}  "
+    "(terminates at t^3: 8 adj gens at t^1, Casimir relations at t^2 and t^3)"
+)
+print(f"  PE[PL[HS]] == HS: {pe_tsu3 == hs_tsu3_6}")
+
+print(
+    "\n3. Non-complete intersection affine A2^(1) "
+    "(minimal sl_3 orbit, order=6):"
+)
+print(f"  HS(t)               = {hs_min_a2}")
+print(
+    f"  hs.pl() / pl(hs)    = {pl_min_meth}  "
+    "(8 adj gens at t^1, 9 relations at t^2, infinite syzygy tower)"
+)
+print(f"  pl(hs.to_list())    = {pl_min_list_t}")
+print(f"  hs.pl(as_list=True) = {pl_min_list_u} (t^(1/2) grid)")
+print(f"  pe(pl_list) == list : {pe_min_list == hs_min_a2.to_list()}")
+
+print("\n4. Refined PL and PE on T(SU(3)) (order=2):")
+print(f"  PL[HS_ref] coeff t^1 (+chi_[1,1])        = {pl_tsu3_ref[1]}")
+print(f"  PL[HS_ref] coeff t^2 (-Tr(M^2) singlet)  = {pl_tsu3_ref[2]}")
+print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
+
+
+# %% [markdown]
+# ### 4.2 Fermionic Plethystic Exponential (`pef`) and Logarithm (`plf`)
+#
+# For grassmannian (anticommuting) generators, the **fermionic Plethystic
+# Exponential** $\text{PEF}[f]$ and its inverse $\text{PLF}[g]$ weight the
+# $k$-th Adams operation by $(-1)^{k+1}$, generating the exterior algebra
+# $\Lambda^\bullet(V)$:
+# $$
+# \text{PEF}\!\left[f(t; \mathbf{z})\right] =
+# \exp\!\left(
+#   \sum_{k=1}^{\infty} \frac{(-1)^{k+1} f(t^k; \mathbf{z}^k)}{k}
+# \right)\,,
+# \qquad
+# \text{PLF}\!\left[g(t; \mathbf{z})\right] =
+# \sum_{k=1}^{\infty} (-1)^{k+1} \frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k)\,.
+# \tag{5}
+# $$
+# Because an $N$-dimensional grassmannian multiplet $\psi_1, \dots, \psi_N$
+# anticommutes ($\psi_a \psi_b = -\psi_b \psi_a$), $\text{PEF}[\chi_V\, t] =
+# \sum_{k=0}^N \chi_{\Lambda^k V}\, t^k$ terminates at degree $t^N$.
+
+# %%
+# Fermionic SU(3) triplet at degree t^1: chi_3(y1, y2) = y1 + y2/y1 + 1/y2
+t, y1, y2 = symbols("t y1 y2")
+f_ferm = SeriesResult((y1 + y2 / y1 + 1 / y2) * t, order=3)
+
+ext_meth = f_ferm.pef(order=3)
+ext_func = pef(f_ferm, order=3)
+ext_unr = ext_meth.unrefine()
+
+# Invert via .plf() and plf(...) across SeriesResult and coefficient lists:
+inv_meth = ext_meth.plf(order=3)
+inv_func = plf(ext_meth, order=3)
+ferm_list = pef([0, 3, 0, 0])
+inv_list = plf(ferm_list)
+
+assert ext_meth == ext_func
+assert inv_meth == inv_func == f_ferm
+assert ferm_list == [1, 3, 3, 1]
+assert inv_list == [0, 3, 0, 0]
+
+print("Fermionic Plethystic Calculus (PEF & PLF) on an SU(3) triplet at t^1:")
+print(f"  Input f_ferm(t; y1, y2)     = {f_ferm}")
+print(f"  PEF[f_ferm] (order=3)       = {ext_meth}")
+print(
+    f"  PEF[f_ferm].unrefine()      = {ext_unr}  "
+    "(exterior algebra Lambda^0 + Lambda^1 t + Lambda^2 t^2 + Lambda^3 t^3)"
+)
+print(f"  PLF[PEF[f_ferm]] == f_ferm  : {inv_meth == f_ferm}")
+print(f"  List mode pef([0, 3, 0, 0]) = {ferm_list}")
+print(f"  List mode plf({ferm_list}) = {inv_list}")
+
+
+# %% [markdown]
+# ### 4.3 Palindromic Rational Resummation (`resum` & `resum_hilbert_series`)
+#
+# Conical $3\text{d}\;\mathcal{N}=4$ Coulomb and Higgs branches are symplectic
+# singularities (and therefore Gorenstein), so their unrefined Hilbert series
+# admit a closed rational generating function
+# $$
+# \text{HS}(t) = \frac{P(t)}{\prod_{i} (1 - t^{d_i})^{a_i}}\,,
+# \qquad
+# P(t) = t^{\deg P}\, P(t^{-1})\,,
+# \tag{6}
+# $$
+# with a palindromic numerator $P(t)$ displayed in ascending powers of $t$.
+# Both `hs.resum(max_denom_power=...)` and `resum_hilbert_series(hs, ...)`
+# extract candidate generator degrees $d_i$ from the positive terms of
+# $\text{PL}[\text{HS}(t)]$ and search over exponent tuples $(a_1, \dots, a_s)$
+# until the truncated product $\text{HS}(t)\prod_i (1 - t^{d_i})^{a_i}$ forms
+# a palindromic polynomial. When half-integer powers $t^{k/2}$ are present
+# (`double_charge=False`), `resum_hilbert_series` automatically substitutes
+# $u = t^{1/2}$ and returns a closed rational function in $t^{1/2}$.
+#
+# Because `resum()` returns a `SeriesResult`, the closed rational fraction
+# supports every `SeriesResult` and plethystic method (`to_latex`,
+# `to_mathematica`, `rat[k]`, `rat.coeff(k)`, `rat.coefficients()`,
+# `rat.to_list(order=...)`, `rat.expand(order=...)`, and `rat.pl(order=...)` /
+# `pl(rat, order=...)`), including higher-order Taylor extrapolation beyond the
+# truncation order used to compute the original series.
+
+# %%
+# 1. Benchmark table of truncated series -> closed rational functions:
+resum_benchmarks = [
+    ("T(SU(2)) [C^2/Z_2]", Quiver("1 - [2]"), 6, False),
+    ("Affine A2^(1) [min. A2]", affine_dynkin_quiver("A2"), 8, False),
+    ("T(SU(3)) [reg. A2]", Quiver("1 - 2 - [3]"), 8, False),
+    ("U(1)-[3] (double_charge=True)", Quiver("1 - [3]"), 4, True),
+    ("U(1)-[3] (half-int t^(1/2))", Quiver("1 - [3]"), 6, False),
+]
+
+print("1. Palindromic Rational Resummation (hs.resum & resum_hilbert_series):")
+for label, q_bench, ord_k, dbl in resum_benchmarks:
+    hs_trunc = q_bench.coulomb_hs(order=ord_k, double_charge=dbl)
+    eff_ord = 2 * ord_k if dbl else ord_k
+    rat_meth = hs_trunc.resum(order=eff_ord)
+    rat_func = resum_hilbert_series(hs_trunc, order=eff_ord)
+    assert rat_meth is not None and rat_meth == rat_func
+    # Directly Taylor-expand rat_meth via .expand(order=eff_ord) & .to_list():
+    reexpanded = SeriesResult(rat_meth.expand(order=eff_ord), order=eff_ord)
+    assert reexpanded == hs_trunc
+    assert rat_meth.to_list(order=eff_ord) == hs_trunc.to_list(order=eff_ord)
+    print(f"  {label:<30}:")
+    print(f"    truncated (order={ord_k}) = {hs_trunc}")
+    print(f"    resummed P(t)/Q(t)  = {rat_meth}")
+    print(f"    rat.to_latex()      = {rat_meth.to_latex()}")
+    print(f"    rat.to_mathematica()= {rat_meth.to_mathematica()}")
+
+# 2. Full SeriesResult & plethystic methods on a resummed rational fraction
+#    and on a custom user-constructed rational SeriesResult:
+hs_tsu3_8 = q_tsu3.coulomb_hs(order=8)
+rat_tsu3 = hs_tsu3_8.resum()
+rat_min_a2 = hs_min_a2.resum()
+assert rat_tsu3 is not None and rat_min_a2 is not None
+assert str(rat_tsu3) == "(1 + 2*t + 2*t**2 + t**3)/(1 - t)**6"
+assert str(rat_min_a2) == "(1 + 4*t + t**2)/(1 - t)**4"
+
+# Extrapolate to degree k=10 beyond original truncation order:
+assert rat_tsu3[10] == rat_tsu3.coeff(10) == 10373
+assert rat_min_a2[10] == rat_min_a2.coeff(10) == 1331  # (10 + 1)^3 = 1331
+assert rat_tsu3.pl(order=6) == pl(rat_tsu3, order=6) == hs_tsu3_6.pl()
+assert rat_min_a2.pl(order=6) == pl(rat_min_a2, order=6) == hs_min_a2.pl()
+
+# Custom rational SeriesResult with refined fugacities (C^2 / Z_2 with z):
+z = symbols("z")
+custom_rat = SeriesResult(
+    (1 - t**2) / ((1 - t) * (1 - z * t) * (1 - t / z)),
+    order=4,
+)
+assert custom_rat.unrefine() == Quiver("1 - [2]").coulomb_hs(order=4).resum()
+assert custom_rat.pl(order=4).unrefine() == SeriesResult(3 * t - t**2, order=4)
+
+print(
+    "\n2. Methods & higher-order extrapolation on resummed T(SU(3)) "
+    f"({rat_tsu3}):"
+)
+print(f"  rat_tsu3.to_list(order=8)     = {rat_tsu3.to_list(order=8)}")
+print(f"  rat_tsu3[10] (extrapolated!)  = {rat_tsu3[10]}")
+print(f"  rat_min_a2[10] ((10+1)^3)     = {rat_min_a2[10]}")
+print(f"  rat_tsu3.expand(order=4)      = {SeriesResult(rat_tsu3.expand(4))}")
+print(f"  rat_tsu3.pl(order=6)          = {rat_tsu3.pl(order=6)}")
+print(f"  rat_min_a2.pl(order=6)        = {rat_min_a2.pl(order=6)}")
+print(f"  Custom refined rational       = {custom_rat}")
+print(f"  custom_rat.unrefine()         = {custom_rat.unrefine()}")
+print(f"  custom_rat.pl(order=3)        = {custom_rat.pl(order=3)}")

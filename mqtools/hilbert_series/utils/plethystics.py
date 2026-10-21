@@ -15,8 +15,10 @@ from sympy.functions.combinatorial.numbers import mobius
 
 from mqtools.hilbert_series.result import (
     SeriesResult,
+    _extract_ascending_terms,
     _resolve_grading_var,
     _resolve_symbol_list,
+    _taylor_expand_rational,
 )
 
 
@@ -84,6 +86,11 @@ def _prepare_symbolic_plethystic_inputs(
         fugacs = _resolve_symbol_list(expr, list(expr.fugacities), main_var)
     else:
         fugacs = list(raw_expr.free_symbols - {main_var})
+
+    if _extract_ascending_terms(raw_expr, main_var) is None:
+        raw_expr = _taylor_expand_rational(
+            raw_expr, main_var, order=eff_order
+        )
 
     return raw_expr, main_var, eff_order, fugacs
 

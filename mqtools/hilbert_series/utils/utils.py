@@ -19,9 +19,11 @@ from sympy.printing.mathematica import mathematica_code
 
 from mqtools.hilbert_series.result import (
     SeriesResult,
+    _decompose_rational_ascending,
     _extract_ascending_terms,
     _resolve_grading_var,
     _resolve_symbol_list,
+    _taylor_expand_rational,
 )
 
 
@@ -324,7 +326,15 @@ def decompose_series_characters(
         and hasattr(raw_expr, "free_symbols")
         and g_var in raw_expr.free_symbols
     ):
-        expanded = sp.expand(raw_expr)
+        if _extract_ascending_terms(raw_expr, g_var) is None:
+            eff_ord = (
+                series.order
+                if isinstance(series, SeriesResult) and series.order is not None
+                else 6
+            )
+            expanded = _taylor_expand_rational(raw_expr, g_var, order=eff_ord)
+        else:
+            expanded = sp.expand(raw_expr)
         max_deg = sp.degree(expanded, gen=g_var)
         if hasattr(max_deg, "is_number") and max_deg.is_number and max_deg >= 0:
             return [
@@ -483,8 +493,38 @@ def to_latex(expr: Any, grading_var: str | sp.Symbol | None = None) -> str:
 
     terms = _extract_ascending_terms(raw_expr, g_var)
     if terms is None:
-        sub_expr = _apply_subscript_replacements(sp.powsimp(raw_expr))
-        return sp.latex(sub_expr)
+        rat_parts = _decompose_rational_ascending(raw_expr, g_var)
+        if rat_parts is None:
+            sub_expr = _apply_subscript_replacements(sp.powsimp(raw_expr))
+            return sp.latex(sub_expr)
+        num, den_factors = rat_parts
+        num_ltx = to_latex(num, grading_var=g_var)
+        fac_ltxs: list[str] = []
+        for fac in den_factors:
+            if isinstance(fac, sp.Pow):
+                b_ltx = to_latex(fac.base, grading_var=g_var)
+                b_terms = _extract_ascending_terms(fac.base, g_var)
+                if (
+                    (b_terms is not None and len(b_terms) > 1)
+                    or isinstance(fac.base, (sp.Add, sp.Mul, sp.Pow))
+                    or " + " in b_ltx
+                    or " - " in b_ltx
+                ):
+                    b_ltx = f"\\left({b_ltx}\\right)"
+                fac_ltxs.append(f"{b_ltx}^{{{sp.latex(fac.exp)}}}")
+            else:
+                f_ltx = to_latex(fac, grading_var=g_var)
+                f_terms = _extract_ascending_terms(fac, g_var)
+                if len(den_factors) > 1 and (
+                    (f_terms is not None and len(f_terms) > 1)
+                    or isinstance(fac, sp.Add)
+                    or " + " in f_ltx
+                    or " - " in f_ltx
+                ):
+                    f_ltx = f"\\left({f_ltx}\\right)"
+                fac_ltxs.append(f_ltx)
+        den_ltx = " ".join(fac_ltxs)
+        return f"\\frac{{{num_ltx}}}{{{den_ltx}}}"
 
     t_latex = sp.latex(_apply_subscript_replacements(g_var))
     parts: list[str] = []
@@ -547,8 +587,53 @@ def to_mathematica(
 
     terms = _extract_ascending_terms(raw_expr, g_var)
     if terms is None:
-        sub_expr = _apply_mathematica_replacements(sp.powsimp(raw_expr))
-        return mathematica_code(sub_expr)
+        rat_parts = _decompose_rational_ascending(raw_expr, g_var)
+        if rat_parts is None:
+            sub_expr = _apply_mathematica_replacements(sp.powsimp(raw_expr))
+            return mathematica_code(sub_expr)
+        num, den_factors = rat_parts
+        num_terms = _extract_ascending_terms(num, g_var)
+        num_m = to_mathematica(num, grading_var=g_var)
+        if (
+            (num_terms is not None and len(num_terms) > 1)
+            or " + " in num_m
+            or " - " in num_m
+        ):
+            num_m = f"({num_m})"
+        fac_ms: list[str] = []
+        for fac in den_factors:
+            if isinstance(fac, sp.Pow):
+                b_m = to_mathematica(fac.base, grading_var=g_var)
+                b_terms = _extract_ascending_terms(fac.base, g_var)
+                if (
+                    (b_terms is not None and len(b_terms) > 1)
+                    or isinstance(fac.base, (sp.Add, sp.Mul, sp.Pow))
+                    or " + " in b_m
+                    or " - " in b_m
+                ):
+                    b_m = f"({b_m})"
+                exp = fac.exp
+                exp_m = (
+                    f"({exp.p}/{exp.q})"
+                    if isinstance(exp, sp.Rational) and exp.q != 1
+                    else f"({mathematica_code(exp)})"
+                    if exp.is_negative
+                    else mathematica_code(exp)
+                )
+                fac_ms.append(f"{b_m}^{exp_m}")
+            else:
+                f_m = to_mathematica(fac, grading_var=g_var)
+                f_terms = _extract_ascending_terms(fac, g_var)
+                if (
+                    (f_terms is not None and len(f_terms) > 1)
+                    or isinstance(fac, sp.Add)
+                    or " + " in f_m
+                    or " - " in f_m
+                ):
+                    f_m = f"({f_m})"
+                fac_ms.append(f_m)
+        den_m = fac_ms[0] if len(fac_ms) == 1 else f"({'*'.join(fac_ms)})"
+        return f"{num_m}/{den_m}"
 
     t_m = mathematica_code(_apply_mathematica_replacements(g_var))
     parts: list[str] = []
@@ -591,7 +676,9 @@ def to_mathematica(
 
 
 def _detect_palindromic_prefix(
-    coeffs: list[int], order: int
+    coeffs: list[int],
+    order: int,
+    allow_unterminated: bool = False,
 ) -> tuple[bool, int, int, list[int] | None]:
     """Check if a truncated coefficient array is a palindromic prefix.
 
@@ -602,12 +689,16 @@ def _detect_palindromic_prefix(
     Args:
         coeffs (list[int]): Truncated polynomial coefficients up to `order`.
         order (int): Maximum truncation degree.
+        allow_unterminated (bool, optional): If `False`, requires `deg < order`
+            so that at least one trailing zero confirms polynomial termination.
+            Defaults to `False`.
 
     Returns:
         tuple[bool, int, int, list[int] | None]: Tuple
             `(is_palindromic, degree, sign, full_coeffs)`.
     """
-    for deg in range(2 * order):
+    deg_stop = 2 * order if allow_unterminated else max(1, order)
+    for deg in range(deg_stop):
         if any(coeffs[i] != 0 for i in range(deg + 1, order + 1)):
             continue
 
@@ -685,7 +776,7 @@ def _yield_a_vals(
             if remaining_sum <= generators[idx][1]:
                 yield (remaining_sum,)
             return
-        for a in range(min(remaining_sum, generators[idx][1]) + 1):
+        for a in range(min(remaining_sum, generators[idx][1]), -1, -1):
             for tail in recurse(idx + 1, remaining_sum - a):
                 yield (a,) + tail
 
@@ -772,7 +863,12 @@ def resum_hilbert_series(
     if order is None and is_sr and expr.order is not None:
         order = expr.order
 
-    raw_expr = sp.expand(expr.expr if is_sr else sp.sympify(expr))
+    base_expr = expr.expr if is_sr else sp.sympify(expr)
+    if _extract_ascending_terms(base_expr, g_var) is None:
+        eff_ord = order if order is not None else 10
+        raw_expr = _taylor_expand_rational(base_expr, g_var, order=eff_ord)
+    else:
+        raw_expr = sp.expand(base_expr)
     terms = _extract_ascending_terms(raw_expr, g_var)
     has_half_int = terms is not None and any(
         isinstance(d, sp.Rational) and d.q == 2 for d, _ in terms
@@ -838,32 +934,39 @@ def resum_hilbert_series(
         for i in range(order_limit + 1)
     ]
 
-    for a_vals in _yield_a_vals(generators, max_denom_power):
-        denom_coeffs = [1] + [0] * order_limit
-        for (d, _c), a in zip(generators, a_vals, strict=False):
-            if a > 0:
-                gen_coeffs = _binomial_expansion(a, d, order_limit)
-                denom_coeffs = _poly_mul_trunc(
-                    denom_coeffs, gen_coeffs, order_limit
-                )
-
-        num_coeffs = _poly_mul_trunc(
-            poly_norm_coeffs, denom_coeffs, order_limit
-        )
-
-        pal, _deg, _sign, full_coeffs = _detect_palindromic_prefix(
-            num_coeffs, order_limit
-        )
-
-        if pal:
-            full_num = sum(c * (g_var**i) for i, c in enumerate(full_coeffs))
-            denom = sp.Integer(1)
+    for allow_unterminated in (False, True):
+        for a_vals in _yield_a_vals(generators, max_denom_power):
+            denom_coeffs = [1] + [0] * order_limit
             for (d, _c), a in zip(generators, a_vals, strict=False):
                 if a > 0:
-                    denom *= (1 - g_var**d) ** a
-            rational_expr = factor * (full_num / denom)
-            if is_sr:
-                return expr._clone(rational_expr, grading_var=g_var)
-            return SeriesResult(rational_expr, grading_var=g_var, order=order)
+                    gen_coeffs = _binomial_expansion(a, d, order_limit)
+                    denom_coeffs = _poly_mul_trunc(
+                        denom_coeffs, gen_coeffs, order_limit
+                    )
+
+            num_coeffs = _poly_mul_trunc(
+                poly_norm_coeffs, denom_coeffs, order_limit
+            )
+
+            pal, _deg, _sign, full_coeffs = _detect_palindromic_prefix(
+                num_coeffs,
+                order_limit,
+                allow_unterminated=allow_unterminated,
+            )
+
+            if pal:
+                full_num = sum(
+                    c * (g_var**i) for i, c in enumerate(full_coeffs)
+                )
+                denom = sp.Integer(1)
+                for (d, _c), a in zip(generators, a_vals, strict=False):
+                    if a > 0:
+                        denom *= (1 - g_var**d) ** a
+                rational_expr = factor * (full_num / denom)
+                if is_sr:
+                    return expr._clone(rational_expr, grading_var=g_var)
+                return SeriesResult(
+                    rational_expr, grading_var=g_var, order=order
+                )
 
     return None
