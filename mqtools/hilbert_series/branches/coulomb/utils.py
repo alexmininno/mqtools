@@ -763,12 +763,39 @@ def _truncate_poly(expr, grading_var, order):
     """
     import sympy as sp
 
+    if expr == 0:
+        return sp.Integer(0)
+
+    kept_terms: list[sp.Expr] = []
+    fast_ok = True
+    for term in sp.Add.make_args(expr):
+        if not term.has(grading_var):
+            if order >= 0:
+                kept_terms.append(term)
+            continue
+        power = sp.Integer(0)
+        for arg in sp.Mul.make_args(term):
+            if arg == grading_var:
+                power += 1
+            elif isinstance(arg, sp.Pow) and arg.base == grading_var:
+                power += arg.exp
+            elif arg.has(grading_var):
+                fast_ok = False
+                break
+        if not fast_ok:
+            break
+        if 0 <= power <= order:
+            kept_terms.append(term)
+
+    if fast_ok:
+        return sp.Add(*kept_terms) if kept_terms else sp.Integer(0)
+
     expr = sp.expand(expr)
     if expr == 0:
         return sp.Integer(0)
 
     collected = sp.collect(expr, grading_var, evaluate=False)
-    res = sp.Integer(0)
+    res_terms = []
     for term, coeff in collected.items():
         if term == 1:
             power = 0
@@ -783,6 +810,6 @@ def _truncate_poly(expr, grading_var, order):
                 continue
 
         if power >= 0 and power <= order:
-            res += coeff * term
+            res_terms.append(coeff * term)
 
-    return res
+    return sp.Add(*res_terms) if res_terms else sp.Integer(0)

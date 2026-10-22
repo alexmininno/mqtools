@@ -223,6 +223,17 @@ def rewrite_in_fugacities(
         )
         actual_map[key_sym] = val_sym
 
+    map_powers: dict[sp.Symbol, dict[sp.Basic, sp.Expr]] | None = {}
+    for k_s, v_s in actual_map.items():
+        v_symp = sp.sympify(v_s)
+        c_v, rest_v = v_symp.as_coeff_Mul()
+        p_dict = rest_v.as_powers_dict()
+        if c_v == 1 and all(isinstance(b, sp.Symbol) for b in p_dict):
+            map_powers[k_s] = p_dict
+        else:
+            map_powers = None
+            break
+
     def _sub_and_powsimp(expr_item: Any) -> Any:
         """Substitute fugacities and simplify exponents under `posify`.
 
@@ -234,6 +245,43 @@ def rewrite_in_fugacities(
         """
         if not hasattr(expr_item, "subs"):
             return expr_item
+        if map_powers is not None:
+            new_terms: list[sp.Expr] = []
+            fast_ok = True
+            for term in sp.Add.make_args(expr_item):
+                coeff, rest = term.as_coeff_Mul()
+                out_powers: dict[sp.Basic, sp.Expr] = {}
+                other_factors: list[sp.Expr] = [coeff] if coeff != 1 else []
+                for f in sp.Mul.make_args(rest):
+                    if f == 1:
+                        continue
+                    if f.is_Symbol and f in map_powers:
+                        for tgt_s, tgt_e in map_powers[f].items():
+                            out_powers[tgt_s] = (
+                                out_powers.get(tgt_s, 0) + tgt_e
+                            )
+                    elif isinstance(f, sp.Pow) and f.base in map_powers:
+                        exp = f.exp
+                        for tgt_s, tgt_e in map_powers[f.base].items():
+                            out_powers[tgt_s] = (
+                                out_powers.get(tgt_s, 0) + exp * tgt_e
+                            )
+                    elif any( f.has(k_s) for k_s in map_powers ):
+                        fast_ok = False
+                        break
+                    else:
+                        other_factors.append(f)
+                if not fast_ok:
+                    break
+                for tgt_s, tot_e in out_powers.items():
+                    if tot_e != 0:
+                        other_factors.append(tgt_s**tot_e)
+                new_terms.append(
+                    sp.Mul(*other_factors) if other_factors else sp.Integer(1)
+                )
+            if fast_ok:
+                return sp.Add(*new_terms) if new_terms else sp.Integer(0)
+
         subbed = expr_item.subs(actual_map)
         pos_e, reps = sp.posify(subbed)
         return sp.powsimp(pos_e).subs(reps)
@@ -419,7 +467,7 @@ def decompose_series_characters(
         and hasattr(raw_expr, "free_symbols")
         and g_var in raw_expr.free_symbols
     ):
-        asc = _extract_ascending_terms(raw_expr, g_var)
+        asc = _extract_ascending_terms(series, g_var)
         if asc is None:
             eff_ord = (
                 int(eff_limit)
@@ -476,15 +524,23 @@ def collect_expansion(
     g_var = _resolve_grading_var(expr, grading_var)
     raw_expr = expr.expr if is_sr else sp.sympify(expr)
 
-    pos_expr, reps = sp.posify(raw_expr)
-    clean_expr = sp.powsimp(pos_expr).subs(reps)
-    collected = sp.collect(clean_expr, g_var, evaluate=False)
-
-    if isinstance(collected, dict):
-        terms = [sp.expand(coeff) * p for p, coeff in collected.items()]
+    asc = _extract_ascending_terms(expr if is_sr else raw_expr, g_var)
+    if asc is not None:
+        terms = [
+            coeff * (g_var**deg if deg != 0 else sp.Integer(1))
+            for deg, coeff in asc
+            if coeff != 0
+        ]
         res = sp.Add(*terms) if terms else sp.Integer(0)
     else:
-        res = sp.expand(collected)
+        pos_expr, reps = sp.posify(raw_expr)
+        clean_expr = sp.powsimp(pos_expr).subs(reps)
+        collected = sp.collect(clean_expr, g_var, evaluate=False)
+        if isinstance(collected, dict):
+            terms = [sp.expand(coeff) * p for p, coeff in collected.items()]
+            res = sp.Add(*terms) if terms else sp.Integer(0)
+        else:
+            res = sp.expand(collected)
 
     if is_sr:
         return expr._clone(res, grading_var=g_var)

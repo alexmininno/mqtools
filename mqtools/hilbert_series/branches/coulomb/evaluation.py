@@ -31,7 +31,6 @@ from .numba_compute import (
     compute_dp_numba_branch,
 )
 from .utils import (
-    _truncate_poly,
     estimate_hs_complexity,
     get_best_cut_vertex,
     local_monopole_dim_2x,
@@ -629,65 +628,24 @@ def _evaluate_hs_coulomb(
                         order_2x if double_charge else sp.Rational(order_2x, 2)
                     )
 
-                    def _poly_by_t_deg(
-                        p_expr: sp.Expr,
-                        t_v: sp.Symbol,
-                        m_pow: sp.Expr | int | None = None,
-                    ) -> dict[sp.Expr, sp.Expr]:
-                        """Partition a polynomial into a degree-indexed dict.
-
-                        Args:
-                            p_expr (sp.Expr): Polynomial expression in `t_v`.
-                            t_v (sp.Symbol): Grading variable symbol.
-                            m_pow (sp.Expr | int | None, optional): Maximum
-                                degree cutoff in `t_v`. Defaults to `None`.
-
-                        Returns:
-                            dict[sp.Expr, sp.Expr]: Mapping from `t_v`-degree to
-                            coefficient expression.
-                        """
-                        if p_expr == 0:
-                            return {}
-                        terms = (
-                            p_expr.as_ordered_terms()
-                            if isinstance(p_expr, sp.Add)
-                            else [p_expr]
-                        )
-                        by_d: dict[sp.Expr, sp.Expr] = {}
-                        for tm in terms:
-                            c_tm, p_tm = tm.as_independent(t_v, as_Add=False)
-                            d_tm = (
-                                sp.Integer(0)
-                                if p_tm == 1
-                                else (
-                                    sp.Integer(1)
-                                    if p_tm == t_v
-                                    else p_tm.as_base_exp()[1]
-                                )
-                            )
-                            if m_pow is None or d_tm <= m_pow:
-                                by_d[d_tm] = (
-                                    by_d.get(d_tm, sp.Integer(0)) + c_tm
-                                )
-                        return by_d
-
                     def _mul_trunc_dicts(
-                        d1: dict[sp.Expr, sp.Expr],
-                        d2: dict[sp.Expr, sp.Expr],
+                        d1: dict[
+                            sp.Expr, dict[tuple[tuple[int, int], ...], int]
+                        ],
+                        d2: dict[
+                            sp.Expr, dict[tuple[tuple[int, int], ...], int]
+                        ],
                         m_pow: sp.Expr | int,
-                    ) -> dict[sp.Expr, sp.Expr]:
+                    ) -> dict[sp.Expr, dict[tuple[tuple[int, int], ...], int]]:
                         """Multiply two degree dicts truncated at `m_pow`.
 
                         Args:
-                            d1 (dict[sp.Expr, sp.Expr]): First degree-to-coeff
-                                dictionary.
-                            d2 (dict[sp.Expr, sp.Expr]): Second degree-to-coeff
-                                dictionary.
+                            d1 (dict): First degree-to-monomial-dict mapping.
+                            d2 (dict): Second degree-to-monomial-dict mapping.
                             m_pow (sp.Expr | int): Maximum total degree cutoff.
 
                         Returns:
-                            dict[sp.Expr, sp.Expr]: Truncated product
-                            dictionary.
+                            dict: Truncated product dictionary.
                         """
                         if not d1 or not d2:
                             return {}
@@ -695,24 +653,47 @@ def _evaluate_hs_coulomb(
                         min2 = min(d2.keys())
                         if min1 + min2 > m_pow:
                             return {}
-                        out_d: dict[sp.Expr, sp.Expr] = {}
-                        for k1, c1 in d1.items():
-                            if k1 + min2 > m_pow:
+                        out_d: dict[
+                            sp.Expr, dict[tuple[tuple[int, int], ...], int]
+                        ] = {}
+                        for k1, inner1 in d1.items():
+                            if k1 + min2 > m_pow or not inner1:
                                 continue
-                            for k2, c2 in d2.items():
+                            for k2, inner2 in d2.items():
+                                if not inner2:
+                                    continue
                                 deg = k1 + k2
                                 if deg <= m_pow:
-                                    out_d[deg] = out_d.get(
-                                        deg, sp.Integer(0)
-                                    ) + sp.expand(c1 * c2)
-                        return out_d
+                                    out_inner = out_d.setdefault(deg, {})
+                                    for zk1, c1 in inner1.items():
+                                        for zk2, c2 in inner2.items():
+                                            comb_zk = (
+                                                zk1
+                                                if not zk2
+                                                else (
+                                                    zk2
+                                                    if not zk1
+                                                    else tuple(
+                                                        sorted(zk1 + zk2)
+                                                    )
+                                                )
+                                            )
+                                            nv = (
+                                                out_inner.get(comb_zk, 0)
+                                                + c1 * c2
+                                            )
+                                            if nv != 0:
+                                                out_inner[comb_zk] = nv
+                                            else:
+                                                out_inner.pop(comb_zk, None)
+                        return {k: v for k, v in out_d.items() if v}
 
                     pow_vals = np.zeros_like(branch_vals)
                     n_maps = len(mappings)
                     for i in range(len(branch_keys)):
                         base_poly = branch_vals[i]
-                        if base_poly == 0:
-                            pow_vals[i] = sp.Integer(0)
+                        if not base_poly:
+                            pow_vals[i] = {}
                             continue
 
                         k = branch_keys[i]
@@ -724,33 +705,44 @@ def _evaluate_hs_coulomb(
                         )
                         max_power = max_power_base + shift_power
 
-                        d_base = _poly_by_t_deg(base_poly, t_sym, max_power)
+                        d_base = {
+                            deg: dict(inner)
+                            for deg, inner in base_poly.items()
+                            if deg <= max_power and inner
+                        }
                         if not d_base:
-                            pow_vals[i] = sp.Integer(0)
+                            pow_vals[i] = {}
                             continue
                         min_deg = min(d_base.keys())
                         if n_maps * min_deg > max_power:
-                            pow_vals[i] = sp.Integer(0)
+                            pow_vals[i] = {}
                             continue
 
                         max_single = max_power - (n_maps - 1) * min_deg
                         d_base = {
-                            deg: c
-                            for deg, c in d_base.items()
+                            deg: inner
+                            for deg, inner in d_base.items()
                             if deg <= max_single
                         }
                         curr_d = dict(d_base)
 
                         for map_idx, mapping in enumerate(mappings[1:], 1):
-                            inv_map = {}
-                            for iso_n, rep_n in mapping.items():
-                                if rep_n in branch_graph.nodes:
-                                    inv_map[
-                                        sp.Symbol(f"z{rep_n}", positive=True)
-                                    ] = sp.Symbol(f"z{iso_n}", positive=True)
+                            rep_to_iso = {
+                                rep_n: iso_n
+                                for iso_n, rep_n in mapping.items()
+                                if rep_n in branch_graph.nodes
+                            }
                             d_mapped = {
-                                deg: c.subs(inv_map)
-                                for deg, c in d_base.items()
+                                deg: {
+                                    tuple(
+                                        sorted(
+                                            (rep_to_iso.get(n, n), nf)
+                                            for n, nf in zk
+                                        )
+                                    ): c_val
+                                    for zk, c_val in inner.items()
+                                }
+                                for deg, inner in d_base.items()
                             }
                             step_max = (
                                 max_power - (n_maps - 1 - map_idx) * min_deg
@@ -849,7 +841,9 @@ def _evaluate_hs_coulomb(
                 max_power = (
                     order_2x if double_charge else sp.Rational(order_2x, 2)
                 )
-                deg_buckets: dict[sp.Expr, list[sp.Expr]] = {}
+                deg_buckets: dict[
+                    sp.Expr, dict[tuple[tuple[int, int], ...], int]
+                ] = {}
                 for k, d_poly in (combined_table or {}).items():
                     if not d_poly:
                         continue
@@ -862,22 +856,11 @@ def _evaluate_hs_coulomb(
                     ):
                         continue
 
-                    cv_monom = sp.Integer(1)
+                    cv_net_flux = 0
                     if is_refined and cv in pack_set:
-                        cv_z_power = (
+                        cv_net_flux = int(
                             sum(m) if isinstance(m, (list, tuple)) else m
                         )
-                        z_exp = (
-                            sp.Rational(int(cv_z_power), 2)
-                            if half_integer
-                            else int(cv_z_power)
-                        )
-                        if z_exp != 0:
-                            if cv_rhs_base is not None:
-                                cv_monom = cv_rhs_base**z_exp
-                            else:
-                                z_cv = sp.Symbol(f"z{cv}", positive=True)
-                                cv_monom = z_cv**z_exp
 
                     vector_dim = -int(dim2_arr[cv_idx, k])
                     shift_power = (
@@ -887,15 +870,13 @@ def _evaluate_hs_coulomb(
                     )
                     p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_n)
 
-                    for deg_p, c_z in d_poly.items():
-                        if c_z == 0:
+                    for deg_p, inner_z in d_poly.items():
+                        if not inner_z:
                             continue
-                        cz_monom = (
-                            sp.expand(c_z * cv_monom)
-                            if cv_monom != 1
-                            else c_z
-                        )
                         for e2, c_pref in p_dict.items():
+                            c_pref_int = int(c_pref)
+                            if c_pref_int == 0:
+                                continue
                             power = (
                                 sp.Integer(e2)
                                 if double_charge
@@ -903,75 +884,125 @@ def _evaluate_hs_coulomb(
                             )
                             tot_deg = deg_p + power - shift_power
                             if tot_deg <= max_power:
-                                deg_buckets.setdefault(tot_deg, []).append(
-                                    c_pref * cz_monom
-                                )
-
-                res_terms = []
-                for tot_deg, bucket in deg_buckets.items():
-                    c_sum = sp.expand(sp.Add(*bucket))
-                    if c_sum != 0:
-                        res_terms.append(c_sum * (t_sym**tot_deg))
-                res_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
+                                bucket = deg_buckets.setdefault(tot_deg, {})
+                                for zk, c_val in inner_z.items():
+                                    full_zk = (
+                                        (*zk, (cv, cv_net_flux))
+                                        if cv_net_flux != 0
+                                        else zk
+                                    )
+                                    nv = (
+                                        bucket.get(full_zk, 0)
+                                        + c_pref_int * c_val
+                                    )
+                                    if nv != 0:
+                                        bucket[full_zk] = nv
+                                    else:
+                                        bucket.pop(full_zk, None)
 
                 if (
                     decoupling_node is not False
                     and decoupling_node is not None
                     and not is_branch_eval
                 ):
-                    fix_multiplier = (
-                        (1 - t_sym**2) if double_charge else (1 - t_sym)
+                    shift_deg = (
+                        sp.Integer(2) if double_charge else sp.Integer(1)
                     )
-                    res_expr = sp.expand(res_expr * fix_multiplier)
+                    fixed_buckets: dict[
+                        sp.Expr, dict[tuple[tuple[int, int], ...], int]
+                    ] = {
+                        d: dict(b) for d, b in deg_buckets.items() if b
+                    }
+                    for d, b in deg_buckets.items():
+                        if not b:
+                            continue
+                        d_up = d + shift_deg
+                        if d_up <= max_power:
+                            b_up = fixed_buckets.setdefault(d_up, {})
+                            for full_zk, c_tot in b.items():
+                                nv = b_up.get(full_zk, 0) - c_tot
+                                if nv != 0:
+                                    b_up[full_zk] = nv
+                                else:
+                                    b_up.pop(full_zk, None)
+                    deg_buckets = fixed_buckets
 
+                z_sym_map = {
+                    u_idx: sp.Symbol(f"z{u_idx}", positive=True)
+                    for u_idx in quiver.graph.nodes()
+                }
+                res_terms = []
+                for tot_deg, bucket in deg_buckets.items():
+                    if not bucket or tot_deg < 0 or tot_deg > max_power:
+                        continue
+                    t_factor = (
+                        t_sym**tot_deg if tot_deg != 0 else sp.Integer(1)
+                    )
+                    for full_zk, c_tot in bucket.items():
+                        if c_tot == 0:
+                            continue
+                        m_factors: list[sp.Expr] = [
+                            sp.Integer(c_tot),
+                            t_factor,
+                        ]
+                        for u_node, nf in full_zk:
+                            z_exp = (
+                                sp.Rational(nf, 2)
+                                if half_integer
+                                else int(nf)
+                            )
+                            if u_node == cv and cv_rhs_base is not None:
+                                m_factors.append(cv_rhs_base**z_exp)
+                            else:
+                                m_factors.append(z_sym_map[u_node] ** z_exp)
+                        res_terms.append(sp.Mul(*m_factors))
+                res_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
+
+                if (
+                    decoupling_node is not False
+                    and decoupling_node is not None
+                    and not is_branch_eval
+                    and isinstance(decoupling_node, int)
+                    and decoupling_node in quiver.graph
+                    and decoupling_node != cv
+                ):
+                    node_to_fix = decoupling_node
                     if (
-                        isinstance(decoupling_node, int)
-                        and decoupling_node in quiver.graph
-                        and decoupling_node != cv
+                        quiver.graph.nodes[node_to_fix]["data"].algebra
+                        == "U"
                     ):
-                        node_to_fix = decoupling_node
-                        if (
-                            quiver.graph.nodes[node_to_fix]["data"].algebra
-                            == "U"
-                        ):
-                            r0 = quiver.graph.nodes[node_to_fix]["data"].rank
-                            rhs = 1
-                            for u_idx in quiver.graph.nodes():
-                                if (
-                                    u_idx == node_to_fix
-                                    or u_idx not in refined_set
-                                ):
-                                    continue
-                                if getattr(
-                                    quiver.graph.nodes[u_idx]["data"],
-                                    "is_flavor",
-                                    False,
-                                ):
-                                    continue
-                                if (
-                                    quiver.graph.nodes[u_idx]["data"].algebra
-                                    != "U"
-                                ):
-                                    continue
-                                ri = quiver.graph.nodes[u_idx]["data"].rank
-                                rhs *= (
-                                    sp.Symbol(f"z{u_idx}", positive=True) ** ri
-                                )
-
-                            z_fixed = sp.Symbol(
-                                f"z{node_to_fix}", positive=True
-                            )
-                            res_expr = sp.expand(
-                                res_expr.subs(
-                                    {z_fixed: rhs ** sp.Rational(-1, r0)}
-                                )
+                        r0 = quiver.graph.nodes[node_to_fix]["data"].rank
+                        rhs = 1
+                        for u_idx in quiver.graph.nodes():
+                            if (
+                                u_idx == node_to_fix
+                                or u_idx not in refined_set
+                            ):
+                                continue
+                            if getattr(
+                                quiver.graph.nodes[u_idx]["data"],
+                                "is_flavor",
+                                False,
+                            ):
+                                continue
+                            if (
+                                quiver.graph.nodes[u_idx]["data"].algebra
+                                != "U"
+                            ):
+                                continue
+                            ri = quiver.graph.nodes[u_idx]["data"].rank
+                            rhs *= (
+                                sp.Symbol(f"z{u_idx}", positive=True) ** ri
                             )
 
-                # Truncate final result
-                max_power = (
-                    order_2x if double_charge else sp.Rational(order_2x, 2)
-                )
-                res_expr = _truncate_poly(res_expr, t_sym, max_power)
+                        z_fixed = sp.Symbol(
+                            f"z{node_to_fix}", positive=True
+                        )
+                        res_expr = sp.expand(
+                            res_expr.subs(
+                                {z_fixed: rhs ** sp.Rational(-1, r0)}
+                            )
+                        )
 
                 return res_expr
             else:
@@ -1257,16 +1288,61 @@ def _evaluate_hs_coulomb(
         t_sym = sp.Symbol("t", positive=True)
         if is_branch_eval:
             kf_size = num_fluxes[keep_node_flux]
-            terms_to_add = [[] for _ in range(kf_size)]
-        else:
-            terms_to_add = []
+            branch_dicts: list[
+                dict[sp.Expr, dict[tuple[tuple[int, int], ...], int]]
+            ] = [{} for _ in range(kf_size)]
+            for w_key, series in res_dict.items():
+                z_pairs: list[tuple[int, int]] = []
+                for i in range(num_nodes):
+                    if weight_offsets[i] < 0:
+                        continue
+                    if (
+                        quiver.graph.nodes[gauge_nodes[i]]["data"].algebra
+                        != "U"
+                    ):
+                        continue
+                    net_flux = int(
+                        (
+                            (w_key >> weight_shifts[i])
+                            & (
+                                (1 << (weight_shifts[i + 1] - weight_shifts[i]))
+                                - 1
+                            )
+                        )
+                        - weight_offsets[i]
+                    )
+                    if net_flux != 0:
+                        z_pairs.append((gauge_nodes[i], net_flux))
+                z_key = tuple(sorted(z_pairs))
+                for kf_idx in range(kf_size):
+                    max_e_kf = min(
+                        series.shape[1],
+                        int(order_2x + cv_shifts[kf_idx] + 1),
+                    )
+                    kf_dict = branch_dicts[kf_idx]
+                    for e in range(max_e_kf):
+                        val_e = int(series[kf_idx, e])
+                        if val_e != 0:
+                            power = (
+                                sp.Integer(e)
+                                if double_charge
+                                else sp.Rational(e, 2)
+                            )
+                            inner = kf_dict.setdefault(power, {})
+                            nv = inner.get(z_key, 0) + val_e
+                            if nv != 0:
+                                inner[z_key] = nv
+                            else:
+                                inner.pop(z_key, None)
+            final_poly = np.empty(kf_size, dtype=object)
+            for i in range(kf_size):
+                final_poly[i] = branch_dicts[i]
+            out_keys = np.arange(kf_size, dtype=np.int64)
+            return out_keys, final_poly
 
+        terms_to_add = []
         sub_map = {}
-        if (
-            not is_branch_eval
-            and decoupling_node is not False
-            and decoupling_node is not None
-        ):
+        if decoupling_node is not False and decoupling_node is not None:
             node_to_fix = 0
             if isinstance(decoupling_node, int) and not isinstance(
                 decoupling_node, bool
@@ -1317,9 +1393,7 @@ def _evaluate_hs_coulomb(
             if sub_map:
                 term_weight = term_weight.subs(sub_map)
 
-            if (
-                decoupling_node is not False and decoupling_node is not None
-            ) and not is_branch_eval:
+            if decoupling_node is not False and decoupling_node is not None:
                 fix_series = np.zeros_like(series)
                 for e in range(order_2x + 1):
                     if e < 2:
@@ -1328,36 +1402,12 @@ def _evaluate_hs_coulomb(
                         fix_series[e] = series[e] - series[e - 2]
                 series = fix_series
 
-            if is_branch_eval:
-                for kf_idx in range(num_fluxes[keep_node_flux]):
-                    max_e_kf = min(
-                        series.shape[1],
-                        int(order_2x + cv_shifts[kf_idx] + 1),
+            for e in range(order_2x + 1):
+                if series[e] != 0:
+                    power = e if double_charge else sp.Rational(e, 2)
+                    terms_to_add.append(
+                        series[e] * term_weight * (t_sym**power)
                     )
-                    for e in range(max_e_kf):
-                        if series[kf_idx, e] != 0:
-                            power = e if double_charge else sp.Rational(e, 2)
-                            terms_to_add[kf_idx].append(
-                                series[kf_idx, e] * term_weight * (t_sym**power)
-                            )
-            else:
-                for e in range(order_2x + 1):
-                    if series[e] != 0:
-                        power = e if double_charge else sp.Rational(e, 2)
-                        terms_to_add.append(
-                            series[e] * term_weight * (t_sym**power)
-                        )
-        if is_branch_eval:
-            kf_size = num_fluxes[keep_node_flux]
-            final_poly = np.zeros(kf_size, dtype=object)
-            for i in range(kf_size):
-                final_poly[i] = (
-                    sp.Add(*terms_to_add[i])
-                    if terms_to_add[i]
-                    else sp.Integer(0)
-                )
-            out_keys = np.arange(kf_size, dtype=np.int64)
-            return out_keys, final_poly
         return sp.Add(*terms_to_add) if terms_to_add else sp.Integer(0)
 
     if decoupling_node is not False and decoupling_node is not None:
@@ -1559,9 +1609,8 @@ def _average_twisted_hs(
             global_z_map[sp.Symbol(f"z{u}", positive=True)] = sym
 
     if is_refined or not as_list:
-        total_series = sp.expand(total_series / len(group))
         if is_refined:
-            total_series = sp.expand(total_series.subs(global_z_map))
+            rep_sub_map: dict[sp.Symbol, sp.Expr] = {}
             if decoupling_node is not False:
                 # Resolve the residual overall U(1) constraint of the folded
                 # theory. The constraint is \prod_O z_O^{R_O} = 1 where R_O is
@@ -1599,24 +1648,30 @@ def _average_twisted_hs(
                     r_cv = orbit_ranks[cv_rep]
                     # Create the substitution:
                     # z_cv_rep = \prod z_i^{-R_i / R_cv}
-                    rhs = 1
+                    rhs = sp.Integer(1)
                     for rep_sym, r_rep in orbit_ranks.items():
                         if rep_sym != cv_rep and orbit_refined.get(
                             rep_sym, True
                         ):
                             rhs *= rep_sym ** sp.Rational(-r_rep, r_cv)
+                    rep_sub_map[cv_rep] = rhs
 
-                    total_series = sp.expand(total_series.subs({cv_rep: rhs}))
+                for rep_sym, is_ref in orbit_refined.items():
+                    if not is_ref and rep_sym != cv_rep:
+                        rep_sub_map[rep_sym] = sp.Integer(1)
 
-                unrefined_subs = {
-                    rep_sym: 1
-                    for rep_sym, is_ref in orbit_refined.items()
-                    if not is_ref and rep_sym != cv_rep
-                }
-                if unrefined_subs:
-                    total_series = sp.expand(total_series.subs(unrefined_subs))
+            combined_z_sub = {
+                z_u: rep_sub_map.get(rep_sym, rep_sym)
+                for z_u, rep_sym in global_z_map.items()
+                if z_u != rep_sub_map.get(rep_sym, rep_sym)
+            }
+            for rep_sym, val in rep_sub_map.items():
+                combined_z_sub.setdefault(rep_sym, val)
 
-        return total_series
+            if combined_z_sub:
+                total_series = total_series.xreplace(combined_z_sub)
+            return sp.expand(total_series / len(group))
+        return sp.expand(total_series / len(group))
     else:
         return [c // len(group) for c in total_series]
 

@@ -233,14 +233,86 @@ def _extract_ascending_terms(
         `None` if `expr` is a non-Laurent rational function of
         `grading_var`.
     """
-    expr_s = expr.expr if isinstance(expr, SeriesResult) else expr
+    is_sr = isinstance(expr, SeriesResult)
+    if is_sr and grading_var == expr.grading_var:
+        cached = getattr(expr, "_asc_terms_cache", False)
+        if cached is not False:
+            return cached
+
+    expr_s = expr.expr if is_sr else expr
     if not isinstance(expr_s, sp.Basic):
-        return [(0, sp.sympify(expr_s))]
+        res: list[tuple[int | sp.Rational, sp.Expr]] | None = [
+            (0, sp.sympify(expr_s))
+        ]
+        if is_sr and grading_var == expr.grading_var:
+            expr._asc_terms_cache = res
+        return res
 
     if not expr_s.has(grading_var):
-        return [(0, expr_s)]
+        res = [(0, expr_s)]
+        if is_sr and grading_var == expr.grading_var:
+            expr._asc_terms_cache = res
+        return res
 
-    # Check if rational function with grading_var in denominator (non-monomial)
+    # Fast single-pass scan for expanded or collected Laurent polynomials
+    fast_buckets: dict[int, list[sp.Expr]] = {}
+    needs_expand_deg: set[int] = set()
+    fast_ok = True
+    for term in sp.Add.make_args(expr_s):
+        if not term.has(grading_var):
+            fast_buckets.setdefault(0, []).append(term)
+            continue
+        deg_2x = 0
+        c_args: list[sp.Expr] = []
+        has_add = False
+        for arg in sp.Mul.make_args(term):
+            if arg == grading_var:
+                deg_2x += 2
+            elif isinstance(arg, sp.Pow) and arg.base == grading_var:
+                two_exp = 2 * arg.exp
+                if not two_exp.is_Integer:
+                    fast_ok = False
+                    break
+                deg_2x += int(two_exp)
+            elif not arg.has(grading_var):
+                if (
+                    isinstance(arg, sp.Pow)
+                    and not arg.base.is_Symbol
+                    and not isinstance(arg.base, sp.Add)
+                ):
+                    arg = sp.powdenest(arg, force=True)
+                elif isinstance(arg, sp.Add):
+                    has_add = True
+                c_args.append(arg)
+            else:
+                fast_ok = False
+                break
+        if not fast_ok:
+            break
+        c_term = sp.Mul(*c_args) if c_args else sp.Integer(1)
+        if has_add and len(c_args) > 1:
+            needs_expand_deg.add(deg_2x)
+        fast_buckets.setdefault(deg_2x, []).append(c_term)
+
+    if fast_ok:
+        deg_to_coeff: dict[int | sp.Rational, sp.Expr] = {}
+        for deg_2x, bucket in fast_buckets.items():
+            deg = deg_2x // 2 if deg_2x % 2 == 0 else sp.Rational(deg_2x, 2)
+            c_sum = sp.Add(*bucket)
+            if deg_2x in needs_expand_deg:
+                c_sum = sp.expand(c_sum)
+            if c_sum != 0:
+                deg_to_coeff[deg] = c_sum
+        res = (
+            sorted(deg_to_coeff.items(), key=lambda item: float(item[0]))
+            if deg_to_coeff
+            else [(0, sp.Integer(0))]
+        )
+        if is_sr and grading_var == expr.grading_var:
+            expr._asc_terms_cache = res
+        return res
+
+    # Fallback: check if rational function with grading_var in denominator
     _num, den = sp.fraction(sp.together(expr_s))
     if den.has(grading_var) and (
         isinstance(den, sp.Add)
@@ -253,6 +325,8 @@ def _extract_ascending_terms(
             for arg in sp.Mul.make_args(den)
         )
     ):
+        if is_sr and grading_var == expr.grading_var:
+            expr._asc_terms_cache = None
         return None
 
     # Substitute grading_var = u^2 to handle half-integer powers cleanly
@@ -266,9 +340,11 @@ def _extract_ascending_terms(
     f_u = sp.expand(expr_clean.subs(grading_var, u**2))
     collected = sp.collect(f_u, u, evaluate=False)
     if not isinstance(collected, dict):
+        if is_sr and grading_var == expr.grading_var:
+            expr._asc_terms_cache = None
         return None
 
-    deg_to_coeff: dict[int | sp.Rational, sp.Expr] = {}
+    deg_to_coeff = {}
     for p_term, coeff in collected.items():
         if p_term == 1:
             deg_2x = 0
@@ -276,9 +352,13 @@ def _extract_ascending_terms(
             deg_2x = 1
         elif isinstance(p_term, sp.Pow) and p_term.base == u:
             if not p_term.exp.is_Integer:
+                if is_sr and grading_var == expr.grading_var:
+                    expr._asc_terms_cache = None
                 return None
             deg_2x = int(p_term.exp)
         else:
+            if is_sr and grading_var == expr.grading_var:
+                expr._asc_terms_cache = None
             return None
 
         deg = deg_2x // 2 if deg_2x % 2 == 0 else sp.Rational(deg_2x, 2)
@@ -286,10 +366,14 @@ def _extract_ascending_terms(
         if c_exp != 0:
             deg_to_coeff[deg] = c_exp
 
-    if not deg_to_coeff:
-        return [(0, sp.Integer(0))]
-
-    return sorted(deg_to_coeff.items(), key=lambda item: float(item[0]))
+    res = (
+        sorted(deg_to_coeff.items(), key=lambda item: float(item[0]))
+        if deg_to_coeff
+        else [(0, sp.Integer(0))]
+    )
+    if is_sr and grading_var == expr.grading_var:
+        expr._asc_terms_cache = res
+    return res
 
 
 def _taylor_expand_rational(
@@ -632,6 +716,9 @@ class SeriesResult:
         self.double_charge: bool = bool(double_charge)
         self._decompositions = decompositions
         self.algebra: str | None = algebra
+        self._asc_terms_cache: (
+            list[tuple[int | sp.Rational, sp.Expr]] | None | bool
+        ) = False
 
     def _clone(self, new_expr: Any, **overrides: Any) -> SeriesResult:
         """Construct a derived `SeriesResult` preserving metadata.
@@ -916,7 +1003,7 @@ class SeriesResult:
             else sp.sympify(degree)
         )
 
-        terms = _extract_ascending_terms(self.expr, self.grading_var)
+        terms = _extract_ascending_terms(self, self.grading_var)
         if terms is None:
             target_ord = max(
                 float(deg_rat),
@@ -1354,8 +1441,12 @@ class SeriesResult:
                     else v
                 )
 
-        subbed = self.expr.subs(sub_map)
-        if _extract_ascending_terms(self.expr, self.grading_var) is None:
+        try:
+            xrep_map = {k: sp.sympify(v) for k, v in sub_map.items()}
+            subbed = self.expr.xreplace(xrep_map)
+        except (ValueError, TypeError, sp.SympifyError):
+            subbed = self.expr.subs(sub_map)
+        if _extract_ascending_terms(subbed, self.grading_var) is None:
             num, den = sp.fraction(subbed)
             new_expr = sp.expand(num) / den
         else:

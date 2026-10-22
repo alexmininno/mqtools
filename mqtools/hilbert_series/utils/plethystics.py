@@ -4,6 +4,7 @@ Implements fermionic and bosonic plethystic exponentials (PE) and logarithms
 (PL) order-by-order for multi-graded moduli space Hilbert series.
 """
 
+import math
 import operator
 import re
 from collections import defaultdict
@@ -256,6 +257,35 @@ def _(
     return a_list
 
 
+def _extract_u_graded_list(
+    raw_expr: sp.Expr, main_var: sp.Symbol, eff_order: int
+) -> list[Any]:
+    """Extract the `u`-graded coefficient list up to `2 * eff_order`.
+
+    Args:
+        raw_expr (sp.Expr): Symbolic series in `main_var`.
+        main_var (sp.Symbol): Grading variable `t`.
+        eff_order (int): Maximum degree in `main_var`.
+
+    Returns:
+        list[Any]: Coefficient list `[c_0, c_{1/2}, c_1, ..., c_{eff_order}]`.
+    """
+    asc = _extract_ascending_terms(raw_expr, main_var)
+    if asc is not None:
+        out: list[Any] = [0] * (2 * eff_order + 1)
+        for deg, coeff in asc:
+            two_d = 2 * deg
+            if getattr(two_d, "is_Integer", isinstance(two_d, int)):
+                idx = int(two_d)
+                if 0 <= idx <= 2 * eff_order:
+                    out[idx] = coeff
+        return out
+
+    u = sp.Symbol("u", positive=True)
+    f_u = sp.expand(raw_expr.subs(main_var, u**2))
+    return [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+
+
 def _try_fast_polyseries_plethystic(
     u_list: list[Any],
     fugacs: Sequence[sp.Symbol] | None,
@@ -264,11 +294,11 @@ def _try_fast_polyseries_plethystic(
     """Evaluate a multivariate Laurent plethystic recurrence via `PolySeries`.
 
     When every coefficient in `u_list` is an integer-coefficient Laurent
-    polynomial in `fugacs`, delegates `pe`, `pl`, `pef`, or `plf` to the
-    dictionary-backed `PolySeries` engine instead of expanding multivariate
-    rational expressions in SymPy. Returns `None` when any coefficient
-    contains non-integer scalars or extra symbolic parameters, falling back to
-    the general SymPy recurrence.
+    polynomial in `fugacs` (including rational exponents), delegates `pe`,
+    `pl`, `pef`, or `plf` to the dictionary-backed `PolySeries` engine
+    instead of expanding multivariate rational expressions in SymPy. Returns
+    `None` when any coefficient contains non-integer scalars or extra symbolic
+    parameters, falling back to the general SymPy recurrence.
 
     Args:
         u_list (list[Any]): `u`-graded coefficient list (`u = t^(1/2)`).
@@ -291,21 +321,26 @@ def _try_fast_polyseries_plethystic(
     even_only = all(c == 0 for c in u_list[1::2])
     work_list = u_list[::2] if even_only else u_list
 
-    coeffs_dicts: list[dict[tuple[int, ...], float]] = []
+    raw_coeffs_dicts: list[dict[tuple[Any, ...], float]] = []
+    denom_lcm = 1
     for c_expr in work_list:
         if c_expr == 0:
-            coeffs_dicts.append({})
+            raw_coeffs_dicts.append({})
             continue
-        expanded = sp.expand(sp.sympify(c_expr))
+        expanded = sp.sympify(c_expr)
+        if not isinstance(expanded, sp.Add) and any(
+            isinstance(a, sp.Add) for a in sp.Mul.make_args(expanded)
+        ):
+            expanded = sp.expand(expanded)
         if expanded == 0:
-            coeffs_dicts.append({})
+            raw_coeffs_dicts.append({})
             continue
-        d_k: dict[tuple[int, ...], float] = {}
+        d_k: dict[tuple[Any, ...], float] = {}
         for term in sp.Add.make_args(expanded):
             coeff, rest = term.as_coeff_Mul()
             if not coeff.is_Integer:
                 return None
-            exps = [0] * n_vars
+            exps: list[Any] = [0] * n_vars
             for factor in sp.Mul.make_args(rest):
                 if factor == 1:
                     continue
@@ -316,12 +351,16 @@ def _try_fast_polyseries_plethystic(
                     exps[idx] += 1
                 elif factor.is_Pow:
                     base, exp = factor.args
-                    if not (base.is_Symbol and exp.is_Integer):
+                    if not (base.is_Symbol and exp.is_Rational):
                         return None
                     idx = var_to_idx.get(base, name_to_idx.get(base.name))
                     if idx is None:
                         return None
-                    exps[idx] += int(exp)
+                    if exp.is_Integer:
+                        exps[idx] += int(exp)
+                    else:
+                        exps[idx] += exp
+                        denom_lcm = math.lcm(denom_lcm, int(exp.q))
                 else:
                     return None
             key = tuple(exps)
@@ -330,7 +369,18 @@ def _try_fast_polyseries_plethystic(
                 d_k[key] = new_val
             else:
                 d_k.pop(key, None)
-        coeffs_dicts.append(d_k)
+        raw_coeffs_dicts.append(d_k)
+
+    if denom_lcm == 1:
+        coeffs_dicts: list[dict[tuple[int, ...], float]] = [
+            {tuple(int(e) for e in k): v for k, v in d.items()}
+            for d in raw_coeffs_dicts
+        ]
+    else:
+        coeffs_dicts = [
+            {tuple(int(e * denom_lcm) for e in k): v for k, v in d.items()}
+            for d in raw_coeffs_dicts
+        ]
 
     zero_key = (0,) * n_vars
     if op_name in ("pe", "pef"):
@@ -347,7 +397,7 @@ def _try_fast_polyseries_plethystic(
         if not d:
             out_work.append(0)
             continue
-        order_poly = sp.Integer(0)
+        poly_terms: list[sp.Expr] = []
         for powers, val in d.items():
             if abs(val) < 1e-12:
                 continue
@@ -358,12 +408,21 @@ def _try_fast_polyseries_plethystic(
                 coeff_sym = sp.nsimplify(val_real, rational=True)
             if coeff_sym == 0:
                 continue
-            monom = sp.Integer(1)
+            monom_factors: list[sp.Expr] = (
+                [coeff_sym] if coeff_sym != 1 else []
+            )
             for v_sym, p_exp in zip(fugs, powers, strict=False):
                 if p_exp != 0:
-                    monom *= v_sym ** int(p_exp)
-            order_poly += coeff_sym * monom
-        order_poly = sp.expand(order_poly)
+                    actual_exp = (
+                        int(p_exp)
+                        if denom_lcm == 1
+                        else sp.Rational(int(p_exp), denom_lcm)
+                    )
+                    monom_factors.append(v_sym**actual_exp)
+            poly_terms.append(
+                sp.Mul(*monom_factors) if monom_factors else sp.Integer(1)
+            )
+        order_poly = sp.Add(*poly_terms) if poly_terms else sp.Integer(0)
         out_work.append(
             int(order_poly)
             if isinstance(order_poly, sp.Integer)
@@ -418,9 +477,7 @@ def _(
         degree=degree,
         auto_degree_1=True,
     )
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(raw_expr.subs(main_var, u**2))
-    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+    pl_list = _extract_u_graded_list(raw_expr, main_var, eff_order)
 
     fast_res = _try_fast_polyseries_plethystic(pl_list, fugacs, "pe")
     pe_list = (
@@ -681,9 +738,7 @@ def _(
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
     )
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(raw_expr.subs(main_var, u**2))
-    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+    hs_list = _extract_u_graded_list(raw_expr, main_var, eff_order)
 
     fast_res = _try_fast_polyseries_plethystic(hs_list, fugacs, "pl")
     pl_list = (
@@ -922,9 +977,7 @@ def _(
         degree=degree,
         auto_degree_1=True,
     )
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(raw_expr.subs(main_var, u**2))
-    pl_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+    pl_list = _extract_u_graded_list(raw_expr, main_var, eff_order)
 
     fast_res = _try_fast_polyseries_plethystic(pl_list, fugacs, "pef")
     pe_list = (
@@ -1208,9 +1261,7 @@ def _(
     raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
         expr, variables, order, fugacities
     )
-    u = sp.Symbol("u", positive=True)
-    f_u = sp.expand(raw_expr.subs(main_var, u**2))
-    hs_list = [sp.expand(f_u.coeff(u, i)) for i in range(2 * eff_order + 1)]
+    hs_list = _extract_u_graded_list(raw_expr, main_var, eff_order)
 
     fast_res = _try_fast_polyseries_plethystic(hs_list, fugacs, "plf")
     pl_list = (

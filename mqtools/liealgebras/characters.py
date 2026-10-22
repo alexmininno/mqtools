@@ -3,6 +3,7 @@
 import itertools
 import random
 from collections import deque
+from typing import Any
 
 import numpy as np
 import sympy as sp
@@ -876,26 +877,77 @@ def character_decomposition(
     )
     fugs = _coerce_character_fugacities(fugacities, rs.rank, expr=raw_expr)
     inv_cartan = rs.cartan_matrix_inv
+    var_to_idx = {v: i for i, v in enumerate(fugs)}
+    n_vars = len(fugs)
 
-    raw_expr, reps = sp.posify(raw_expr)
-    raw_expr = sp.expand(raw_expr).subs(reps)
-    chars = {}
+    def _build_poly_dict(expr_in: sp.Expr) -> dict[tuple[int, ...], Any] | None:
+        """Extract weight-to-coefficient mapping from an expanded character.
 
-    poly_dict = {}
-    if raw_expr != 0:
-        terms = raw_expr.args if raw_expr.is_Add else [raw_expr]
-        for term in terms:
-            powers = term.as_powers_dict()
-            w = tuple(int(powers.get(v, 0)) for v in fugs)
-            c = term
-            for v, p in zip(fugs, w, strict=False):
-                if p != 0:
-                    c = sp.cancel(c / (v**p))
-            poly_dict[w] = poly_dict.get(w, 0) + c
+        Args:
+            expr_in (sp.Expr): Character polynomial in `fugs`.
 
-    poly_dict = {
-        w: sp.simplify(c) for w, c in poly_dict.items() if sp.simplify(c) != 0
-    }
+        Returns:
+            dict[tuple[int, ...], Any] | None: Weight dictionary, or `None` if
+            `expr_in` contains unexpanded sums or compound powers in `fugs`.
+        """
+        p_dict: dict[tuple[int, ...], Any] = {}
+        if expr_in == 0:
+            return p_dict
+        for term in sp.Add.make_args(expr_in):
+            coeff, rest = term.as_coeff_Mul()
+            c_val: Any = int(coeff) if coeff.is_Integer else coeff
+            w = [0] * n_vars
+            extra: list[sp.Expr] = []
+            for f in sp.Mul.make_args(rest):
+                if f == 1:
+                    continue
+                if f.is_Symbol and f in var_to_idx:
+                    w[var_to_idx[f]] += 1
+                elif isinstance(f, sp.Pow) and f.base in var_to_idx:
+                    if not f.exp.is_Integer:
+                        return None
+                    w[var_to_idx[f.base]] += int(f.exp)
+                elif any(f.has(v) for v in var_to_idx):
+                    return None
+                else:
+                    extra.append(f)
+            if extra:
+                c_val = c_val * sp.Mul(*extra)
+            wt = tuple(w)
+            p_dict[wt] = p_dict.get(wt, 0) + c_val
+        return p_dict
+
+    poly_dict = _build_poly_dict(raw_expr)
+    if poly_dict is None:
+        raw_expr, reps = sp.posify(raw_expr)
+        raw_expr = sp.expand(raw_expr).subs(reps)
+        poly_dict = _build_poly_dict(raw_expr)
+        if poly_dict is None:
+            poly_dict = {}
+            if raw_expr != 0:
+                terms = raw_expr.args if raw_expr.is_Add else [raw_expr]
+                for term in terms:
+                    powers = term.as_powers_dict()
+                    w = tuple(int(powers.get(v, 0)) for v in fugs)
+                    c = term
+                    for v, p in zip(fugs, w, strict=False):
+                        if p != 0:
+                            c = sp.cancel(c / (v**p))
+                    poly_dict[w] = poly_dict.get(w, 0) + c
+
+    cleaned_dict: dict[tuple[int, ...], Any] = {}
+    for w, c in poly_dict.items():
+        if isinstance(c, (int, float, sp.Integer, sp.Rational)):
+            if c != 0:
+                cleaned_dict[w] = int(c) if isinstance(c, sp.Integer) else c
+        else:
+            c_simp = sp.simplify(c)
+            if c_simp != 0:
+                cleaned_dict[w] = (
+                    int(c_simp) if isinstance(c_simp, sp.Integer) else c_simp
+                )
+    poly_dict = cleaned_dict
+    chars: dict[tuple[int, ...], Any] = {}
 
     iteration = 0
     while poly_dict and iteration < max_iter:
@@ -950,11 +1002,13 @@ def character_decomposition(
         for weight, mult in _composite_weight_system(
             rs, highest_w, slansky=slansky
         ):
-            poly_dict[weight] = sp.simplify(
-                poly_dict.get(weight, 0) - coef * mult
-            )
-            if poly_dict[weight] == 0:
-                del poly_dict[weight]
+            new_c = poly_dict.get(weight, 0) - coef * mult
+            if not isinstance(new_c, (int, float, sp.Integer, sp.Rational)):
+                new_c = sp.simplify(new_c)
+            if new_c == 0:
+                poly_dict.pop(weight, None)
+            else:
+                poly_dict[weight] = new_c
 
         iteration += 1
 
