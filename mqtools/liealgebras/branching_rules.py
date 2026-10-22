@@ -162,35 +162,38 @@ def decompose_irrep_by_projection(
 
 
 def decompose_irrep(
-    source_algebra: str | RootSpace | Representation,
+    source_algebra: str | RootSpace | Representation | RepSum,
     target_algebra: str | RootSpace,
-    highest_weight: tuple | list | str | int | None = None,
+    highest_weight: tuple | list | str | int | RepSum | None = None,
     slansky: bool = False,
     embedding_type: str | None = None,
     embedding_index: int = 0,
     rule_index: int | None = None,
 ) -> RepSum:
-    """Computes the branching rule of an irrep into a subalgebra.
+    """Computes the branching rule of an irrep or `RepSum` into a subalgebra.
 
     Decomposes representations of a Lie algebra `g` into a regular or special
-    maximal subalgebra `h` via the peeling algorithm. Supports maximal,
-    non-maximal, and tensor-product diagonal embeddings through automated
-    graph-traversal and composite projection matrix chains.
+    maximal or non-maximal subalgebra `h` via the peeling algorithm. Supports
+    maximal, non-maximal, and tensor-product diagonal embeddings through
+    automated graph-traversal and composite projection matrix chains.
 
     Supports both `decompose_irrep(source_algebra, target_algebra, rep_spec)`
     and the 2-argument shorthand
-    `decompose_irrep(rep_instance, target_algebra)`.
+    `decompose_irrep(rep_instance_or_sum, target_algebra)`.
 
     Args:
-        source_algebra (str | RootSpace | Representation): Parent Lie algebra
-            identifier, `RootSpace`, or `Representation` instance.
+        source_algebra (str | RootSpace | Representation | RepSum): Parent Lie
+            algebra identifier, `RootSpace`, `Representation`, bound
+            `HighestWeight`, or `RepSum` instance.
         target_algebra (str | RootSpace): Subalgebra identifier or `RootSpace`.
-        highest_weight (tuple | list | str | int | None): Highest weight Dynkin
-            coefficients or representation spec (e.g., `"27"`, `"adjoint"`).
-            Optional when `source_algebra` is a `Representation`.
+        highest_weight (tuple | list | str | int | RepSum | None): Highest
+            weight Dynkin coefficients, representation spec (e.g., `"27"`,
+            `"adjoint"`), or `RepSum`. Optional when `source_algebra` is a
+            `Representation`, bound `HighestWeight`, or `RepSum`.
         slansky (bool): If True, interprets input and formats output Dynkin
             labels according to the Slansky numbering convention.
-        embedding_type (str | None): Optional filter (`"R"`, `"S"`, `"D"`).
+        embedding_type (str | None): Optional filter (`"R"`, `"S"`, `"D"`,
+            `"regular"`, `"special"`, `"diagonal"`).
         embedding_index (int): Index among distinct embeddings. Defaults to 0.
         rule_index (int | None): Alias for `embedding_index`.
 
@@ -199,13 +202,61 @@ def decompose_irrep(
 
     Raises:
         ValueError: If `highest_weight` is omitted when `source_algebra` is
-            not a `Representation`.
+            not a `Representation`, bound `HighestWeight`, or `RepSum`.
     """
+    from .representations import HighestWeight
+
     if rule_index is not None:
         embedding_index = rule_index
 
+    if isinstance(source_algebra, RepSum) and highest_weight is None:
+        if source_algebra.root_space is None:
+            raise ValueError(
+                "RepSum passed to decompose_irrep must have a root_space."
+            )
+        use_slansky = slansky or source_algebra.root_space.slansky
+        return decompose_irrep(
+            source_algebra.root_space.algebra,
+            target_algebra,
+            source_algebra,
+            slansky=use_slansky,
+            embedding_type=embedding_type,
+            embedding_index=embedding_index,
+        )
+
+    if isinstance(highest_weight, RepSum):
+        source_alg_str = canonicalize_algebra(source_algebra)
+        target_alg_str = canonicalize_algebra(target_algebra)
+        use_slansky = slansky or (
+            highest_weight.root_space.slansky
+            if highest_weight.root_space is not None
+            else False
+        )
+        targ_rs = RootSpace(target_alg_str, slansky=use_slansky)
+        total = RepSum(targ_rs)
+        for w, m in highest_weight.items():
+            sub_res = decompose_irrep(
+                source_alg_str,
+                target_alg_str,
+                w,
+                slansky=use_slansky,
+                embedding_type=embedding_type,
+                embedding_index=embedding_index,
+            )
+            total = total + (int(m) * sub_res)
+        return total
+
     if isinstance(source_algebra, Representation) and highest_weight is None:
         orig_rep = source_algebra
+        orig_rs = orig_rep.root_space
+        source_alg_str = orig_rs.algebra
+        slansky = slansky or orig_rs.slansky
+    elif (
+        isinstance(source_algebra, HighestWeight)
+        and highest_weight is None
+        and source_algebra.algebra
+    ):
+        orig_rep = source_algebra.to_representation()
         orig_rs = orig_rep.root_space
         source_alg_str = orig_rs.algebra
         slansky = slansky or orig_rs.slansky
@@ -229,39 +280,9 @@ def decompose_irrep(
         embedding_index=embedding_index,
     )
 
-    rep_sum = decompose_irrep_by_projection(
+    return decompose_irrep_by_projection(
         orig_rep, targ_rs, proj_mat, slansky=slansky
     )
-
-    comps = [s.strip() for s in target_alg_str.split("+") if s.strip()]
-    ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
-
-    result = RepSum(targ_rs)
-    for w, m in rep_sum.items():
-        if (
-            isinstance(w, tuple)
-            and w
-            and all(isinstance(x, tuple) for x in w)
-        ):
-            flat_w = tuple(v for chunk in w for v in chunk)
-        else:
-            flat_w = tuple(w)
-        chunked_w = []
-        curr = 0
-        for comp, r in zip(comps, ranks, strict=False):
-            chunk = flat_w[curr : curr + r]
-            if slansky != RootSpace(comp).slansky and comp != "U1":
-                if slansky:
-                    chunk = dynkin_bourbaki_to_slansky(comp, chunk)
-                else:
-                    chunk = dynkin_slansky_to_bourbaki(comp, chunk)
-            chunked_w.append(tuple(int(x) for x in chunk))
-            curr += r
-
-        final_key = chunked_w[0] if len(chunked_w) == 1 else tuple(chunked_w)
-        result[final_key] = m
-
-    return result
 
 
 class _ParametrizedSpecialEmbeddings:
@@ -306,6 +327,8 @@ class _ParametrizedSpecialEmbeddings:
             for idx in range(rank - 1):
                 d[idx] = weight[idx] - weight[idx + 1]
             d[rank - 1] = weight[rank - 2] + weight[rank - 1]
+        if rank == 3:
+            d[0], d[1] = d[1], d[0]
         return d
 
     @staticmethod
@@ -370,11 +393,11 @@ class _ParametrizedSpecialEmbeddings:
                 N = rank
                 if type_ == "sym":
                     n = int((-3 + np.sqrt(9 + 8 * N)) / 2)
-                    if n * (n + 3) // 2 != N:
+                    if n < 1 or n * (n + 3) // 2 != N:
                         continue
                 else:
                     n = int((-1 + np.sqrt(1 + 8 * (N + 1))) / 2)
-                    if (n - 1) * (n + 2) // 2 != N:
+                    if n < 3 or (n - 1) * (n + 2) // 2 != N:
                         continue
 
                 dim = n + 1
@@ -410,7 +433,7 @@ class _ParametrizedSpecialEmbeddings:
             # A_{n(2n+1)-1} -> C_n (symmetric traceless / adjoint of C_n)
             rank_c = rank
             n_c = int((-1 + np.sqrt(1 + 8 * (rank_c + 1))) / 4)
-            if n_c > 0 and n_c * (2 * n_c + 1) - 1 == rank_c:
+            if n_c >= 2 and n_c * (2 * n_c + 1) - 1 == rank_c:
                 dim_c = n_c
                 weights = []
                 v_weights = []
@@ -454,7 +477,7 @@ class _ParametrizedSpecialEmbeddings:
             # since B_1 = A_1)
             if rank % 2 == 0:
                 k = rank // 2
-                if k >= 1:
+                if k >= 2:
                     p = np.eye(k - 1, dtype=int).tolist()
                     for row in p:
                         row.extend([0, 0])
@@ -463,10 +486,7 @@ class _ParametrizedSpecialEmbeddings:
                         row.extend(rev_id[i])
                     p.append([0] * (k - 1) + [2, 2] + [0] * (k - 1))
 
-                    if k == 1:
-                        # B1 is isomorphic to A1
-                        results.append(("A1", p))
-                    elif k == 2:
+                    if k == 2:
                         # B2 is isomorphic to C2, but the paper lists it as C2.
                         # The Dynkin labels for C2 are swapped relative to
                         # B2: (spinor, vector) instead of (vector, spinor).
@@ -558,6 +578,7 @@ class _ParametrizedSpecialEmbeddings:
                             bottom[i].extend(q[i])
                     for i in range(len(bottom)):
                         bottom[i].extend(b[i])
+                    bottom = [bottom[1], bottom[0]]
 
                     mat = []
                     for row_idx in range(1, (m - 1) // 2):
@@ -587,7 +608,7 @@ class _ParametrizedSpecialEmbeddings:
 
             # B_{2st+s+t} -> B_s + B_t (and B_t + B_s)
             for s in range(3, rank):
-                for t in range(2, s + 1):
+                for t in range(3, s + 1):
                     if rank == 2 * s * t + s + t:
                         m, n = 2 * s + 1, 2 * t + 1
                         n_3_2 = (n - 3) // 2
@@ -891,6 +912,25 @@ class _ParametrizedSpecialEmbeddings:
                 for i, row in enumerate(mat):
                     row.append(right_side[i])
                 results.append((f"B{m}", np.array(mat).T))
+                if rank == 4:
+                    results.append(
+                        (
+                            "B3",
+                            np.array(
+                                [[0, 0, 1, 0], [0, 1, 0, 0], [1, 0, 0, 1]],
+                                dtype=int,
+                            ),
+                        )
+                    )
+                    results.append(
+                        (
+                            "B3",
+                            np.array(
+                                [[0, 0, 0, 1], [0, 1, 0, 0], [1, 0, 1, 0]],
+                                dtype=int,
+                            ),
+                        )
+                    )
             # D_{m+2} -> A_1 + B_m
             m = rank - 2
             if rank >= 5:
@@ -1026,6 +1066,7 @@ class BranchingEngine:
     """
 
     _dict_specials_cache = None
+    _branching_cache = None
 
     @staticmethod
     def _get_bourbaki_to_slansky_matrix(algebra: str) -> np.ndarray:
@@ -1118,15 +1159,7 @@ class BranchingEngine:
                 maximal special embeddings.
         """
         special_branchings = []
-
-        # Hardcoded Exceptional embeddings (from LieART Special (Type S)
-        # Embeddings)
-        # B-Series
-        if algebra == "B3":
-            # B3 -> A3: Permute[SemiSimpleSubalgebra[origin, 3],Cycles[{{2,3}}]]
-            # SemiSimpleSubalgebra drops node 3 from extended B3.
-            pass  # Parametrized or derived from regular?
-            # We will rely on the static dictionaries here.
+        seen_specials = set()
 
         if BranchingEngine._dict_specials_cache is None:
             import json
@@ -1153,7 +1186,13 @@ class BranchingEngine:
         if algebra in dict_specials:
             for target_alg, matrix in dict_specials[algebra]:
                 matrix_bourbaki = np.array(matrix, dtype=int)
-                special_branchings.append((target_alg, matrix_bourbaki))
+                sig = (
+                    canonicalize_algebra(target_alg),
+                    tuple(map(tuple, matrix_bourbaki)),
+                )
+                if sig not in seen_specials:
+                    seen_specials.add(sig)
+                    special_branchings.append((target_alg, matrix_bourbaki))
 
         # Parametrized Infinite Classical Families
         for target_alg, matrix in _ParametrizedSpecialEmbeddings.generate(
@@ -1164,7 +1203,13 @@ class BranchingEngine:
                 matrix_bourbaki = BranchingEngine._slansky_to_bourbaki(
                     algebra, target_alg, matrix_slansky
                 )
-                special_branchings.append((target_alg, matrix_bourbaki))
+                sig = (
+                    canonicalize_algebra(target_alg),
+                    tuple(map(tuple, matrix_bourbaki)),
+                )
+                if sig not in seen_specials:
+                    seen_specials.add(sig)
+                    special_branchings.append((target_alg, matrix_bourbaki))
             except (
                 ValueError,
                 KeyError,
@@ -1564,57 +1609,76 @@ class BranchingEngine:
         import numpy as np
 
         algebra = canonicalize_algebra(algebra)
-        cache_file = os.path.join(
-            os.path.dirname(__file__), "branching_cache.json"
-        )
-        if os.path.exists(cache_file):
-            try:
-                with open(cache_file) as f:
-                    cache = json.load(f)
-                if algebra in cache:
-                    return [
-                        (
-                            entry["target"],
-                            np.array(entry["projection_matrix"]),
-                            entry.get("type", "R"),
-                        )
-                        for entry in cache[algebra]
-                    ]
-                if algebra == "C2" and "B2" in cache:
-                    return [
-                        (
-                            entry["target"],
-                            np.array(entry["projection_matrix"])[:, [1, 0]],
-                            entry.get("type", "R"),
-                        )
-                        for entry in cache["B2"]
-                    ]
-                if algebra == "D3" and "A3" in cache:
-                    return [
-                        (
-                            entry["target"],
-                            np.array(entry["projection_matrix"])[:, [1, 0, 2]],
-                            entry.get("type", "R"),
-                        )
-                        for entry in cache["A3"]
-                    ]
-            except (
-                OSError,
-                json.JSONDecodeError,
-                KeyError,
-                TypeError,
-                ValueError,
-            ):
-                pass
+        if BranchingEngine._branching_cache is None:
+            cache_file = os.path.join(
+                os.path.dirname(__file__), "branching_cache.json"
+            )
+            if os.path.exists(cache_file):
+                try:
+                    with open(cache_file) as f:
+                        BranchingEngine._branching_cache = json.load(f)
+                except (
+                    OSError,
+                    json.JSONDecodeError,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                ):
+                    BranchingEngine._branching_cache = {}
+            else:
+                BranchingEngine._branching_cache = {}
+
+        cache = BranchingEngine._branching_cache
+        if cache:
+            raw_entries = None
+            col_perm = None
+            if algebra in cache:
+                raw_entries = cache[algebra]
+            elif algebra == "C2" and "B2" in cache:
+                raw_entries = cache["B2"]
+                col_perm = [1, 0]
+            elif algebra == "D3" and "A3" in cache:
+                raw_entries = cache["A3"]
+                col_perm = [1, 0, 2]
+
+            if raw_entries is not None:
+                deduped = []
+                seen = set()
+                for entry in raw_entries:
+                    target = entry["target"]
+                    mat = np.array(entry["projection_matrix"], dtype=int)
+                    if col_perm is not None:
+                        mat = mat[:, col_perm]
+                    emb_type = entry.get("type", "R")
+                    sort_idx = np.lexsort(mat.T[::-1])
+                    canonical_proj = mat[sort_idx]
+                    sig = (
+                        target,
+                        tuple(map(tuple, canonical_proj)),
+                        emb_type,
+                    )
+                    if sig not in seen:
+                        seen.add(sig)
+                        deduped.append((target, mat, emb_type))
+                return deduped
 
         regular = BranchingEngine._discover_regular_subalgebras(algebra)
         special = BranchingEngine._discover_special_subalgebras(algebra)
 
         all_branchings = []
+        seen = set()
         for name, mat in regular:
-            all_branchings.append((name, mat, "R"))
+            sort_idx = np.lexsort(mat.T[::-1])
+            sig = (name, tuple(map(tuple, mat[sort_idx])), "R")
+            if sig not in seen:
+                seen.add(sig)
+                all_branchings.append((name, mat, "R"))
         for name, mat in special:
-            all_branchings.append((name, mat, "S"))
+            sort_idx = np.lexsort(mat.T[::-1])
+            sig = (name, tuple(map(tuple, mat[sort_idx])), "S")
+            if sig not in seen:
+                seen.add(sig)
+                all_branchings.append((name, mat, "S"))
 
         return all_branchings
 
@@ -1736,90 +1800,113 @@ class BranchingEngine:
                         (canonical_str, p_step, emb_type)
                     )
 
-        # 5. Diagonal Embeddings (Identity Contraction)
-        found_pair = None
+        # 5. Diagonal Embeddings (Identity Contraction across identical pairs)
         for i in range(len(comps)):
             if comps[i] == "U1":
                 continue
             for j in range(i + 1, len(comps)):
-                if comps[i] == comps[j]:
-                    found_pair = (i, j)
-                    break
-            if found_pair:
-                break
+                if comps[i] != comps[j]:
+                    continue
 
-        if found_pair:
-            i, j = found_pair
-            r_total = sum(ranks)
-            r = ranks[i]
+                r_total = sum(ranks)
+                r = ranks[i]
 
-            p_diag = np.zeros((r_total - r, r_total), dtype=int)
+                p_diag = np.zeros((r_total - r, r_total), dtype=int)
 
-            target_row = 0
-            origin_col = 0
+                target_row = 0
+                origin_col = 0
 
-            for k, _comp in enumerate(comps):
-                comp_r = ranks[k]
-                if k not in (i, j):
-                    p_diag[
-                        target_row : target_row + comp_r,
-                        origin_col : origin_col + comp_r,
-                    ] = np.eye(comp_r, dtype=int)
-                    target_row += comp_r
-                elif k == i:
-                    p_diag[
-                        target_row : target_row + comp_r,
-                        origin_col : origin_col + comp_r,
-                    ] = np.eye(comp_r, dtype=int)
-                    col_j = sum(ranks[:j])
-                    p_diag[
-                        target_row : target_row + comp_r, col_j : col_j + comp_r
-                    ] = np.eye(comp_r, dtype=int)
-                    target_row += comp_r
-                elif k == j:
-                    pass
+                for k, _comp in enumerate(comps):
+                    comp_r = ranks[k]
+                    if k not in (i, j):
+                        p_diag[
+                            target_row : target_row + comp_r,
+                            origin_col : origin_col + comp_r,
+                        ] = np.eye(comp_r, dtype=int)
+                        target_row += comp_r
+                    elif k == i:
+                        p_diag[
+                            target_row : target_row + comp_r,
+                            origin_col : origin_col + comp_r,
+                        ] = np.eye(comp_r, dtype=int)
+                        col_j = sum(ranks[:j])
+                        p_diag[
+                            target_row : target_row + comp_r,
+                            col_j : col_j + comp_r,
+                        ] = np.eye(comp_r, dtype=int)
+                        target_row += comp_r
+                    elif k == j:
+                        pass
 
-                origin_col += comp_r
+                    origin_col += comp_r
 
-            raw_new_comps = [c for idx, c in enumerate(comps) if idx != j]
+                raw_new_comps = [c for idx, c in enumerate(comps) if idx != j]
 
-            sorted_indices = sorted(
-                range(len(raw_new_comps)), key=lambda k: raw_new_comps[k]
-            )
+                sorted_indices = sorted(
+                    range(len(raw_new_comps)), key=lambda k: raw_new_comps[k]
+                )
 
-            row_perm = []
-            curr_row = 0
-            block_indices = []
-            for comp in raw_new_comps:
-                comp_r = get_rank(comp)
-                block_indices.append(list(range(curr_row, curr_row + comp_r)))
-                curr_row += comp_r
+                row_perm = []
+                curr_row = 0
+                block_indices = []
+                for comp in raw_new_comps:
+                    comp_r = get_rank(comp)
+                    block_indices.append(
+                        list(range(curr_row, curr_row + comp_r))
+                    )
+                    curr_row += comp_r
 
-            for idx in sorted_indices:
-                row_perm.extend(block_indices[idx])
+                for idx in sorted_indices:
+                    row_perm.extend(block_indices[idx])
 
-            p_step = p_diag[row_perm, :]
-            canonical_str = " + ".join(
-                [raw_new_comps[idx] for idx in sorted_indices]
-            )
+                p_step = p_diag[row_perm, :]
+                canonical_str = " + ".join(
+                    [raw_new_comps[idx] for idx in sorted_indices]
+                )
 
-            sig = (canonical_str, tuple(map(tuple, np.round(p_step, 8))))
-            if sig not in seen_hashes:
-                seen_hashes.add(sig)
-                single_step_branchings.append((canonical_str, p_step, "D"))
+                sig = (canonical_str, tuple(map(tuple, np.round(p_step, 8))))
+                if sig not in seen_hashes:
+                    seen_hashes.add(sig)
+                    single_step_branchings.append((canonical_str, p_step, "D"))
 
         # 6. Deduplication & Deterministic Return
         single_step_branchings.sort(key=lambda x: (x[0], np.sum(x[1])))
         return single_step_branchings
 
 
+def _normalize_embedding_type(emb_type: str | None) -> str | None:
+    """Normalizes user-facing embedding type labels to canonical codes.
+
+    Args:
+        emb_type (str | None): Embedding type string (`"R"`, `"regular"`,
+            `"S"`, `"special"`, `"D"`, `"diagonal"`, `"non-semisimple"`).
+
+    Returns:
+        str | None: Normalized code (`"R"`, `"S"`, `"D"`, `"non-semisimple"`,
+            or `None`).
+    """
+    if emb_type is None:
+        return None
+    t = emb_type.strip().lower()
+    if t in ("r", "regular"):
+        return "R"
+    if t in ("s", "special"):
+        return "S"
+    if t in ("d", "diagonal"):
+        return "D"
+    if t in ("non-semisimple", "non_semisimple", "nonsemisimple"):
+        return "non-semisimple"
+    return emb_type.strip().upper()
+
+
 def projection_matrix(
-    source_algebra: str,
-    target_algebra: str | list,
+    source_algebra: str | RootSpace,
+    target_algebra: str | list | RootSpace,
     embedding_type: str | None = None,
     embedding_index: int = 0,
     slansky: bool = False,
-) -> np.ndarray:
+    return_all: bool = False,
+) -> np.ndarray | list[np.ndarray]:
     """Computes or retrieves projection matrix `P` mapping weight spaces.
 
     Maps weight space of origin `g` to subalgebra `h`. The returned projection
@@ -1829,47 +1916,59 @@ def projection_matrix(
     for ranks `<= 30`. If the origin is uncached, it dynamically generates
     maximal embeddings by deleting nodes from the extended Dynkin diagram
     (regular subalgebras) or applying parameterized matrix rules (special
-    S-subalgebras).
+    S-subalgebras). Multi-step non-maximal chains and U(1) factor projections
+    are discovered automatically via breadth-first search.
 
     The function acts invariantly under permutations of target direct product
     components. The target subalgebra may be provided either as a string sum
-    (e.g., `"A1 + A5"`) or a list of components (e.g., `["A5", "A1"]`).
-    The resulting matrix rows are permuted to match user component ordering.
+    (e.g., `"A1 + A5"`), a `RootSpace`, or a list of components (e.g.,
+    `["A5", "A1"]`). The resulting matrix rows are permuted to match user
+    component ordering.
 
     Args:
-        source_algebra (str): Origin Lie algebra `g` (e.g., `"E6"`).
-        target_algebra (str | list): Target maximal subalgebra `h`
+        source_algebra (str | RootSpace): Origin Lie algebra `g` (e.g., `"E6"`).
+        target_algebra (str | list | RootSpace): Target subalgebra `h`
             (e.g., `"A1 + A5"` or `["A5", "A1"]`).
-        embedding_type (str, optional): 'R' for Regular or 'S' for Special
-            embedding.
+        embedding_type (str, optional): `'R'` (`'regular'`), `'S'`
+            (`'special'`), `'D'` (`'diagonal'`), or `'non-semisimple'`.
         embedding_index (int, optional): When multiple embeddings exist to the
             same target algebra, specifies which one to select (0-indexed).
         slansky (bool, optional): If True, expresses the projection matrix
             under the Slansky Dynkin labeling convention instead of Bourbaki.
             Defaults to False.
+        return_all (bool, optional): If True, returns the list of all
+            inequivalent projection matrices reaching `target_algebra`.
+            Defaults to False.
 
     Returns:
-        np.ndarray: Integer-valued projection matrix `P` mapping weights
-            `w_h = P * w_g`.
+        np.ndarray | list[np.ndarray]: Integer-valued projection matrix `P`
+            mapping weights `w_h = P * w_g`, or a list of projection matrices
+            when `return_all=True`.
 
     Raises:
-        ValueError: If target `h` is not a valid maximal embedding
-            within `g`.
+        ValueError: If target `h` is topologically unreachable from `g`.
+        IndexError: If `embedding_index` exceeds the number of discovered
+            embeddings.
     """
     import collections
 
     import numpy as np
 
-    def get_comps(t: str | list) -> list[str]:
+    from .properties import dim_of
+
+    def get_comps(t: str | list | RootSpace) -> list[str]:
         """Parses a target algebra specification into canonical components.
 
         Args:
-            t (str | list): Target algebra string or sequence of component
-                strings.
+            t (str | list | RootSpace): Target algebra string, `RootSpace`,
+                or sequence of component strings.
 
         Returns:
             list[str]: Canonical component algebra identifiers.
         """
+        if isinstance(t, RootSpace) or hasattr(t, "algebra_id"):
+            c_str = canonicalize_algebra(t)
+            return [s.strip() for s in c_str.split("+") if s.strip()]
         if isinstance(t, str):
             c_str = canonicalize_algebra(t)
             return [s.strip() for s in c_str.split("+") if s.strip()]
@@ -1878,7 +1977,7 @@ def projection_matrix(
         for c in list(t):
             canon = canonicalize_algebra(c)
             if "+" in canon:
-                comps.extend([x.strip() for x in canon.split("+")])
+                comps.extend([x.strip() for x in canon.split("+") if x.strip()])
             else:
                 comps.append(canon)
         return comps
@@ -1898,6 +1997,7 @@ def projection_matrix(
             return "A3"
         return comp
 
+    norm_emb_type = _normalize_embedding_type(embedding_type)
     user_comps = get_comps(target_algebra)
     sorted_target_comps = sorted(_iso_norm(c) for c in user_comps)
 
@@ -1919,11 +2019,19 @@ def projection_matrix(
     origin_comps = [s.strip() for s in source_algebra.split("+") if s.strip()]
     origin_rank = sum(get_rank(c) for c in origin_comps)
 
+    target_u1_count = sum(1 for c in user_comps if c == "U1")
+    target_ss_rank = sum(get_rank(c) for c in user_comps if c != "U1")
+    target_total_dim = sum(dim_of(c) for c in user_comps)
+    target_max_simple_dim = max(
+        (dim_of(c) for c in user_comps if c != "U1"), default=0
+    )
+
     queue = collections.deque(
         [(source_algebra, np.eye(origin_rank, dtype=int), [source_algebra])]
     )
     visited = set()
     discovered_matrices = []
+    seen_discovered = set()
 
     while queue:
         curr_alg, p_acc, path = queue.popleft()
@@ -1967,20 +2075,57 @@ def projection_matrix(
                         break
 
             p_aligned = p_acc[row_perm, :]
-            discovered_matrices.append(p_aligned)
+            p_sig = tuple(map(tuple, np.round(p_aligned, 8)))
+            if p_sig not in seen_discovered:
+                seen_discovered.add(p_sig)
+                discovered_matrices.append(p_aligned)
 
-            if len(discovered_matrices) > embedding_index:
+            if not return_all and len(discovered_matrices) > embedding_index:
                 break
             continue
 
-        branchings = BranchingEngine.get_subalgebras_composite(curr_alg)
+        branchings = list(BranchingEngine.get_subalgebras_composite(curr_alg))
+
+        # Allow dropping U1 factors when curr_alg has excess U1 factors
+        curr_u1_count = sum(1 for c in curr_comps if c == "U1")
+        if curr_u1_count > target_u1_count and len(curr_comps) > 1:
+            curr_ranks = [get_rank(c) for c in curr_comps]
+            for idx, comp in enumerate(curr_comps):
+                if comp == "U1":
+                    keep_rows = []
+                    r_offset = 0
+                    for k, r_k in enumerate(curr_ranks):
+                        if k != idx:
+                            keep_rows.extend(range(r_offset, r_offset + r_k))
+                        r_offset += r_k
+                    new_comps = [
+                        c for k, c in enumerate(curr_comps) if k != idx
+                    ]
+                    new_alg = " + ".join(new_comps)
+                    p_drop = np.eye(sum(curr_ranks), dtype=int)[keep_rows, :]
+                    branchings.append((new_alg, p_drop, "R"))
+
         for child_alg, p_step, emb_type in branchings:
-            if (
-                embedding_type is not None
-                and len(path) == 1
-                and emb_type != embedding_type
-            ):
+            if norm_emb_type is not None and len(path) == 1:
+                if norm_emb_type == "non-semisimple":
+                    if emb_type != "R" or "U1" not in child_alg:
+                        continue
+                elif emb_type != norm_emb_type:
+                    continue
+
+            child_comps = [s.strip() for s in child_alg.split("+") if s.strip()]
+            child_ss_rank = sum(get_rank(c) for c in child_comps if c != "U1")
+            if child_ss_rank < target_ss_rank:
                 continue
+            child_total_dim = sum(dim_of(c) for c in child_comps)
+            if child_total_dim < target_total_dim:
+                continue
+            child_max_simple_dim = max(
+                (dim_of(c) for c in child_comps if c != "U1"), default=0
+            )
+            if child_max_simple_dim < target_max_simple_dim:
+                continue
+
             p_new = np.dot(p_step, p_acc)
             queue.append((child_alg, p_new, path + [child_alg]))
 
@@ -1989,6 +2134,14 @@ def projection_matrix(
             f"Target '{target_algebra}' is topologically unreachable "
             f"from '{source_algebra}'."
         )
+
+    if return_all:
+        if slansky:
+            b_orig = get_slansky_permutation(origin_comps)
+            b_tgt = get_slansky_permutation(user_comps)
+            return [m[np.ix_(b_tgt, b_orig)] for m in discovered_matrices]
+        return discovered_matrices
+
     if embedding_index >= len(discovered_matrices):
         raise IndexError(
             f"Requested embedding_index {embedding_index}, but only "
@@ -2004,23 +2157,52 @@ def projection_matrix(
 
 
 def get_subalgebras(
-    algebra: str | RootSpace, include_details: bool = False
+    algebra: str | RootSpace,
+    include_details: bool = False,
+    include_types: list[str] | tuple[str, ...] | set[str] | str | None = None,
 ) -> list:
     """Returns available maximal subalgebras of `algebra`.
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier or `RootSpace`.
-        include_details (bool): If True, returns full `(target, P, type)`
-            tuples instead of unique target subalgebra strings.
+        include_details (bool): If True, returns full dictionaries containing
+            `target`, `projection_matrix` (and alias `projection`), and `type`
+            instead of unique target subalgebra strings.
+        include_types (list[str] | str | None, optional): Optional filter for
+            embedding types (e.g., `["R", "S"]`, `"S"`, `"regular"`,
+            `"special"`, `"diagonal"`, `"non-semisimple"`).
 
     Returns:
-        list: Sorted list of maximal subalgebra names (or detailed tuples).
+        list: Sorted list of maximal subalgebra names (or detailed
+            dictionaries).
     """
     alg_str = canonicalize_algebra(algebra)
     entries = BranchingEngine.get_subalgebras_composite(alg_str)
+    if include_types is not None:
+        if isinstance(include_types, str):
+            raw_types = [include_types]
+        else:
+            raw_types = list(include_types)
+        norm_types = {_normalize_embedding_type(t) for t in raw_types}
+        filtered = []
+        for t, p, e in entries:
+            matched = False
+            if e in norm_types:
+                matched = True
+            if "non-semisimple" in norm_types and e == "R" and "U1" in t:
+                matched = True
+            if matched:
+                filtered.append((t, p, e))
+        entries = filtered
+
     if include_details:
         return [
-            {"target": t, "projection_matrix": p, "type": e}
+            {
+                "target": t,
+                "projection_matrix": p,
+                "projection": p,
+                "type": e,
+            }
             for t, p, e in entries
         ]
     seen = []

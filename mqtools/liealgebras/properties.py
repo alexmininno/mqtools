@@ -207,16 +207,20 @@ def rank_of(algebra: str | Any) -> int:
     raise ValueError(f"Unknown algebra: {algebra}")
 
 
-def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:
+def dynkin_bourbaki_to_slansky(
+    algebra: str | Any, highest_weight: tuple | list
+) -> tuple:
     """Convert a tuple of Dynkin labels from Bourbaki to Slansky numbering.
 
     While identical for the classical algebras (`A_n`, `B_n`, `C_n`, `D_n`)
     and `F_4`, the function maps the specific permutations required for the
-    exceptional algebras `E_6`, `E_7`, `E_8`, and `G_2`.
+    exceptional algebras `E_6`, `E_7`, `E_8`, and `G_2`. Supports composite
+    direct-sum algebras (`" + "`) with either flat or nested component weight
+    tuples.
 
     Args:
-        algebra (str): Simple Lie algebra identifier.
-        highest_weight (tuple): Dynkin label tuple in Bourbaki ordering.
+        algebra (str | Any): Simple or composite Lie algebra identifier.
+        highest_weight (tuple | list): Dynkin label tuple in Bourbaki ordering.
 
     Returns:
         tuple: Dynkin label tuple in Slansky ordering.
@@ -225,6 +229,24 @@ def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:
         highest_weight = tuple(highest_weight)
 
     alg = canonicalize_algebra(algebra)
+    if " + " in alg:
+        comps = [c.strip() for c in alg.split("+") if c.strip()]
+        if len(highest_weight) == len(comps) and all(
+            isinstance(x, (tuple, list)) for x in highest_weight
+        ):
+            return tuple(
+                dynkin_bourbaki_to_slansky(c, w)
+                for c, w in zip(comps, highest_weight, strict=True)
+            )
+        out: list[int] = []
+        offset = 0
+        for c in comps:
+            rk = rank_of(c)
+            sub_w = highest_weight[offset : offset + rk]
+            out.extend(dynkin_bourbaki_to_slansky(c, sub_w))
+            offset += rk
+        return tuple(out)
+
     if alg == "E6":
         # Bourbaki: 1-3-4-5-6 with 2 attached to 3
         # Slansky: 1-2-3-4-5 with 6 attached to 3
@@ -270,14 +292,18 @@ def dynkin_bourbaki_to_slansky(algebra: str, highest_weight: tuple) -> tuple:
     return highest_weight
 
 
-def dynkin_slansky_to_bourbaki(algebra: str, highest_weight: tuple) -> tuple:
+def dynkin_slansky_to_bourbaki(
+    algebra: str | Any, highest_weight: tuple | list
+) -> tuple:
     """Convert a tuple of Dynkin labels from Slansky to Bourbaki numbering.
 
     Applies the inverse permutation to restore standard Bourbaki ordering.
+    Supports composite direct-sum algebras (`" + "`) with either flat or nested
+    component weight tuples.
 
     Args:
-        algebra (str): Simple Lie algebra identifier.
-        highest_weight (tuple): Dynkin label tuple in Slansky ordering.
+        algebra (str | Any): Simple or composite Lie algebra identifier.
+        highest_weight (tuple | list): Dynkin label tuple in Slansky ordering.
 
     Returns:
         tuple: Dynkin label tuple in Bourbaki ordering.
@@ -286,6 +312,24 @@ def dynkin_slansky_to_bourbaki(algebra: str, highest_weight: tuple) -> tuple:
         highest_weight = tuple(highest_weight)
 
     alg = canonicalize_algebra(algebra)
+    if " + " in alg:
+        comps = [c.strip() for c in alg.split("+") if c.strip()]
+        if len(highest_weight) == len(comps) and all(
+            isinstance(x, (tuple, list)) for x in highest_weight
+        ):
+            return tuple(
+                dynkin_slansky_to_bourbaki(c, w)
+                for c, w in zip(comps, highest_weight, strict=True)
+            )
+        out: list[int] = []
+        offset = 0
+        for c in comps:
+            rk = rank_of(c)
+            sub_w = highest_weight[offset : offset + rk]
+            out.extend(dynkin_slansky_to_bourbaki(c, sub_w))
+            offset += rk
+        return tuple(out)
+
     if alg == "E6":
         # Inverse of B -> S
         # B = (S1, S6, S2, S3, S4, S5)
@@ -327,6 +371,7 @@ def find_lie_algebras_by_dimension(
     target_dim: int,
     target_rank: int | None = None,
     include_u1: bool = False,
+    allow_combinations: bool = True,
 ) -> list[str]:
     """Identify Lie algebra combinations of dimension `target_dim`.
 
@@ -336,6 +381,8 @@ def find_lie_algebras_by_dimension(
             rank. Defaults to None.
         include_u1 (bool, optional): Whether to include `u(1)`
             factors. Defaults to False.
+        allow_combinations (bool, optional): If False, restricts results to
+            simple Lie algebras. Defaults to True.
 
     Returns:
         list[str]: Formatted semisimple/reductive Lie algebra strings matching
@@ -359,6 +406,14 @@ def find_lie_algebras_by_dimension(
     for exc in ["G2", "F4", "E6", "E7", "E8"]:
         if dim_of(exc) <= target_dim:
             valid_algebras.append(exc)
+
+    if not allow_combinations:
+        return sorted(
+            a
+            for a in valid_algebras
+            if dim_of(a) == target_dim
+            and (target_rank is None or rank_of(a) == target_rank)
+        )
 
     dims = [dim_of(a) for a in valid_algebras]
     rks = [rank_of(a) for a in valid_algebras]
@@ -421,20 +476,32 @@ def find_lie_algebras_by_dimension(
     return configs
 
 
-def get_slansky_permutation(comps: list) -> list:
+def get_slansky_permutation(comps: list | str | Any) -> list:
     """Return index permutation P mapping Slansky nodes to Bourbaki indices.
 
     `P[i]` is the Bourbaki index corresponding to the `i`-th Slansky node.
     Handles product algebras by shifting the indices of each component.
 
     Args:
-        comps (list): Ordered list of simple or `"U1"` component algebra
-            labels.
+        comps (list | str | Any): Simple or direct-sum algebra string,
+            `RootSpace`, or ordered list of component algebra labels.
 
     Returns:
         list: Zero-based permutation indices mapping Slansky order to Bourbaki
         order.
     """
+    if hasattr(comps, "algebra_id") or isinstance(comps, str):
+        canon = canonicalize_algebra(comps)
+        comps = [s.strip() for s in canon.split("+") if s.strip()]
+    else:
+        normalized_comps = []
+        for c in comps:
+            canon = canonicalize_algebra(c)
+            normalized_comps.extend(
+                [s.strip() for s in canon.split("+") if s.strip()]
+            )
+        comps = normalized_comps
+
     perm = []
     offset = 0
     for c in comps:

@@ -1076,18 +1076,14 @@ class NilpotentOrbitCatalog:
             n = 2 * rank
             parts = cls.get_classical_partitions(n)
             res = [
-                cls.get_orbit(canon, p)
-                for p in parts
-                if cls.dim_usp(n, p) >= 0
+                cls.get_orbit(canon, p) for p in parts if cls.dim_usp(n, p) >= 0
             ]
             return NilpotentOrbitList(res, algebra=canon)
         elif fam in ["B", "D"]:
             n = 2 * rank + 1 if fam == "B" else 2 * rank
             parts = cls.get_classical_partitions(n)
             res = [
-                cls.get_orbit(canon, p)
-                for p in parts
-                if cls.dim_so(n, p) >= 0
+                cls.get_orbit(canon, p) for p in parts if cls.dim_so(n, p) >= 0
             ]
             return NilpotentOrbitList(res, algebra=canon)
 

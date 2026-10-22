@@ -41,11 +41,29 @@ __all__ = [
     "get_conjugate_irrep",
     "get_conjugate_weight",
     "index_of",
+    "irrep",
     "is_complex_irrep",
     "is_real_irrep",
     "resolve_representation",
     "weyl_dimension",
 ]
+
+
+def _flatten_weight_if_nested(weight: tuple | list) -> tuple[int, ...]:
+    """Flatten a nested tuple of component Dynkin weights into a flat tuple.
+
+    Args:
+        weight (tuple | list): Flat or nested component weight sequence.
+
+    Returns:
+        tuple[int, ...]: Flat integer Dynkin weight tuple.
+    """
+    if weight and all(isinstance(x, (tuple, list)) for x in weight):
+        out: list[int] = []
+        for sub in weight:
+            out.extend(int(v) for v in sub)
+        return tuple(out)
+    return tuple(int(x) for x in weight)
 
 
 # ===========================================================================
@@ -58,8 +76,8 @@ class HighestWeight(tuple):
 
     Subclasses `tuple` to maintain exact interoperability with Dynkin
     coordinate arithmetic, sequence unpacking, coordinate indexing, and
-    hashing, while associating canonical representation nomenclature and
-    dimensions.
+    hashing, while associating canonical representation nomenclature,
+    dimensions, and fluent representation methods.
 
     Attributes:
         name (str): Canonical LaTeX/Slansky representation identifier
@@ -102,6 +120,50 @@ class HighestWeight(tuple):
         obj._slansky = slansky
         return obj
 
+    def _require_algebra(self) -> str:
+        """Return `self.algebra` or raise `ValueError` if unbound.
+
+        Returns:
+            str: Canonical Lie algebra identifier bound to `self`.
+
+        Raises:
+            ValueError: If `self.algebra` is empty.
+        """
+        if not self.algebra:
+            raise ValueError(
+                "HighestWeight is not bound to a Lie algebra; "
+                "specify `algebra` or construct via `resolve_representation`."
+            )
+        return self.algebra
+
+    def to_representation(self) -> "Representation":
+        """Promote this `HighestWeight` into a full `Representation` instance.
+
+        Returns:
+            Representation: Instantiated `Representation` bound to
+            `self.algebra`.
+        """
+        alg = self._require_algebra()
+        return Representation(alg, self, slansky=self._slansky)
+
+    def irrep(self) -> "Representation":
+        """Alias for `to_representation` returning a `Representation` instance.
+
+        Returns:
+            Representation: Instantiated `Representation` bound to
+            `self.algebra`.
+        """
+        return self.to_representation()
+
+    @property
+    def highest_weight(self) -> "HighestWeight":
+        """Return `self` for symmetry with `Representation.highest_weight`.
+
+        Returns:
+            HighestWeight: This `HighestWeight` instance.
+        """
+        return self
+
     @property
     def dim(self) -> int:
         """Returns the dimension of the representation.
@@ -110,7 +172,7 @@ class HighestWeight(tuple):
             int: Representation dimension evaluated via the Weyl dimension
                 formula.
         """
-        if not self._dim and self.algebra and " + " not in self.algebra:
+        if not self._dim and self.algebra:
             if self.algebra == "U1":
                 self._dim = 1
             else:
@@ -129,13 +191,22 @@ class HighestWeight(tuple):
         self._dim = value
 
     @property
+    def dimension(self) -> int:
+        """Alias for `dim` returning the dimension of the representation.
+
+        Returns:
+            int: Representation dimension.
+        """
+        return self.dim
+
+    @property
     def name(self) -> str:
         """Returns the canonical Slansky representation name.
 
         Returns:
             str: Canonical Slansky representation name.
         """
-        if not self._name and self.algebra and " + " not in self.algebra:
+        if not self._name and self.algebra:
             if self.algebra == "U1":
                 self._name = str(self[0]) if len(self) == 1 else ""
             else:
@@ -152,6 +223,192 @@ class HighestWeight(tuple):
             value (str): Canonical Slansky representation name.
         """
         self._name = value
+
+    @property
+    def casimir(self) -> sp.Rational:
+        """Return the exact quadratic Casimir invariant `C_2(lambda)`.
+
+        Returns:
+            sp.Rational: Exact quadratic Casimir invariant.
+        """
+        alg = self._require_algebra()
+        return casimir_invariant(alg, tuple(self), slansky=self._slansky)
+
+    @property
+    def index(self) -> int:
+        """Return the Dynkin index of the representation.
+
+        Returns:
+            int: Dynkin index of the representation.
+        """
+        alg = self._require_algebra()
+        return index_of(alg, tuple(self), slansky=self._slansky)
+
+    @property
+    def is_real(self) -> bool:
+        """Return True if the representation is real or pseudo-real.
+
+        Returns:
+            bool: True if self-conjugate (`bar(lambda) == lambda`).
+        """
+        alg = self._require_algebra()
+        return is_real_irrep(alg, tuple(self), slansky=self._slansky)
+
+    @property
+    def is_complex(self) -> bool:
+        """Return True if the representation is complex.
+
+        Returns:
+            bool: True if not self-conjugate (`bar(lambda) != lambda`).
+        """
+        alg = self._require_algebra()
+        return is_complex_irrep(alg, tuple(self), slansky=self._slansky)
+
+    @property
+    def conjugate_weight(self) -> "HighestWeight":
+        """Return the `HighestWeight` of the complex-conjugate representation.
+
+        Returns:
+            HighestWeight: Conjugated highest weight tuple.
+        """
+        alg = self._require_algebra()
+        cw = get_conjugate_weight(alg, tuple(self), slansky=self._slansky)
+        return HighestWeight(
+            cw,
+            dim=self.dim,
+            algebra=alg,
+            slansky=self._slansky,
+        )
+
+    @property
+    def conjugate(self) -> "HighestWeight":
+        """Return the complex-conjugate `HighestWeight`.
+
+        Returns:
+            HighestWeight: Conjugated highest weight tuple with resolved name.
+        """
+        cw = self.conjugate_weight
+        _ = cw.name
+        return cw
+
+    @property
+    def dominant_weights(self) -> list[tuple[int, ...]]:
+        """Return the dominant weight system of this representation.
+
+        Returns:
+            list[tuple[int, ...]]: Dominant weight vectors in Dynkin labels.
+        """
+        return self.to_representation().dominant_weights
+
+    @property
+    def weights(self) -> dict["HighestWeight", int]:
+        """Return the full weight system `{HighestWeight: multiplicity}`.
+
+        Returns:
+            dict[HighestWeight, int]: Weight vectors mapped to multiplicities.
+        """
+        return self.to_representation().weights
+
+    @property
+    def orthogonal_weights(self) -> dict[tuple, int]:
+        """Return the full weight system in the orthogonal basis.
+
+        Returns:
+            dict[tuple, int]: Orthogonal weights mapped to multiplicities.
+        """
+        return self.to_representation().orthogonal_weights
+
+    def weight_multiplicity(
+        self,
+        weight: tuple[int, ...] | list[int],
+        slansky: bool | None = None,
+    ) -> int:
+        """Return the multiplicity of `weight` in this representation.
+
+        Args:
+            weight (tuple[int, ...] | list[int]): Weight vector in Dynkin
+                labels.
+            slansky (bool | None, optional): Convention for `weight`. If `None`,
+                inherits `self._slansky`. Defaults to None.
+
+        Returns:
+            int: Multiplicity of `weight`.
+        """
+        use_slansky = self._slansky if slansky is None else slansky
+        return self.to_representation().weight_multiplicity(
+            weight, slansky=use_slansky
+        )
+
+    def character(self, fugacities: list | tuple | None = None) -> Any:
+        """Compute the character polynomial of this representation.
+
+        Args:
+            fugacities (list | tuple | None, optional): Optional sequence of
+                Cartan fugacities. Defaults to None.
+
+        Returns:
+            Any: Character wrapped in a `SeriesResult`.
+        """
+        return self.to_representation().character(fugacities=fugacities)
+
+    def branch_to(
+        self,
+        target_algebra: str | RootSpace,
+        rule_index: int = 0,
+        slansky: bool = False,
+        *,
+        embedding_type: str | None = None,
+        embedding_index: int | None = None,
+    ) -> Any:
+        """Decompose this representation into irreps of `target_algebra`.
+
+        Args:
+            target_algebra (str | RootSpace): Subalgebra identifier or
+                `RootSpace`.
+            rule_index (int, optional): Legacy alias for `embedding_index`.
+                Defaults to 0.
+            slansky (bool, optional): If True, returns decomposed weights in
+                Slansky numbering. Defaults to False.
+            embedding_type (str | None, optional): Optional filter (`"R"`,
+                `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
+                Defaults to None.
+            embedding_index (int | None, optional): Zero-based index selecting
+                among inequivalent embeddings. Defaults to None.
+
+        Returns:
+            Any: Branched `RepSum` in `target_algebra`.
+        """
+        return self.to_representation().branch_to(
+            target_algebra,
+            rule_index=rule_index,
+            slansky=slansky,
+            embedding_type=embedding_type,
+            embedding_index=embedding_index,
+        )
+
+    def __mul__(self, other: object) -> Any:
+        """Multiply tuple by integer or compute tensor product with an irrep.
+
+        When `other` is an integer, preserves standard `tuple` repetition
+        semantics. When `other` is a `HighestWeight`, `Representation`, or
+        `RepSum`, evaluates the Clebsch--Gordan tensor product decomposition.
+
+        Args:
+            other (object): Right-hand operand (`int`, `HighestWeight`,
+                `Representation`, or `RepSum`).
+
+        Returns:
+            Any: Repeated tuple or `RepSum` tensor product decomposition.
+        """
+        if isinstance(other, int) and not isinstance(other, bool):
+            return super().__mul__(other)
+        if isinstance(other, (HighestWeight, Representation)) or hasattr(
+            other, "root_space"
+        ):
+            from .tensor_products import decompose_product
+
+            return decompose_product(self, other)
+        return NotImplemented
 
     def __repr__(self) -> str:
         """Returns string representation with representation name prefix.
@@ -360,7 +617,11 @@ class Representation:
             slansky = highest_weight.root_space.slansky
             resolved_name = highest_weight._resolved_name
             resolved_dim = highest_weight._resolved_dim
-        elif isinstance(highest_weight, (str, int)):
+        elif isinstance(highest_weight, (str, int)) or (
+            isinstance(highest_weight, (tuple, list))
+            and " + " in self.root_space.algebra
+            and any(isinstance(x, str) for x in highest_weight)
+        ):
             hw_obj = resolve_representation(
                 self.root_space, highest_weight, slansky=slansky
             )
@@ -371,7 +632,7 @@ class Representation:
             if isinstance(highest_weight, HighestWeight):
                 resolved_name = highest_weight._name
                 resolved_dim = highest_weight._dim
-            hw_tuple = tuple(int(x) for x in highest_weight)
+            hw_tuple = _flatten_weight_if_nested(highest_weight)
 
         if slansky != self.root_space.slansky:
             if slansky:
@@ -586,6 +847,7 @@ class Representation:
         Returns:
             int: Multiplicity of `weight` in the representation.
         """
+        weight = _flatten_weight_if_nested(weight)
         dom_w = self.reflect_to_dominant(weight, slansky=slansky)
         if slansky != self.root_space.slansky:
             if slansky:
@@ -628,15 +890,24 @@ class Representation:
         target_algebra: str | RootSpace,
         rule_index: int = 0,
         slansky: bool = False,
+        *,
+        embedding_type: str | None = None,
+        embedding_index: int | None = None,
     ) -> Any:
         """Decomposes the representation into irreps of a subalgebra.
 
         Args:
             target_algebra (str | RootSpace): Subalgebra identifier or
                 `RootSpace` instance.
-            rule_index (int): Index selecting among inequivalent embeddings.
-            slansky (bool): If True, returns decomposed weights in Slansky
-                numbering.
+            rule_index (int, optional): Legacy alias for `embedding_index`.
+                Defaults to 0.
+            slansky (bool, optional): If True, returns decomposed weights in
+                Slansky numbering. Defaults to False.
+            embedding_type (str | None, optional): Optional filter (`"R"`,
+                `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
+                Defaults to None.
+            embedding_index (int | None, optional): Zero-based index selecting
+                among inequivalent embeddings. Defaults to None.
 
         Returns:
             Any: Direct-sum `RepSum` decomposition under `target_algebra`.
@@ -644,11 +915,13 @@ class Representation:
         from .branching_rules import decompose_irrep
 
         use_slansky = slansky or self.root_space.slansky
+        idx = embedding_index if embedding_index is not None else rule_index
         return decompose_irrep(
             self.root_space.algebra,
             canonicalize_algebra(target_algebra),
             tuple(self.highest_weight),
-            rule_index=rule_index,
+            embedding_type=embedding_type,
+            embedding_index=idx,
             slansky=use_slansky,
         )
 
@@ -892,7 +1165,10 @@ class Representation:
             self._multiplicities[dominant_weight] = sp.Rational(1)
             return sp.Rational(1)
 
-        rho = tuple([1] * self.root_space.rank)
+        rho = tuple(
+            1 if self.root_space.cartan_matrix[i, i] > 0 else 0
+            for i in range(self.root_space.rank)
+        )
         lambda_rho = tuple(
             x + y for x, y in zip(self.highest_weight, rho, strict=False)
         )
@@ -961,7 +1237,10 @@ class Representation:
                 while queue:
                     w = queue.popleft()
                     for i in range(self.root_space.rank):
-                        if w[i] != 0:
+                        if (
+                            self.root_space.cartan_matrix[i, i] > 0
+                            and w[i] != 0
+                        ):
                             new_w = self.root_space.weyl_reflect(
                                 w, i, slansky=self.root_space.slansky
                             )
@@ -1007,17 +1286,44 @@ class Representation:
         """Computes tensor product decomposition with another representation.
 
         Args:
-            other (object): Right-hand operand (`Representation`).
+            other (object): Right-hand operand (`Representation`,
+                `HighestWeight`, or `RepSum`).
 
         Returns:
             Any: Direct-sum `RepSum` tensor product decomposition, or
                 `NotImplemented`.
         """
-        if isinstance(other, Representation):
+        if isinstance(other, (Representation, HighestWeight)) or hasattr(
+            other, "root_space"
+        ):
             from .tensor_products import decompose_product
 
             return decompose_product(self, other)
         return NotImplemented
+
+
+def irrep(
+    algebra: str | RootSpace,
+    spec: Any,
+    slansky: bool = False,
+) -> Representation:
+    """Instantiate an irreducible `Representation` of `algebra`.
+
+    Convenience factory accepting Cartan or physics algebra names alongside
+    Dynkin tuples, Slansky dimensional strings (`"27"`, `"27bar"`, `"16_s"`),
+    symbolic aliases (`"fundamental"`, `"adjoint"`, `"spinor"`), or
+    unambiguous integer dimensions.
+
+    Args:
+        algebra (str | RootSpace): Lie algebra identifier or `RootSpace`.
+        spec (Any): Representation specification.
+        slansky (bool, optional): If True, interprets `spec` in the Slansky
+            numbering convention. Defaults to False.
+
+    Returns:
+        Representation: Instantiated `Representation`.
+    """
+    return Representation(algebra, spec, slansky=slansky)
 
 
 # ===========================================================================
@@ -1026,17 +1332,18 @@ class Representation:
 
 
 def _coerce_rs_and_weight(
-    root_space: RootSpace | str | Representation,
+    root_space: RootSpace | str | Representation | HighestWeight,
     highest_weight: Any = None,
     slansky: bool = False,
 ) -> tuple[RootSpace, tuple[int, ...], bool]:
     """Coerces `(root_space, highest_weight)` into `(RootSpace, tuple)`.
 
     Args:
-        root_space (RootSpace | str | Representation): Lie algebra root space,
-            Cartan string, or `Representation` instance.
+        root_space (RootSpace | str | Representation | HighestWeight): Lie
+            algebra root space, Cartan string, `Representation`, or bound
+            `HighestWeight` instance.
         highest_weight (Any): Highest weight tuple, dimension, or label when
-            `root_space` is not a `Representation`.
+            `root_space` is not a `Representation` or bound `HighestWeight`.
         slansky (bool): Whether input coordinates use Slansky numbering.
 
     Returns:
@@ -1045,7 +1352,7 @@ def _coerce_rs_and_weight(
 
     Raises:
         ValueError: If `highest_weight` is omitted when `root_space` is not a
-            `Representation`.
+            `Representation` or bound `HighestWeight`.
     """
     if isinstance(root_space, Representation) and highest_weight is None:
         return (
@@ -1053,20 +1360,30 @@ def _coerce_rs_and_weight(
             tuple(root_space.highest_weight),
             root_space.root_space.slansky,
         )
+    if (
+        isinstance(root_space, HighestWeight)
+        and highest_weight is None
+        and root_space.algebra
+    ):
+        rs = RootSpace(root_space.algebra, slansky=root_space._slansky)
+        return rs, _flatten_weight_if_nested(root_space), root_space._slansky
+
     rs = _coerce_root_space(root_space, slansky=slansky)
     if highest_weight is None:
         raise ValueError("highest_weight specification must be provided.")
-    if isinstance(highest_weight, (str, int, Representation)):
-        hw = tuple(
-            resolve_representation(rs, highest_weight, slansky=slansky)
-        )
+    if isinstance(highest_weight, (str, int, Representation)) or (
+        isinstance(highest_weight, (tuple, list))
+        and " + " in rs.algebra
+        and any(isinstance(x, str) for x in highest_weight)
+    ):
+        hw = tuple(resolve_representation(rs, highest_weight, slansky=slansky))
     else:
-        hw = tuple(int(x) for x in highest_weight)
+        hw = _flatten_weight_if_nested(highest_weight)
     return rs, hw, slansky
 
 
 def weyl_dimension(
-    root_space: RootSpace | str | Representation,
+    root_space: RootSpace | str | Representation | HighestWeight,
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
 ) -> int:
@@ -1077,8 +1394,9 @@ def weyl_dimension(
     roots natively.
 
     Args:
-        root_space (RootSpace | str | Representation): Lie algebra root space
-            instance, algebra string, or `Representation`.
+        root_space (RootSpace | str | Representation | HighestWeight): Lie
+            algebra root space instance, algebra string, `Representation`, or
+            bound `HighestWeight`.
         highest_weight (tuple | list | str | int | None): Highest weight Dynkin
             coefficients or representation spec.
         slansky (bool): If True, interprets labels in Slansky convention.
@@ -1119,7 +1437,7 @@ def weyl_dimension(
 
 
 def casimir_invariant(
-    root_space: RootSpace | str | Representation,
+    root_space: RootSpace | str | Representation | HighestWeight,
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
 ) -> sp.Rational:
@@ -1129,8 +1447,9 @@ def casimir_invariant(
     basis using the Cartan metric `G`.
 
     Args:
-        root_space (RootSpace | str | Representation): Lie algebra root space
-            instance, algebra string, or `Representation`.
+        root_space (RootSpace | str | Representation | HighestWeight): Lie
+            algebra root space instance, algebra string, `Representation`, or
+            bound `HighestWeight`.
         highest_weight (tuple | list | str | int | None): Highest weight Dynkin
             coefficients or representation spec.
         slansky (bool): If True, interprets labels in Slansky convention.
@@ -1151,7 +1470,10 @@ def casimir_invariant(
                 root_space.algebra, highest_weight
             )
     g_sp, _ = _get_metric_matrices(root_space)
-    rho = tuple([1] * root_space.rank)
+    rho = tuple(
+        1 if root_space.cartan_matrix[i, i] > 0 else 0
+        for i in range(root_space.rank)
+    )
     highest_weight_plus_2rho = tuple(
         highest_weight[i] + 2 * rho[i] for i in range(root_space.rank)
     )
@@ -1162,7 +1484,7 @@ def casimir_invariant(
 
 
 def index_of(
-    root_space: RootSpace | str | Representation,
+    root_space: RootSpace | str | Representation | HighestWeight,
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
 ) -> int:
@@ -1171,8 +1493,9 @@ def index_of(
     Evaluates `I = (dim(lambda) / dim(G)) * 2 * C_2(lambda)`.
 
     Args:
-        root_space (RootSpace | str | Representation): Lie algebra root space
-            instance, algebra string, or `Representation`.
+        root_space (RootSpace | str | Representation | HighestWeight): Lie
+            algebra root space instance, algebra string, `Representation`, or
+            bound `HighestWeight`.
         highest_weight (tuple | list | str | int | None): Highest weight Dynkin
             coefficients or representation spec.
         slansky (bool): If True, interprets labels in Slansky convention.
@@ -1213,7 +1536,9 @@ def get_conjugate_weight(
     """Computes highest weight of conjugate representation `bar(lambda)`.
 
     The conjugation automorphism is explicitly applied onto the Dynkin labels,
-    operating natively within the Bourbaki convention.
+    operating natively within the Bourbaki convention. Supports composite
+    direct-sum algebras (`" + "`) with either flat or nested component weight
+    tuples.
 
     Args:
         algebra (str | RootSpace): Cartan identifier or RootSpace of the
@@ -1225,13 +1550,33 @@ def get_conjugate_weight(
 
     Returns:
         tuple: Conjugated highest weight Dynkin coefficients.
-
-    Raises:
-        ValueError: If `algebra` is a direct-product algebra.
     """
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
-        raise ValueError("Products not supported in get_conjugate_weight")
+        comps = [c.strip() for c in algebra.split("+") if c.strip()]
+        if (
+            isinstance(highest_weight, (tuple, list))
+            and len(highest_weight) == len(comps)
+            and all(isinstance(x, (tuple, list)) for x in highest_weight)
+        ):
+            return tuple(
+                get_conjugate_weight(c, w, slansky=slansky)
+                for c, w in zip(comps, highest_weight, strict=True)
+            )
+        if isinstance(highest_weight, (str, int, Representation)):
+            highest_weight = tuple(
+                resolve_representation(algebra, highest_weight, slansky=slansky)
+            )
+        else:
+            highest_weight = _flatten_weight_if_nested(highest_weight)
+        out: list[int] = []
+        offset = 0
+        for c in comps:
+            rk = rank_of(c)
+            sub_w = highest_weight[offset : offset + rk]
+            out.extend(get_conjugate_weight(c, sub_w, slansky=slansky))
+            offset += rk
+        return tuple(out)
 
     if isinstance(highest_weight, (str, int, Representation)):
         highest_weight = tuple(
@@ -1285,8 +1630,8 @@ def get_conjugate_irrep(
     keys `lambda -> bar(lambda)` while preserving multiplicities.
 
     Args:
-        algebra (str | object): Cartan algebra string, `Representation`, or
-            self-contained `RepSum` instance.
+        algebra (str | object): Cartan algebra string, `Representation`,
+            bound `HighestWeight`, or self-contained `RepSum` instance.
         irrep (tuple | object | None): Highest-weight Dynkin tuple or `RepSum`
             instance when `algebra` is a string.
         slansky (bool): If True, interprets and returns Dynkin labels in the
@@ -1301,18 +1646,24 @@ def get_conjugate_irrep(
     """
     if isinstance(algebra, Representation) and irrep is None:
         return algebra.conjugate
+    if isinstance(irrep, Representation):
+        return irrep.conjugate
+    if isinstance(algebra, HighestWeight) and irrep is None and algebra.algebra:
+        return algebra.conjugate
     if hasattr(algebra, "root_space") and isinstance(algebra, dict):
         rep_obj = algebra
         result = type(rep_obj)(rep_obj.root_space)
         alg = rep_obj.root_space.algebra
+        use_slansky = slansky or getattr(rep_obj.root_space, "slansky", False)
         for w, m in rep_obj.items():
-            result[get_conjugate_weight(alg, w)] = m
+            result[get_conjugate_weight(alg, w, slansky=use_slansky)] = m
         return result
     if hasattr(irrep, "root_space") and isinstance(irrep, dict):
         result = type(irrep)(irrep.root_space)
         alg = irrep.root_space.algebra
+        use_slansky = slansky or getattr(irrep.root_space, "slansky", False)
         for w, m in irrep.items():
-            result[get_conjugate_weight(alg, w)] = m
+            result[get_conjugate_weight(alg, w, slansky=use_slansky)] = m
         return result
     if irrep is None:
         raise ValueError("irrep must be provided when algebra is a string.")
@@ -1320,7 +1671,7 @@ def get_conjugate_irrep(
 
 
 def is_real_irrep(
-    algebra: str | RootSpace | Representation,
+    algebra: str | RootSpace | Representation | HighestWeight,
     highest_weight: Any = None,
     slansky: bool = False,
 ) -> bool:
@@ -1329,8 +1680,8 @@ def is_real_irrep(
     Verifies if it is invariant under conjugation `bar(lambda) = lambda`.
 
     Args:
-        algebra (str | RootSpace | Representation): Cartan identifier,
-            RootSpace, or `Representation`.
+        algebra (str | RootSpace | Representation | HighestWeight): Cartan
+            identifier, `RootSpace`, `Representation`, or bound `HighestWeight`.
         highest_weight (tuple | str | int | None): Highest weight Dynkin
             coefficients or representation spec.
         slansky (bool): If True, interprets labels in Slansky convention.
@@ -1341,18 +1692,30 @@ def is_real_irrep(
     """
     if isinstance(algebra, Representation) and highest_weight is None:
         return algebra.is_real
+    if (
+        isinstance(algebra, HighestWeight)
+        and highest_weight is None
+        and algebra.algebra
+    ):
+        return algebra.is_real
     alg = canonicalize_algebra(algebra)
-    if isinstance(highest_weight, (str, int, Representation)):
+    if isinstance(highest_weight, (str, int, Representation)) or (
+        isinstance(highest_weight, (tuple, list))
+        and " + " in alg
+        and any(isinstance(x, str) for x in highest_weight)
+    ):
         highest_weight = tuple(
             resolve_representation(alg, highest_weight, slansky=slansky)
         )
+    else:
+        highest_weight = _flatten_weight_if_nested(highest_weight)
     return tuple(highest_weight) == get_conjugate_weight(
         alg, highest_weight, slansky=slansky
     )
 
 
 def is_complex_irrep(
-    algebra: str | RootSpace | Representation,
+    algebra: str | RootSpace | Representation | HighestWeight,
     highest_weight: Any = None,
     slansky: bool = False,
 ) -> bool:
@@ -1361,8 +1724,8 @@ def is_complex_irrep(
     Verifies if it transforms under conjugation `bar(lambda) != lambda`.
 
     Args:
-        algebra (str | RootSpace | Representation): Cartan identifier,
-            RootSpace, or `Representation`.
+        algebra (str | RootSpace | Representation | HighestWeight): Cartan
+            identifier, `RootSpace`, `Representation`, or bound `HighestWeight`.
         highest_weight (tuple | str | int | None): Highest weight Dynkin
             coefficients or representation spec.
         slansky (bool): If True, interprets labels in Slansky convention.
@@ -1387,13 +1750,14 @@ def adjoint_highest_weight(
 
     Returns:
         tuple: Highest weight Dynkin labels of the adjoint representation.
-
-    Raises:
-        ValueError: If `algebra` is a direct-product algebra.
     """
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
-        raise ValueError("Products not supported in adjoint_highest_weight")
+        comps = [c.strip() for c in algebra.split("+") if c.strip()]
+        out: list[int] = []
+        for c in comps:
+            out.extend(adjoint_highest_weight(c, slansky=slansky))
+        return tuple(out)
 
     if algebra == "U1":
         return (0,)
@@ -1449,6 +1813,12 @@ def _fundamental_highest_weight(
         tuple[int, ...]: Highest weight Dynkin labels of the fundamental irrep.
     """
     algebra = canonicalize_algebra(algebra)
+    if " + " in algebra:
+        comps = [c.strip() for c in algebra.split("+") if c.strip()]
+        out: list[int] = []
+        for c in comps:
+            out.extend(_fundamental_highest_weight(c, slansky=slansky))
+        return tuple(out)
     if algebra == "U1":
         return (1,)
     fam = algebra[0]
@@ -1460,7 +1830,7 @@ def _fundamental_highest_weight(
         if n == 6:
             hw[0] = 1
         elif n == 7:
-            hw[5] = 1
+            hw[6] = 1
         elif n == 8:
             hw[7] = 1
     elif fam == "F":
@@ -1486,9 +1856,7 @@ def _parse_slansky_string(spec: str) -> tuple[int, bool, str, str] | None:
     s = spec.strip()
     is_barred = False
 
-    m_over = re.match(
-        r"^\\(?:overline|bar)\s*\{\s*(\d+)\s*\}(.*)$", s
-    )
+    m_over = re.match(r"^\\(?:overline|bar)\s*\{\s*(\d+)\s*\}(.*)$", s)
     if m_over:
         is_barred = True
         dim_val = int(m_over.group(1))
@@ -1532,6 +1900,9 @@ def resolve_representation(
           `"cospinor"`
         - Integer dimension: `27` (when unambiguous; raises `ValueError`
           listing candidate irreps if ambiguous, e.g., `8_v, 8_s, 8_c` in D_4)
+        - For composite direct-sum algebras (`"A2 + A1 + U1"`), either a flat
+          Dynkin tuple `(1, 0, 1, 2)` or a sequence of per-component specs
+          `((1, 0), (1,), (2,))` or `("3", "2", 2)`.
 
     Args:
         algebra (str | RootSpace): Algebra identifier or `RootSpace`.
@@ -1587,6 +1958,31 @@ def resolve_representation(
             algebra=root_space.algebra,
             slansky=slansky,
         )
+
+    if " + " in alg and isinstance(spec, (tuple, list)):
+        comps = [c.strip() for c in alg.split("+") if c.strip()]
+        if len(spec) == len(comps) and (
+            any(isinstance(x, (tuple, list, str)) for x in spec)
+            or rk != len(comps)
+        ):
+            comp_hws = [
+                resolve_representation(c, s_comp, slansky=slansky)
+                for c, s_comp in zip(comps, spec, strict=True)
+            ]
+            flat_hw: list[int] = []
+            tot_dim = 1
+            comp_names: list[str] = []
+            for ch in comp_hws:
+                flat_hw.extend(int(v) for v in ch)
+                tot_dim *= ch.dim
+                comp_names.append(ch.name)
+            return HighestWeight(
+                tuple(flat_hw),
+                name=f"({', '.join(comp_names)})",
+                dim=tot_dim,
+                algebra=alg,
+                slansky=slansky,
+            )
 
     if isinstance(spec, (tuple, list)):
         if len(spec) != rk:
@@ -1652,8 +2048,14 @@ def resolve_representation(
         s_low = s.lower()
         if s_low in ("trivial", "singlet", "1"):
             hw = (0,) * rk
+            triv_parts = ["0" if c == "U1" else "1" for c in alg.split(" + ")]
+            name_triv = f"({', '.join(triv_parts)})" if " + " in alg else "1"
             return HighestWeight(
-                hw, name="1", dim=1, algebra=root_space.algebra, slansky=slansky
+                hw,
+                name=name_triv,
+                dim=1,
+                algebra=root_space.algebra,
+                slansky=slansky,
             )
         if s_low in ("adjoint", "adj"):
             hw = adjoint_highest_weight(root_space.algebra, slansky=slansky)
@@ -1712,9 +2114,7 @@ def resolve_representation(
                     f"No representation of dimension {dim_val} exists for "
                     f"{root_space.algebra}."
                 )
-            base_str = (
-                rf"\overline{{{dim_val}}}" if is_barred else str(dim_val)
-            )
+            base_str = rf"\overline{{{dim_val}}}" if is_barred else str(dim_val)
             canon_name = f"{base_str}{primes}" + (
                 f"_{{{subscript}}}" if subscript else ""
             )
@@ -1983,7 +2383,8 @@ def find_name_by_highest_weights(
     r"""Generates canonical LaTeX string for a given highest weight.
 
     Enforces LieART/Slansky naming and sorting conventions
-    (e.g., `r"\overline{16}_s"`, `"105'"`).
+    (e.g., `r"\overline{16}_s"`, `"105'"`). Supports composite direct-sum
+    algebras (`" + "`) and `"U1"` factors.
 
     Args:
         algebra (str | RootSpace): Lie algebra string identifier or RootSpace.
@@ -1998,6 +2399,24 @@ def find_name_by_highest_weights(
         root_space = RootSpace(algebra, slansky=slansky)
     else:
         root_space = algebra
+
+    if root_space.algebra == "U1":
+        hw_flat = _flatten_weight_if_nested(highest_weight)
+        return str(hw_flat[0]) if hw_flat else "0"
+
+    if " + " in root_space.algebra:
+        comps = [c.strip() for c in root_space.algebra.split("+") if c.strip()]
+        hw_flat = _flatten_weight_if_nested(highest_weight)
+        comp_names: list[str] = []
+        offset = 0
+        for c in comps:
+            rk = rank_of(c)
+            sub_w = hw_flat[offset : offset + rk]
+            comp_names.append(
+                find_name_by_highest_weights(c, sub_w, slansky=slansky)
+            )
+            offset += rk
+        return f"({', '.join(comp_names)})"
 
     highest_weight = tuple(highest_weight)
     dim = weyl_dimension(root_space, highest_weight, slansky=slansky)

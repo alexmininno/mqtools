@@ -16,7 +16,7 @@ from .properties import (
     rank_of,
 )
 from .representations import HighestWeight, Representation, weyl_dimension
-from .root_space import RootSpace, _coerce_root_space
+from .root_space import RootSpace
 
 
 if TYPE_CHECKING:
@@ -270,11 +270,7 @@ class RepSum(dict):
         Returns:
             str: Formatted Dynkin coordinate tuple string.
         """
-        if (
-            isinstance(w, tuple)
-            and w
-            and all(isinstance(x, tuple) for x in w)
-        ):
+        if isinstance(w, tuple) and w and all(isinstance(x, tuple) for x in w):
             return "(" + ", ".join(str(tuple(x)) for x in w) + ")"
         return str(tuple(w))
 
@@ -318,6 +314,77 @@ class RepSum(dict):
             nm = self._term_name(w)
             out[nm] = out.get(nm, 0) + int(m)
         return out
+
+    @property
+    def names(self) -> list[str]:
+        """Returns canonical Slansky names in sorted display order.
+
+        Returns:
+            list[str]: Canonical Slansky representation names for each summand.
+        """
+        return [
+            self._term_name(w)
+            for w, _ in sorted(self.items(), key=self._sort_key)
+        ]
+
+    @property
+    def conjugate(self) -> "RepSum":
+        """Returns the complex-conjugate `RepSum`.
+
+        Returns:
+            RepSum: Direct sum with every irreducible summand conjugated.
+        """
+        from .representations import get_conjugate_irrep
+
+        return get_conjugate_irrep(self)
+
+    def branch_to(
+        self,
+        target_algebra: str | RootSpace,
+        rule_index: int = 0,
+        slansky: bool = False,
+        *,
+        embedding_type: str | None = None,
+        embedding_index: int | None = None,
+    ) -> "RepSum":
+        """Decompose every summand of this `RepSum` into `target_algebra`.
+
+        Args:
+            target_algebra (str | RootSpace): Subalgebra identifier or
+                `RootSpace`.
+            rule_index (int, optional): Legacy alias for `embedding_index`.
+                Defaults to 0.
+            slansky (bool, optional): If True, returns decomposed weights in
+                Slansky numbering. Defaults to False.
+            embedding_type (str | None, optional): Optional filter (`"R"`,
+                `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
+                Defaults to None.
+            embedding_index (int | None, optional): Zero-based index selecting
+                among inequivalent embeddings. Defaults to None.
+
+        Returns:
+            RepSum: Linearly combined branched representation sum in
+            `target_algebra`.
+
+        Raises:
+            ValueError: If `self.root_space` is `None`.
+        """
+        if self.root_space is None:
+            raise ValueError(
+                "Cannot branch a RepSum without an associated root_space."
+            )
+        from .branching_rules import decompose_irrep
+
+        use_slansky = slansky or self.root_space.slansky
+        idx = embedding_index if embedding_index is not None else rule_index
+        return decompose_irrep(
+            self.root_space.algebra,
+            target_algebra,
+            self,
+            embedding_type=embedding_type,
+            embedding_index=idx,
+            slansky=use_slansky,
+        )
 
     def character(self, fugacities: Any = None) -> "SeriesResult":
         """Evaluates the character of the direct sum as a `SeriesResult`.
@@ -383,11 +450,7 @@ class RepSum(dict):
             tuple[int, int, tuple]: Sort key `(-dim, -sum(weight), weight)`.
         """
         w, _ = item
-        if (
-            isinstance(w, tuple)
-            and w
-            and all(isinstance(x, tuple) for x in w)
-        ):
+        if isinstance(w, tuple) and w and all(isinstance(x, tuple) for x in w):
             flat = tuple(v for chunk in w for v in chunk)
             return (-self._term_dim(w), -sum(flat), flat)
         return (-self._term_dim(w), -sum(w), tuple(w))
@@ -512,9 +575,7 @@ class RepSum(dict):
             return "0"
         terms = []
         for w, m in sorted(self.items(), key=self._sort_key):
-            w_str = (
-                self._term_weight_str(w).replace("(", "{").replace(")", "}")
-            )
+            w_str = self._term_weight_str(w).replace("(", "{").replace(")", "}")
             terms.append(f"{m}*{w_str}")
         return " + ".join(terms)
 
@@ -582,35 +643,50 @@ class RepSum(dict):
                 del res[w]
         return res
 
-    def __rmul__(self, scalar: int) -> "RepSum":
-        """Scale representation multiplicities by an integer scalar.
+    def __rmul__(self, other: Any) -> "RepSum":
+        """Scale multiplicities by an integer or multiply by a representation.
 
         Args:
-            scalar (int): Integer multiplier.
+            other (Any): Integer scalar or representation operand.
 
         Returns:
-            RepSum: Scaled direct sum representation.
+            RepSum: Scaled or tensor-product `RepSum`.
 
         Raises:
-            TypeError: If `scalar` is not an integer.
+            TypeError: If `other` is not an integer or representation object.
         """
-        if not isinstance(scalar, int):
-            raise TypeError("Scalar multiplication must be an integer.")
-        res = RepSum(self.root_space)
-        for w, m in self.items():
-            res[w] = m * scalar
-        return res
+        if isinstance(other, int) and not isinstance(other, bool):
+            res = RepSum(self.root_space)
+            for w, m in self.items():
+                res[w] = m * other
+            return res
+        if isinstance(other, (RepSum, Representation, HighestWeight)):
+            return decompose_product(other, self)
+        raise TypeError(
+            "Multiplication requires an integer scalar or a representation."
+        )
 
-    def __mul__(self, scalar: int) -> "RepSum":
-        """Scale representation multiplicities by an integer scalar.
+    def __mul__(self, other: Any) -> "RepSum":
+        """Scale multiplicities by an integer or compute a tensor product.
 
         Args:
-            scalar (int): Integer multiplier.
+            other (Any): Integer multiplier, `RepSum`, `Representation`, or
+                bound `HighestWeight`.
 
         Returns:
-            RepSum: Scaled direct sum representation.
+            RepSum: Scaled or tensor-product `RepSum`.
+
+        Raises:
+            TypeError: If `other` is not an integer or representation-like
+                object.
         """
-        return self.__rmul__(scalar)
+        if isinstance(other, int) and not isinstance(other, bool):
+            return self.__rmul__(other)
+        if isinstance(other, (RepSum, Representation, HighestWeight)):
+            return decompose_product(self, other)
+        raise TypeError(
+            "Multiplication requires an integer scalar or a representation."
+        )
 
 
 def _repsum_to_slansky(irrep_sum: RepSum) -> RepSum:
@@ -630,11 +706,7 @@ def _repsum_to_slansky(irrep_sum: RepSum) -> RepSum:
 
     new_res = RepSum(slansky_rs)
     for w, m in irrep_sum.items():
-        if (
-            isinstance(w, tuple)
-            and w
-            and all(isinstance(x, tuple) for x in w)
-        ):
+        if isinstance(w, tuple) and w and all(isinstance(x, tuple) for x in w):
             flat_w = tuple(v for chunk in w for v in chunk)
         else:
             flat_w = tuple(w)
@@ -650,6 +722,43 @@ def _repsum_to_slansky(irrep_sum: RepSum) -> RepSum:
     return new_res
 
 
+def _is_bound_rep_like(obj: Any) -> bool:
+    """Return True if `obj` is a bound representation or `RepSum`.
+
+    Args:
+        obj (Any): Candidate object to inspect.
+
+    Returns:
+        bool: True if `obj` carries a bound Lie algebra context.
+    """
+    if isinstance(obj, Representation):
+        return True
+    if isinstance(obj, RepSum) and obj.root_space is not None:
+        return True
+    return bool(isinstance(obj, HighestWeight) and obj.algebra)
+
+
+def _extract_algebra_and_slansky(obj: Any) -> tuple[str, bool]:
+    """Return `(algebra, slansky)` from a bound representation-like object.
+
+    Args:
+        obj (Any): Bound `Representation`, `RepSum`, or `HighestWeight`.
+
+    Returns:
+        tuple[str, bool]: Pair `(algebra, slansky)` extracted from `obj`.
+
+    Raises:
+        ValueError: If `obj` does not carry a bound Lie algebra.
+    """
+    if isinstance(obj, Representation):
+        return obj.root_space.algebra, obj.root_space.slansky
+    if isinstance(obj, RepSum) and obj.root_space is not None:
+        return obj.root_space.algebra, obj.root_space.slansky
+    if isinstance(obj, HighestWeight) and obj.algebra:
+        return obj.algebra, getattr(obj, "_slansky", False)
+    raise ValueError(f"Cannot extract algebra from {obj!r}.")
+
+
 def decompose_product(
     algebra_or_irrep1: Any,
     irrep2_or_spec1: Any,
@@ -661,7 +770,8 @@ def decompose_product(
     Supports both two-argument
     `decompose_product(irrep1, irrep2, slansky=...)` and three-argument
     `decompose_product(algebra, rep1_spec, rep2_spec, slansky=...)`
-    calling conventions.
+    calling conventions, accepting `Representation`, bound `HighestWeight`,
+    or `RepSum` instances (distributing linearly across `RepSum` summands).
 
     Shifts the full weight system of the first representation by the Weyl vector
     and the highest weight of the second representation.
@@ -669,11 +779,10 @@ def decompose_product(
     tracking the parity of the number of reflections to adjust the multiplicity.
 
     Args:
-        algebra_or_irrep1 (Representation | RootSpace | str): First
-            `Representation` instance, or the Lie algebra identifier/RootSpace.
-        irrep2_or_spec1 (Representation | tuple | str | int): Second
-            `Representation` instance (in 2-arg mode) or first representation
-            spec (in 3-arg mode).
+        algebra_or_irrep1 (Any): First representation/sum instance, or the Lie
+            algebra identifier/RootSpace.
+        irrep2_or_spec1 (Any): Second representation/sum instance (in 2-arg
+            mode) or first representation spec (in 3-arg mode).
         spec2_or_slansky (tuple | str | int | bool | None): Second
             representation spec (in 3-arg mode) or `slansky` boolean flag
             (in 2-arg mode).
@@ -687,52 +796,118 @@ def decompose_product(
         ValueError: If `spec2_or_slansky` is omitted in 3-argument mode or if
             the representations belong to different Lie algebras.
     """
-    if isinstance(algebra_or_irrep1, Representation) and isinstance(
-        irrep2_or_spec1, Representation
+    if _is_bound_rep_like(algebra_or_irrep1) and (
+        spec2_or_slansky is None or isinstance(spec2_or_slansky, bool)
     ):
-        irrep1 = algebra_or_irrep1
-        irrep2 = irrep2_or_spec1
+        alg1, sl1 = _extract_algebra_and_slansky(algebra_or_irrep1)
+        if _is_bound_rep_like(irrep2_or_spec1):
+            alg2, sl2 = _extract_algebra_and_slansky(irrep2_or_spec1)
+            if alg1 != alg2:
+                raise ValueError(
+                    "Representations must belong to the same root space."
+                )
+        else:
+            sl2 = sl1
         if isinstance(spec2_or_slansky, bool):
-            slansky = spec2_or_slansky
-    else:
-        if spec2_or_slansky is None:
-            raise ValueError(
-                "When passing an algebra as the first argument, both "
-                "rep1_spec and rep2_spec must be provided."
-            )
-        rs = _coerce_root_space(
-            canonicalize_algebra(algebra_or_irrep1), slansky=False
+            use_slansky = spec2_or_slansky
+        else:
+            use_slansky = slansky or sl1 or sl2
+        return decompose_product(
+            alg1,
+            algebra_or_irrep1,
+            irrep2_or_spec1,
+            slansky=use_slansky,
         )
-        irrep1 = Representation(rs, irrep2_or_spec1, slansky=slansky)
-        irrep2 = Representation(rs, spec2_or_slansky, slansky=slansky)
+
+    if spec2_or_slansky is None:
+        raise ValueError(
+            "When passing an algebra as the first argument, both "
+            "rep1_spec and rep2_spec must be provided."
+        )
+
+    alg_canon = canonicalize_algebra(algebra_or_irrep1)
+    use_slansky = slansky
+    if isinstance(algebra_or_irrep1, RootSpace) and not slansky:
+        use_slansky = algebra_or_irrep1.slansky
+
+    if isinstance(irrep2_or_spec1, RepSum):
+        rs_out = RootSpace(alg_canon, slansky=use_slansky)
+        total = RepSum(rs_out)
+        s1 = (
+            irrep2_or_spec1.root_space.slansky
+            if irrep2_or_spec1.root_space is not None
+            else use_slansky
+        )
+        for w1, m1 in irrep2_or_spec1.items():
+            rep1_obj = Representation(alg_canon, w1, slansky=s1)
+            sub = decompose_product(
+                alg_canon, rep1_obj, spec2_or_slansky, slansky=use_slansky
+            )
+            total = total + (int(m1) * sub)
+        return total
+
+    if isinstance(spec2_or_slansky, RepSum):
+        rs_out = RootSpace(alg_canon, slansky=use_slansky)
+        total = RepSum(rs_out)
+        s2 = (
+            spec2_or_slansky.root_space.slansky
+            if spec2_or_slansky.root_space is not None
+            else use_slansky
+        )
+        for w2, m2 in spec2_or_slansky.items():
+            rep2_obj = Representation(alg_canon, w2, slansky=s2)
+            sub = decompose_product(
+                alg_canon, irrep2_or_spec1, rep2_obj, slansky=use_slansky
+            )
+            total = total + (int(m2) * sub)
+        return total
+
+    rs_b = RootSpace(alg_canon, slansky=False)
+    s1_in = (
+        irrep2_or_spec1.root_space.slansky
+        if isinstance(irrep2_or_spec1, Representation)
+        else getattr(irrep2_or_spec1, "_slansky", use_slansky)
+    )
+    s2_in = (
+        spec2_or_slansky.root_space.slansky
+        if isinstance(spec2_or_slansky, Representation)
+        else getattr(spec2_or_slansky, "_slansky", use_slansky)
+    )
+    irrep1 = Representation(rs_b, irrep2_or_spec1, slansky=s1_in)
+    irrep2 = Representation(rs_b, spec2_or_slansky, slansky=s2_in)
 
     if irrep1.root_space.algebra != irrep2.root_space.algebra:
         raise ValueError("Representations must belong to the same root space.")
 
-    rs = irrep1.root_space
-    system1 = irrep1.generate_full_weight_system()
-    hw2 = np.array(irrep2.highest_weight)
-    rho = np.ones(rs.rank, dtype=int)
+    system1 = irrep1.generate_full_weight_system(slansky=False)
+    hw2 = np.array(irrep2.highest_weight, dtype=int)
+    semisimple_indices = [
+        i for i in range(rs_b.rank) if rs_b.cartan_matrix[i, i] > 0
+    ]
+    rho = np.array(
+        [1 if rs_b.cartan_matrix[i, i] > 0 else 0 for i in range(rs_b.rank)],
+        dtype=int,
+    )
 
-    result = RepSum(rs)
+    result = RepSum(rs_b)
 
     for w, m in system1:
-        xi = np.array(w) + hw2 + rho
+        xi = np.array(w, dtype=int) + hw2 + rho
 
-        curr = tuple(xi)
+        curr = tuple(int(x) for x in xi)
         num_refl = 0
 
-        while not all(x >= 0 for x in curr):
-            for i in range(rs.rank):
+        while not all(curr[i] >= 0 for i in semisimple_indices):
+            for i in semisimple_indices:
                 if curr[i] < 0:
-                    curr = rs.weyl_reflect(curr, i)
+                    curr = rs_b.weyl_reflect(curr, i, slansky=False)
                     num_refl += 1
                     break
 
-        if any(x == 0 for x in curr):
+        if any(curr[i] == 0 for i in semisimple_indices):
             continue
 
-        dom_weight = tuple(int(x - 1) for x in curr)
+        dom_weight = tuple(int(curr[i] - rho[i]) for i in range(rs_b.rank))
 
         contribution = int(m * ((-1) ** num_refl))
         result[dom_weight] = result.get(dom_weight, 0) + contribution
@@ -741,7 +916,7 @@ def decompose_product(
         if result[w] == 0:
             del result[w]
 
-    if slansky:
+    if use_slansky:
         result = _repsum_to_slansky(result)
 
     return result

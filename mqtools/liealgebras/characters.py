@@ -682,7 +682,7 @@ def monomial_coefficient(expr, fugacities, exponents=None):
             f"exponents ({len(exponents)}) do not match."
         )
 
-    res = raw_expr
+    res = sp.expand(raw_expr)
     for v, n in zip(fugs, exponents, strict=False):
         res = res.coeff(v, n)
     return res
@@ -795,6 +795,9 @@ def character_decomposition(
     from mqtools.hilbert_series.result import SeriesResult
     from mqtools.liealgebras.tensor_products import RepSum
 
+    if isinstance(expr, (str, RootSpace)) and fugacities is not None:
+        expr, fugacities = fugacities, expr
+
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
     free_names = (
         {s.name for s in raw_expr.free_symbols}
@@ -869,9 +872,7 @@ def character_decomposition(
             w
             for w in poly_dict
             if all(
-                w[i] >= 0
-                for i in range(rs.rank)
-                if rs.cartan_matrix[i, i] > 0
+                w[i] >= 0 for i in range(rs.rank) if rs.cartan_matrix[i, i] > 0
             )
         ]
         if not dom_ws:
@@ -1765,9 +1766,7 @@ def identify_algebra(
             p_comps = p.split(" + ")
             ss_comps = [c for c in p_comps if c != "U1"]
             has_repeated_ss = len(set(ss_comps)) < len(ss_comps)
-            if len(p_comps) > 3 and not (
-                has_repeated_ss and len(p_comps) <= 5
-            ):
+            if len(p_comps) > 3 and not (has_repeated_ss and len(p_comps) <= 5):
                 continue
             parents.append(p)
 
@@ -1804,7 +1803,7 @@ def identify_algebra(
         for g_alg in parents:
             g_comps = g_alg.split(" + ")
             g_ss = [c for c in g_comps if c != "U1"]
-            if len(g_comps) > 2 and len(set(g_ss)) == len(g_ss):
+            if len(g_ss) > 1 and len(set(g_ss)) == len(g_ss):
                 continue
             if verbose:
                 print(
@@ -1862,9 +1861,7 @@ def identify_algebra(
                     ):
                         continue
 
-                    active_y = [
-                        v for v in y_vars_h if v in c_h.free_symbols
-                    ]
+                    active_y = [v for v in y_vars_h if v in c_h.free_symbols]
                     if len(active_y) == k:
                         # Pre-check term count
                         n_terms_poly = len(expr.args) if expr.is_Add else 1
