@@ -1277,8 +1277,24 @@ class SeriesResult:
                     rs_helper = RepSum(self.algebra)
             for s in self.expr.free_symbols:
                 if s != self.grading_var:
+                    m_chi_alg = re.fullmatch(
+                        r"chi\(([A-Za-z0-9]+),\[([-\d,\s]+)\]\)", s.name
+                    )
                     m_chi = re.fullmatch(r"chi\[([-\d,\s]+)\]", s.name)
-                    if m_chi and rs_helper is not None:
+                    if m_chi_alg:
+                        fac_alg = m_chi_alg.group(1)
+                        w_tuple = tuple(
+                            int(x.strip())
+                            for x in m_chi_alg.group(2).split(",")
+                            if x.strip()
+                        )
+                        if fac_alg in ("U1", "A0"):
+                            sub_map[s] = 1
+                        else:
+                            from ..liealgebras import weyl_dimension
+
+                            sub_map[s] = weyl_dimension(fac_alg, w_tuple)
+                    elif m_chi and rs_helper is not None:
                         w_tuple = tuple(
                             int(x.strip())
                             for x in m_chi.group(1).split(",")
@@ -1781,6 +1797,15 @@ class SeriesResult:
             if isinstance(algebra, str)
             else rs_obj.algebra
         )
+        alg_factors = [a.strip() for a in canon_alg.split("+") if a.strip()]
+        factor_ranks = [
+            1
+            if fac == "U1"
+            else 0
+            if fac == "A0"
+            else RootSpace(fac).rank
+            for fac in alg_factors
+        ]
         zero_hw = (0,) * alg_rank
 
         decomp_dict: dict[Any, RepSum] = {}
@@ -1807,11 +1832,21 @@ class SeriesResult:
                     if all(x == 0 for x in w_flat):
                         term_k += mult
                     else:
-                        label = ",".join(str(x) for x in w_flat)
-                        c_sym = sp.Symbol(f"chi[{label}]")
-                        if c_sym not in chi_syms:
-                            chi_syms.append(c_sym)
-                        term_k += mult * c_sym
+                        prod_sym = sp.Integer(1)
+                        idx = 0
+                        for fac_alg, fac_r in zip(
+                            alg_factors, factor_ranks, strict=False
+                        ):
+                            if fac_r == 0:
+                                continue
+                            w_sub = w_flat[idx : idx + fac_r]
+                            idx += fac_r
+                            label = ",".join(str(x) for x in w_sub)
+                            c_sym = sp.Symbol(f"chi({fac_alg},[{label}])")
+                            if c_sym not in chi_syms:
+                                chi_syms.append(c_sym)
+                            prod_sym *= c_sym
+                        term_k += mult * prod_sym
                 sym_series += term_k * (g_var**k_key)
             elif order_item != 0:
                 m_val = (

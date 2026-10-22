@@ -73,6 +73,75 @@ def _algebra_total_rank(algebra: Any) -> int:
     return total
 
 
+def _default_hw_symbols(
+    algebra: Any, total_rank: int, expr: Any = None
+) -> list[sp.Symbol]:
+    """Generate default highest-weight (`m{a}_{i}`) and `u(1)` (`q{b}`) symbols.
+
+    Assigns `m{a}_1, ..., m{a}_{r_a}` to the `a`-th non-abelian simple Lie
+    algebra factor and `q1, q2, ...` to `U1` factors in the direct sum.
+
+    Args:
+        algebra (Any): Lie algebra string, sequence of factor strings, or
+            `RootSpace` instance.
+        total_rank (int): Expected total Cartan rank.
+        expr (Any, optional): Optional symbolic expression from which existing
+            `sp.Symbol` instances are matched by name. Defaults to `None`.
+
+    Returns:
+        list[sp.Symbol]: Ordered list of highest-weight and `U1` fugacities.
+    """
+    from mqtools.liealgebras.characters import RootSpace
+
+    free_by_name: dict[str, sp.Symbol] = {}
+    if expr is not None and hasattr(expr, "free_symbols"):
+        for s in expr.free_symbols:
+            free_by_name[s.name] = s
+
+    def _sym(name: str) -> sp.Symbol:
+        """Resolve a symbol name against `free_by_name` or construct it.
+
+        Args:
+            name (str): Symbol identifier string.
+
+        Returns:
+            sp.Symbol: Resolved or newly created symbol.
+        """
+        return free_by_name.get(name, sp.Symbol(name))
+
+    if algebra is None:
+        return [_sym(f"m1_{i + 1}") for i in range(total_rank)]
+
+    if isinstance(algebra, str):
+        algs = [a.strip() for a in algebra.split("+") if a.strip()]
+    elif isinstance(algebra, (list, tuple)):
+        algs = list(algebra)
+    else:
+        algs = [algebra]
+
+    syms: list[sp.Symbol] = []
+    alg_idx = 1
+    q_idx = 1
+    for alg in algs:
+        if isinstance(alg, str):
+            if alg == "U1":
+                syms.append(_sym(f"q{q_idx}"))
+                q_idx += 1
+            elif alg == "A0":
+                continue
+            else:
+                r = RootSpace(alg).rank
+                for w_idx in range(1, r + 1):
+                    syms.append(_sym(f"m{alg_idx}_{w_idx}"))
+                alg_idx += 1
+        else:
+            r = int(alg.rank)
+            for w_idx in range(1, r + 1):
+                syms.append(_sym(f"m{alg_idx}_{w_idx}"))
+            alg_idx += 1
+    return syms
+
+
 def highest_weight_generating_function(
     series: Any,
     hw_fugacities: Any = "m",
@@ -250,10 +319,9 @@ def highest_weight_generating_function(
                 inferred_rank = len(first_w)
                 break
 
-    if hw_fugacities is None:
-        hw_fugacities = "m"
-
-    if isinstance(hw_fugacities, str):
+    if hw_fugacities is None or hw_fugacities == "m":
+        hw_syms = _default_hw_symbols(canon_alg or algebra, inferred_rank)
+    elif isinstance(hw_fugacities, str):
         hw_syms = _resolve_symbol_list(
             sp.Integer(1),
             hw_fugacities,
@@ -302,12 +370,16 @@ def highest_weight_generating_function(
         if order_meta is not None
         else max(0, len(deg_pairs) - 1)
     )
+    double_charge_meta = (
+        series.double_charge if isinstance(series, SeriesResult) else False
+    )
     return SeriesResult(
         sp.expand(hwg_poly),
         grading_var=g_var,
         fugacities=hw_syms,
         order=eff_out_order,
         algebra=canon_alg,
+        double_charge=double_charge_meta,
     )
 
 
@@ -416,17 +488,42 @@ def hwg_to_hs(
 
     total_rank = _algebra_total_rank(algebras)
 
-    if hw_fugacities is None:
-        hw_syms = _resolve_symbol_list(
-            raw_expr if not isinstance(raw_expr, list) else sp.Add(*raw_expr),
-            None,
-            grading_var=g_var,
-            expected_rank=total_rank if total_rank > 0 else None,
-            default_prefix="m",
+    expr_for_syms = (
+        raw_expr if not isinstance(raw_expr, list) else sp.Add(*raw_expr)
+    )
+    if (
+        isinstance(expr, SeriesResult)
+        and expr.fugacities
+        and len(expr.fugacities) == total_rank
+        and hw_fugacities in (None, "m")
+    ):
+        hw_syms = list(expr.fugacities)
+    elif hw_fugacities in (None, "m"):
+        default_syms = _default_hw_symbols(
+            algebras, total_rank, expr=expr_for_syms
         )
+        free_names = (
+            {s.name for s in expr_for_syms.free_symbols}
+            if hasattr(expr_for_syms, "free_symbols")
+            else set()
+        )
+        default_names = {s.name for s in default_syms}
+        legacy_names = {
+            f"m{i + 1}" for i in range(total_rank)
+        } | {f"m_{i + 1}" for i in range(total_rank)}
+        if not (free_names & default_names) and (free_names & legacy_names):
+            hw_syms = _resolve_symbol_list(
+                expr_for_syms,
+                "m",
+                grading_var=g_var,
+                expected_rank=total_rank if total_rank > 0 else None,
+                default_prefix="m",
+            )
+        else:
+            hw_syms = default_syms
     else:
         hw_syms = _resolve_symbol_list(
-            raw_expr if not isinstance(raw_expr, list) else sp.Add(*raw_expr),
+            expr_for_syms,
             hw_fugacities,
             grading_var=g_var,
             expected_rank=total_rank if total_rank > 0 else None,

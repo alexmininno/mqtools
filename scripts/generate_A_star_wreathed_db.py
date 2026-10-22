@@ -45,8 +45,9 @@ def process_wreathing(
         dict[str, Any]: Dictionary containing the partition list, quaternionic
         moduli space dimensions $\dim_{\mathbb{H}}\mathcal{M}_C$ and
         $\dim_{\mathbb{H}}\mathcal{M}_H$, subgroup order $|\Gamma|$, cycle
-        list, and serialized Hilbert series and plethystic logarithm expansions
-        (or an `"error"` diagnostic key on failure).
+        list, identified global and manifest symmetry algebras, and serialized
+        Hilbert series, highest weight generating function, and plethystic
+        logarithm expansions (or an `"error"` diagnostic key on failure).
     """
     tail_config, subgroup_cycles, max_order, refine = args
 
@@ -56,6 +57,11 @@ def process_wreathing(
         return {"error": f"Failed to merge partitions {tail_config}: {exc}"}
 
     try:
+        algebra_str = ""
+        manifest_algebra_str = ""
+        hwg_str = ""
+        pl_hwg_str = ""
+
         if refine:
             hs_ref = q.wreathed_hs(
                 order=max_order,
@@ -64,6 +70,14 @@ def process_wreathing(
                 double_charge=True,
             )
             hs = hs_ref.unrefine()
+            match = hs_ref.identify_algebra(depth=3, nodes=q)
+            if match is not None:
+                algebra_str = str(match.algebra)
+                manifest_algebra_str = str(match.manifest_algebra)
+                hwg_val = match.to_hwg()
+                pl_hwg_val = hwg_val.pl(order=2 * max_order)
+                hwg_str = str(hwg_val.collect())
+                pl_hwg_str = str(pl_hwg_val.collect())
         else:
             hs_ref = None
             hs = q.wreathed_hs(
@@ -82,10 +96,14 @@ def process_wreathing(
             "dim_HB": q.dim_hb(),
             "wreathing_group_order": len(subgroup_cycles),
             "wreathing_group": subgroup_cycles,
+            "algebra": algebra_str,
+            "manifest_algebra": manifest_algebra_str,
             "hs": str(hs.collect()),
             "pl": str(pl_val.collect()),
             "hs_refined": str(hs_ref.collect()) if hs_ref is not None else "",
             "pl_refined": str(pl_ref.collect()) if pl_ref is not None else "",
+            "hwg": hwg_str,
+            "pl_hwg": pl_hwg_str,
         }
     except (ValueError, TypeError, KeyError, ArithmeticError, MemoryError) as e:
         if isinstance(e, ValueError) and (

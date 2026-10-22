@@ -285,9 +285,9 @@ assert hwg_d4 == mqtools.highest_weight_generating_function(
 )
 assert hwg_d4.pl()[1] != 0 and hwg_d4.pl()[2] == 0
 
-# Invert the closed-form rational HWG 1/(1 - m2*t) back to the refined HS
+# Invert the closed-form rational HWG 1/(1 - m1_2*t) back to the refined HS
 hs_d4_reconstructed = mqtools.hwg_to_hs(
-    "1 / (1 - m2*t)",
+    "1 / (1 - m1_2*t)",
     "D4",
     hw_fugacities="m",
     fugacities=hs_d4_y.fugacities,
@@ -302,9 +302,13 @@ decomp_comp = match_comp.decompose(hs_comp, as_list=True)
 dec_comp_sr = match_comp.decompose()
 hwg_comp = match_comp.to_hwg()
 print("A2 + U1 character series:    ", dec_comp_sr)
+print("A2 + U1 character LaTeX:     ", dec_comp_sr.to_latex())
+print("A2 + U1 character Math:      ", dec_comp_sr.to_mathematica())
 print("A2 + U1 decomposition at t^1:", decomp_comp[1])
 print("A2 + U1 decomposition at t^2:", decomp_comp[2])
 print("A2 + U1 HWG (up to t^2):     ", hwg_comp)
+print("A2 + U1 HWG LaTeX:           ", hwg_comp.to_latex())
+print("A2 + U1 HWG Mathematica:     ", hwg_comp.to_mathematica())
 print("PL of A2 + U1 HWG:           ", hwg_comp.pl())
 assert dec_comp_sr.unrefine() == hs_comp.unrefine()
 assert decomp_comp[1] == {((0, 0), (0,)): 1, ((1, 1), (0,)): 1}

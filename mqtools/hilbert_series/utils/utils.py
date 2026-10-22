@@ -550,12 +550,35 @@ def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
         return expr
     replacements = {}
     for sym in expr.free_symbols:
+        m_chi_alg = re.fullmatch(
+            r"chi\(([A-Za-z0-9]+),\[([-\d,\s]+)\]\)", sym.name
+        )
+        if m_chi_alg:
+            alg_raw = m_chi_alg.group(1)
+            m_alg = re.fullmatch(r"([A-Za-z]+)(\d+)", alg_raw)
+            alg_tex = (
+                f"{m_alg.group(1)}_{{{m_alg.group(2)}}}"
+                if m_alg
+                else alg_raw
+            )
+            labels = ",".join(
+                x.strip() for x in m_chi_alg.group(2).split(",") if x.strip()
+            )
+            replacements[sym] = sp.Symbol(rf"\chi^{{{alg_tex}}}_{{[{labels}]}}")
+            continue
         m_chi = re.fullmatch(r"chi\[([-\d,\s]+)\]", sym.name)
         if m_chi:
             labels = ",".join(
                 x.strip() for x in m_chi.group(1).split(",") if x.strip()
             )
             replacements[sym] = sp.Symbol(rf"\chi_{{[{labels}]}}")
+            continue
+        m_two = re.fullmatch(r"([a-zA-Z]+)(\d+)_(\d+)", sym.name)
+        if m_two:
+            new_name = (
+                f"{m_two.group(1)}_{{{m_two.group(2)},{m_two.group(3)}}}"
+            )
+            replacements[sym] = sp.Symbol(new_name)
             continue
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:
@@ -579,6 +602,19 @@ def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
         return expr
     replacements = {}
     for sym in expr.free_symbols:
+        m_chi_alg = re.fullmatch(
+            r"chi\(([A-Za-z0-9]+),\[([-\d,\s]+)\]\)", sym.name
+        )
+        if m_chi_alg:
+            alg_sym = sp.Symbol(m_chi_alg.group(1))
+            args = [
+                sp.Integer(int(x.strip()))
+                for x in m_chi_alg.group(2).split(",")
+                if x.strip()
+            ]
+            func = sp.Function("chi")
+            replacements[sym] = func(alg_sym, sp.Tuple(*args))
+            continue
         m_chi = re.fullmatch(r"chi\[([-\d,\s]+)\]", sym.name)
         if m_chi:
             args = [
@@ -588,6 +624,13 @@ def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
             ]
             func = sp.Function("chi")
             replacements[sym] = func(*args)
+            continue
+        m_two = re.fullmatch(r"([a-zA-Z]+)(\d+)_(\d+)", sym.name)
+        if m_two:
+            func = sp.Function(m_two.group(1))
+            replacements[sym] = func(
+                int(m_two.group(2)), int(m_two.group(3))
+            )
             continue
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:

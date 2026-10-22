@@ -227,6 +227,58 @@ def format_partitions(parts_list: list[list[int]]) -> str:
     return r"$\begin{array}{c}" + rows + r"\end{array}$"
 
 
+def _format_single_algebra_latex(alg_str: str) -> str:
+    r"""Format a canonical Lie algebra string into LaTeX math notation.
+
+    Args:
+        alg_str (str): Canonical Lie algebra string such as `"E6"` or
+            `"D4 + U1 + U1"`.
+
+    Returns:
+        str: LaTeX math string (without surrounding `$` delimiters).
+    """
+    factors = [f.strip() for f in alg_str.split("+") if f.strip()]
+    tex_parts: list[str] = []
+    for fac in factors:
+        if fac == "U1":
+            tex_parts.append(r"\mathfrak{u}(1)")
+        else:
+            m = re.fullmatch(r"([A-G])(\d+)", fac)
+            if m:
+                tex_parts.append(rf"{m.group(1)}_{{{m.group(2)}}}")
+            else:
+                tex_parts.append(fac)
+    return r" \oplus ".join(tex_parts)
+
+
+def format_algebra_cell(algebra: str, manifest_algebra: str) -> str:
+    r"""Format enhanced and manifest global symmetry algebras in a stacked cell.
+
+    Places the identified global symmetry algebra on the top line and the
+    manifest subalgebra in parentheses on the line below.
+
+    Args:
+        algebra (str): Identified global symmetry algebra string.
+        manifest_algebra (str): Manifest symmetry subalgebra string.
+
+    Returns:
+        str: LaTeX math mode `array` string, or `"-"` when `algebra` is empty.
+    """
+    if not algebra:
+        return "-"
+    alg_tex = _format_single_algebra_latex(algebra)
+    if manifest_algebra:
+        man_tex = _format_single_algebra_latex(manifest_algebra)
+        return (
+            r"$\begin{array}{c}"
+            + alg_tex
+            + r" \\ ("
+            + man_tex
+            + r")\end{array}$"
+        )
+    return rf"${alg_tex}$"
+
+
 def format_pl_latex(pl_expr: sp.Expr, terms_per_line: int = 3) -> str:
     """Format a plethystic logarithm polynomial into a wrapped LaTeX block.
 
@@ -403,7 +455,11 @@ def generate_latex_table(
 
     latex_code: list[str] = []
     chunk_size = 50
-    header_cols = "Partitions & Quiver & CB & Wr. Group & Wr. Order & PL \\\\"
+    header_cols = (
+        r"Partitions & Quiver & CB & Wr. Group & Wr. Order & "
+        r"$\begin{array}{c}\text{Algebra} \\ (\text{Manifest})\end{array}$ & "
+        r"$\begin{array}{c}\text{PL(HS)} \\ \text{PL(HWG)}\end{array}$ \\"
+    )
 
     for i in range(0, len(all_data), chunk_size):
         chunk = all_data[i : i + chunk_size]
@@ -414,12 +470,12 @@ def generate_latex_table(
                 r" \small",
                 r" \setlength{\tabcolsep}{4pt}",
                 r" \pagestyle{empty}\renewcommand{\arraystretch}{1.2}",
-                r" \begin{longtable}{c|c|c|c|c|c}",
+                r" \begin{longtable}{c|c|c|c|c|c|c}",
                 rf" \label{{{label}_{i // chunk_size}}} {header_cols}",
-                r" \hhline{=|=|=|=|=|=}",
+                r" \hhline{=|=|=|=|=|=|=}",
                 r" \endfirsthead",
                 f" {header_cols}",
-                r" \hhline{=|=|=|=|=|=}",
+                r" \hhline{=|=|=|=|=|=|=}",
                 r" \endhead",
             ]
         )
@@ -443,8 +499,30 @@ def generate_latex_table(
                 tail_perms, len(row["partitions"])
             )
 
+            alg_cell_tex = format_algebra_cell(
+                row.get("algebra", ""), row.get("manifest_algebra", "")
+            )
+
             pl_expr = sp.sympify(row["pl"])
             pl_tex = format_pl_latex(pl_expr)
+
+            pl_hwg_str = row.get("pl_hwg", "")
+            if pl_hwg_str:
+                pl_hwg_expr = sp.sympify(pl_hwg_str)
+                raw_hwg_tex = to_latex(pl_hwg_expr)
+                hwg_terms_per_line = 1 if r"\left(" in raw_hwg_tex else 3
+                pl_hwg_tex = format_pl_latex(
+                    pl_hwg_expr, terms_per_line=hwg_terms_per_line
+                )
+                pl_cell_tex = (
+                    r"$\begin{array}{c}"
+                    + pl_tex[1:-1]
+                    + r" \\ "
+                    + pl_hwg_tex[1:-1]
+                    + r"\end{array}$"
+                )
+            else:
+                pl_cell_tex = pl_tex
 
             quiver_tex = generate_tikz_quiver(
                 row["partitions"], central_node_type
@@ -452,7 +530,8 @@ def generate_latex_table(
 
             latex_code.append(
                 f" {parts_tex} & {quiver_tex} & ${cb}$ & "
-                f"{wr_group_tex} & ${wr_order}$ & {pl_tex} \\\\"
+                f"{wr_group_tex} & ${wr_order}$ & {alg_cell_tex} & "
+                f"{pl_cell_tex} \\\\"
             )
             latex_code.append(r" \hline")
 
