@@ -847,6 +847,19 @@ class SubgroupList(list):
                         if g
                     ):
                         return sg
+            if norm in (
+                "stem_reflection",
+                "triple_transposition",
+                "z2_triple",
+                "triple_z2",
+            ):
+                for sg in self:
+                    if sg.order == 2 and any(
+                        len(g) >= 3 and all(len(c) == 2 for c in g)
+                        for g in sg
+                        if g
+                    ):
+                        return sg
             if norm in ("normal_klein", "klein_normal", "v4_normal"):
                 for sg in self:
                     if sg.order == 4 and sg.name == "Z2 x Z2":
@@ -1376,6 +1389,18 @@ def _resolve_wreathing_group(
             for sg in subgroups:
                 if sg.order == 2 and any(
                     len(g) == 2 and all(len(c) == 2 for c in g) for g in sg if g
+                ):
+                    return list(sg)
+
+        if key in (
+            "stem_reflection",
+            "triple_transposition",
+            "z2_triple",
+            "triple_z2",
+        ):
+            for sg in subgroups:
+                if sg.order == 2 and any(
+                    len(g) >= 3 and all(len(c) == 2 for c in g) for g in sg if g
                 ):
                     return list(sg)
 

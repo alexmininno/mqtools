@@ -98,16 +98,29 @@ def rewrite_in_fugacities(
             string.
     """
     from mqtools.liealgebras.characters import (
+        _orthogonalize_u1_mapping,
         adjoint_character,
+        canonicalize_algebra,
         find_fugacity_mapping,
     )
 
     is_sr = isinstance(series, SeriesResult)
     raw_series = series.expr if is_sr else series
+    resolved_algebra: str | None = None
 
     # Resolve fugacity_map if an identify_algebra dict or algebra name string
     actual_map: dict[Any, Any] = {}
     if isinstance(fugacity_map, dict):
+        if (
+            "manifest_algebra" in fugacity_map
+            or "config" in fugacity_map
+            or "algebra" in fugacity_map
+        ):
+            resolved_algebra = (
+                fugacity_map.get("manifest_algebra")
+                or fugacity_map.get("config")
+                or fugacity_map.get("algebra")
+            )
         if "mapping" in fugacity_map and isinstance(
             fugacity_map["mapping"], dict
         ):
@@ -115,10 +128,15 @@ def rewrite_in_fugacities(
         else:
             raw_map = fugacity_map
     elif isinstance(fugacity_map, str):
-        alg_rank = _algebra_total_rank(fugacity_map)
+        resolved_algebra = canonicalize_algebra(fugacity_map)
+        alg_rank = _algebra_total_rank(resolved_algebra)
         g_var = _resolve_grading_var(series)
-        src_fugs = _resolve_symbol_list(
-            series, fugacities, grading_var=g_var, expected_rank=alg_rank
+        src_fugs = (
+            _resolve_symbol_list(series, None, grading_var=g_var)
+            if fugacities is None
+            else _resolve_symbol_list(
+                series, fugacities, grading_var=g_var, expected_rank=alg_rank
+            )
         )
         tgt_fugs = (
             _resolve_symbol_list(
@@ -145,7 +163,7 @@ def rewrite_in_fugacities(
             if adj_coeff == 0 and sr_temp.expr.has(g_var):
                 adj_coeff = sr_temp[2 if deg == 1 else 1]
 
-        target_adj = adjoint_character(fugacity_map, tgt_fugs)
+        target_adj = adjoint_character(resolved_algebra, tgt_fugs)
         found_map = find_fugacity_mapping(
             sp.sympify(adj_coeff),
             src_fugs,
@@ -156,6 +174,19 @@ def rewrite_in_fugacities(
             raise ValueError(
                 f"Could not find a fugacity mapping from {src_fugs} to "
                 f"algebra '{fugacity_map}'."
+            )
+        if (
+            "U1" in resolved_algebra
+            and not isinstance(raw_series, list)
+            and sr_temp.expr.has(g_var)
+        ):
+            found_map = _orthogonalize_u1_mapping(
+                sr_temp.expr,
+                g_var,
+                deg,
+                resolved_algebra,
+                found_map,
+                tgt_fugs,
             )
         raw_map = found_map
     else:
@@ -212,8 +243,11 @@ def rewrite_in_fugacities(
 
     rewritten = _sub_and_powsimp(raw_series)
     if is_sr:
-        return series._clone(rewritten)
-    return SeriesResult(rewritten)
+        return series._clone(
+            rewritten,
+            algebra=resolved_algebra or series.algebra,
+        )
+    return SeriesResult(rewritten, algebra=resolved_algebra)
 
 
 def decompose_series_characters(
@@ -222,6 +256,10 @@ def decompose_series_characters(
     algebra: Any = None,
     grading_var: str | sp.Symbol | None = None,
     slansky: bool = False,
+    order: int | float | None = None,
+    max_t: int | float | None = None,
+    max_order: int | float | None = None,
+    _return_deg_pairs: bool = False,
 ) -> Any:
     """Decompose a graded series order-by-order into Lie algebra irreps.
 
@@ -236,12 +274,22 @@ def decompose_series_characters(
             list of graded polynomials.
         fugacities (Sequence[sp.Symbol | str] | str | None, optional): Character
             fugacities, or the target `algebra` when `algebra is None`.
-        algebra (str | RootSpace | None, optional): Target Lie algebra (e.g.
-            `"E6"`, `"A2"`). Defaults to `None`.
+        algebra (str | RootSpace | dict | None, optional): Target Lie algebra
+            (e.g. `"E6"`, `"A2"`) or `AlgebraMatch` dictionary. Defaults to
+            `None`.
         grading_var (str | sp.Symbol | None, optional): Grading variable `t` to
             expand over. Defaults to `None` (auto-detected as `t`).
         slansky (bool, optional): If `True`, uses the Slansky convention for
             Dynkin labels. Defaults to `False`.
+        order (int | float | None, optional): Optional maximum `t`-degree to
+            decompose up to. Defaults to `None`.
+        max_t (int | float | None, optional): Alias for `order`. Defaults to
+            `None`.
+        max_order (int | float | None, optional): Alias for `order`. Defaults
+            to `None`.
+        _return_deg_pairs (bool, optional): Internal flag to return
+            `(degree, decomp_dict)` pairs (preserving half-integer powers).
+            Defaults to `False`.
 
     Returns:
         list | dict: Decomposed series where polynomial coefficients are
@@ -250,18 +298,56 @@ def decompose_series_characters(
     Raises:
         ValueError: If the target `algebra` is not specified.
     """
-    from mqtools.liealgebras.characters import character_decomposition
+    from mqtools.liealgebras.characters import (
+        canonicalize_algebra,
+        character_decomposition,
+    )
     from mqtools.liealgebras.root_space import RootSpace
 
+    eff_limit = (
+        order
+        if order is not None
+        else max_t
+        if max_t is not None
+        else max_order
+    )
+
     # Support 2-argument call decompose_series_characters(series, "A2")
-    if algebra is None and isinstance(fugacities, (str, RootSpace)):
+    if algebra is None and (
+        isinstance(fugacities, (str, RootSpace))
+        or (
+            isinstance(fugacities, dict)
+            and (
+                "manifest_algebra" in fugacities
+                or "config" in fugacities
+                or "algebra" in fugacities
+            )
+        )
+    ):
         algebra = fugacities
         fugacities = None
+
+    if isinstance(algebra, dict) and (
+        "manifest_algebra" in algebra
+        or "config" in algebra
+        or "algebra" in algebra
+    ):
+        algebra = (
+            algebra.get("manifest_algebra")
+            or algebra.get("config")
+            or algebra.get("algebra")
+        )
+
+    if algebra is None and isinstance(series, SeriesResult):
+        algebra = series.algebra
 
     if algebra is None:
         raise ValueError(
             "Target 'algebra' must be specified for character decomposition."
         )
+
+    if isinstance(algebra, str):
+        algebra = canonicalize_algebra(algebra)
 
     g_var = _resolve_grading_var(series, grading_var)
     alg_rank = _algebra_total_rank(algebra)
@@ -301,7 +387,7 @@ def decompose_series_characters(
             and not c_raw.free_symbols
             and c_raw in (0, 1)
         ):
-            return int(c_raw)
+            return int(c_raw) if c_raw in (0, 1) else c_raw
         try:
             return character_decomposition(
                 c_raw, resolved_fugs, algebra, slansky=slansky
@@ -318,7 +404,14 @@ def decompose_series_characters(
             return c_raw
 
     if isinstance(series, list):
-        return [_decompose(c) for c in series]
+        sliced = (
+            series[: int(eff_limit) + 1] if eff_limit is not None else series
+        )
+        if _return_deg_pairs:
+            return [
+                (sp.Integer(k), _decompose(c)) for k, c in enumerate(sliced)
+            ]
+        return [_decompose(c) for c in sliced]
 
     raw_expr = series.expr if isinstance(series, SeriesResult) else series
     if (
@@ -326,26 +419,39 @@ def decompose_series_characters(
         and hasattr(raw_expr, "free_symbols")
         and g_var in raw_expr.free_symbols
     ):
-        if _extract_ascending_terms(raw_expr, g_var) is None:
+        asc = _extract_ascending_terms(raw_expr, g_var)
+        if asc is None:
             eff_ord = (
-                series.order
+                int(eff_limit)
+                if eff_limit is not None
+                else series.order
                 if isinstance(series, SeriesResult) and series.order is not None
                 else 6
             )
             expanded = _taylor_expand_rational(raw_expr, g_var, order=eff_ord)
-        else:
-            expanded = sp.expand(raw_expr)
-        max_deg = sp.degree(expanded, gen=g_var)
-        if hasattr(max_deg, "is_number") and max_deg.is_number and max_deg >= 0:
-            return [
-                _decompose(
-                    expanded.subs(g_var, 0)
-                    if k == 0
-                    else expanded.coeff(g_var, k)
-                )
-                for k in range(int(max_deg) + 1)
-            ]
+            asc = _extract_ascending_terms(expanded, g_var)
 
+        if asc is not None:
+            if eff_limit is not None:
+                lim_sym = sp.nsimplify(eff_limit, rational=True)
+                asc = [(d, c) for d, c in asc if d <= lim_sym]
+            if _return_deg_pairs:
+                return [(d, _decompose(c)) for d, c in asc]
+            if all(getattr(d, "is_integer", False) for d, _ in asc):
+                max_deg = (
+                    int(eff_limit)
+                    if eff_limit is not None
+                    else max((int(d) for d, _ in asc if d >= 0), default=0)
+                )
+                coeff_map = {int(d): c for d, c in asc}
+                return [
+                    _decompose(coeff_map.get(k, sp.Integer(0)))
+                    for k in range(max_deg + 1)
+                ]
+            return [_decompose(c) for _, c in asc]
+
+    if _return_deg_pairs:
+        return [(sp.Integer(0), _decompose(raw_expr))]
     return _decompose(raw_expr)
 
 
@@ -444,6 +550,13 @@ def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
         return expr
     replacements = {}
     for sym in expr.free_symbols:
+        m_chi = re.fullmatch(r"chi\[([-\d,\s]+)\]", sym.name)
+        if m_chi:
+            labels = ",".join(
+                x.strip() for x in m_chi.group(1).split(",") if x.strip()
+            )
+            replacements[sym] = sp.Symbol(rf"\chi_{{[{labels}]}}")
+            continue
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:
             new_name = f"{match.group(1)}_{{{match.group(2)}}}"
@@ -466,6 +579,16 @@ def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
         return expr
     replacements = {}
     for sym in expr.free_symbols:
+        m_chi = re.fullmatch(r"chi\[([-\d,\s]+)\]", sym.name)
+        if m_chi:
+            args = [
+                sp.Integer(int(x.strip()))
+                for x in m_chi.group(1).split(",")
+                if x.strip()
+            ]
+            func = sp.Function("chi")
+            replacements[sym] = func(*args)
+            continue
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:
             func = sp.Function(match.group(1))
@@ -918,6 +1041,9 @@ def resum_hilbert_series(
     poly_norm = sp.expand(raw_expr / factor)
 
     order_limit = order - min_degree
+    if any(s != g_var for s in poly_norm.free_symbols):
+        return None
+
     pl_res = pl(poly_norm, [g_var], order=order_limit)
     pl_expr = sp.expand(
         pl_res.expr if isinstance(pl_res, SeriesResult) else pl_res

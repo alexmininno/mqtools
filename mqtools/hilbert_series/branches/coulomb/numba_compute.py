@@ -485,6 +485,9 @@ def compute_dfs_numba_branch(
             continue
 
         d2 = dim2_arr[node_idx, f_idx]
+        if d2 > order_2x:
+            f_idx += 1
+            continue
 
         extra_dim = d2
         ri = ranks[node_idx]
@@ -516,18 +519,25 @@ def compute_dfs_numba_branch(
         curr_s = depth_series[node_idx + 1]
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
+        max_e2 = min(order_2x - d2 + 1, p_coeffs.shape[0])
+        has_nz = False
 
         for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
-            for e2 in range(order_2x + offset + 201):
+            for e2 in range(max_e2):
                 c2 = p_coeffs[e2]
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
                 if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
+                    has_nz = True
+
+        if not has_nz:
+            f_idx += 1
+            continue
 
         node_idx += 1
         f_idx = 0
@@ -606,6 +616,9 @@ def compute_dfs_numba(
             continue
 
         d2 = dim2_arr[node_idx, f_idx]
+        if d2 > order_2x:
+            f_idx += 1
+            continue
 
         extra_dim = d2
         ri = ranks[node_idx]
@@ -637,18 +650,25 @@ def compute_dfs_numba(
         curr_s = depth_series[node_idx + 1]
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
+        max_e2 = min(order_2x - d2 + 1, p_coeffs.shape[0])
+        has_nz = False
 
         for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
-            for e2 in range(order_2x + offset + 201):
+            for e2 in range(max_e2):
                 c2 = p_coeffs[e2]
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
                 if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
+                    has_nz = True
+
+        if not has_nz:
+            f_idx += 1
+            continue
 
         node_idx += 1
         f_idx = 0
@@ -721,12 +741,17 @@ def compute_dfs_parallel_numba(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        for e in range(series_size):
+        max_e0 = min(order_2x - d2_0 + 1, p0_coeffs.shape[0])
+        has_nz0 = False
+        for e in range(max_e0):
             c = p0_coeffs[e]
             if c != 0:
                 e_final = offset + e + d2_0
                 if e_final >= 0 and e_final < series_size:
                     curr_s0[e_final] = c
+                    has_nz0 = True
+        if not has_nz0:
+            continue
         dim_stack[1] = d2_0
 
         if num_nodes > 1:
@@ -757,18 +782,23 @@ def compute_dfs_parallel_numba(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
+            max_e1 = min(order_2x - d2_1 + 1, p1_coeffs.shape[0])
+            has_nz1 = False
             for e1 in range(series_size):
                 c1 = curr_s0[e1]
                 if c1 == 0:
                     continue
 
-                for e2 in range(order_2x + offset + 201):
+                for e2 in range(max_e1):
                     c2 = p1_coeffs[e2]
                     if c2 == 0:
                         continue
                     e_final = e1 + e2 + extra_dim_1
                     if e_final >= 0 and e_final < series_size:
                         curr_s1[e_final] += c1 * c2
+                        has_nz1 = True
+            if not has_nz1:
+                continue
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
         else:
@@ -795,6 +825,9 @@ def compute_dfs_parallel_numba(
                     f_idx = flux_indices[node_idx] + 1
                     continue
                 d2 = dim2_arr[node_idx, f_idx]
+                if d2 > order_2x:
+                    f_idx += 1
+                    continue
                 extra_dim = d2
                 ri = ranks[node_idx]
                 for e_idx in range(len(edge_u)):
@@ -825,17 +858,23 @@ def compute_dfs_parallel_numba(
                 curr_s = depth_series[node_idx + 1]
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
+                max_e2 = min(order_2x - d2 + 1, p_coeffs.shape[0])
+                has_nz = False
                 for e1 in range(series_size):
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + offset + 201):
+                    for e2 in range(max_e2):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
                         if e_final >= 0 and e_final < series_size:
                             curr_s[e_final] += c1 * c2
+                            has_nz = True
+                if not has_nz:
+                    f_idx += 1
+                    continue
                 node_idx += 1
                 f_idx = 0
         else:
@@ -913,24 +952,31 @@ def compute_dfs_refined_numba(
 
     while True:
         if node_idx == num_nodes:
-            packed_w = np.int64(0)
-            for i in range(num_nodes):
-                if weight_offsets[i] < 0:
-                    continue
-                m_vec = flux_arr[i, flux_indices[i]]
-                net_flux = 0
-                for r_idx in range(ranks[i]):
-                    net_flux += m_vec[r_idx]
-                packed_w |= (
-                    np.int64(net_flux + weight_offsets[i]) << weight_shifts[i]
-                )
-
-            if packed_w not in total_res:
-                total_res[packed_w] = np.zeros(order_2x + 1, dtype=np.int64)
-
-            target = total_res[packed_w]
+            has_val = False
             for i in range(order_2x + 1):
-                target[i] += depth_series[num_nodes, i + offset]
+                if depth_series[num_nodes, i + offset] != 0:
+                    has_val = True
+                    break
+            if has_val:
+                packed_w = np.int64(0)
+                for i in range(num_nodes):
+                    if weight_offsets[i] < 0:
+                        continue
+                    m_vec = flux_arr[i, flux_indices[i]]
+                    net_flux = 0
+                    for r_idx in range(ranks[i]):
+                        net_flux += m_vec[r_idx]
+                    packed_w |= (
+                        np.int64(net_flux + weight_offsets[i])
+                        << weight_shifts[i]
+                    )
+
+                if packed_w not in total_res:
+                    total_res[packed_w] = np.zeros(order_2x + 1, dtype=np.int64)
+
+                target = total_res[packed_w]
+                for i in range(order_2x + 1):
+                    target[i] += depth_series[num_nodes, i + offset]
 
             node_idx -= 1
             if node_idx < 0:
@@ -946,6 +992,9 @@ def compute_dfs_refined_numba(
             continue
 
         d2 = dim2_arr[node_idx, f_idx]
+        if d2 > order_2x:
+            f_idx += 1
+            continue
 
         extra_dim = d2
         ri = ranks[node_idx]
@@ -977,18 +1026,24 @@ def compute_dfs_refined_numba(
         curr_s = depth_series[node_idx + 1]
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
+        max_e2 = min(order_2x - d2 + 1, p_coeffs.shape[0])
+        has_nz = False
 
         for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
-            for e2 in range(order_2x + offset + 201):
+            for e2 in range(max_e2):
                 c2 = p_coeffs[e2]
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
                 if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
+                    has_nz = True
+        if not has_nz:
+            f_idx += 1
+            continue
         node_idx += 1
         f_idx = 0
     return total_res
@@ -1072,12 +1127,17 @@ def compute_dfs_parallel_refined_numba(
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        for e in range(series_size):
+        max_e0 = min(order_2x - d2_0 + 1, p0_coeffs.shape[0])
+        has_nz0 = False
+        for e in range(max_e0):
             c = p0_coeffs[e]
             if c != 0:
                 e_final = offset + e + d2_0
                 if e_final >= 0 and e_final < series_size:
                     curr_s0[e_final] = c
+                    has_nz0 = True
+        if not has_nz0:
+            continue
         dim_stack[1] = d2_0
 
         if num_nodes > 1:
@@ -1108,17 +1168,22 @@ def compute_dfs_parallel_refined_numba(
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
+            max_e1 = min(order_2x - d2_1 + 1, p1_coeffs.shape[0])
+            has_nz1 = False
             for e1 in range(series_size):
                 c1 = curr_s0[e1]
                 if c1 == 0:
                     continue
-                for e2 in range(order_2x + offset + 201):
+                for e2 in range(max_e1):
                     c2 = p1_coeffs[e2]
                     if c2 == 0:
                         continue
                     e_final = e1 + e2 + extra_dim_1
                     if e_final >= 0 and e_final < series_size:
                         curr_s1[e_final] += c1 * c2
+                        has_nz1 = True
+            if not has_nz1:
+                continue
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
         else:
@@ -1129,26 +1194,32 @@ def compute_dfs_parallel_refined_numba(
             f_idx = 0
             while True:
                 if node_idx == num_nodes:
-                    packed_w = np.int64(0)
-                    for i in range(num_nodes):
-                        if weight_offsets[i] < 0:
-                            continue
-                        m_vec = flux_arr[i, flux_indices[i]]
-                        net_flux = 0
-                        for r_idx in range(ranks[i]):
-                            net_flux += m_vec[r_idx]
-                        packed_w |= (
-                            np.int64(net_flux + weight_offsets[i])
-                            << weight_shifts[i]
-                        )
-
-                    if packed_w not in local_total_res:
-                        local_total_res[packed_w] = np.zeros(
-                            order_2x + 1, dtype=np.int64
-                        )
-                    target = local_total_res[packed_w]
+                    has_val = False
                     for i in range(order_2x + 1):
-                        target[i] += depth_series[num_nodes, i + offset]
+                        if depth_series[num_nodes, i + offset] != 0:
+                            has_val = True
+                            break
+                    if has_val:
+                        packed_w = np.int64(0)
+                        for i in range(num_nodes):
+                            if weight_offsets[i] < 0:
+                                continue
+                            m_vec = flux_arr[i, flux_indices[i]]
+                            net_flux = 0
+                            for r_idx in range(ranks[i]):
+                                net_flux += m_vec[r_idx]
+                            packed_w |= (
+                                np.int64(net_flux + weight_offsets[i])
+                                << weight_shifts[i]
+                            )
+
+                        if packed_w not in local_total_res:
+                            local_total_res[packed_w] = np.zeros(
+                                order_2x + 1, dtype=np.int64
+                            )
+                        target = local_total_res[packed_w]
+                        for i in range(order_2x + 1):
+                            target[i] += depth_series[num_nodes, i + offset]
 
                     node_idx -= 1
                     if node_idx < start_node:
@@ -1162,6 +1233,9 @@ def compute_dfs_parallel_refined_numba(
                     f_idx = flux_indices[node_idx] + 1
                     continue
                 d2 = dim2_arr[node_idx, f_idx]
+                if d2 > order_2x:
+                    f_idx += 1
+                    continue
                 extra_dim = d2
                 ri = ranks[node_idx]
                 for e_idx in range(len(edge_u)):
@@ -1191,38 +1265,51 @@ def compute_dfs_parallel_refined_numba(
                 curr_s = depth_series[node_idx + 1]
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
+                max_e2 = min(order_2x - d2 + 1, p_coeffs.shape[0])
+                has_nz = False
                 for e1 in range(series_size):
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + offset + 201):
+                    for e2 in range(max_e2):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
                         if e_final >= 0 and e_final < series_size:
                             curr_s[e_final] += c1 * c2
+                            has_nz = True
+                if not has_nz:
+                    f_idx += 1
+                    continue
                 node_idx += 1
                 f_idx = 0
         else:
-            packed_w = np.int64(0)
-            for i in range(num_nodes):
-                if weight_offsets[i] < 0:
-                    continue
-                m_vec = flux_arr[i, flux_indices[i]]
-                net_flux = 0
-                for r_idx in range(ranks[i]):
-                    net_flux += m_vec[r_idx]
-                packed_w |= (
-                    np.int64(net_flux + weight_offsets[i]) << weight_shifts[i]
-                )
-            if packed_w not in local_total_res:
-                local_total_res[packed_w] = np.zeros(
-                    order_2x + 1, dtype=np.int64
-                )
-            target = local_total_res[packed_w]
+            has_val = False
             for i in range(order_2x + 1):
-                target[i] += depth_series[num_nodes, i + offset]
+                if depth_series[num_nodes, i + offset] != 0:
+                    has_val = True
+                    break
+            if has_val:
+                packed_w = np.int64(0)
+                for i in range(num_nodes):
+                    if weight_offsets[i] < 0:
+                        continue
+                    m_vec = flux_arr[i, flux_indices[i]]
+                    net_flux = 0
+                    for r_idx in range(ranks[i]):
+                        net_flux += m_vec[r_idx]
+                    packed_w |= (
+                        np.int64(net_flux + weight_offsets[i])
+                        << weight_shifts[i]
+                    )
+                if packed_w not in local_total_res:
+                    local_total_res[packed_w] = np.zeros(
+                        order_2x + 1, dtype=np.int64
+                    )
+                target = local_total_res[packed_w]
+                for i in range(order_2x + 1):
+                    target[i] += depth_series[num_nodes, i + offset]
 
     final_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
     for task_idx in range(total_tasks):
@@ -1252,6 +1339,7 @@ def compute_dfs_refined_numba_branch(
     weight_offsets: np.ndarray,
     half_integer: int,
     keep_node_flux: int = -1,
+    max_cv_shift: int = 0,
 ) -> Dict:
     """Evaluates refined Coulomb branch Hilbert series via partitioned DFS.
 
@@ -1281,12 +1369,16 @@ def compute_dfs_refined_numba_branch(
             integer).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
+        max_cv_shift (int, optional): Maximum negative conformal dimension
+            shift at the cut vertex. Defaults to `0`.
 
     Returns:
         Dict: Numba typed dictionary mapping packed topological weight keys to
             2D arrays indexed by `(cut_flux_idx, t_power)`.
     """
-    series_size = np.int64(order_2x + offset + 1)
+    eff_order_2x = order_2x + max_cv_shift
+    out_size = np.int64(eff_order_2x + 1)
+    series_size = np.int64(eff_order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
 
@@ -1305,27 +1397,34 @@ def compute_dfs_refined_numba_branch(
 
     while True:
         if node_idx == num_nodes:
-            packed_w = np.int64(0)
-            for i in range(num_nodes):
-                if weight_offsets[i] < 0:
-                    continue
-                m_vec = flux_arr[i, flux_indices[i]]
-                net_flux = 0
-                for r_idx in range(ranks[i]):
-                    net_flux += m_vec[r_idx]
-                packed_w |= (
-                    np.int64(net_flux + weight_offsets[i]) << weight_shifts[i]
-                )
+            has_val = False
+            for i in range(out_size):
+                if depth_series[num_nodes, i + offset] != 0:
+                    has_val = True
+                    break
+            if has_val:
+                packed_w = np.int64(0)
+                for i in range(num_nodes):
+                    if weight_offsets[i] < 0:
+                        continue
+                    m_vec = flux_arr[i, flux_indices[i]]
+                    net_flux = 0
+                    for r_idx in range(ranks[i]):
+                        net_flux += m_vec[r_idx]
+                    packed_w |= (
+                        np.int64(net_flux + weight_offsets[i])
+                        << weight_shifts[i]
+                    )
 
-            if packed_w not in total_res:
-                total_res[packed_w] = np.zeros(
-                    (kf_size, order_2x + 1), dtype=np.int64
-                )
+                if packed_w not in total_res:
+                    total_res[packed_w] = np.zeros(
+                        (kf_size, out_size), dtype=np.int64
+                    )
 
-            target = total_res[packed_w]
-            key_idx = flux_indices[keep_node_flux]
-            for i in range(order_2x + 1):
-                target[key_idx, i] += depth_series[num_nodes, i + offset]
+                target = total_res[packed_w]
+                key_idx = flux_indices[keep_node_flux]
+                for i in range(out_size):
+                    target[key_idx, i] += depth_series[num_nodes, i + offset]
 
             node_idx -= 1
             if node_idx < 0:
@@ -1341,6 +1440,9 @@ def compute_dfs_refined_numba_branch(
             continue
 
         d2 = dim2_arr[node_idx, f_idx]
+        if d2 > eff_order_2x:
+            f_idx += 1
+            continue
 
         extra_dim = d2
         ri = ranks[node_idx]
@@ -1377,18 +1479,24 @@ def compute_dfs_refined_numba_branch(
         curr_s = depth_series[node_idx + 1]
         curr_s[:] = 0
         p_coeffs = coeff_arr[node_idx, f_idx]
+        max_e2 = min(eff_order_2x - d2 + 1, p_coeffs.shape[0])
+        has_nz = False
 
         for e1 in range(series_size):
             c1 = prev_s[e1]
             if c1 == 0:
                 continue
-            for e2 in range(order_2x + offset + 201):
+            for e2 in range(max_e2):
                 c2 = p_coeffs[e2]
                 if c2 == 0:
                     continue
                 e_final = e1 + e2 + extra_dim
                 if 0 <= e_final < series_size:
                     curr_s[e_final] += c1 * c2
+                    has_nz = True
+        if not has_nz:
+            f_idx += 1
+            continue
         node_idx += 1
         f_idx = 0
     return total_res
@@ -1412,6 +1520,7 @@ def compute_dfs_parallel_refined_numba_branch(
     weight_offsets: np.ndarray,
     half_integer: int,
     keep_node_flux: int = -1,
+    max_cv_shift: int = 0,
 ) -> Dict:
     """Evaluates refined Coulomb branch Hilbert series via parallel DFS.
 
@@ -1441,12 +1550,16 @@ def compute_dfs_parallel_refined_numba_branch(
             integer).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
+        max_cv_shift (int, optional): Maximum negative conformal dimension
+            shift at the cut vertex. Defaults to `0`.
 
     Returns:
         Dict: Numba typed dictionary mapping packed topological weight keys to
             2D arrays indexed by `(cut_flux_idx, t_power)`.
     """
-    series_size = np.int64(order_2x + offset + 1)
+    eff_order_2x = order_2x + max_cv_shift
+    out_size = np.int64(eff_order_2x + 1)
+    series_size = np.int64(eff_order_2x + offset + 1)
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
     kf_size = num_fluxes[keep_node_flux]
@@ -1473,23 +1586,28 @@ def compute_dfs_parallel_refined_numba_branch(
 
         flux_indices[0] = f0_idx
         d2_0 = dim2_arr[0, f0_idx]
-        if d2_0 > order_2x:
+        if d2_0 > eff_order_2x:
             continue
 
         curr_s0 = depth_series[1]
         p0_coeffs = coeff_arr[0, f0_idx]
-        for e in range(series_size):
+        max_e0 = min(eff_order_2x - d2_0 + 1, p0_coeffs.shape[0])
+        has_nz0 = False
+        for e in range(max_e0):
             c = p0_coeffs[e]
             if c != 0:
                 e_final = offset + e + d2_0
                 if e_final >= 0 and e_final < series_size:
                     curr_s0[e_final] = c
+                    has_nz0 = True
+        if not has_nz0:
+            continue
         dim_stack[1] = d2_0
 
         if num_nodes > 1:
             flux_indices[1] = f1_idx
             d2_1 = dim2_arr[1, f1_idx]
-            if d2_1 > order_2x:
+            if d2_1 > eff_order_2x:
                 continue
 
             extra_dim_1 = d2_1
@@ -1514,22 +1632,27 @@ def compute_dfs_parallel_refined_numba_branch(
                         >> half_integer
                     )
 
-            if d2_0 + extra_dim_1 > order_2x:
+            if d2_0 + extra_dim_1 > eff_order_2x:
                 continue
 
             curr_s1 = depth_series[2]
             p1_coeffs = coeff_arr[1, f1_idx]
+            max_e1 = min(eff_order_2x - d2_1 + 1, p1_coeffs.shape[0])
+            has_nz1 = False
             for e1 in range(series_size):
                 c1 = curr_s0[e1]
                 if c1 == 0:
                     continue
-                for e2 in range(order_2x + offset + 201):
+                for e2 in range(max_e1):
                     c2 = p1_coeffs[e2]
                     if c2 == 0:
                         continue
                     e_final = e1 + e2 + extra_dim_1
                     if e_final >= 0 and e_final < series_size:
                         curr_s1[e_final] += c1 * c2
+                        has_nz1 = True
+            if not has_nz1:
+                continue
             dim_stack[2] = d2_0 + extra_dim_1
             start_node = 2
         else:
@@ -1540,29 +1663,35 @@ def compute_dfs_parallel_refined_numba_branch(
             f_idx = 0
             while True:
                 if node_idx == num_nodes:
-                    packed_w = np.int64(0)
-                    for i in range(num_nodes):
-                        if weight_offsets[i] < 0:
-                            continue
-                        m_vec = flux_arr[i, flux_indices[i]]
-                        net_flux = 0
-                        for r_idx in range(ranks[i]):
-                            net_flux += m_vec[r_idx]
-                        packed_w |= (
-                            np.int64(net_flux + weight_offsets[i])
-                            << weight_shifts[i]
-                        )
+                    has_val = False
+                    for i in range(out_size):
+                        if depth_series[num_nodes, i + offset] != 0:
+                            has_val = True
+                            break
+                    if has_val:
+                        packed_w = np.int64(0)
+                        for i in range(num_nodes):
+                            if weight_offsets[i] < 0:
+                                continue
+                            m_vec = flux_arr[i, flux_indices[i]]
+                            net_flux = 0
+                            for r_idx in range(ranks[i]):
+                                net_flux += m_vec[r_idx]
+                            packed_w |= (
+                                np.int64(net_flux + weight_offsets[i])
+                                << weight_shifts[i]
+                            )
 
-                    if packed_w not in local_total_res:
-                        local_total_res[packed_w] = np.zeros(
-                            (kf_size, order_2x + 1), dtype=np.int64
-                        )
-                    target = local_total_res[packed_w]
-                    key_idx = flux_indices[keep_node_flux]
-                    for i in range(order_2x + 1):
-                        target[key_idx, i] += depth_series[
-                            num_nodes, i + offset
-                        ]
+                        if packed_w not in local_total_res:
+                            local_total_res[packed_w] = np.zeros(
+                                (kf_size, out_size), dtype=np.int64
+                            )
+                        target = local_total_res[packed_w]
+                        key_idx = flux_indices[keep_node_flux]
+                        for i in range(out_size):
+                            target[key_idx, i] += depth_series[
+                                num_nodes, i + offset
+                            ]
 
                     node_idx -= 1
                     if node_idx < start_node:
@@ -1578,6 +1707,9 @@ def compute_dfs_parallel_refined_numba_branch(
                     continue
 
                 d2 = dim2_arr[node_idx, f_idx]
+                if d2 > eff_order_2x:
+                    f_idx += 1
+                    continue
                 extra_dim = d2
                 ri = ranks[node_idx]
                 for e_idx in range(len(edge_u)):
@@ -1613,20 +1745,53 @@ def compute_dfs_parallel_refined_numba_branch(
                 curr_s = depth_series[node_idx + 1]
                 curr_s[:] = 0
                 p_coeffs = coeff_arr[node_idx, f_idx]
+                max_e2 = min(eff_order_2x - d2 + 1, p_coeffs.shape[0])
+                has_nz = False
 
                 for e1 in range(series_size):
                     c1 = prev_s[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + offset + 201):
+                    for e2 in range(max_e2):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
                         e_final = e1 + e2 + extra_dim
                         if e_final >= 0 and e_final < series_size:
                             curr_s[e_final] += c1 * c2
+                            has_nz = True
+                if not has_nz:
+                    f_idx += 1
+                    continue
                 node_idx += 1
                 f_idx = 0
+        else:
+            has_val = False
+            for i in range(out_size):
+                if depth_series[num_nodes, i + offset] != 0:
+                    has_val = True
+                    break
+            if has_val:
+                packed_w = np.int64(0)
+                for i in range(num_nodes):
+                    if weight_offsets[i] < 0:
+                        continue
+                    m_vec = flux_arr[i, flux_indices[i]]
+                    net_flux = 0
+                    for r_idx in range(ranks[i]):
+                        net_flux += m_vec[r_idx]
+                    packed_w |= (
+                        np.int64(net_flux + weight_offsets[i])
+                        << weight_shifts[i]
+                    )
+                if packed_w not in local_total_res:
+                    local_total_res[packed_w] = np.zeros(
+                        (kf_size, out_size), dtype=np.int64
+                    )
+                target = local_total_res[packed_w]
+                key_idx = flux_indices[keep_node_flux]
+                for i in range(out_size):
+                    target[key_idx, i] += depth_series[num_nodes, i + offset]
 
     merged_res = Dict.empty(key_type=types.int64, value_type=types.int64[:, :])
     for task_res in per_task_results:
@@ -1636,6 +1801,6 @@ def compute_dfs_parallel_refined_numba_branch(
             else:
                 target = merged_res[k]
                 for i in range(kf_size):
-                    for j in range(order_2x + 1):
+                    for j in range(out_size):
                         target[i, j] += v[i, j]
     return merged_res

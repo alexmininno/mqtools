@@ -12,6 +12,7 @@ import sympy as sp
 
 from mqtools.hilbert_series.result import (
     SeriesResult,
+    _extract_ascending_terms,
     _resolve_grading_var,
     _resolve_symbol_list,
 )
@@ -79,6 +80,9 @@ def highest_weight_generating_function(
     algebra: Any = None,
     fugacities: Any = None,
     slansky: bool = False,
+    order: int | float | None = None,
+    max_t: int | float | None = None,
+    max_order: int | float | None = None,
 ) -> SeriesResult:
     """Construct the Highest Weight Generating (HWG) function.
 
@@ -106,14 +110,20 @@ def highest_weight_generating_function(
             explicit symbol sequence. Defaults to `"m"`.
         grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
             Defaults to `None` (resolved from `series` or `"t"`).
-        algebra (str | RootSpace | None, optional): Target Lie algebra used to
-            decompose `series` when `series` is a symbolic expression.
+        algebra (str | RootSpace | dict | None, optional): Target Lie algebra
+            used to decompose `series` when `series` is a symbolic expression.
             Defaults to `None`.
         fugacities (Sequence[sp.Symbol | str] | str | None, optional): Source
             character fugacities used when decomposing a symbolic `series`.
             Defaults to `None` (auto-detected).
         slansky (bool, optional): If `True`, uses Slansky Dynkin label
             ordering during character decomposition. Defaults to `False`.
+        order (int | float | None, optional): Optional maximum `t`-degree to
+            include in the HWG polynomial. Defaults to `None`.
+        max_t (int | float | None, optional): Alias for `order`. Defaults to
+            `None`.
+        max_order (int | float | None, optional): Alias for `order`. Defaults
+            to `None`.
 
     Returns:
         SeriesResult: Highest Weight Generating polynomial wrapped in
@@ -125,26 +135,68 @@ def highest_weight_generating_function(
             length mismatches the number of highest weight fugacity symbols.
     """
     from mqtools.hilbert_series.utils.utils import decompose_series_characters
+    from mqtools.liealgebras.characters import canonicalize_algebra
+
+    if isinstance(algebra, dict) and (
+        "manifest_algebra" in algebra
+        or "config" in algebra
+        or "algebra" in algebra
+    ):
+        algebra = (
+            algebra.get("manifest_algebra")
+            or algebra.get("config")
+            or algebra.get("algebra")
+        )
+
+    if algebra is None and isinstance(series, SeriesResult):
+        algebra = series.algebra
+
+    canon_alg = (
+        canonicalize_algebra(algebra)
+        if isinstance(algebra, str)
+        else None
+    )
+
+    eff_limit = (
+        order
+        if order is not None
+        else max_t
+        if max_t is not None
+        else max_order
+    )
 
     g_var = _resolve_grading_var(series, grading_var)
     order_meta = series.order if isinstance(series, SeriesResult) else None
 
+    deg_pairs: list[tuple[Any, Any]] = []
     if isinstance(series, SeriesResult):
         if series._decompositions is not None:
-            max_k = max(series._decompositions.keys(), default=-1)
-            decomp_series = [
-                series._decompositions.get(k, {}) for k in range(max_k + 1)
+            lim_sym = (
+                sp.nsimplify(eff_limit, rational=True)
+                if eff_limit is not None
+                else None
+            )
+            deg_pairs = [
+                (k, d)
+                for k, d in sorted(series._decompositions.items())
+                if lim_sym is None or k <= lim_sym
             ]
         elif algebra is not None:
-            decomp_series = series.decompose(
+            decomp_sr = series.decompose(
                 algebra,
                 fugacities=fugacities,
                 grading_var=g_var,
                 slansky=slansky,
-                as_list=True,
+                order=eff_limit,
+                as_list=False,
             )
-            if isinstance(decomp_series, dict):
-                decomp_series = [decomp_series]
+            if (
+                isinstance(decomp_sr, SeriesResult)
+                and decomp_sr._decompositions is not None
+            ):
+                deg_pairs = sorted(decomp_sr._decompositions.items())
+            elif isinstance(decomp_sr, dict):
+                deg_pairs = [(sp.Integer(0), decomp_sr)]
         else:
             raise ValueError(
                 "When passing an undecomposed SeriesResult to "
@@ -156,32 +208,43 @@ def highest_weight_generating_function(
                 "When passing a symbolic expression to "
                 "highest_weight_generating_function, please specify 'algebra'."
             )
-        decomp_series = decompose_series_characters(
+        deg_pairs = decompose_series_characters(
             series,
             fugacities=fugacities,
             algebra=algebra,
             grading_var=g_var,
             slansky=slansky,
+            order=eff_limit,
+            _return_deg_pairs=True,
         )
-        if isinstance(decomp_series, dict):
-            decomp_series = [decomp_series]
     elif isinstance(series, dict):
         if (
             series
-            and all(isinstance(k, int) for k in series)
+            and all(isinstance(k, (int, float, sp.Basic)) for k in series)
             and all(isinstance(v, (dict, int)) for v in series.values())
         ):
-            max_k = max(series.keys())
-            decomp_series = [series.get(k, {}) for k in range(max_k + 1)]
+            lim_sym = (
+                sp.nsimplify(eff_limit, rational=True)
+                if eff_limit is not None
+                else None
+            )
+            deg_pairs = [
+                (sp.nsimplify(k, rational=True), v)
+                for k, v in sorted(series.items())
+                if lim_sym is None or sp.nsimplify(k, rational=True) <= lim_sym
+            ]
         else:
-            decomp_series = [series]
+            deg_pairs = [(sp.Integer(0), series)]
     else:
-        decomp_series = list(series)
+        raw_list = list(series)
+        if eff_limit is not None:
+            raw_list = raw_list[: int(eff_limit) + 1]
+        deg_pairs = [(sp.Integer(k), d) for k, d in enumerate(raw_list)]
 
     # Infer expected weight tuple length
     inferred_rank = _algebra_total_rank(algebra)
     if inferred_rank == 0:
-        for order_dict in decomp_series:
+        for _, order_dict in deg_pairs:
             if isinstance(order_dict, dict) and order_dict:
                 first_w = _flatten_tuple(next(iter(order_dict.keys())))
                 inferred_rank = len(first_w)
@@ -207,10 +270,10 @@ def highest_weight_generating_function(
 
     hwg_poly = sp.Integer(0)
 
-    for k, order_dict in enumerate(decomp_series):
+    for k_deg, order_dict in deg_pairs:
         if not isinstance(order_dict, dict):
             if order_dict != 0:
-                hwg_poly += sp.expand(order_dict * (g_var**k))
+                hwg_poly += sp.expand(order_dict * (g_var**k_deg))
             continue
 
         for weight, mult in order_dict.items():
@@ -230,26 +293,34 @@ def highest_weight_generating_function(
             for i, w_val in enumerate(flat_weight):
                 term *= hw_syms[i] ** w_val
 
-            hwg_poly += sp.expand(term * (g_var**k))
+            hwg_poly += sp.expand(term * (g_var**k_deg))
 
+    eff_out_order = (
+        int(eff_limit)
+        if eff_limit is not None
+        else order_meta
+        if order_meta is not None
+        else max(0, len(deg_pairs) - 1)
+    )
     return SeriesResult(
         sp.expand(hwg_poly),
         grading_var=g_var,
         fugacities=hw_syms,
-        order=order_meta
-        if order_meta is not None
-        else max(0, len(decomp_series) - 1),
+        order=eff_out_order,
+        algebra=canon_alg,
     )
 
 
 def hwg_to_hs(
     expr: Any,
-    algebra: Any,
+    algebra: Any = None,
     hw_fugacities: Any = "m",
     fugacities: Any = None,
     grading_var: str | sp.Symbol | None = None,
-    order: int = 10,
+    order: int | None = None,
     as_list: bool = False,
+    max_t: int | None = None,
+    max_order: int | None = None,
 ) -> SeriesResult | list:
     """Invert an HWG function to reconstruct the refined Hilbert series.
 
@@ -261,10 +332,11 @@ def hwg_to_hs(
     character polynomial chi_lambda(z).
 
     Args:
-        expr (SeriesResult | sp.Expr | list[sp.Expr]): HWG polynomial, rational
-            generating function, or coefficient list.
-        algebra (str | list[str] | RootSpace): Lie algebra specification (e.g.
-            `"E6"` or `"A2 + U1"`).
+        expr (SeriesResult | sp.Expr | str | list[sp.Expr]): HWG polynomial,
+            rational generating function, or coefficient list.
+        algebra (str | list[str] | RootSpace | dict | None, optional): Lie
+            algebra specification (e.g. `"E6"` or `"A2 + U1"`). Defaults to
+            `None` (inferred from `expr.algebra` if available).
         hw_fugacities (str | Sequence[sp.Symbol | str], optional): Highest
             weight fugacity prefix (e.g. `"m"`) or symbol sequence. Defaults
             to `"m"`.
@@ -273,25 +345,74 @@ def hwg_to_hs(
             to `None` (generating `z1, ..., zr`).
         grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
             Defaults to `None` (auto-detected).
-        order (int, optional): Series expansion order when `expr` is a
-            rational function. Defaults to `10`.
+        order (int | None, optional): Series expansion order when `expr` is a
+            rational function. Defaults to `10` (or `expr.order`).
         as_list (bool, optional): If `True`, returns the list of coefficient
             polynomials by order. Defaults to `False`.
+        max_t (int | None, optional): Alias for `order`. Defaults to `None`.
+        max_order (int | None, optional): Alias for `order`. Defaults to
+            `None`.
 
     Returns:
         SeriesResult | list[sp.Expr]: Reconstructed refined Hilbert series.
-    """
-    from mqtools.liealgebras.characters import RootSpace, irrep_character
 
-    raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
-    g_var = _resolve_grading_var(expr, grading_var)
+    Raises:
+        ValueError: If `algebra` is not specified and cannot be inferred from
+            `expr`.
+    """
+    from mqtools.liealgebras.characters import (
+        RootSpace,
+        canonicalize_algebra,
+        irrep_character,
+    )
+
+    if isinstance(expr, str):
+        raw_expr: Any = sp.sympify(expr)
+    elif isinstance(expr, SeriesResult):
+        raw_expr = expr.expr
+    else:
+        raw_expr = expr
+
+    if isinstance(algebra, dict) and (
+        "manifest_algebra" in algebra
+        or "config" in algebra
+        or "algebra" in algebra
+    ):
+        algebra = (
+            algebra.get("manifest_algebra")
+            or algebra.get("config")
+            or algebra.get("algebra")
+        )
+    if algebra is None and isinstance(expr, SeriesResult):
+        algebra = expr.algebra
+    if algebra is None:
+        raise ValueError(
+            "Target 'algebra' must be specified for hwg_to_hs."
+        )
+
+    eff_order = (
+        order
+        if order is not None
+        else max_t
+        if max_t is not None
+        else max_order
+        if max_order is not None
+        else expr.order
+        if isinstance(expr, SeriesResult) and expr.order is not None
+        else 10
+    )
+
+    g_var = _resolve_grading_var(raw_expr, grading_var)
 
     if isinstance(algebra, str):
-        algebras = [a.strip() for a in algebra.split("+") if a.strip()]
+        canon_alg = canonicalize_algebra(algebra)
+        algebras = [a.strip() for a in canon_alg.split("+") if a.strip()]
     elif isinstance(algebra, (list, tuple)):
         algebras = list(algebra)
+        canon_alg = None
     else:
         algebras = [algebra]
+        canon_alg = None
 
     total_rank = _algebra_total_rank(algebras)
 
@@ -384,7 +505,12 @@ def hwg_to_hs(
         return sp.expand(res)
 
     if isinstance(raw_expr, list):
-        coeffs = [_replace_in_poly(c) for c in raw_expr]
+        sliced_list = (
+            raw_expr[: int(eff_order) + 1]
+            if order is not None or max_t is not None or max_order is not None
+            else raw_expr
+        )
+        coeffs = [_replace_in_poly(c) for c in sliced_list]
         if as_list:
             return coeffs
         total = sum(c * (g_var**k) for k, c in enumerate(coeffs))
@@ -393,17 +519,14 @@ def hwg_to_hs(
             grading_var=g_var,
             fugacities=fugs,
             order=max(0, len(coeffs) - 1),
+            algebra=canon_alg,
         )
 
     if raw_expr.has(g_var):
-        try:
-            is_poly = raw_expr.is_polynomial(g_var)
-        except (sp.PolynomialError, TypeError, ValueError, AttributeError):
-            is_poly = False
-
-        if not is_poly:
+        asc = _extract_ascending_terms(raw_expr, g_var)
+        if asc is None:
             series_expansion = sp.series(
-                raw_expr, g_var, 0, order + 1
+                raw_expr, g_var, 0, int(eff_order) + 1
             ).removeO()
         else:
             series_expansion = raw_expr
@@ -411,20 +534,42 @@ def hwg_to_hs(
         series_expansion = raw_expr
 
     series_expansion = sp.expand(series_expansion)
+    asc = _extract_ascending_terms(series_expansion, g_var)
+
+    if asc is not None and not as_list:
+        lim_sym = sp.nsimplify(eff_order, rational=True)
+        total = sp.Integer(0)
+        max_seen = 0
+        for deg_val, coeff_expr in asc:
+            if deg_val <= lim_sym:
+                total += _replace_in_poly(coeff_expr) * (g_var**deg_val)
+                if int(deg_val) > max_seen:
+                    max_seen = int(deg_val)
+        return SeriesResult(
+            total,
+            grading_var=g_var,
+            fugacities=fugs,
+            order=max_seen,
+            algebra=canon_alg,
+        )
 
     if series_expansion.has(g_var):
         try:
             max_deg = int(sp.degree(series_expansion, gen=g_var))
         except (sp.PolynomialError, TypeError, ValueError, AttributeError):
-            max_deg = order
+            max_deg = int(eff_order)
     else:
         max_deg = 0
 
-    max_deg = min(max_deg, order)
+    max_deg = min(max_deg, int(eff_order))
 
     coeffs = []
     for k in range(max_deg + 1):
-        c = sp.expand(series_expansion.coeff(g_var, k))
+        c = sp.expand(
+            series_expansion.subs(g_var, 0)
+            if k == 0
+            else series_expansion.coeff(g_var, k)
+        )
         coeffs.append(_replace_in_poly(c))
 
     if as_list:
@@ -436,4 +581,5 @@ def hwg_to_hs(
         grading_var=g_var,
         fugacities=fugs,
         order=max_deg,
+        algebra=canon_alg,
     )

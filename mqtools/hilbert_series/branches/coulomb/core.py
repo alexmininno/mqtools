@@ -340,9 +340,6 @@ def hilbert_series_coulomb_branch(
             half_integer=half_integer,
         )
 
-    if max_flux is None:
-        max_flux = order
-
     eff_refined: bool | Sequence[int] | set[int] = refined
     if fugacities is not None and refined is False and unrefine_nodes is None:
         if isinstance(fugacities, dict):
@@ -524,9 +521,6 @@ def hilbert_series_coulomb_branch_wreathed(
     group_elements = _resolve_wreathing_group(
         quiver, group=group, generators=generators
     )
-
-    if max_flux is None:
-        max_flux = order
 
     eff_refined: bool | Sequence[int] | set[int] = refined
     if fugacities is not None and refined is False and unrefine_nodes is None:

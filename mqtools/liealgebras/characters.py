@@ -10,6 +10,7 @@ import sympy as sp
 from .branching_rules import BranchingEngine
 from .properties import (
     canonicalize_algebra,
+    dim_of,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     find_lie_algebras_by_dimension,
@@ -38,7 +39,7 @@ __all__ = [
 ]
 
 
-def star_product(matrix, fugacities):
+def star_product(matrix, fugacities=None):
     """Evaluate monomial product along weight or root matrix rows.
 
     Given a matrix or iterable `matrix` where each row corresponds to a root or
@@ -50,19 +51,30 @@ def star_product(matrix, fugacities):
         matrix (Iterable[Sequence[int | float]]): Matrix or iterable of
             weight/root vectors, where each row represents integer or rational
             coordinates `(alpha_1, ..., alpha_r)`.
-        fugacities (Sequence[sp.Expr | sp.Symbol] | sp.Expr): Fugacity
-            variables `(x_1, ..., x_r)`. If a single variable or symbol is
-            provided, it is treated as a single-element list.
+        fugacities (Sequence[Any] | sp.Expr | str | None, optional):
+            Fugacity variables `(x_1, ..., x_r)`, string prefix (e.g. `"z"`),
+            or `None` (generating `z1, ..., zr`). Defaults to `None`.
 
     Returns:
         list[sp.Expr]: List of symbolic monomials `prod_i x_i**(alpha_i)`
         evaluated for each row in `matrix`.
     """
-    if not isinstance(fugacities, (list, tuple)):
+    rows = list(matrix)
+    rank = len(rows[0]) if rows else 0
+    if (
+        fugacities is None
+        or isinstance(fugacities, str)
+        or (
+            isinstance(fugacities, (list, tuple))
+            and any(isinstance(v, str) for v in fugacities)
+        )
+    ):
+        fugacities = _coerce_character_fugacities(fugacities, rank)
+    elif not isinstance(fugacities, (list, tuple)):
         fugacities = [fugacities]
 
     result = []
-    for row in matrix:
+    for row in rows:
         term = 1
         for i, val in enumerate(row):
             term *= fugacities[i] ** val
@@ -234,6 +246,18 @@ def _coerce_character_fugacities(
                 ),
             )
             if rank == 0 or len(cands) == rank:
+                return cands
+            if 0 < len(cands) < rank:
+                m_pref = re.match(r"^([a-zA-Z]+)", cands[0].name)
+                pref = m_pref.group(1) if m_pref else default_prefix
+                existing = {s.name for s in cands}
+                idx = 1
+                while len(cands) < rank:
+                    cname = f"{pref}{idx}"
+                    if cname not in existing:
+                        cands.append(_lookup_sym(cname))
+                        existing.add(cname)
+                    idx += 1
                 return cands
         return [_lookup_sym(f"{default_prefix}{i + 1}") for i in range(rank)]
 
@@ -669,6 +693,13 @@ def monomial_coefficient(expr, fugacities, exponents=None):
     if isinstance(fugacities, dict) and exponents is None:
         exponents = list(fugacities.values())
         fugacities = list(fugacities.keys())
+    elif (
+        exponents is None
+        and isinstance(fugacities, (list, tuple))
+        and all(isinstance(x, (int, float, sp.Number)) for x in fugacities)
+    ):
+        exponents = [int(x) for x in fugacities]
+        fugacities = None
     elif isinstance(exponents, (int, float)):
         exponents = [int(exponents)]
 
@@ -973,6 +1004,18 @@ def find_fugacity_mapping(
         target_fugacities, len(source_fugacities), expr=target_expr
     )
 
+    if len(source_fugacities) == len(target_fugacities):
+        id_map = {
+            source_fugacities[i]: target_fugacities[i]
+            for i in range(len(source_fugacities))
+        }
+        try:
+            diff_id = sp.expand(source_expr.subs(id_map) - target_expr)
+            if diff_id == 0 or sp.expand(sp.posify(diff_id)[0]) == 0:
+                return id_map
+        except (TypeError, ValueError, AttributeError, ZeroDivisionError):
+            pass
+
     def extract_exponents(
         expr: sp.Expr, fugacities: list[sp.Symbol]
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -1087,26 +1130,63 @@ def find_fugacity_mapping(
         return None
 
     # If the number of simple roots is less than the number of variables,
-    # it means there are U(1) factors (which have 0 roots).
-    # We augment the basis with the null space to make the matrix square
-    # and invertible.
+    # it means there are U(1) factors (which have 0 roots) or redundant
+    # fugacity combinations. We augment the basis to make the matrix square
+    # and invertible, preferring unimodular standard unit vectors to avoid
+    # spurious fractional exponents.
     final_m = None
-    if len(basis_x) < n_src:
+    if len(basis_x) < n_src and n_src >= n_tgt:
         try:
-            null_x = [
-                np.array(v.tolist(), dtype=float).flatten()
-                for v in sp.Matrix(basis_x).nullspace()
-            ]
+            d_missing_x = n_src - len(basis_x)
+            col_order = sorted(
+                range(n_src),
+                key=lambda c: (
+                    0 if np.all(np.abs(basis_x[:, c]) < 1e-6) else 1,
+                    -c,
+                ),
+            )
+            best_aug_rows = None
+            best_det = float("inf")
+            for comb in itertools.combinations(col_order, d_missing_x):
+                unit_rows = np.zeros((d_missing_x, n_src), dtype=float)
+                for r_i, c_i in enumerate(sorted(comb)):
+                    unit_rows[r_i, c_i] = 1.0
+                cand_aug = np.vstack([basis_x, unit_rows])
+                det_val = abs(float(np.linalg.det(cand_aug)))
+                if det_val > 1e-5 and det_val < best_det - 1e-6:
+                    best_det = det_val
+                    best_aug_rows = unit_rows
+                    if abs(det_val - 1.0) < 1e-6:
+                        break
+
+            if best_aug_rows is None:
+                null_x = [
+                    np.array(v.tolist(), dtype=float).flatten()
+                    for v in sp.Matrix(basis_x).nullspace()
+                ]
+                if len(null_x) == d_missing_x:
+                    best_aug_rows = np.array(null_x)
+
             null_y = [
                 np.array(v.tolist(), dtype=float).flatten()
                 for v in sp.Matrix(basis_y).nullspace()
             ]
             if (
-                len(null_x) + len(basis_x) == n_src
+                best_aug_rows is not None
                 and len(null_y) + len(basis_y) == n_tgt
             ):
-                basis_x_aug = np.vstack([basis_x, np.array(null_x)])
-                null_y_arr = np.array(null_y)
+                basis_x_aug = np.vstack([basis_x, best_aug_rows])
+                extra_zeros = (
+                    [np.zeros(n_tgt, dtype=float) for _ in range(n_src - n_tgt)]
+                    if n_src > n_tgt
+                    else []
+                )
+                tail_y_list = null_y + extra_zeros
+                null_y_arr = (
+                    np.array(tail_y_list, dtype=float)
+                    if tail_y_list
+                    else np.empty((0, n_tgt), dtype=float)
+                )
                 num_roots = len(basis_y)
                 for p_idx in itertools.permutations(range(num_roots)):
                     basis_y_perm = basis_y[list(p_idx)]
@@ -1207,12 +1287,17 @@ def _compute_inverse_monomial_map(
     """
     if not mapping or not source_syms or not target_syms:
         return {}
-    if len(source_syms) != len(target_syms):
-        return {}
+    eff_source = list(source_syms)
+    if len(eff_source) != len(target_syms):
+        active_src = [s for s in eff_source if mapping.get(s) != 1]
+        if len(active_src) == len(target_syms):
+            eff_source = active_src
+        else:
+            return {}
     try:
-        n = len(source_syms)
+        n = len(eff_source)
         mat = sp.zeros(n, n)
-        for i, src_v in enumerate(source_syms):
+        for i, src_v in enumerate(eff_source):
             expr_v = mapping.get(src_v)
             if expr_v is None:
                 return {}
@@ -1225,7 +1310,7 @@ def _compute_inverse_monomial_map(
         inv_map = {}
         for j, tgt_v in enumerate(target_syms):
             val = sp.Integer(1)
-            for i, src_v in enumerate(source_syms):
+            for i, src_v in enumerate(eff_source):
                 val *= src_v ** mat_inv[j, i]
             inv_map[tgt_v] = val
         return inv_map
@@ -1248,6 +1333,7 @@ class AlgebraMatch(dict):
         data: dict,
         source_fugacities: list | None = None,
         target_fugacities: list | None = None,
+        series: object = None,
     ) -> None:
         """Initializes an `AlgebraMatch` from a match dictionary.
 
@@ -1258,9 +1344,19 @@ class AlgebraMatch(dict):
                 symbols. Defaults to `None`.
             target_fugacities (list | None, optional): Ordered target fugacity
                 symbols. Defaults to `None`.
+            series (object, optional): Originating `SeriesResult` or expression
+                to bind for zero-argument `.rewrite()`, `.decompose()`, and
+                `.to_hwg()` calls. Defaults to `None`.
         """
         super().__init__(data)
-        self["algebra"] = self.get("config", "")
+        self._series = series
+        self["algebra"] = self.get("parent") or self.get("config", "")
+        self["manifest_algebra"] = (
+            self.get("manifest_algebra")
+            or self.get("config")
+            or self["algebra"]
+        )
+        self["subalgebra"] = self.get("subalgebra") or self["manifest_algebra"]
         self["forward_map"] = self.get("mapping", {})
         if target_fugacities is not None and "target_fugacities" not in self:
             self["target_fugacities"] = list(target_fugacities)
@@ -1275,19 +1371,40 @@ class AlgebraMatch(dict):
 
     @property
     def algebra(self) -> str:
-        """Returns the identified canonical Lie algebra string.
+        """Returns the identified canonical parent/true Lie algebra string.
 
         Returns:
             str: Canonical Lie algebra string.
         """
-        return self.get("config", "")
+        return self.get("algebra", self.get("config", ""))
+
+    @property
+    def manifest_algebra(self) -> str:
+        """Returns the manifest subalgebra refined by active fugacities.
+
+        Returns:
+            str: Canonical manifest Lie algebra string of rank equal to the
+            number of active fugacities.
+        """
+        return self.get(
+            "manifest_algebra", self.get("config", self.algebra)
+        )
+
+    @property
+    def subalgebra(self) -> str:
+        """Returns the branched subalgebra string in Depth 3/4 identifications.
+
+        Returns:
+            str: Canonical subalgebra string.
+        """
+        return self.get("subalgebra", self.manifest_algebra)
 
     @property
     def config(self) -> str:
-        """Alias for `algebra`.
+        """Returns the matched configuration string.
 
         Returns:
-            str: Canonical Lie algebra string.
+            str: Canonical Lie algebra configuration string.
         """
         return self.get("config", "")
 
@@ -1336,19 +1453,63 @@ class AlgebraMatch(dict):
         """
         return int(self.get("depth", 1))
 
-    def rewrite(self, series: object) -> object:
+    def rewrite(self, series: object = None) -> object:
         """Rewrites `series` in terms of the identified root-space basis.
 
         Args:
-            series (object): Symbolic expression or `SeriesResult` to rewrite
-                in the target fugacity basis.
+            series (object, optional): Symbolic expression or `SeriesResult` to
+                rewrite in the target fugacity basis. Defaults to the bound
+                series when obtained from `SeriesResult.identify_algebra`.
 
         Returns:
             object: Rewritten `SeriesResult` or symbolic expression.
+
+        Raises:
+            ValueError: If `series` is `None` and no series is bound to `self`.
         """
         from mqtools.hilbert_series.utils.utils import rewrite_in_fugacities
 
-        return rewrite_in_fugacities(series, self)
+        tgt = self._series if series is None else series
+        if tgt is None:
+            raise ValueError(
+                "Please pass 'series' to AlgebraMatch.rewrite(series)."
+            )
+        return rewrite_in_fugacities(tgt, self)
+
+    def decompose(self, series: object = None, **kwargs: object) -> object:
+        """Rewrites `series` in the identified basis and decomposes characters.
+
+        Args:
+            series (object, optional): Symbolic expression or `SeriesResult` to
+                rewrite and decompose into irreducible representations of
+                `self.manifest_algebra`. Defaults to the bound series.
+            **kwargs (object): Optional keyword arguments forwarded to
+                `SeriesResult.decompose`.
+
+        Returns:
+            object: Decomposed `SeriesResult` or list of representation sums.
+        """
+        rewritten = self.rewrite(series)
+        return rewritten.decompose(self.manifest_algebra, **kwargs)
+
+    character_decomposition = decompose
+    decompose_characters = decompose
+
+    def to_hwg(self, series: object = None, **kwargs: object) -> object:
+        """Rewrites `series` in the identified basis and evaluates its HWG.
+
+        Args:
+            series (object, optional): Symbolic expression or `SeriesResult` to
+                convert into a Highest Weight Generating function under
+                `self.manifest_algebra`. Defaults to the bound series.
+            **kwargs (object): Optional keyword arguments forwarded to
+                `SeriesResult.to_hwg`.
+
+        Returns:
+            object: Highest Weight Generating `SeriesResult`.
+        """
+        rewritten = self.rewrite(series)
+        return rewritten.to_hwg(self.manifest_algebra, **kwargs)
 
     def _repr_latex_(self) -> str:
         """Returns LaTeX summary of the algebra identification.
@@ -1360,6 +1521,12 @@ class AlgebraMatch(dict):
             f"{sp.latex(k)} \\mapsto {sp.latex(v)}"
             for k, v in self.mapping.items()
         )
+        man_str = (
+            rf",\; \mathfrak{{h}}_{{\text{{manifest}}}} = "
+            rf"\text{{{self.manifest_algebra}}}"
+            if self.manifest_algebra != self.algebra
+            else ""
+        )
         branch = (
             rf",\; \text{{branching}}: {self['branching']}"
             if "branching" in self
@@ -1367,7 +1534,7 @@ class AlgebraMatch(dict):
         )
         return (
             rf"$\text{{AlgebraMatch}}(\mathfrak{{g}} = \text{{{self.algebra}}}"
-            rf"{branch},\; \text{{depth}} = {self.depth},\; "
+            rf"{man_str}{branch},\; \text{{depth}} = {self.depth},\; "
             rf"\{{ {map_items} \}})$"
         )
 
@@ -1383,10 +1550,12 @@ class AlgebraMatch(dict):
             for k, v in self.mapping.items()
         )
         extra = ""
+        if self.manifest_algebra != self.algebra:
+            extra += f" | Manifest: <code>{self.manifest_algebra}</code>"
         if "branching" in self:
-            extra = f" | Branching: <code>{self['branching']}</code>"
+            extra += f" | Branching: <code>{self['branching']}</code>"
         elif "parent" in self:
-            extra = f" | Parent: <code>{self['parent']}</code>"
+            extra += f" | Parent: <code>{self['parent']}</code>"
         return (
             "<div>"
             f"<strong>AlgebraMatch: {self.algebra}</strong> "
@@ -1394,6 +1563,184 @@ class AlgebraMatch(dict):
             f"<table><tbody>{map_rows}</tbody></table>"
             "</div>"
         )
+
+
+def _cartan_constant_term(
+    poly_expr: sp.Expr, fugacities: list[sp.Symbol] | None = None
+) -> int:
+    """Extracts the scalar zero-weight Cartan constant term of a character.
+
+    Args:
+        poly_expr (sp.Expr): Laurent polynomial in fugacity variables.
+        fugacities (list[sp.Symbol] | None, optional): Fugacity symbols to
+            treat as weight variables. If `None`, uses all non-`t` symbols.
+
+    Returns:
+        int: Integer zero-weight multiplicity, or `0` if non-numeric.
+    """
+    exp_p = sp.expand(sp.sympify(poly_expr))
+    if exp_p == 0:
+        return 0
+    fugs_set = (
+        set(fugacities)
+        if fugacities is not None
+        else {s for s in getattr(exp_p, "free_symbols", set()) if s.name != "t"}
+    )
+    terms = exp_p.args if exp_p.is_Add else [exp_p]
+    c0_val = sum(
+        (t_item for t_item in terms if not (t_item.free_symbols & fugs_set)),
+        sp.Integer(0),
+    )
+    try:
+        return int(round(float(c0_val)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _orthogonalize_u1_mapping(
+    series_expr: sp.Expr,
+    g_var: sp.Symbol,
+    adj_deg: int | float | sp.Rational,
+    algebra: str,
+    raw_map: dict,
+    target_syms: list[sp.Symbol],
+) -> dict:
+    """Orthogonalizes `u(1)` fugacity mappings using higher-order series terms.
+
+    When `algebra` is a composite direct sum `g_ss + u(1)^m`, any `u(1)`
+    fugacity `y_u` absent from the spin-1 adjoint character is shifted by
+    `y_u -> y_u * prod_j y_j**(-s_j)` so that higher-order representations
+    charged under `y_u` have zero average Cartan weight under the semisimple
+    simple-root fugacities `y_j`.
+
+    Args:
+        series_expr (sp.Expr): Full graded Hilbert series or PL in `g_var`.
+        g_var (sp.Symbol): Grading variable `t`.
+        adj_deg (int | float | sp.Rational): Spin-1 degree in `g_var`.
+        algebra (str): Canonical composite Lie algebra identifier.
+        raw_map (dict): Forward fugacity substitution dictionary.
+        target_syms (list[sp.Symbol]): Ordered target simple-root and `u(1)`
+            fugacities.
+
+    Returns:
+        dict: Updated forward fugacity substitution dictionary.
+    """
+    if (
+        series_expr is None
+        or not hasattr(series_expr, "free_symbols")
+        or g_var not in series_expr.free_symbols
+    ):
+        return raw_map
+    canon_alg = canonicalize_algebra(algebra)
+    comps = [c.strip() for c in canon_alg.split("+") if c.strip()]
+    if "U1" not in comps or all(c == "U1" for c in comps):
+        return raw_map
+
+    ss_vars: list[sp.Symbol] = []
+    u1_vars: list[sp.Symbol] = []
+    idx = 0
+    for comp in comps:
+        r_c = 1 if comp == "U1" else rank_of(comp)
+        if idx + r_c <= len(target_syms):
+            if comp == "U1":
+                u1_vars.extend(target_syms[idx : idx + r_c])
+            else:
+                ss_vars.extend(target_syms[idx : idx + r_c])
+        idx += r_c
+    if not ss_vars or not u1_vars:
+        return raw_map
+
+    from mqtools.hilbert_series.result import _extract_ascending_terms
+
+    asc = _extract_ascending_terms(sp.expand(series_expr), g_var)
+    if not asc:
+        return raw_map
+
+    free_by_name = {s.name: s for s in series_expr.free_symbols}
+    updated_map = dict(raw_map)
+    adj_deg_rat = sp.nsimplify(adj_deg, rational=True)
+
+    for u_idx, y_u in enumerate(u1_vars):
+        for deg_val, coeff_expr in asc:
+            if deg_val <= 0 or deg_val == adj_deg_rat:
+                continue
+            sub_map = {
+                (
+                    free_by_name.get(k.name, k)
+                    if isinstance(k, sp.Symbol)
+                    else k
+                ): v
+                for k, v in updated_map.items()
+            }
+            c_sub = sp.expand(coeff_expr.subs(sub_map))
+            pos_e, reps = sp.posify(c_sub)
+            c_sub = sp.expand(sp.powsimp(pos_e).subs(reps))
+            if y_u not in c_sub.free_symbols:
+                continue
+
+            terms = c_sub.args if c_sub.is_Add else [c_sub]
+            sectors: dict[
+                tuple[sp.Rational, ...], list[tuple[float, list[float]]]
+            ] = {}
+            for term in terms:
+                p_dict = term.as_powers_dict()
+                q_tuple = tuple(
+                    sp.nsimplify(p_dict.get(yv, 0), rational=True)
+                    for yv in u1_vars
+                )
+                if q_tuple[u_idx] == 0:
+                    continue
+                c_term = term
+                for yv in ss_vars + u1_vars:
+                    pw = p_dict.get(yv, 0)
+                    if pw != 0:
+                        c_term = c_term / (yv**pw)
+                try:
+                    c_val = float(sp.simplify(c_term))
+                except (TypeError, ValueError):
+                    c_val = 1.0
+                ss_exps = [float(p_dict.get(yv, 0)) for yv in ss_vars]
+                sectors.setdefault(q_tuple, []).append((c_val, ss_exps))
+
+            if not sectors:
+                continue
+
+            best_q_tuple = sorted(
+                sectors.keys(),
+                key=lambda qt: (
+                    sum(1 for i, qv in enumerate(qt) if i != u_idx and qv != 0),
+                    0 if qt[u_idx] > 0 else 1,
+                    abs(float(qt[u_idx])),
+                ),
+            )[0]
+            q_val = best_q_tuple[u_idx]
+            sector_terms = sectors[best_q_tuple]
+            total_w = sum(c_val for c_val, _ in sector_terms)
+            if abs(total_w) < 1e-9:
+                continue
+
+            shift_factor = sp.Integer(1)
+            valid_shift = True
+            for j, y_j in enumerate(ss_vars):
+                w_exp = sum(c_val * exps[j] for c_val, exps in sector_terms)
+                s_rat = sp.Rational(
+                    str(round(w_exp / (float(q_val) * total_w), 6))
+                ).limit_denominator(12)
+                if abs(float(s_rat) - w_exp / (float(q_val) * total_w)) > 1e-4:
+                    valid_shift = False
+                    break
+                if s_rat != 0:
+                    shift_factor *= y_j ** (-s_rat)
+
+            if valid_shift and shift_factor != 1:
+                for k_src, v_expr in list(updated_map.items()):
+                    if hasattr(v_expr, "subs") and y_u in v_expr.free_symbols:
+                        new_v = v_expr.subs(y_u, y_u * shift_factor)
+                        pos_v, reps_v = sp.posify(new_v)
+                        updated_map[k_src] = sp.powsimp(pos_v).subs(reps_v)
+            break
+
+    return updated_map
 
 
 def identify_algebra(
@@ -1405,6 +1752,9 @@ def identify_algebra(
     allow_inverses: bool = False,
     return_all: bool = False,
     verbose: bool = False,
+    power: int | float | None = None,
+    use_pl: bool = False,
+    _full_series: tuple | None = None,
 ):
     """Identify Lie algebra and evaluate fugacity isomorphism map.
 
@@ -1445,6 +1795,16 @@ def identify_algebra(
             to False.
         verbose (bool, optional): If True, prints execution diagnostics across
             search depths. Defaults to False.
+        power (int | float | None, optional): Explicit `t`-degree from which to
+            extract the adjoint character when `expr` is a graded series.
+            Defaults to `None`.
+        use_pl (bool, optional): If `True` and `expr` is a Hilbert series,
+            extracts the spin-1 generator character from the Plethystic
+            Logarithm `PL[HS]` to remove symmetric products of lower-degree
+            free hypermultiplets. Defaults to `False`.
+        _full_series (tuple | None, optional): Internal tuple
+            `(series_expr, g_var, adj_deg)` used to orthogonalize `u(1)`
+            fugacities against higher-order series terms. Defaults to `None`.
 
     Returns:
         dict or list[dict] or str: Match dictionary containing algebra
@@ -1453,6 +1813,19 @@ def identify_algebra(
         `"No match found"` (or empty list) if unmatched.
     """
     from mqtools.hilbert_series.result import SeriesResult
+
+    if isinstance(expr, SeriesResult) and expr.expr.has(expr.grading_var):
+        return expr.identify_algebra(
+            source_fugacities=source_fugacities,
+            target_fugacities=target_fugacities,
+            depth=depth,
+            nodes=nodes,
+            allow_inverses=allow_inverses,
+            return_all=return_all,
+            verbose=verbose,
+            power=power,
+            use_pl=use_pl,
+        )
 
     double_charge = (
         expr.double_charge if isinstance(expr, SeriesResult) else False
@@ -1465,14 +1838,30 @@ def identify_algebra(
     if t_syms:
         t_sym = t_syms[0]
         exp_full = sp.expand(raw_expr)
-        c0 = exp_full.subs(t_sym, 0)
-        if c0 == 1 and exp_full != 1:
-            deg = 2 if double_charge else 1
-            c_adj = exp_full.coeff(t_sym, deg)
-            if c_adj == 0:
-                c_adj = exp_full.coeff(t_sym, 2 if deg == 1 else 1)
-            if c_adj != 0:
-                raw_expr = c_adj
+        deg = power if power is not None else (2 if double_charge else 1)
+        if use_pl and exp_full.subs(t_sym, 0) != 0:
+            from mqtools.hilbert_series.utils.plethystics import pl
+
+            exp_full = pl(exp_full, order=int(sp.ceiling(deg))).expr
+        c_adj = exp_full.coeff(t_sym, deg)
+        if power is None and (
+            c_adj == 0 or _cartan_constant_term(c_adj) <= 0
+        ):
+            alt_deg = 2 if deg == 1 else 1
+            c_alt = exp_full.coeff(t_sym, alt_deg)
+            if c_alt != 0 and _cartan_constant_term(c_alt) > 0:
+                deg = alt_deg
+                if use_pl and raw_expr.subs(t_sym, 0) != 0:
+                    from mqtools.hilbert_series.utils.plethystics import pl
+
+                    exp_full = pl(raw_expr, order=int(sp.ceiling(deg))).expr
+                    c_adj = exp_full.coeff(t_sym, deg)
+                else:
+                    c_adj = c_alt
+        if c_adj != 0:
+            if _full_series is None:
+                _full_series = (exp_full, t_sym, deg)
+            raw_expr = c_adj
 
     expr = raw_expr
 
@@ -1596,162 +1985,182 @@ def identify_algebra(
             for src_var, val_expr in mapping_dict.items()
         }
 
-    def _match_sort_key(m: dict) -> tuple[int, int, int, int, str]:
+    def _match_sort_key(m: dict) -> tuple[int, int, int, int, int, int, str]:
         """Computes the priority sorting key for an identification match.
 
         Args:
             m (dict): Candidate `AlgebraMatch` dictionary.
 
         Returns:
-            tuple[int, int, int, int, str]: Sorting tuple ordering matches by
-                tier, negative rank, factor count, depth, and name.
+            tuple[int, int, int, int, int, int, str]: Sorting tuple ordering
+                matches by tier, negative rank, factor count, branching step
+                count, negative dimension, depth, and name.
         """
         d_m = m.get("depth", 4)
         cfg = m.get("config", "")
         r = rank_of(cfg)
+        dm = dim_of(cfg)
+        branch_str = m.get("branching")
+        branch_len = len(branch_str.split(" -> ")) if branch_str else 0
         is_direct_parent = m.get("unrefinement", False) and (
             cfg == m.get("parent")
         )
         if d_m in (1, 2):
             tier = 0
-        elif is_direct_parent:
+        elif d_m == 3:
             tier = 1
-        else:
+        elif is_direct_parent:
             tier = 2
+        else:
+            tier = 3
         return (
             tier,
             -r,
             len(cfg.split(" + ")),
+            branch_len,
+            -dm,
             d_m,
             cfg,
         )
 
     successful_matches = []
+    c0_cartan = _cartan_constant_term(expr, vars_source_found)
+    candidate_ranks = (
+        [k, c0_cartan] if 0 < c0_cartan < k else [k]
+    )
 
     # Depth 1: Simple Lie algebra isomorphisms
     if depth >= 1:
-        if verbose:
-            print(
-                f"--- Depth 1: Testing simple algebras for "
-                f"rank {k}, dim {d} ---"
-            )
-        candidates_d1 = find_lie_algebras_by_dimension(
-            d, target_rank=k, include_u1=True
-        )
-        candidates_d1 = [c for c in candidates_d1 if " + " not in c]
-        if (
-            k == 3
-            and d == 15
-            and "A3" in candidates_d1
-            and "D3" in candidates_d1
-        ):
-            candidates_d1 = ["D3"] + [c for c in candidates_d1 if c != "D3"]
-
-        y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(k)]
-        for cand in candidates_d1:
+        for rk in candidate_ranks:
             if verbose:
-                print(f"  -> Testing config: {cand}")
-            try:
-                tgt_chars = [adjoint_character(cand, y_vars_k).expr]
-                if tgt_chars:
-                    mapping = find_fugacity_mapping(
-                        expr, vars_source_found, tgt_chars[0], y_vars_k
-                    )
-                    if mapping is not None:
-                        formatted_map = _format_mapping(
-                            mapping, y_vars_k, target_syms
-                        )
-                        match_res = AlgebraMatch(
-                            {
-                                "config": cand,
-                                "mapping": formatted_map,
-                                "depth": 1,
-                            },
-                            source_fugacities=vars_source_found,
-                            target_fugacities=target_syms,
-                        )
-                        if verbose:
-                            print(
-                                f"Match Found with {cand}! "
-                                f"Mapping: {formatted_map}"
-                            )
-                        successful_matches.append(match_res)
-                        if not return_all:
-                            return match_res
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                AttributeError,
-                IndexError,
-            ) as e:
+                print(
+                    f"--- Depth 1: Testing simple algebras for "
+                    f"rank {rk}, dim {d} ---"
+                )
+            candidates_d1 = find_lie_algebras_by_dimension(
+                d, target_rank=rk, include_u1=True
+            )
+            candidates_d1 = [c for c in candidates_d1 if " + " not in c]
+
+            y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(rk)]
+            t_syms_rk = target_syms[:rk]
+            for cand in candidates_d1:
                 if verbose:
-                    print(f"    Error testing {cand}: {e}")
+                    print(f"  -> Testing config: {cand}")
+                try:
+                    tgt_chars = [adjoint_character(cand, y_vars_k).expr]
+                    if tgt_chars:
+                        mapping = find_fugacity_mapping(
+                            expr, vars_source_found, tgt_chars[0], y_vars_k
+                        )
+                        if mapping is not None:
+                            formatted_map = _format_mapping(
+                                mapping, y_vars_k, t_syms_rk
+                            )
+                            match_res = AlgebraMatch(
+                                {
+                                    "config": cand,
+                                    "mapping": formatted_map,
+                                    "depth": 1,
+                                },
+                                source_fugacities=vars_source_found,
+                                target_fugacities=t_syms_rk,
+                            )
+                            if verbose:
+                                print(
+                                    f"Match Found with {cand}! "
+                                    f"Mapping: {formatted_map}"
+                                )
+                            successful_matches.append(match_res)
+                            if not return_all:
+                                return match_res
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                    IndexError,
+                ) as e:
+                    if verbose:
+                        print(f"    Error testing {cand}: {e}")
 
     # Depth 2: Semisimple direct sum isomorphisms
     if depth >= 2 and (return_all or not successful_matches):
-        if verbose:
-            print(
-                f"--- Depth 2: Testing direct product sums for "
-                f"rank {k}, dim {d} ---"
-            )
-        candidates_d2 = [
-            c
-            for c in find_lie_algebras_by_dimension(
-                d, target_rank=k, include_u1=True
-            )
-            if " + " in c
-        ]
-        if max_u1 is not None:
-            candidates_d2 = [
-                c for c in candidates_d2 if c.count("U1") <= max_u1
-            ]
-
-        y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(k)]
-        for cand in candidates_d2:
+        for rk in candidate_ranks:
             if verbose:
-                print(f"  -> Testing config: {cand}")
-            try:
-                tgt_chars = [adjoint_character(cand, y_vars_k).expr]
-                if tgt_chars:
-                    mapping = find_fugacity_mapping(
-                        expr, vars_source_found, tgt_chars[0], y_vars_k
-                    )
-                    if mapping is not None:
-                        formatted_map = _format_mapping(
-                            mapping, y_vars_k, target_syms
-                        )
-                        match_res = AlgebraMatch(
-                            {
-                                "config": cand,
-                                "mapping": formatted_map,
-                                "depth": 2,
-                            },
-                            source_fugacities=vars_source_found,
-                            target_fugacities=target_syms,
-                        )
-                        if verbose:
-                            print(
-                                f"Match Found with {cand}! "
-                                f"Mapping: {formatted_map}"
-                            )
-                        successful_matches.append(match_res)
-                        if not return_all:
-                            return match_res
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                AttributeError,
-                IndexError,
-            ) as e:
+                print(
+                    f"--- Depth 2: Testing direct product sums for "
+                    f"rank {rk}, dim {d} ---"
+                )
+            candidates_d2 = [
+                c
+                for c in find_lie_algebras_by_dimension(
+                    d, target_rank=rk, include_u1=True
+                )
+                if " + " in c
+            ]
+            if max_u1 is not None:
+                candidates_d2 = [
+                    c for c in candidates_d2 if c.count("U1") <= max_u1
+                ]
+
+            y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(rk)]
+            t_syms_rk = target_syms[:rk]
+            for cand in candidates_d2:
                 if verbose:
-                    print(f"    Error testing {cand}: {e}")
+                    print(f"  -> Testing config: {cand}")
+                try:
+                    tgt_chars = [adjoint_character(cand, y_vars_k).expr]
+                    if tgt_chars:
+                        mapping = find_fugacity_mapping(
+                            expr, vars_source_found, tgt_chars[0], y_vars_k
+                        )
+                        if mapping is not None:
+                            formatted_map = _format_mapping(
+                                mapping, y_vars_k, t_syms_rk
+                            )
+                            if _full_series is not None and "U1" in cand:
+                                formatted_map = _orthogonalize_u1_mapping(
+                                    _full_series[0],
+                                    _full_series[1],
+                                    _full_series[2],
+                                    cand,
+                                    formatted_map,
+                                    t_syms_rk,
+                                )
+                            match_res = AlgebraMatch(
+                                {
+                                    "config": cand,
+                                    "mapping": formatted_map,
+                                    "depth": 2,
+                                },
+                                source_fugacities=vars_source_found,
+                                target_fugacities=t_syms_rk,
+                            )
+                            if verbose:
+                                print(
+                                    f"Match Found with {cand}! "
+                                    f"Mapping: {formatted_map}"
+                                )
+                            successful_matches.append(match_res)
+                            if not return_all:
+                                return match_res
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                    IndexError,
+                ) as e:
+                    if verbose:
+                        print(f"    Error testing {cand}: {e}")
 
     # Depth 3: Subalgebra branching isomorphisms
     depth4_queue = []
     parents = []
-    if (depth >= 3 or depth >= 4) and (return_all or not successful_matches):
+    if (
+        depth >= 3 or depth >= 4 or (depth >= 2 and not successful_matches)
+    ) and (return_all or not successful_matches):
         all_parents = find_lie_algebras_by_dimension(
             d, target_rank=None, include_u1=True
         )
@@ -1793,7 +2202,9 @@ def identify_algebra(
 
         parents.sort(key=_parent_sort_key)
 
-    if depth >= 3 and (return_all or not successful_matches):
+    if (depth >= 3 or (depth >= 2 and not successful_matches)) and (
+        return_all or not successful_matches
+    ):
         if verbose:
             print(
                 f"--- Depth 3: Testing branching subalgebras for parent "
@@ -1876,9 +2287,22 @@ def identify_algebra(
                                         mapping, active_y, target_syms[:k]
                                     )
                                     branch_str = " -> ".join(path)
+                                    manifest_alg = (
+                                        " + ".join(
+                                            c
+                                            for c in curr_alg.split(" + ")
+                                            if c != "U1"
+                                        )
+                                        if len(active_y) < r_h
+                                        else curr_alg
+                                    )
+                                    if not manifest_alg:
+                                        manifest_alg = curr_alg
                                     match_res = AlgebraMatch(
                                         {
-                                            "config": curr_alg,
+                                            "config": manifest_alg,
+                                            "subalgebra": curr_alg,
+                                            "manifest_algebra": manifest_alg,
                                             "parent": g_alg,
                                             "branching": branch_str,
                                             "projection_matrix": p_acc.tolist(),
@@ -1895,7 +2319,7 @@ def identify_algebra(
                                             f"Mapping: {formatted_map}"
                                         )
                                     if not any(
-                                        m["config"] == curr_alg
+                                        m["config"] == manifest_alg
                                         and m.get("parent") == g_alg
                                         for m in successful_matches
                                     ):
@@ -1918,13 +2342,18 @@ def identify_algebra(
                         branchings = BranchingEngine.get_subalgebras_composite(
                             curr_alg
                         )
-                        curr_n_comps = len(curr_alg.split(" + "))
+                        curr_ss_comps = [
+                            c for c in curr_alg.split(" + ") if c != "U1"
+                        ]
                         for child_alg, p_step, emb_type in branchings:
                             if (
-                                curr_n_comps > 2 or len(path) >= 3
+                                len(curr_ss_comps) > 2 or len(path) >= 3
                             ) and emb_type != "D":
                                 continue
-                            if len(child_alg.split(" + ")) <= 4:
+                            child_ss_comps = [
+                                c for c in child_alg.split(" + ") if c != "U1"
+                            ]
+                            if len(child_ss_comps) <= 4:
                                 p_new = p_step @ p_acc
                                 bfs_queue.append(
                                     (child_alg, p_new, path + [child_alg])
@@ -1939,10 +2368,7 @@ def identify_algebra(
                         pass
 
     # Depth 4: Partial unrefinements / fugacity identifications
-    if depth >= 4 and (
-        return_all
-        or not any(m.get("depth") in (1, 2) for m in successful_matches)
-    ):
+    if depth >= 4 and (return_all or not successful_matches):
         if verbose:
             print(
                 f"--- Depth 4: Testing partial unrefinements down to "

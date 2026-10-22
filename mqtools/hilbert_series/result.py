@@ -10,6 +10,7 @@ Molien--Weyl / discrete group integration.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from typing import Any
 
@@ -134,6 +135,18 @@ def _resolve_symbol_list(
                 _lookup_sym(f"{default_prefix}{i + 1}")
                 for i in range(expected_rank)
             ]
+        if expected_rank is not None and 0 < len(candidates) < expected_rank:
+            m_pref = re.match(r"^([a-zA-Z]+)", candidates[0].name)
+            pref = m_pref.group(1) if m_pref else default_prefix
+            existing = {s.name for s in candidates}
+            idx = 1
+            while len(candidates) < expected_rank:
+                cname = f"{pref}{idx}"
+                if cname not in existing:
+                    candidates.append(_lookup_sym(cname))
+                    existing.add(cname)
+                idx += 1
+            return candidates
         if expected_rank is not None and len(candidates) != expected_rank:
             raise ValueError(
                 f"Expected {expected_rank} fugacity variables for the target "
@@ -555,6 +568,7 @@ class SeriesResult:
         node_fugacities: dict[int, tuple[sp.Symbol, ...]] | None = None,
         double_charge: bool = False,
         decompositions: list | dict | None = None,
+        algebra: str | None = None,
     ) -> None:
         """Initialize the `SeriesResult` wrapper.
 
@@ -570,6 +584,8 @@ class SeriesResult:
                 doubled.
             decompositions (list | dict | None): Precomputed character
                 decompositions per t-order.
+            algebra (str | None): Canonical Lie algebra identifier associated
+                with the series.
         """
         if isinstance(expr, SeriesResult):
             if grading_var is None:
@@ -586,6 +602,8 @@ class SeriesResult:
                 double_charge = expr.double_charge
             if decompositions is None:
                 decompositions = expr._decompositions
+            if algebra is None:
+                algebra = expr.algebra
             expr = expr.expr
 
         self.expr: sp.Expr = sp.sympify(expr)
@@ -613,6 +631,7 @@ class SeriesResult:
         )
         self.double_charge: bool = bool(double_charge)
         self._decompositions = decompositions
+        self.algebra: str | None = algebra
 
     def _clone(self, new_expr: Any, **overrides: Any) -> SeriesResult:
         """Construct a derived `SeriesResult` preserving metadata.
@@ -631,6 +650,7 @@ class SeriesResult:
             "branch": self.branch,
             "node_fugacities": self.node_fugacities,
             "double_charge": self.double_charge,
+            "algebra": self.algebra,
         }
         kwargs.update(overrides)
         return SeriesResult(new_expr, **kwargs)
@@ -1249,9 +1269,26 @@ class SeriesResult:
         sub_map: dict[sp.Symbol, Any] = {}
         new_node_fugs = dict(self.node_fugacities)
         if not targets and not subs:
+            rs_helper = None
+            if self.algebra is not None:
+                with contextlib.suppress(Exception):
+                    from ..liealgebras.tensor_products import RepSum
+
+                    rs_helper = RepSum(self.algebra)
             for s in self.expr.free_symbols:
                 if s != self.grading_var:
-                    sub_map[s] = 1
+                    m_chi = re.fullmatch(r"chi\[([-\d,\s]+)\]", s.name)
+                    if m_chi and rs_helper is not None:
+                        w_tuple = tuple(
+                            int(x.strip())
+                            for x in m_chi.group(1).split(",")
+                            if x.strip()
+                        )
+                        sub_map[s] = rs_helper._term_dim(
+                            rs_helper._coerce_key(w_tuple)
+                        )
+                    else:
+                        sub_map[s] = 1
             new_node_fugs = {}
         else:
             for tgt in targets:
@@ -1601,17 +1638,22 @@ class SeriesResult:
 
     def decompose(
         self,
-        algebra: str | Any,
+        algebra: str | Any = None,
         fugacities: Any = None,
         grading_var: str | sp.Symbol | None = None,
         slansky: bool = False,
         as_list: bool = False,
+        order: int | float | None = None,
+        max_t: int | float | None = None,
+        max_order: int | float | None = None,
     ) -> SeriesResult | list:
         """Decompose each t^k coefficient into characters of `algebra`.
 
         Args:
-            algebra (str | RootSpace): Target Lie algebra (e.g. `"A2"`,
-                `"E6"`).
+            algebra (str | RootSpace | dict | None, optional): Target Lie
+                algebra (e.g. `"A2"`, `"E6"`), an `AlgebraMatch` dictionary,
+                or `None` (defaulting to `self.algebra` or automatic
+                identification). Defaults to `None`.
             fugacities (Sequence[sp.Symbol | str] | None, optional): Character
                 fugacities. Defaults to `None` (auto-detected).
             grading_var (str | sp.Symbol | None, optional): Grading variable.
@@ -1622,13 +1664,24 @@ class SeriesResult:
                 decomposition dictionaries per order. If `False`, returns a
                 symbolic `SeriesResult` written in terms of `chi[...]`
                 symbols. Defaults to `False`.
+            order (int | float | None, optional): Optional truncation degree
+                in `grading_var`. Defaults to `None`.
+            max_t (int | float | None, optional): Alias for `order`. Defaults
+                to `None`.
+            max_order (int | float | None, optional): Alias for `order`.
+                Defaults to `None`.
 
         Returns:
             SeriesResult | list: Symbolic character series or order-by-order
             decomposition list.
+
+        Raises:
+            ValueError: If `algebra` is not specified and cannot be inferred.
         """
+        from ..liealgebras.properties import canonicalize_algebra
         from ..liealgebras.root_space import RootSpace
         from ..liealgebras.tensor_products import RepSum
+        from .utils.hwg import _flatten_tuple
         from .utils.utils import (
             _algebra_total_rank,
             decompose_series_characters,
@@ -1639,34 +1692,109 @@ class SeriesResult:
             if grading_var is None
             else _resolve_grading_var(self.expr, grading_var)
         )
-        # If topological fugacities haven't been rewritten into simple-root
-        # coordinates yet, attempt automatic fugacity mapping first
-        work_sr = self
-        try:
-            work_sr = self.rewrite_in_fugacities(algebra, fugacities=fugacities)
-        except (ValueError, TypeError, KeyError):
-            work_sr = self
+        eff_ord = (
+            order
+            if order is not None
+            else (max_t if max_t is not None else max_order)
+        )
+        work_sr = self.truncate(eff_ord) if eff_ord is not None else self
 
-        decomp = decompose_series_characters(
+        if isinstance(algebra, dict) and (
+            "manifest_algebra" in algebra
+            or "config" in algebra
+            or "algebra" in algebra
+        ):
+            alg_str = (
+                algebra.get("manifest_algebra")
+                or algebra.get("config")
+                or algebra.get("algebra")
+            )
+            if work_sr.algebra is None and not (
+                work_sr.fugacities
+                and all(s.name.startswith("y") for s in work_sr.fugacities)
+            ):
+                with contextlib.suppress(ValueError, TypeError, KeyError):
+                    work_sr = work_sr.rewrite_in_fugacities(algebra)
+            algebra = alg_str
+        elif algebra is None:
+            if work_sr.algebra is not None:
+                algebra = work_sr.algebra
+            else:
+                id_match = work_sr.identify_algebra(depth=3)
+                if isinstance(id_match, dict) and (
+                    "manifest_algebra" in id_match
+                    or "config" in id_match
+                    or "algebra" in id_match
+                ):
+                    with contextlib.suppress(ValueError, TypeError, KeyError):
+                        work_sr = work_sr.rewrite_in_fugacities(id_match)
+                    algebra = (
+                        id_match.get("manifest_algebra")
+                        or id_match.get("config")
+                        or id_match.get("algebra")
+                    )
+                else:
+                    raise ValueError(
+                        "Could not automatically identify the target Lie "
+                        "algebra; please pass 'algebra' explicitly."
+                    )
+        else:
+            # If topological fugacities haven't been rewritten into simple-root
+            # coordinates yet, attempt automatic fugacity mapping first
+            already_y = bool(
+                work_sr.algebra is not None
+                or (
+                    work_sr.fugacities
+                    and all(s.name.startswith("y") for s in work_sr.fugacities)
+                )
+            )
+            if not already_y and fugacities is None:
+                with contextlib.suppress(ValueError, TypeError, KeyError):
+                    work_sr = work_sr.rewrite_in_fugacities(
+                        algebra, fugacities=fugacities
+                    )
+
+        if as_list:
+            return decompose_series_characters(
+                work_sr,
+                fugacities=fugacities,
+                algebra=algebra,
+                grading_var=g_var,
+                slansky=slansky,
+            )
+
+        deg_pairs = decompose_series_characters(
             work_sr,
             fugacities=fugacities,
             algebra=algebra,
             grading_var=g_var,
             slansky=slansky,
+            _return_deg_pairs=True,
         )
-        if as_list or not isinstance(decomp, list):
-            return decomp
+        if not isinstance(deg_pairs, list):
+            return deg_pairs
 
         alg_rank = _algebra_total_rank(algebra)
         rs_obj = RootSpace(algebra) if isinstance(algebra, str) else algebra
+        canon_alg = (
+            canonicalize_algebra(algebra)
+            if isinstance(algebra, str)
+            else rs_obj.algebra
+        )
         zero_hw = (0,) * alg_rank
 
-        decomp_dict: dict[int, RepSum] = {}
+        decomp_dict: dict[Any, RepSum] = {}
         sym_series = sp.Integer(0)
         chi_syms: list[sp.Symbol] = []
-        for k, order_item in enumerate(decomp):
+        for k_deg, order_item in deg_pairs:
+            k_key = (
+                int(k_deg)
+                if isinstance(k_deg, (int, sp.Integer))
+                or (isinstance(k_deg, sp.Rational) and k_deg.q == 1)
+                else k_deg
+            )
             if isinstance(order_item, dict):
-                decomp_dict[k] = (
+                decomp_dict[k_key] = (
                     order_item
                     if isinstance(order_item, RepSum)
                     else RepSum(rs_obj, order_item)
@@ -1675,11 +1803,7 @@ class SeriesResult:
                 for weight, mult in order_item.items():
                     if mult == 0:
                         continue
-                    w_flat = (
-                        tuple(weight)
-                        if isinstance(weight, (list, tuple))
-                        else (weight,)
-                    )
+                    w_flat = _flatten_tuple(weight)
                     if all(x == 0 for x in w_flat):
                         term_k += mult
                     else:
@@ -1688,25 +1812,29 @@ class SeriesResult:
                         if c_sym not in chi_syms:
                             chi_syms.append(c_sym)
                         term_k += mult * c_sym
-                sym_series += term_k * (g_var**k)
+                sym_series += term_k * (g_var**k_key)
             elif order_item != 0:
                 m_val = (
                     int(order_item)
                     if isinstance(order_item, (int, sp.Integer))
                     else order_item
                 )
-                decomp_dict[k] = RepSum(rs_obj, {zero_hw: m_val})
-                sym_series += order_item * (g_var**k)
+                decomp_dict[k_key] = RepSum(rs_obj, {zero_hw: m_val})
+                sym_series += order_item * (g_var**k_key)
             else:
-                decomp_dict[k] = RepSum(rs_obj, {})
+                decomp_dict[k_key] = RepSum(rs_obj, {})
 
         return self._clone(
             sym_series,
             fugacities=tuple(chi_syms),
             decompositions=decomp_dict,
+            algebra=canon_alg,
+            order=work_sr.order,
         )
 
     decompose_characters = decompose
+    character_decomposition = decompose
+    decompose_series_characters = decompose
 
     def to_hwg(
         self,
@@ -1715,13 +1843,17 @@ class SeriesResult:
         fugacities: Any = None,
         grading_var: str | sp.Symbol | None = None,
         slansky: bool = False,
+        order: int | float | None = None,
+        max_t: int | float | None = None,
+        max_order: int | float | None = None,
     ) -> SeriesResult:
         """Convert the series into a Highest Weight Generating (HWG) function.
 
         Args:
-            algebra (str | RootSpace | None, optional): Lie algebra used to
-                decompose the series if it has not already been decomposed.
-                Defaults to `None`.
+            algebra (str | RootSpace | dict | None, optional): Lie algebra
+                (or `AlgebraMatch`) used to decompose the series if it has not
+                already been decomposed. Defaults to `None` (using
+                `self.algebra` if available).
             hw_fugacities (str | Sequence[sp.Symbol | str], optional): Highest
                 weight fugacity prefix (e.g. `"m"` -> m_1, ..., m_r) or
                 explicit symbol list. Defaults to `"m"`.
@@ -1732,6 +1864,12 @@ class SeriesResult:
                 Defaults to `self.grading_var`.
             slansky (bool, optional): If `True`, uses Slansky Dynkin label
                 ordering. Defaults to `False`.
+            order (int | float | None, optional): Optional truncation degree
+                in `grading_var`. Defaults to `None`.
+            max_t (int | float | None, optional): Alias for `order`. Defaults
+                to `None`.
+            max_order (int | float | None, optional): Alias for `order`.
+                Defaults to `None`.
 
         Returns:
             SeriesResult: Highest Weight Generating polynomial in `t` and
@@ -1744,18 +1882,103 @@ class SeriesResult:
             if grading_var is None
             else _resolve_grading_var(self.expr, grading_var)
         )
+        eff_ord = (
+            order
+            if order is not None
+            else (max_t if max_t is not None else max_order)
+        )
+        work_sr = self.truncate(eff_ord) if eff_ord is not None else self
+        eff_alg = algebra if algebra is not None else work_sr.algebra
         source = (
-            self._decompositions
-            if (self._decompositions is not None and algebra is None)
-            else self
+            work_sr._decompositions
+            if (
+                work_sr._decompositions is not None
+                and algebra is None
+                and eff_ord is None
+            )
+            else work_sr
         )
         return highest_weight_generating_function(
             source,
             hw_fugacities=hw_fugacities,
             grading_var=g_var,
-            algebra=algebra,
+            algebra=eff_alg,
             fugacities=fugacities,
             slansky=slansky,
+        )
+
+    def to_hs(
+        self,
+        algebra: str | Any = None,
+        hw_fugacities: Any = "m",
+        fugacities: Any = None,
+        grading_var: str | sp.Symbol | None = None,
+        order: int | None = None,
+        max_t: int | None = None,
+        max_order: int | None = None,
+        as_list: bool = False,
+    ) -> SeriesResult | list:
+        """Invert an HWG `SeriesResult` back to a refined Hilbert series.
+
+        Args:
+            algebra (str | RootSpace | dict | None, optional): Target Lie
+                algebra specification. Defaults to `self.algebra`.
+            hw_fugacities (str | Sequence[sp.Symbol | str], optional): Highest
+                weight fugacity prefix or symbol list. Defaults to `"m"`.
+            fugacities (str | Sequence[sp.Symbol | str] | None, optional):
+                Target character fugacities. Defaults to `None`.
+            grading_var (str | sp.Symbol | None, optional): Grading variable.
+                Defaults to `self.grading_var`.
+            order (int | None, optional): Expansion truncation order. Defaults
+                to `self.order` or `10`.
+            max_t (int | None, optional): Alias for `order`. Defaults to
+                `None`.
+            max_order (int | None, optional): Alias for `order`. Defaults to
+                `None`.
+            as_list (bool, optional): If `True`, returns the coefficient list.
+                Defaults to `False`.
+
+        Returns:
+            SeriesResult | list: Reconstructed refined Hilbert series.
+
+        Raises:
+            ValueError: If `algebra` is not specified and not stored on `self`.
+        """
+        from .utils.hwg import hwg_to_hs
+
+        eff_alg = algebra if algebra is not None else self.algebra
+        if isinstance(eff_alg, dict):
+            eff_alg = (
+                eff_alg.get("manifest_algebra")
+                or eff_alg.get("config")
+                or eff_alg.get("algebra")
+            )
+        if eff_alg is None:
+            raise ValueError(
+                "Please specify 'algebra' to reconstruct the Hilbert series "
+                "from an HWG."
+            )
+        eff_ord = (
+            order
+            if order is not None
+            else (
+                max_t
+                if max_t is not None
+                else (
+                    max_order
+                    if max_order is not None
+                    else (int(self.order) if self.order is not None else 10)
+                )
+            )
+        )
+        return hwg_to_hs(
+            self,
+            eff_alg,
+            hw_fugacities=hw_fugacities,
+            fugacities=fugacities,
+            grading_var=grading_var,
+            order=int(eff_ord),
+            as_list=as_list,
         )
 
     def identify_algebra(
@@ -1768,8 +1991,9 @@ class SeriesResult:
         return_all: bool = False,
         verbose: bool = False,
         power: int | float | None = None,
+        use_pl: bool = False,
     ) -> Any:
-        """Identify the global symmetry algebra from the t^1 or t^2 term.
+        """Identify the global symmetry algebra from the spin-1 character.
 
         Args:
             source_fugacities (Sequence[sp.Symbol | str] | None, optional):
@@ -1789,41 +2013,90 @@ class SeriesResult:
                 which to extract the adjoint character. When `None`, uses
                 `2` if `self.double_charge` is `True` and `1`
                 otherwise.
+            use_pl (bool, optional): If `True` and `self` is a Hilbert series,
+                extracts the spin-1 generator character from the Plethystic
+                Logarithm `self.pl()` so symmetric bilinears of spin-1/2 free
+                hypermultiplets are removed. Defaults to `False`.
 
         Returns:
             dict | list[dict] | str: Identified algebra match dictionary.
         """
-        from mqtools.liealgebras.characters import identify_algebra
+        from mqtools.liealgebras.characters import (
+            _cartan_constant_term,
+            identify_algebra,
+        )
+
+        has_free_hypers = False
+        free_hyper_char = sp.Integer(0)
+        deg: int | float | sp.Rational = (
+            power if power is not None else (2 if self.double_charge else 1)
+        )
+        series_for_orth = self
 
         if self.expr.has(self.grading_var):
-            if power is not None:
+            half_deg = 1 if self.double_charge else sp.Rational(1, 2)
+            if self[0] == 1 and self[half_deg] != 0:
+                has_free_hypers = True
+                free_hyper_char = self[half_deg]
+
+            if use_pl and self[0] != 0:
+                series_for_orth = self.pl(order=max(int(sp.ceiling(deg)), 2))
+                adj_poly = series_for_orth[deg]
+            elif power is not None:
                 adj_poly = self[power]
             else:
-                deg = 2 if self.double_charge else 1
                 adj_poly = self[deg]
                 if (
                     adj_poly == 0
-                    or isinstance(adj_poly, (int, float))
-                    and not hasattr(adj_poly, "free_symbols")
+                    or (
+                        isinstance(adj_poly, (int, float))
+                        and not hasattr(adj_poly, "free_symbols")
+                    )
+                    or _cartan_constant_term(adj_poly) <= 0
                 ):
                     # Fallback to the other standard adjoint degree (1 vs 2)
                     alt_deg = 1 if deg == 2 else 2
-                    if self[alt_deg] != 0:
+                    if (
+                        self[alt_deg] != 0
+                        and _cartan_constant_term(self[alt_deg]) > 0
+                    ):
+                        deg = alt_deg
                         adj_poly = self[alt_deg]
+                        if deg == 2 and self[0] == 1 and self[1] != 0:
+                            has_free_hypers = True
+                            free_hyper_char = self[1]
             target_expr = sp.sympify(adj_poly)
         else:
             target_expr = self.expr
 
-        src_fugs = (
-            _resolve_symbol_list(
+        if source_fugacities is not None:
+            src_fugs = _resolve_symbol_list(
                 target_expr, source_fugacities, self.grading_var
             )
-            if source_fugacities is not None
-            else list(self.fugacities)
-            if self.fugacities
-            else _resolve_symbol_list(target_expr, None, self.grading_var)
+        elif use_pl and has_free_hypers:
+            if self.node_fugacities:
+                src_fugs = [
+                    s
+                    for _, syms in sorted(self.node_fugacities.items())
+                    for s in syms
+                ]
+            else:
+                src_fugs = _resolve_symbol_list(
+                    series_for_orth.expr, None, self.grading_var
+                )
+        elif self.fugacities:
+            src_fugs = list(self.fugacities)
+        else:
+            src_fugs = _resolve_symbol_list(
+                target_expr, None, self.grading_var
+            )
+
+        full_tuple = (
+            (series_for_orth.expr, self.grading_var, deg)
+            if self.expr.has(self.grading_var)
+            else None
         )
-        return identify_algebra(
+        res = identify_algebra(
             target_expr,
             source_fugacities=src_fugs,
             target_fugacities=target_fugacities,
@@ -1832,7 +2105,45 @@ class SeriesResult:
             allow_inverses=allow_inverses,
             return_all=return_all,
             verbose=verbose,
+            _full_series=full_tuple,
         )
+        if (
+            (res == "No match found" or res == [])
+            and source_fugacities is None
+        ):
+            adj_fugs = _resolve_symbol_list(
+                target_expr, None, self.grading_var
+            )
+            if adj_fugs and len(adj_fugs) < len(src_fugs):
+                res = identify_algebra(
+                    target_expr,
+                    source_fugacities=adj_fugs,
+                    target_fugacities=target_fugacities,
+                    depth=depth,
+                    nodes=nodes,
+                    allow_inverses=allow_inverses,
+                    return_all=return_all,
+                    verbose=verbose,
+                    _full_series=full_tuple,
+                )
+
+        if isinstance(res, dict):
+            res._series = self
+        elif isinstance(res, list):
+            for m_item in res:
+                if isinstance(m_item, dict):
+                    m_item._series = self
+
+        if has_free_hypers:
+            if isinstance(res, dict):
+                res["has_free_hypers"] = True
+                res["free_hyper_character"] = free_hyper_char
+            elif isinstance(res, list):
+                for m_item in res:
+                    if isinstance(m_item, dict):
+                        m_item["has_free_hypers"] = True
+                        m_item["free_hyper_character"] = free_hyper_char
+        return res
 
     def integrate(
         self,

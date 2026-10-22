@@ -162,8 +162,7 @@ def _evaluate_hs_coulomb(
         ValueError: If `is_branch_eval` is True and `cut_vertex` is a
             flavor node.
     """
-    if max_flux is None:
-        max_flux = order
+    quality = "Good"
     # Quality check: Good, Bad, or Ugly
     # We use an optimized check first to avoid overhead on huge quivers
     if not is_branch_eval:
@@ -202,6 +201,9 @@ def _evaluate_hs_coulomb(
                     )
         except (AttributeError, KeyError, ValueError, TypeError):
             pass
+
+    if max_flux is None:
+        max_flux = 2 * order if quality == "Ugly" else order
 
     order_2x = 2 * order
     gauge_nodes = []
@@ -612,7 +614,7 @@ def _evaluate_hs_coulomb(
                     dp_state_threshold,
                     num_cpus,
                     force_dfs,
-                    pack_set if is_refined else False,
+                    (pack_set - {cv}) if is_refined else False,
                     half_integer,
                     double_charge,
                     is_branch_eval=True,
@@ -627,9 +629,91 @@ def _evaluate_hs_coulomb(
                         order_2x if double_charge else sp.Rational(order_2x, 2)
                     )
 
+                    def _poly_by_t_deg(
+                        p_expr: sp.Expr,
+                        t_v: sp.Symbol,
+                        m_pow: sp.Expr | int | None = None,
+                    ) -> dict[sp.Expr, sp.Expr]:
+                        """Partition a polynomial into a degree-indexed dict.
+
+                        Args:
+                            p_expr (sp.Expr): Polynomial expression in `t_v`.
+                            t_v (sp.Symbol): Grading variable symbol.
+                            m_pow (sp.Expr | int | None, optional): Maximum
+                                degree cutoff in `t_v`. Defaults to `None`.
+
+                        Returns:
+                            dict[sp.Expr, sp.Expr]: Mapping from `t_v`-degree to
+                            coefficient expression.
+                        """
+                        if p_expr == 0:
+                            return {}
+                        terms = (
+                            p_expr.as_ordered_terms()
+                            if isinstance(p_expr, sp.Add)
+                            else [p_expr]
+                        )
+                        by_d: dict[sp.Expr, sp.Expr] = {}
+                        for tm in terms:
+                            c_tm, p_tm = tm.as_independent(t_v, as_Add=False)
+                            d_tm = (
+                                sp.Integer(0)
+                                if p_tm == 1
+                                else (
+                                    sp.Integer(1)
+                                    if p_tm == t_v
+                                    else p_tm.as_base_exp()[1]
+                                )
+                            )
+                            if m_pow is None or d_tm <= m_pow:
+                                by_d[d_tm] = (
+                                    by_d.get(d_tm, sp.Integer(0)) + c_tm
+                                )
+                        return by_d
+
+                    def _mul_trunc_dicts(
+                        d1: dict[sp.Expr, sp.Expr],
+                        d2: dict[sp.Expr, sp.Expr],
+                        m_pow: sp.Expr | int,
+                    ) -> dict[sp.Expr, sp.Expr]:
+                        """Multiply two degree dicts truncated at `m_pow`.
+
+                        Args:
+                            d1 (dict[sp.Expr, sp.Expr]): First degree-to-coeff
+                                dictionary.
+                            d2 (dict[sp.Expr, sp.Expr]): Second degree-to-coeff
+                                dictionary.
+                            m_pow (sp.Expr | int): Maximum total degree cutoff.
+
+                        Returns:
+                            dict[sp.Expr, sp.Expr]: Truncated product
+                            dictionary.
+                        """
+                        if not d1 or not d2:
+                            return {}
+                        min1 = min(d1.keys())
+                        min2 = min(d2.keys())
+                        if min1 + min2 > m_pow:
+                            return {}
+                        out_d: dict[sp.Expr, sp.Expr] = {}
+                        for k1, c1 in d1.items():
+                            if k1 + min2 > m_pow:
+                                continue
+                            for k2, c2 in d2.items():
+                                deg = k1 + k2
+                                if deg <= m_pow:
+                                    out_d[deg] = out_d.get(
+                                        deg, sp.Integer(0)
+                                    ) + sp.expand(c1 * c2)
+                        return out_d
+
                     pow_vals = np.zeros_like(branch_vals)
+                    n_maps = len(mappings)
                     for i in range(len(branch_keys)):
-                        poly = branch_vals[i]
+                        base_poly = branch_vals[i]
+                        if base_poly == 0:
+                            pow_vals[i] = sp.Integer(0)
+                            continue
 
                         k = branch_keys[i]
                         vector_dim = -int(dim2_arr[cv_idx, k])
@@ -640,27 +724,60 @@ def _evaluate_hs_coulomb(
                         )
                         max_power = max_power_base + shift_power
 
-                        for mapping in mappings[1:]:
+                        d_base = _poly_by_t_deg(base_poly, t_sym, max_power)
+                        if not d_base:
+                            pow_vals[i] = sp.Integer(0)
+                            continue
+                        min_deg = min(d_base.keys())
+                        if n_maps * min_deg > max_power:
+                            pow_vals[i] = sp.Integer(0)
+                            continue
+
+                        max_single = max_power - (n_maps - 1) * min_deg
+                        d_base = {
+                            deg: c
+                            for deg, c in d_base.items()
+                            if deg <= max_single
+                        }
+                        curr_d = dict(d_base)
+
+                        for map_idx, mapping in enumerate(mappings[1:], 1):
                             inv_map = {}
                             for iso_n, rep_n in mapping.items():
                                 if rep_n in branch_graph.nodes:
                                     inv_map[
                                         sp.Symbol(f"z{rep_n}", positive=True)
                                     ] = sp.Symbol(f"z{iso_n}", positive=True)
-                            poly = sp.expand(
-                                poly * branch_vals[i].subs(inv_map)
+                            d_mapped = {
+                                deg: c.subs(inv_map)
+                                for deg, c in d_base.items()
+                            }
+                            step_max = (
+                                max_power - (n_maps - 1 - map_idx) * min_deg
                             )
-                            poly = _truncate_poly(poly, t_sym, max_power)
-                        pow_vals[i] = poly
+                            curr_d = _mul_trunc_dicts(
+                                curr_d, d_mapped, step_max
+                            )
+                            if not curr_d:
+                                break
+
+                        pow_vals[i] = curr_d
 
                     if combined_table is None:
-                        combined_table = dict(
-                            zip(branch_keys, pow_vals, strict=False)
-                        )
+                        combined_table = {
+                            k: pow_vals[i]
+                            for i, k in enumerate(branch_keys)
+                            if isinstance(pow_vals[i], dict) and pow_vals[i]
+                        }
                     else:
                         new_table = {}
                         for i, k in enumerate(branch_keys):
-                            if k in combined_table:
+                            d_pow = pow_vals[i]
+                            if (
+                                k in combined_table
+                                and isinstance(d_pow, dict)
+                                and d_pow
+                            ):
                                 vector_dim = -int(dim2_arr[cv_idx, k])
                                 shift_power = (
                                     vector_dim
@@ -668,13 +785,11 @@ def _evaluate_hs_coulomb(
                                     else sp.Rational(vector_dim, 2)
                                 )
                                 max_power = max_power_base + shift_power
-
-                                new_table[k] = sp.expand(
-                                    combined_table[k] * pow_vals[i]
+                                d_prod = _mul_trunc_dicts(
+                                    combined_table[k], d_pow, max_power
                                 )
-                                new_table[k] = _truncate_poly(
-                                    new_table[k], t_sym, max_power
-                                )
+                                if d_prod:
+                                    new_table[k] = d_prod
                         combined_table = new_table
                 else:
                     arr_size = branch_vals.shape[1]
@@ -705,8 +820,39 @@ def _evaluate_hs_coulomb(
 
                 t_sym = sp.Symbol("t", positive=True)
 
-                res_expr = sp.Integer(0)
-                for k, poly in combined_table.items():
+                cv_rhs_base = None
+                if (
+                    decoupling_node is not False
+                    and decoupling_node is not None
+                    and not is_branch_eval
+                    and isinstance(decoupling_node, int)
+                    and decoupling_node == cv
+                    and quiver.graph.nodes[cv]["data"].algebra == "U"
+                ):
+                    r0_cv = quiver.graph.nodes[cv]["data"].rank
+                    rhs_cv = sp.Integer(1)
+                    for u_idx in quiver.graph.nodes():
+                        if u_idx == cv or u_idx not in refined_set:
+                            continue
+                        if getattr(
+                            quiver.graph.nodes[u_idx]["data"],
+                            "is_flavor",
+                            False,
+                        ):
+                            continue
+                        if quiver.graph.nodes[u_idx]["data"].algebra != "U":
+                            continue
+                        ri_u = quiver.graph.nodes[u_idx]["data"].rank
+                        rhs_cv *= sp.Symbol(f"z{u_idx}", positive=True) ** ri_u
+                    cv_rhs_base = rhs_cv ** sp.Rational(-1, r0_cv)
+
+                max_power = (
+                    order_2x if double_charge else sp.Rational(order_2x, 2)
+                )
+                deg_buckets: dict[sp.Expr, list[sp.Expr]] = {}
+                for k, d_poly in (combined_table or {}).items():
+                    if not d_poly:
+                        continue
                     m = flux_lists[cv_idx][k]
                     if (
                         decoupling_node is not False
@@ -716,6 +862,7 @@ def _evaluate_hs_coulomb(
                     ):
                         continue
 
+                    cv_monom = sp.Integer(1)
                     if is_refined and cv in pack_set:
                         cv_z_power = (
                             sum(m) if isinstance(m, (list, tuple)) else m
@@ -725,32 +872,47 @@ def _evaluate_hs_coulomb(
                             if half_integer
                             else int(cv_z_power)
                         )
-                        z_cv = sp.Symbol(f"z{cv}", positive=True)
-                        poly = sp.simplify(
-                            poly * (z_cv ** (-(len(branches) - 1) * z_exp))
-                        )
+                        if z_exp != 0:
+                            if cv_rhs_base is not None:
+                                cv_monom = cv_rhs_base**z_exp
+                            else:
+                                z_cv = sp.Symbol(f"z{cv}", positive=True)
+                                cv_monom = z_cv**z_exp
 
                     vector_dim = -int(dim2_arr[cv_idx, k])
-
-                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_n)
-                    p_expr = sp.Integer(0)
-                    for e2, c in p_dict.items():
-                        power = e2 if double_charge else sp.Rational(e2, 2)
-                        p_expr += c * (t_sym**power)
-
                     shift_power = (
                         vector_dim
                         if double_charge
                         else sp.Rational(vector_dim, 2)
                     )
-                    term = sp.expand(poly * p_expr * (t_sym ** (-shift_power)))
+                    p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_n)
 
-                    # Truncate term using _truncate_poly
-                    max_power = (
-                        order_2x if double_charge else sp.Rational(order_2x, 2)
-                    )
-                    term = _truncate_poly(term, t_sym, max_power)
-                    res_expr += term
+                    for deg_p, c_z in d_poly.items():
+                        if c_z == 0:
+                            continue
+                        cz_monom = (
+                            sp.expand(c_z * cv_monom)
+                            if cv_monom != 1
+                            else c_z
+                        )
+                        for e2, c_pref in p_dict.items():
+                            power = (
+                                sp.Integer(e2)
+                                if double_charge
+                                else sp.Rational(e2, 2)
+                            )
+                            tot_deg = deg_p + power - shift_power
+                            if tot_deg <= max_power:
+                                deg_buckets.setdefault(tot_deg, []).append(
+                                    c_pref * cz_monom
+                                )
+
+                res_terms = []
+                for tot_deg, bucket in deg_buckets.items():
+                    c_sum = sp.expand(sp.Add(*bucket))
+                    if c_sum != 0:
+                        res_terms.append(c_sum * (t_sym**tot_deg))
+                res_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
 
                 if (
                     decoupling_node is not False
@@ -765,6 +927,7 @@ def _evaluate_hs_coulomb(
                     if (
                         isinstance(decoupling_node, int)
                         and decoupling_node in quiver.graph
+                        and decoupling_node != cv
                     ):
                         node_to_fix = decoupling_node
                         if (
@@ -798,7 +961,7 @@ def _evaluate_hs_coulomb(
                             z_fixed = sp.Symbol(
                                 f"z{node_to_fix}", positive=True
                             )
-                            res_expr = sp.simplify(
+                            res_expr = sp.expand(
                                 res_expr.subs(
                                     {z_fixed: rhs ** sp.Rational(-1, r0)}
                                 )
@@ -981,7 +1144,7 @@ def _evaluate_hs_coulomb(
             alg_i = getattr(quiver.graph.nodes[u_node]["data"], "algebra", "U")
             if u_node in pack_set and alg_i == "U":
                 r = ranks[i]
-                bound = 2 * order if half_integer else order
+                bound = 2 * max_flux if half_integer else max_flux
                 bits = int(np.ceil(np.log2(2 * r * bound + 2)))
                 weight_shifts[i] = curr_shift
                 weight_offsets[i] = r * bound
@@ -995,6 +1158,15 @@ def _evaluate_hs_coulomb(
             raise ValueError("Refined HS weight packing exceeds 64 bits")
 
         if is_branch_eval:
+            cv_shifts = np.zeros(num_fluxes[keep_node_flux], dtype=np.int32)
+            for kf_idx, m_cv in enumerate(flux_lists[keep_node_flux]):
+                d2_cv = local_monopole_dim_2x(
+                    quiver, cut_vertex, m_cv, flavor_map
+                )
+                if half_integer:
+                    d2_cv = d2_cv // 2
+                cv_shifts[kf_idx] = max(0, -int(d2_cv))
+            max_cv_shift = int(np.max(cv_shifts)) if len(cv_shifts) > 0 else 0
             if num_cpus > 1:
                 numba.set_num_threads(num_cpus)
                 res_dict = compute_dfs_parallel_refined_numba_branch(
@@ -1014,6 +1186,7 @@ def _evaluate_hs_coulomb(
                     weight_offsets,
                     half_integer,
                     keep_node_flux,
+                    max_cv_shift,
                 )
             else:
                 res_dict = compute_dfs_refined_numba_branch(
@@ -1033,6 +1206,7 @@ def _evaluate_hs_coulomb(
                     weight_offsets,
                     half_integer,
                     keep_node_flux,
+                    max_cv_shift,
                 )
         else:
             if num_cpus > 1:
@@ -1141,7 +1315,7 @@ def _evaluate_hs_coulomb(
                     term_weight *= z_map[gauge_nodes[i]] ** z_exp
 
             if sub_map:
-                term_weight = sp.simplify(term_weight.subs(sub_map))
+                term_weight = term_weight.subs(sub_map)
 
             if (
                 decoupling_node is not False and decoupling_node is not None
@@ -1156,7 +1330,11 @@ def _evaluate_hs_coulomb(
 
             if is_branch_eval:
                 for kf_idx in range(num_fluxes[keep_node_flux]):
-                    for e in range(order_2x + 1):
+                    max_e_kf = min(
+                        series.shape[1],
+                        int(order_2x + cv_shifts[kf_idx] + 1),
+                    )
+                    for e in range(max_e_kf):
                         if series[kf_idx, e] != 0:
                             power = e if double_charge else sp.Rational(e, 2)
                             terms_to_add[kf_idx].append(
@@ -1506,6 +1684,9 @@ def _evaluate_hs_twisted_element(
         ValueError: If an invalid cut-cycle configuration or unsupported node
             attribute is encountered during twisted evaluation.
     """
+    if max_flux is None:
+        max_flux = order
+
     refined_set = _resolve_refined_set(quiver, refined)
     is_refined = len(refined_set) > 0
 
@@ -2492,7 +2673,7 @@ def _evaluate_hs_twisted_element(
                             term_z *= z_map[u] ** z_exp
 
             if sub_map:
-                term_z = sp.simplify(term_z.subs(sub_map))
+                term_z = term_z.subs(sub_map)
 
             if decoupling_node is not False and decoupling_node is not None:
                 fix_series = np.zeros(order_2x + 1, dtype=np.int64)
@@ -2505,7 +2686,7 @@ def _evaluate_hs_twisted_element(
 
             if is_branch_eval:
                 for kf_idx in range(num_fluxes[keep_node_flux]):
-                    for e in range(order_2x + 1):
+                    for e in range(min(series.shape[1], order_2x + 201)):
                         if series[kf_idx, e] != 0:
                             power = e if double_charge else sp.Rational(e, 2)
                             terms_to_add[kf_idx].append(
