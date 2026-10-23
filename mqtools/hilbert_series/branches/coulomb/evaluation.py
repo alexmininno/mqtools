@@ -812,7 +812,7 @@ def _evaluate_hs_coulomb(
 
                 t_sym = sp.Symbol("t", positive=True)
 
-                cv_rhs_base = None
+                cv_rhs_exps: dict[int, sp.Rational] | None = None
                 if (
                     decoupling_node is not False
                     and decoupling_node is not None
@@ -822,7 +822,7 @@ def _evaluate_hs_coulomb(
                     and quiver.graph.nodes[cv]["data"].algebra == "U"
                 ):
                     r0_cv = quiver.graph.nodes[cv]["data"].rank
-                    rhs_cv = sp.Integer(1)
+                    cv_rhs_exps = {}
                     for u_idx in quiver.graph.nodes():
                         if u_idx == cv or u_idx not in refined_set:
                             continue
@@ -835,8 +835,7 @@ def _evaluate_hs_coulomb(
                         if quiver.graph.nodes[u_idx]["data"].algebra != "U":
                             continue
                         ri_u = quiver.graph.nodes[u_idx]["data"].rank
-                        rhs_cv *= sp.Symbol(f"z{u_idx}", positive=True) ** ri_u
-                    cv_rhs_base = rhs_cv ** sp.Rational(-1, r0_cv)
+                        cv_rhs_exps[u_idx] = sp.Rational(-ri_u, r0_cv)
 
                 max_power = (
                     order_2x if double_charge else sp.Rational(order_2x, 2)
@@ -910,9 +909,7 @@ def _evaluate_hs_coulomb(
                     )
                     fixed_buckets: dict[
                         sp.Expr, dict[tuple[tuple[int, int], ...], int]
-                    ] = {
-                        d: dict(b) for d, b in deg_buckets.items() if b
-                    }
+                    ] = {d: dict(b) for d, b in deg_buckets.items() if b}
                     for d, b in deg_buckets.items():
                         if not b:
                             continue
@@ -935,9 +932,7 @@ def _evaluate_hs_coulomb(
                 for tot_deg, bucket in deg_buckets.items():
                     if not bucket or tot_deg < 0 or tot_deg > max_power:
                         continue
-                    t_factor = (
-                        t_sym**tot_deg if tot_deg != 0 else sp.Integer(1)
-                    )
+                    t_factor = t_sym**tot_deg if tot_deg != 0 else sp.Integer(1)
                     for full_zk, c_tot in bucket.items():
                         if c_tot == 0:
                             continue
@@ -945,15 +940,34 @@ def _evaluate_hs_coulomb(
                             sp.Integer(c_tot),
                             t_factor,
                         ]
-                        for u_node, nf in full_zk:
-                            z_exp = (
-                                sp.Rational(nf, 2)
-                                if half_integer
-                                else int(nf)
-                            )
-                            if u_node == cv and cv_rhs_base is not None:
-                                m_factors.append(cv_rhs_base**z_exp)
-                            else:
+                        if cv_rhs_exps is not None:
+                            exp_map: dict[int, int | sp.Rational] = {}
+                            for u_node, nf in full_zk:
+                                z_exp = (
+                                    sp.Rational(nf, 2)
+                                    if half_integer
+                                    else int(nf)
+                                )
+                                if u_node == cv:
+                                    for tgt_u, ratio in cv_rhs_exps.items():
+                                        exp_map[tgt_u] = (
+                                            exp_map.get(tgt_u, 0)
+                                            + z_exp * ratio
+                                        )
+                                else:
+                                    exp_map[u_node] = (
+                                        exp_map.get(u_node, 0) + z_exp
+                                    )
+                            for u_node, z_exp in exp_map.items():
+                                if z_exp != 0:
+                                    m_factors.append(z_sym_map[u_node] ** z_exp)
+                        else:
+                            for u_node, nf in full_zk:
+                                z_exp = (
+                                    sp.Rational(nf, 2)
+                                    if half_integer
+                                    else int(nf)
+                                )
                                 m_factors.append(z_sym_map[u_node] ** z_exp)
                         res_terms.append(sp.Mul(*m_factors))
                 res_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
@@ -967,17 +981,11 @@ def _evaluate_hs_coulomb(
                     and decoupling_node != cv
                 ):
                     node_to_fix = decoupling_node
-                    if (
-                        quiver.graph.nodes[node_to_fix]["data"].algebra
-                        == "U"
-                    ):
+                    if quiver.graph.nodes[node_to_fix]["data"].algebra == "U":
                         r0 = quiver.graph.nodes[node_to_fix]["data"].rank
                         rhs = 1
                         for u_idx in quiver.graph.nodes():
-                            if (
-                                u_idx == node_to_fix
-                                or u_idx not in refined_set
-                            ):
+                            if u_idx == node_to_fix or u_idx not in refined_set:
                                 continue
                             if getattr(
                                 quiver.graph.nodes[u_idx]["data"],
@@ -985,24 +993,15 @@ def _evaluate_hs_coulomb(
                                 False,
                             ):
                                 continue
-                            if (
-                                quiver.graph.nodes[u_idx]["data"].algebra
-                                != "U"
-                            ):
+                            if quiver.graph.nodes[u_idx]["data"].algebra != "U":
                                 continue
                             ri = quiver.graph.nodes[u_idx]["data"].rank
-                            rhs *= (
-                                sp.Symbol(f"z{u_idx}", positive=True) ** ri
-                            )
+                            rhs *= sp.Symbol(
+                                f"z{u_idx}", positive=True
+                            ) ** sp.Rational(-ri, r0)
 
-                        z_fixed = sp.Symbol(
-                            f"z{node_to_fix}", positive=True
-                        )
-                        res_expr = sp.expand(
-                            res_expr.subs(
-                                {z_fixed: rhs ** sp.Rational(-1, r0)}
-                            )
-                        )
+                        z_fixed = sp.Symbol(f"z{node_to_fix}", positive=True)
+                        res_expr = sp.expand(res_expr.subs({z_fixed: rhs}))
 
                 return res_expr
             else:
@@ -1368,8 +1367,8 @@ def _evaluate_hs_coulomb(
                     if quiver.graph.nodes[u_idx]["data"].algebra != "U":
                         continue
                     ri = quiver.graph.nodes[u_idx]["data"].rank
-                    rhs *= z_map[u_idx] ** (ri)
-                sub_map[z_map[node0_idx]] = rhs ** sp.Rational(-1, r0)
+                    rhs *= z_map[u_idx] ** sp.Rational(-ri, r0)
+                sub_map[z_map[node0_idx]] = rhs
 
         for w_key, series in res_dict.items():
             term_weight = sp.Integer(1)
@@ -1552,8 +1551,13 @@ def _average_twisted_hs(
             )
             decoupling_node = cv
 
+    import multiprocessing as mp
+
+    disable_bar = len(group) <= 1 or mp.current_process().name != "MainProcess"
     total_series = None
-    for _i_g, g in enumerate(tqdm(group, desc="Evaluating group elements")):
+    for _i_g, g in enumerate(
+        tqdm(group, desc="Evaluating group elements", disable=disable_bar)
+    ):
         res = _evaluate_hs_twisted_element(
             quiver,
             g,
@@ -1668,9 +1672,18 @@ def _average_twisted_hs(
             for rep_sym, val in rep_sub_map.items():
                 combined_z_sub.setdefault(rep_sym, val)
 
-            if combined_z_sub:
-                total_series = total_series.xreplace(combined_z_sub)
+            if combined_z_sub and hasattr(total_series, "free_symbols"):
+                free_syms = total_series.free_symbols
+                active_z_sub = {
+                    k: v for k, v in combined_z_sub.items() if k in free_syms
+                }
+                if active_z_sub:
+                    total_series = total_series.xreplace(active_z_sub)
+            if len(group) == 1:
+                return total_series
             return sp.expand(total_series / len(group))
+        if len(group) == 1:
+            return total_series
         return sp.expand(total_series / len(group))
     else:
         return [c // len(group) for c in total_series]
@@ -2702,8 +2715,10 @@ def _evaluate_hs_twisted_element(
                         and u in refined_set
                     )
                     if ri_total > 0:
-                        rhs *= z_map[cycles[i][0]] ** (ri_total)
-                sub_map[z_map[node0_idx]] = rhs ** sp.Rational(-1, r0_total)
+                        rhs *= z_map[cycles[i][0]] ** sp.Rational(
+                            -ri_total, r0_total
+                        )
+                sub_map[z_map[node0_idx]] = rhs
 
         for packed_w, series in res_dict.items():
             term_z = sp.Integer(1)

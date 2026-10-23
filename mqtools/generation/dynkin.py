@@ -1047,4 +1047,3 @@ def affine_dynkin_quiver(
         Quiver: The constructed affine Dynkin quiver.
     """
     return AffineDynkinQuivers.get(algebra, n=n, k=k)
-

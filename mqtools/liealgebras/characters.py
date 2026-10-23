@@ -1247,9 +1247,7 @@ def find_fugacity_mapping(
                 )
         except np.linalg.LinAlgError:
             return (
-                list(itertools.permutations(range(r_dim)))
-                if r_dim <= 7
-                else []
+                list(itertools.permutations(range(r_dim))) if r_dim <= 7 else []
             )
 
         def _analyze_root_coords(
@@ -1448,9 +1446,7 @@ def find_fugacity_mapping(
         if bx_sub is None:
             return None
         cand_perms = (
-            _valid_root_permutations(
-                bx_sub, pos_roots_x, basis_y, pos_roots_y
-            )
+            _valid_root_permutations(bx_sub, pos_roots_x, basis_y, pos_roots_y)
             if len(basis_y) == n_src
             else list(itertools.permutations(range(len(basis_y)), n_src))
         )
@@ -1612,9 +1608,7 @@ class AlgebraMatch(dict):
             str: Canonical manifest Lie algebra string of rank equal to the
             number of active fugacities.
         """
-        return self.get(
-            "manifest_algebra", self.get("config", self.algebra)
-        )
+        return self.get("manifest_algebra", self.get("config", self.algebra))
 
     @property
     def subalgebra(self) -> str:
@@ -2023,9 +2017,7 @@ def _orthogonalize_u1_mapping(
                 break
 
         shift_factor = (
-            sp.Mul(*factor_shifts.values())
-            if factor_shifts
-            else sp.Integer(1)
+            sp.Mul(*factor_shifts.values()) if factor_shifts else sp.Integer(1)
         )
         if shift_factor != 1:
             for k_src, v_expr in list(updated_map.items()):
@@ -2048,10 +2040,7 @@ def _orthogonalize_u1_mapping(
             lcm_q = math.lcm(*(int(r.q) for r in rat_exps))
             if lcm_q > 1:
                 gcd_p = math.gcd(
-                    *(
-                        abs(int(r.p) * (lcm_q // int(r.q)))
-                        for r in rat_exps
-                    )
+                    *(abs(int(r.p) * (lcm_q // int(r.q))) for r in rat_exps)
                 )
                 scale_pow = sp.Rational(lcm_q, gcd_p)
                 if scale_pow != 1:
@@ -2168,9 +2157,7 @@ def identify_algebra(
 
             exp_full = pl(exp_full, order=int(sp.ceiling(deg))).expr
         c_adj = exp_full.coeff(t_sym, deg)
-        if power is None and (
-            c_adj == 0 or _cartan_constant_term(c_adj) <= 0
-        ):
+        if power is None and (c_adj == 0 or _cartan_constant_term(c_adj) <= 0):
             alt_deg = 2 if deg == 1 else 1
             c_alt = exp_full.coeff(t_sym, alt_deg)
             if c_alt != 0 and _cartan_constant_term(c_alt) > 0:
@@ -2349,9 +2336,7 @@ def identify_algebra(
 
     successful_matches = []
     c0_cartan = _cartan_constant_term(expr, vars_source_found)
-    candidate_ranks = (
-        [k, c0_cartan] if 0 < c0_cartan < k else [k]
-    )
+    candidate_ranks = [k, c0_cartan] if 0 < c0_cartan < k else [k]
 
     # Depth 1: Simple Lie algebra isomorphisms
     if depth >= 1:

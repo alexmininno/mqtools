@@ -161,9 +161,7 @@ def get_dynkin(
     Returns:
         list[int]: The Dynkin labels.
     """
-    fam, rk, eff_irrep = _resolve_algebra_family_and_rank(
-        algebra, rank, irrep
-    )
+    fam, rk, eff_irrep = _resolve_algebra_family_and_rank(algebra, rank, irrep)
     if rk == 0:
         return []
 

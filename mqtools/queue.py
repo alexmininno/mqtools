@@ -204,9 +204,7 @@ class DiskQueue:
         """
         return self
 
-    def __exit__(
-        self, exc_type: Any, exc_val: Any, exc_tb: Any
-    ) -> None:
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         """Exit context manager and clean up disk queue storage.
 
         Args:

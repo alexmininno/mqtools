@@ -221,9 +221,7 @@ def highest_weight_generating_function(
         algebra = series.algebra
 
     canon_alg = (
-        canonicalize_algebra(algebra)
-        if isinstance(algebra, str)
-        else None
+        canonicalize_algebra(algebra) if isinstance(algebra, str) else None
     )
 
     eff_limit = (
@@ -460,9 +458,7 @@ def hwg_to_hs(
     if algebra is None and isinstance(expr, SeriesResult):
         algebra = expr.algebra
     if algebra is None:
-        raise ValueError(
-            "Target 'algebra' must be specified for hwg_to_hs."
-        )
+        raise ValueError("Target 'algebra' must be specified for hwg_to_hs.")
 
     eff_order = (
         order
@@ -510,9 +506,9 @@ def hwg_to_hs(
             else set()
         )
         default_names = {s.name for s in default_syms}
-        legacy_names = {
-            f"m{i + 1}" for i in range(total_rank)
-        } | {f"m_{i + 1}" for i in range(total_rank)}
+        legacy_names = {f"m{i + 1}" for i in range(total_rank)} | {
+            f"m_{i + 1}" for i in range(total_rank)
+        }
         if not (free_names & default_names) and (free_names & legacy_names):
             hw_syms = _resolve_symbol_list(
                 expr_for_syms,

@@ -386,8 +386,7 @@ class QuotientQuivers:
             if algebra is not None:
                 algs = [algebra] if isinstance(algebra, str) else list(algebra)
                 allowed = {
-                    cls.get(a, orthosymplectic=True).get_wl_hash()
-                    for a in algs
+                    cls.get(a, orthosymplectic=True).get_wl_hash() for a in algs
                 }
                 return [
                     (g, cls.get_orthosymplectic(g))
@@ -460,4 +459,3 @@ def quotient_quiver(
     return QuotientQuivers.get(
         algebra, n=n, orthosymplectic=orthosymplectic, k=k
     )
-

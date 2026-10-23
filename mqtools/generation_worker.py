@@ -38,9 +38,10 @@ def save_database_graph(graph: nx.DiGraph, filename: str):
         filename (str): Target destination path for the JSON graph file.
     """
     data = nx.node_link_data(graph)
+    payload = json.dumps(data, indent=2)
     temp_filename = filename + f".tmp.{os.getpid()}"
     with open(temp_filename, "w") as f:
-        json.dump(data, f, indent=2)
+        f.write(payload)
     os.replace(temp_filename, filename)
 
 

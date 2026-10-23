@@ -346,4 +346,3 @@ class SubQuiverIterator:
             f"SubQuiverIterator(n_parent={self.quiver.n}, "
             f"min_nodes={self.min_nodes}, max_nodes={self.max_nodes})"
         )
-

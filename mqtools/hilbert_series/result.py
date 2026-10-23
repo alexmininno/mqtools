@@ -456,9 +456,7 @@ def _decompose_rational_ascending(
                 and b_terms[0][1].is_number
                 and b_terms[0][1] < 0
             ):
-                norm_factors.append(
-                    sp.Pow(-fac.base, fac.exp, evaluate=False)
-                )
+                norm_factors.append(sp.Pow(-fac.base, fac.exp, evaluate=False))
                 if int(fac.exp) % 2 != 0:
                     num = -num
                 continue
@@ -564,11 +562,7 @@ def _format_ascending_str(expr: sp.Expr, grading_var: sp.Symbol) -> str:
                     f_s = f"({f_s})"
                 fac_strs.append(f_s)
 
-        den_s = (
-            fac_strs[0]
-            if len(fac_strs) == 1
-            else f"({'*'.join(fac_strs)})"
-        )
+        den_s = fac_strs[0] if len(fac_strs) == 1 else f"({'*'.join(fac_strs)})"
         return f"{num_s}/{den_s}"
 
     parts: list[str] = []
@@ -1890,11 +1884,7 @@ class SeriesResult:
         )
         alg_factors = [a.strip() for a in canon_alg.split("+") if a.strip()]
         factor_ranks = [
-            1
-            if fac == "U1"
-            else 0
-            if fac == "A0"
-            else RootSpace(fac).rank
+            1 if fac == "U1" else 0 if fac == "A0" else RootSpace(fac).rank
             for fac in alg_factors
         ]
         zero_hw = (0,) * alg_rank
@@ -2213,9 +2203,7 @@ class SeriesResult:
         elif self.fugacities:
             src_fugs = list(self.fugacities)
         else:
-            src_fugs = _resolve_symbol_list(
-                target_expr, None, self.grading_var
-            )
+            src_fugs = _resolve_symbol_list(target_expr, None, self.grading_var)
 
         full_tuple = (
             (series_for_orth.expr, self.grading_var, deg)
@@ -2233,13 +2221,8 @@ class SeriesResult:
             verbose=verbose,
             _full_series=full_tuple,
         )
-        if (
-            (res == "No match found" or res == [])
-            and source_fugacities is None
-        ):
-            adj_fugs = _resolve_symbol_list(
-                target_expr, None, self.grading_var
-            )
+        if (res == "No match found" or res == []) and source_fugacities is None:
+            adj_fugs = _resolve_symbol_list(target_expr, None, self.grading_var)
             if adj_fugs and len(adj_fugs) < len(src_fugs):
                 res = identify_algebra(
                     target_expr,

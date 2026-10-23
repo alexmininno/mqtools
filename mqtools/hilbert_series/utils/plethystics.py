@@ -91,24 +91,90 @@ def _prepare_symbolic_plethystic_inputs(
         main_var = _resolve_grading_var(expr, variables)
 
     if fugacities is not None:
-        fugacs = _resolve_symbol_list(expr, fugacities, main_var)
+        if (
+            isinstance(expr, SeriesResult)
+            and isinstance(fugacities, (list, tuple))
+            and tuple(fugacities) == expr.fugacities
+        ):
+            fugacs = list(expr.fugacities)
+        else:
+            fugacs = _resolve_symbol_list(expr, fugacities, main_var)
     elif isinstance(expr, SeriesResult) and expr.fugacities:
-        fugacs = _resolve_symbol_list(expr, list(expr.fugacities), main_var)
+        fugacs = list(expr.fugacities)
     else:
         fugacs = list(raw_expr.free_symbols - {main_var})
 
+    shifted = False
     if degree is not None:
         exp_rat = sp.nsimplify(degree, rational=True)
         raw_expr = sp.expand(raw_expr * (main_var**exp_rat))
+        shifted = True
     elif auto_degree_1 and raw_expr != 0 and not raw_expr.has(main_var):
         raw_expr = sp.expand(raw_expr * main_var)
+        shifted = True
 
-    if _extract_ascending_terms(raw_expr, main_var) is None:
-        raw_expr = _taylor_expand_rational(
-            raw_expr, main_var, order=eff_order
-        )
+    asc_target: sp.Expr | SeriesResult = (
+        expr if (isinstance(expr, SeriesResult) and not shifted) else raw_expr
+    )
+    if _extract_ascending_terms(asc_target, main_var) is None:
+        raw_expr = _taylor_expand_rational(raw_expr, main_var, order=eff_order)
+    elif isinstance(asc_target, SeriesResult):
+        raw_expr = asc_target  # type: ignore[assignment]
 
     return raw_expr, main_var, eff_order, fugacs
+
+
+def _build_plethystic_series_result(
+    coeff_list: list[Any],
+    main_var: sp.Symbol,
+    fugacs: list[sp.Symbol],
+    eff_order: int,
+    already_expanded: bool = False,
+    parent_sr: SeriesResult | None = None,
+) -> SeriesResult:
+    """Assemble a `SeriesResult` from a `u`-graded coefficient list.
+
+    Args:
+        coeff_list (list[Any]): `u`-graded coefficient list (`u = t^(1/2)`).
+        main_var (sp.Symbol): Grading variable `t`.
+        fugacs (list[sp.Symbol]): Resolved non-grading fugacity symbols.
+        eff_order (int): Truncation degree in `main_var`.
+        already_expanded (bool, optional): Whether coefficients in `coeff_list`
+            are already expanded `sp.Expr` instances. Defaults to `False`.
+        parent_sr (SeriesResult | None, optional): Source `SeriesResult` whose
+            metadata should be cloned. Defaults to `None`.
+
+    Returns:
+        SeriesResult: Assembled series with pre-populated `_asc_terms_cache`.
+    """
+    asc_terms: list[tuple[int | sp.Rational, sp.Expr]] = []
+    res_terms: list[sp.Expr] = []
+    for n, c in enumerate(coeff_list):
+        if c == 0:
+            continue
+        c_exp = sp.sympify(c) if already_expanded else sp.expand(c)
+        if c_exp == 0:
+            continue
+        deg = n // 2 if n % 2 == 0 else sp.Rational(n, 2)
+        asc_terms.append((deg, c_exp))
+        res_terms.append(c_exp * (main_var**deg) if deg != 0 else c_exp)
+    res_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
+    if parent_sr is not None:
+        out_sr = parent_sr._clone(
+            res_expr,
+            grading_var=main_var,
+            fugacities=fugacs,
+            order=eff_order,
+        )
+    else:
+        out_sr = SeriesResult(
+            res_expr,
+            grading_var=main_var,
+            fugacities=fugacs,
+            order=eff_order,
+        )
+    out_sr._asc_terms_cache = asc_terms or [(0, sp.Integer(0))]
+    return out_sr
 
 
 # =====================================================================
@@ -408,9 +474,7 @@ def _try_fast_polyseries_plethystic(
                 coeff_sym = sp.nsimplify(val_real, rational=True)
             if coeff_sym == 0:
                 continue
-            monom_factors: list[sp.Expr] = (
-                [coeff_sym] if coeff_sym != 1 else []
-            )
+            monom_factors: list[sp.Expr] = [coeff_sym] if coeff_sym != 1 else []
             for v_sym, p_exp in zip(fugs, powers, strict=False):
                 if p_exp != 0:
                     actual_exp = (
@@ -438,21 +502,23 @@ def _try_fast_polyseries_plethystic(
 
 
 @pe.register(sp.Expr)
+@pe.register(SeriesResult)
 def _(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
     degree: int | float | None = None,
 ) -> list | SeriesResult:
-    """Evaluate the bosonic Plethystic Exponential of a SymPy expression.
+    """Evaluate the bosonic Plethystic Exponential of a symbolic series.
 
     Substitutes `t = u^2` to accommodate half-integer R-charge degrees up to
     `u^(2 * order)`.
 
     Args:
-        expr (sp.Expr): Symbolic input polynomial or series in `t`.
+        expr (sp.Expr | SeriesResult): Symbolic input polynomial or series in
+            `t`.
         variables (Any, optional): Grading variable `t`. Defaults to `None`.
         order (int | None, optional): Maximum degree in `t`. Defaults to
             `None`.
@@ -486,62 +552,14 @@ def _(
 
     if as_list:
         return pe_list
-    res_expr = sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
-        for n, c in enumerate(pe_list)
+    return _build_plethystic_series_result(
+        pe_list,
+        main_var,
+        fugacs,
+        eff_order,
+        already_expanded=fast_res is not None,
+        parent_sr=expr if isinstance(expr, SeriesResult) else None,
     )
-    return SeriesResult(
-        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
-    )
-
-
-@pe.register(SeriesResult)
-def _(
-    expr: SeriesResult,
-    variables: Any = None,
-    order: int | None = None,
-    as_list: bool = False,
-    fugacities: Any = None,
-    degree: int | float | None = None,
-) -> list | SeriesResult:
-    """Evaluate the bosonic Plethystic Exponential of a `SeriesResult`.
-
-    Args:
-        expr (SeriesResult): Graded series wrapper.
-        variables (Any, optional): Grading variable `t`. Defaults to `None`.
-        order (int | None, optional): Truncation degree in `t`. Defaults to
-            `None`.
-        as_list (bool, optional): If `True`, returns the coefficient list.
-            Defaults to `False`.
-        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
-            `None`.
-        degree (int | float | None, optional): Optional power of `t` to
-            multiply `expr` by prior to evaluating `PE`. When `expr` is a
-            static character independent of `t`, `degree` defaults to `1`
-            automatically. Defaults to `None`.
-
-    Returns:
-        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
-            cloned `SeriesResult` with preserved metadata.
-    """
-    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr,
-        variables,
-        order,
-        fugacities,
-        degree=degree,
-        auto_degree_1=True,
-    )
-    res = pe(
-        raw_expr,
-        variables=main_var,
-        order=eff_order,
-        as_list=as_list,
-        fugacities=fugacs,
-    )
-    if as_list:
-        return res
-    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -712,17 +730,19 @@ def _(
 
 
 @pl.register(sp.Expr)
+@pl.register(SeriesResult)
 def _(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    """Evaluate the bosonic Plethystic Logarithm of a SymPy expression.
+    """Evaluate the bosonic Plethystic Logarithm of a symbolic series.
 
     Args:
-        expr (sp.Expr): Symbolic Hilbert series in `t` with unit constant term.
+        expr (sp.Expr | SeriesResult): Symbolic Hilbert series in `t` with
+            unit constant term.
         variables (Any, optional): Grading variable `t`. Defaults to `None`.
         order (int | None, optional): Maximum degree in `t`. Defaults to
             `None`.
@@ -747,52 +767,14 @@ def _(
 
     if as_list:
         return pl_list
-    res_expr = sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
-        for n, c in enumerate(pl_list)
+    return _build_plethystic_series_result(
+        pl_list,
+        main_var,
+        fugacs,
+        eff_order,
+        already_expanded=fast_res is not None,
+        parent_sr=expr if isinstance(expr, SeriesResult) else None,
     )
-    return SeriesResult(
-        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
-    )
-
-
-@pl.register(SeriesResult)
-def _(
-    expr: SeriesResult,
-    variables: Any = None,
-    order: int | None = None,
-    as_list: bool = False,
-    fugacities: Any = None,
-) -> list | SeriesResult:
-    """Evaluate the bosonic Plethystic Logarithm of a `SeriesResult`.
-
-    Args:
-        expr (SeriesResult): Graded Hilbert series wrapper.
-        variables (Any, optional): Grading variable `t`. Defaults to `None`.
-        order (int | None, optional): Truncation degree in `t`. Defaults to
-            `None`.
-        as_list (bool, optional): If `True`, returns the coefficient list.
-            Defaults to `False`.
-        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
-            `None`.
-
-    Returns:
-        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
-            cloned `SeriesResult`.
-    """
-    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr, variables, order, fugacities
-    )
-    res = pl(
-        raw_expr,
-        variables=main_var,
-        order=eff_order,
-        as_list=as_list,
-        fugacities=fugacs,
-    )
-    if as_list:
-        return res
-    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -941,18 +923,20 @@ def _(
 
 
 @pef.register(sp.Expr)
+@pef.register(SeriesResult)
 def _(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
     degree: int | float | None = None,
 ) -> list | SeriesResult:
-    """Evaluate the fermionic Plethystic Exponential of a SymPy expression.
+    """Evaluate the fermionic Plethystic Exponential of a symbolic series.
 
     Args:
-        expr (sp.Expr): Symbolic series in the grading variable `t`.
+        expr (sp.Expr | SeriesResult): Symbolic series in the grading variable
+            `t`.
         variables (Any, optional): Grading variable `t`. Defaults to `None`.
         order (int | None, optional): Maximum degree in `t`. Defaults to
             `None`.
@@ -986,62 +970,14 @@ def _(
 
     if as_list:
         return pe_list
-    res_expr = sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
-        for n, c in enumerate(pe_list)
+    return _build_plethystic_series_result(
+        pe_list,
+        main_var,
+        fugacs,
+        eff_order,
+        already_expanded=fast_res is not None,
+        parent_sr=expr if isinstance(expr, SeriesResult) else None,
     )
-    return SeriesResult(
-        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
-    )
-
-
-@pef.register(SeriesResult)
-def _(
-    expr: SeriesResult,
-    variables: Any = None,
-    order: int | None = None,
-    as_list: bool = False,
-    fugacities: Any = None,
-    degree: int | float | None = None,
-) -> list | SeriesResult:
-    """Evaluate the fermionic Plethystic Exponential of a `SeriesResult`.
-
-    Args:
-        expr (SeriesResult): Graded series wrapper.
-        variables (Any, optional): Grading variable `t`. Defaults to `None`.
-        order (int | None, optional): Truncation degree in `t`. Defaults to
-            `None`.
-        as_list (bool, optional): If `True`, returns the coefficient list.
-            Defaults to `False`.
-        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
-            `None`.
-        degree (int | float | None, optional): Optional power of `t` to
-            multiply `expr` by prior to evaluating `PEF`. When `expr` is a
-            static character independent of `t`, `degree` defaults to `1`
-            automatically. Defaults to `None`.
-
-    Returns:
-        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
-            cloned `SeriesResult`.
-    """
-    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr,
-        variables,
-        order,
-        fugacities,
-        degree=degree,
-        auto_degree_1=True,
-    )
-    res = pef(
-        raw_expr,
-        variables=main_var,
-        order=eff_order,
-        as_list=as_list,
-        fugacities=fugacs,
-    )
-    if as_list:
-        return res
-    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -1235,17 +1171,19 @@ def _(
 
 
 @plf.register(sp.Expr)
+@plf.register(SeriesResult)
 def _(
-    expr: sp.Expr,
+    expr: sp.Expr | SeriesResult,
     variables: Any = None,
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
 ) -> list | SeriesResult:
-    """Evaluate the fermionic Plethystic Logarithm of a SymPy expression.
+    """Evaluate the fermionic Plethystic Logarithm of a symbolic series.
 
     Args:
-        expr (sp.Expr): Symbolic series in `t` with unit constant term.
+        expr (sp.Expr | SeriesResult): Symbolic series in `t` with unit
+            constant term.
         variables (Any, optional): Grading variable `t`. Defaults to `None`.
         order (int | None, optional): Maximum degree in `t`. Defaults to
             `None`.
@@ -1270,52 +1208,14 @@ def _(
 
     if as_list:
         return pl_list
-    res_expr = sum(
-        sp.expand(c) * (main_var ** (sp.Rational(n, 2)))
-        for n, c in enumerate(pl_list)
+    return _build_plethystic_series_result(
+        pl_list,
+        main_var,
+        fugacs,
+        eff_order,
+        already_expanded=fast_res is not None,
+        parent_sr=expr if isinstance(expr, SeriesResult) else None,
     )
-    return SeriesResult(
-        res_expr, grading_var=main_var, fugacities=fugacs, order=eff_order
-    )
-
-
-@plf.register(SeriesResult)
-def _(
-    expr: SeriesResult,
-    variables: Any = None,
-    order: int | None = None,
-    as_list: bool = False,
-    fugacities: Any = None,
-) -> list | SeriesResult:
-    """Evaluate the fermionic Plethystic Logarithm of a `SeriesResult`.
-
-    Args:
-        expr (SeriesResult): Graded series wrapper.
-        variables (Any, optional): Grading variable `t`. Defaults to `None`.
-        order (int | None, optional): Truncation degree in `t`. Defaults to
-            `None`.
-        as_list (bool, optional): If `True`, returns the coefficient list.
-            Defaults to `False`.
-        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
-            `None`.
-
-    Returns:
-        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
-            cloned `SeriesResult`.
-    """
-    raw_expr, main_var, eff_order, fugacs = _prepare_symbolic_plethystic_inputs(
-        expr, variables, order, fugacities
-    )
-    res = plf(
-        raw_expr,
-        variables=main_var,
-        order=eff_order,
-        as_list=as_list,
-        fugacities=fugacs,
-    )
-    if as_list:
-        return res
-    return expr._clone(res.expr, grading_var=main_var, order=eff_order)
 
 
 # ---------------------------------------------------------------------
@@ -1719,11 +1619,7 @@ class PolySeries:
         res = []
         for c in self.coeffs:
             res.append(
-                {
-                    k: v
-                    for k, v in c.items()
-                    if all(k[i] == 0 for i in idx_list)
-                }
+                {k: v for k, v in c.items() if all(k[i] == 0 for i in idx_list)}
             )
         return PolySeries(
             res,

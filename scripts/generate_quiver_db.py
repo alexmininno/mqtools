@@ -1,19 +1,20 @@
-r"""Generate databases of connected unitary quivers and their Hilbert series.
+"""Generate databases of connected unitary quivers and their Hilbert series.
 
-Enumerates non-isomorphic connected multigraph topologies on $n \le 7$ vertices
+Enumerates non-isomorphic connected multigraph topologies on `n <= 7` vertices
 from the NetworkX graph atlas, assigns gauge and optional flavor ranks
-$r_i \in \{1, \dots, r_{\max}\}$ and edge multiplicities
-$w_{ij} \in \{1, \dots, w_{\max}\}$, filters by the Gaiotto--Witten balance
-criterion, and evaluates the Coulomb and optional Higgs branch Hilbert series
-alongside their plethystic logarithms.
+`r_i in {1, ..., r_max}` and edge multiplicities `w_ij in {1, ..., w_max}`,
+filters by the Gaiotto--Witten balance criterion, and evaluates the Coulomb and
+optional Higgs branch Hilbert series alongside their plethystic logarithms.
 """
 
 import argparse
+import contextlib
 import itertools
 import json
 import multiprocessing
 import os
 import shutil
+import signal
 import tempfile
 from typing import Any
 
@@ -21,6 +22,28 @@ import networkx as nx
 from tqdm import tqdm
 
 from mqtools import Quiver, QuiverNode, estimate_hs_complexity, pl
+
+
+def init_worker() -> None:
+    """Ignore `SIGINT` in worker processes so the parent coordinates exit."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
+def _kill_pool(pool: Any) -> None:
+    """Immediately send `SIGKILL` to all worker processes in a `Pool`.
+
+    Args:
+        pool (Any): Active `multiprocessing.pool.Pool` instance, or `None`.
+    """
+    if pool is None:
+        return
+    procs = list(getattr(pool, "_pool", None) or [])
+    for p in procs:
+        with contextlib.suppress(OSError):
+            if p is not None and p.pid and p.is_alive():
+                os.kill(p.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError, ValueError):
+        pool.terminate()
 
 
 def checkpoint_results(temp_path: str, output_path: str) -> None:
@@ -46,10 +69,10 @@ def checkpoint_results(temp_path: str, output_path: str) -> None:
 
 
 def _get_simple_connected_topologies(n_nodes: int) -> list[nx.Graph]:
-    r"""Return all non-isomorphic connected simple graphs on `n_nodes` vertices.
+    """Return all non-isomorphic connected simple graphs on `n_nodes` vertices.
 
     Args:
-        n_nodes (int): Number of vertices ($1 \le n \le 7$).
+        n_nodes (int): Number of vertices (`1 <= n <= 7`).
 
     Returns:
         list[nx.Graph]: Connected simple graphs from the NetworkX graph atlas.
@@ -76,15 +99,15 @@ def generate_connected_graphs(
     n_nodes: int,
     max_edges: int,
 ) -> list[nx.Graph]:
-    r"""Generate all non-isomorphic connected multigraphs on `n_nodes` vertices.
+    """Generate all non-isomorphic connected multigraphs on `n_nodes` vertices.
 
     Each pair of adjacent vertices in a connected simple topology is assigned
-    an integer edge weight $w_{ij} \in \{1, \dots, w_{\max}\}$ and deduplicated
-    via Weisfeiler--Lehman hashing followed by exact VF2 isomorphism testing.
+    an integer edge weight `w_ij in {1, ..., w_max}` and deduplicated via
+    Weisfeiler--Lehman hashing followed by exact VF2 isomorphism testing.
 
     Args:
         n_nodes (int): Number of vertices in each graph.
-        max_edges (int): Maximum edge multiplicity $w_{\max}$ per edge.
+        max_edges (int): Maximum edge multiplicity `w_max` per edge.
 
     Returns:
         list[nx.Graph]: Non-isomorphic connected edge-weighted graphs.
@@ -148,7 +171,7 @@ def process_quiver_task(task_data: dict[str, Any]) -> dict[str, Any] | None:
         MemoryError: If `strict_hs` is True and Higgs branch evaluation exceeds
             available memory.
         ValueError: If `strict_hs` is True and plethystic logarithm evaluation
-            encounters a series whose constant term differs from $1$.
+            encounters a series whose constant term differs from `1`.
         ArithmeticError: If `strict_hs` is True and series inversion fails.
         TypeError: If `strict_hs` is True and series coefficients have an
             incompatible type.
@@ -359,12 +382,12 @@ def generate_quiver_tasks_for_n(
     include_ugly: bool = False,
     pool: Any = None,
 ) -> list[dict[str, Any]]:
-    r"""Construct sorted quiver evaluation tasks for a fixed vertex count `n`.
+    """Construct sorted quiver evaluation tasks for a fixed vertex count `n`.
 
     Args:
         n (int): Number of vertices in each quiver.
-        max_rank (int): Maximum rank $r_{\max}$ assigned to each vertex.
-        max_edges (int): Maximum edge multiplicity $w_{\max}$ between vertices.
+        max_rank (int): Maximum rank `r_max` assigned to each vertex.
+        max_edges (int): Maximum edge multiplicity `w_max` between vertices.
         max_order (int): Truncation order for Hilbert series expansions.
         strict_hs (bool): Whether to raise an exception on invalid series.
         num_cpus (int): Number of CPU threads allocated for complex quivers.
@@ -426,6 +449,7 @@ def generate_quiver_db(
     output_path: str,
     strict_hs: bool = False,
     num_cpus: int | None = None,
+    parallelize_hs: bool = False,
     force_dfs: bool = False,
     with_flavors: bool = False,
     compute_higgs: bool = False,
@@ -433,18 +457,21 @@ def generate_quiver_db(
     max_terms: int = 10_000_000,
     include_ugly: bool = False,
 ) -> int:
-    r"""Execute parallel quiver enumeration, HS evaluation, and checkpointing.
+    """Execute parallel quiver enumeration, HS evaluation, and checkpointing.
 
     Args:
         nodes (list[int]): Vertex counts to enumerate.
-        max_rank (int): Maximum rank $r_{\max}$ per vertex.
-        max_edges (int): Maximum edge multiplicity $w_{\max}$ per edge.
-        max_order (int): Maximum $t$-expansion order for Hilbert series.
+        max_rank (int): Maximum rank `r_max` per vertex.
+        max_edges (int): Maximum edge multiplicity `w_max` per edge.
+        max_order (int): Maximum `t`-expansion order for Hilbert series.
         output_path (str): Output JSON database file path.
         strict_hs (bool, optional): If True, raise on invalid series instead of
             skipping. Defaults to False.
         num_cpus (int | None, optional): Worker process / thread count.
             Defaults to `multiprocessing.cpu_count()`.
+        parallelize_hs (bool, optional): If True, evaluate quivers sequentially
+            using `num_cpus` internal threads per Hilbert series computation.
+            Defaults to False.
         force_dfs (bool, optional): If True, force DFS monopole evaluation.
             Defaults to False.
         with_flavors (bool, optional): If True, enumerate flavor node
@@ -464,45 +491,59 @@ def generate_quiver_db(
     if num_cpus is None:
         num_cpus = multiprocessing.cpu_count()
 
-    temp_fd, temp_path = tempfile.mkstemp(suffix=".json")
+    out_dir = os.path.dirname(os.path.abspath(output_path)) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    temp_fd, temp_path = tempfile.mkstemp(
+        prefix=".quiver_db_", suffix=".json", dir=out_dir
+    )
     print(f"Incremental results being saved to: {temp_path}")
 
     total_processed = 0
     completed = False
+    interrupted = False
+    active_pool: Any = None
 
     try:
         with os.fdopen(temp_fd, "w") as f_temp:
             f_temp.write("[\n")
             first = True
 
-            with (
-                multiprocessing.Pool(processes=num_cpus) as gen_pool,
-                multiprocessing.Pool(
-                    processes=num_cpus, maxtasksperchild=1
-                ) as pool,
-            ):
+            try:
                 for n in nodes:
-                    tasks = generate_quiver_tasks_for_n(
-                        n,
-                        max_rank,
-                        max_edges,
-                        max_order,
-                        strict_hs,
-                        num_cpus,
-                        force_dfs,
-                        with_flavors,
-                        compute_higgs,
-                        mem_limit,
-                        max_terms,
-                        include_ugly=include_ugly,
-                        pool=gen_pool,
+                    active_pool = multiprocessing.Pool(
+                        processes=num_cpus, initializer=init_worker
                     )
+                    try:
+                        tasks = generate_quiver_tasks_for_n(
+                            n,
+                            max_rank,
+                            max_edges,
+                            max_order,
+                            strict_hs,
+                            num_cpus,
+                            force_dfs,
+                            with_flavors,
+                            compute_higgs,
+                            mem_limit,
+                            max_terms,
+                            include_ugly=include_ugly,
+                            pool=active_pool,
+                        )
+                    finally:
+                        if not interrupted and active_pool is not None:
+                            active_pool.close()
+                            active_pool.join()
+                            active_pool = None
 
                     if not tasks:
                         continue
 
-                    simple_tasks = [t for t in tasks if not t["is_complex"]]
-                    complex_tasks = [t for t in tasks if t["is_complex"]]
+                    if parallelize_hs:
+                        simple_tasks = []
+                        complex_tasks = tasks
+                    else:
+                        simple_tasks = [t for t in tasks if not t["is_complex"]]
+                        complex_tasks = [t for t in tasks if t["is_complex"]]
 
                     print(
                         f"Processing n={n} quivers: "
@@ -513,22 +554,34 @@ def generate_quiver_db(
                     if simple_tasks:
                         for t in simple_tasks:
                             t["num_cpus"] = 1
-                        for result in tqdm(
-                            pool.imap(
-                                process_quiver_task, simple_tasks, chunksize=2
-                            ),
-                            total=len(simple_tasks),
-                            desc=f"HS & PL (n={n}, Simple)",
-                            leave=False,
-                        ):
-                            if result is None:
-                                continue
-                            if not first:
-                                f_temp.write(",\n")
-                            json.dump(result, f_temp, indent=4)
-                            f_temp.flush()
-                            first = False
-                            total_processed += 1
+                        active_pool = multiprocessing.Pool(
+                            processes=num_cpus,
+                            initializer=init_worker,
+                            maxtasksperchild=1,
+                        )
+                        try:
+                            for result in tqdm(
+                                active_pool.imap(
+                                    process_quiver_task,
+                                    simple_tasks,
+                                    chunksize=2,
+                                ),
+                                total=len(simple_tasks),
+                                desc=f"HS & PL (n={n}, Simple)",
+                                leave=False,
+                            ):
+                                if result is None:
+                                    continue
+                                if not first:
+                                    f_temp.write(",\n")
+                                f_temp.write(json.dumps(result, indent=4))
+                                first = False
+                                total_processed += 1
+                        finally:
+                            if not interrupted and active_pool is not None:
+                                active_pool.close()
+                                active_pool.join()
+                                active_pool = None
 
                     if complex_tasks:
                         for t in tqdm(
@@ -542,8 +595,7 @@ def generate_quiver_db(
                                 continue
                             if not first:
                                 f_temp.write(",\n")
-                            json.dump(result, f_temp, indent=4)
-                            f_temp.flush()
+                            f_temp.write(json.dumps(result, indent=4))
                             first = False
                             total_processed += 1
 
@@ -554,17 +606,38 @@ def generate_quiver_db(
                             f"Checkpoint saved to {output_path} "
                             f"({total_processed} quivers total)"
                         )
+            except KeyboardInterrupt:
+                interrupted = True
+                print(
+                    "\n[Interrupted] Terminating workers and saving "
+                    "completed quivers..."
+                )
+                try:
+                    _kill_pool(active_pool)
+                    active_pool = None
+                    f_temp.flush()
+                    if total_processed > 0:
+                        checkpoint_results(temp_path, output_path)
+                        print(
+                            f"Saved {total_processed} completed quivers to "
+                            f"{output_path}."
+                        )
+                    if os.path.exists(temp_path):
+                        os.remove(temp_path)
+                finally:
+                    os._exit(130)
 
             f_temp.write("\n]")
 
-        shutil.move(temp_path, output_path)
+        os.replace(temp_path, output_path)
         completed = True
         return total_processed
     finally:
-        if not completed and os.path.exists(temp_path):
+        if not completed and not interrupted and os.path.exists(temp_path):
             print(
                 "\n[CRASH] Exception occurred! Attempting final checkpoint..."
             )
+            _kill_pool(active_pool)
             checkpoint_results(temp_path, output_path)
             print(f"Partial results preserved in: {output_path}")
             print(f"Original temporary file remains at: {temp_path}")
@@ -572,6 +645,11 @@ def generate_quiver_db(
 
 def main() -> None:
     """Parse command-line arguments and run the quiver database generator."""
+    signal.signal(
+        signal.SIGTERM,
+        lambda _signum, _frame: (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+
     parser = argparse.ArgumentParser(
         description="Generate a database of valid (Good and connected) quivers."
     )
@@ -681,6 +759,7 @@ def main() -> None:
         args.output,
         strict_hs=args.strict_hs,
         num_cpus=args.num_cpus,
+        parallelize_hs=args.parallelize_hs,
         force_dfs=args.force_dfs,
         with_flavors=args.with_flavors,
         compute_higgs=args.higgs,

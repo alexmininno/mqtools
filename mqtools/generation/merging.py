@@ -35,14 +35,12 @@ def _normalize_central_node_type(central_node_type: str) -> str:
         or re.match(r"^(?:U|SU|SL)\(\d+\)$", compact)
     ):
         return "U"
-    if (
-        compact in ("SO_EVEN", "SO", "D", "SO(2N)")
-        or re.match(r"^D_?\d+$", compact)
+    if compact in ("SO_EVEN", "SO", "D", "SO(2N)") or re.match(
+        r"^D_?\d+$", compact
     ):
         return "SO_even"
-    if (
-        compact in ("USP_PRIME", "C_PRIME", "USP'", "SP'")
-        or re.match(r"^(?:USP_PRIME|C_PRIME|USP'|SP')\(\d+\)$", compact)
+    if compact in ("USP_PRIME", "C_PRIME", "USP'", "SP'") or re.match(
+        r"^(?:USP_PRIME|C_PRIME|USP'|SP')\(\d+\)$", compact
     ):
         return "USp_prime"
     if (
@@ -51,10 +49,7 @@ def _normalize_central_node_type(central_node_type: str) -> str:
         or re.match(r"^(?:USP|SP)\(\d+\)$", compact)
     ):
         return "USp"
-    if (
-        compact in ("SO_ODD", "B", "SO(2N+1)")
-        or re.match(r"^B_?\d+$", compact)
-    ):
+    if compact in ("SO_ODD", "B", "SO(2N+1)") or re.match(r"^B_?\d+$", compact):
         return "SO_odd"
     m_so = re.match(r"^SO\((\d+)\)$", compact)
     if m_so:
@@ -243,4 +238,3 @@ def star_quiver(
     return TRhoSigmaMerger.merge(
         partitions, central_node_type=central_node_type, algebra=algebra
     )
-

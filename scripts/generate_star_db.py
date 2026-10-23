@@ -1,14 +1,16 @@
-r"""Generate deformation databases of $E_8$-type unitary star-shaped quivers.
+"""Generate deformation databases of `E_8`-type unitary star-shaped quivers.
 
-Seeds a layer-wise breadth-first search (BFS) from $T[\text{SU}(N)]$ star
-quivers in `E8QuiverDatabase` partitioned by Higgs branch dimension
-$\dim_{\mathbb{H}}\mathcal{M}_H$. Explores quiver deformations in parallel
-using `DiskQueue` and `expand_batch`, tunneling through non-star intermediate
-quivers to link isolated star-shaped descendants back to their star ancestors.
+Seeds a layer-wise breadth-first search (BFS) from `T[SU(N)]` star quivers in
+`E8QuiverDatabase` partitioned by Higgs branch dimension `dim_H M_H`. Explores
+quiver deformations in parallel using `DiskQueue` and `expand_batch`, tunneling
+through non-star intermediate quivers to link isolated star-shaped descendants
+back to their star ancestors.
 """
 
+import argparse
+import contextlib
 import os
-import sys
+import signal
 from concurrent.futures import ProcessPoolExecutor
 
 import networkx as nx
@@ -35,6 +37,70 @@ BATCH_SIZE = 100
 DISK_CHUNK_SIZE = 100_000
 
 
+def init_worker() -> None:
+    """Ignore `SIGINT` in worker processes so the parent coordinates exit."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments for `E_8` star-quiver BFS generation.
+
+    Returns:
+        argparse.Namespace: Parsed configuration parameters.
+    """
+    parser = argparse.ArgumentParser(
+        description=(
+            "Generate deformation databases of E_8-type unitary star-shaped "
+            "quivers via layer-wise parallel BFS."
+        )
+    )
+    parser.add_argument(
+        "--min-N",
+        type=int,
+        default=MIN_CENTRAL_NODE_N,
+        help=(
+            "Minimum central gauge node rank N "
+            f"(default: {MIN_CENTRAL_NODE_N})."
+        ),
+    )
+    parser.add_argument(
+        "--max-N",
+        type=int,
+        default=MAX_CENTRAL_NODE_N,
+        help=(
+            "Maximum central gauge node rank N "
+            f"(default: {MAX_CENTRAL_NODE_N})."
+        ),
+    )
+    parser.add_argument(
+        "--max-hb",
+        type=int,
+        default=MAX_HB_DIM,
+        help=(
+            f"Maximum Higgs branch dimension dim_H M_H (default: {MAX_HB_DIM})."
+        ),
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default=OUTPUT_DIR,
+        help=f"Output directory for JSON graph files (default: {OUTPUT_DIR}).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=MAX_WORKERS,
+        help=f"Number of parallel worker processes (default: {MAX_WORKERS}).",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=BATCH_SIZE,
+        help=f"Quiver batch size per worker task (default: {BATCH_SIZE}).",
+    )
+    return parser.parse_args()
+
+
 def merge_and_save(delta_graph: nx.DiGraph, fname: str) -> None:
     """Merge incremental `delta_graph` updates into the serialized graph file.
 
@@ -53,22 +119,35 @@ def merge_and_save(delta_graph: nx.DiGraph, fname: str) -> None:
 
 
 def main() -> None:
-    """Execute the layer-wise parallel BFS over central node ranks $N$."""
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    """Execute the layer-wise parallel BFS over central node ranks `N`."""
+    signal.signal(
+        signal.SIGTERM,
+        lambda _signum, _frame: (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+
+    args = parse_args()
+    min_n = args.min_N
+    max_n = args.max_N
+    max_hb = args.max_hb
+    output_dir = args.output_dir
+    max_workers = args.workers
+    batch_size = args.batch_size
+
+    os.makedirs(output_dir, exist_ok=True)
 
     print("Starting LAYER-WISE PARALLEL Database Generation (DiskQueue).")
-    print(f"Central Node N: {MIN_CENTRAL_NODE_N} to {MAX_CENTRAL_NODE_N}")
-    print(f"Max HB Dimension: {MAX_HB_DIM}")
-    print(f"Parallel Workers: {MAX_WORKERS}")
-    print(f"Batch Size: {BATCH_SIZE}")
+    print(f"Central Node N: {min_n} to {max_n}")
+    print(f"Max HB Dimension: {max_hb}")
+    print(f"Parallel Workers: {max_workers}")
+    print(f"Batch Size: {batch_size}")
 
-    for n_val in range(MIN_CENTRAL_NODE_N, MAX_CENTRAL_NODE_N + 1):
+    for n_val in range(min_n, max_n + 1):
         print(f"\n=== Processing E8 Seeds for Central Node N={n_val} ===")
 
         current_max_depth = 7
 
         try:
-            e8_db = E8QuiverDatabase(N=n_val, max_hb=MAX_HB_DIM)
+            e8_db = E8QuiverDatabase(N=n_val, max_hb=max_hb)
         except (ValueError, TypeError, KeyError) as exc:
             print(f"Error accessing database for N={n_val}: {exc}")
             continue
@@ -82,7 +161,7 @@ def main() -> None:
             if q.classify_quiver() != "Good" or q.is_scaled_affine():
                 continue
             hb = q.dim_hb()
-            if hb > MAX_HB_DIM:
+            if hb > max_hb:
                 continue
 
             seeds_by_hb.setdefault(hb, []).append(q)
@@ -91,7 +170,7 @@ def main() -> None:
         print(f"Found {seed_count} valid seeds for N={n_val}.")
 
         for hb, seeds in seeds_by_hb.items():
-            filename = os.path.join(OUTPUT_DIR, f"dataquiver_hb{hb}.json")
+            filename = os.path.join(output_dir, f"dataquiver_hb{hb}.json")
             print(f"  HB={hb}: Expanding into {filename}...")
 
             visited_ids: set[str] = set()
@@ -118,11 +197,11 @@ def main() -> None:
                     )
                     del full_graph
                 except (OSError, ValueError, TypeError, KeyError) as exc:
-                    print(
-                        f"  Warning: Failed to load existing database: {exc}"
-                    )
+                    print(f"  Warning: Failed to load existing database: {exc}")
 
             db_graph = nx.DiGraph()
+            executor: ProcessPoolExecutor | None = None
+            interrupted = False
 
             try:
                 queue_dir = os.path.expanduser("~/.cache/mqtools_temp")
@@ -162,9 +241,10 @@ def main() -> None:
                         continue
 
                     layer_count = 0
-                    with ProcessPoolExecutor(
-                        max_workers=MAX_WORKERS
-                    ) as executor:
+                    executor = ProcessPoolExecutor(
+                        max_workers=max_workers, initializer=init_worker
+                    )
+                    try:
                         while True:
                             layer_count += 1
                             total_items = len(disk_queue)
@@ -184,13 +264,13 @@ def main() -> None:
 
                                     batches = [
                                         (
-                                            chunk[i : i + BATCH_SIZE],
+                                            chunk[i : i + batch_size],
                                             n_val,
                                             hb,
                                             current_max_depth,
                                         )
                                         for i in range(
-                                            0, len(chunk), BATCH_SIZE
+                                            0, len(chunk), batch_size
                                         )
                                     ]
 
@@ -263,6 +343,10 @@ def main() -> None:
                             if not disk_queue.swap_layers():
                                 print(f"    BFS Complete for HB={hb}.")
                                 break
+                    finally:
+                        if not interrupted and executor is not None:
+                            executor.shutdown(wait=True)
+                            executor = None
 
                 if os.path.exists(filename):
                     print(f"  Finalizing {filename} (removing duplicates)...")
@@ -273,14 +357,33 @@ def main() -> None:
                     del clean_graph
 
             except KeyboardInterrupt:
-                print(f"\nCaught KeyboardInterrupt during HB={hb} processing.")
-                if len(db_graph) > 0:
-                    print(
-                        f"Saving {len(db_graph)} pending items to {filename}..."
-                    )
-                    merge_and_save(db_graph, filename)
-                print("Exiting safely.")
-                sys.exit(0)
+                interrupted = True
+                print(
+                    f"\n[Interrupted] Caught KeyboardInterrupt during HB={hb} "
+                    "processing. Terminating workers..."
+                )
+                try:
+                    if executor is not None:
+                        procs = list(
+                            (
+                                getattr(executor, "_processes", None) or {}
+                            ).values()
+                        )
+                        for p in procs:
+                            with contextlib.suppress(OSError):
+                                if p is not None and p.pid and p.is_alive():
+                                    os.kill(p.pid, signal.SIGKILL)
+                        executor.shutdown(wait=False, cancel_futures=True)
+                        executor = None
+                    if len(db_graph) > 0:
+                        print(
+                            f"Saving {len(db_graph)} pending items to "
+                            f"{filename}..."
+                        )
+                        merge_and_save(db_graph, filename)
+                    print("Exiting safely.")
+                finally:
+                    os._exit(130)
 
     print("\nAll tasks completed.")
 

@@ -1354,9 +1354,7 @@ def _resolve_wreathing_group(
             if len(set(flat)) == len(flat):
                 norm_gens = [_normalize_cycle_element(generators)]
             else:
-                norm_gens = [
-                    _normalize_cycle_element([c]) for c in generators
-                ]
+                norm_gens = [_normalize_cycle_element([c]) for c in generators]
             return list(generate_subgroup(norm_gens, nodes))
         return list(generate_subgroup(generators, nodes))
 

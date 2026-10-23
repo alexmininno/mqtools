@@ -187,9 +187,7 @@ def _get_binary_polyhedral_classes(
                     out.append((first, *rest))
             return out
 
-        parts = sorted(
-            _partitions(n, n), key=lambda p: (max(p), -len(p), p)
-        )
+        parts = sorted(_partitions(n, n), key=lambda p: (max(p), -len(p), p))
         n_fact = math.factorial(n)
         perm_classes: list[tuple[int, list[complex]]] = []
         for part in parts:

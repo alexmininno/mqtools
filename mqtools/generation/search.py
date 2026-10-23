@@ -623,4 +623,3 @@ class E7QuiverDatabase(StarQuiverDatabase):
                             f"Warning: Failed to merge TSUs for "
                             f"tail_config {tail_config}: {e}"
                         )
-

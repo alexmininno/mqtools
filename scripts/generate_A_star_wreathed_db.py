@@ -1,13 +1,12 @@
-r"""Generate databases of wreathed unitary ($A$-type) star-shaped quivers.
+"""Generate databases of wreathed unitary (A-type) star-shaped quivers.
 
-Enumerates $T$-tuples of integer partitions $\rho^{(i)} \vdash N$ defining
-$T_{\rho^{(i)}}[\text{SU}(N)] \equiv T^{[1^N]}_{\rho^{(i)}}[\text{SU}(N)]$
-tails (keeping $\sigma = [1^N]$ fixed to the full partition so the maximal
-$\text{U}(N)$ flavor node on each leg is gauged at the central $\text{U}(N)$
-node). For each good, non-affine star quiver $\mathcal{Q}$, extracts all closed
-subgroups $\Gamma \subset \text{Aut}(\mathcal{Q})$ and evaluates the wreathed
-Coulomb branch Hilbert series $\text{HS}_{\mathcal{M}_C / \Gamma}(t)$ and its
-plethystic logarithm $\text{PL}[\text{HS}_{\mathcal{M}_C / \Gamma}](t)$.
+Enumerates T-tuples of integer partitions rho^(i) of N defining
+T_{rho^(i)}[SU(N)] = T_{[1^N], rho^(i)}[SU(N)] tails (keeping sigma = [1^N]
+fixed to the full partition so the maximal U(N) flavor node on each leg is
+gauged at the central U(N) node). For each good, non-affine star quiver Q,
+extracts all closed subgroups Gamma subset Aut(Q) and evaluates the wreathed
+Coulomb branch Hilbert series HS_{M_C / Gamma}(t) and its plethystic logarithm
+PL[HS_{M_C / Gamma}](t).
 """
 
 import argparse
@@ -32,22 +31,22 @@ def init_worker() -> None:
 def process_wreathing(
     args: tuple[list[list[int]], list[list[tuple[int, ...]]], int, bool],
 ) -> dict[str, Any]:
-    r"""Evaluate the wreathed Coulomb branch Hilbert series for one subgroup.
+    """Evaluate the wreathed Coulomb branch Hilbert series for one subgroup.
 
     Args:
         args (tuple[list[list[int]], list[list[tuple[int, ...]]], int, bool]):
             4-tuple `(tail_config, subgroup_cycles, max_order, refine)`
-            specifying the leg partitions $\rho^{(i)}$, permutation cycles of
-            $\Gamma$, monopole truncation order, and topological refinement
+            specifying the leg partitions `rho^(i)`, permutation cycles of
+            `Gamma`, monopole truncation order, and topological refinement
             flag.
 
     Returns:
         dict[str, Any]: Dictionary containing the partition list, quaternionic
-        moduli space dimensions $\dim_{\mathbb{H}}\mathcal{M}_C$ and
-        $\dim_{\mathbb{H}}\mathcal{M}_H$, subgroup order $|\Gamma|$, cycle
-        list, identified global and manifest symmetry algebras, and serialized
-        Hilbert series, highest weight generating function, and plethystic
-        logarithm expansions (or an `"error"` diagnostic key on failure).
+        moduli space dimensions `dim_H(M_C)` and `dim_H(M_H)`, subgroup order
+        `|Gamma|`, cycle list, identified global and manifest symmetry
+        algebras, and serialized Hilbert series, highest weight generating
+        function, and plethystic logarithm expansions (or an `"error"`
+        diagnostic key on failure).
     """
     tail_config, subgroup_cycles, max_order, refine = args
 
@@ -79,8 +78,8 @@ def process_wreathing(
                     manifest_algebra_str = str(match.manifest_algebra)
                     hwg_val = match.to_hwg()
                     pl_hwg_val = hwg_val.pl(order=2 * max_order)
-                    hwg_str = str(hwg_val.collect())
-                    pl_hwg_str = str(pl_hwg_val.collect())
+                    hwg_str = str(hwg_val)
+                    pl_hwg_str = str(pl_hwg_val)
         else:
             hs_ref = None
             hs = q.wreathed_hs(
@@ -101,10 +100,10 @@ def process_wreathing(
             "wreathing_group": subgroup_cycles,
             "algebra": algebra_str,
             "manifest_algebra": manifest_algebra_str,
-            "hs": str(hs.collect()),
-            "pl": str(pl_val.collect()),
-            "hs_refined": str(hs_ref.collect()) if hs_ref is not None else "",
-            "pl_refined": str(pl_ref.collect()) if pl_ref is not None else "",
+            "hs": str(hs),
+            "pl": str(pl_val),
+            "hs_refined": str(hs_ref) if hs_ref is not None else "",
+            "pl_refined": str(pl_ref) if pl_ref is not None else "",
             "hwg": hwg_str,
             "pl_hwg": pl_hwg_str,
         }
@@ -115,8 +114,7 @@ def process_wreathing(
             return {
                 "secretly_bad": True,
                 "error": (
-                    "Quiver is secretly bad (flat directions at t^0). "
-                    "Skipping."
+                    "Quiver is secretly bad (flat directions at t^0). Skipping."
                 ),
             }
         return {
@@ -145,14 +143,20 @@ def main() -> None:
     signal.signal(signal.SIGTERM, sigterm_handler)
 
     parser = argparse.ArgumentParser(
-        description="Generate Wreathed Star Quiver Database"
+        description=(
+            "Generate Wreathed A-type Star Quiver Database "
+            "(central U(N) node with T_rho[SU(N)] tails)"
+        )
     )
     parser.add_argument(
         "--N",
         type=int,
         nargs="+",
         required=True,
-        help="List of ranks of the central node",
+        help=(
+            "List of fundamental dimensions N of the central U(N) node "
+            "(defining T_rho[SU(N)] tails)"
+        ),
     )
     parser.add_argument(
         "--T",
@@ -188,12 +192,17 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    for n in args.N:
+        if n < 1:
+            parser.error(f"Invalid --N {n}: N must be a positive integer >= 1.")
+
     os.makedirs(args.out_dir, exist_ok=True)
 
     executor = ProcessPoolExecutor(
         max_workers=args.workers, initializer=init_worker
     )
 
+    interrupted = False
     try:
         for n in args.N:
             for t_tails in args.T:
@@ -201,12 +210,17 @@ def main() -> None:
                     args.out_dir,
                     f"A_star_N{n}_T{t_tails}_O{2 * args.max_order}.json",
                 )
-                print(f"\nProcessing N={n}, T={t_tails}")
+                print(
+                    f"\nProcessing A-type U({n}) star quivers: "
+                    f"N={n} (SU({n}) rank r={n - 1}), T={t_tails}",
+                    flush=True,
+                )
 
                 partitions = get_partitions(n)
                 print(
                     f"Found {len(partitions)} A-type rho partitions of "
-                    f"{n} for T_rho[SU({n})] (keeping sigma=[1^{n}] full)"
+                    f"{n} for T_rho[SU({n})] (keeping sigma=[1^{n}] full)",
+                    flush=True,
                 )
 
                 if args.only_full:
@@ -214,7 +228,8 @@ def main() -> None:
                     tail_configs = [tuple([full_partition] * t_tails)]
                     print(
                         "Restricted to only full partitions. "
-                        "Found 1 unique combination."
+                        "Found 1 unique combination.",
+                        flush=True,
                     )
                 else:
                     tail_configs = list(
@@ -224,7 +239,8 @@ def main() -> None:
                     )
                     print(
                         f"Found {len(tail_configs)} unique combinations "
-                        f"of {t_tails} tails."
+                        f"of {t_tails} tails.",
+                        flush=True,
                     )
 
                 tasks_to_run = []
@@ -250,12 +266,18 @@ def main() -> None:
                             )
                         )
 
-                print(f"Total wreathing tasks to compute: {len(tasks_to_run)}")
+                tasks_to_run.sort(key=lambda item: len(item[1]))
+                print(
+                    f"Total wreathing tasks to compute: {len(tasks_to_run)}",
+                    flush=True,
+                )
                 if not tasks_to_run:
-                    print("No tasks for this combination. Skipping.")
+                    print(
+                        "No tasks for this combination. Skipping.", flush=True
+                    )
                     continue
 
-                print(f"Computing HS for N={n}, T={t_tails}...")
+                print(f"Computing HS for N={n}, T={t_tails}...", flush=True)
                 results = []
                 future_to_task = {
                     executor.submit(process_wreathing, task): task
@@ -269,13 +291,13 @@ def main() -> None:
                 ):
                     res = future.result()
                     if "secretly_bad" in res:
-                        print(f"Warning: {res['error']}")
+                        print(f"Warning: {res['error']}", flush=True)
                     elif "error" in res:
-                        print(f"Error in worker: {res['error']}")
+                        print(f"Error in worker: {res['error']}", flush=True)
                     else:
                         results.append(res)
 
-                print(f"Sorting database for N={n}, T={t_tails}...")
+                print(f"Sorting database for N={n}, T={t_tails}...", flush=True)
                 results.sort(
                     key=lambda x: (
                         -x["dim_CB"],
@@ -284,20 +306,37 @@ def main() -> None:
                     )
                 )
 
-                print(f"Saving final database to {output_file}...")
-                with open(output_file, "w") as f:
-                    json.dump(results, f, indent=2)
-                print("Done with current combination!")
+                print(
+                    f"Saving final database ({len(results)} records) to "
+                    f"{output_file}...",
+                    flush=True,
+                )
+                payload = json.dumps(results, indent=2)
+                tmp_file = f"{output_file}.tmp.{os.getpid()}"
+                with open(tmp_file, "w", encoding="utf-8") as f:
+                    f.write(payload)
+                os.replace(tmp_file, output_file)
+                print("Done with current combination!", flush=True)
 
     except KeyboardInterrupt:
-        print("\nInterrupted by user! Terminating workers forcefully...")
-        executor.shutdown(wait=False, cancel_futures=True)
-        for p in executor._processes.values():
-            with contextlib.suppress(OSError):
-                os.kill(p.pid, signal.SIGKILL)
-        os._exit(130)
+        interrupted = True
+        print(
+            "\nInterrupted by user! Terminating workers forcefully...",
+            flush=True,
+        )
+        try:
+            procs = list((getattr(executor, "_processes", None) or {}).values())
+            for p in procs:
+                with contextlib.suppress(OSError):
+                    if p.pid is not None:
+                        os.kill(p.pid, signal.SIGKILL)
+            with contextlib.suppress(Exception):
+                executor.shutdown(wait=False, cancel_futures=True)
+        finally:
+            os._exit(130)
     finally:
-        executor.shutdown(wait=True)
+        if not interrupted:
+            executor.shutdown(wait=True)
 
 
 if __name__ == "__main__":

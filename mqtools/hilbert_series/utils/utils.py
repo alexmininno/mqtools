@@ -257,16 +257,14 @@ def rewrite_in_fugacities(
                         continue
                     if f.is_Symbol and f in map_powers:
                         for tgt_s, tgt_e in map_powers[f].items():
-                            out_powers[tgt_s] = (
-                                out_powers.get(tgt_s, 0) + tgt_e
-                            )
+                            out_powers[tgt_s] = out_powers.get(tgt_s, 0) + tgt_e
                     elif isinstance(f, sp.Pow) and f.base in map_powers:
                         exp = f.exp
                         for tgt_s, tgt_e in map_powers[f.base].items():
                             out_powers[tgt_s] = (
                                 out_powers.get(tgt_s, 0) + exp * tgt_e
                             )
-                    elif any( f.has(k_s) for k_s in map_powers ):
+                    elif any(f.has(k_s) for k_s in map_powers):
                         fast_ok = False
                         break
                     else:
@@ -613,9 +611,7 @@ def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
             alg_raw = m_chi_alg.group(1)
             m_alg = re.fullmatch(r"([A-Za-z]+)(\d+)", alg_raw)
             alg_tex = (
-                f"{m_alg.group(1)}_{{{m_alg.group(2)}}}"
-                if m_alg
-                else alg_raw
+                f"{m_alg.group(1)}_{{{m_alg.group(2)}}}" if m_alg else alg_raw
             )
             labels = ",".join(
                 x.strip() for x in m_chi_alg.group(2).split(",") if x.strip()
@@ -631,9 +627,7 @@ def _apply_subscript_replacements(expr: sp.Expr) -> sp.Expr:
             continue
         m_two = re.fullmatch(r"([a-zA-Z]+)(\d+)_(\d+)", sym.name)
         if m_two:
-            new_name = (
-                f"{m_two.group(1)}_{{{m_two.group(2)},{m_two.group(3)}}}"
-            )
+            new_name = f"{m_two.group(1)}_{{{m_two.group(2)},{m_two.group(3)}}}"
             replacements[sym] = sp.Symbol(new_name)
             continue
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
@@ -684,9 +678,7 @@ def _apply_mathematica_replacements(expr: sp.Expr) -> sp.Expr:
         m_two = re.fullmatch(r"([a-zA-Z]+)(\d+)_(\d+)", sym.name)
         if m_two:
             func = sp.Function(m_two.group(1))
-            replacements[sym] = func(
-                int(m_two.group(2)), int(m_two.group(3))
-            )
+            replacements[sym] = func(int(m_two.group(2)), int(m_two.group(3)))
             continue
         match = re.fullmatch(r"([a-zA-Z]+)_?(\d+)", sym.name)
         if match:

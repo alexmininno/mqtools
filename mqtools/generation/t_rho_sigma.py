@@ -74,14 +74,10 @@ def _normalize_partition_algebra(algebra: str) -> str:
         or re.match(r"^(?:SU|SL|U)\(\d+\)$", upper)
     ):
         return "A"
-    if (
-        upper in ("B", "SO_ODD", "SO(2N+1)")
-        or re.match(r"^B_?\d+$", upper)
-    ):
+    if upper in ("B", "SO_ODD", "SO(2N+1)") or re.match(r"^B_?\d+$", upper):
         return "B"
-    if (
-        upper in ("USP_PRIME", "C_PRIME", "USP'", "SP'")
-        or re.match(r"^(?:USP_PRIME|C_PRIME|USP'|SP')\(\d+\)$", upper)
+    if upper in ("USP_PRIME", "C_PRIME", "USP'", "SP'") or re.match(
+        r"^(?:USP_PRIME|C_PRIME|USP'|SP')\(\d+\)$", upper
     ):
         return "C_PRIME"
     if (
@@ -90,10 +86,7 @@ def _normalize_partition_algebra(algebra: str) -> str:
         or re.match(r"^(?:USP|SP)\(\d+\)$", upper)
     ):
         return "C"
-    if (
-        upper in ("D", "SO_EVEN", "SO(2N)")
-        or re.match(r"^D_?\d+$", upper)
-    ):
+    if upper in ("D", "SO_EVEN", "SO(2N)") or re.match(r"^D_?\d+$", upper):
         return "D"
     m_so = re.match(r"^SO\((\d+)\)$", upper)
     if m_so:
@@ -505,9 +498,7 @@ def _resolve_t_partitions(
         if actual_sigma is None:
             actual_sigma = [1] * n_su
         else:
-            _validate_partition(
-                actual_sigma, algebra="A", n=n_su, name="sigma"
-            )
+            _validate_partition(actual_sigma, algebra="A", n=n_su, name="sigma")
         return actual_rho, actual_sigma
 
     if family == "SO_even":
@@ -576,9 +567,7 @@ def _resolve_t_partitions(
         if actual_sigma is None:
             actual_sigma = [1] * n_so
         else:
-            _validate_partition(
-                actual_sigma, algebra="B", n=n_so, name="sigma"
-            )
+            _validate_partition(actual_sigma, algebra="B", n=n_so, name="sigma")
         return actual_rho, actual_sigma
 
     if family == "USp_prime":
@@ -1376,4 +1365,3 @@ def t_rho_sigma(
         arg_rho, sigma, n=eff_n if not isinstance(arg_rho, int) else None
     )
     return q if framed else q.unframe()
-
