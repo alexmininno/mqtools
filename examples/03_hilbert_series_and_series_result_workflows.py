@@ -200,9 +200,7 @@ hs_cb_ref = q_tsu3.coulomb_hs(order=2, refined=True)
 hs_hb_ref = q_tsu3.higgs_hs(order=2, refined=True)
 
 print("Output format comparison (order=6):")
-print(
-    f"  as_list=False -> type={type(hs_cb_meth).__name__}: {hs_cb_meth}"
-)
+print(f"  as_list=False -> type={type(hs_cb_meth).__name__}: {hs_cb_meth}")
 print(f"  as_list=True  (2*order+1 slots t^(e/2)): {cb_list}")
 print(f"  hs.to_list()  (integer slots t^k)      : {hs_cb_meth.to_list()}")
 
@@ -248,18 +246,10 @@ hs_c_unref = q_tsu3.coulomb_hs(order=2, refined=False)
 hs_c_full = q_tsu3.coulomb_hs(order=2, refined=True)
 hs_c_node0_a = q_tsu3.coulomb_hs(order=2, refined=[0])
 hs_c_node0_b = q_tsu3.coulomb_hs(order=2, refined=True, unrefine_nodes=[1])
-hs_c_custom_seq = q_tsu3.coulomb_hs(
-    order=2, refined=True, fugacities=[u1, u2]
-)
-hs_c_custom_str = q_tsu3.coulomb_hs(
-    order=2, refined=True, fugacities="u1, u2"
-)
-hs_c_custom_dict = q_tsu3.coulomb_hs(
-    order=2, fugacities={0: "q1", 1: "q2"}
-)
-hs_c_custom_part = q_tsu3.coulomb_hs(
-    order=2, fugacities={0: u1, 1: 1}
-)
+hs_c_custom_seq = q_tsu3.coulomb_hs(order=2, refined=True, fugacities=[u1, u2])
+hs_c_custom_str = q_tsu3.coulomb_hs(order=2, refined=True, fugacities="u1, u2")
+hs_c_custom_dict = q_tsu3.coulomb_hs(order=2, fugacities={0: "q1", 1: "q2"})
+hs_c_custom_part = q_tsu3.coulomb_hs(order=2, fugacities={0: u1, 1: 1})
 
 assert hs_c_node0_a == hs_c_node0_b
 assert hs_c_custom_seq == hs_c_custom_str
@@ -283,9 +273,7 @@ print(
     "  fugacities={0: 'q1', 1: 'q2'}       : "
     f"t^1 coeff = {hs_c_custom_dict[1]}"
 )
-print(
-    f"  fugacities={{0: u1, 1: 1}} (partial)  : {hs_c_custom_part}"
-)
+print(f"  fugacities={{0: u1, 1: 1}} (partial)  : {hs_c_custom_part}")
 
 
 # %% [markdown]
@@ -330,9 +318,7 @@ print(
     f"  refined=True, unrefine_nodes=[2]    : {hb_flav0_b}\n"
     f"    (matches refined=[0]: {hb_flav0_a == hb_flav0_b})"
 )
-print(
-    f"  fugacities={{0: ('a', 'b'), 2: 1}}    : {hb_custom}"
-)
+print(f"  fugacities={{0: ('a', 'b'), 2: 1}}    : {hb_custom}")
 
 
 # %% [markdown]
@@ -460,12 +446,10 @@ print(
 print("\n2. Flexible .coeff(...) lookups:")
 print(f"  hs_ref3.coeff(1)          (coeff of t^1)   = {hs_ref3.coeff(1)}")
 print(
-    f"  hs_ref3.coeff('z0', 1)    (coeff of z0^1)  = "
-    f"{hs_ref3.coeff('z0', 1)}"
+    f"  hs_ref3.coeff('z0', 1)    (coeff of z0^1)  = {hs_ref3.coeff('z0', 1)}"
 )
 print(
-    f"  hs_ref3.coeff(1, 'z0')    (degree-first)   = "
-    f"{hs_ref3.coeff(1, 'z0')}"
+    f"  hs_ref3.coeff(1, 'z0')    (degree-first)   = {hs_ref3.coeff(1, 'z0')}"
 )
 print(
     f"  hs_ref3.coeff('z0', 0)[1] (z0^0 terms at t^1) = "
@@ -475,25 +459,15 @@ assert hs_ref3.coeff("z0", 1) == hs_ref3.coeff(1, "z0") == hs_ref3.coeff(z0, 1)
 
 print("\n3. .coefficients() and .to_list():")
 print(
-    f"  hs_ref3.unrefine().coefficients() = "
-    f"{hs_ref3.unrefine().coefficients()}"
+    f"  hs_ref3.unrefine().coefficients() = {hs_ref3.unrefine().coefficients()}"
 )
-print(
-    f"  hs_ref3.unrefine().to_list()      = "
-    f"{hs_ref3.unrefine().to_list()}"
-)
+print(f"  hs_ref3.unrefine().to_list()      = {hs_ref3.unrefine().to_list()}")
 print(
     f"  hs_ref3.unrefine().to_list(order=2)= "
     f"{hs_ref3.unrefine().to_list(order=2)}"
 )
-print(
-    f"  hs_half_grade.coefficients()      = "
-    f"{hs_half_grade.coefficients()}"
-)
-print(
-    f"  hs_half_grade.to_list() (1/2 step)= "
-    f"{hs_half_grade.to_list()}"
-)
+print(f"  hs_half_grade.coefficients()      = {hs_half_grade.coefficients()}")
+print(f"  hs_half_grade.to_list() (1/2 step)= {hs_half_grade.to_list()}")
 
 
 # %% [markdown]
@@ -546,9 +520,7 @@ print(
     f"node_fugacities={step2_node1.node_fugacities}"
 )
 print(f"  unrefine(hs_ref3)        : {top_unref_all}")
-print(
-    f"  hb_full.unrefine('yf0')  : fugacities={hb_drop_yf0.fugacities}"
-)
+print(f"  hb_full.unrefine('yf0')  : fugacities={hb_drop_yf0.fugacities}")
 print(
     f"  hb_full.unrefine(0)      : fugacities={hb_drop_node0.fugacities}, "
     f"node_fugacities={hb_drop_node0.node_fugacities}"

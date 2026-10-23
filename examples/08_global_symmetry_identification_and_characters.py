@@ -330,9 +330,10 @@ print(
     f"| HWG = {hwg_multi_u1}"
 )
 assert match_multi_u1.algebra == "A1 + U1 + U1"
-assert hwg_multi_u1.to_hs(
-    fugacities=match_multi_u1.target_fugacities, order=2
-) == match_multi_u1.rewrite()
+assert (
+    hwg_multi_u1.to_hs(fugacities=match_multi_u1.target_fugacities, order=2)
+    == match_multi_u1.rewrite()
+)
 
 # Higgs branch 1: SQED U(1) with [3]+[1] flavor -> A3 minimal orbit
 q_hb = mqtools.Quiver("[3] - 1 - [1]")
@@ -351,9 +352,10 @@ print("Higgs HWG Mathematica:      ", hwg_hb.to_mathematica())
 print("PL of Higgs branch HWG:     ", hwg_hb.pl())
 assert match_hb.algebra == "A3"
 assert dec_hb.unrefine() == hb_series.unrefine()
-assert hwg_hb.to_hs(
-    fugacities=match_hb.target_fugacities, order=3
-) == match_hb.rewrite()
+assert (
+    hwg_hb.to_hs(fugacities=match_hb.target_fugacities, order=3)
+    == match_hb.rewrite()
+)
 
 # Higgs branch 2: U(2) SQCD with [4] flavors -> A3 nilpotent orbit [2, 2]
 q_hb_u2 = mqtools.Quiver("[4] - 2")
@@ -367,12 +369,13 @@ print("Higgs [4] - 2 HWG (up to t^2):      ", hwg_hb_u2)
 print("PL of Higgs [4] - 2 HWG:            ", hwg_hb_u2.pl())
 assert match_hb_u2.algebra == "A3"
 assert dec_hb_u2.unrefine() == hb_u2.unrefine()
-assert hwg_hb_u2.to_hs(
-    fugacities=match_hb_u2.target_fugacities, order=2
-) == match_hb_u2.rewrite()
+assert (
+    hwg_hb_u2.to_hs(fugacities=match_hb_u2.target_fugacities, order=2)
+    == match_hb_u2.rewrite()
+)
 
 # %% [markdown]
-# ## 4. Flavor Symmetry Discovery on Wreathed $\hat{E}_6$ and $\hat{D}_5$
+# ## 4. Flavor Symmetry Discovery on Wreathed and Orthosymplectic Quivers
 #
 # Gauging a discrete diagram automorphism group $\Gamma \subset
 # \operatorname{Aut}(Q)$ of a star-shaped quiver $Q$ produces a wreathed quiver
@@ -425,6 +428,43 @@ assert hwg_hb_u2.to_hs(
 # $\mathbf{8}_{(1,1)} \oplus \mathbf{10}_{(3,0)} \oplus
 # \overline{\mathbf{10}}_{(0,3)}$ (while $\Gamma = \mathbb{Z}_3$ adds two
 # neutral $\mathfrak{u}(1)$ singlets to yield dimension $30$).
+#
+# For orthosymplectic magnetic quivers, only a discrete $\mathbb{Z}_2^{[0]}$
+# topological fugacity $w$ ($w^2 = 1$) refines the Coulomb branch Hilbert
+# series. At spin $1$ ($t^2$ for `double_charge=True`), the coefficient
+# $c_2(w) = d_+ + d_- w$ records the dimensions of the $\mathbb{Z}_2$-even
+# subalgebra $\mathfrak{g}_+$ and the $\mathbb{Z}_2$-odd module $\mathfrak{g}_-$
+# under an involution $\theta \in \operatorname{Aut}(\mathfrak{g}_F)$ with
+# $\mathfrak{g}_F = \mathfrak{g}_+ \oplus \mathfrak{g}_-$. For the
+# orthosymplectic magnetic quiver of $\overline{\mathcal{O}}_{\text{min}}(E_7)$
+# and its $\mathbb{Z}_2$ leg-exchange wreathing, the spin-$1$ coefficients
+# decompose as:
+#
+# $$\begin{equation}
+# E_7^{\text{OS}}:\ \begin{cases}
+# c_2(w) = 69 + 64 w \implies \mathfrak{g}_F = \mathfrak{e}_7,\
+#   \mathfrak{g}_+ = \mathfrak{a}_1 \oplus \mathfrak{d}_6
+#   \quad \left(\mathbf{133} \to (\mathbf{1},\mathbf{3})_+ \oplus
+#   (\mathbf{66},\mathbf{1})_+ \oplus
+#   (\overline{\mathbf{32}},\mathbf{2})_-\right),
+#   & \Gamma = 1, \\
+# c_2(w) = 39 + 40 w \implies \mathfrak{g}_F^{\mathbb{Z}_2} =
+#   \mathfrak{e}_6 \oplus \mathfrak{u}(1),\
+#   \mathfrak{g}_+ = \mathfrak{a}_1 \oplus \mathfrak{a}_5 \oplus \mathfrak{u}(1)
+#   \quad \left(\mathbf{78} \oplus \mathbf{1} \to
+#   (\mathbf{3},\mathbf{1})_+ \oplus (\mathbf{1},\mathbf{35})_+ \oplus
+#   (\mathbf{1},\mathbf{1})_+ \oplus (\mathbf{2},\mathbf{20})_-\right),
+#   & \Gamma = \mathbb{Z}_2.
+# \end{cases}
+# \tag{7}
+# \end{equation}$$
+#
+# Calling `hs.identify_algebra()` (or passing `orthosymplectic=True`) matches
+# $(d_+, d_-)$ against all inner and outer $\mathbb{Z}_2$ involutions of
+# semisimple Lie algebras plus $\mathfrak{u}(1)^{r_0}$ and validates the $t^4$
+# coefficient against $\operatorname{PE}[c_2(w)t^2]$ to recover both
+# `match.algebra` ($\mathfrak{g}_F$) and `match.manifest_algebra`
+# ($\mathfrak{g}_+$).
 
 # %%
 # 1. Affine E6 wreathed by 1, Z2, Z3, and S3: enhanced vs. manifest symmetry
@@ -484,3 +524,38 @@ for sg_idx, label, true_alg, man_alg in expected_d5:
     assert m_w_d5.algebra == true_alg
     assert m_w_d5.manifest_algebra == man_alg
     assert dec_w_d5.unrefine() == hs_w_d5.unrefine()
+
+# %%
+# 3. Orthosymplectic E7 magnetic quiver and its Z2 wreathing (Z2 fugacity w)
+q_e7_os = mqtools.Quiver.star(
+    "SO(6)",
+    [
+        ["USp(4)", "SO(4)", "USp(2)", "SO(2)"],
+        ["USp(4)", "SO(4)", "USp(2)", "SO(2)"],
+        ["USp(2)", "SO(2)"],
+    ],
+)
+expected_e7_os = {
+    "1": ("E7", "A1 + D6", 69, 64),
+    "Z2": ("E6 + U1", "A1 + A5 + U1", 39, 40),
+}
+
+for grp_name, (true_alg, man_alg, d_plus, d_minus) in expected_e7_os.items():
+    hs_e7_os = q_e7_os.wreathed_hs(
+        grp_name,
+        branch="coulomb",
+        order=2,
+        refined=True,
+        double_charge=True,
+    )
+    pl_e7_os = hs_e7_os.pl()
+    m_e7_os = hs_e7_os.identify_algebra(orthosymplectic=True)
+    print(
+        f"Orthosymplectic E7 [{grp_name:2s}]: "
+        f"HS[t^2] = {hs_e7_os[2]} | PL[t^4] = {pl_e7_os[4]}\n"
+        f"  -> algebra = {m_e7_os.algebra:7s} "
+        f"(manifest Z2-even = {m_e7_os.manifest_algebra})"
+    )
+    assert m_e7_os.algebra == true_alg
+    assert m_e7_os.manifest_algebra == man_alg
+    assert m_e7_os["d_plus"] == d_plus and m_e7_os["d_minus"] == d_minus

@@ -119,12 +119,8 @@ print(
 )
 
 # 2. Filtering generate_fluxes into SU(N), USp(2r)/SO(2r+1), and SO(2r) chambers
-fluxes_su2_m2 = [
-    m for m in generate_fluxes(rank=2, max_flux=2) if sum(m) == 0
-]
-fluxes_usp4_m1 = [
-    m for m in generate_fluxes(rank=2, max_flux=1) if m[-1] >= 0
-]
+fluxes_su2_m2 = [m for m in generate_fluxes(rank=2, max_flux=2) if sum(m) == 0]
+fluxes_usp4_m1 = [m for m in generate_fluxes(rank=2, max_flux=1) if m[-1] >= 0]
 fluxes_so4_m1 = [
     m for m in generate_fluxes(rank=2, max_flux=1) if m[-2] >= abs(m[-1])
 ]
@@ -240,10 +236,7 @@ assert local_monopole_dim_2x(q_adhm, 0, (2, 0)) == 2 * d_adhm == 2
 assert local_monopole_dim_2x(q_os, 0, (1, 0)) == 2 * d_os == 2
 
 print("\n3. delta_contribution calling conventions & quiver families:")
-print(
-    f"  Sparse dict vs. sequence on T(SU(3)): "
-    f"dict={d_dict}, seq={d_seq}"
-)
+print(f"  Sparse dict vs. sequence on T(SU(3)): dict={d_dict}, seq={d_seq}")
 print(
     f"  Half-integer on Quiver('1 - [3]') at m=1: "
     f"exact={d_rat!r} ({type(d_rat).__name__}), "
@@ -310,9 +303,7 @@ for label, m_vec, alg, n_val in casimir_cases:
     p_rat = prefactor(m_vec, algebra=alg, N=n_val)
     p_dict_2x = dict(
         sorted(
-            prefactor_series_2x(
-                m_vec, order_2x=6, algebra=alg, N=n_val
-            ).items()
+            prefactor_series_2x(m_vec, order_2x=6, algebra=alg, N=n_val).items()
         )
     )
     list_from_rat = p_rat.to_list(order=3)
@@ -489,8 +480,7 @@ for name, q_obj in [
     cvs = sorted(find_cut_vertices(q_obj))
     best_cv = get_best_cut_vertex(q_obj)
     print(
-        f"  {name:<30}: cut_vertices={str(cvs):<18} "
-        f"best_cut_vertex={best_cv}"
+        f"  {name:<30}: cut_vertices={str(cvs):<18} best_cut_vertex={best_cv}"
     )
 
 print(
@@ -589,9 +579,7 @@ for m_c in generate_fluxes(rank=2, max_flux=max_flux_star):
                 order=order_star
             )
             z_rep_leg += (
-                (t ** ((leg_2x - parity) // 2))
-                * (z0 ** sum(m_leaf))
-                * p_leaf
+                (t ** ((leg_2x - parity) // 2)) * (z0 ** sum(m_leaf)) * p_leaf
             )
     if z_rep_leg == 0:
         continue
@@ -604,10 +592,7 @@ for m_c in generate_fluxes(rank=2, max_flux=max_flux_star):
         prod_legs = (prod_legs * leg_poly).expand(order=order_star)
 
     term_mc = (
-        (t ** ((loc_c_2x // 2) + parity))
-        * (z1 ** sum(m_c))
-        * p_c
-        * prod_legs
+        (t ** ((loc_c_2x // 2) + parity)) * (z1 ** sum(m_c)) * p_c * prod_legs
     ).expand(order=order_star)
     factorized_total += term_mc
 

@@ -297,7 +297,7 @@ def _evaluate_hs_coulomb(
                 if sum(m) == 0:
                     f_list.append(m)
             elif algebra == "USp":
-                if m[-1] >= 0:
+                if not m or m[-1] >= 0:
                     f_list.append(m)
             elif algebra == "SO":
                 N = (
@@ -306,10 +306,10 @@ def _evaluate_hs_coulomb(
                     else 2 * rank
                 )
                 if N % 2 == 1:
-                    if m[-1] >= 0:
+                    if not m or m[-1] >= 0:
                         f_list.append(m)
                 else:
-                    if rank == 1:
+                    if rank <= 1:
                         f_list.append(m)
                     else:
                         if m[-2] >= abs(m[-1]):
@@ -325,7 +325,7 @@ def _evaluate_hs_coulomb(
             node_to_fix = gauge_nodes.index(decoupling_node)
 
         if node_to_fix != -1 and i == node_to_fix:
-            f_list = [m for m in f_list if m[-1] == 0]
+            f_list = [m for m in f_list if not m or m[-1] == 0]
         flux_lists.append(f_list)
 
     max_fluxes_per_node = max(len(fl) for fl in flux_lists)
@@ -851,6 +851,7 @@ def _evaluate_hs_coulomb(
                         decoupling_node is not False
                         and decoupling_node is not None
                         and decoupling_node == cv
+                        and m
                         and m[-1] != 0
                     ):
                         continue
@@ -1013,6 +1014,7 @@ def _evaluate_hs_coulomb(
                         decoupling_node is not False
                         and decoupling_node is not None
                         and decoupling_node == cv
+                        and m
                         and m[-1] != 0
                     ):
                         continue
@@ -1892,7 +1894,7 @@ def _evaluate_hs_twisted_element(
                 if sum(m) == 0:
                     f_list.append(m)
             elif algebra == "USp":
-                if m[-1] >= 0:
+                if not m or m[-1] >= 0:
                     f_list.append(m)
             elif algebra == "SO":
                 N = (
@@ -1901,10 +1903,10 @@ def _evaluate_hs_twisted_element(
                     else 2 * rank
                 )
                 if N % 2 == 1:
-                    if m[-1] >= 0:
+                    if not m or m[-1] >= 0:
                         f_list.append(m)
                 else:
-                    if rank == 1:
+                    if rank <= 1:
                         f_list.append(m)
                     else:
                         if m[-2] >= abs(m[-1]):
@@ -1946,7 +1948,7 @@ def _evaluate_hs_twisted_element(
                     cycle_to_fix = 0
 
         if cycle_to_fix != -1 and i == cycle_to_fix and not is_branch_eval:
-            f_list = [m for m in f_list if m[-1] == 0]
+            f_list = [m for m in f_list if not m or m[-1] == 0]
         flux_lists.append(f_list)
 
     if num_cycles > 1 and not is_branch_eval and not is_refined:
@@ -2158,6 +2160,7 @@ def _evaluate_hs_twisted_element(
                     if (
                         decoupling_node is not False
                         and decoupling_node is not None
+                        and m
                         and m[-1] != 0
                     ):
                         continue

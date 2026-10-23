@@ -345,9 +345,7 @@ for label, q, expected_scaled in [
     print(f"{label:28s} | is_scaled_affine = {q.is_scaled_affine()}")
 
 # Recover generating partitions rho across Unitary E6, Pure OS E6, and OS E8:
-q_e8_os = star_quiver(
-    [[1] * 8, [1] * 8, [3, 3, 1, 1]], central_node_type="SO"
-)
+q_e8_os = star_quiver([[1] * 8, [1] * 8, [3, 3, 1, 1]], central_node_type="SO")
 print("\nRecovered generating partitions rho:")
 for label, q in [
     ("Unitary Affine E6 (center U(3))", q_e6_u),
@@ -411,8 +409,7 @@ for cid in sorted({nd.cluster for nd in q_split}):
         if q_split[u].cluster == cid
     ]
     print(
-        f"  Component cluster={cid!r}: "
-        f"nodes={comp_nodes}, edges={comp_edges}"
+        f"  Component cluster={cid!r}: nodes={comp_nodes}, edges={comp_edges}"
     )
 
 # %% [markdown]

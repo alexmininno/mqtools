@@ -206,9 +206,7 @@ hs_4b = hilbert_series_coulomb_branch(
 )
 
 print("Framed A3 1-2([2])-1 wreathed by Z2 (CB, order=4):", hs_1a)
-assert (
-    hs_1a == hs_1b == hs_2a == hs_2b == hs_3a == hs_3b == hs_4a == hs_4b
-)
+assert hs_1a == hs_1b == hs_2a == hs_2b == hs_3a == hs_3b == hs_4a == hs_4b
 
 # Verify the exact same equivalence on the Higgs branch (and branch="both")
 hb_1 = q_a3.wreathed_hs(sg_z2, branch="higgs", order=4)
@@ -447,8 +445,7 @@ print(
 
 assert hs_fa3_id.unrefine().to_list() == [1, 15, 104, 475]
 assert (
-    hs_fa3_id.unrefine().to_list()
-    == q_framed_a3.coulomb_hs(order=3).to_list()
+    hs_fa3_id.unrefine().to_list() == q_framed_a3.coulomb_hs(order=3).to_list()
 )
 assert hs_fa3_id.identify_algebra().algebra in ("A3", "D3")
 assert hs_fa3_z2.unrefine().to_list() == [1, 10, 64, 270]

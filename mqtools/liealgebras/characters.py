@@ -1673,6 +1673,16 @@ class AlgebraMatch(dict):
         """
         return int(self.get("depth", 1))
 
+    @property
+    def candidates(self) -> list:
+        """Returns candidate algebra decompositions for Z_2-graded matches.
+
+        Returns:
+            list: Ranked candidate dictionaries containing `"algebra"` and
+            `"manifest_algebra"`.
+        """
+        return self.get("candidates", [])
+
     def rewrite(self, series: object = None) -> object:
         """Rewrites `series` in terms of the identified root-space basis.
 
@@ -2056,6 +2066,501 @@ def _orthogonalize_u1_mapping(
     return updated_map
 
 
+def _identify_simple_cartan(cm: np.ndarray) -> str:
+    """Identify a connected simple Lie algebra from its Cartan matrix.
+
+    Args:
+        cm (np.ndarray): Square integer Cartan matrix of a connected simple
+            root system.
+
+    Returns:
+        str: Canonical simple Lie algebra identifier (`A_r`..`G_2`).
+    """
+    r = int(cm.shape[0])
+    if r == 0:
+        return ""
+    if r == 1:
+        return "A1"
+    if np.any(cm == -3):
+        return "G2"
+    if np.any(cm == -2):
+        if r == 2:
+            return "B2"
+        if r == 4:
+            deg1 = [i for i in range(r) if np.sum(cm[i] < 0) == 1]
+            if all(
+                not np.any(cm[i] == -2) and not np.any(cm[:, i] == -2)
+                for i in deg1
+            ):
+                return "F4"
+        for i in range(r):
+            for j in range(r):
+                if cm[i, j] == -2:
+                    return f"B{r}" if np.sum(cm[j] < 0) == 1 else f"C{r}"
+    max_deg = max(int(np.sum(cm[i] < 0)) for i in range(r))
+    if max_deg <= 2:
+        return f"A{r}"
+    det = int(round(float(np.linalg.det(cm))))
+    if det == 4:
+        return f"D{r}"
+    if r in (6, 7, 8) and det == 9 - r:
+        return f"E{r}"
+    return f"A{r}"
+
+
+def _get_simple_z2_gradings(
+    alg: str,
+) -> list[tuple[int, int, str, tuple[int, ...] | None, str]]:
+    """Enumerate Z_2 involutions of a simple Lie algebra `alg`.
+
+    Computes all inner Z_2 gradings obtained by marking at most one simple root
+    of `alg` (which exhausts all inner involutions up to Weyl conjugacy) along
+    with the outer Z_2 involutions of `A_r` (`r >= 2`), `D_r` (`r >= 4`), and
+    `E_6`.
+
+    Args:
+        alg (str): Simple or abelian Lie algebra identifier.
+
+    Returns:
+        list[tuple[int, int, str, tuple[int, ...] | None, str]]: Tuples
+        `(d_plus, d_minus, manifest_algebra, z2_grading_tuple, kind)` where
+        `d_plus = dim(g_+)`, `d_minus = dim(g_-)`, `manifest_algebra` is the
+        canonical Z_2-even subalgebra `g_+`, `z2_grading_tuple` is the binary
+        simple-root grading vector (or `None` for outer involutions), and
+        `kind` is `"trivial"`, `"inner"`, or `"outer"`.
+    """
+    import networkx as nx
+
+    alg = canonicalize_algebra(alg)
+    if alg in _SIMPLE_Z2_GRADINGS_CACHE:
+        return _SIMPLE_Z2_GRADINGS_CACHE[alg]
+    if alg == "U1":
+        res_u1: list[tuple[int, int, str, tuple[int, ...] | None, str]] = [
+            (1, 0, "U1", (0,), "trivial")
+        ]
+        _SIMPLE_Z2_GRADINGS_CACHE[alg] = res_u1
+        return res_u1
+
+    rs = RootSpace(alg)
+    r = rs.rank
+    pos_alpha = rs.get_positive_roots_simple()
+    sym_cm = rs.cartan_matrix @ np.diag(rs.D_int)
+    d = dim_of(alg)
+    results: list[tuple[int, int, str, tuple[int, ...] | None, str]] = [
+        (d, 0, alg, (0,) * r, "trivial")
+    ]
+    seen = {(d, 0, alg)}
+
+    for idx in range(r):
+        even_pos = [rt for rt in pos_alpha if int(rt[idx]) % 2 == 0]
+        n_odd = len(pos_alpha) - len(even_pos)
+        d_minus = 2 * n_odd
+        d_plus = d - d_minus
+        even_set = set(even_pos)
+        simple_even = [
+            np.array(rt, dtype=int)
+            for rt in even_pos
+            if not any(
+                tuple(rt[k] - r1[k] for k in range(r)) in even_set
+                for r1 in even_pos
+            )
+        ]
+        m = len(simple_even)
+        n_u1 = r - m
+        if m == 0:
+            sub_str = " + ".join(["U1"] * n_u1)
+        else:
+            sub_cm = np.zeros((m, m), dtype=int)
+            for a in range(m):
+                for b in range(m):
+                    num = 2 * int(simple_even[a] @ sym_cm @ simple_even[b])
+                    den = int(simple_even[b] @ sym_cm @ simple_even[b])
+                    sub_cm[a, b] = num // den
+            graph = nx.Graph()
+            graph.add_nodes_from(range(m))
+            for a in range(m):
+                for b in range(a + 1, m):
+                    if sub_cm[a, b] != 0:
+                        graph.add_edge(a, b)
+            factors = sorted(
+                canonicalize_algebra(
+                    _identify_simple_cartan(
+                        sub_cm[np.ix_(sorted(comp), sorted(comp))]
+                    )
+                )
+                for comp in nx.connected_components(graph)
+            )
+            factors.extend(["U1"] * n_u1)
+            sub_str = " + ".join(factors)
+        key = (d_plus, d_minus, sub_str)
+        if key not in seen:
+            seen.add(key)
+            s_vec = tuple(1 if k == idx else 0 for k in range(r))
+            results.append((d_plus, d_minus, sub_str, s_vec, "inner"))
+
+    fam = alg[0]
+    if fam == "A" and r >= 2:
+        if r % 2 == 0:
+            k = r // 2
+            sub_alg = "A1" if k == 1 else ("B2" if k == 2 else f"B{k}")
+            dp = k * (2 * k + 1)
+            dm = d - dp
+        else:
+            k = (r + 1) // 2
+            sub_alg = "A1 + A1" if k == 2 else ("A3" if k == 3 else f"D{k}")
+            dp = k * (2 * k - 1)
+            dm = d - dp
+        sub_str = " + ".join(sorted(canonicalize_algebra(sub_alg).split(" + ")))
+        if (dp, dm, sub_str) not in seen:
+            seen.add((dp, dm, sub_str))
+            results.append((dp, dm, sub_str, None, "outer"))
+        if r % 2 == 1 and r >= 3:
+            k = (r + 1) // 2
+            sub_alg = "B2" if k == 2 else f"C{k}"
+            dp = k * (2 * k + 1)
+            dm = d - dp
+            sub_str = canonicalize_algebra(sub_alg)
+            if (dp, dm, sub_str) not in seen:
+                seen.add((dp, dm, sub_str))
+                results.append((dp, dm, sub_str, None, "outer"))
+    elif fam == "D" and r >= 4:
+        for q in range((r - 1) // 2 + 1):
+            p = r - 1 - q
+            facs = []
+            for val in (p, q):
+                if val == 1:
+                    facs.append("A1")
+                elif val == 2:
+                    facs.append("B2")
+                elif val >= 3:
+                    facs.append(f"B{val}")
+            sub_str = " + ".join(sorted(facs))
+            dp = p * (2 * p + 1) + q * (2 * q + 1)
+            dm = (2 * p + 1) * (2 * q + 1)
+            if (dp, dm, sub_str) not in seen:
+                seen.add((dp, dm, sub_str))
+                results.append((dp, dm, sub_str, None, "outer"))
+    elif alg == "E6":
+        for sub_alg, dp, dm in [("F4", 52, 26), ("C4", 36, 42)]:
+            if (dp, dm, sub_alg) not in seen:
+                seen.add((dp, dm, sub_alg))
+                results.append((dp, dm, sub_alg, None, "outer"))
+
+    _SIMPLE_Z2_GRADINGS_CACHE[alg] = results
+    return results
+
+
+_SIMPLE_Z2_GRADINGS_CACHE: dict[
+    str, list[tuple[int, int, str, tuple[int, ...] | None, str]]
+] = {}
+
+
+def _is_orthosymplectic_quiver(nodes: Any) -> bool:
+    """Return True if `nodes` is a Quiver containing SO or USp nodes.
+
+    Args:
+        nodes (Any): Quiver object, node count, or None.
+
+    Returns:
+        bool: True if at least one node has algebra `"SO"` or `"USp"`.
+    """
+    if nodes is not None and hasattr(nodes, "nodes"):
+        return any(
+            getattr(nd, "algebra", "U") in ("SO", "USp") for nd in nodes.nodes
+        )
+    return False
+
+
+def _identify_algebra_orthosymplectic(
+    expr: sp.Expr,
+    vars_source_found: list[sp.Symbol],
+    target_fugacities: Any = None,
+    nodes: Any = None,
+    return_all: bool = False,
+    verbose: bool = False,
+) -> Any:
+    """Identify global and Z_2-even manifest Lie algebras from `d_+ + d_- * w`.
+
+    Decomposes a Z_2-graded spin-1 adjoint character `chi(w) = d_+ + d_- * w`
+    (with `w^2 = 1`) into a reductive Lie algebra `g = (+)_a g_a (+) u(1)^{r_0}`
+    and its Z_2-even fixed subalgebra `g_+ = (+)_a g_{a,+} (+) u(1)^{r_0}` such
+    that `dim(g_+) = d_+` and `dim(g_-) = d_-`.
+
+    Args:
+        expr (sp.Expr): Spin-1 coefficient expression (constant or linear in
+            the Z_2 fugacity `w` after reducing `w^2 |-> 1`).
+        vars_source_found (list[sp.Symbol]): Extracted source fugacity symbols.
+        target_fugacities (Any, optional): Target simple-root fugacities.
+            Defaults to `None`.
+        nodes (Any, optional): Optional `Quiver` instance used to detect odd
+            orthogonal gauge nodes. Defaults to `None`.
+        return_all (bool, optional): If `True`, returns all matching
+            `AlgebraMatch` decompositions. Defaults to `False`.
+        verbose (bool, optional): If `True`, prints candidate diagnostics.
+            Defaults to `False`.
+
+    Returns:
+        AlgebraMatch | list[AlgebraMatch] | str | None: Primary `AlgebraMatch`
+        (with `.candidates` populated), list of `AlgebraMatch` instances if
+        `return_all=True`, `"No match found"` (or `[]`) if no decomposition
+        exists, or `None` if `expr` is not a Z_2-graded linear polynomial.
+    """
+    import math
+
+    from mqtools.hilbert_series.utils.utils import omega_z2_replace
+
+    if len(vars_source_found) > 1:
+        return None
+
+    w_sym = vars_source_found[0] if vars_source_found else sp.Symbol("w")
+    z2_res = omega_z2_replace(expr, w_sym)
+    reduced = sp.expand(z2_res.expr if hasattr(z2_res, "expr") else z2_res)
+    other_syms = getattr(reduced, "free_symbols", set()) - {w_sym}
+    if other_syms:
+        return None
+
+    c0_expr = reduced.subs(w_sym, 0)
+    c1_expr = sp.expand(reduced - c0_expr).coeff(w_sym, 1)
+    if sp.expand(c0_expr + c1_expr * w_sym - reduced) != 0:
+        return None
+
+    try:
+        d_plus = int(round(float(c0_expr)))
+        d_minus = int(round(float(c1_expr)))
+    except (TypeError, ValueError):
+        return None
+
+    if (
+        abs(float(c0_expr) - d_plus) > 1e-9
+        or abs(float(c1_expr) - d_minus) > 1e-9
+    ):
+        return None
+
+    d = d_plus + d_minus
+    if d <= 0 or d_plus <= 0 or d_minus < 0:
+        return [] if return_all else "No match found"
+
+    prefer_simply_laced = True
+    has_u1_nodes = True
+    if nodes is not None and hasattr(nodes, "nodes"):
+        has_so_odd = any(
+            getattr(nd, "algebra", "U") == "SO"
+            and getattr(nd, "N", 2 * getattr(nd, "rank", 0)) % 2 == 1
+            and getattr(nd, "rank", 0) >= 1
+            for nd in nodes.nodes
+        )
+        has_u1_nodes = any(
+            not getattr(nd, "is_flavor", False)
+            and (
+                getattr(nd, "algebra", "U") == "U"
+                or (
+                    getattr(nd, "algebra", "U") == "SO"
+                    and getattr(nd, "rank", 0) == 1
+                    and getattr(nd, "epsilon", 0) == 0
+                )
+            )
+            for nd in nodes.nodes
+        )
+        if has_so_odd and d_minus == 0:
+            prefer_simply_laced = False
+
+    valid_simple: list[str] = []
+    for n in range(1, math.floor(math.sqrt(d + 1)) + 1):
+        if n * (n + 2) <= d:
+            valid_simple.append(f"A{n}")
+    for n in range(2, math.floor(math.sqrt(d / 2) + 1) + 1):
+        if n * (2 * n + 1) <= d:
+            valid_simple.append(f"B{n}")
+    for n in range(3, math.floor(math.sqrt(d / 2) + 1) + 1):
+        if n * (2 * n + 1) <= d:
+            valid_simple.append(f"C{n}")
+    for n in range(4, math.floor(math.sqrt(d / 2) + 1) + 1):
+        if n * (2 * n - 1) <= d:
+            valid_simple.append(f"D{n}")
+    for exc in ["G2", "F4", "E6", "E7", "E8"]:
+        if dim_of(exc) <= d:
+            valid_simple.append(exc)
+
+    blocks: list[tuple[str, int, int, str, tuple[int, ...] | None, str]] = []
+    for alg in valid_simple:
+        for dp, dm, sub_str, s_vec, g_type in _get_simple_z2_gradings(alg):
+            if dp <= d_plus and dm <= d_minus:
+                blocks.append((alg, dp, dm, sub_str, s_vec, g_type))
+
+    matches: list[
+        tuple[list[tuple[str, int, int, str, tuple[int, ...] | None, str]], int]
+    ] = []
+    max_u1 = 4 if d > 4 else d
+    max_ss_factors = 4
+
+    def _backtrack(
+        idx: int,
+        cur_dp: int,
+        cur_dm: int,
+        chosen: list[tuple[str, int, int, str, tuple[int, ...] | None, str]],
+    ) -> None:
+        """Backtrack over Z_2-graded blocks summing to `(d_plus, d_minus)`.
+
+        Args:
+            idx (int): Starting index in `blocks`.
+            cur_dp (int): Accumulated Z_2-even dimension.
+            cur_dm (int): Accumulated Z_2-odd dimension.
+            chosen (list): Currently selected simple blocks.
+        """
+        if cur_dm == d_minus and d_plus - cur_dp <= max_u1:
+            r0 = d_plus - cur_dp
+            if chosen or r0 > 0:
+                matches.append((list(chosen), r0))
+        if len(chosen) >= max_ss_factors or idx >= len(blocks):
+            return
+        for i in range(idx, len(blocks)):
+            b = blocks[i]
+            if cur_dp + b[1] <= d_plus and cur_dm + b[2] <= d_minus:
+                if (
+                    d_minus > 0
+                    and b[2] == 0
+                    and sum(1 for x in chosen if x[2] == 0) >= 1
+                ):
+                    continue
+                chosen.append(b)
+                _backtrack(i, cur_dp + b[1], cur_dm + b[2], chosen)
+                chosen.pop()
+
+    _backtrack(0, 0, 0, [])
+
+    if not matches:
+        return [] if return_all else "No match found"
+
+    ranked: list[
+        tuple[
+            tuple,
+            str,
+            str,
+            list[tuple[str, int, int, str, tuple[int, ...] | None, str]],
+            int,
+        ]
+    ] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for chosen, r0 in matches:
+        chosen_sorted = sorted(chosen, key=lambda x: x[0])
+        g_factors = [b[0] for b in chosen_sorted] + ["U1"] * r0
+        g_str = " + ".join(g_factors)
+        man_factors: list[str] = []
+        for b in chosen_sorted:
+            man_factors.extend(b[3].split(" + "))
+        man_ss = sorted(f for f in man_factors if f != "U1")
+        man_u1 = man_factors.count("U1") + r0
+        man_str = " + ".join(man_ss + ["U1"] * man_u1)
+        if (g_str, man_str) in seen_pairs:
+            continue
+        seen_pairs.add((g_str, man_str))
+
+        has_outer = any(b[5] == "outer" for b in chosen_sorted)
+        has_ungraded_ss = d_minus > 0 and any(b[2] == 0 for b in chosen_sorted)
+        all_ade_g = all(f[0] in ("A", "D", "E") or f == "U1" for f in g_factors)
+        all_ade_man = all(f[0] in ("A", "D", "E") or f == "U1" for f in man_ss)
+        n_total = len(chosen_sorted) + r0
+        n_man_total = len(man_ss) + man_u1
+        ade_score = (
+            0
+            if (all_ade_g and all_ade_man)
+            else (1 if all_ade_g else 2)
+            if prefer_simply_laced
+            else 0
+        )
+        u1_penalty = (
+            (1 if r0 > 0 else 0) if (d_minus == 0 and not has_u1_nodes) else 0
+        )
+        sort_key = (
+            1 if has_outer else 0,
+            1 if has_ungraded_ss else 0,
+            u1_penalty,
+            0 if n_total <= 2 else 1,
+            ade_score,
+            n_total,
+            n_man_total,
+            r0,
+            -rank_of(g_str),
+            g_str,
+            man_str,
+        )
+        ranked.append((sort_key, g_str, man_str, chosen_sorted, r0))
+
+    ranked.sort(key=lambda x: x[0])
+
+    candidate_summaries = [
+        {
+            "algebra": g_s,
+            "manifest_algebra": m_s,
+            "d_plus": d_plus,
+            "d_minus": d_minus,
+        }
+        for _, g_s, m_s, _, _ in ranked
+    ]
+
+    match_objects: list[AlgebraMatch] = []
+    src_list = [w_sym] if d_minus > 0 or vars_source_found else []
+    for _, g_str, man_str, chosen_sorted, r0 in ranked:
+        has_outer = any(b[5] == "outer" for b in chosen_sorted)
+        if not has_outer:
+            s_full: list[int] = []
+            for b in chosen_sorted:
+                if b[4] is not None:
+                    s_full.extend(b[4])
+            s_full.extend([0] * r0)
+            r_tot = len(s_full)
+            if target_fugacities and len(target_fugacities) >= r_tot:
+                t_vars = [
+                    sp.Symbol(v) if isinstance(v, str) else v
+                    for v in target_fugacities[:r_tot]
+                ]
+            else:
+                t_vars = [sp.Symbol(f"y{i + 1}") for i in range(r_tot)]
+            sym_map = {
+                t_vars[i]: (w_sym if s_full[i] else sp.Integer(1))
+                for i in range(r_tot)
+            }
+            z2_grad: tuple[int, ...] | None = tuple(s_full)
+        else:
+            t_vars = [w_sym]
+            sym_map = {w_sym: w_sym}
+            z2_grad = None
+
+        branch_str = f"{g_str} -> {man_str}" if man_str != g_str else g_str
+        m_obj = AlgebraMatch(
+            {
+                "config": man_str,
+                "subalgebra": man_str,
+                "manifest_algebra": man_str,
+                "parent": g_str,
+                "branching": branch_str,
+                "mapping": sym_map,
+                "depth": 4 if man_str != g_str else 1,
+                "unrefinement": True,
+                "orthosymplectic": True,
+                "d_plus": d_plus,
+                "d_minus": d_minus,
+                "z2_grading": z2_grad,
+                "candidates": candidate_summaries,
+            },
+            source_fugacities=src_list,
+            target_fugacities=t_vars,
+        )
+        match_objects.append(m_obj)
+        if not return_all:
+            break
+
+    if verbose and match_objects:
+        top_m = match_objects[0]
+        print(
+            f"Orthosymplectic Match Found: {top_m.algebra} "
+            f"(manifest: {top_m.manifest_algebra}) "
+            f"from {d_plus} + {d_minus}*w"
+        )
+
+    return match_objects if return_all else match_objects[0]
+
+
 def identify_algebra(
     expr,
     source_fugacities=None,
@@ -2067,6 +2572,7 @@ def identify_algebra(
     verbose: bool = False,
     power: int | float | None = None,
     use_pl: bool = False,
+    orthosymplectic: bool = False,
     _full_series: tuple | None = None,
 ):
     """Identify Lie algebra and evaluate fugacity isomorphism map.
@@ -2087,6 +2593,14 @@ def identify_algebra(
     - Depth 4: Partial unrefinements mapping higher-rank representations to
       `k` fugacities via combinatorial assignment over
       `{z_i} union {1} union {z_i**(-1)}`.
+
+    When `orthosymplectic=True` (or when `nodes` is an orthosymplectic
+    `Quiver`, or `expr` is a linear Z_2-graded character `d_+ + d_- * w`
+    in the Z_2 fugacity `w` satisfying `w^2 = 1`), the algorithm decomposes
+    `(d_+, d_-)` across all inner and outer Z_2 involutions of reductive
+    Lie algebras `g = g_+ (+) g_-` to identify both the full global symmetry
+    algebra `algebra` (`g`) and the Z_2-even subalgebra `manifest_algebra`
+    (`g_+`).
 
     Args:
         expr (sympy.Expr | SeriesResult): Character polynomial expanded in
@@ -2115,6 +2629,12 @@ def identify_algebra(
             extracts the spin-1 generator character from the Plethystic
             Logarithm `PL[HS]` to remove symmetric products of lower-degree
             free hypermultiplets. Defaults to `False`.
+        orthosymplectic (bool, optional): If `True`, treats the input as a
+            Z_2-graded orthosymplectic spin-1 character `d_+ + d_- * w`
+            (`w^2 = 1`) and identifies `algebra` and `manifest_algebra` via
+            Z_2 root-system involutions. Auto-enabled when `nodes` contains
+            `SO` or `USp` nodes or when the character is linear in `w`.
+            Defaults to `False`.
         _full_series (tuple | None, optional): Internal tuple
             `(series_expr, g_var, adj_deg)` used to orthogonalize `u(1)`
             fugacities against higher-order series terms. Defaults to `None`.
@@ -2138,8 +2658,10 @@ def identify_algebra(
             verbose=verbose,
             power=power,
             use_pl=use_pl,
+            orthosymplectic=orthosymplectic,
         )
 
+    is_osp = bool(orthosymplectic) or _is_orthosymplectic_quiver(nodes)
     double_charge = (
         expr.double_charge if isinstance(expr, SeriesResult) else False
     )
@@ -2154,8 +2676,13 @@ def identify_algebra(
         deg = power if power is not None else (2 if double_charge else 1)
         if use_pl and exp_full.subs(t_sym, 0) != 0:
             from mqtools.hilbert_series.utils.plethystics import pl
+            from mqtools.hilbert_series.utils.utils import omega_z2_replace
 
             exp_full = pl(exp_full, order=int(sp.ceiling(deg))).expr
+            if is_osp or {
+                s.name for s in exp_full.free_symbols if s != t_sym
+            } <= {"w", "omega"}:
+                exp_full = omega_z2_replace(exp_full).expr
         c_adj = exp_full.coeff(t_sym, deg)
         if power is None and (c_adj == 0 or _cartan_constant_term(c_adj) <= 0):
             alt_deg = 2 if deg == 1 else 1
@@ -2164,8 +2691,15 @@ def identify_algebra(
                 deg = alt_deg
                 if use_pl and raw_expr.subs(t_sym, 0) != 0:
                     from mqtools.hilbert_series.utils.plethystics import pl
+                    from mqtools.hilbert_series.utils.utils import (
+                        omega_z2_replace,
+                    )
 
                     exp_full = pl(raw_expr, order=int(sp.ceiling(deg))).expr
+                    if is_osp or {
+                        s.name for s in exp_full.free_symbols if s != t_sym
+                    } <= {"w", "omega"}:
+                        exp_full = omega_z2_replace(exp_full).expr
                     c_adj = exp_full.coeff(t_sym, deg)
                 else:
                     c_adj = c_alt
@@ -2196,8 +2730,6 @@ def identify_algebra(
         ]
     vars_source_found = sorted(vars_source_found, key=lambda x: str(x))
     k = len(vars_source_found)
-    if k == 0:
-        return [] if return_all else "No match found"
 
     # Filter auxiliary series parameter t if present
     for t_s in [
@@ -2214,6 +2746,43 @@ def identify_algebra(
             if abs(c - round(float(c))) < 1e-9
         }
     )
+
+    if is_osp:
+        osp_res = _identify_algebra_orthosymplectic(
+            expr,
+            vars_source_found,
+            target_fugacities=target_fugacities,
+            nodes=nodes,
+            return_all=return_all,
+            verbose=verbose,
+        )
+        if osp_res is not None:
+            return osp_res
+
+    if k == 0:
+        return [] if return_all else "No match found"
+
+    if (
+        k == 1
+        and vars_source_found[0].name in ("w", "omega")
+        and not any(
+            isinstance(a, sp.Pow)
+            and a.base == vars_source_found[0]
+            and a.exp.is_Number
+            and a.exp < 0
+            for a in expr.atoms(sp.Pow)
+        )
+    ):
+        osp_res = _identify_algebra_orthosymplectic(
+            expr,
+            vars_source_found,
+            target_fugacities=target_fugacities,
+            nodes=nodes,
+            return_all=return_all,
+            verbose=verbose,
+        )
+        if osp_res is not None:
+            return osp_res
 
     # Dimension evaluation: d = chi(1, ..., 1)
     try:

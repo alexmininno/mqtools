@@ -44,8 +44,9 @@ def process_wreathing(
     Returns:
         dict[str, Any]: Dictionary containing the partition list, quaternionic
         moduli space dimensions `dim_H(M_C)` and `dim_H(M_H)`, subgroup order
-        `|Gamma|`, cycle list, and serialized Hilbert series and plethystic
-        logarithm expansions (or an `"error"` diagnostic key on failure).
+        `|Gamma|`, cycle list, identified global and manifest symmetry
+        algebras, and serialized Hilbert series and plethystic logarithm
+        expansions (or an `"error"` diagnostic key on failure).
     """
     tail_config, subgroup_cycles, max_order, refine = args
 
@@ -55,6 +56,9 @@ def process_wreathing(
         return {"error": f"Failed to merge partitions {tail_config}: {exc}"}
 
     try:
+        algebra_str = ""
+        manifest_algebra_str = ""
+
         if refine:
             hs_ref = q.wreathed_hs(
                 order=max_order,
@@ -63,10 +67,8 @@ def process_wreathing(
                 double_charge=True,
             )
             hs = hs_ref.unrefine()
-            pl_ref = omega_z2_replace(hs_ref.pl(order=2 * max_order))
         else:
             hs_ref = None
-            pl_ref = None
             hs = q.wreathed_hs(
                 order=max_order,
                 group=subgroup_cycles,
@@ -75,6 +77,17 @@ def process_wreathing(
             )
 
         pl_val = hs.pl(order=2 * max_order)
+        if hs_ref is not None:
+            pl_ref = omega_z2_replace(hs_ref.pl(order=2 * max_order))
+            with contextlib.suppress(
+                ValueError, TypeError, KeyError, ArithmeticError
+            ):
+                match = hs_ref.identify_algebra(nodes=q, orthosymplectic=True)
+                if isinstance(match, dict):
+                    algebra_str = str(match.algebra)
+                    manifest_algebra_str = str(match.manifest_algebra)
+        else:
+            pl_ref = None
 
         return {
             "partitions": tail_config,
@@ -82,6 +95,8 @@ def process_wreathing(
             "dim_HB": q.dim_hb(),
             "wreathing_group_order": len(subgroup_cycles),
             "wreathing_group": subgroup_cycles,
+            "algebra": algebra_str,
+            "manifest_algebra": manifest_algebra_str,
             "hs": str(hs),
             "pl": str(pl_val),
             "hs_refined": str(hs_ref) if hs_ref is not None else "",

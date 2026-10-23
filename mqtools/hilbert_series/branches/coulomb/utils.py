@@ -612,7 +612,7 @@ def estimate_hs_complexity(
                 if sum(m) == 0:
                     f_list.append(m)
             elif algebra == "USp":
-                if m[-1] >= 0:
+                if not m or m[-1] >= 0:
                     f_list.append(m)
             elif algebra == "SO":
                 N = (
@@ -621,10 +621,10 @@ def estimate_hs_complexity(
                     else 2 * rank
                 )
                 if N % 2 == 1:
-                    if m[-1] >= 0:
+                    if not m or m[-1] >= 0:
                         f_list.append(m)
                 else:
-                    if rank == 1:
+                    if rank <= 1:
                         f_list.append(m)
                     else:
                         if m[-2] >= abs(m[-1]):
@@ -648,7 +648,7 @@ def estimate_hs_complexity(
             and decoupling_node is not None
             and i == node_to_fix
         ):
-            f_list = [m for m in f_list if m[-1] == 0]
+            f_list = [m for m in f_list if not m or m[-1] == 0]
         num_fluxes.append(len(f_list))
 
     edge_u, edge_v, edge_w = [], [], []

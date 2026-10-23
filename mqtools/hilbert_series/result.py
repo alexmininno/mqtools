@@ -2108,6 +2108,7 @@ class SeriesResult:
         verbose: bool = False,
         power: int | float | None = None,
         use_pl: bool = False,
+        orthosymplectic: bool = False,
     ) -> Any:
         """Identify the global symmetry algebra from the spin-1 character.
 
@@ -2133,15 +2134,23 @@ class SeriesResult:
                 extracts the spin-1 generator character from the Plethystic
                 Logarithm `self.pl()` so symmetric bilinears of spin-1/2 free
                 hypermultiplets are removed. Defaults to `False`.
+            orthosymplectic (bool, optional): If `True`, treats the spin-1
+                coefficient as a Z_2-graded orthosymplectic character
+                `d_+ + d_- * w` (`w^2 = 1`) and identifies `algebra` and
+                `manifest_algebra` via Z_2 root-system involutions.
+                Auto-enabled when `nodes` contains `SO` or `USp` nodes or
+                when the character is linear in `w`. Defaults to `False`.
 
         Returns:
             dict | list[dict] | str: Identified algebra match dictionary.
         """
         from mqtools.liealgebras.characters import (
             _cartan_constant_term,
+            _is_orthosymplectic_quiver,
             identify_algebra,
         )
 
+        is_osp = bool(orthosymplectic) or _is_orthosymplectic_quiver(nodes)
         has_free_hypers = False
         free_hyper_char = sp.Integer(0)
         deg: int | float | sp.Rational = (
@@ -2157,6 +2166,14 @@ class SeriesResult:
 
             if use_pl and self[0] != 0:
                 series_for_orth = self.pl(order=max(int(sp.ceiling(deg)), 2))
+                if is_osp or (
+                    self.fugacities
+                    and len(self.fugacities) == 1
+                    and self.fugacities[0].name in ("w", "omega")
+                ):
+                    from .utils.utils import omega_z2_replace
+
+                    series_for_orth = omega_z2_replace(series_for_orth)
                 adj_poly = series_for_orth[deg]
             elif power is not None:
                 adj_poly = self[power]
@@ -2165,7 +2182,8 @@ class SeriesResult:
                 if (
                     adj_poly == 0
                     or (
-                        isinstance(adj_poly, (int, float))
+                        not is_osp
+                        and isinstance(adj_poly, (int, float))
                         and not hasattr(adj_poly, "free_symbols")
                     )
                     or _cartan_constant_term(adj_poly) <= 0
@@ -2219,6 +2237,7 @@ class SeriesResult:
             allow_inverses=allow_inverses,
             return_all=return_all,
             verbose=verbose,
+            orthosymplectic=orthosymplectic,
             _full_series=full_tuple,
         )
         if (res == "No match found" or res == []) and source_fugacities is None:
@@ -2233,6 +2252,7 @@ class SeriesResult:
                     allow_inverses=allow_inverses,
                     return_all=return_all,
                     verbose=verbose,
+                    orthosymplectic=orthosymplectic,
                     _full_series=full_tuple,
                 )
 

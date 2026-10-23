@@ -418,9 +418,7 @@ assert hs_u1_by_idx == hs_u1_by_str == hs_u1_by_sym == hs_u1_direct
 print("Gauged via fugacities=0  :", hs_u1_by_idx)
 print("Direct q.unframe(0) HS   :", hs_u1_direct)
 
-print(
-    "\n=== 3.1B. Gauging Non-Abelian U(2) vs. SU(2) Node: [2] - 2 - [4] ==="
-)
+print("\n=== 3.1B. Gauging Non-Abelian U(2) vs. SU(2) Node: [2] - 2 - [4] ===")
 q_framed_u2 = Quiver("[2] - 2 - [4]")
 q_gauged_u2 = q_framed_u2.unframe(decouple_node=0)
 hs_framed_u2 = q_framed_u2.higgs_hs(order=4, refined=[0])
