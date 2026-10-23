@@ -70,14 +70,17 @@ def process_wreathing(
                 double_charge=True,
             )
             hs = hs_ref.unrefine()
-            match = hs_ref.identify_algebra(depth=3, nodes=q)
-            if match is not None:
-                algebra_str = str(match.algebra)
-                manifest_algebra_str = str(match.manifest_algebra)
-                hwg_val = match.to_hwg()
-                pl_hwg_val = hwg_val.pl(order=2 * max_order)
-                hwg_str = str(hwg_val.collect())
-                pl_hwg_str = str(pl_hwg_val.collect())
+            with contextlib.suppress(
+                ValueError, TypeError, KeyError, ArithmeticError
+            ):
+                match = hs_ref.identify_algebra(depth=3, nodes=q)
+                if isinstance(match, dict):
+                    algebra_str = str(match.algebra)
+                    manifest_algebra_str = str(match.manifest_algebra)
+                    hwg_val = match.to_hwg()
+                    pl_hwg_val = hwg_val.pl(order=2 * max_order)
+                    hwg_str = str(hwg_val.collect())
+                    pl_hwg_str = str(pl_hwg_val.collect())
         else:
             hs_ref = None
             hs = q.wreathed_hs(

@@ -788,10 +788,15 @@ def _composite_weight_system(
 
     combined = []
     for combo in itertools.product(*comp_systems):
-        full_w: list[int] = []
+        full_w: list[int | sp.Rational] = []
         full_m = 1
         for w_part, m_part in combo:
-            full_w.extend(int(x) for x in w_part)
+            full_w.extend(
+                int(x)
+                if getattr(x, "is_Integer", isinstance(x, int))
+                else sp.nsimplify(x, rational=True)
+                for x in w_part
+            )
             full_m *= int(m_part)
         combined.append((tuple(full_w), full_m))
     return combined
@@ -904,9 +909,16 @@ def character_decomposition(
                 if f.is_Symbol and f in var_to_idx:
                     w[var_to_idx[f]] += 1
                 elif isinstance(f, sp.Pow) and f.base in var_to_idx:
-                    if not f.exp.is_Integer:
+                    idx_v = var_to_idx[f.base]
+                    if f.exp.is_Integer:
+                        w[idx_v] += int(f.exp)
+                    elif (
+                        f.exp.is_Rational
+                        and rs.cartan_matrix[idx_v, idx_v] == 0
+                    ):
+                        w[idx_v] += f.exp
+                    else:
                         return None
-                    w[var_to_idx[f.base]] += int(f.exp)
                 elif any(f.has(v) for v in var_to_idx):
                     return None
                 else:
@@ -928,7 +940,16 @@ def character_decomposition(
                 terms = raw_expr.args if raw_expr.is_Add else [raw_expr]
                 for term in terms:
                     powers = term.as_powers_dict()
-                    w = tuple(int(powers.get(v, 0)) for v in fugs)
+                    w = tuple(
+                        int(powers.get(v, 0))
+                        if getattr(
+                            powers.get(v, 0),
+                            "is_Integer",
+                            isinstance(powers.get(v, 0), int),
+                        )
+                        else sp.nsimplify(powers.get(v, 0), rational=True)
+                        for v in fugs
+                    )
                     c = term
                     for v, p in zip(fugs, w, strict=False):
                         if p != 0:
@@ -963,16 +984,17 @@ def character_decomposition(
 
         # O(N) Highest Weight Search
         def get_level(
-            weight: tuple[int, ...],
-        ) -> tuple[float, int, tuple[int, ...]]:
+            weight: tuple[int | sp.Rational, ...],
+        ) -> tuple[float, float, tuple[float, ...]]:
             """Computes the root-height level sorting key for a weight.
 
             Args:
-                weight (tuple[int, ...]): Candidate dominant weight tuple.
+                weight (tuple[int | sp.Rational, ...]): Candidate dominant
+                    weight tuple.
 
             Returns:
-                tuple[float, int, tuple[int, ...]]: Tuple of root-height
-                    level, L1 norm, and weight tuple.
+                tuple[float, float, tuple[float, ...]]: Tuple of root-height
+                    level, L1 norm, and float weight tuple.
             """
             if " + " not in rs.algebra and rs.algebra != "U1":
                 w_b = (
@@ -982,10 +1004,11 @@ def character_decomposition(
                 )
             else:
                 w_b = weight
+            w_float = [float(x) for x in w_b]
             return (
-                float(sum(np.array(w_b) @ inv_cartan)),
-                sum(abs(x) for x in weight),
-                weight,
+                float(sum(np.array(w_float) @ inv_cartan)),
+                float(sum(abs(float(x)) for x in weight)),
+                tuple(float(x) for x in weight),
             )
 
         highest_w = max(dom_ws, key=get_level)
@@ -1139,18 +1162,21 @@ def find_fugacity_mapping(
     n_src = len(source_fugacities)
     n_tgt = len(target_fugacities)
 
-    def get_simple_roots(roots: np.ndarray) -> np.ndarray:
-        """Extracts indecomposable positive roots from a root vector array.
+    def get_simple_roots(
+        roots: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Extracts indecomposable positive roots and positive root half-space.
 
         Args:
             roots (np.ndarray): Two-dimensional array of root exponent vectors.
 
         Returns:
-            np.ndarray: Two-dimensional array of simple root vectors.
+            tuple[np.ndarray, np.ndarray]: Pair `(simple_roots, pos_roots)` of
+                two-dimensional arrays.
         """
-        # Generate random t vector
+        rng = random.Random(42)
         while True:
-            t = np.array([random.uniform(-1, 1) for _ in range(roots.shape[1])])
+            t = np.array([rng.uniform(-1, 1) for _ in range(roots.shape[1])])
             projs = roots.dot(t)
             if np.min(np.abs(projs)) >= 1e-5:
                 break
@@ -1175,10 +1201,147 @@ def find_fugacity_mapping(
                     break
             if is_simple:
                 simple.append(v)
-        return np.array(simple)
+        return np.array(simple), pos_roots
 
-    basis_x = get_simple_roots(exps_src)
-    basis_y = get_simple_roots(exps_tgt)
+    def _valid_root_permutations(
+        bx: np.ndarray,
+        pos_x: np.ndarray,
+        by: np.ndarray,
+        pos_y: np.ndarray,
+    ) -> list[tuple[int, ...]]:
+        """Generate simple-root permutations preserving Dynkin root structure.
+
+        Args:
+            bx (np.ndarray): Source simple root basis `(r, n_src)`.
+            pos_x (np.ndarray): Source positive roots `(m, n_src)`.
+            by (np.ndarray): Target simple root basis `(r, n_tgt)`.
+            pos_y (np.ndarray): Target positive roots `(m, n_tgt)`.
+
+        Returns:
+            list[tuple[int, ...]]: Valid permutations mapping `by` to `bx`.
+        """
+        r_dim = len(bx)
+        if r_dim != len(by) or len(pos_x) != len(pos_y):
+            return []
+        if r_dim <= 1:
+            return [tuple(range(r_dim))]
+        try:
+            sol_x, _, rank_x, _ = np.linalg.lstsq(bx.T, pos_x.T, rcond=None)
+            sol_y, _, rank_y, _ = np.linalg.lstsq(by.T, pos_y.T, rcond=None)
+            if rank_x < r_dim or rank_y < r_dim:
+                return (
+                    list(itertools.permutations(range(r_dim)))
+                    if r_dim <= 7
+                    else []
+                )
+            cx = np.rint(sol_x.T).astype(int)
+            cy = np.rint(sol_y.T).astype(int)
+            if (
+                np.max(np.abs(sol_x.T - cx)) > 1e-3
+                or np.max(np.abs(sol_y.T - cy)) > 1e-3
+            ):
+                return (
+                    list(itertools.permutations(range(r_dim)))
+                    if r_dim <= 7
+                    else []
+                )
+        except np.linalg.LinAlgError:
+            return (
+                list(itertools.permutations(range(r_dim)))
+                if r_dim <= 7
+                else []
+            )
+
+        def _analyze_root_coords(
+            c_mat: np.ndarray,
+        ) -> tuple[list[tuple], np.ndarray]:
+            """Compute per-node signatures and directed bond matrix.
+
+            Args:
+                c_mat (np.ndarray): Integer root coordinate matrix `(m, r)`.
+
+            Returns:
+                tuple[list[tuple], np.ndarray]: Node signatures and `(r, r)`
+                    bond multiplicity matrix.
+            """
+            heights = c_mat.sum(axis=1)
+            b_mat = np.zeros((r_dim, r_dim), dtype=int)
+            for row_k in range(c_mat.shape[0]):
+                nz = np.flatnonzero(c_mat[row_k])
+                if (
+                    len(nz) == 2
+                    and heights[row_k]
+                    == c_mat[row_k, nz[0]] + c_mat[row_k, nz[1]]
+                ):
+                    u_i, v_i = int(nz[0]), int(nz[1])
+                    cu, cv = int(c_mat[row_k, u_i]), int(c_mat[row_k, v_i])
+                    if cu == 1 and cv > b_mat[u_i, v_i]:
+                        b_mat[u_i, v_i] = cv
+                    if cv == 1 and cu > b_mat[v_i, u_i]:
+                        b_mat[v_i, u_i] = cu
+            sigs = []
+            for idx in range(r_dim):
+                root_profile = tuple(
+                    sorted(
+                        (int(c_mat[row_k, idx]), int(heights[row_k]))
+                        for row_k in range(c_mat.shape[0])
+                        if c_mat[row_k, idx] != 0
+                    )
+                )
+                out_bonds = tuple(sorted(int(x) for x in b_mat[idx] if x > 0))
+                in_bonds = tuple(sorted(int(x) for x in b_mat[:, idx] if x > 0))
+                sigs.append((root_profile, out_bonds, in_bonds))
+            return sigs, b_mat
+
+        sigs_x, bonds_x = _analyze_root_coords(cx)
+        sigs_y, bonds_y = _analyze_root_coords(cy)
+        if sorted(sigs_x) != sorted(sigs_y):
+            return []
+
+        cands_per_x = [
+            [j for j in range(r_dim) if sigs_y[j] == sigs_x[i]]
+            for i in range(r_dim)
+        ]
+        order_x = sorted(range(r_dim), key=lambda i: len(cands_per_x[i]))
+        perm = [-1] * r_dim
+        used = [False] * r_dim
+        valid_perms: list[tuple[int, ...]] = []
+
+        def _backtrack(depth_idx: int) -> None:
+            """Recursively assign simple-root permutation indices.
+
+            Args:
+                depth_idx (int): Current index in `order_x`.
+            """
+            if depth_idx == r_dim:
+                valid_perms.append(tuple(perm))
+                return
+            u_node = order_x[depth_idx]
+            prev_nodes = order_x[:depth_idx]
+            for v_node in cands_per_x[u_node]:
+                if used[v_node]:
+                    continue
+                ok = True
+                for u_prev in prev_nodes:
+                    v_prev = perm[u_prev]
+                    if (
+                        bonds_x[u_node, u_prev] != bonds_y[v_node, v_prev]
+                        or bonds_x[u_prev, u_node] != bonds_y[v_prev, v_node]
+                    ):
+                        ok = False
+                        break
+                if ok:
+                    perm[u_node] = v_node
+                    used[v_node] = True
+                    _backtrack(depth_idx + 1)
+                    used[v_node] = False
+                    perm[u_node] = -1
+
+        _backtrack(0)
+        return valid_perms
+
+    basis_x, pos_roots_x = get_simple_roots(exps_src)
+    basis_y, pos_roots_y = get_simple_roots(exps_tgt)
 
     if len(basis_x) != len(basis_y):
         return None
@@ -1241,8 +1404,10 @@ def find_fugacity_mapping(
                     if tail_y_list
                     else np.empty((0, n_tgt), dtype=float)
                 )
-                num_roots = len(basis_y)
-                for p_idx in itertools.permutations(range(num_roots)):
+                cand_perms = _valid_root_permutations(
+                    basis_x, pos_roots_x, basis_y, pos_roots_y
+                )
+                for p_idx in cand_perms:
                     basis_y_perm = basis_y[list(p_idx)]
                     basis_y_aug = (
                         np.vstack([basis_y_perm, null_y_arr])
@@ -1282,7 +1447,14 @@ def find_fugacity_mapping(
                     break
         if bx_sub is None:
             return None
-        for p_idx in itertools.permutations(range(len(basis_y)), n_src):
+        cand_perms = (
+            _valid_root_permutations(
+                bx_sub, pos_roots_x, basis_y, pos_roots_y
+            )
+            if len(basis_y) == n_src
+            else list(itertools.permutations(range(len(basis_y)), n_src))
+        )
+        for p_idx in cand_perms:
             basis_y_perm = basis_y[list(p_idx)]
             try:
                 mat = np.linalg.solve(bx_sub, basis_y_perm)
@@ -1692,6 +1864,7 @@ def _orthogonalize_u1_mapping(
 
     ss_vars: list[sp.Symbol] = []
     u1_vars: list[sp.Symbol] = []
+    ss_factor_slices: list[list[int]] = []
     idx = 0
     for comp in comps:
         r_c = 1 if comp == "U1" else rank_of(comp)
@@ -1699,100 +1872,197 @@ def _orthogonalize_u1_mapping(
             if comp == "U1":
                 u1_vars.extend(target_syms[idx : idx + r_c])
             else:
+                start_ss = len(ss_vars)
                 ss_vars.extend(target_syms[idx : idx + r_c])
+                ss_factor_slices.append(list(range(start_ss, start_ss + r_c)))
         idx += r_c
     if not ss_vars or not u1_vars:
         return raw_map
 
+    import math
+
     from mqtools.hilbert_series.result import _extract_ascending_terms
 
-    asc = _extract_ascending_terms(sp.expand(series_expr), g_var)
+    asc = _extract_ascending_terms(series_expr, g_var)
+    if not asc:
+        asc = _extract_ascending_terms(sp.expand(series_expr), g_var)
     if not asc:
         return raw_map
 
     free_by_name = {s.name: s for s in series_expr.free_symbols}
     updated_map = dict(raw_map)
     adj_deg_rat = sp.nsimplify(adj_deg, rational=True)
+    all_tgt_set = set(ss_vars) | set(u1_vars)
+
+    def _extract_sectors(
+        coeff_expr: sp.Expr,
+        cur_map: dict,
+        u_idx: int,
+    ) -> dict[tuple[sp.Rational, ...], list[tuple[float, list[float]]]]:
+        """Extract `u(1)` charge sectors from `coeff_expr` via exponent lookup.
+
+        Args:
+            coeff_expr (sp.Expr): Coefficient polynomial at a single t-degree.
+            cur_map (dict): Current forward fugacity substitution map.
+            u_idx (int): Active `u(1)` variable index in `u1_vars`.
+
+        Returns:
+            dict[tuple[sp.Rational, ...], list[tuple[float, list[float]]]]:
+                Mapping from `u(1)` charge tuple to `(coeff, ss_exps)` pairs.
+        """
+        src_powers: dict[sp.Basic, dict[sp.Basic, sp.Expr]] = {}
+        for k_src, v_expr in cur_map.items():
+            k_sym = (
+                free_by_name.get(k_src.name, k_src)
+                if isinstance(k_src, sp.Symbol)
+                else k_src
+            )
+            src_powers[k_sym] = sp.sympify(v_expr).as_powers_dict()
+
+        raw_buckets: dict[
+            tuple[tuple[sp.Rational, ...], tuple[float, ...]], float
+        ] = {}
+        for term in sp.Add.make_args(coeff_expr):
+            coeff_s, rest = term.as_coeff_Mul()
+            try:
+                c_val = float(coeff_s)
+            except (TypeError, ValueError):
+                c_val = 1.0
+            tgt_exps: dict[sp.Basic, sp.Expr] = {}
+            for fac in sp.Mul.make_args(rest):
+                if fac == 1:
+                    continue
+                if fac.is_Symbol and fac in src_powers:
+                    for tv, te in src_powers[fac].items():
+                        tgt_exps[tv] = tgt_exps.get(tv, 0) + te
+                elif isinstance(fac, sp.Pow) and fac.base in src_powers:
+                    f_exp = fac.exp
+                    for tv, te in src_powers[fac.base].items():
+                        tgt_exps[tv] = tgt_exps.get(tv, 0) + f_exp * te
+                elif fac.is_Symbol and fac in all_tgt_set:
+                    tgt_exps[fac] = tgt_exps.get(fac, 0) + 1
+                elif isinstance(fac, sp.Pow) and fac.base in all_tgt_set:
+                    tgt_exps[fac.base] = tgt_exps.get(fac.base, 0) + fac.exp
+
+            q_tuple = tuple(
+                sp.nsimplify(tgt_exps.get(yv, 0), rational=True)
+                for yv in u1_vars
+            )
+            if q_tuple[u_idx] == 0:
+                continue
+            ss_exps = tuple(
+                round(float(tgt_exps.get(yv, 0)), 6) for yv in ss_vars
+            )
+            key = (q_tuple, ss_exps)
+            raw_buckets[key] = raw_buckets.get(key, 0.0) + c_val
+
+        sectors: dict[
+            tuple[sp.Rational, ...], list[tuple[float, list[float]]]
+        ] = {}
+        for (q_tuple, ss_exps), tot_c in raw_buckets.items():
+            if abs(tot_c) > 1e-9:
+                sectors.setdefault(q_tuple, []).append((tot_c, list(ss_exps)))
+        return sectors
 
     for u_idx, y_u in enumerate(u1_vars):
+        factor_shifts: dict[int, sp.Expr] = {}
         for deg_val, coeff_expr in asc:
             if deg_val <= 0 or deg_val == adj_deg_rat:
                 continue
-            sub_map = {
-                (
-                    free_by_name.get(k.name, k)
-                    if isinstance(k, sp.Symbol)
-                    else k
-                ): v
-                for k, v in updated_map.items()
-            }
-            c_sub = sp.expand(coeff_expr.subs(sub_map))
-            pos_e, reps = sp.posify(c_sub)
-            c_sub = sp.expand(sp.powsimp(pos_e).subs(reps))
-            if y_u not in c_sub.free_symbols:
-                continue
-
-            terms = c_sub.args if c_sub.is_Add else [c_sub]
-            sectors: dict[
-                tuple[sp.Rational, ...], list[tuple[float, list[float]]]
-            ] = {}
-            for term in terms:
-                p_dict = term.as_powers_dict()
-                q_tuple = tuple(
-                    sp.nsimplify(p_dict.get(yv, 0), rational=True)
-                    for yv in u1_vars
-                )
-                if q_tuple[u_idx] == 0:
-                    continue
-                c_term = term
-                for yv in ss_vars + u1_vars:
-                    pw = p_dict.get(yv, 0)
-                    if pw != 0:
-                        c_term = c_term / (yv**pw)
-                try:
-                    c_val = float(sp.simplify(c_term))
-                except (TypeError, ValueError):
-                    c_val = 1.0
-                ss_exps = [float(p_dict.get(yv, 0)) for yv in ss_vars]
-                sectors.setdefault(q_tuple, []).append((c_val, ss_exps))
-
+            sectors = _extract_sectors(coeff_expr, updated_map, u_idx)
             if not sectors:
                 continue
 
-            best_q_tuple = sorted(
+            sorted_q_tuples = sorted(
                 sectors.keys(),
                 key=lambda qt: (
                     sum(1 for i, qv in enumerate(qt) if i != u_idx and qv != 0),
                     0 if qt[u_idx] > 0 else 1,
                     abs(float(qt[u_idx])),
                 ),
-            )[0]
-            q_val = best_q_tuple[u_idx]
-            sector_terms = sectors[best_q_tuple]
-            total_w = sum(c_val for c_val, _ in sector_terms)
-            if abs(total_w) < 1e-9:
-                continue
+            )
+            for qt in sorted_q_tuples:
+                q_val = qt[u_idx]
+                sector_terms = sectors[qt]
+                total_w = sum(c_val for c_val, _ in sector_terms)
+                if abs(total_w) < 1e-9:
+                    continue
 
-            shift_factor = sp.Integer(1)
-            valid_shift = True
-            for j, y_j in enumerate(ss_vars):
-                w_exp = sum(c_val * exps[j] for c_val, exps in sector_terms)
-                s_rat = sp.Rational(
-                    str(round(w_exp / (float(q_val) * total_w), 6))
-                ).limit_denominator(12)
-                if abs(float(s_rat) - w_exp / (float(q_val) * total_w)) > 1e-4:
-                    valid_shift = False
+                for f_idx, j_slice in enumerate(ss_factor_slices):
+                    if f_idx in factor_shifts:
+                        continue
+                    if not any(
+                        abs(exps[j]) > 1e-9
+                        for _, exps in sector_terms
+                        for j in j_slice
+                    ):
+                        continue
+                    f_shift = sp.Integer(1)
+                    valid_f = True
+                    for j in j_slice:
+                        w_exp = sum(
+                            c_val * exps[j] for c_val, exps in sector_terms
+                        )
+                        s_rat = sp.Rational(
+                            str(round(w_exp / (float(q_val) * total_w), 6))
+                        ).limit_denominator(12)
+                        if (
+                            abs(float(s_rat) - w_exp / (float(q_val) * total_w))
+                            > 1e-4
+                        ):
+                            valid_f = False
+                            break
+                        if s_rat != 0:
+                            f_shift *= ss_vars[j] ** (-s_rat)
+                    if valid_f:
+                        factor_shifts[f_idx] = f_shift
+
+                if len(factor_shifts) == len(ss_factor_slices):
                     break
-                if s_rat != 0:
-                    shift_factor *= y_j ** (-s_rat)
+            if len(factor_shifts) == len(ss_factor_slices):
+                break
 
-            if valid_shift and shift_factor != 1:
-                for k_src, v_expr in list(updated_map.items()):
-                    if hasattr(v_expr, "subs") and y_u in v_expr.free_symbols:
-                        new_v = v_expr.subs(y_u, y_u * shift_factor)
-                        pos_v, reps_v = sp.posify(new_v)
-                        updated_map[k_src] = sp.powsimp(pos_v).subs(reps_v)
-            break
+        shift_factor = (
+            sp.Mul(*factor_shifts.values())
+            if factor_shifts
+            else sp.Integer(1)
+        )
+        if shift_factor != 1:
+            for k_src, v_expr in list(updated_map.items()):
+                if hasattr(v_expr, "subs") and y_u in v_expr.free_symbols:
+                    new_v = v_expr.subs(y_u, y_u * shift_factor)
+                    pos_v, reps_v = sp.posify(new_v)
+                    updated_map[k_src] = sp.powsimp(pos_v).subs(reps_v)
+
+    for u_idx, y_u in enumerate(u1_vars):
+        rat_exps: list[sp.Rational] = []
+        for deg_val, coeff_expr in asc:
+            if deg_val <= 0 or deg_val == adj_deg_rat:
+                continue
+            sectors = _extract_sectors(coeff_expr, updated_map, u_idx)
+            for qt in sectors:
+                qv = qt[u_idx]
+                if qv != 0 and isinstance(qv, (int, sp.Integer, sp.Rational)):
+                    rat_exps.append(sp.Rational(qv))
+        if rat_exps:
+            lcm_q = math.lcm(*(int(r.q) for r in rat_exps))
+            if lcm_q > 1:
+                gcd_p = math.gcd(
+                    *(
+                        abs(int(r.p) * (lcm_q // int(r.q)))
+                        for r in rat_exps
+                    )
+                )
+                scale_pow = sp.Rational(lcm_q, gcd_p)
+                if scale_pow != 1:
+                    for k_src, v_expr in list(updated_map.items()):
+                        if (
+                            hasattr(v_expr, "subs")
+                            and y_u in v_expr.free_symbols
+                        ):
+                            new_v = v_expr.subs(y_u, y_u**scale_pow)
+                            pos_v, reps_v = sp.posify(new_v)
+                            updated_map[k_src] = sp.powsimp(pos_v).subs(reps_v)
 
     return updated_map
 

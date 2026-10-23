@@ -357,7 +357,9 @@ def highest_weight_generating_function(
                     f"weight variables ({len(hw_syms)})."
                 )
 
-            term = sp.Integer(mult)
+            term = (
+                sp.Integer(mult) if isinstance(mult, int) else sp.sympify(mult)
+            )
             for i, w_val in enumerate(flat_weight):
                 term *= hw_syms[i] ** w_val
 
@@ -570,7 +572,12 @@ def hwg_to_hs(
                     coeff *= var**p
 
             for var in hw_syms:
-                weight.append(int(powers.get(var, 0)))
+                p_var = powers.get(var, 0)
+                weight.append(
+                    int(p_var)
+                    if getattr(p_var, "is_Integer", isinstance(p_var, int))
+                    else sp.nsimplify(p_var, rational=True)
+                )
 
             weight_t = tuple(weight)
 
