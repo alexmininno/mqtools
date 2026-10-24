@@ -375,13 +375,15 @@ print(
 # $\Delta(m) = \frac{3}{2}|m|$. Setting `double_charge=True` rescales
 # $t^{1/2} \mapsto t$ so that all exponents become integers.
 #
-# For orthosymplectic quivers containing $\text{SO}(N)$ gauge nodes, the
+# For orthosymplectic quivers without $\text{SO}(2r+1)$ gauge nodes, the
 # monopole sum splits into an integer flux sector $m \in \mathbb{Z}^r$ and a
 # half-integer flux sector $m \in (\mathbb{Z} + \frac{1}{2})^r$ controlled by
-# `half_integer=True/False`. When `refined=True`, the half-integer sector is
-# weighted by the discrete $\mathbb{Z}_2$ magnetic parity fugacity $w$
-# ($w^2 = 1$), and `omega_z2_replace(expr, omega_var="w")` reduces higher
-# powers $w^{2k} \to 1$ and $w^{2k+1} \to w$.
+# `half_integer=True/False` (defaulting to `False` when any $\text{SO}(2r+1)$
+# gauge node is present, since $Z(\text{SO}(2r+1)) = \{1\}$). When
+# `refined=True`, the half-integer sector is weighted by the discrete
+# $\mathbb{Z}_2$ magnetic parity fugacity $w$ ($w^2 = 1$), and
+# `omega_z2_replace(expr, omega_var="w")` reduces higher powers $w^{2k} \to 1$
+# and $w^{2k+1} \to w$.
 
 # %%
 # 1. Half-integer vs. doubled R-charge grading on U(1) with 3 flavors (C^2/Z_3):

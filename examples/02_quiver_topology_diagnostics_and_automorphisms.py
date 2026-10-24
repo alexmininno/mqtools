@@ -79,36 +79,40 @@ from mqtools import (
 #
 # Consider a $3\text{d}\;\mathcal{N}=4$ quiver $\mathcal{Q}$ whose vertices
 # $i \in V(\mathcal{Q})$ carry fundamental dimensions $N_i$ (with $N_i = 2r_i$
-# for $\text{USp}(2r_i)$). Let $N_{f,i}$ denote the effective number of
-# fundamental flavors coupled to gauge node $i$ from adjacent bifundamentals,
-# charge-weighted edges $(q_{ij}, q_{ji})$, and self-loops. Following Gaiotto
-# and Witten, the **excess** (or **balance**) $e_i$ of gauge node $i$ is given
-# by
+# for $\text{USp}(2r_i)$). Let $N_{f,i}$ denote the effective number of (full)
+# fundamental hypermultiplets coupled to gauge node $i$ from adjacent
+# bifundamentals, charge-weighted edges $(q_{ij}, q_{ji})$, and self-loops
+# (so $N_{f,i} = n_{\text{half},i} / 2$ for $\text{SO}/\text{USp}$ nodes).
+# Following Gaiotto and Witten, the **excess** (or **balance**) $e_i$ of gauge
+# node $i$ is given by
 # $$
 # e_i = \begin{cases}
 # N_{f,i} - 2 N_i\,, & \mathfrak{g}_i = \text{U}(N_i)\,, \\[3pt]
 # N_{f,i} - 2 N_i + 1\,, & \mathfrak{g}_i = \text{SU}(N_i)\,, \\[3pt]
-# \lfloor N_{f,i} / 2 \rfloor - N_i + 1\,, & \mathfrak{g}_i = \text{SO}(N_i)\,,
+# N_{f,i} - N_i + 1\,, & \mathfrak{g}_i = \text{SO}(N_i)\,,
 # \\[3pt]
-# \lfloor N_{f,i} / 2 \rfloor - 2 r_i - 1\,,
+# N_{f,i} - 2 r_i - 1\,,
 #   & \mathfrak{g}_i = \text{USp}(2r_i)\,.
 # \end{cases}
 # \tag{1}
 # $$
 # In Eq. (1), an orthosymplectic edge of multiplicity $m_{ij}$ between an
 # $\text{SO}(N_i)$ node and a $\text{USp}(2r_j)$ node contributes $m_{ij} N_j$
-# half-hypermultiplets to $N_{f,i}$, whereas a mixed edge from a unitary node
-# $\text{U}(N_j)$ to an $\text{SO}/\text{USp}$ node contributes $2 m_{ij} N_j$
-# half-hypermultiplets.
+# half-hypermultiplets ($\frac{1}{2} m_{ij} N_j$ full hypermultiplets) to
+# $N_{f,i}$, whereas a mixed edge from a unitary node $\text{U}(N_j)$ to an
+# $\text{SO}/\text{USp}$ node contributes $2 m_{ij} N_j$ half-hypermultiplets
+# ($m_{ij} N_j$ full hypermultiplets).
 #
 # From the gauge-node excesses $\{e_i\}_{i \in V_G}$, `classify_quiver(q)` and
 # `q.status` assign the Gaiotto--Witten balance class:
 # - **Good** (`q.is_good == True`): $e_i \ge 0$ for every gauge node $i$ (with
 #   $e_i = 0$ called **balanced** and $e_i > 0$ **overbalanced**),
-# - **Ugly** (`q.is_ugly == True`): $\min_{i \in V_G} e_i = -1$, where the IR
-#   SCFT decouples free twisted hypermultiplets, and
-# - **Bad** (`q.is_bad == True`): $\min_{i \in V_G} e_i \le -2$, where UV
-#   monopole operators violate the unitarity bound $\Delta \ge \frac{1}{2}$.
+# - **Ugly** (`q.is_ugly == True`): no gauge node is bad, and at least one
+#   unitary node has $e_i = -1$ or at least one orthosymplectic node has
+#   $e_i = -1/2$, where the IR SCFT decouples free twisted hypermultiplets, and
+# - **Bad** (`q.is_bad == True`): at least one unitary node has $e_i \le -2$ or
+#   at least one orthosymplectic node has $e_i \le -1$, where UV monopole
+#   operators violate the unitarity bound $\Delta \ge \frac{1}{2}$.
 
 # %%
 # Construct five benchmark quivers across U(N), SU(N), SO/USp, and mixed types:

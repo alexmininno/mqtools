@@ -297,7 +297,8 @@ def hilbert_series_coulomb_branch(
             and half-integer magnetic flux sectors (e.g. when decoupling a
             diagonal Z_2 subgroup). If False, sums only over the integer flux
             sector. If None, defaults to True when orthosymplectic gauge nodes
-            are present and False otherwise. Defaults to None.
+            are present without any SO(2r+1) gauge nodes, and False otherwise.
+            Defaults to None.
         group (str | list | bool | None, optional): Discrete wreathing subgroup
             specification. Defaults to None.
         subgroup (str | list | bool | None, optional): Alias for `group`
@@ -353,6 +354,7 @@ def hilbert_series_coulomb_branch(
             eff_refined = True
 
     has_ortho = False
+    has_so_odd = False
     has_unitary = False
     for n in quiver.graph.nodes():
         node_data = quiver.graph.nodes[n]["data"]
@@ -360,10 +362,18 @@ def hilbert_series_coulomb_branch(
             alg = getattr(node_data, "algebra", "U")
             if alg in ("SO", "USp"):
                 has_ortho = True
+                if alg == "SO":
+                    n_val = getattr(node_data, "N", 2 * node_data.rank)
+                    if n_val % 2 == 1:
+                        has_so_odd = True
             elif alg == "U":
                 has_unitary = True
 
-    use_half_integer = has_ortho if half_integer is None else bool(half_integer)
+    use_half_integer = (
+        (has_ortho and not has_so_odd)
+        if half_integer is None
+        else bool(half_integer)
+    )
 
     if has_ortho and has_unitary and bool(eff_refined):
         warnings.warn(
@@ -507,8 +517,8 @@ def hilbert_series_coulomb_branch_wreathed(
         half_integer (bool | None, optional): If True, sums over both integer
             and half-integer magnetic flux sectors. If False, sums only over
             the integer flux sector. If None, defaults to True when
-            orthosymplectic gauge nodes are present and False otherwise.
-            Defaults to None.
+            orthosymplectic gauge nodes are present without any SO(2r+1) gauge
+            nodes, and False otherwise. Defaults to None.
 
     Returns:
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
@@ -535,6 +545,7 @@ def hilbert_series_coulomb_branch_wreathed(
             eff_refined = True
 
     has_ortho = False
+    has_so_odd = False
     has_unitary = False
     for n in quiver.graph.nodes():
         node_data = quiver.graph.nodes[n]["data"]
@@ -542,10 +553,18 @@ def hilbert_series_coulomb_branch_wreathed(
             alg = getattr(node_data, "algebra", "U")
             if alg in ("SO", "USp"):
                 has_ortho = True
+                if alg == "SO":
+                    n_val = getattr(node_data, "N", 2 * node_data.rank)
+                    if n_val % 2 == 1:
+                        has_so_odd = True
             elif alg == "U":
                 has_unitary = True
 
-    use_half_integer = has_ortho if half_integer is None else bool(half_integer)
+    use_half_integer = (
+        (has_ortho and not has_so_odd)
+        if half_integer is None
+        else bool(half_integer)
+    )
 
     if has_ortho and has_unitary and bool(eff_refined):
         warnings.warn(

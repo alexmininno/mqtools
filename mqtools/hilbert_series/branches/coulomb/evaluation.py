@@ -240,12 +240,19 @@ def _evaluate_hs_coulomb(
                 max_report = 10  # Cap the number of nodes reported
 
                 for i, node in quiver.graph.nodes(data=True):
-                    exc = node["data"].excess_number
-                    if exc is not None and not node["data"].is_flavor:
-                        if exc < -1:
+                    node_data = node["data"]
+                    exc = node_data.excess_number
+                    if exc is not None and not node_data.is_flavor:
+                        is_ortho = node_data.algebra in ("SO", "USp")
+                        if (is_ortho and exc <= -1) or (
+                            not is_ortho and exc < -1
+                        ):
                             if len(bad_nodes) < max_report:
                                 bad_nodes.append((i, exc))
-                        elif exc == -1 and len(ugly_nodes) < max_report:
+                        elif (
+                            (is_ortho and -1 < exc < 0)
+                            or (not is_ortho and exc == -1)
+                        ) and len(ugly_nodes) < max_report:
                             ugly_nodes.append((i, exc))
 
                 if quality == "Bad":

@@ -572,10 +572,10 @@ class Quiver(CoreQuiver):
 
     @property
     def is_bad(self) -> bool:
-        """Checks whether any gauge node has excess < -1.
+        """Checks whether the quiver classification is 'Bad'.
 
         Returns:
-            bool: True if any gauge node has excess < -1.
+            bool: True if the quiver classification is 'Bad'.
         """
         return self.classify_quiver() == "Bad"
 
@@ -615,44 +615,46 @@ class Quiver(CoreQuiver):
         """
         return int(physics.dim_cb(self))
 
-    def get_node_excess(self, node_idx: int) -> int | None:
+    def get_node_excess(self, node_idx: int) -> int | float | None:
         """Return the excess number of a single gauge node.
 
         Args:
             node_idx (int): Graph index of the node.
 
         Returns:
-            int | None: Computed excess number for a gauge node, or `None` if
-            `node_idx` is a flavor node.
+            int | float | None: Computed excess number for a gauge node, or
+            `None` if `node_idx` is a flavor node.
         """
         node = self.graph.nodes[node_idx]["data"]
         if node.is_flavor:
             return None
         return physics._compute_node_excess(self, node_idx)
 
-    def compute_excess(self) -> dict[int, int]:
+    def compute_excess(self) -> dict[int, int | float]:
         """Compute and assign excess numbers to all gauge nodes in the quiver.
 
         Returns:
-            dict[int, int]: Mapping `{gauge_node_id: excess_number}`.
+            dict[int, int | float]: Mapping `{gauge_node_id: excess_number}`.
         """
         return physics.compute_excess(self)
 
     @property
-    def excess(self) -> dict[int, int]:
+    def excess(self) -> dict[int, int | float]:
         """Returns mapping of gauge node indices to excess numbers.
 
         Returns:
-            dict[int, int]: Mapping of gauge node indices to excess numbers.
+            dict[int, int | float]: Mapping of gauge node indices to excess
+            numbers.
         """
         return self.compute_excess()
 
     @property
-    def balances(self) -> dict[int, int]:
+    def balances(self) -> dict[int, int | float]:
         """Returns alias for `excess` on gauge nodes.
 
         Returns:
-            dict[int, int]: Mapping of gauge node indices to excess numbers.
+            dict[int, int | float]: Mapping of gauge node indices to excess
+            numbers.
         """
         return self.excess
 

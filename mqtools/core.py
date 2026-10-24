@@ -120,7 +120,7 @@ class QuiverNode:
         rank (int): Cartan rank r of the Lie algebra.
         is_flavor (bool): True if the node is a flavor node (drawn as a square).
         is_rebalancing (bool): True if the node was inserted for rebalancing.
-        excess_number (int | None): Node excess e_i (balance parameter).
+        excess_number (int | float | None): Node excess e_i (balance parameter).
         cluster (str | None): Cluster identifier for grouped nodes.
         algebra (str): Lie algebra type (`"U"`, `"SU"`, `"SO"`, `"USp"`).
         epsilon (int): Parity indicator N mod 2 in {0, 1} for SO(N) nodes.
@@ -129,7 +129,7 @@ class QuiverNode:
     rank: int
     is_flavor: bool = False
     is_rebalancing: bool = False
-    excess_number: int | None = None
+    excess_number: int | float | None = None
     cluster: str | None = None
     algebra: str = "U"
     epsilon: int = 0
@@ -139,7 +139,7 @@ class QuiverNode:
         rank: int | str | None = None,
         is_flavor: bool = False,
         is_rebalancing: bool = False,
-        excess_number: int | None = None,
+        excess_number: int | float | None = None,
         cluster: str | None = None,
         algebra: str = "U",
         epsilon: int | None = None,
@@ -155,8 +155,8 @@ class QuiverNode:
                 False.
             is_rebalancing (bool): Whether the node is a rebalancing node.
                 Defaults to False.
-            excess_number (int | None): Precomputed excess number. Defaults to
-                None.
+            excess_number (int | float | None): Precomputed excess number.
+                Defaults to None.
             cluster (str | None): Cluster label. Defaults to None.
             algebra (str): Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"USp"`).
                 Defaults to `"U"`.

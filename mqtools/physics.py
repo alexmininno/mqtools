@@ -81,29 +81,30 @@ def _has_non_unit_charges(quiver: Quiver) -> bool:
     return False
 
 
-def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
+def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
     """Compute node excess for a single gauge node from algebra and neighbors.
 
     The excess number e_i measures the flavor balance at node i:
 
     * U(N): e_i = N_f - 2N
     * SU(N): e_i = N_f - 2N + 1
-    * SO(N): e_i = floor(N_f / 2) - N + 1
-    * USp(2r): e_i = floor(N_f / 2) - 2r - 1
+    * SO(N): e_i = N_f - N + 1
+    * USp(2r): e_i = N_f - 2r - 1
 
-    where N_f is the sum of neighbor fundamental dimensions N_j weighted by
-    edge multiplicity, charge q_i, and self-loop adjoint contributions.
+    where N_f is the number of full hypermultiplets transforming in the
+    fundamental representation of node i (for SO/USp nodes, N_f = n_half / 2
+    where n_half is the number of fundamental half-hypermultiplets).
 
     Args:
         quiver (Quiver): The quiver object.
         node_idx (int): Graph index of the target node.
 
     Returns:
-        int: Computed excess number e_i.
+        int | float: Computed excess number e_i.
     """
     node_data = quiver.graph.nodes[node_idx]["data"]
 
-    n_f = 0
+    n_half = 0
     for neighbor in quiver.graph.neighbors(node_idx):
         w = quiver.graph.edges[node_idx, neighbor].get("weight", 1)
         neigh_node = quiver.graph.nodes[neighbor]["data"]
@@ -112,13 +113,13 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
         )
         if neighbor == node_idx:
             if isinstance(w, tuple) and q_node > 1:
-                n_f += mult * q_node * node_data.N
+                n_half += mult * q_node * node_data.N
             elif node_data.algebra == "SO":
-                n_f += 2 * mult * max(0, node_data.N - 1)
+                n_half += 2 * mult * max(0, node_data.N - 1)
             elif node_data.algebra == "USp":
-                n_f += 2 * mult * max(0, node_data.N - 2)
+                n_half += 2 * mult * max(0, node_data.N - 2)
             else:
-                n_f += 2 * mult * node_data.N
+                n_half += 2 * mult * node_data.N
         else:
             neigh_eff_n = neigh_node.N
             if node_data.algebra in ("SO", "USp") and neigh_node.algebra in (
@@ -126,18 +127,19 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int:
                 "SU",
             ):
                 neigh_eff_n = 2 * neigh_node.N
-            n_f += mult * q_node * neigh_eff_n
+            n_half += mult * q_node * neigh_eff_n
 
-    if node_data.algebra == "SO":
-        return (n_f // 2) - node_data.N + 1
-    if node_data.algebra == "USp":
-        return (n_f // 2) - node_data.N - 1
+    if node_data.algebra in ("SO", "USp"):
+        n_f: int | float = n_half // 2 if n_half % 2 == 0 else 0.5 * n_half
+        if node_data.algebra == "SO":
+            return n_f - node_data.N + 1
+        return n_f - node_data.N - 1
     if node_data.algebra == "SU":
-        return n_f - 2 * node_data.N + 1
-    return n_f - 2 * node_data.N
+        return n_half - 2 * node_data.N + 1
+    return n_half - 2 * node_data.N
 
 
-def compute_excess(quiver: Quiver) -> dict[int, int]:
+def compute_excess(quiver: Quiver) -> dict[int, int | float]:
     """Compute and assign excess numbers for all gauge nodes in the quiver.
 
     Updates `excess_number` in place on every gauge node (setting flavor
@@ -148,9 +150,9 @@ def compute_excess(quiver: Quiver) -> dict[int, int]:
         quiver (Quiver): The quiver object to update.
 
     Returns:
-        dict[int, int]: Mapping `{gauge_node_id: excess_number}`.
+        dict[int, int | float]: Mapping `{gauge_node_id: excess_number}`.
     """
-    excess_map: dict[int, int] = {}
+    excess_map: dict[int, int | float] = {}
     for i in sorted(quiver.graph.nodes()):
         node = quiver.graph.nodes[i]["data"]
         if node.is_flavor:
@@ -311,8 +313,11 @@ def classify_quiver(quiver: Quiver) -> str:
 
     Classes:
         - `'Good'`: All gauge nodes satisfy e_i >= 0.
-        - `'Ugly'`: At least one gauge node has e_i = -1 and none has e_i < -1.
-        - `'Bad'`: At least one gauge node has e_i < -1.
+        - `'Ugly'`: No gauge node is bad, and at least one unitary gauge node
+          has e_i = -1 or at least one orthosymplectic gauge node has
+          e_i = -1/2.
+        - `'Bad'`: At least one unitary gauge node has e_i < -1 or at least one
+          orthosymplectic gauge node has e_i <= -1.
 
     Args:
         quiver (Quiver): The quiver object to classify.
@@ -323,11 +328,18 @@ def classify_quiver(quiver: Quiver) -> str:
     compute_excess(quiver)
     has_ugly = False
     for _i, node in quiver.graph.nodes(data=True):
-        exc = node["data"].excess_number
-        if exc is not None and not node["data"].is_flavor:
-            if exc < -1:
-                return "Bad"
-            if exc == -1:
-                has_ugly = True
+        node_data = node["data"]
+        exc = node_data.excess_number
+        if exc is not None and not node_data.is_flavor:
+            if node_data.algebra in ("SO", "USp"):
+                if exc <= -1:
+                    return "Bad"
+                if exc < 0:
+                    has_ugly = True
+            else:
+                if exc < -1:
+                    return "Bad"
+                if exc == -1:
+                    has_ugly = True
 
     return "Ugly" if has_ugly else "Good"
