@@ -2150,55 +2150,83 @@ class SeriesResult:
             identify_algebra,
         )
 
+        from .utils.utils import (
+            _strip_and_count_free_hypers,
+            omega_z2_replace,
+        )
+
         is_osp = bool(orthosymplectic) or _is_orthosymplectic_quiver(nodes)
         has_free_hypers = False
         free_hyper_char = sp.Integer(0)
+        n_free: int | sp.Expr = 0
+        half_deg: int | sp.Rational | None = None
+        is_pl_free = False
+        hs_int: SeriesResult | None = None
         deg: int | float | sp.Rational = (
             power if power is not None else (2 if self.double_charge else 1)
         )
         series_for_orth = self
 
         if self.expr.has(self.grading_var):
-            half_deg = 1 if self.double_charge else sp.Rational(1, 2)
-            if self[0] == 1 and self[half_deg] != 0:
-                has_free_hypers = True
-                free_hyper_char = self[half_deg]
-
-            if use_pl and self[0] != 0:
-                series_for_orth = self.pl(order=max(int(sp.ceiling(deg)), 2))
-                if is_osp or (
-                    self.fugacities
-                    and len(self.fugacities) == 1
-                    and self.fugacities[0].name in ("w", "omega")
-                ):
-                    from .utils.utils import omega_z2_replace
-
-                    series_for_orth = omega_z2_replace(series_for_orth)
-                adj_poly = series_for_orth[deg]
-            elif power is not None:
-                adj_poly = self[power]
-            else:
-                adj_poly = self[deg]
+            if power is None and not self.double_charge:
+                c_deg = self[deg]
                 if (
-                    adj_poly == 0
+                    c_deg == 0
                     or (
                         not is_osp
-                        and isinstance(adj_poly, (int, float))
-                        and not hasattr(adj_poly, "free_symbols")
+                        and isinstance(c_deg, (int, float))
+                        and not hasattr(c_deg, "free_symbols")
                     )
-                    or _cartan_constant_term(adj_poly) <= 0
+                    or _cartan_constant_term(c_deg) <= 0
                 ):
-                    # Fallback to the other standard adjoint degree (1 vs 2)
                     alt_deg = 1 if deg == 2 else 2
                     if (
                         self[alt_deg] != 0
                         and _cartan_constant_term(self[alt_deg]) > 0
                     ):
                         deg = alt_deg
-                        adj_poly = self[alt_deg]
-                        if deg == 2 and self[0] == 1 and self[1] != 0:
-                            has_free_hypers = True
-                            free_hyper_char = self[1]
+
+            half_deg = (
+                sp.Integer(1)
+                if deg == 2
+                else (sp.Rational(1, 2) if deg == 1 else None)
+            )
+            work_self = self
+            if (
+                half_deg is not None
+                and self[0] in (0, 1)
+                and self[half_deg] != 0
+            ):
+                (
+                    hs_int,
+                    n_free,
+                    half_deg,
+                    free_hyper_char,
+                    is_pl_free,
+                ) = _strip_and_count_free_hypers(self, half_deg=half_deg)
+                has_free_hypers = True
+                work_self = hs_int
+                series_for_orth = hs_int
+
+            if is_osp or (
+                self.fugacities
+                and len(self.fugacities) == 1
+                and self.fugacities[0].name in ("w", "omega")
+            ):
+                series_for_orth = omega_z2_replace(work_self)
+                work_self = series_for_orth
+            else:
+                series_for_orth = work_self
+
+            if use_pl and work_self[0] != 0 and deg not in (1, 2):
+                pl_tmp = work_self.pl(order=max(int(sp.ceiling(deg)), 2))
+                if is_osp:
+                    pl_tmp = omega_z2_replace(pl_tmp)
+                adj_poly = pl_tmp[deg]
+            elif power is not None:
+                adj_poly = work_self[power]
+            else:
+                adj_poly = work_self[deg]
             target_expr = sp.sympify(adj_poly)
         else:
             target_expr = self.expr
@@ -2207,16 +2235,13 @@ class SeriesResult:
             src_fugs = _resolve_symbol_list(
                 target_expr, source_fugacities, self.grading_var
             )
-        elif use_pl and has_free_hypers:
-            if self.node_fugacities:
-                src_fugs = [
-                    s
-                    for _, syms in sorted(self.node_fugacities.items())
-                    for s in syms
-                ]
-            else:
+        elif has_free_hypers:
+            src_fugs = _resolve_symbol_list(
+                series_for_orth.expr, None, self.grading_var
+            )
+            if not src_fugs:
                 src_fugs = _resolve_symbol_list(
-                    series_for_orth.expr, None, self.grading_var
+                    target_expr, None, self.grading_var
                 )
         elif self.fugacities:
             src_fugs = list(self.fugacities)
@@ -2267,11 +2292,19 @@ class SeriesResult:
             if isinstance(res, dict):
                 res["has_free_hypers"] = True
                 res["free_hyper_character"] = free_hyper_char
+                res["free_hyper_count"] = n_free
+                res["free_hyper_degree"] = half_deg
+                if hs_int is not None and not is_pl_free:
+                    res._interacting_series = hs_int
             elif isinstance(res, list):
                 for m_item in res:
                     if isinstance(m_item, dict):
                         m_item["has_free_hypers"] = True
                         m_item["free_hyper_character"] = free_hyper_char
+                        m_item["free_hyper_count"] = n_free
+                        m_item["free_hyper_degree"] = half_deg
+                        if hs_int is not None and not is_pl_free:
+                            m_item._interacting_series = hs_int
         return res
 
     def integrate(

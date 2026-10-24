@@ -6,6 +6,7 @@ fugacity weightings, and cut-vertex branch recombinations.
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
@@ -1845,7 +1846,12 @@ def _evaluate_hs_twisted_element(
             attribute is encountered during twisted evaluation.
     """
     if max_flux is None:
-        max_flux = order
+        quality = "Good"
+        with contextlib.suppress(
+            AttributeError, KeyError, ValueError, TypeError
+        ):
+            quality = quiver.classify_quiver()
+        max_flux = 2 * order if quality == "Ugly" else order
 
     refined_set = _resolve_refined_set(quiver, refined)
     is_refined = len(refined_set) > 0

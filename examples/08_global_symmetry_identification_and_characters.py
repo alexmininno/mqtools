@@ -128,21 +128,33 @@ assert (1, 0, 0, 0, 0, 0) in extracted_hws
 #
 # When a quiver is *ugly* in the Gaiotto--Witten classification (minimum node
 # balance $e_i = -1$), monopole operators of conformal dimension $\Delta = 1/2$
-# decouple as free twisted hypermultiplets. These free fields appear at
-# $t^{1/2}$ when `double_charge=False` (or $t^1$ when `double_charge=True`), so
-# their symmetric square $\operatorname{Sym}^2(\mathcal{R}_{\text{free}})$
-# contaminates spin $1$ ($t^1$ or $t^2$) alongside the interacting flavor
-# current multiplet. Passing `use_pl=True` (or calling
-# `hs.pl().identify_algebra()`) takes the Plethystic Logarithm first,
-# subtracting $\operatorname{Sym}^2(\mathcal{R}_{\text{free}})$ and isolating
-# the true interacting flavor symmetry at spin $1$:
+# decouple as $N_{\text{free}}/2$ free twisted hypermultiplets at $t^{1/2}$
+# when `double_charge=False` (or $t^1$ when `double_charge=True`). In the
+# ultraviolet topological fugacity basis $\mathbf{z}$, the free
+# half-hypermultiplet character $\chi_{\text{free}}(\mathbf{z})$ shares
+# fugacities with the interacting sector while carrying charge under the ugly
+# node's $\text{U}(1)_J$ fugacity, and its symmetric powers
+# $\operatorname{Sym}^k(\chi_{\text{free}})$ contaminate every higher order.
+# Calling `identify_algebra` on a full `SeriesResult` factors out the free
+# hypermultiplets first:
 #
 # $$\begin{equation}
-# \operatorname{PL}\!\left[\mathcal{H}_{\text{ugly}}(t; \mathbf{z})\right] =
-# \chi_{\text{free}}(\mathbf{z})\,t^{1/2} +
-# \chi_{\text{adj}}^{\mathfrak{g}_F}(\mathbf{z})\,t + \mathcal{O}(t^{3/2}).
+# \mathcal{H}_{\text{ugly}}(t; \mathbf{z}) =
+# \operatorname{PE}\!\left[\chi_{\text{free}}(\mathbf{z})\,
+# t^{\text{half\_deg}}\right]
+# \cdot \mathcal{H}_{\text{int}}(t; \mathbf{z}), \qquad
+# \operatorname{HWG}_{\text{ugly}}(t; \boldsymbol{\mu}) =
+# \operatorname{PE}\!\left[N_{\text{free}}\,t^{\text{half\_deg}}\right]
+# \cdot \operatorname{HWG}_{\text{int}}(t; \boldsymbol{\mu}).
 # \tag{4}
 # \end{equation}$$
+#
+# The interacting symmetry $\mathfrak{g}_F$ and fugacity map
+# $\mathbf{z} \mapsto \mathbf{y}$ are identified on $\mathcal{H}_{\text{int}}$
+# (validating all higher-order $t^k$ coefficients via
+# `character_decomposition`), and `rewrite_in_fugacities` / `to_hwg` restore
+# the $N_{\text{free}} = \chi_{\text{free}}(\mathbf{1})$ free
+# half-hypermultiplets unrefined at $t^{\text{half\_deg}}$.
 
 # %%
 # 1. Depth 1 (Simple D4 & E6) and Depth 2 (Composite A2 + U1 with U(1) factor)
@@ -191,7 +203,7 @@ print(
 assert any(m.algebra == "A2 + U1" for m in blind_matches)
 
 # %%
-# 3. Ugly quivers: raw HS (contaminated by Sym^2 of free hypers) vs. PL
+# 3. Ugly quivers: factoring out free hypermultiplets and restoring them in HWG
 q_ugly = mqtools.Quiver("1 - 1 - 2([4])")
 print(
     f"Quiver {q_ugly}: status = {q_ugly.status}, "
@@ -202,25 +214,49 @@ assert q_ugly.is_ugly
 # Case A: double_charge=False -> free hyper at t^(1/2), Sym^2 + adj at t^1
 hs_ugly_half = q_ugly.coulomb_hs(order=2, refined=True, double_charge=False)
 pl_ugly_half = hs_ugly_half.pl()
-match_raw_misid = hs_ugly_half.identify_algebra(use_pl=False)
-match_ugly_pl = hs_ugly_half.identify_algebra(use_pl=True)
+# Passing the isolated spin-1 polynomial hs_ugly_half[1] without factoring out
+# the free hyper at t^(1/2) misidentifies Sym^2(2) + adj(A1+U1) as D2 + U1:
+match_raw_poly = mqtools.identify_algebra(hs_ugly_half[1])
+# Calling identify_algebra() on the full SeriesResult automatically strips out
+# PE[chi_free * t^(1/2)], identifies A1 + U1 on the interacting theory, and
+# restores the 2 free half-hypers unrefined at t^(1/2) in to_hwg():
+match_ugly_sr = hs_ugly_half.identify_algebra()
+hwg_ugly_half = match_ugly_sr.to_hwg()
 print("Ugly HS (double_charge=False) free hyper at t^(1/2):", hs_ugly_half[0.5])
 print(
-    f"Raw HS[1] misidentifies {match_raw_misid.algebra} (dim 7 = 4 + Sym^2(2)),"
-    f" whereas use_pl=True identifies {match_ugly_pl.algebra} (dim 4)"
+    f"Isolated polynomial HS[1] misidentifies {match_raw_poly.algebra} "
+    f"(dim 7 = 4 + Sym^2(2)), whereas SeriesResult.identify_algebra() "
+    f"factors out {match_ugly_sr['free_hyper_count']} free half-hypers and "
+    f"identifies {match_ugly_sr.algebra} (dim 4) | "
+    f"PL(HWG) = {hwg_ugly_half.pl()}"
 )
-assert match_raw_misid.algebra == "D2 + U1"
-assert match_ugly_pl.algebra == "A1 + U1"
+assert match_raw_poly.algebra == "D2 + U1"
+assert match_ugly_sr.algebra == "A1 + U1"
+assert (
+    match_ugly_sr["has_free_hypers"] and match_ugly_sr["free_hyper_count"] == 2
+)
 assert pl_ugly_half.identify_algebra().algebra == "A1 + U1"
 
-# Case B: double_charge=True -> free hyper at t^1, Sym^2 + adj at t^2
-hs_ugly_int = q_ugly.coulomb_hs(order=2, refined=True, double_charge=True)
-match_ugly_int = hs_ugly_int.identify_algebra(use_pl=True)
-print(
-    f"Ugly HS (double_charge=True): PL[1] = {hs_ugly_int.pl()[1]}, "
-    f"PL[2] -> {match_ugly_int.algebra}"
+# Case B: Ugly star quiver [[1,1,1], [2,1], [2,1], [2,1]] (double_charge=True)
+# 6 free half-hypers at t^1 share (z1, z2) with the interacting affine D4 tail
+q_star_ugly = mqtools.star_quiver(
+    [[1, 1, 1], [2, 1], [2, 1], [2, 1]], central_node_type="U"
 )
-assert match_ugly_int.algebra == "A1 + U1"
+hs_star_ugly = q_star_ugly.wreathed_hs(
+    order=2, group=[[()]], refined=True, double_charge=True
+)
+match_star_ugly = hs_star_ugly.identify_algebra(
+    depth=3, nodes=q_star_ugly, use_pl=True, power=2
+)
+hwg_star_ugly = match_star_ugly.to_hwg()
+print(
+    f"Ugly star quiver [[1,1,1],[2,1],[2,1],[2,1]]: "
+    f"free half-hypers = {match_star_ugly['free_hyper_count']}, "
+    f"interacting algebra = {match_star_ugly.algebra}, "
+    f"PL(HWG) = {hwg_star_ugly.pl()}"
+)
+assert match_star_ugly.algebra == "D4"
+assert str(hwg_star_ugly.pl()) == "6*t + m1_2*t**2"
 
 # %% [markdown]
 # ## 3. Fugacity Basis Rewriting, Character Decomposition, and HWGs

@@ -826,6 +826,10 @@ def character_decomposition(
 
     Returns:
         RepSum: Mapping from highest weights to multiplicities.
+
+    Raises:
+        ValueError: If `expr` cannot be completely decomposed into irreducible
+            characters of `algebra`.
     """
     import re
 
@@ -968,6 +972,16 @@ def character_decomposition(
                     int(c_simp) if isinstance(c_simp, sp.Integer) else c_simp
                 )
     poly_dict = cleaned_dict
+    for w in poly_dict:
+        for i in range(rs.rank):
+            if rs.cartan_matrix[i, i] > 0 and not (
+                isinstance(w[i], (int, sp.Integer))
+                or getattr(w[i], "is_Integer", False)
+            ):
+                raise ValueError(
+                    f"Cannot decompose character into '{rs.algebra}': "
+                    f"non-integer semisimple weight {w}."
+                )
     chars: dict[tuple[int, ...], Any] = {}
 
     iteration = 0
@@ -1034,6 +1048,12 @@ def character_decomposition(
                 poly_dict[weight] = new_c
 
         iteration += 1
+
+    if poly_dict:
+        raise ValueError(
+            f"Cannot decompose character into representations of "
+            f"'{rs.algebra}': undecomposed weight remainder {poly_dict}."
+        )
 
     return RepSum(rs, chars)
 
@@ -2687,62 +2707,24 @@ def identify_algebra(
         )
 
     is_osp = bool(orthosymplectic) or _is_orthosymplectic_quiver(nodes)
-    double_charge = (
-        expr.double_charge if isinstance(expr, SeriesResult) else False
-    )
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
 
     t_syms = [
         s for s in getattr(raw_expr, "free_symbols", set()) if s.name == "t"
     ]
     if t_syms:
-        t_sym = t_syms[0]
-        exp_full = sp.expand(raw_expr)
-        deg = power if power is not None else (2 if double_charge else 1)
-        if use_pl and exp_full.subs(t_sym, 0) != 0:
-            from mqtools.hilbert_series.utils.plethystics import pl
-            from mqtools.hilbert_series.utils.utils import omega_z2_replace
-
-            exp_full = pl(exp_full, order=max(int(sp.ceiling(deg)), 2)).expr
-            if is_osp or {
-                s.name for s in exp_full.free_symbols if s != t_sym
-            } <= {"w", "omega"}:
-                exp_full = omega_z2_replace(exp_full).expr
-        deg_sym = (
-            sp.Rational(str(deg)) if isinstance(deg, float) else sp.sympify(deg)
+        return SeriesResult(raw_expr, grading_var=t_syms[0]).identify_algebra(
+            source_fugacities=source_fugacities,
+            target_fugacities=target_fugacities,
+            depth=depth,
+            nodes=nodes,
+            allow_inverses=allow_inverses,
+            return_all=return_all,
+            verbose=verbose,
+            power=power,
+            use_pl=use_pl,
+            orthosymplectic=orthosymplectic,
         )
-        c_adj = (
-            exp_full.coeff(t_sym, int(deg_sym))
-            if deg_sym.is_Integer
-            else exp_full.coeff(t_sym**deg_sym)
-        )
-        if (
-            power is None
-            and not (use_pl and double_charge)
-            and (c_adj == 0 or _cartan_constant_term(c_adj) <= 0)
-        ):
-            alt_deg = 2 if deg == 1 else 1
-            c_alt = exp_full.coeff(t_sym, alt_deg)
-            if c_alt != 0 and _cartan_constant_term(c_alt) > 0:
-                deg = alt_deg
-                if use_pl and raw_expr.subs(t_sym, 0) != 0:
-                    from mqtools.hilbert_series.utils.plethystics import pl
-                    from mqtools.hilbert_series.utils.utils import (
-                        omega_z2_replace,
-                    )
-
-                    exp_full = pl(raw_expr, order=int(sp.ceiling(deg))).expr
-                    if is_osp or {
-                        s.name for s in exp_full.free_symbols if s != t_sym
-                    } <= {"w", "omega"}:
-                        exp_full = omega_z2_replace(exp_full).expr
-                    c_adj = exp_full.coeff(t_sym, deg)
-                else:
-                    c_adj = c_alt
-        if c_adj != 0 or use_pl or power is not None:
-            if _full_series is None and c_adj != 0:
-                _full_series = (exp_full, t_sym, deg)
-            raw_expr = c_adj
 
     expr = raw_expr
 
@@ -2939,6 +2921,71 @@ def identify_algebra(
             cfg,
         )
 
+    higher_terms: list[tuple[Any, sp.Expr]] = []
+    is_hs_series = False
+    if _full_series is not None and not is_osp:
+        from mqtools.hilbert_series.result import _extract_ascending_terms
+
+        full_expr_v, g_var_v, adj_deg_v = _full_series
+        asc_v = _extract_ascending_terms(full_expr_v, g_var_v)
+        if asc_v:
+            adj_deg_rat_v = sp.nsimplify(adj_deg_v, rational=True)
+            is_hs_series = any(d_k == 0 and c_k == 1 for d_k, c_k in asc_v)
+            higher_terms = [
+                (d_k, c_k)
+                for d_k, c_k in asc_v
+                if d_k > adj_deg_rat_v and c_k != 0
+            ]
+
+    def _validate_higher_orders(match_res: AlgebraMatch) -> bool:
+        """Verify higher-order series coefficients decompose under `match_res`.
+
+        Args:
+            match_res (AlgebraMatch): Candidate algebra match dictionary.
+
+        Returns:
+            bool: `True` if all higher-order coefficients decompose into valid
+                representations (with non-negative multiplicities for Hilbert
+                series), `False` otherwise.
+        """
+        if not higher_terms or match_res.get("unrefinement", False):
+            return True
+        from mqtools.hilbert_series.utils.utils import rewrite_in_fugacities
+
+        man_alg = match_res.manifest_algebra
+        tgt_f = match_res.target_fugacities
+        f_map = match_res.mapping
+        for _, c_k in higher_terms:
+            try:
+                rew_k = rewrite_in_fugacities(c_k, f_map)
+                rew_expr = (
+                    rew_k.expr if hasattr(rew_k, "expr") else sp.sympify(rew_k)
+                )
+                if rew_expr == 0 or (
+                    isinstance(rew_expr, (int, float, sp.Integer, sp.Rational))
+                    and not getattr(rew_expr, "free_symbols", set())
+                ):
+                    if is_hs_series and float(rew_expr) < 0:
+                        return False
+                    continue
+                rep_sum = character_decomposition(rew_expr, tgt_f, man_alg)
+                if is_hs_series and any(
+                    isinstance(mv, (int, float, sp.Integer, sp.Rational))
+                    and mv < 0
+                    for mv in rep_sum.values()
+                ):
+                    return False
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                AttributeError,
+                IndexError,
+                ZeroDivisionError,
+            ):
+                return False
+        return True
+
     successful_matches = []
     c0_cartan = _cartan_constant_term(expr, vars_source_found)
     candidate_ranks = [k, c0_cartan] if 0 < c0_cartan < k else [k]
@@ -2982,6 +3029,13 @@ def identify_algebra(
                                 source_fugacities=vars_source_found,
                                 target_fugacities=t_syms_rk,
                             )
+                            if not _validate_higher_orders(match_res):
+                                if verbose:
+                                    print(
+                                        f"    Rejected {cand}: higher-order "
+                                        "terms failed character decomposition."
+                                    )
+                                continue
                             if verbose:
                                 print(
                                     f"Match Found with {cand}! "
@@ -3052,6 +3106,13 @@ def identify_algebra(
                                 source_fugacities=vars_source_found,
                                 target_fugacities=t_syms_rk,
                             )
+                            if not _validate_higher_orders(match_res):
+                                if verbose:
+                                    print(
+                                        f"    Rejected {cand}: higher-order "
+                                        "terms failed character decomposition."
+                                    )
+                                continue
                             if verbose:
                                 print(
                                     f"Match Found with {cand}! "
@@ -3232,6 +3293,14 @@ def identify_algebra(
                                         source_fugacities=vars_source_found,
                                         target_fugacities=target_syms[:k],
                                     )
+                                    if not _validate_higher_orders(match_res):
+                                        if verbose:
+                                            print(
+                                                f"    Rejected {branch_str}: "
+                                                "higher-order terms failed "
+                                                "character decomposition."
+                                            )
+                                        continue
                                     if verbose:
                                         print(
                                             "Branch Match Found: "

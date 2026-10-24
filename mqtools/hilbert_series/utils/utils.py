@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import math
 import re
-import warnings
 from collections.abc import Generator
 from typing import Any
 
@@ -58,6 +57,164 @@ def _algebra_total_rank(algebra: Any) -> int | None:
     return None
 
 
+def _strip_and_count_free_hypers(
+    sr: SeriesResult,
+    half_deg: int | sp.Rational | None = None,
+) -> tuple[
+    SeriesResult, int | sp.Expr, int | sp.Rational | None, sp.Expr, bool
+]:
+    """Factor out free hypermultiplets at `half_deg` and count half-hypers.
+
+    For a Hilbert series `sr` (`sr[0] == 1`) with non-zero free-hypermultiplet
+    character `chi_free = sr[half_deg]`, factors out `PE[chi_free * t^half_deg]`
+    to isolate the interacting Hilbert series `sr_int` and evaluates the
+    unrefined half-hypermultiplet count `n_free = chi_free(1, ..., 1)`. For a
+    Plethystic Logarithm (`sr[0] == 0`), subtracts `chi_free * t^half_deg`.
+
+    Args:
+        sr (SeriesResult): Input graded Hilbert series or Plethystic Logarithm.
+        half_deg (int | sp.Rational | None, optional): Free-hypermultiplet
+            t-degree (`1` when `double_charge=True`, `1/2` otherwise).
+            Defaults to `None` (inferred from `sr.double_charge`).
+
+    Returns:
+        tuple[SeriesResult, int | sp.Expr, int | sp.Rational | None, sp.Expr,
+            bool]: Tuple `(sr_int, n_free, half_deg, free_char, is_pl)`.
+    """
+    g_var = sr.grading_var
+    if not sr.expr.has(g_var):
+        return sr, 0, None, sp.Integer(0), False
+
+    if half_deg is None:
+        half_deg = sp.Integer(1) if sr.double_charge else sp.Rational(1, 2)
+
+    c0 = sr[0]
+    free_char = sr[half_deg]
+    if free_char == 0 or c0 not in (0, 1):
+        return sr, 0, None, sp.Integer(0), False
+
+    f_syms = {
+        s: sp.Integer(1)
+        for s in getattr(free_char, "free_symbols", set())
+        if s != g_var
+    }
+    n_free_val = sp.nsimplify(
+        free_char.subs(f_syms) if f_syms else free_char, rational=True
+    )
+    n_free: int | sp.Expr = (
+        int(n_free_val)
+        if getattr(n_free_val, "is_Integer", False)
+        else n_free_val
+    )
+
+    asc = _extract_ascending_terms(sr, g_var)
+    max_deg = int(max((d for d, _ in asc), default=0)) if asc else 0
+    ord_meta = (
+        int(sr.order * (2 if sr.double_charge else 1))
+        if sr.order is not None
+        else 0
+    )
+    eff_ord: int | float = max(max_deg, ord_meta) or 6
+
+    if c0 == 1:
+        pl_sr = sr.pl(order=eff_ord)
+        pl_int = pl_sr._clone(
+            sp.expand(pl_sr.expr - free_char * (g_var**half_deg)),
+            order=eff_ord,
+        )
+        sr_int = pl_int.pe(order=eff_ord)
+        if any(
+            s.name in ("w", "omega")
+            for s in getattr(sr_int.expr, "free_symbols", set())
+        ):
+            sr_int = omega_z2_replace(sr_int)
+        return sr_int, n_free, half_deg, free_char, False
+
+    sr_int_pl = sr._clone(
+        sp.expand(sr.expr - free_char * (g_var**half_deg)),
+        order=eff_ord,
+    )
+    return sr_int_pl, n_free, half_deg, free_char, True
+
+
+def _restore_unrefined_free_hypers(
+    rew_int: SeriesResult,
+    n_free: int | sp.Expr,
+    half_deg: int | sp.Rational | None,
+    is_pl: bool = False,
+) -> SeriesResult:
+    """Restore unrefined free hypermultiplets at `half_deg` to `rew_int`.
+
+    Multiplies an interacting Hilbert series `rew_int` by
+    `PE[n_free * t^half_deg]` truncated to `rew_int.order` (or adds
+    `n_free * t^half_deg` when `is_pl=True`).
+
+    Args:
+        rew_int (SeriesResult): Interacting series in target simple-root
+            fugacities.
+        n_free (int | sp.Expr): Unrefined half-hypermultiplet count.
+        half_deg (int | sp.Rational | None): Free-hypermultiplet t-degree.
+        is_pl (bool, optional): Whether `rew_int` is a Plethystic Logarithm.
+            Defaults to `False`.
+
+    Returns:
+        SeriesResult: Series with unrefined free hypermultiplets restored at
+            `t^half_deg`.
+    """
+    if n_free == 0 or half_deg is None:
+        return rew_int
+
+    g_var = rew_int.grading_var
+    asc_int = _extract_ascending_terms(rew_int, g_var) or [
+        (sp.Integer(0), rew_int.expr)
+    ]
+    max_deg = int(max((d for d, _ in asc_int), default=0))
+    ord_meta = (
+        int(rew_int.order * (2 if rew_int.double_charge else 1))
+        if rew_int.order is not None
+        else 0
+    )
+    eff_ord: int | float = max(max_deg, ord_meta) or 6
+
+    if is_pl:
+        return rew_int._clone(
+            sp.expand(rew_int.expr + n_free * (g_var**half_deg)),
+            order=eff_ord,
+        )
+
+    free_pe = SeriesResult(
+        n_free * (g_var**half_deg),
+        grading_var=g_var,
+        order=eff_ord,
+        double_charge=rew_int.double_charge,
+    ).pe(order=eff_ord)
+    asc_free = _extract_ascending_terms(free_pe, g_var) or [
+        (sp.Integer(0), free_pe.expr)
+    ]
+    lim_sym = sp.nsimplify(eff_ord, rational=True)
+    by_deg: dict[Any, list[sp.Expr]] = {}
+    for d1, c1 in asc_int:
+        if c1 == 0:
+            continue
+        for d2, c2 in asc_free:
+            if c2 == 0:
+                continue
+            d_tot = sp.nsimplify(d1 + d2, rational=True)
+            if d_tot <= lim_sym:
+                by_deg.setdefault(d_tot, []).append(c1 * c2)
+    terms = [
+        sp.expand(sp.Add(*clist)) * (g_var**d_k if d_k != 0 else sp.Integer(1))
+        for d_k, clist in sorted(by_deg.items())
+    ]
+    prod_expr = sp.Add(*terms) if terms else sp.Integer(0)
+    return rew_int._clone(
+        prod_expr,
+        fugacities=rew_int.fugacities,
+        algebra=rew_int.algebra,
+        order=eff_ord,
+    )
+
+
 def rewrite_in_fugacities(
     series: Any,
     fugacity_map: Any,
@@ -98,6 +255,7 @@ def rewrite_in_fugacities(
             string.
     """
     from mqtools.liealgebras.characters import (
+        _cartan_constant_term,
         _orthogonalize_u1_mapping,
         adjoint_character,
         canonicalize_algebra,
@@ -107,6 +265,9 @@ def rewrite_in_fugacities(
     is_sr = isinstance(series, SeriesResult)
     raw_series = series.expr if is_sr else series
     resolved_algebra: str | None = None
+    n_free_hypers: int | sp.Expr = 0
+    free_half_deg: int | sp.Rational | None = None
+    is_pl_free = False
 
     # Resolve fugacity_map if an identify_algebra dict or algebra name string
     actual_map: dict[Any, Any] = {}
@@ -121,6 +282,40 @@ def rewrite_in_fugacities(
                 or fugacity_map.get("config")
                 or fugacity_map.get("algebra")
             )
+            if not isinstance(raw_series, list):
+                g_var = _resolve_grading_var(series)
+                sr_in = (
+                    series
+                    if is_sr
+                    else SeriesResult(raw_series, grading_var=g_var)
+                )
+                if sr_in.expr.has(g_var):
+                    h_deg = fugacity_map.get(
+                        "free_hyper_degree",
+                        sp.Integer(1)
+                        if sr_in.double_charge
+                        else sp.Rational(1, 2),
+                    )
+                    if (
+                        fugacity_map.get("has_free_hypers")
+                        and getattr(fugacity_map, "_interacting_series", None)
+                        is not None
+                        and getattr(fugacity_map, "_series", None) is series
+                    ):
+                        sr_int = fugacity_map._interacting_series
+                        n_free_hypers = fugacity_map.get("free_hyper_count", 0)
+                        free_half_deg = h_deg
+                        is_pl_free = False
+                        raw_series = sr_int.expr
+                    elif sr_in[0] in (0, 1) and sr_in[h_deg] != 0:
+                        (
+                            sr_int,
+                            n_free_hypers,
+                            free_half_deg,
+                            _,
+                            is_pl_free,
+                        ) = _strip_and_count_free_hypers(sr_in, half_deg=h_deg)
+                        raw_series = sr_int.expr
         if "mapping" in fugacity_map and isinstance(
             fugacity_map["mapping"], dict
         ):
@@ -131,13 +326,69 @@ def rewrite_in_fugacities(
         resolved_algebra = canonicalize_algebra(fugacity_map)
         alg_rank = _algebra_total_rank(resolved_algebra)
         g_var = _resolve_grading_var(series)
-        src_fugs = (
-            _resolve_symbol_list(series, None, grading_var=g_var)
-            if fugacities is None
-            else _resolve_symbol_list(
-                series, fugacities, grading_var=g_var, expected_rank=alg_rank
+        if isinstance(raw_series, list):
+            adj_coeff = raw_series[1] if len(raw_series) > 1 else raw_series[0]
+            src_fugs = (
+                _resolve_symbol_list(series, None, grading_var=g_var)
+                if fugacities is None
+                else _resolve_symbol_list(
+                    series,
+                    fugacities,
+                    grading_var=g_var,
+                    expected_rank=alg_rank,
+                )
             )
-        )
+        else:
+            sr_temp = (
+                series if is_sr else SeriesResult(raw_series, grading_var=g_var)
+            )
+            deg = 2 if sr_temp.double_charge else 1
+            if sr_temp.expr.has(g_var):
+                if (
+                    sr_temp[deg] == 0
+                    or _cartan_constant_term(sr_temp[deg]) <= 0
+                ):
+                    alt_deg = 2 if deg == 1 else 1
+                    if (
+                        sr_temp[alt_deg] != 0
+                        and _cartan_constant_term(sr_temp[alt_deg]) > 0
+                    ):
+                        deg = alt_deg
+                h_deg = (
+                    sp.Integer(1)
+                    if deg == 2
+                    else (sp.Rational(1, 2) if deg == 1 else None)
+                )
+                if (
+                    h_deg is not None
+                    and sr_temp[0] in (0, 1)
+                    and sr_temp[h_deg] != 0
+                ):
+                    (
+                        sr_temp,
+                        n_free_hypers,
+                        free_half_deg,
+                        _,
+                        is_pl_free,
+                    ) = _strip_and_count_free_hypers(sr_temp, half_deg=h_deg)
+                    raw_series = sr_temp.expr
+            adj_coeff = sr_temp[deg] if sr_temp.expr.has(g_var) else raw_series
+            if adj_coeff == 0 and sr_temp.expr.has(g_var):
+                adj_coeff = sr_temp[2 if deg == 1 else 1]
+            src_fugs = (
+                _resolve_symbol_list(
+                    adj_coeff if n_free_hypers != 0 else sr_temp,
+                    None,
+                    grading_var=g_var,
+                )
+                if fugacities is None
+                else _resolve_symbol_list(
+                    sr_temp,
+                    fugacities,
+                    grading_var=g_var,
+                    expected_rank=alg_rank,
+                )
+            )
         tgt_fugs = (
             _resolve_symbol_list(
                 series,
@@ -152,16 +403,6 @@ def rewrite_in_fugacities(
                 for i in range(alg_rank or len(src_fugs))
             ]
         )
-        if isinstance(raw_series, list):
-            adj_coeff = raw_series[1] if len(raw_series) > 1 else raw_series[0]
-        else:
-            sr_temp = (
-                series if is_sr else SeriesResult(raw_series, grading_var=g_var)
-            )
-            deg = 2 if sr_temp.double_charge else 1
-            adj_coeff = sr_temp[deg] if sr_temp.expr.has(g_var) else raw_series
-            if adj_coeff == 0 and sr_temp.expr.has(g_var):
-                adj_coeff = sr_temp[2 if deg == 1 else 1]
 
         target_adj = adjoint_character(resolved_algebra, tgt_fugs)
         found_map = find_fugacity_mapping(
@@ -289,11 +530,17 @@ def rewrite_in_fugacities(
 
     rewritten = _sub_and_powsimp(raw_series)
     if is_sr:
-        return series._clone(
+        out_sr = series._clone(
             rewritten,
             algebra=resolved_algebra or series.algebra,
         )
-    return SeriesResult(rewritten, algebra=resolved_algebra)
+    else:
+        out_sr = SeriesResult(rewritten, algebra=resolved_algebra)
+    if n_free_hypers != 0 and free_half_deg is not None:
+        out_sr = _restore_unrefined_free_hypers(
+            out_sr, n_free_hypers, free_half_deg, is_pl=is_pl_free
+        )
+    return out_sr
 
 
 def decompose_series_characters(
@@ -434,20 +681,19 @@ def decompose_series_characters(
             and c_raw in (0, 1)
         ):
             return int(c_raw) if c_raw in (0, 1) else c_raw
-        try:
-            return character_decomposition(
-                c_raw, resolved_fugs, algebra, slansky=slansky
+        eff_fugs = (
+            None
+            if (
+                isinstance(c_raw, (sp.Integer, sp.Rational))
+                and not c_raw.free_symbols
+                and alg_rank is not None
+                and len(resolved_fugs) < alg_rank
             )
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            IndexError,
-            AttributeError,
-            ZeroDivisionError,
-        ) as e:
-            warnings.warn(f"Failed to decompose character: {e}", stacklevel=2)
-            return c_raw
+            else resolved_fugs
+        )
+        return character_decomposition(
+            c_raw, eff_fugs, algebra, slansky=slansky
+        )
 
     if isinstance(series, list):
         sliced = (
