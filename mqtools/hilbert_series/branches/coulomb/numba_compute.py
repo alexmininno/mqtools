@@ -157,7 +157,7 @@ def compute_dp_numba_branch(
 
     # initialize DP states
     states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
-    arr_size = order_2x + offset + 201
+    arr_size = max(order_2x + offset + 201, coeff_arr.shape[2])
     init_series = np.zeros(arr_size, dtype=np.int64)
     init_series[offset] = 1
     states[0] = init_series
@@ -217,7 +217,7 @@ def compute_dp_numba_branch(
                     c1 = prev_series[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + offset + 201):
+                    for e2 in range(arr_size):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
@@ -321,7 +321,7 @@ def compute_dp_numba(
 
     # initialize DP states
     states = Dict.empty(key_type=types.int64, value_type=types.int64[:])
-    arr_size = order_2x + offset + 201
+    arr_size = coeff_arr.shape[2]
     init_series = np.zeros(arr_size, dtype=np.int64)
     init_series[offset] = 1
     states[0] = init_series
@@ -381,7 +381,7 @@ def compute_dp_numba(
                     c1 = prev_series[e1]
                     if c1 == 0:
                         continue
-                    for e2 in range(order_2x + offset + 201):
+                    for e2 in range(arr_size):
                         c2 = p_coeffs[e2]
                         if c2 == 0:
                             continue
@@ -446,7 +446,7 @@ def compute_dfs_numba_branch(
         tuple[np.ndarray, np.ndarray]: Pair `(out_keys, out_vals)` mapping
             retained flux indices to their series coefficient arrays.
     """
-    series_size = np.int64(order_2x + offset + 201)
+    series_size = np.int64(coeff_arr.shape[2])
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
 

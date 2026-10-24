@@ -2703,9 +2703,7 @@ def identify_algebra(
             from mqtools.hilbert_series.utils.plethystics import pl
             from mqtools.hilbert_series.utils.utils import omega_z2_replace
 
-            exp_full = pl(
-                exp_full, order=max(int(sp.ceiling(deg)), 2)
-            ).expr
+            exp_full = pl(exp_full, order=max(int(sp.ceiling(deg)), 2)).expr
             if is_osp or {
                 s.name for s in exp_full.free_symbols if s != t_sym
             } <= {"w", "omega"}:

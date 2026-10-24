@@ -96,6 +96,72 @@ def _resolve_refined_set(
     return ref_set
 
 
+def _convolve_branch_series(
+    a: np.ndarray,
+    b: np.ndarray,
+    offset: int,
+    arr_size: int,
+    max_idx: int | None = None,
+) -> np.ndarray:
+    """Convolve two branch series coefficient arrays centered at `offset`.
+
+    When neither array has non-zero entries below `offset`, only the slice
+    `[offset:max_idx]` is convolved. Promotes to `dtype=object` when the
+    convolution bound approaches the `np.int64` limit.
+
+    Args:
+        a (np.ndarray): First branch series array of length `arr_size`.
+        b (np.ndarray): Second branch series array of length `arr_size`.
+        offset (int): Zero-degree index offset in `a` and `b`.
+        arr_size (int): Length of the returned series array.
+        max_idx (int | None): Optional upper index cutoff when both series
+            have no negative-degree terms. Defaults to None.
+
+    Returns:
+        np.ndarray: Convolved series array of length `arr_size` centered at
+        `offset`.
+    """
+    if not bool(np.any(a[:offset])) and not bool(np.any(b[:offset])):
+        hi = arr_size if max_idx is None else min(arr_size, max_idx)
+        if hi <= offset:
+            return np.zeros(arr_size, dtype=np.int64)
+        a_pos = a[offset:hi]
+        b_pos = b[offset:hi]
+        if not bool(np.any(a_pos)) or not bool(np.any(b_pos)):
+            return np.zeros(arr_size, dtype=np.int64)
+        if a_pos.dtype == object or b_pos.dtype == object:
+            use_obj = True
+        else:
+            max_a = int(np.max(np.abs(a_pos)))
+            max_b = int(np.max(np.abs(b_pos)))
+            use_obj = max_a * max_b * min(len(a_pos), len(b_pos)) >= (1 << 62)
+        if use_obj:
+            conv = np.convolve(a_pos.astype(object), b_pos.astype(object))[
+                : hi - offset
+            ]
+            out = np.zeros(arr_size, dtype=object)
+            out[offset:hi] = conv
+            return out
+        conv = np.convolve(a_pos, b_pos)[: hi - offset]
+        out = np.zeros(arr_size, dtype=np.int64)
+        out[offset:hi] = conv
+        return out
+
+    if not bool(np.any(a)) or not bool(np.any(b)):
+        return np.zeros(arr_size, dtype=np.int64)
+    if a.dtype == object or b.dtype == object:
+        use_obj = True
+    else:
+        max_a = int(np.max(np.abs(a)))
+        max_b = int(np.max(np.abs(b)))
+        use_obj = max_a * max_b * min(len(a), len(b)) >= (1 << 62)
+    if use_obj:
+        return np.convolve(a.astype(object), b.astype(object))[
+            offset : offset + arr_size
+        ]
+    return np.convolve(a, b)[offset : offset + arr_size]
+
+
 def _evaluate_hs_coulomb(
     quiver: Quiver,
     max_flux: int | None = None,
@@ -336,13 +402,29 @@ def _evaluate_hs_coulomb(
 
     offset = max(200, 10 * order)
 
+    keep_node_flux = (
+        gauge_nodes.index(cut_vertex)
+        if (cut_vertex is not None and cut_vertex in gauge_nodes)
+        else -1
+    )
+    cv_shifts = np.zeros(0, dtype=np.int32)
+    max_cv_shift = 0
+    if is_branch_eval and keep_node_flux != -1:
+        cv_shifts = np.zeros(len(flux_lists[keep_node_flux]), dtype=np.int32)
+        for kf_idx, m_cv in enumerate(flux_lists[keep_node_flux]):
+            d2_cv = local_monopole_dim_2x(quiver, cut_vertex, m_cv, flavor_map)
+            if half_integer:
+                d2_cv = d2_cv // 2
+            cv_shifts[kf_idx] = max(0, -int(d2_cv))
+        max_cv_shift = int(np.max(cv_shifts)) if len(cv_shifts) > 0 else 0
+
     ranks = np.zeros(num_nodes, dtype=np.int32)
     num_fluxes = np.zeros(num_nodes, dtype=np.int32)
     flux_arr = np.zeros(
         (num_nodes, max_fluxes_per_node, max_rank), dtype=np.int32
     )
     dim2_arr = np.full((num_nodes, max_fluxes_per_node), 999999, dtype=np.int32)
-    coeff_size = order_2x + offset + 201
+    coeff_size = order_2x + offset + max(201, max_cv_shift + 1)
     coeff_arr = np.zeros(
         (num_nodes, max_fluxes_per_node, coeff_size), dtype=np.int64
     )
@@ -785,14 +867,21 @@ def _evaluate_hs_coulomb(
                         combined_table = new_table
                 else:
                     arr_size = branch_vals.shape[1]
-                    pow_vals = np.zeros_like(branch_vals)
+                    pow_vals: list[np.ndarray] = []
                     for i in range(len(branch_keys)):
+                        k = branch_keys[i]
+                        vector_dim = -int(dim2_arr[cv_idx, k])
+                        max_idx = offset + order_2x + max(0, vector_dim) + 1
                         poly = branch_vals[i]
                         for _ in range(len(mappings) - 1):
-                            poly = np.convolve(poly, branch_vals[i])[
-                                offset : offset + arr_size
-                            ]
-                        pow_vals[i] = poly
+                            poly = _convolve_branch_series(
+                                poly,
+                                branch_vals[i],
+                                offset,
+                                arr_size,
+                                max_idx,
+                            )
+                        pow_vals.append(poly)
 
                     if combined_table is None:
                         combined_table = dict(
@@ -802,9 +891,17 @@ def _evaluate_hs_coulomb(
                         new_table = {}
                         for i, k in enumerate(branch_keys):
                             if k in combined_table:
-                                new_table[k] = np.convolve(
-                                    combined_table[k], pow_vals[i]
-                                )[offset : offset + arr_size]
+                                vector_dim = -int(dim2_arr[cv_idx, k])
+                                max_idx = (
+                                    offset + order_2x + max(0, vector_dim) + 1
+                                )
+                                new_table[k] = _convolve_branch_series(
+                                    combined_table[k],
+                                    pow_vals[i],
+                                    offset,
+                                    arr_size,
+                                    max_idx,
+                                )
                         combined_table = new_table
 
             if is_refined:
@@ -1006,7 +1103,7 @@ def _evaluate_hs_coulomb(
 
                 return res_expr
             else:
-                final_res = np.zeros(order_2x + 1, dtype=object)
+                final_res: list[int] = [0] * (order_2x + 1)
                 for k, poly in combined_table.items():
                     m = flux_lists[cv_idx][k]
 
@@ -1023,35 +1120,28 @@ def _evaluate_hs_coulomb(
 
                     p_dict = prefactor_series_2x(m, order_2x, cv_alg, cv_n)
 
-                    shifted_poly = np.zeros_like(poly)
-                    if vector_dim < len(poly):
-                        if vector_dim > 0:
-                            shifted_poly[:-vector_dim] = poly[vector_dim:]
-                        elif vector_dim < 0:
-                            shifted_poly[-vector_dim:] = poly[:vector_dim]
-                        else:
-                            shifted_poly = poly
-
-                    p_arr = np.zeros(order_2x + offset + 201, dtype=np.int64)
+                    poly_len = len(poly)
                     for e2, c in p_dict.items():
-                        if e2 < len(p_arr):
-                            p_arr[e2] = c
-
-                    final_poly = np.convolve(shifted_poly, p_arr)[: len(poly)]
-                    for e in range(order_2x + 1):
-                        if e + offset < len(final_poly):
-                            final_res[e] += final_poly[e + offset]
+                        c_int = int(c)
+                        if c_int == 0:
+                            continue
+                        for e in range(order_2x + 1):
+                            j = e + offset - e2
+                            idx = j + vector_dim
+                            if 0 <= j < poly_len and 0 <= idx < poly_len:
+                                val = int(poly[idx])
+                                if val != 0:
+                                    final_res[e] += c_int * val
 
                 if (
                     decoupling_node is not False and decoupling_node is not None
                 ) and not is_branch_eval:
-                    fix_res = np.zeros(order_2x + 1, dtype=np.int64)
-                    for e in range(order_2x + 1):
-                        if e < 2:
-                            fix_res[e] = final_res[e]
-                        else:
-                            fix_res[e] = final_res[e] - final_res[e - 2]
-                    final_res = fix_res
+                    final_res = [
+                        final_res[e]
+                        if e < 2
+                        else final_res[e] - final_res[e - 2]
+                        for e in range(order_2x + 1)
+                    ]
 
                 total_res = final_res
 
@@ -1165,9 +1255,6 @@ def _evaluate_hs_coulomb(
                 )
 
     if is_refined:
-        keep_node_flux = (
-            gauge_nodes.index(cut_vertex) if cut_vertex is not None else -1
-        )
         weight_shifts = np.zeros(num_nodes + 1, dtype=np.int64)
         weight_offsets = np.zeros(num_nodes, dtype=np.int64)
         curr_shift = 0
@@ -1190,15 +1277,6 @@ def _evaluate_hs_coulomb(
             raise ValueError("Refined HS weight packing exceeds 64 bits")
 
         if is_branch_eval:
-            cv_shifts = np.zeros(num_fluxes[keep_node_flux], dtype=np.int32)
-            for kf_idx, m_cv in enumerate(flux_lists[keep_node_flux]):
-                d2_cv = local_monopole_dim_2x(
-                    quiver, cut_vertex, m_cv, flavor_map
-                )
-                if half_integer:
-                    d2_cv = d2_cv // 2
-                cv_shifts[kf_idx] = max(0, -int(d2_cv))
-            max_cv_shift = int(np.max(cv_shifts)) if len(cv_shifts) > 0 else 0
             if num_cpus > 1:
                 numba.set_num_threads(num_cpus)
                 res_dict = compute_dfs_parallel_refined_numba_branch(
@@ -2109,12 +2187,15 @@ def _evaluate_hs_twisted_element(
                         arr_size = branch_vals.shape[1]
                         for i_k, k in enumerate(branch_keys):
                             if k in combined_table:
-                                new_table[k] = np.convolve(
-                                    combined_table[k], branch_vals[i_k]
-                                )[offset : offset + arr_size]
+                                new_table[k] = _convolve_branch_series(
+                                    combined_table[k],
+                                    branch_vals[i_k],
+                                    offset,
+                                    arr_size,
+                                )
                         combined_table = new_table
 
-                final_res = np.zeros(order_2x + 1, dtype=object)
+                final_res: list[int] = [0] * (order_2x + 1)
                 cv_alg = getattr(
                     quiver.graph.nodes[cycles[best_cv_idx][0]]["data"],
                     "algebra",
@@ -2235,19 +2316,23 @@ def _evaluate_hs_twisted_element(
                             p_scaled[e_pow] = -p_scaled[e_pow]
 
                     for e_pow, c_coeff in p_scaled.items():
+                        c_int = int(c_coeff)
+                        if c_int == 0:
+                            continue
                         for i_term in range(order_2x + 1):
                             idx = i_term + offset - e_pow
                             if 0 <= idx < len(shifted_poly):
-                                final_res[i_term] += c_coeff * shifted_poly[idx]
+                                val = int(shifted_poly[idx])
+                                if val != 0:
+                                    final_res[i_term] += c_int * val
 
                 if decoupling_node is not False and decoupling_node is not None:
-                    fix_res = np.zeros(order_2x + 1, dtype=np.int64)
-                    for e in range(order_2x + 1):
-                        if e < 2:
-                            fix_res[e] = final_res[e]
-                        else:
-                            fix_res[e] = final_res[e] - final_res[e - 2]
-                    final_res = fix_res
+                    final_res = [
+                        final_res[e]
+                        if e < 2
+                        else final_res[e] - final_res[e - 2]
+                        for e in range(order_2x + 1)
+                    ]
 
                 if as_list:
                     res_final = []
