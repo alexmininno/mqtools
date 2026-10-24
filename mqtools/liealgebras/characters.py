@@ -2342,12 +2342,17 @@ def _identify_algebra_orthosymplectic(
 
     prefer_simply_laced = True
     has_u1_nodes = True
+    max_rank: int | None = None
     if nodes is not None and hasattr(nodes, "nodes"):
+        q_nodes = nodes.nodes
+        has_flavor = any(getattr(nd, "is_flavor", False) for nd in q_nodes)
+        n_count = len(q_nodes)
+        max_rank = n_count if has_flavor else max(1, n_count - 1)
         has_so_odd = any(
             getattr(nd, "algebra", "U") == "SO"
             and getattr(nd, "N", 2 * getattr(nd, "rank", 0)) % 2 == 1
             and getattr(nd, "rank", 0) >= 1
-            for nd in nodes.nodes
+            for nd in q_nodes
         )
         has_u1_nodes = any(
             not getattr(nd, "is_flavor", False)
@@ -2359,10 +2364,12 @@ def _identify_algebra_orthosymplectic(
                     and getattr(nd, "epsilon", 0) == 0
                 )
             )
-            for nd in nodes.nodes
+            for nd in q_nodes
         )
         if has_so_odd and d_minus == 0:
             prefer_simply_laced = False
+    elif isinstance(nodes, (int, np.integer)):
+        max_rank = max(1, int(nodes) - 1)
 
     valid_simple: list[str] = []
     for n in range(1, math.floor(math.sqrt(d + 1)) + 1):
@@ -2381,22 +2388,30 @@ def _identify_algebra_orthosymplectic(
         if dim_of(exc) <= d:
             valid_simple.append(exc)
 
+    if max_rank is not None:
+        valid_simple = [a for a in valid_simple if rank_of(a) <= max_rank]
+
     blocks: list[tuple[str, int, int, str, tuple[int, ...] | None, str]] = []
     for alg in valid_simple:
         for dp, dm, sub_str, s_vec, g_type in _get_simple_z2_gradings(alg):
             if dp <= d_plus and dm <= d_minus:
                 blocks.append((alg, dp, dm, sub_str, s_vec, g_type))
+    blocks.sort(key=lambda b: (-(b[1] + b[2]), -b[1], b[0]))
+    block_ranks = [rank_of(b[0]) for b in blocks]
 
     matches: list[
         tuple[list[tuple[str, int, int, str, tuple[int, ...] | None, str]], int]
     ] = []
     max_u1 = 4 if d > 4 else d
+    if max_rank is not None:
+        max_u1 = min(max_u1, max_rank)
     max_ss_factors = 4
 
     def _backtrack(
         idx: int,
         cur_dp: int,
         cur_dm: int,
+        cur_rank: int,
         chosen: list[tuple[str, int, int, str, tuple[int, ...] | None, str]],
     ) -> None:
         """Backtrack over Z_2-graded blocks summing to `(d_plus, d_minus)`.
@@ -2405,17 +2420,25 @@ def _identify_algebra_orthosymplectic(
             idx (int): Starting index in `blocks`.
             cur_dp (int): Accumulated Z_2-even dimension.
             cur_dm (int): Accumulated Z_2-odd dimension.
+            cur_rank (int): Accumulated Lie algebra rank.
             chosen (list): Currently selected simple blocks.
         """
         if cur_dm == d_minus and d_plus - cur_dp <= max_u1:
             r0 = d_plus - cur_dp
-            if chosen or r0 > 0:
+            if (chosen or r0 > 0) and (
+                max_rank is None or cur_rank + r0 <= max_rank
+            ):
                 matches.append((list(chosen), r0))
         if len(chosen) >= max_ss_factors or idx >= len(blocks):
             return
         for i in range(idx, len(blocks)):
             b = blocks[i]
-            if cur_dp + b[1] <= d_plus and cur_dm + b[2] <= d_minus:
+            r_b = block_ranks[i]
+            if (
+                cur_dp + b[1] <= d_plus
+                and cur_dm + b[2] <= d_minus
+                and (max_rank is None or cur_rank + r_b <= max_rank)
+            ):
                 if (
                     d_minus > 0
                     and b[2] == 0
@@ -2423,10 +2446,12 @@ def _identify_algebra_orthosymplectic(
                 ):
                     continue
                 chosen.append(b)
-                _backtrack(i, cur_dp + b[1], cur_dm + b[2], chosen)
+                _backtrack(
+                    i, cur_dp + b[1], cur_dm + b[2], cur_rank + r_b, chosen
+                )
                 chosen.pop()
 
-    _backtrack(0, 0, 0, [])
+    _backtrack(0, 0, 0, 0, [])
 
     if not matches:
         return [] if return_all else "No match found"
@@ -2678,13 +2703,26 @@ def identify_algebra(
             from mqtools.hilbert_series.utils.plethystics import pl
             from mqtools.hilbert_series.utils.utils import omega_z2_replace
 
-            exp_full = pl(exp_full, order=int(sp.ceiling(deg))).expr
+            exp_full = pl(
+                exp_full, order=max(int(sp.ceiling(deg)), 2)
+            ).expr
             if is_osp or {
                 s.name for s in exp_full.free_symbols if s != t_sym
             } <= {"w", "omega"}:
                 exp_full = omega_z2_replace(exp_full).expr
-        c_adj = exp_full.coeff(t_sym, deg)
-        if power is None and (c_adj == 0 or _cartan_constant_term(c_adj) <= 0):
+        deg_sym = (
+            sp.Rational(str(deg)) if isinstance(deg, float) else sp.sympify(deg)
+        )
+        c_adj = (
+            exp_full.coeff(t_sym, int(deg_sym))
+            if deg_sym.is_Integer
+            else exp_full.coeff(t_sym**deg_sym)
+        )
+        if (
+            power is None
+            and not (use_pl and double_charge)
+            and (c_adj == 0 or _cartan_constant_term(c_adj) <= 0)
+        ):
             alt_deg = 2 if deg == 1 else 1
             c_alt = exp_full.coeff(t_sym, alt_deg)
             if c_alt != 0 and _cartan_constant_term(c_alt) > 0:
@@ -2703,8 +2741,8 @@ def identify_algebra(
                     c_adj = exp_full.coeff(t_sym, deg)
                 else:
                     c_adj = c_alt
-        if c_adj != 0:
-            if _full_series is None:
+        if c_adj != 0 or use_pl or power is not None:
+            if _full_series is None and c_adj != 0:
                 _full_series = (exp_full, t_sym, deg)
             raw_expr = c_adj
 
@@ -2916,9 +2954,11 @@ def identify_algebra(
                     f"rank {rk}, dim {d} ---"
                 )
             candidates_d1 = find_lie_algebras_by_dimension(
-                d, target_rank=rk, include_u1=True
+                d,
+                target_rank=rk,
+                include_u1=True,
+                allow_combinations=False,
             )
-            candidates_d1 = [c for c in candidates_d1 if " + " not in c]
 
             y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(rk)]
             t_syms_rk = target_syms[:rk]
@@ -2973,14 +3013,13 @@ def identify_algebra(
             candidates_d2 = [
                 c
                 for c in find_lie_algebras_by_dimension(
-                    d, target_rank=rk, include_u1=True
+                    d,
+                    target_rank=rk,
+                    include_u1=True,
+                    max_u1=max_u1,
                 )
                 if " + " in c
             ]
-            if max_u1 is not None:
-                candidates_d2 = [
-                    c for c in candidates_d2 if c.count("U1") <= max_u1
-                ]
 
             y_vars_k = [sp.Symbol(f"y{i + 1}") for i in range(rk)]
             t_syms_rk = target_syms[:rk]
@@ -3040,7 +3079,12 @@ def identify_algebra(
         depth >= 3 or depth >= 4 or (depth >= 2 and not successful_matches)
     ) and (return_all or not successful_matches):
         all_parents = find_lie_algebras_by_dimension(
-            d, target_rank=None, include_u1=True
+            d,
+            target_rank=None,
+            include_u1=True,
+            max_rank=max_rank,
+            max_u1=max_u1,
+            max_factors=5,
         )
         for p in all_parents:
             r_p = rank_of(p)

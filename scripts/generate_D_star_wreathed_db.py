@@ -76,13 +76,23 @@ def process_wreathing(
                 double_charge=True,
             )
 
+        if hs[0] != 1:
+            return {
+                "secretly_bad": True,
+                "error": (
+                    "Quiver is secretly bad (flat directions at t^0). Skipping."
+                ),
+            }
+
         pl_val = hs.pl(order=2 * max_order)
         if hs_ref is not None:
             pl_ref = omega_z2_replace(hs_ref.pl(order=2 * max_order))
             with contextlib.suppress(
                 ValueError, TypeError, KeyError, ArithmeticError
             ):
-                match = hs_ref.identify_algebra(nodes=q, orthosymplectic=True)
+                match = hs_ref.identify_algebra(
+                    nodes=q, orthosymplectic=True, use_pl=True, power=2
+                )
                 if isinstance(match, dict):
                     algebra_str = str(match.algebra)
                     manifest_algebra_str = str(match.manifest_algebra)

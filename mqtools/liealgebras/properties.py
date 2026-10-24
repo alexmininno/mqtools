@@ -372,102 +372,205 @@ def find_lie_algebras_by_dimension(
     target_rank: int | None = None,
     include_u1: bool = False,
     allow_combinations: bool = True,
+    max_rank: int | None = None,
+    max_u1: int | None = None,
+    max_factors: int | None = None,
 ) -> list[str]:
     """Identify Lie algebra combinations of dimension `target_dim`.
 
     Args:
         target_dim (int): Target total adjoint dimension.
-        target_rank (int | None, optional): Optional constraint on the total
-            rank. Defaults to None.
+        target_rank (int | None, optional): Optional exact constraint on the
+            total rank. Defaults to None.
         include_u1 (bool, optional): Whether to include `u(1)`
             factors. Defaults to False.
         allow_combinations (bool, optional): If False, restricts results to
-            simple Lie algebras. Defaults to True.
+            single simple (or `u(1)`) Lie algebras. Defaults to True.
+        max_rank (int | None, optional): Optional upper bound on the total
+            rank. Defaults to None.
+        max_u1 (int | None, optional): Optional upper bound on the number of
+            `u(1)` factors when `include_u1=True`. Defaults to None.
+        max_factors (int | None, optional): Optional upper bound on the total
+            number of simple and `u(1)` summands. Defaults to None.
 
     Returns:
         list[str]: Formatted semisimple/reductive Lie algebra strings matching
-        `target_dim` and `target_rank`.
+        `target_dim` and the specified rank and factor constraints.
     """
-    valid_algebras = []
-    if include_u1:
-        valid_algebras.append("U1")
+    if target_dim <= 0:
+        return []
+
+    effective_max_rank = target_rank if target_rank is not None else max_rank
+    if effective_max_rank is not None and effective_max_rank <= 0:
+        return []
+    if target_rank is not None and target_rank > target_dim:
+        return []
+    if (
+        target_rank is not None
+        and include_u1
+        and (target_dim - target_rank) % 2 != 0
+    ):
+        return []
+
+    non_abelian: list[str] = []
     for n in range(1, math.floor(math.sqrt(target_dim + 1)) + 1):
         if n * (n + 2) <= target_dim:
-            valid_algebras.append(f"A{n}")
+            non_abelian.append(f"A{n}")
     for n in range(2, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
         if n * (2 * n + 1) <= target_dim:
-            valid_algebras.append(f"B{n}")
+            non_abelian.append(f"B{n}")
     for n in range(3, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
         if n * (2 * n + 1) <= target_dim:
-            valid_algebras.append(f"C{n}")
+            non_abelian.append(f"C{n}")
     for n in range(2, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
         if n * (2 * n - 1) <= target_dim:
-            valid_algebras.append(f"D{n}")
+            non_abelian.append(f"D{n}")
     for exc in ["G2", "F4", "E6", "E7", "E8"]:
         if dim_of(exc) <= target_dim:
-            valid_algebras.append(exc)
+            non_abelian.append(exc)
+
+    if effective_max_rank is not None:
+        non_abelian = [
+            a for a in non_abelian if rank_of(a) <= effective_max_rank
+        ]
 
     if not allow_combinations:
+        valid_single = (["U1"] if include_u1 else []) + non_abelian
         return sorted(
             a
-            for a in valid_algebras
+            for a in valid_single
             if dim_of(a) == target_dim
             and (target_rank is None or rank_of(a) == target_rank)
+            and (max_rank is None or rank_of(a) <= max_rank)
+            and (max_u1 is None or (1 if a == "U1" else 0) <= max_u1)
+            and (max_factors is None or max_factors >= 1)
         )
 
-    dims = [dim_of(a) for a in valid_algebras]
-    rks = [rank_of(a) for a in valid_algebras]
+    # Sort non-abelian algebras by descending dimension for early pruning
+    non_abelian.sort(key=lambda a: (-dim_of(a), -rank_of(a), a))
+    dims = [dim_of(a) for a in non_abelian]
+    rks = [rank_of(a) for a in non_abelian]
+    roots = [d - r for d, r in zip(dims, rks, strict=False)]
 
-    sols = []
+    max_u1_allowed = (
+        0
+        if not include_u1
+        else (target_dim if max_u1 is None else min(target_dim, max_u1))
+    )
+    if max_u1_allowed < 0:
+        return []
 
-    # Recursive backtracking to find combinations that exactly sum to target_dim
+    target_roots = (
+        target_dim - target_rank
+        if (target_rank is not None and include_u1)
+        else None
+    )
+
+    sols: list[tuple[list[int], int]] = []
+
+    def _record_if_valid(
+        current_dim_sum: int,
+        current_rank_sum: int,
+        current_factors: int,
+        current_mults: list[int],
+    ) -> None:
+        """Validate and record a leaf configuration with analytic `U1` fill.
+
+        Args:
+            current_dim_sum (int): Accumulated non-abelian dimension sum.
+            current_rank_sum (int): Accumulated non-abelian rank sum.
+            current_factors (int): Accumulated non-abelian factor count.
+            current_mults (list[int]): Assigned non-abelian multiplicities.
+        """
+        u1_mult = target_dim - current_dim_sum
+        if u1_mult < 0 or u1_mult > max_u1_allowed:
+            return
+        total_rank = current_rank_sum + u1_mult
+        if target_rank is not None and total_rank != target_rank:
+            return
+        if max_rank is not None and total_rank > max_rank:
+            return
+        if max_factors is not None and current_factors + u1_mult > max_factors:
+            return
+        full_mults = current_mults + [0] * (
+            len(non_abelian) - len(current_mults)
+        )
+        sols.append((full_mults, u1_mult))
+
     def find_combinations(
         idx: int,
         current_dim_sum: int,
         current_rank_sum: int,
+        current_roots_sum: int,
+        current_factors: int,
         current_mults: list[int],
     ) -> None:
-        """Recursively enumerate algebra multiplicities matching target_dim.
+        """Recursively enumerate non-abelian multiplicities with pruning.
 
         Args:
-            idx (int): Current index into `valid_algebras`.
-            current_dim_sum (int): Accumulated adjoint dimension sum.
-            current_rank_sum (int): Accumulated rank sum.
+            idx (int): Current index into `non_abelian`.
+            current_dim_sum (int): Accumulated non-abelian dimension sum.
+            current_rank_sum (int): Accumulated non-abelian rank sum.
+            current_roots_sum (int): Accumulated root count `dim - rank`.
+            current_factors (int): Accumulated non-abelian factor count.
             current_mults (list[int]): Multiplicity counts assigned to
                 algebras up to `idx - 1`.
         """
-        if current_dim_sum == target_dim:
-            if target_rank is None or current_rank_sum == target_rank:
-                full_mults = current_mults + [0] * (
-                    len(valid_algebras) - len(current_mults)
-                )
-                sols.append(full_mults)
+        if (
+            target_roots is not None and current_roots_sum == target_roots
+        ) or current_dim_sum == target_dim:
+            _record_if_valid(
+                current_dim_sum,
+                current_rank_sum,
+                current_factors,
+                current_mults,
+            )
             return
 
-        if idx >= len(valid_algebras) or current_dim_sum > target_dim:
+        if idx >= len(non_abelian):
+            _record_if_valid(
+                current_dim_sum,
+                current_rank_sum,
+                current_factors,
+                current_mults,
+            )
             return
 
         dim = dims[idx]
         rk = rks[idx]
+        rt = roots[idx]
         max_mult = (target_dim - current_dim_sum) // dim
+        if effective_max_rank is not None:
+            max_mult = min(
+                max_mult, (effective_max_rank - current_rank_sum) // rk
+            )
+        if target_roots is not None:
+            max_mult = min(max_mult, (target_roots - current_roots_sum) // rt)
+        if max_factors is not None:
+            max_mult = min(max_mult, max_factors - current_factors)
 
-        for m in range(max_mult + 1):
+        for m in range(max_mult, -1, -1):
             find_combinations(
                 idx + 1,
                 current_dim_sum + m * dim,
                 current_rank_sum + m * rk,
+                current_roots_sum + m * rt,
+                current_factors + m,
                 current_mults + [m],
             )
 
-    find_combinations(0, 0, 0, [])
+    find_combinations(0, 0, 0, 0, 0, [])
 
     if not sols:
         return []
     configs = []
-    for sol in sols:
+    for sol_mults, u1_mult in sols:
         config_list = []
-        for a, count in zip(valid_algebras, sol, strict=False):
-            config_list.extend([a] * count)
+        for a, count in zip(non_abelian, sol_mults, strict=False):
+            if count:
+                config_list.extend([a] * count)
+        if u1_mult:
+            config_list.extend(["U1"] * u1_mult)
         config_list.sort()
         configs.append(" + ".join(config_list))
 

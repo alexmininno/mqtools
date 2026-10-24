@@ -69,17 +69,6 @@ def process_wreathing(
                 double_charge=True,
             )
             hs = hs_ref.unrefine()
-            with contextlib.suppress(
-                ValueError, TypeError, KeyError, ArithmeticError
-            ):
-                match = hs_ref.identify_algebra(depth=3, nodes=q)
-                if isinstance(match, dict):
-                    algebra_str = str(match.algebra)
-                    manifest_algebra_str = str(match.manifest_algebra)
-                    hwg_val = match.to_hwg()
-                    pl_hwg_val = hwg_val.pl(order=2 * max_order)
-                    hwg_str = str(hwg_val)
-                    pl_hwg_str = str(pl_hwg_val)
         else:
             hs_ref = None
             hs = q.wreathed_hs(
@@ -89,8 +78,32 @@ def process_wreathing(
                 double_charge=True,
             )
 
+        if hs[0] != 1:
+            return {
+                "secretly_bad": True,
+                "error": (
+                    "Quiver is secretly bad (flat directions at t^0). Skipping."
+                ),
+            }
+
         pl_val = hs.pl(order=2 * max_order)
-        pl_ref = hs_ref.pl(order=2 * max_order) if hs_ref is not None else None
+        if hs_ref is not None:
+            pl_ref = hs_ref.pl(order=2 * max_order)
+            with contextlib.suppress(
+                ValueError, TypeError, KeyError, ArithmeticError
+            ):
+                match = hs_ref.identify_algebra(
+                    depth=3, nodes=q, use_pl=True, power=2
+                )
+                if isinstance(match, dict):
+                    algebra_str = str(match.algebra)
+                    manifest_algebra_str = str(match.manifest_algebra)
+                    hwg_val = match.to_hwg()
+                    pl_hwg_val = hwg_val.pl(order=2 * max_order)
+                    hwg_str = str(hwg_val)
+                    pl_hwg_str = str(pl_hwg_val)
+        else:
+            pl_ref = None
 
         return {
             "partitions": tail_config,

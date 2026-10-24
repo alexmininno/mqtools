@@ -83,7 +83,7 @@ def find_center_node(quiver: 'Quiver') -> 'int | None': Identifies the central n
 def find_cut_vertices(quiver: mqtools.quiver.Quiver) -> set[int]: Find all cut vertices (articulation points) in the gauge graph.
 def find_fugacity_mapping(source_expr, source_fugacities, target_expr, target_fugacities): Determine variable transformation mapping source character to target.
 def find_highest_weights_by_dimension(algebra: str | mqtools.liealgebras.root_space.RootSpace, target_dim: int, slansky: bool = False) -> mqtools.liealgebras.representations.RepresentationList: Finds highest weights corresponding to a specified dimension.
-def find_lie_algebras_by_dimension(target_dim: int, target_rank: int | None = None, include_u1: bool = False, allow_combinations: bool = True) -> list[str]: Identify Lie algebra combinations of dimension `target_dim`.
+def find_lie_algebras_by_dimension(target_dim: int, target_rank: int | None = None, include_u1: bool = False, allow_combinations: bool = True, max_rank: int | None = None, max_u1: int | None = None, max_factors: int | None = None) -> list[str]: Identify Lie algebra combinations of dimension `target_dim`.
 def find_name_by_highest_weights(algebra: str | mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool = False) -> str: Generates canonical LaTeX string for a given highest weight.
 def generate_fluxes(rank: 'int', max_flux: 'int') -> 'itertools.combinations_with_replacement[tuple[int, ...]]': Generate Weyl-ordered flux vectors `m_1 >= m_2 >= ... >= m_N`.
 def generate_subgroup(generators: 'Sequence[Any]', nodes: 'Sequence[int] | Quiver | None' = None) -> 'SymmetryGroup': Generates the closed subgroup from a list of permutation generators.
