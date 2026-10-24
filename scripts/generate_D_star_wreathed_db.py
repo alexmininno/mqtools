@@ -287,7 +287,7 @@ def main() -> None:
                     except (ValueError, TypeError, KeyError):
                         continue
 
-                    if q.classify_quiver() != "Good":
+                    if q.classify_quiver() == "Bad":
                         continue
 
                     for subgroup in q.get_subgroups():

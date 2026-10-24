@@ -266,7 +266,7 @@ def main() -> None:
                     except (ValueError, TypeError, KeyError):
                         continue
 
-                    if q.classify_quiver() != "Good" or q.is_scaled_affine():
+                    if q.classify_quiver() == "Bad" or q.is_scaled_affine():
                         continue
 
                     for subgroup in q.get_subgroups():
