@@ -65,6 +65,7 @@ def _resolve_refined_set(
         u
         for u in quiver.graph.nodes()
         if not getattr(quiver.graph.nodes[u]["data"], "is_flavor", False)
+        and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
     )
     all_gauge_set = set(all_gauge)
     if isinstance(refined, (list, tuple, set)):
@@ -574,6 +575,10 @@ def _evaluate_hs_coulomb(
             and isinstance(decoupling_node, int)
             and not isinstance(decoupling_node, bool)
             and decoupling_node in quiver.graph
+            and getattr(
+                quiver.graph.nodes[decoupling_node]["data"], "algebra", "U"
+            )
+            == "U"
             and quiver.graph.nodes[decoupling_node]["data"].rank > 1
         ):
             pack_set.add(decoupling_node)
@@ -961,7 +966,7 @@ def _evaluate_hs_coulomb(
                         continue
 
                     cv_net_flux = 0
-                    if is_refined and cv in pack_set:
+                    if is_refined and cv in pack_set and cv_alg == "U":
                         cv_net_flux = int(
                             sum(m) if isinstance(m, (list, tuple)) else m
                         )

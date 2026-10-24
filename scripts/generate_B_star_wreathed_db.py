@@ -88,19 +88,20 @@ def process_wreathing(
             }
 
         pl_val = hs.pl(order=2 * max_order)
-        if hs_ref is not None:
-            pl_ref = omega_z2_replace(hs_ref.pl(order=2 * max_order))
-            with contextlib.suppress(
-                ValueError, TypeError, KeyError, ArithmeticError
-            ):
-                match = hs_ref.identify_algebra(
-                    nodes=q, orthosymplectic=True, use_pl=True, power=2
-                )
-                if isinstance(match, dict):
-                    algebra_str = str(match.algebra)
-                    manifest_algebra_str = str(match.manifest_algebra)
-        else:
-            pl_ref = None
+        pl_ref = (
+            omega_z2_replace(hs_ref.pl(order=2 * max_order))
+            if hs_ref is not None
+            else None
+        )
+        with contextlib.suppress(
+            ValueError, TypeError, KeyError, ArithmeticError
+        ):
+            match = hs.identify_algebra(
+                nodes=q, orthosymplectic=True, use_pl=True, power=2
+            )
+            if isinstance(match, dict):
+                algebra_str = str(match.algebra)
+                manifest_algebra_str = str(match.manifest_algebra)
 
         return {
             "partitions": tail_config,

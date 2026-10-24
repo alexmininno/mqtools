@@ -432,7 +432,7 @@ def hilbert_series_coulomb_branch(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            eff_refined,
+            False if has_ortho else eff_refined,
             half_integer=False,
             double_charge=double_charge,
             unrefine_nodes=unrefine_nodes,
@@ -443,12 +443,14 @@ def hilbert_series_coulomb_branch(
         res=res,
         order=order,
         as_list=as_list,
-        eff_refined=eff_refined,
+        eff_refined=(
+            False if (has_ortho and not use_half_integer) else eff_refined
+        ),
         unrefine_nodes=unrefine_nodes,
         fugacities=fugacities,
         double_charge=double_charge,
         branch="coulomb",
-        has_ortho=use_half_integer,
+        has_ortho=has_ortho,
     )
 
 
@@ -626,7 +628,7 @@ def hilbert_series_coulomb_branch_wreathed(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            eff_refined,
+            False if has_ortho else eff_refined,
             False,
             double_charge,
             unrefine_nodes=unrefine_nodes,
@@ -637,10 +639,12 @@ def hilbert_series_coulomb_branch_wreathed(
         res=res,
         order=order,
         as_list=as_list,
-        eff_refined=eff_refined,
+        eff_refined=(
+            False if (has_ortho and not use_half_integer) else eff_refined
+        ),
         unrefine_nodes=unrefine_nodes,
         fugacities=fugacities,
         double_charge=double_charge,
         branch="wreathed_coulomb",
-        has_ortho=use_half_integer,
+        has_ortho=has_ortho,
     )
