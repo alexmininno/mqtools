@@ -1697,7 +1697,7 @@ class PolySeries:
             if not all_int:
                 break
 
-        if all_int:
+        if all_int and sum(abs(m) for _, _, m in int_terms) <= 2000:
             a_coeffs = [{} for _ in range(order + 1)]
             a_coeffs[0][tuple([0] * num_vars)] = 1.0
             for d, p, m in int_terms:

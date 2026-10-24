@@ -93,6 +93,13 @@ def _strip_and_count_free_hypers(
     if free_char == 0 or c0 not in (0, 1):
         return sr, 0, None, sp.Integer(0), False
 
+    has_z2 = any(
+        s.name in ("w", "omega")
+        for s in getattr(sr.expr, "free_symbols", set())
+    )
+    if has_z2 and hasattr(free_char, "free_symbols"):
+        free_char = omega_z2_replace(free_char).expr
+
     f_syms = {
         s: sp.Integer(1)
         for s in getattr(free_char, "free_symbols", set())
@@ -118,18 +125,23 @@ def _strip_and_count_free_hypers(
 
     if c0 == 1:
         pl_sr = sr.pl(order=eff_ord)
-        pl_int = pl_sr._clone(
-            sp.expand(pl_sr.expr - free_char * (g_var**half_deg)),
-            order=eff_ord,
-        )
+        if has_z2:
+            pl_sr = omega_z2_replace(pl_sr)
+        pl_int_expr = sp.expand(pl_sr.expr - free_char * (g_var**half_deg))
+        if pl_int_expr == 0:
+            sr_int = sr._clone(sp.Integer(1), order=eff_ord)
+            return sr_int, n_free, half_deg, free_char, False
+        pl_int = pl_sr._clone(pl_int_expr, order=eff_ord)
         sr_int = pl_int.pe(order=eff_ord)
-        if any(
+        if has_z2 or any(
             s.name in ("w", "omega")
             for s in getattr(sr_int.expr, "free_symbols", set())
         ):
             sr_int = omega_z2_replace(sr_int)
         return sr_int, n_free, half_deg, free_char, False
 
+    if has_z2:
+        sr = omega_z2_replace(sr)
     sr_int_pl = sr._clone(
         sp.expand(sr.expr - free_char * (g_var**half_deg)),
         order=eff_ord,
