@@ -31,10 +31,10 @@
 # uv run python -m ipykernel install --user \
 #     --name mqtools --display-name "Python 3 (mqtools)"
 # ```
-# Every `.ipynb` in `tutorials/` embeds `"display_name": "Python 3 (mqtools)"` in
-# its notebook metadata. Once registered, JupyterLab, Jupyter Notebook, VS Code,
-# Cursor, Antigravity, PyCharm, and Zed bind to `.venv/bin/python` upon opening
-# the file.
+# Every `.ipynb` in `tutorials/` embeds `"display_name": "Python 3 (mqtools)"`
+# in its notebook metadata. Once registered, JupyterLab, Jupyter Notebook,
+# VS Code, Cursor, Antigravity, PyCharm, and Zed bind to `.venv/bin/python` upon
+# opening the file.
 #
 # ### Method 2 — Launch JupyterLab or Jupyter Notebook Inside `uv`
 # ```bash
