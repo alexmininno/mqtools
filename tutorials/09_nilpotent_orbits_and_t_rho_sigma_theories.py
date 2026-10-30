@@ -23,10 +23,10 @@
 # conditions of $4\text{d}\ \mathcal{N}=4$ super Yang--Mills theory. Every
 # orbit $\mathcal{O}_e$ is a holomorphic symplectic manifold equipped with the
 # Kostant--Kirillov--Souriau form, so its complex dimension
-# $\dim_{\mathbb{C}}\mathcal{O}_e = \dim \mathfrak{g}
-# - \dim \mathfrak{c}_{\mathfrak{g}}(e)$
+# $$\dim_{\mathbb{C}}\mathcal{O}_e = \dim \mathfrak{g}
+# - \dim \mathfrak{c}_{\mathfrak{g}}(e)$$
 # is even and its hyper-Kähler (quaternionic) dimension is
-# $\dim_{\mathbb{H}}\mathcal{O}_e = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{O}_e$.
+# $$\dim_{\mathbb{H}}\mathcal{O}_e = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{O}_e\,.$$
 #
 # For classical Lie algebras, nilpotent orbits are classified up to outer
 # automorphisms by Jordan block partitions
