@@ -6,6 +6,7 @@ labels, self-loops, legends, and edge multiplicity annotations.
 
 from __future__ import annotations
 
+import math
 import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
@@ -14,7 +15,9 @@ import matplotlib
 import matplotlib.pyplot as plt
 import networkx as nx
 from matplotlib.lines import Line2D
-from matplotlib.patches import Arc
+from matplotlib.patches import PathPatch
+from matplotlib.path import Path
+from matplotlib.transforms import Affine2D, ScaledTranslation
 
 from .utils import _compute_tikz_positions
 
@@ -51,59 +54,345 @@ def _safe_plt_show(fig: Figure | None = None) -> None:
         plt.close(fig)
 
 
+def _angular_diff(angle_a: float, angle_b: float) -> float:
+    """Compute shortest unsigned angular separation in `[0, pi]`.
+
+    Args:
+        angle_a (float): First angle in radians.
+        angle_b (float): Second angle in radians.
+
+    Returns:
+        float: Unsigned angular separation in radians within `[0, pi]`.
+    """
+    return abs((angle_a - angle_b + math.pi) % (2.0 * math.pi) - math.pi)
+
+
+def _largest_gap_midpoint(
+    angles: list[float],
+    nearby_obstacles: list[tuple[float, float]],
+    r_px: float,
+) -> tuple[float, float]:
+    """Select the midpoint of the widest angular gap with crowd avoidance.
+
+    Args:
+        angles (list[float]): Obstacle angles in `[0, 2*pi)`.
+        nearby_obstacles (list[tuple[float, float]]): Non-adjacent nearby node
+            `(angle_rad, dist_px)` pairs.
+        r_px (float): Target node radius in display pixels.
+
+    Returns:
+        tuple[float, float]: Selected `(theta_rad, gap_rad)` pair.
+    """
+    sorted_angs = sorted(angles)
+    best_score = -1e9
+    best_mid = 0.5 * math.pi
+    best_gap = 2.0 * math.pi
+    n_angs = len(sorted_angs)
+    for idx, a1 in enumerate(sorted_angs):
+        a2 = (
+            sorted_angs[idx + 1]
+            if idx + 1 < n_angs
+            else sorted_angs[0] + 2.0 * math.pi
+        )
+        gap = a2 - a1
+        mid = (a1 + 0.5 * gap) % (2.0 * math.pi)
+        penalty = 0.0
+        for ang_w, dist_px in nearby_obstacles:
+            adiff = _angular_diff(mid, ang_w)
+            if adiff < 0.65 and dist_px < 4.2 * r_px:
+                penalty += 0.6 * (1.0 - adiff / 0.65)
+        score = gap + 0.08 * math.cos(mid - 0.5 * math.pi) - penalty
+        if score > best_score:
+            best_score = score
+            best_mid = mid
+            best_gap = gap
+    return best_mid, best_gap
+
+
+def _choose_self_loop_angle(
+    ax: Any,
+    graph: Any,
+    pos: Mapping[int, tuple[float, float]],
+    node_id: int,
+    node_radius_pt: float,
+) -> tuple[float, float]:
+    """Choose optimal screen-space outward angle and scale for a self-loop.
+
+    Projects incident edges and nearby nodes into display coordinates so
+    anisotropic `xlim`/`ylim` ranges are respected. Isolated nodes default to
+    `+90 deg` (top), degree-1 leaf nodes point radially outward opposite their
+    single incident edge, and degree `>= 2` nodes select the midpoint of the
+    widest angular gap with an upward symmetry-breaking tie-breaker.
+
+    Args:
+        ax (Any): Target Matplotlib `Axes` with initialized data limits.
+        graph (Any): Underlying NetworkX quiver graph.
+        pos (Mapping[int, tuple[float, float]]): Node coordinate mapping.
+        node_id (int): Target node carrying the self-loop.
+        node_radius_pt (float): Physical marker radius of `node_id` in points.
+
+    Returns:
+        tuple[float, float]: Outward angle `theta` in radians and adaptive
+        crowd scale factor `kappa` in `[0.75, 1.0]`.
+    """
+    fig = ax.figure
+    dpi = float(fig.dpi) if fig is not None else 100.0
+    r_px = max(node_radius_pt * dpi / 72.0, 1.0)
+    p_u = ax.transData.transform(pos[node_id])
+
+    inc_angles: list[float] = []
+    inc_set: set[int] = set()
+    for nbr in graph.neighbors(node_id):
+        if nbr == node_id or nbr not in pos:
+            continue
+        inc_set.add(nbr)
+        p_v = ax.transData.transform(pos[nbr])
+        dx_px = float(p_v[0] - p_u[0])
+        dy_px = float(p_v[1] - p_u[1])
+        if math.hypot(dx_px, dy_px) > 1e-6:
+            ang = math.atan2(dy_px, dx_px) % (2.0 * math.pi)
+            if all(_angular_diff(ang, prev) > 1e-4 for prev in inc_angles):
+                inc_angles.append(ang)
+
+    nearby_obstacles: list[tuple[float, float]] = []
+    all_other_nodes: list[tuple[float, float]] = []
+    for other_id, xy in pos.items():
+        if other_id == node_id:
+            continue
+        p_w = ax.transData.transform(xy)
+        dx_px = float(p_w[0] - p_u[0])
+        dy_px = float(p_w[1] - p_u[1])
+        dist_px = math.hypot(dx_px, dy_px)
+        if dist_px > 1e-6:
+            ang_w = math.atan2(dy_px, dx_px) % (2.0 * math.pi)
+            all_other_nodes.append((ang_w, dist_px))
+            if other_id not in inc_set and dist_px < 4.5 * r_px:
+                nearby_obstacles.append((ang_w, dist_px))
+
+    if len(inc_angles) == 0:
+        theta_star = 0.5 * math.pi
+        max_gap = 2.0 * math.pi
+        top_blocked = any(
+            _angular_diff(ang_w, theta_star) < 0.75
+            for ang_w, _ in nearby_obstacles
+        )
+        if top_blocked:
+            obs_angs = [ang_w for ang_w, _ in nearby_obstacles]
+            if len(obs_angs) == 1:
+                theta_star = (obs_angs[0] + math.pi) % (2.0 * math.pi)
+            else:
+                theta_star, max_gap = _largest_gap_midpoint(obs_angs, [], r_px)
+    elif len(inc_angles) == 1:
+        opp = (inc_angles[0] + math.pi) % (2.0 * math.pi)
+        opp_blocked = any(
+            _angular_diff(ang_w, opp) < 0.65 and dist_px < 3.8 * r_px
+            for ang_w, dist_px in nearby_obstacles
+        )
+        if not opp_blocked:
+            theta_star = opp
+            max_gap = 2.0 * math.pi
+        else:
+            combined = inc_angles + [ang_w for ang_w, _ in nearby_obstacles]
+            theta_star, max_gap = _largest_gap_midpoint(combined, [], r_px)
+    else:
+        theta_star, max_gap = _largest_gap_midpoint(
+            inc_angles, nearby_obstacles, r_px
+        )
+
+    kappa = 1.0
+    if max_gap < 0.5 * math.pi:
+        kappa = min(kappa, max(0.75, max_gap / (0.5 * math.pi)))
+    for ang_w, dist_px in all_other_nodes:
+        if _angular_diff(theta_star, ang_w) < 0.78 and dist_px < 3.6 * r_px:
+            kappa = min(kappa, max(0.75, dist_px / (3.6 * r_px)))
+    return theta_star, kappa
+
+
 def _draw_self_loop(
     ax: Any,
     pos_xy: tuple[float, float] | list[float],
+    node_area: float = 900.0,
+    theta: float = 0.5 * math.pi,
+    scale: float = 1.0,
     weight: Any = 1,
     edge_color: str = "black",
-    edge_width: float = 1.3,
+    edge_width: float = 1.5,
     font_size: int = 10,
-    span: float = 1.0,
-) -> None:
-    """Draw a self-loop arc above a node position on a Matplotlib axis.
+) -> tuple[float, float]:
+    """Draw a compact physical-point circular self-loop hugging a node rim.
+
+    Uses a composite `dpi_scale_trans + ScaledTranslation` transform so the
+    circular ring maintains exact physical proportions relative to `node_area`
+    regardless of figure aspect ratio or `xlim`/`ylim` scaling.
 
     Args:
         ax (Any): Matplotlib Axes instance.
-        pos_xy (tuple[float, float] | list[float]): Node (x, y) coordinates.
-        weight (Any): Loop multiplicity or charge tuple. Defaults to 1.
+        pos_xy (tuple[float, float] | list[float]): Node `(x, y)` coordinates.
+        node_area (float): Marker area of the host node in `pt^2`. Defaults to
+            `900.0`.
+        theta (float): Outward loop direction in radians. Defaults to `pi / 2`.
+        scale (float): Crowd scaling factor in `[0.75, 1.0]`. Defaults to `1.0`.
+        weight (Any): Loop multiplicity or charge tuple. Defaults to `1`.
         edge_color (str): Stroke color of the loop arc. Defaults to `"black"`.
         edge_width (float): Stroke width of the loop arc in points. Defaults to
-            `1.3`.
-        font_size (int): Font size for loop multiplicity text. Defaults to 10.
-        span (float): Coordinate span of the layout used to scale the loop.
-            Defaults to 1.0.
+            `1.5`.
+        font_size (int): Font size for loop multiplicity text. Defaults to `10`.
+
+    Returns:
+        tuple[float, float]: Physical `(radial_reach_pt, half_width_pt)` from
+        the node center for anti-clipping viewport padding.
     """
-    x, y = float(pos_xy[0]), float(pos_xy[1])
-    r = max(0.12 * span, 0.08)
-    arc = Arc(
-        (x, y + 0.65 * r),
-        width=0.9 * r,
-        height=1.1 * r,
-        angle=0.0,
-        theta1=200.0,
-        theta2=340.0,
+    x_u, y_u = float(pos_xy[0]), float(pos_xy[1])
+    r_node = max(0.5 * math.sqrt(max(float(node_area), 16.0)), 2.0)
+    r_loop = 0.62 * scale * r_node
+    d_center = (0.53 + 0.62 * scale) * r_node
+    r_clip = 0.95 * r_node
+
+    cos_alpha = (d_center**2 + r_loop**2 - r_clip**2) / (
+        2.0 * d_center * r_loop
+    )
+    cos_alpha = max(-0.999, min(0.999, cos_alpha))
+    half_span_deg = math.degrees(math.pi - math.acos(cos_alpha))
+    theta_deg = math.degrees(theta)
+
+    base_arc = Path.arc(theta_deg - half_span_deg, theta_deg + half_span_deg)
+    cx_pt = d_center * math.cos(theta)
+    cy_pt = d_center * math.sin(theta)
+    arc_pts = (
+        Affine2D()
+        .scale(r_loop)
+        .translate(cx_pt, cy_pt)
+        .transform_path(base_arc)
+    )
+
+    fig = ax.figure
+    offset_trans = (
+        Affine2D().scale(1.0 / 72.0)
+        + fig.dpi_scale_trans
+        + ScaledTranslation(x_u, y_u, ax.transData)
+    )
+    patch = PathPatch(
+        arc_pts,
+        facecolor="none",
         edgecolor=edge_color,
         lw=edge_width,
+        capstyle="round",
+        joinstyle="round",
+        zorder=2,
+        transform=offset_trans,
     )
-    # Draw full upper loop (theta1=-60 to 240) so top of loop is visible
-    arc.theta1 = -55.0
-    arc.theta2 = 235.0
-    ax.add_patch(arc)
+    ax.add_patch(patch)
+
+    label_extra_pt = 0.0
     if weight not in (1, (1, 1)):
         w_str = (
             f"{weight[0]},{weight[1]}"
             if isinstance(weight, tuple)
             else str(weight)
         )
-        ax.text(
-            x,
-            y + 1.3 * r,
+        eff_fs = max(font_size - 1, 6)
+        lbl_dist = d_center + r_loop + 0.55 * eff_fs + 2.0
+        ax.annotate(
             w_str,
+            xy=(x_u, y_u),
+            xytext=(
+                lbl_dist * math.cos(theta),
+                lbl_dist * math.sin(theta),
+            ),
+            textcoords="offset points",
             ha="center",
-            va="bottom",
-            fontsize=max(font_size - 1, 6),
+            va="center",
+            fontsize=eff_fs,
             color=edge_color,
+            zorder=4,
         )
+        label_extra_pt = 1.1 * eff_fs + 3.0
+
+    return d_center + r_loop + label_extra_pt, r_loop
+
+
+def _expand_axes_for_self_loops(
+    ax: Any,
+    loop_extents: list[tuple[tuple[float, float], float, float, float, float]],
+) -> None:
+    """Widen `xlim` and `ylim` if any self-loop tip approaches the axes frame.
+
+    Args:
+        ax (Any): Matplotlib Axes instance.
+        loop_extents (list[tuple]): Entries `(pos_xy, theta, reach_pt,
+            half_width_pt, r_node_pt)` for each rendered self-loop.
+    """
+    if not loop_extents:
+        return
+    fig = ax.figure
+    dpi = float(fig.dpi) if fig is not None else 100.0
+    bbox = ax.get_window_extent()
+    w_px = float(bbox.width)
+    h_px = float(bbox.height)
+    if w_px <= 10.0 or h_px <= 10.0:
+        return
+
+    x0, x1 = (float(v) for v in ax.get_xlim())
+    y0, y1 = (float(v) for v in ax.get_ylim())
+    if x1 <= x0 or y1 <= y0:
+        return
+
+    x_reqs: list[tuple[float, float, float]] = []
+    y_reqs: list[tuple[float, float, float]] = []
+    for (xu, yu), theta, reach_pt, hw_pt, r_node_pt in loop_extents:
+        pad_pt = max(0.75 * r_node_pt, 6.0)
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        ext_left_pt = (
+            max(
+                r_node_pt,
+                -cos_t * reach_pt + abs(sin_t) * hw_pt,
+            )
+            + pad_pt
+        )
+        ext_right_pt = (
+            max(
+                r_node_pt,
+                cos_t * reach_pt + abs(sin_t) * hw_pt,
+            )
+            + pad_pt
+        )
+        ext_bot_pt = (
+            max(
+                r_node_pt,
+                -sin_t * reach_pt + abs(cos_t) * hw_pt,
+            )
+            + pad_pt
+        )
+        ext_top_pt = (
+            max(
+                r_node_pt,
+                sin_t * reach_pt + abs(cos_t) * hw_pt,
+            )
+            + pad_pt
+        )
+
+        a_l = min((ext_left_pt * dpi / 72.0) / w_px, 0.42)
+        a_r = min((ext_right_pt * dpi / 72.0) / w_px, 0.42)
+        a_b = min((ext_bot_pt * dpi / 72.0) / h_px, 0.42)
+        a_t = min((ext_top_pt * dpi / 72.0) / h_px, 0.42)
+        x_reqs.append((float(xu), a_l, a_r))
+        y_reqs.append((float(yu), a_b, a_t))
+
+    for _ in range(2):
+        for xu, a_l, a_r in x_reqs:
+            if xu - x0 < a_l * (x1 - x0):
+                x0 = (xu - a_l * x1) / (1.0 - a_l)
+            if x1 - xu < a_r * (x1 - x0):
+                x1 = (xu - a_r * x0) / (1.0 - a_r)
+        for yu, a_b, a_t in y_reqs:
+            if yu - y0 < a_b * (y1 - y0):
+                y0 = (yu - a_b * y1) / (1.0 - a_b)
+            if y1 - yu < a_t * (y1 - y0):
+                y1 = (yu - a_t * y0) / (1.0 - a_t)
+
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
 
 
 def _resolve_quiver_layout(
@@ -388,14 +677,6 @@ def plot_quiver(
     }
     pos = _resolve_quiver_layout(quiver, layout=layout, layout_seed=layout_seed)
 
-    xs = [p[0] for p in pos.values()]
-    ys = [p[1] for p in pos.values()]
-    span = max(
-        (max(xs) - min(xs)) if len(xs) > 1 else 1.0,
-        (max(ys) - min(ys)) if len(ys) > 1 else 1.0,
-        1.0,
-    )
-
     def get_color(algebra: str) -> str:
         """Return the fill color corresponding to a gauge/flavor algebra.
 
@@ -439,13 +720,27 @@ def plot_quiver(
         override_size=flavor_node_size,
     )
 
+    node_area_map: dict[int, float] = {}
+    for idx, n in enumerate(gauge_nodes):
+        node_area_map[n] = (
+            float(gauge_sizes)
+            if isinstance(gauge_sizes, (int, float))
+            else float(gauge_sizes[idx])
+        )
+    for idx, n in enumerate(flavor_nodes):
+        node_area_map[n] = (
+            float(flavor_sizes)
+            if isinstance(flavor_sizes, (int, float))
+            else float(flavor_sizes[idx])
+        )
+
     if created_fig:
         fig, ax = plt.subplots(figsize=figsize or (8, 6))
     else:
         fig = ax.figure
 
     if gauge_nodes:
-        nx.draw_networkx_nodes(
+        g_coll = nx.draw_networkx_nodes(
             quiver.graph,
             pos,
             nodelist=gauge_nodes,
@@ -456,8 +751,9 @@ def plot_quiver(
             linewidths=0.8,
             ax=ax,
         )
+        g_coll.set_zorder(3)
     if flavor_nodes:
-        nx.draw_networkx_nodes(
+        f_coll = nx.draw_networkx_nodes(
             quiver.graph,
             pos,
             nodelist=flavor_nodes,
@@ -468,10 +764,11 @@ def plot_quiver(
             linewidths=0.8,
             ax=ax,
         )
+        f_coll.set_zorder(3)
 
     non_loop_edges = [(u, v) for u, v in quiver.graph.edges() if u != v]
     if non_loop_edges:
-        nx.draw_networkx_edges(
+        e_coll = nx.draw_networkx_edges(
             quiver.graph,
             pos,
             edgelist=non_loop_edges,
@@ -479,22 +776,44 @@ def plot_quiver(
             width=edge_width,
             ax=ax,
         )
+        if isinstance(e_coll, Iterable):
+            for artist in e_coll:
+                artist.set_zorder(1)
+        elif e_coll is not None:
+            e_coll.set_zorder(1)
 
+    ax.margins(0.2)
+
+    loop_extents: list[
+        tuple[tuple[float, float], float, float, float, float]
+    ] = []
     for u, v, d in quiver.graph.edges(data=True):
         if u == v and u in pos:
-            _draw_self_loop(
+            area_u = node_area_map.get(u, 900.0)
+            r_node_pt = max(0.5 * math.sqrt(max(area_u, 16.0)), 2.0)
+            theta_u, kappa_u = _choose_self_loop_angle(
+                ax, quiver.graph, pos, u, r_node_pt
+            )
+            reach_pt, hw_pt = _draw_self_loop(
                 ax,
                 pos[u],
+                node_area=area_u,
+                theta=theta_u,
+                scale=kappa_u,
                 weight=d.get("weight", 1),
                 edge_color=edge_color,
                 edge_width=edge_width,
                 font_size=font_size,
-                span=span,
             )
+            loop_extents.append((pos[u], theta_u, reach_pt, hw_pt, r_node_pt))
 
-    nx.draw_networkx_labels(
+    _expand_axes_for_self_loops(ax, loop_extents)
+
+    lbl_artists = nx.draw_networkx_labels(
         quiver.graph, pos, labels=labels, font_size=font_size, ax=ax
     )
+    for txt in lbl_artists.values():
+        txt.set_zorder(4)
 
     edge_labels: dict[tuple[int, int], Any] = {}
     for u, v, d in quiver.graph.edges(data=True):
@@ -510,13 +829,15 @@ def plot_quiver(
             edge_labels[(u, v)] = w
 
     if edge_labels:
-        nx.draw_networkx_edge_labels(
+        elbl_artists = nx.draw_networkx_edge_labels(
             quiver.graph,
             pos,
             edge_labels=edge_labels,
             ax=ax,
             font_size=font_size,
         )
+        for txt in elbl_artists.values():
+            txt.set_zorder(4)
 
     should_show_legend = (
         show_legend
@@ -534,7 +855,6 @@ def plot_quiver(
         )
         ax.legend(handles=handles, loc="best", fontsize=max(font_size - 1, 8))
 
-    ax.margins(0.2)
     if title is not None:
         ax.set_title(title)
     if filename is not None:
