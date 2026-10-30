@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python examples/01_quiver_construction_and_manipulation.py
+# > uv run python tutorials/01_quiver_construction_and_manipulation.py
 # > ```
 #
 # Every public class and function in `mqtools` is hoisted to the root namespace

@@ -3,7 +3,7 @@
 # %% [markdown]
 # # Tutorial 00: Configuring `mqtools`, `uv` Kernels, and Display Conventions
 #
-# Every tutorial in `examples/` is distributed in two synchronized formats:
+# Every tutorial in `tutorials/` is distributed in two synchronized formats:
 # 1. A cell-formatted Python script (`00_configure_mqtools.py` delimited by
 #    `# %%` markers) for terminal execution or interactive cell stepping in
 #    VS Code, Cursor, Antigravity, and PyCharm.
@@ -31,7 +31,7 @@
 # uv run python -m ipykernel install --user \
 #     --name mqtools --display-name "Python 3 (mqtools)"
 # ```
-# Every `.ipynb` in `examples/` embeds `"display_name": "Python 3 (mqtools)"` in
+# Every `.ipynb` in `tutorials/` embeds `"display_name": "Python 3 (mqtools)"` in
 # its notebook metadata. Once registered, JupyterLab, Jupyter Notebook, VS Code,
 # Cursor, Antigravity, PyCharm, and Zed bind to `.venv/bin/python` upon opening
 # the file.
@@ -49,7 +49,7 @@
 #   (or **Python 3 (mqtools)**).
 # - **From the terminal**:
 #   ```bash
-#   uv run python examples/00_configure_mqtools.py
+#   uv run python tutorials/00_configure_mqtools.py
 #   ```
 #
 # Run the cell below to verify that your active Python interpreter and `mqtools`

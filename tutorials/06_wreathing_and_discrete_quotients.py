@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python examples/06_wreathing_and_discrete_quotients.py
+# > uv run python tutorials/06_wreathing_and_discrete_quotients.py
 # > ```
 #
 # When a $3\text{d}$ $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$ admits a

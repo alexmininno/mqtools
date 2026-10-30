@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python examples/02_quiver_topology_diagnostics_and_automorphisms.py
+# > uv run python tutorials/02_quiver_topology_diagnostics_and_automorphisms.py
 # > ```
 #
 # For a $3\text{d}\;\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the local

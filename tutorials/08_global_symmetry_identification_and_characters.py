@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python examples/08_global_symmetry_identification_and_characters.py
+# > uv run python tutorials/08_global_symmetry_identification_and_characters.py
 # > ```
 #
 # ## 1. Weyl Characters, Star Products, and Weight-Space Extraction

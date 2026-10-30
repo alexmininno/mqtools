@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python examples/03_hilbert_series_and_series_result_workflows.py
+# > uv run python tutorials/03_hilbert_series_and_series_result_workflows.py
 # > ```
 #
 # For a $3\text{d}\;\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the

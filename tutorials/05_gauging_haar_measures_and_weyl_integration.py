@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python examples/05_gauging_haar_measures_and_weyl_integration.py
+# > uv run python tutorials/05_gauging_haar_measures_and_weyl_integration.py
 # > ```
 #
 # This tutorial covers the continuous Molien--Weyl contour integration and

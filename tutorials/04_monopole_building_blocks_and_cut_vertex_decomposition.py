@@ -12,7 +12,7 @@
 # > To execute the companion script from the terminal, run:
 # > ```bash
 # > uv run python \
-# >   examples/04_monopole_building_blocks_and_cut_vertex_decomposition.py
+# >   tutorials/04_monopole_building_blocks_and_cut_vertex_decomposition.py
 # > ```
 #
 # The high-level Coulomb branch evaluator `q.coulomb_hs(...)` (and

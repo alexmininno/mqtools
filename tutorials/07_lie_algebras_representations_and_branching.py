@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python examples/07_lie_algebras_representations_and_branching.py
+# > uv run python tutorials/07_lie_algebras_representations_and_branching.py
 # > ```
 #
 # Semisimple and reductive Lie algebras govern the flavor symmetries, gauge
