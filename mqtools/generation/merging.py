@@ -209,7 +209,12 @@ class TRhoSigmaMerger:
                     if u in mapping and v in mapping:
                         merged_edges.append((mapping[u], mapping[v], w))
 
-        q = Quiver(merged_nodes, merged_edges, strict=False)
+        g_type = (
+            "OS"
+            if any(n.algebra in ("SO", "USp") for n in merged_nodes)
+            else "A"
+        )
+        q = Quiver(merged_nodes, merged_edges, strict=False, graph_type=g_type)
         q.generating_partitions = [list(p) for p in partitions]
         return q
 

@@ -7,6 +7,7 @@ transitions.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Generator, Iterable
 from typing import Any
 
@@ -54,13 +55,33 @@ def _canonical_slice_algebra(label: str) -> str:
         return norm
 
 
+def _extract_token_rank(label: str) -> int | None:
+    """Extract the explicit Cartan rank from a slice or algebra label.
+
+    Args:
+        label (str): Slice or Lie group label string.
+
+    Returns:
+        int | None: Parsed integer Cartan rank if explicitly specified, or
+            `None` for unranked family prefixes such as `"A"` or `"D"`.
+    """
+    canon = _canonical_slice_algebra(label)
+    match = re.match(r"^[a-z]+(\d+)$", canon)
+    if match:
+        return int(match.group(1))
+    return None
+
+
 def _find_match_by_name(
     matches: Iterable[SubtractionMatch], query: str
 ) -> SubtractionMatch:
     """Find the first SubtractionMatch matching `query` by slice/group name.
 
     Checks exact case-insensitive equality first, then affine/OS-stripped token
-    equality, and finally canonical Cartan algebra equivalence.
+    equality, and finally canonical Cartan algebra equivalence. Queries ending
+    in `"^(1)"` strictly match affine templates ending in `"^(1)"`, while
+    queries without `"^(1)"` prioritize non-affine templates before falling
+    back to affine ones.
 
     Args:
         matches (Iterable[SubtractionMatch]): Candidate matches to search.
@@ -74,18 +95,26 @@ def _find_match_by_name(
         ValueError: If no match corresponds to `query`.
     """
     match_list = list(matches)
-    q_exact = query.strip().lower()
+    q_strip = query.strip()
+    q_exact = q_strip.lower()
     for m in match_list:
         if m.name.strip().lower() == q_exact:
             return m
 
+    if q_strip.endswith("^(1)"):
+        candidates = [m for m in match_list if m.name.strip().endswith("^(1)")]
+    else:
+        non_aff = [m for m in match_list if not m.name.strip().endswith("^(1)")]
+        aff = [m for m in match_list if m.name.strip().endswith("^(1)")]
+        candidates = non_aff + aff
+
     q_norm = _normalize_slice_token(query)
-    for m in match_list:
+    for m in candidates:
         if _normalize_slice_token(m.name) == q_norm:
             return m
 
     q_canon = _canonical_slice_algebra(query)
-    for m in match_list:
+    for m in candidates:
         if _canonical_slice_algebra(m.name) == q_canon:
             return m
 
@@ -286,6 +315,15 @@ class SubtractionMatch(tuple):
         return self._deformer
 
     @property
+    def transition(self) -> str:
+        """Alias for `name` identifying the transition slice or template.
+
+        Returns:
+            str: Slice or template algebra name.
+        """
+        return self.name
+
+    @property
     def result(self) -> Quiver | None:
         """Returns the resulting quiver after applying the subtraction.
 
@@ -295,6 +333,71 @@ class SubtractionMatch(tuple):
         if self._result is None and self._deformer is not None:
             self._result = self.apply()
         return self._result
+
+    @property
+    def quiver(self) -> Quiver | None:
+        """Alias for `result` returning the child quiver after subtraction.
+
+        Returns:
+            Quiver | None: Resulting quiver after subtraction, or None.
+        """
+        return self.result
+
+    @property
+    def delta_cb(self) -> int | float | None:
+        """Return the Coulomb branch dimension drop across this transition.
+
+        Evaluates `parent.dim_cb() - result.dim_cb()`.
+
+        Returns:
+            int | float | None: Quaternionic Coulomb branch dimension drop, or
+                `None` if the parent deformer or resulting quiver is absent.
+        """
+        if self._deformer is None:
+            return None
+        res = self.result
+        if res is None:
+            return None
+        diff = self._deformer.quiver.dim_cb() - res.dim_cb()
+        return int(diff) if diff == int(diff) else diff
+
+    @property
+    def delta_hb(self) -> int | float | None:
+        """Return the Higgs branch dimension drop across this transition.
+
+        Evaluates `parent.dim_hb() - result.dim_hb()`.
+
+        Returns:
+            int | float | None: Quaternionic Higgs branch dimension drop, or
+                `None` if the parent deformer or resulting quiver is absent.
+        """
+        if self._deformer is None:
+            return None
+        res = self.result
+        if res is None:
+            return None
+        diff = self._deformer.quiver.dim_hb() - res.dim_hb()
+        return int(diff) if diff == int(diff) else diff
+
+    def summary(self) -> str:
+        """Return a concise single-line physical summary of the transition.
+
+        Returns:
+            str: Human-readable transition summary including branch dimensions
+                when a parent deformer and resulting quiver are available.
+        """
+        mult_str = f" (x{self.multiplicity})" if self.multiplicity != 1 else ""
+        if self._deformer is not None:
+            res = self.result
+            if res is not None:
+                p = self._deformer.quiver
+                return (
+                    f"{self.name}{mult_str} [{self.mode}] on nodes "
+                    f"{self.nodes}: dim_cb {int(p.dim_cb())} -> "
+                    f"{int(res.dim_cb())}, dim_hb {int(p.dim_hb())} -> "
+                    f"{int(res.dim_hb())}"
+                )
+        return f"{self.name}{mult_str} [{self.mode}] on nodes {self.nodes}"
 
     def apply(self, **kwargs: Any) -> Quiver | None:
         """Execute this subtraction on the parent quiver and return the result.
@@ -358,9 +461,10 @@ class SubtractionMatchList(list):
     """List of `SubtractionMatch` returned by `find_subtractions`.
 
     Subclasses `list` to preserve iteration, indexing, slicing, and boolean
-    length checks while providing lookup helpers (`.names`, `.by_name`,
-    `filter`), batch application (`apply_all`), and HTML table rendering in
-    Jupyter notebooks.
+    length checks while providing lookup helpers (`.names`, `.transitions`,
+    `.by_name`, `.by_transition`, string indexing `matches["A2"]`, `filter`),
+    batch application (`apply_all`, `.results`, `.quivers`), and HTML table
+    rendering in Jupyter notebooks.
     """
 
     @property
@@ -371,6 +475,15 @@ class SubtractionMatchList(list):
             list[str]: Ordered list of slice/template names.
         """
         return [m.name for m in self]
+
+    @property
+    def transitions(self) -> list[str]:
+        """Alias for `names` returning all transition labels in order.
+
+        Returns:
+            list[str]: Ordered list of transition slice/template names.
+        """
+        return self.names
 
     @property
     def by_name(self) -> dict[str, SubtractionMatch]:
@@ -388,6 +501,90 @@ class SubtractionMatchList(list):
             if norm not in out:
                 out[norm] = m
         return out
+
+    @property
+    def by_transition(self) -> dict[str, SubtractionMatch]:
+        """Alias for `by_name` mapping transition names to matches.
+
+        Returns:
+            dict[str, SubtractionMatch]: Dictionary mapping transition labels
+                to `SubtractionMatch` instances.
+        """
+        return self.by_name
+
+    @property
+    def results(self) -> list[Quiver]:
+        """Return all child quivers produced by applying every match.
+
+        Returns:
+            list[Quiver]: Resulting subtracted or deformed quivers.
+        """
+        return self.apply_all()
+
+    @property
+    def quivers(self) -> list[Quiver]:
+        """Alias for `results` returning all evaluated child quivers.
+
+        Returns:
+            list[Quiver]: Resulting subtracted or deformed quivers.
+        """
+        return self.results
+
+    def __getitem__(
+        self,
+        key: int | slice | str,  # type: ignore[override]
+    ) -> SubtractionMatch | SubtractionMatchList:
+        """Index by integer, slice, or transition slice/algebra name.
+
+        Args:
+            key (int | slice | str): Zero-based integer index, slice object,
+                or slice/algebra string such as `"A2"` or `"E6^(1)"`.
+
+        Returns:
+            SubtractionMatch | SubtractionMatchList: Matched item or sliced
+                `SubtractionMatchList`.
+
+        Raises:
+            KeyError: If `key` is a string that matches no element.
+            IndexError: If `key` is an out-of-range integer index.
+        """
+        if isinstance(key, str):
+            try:
+                return _find_match_by_name(self, key)
+            except ValueError as exc:
+                raise KeyError(str(exc)) from exc
+        if isinstance(key, slice):
+            return SubtractionMatchList(super().__getitem__(key))
+        return super().__getitem__(key)
+
+    def __contains__(self, item: object) -> bool:
+        """Check membership of a `SubtractionMatch` or slice name string.
+
+        Args:
+            item (object): `SubtractionMatch` instance or slice/algebra name
+                string.
+
+        Returns:
+            bool: `True` if `item` matches an entry in this list.
+        """
+        if isinstance(item, str):
+            try:
+                _find_match_by_name(self, item)
+                return True
+            except ValueError:
+                return False
+        return super().__contains__(item)
+
+    def summary(self) -> str:
+        """Return a multi-line physical summary of all matches in the list.
+
+        Returns:
+            str: Indexed multi-line summary string, or `"No matches."` when
+                empty.
+        """
+        if not self:
+            return "No matches."
+        return "\n".join(f"[{idx}] {m.summary()}" for idx, m in enumerate(self))
 
     def filter(
         self, name: str | None = None, mode: str | None = None
@@ -407,14 +604,26 @@ class SubtractionMatchList(list):
             mode_low = mode.strip().lower()
             items = [m for m in items if m.mode.lower() == mode_low]
         if name is not None:
+            name_strip = name.strip()
             q_norm = _normalize_slice_token(name)
             q_canon = _canonical_slice_algebra(name)
-            items = [
+            matched = [
                 m
                 for m in items
                 if _normalize_slice_token(m.name) == q_norm
                 or _canonical_slice_algebra(m.name) == q_canon
             ]
+            if name_strip.endswith("^(1)"):
+                items = [m for m in matched if m.name.strip().endswith("^(1)")]
+            else:
+                non_aff = [
+                    m for m in matched if not m.name.strip().endswith("^(1)")
+                ]
+                items = (
+                    non_aff
+                    if non_aff
+                    else [m for m in matched if m.mode != "deform"]
+                )
         return SubtractionMatchList(items)
 
     def apply_all(self, **kwargs: Any) -> list[Quiver]:
@@ -460,8 +669,8 @@ class BaseDeformer:
     """Base class for Quiver deformations and subtractions.
 
     This class provides shared logic for identifying subquivers and matching
-    them against finite or affine Dynkin templates. It is intended to be
-    subclassed by specific deformation implementations (e.g.,
+    them against finite, affine, or custom quiver templates. It is intended to
+    be subclassed by specific deformation implementations (e.g.,
     `QuiverSubtraction`, `QuiverDeformer`).
     """
 
@@ -487,37 +696,100 @@ class BaseDeformer:
         algebra: str | list[str] | None = None,
         include_affine: bool = True,
         include_finite: bool = False,
+        templates: (
+            Quiver
+            | list[tuple[str, Quiver]]
+            | list[Quiver]
+            | str
+            | list[str]
+            | None
+        ) = None,
     ) -> list[tuple[str, Quiver]]:
-        """Retrieves and sorts Dynkin quiver templates based on criteria.
+        """Retrieves and sorts Dynkin or custom quiver templates.
+
+        When both `include_finite` and `include_affine` are enabled and
+        `algebra` is specified, tokens ending in `"^(1)"` route exclusively to
+        affine Dynkin templates, explicitly ranked non-affine tokens (such as
+        `"D5"` or `"A6"`) route exclusively to finite Dynkin templates, and
+        unranked family letters (such as `"A"` or `"D"`) route to both.
 
         Args:
             rank_limit (int): The maximum rank (size) of the templates to
                 generate.
-            algebra (Union[str, List[str]], optional): Specific algebra
-                families to include (e.g., 'A', 'D', 'E'). If None, all are
-                included.
+            algebra (str | list[str] | None, optional): Specific algebra
+                families or slice labels to include (e.g., `'A'`, `'D5'`,
+                `'E6^(1)'`). If `None`, all are included.
             include_affine (bool): Whether to include affine Dynkin diagrams.
-                Defaults to True.
+                Defaults to `True`.
             include_finite (bool): Whether to include finite Dynkin diagrams.
-                Defaults to False.
+                Defaults to `False`.
+            templates (Quiver | list | str | None, optional): Optional custom
+                template quiver(s), `(name, Quiver)` pairs, or slice label(s).
+                Defaults to `None`.
 
         Returns:
-            List[Tuple[str, Quiver]]: A sorted list of tuples containing the
-                template name and the `Quiver` object.
+            list[tuple[str, Quiver]]: A sorted list of `(name, Quiver)` pairs.
         """
-        templates = []
-        if include_finite:
-            templates.extend(
-                list(DynkinDiagram.get_templates(rank_limit, algebra))
-            )
-        if include_affine:
-            templates.extend(
-                list(AffineDynkinQuivers.get_templates(rank_limit, algebra))
-            )
+        if templates is not None:
+            if isinstance(templates, Quiver):
+                return [("custom", templates)]
+            if isinstance(templates, str):
+                algebra = templates
+            elif isinstance(templates, list):
+                if not templates:
+                    return []
+                if isinstance(templates[0], str):
+                    algebra = list(templates)  # type: ignore[arg-type]
+                elif isinstance(templates[0], Quiver):
+                    return [
+                        (f"custom_{idx}", q)
+                        for idx, q in enumerate(templates)  # type: ignore[arg-type]
+                    ]
+                else:
+                    return list(templates)  # type: ignore[arg-type]
 
-        # Sort by algebra priority
-        templates.sort(key=lambda t: sort_algebra_labels([t[0]])[0])
-        return templates
+        eff_limit = rank_limit
+        if algebra is not None:
+            alg_list = [algebra] if isinstance(algebra, str) else list(algebra)
+            for tok in alg_list:
+                parsed_r = _extract_token_rank(tok)
+                if parsed_r is not None and parsed_r > eff_limit:
+                    eff_limit = parsed_r
+
+        resolved: list[tuple[str, Quiver]] = []
+        if include_finite and include_affine and algebra is not None:
+            alg_items = [algebra] if isinstance(algebra, str) else list(algebra)
+            fin_algs: list[str] = []
+            aff_algs: list[str] = []
+            for tok in alg_items:
+                s = tok.strip()
+                if s.endswith("^(1)"):
+                    aff_algs.append(s)
+                elif _extract_token_rank(s) is not None:
+                    fin_algs.append(s)
+                else:
+                    fin_algs.append(s)
+                    aff_algs.append(s)
+            if fin_algs:
+                resolved.extend(
+                    list(DynkinDiagram.get_templates(eff_limit, fin_algs))
+                )
+            if aff_algs:
+                resolved.extend(
+                    list(AffineDynkinQuivers.get_templates(eff_limit, aff_algs))
+                )
+        else:
+            if include_finite:
+                resolved.extend(
+                    list(DynkinDiagram.get_templates(eff_limit, algebra))
+                )
+            if include_affine:
+                resolved.extend(
+                    list(AffineDynkinQuivers.get_templates(eff_limit, algebra))
+                )
+
+        resolved.sort(key=lambda t: sort_algebra_labels([t[0]])[0])
+        return resolved
 
     def _match_subgraph(
         self, subquiver: SubQuiver, template: Quiver
@@ -535,7 +807,6 @@ class BaseDeformer:
             dict: A mapping dictionary of the form
                 `{parent_node_idx: template_node_idx}`.
         """
-        # Match by connectivity and edge weights
         em = nx.isomorphism.numerical_edge_match("weight", 1)
         sub_g = getattr(subquiver, "subgraph", subquiver.graph)
         template_g = template.graph
@@ -546,43 +817,68 @@ class BaseDeformer:
             yield from matcher.isomorphisms_iter()
 
     def _is_physically_valid(self, subquiver: SubQuiver) -> bool:
-        """Checks if the subquiver contains a physical (non-rebalancing) node.
+        """Check whether the subquiver contains only gauge nodes and >=1 core.
 
-        A subquiver consisting entirely of rebalancing nodes (U(1) gauge
-        nodes added during previous subtractions) is usually not physically
-        meaningful to subtract again.
+        Rejects any subquiver that includes a flavor node (`is_flavor == True`)
+        or consists exclusively of rebalancing gauge nodes
+        (`is_rebalancing == True`) inserted by prior subtractions.
 
         Args:
-            subquiver (SubQuiver): The subquiver to check.
+            subquiver (SubQuiver): The candidate subquiver to check.
 
         Returns:
-            bool: True if it contains at least one physical node, False
-                otherwise.
+            bool: `True` if every node is a gauge node and at least one node is
+                not a rebalancing node; `False` otherwise.
         """
+        has_non_rebalancing = False
         for q_idx in subquiver.node_indices:
             q_node = self.quiver.graph.nodes[q_idx]["data"]
+            if q_node.is_flavor:
+                return False
             if not q_node.is_rebalancing:
-                return True
-        return False
+                has_non_rebalancing = True
+        return has_non_rebalancing
 
     def _find_external_legs(self) -> list[list[int]]:
-        """Traces the quiver graph to extract all external legs.
+        """Trace the gauge subgraph to extract all external gauge legs.
 
-        An external leg constitutes a one-dimensional sub-quiver extending
-        from a leaf node to the nearest junction node. We initiate a
-        depth-first search starting from every node n_i with degree
-        deg(n_i) = 1. The walk proceeds strictly along adjacent nodes n_j
-        satisfying deg(n_j) <= 2. It terminates immediately upon intersecting
-        a junction node n_k where deg(n_k) > 2.
+        An external leg is a one-dimensional chain of gauge nodes extending
+        from a gauge leaf (`deg_gauge(n_i) == 1`, or `0` for an isolated single
+        gauge node) along gauge spine nodes (`deg_gauge(n_j) <= 2`) until
+        terminating at a gauge junction (`deg_gauge(n_k) > 2`) or another gauge
+        leaf. Flavor nodes (`is_flavor == True`) are excluded from degree
+        counts and path traversal.
 
         Returns:
-            List[List[int]]: A collection of paths, explicitly delineating
-                the topological sequence n_i -> ... -> n_k for each leg.
+            list[list[int]]: Ordered paths `[n_leaf, ..., n_end]` for each
+                external gauge leg.
         """
-        legs = []
+        legs: list[list[int]] = []
         g = self.quiver.graph
+        gauge_nodes = {n for n in g.nodes() if not g.nodes[n]["data"].is_flavor}
+        if not gauge_nodes:
+            return legs
 
-        leaf_nodes = [n for n in g.nodes() if g.degree(n) == 1]
+        def gauge_deg(node_id: int) -> int:
+            """Count non-flavor gauge neighbors of `node_id`.
+
+            Args:
+                node_id (int): Vertex identifier in `self.quiver.graph`.
+
+            Returns:
+                int: Number of adjacent gauge vertices.
+            """
+            return sum(1 for nb in g.neighbors(node_id) if nb in gauge_nodes)
+
+        leaf_nodes = [
+            n
+            for n in g.nodes()
+            if n in gauge_nodes
+            and (
+                gauge_deg(n) == 1
+                or (len(gauge_nodes) == 1 and gauge_deg(n) == 0)
+            )
+        ]
 
         for leaf in leaf_nodes:
             current = leaf
@@ -591,7 +887,9 @@ class BaseDeformer:
 
             while True:
                 neighbors = [
-                    n for n in g.neighbors(current) if n not in visited
+                    n
+                    for n in g.neighbors(current)
+                    if n in gauge_nodes and n not in visited
                 ]
                 if not neighbors:
                     break
@@ -600,7 +898,7 @@ class BaseDeformer:
                 path.append(next_node)
                 visited.add(next_node)
 
-                if g.degree(next_node) > 2:
+                if gauge_deg(next_node) > 2:
                     break
 
                 current = next_node

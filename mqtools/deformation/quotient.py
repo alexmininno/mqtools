@@ -78,6 +78,14 @@ class BaseQuotientSubtraction(BaseDeformer):
         # 2. Get external legs of the target quiver
         q_legs = self._find_external_legs()
         q_g = self.quiver.graph
+        t_is_os = template.graph_type == "OS" or any(
+            n.algebra in ("SO", "USp") for n in template.nodes
+        )
+        q_is_os = self.quiver.graph_type == "OS" or any(
+            not n.is_flavor and n.algebra in ("SO", "USp")
+            for n in self.quiver.nodes
+        )
+        enforce_os = t_is_os or q_is_os
 
         # DFS to find paths in target matching the template length
         def find_paths(
@@ -85,11 +93,10 @@ class BaseQuotientSubtraction(BaseDeformer):
         ):
             """Traces parent paths matching template length via DFS.
 
-            This topological trace enforces two strict conditions. Edges
-            traversed between parent nodes have unit weight, restricting paths
-            to simply-laced connections. The trace also enforces the Junction
-            Rule: if a parent node q is a junction (deg(q) > 2), the
-            corresponding template node t must satisfy rank(t) <= 2.
+            Enforces unit-weight simply-laced gauge edges, excludes flavor
+            nodes, checks orthosymplectic algebra and parity alignment when
+            applicable, and applies the Junction Rule (`rank(t) <= 2` whenever
+            `deg_gauge(q) > 2`).
 
             Args:
                 quiver (int): Current node index in the parent quiver.
@@ -103,40 +110,49 @@ class BaseQuotientSubtraction(BaseDeformer):
                 dict: Completed mapping dictionary once sequence reaches full
                     template length.
             """
-            if path_idx == len(t_path):
-                yield current_mapping
+            q_data = q_g.nodes[quiver]["data"]
+            if q_data.is_flavor:
                 return
 
             t_node = t_path[path_idx]
-            current_mapping[quiver] = t_node
-            visited.add(quiver)
+            t_data = t_g.nodes[t_node]["data"]
 
-            # Check Junction Rule: if quiver is a junction, t_node must
-            # be trailing rank <= 2.
-            # For a linear template 1..n..1, trailing means after the peak.
-            # We approximate this physically: if degree > 2, t_rank must
-            # be <= 2.
-            # (A rigorous check would ensure it's on the descending slope,
-            # but rank <= 2 is standard)
-            if q_g.degree(quiver) > 2 and t_g.nodes[t_node]["data"].rank > 2:
-                visited.remove(quiver)
+            if enforce_os and (
+                q_data.algebra != t_data.algebra
+                or q_data.N < t_data.N
+                or (q_data.N - t_data.N) % 2 != 0
+            ):
                 return
 
-            # Continue to neighbors
+            gauge_deg = sum(
+                1
+                for nb in q_g.neighbors(quiver)
+                if not q_g.nodes[nb]["data"].is_flavor
+            )
+            if gauge_deg > 2 and t_data.rank > 2:
+                return
+
+            next_mapping = current_mapping.copy()
+            next_mapping[quiver] = t_node
+            if path_idx == len(t_path) - 1:
+                yield next_mapping
+                return
+
+            next_visited = visited | {quiver}
+
+            # Continue to gauge neighbors along unit-weight edges
             for neighbor in q_g.neighbors(quiver):
-                # Single edge rule: edge weight must be 1
                 if (
-                    neighbor not in visited
+                    neighbor not in next_visited
+                    and not q_g.nodes[neighbor]["data"].is_flavor
                     and q_g[quiver][neighbor].get("weight", 1) == 1
                 ):
                     yield from find_paths(
                         neighbor,
                         path_idx + 1,
-                        current_mapping.copy(),
-                        visited.copy(),
+                        next_mapping,
+                        next_visited,
                     )
-
-            visited.remove(quiver)
 
         seen_mappings = []
         for leg in q_legs:
@@ -177,6 +193,10 @@ class BaseQuotientSubtraction(BaseDeformer):
         is_os = (
             isinstance(self, OrthosymplecticQuotientSubtraction)
             or self.quiver.graph_type == "OS"
+            or any(
+                not n.is_flavor and n.algebra in ("SO", "USp")
+                for n in self.quiver.nodes
+            )
         )
         if templates is None:
             alg = algebra
@@ -379,6 +399,7 @@ class BaseQuotientSubtraction(BaseDeformer):
         subquiver: (
             list[SubQuiver]
             | SubQuiver
+            | Quiver
             | SubtractionMatch
             | dict[int, int]
             | str
@@ -386,6 +407,7 @@ class BaseQuotientSubtraction(BaseDeformer):
         ),
         template: Quiver | None = None,
         *,
+        mapping: dict[int, int] | None = None,
         rank_limit: int = 10,
         keep_connected: bool = False,
     ) -> Quiver:
@@ -395,13 +417,16 @@ class BaseQuotientSubtraction(BaseDeformer):
         union of the moduli spaces.
 
         Args:
-            subquiver (list[SubQuiver] | SubQuiver | SubtractionMatch | dict):
+            subquiver (list[SubQuiver] | SubQuiver | Quiver | SubtractionMatch):
                 Target quotient subtraction specification:
                 - `SubtractionMatch`: applied directly.
                 - `str`: quotient group/algebra name (e.g. `"SU(2)"`,
                   `"USp(4)"`), automatically matched against
                   `find_subtractions`.
                 - `int`: 0-based index into `find_subtractions`.
+                - `Quiver`: standalone quotient template quiver matched
+                  against `find_subtractions` (or applied directly when
+                  `mapping` is supplied).
                 - `dict[int, int]`: explicit node map `{q_idx: t_idx}` paired
                   with `template`.
                 - `SubQuiver` or `list[SubQuiver]`: matched subquiver
@@ -409,6 +434,9 @@ class BaseQuotientSubtraction(BaseDeformer):
             template (Quiver | None, optional): The quotient template quiver
                 to subtract when `subquiver` is a `SubQuiver` (list) or
                 mapping `dict`. Defaults to `None`.
+            mapping (dict[int, int] | None, optional): Explicit node mapping
+                `{q_idx: t_idx}` when `subquiver` is a standalone `Quiver`
+                template. Defaults to `None`.
             rank_limit (int): Maximum template rank when resolving `subquiver`
                 by `str` or `int`. Defaults to 10.
             keep_connected (bool): Connectivity filter when resolving
@@ -420,7 +448,7 @@ class BaseQuotientSubtraction(BaseDeformer):
         Raises:
             ValueError: If `template` is omitted when applying a raw mapping
                 or `SubQuiver`, if a `SubQuiver` lacks a node mapping, or if a
-                string `subquiver` name matches no valid subtraction.
+                string or template `subquiver` matches no valid subtraction.
         """
         if isinstance(subquiver, SubtractionMatch):
             template = subquiver.template
@@ -462,6 +490,26 @@ class BaseQuotientSubtraction(BaseDeformer):
                     "SubQuiver."
                 )
             sub_list = [subquiver]
+        elif isinstance(subquiver, Quiver):
+            template = subquiver
+            if mapping is not None:
+                indices = list(mapping.keys())
+                subgraph = self.quiver.graph.subgraph(indices).copy()
+                sub_list = [
+                    SubQuiver(self.quiver, indices, subgraph, mapping=mapping)
+                ]
+            else:
+                matches = self.find_subtractions(
+                    templates=subquiver,
+                    keep_connected=keep_connected,
+                    rank_limit=rank_limit,
+                )
+                if not matches:
+                    raise ValueError(
+                        "No valid quotient subtraction found for the "
+                        "provided template Quiver."
+                    )
+                return self.apply_subtraction(matches[0])
         else:
             if template is None:
                 raise ValueError(
@@ -471,6 +519,10 @@ class BaseQuotientSubtraction(BaseDeformer):
             sub_list = list(subquiver)
 
         result_quivers = []
+        is_os = self.quiver.graph_type == "OS" or any(
+            not n.is_flavor and n.algebra in ("SO", "USp")
+            for n in self.quiver.nodes
+        )
 
         for sub in sub_list:
             if getattr(sub, "mapping", None) is None:
@@ -478,12 +530,23 @@ class BaseQuotientSubtraction(BaseDeformer):
                     "SubQuiver must have mapping. Use find_subtractions."
                 )
 
-            mapping = sub.mapping
-            # For quotient quiver subtraction, target must be unframed.
-            result = self.quiver.unframe()
+            sub_map = dict(sub.mapping)
+            if is_os:
+                result = copy.deepcopy(self.quiver)
+            elif any(n.is_flavor for n in self.quiver.nodes):
+                gauge_map: dict[int, int] = {}
+                g_cnt = 0
+                for idx, nd in enumerate(self.quiver.nodes):
+                    if not nd.is_flavor:
+                        gauge_map[idx] = g_cnt
+                        g_cnt += 1
+                result = self.quiver.unframe()
+                sub_map = {gauge_map[q_i]: t_i for q_i, t_i in sub_map.items()}
+            else:
+                result = copy.deepcopy(self.quiver)
 
             # Rank Subtraction
-            for q_idx, t_idx in mapping.items():
+            for q_idx, t_idx in sub_map.items():
                 t_rank = template.graph.nodes[t_idx]["data"].rank
                 result.graph.nodes[q_idx]["data"].rank -= t_rank
 
@@ -493,8 +556,6 @@ class BaseQuotientSubtraction(BaseDeformer):
                 if not result.graph.nodes[i]["data"].is_flavor
             ]
 
-            # We assume result excess is 0 for unframed nodes, but original
-            # excess must be tracked from before rank reduction.
             original_excess = {
                 i: result.graph.nodes[i]["data"].excess_number
                 for i in remaining_nodes
@@ -531,7 +592,7 @@ class BaseQuotientSubtraction(BaseDeformer):
             edges.append((u, v, data.get("weight", 1)))
 
         final_quiver = self.quiver.__class__(
-            nodes, edges, graph_type=self.quiver.graph_type
+            nodes, edges, graph_type=result_quivers[0].graph_type
         )
         return final_quiver
 
@@ -713,6 +774,7 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
                 pre-subtraction topological excess.
         """
         # Adds a C1 (USp(2)) gauge node
+        quiver.graph_type = "OS"
         c1_idx = quiver.n
         # rank=1 for USp means USp(2), which is C1
         c1_node = QuiverNode(rank=1, algebra="USp", is_rebalancing=True)

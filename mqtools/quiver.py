@@ -1288,64 +1288,123 @@ class Quiver(CoreQuiver):
         """
         return self.deformer_diagram(build=build, **kwargs)
 
+    def _prepare_for_deformation(self) -> Quiver:
+        """Prepare a copy of the quiver for subtraction or quotient engines.
+
+        Unitary framed quivers are mapped to their unframed form via
+        `unframe()`, whereas orthosymplectic quivers (`SO`/`USp` nodes) retain
+        their orthosymplectic framing intact.
+
+        Returns:
+            Quiver: Prepared quiver copy ready for deformation matching.
+        """
+        import copy
+
+        if self.graph_type == "OS" or any(
+            n.algebra in ("SO", "USp") for n in self.nodes
+        ):
+            return copy.deepcopy(self)
+        return self.unframe()
+
+    def reset_rebalancing(self, inplace: bool = False) -> Quiver:
+        """Clear `is_rebalancing` flags on all nodes of the quiver.
+
+        Used after completing a multi-step Fayet--Iliopoulos (FI) deformation
+        with `freeze_rebalancing=True` so that newly introduced `U(m)` nodes
+        participate as standard gauge nodes in subsequent transitions.
+
+        Args:
+            inplace (bool): If `True`, mutate `self` in place and return
+                `self`; otherwise return a modified deep copy. Defaults to
+                `False`.
+
+        Returns:
+            Quiver: Quiver with `is_rebalancing=False` on every node.
+        """
+        import copy
+
+        target = self if inplace else copy.deepcopy(self)
+        for nd in target.nodes:
+            nd.is_rebalancing = False
+        return target
+
     def available_subtractions(
         self,
-        rank_limit: int = 10,
+        rank_limit: int | None = 10,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
+        *,
+        templates: Any = None,
     ) -> Any:
         """Return a `SubtractionMatchList` of valid affine subtractions.
 
         Args:
-            rank_limit (int): Maximum rank of affine templates to consider.
-                Defaults to 10.
+            rank_limit (int | None): Maximum rank of affine templates to
+                consider. If `None`, scales to `max(10, self.n)`. Defaults to
+                10.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
                 to None.
             keep_connected (bool): If True, retain only subtractions that leave
                 the parent graph connected. Defaults to False.
+            templates (Any): Optional custom template `Quiver` or list of
+                `(name, Quiver)` pairs. Defaults to None.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
         """
         from .deformation.subtraction import QuiverSubtraction
 
-        engine = QuiverSubtraction(self.unframe())
+        engine = QuiverSubtraction(self._prepare_for_deformation())
         return engine.find_subtractions(
             rank_limit=rank_limit,
             algebra=algebra,
             keep_connected=keep_connected,
+            templates=templates,
         )
 
     def available_deformations(
         self,
         multiplicity: int | None = None,
-        rank_limit: int = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
         include_affine: bool = True,
         check_hb: bool = True,
+        *,
+        templates: Any = None,
+        fi_only: bool = False,
+        freeze_rebalancing: bool = False,
     ) -> Any:
-        """Return a `SubtractionMatchList` of valid Dynkin deformations.
+        """Return a `SubtractionMatchList` of valid quiver deformations.
 
         Args:
-            multiplicity (int | None): Optional fixed multiplier m. Defaults
+            multiplicity (int | None): Optional fixed multiplier `m`. Defaults
                 to None.
-            rank_limit (int): Maximum rank of Dynkin templates. Defaults to 10.
-            algebra (str | list[str] | None): Optional algebra filter. Defaults
-                to None.
+            rank_limit (int | None): Maximum rank of Dynkin templates. If
+                `None`, scales automatically to `max(10, self.n)`. Defaults to
+                None.
+            algebra (str | list[str] | None): Optional algebra or slice filter
+                (e.g. `"D5"`, `"E6^(1)"`, `"A"`). Defaults to None.
             keep_connected (bool): If True, keep only connected results.
                 Defaults to False.
             include_affine (bool): Whether to include affine templates.
                 Defaults to True.
             check_hb (bool): Whether to enforce Higgs branch dimension
                 conservation. Defaults to True.
+            templates (Any): Optional custom (non-necessarily-good) template
+                `Quiver` or list of templates. Defaults to None.
+            fi_only (bool): If True, restrict built-in templates strictly to
+                finite (non-good) FI templates. Defaults to False.
+            freeze_rebalancing (bool): If True, freeze prior rebalancing nodes
+                (`is_rebalancing=True`) during matching and `U(m)` excess
+                restoration. Defaults to False.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
         """
         from .deformation.deformer import QuiverDeformer
 
-        engine = QuiverDeformer(self.unframe())
+        engine = QuiverDeformer(self._prepare_for_deformation())
         return engine.find_subtractions(
             multiplicity=multiplicity,
             rank_limit=rank_limit,
@@ -1353,7 +1412,29 @@ class Quiver(CoreQuiver):
             keep_connected=keep_connected,
             include_affine=include_affine,
             check_hb=check_hb,
+            templates=templates,
+            fi_only=fi_only,
+            freeze_rebalancing=freeze_rebalancing,
         )
+
+    @staticmethod
+    def _classify_quotient_token(token: str) -> str:
+        """Classify a quotient label into `'OS'`, `'USp'`, `'SO'`, or `'SU'`.
+
+        Args:
+            token (str): Quotient group or Cartan series identifier.
+
+        Returns:
+            str: Canonical quotient engine family key.
+        """
+        u = token.strip().upper()
+        if u.endswith("_OS") or u in ("G2", "G_2"):
+            return "OS"
+        if u.startswith(("USP", "SP", "C")):
+            return "USp"
+        if u.startswith(("SO", "B", "D")):
+            return "SO"
+        return "SU"
 
     def available_quotients(
         self,
@@ -1365,6 +1446,12 @@ class Quiver(CoreQuiver):
     ) -> Any:
         """Return a `SubtractionMatchList` of quotient subtractions.
 
+        Automatically dispatches to `OrthosymplecticQuotientSubtraction` on
+        orthosymplectic quivers, and routes `SU(n)`, `USp(2n)`, and `SO(m)`
+        quotient specifications on unitary quivers to
+        `UnitaryQuotientSubtraction` and `ClassicalQuotientSubtraction`
+        respectively.
+
         Args:
             templates (Any): Optional template specification (`None`, a slice
                 name `str`, a `list[str]`, a single `Quiver`, or a
@@ -1373,36 +1460,144 @@ class Quiver(CoreQuiver):
                 Defaults to 10.
             keep_connected (bool): If True, keep only connected results.
                 Defaults to False.
-            algebra (str | list[str] | None): Optional algebra family filter.
+            algebra (str | list[str] | None): Optional algebra family filter
+                (e.g. `"SU"`, `"USp"`, `"SO"`, or `["SU", "USp", "SO"]`).
                 Defaults to None.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
         """
+        from .deformation.base import SubtractionMatchList
         from .deformation.quotient import (
             ClassicalQuotientSubtraction,
             OrthosymplecticQuotientSubtraction,
             UnitaryQuotientSubtraction,
         )
 
-        unframed = self.unframe()
-        is_os = any(n.algebra in ("SO", "USp") for n in unframed.nodes)
+        prepared = self._prepare_for_deformation()
+        is_os = prepared.graph_type == "OS" or any(
+            n.algebra in ("SO", "USp") for n in prepared.nodes
+        )
+
+        def make_engine(fam: str) -> Any:
+            """Instantiate the quotient subtraction engine for family `fam`.
+
+            Args:
+                fam (str): Quotient family token (`"SU"`, `"USp"`, `"SO"`, or
+                    `"OS"`).
+
+            Returns:
+                Any: Configured `BaseQuotientSubtraction` subclass instance.
+            """
+            if is_os or fam == "OS":
+                return OrthosymplecticQuotientSubtraction(prepared)
+            if fam == "USp":
+                return ClassicalQuotientSubtraction(
+                    prepared, subtraction_type="USp"
+                )
+            if fam == "SO":
+                return ClassicalQuotientSubtraction(
+                    prepared, subtraction_type="SO"
+                )
+            return UnitaryQuotientSubtraction(prepared)
+
         if is_os:
-            engine: Any = OrthosymplecticQuotientSubtraction(unframed)
-        elif isinstance(algebra, str) and algebra.strip().upper().startswith(
-            ("SO", "USP", "B", "C", "D")
-        ):
-            sub_type = (
-                "USp"
-                if algebra.strip().upper().startswith(("USP", "C"))
-                else "SO"
+            return make_engine("OS").find_subtractions(
+                templates=templates,
+                keep_connected=keep_connected,
+                rank_limit=rank_limit,
+                algebra=algebra,
             )
-            engine = ClassicalQuotientSubtraction(
-                unframed, subtraction_type=sub_type
+
+        if isinstance(templates, str):
+            fam = self._classify_quotient_token(templates)
+            return make_engine(fam).find_subtractions(
+                templates=templates,
+                keep_connected=keep_connected,
+                rank_limit=rank_limit,
             )
-        else:
-            engine = UnitaryQuotientSubtraction(unframed)
-        return engine.find_subtractions(
+
+        if isinstance(templates, list) and templates:
+            combined: list[Any] = []
+            if isinstance(templates[0], str):
+                grouped_str: dict[str, list[str]] = {}
+                for tok in templates:
+                    fam = self._classify_quotient_token(tok)
+                    grouped_str.setdefault(fam, []).append(tok)
+                for fam, toks in grouped_str.items():
+                    combined.extend(
+                        make_engine(fam).find_subtractions(
+                            templates=toks,
+                            keep_connected=keep_connected,
+                            rank_limit=rank_limit,
+                        )
+                    )
+                return SubtractionMatchList(combined)
+            if isinstance(templates[0], tuple):
+                grouped_pairs: dict[str, list[tuple[str, Quiver]]] = {}
+                for name, tmpl in templates:
+                    t_os = tmpl.graph_type == "OS" or any(
+                        n.algebra in ("SO", "USp") for n in tmpl.nodes
+                    )
+                    fam = (
+                        "OS"
+                        if t_os
+                        else self._classify_quotient_token(str(name))
+                    )
+                    grouped_pairs.setdefault(fam, []).append((name, tmpl))
+                for fam, pairs in grouped_pairs.items():
+                    combined.extend(
+                        make_engine(fam).find_subtractions(
+                            templates=pairs,
+                            keep_connected=keep_connected,
+                            rank_limit=rank_limit,
+                        )
+                    )
+                return SubtractionMatchList(combined)
+
+        if isinstance(templates, Quiver):
+            t_os = templates.graph_type == "OS" or any(
+                n.algebra in ("SO", "USp") for n in templates.nodes
+            )
+            if t_os:
+                fam = "OS"
+            elif isinstance(algebra, str):
+                fam = self._classify_quotient_token(algebra)
+            else:
+                fam = "SU"
+            return make_engine(fam).find_subtractions(
+                templates=templates,
+                keep_connected=keep_connected,
+                rank_limit=rank_limit,
+            )
+
+        if isinstance(algebra, str):
+            fam = self._classify_quotient_token(algebra)
+            return make_engine(fam).find_subtractions(
+                templates=None,
+                keep_connected=keep_connected,
+                rank_limit=rank_limit,
+                algebra=algebra,
+            )
+
+        if isinstance(algebra, list) and algebra:
+            combined_alg: list[Any] = []
+            grouped_alg: dict[str, list[str]] = {}
+            for tok in algebra:
+                fam = self._classify_quotient_token(tok)
+                grouped_alg.setdefault(fam, []).append(tok)
+            for fam, toks in grouped_alg.items():
+                combined_alg.extend(
+                    make_engine(fam).find_subtractions(
+                        templates=None,
+                        keep_connected=keep_connected,
+                        rank_limit=rank_limit,
+                        algebra=toks,
+                    )
+                )
+            return SubtractionMatchList(combined_alg)
+
+        return make_engine("SU").find_subtractions(
             templates=templates,
             keep_connected=keep_connected,
             rank_limit=rank_limit,
@@ -1410,29 +1605,49 @@ class Quiver(CoreQuiver):
         )
 
     def subquivers(
-        self, k: int | None = None, connected: bool = True
+        self,
+        k: int | None = None,
+        connected: bool = True,
+        *,
+        min_nodes: int = 1,
+        max_nodes: int | None = None,
     ) -> list[Any]:
         """Enumerate induced `SubQuiver` instances of this quiver.
 
         Args:
-            k (int | None): Optional node count filter. If None, enumerates all
-                sizes 1 <= k <= |V|. Defaults to None.
+            k (int | None): Optional exact node count filter. If None,
+                enumerates sizes `min_nodes <= size <= max_nodes` (defaulting
+                to `1 <= size <= self.n`). Defaults to None.
             connected (bool): If True, restrict to connected induced subgraphs.
                 Defaults to True.
+            min_nodes (int): Minimum node count when `k` is None. Defaults to
+                1.
+            max_nodes (int | None): Maximum node count when `k` is None.
+                Defaults to None (`self.n`).
 
         Returns:
-            list[SubQuiver]: List of `SubQuiver` instances (each a
-            subclass of `Quiver`).
+            list[SubQuiver]: List of `SubQuiver` instances (each a subclass of
+            `Quiver`).
         """
         from .deformation.subquiver import SubQuiverIterator
 
-        iterator = SubQuiverIterator(self)
+        if self.n == 0:
+            return []
         if k is not None:
+            if k < 1 or k > self.n:
+                return []
+            iterator = SubQuiverIterator(self, min_nodes=k, max_nodes=k)
             return list(iterator.get_subquivers_of_size(k, connected=connected))
+
+        lo = max(1, min_nodes)
+        hi = self.n if max_nodes is None else min(self.n, max_nodes)
+        if lo > hi:
+            return []
+        iterator = SubQuiverIterator(self, min_nodes=lo, max_nodes=hi)
         if connected:
             return list(iterator.get_all_connected_subquivers())
         results = []
-        for size in range(1, self.n_nodes + 1):
+        for size in range(lo, hi + 1):
             results.extend(
                 iterator.get_subquivers_of_size(size, connected=False)
             )
@@ -1441,34 +1656,48 @@ class Quiver(CoreQuiver):
     def subtract(
         self,
         target: Any = None,
-        rank_limit: int = 10,
+        rank_limit: int | None = 10,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
+        *,
+        template: Quiver | None = None,
+        mapping: dict[int, int] | None = None,
+        templates: Any = None,
     ) -> Any:
         """Apply a single affine subtraction or return all valid subtractions.
 
         Args:
-            target (str | int | SubtractionMatch | None): Optional slice name
-                (e.g. `"e8"`), match index, or `SubtractionMatch`. If
+            target (str | int | Quiver | SubtractionMatch | dict | None):
+                Optional slice name (e.g. `"e8"`, `"D6^(1)"`), match index,
+                template `Quiver`, mapping `dict`, or `SubtractionMatch`. If
                 None, returns all valid `(slice_name, child_quiver)` pairs.
-            rank_limit (int): Maximum rank of affine templates to consider.
-                Defaults to 10.
+            rank_limit (int | None): Maximum rank of affine templates to
+                consider. Defaults to 10.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
                 to None.
             keep_connected (bool): If True, retain only subtractions that leave
                 the parent graph connected. Defaults to False.
+            template (Quiver | None): Explicit template quiver when `target` is
+                a mapping `dict` or `SubQuiver`. Defaults to None.
+            mapping (dict[int, int] | None): Explicit node mapping
+                `{q_idx: t_idx}` when `target` is a template `Quiver`. Defaults
+                to None.
+            templates (Any): Optional custom template catalog when `target` is
+                None. Defaults to None.
 
         Returns:
-            Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when
-            `target` is provided, or list of `(slice_name, child_quiver)`
-            pairs when `target` is None.
+            Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target`
+            is provided, or list of `(slice_name, child_quiver)` pairs when
+            `target` is None.
         """
         from .deformation.subtraction import QuiverSubtraction
 
-        engine = QuiverSubtraction(self.unframe())
+        engine = QuiverSubtraction(self._prepare_for_deformation())
         if target is not None:
             return engine.apply_subtraction(
                 target,
+                template=template,
+                mapping=mapping,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
             )
@@ -1478,6 +1707,7 @@ class Quiver(CoreQuiver):
                 rank_limit=rank_limit,
                 algebra=algebra,
                 keep_connected=keep_connected,
+                templates=templates,
             )
         ]
 
@@ -1485,22 +1715,37 @@ class Quiver(CoreQuiver):
         self,
         target: Any = None,
         multiplicity: int | None = None,
-        rank_limit: int = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
         include_affine: bool = True,
         check_hb: bool = True,
+        *,
+        template: Quiver | None = None,
+        mapping: dict[int, int] | None = None,
+        templates: Any = None,
+        fi_nodes: Any = None,
+        fi_only: bool = False,
+        freeze_rebalancing: bool = False,
     ) -> Any:
-        """Apply a single Dynkin deformation or return all valid deformations.
+        """Apply a quiver deformation or FI flow, or return all deformations.
+
+        Supports finite and affine Dynkin transitions, arbitrary user-supplied
+        (non-necessarily-good) template subtractions, and multi-node
+        Fayet--Iliopoulos (FI) deformations via `fi_nodes`.
 
         Args:
-            target (str | int | SubtractionMatch | None): Optional slice name
-                (e.g. `"D4"`), match index, or `SubtractionMatch`. If
-                None, returns all valid
-                `(algebra_name, multiplicity, deformed_quiver)` triples.
-            multiplicity (int | None): Optional fixed multiplier m. Defaults
-                to None (or 1 when `target` is a slice name).
-            rank_limit (int): Maximum rank of Dynkin templates. Defaults to 10.
+            target (str | int | Quiver | SubtractionMatch | dict | None):
+                Optional slice name (e.g. `"D5"`, `"A6"`, `"D4^(1)"`), match
+                index, custom template `Quiver`, mapping `dict`, or
+                `SubtractionMatch`. If None (and `fi_nodes` is None), returns
+                all valid `(algebra_name, multiplicity, deformed_quiver)`
+                triples.
+            multiplicity (int | None): Optional fixed multiplier `m`. When
+                None, matches any valid `m >= 1` (or defaults to `1` for raw
+                mappings). Defaults to None.
+            rank_limit (int | None): Maximum rank of Dynkin templates. If None,
+                scales automatically to `max(10, self.n)`. Defaults to None.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
                 to None.
             keep_connected (bool): If True, keep only connected results.
@@ -1509,25 +1754,44 @@ class Quiver(CoreQuiver):
                 Defaults to True.
             check_hb (bool): Whether to enforce Higgs branch dimension
                 conservation. Defaults to True.
+            template (Quiver | None): Explicit template quiver when `target` is
+                a mapping `dict` or `SubQuiver`. Defaults to None.
+            mapping (dict[int, int] | None): Explicit node mapping
+                `{q_idx: t_idx}` when `target` is a template `Quiver`. Defaults
+                to None.
+            templates (Any): Optional custom template catalog when `target` is
+                None. Defaults to None.
+            fi_nodes (Sequence[int] | None): Sequence of 2, 3, or 4 active
+                unitary gauge node indices carrying non-zero FI parameters.
+                Defaults to None.
+            fi_only (bool): If True, restrict built-in searches strictly to
+                finite (non-good) FI templates. Defaults to False.
+            freeze_rebalancing (bool): If True, freeze prior rebalancing nodes
+                (`is_rebalancing=True`) during matching and `U(m)` excess
+                restoration. Defaults to False.
 
         Returns:
-            Quiver | list[tuple[str, int, Quiver]]: Deformed `Quiver`
-            when `target` is provided, or list of
-            `(algebra_name, multiplicity, deformed_quiver)` triples when
-            `target` is None.
+            Quiver | None | list[tuple[str, int, Quiver]]: Deformed `Quiver`
+            when `target` or `fi_nodes` is provided, or list of
+            `(algebra_name, multiplicity, deformed_quiver)` triples otherwise.
         """
         from .deformation.deformer import QuiverDeformer
 
-        engine = QuiverDeformer(self.unframe())
+        engine = QuiverDeformer(self._prepare_for_deformation())
+        if fi_nodes is not None:
+            return engine.deform_fi(fi_nodes, check_hb=check_hb)
         if target is not None:
-            mult = 1 if multiplicity is None else multiplicity
             return engine.apply_subtraction(
                 target,
-                multiplicity=mult,
+                template=template,
+                multiplicity=multiplicity,
+                check_hb=check_hb,
+                mapping=mapping,
+                fi_only=fi_only,
+                freeze_rebalancing=freeze_rebalancing,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
                 include_affine=include_affine,
-                check_hb=check_hb,
             )
         return [
             (m.name, m.multiplicity, m.apply())
@@ -1538,6 +1802,9 @@ class Quiver(CoreQuiver):
                 keep_connected=keep_connected,
                 include_affine=include_affine,
                 check_hb=check_hb,
+                templates=templates,
+                fi_only=fi_only,
+                freeze_rebalancing=freeze_rebalancing,
             )
         ]
 
@@ -1548,25 +1815,31 @@ class Quiver(CoreQuiver):
         keep_connected: bool = False,
         *,
         target: Any = None,
+        algebra: str | list[str] | None = None,
+        mapping: dict[int, int] | None = None,
     ) -> Any:
         """Apply a single quotient subtraction or return all valid quotients.
 
         Args:
-            templates (Any): Optional quotient slice name (e.g. `"SU(2)"`),
-                match index, `SubtractionMatch`, or explicit template
-                list `list[tuple[str, Quiver]]`. If None and `target` is
-                None, evaluates all standard quotient templates up to
-                `rank_limit`.
+            templates (Any): Optional quotient slice name (e.g. `"SU(2)"`,
+                `"USp(4)"`, `"SO(2)"`), match index, `SubtractionMatch`,
+                template `Quiver`, or explicit template list
+                `list[tuple[str, Quiver]]`. If None and `target` is None,
+                evaluates standard quotient templates up to `rank_limit`.
             rank_limit (int): Maximum template rank when `templates` is None.
                 Defaults to 10.
             keep_connected (bool): If True, keep only connected results.
                 Defaults to False.
-            target (str | int | SubtractionMatch | None): Explicit single-step
-                target selector.
+            target (str | int | Quiver | SubtractionMatch | None): Explicit
+                single-step target selector.
+            algebra (str | list[str] | None): Optional algebra family filter
+                (e.g. `"USp"`, `"SO"`, `"SU"`). Defaults to None.
+            mapping (dict[int, int] | None): Explicit node mapping when
+                subtracting a standalone template `Quiver`. Defaults to None.
 
         Returns:
-            Quiver | list[tuple[str, Quiver]]: Quotiented `Quiver` when
-            a single target (`str`, `int`, or `SubtractionMatch`) is
+            Quiver | list[tuple[str, Quiver]]: Quotiented `Quiver` when a
+            single target (`str`, `int`, `Quiver`, or `SubtractionMatch`) is
             supplied, or list of `(quotient_name, child_quiver)` pairs
             otherwise.
         """
@@ -1577,37 +1850,64 @@ class Quiver(CoreQuiver):
             UnitaryQuotientSubtraction,
         )
 
-        unframed = self.unframe()
-        is_os = any(n.algebra in ("SO", "USp") for n in unframed.nodes)
+        prepared = self._prepare_for_deformation()
+        is_os = prepared.graph_type == "OS" or any(
+            n.algebra in ("SO", "USp") for n in prepared.nodes
+        )
         single_target = (
             target
             if target is not None
             else (
                 templates
-                if isinstance(templates, (str, int, SubtractionMatch))
+                if isinstance(templates, (str, int, SubtractionMatch, Quiver))
+                and not isinstance(templates, bool)
                 else None
             )
         )
         if single_target is not None:
+            if isinstance(single_target, SubtractionMatch):
+                res = single_target.apply()
+                if res is not None:
+                    return res
+            if isinstance(single_target, int):
+                matches = self.available_quotients(
+                    rank_limit=rank_limit,
+                    keep_connected=keep_connected,
+                    algebra=algebra,
+                )
+                return matches[single_target].apply()
             if is_os:
-                engine: Any = OrthosymplecticQuotientSubtraction(unframed)
-            elif isinstance(
-                single_target, str
-            ) and single_target.strip().upper().startswith(
-                ("SO", "USP", "B", "C", "D")
-            ):
-                sub_type = (
-                    "USp"
-                    if single_target.strip().upper().startswith(("USP", "C"))
-                    else "SO"
+                engine: Any = OrthosymplecticQuotientSubtraction(prepared)
+            elif isinstance(single_target, str):
+                fam = self._classify_quotient_token(single_target)
+                if fam == "OS":
+                    engine = OrthosymplecticQuotientSubtraction(prepared)
+                elif fam in ("USp", "SO"):
+                    engine = ClassicalQuotientSubtraction(
+                        prepared, subtraction_type=fam
+                    )
+                else:
+                    engine = UnitaryQuotientSubtraction(prepared)
+            elif isinstance(single_target, Quiver):
+                t_os = single_target.graph_type == "OS" or any(
+                    n.algebra in ("SO", "USp") for n in single_target.nodes
                 )
-                engine = ClassicalQuotientSubtraction(
-                    unframed, subtraction_type=sub_type
-                )
+                if t_os:
+                    engine = OrthosymplecticQuotientSubtraction(prepared)
+                elif isinstance(algebra, str) and self._classify_quotient_token(
+                    algebra
+                ) in ("USp", "SO"):
+                    engine = ClassicalQuotientSubtraction(
+                        prepared,
+                        subtraction_type=self._classify_quotient_token(algebra),
+                    )
+                else:
+                    engine = UnitaryQuotientSubtraction(prepared)
             else:
-                engine = UnitaryQuotientSubtraction(unframed)
+                engine = UnitaryQuotientSubtraction(prepared)
             return engine.apply_subtraction(
                 single_target,
+                mapping=mapping,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
             )
@@ -1616,6 +1916,7 @@ class Quiver(CoreQuiver):
             templates=templates,
             rank_limit=rank_limit,
             keep_connected=keep_connected,
+            algebra=algebra,
         )
         return [(m.name, m.apply()) for m in matches]
 

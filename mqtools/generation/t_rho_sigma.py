@@ -1029,7 +1029,7 @@ def _build_orthosymplectic_quiver(
             f_idx = len(quiver_nodes) - 1
             quiver_edges.append((g_idx, f_idx, 1))
 
-    return Quiver(quiver_nodes, quiver_edges)
+    return Quiver(quiver_nodes, quiver_edges, graph_type="OS")
 
 
 def t_su(
