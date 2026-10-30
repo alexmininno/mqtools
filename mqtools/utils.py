@@ -5,10 +5,12 @@ series according to standard classification precedence.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
+import matplotlib.colors as mcolors
 import networkx as nx
+import numpy as np
 import sympy as sp
 
 
@@ -638,6 +640,541 @@ def tikz_preamble() -> str:
     )
 
 
+def _cmyk_to_rgb(
+    c: float,
+    m: float,
+    y: float,
+    k: float,
+) -> tuple[float, float, float]:
+    """Convert CMYK coordinates in `[0.0, 1.0]^4` to `xcolor` RGB floats.
+
+    Evaluates the `xcolor` subtraction rule `r = 1 - min(1, c + k)`,
+    `g = 1 - min(1, m + k)`, `b = 1 - min(1, y + k)`.
+
+    Args:
+        c (float): Cyan component in `[0.0, 1.0]`.
+        m (float): Magenta component in `[0.0, 1.0]`.
+        y (float): Yellow component in `[0.0, 1.0]`.
+        k (float): Key (black) component in `[0.0, 1.0]`.
+
+    Returns:
+        tuple[float, float, float]: Normalized `(r, g, b)` floats in
+        `[0.0, 1.0]`.
+    """
+    return (
+        max(0.0, 1.0 - min(1.0, c + k)),
+        max(0.0, 1.0 - min(1.0, m + k)),
+        max(0.0, 1.0 - min(1.0, y + k)),
+    )
+
+
+# 19 base colors defined unconditionally in LaTeX xcolor.sty
+_XCOLOR_BASE_RGB: dict[str, tuple[float, float, float]] = {
+    "red": (1.0, 0.0, 0.0),
+    "green": (0.0, 1.0, 0.0),
+    "blue": (0.0, 0.0, 1.0),
+    "brown": (0.75, 0.5, 0.25),
+    "lime": (0.75, 1.0, 0.0),
+    "orange": (1.0, 0.5, 0.0),
+    "pink": (1.0, 0.75, 0.75),
+    "purple": (0.75, 0.0, 0.25),
+    "teal": (0.0, 0.5, 0.5),
+    "violet": (0.5, 0.0, 0.5),
+    "cyan": (0.0, 1.0, 1.0),
+    "magenta": (1.0, 0.0, 1.0),
+    "yellow": (1.0, 1.0, 0.0),
+    "olive": (0.5, 0.5, 0.0),
+    "black": (0.0, 0.0, 0.0),
+    "darkgray": (0.25, 0.25, 0.25),
+    "gray": (0.5, 0.5, 0.5),
+    "lightgray": (0.75, 0.75, 0.75),
+    "white": (1.0, 1.0, 1.0),
+}
+
+_XCOLOR_BASE_ALIASES: dict[str, str] = {
+    "grey": "gray",
+    "darkgrey": "darkgray",
+    "lightgrey": "lightgray",
+}
+
+# 68 named colors from LaTeX dvipsnam.def (xcolor [dvipsnames] palette)
+_XCOLOR_DVIPS_CMYK: dict[str, tuple[float, float, float, float]] = {
+    "GreenYellow": (0.15, 0.0, 0.69, 0.0),
+    "Yellow": (0.0, 0.0, 1.0, 0.0),
+    "Goldenrod": (0.0, 0.10, 0.84, 0.0),
+    "Dandelion": (0.0, 0.29, 0.84, 0.0),
+    "Apricot": (0.0, 0.32, 0.52, 0.0),
+    "Peach": (0.0, 0.50, 0.70, 0.0),
+    "Melon": (0.0, 0.46, 0.50, 0.0),
+    "YellowOrange": (0.0, 0.42, 1.0, 0.0),
+    "Orange": (0.0, 0.61, 0.87, 0.0),
+    "BurntOrange": (0.0, 0.51, 1.0, 0.0),
+    "Bittersweet": (0.0, 0.75, 1.0, 0.24),
+    "RedOrange": (0.0, 0.77, 0.87, 0.0),
+    "Mahogany": (0.0, 0.85, 0.87, 0.35),
+    "Maroon": (0.0, 0.87, 0.68, 0.32),
+    "BrickRed": (0.0, 0.89, 0.94, 0.28),
+    "Red": (0.0, 1.0, 1.0, 0.0),
+    "OrangeRed": (0.0, 1.0, 0.50, 0.0),
+    "RubineRed": (0.0, 1.0, 0.13, 0.0),
+    "WildStrawberry": (0.0, 0.96, 0.39, 0.0),
+    "Salmon": (0.0, 0.53, 0.38, 0.0),
+    "CarnationPink": (0.0, 0.63, 0.0, 0.0),
+    "Magenta": (0.0, 1.0, 0.0, 0.0),
+    "VioletRed": (0.0, 0.81, 0.0, 0.0),
+    "Rhodamine": (0.0, 0.82, 0.0, 0.0),
+    "Mulberry": (0.34, 0.90, 0.0, 0.02),
+    "RedViolet": (0.07, 0.90, 0.0, 0.34),
+    "Fuchsia": (0.47, 0.91, 0.0, 0.08),
+    "Lavender": (0.0, 0.48, 0.0, 0.0),
+    "Thistle": (0.12, 0.59, 0.0, 0.0),
+    "Orchid": (0.32, 0.64, 0.0, 0.0),
+    "DarkOrchid": (0.40, 0.80, 0.20, 0.0),
+    "Purple": (0.45, 0.86, 0.0, 0.0),
+    "Plum": (0.50, 1.0, 0.0, 0.0),
+    "Violet": (0.79, 0.88, 0.0, 0.0),
+    "RoyalPurple": (0.75, 0.90, 0.0, 0.0),
+    "BlueViolet": (0.86, 0.91, 0.0, 0.04),
+    "Periwinkle": (0.57, 0.55, 0.0, 0.0),
+    "CadetBlue": (0.62, 0.57, 0.23, 0.0),
+    "CornflowerBlue": (0.65, 0.13, 0.0, 0.0),
+    "MidnightBlue": (0.98, 0.13, 0.0, 0.43),
+    "NavyBlue": (0.94, 0.54, 0.0, 0.0),
+    "RoyalBlue": (1.0, 0.50, 0.0, 0.0),
+    "Blue": (1.0, 1.0, 0.0, 0.0),
+    "Cerulean": (0.94, 0.11, 0.0, 0.0),
+    "Cyan": (1.0, 0.0, 0.0, 0.0),
+    "ProcessBlue": (0.96, 0.0, 0.0, 0.0),
+    "SkyBlue": (0.62, 0.0, 0.12, 0.0),
+    "Turquoise": (0.85, 0.0, 0.20, 0.0),
+    "TealBlue": (0.86, 0.0, 0.34, 0.02),
+    "Aquamarine": (0.82, 0.0, 0.30, 0.0),
+    "BlueGreen": (0.85, 0.0, 0.33, 0.0),
+    "Emerald": (1.0, 0.0, 0.50, 0.0),
+    "JungleGreen": (0.99, 0.0, 0.52, 0.0),
+    "SeaGreen": (0.69, 0.0, 0.50, 0.0),
+    "Green": (1.0, 0.0, 1.0, 0.0),
+    "ForestGreen": (0.91, 0.0, 0.88, 0.12),
+    "PineGreen": (0.92, 0.0, 0.59, 0.25),
+    "LimeGreen": (0.50, 0.0, 1.0, 0.0),
+    "YellowGreen": (0.44, 0.0, 0.74, 0.0),
+    "SpringGreen": (0.26, 0.0, 0.76, 0.0),
+    "OliveGreen": (0.64, 0.0, 0.95, 0.40),
+    "RawSienna": (0.0, 0.72, 1.0, 0.45),
+    "Sepia": (0.0, 0.83, 1.0, 0.70),
+    "Brown": (0.0, 0.81, 1.0, 0.60),
+    "Tan": (0.14, 0.42, 0.56, 0.0),
+    "Gray": (0.0, 0.0, 0.0, 0.50),
+    "Black": (0.0, 0.0, 0.0, 1.0),
+    "White": (0.0, 0.0, 0.0, 0.0),
+}
+
+_XCOLOR_DVIPS_RGB: dict[str, tuple[float, float, float]] = {
+    name: _cmyk_to_rgb(*cmyk) for name, cmyk in _XCOLOR_DVIPS_CMYK.items()
+}
+_XCOLOR_DVIPS_LOWER: dict[str, tuple[float, float, float]] = {
+    name.lower(): rgb for name, rgb in _XCOLOR_DVIPS_RGB.items()
+}
+_HEX_DIGITS_RE = re.compile(r"^[0-9a-fA-F]+$")
+
+
+def _is_numeric_color_seq(obj: Any) -> bool:
+    """Return True if `obj` is a 3- or 4-element numeric RGB/RGBA sequence.
+
+    Args:
+        obj (Any): Candidate color specification object.
+
+    Returns:
+        bool: True if `obj` is a non-string sequence of 3 or 4 numeric scalars
+        (excluding `bool`), False otherwise.
+    """
+    return (
+        isinstance(obj, Sequence)
+        and not isinstance(obj, (str, bytes))
+        and len(obj) in (3, 4)
+        and all(
+            isinstance(v, (int, float, np.integer, np.floating))
+            and not isinstance(v, bool)
+            for v in obj
+        )
+    )
+
+
+def _parse_hex_digits(
+    raw_hex: str, original: str
+) -> tuple[float, float, float, float]:
+    """Decode 3-, 4-, 6-, or 8-digit hexadecimal RGB(A) strings into floats.
+
+    Args:
+        raw_hex (str): Hexadecimal string stripped of any `#` or `0x` prefix.
+        original (str): Original user-supplied string for error messages.
+
+    Returns:
+        tuple[float, float, float, float]: Normalized `(r, g, b, a)` floats in
+        `[0.0, 1.0]`.
+
+    Raises:
+        ValueError: If `raw_hex` does not contain 3, 4, 6, or 8 hex digits.
+    """
+    if len(raw_hex) not in (3, 4, 6, 8) or not _HEX_DIGITS_RE.match(raw_hex):
+        raise ValueError(
+            f"Invalid HTML hexadecimal color {original!r}. Expected '#RRGGBB', "
+            "'RRGGBB', '#RGB', '#RGBA', or '#RRGGBBAA'."
+        )
+    if len(raw_hex) == 3:
+        r, g, b = (int(ch * 2, 16) / 255.0 for ch in raw_hex)
+        return (r, g, b, 1.0)
+    if len(raw_hex) == 4:
+        r, g, b, a = (int(ch * 2, 16) / 255.0 for ch in raw_hex)
+        return (r, g, b, a)
+    r = int(raw_hex[0:2], 16) / 255.0
+    g = int(raw_hex[2:4], 16) / 255.0
+    b = int(raw_hex[4:6], 16) / 255.0
+    a = int(raw_hex[6:8], 16) / 255.0 if len(raw_hex) == 8 else 1.0
+    return (r, g, b, a)
+
+
+def _parse_atomic_color_str(
+    token: str,
+) -> tuple[tuple[float, float, float, float], str | None]:
+    """Resolve a single non-mixed color string to RGBA and optional TikZ name.
+
+    Resolution order: `#`/`0x` HTML hex -> exact-case `xcolor` base ->
+    exact-case `xcolor` `dvipsnames` -> case-insensitive `xcolor` base ->
+    case-insensitive `xcolor` `dvipsnames` -> bare 6-digit HTML hex ->
+    Matplotlib/CSS4 named color fallback.
+
+    Args:
+        token (str): Atomic color name or HTML hexadecimal string.
+
+    Returns:
+        tuple[tuple[float, float, float, float], str | None]: Normalized
+        `(r, g, b, a)` tuple and canonical base-`xcolor` TikZ name (or `None`
+        when TikZ requires an explicit hexadecimal color definition).
+
+    Raises:
+        ValueError: If `token` is empty or cannot be resolved to a valid color.
+    """
+    s = token.strip()
+    if not s:
+        raise ValueError("Color specification string cannot be empty.")
+
+    if s.startswith("#"):
+        return (_parse_hex_digits(s[1:], token), None)
+    if s.lower().startswith("0x"):
+        return (_parse_hex_digits(s[2:], token), None)
+
+    if s in _XCOLOR_BASE_RGB:
+        r, g, b = _XCOLOR_BASE_RGB[s]
+        return ((r, g, b, 1.0), s)
+    if s in _XCOLOR_BASE_ALIASES:
+        canon = _XCOLOR_BASE_ALIASES[s]
+        r, g, b = _XCOLOR_BASE_RGB[canon]
+        return ((r, g, b, 1.0), canon)
+    if s in _XCOLOR_DVIPS_RGB:
+        r, g, b = _XCOLOR_DVIPS_RGB[s]
+        return ((r, g, b, 1.0), None)
+
+    sl = s.lower()
+    if sl in _XCOLOR_BASE_RGB:
+        r, g, b = _XCOLOR_BASE_RGB[sl]
+        return ((r, g, b, 1.0), sl)
+    if sl in _XCOLOR_BASE_ALIASES:
+        canon = _XCOLOR_BASE_ALIASES[sl]
+        r, g, b = _XCOLOR_BASE_RGB[canon]
+        return ((r, g, b, 1.0), canon)
+    if sl in _XCOLOR_DVIPS_LOWER:
+        r, g, b = _XCOLOR_DVIPS_LOWER[sl]
+        return ((r, g, b, 1.0), None)
+
+    if len(s) == 6 and _HEX_DIGITS_RE.match(s):
+        return (_parse_hex_digits(s, token), None)
+
+    try:
+        rgba = mcolors.to_rgba(s)
+        return (
+            (float(rgba[0]), float(rgba[1]), float(rgba[2]), float(rgba[3])),
+            None,
+        )
+    except ValueError as exc:
+        raise ValueError(
+            f"Unrecognized color specification {token!r}. Expected an xcolor "
+            "color name, HTML hex code ('#RRGGBB'), or RGB tuple."
+        ) from exc
+
+
+def _parse_color_spec(
+    spec: Any,
+) -> tuple[tuple[float, float, float, float], str | None]:
+    """Parse a color specification into RGBA floats and optional TikZ token.
+
+    Supports:
+    * `xcolor` base names (`"red"`, `"blue"`, `"teal"`, `"orange"`, `"purple"`,
+      `"darkgray"`, ...) and `dvipsnames` (`"BrickRed"`, `"RoyalBlue"`, ...).
+    * `xcolor` tint/mix chains `"color1!p[!color2!...]"` with `p` in `[0, 100]`
+      (a trailing `!p` mixes against `"white"`).
+    * HTML hexadecimal strings (`"#RRGGBB"`, `"RRGGBB"`, `"#RGB"`, `"#RGBA"`,
+      `"#RRGGBBAA"`).
+    * RGB and RGBA sequences: all-integer RGB triples `(R, G, B)` are
+      interpreted as 8-bit values in `[0, 255]` (`xcolor` `RGB` convention),
+      whereas triples containing any `float` `(r, g, b)` are interpreted as
+      normalized values in `[0.0, 1.0]` (`xcolor` `rgb` / Mathematica
+      convention). An optional fourth alpha entry lies in `[0.0, 1.0]` (or
+      `[0, 255]` when all four entries are integers with `alpha > 1`).
+
+    Args:
+        spec (Any): Color name, `xcolor` mix string, HTML hex code, or
+            RGB/RGBA sequence.
+
+    Returns:
+        tuple[tuple[float, float, float, float], str | None]: Normalized
+        `(r, g, b, a)` floats in `[0.0, 1.0]` and a direct base-`xcolor` TikZ
+        expression if representable without custom definitions, else `None`.
+
+    Raises:
+        ValueError: If `spec` has out-of-range RGB/mix numbers or invalid
+            syntax.
+        TypeError: If `spec` is neither a string nor a numeric RGB/RGBA
+            sequence.
+    """
+    if isinstance(spec, str):
+        s = spec.strip()
+        if "!" not in s:
+            return _parse_atomic_color_str(s)
+
+        parts = [p.strip() for p in s.split("!")]
+        if len(parts) < 2 or not parts[0]:
+            raise ValueError(f"Invalid xcolor mix expression {spec!r}.")
+        (r0, g0, b0, a0), t0 = _parse_atomic_color_str(parts[0])
+        curr_rgb = (r0, g0, b0)
+        all_base = t0 is not None
+        tikz_tokens = [t0] if t0 is not None else []
+
+        idx = 1
+        while idx < len(parts):
+            pct_str = parts[idx]
+            try:
+                pct = float(pct_str)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid percentage {pct_str!r} in xcolor mix {spec!r}."
+                ) from exc
+            if not (0.0 <= pct <= 100.0):
+                raise ValueError(
+                    f"xcolor mix percentage must lie in [0, 100], got {pct} "
+                    f"in {spec!r}."
+                )
+            tikz_tokens.append(pct_str)
+            if idx + 1 < len(parts):
+                if not parts[idx + 1]:
+                    raise ValueError(f"Invalid xcolor mix expression {spec!r}.")
+                (rp, gp, bp, _), tp = _parse_atomic_color_str(parts[idx + 1])
+                partner_rgb = (rp, gp, bp)
+                if tp is not None:
+                    tikz_tokens.append(tp)
+                else:
+                    all_base = False
+                idx += 2
+            else:
+                partner_rgb = (1.0, 1.0, 1.0)
+                idx += 1
+            w = pct / 100.0
+            curr_rgb = (
+                w * curr_rgb[0] + (1.0 - w) * partner_rgb[0],
+                w * curr_rgb[1] + (1.0 - w) * partner_rgb[1],
+                w * curr_rgb[2] + (1.0 - w) * partner_rgb[2],
+            )
+        tikz_direct = "!".join(tikz_tokens) if all_base else None
+        return ((curr_rgb[0], curr_rgb[1], curr_rgb[2], a0), tikz_direct)
+
+    if isinstance(spec, Sequence) and not isinstance(spec, (str, bytes)):
+        if not _is_numeric_color_seq(spec):
+            raise ValueError(
+                f"Invalid RGB/RGBA sequence {spec!r}. Expected 3 or 4 numeric "
+                "components."
+            )
+        rgb_raw = (spec[0], spec[1], spec[2])
+        all_ints = all(
+            isinstance(v, (int, np.integer)) and not isinstance(v, bool)
+            for v in rgb_raw
+        )
+        if all_ints:
+            ints = [int(v) for v in rgb_raw]
+            if any(v < 0 or v > 255 for v in ints):
+                raise ValueError(
+                    f"8-bit integer RGB components must lie in [0, 255], got "
+                    f"{spec!r}."
+                )
+            r, g, b = (v / 255.0 for v in ints)
+        else:
+            floats = [float(v) for v in rgb_raw]
+            if any(v < 0.0 or v > 1.0 for v in floats):
+                raise ValueError(
+                    f"Normalized float RGB components must lie in [0.0, 1.0], "
+                    f"got {spec!r} (pass integers in [0, 255] for 8-bit RGB)."
+                )
+            r, g, b = floats[0], floats[1], floats[2]
+
+        if len(spec) == 4:
+            a_raw = spec[3]
+            if (
+                all_ints
+                and isinstance(a_raw, (int, np.integer))
+                and not isinstance(a_raw, bool)
+                and int(a_raw) > 1
+            ):
+                a_int = int(a_raw)
+                if a_int > 255:
+                    raise ValueError(
+                        f"Integer alpha must lie in [0, 255], got {a_int} in "
+                        f"{spec!r}."
+                    )
+                a = a_int / 255.0
+            else:
+                a = float(a_raw)
+                if not (0.0 <= a <= 1.0):
+                    raise ValueError(
+                        f"Alpha component must lie in [0.0, 1.0], got {a_raw!r}"
+                        f" in {spec!r}."
+                    )
+        else:
+            a = 1.0
+        return ((r, g, b, a), None)
+
+    raise TypeError(
+        f"Unsupported color specification {spec!r} of type "
+        f"{type(spec).__name__}."
+    )
+
+
+_COLOR_MAP_KEY_ALIASES: dict[str, str] = {
+    "u": "U",
+    "su": "SU",
+    "u/su": "U/SU",
+    "u_su": "U/SU",
+    "so": "SO",
+    "usp": "USp",
+    "sp": "USp",
+    "gauge": "gauge",
+    "flavor": "flavor",
+    "flavour": "flavor",
+    "default": "default",
+    "all": "default",
+}
+
+
+def _normalize_color_dict_key(key: Any) -> int | str:
+    """Normalize a `node_color` dictionary key to a node ID or selector tag.
+
+    Args:
+        key (Any): Integer node index or string selector (`"U"`, `"SU"`,
+            `"U/SU"`, `"SO"`, `"USp"`, `"gauge"`, `"flavor"`, `"default"`).
+
+    Returns:
+        int | str: Normalized integer node index or canonical selector tag.
+
+    Raises:
+        ValueError: If `key` is an unrecognized string selector.
+        TypeError: If `key` is neither an `int` nor a `str`.
+    """
+    if isinstance(key, (int, np.integer)) and not isinstance(key, bool):
+        return int(key)
+    if isinstance(key, str):
+        norm = _COLOR_MAP_KEY_ALIASES.get(key.strip().lower())
+        if norm is not None:
+            return norm
+        raise ValueError(
+            f"Unrecognized node_color dictionary key {key!r}. Expected an "
+            "integer node index or one of 'U', 'SU', 'U/SU', 'SO', 'USp', "
+            "'gauge', 'flavor', 'default'."
+        )
+    raise TypeError(
+        f"Unsupported node_color dictionary key {key!r}; expected int or str."
+    )
+
+
+def _resolve_node_color_overrides(
+    quiver: Any,
+    node_color: Any,
+) -> dict[int, tuple[tuple[float, float, float, float], str | None]]:
+    """Resolve user `node_color` overrides for each matched quiver node.
+
+    Precedence for dictionary mappings: explicit `node_id` > exact `algebra`
+    (`"U"`, `"SU"`, `"SO"`, `"USp"`) > `"U/SU"` > role (`"flavor"` / `"gauge"`)
+    > `"default"`. Nodes without an applicable override are omitted from the
+    returned dictionary so callers can apply backend-specific defaults.
+
+    Args:
+        quiver (Any): Target `Quiver` instance.
+        node_color (Any): `None`, a single color specification, a sequence of
+            per-node color specifications aligned with `quiver.graph.nodes()`,
+            or a mapping from node indices / algebra names / roles to color
+            specifications.
+
+    Returns:
+        dict[int, tuple[tuple[float, float, float, float], str | None]]:
+        Mapping `{node_id: (rgba, tikz_direct)}` for all overridden nodes.
+
+    Raises:
+        ValueError: If a per-node `node_color` sequence does not match the
+            number of nodes in `quiver`, or if any color specification or key
+            is invalid.
+    """
+    if node_color is None:
+        return {}
+
+    graph_nodes = list(quiver.graph.nodes())
+    if isinstance(node_color, Mapping):
+        parsed_map: dict[
+            int | str, tuple[tuple[float, float, float, float], str | None]
+        ] = {}
+        for raw_k, raw_v in node_color.items():
+            if raw_v is None:
+                continue
+            norm_k = _normalize_color_dict_key(raw_k)
+            parsed_map[norm_k] = _parse_color_spec(raw_v)
+
+        resolved: dict[
+            int, tuple[tuple[float, float, float, float], str | None]
+        ] = {}
+        for nid in graph_nodes:
+            nd = quiver.graph.nodes[nid]["data"]
+            role_key = "flavor" if nd.is_flavor else "gauge"
+            candidates: list[int | str] = [nid, nd.algebra]
+            if nd.algebra in ("U", "SU"):
+                candidates.append("U/SU")
+            candidates.extend([role_key, "default"])
+            for cand in candidates:
+                if cand in parsed_map:
+                    resolved[nid] = parsed_map[cand]
+                    break
+        return resolved
+
+    if isinstance(node_color, str) or _is_numeric_color_seq(node_color):
+        uniform = _parse_color_spec(node_color)
+        return dict.fromkeys(graph_nodes, uniform)
+
+    if isinstance(node_color, Sequence) and not isinstance(
+        node_color, (str, bytes)
+    ):
+        seq = list(node_color)
+        if len(seq) != len(graph_nodes):
+            raise ValueError(
+                f"Sequence node_color length ({len(seq)}) must match the "
+                f"number of quiver nodes ({len(graph_nodes)})."
+            )
+        return {
+            nid: _parse_color_spec(col)
+            for nid, col in zip(graph_nodes, seq, strict=True)
+            if col is not None
+        }
+
+    raise TypeError(
+        f"Unsupported node_color {node_color!r}. Expected None, a color "
+        "string, an RGB/RGBA tuple, a sequence of per-node colors, or a dict."
+    )
+
+
 def _export_quiver_tikz(
     quiver: Any,
     include_preamble: bool = False,
@@ -647,11 +1184,12 @@ def _export_quiver_tikz(
     scale: float = 1.5,
     show_excess: bool = False,
     filename: str | None = None,
+    node_color: Any = None,
 ) -> str:
     r"""Generate a LaTeX TikZ code block representing the quiver diagram.
 
     Args:
-        quiver (Any): `Quiver` instance to export.
+        quiver (Any): `Quiver` instance (or linear quiver string) to export.
         include_preamble (bool, optional): If `True`, prepend LaTeX package
             and TikZ style definitions. Defaults to `False`.
         baseline (str, optional): TikZ baseline option. Defaults to `"0"`.
@@ -665,17 +1203,38 @@ def _export_quiver_tikz(
             numbers. Defaults to `False`.
         filename (str | None, optional): Output `.tex` file path. Defaults to
             `None`.
+        node_color (Any, optional): Custom node fill color specification
+            (uniform color, per-node sequence, or dictionary keyed by node ID,
+            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
+            `"gauge"`, `"flavor"`). Accepts `xcolor` base and `dvipsnames`
+            names, `"color1!p[!color2]"` mixes, HTML hex strings
+            (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in `[0, 255]`,
+            or normalized float RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base
+            `xcolor` names/mixes emit `fill=<name>` directly; HTML, RGB, and
+            `dvipsnames` specs emit scoped `\definecolor` declarations inside
+            the `tikzpicture` environment. Defaults to `None` (opaque `"red"`
+            for `SO`, opaque `"blue"` for `USp`, and `"white"` or `"cyan!15"`
+            for `U`/`SU`).
 
     Returns:
         str: Complete TikZ `tikzpicture` source block.
     """
+    if isinstance(quiver, str):
+        from .quiver import Quiver as _Quiver
+
+        quiver = _Quiver(quiver)
+
+    overrides = _resolve_node_color_overrides(quiver, node_color)
     pos = _compute_tikz_positions(quiver, scale=scale)
     node_ids = sorted(quiver.graph.nodes())
 
-    lines = [rf"\begin{{tikzpicture}}[baseline={baseline},font={font}]"]
+    header = rf"\begin{{tikzpicture}}[baseline={baseline},font={font}]"
+    definecolor_lines: list[str] = []
+    hex_to_tikz_name: dict[str, str] = {}
+    node_lines: list[str] = []
 
     # Determine if nodes lie on horizontal backbone vs vertical branch
-    for idx_pos, i in enumerate(node_ids):
+    for i in node_ids:
         nd = quiver.graph.nodes[i]["data"]
         x, y = pos.get(i, (0.0, 0.0))
         shape = "sqnode" if nd.is_flavor else "node"
@@ -685,23 +1244,37 @@ def _export_quiver_tikz(
             lbl_text = f"${nd.N}\\,(e={nd.excess_number})$"
 
         color_attr = ""
-        if nd.algebra == "SO":
+        if i in overrides:
+            rgba_ov, tikz_direct = overrides[i]
+            if tikz_direct is not None:
+                color_attr = f",fill={tikz_direct}"
+            else:
+                hex_code = (
+                    f"{round(rgba_ov[0] * 255):02X}"
+                    f"{round(rgba_ov[1] * 255):02X}"
+                    f"{round(rgba_ov[2] * 255):02X}"
+                )
+                cname = hex_to_tikz_name.get(hex_code)
+                if cname is None:
+                    cname = f"mqcol{len(hex_to_tikz_name) + 1}"
+                    hex_to_tikz_name[hex_code] = cname
+                    definecolor_lines.append(
+                        f"    \\definecolor{{{cname}}}{{HTML}}{{{hex_code}}}"
+                    )
+                color_attr = f",fill={cname}"
+        elif nd.algebra == "SO":
             color_attr = ",fill=red"
         elif nd.algebra == "USp":
             color_attr = ",fill=blue"
         elif style == "colored" and not nd.is_flavor:
             color_attr = ",fill=cyan!15"
 
-        if idx_pos == 0:
-            lines.append(
-                f"    \\node[{shape}, label={lbl_dir}:{{{lbl_text}}}"
-                f"{color_attr}] (n{i}) at ({x}, {y}) {{}};"
-            )
-        else:
-            lines.append(
-                f"    \\node[{shape}, label={lbl_dir}:{{{lbl_text}}}"
-                f"{color_attr}] (n{i}) at ({x}, {y}) {{}};"
-            )
+        node_lines.append(
+            f"    \\node[{shape}, label={lbl_dir}:{{{lbl_text}}}"
+            f"{color_attr}] (n{i}) at ({x}, {y}) {{}};"
+        )
+
+    lines = [header, *definecolor_lines, *node_lines]
 
     for u, v, w in quiver.edges:
         if u == v:
@@ -745,11 +1318,12 @@ def to_tikz(
     scale: float = 1.5,
     show_excess: bool = False,
     filename: str | None = None,
+    node_color: Any = None,
 ) -> str:
     r"""Export a Quiver object to a LaTeX TikZ `tikzpicture` code block.
 
     Args:
-        quiver (Quiver): The quiver to export.
+        quiver (Quiver | str): The quiver (or linear quiver string) to export.
         include_preamble (bool): If True, prepend the standard LaTeX package
             and `\tikzset` definitions. Defaults to False.
         baseline (str): TikZ baseline option. Defaults to `"0"`.
@@ -760,6 +1334,17 @@ def to_tikz(
             Defaults to False.
         filename (str | None): Optional file path to save the `.tex` output.
             Defaults to None.
+        node_color (Any, optional): Custom node fill color specification
+            (single color, per-node sequence, or dictionary keyed by node ID,
+            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
+            `"gauge"`, `"flavor"`). Supports `xcolor` base and `dvipsnames`
+            names, `"color1!p[!color2]"` mixes, HTML hex codes (`"#RRGGBB"`),
+            8-bit integer RGB triples `(R, G, B)` in `[0, 255]`, and normalized
+            float RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base `xcolor`
+            names/mixes emit `fill=<name>` directly, whereas HTML, RGB, and
+            `dvipsnames` colors emit scoped `\definecolor` lines inside the
+            `tikzpicture` block. Defaults to None (opaque `"red"` for `SO` and
+            opaque `"blue"` for `USp`).
 
     Returns:
         str: Complete TikZ `tikzpicture` source string.
@@ -773,6 +1358,7 @@ def to_tikz(
         scale=scale,
         show_excess=show_excess,
         filename=filename,
+        node_color=node_color,
     )
 
 

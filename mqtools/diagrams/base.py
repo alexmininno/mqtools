@@ -9,12 +9,17 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import networkx as nx
 
 from ..plotting import _safe_plt_show
 from ..quiver import Quiver
-from ..utils import sort_algebra_labels
+from ..utils import (
+    _is_numeric_color_seq,
+    _parse_color_spec,
+    sort_algebra_labels,
+)
 
 
 if TYPE_CHECKING:
@@ -432,7 +437,7 @@ class BaseDiagram:
         quiver_size: float = 0.15,
         hide_nodes: bool = False,
         title: str = "Diagram",
-        node_color: str = "lightblue",
+        node_color: Any = "lightblue",
         ax: Any = None,
         figsize: tuple[float, float] | None = None,
         save_to: str | None = None,
@@ -445,6 +450,8 @@ class BaseDiagram:
         quiver_label: str = "N",
         gauge_shape: str = "o",
         flavor_shape: str = "s",
+        quiver_node_color: Any = None,
+        quiver_node_alpha: float | None = None,
     ) -> Figure | None:
         """Plot the directed graph diagram of theories.
 
@@ -464,8 +471,9 @@ class BaseDiagram:
             hide_nodes (bool): If True, hides the underlying NetworkX nodes
                 when drawing quivers. Defaults to False.
             title (str): Title of the plot. Defaults to `"Diagram"`.
-            node_color (str): Fill color of the NetworkX nodes. Defaults to
-                `"lightblue"`.
+            node_color (Any): Fill color of the NetworkX diagram vertices
+                (`xcolor` name/mix, HTML hex, RGB tuple, or per-vertex color
+                sequence). Defaults to `"lightblue"`.
             ax (Any, optional): Target Matplotlib `Axes`. If None, creates a
                 new figure. Defaults to None.
             figsize (tuple[float, float] | None, optional): Figure size
@@ -493,6 +501,13 @@ class BaseDiagram:
                 Defaults to `"o"`.
             flavor_shape (str): Matplotlib marker style for inset flavor nodes.
                 Defaults to `"s"`.
+            quiver_node_color (Any, optional): Custom node fill color
+                specification forwarded as `node_color` to inset `Quiver.plot`
+                calls when `draw_quivers=True`. Defaults to `None`.
+            quiver_node_alpha (float | None, optional): Explicit node fill
+                opacity in `[0.0, 1.0]` forwarded as `node_alpha` to inset
+                `Quiver.plot` calls when `draw_quivers=True`. Defaults to
+                `None`.
 
         Returns:
             Figure | None: The Matplotlib `Figure` if `return_fig=True`,
@@ -538,11 +553,21 @@ class BaseDiagram:
         )
 
         if not (draw_quivers and hide_nodes):
+            diag_node_color: Any = (
+                mcolors.to_hex(
+                    _parse_color_spec(node_color)[0], keep_alpha=True
+                )
+                if (
+                    isinstance(node_color, str)
+                    or _is_numeric_color_seq(node_color)
+                )
+                else node_color
+            )
             nx.draw_networkx_nodes(
                 self.graph,
                 pos,
                 node_size=node_size,
-                node_color=node_color,
+                node_color=diag_node_color,
                 ax=ax,
             )
             nx.draw_networkx_labels(self.graph, pos, ax=ax)
@@ -620,6 +645,8 @@ class BaseDiagram:
                     gauge_shape=gauge_shape,
                     flavor_shape=flavor_shape,
                     edge_width=0.9,
+                    node_color=quiver_node_color,
+                    node_alpha=quiver_node_alpha,
                     show=False,
                     show_legend=False,
                 )
@@ -675,6 +702,8 @@ class BaseDiagram:
         gauge_shape: str = "o",
         flavor_shape: str = "s",
         edge_width: float = 1.5,
+        node_color: Any = None,
+        node_alpha: float | None = None,
     ) -> Figure | None:
         """Plot a grid gallery of distinct theory quivers in the diagram.
 
@@ -709,6 +738,11 @@ class BaseDiagram:
                 Defaults to `"s"`.
             edge_width (float): Line width of quiver edges in points. Defaults
                 to `1.5`.
+            node_color (Any, optional): Custom node fill color specification
+                forwarded to `Quiver.plot` for each panel. Defaults to `None`.
+            node_alpha (float | None, optional): Explicit node fill opacity in
+                `[0.0, 1.0]` forwarded to `Quiver.plot` for each panel.
+                Defaults to `None`.
 
         Returns:
             Figure | None: The Matplotlib `Figure` if `return_fig=True`,
@@ -754,6 +788,8 @@ class BaseDiagram:
                 gauge_shape=gauge_shape,
                 flavor_shape=flavor_shape,
                 edge_width=edge_width,
+                node_color=node_color,
+                node_alpha=node_alpha,
                 show=False,
                 show_legend=False,
             )

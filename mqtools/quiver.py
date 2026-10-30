@@ -880,8 +880,10 @@ class Quiver(CoreQuiver):
         font_size: int = 10,
         gauge_shape: str = "o",
         flavor_shape: str = "s",
-        edge_color: str = "black",
+        edge_color: Any = "black",
         edge_width: float = 1.5,
+        node_color: Any = None,
+        node_alpha: float | None = None,
     ) -> Any:
         """Plot the quiver graph using NetworkX and Matplotlib.
 
@@ -926,9 +928,22 @@ class Quiver(CoreQuiver):
                 `"o"`, `"h"`, `"d"`). Defaults to `"o"`.
             flavor_shape (str): Matplotlib marker style for flavor nodes (e.g.
                 `"s"`, `"D"`, `"^"`). Defaults to `"s"`.
-            edge_color (str): Color of graph edges. Defaults to `"black"`.
+            edge_color (Any): Stroke color of graph edges (`xcolor` name/mix,
+                HTML hex, or RGB tuple). Defaults to `"black"`.
             edge_width (float): Line width of graph edges in points. Defaults
                 to `1.5`.
+            node_color (Any, optional): Custom node fill color specification
+                (single color, per-node sequence, or dictionary keyed by node
+                ID, algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
+                `"gauge"`, `"flavor"`). Accepts `xcolor` base and `dvipsnames`
+                names, `"color1!p[!color2]"` mixes, HTML hex strings
+                (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in
+                `[0, 255]`, or normalized float RGB triples `(r, g, b)` in
+                `[0.0, 1.0]`. Defaults to `None` (`0.35`-alpha red/blue for
+                `SO`/`USp` and `#a5dff3` for `U`/`SU`).
+            node_alpha (float | None, optional): Explicit node fill opacity in
+                `[0.0, 1.0]` overriding default and custom fill alphas while
+                keeping node borders opaque black. Defaults to `None`.
 
         Returns:
             Figure | None: The Matplotlib `Figure` if `return_fig=True`,
@@ -955,6 +970,8 @@ class Quiver(CoreQuiver):
             flavor_shape=flavor_shape,
             edge_color=edge_color,
             edge_width=edge_width,
+            node_color=node_color,
+            node_alpha=node_alpha,
         )
 
     def get_subgroups(self) -> analysis.SubgroupList:
@@ -1964,6 +1981,7 @@ class Quiver(CoreQuiver):
         scale: float = 1.5,
         show_excess: bool = False,
         filename: str | None = None,
+        node_color: Any = None,
     ) -> str:
         r"""Export the quiver diagram as a standalone LaTeX TikZ code block.
 
@@ -1981,6 +1999,18 @@ class Quiver(CoreQuiver):
                 excess number e_i below the node. Defaults to False.
             filename (str | None): Optional file path to save the generated
                 TikZ snippet. Defaults to None.
+            node_color (Any, optional): Custom node fill color specification
+                (single color, per-node sequence, or dictionary keyed by node
+                ID, algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
+                `"gauge"`, `"flavor"`). Supports `xcolor` base and `dvipsnames`
+                names, `"color1!p[!color2]"` mixes, HTML hex codes
+                (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in
+                `[0, 255]`, and normalized float RGB triples `(r, g, b)` in
+                `[0.0, 1.0]`. Base `xcolor` names/mixes emit `fill=<name>`
+                directly, whereas HTML, RGB, and `dvipsnames` colors emit
+                scoped `\definecolor` declarations inside the `tikzpicture`
+                environment. Defaults to None (opaque `"red"` for `SO` and
+                opaque `"blue"` for `USp`).
 
         Returns:
             str: LaTeX `tikzpicture` environment string.
@@ -1994,6 +2024,7 @@ class Quiver(CoreQuiver):
             scale=scale,
             show_excess=show_excess,
             filename=filename,
+            node_color=node_color,
         )
 
     def to_latex(

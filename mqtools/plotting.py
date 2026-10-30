@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import matplotlib
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import networkx as nx
 from matplotlib.lines import Line2D
@@ -19,7 +20,13 @@ from matplotlib.patches import PathPatch
 from matplotlib.path import Path
 from matplotlib.transforms import Affine2D, ScaledTranslation
 
-from .utils import _compute_tikz_positions
+from .utils import (
+    _compute_tikz_positions,
+    _is_numeric_color_seq,
+    _normalize_color_dict_key,
+    _parse_color_spec,
+    _resolve_node_color_overrides,
+)
 
 
 if TYPE_CHECKING:
@@ -30,6 +37,137 @@ if TYPE_CHECKING:
 _HEADLESS_BACKENDS = frozenset(
     {"agg", "cairo", "pdf", "pgf", "ps", "svg", "template"}
 )
+
+_DEFAULT_MPL_USU_RGBA: tuple[float, float, float, float] = (
+    165.0 / 255.0,
+    223.0 / 255.0,
+    243.0 / 255.0,
+    1.0,
+)
+_DEFAULT_MPL_SO_RGBA: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 0.35)
+_DEFAULT_MPL_USP_RGBA: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 0.35)
+_OPAQUE_BLACK_RGBA: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0)
+
+
+def _validate_node_alpha(node_alpha: float | None) -> float | None:
+    """Validate optional Matplotlib node fill opacity in `[0.0, 1.0]`.
+
+    Args:
+        node_alpha (float | None): Optional global node fill opacity.
+
+    Returns:
+        float | None: Validated float in `[0.0, 1.0]` or `None`.
+
+    Raises:
+        TypeError: If `node_alpha` is neither `None` nor a real number.
+        ValueError: If `node_alpha` lies outside `[0.0, 1.0]`.
+    """
+    if node_alpha is None:
+        return None
+    if isinstance(node_alpha, bool) or not isinstance(node_alpha, (int, float)):
+        raise TypeError(
+            f"node_alpha must be a float in [0.0, 1.0] or None, got "
+            f"{node_alpha!r}."
+        )
+    val = float(node_alpha)
+    if not (0.0 <= val <= 1.0):
+        raise ValueError(
+            f"node_alpha must lie in [0.0, 1.0], got {node_alpha!r}."
+        )
+    return val
+
+
+def _apply_alpha_override(
+    rgba: tuple[float, float, float, float],
+    alpha_override: float | None,
+) -> tuple[float, float, float, float]:
+    """Replace the alpha channel of `rgba` when `alpha_override` is not None.
+
+    Args:
+        rgba (tuple[float, float, float, float]): Base `(r, g, b, a)` tuple.
+        alpha_override (float | None): Optional explicit alpha in `[0.0, 1.0]`.
+
+    Returns:
+        tuple[float, float, float, float]: Resulting `(r, g, b, a)` tuple.
+    """
+    if alpha_override is None:
+        return rgba
+    return (rgba[0], rgba[1], rgba[2], alpha_override)
+
+
+def _resolve_legend_family_specs(
+    node_color: Any,
+    alpha_override: float | None,
+) -> tuple[
+    list[tuple[str, tuple[float, float, float, float], str]],
+    bool,
+]:
+    """Compute legend swatch `(key, rgba, label)` triples from `node_color`.
+
+    Splits `U` and `SU` into separate legend entries when `node_color` assigns
+    distinct colors to `"U"` and `"SU"`.
+
+    Args:
+        node_color (Any): User `node_color` argument passed to `plot_quiver` or
+            `plot_quivers`.
+        alpha_override (float | None): Validated `node_alpha` override.
+
+    Returns:
+        tuple[list[tuple[str, tuple[float, float, float, float], str]], bool]:
+        Ordered `(family_key, rgba, display_label)` triples and a boolean
+        flag indicating whether `"U"` and `"SU"` use distinct colors.
+    """
+    col_u = _apply_alpha_override(_DEFAULT_MPL_USU_RGBA, alpha_override)
+    col_su = _apply_alpha_override(_DEFAULT_MPL_USU_RGBA, alpha_override)
+    col_so = _apply_alpha_override(_DEFAULT_MPL_SO_RGBA, alpha_override)
+    col_usp = _apply_alpha_override(_DEFAULT_MPL_USP_RGBA, alpha_override)
+
+    if isinstance(node_color, Mapping):
+        parsed_map: dict[int | str, tuple[float, float, float, float]] = {}
+        for raw_k, raw_v in node_color.items():
+            if raw_v is None:
+                continue
+            norm_k = _normalize_color_dict_key(raw_k)
+            parsed_map[norm_k] = _apply_alpha_override(
+                _parse_color_spec(raw_v)[0],
+                alpha_override,
+            )
+        if "default" in parsed_map:
+            col_u = col_su = col_so = col_usp = parsed_map["default"]
+        if "gauge" in parsed_map:
+            col_u = col_su = col_so = col_usp = parsed_map["gauge"]
+        if "U/SU" in parsed_map:
+            col_u = col_su = parsed_map["U/SU"]
+        if "U" in parsed_map:
+            col_u = parsed_map["U"]
+        if "SU" in parsed_map:
+            col_su = parsed_map["SU"]
+        if "SO" in parsed_map:
+            col_so = parsed_map["SO"]
+        if "USp" in parsed_map:
+            col_usp = parsed_map["USp"]
+    elif isinstance(node_color, str) or _is_numeric_color_seq(node_color):
+        unif = _apply_alpha_override(
+            _parse_color_spec(node_color)[0],
+            alpha_override,
+        )
+        col_u = col_su = col_so = col_usp = unif
+
+    split_u_su = col_u != col_su
+    if split_u_su:
+        specs = [
+            ("U", col_u, "U"),
+            ("SU", col_su, "SU"),
+            ("SO", col_so, "SO"),
+            ("USp", col_usp, "USp"),
+        ]
+    else:
+        specs = [
+            ("U/SU", col_u, "U / SU"),
+            ("SO", col_so, "SO"),
+            ("USp", col_usp, "USp"),
+        ]
+    return specs, split_u_su
 
 
 def _safe_plt_show(fig: Figure | None = None) -> None:
@@ -577,17 +715,22 @@ def plot_quiver(
     font_size: int = 10,
     gauge_shape: str = "o",
     flavor_shape: str = "s",
-    edge_color: str = "black",
+    edge_color: Any = "black",
     edge_width: float = 1.5,
+    node_color: Any = None,
+    node_alpha: float | None = None,
 ) -> Figure | None:
     """Plot a magnetic quiver graph using NetworkX and Matplotlib.
 
     Gauge nodes default to circular markers (`gauge_shape="o"`) and flavor
-    nodes to square markers (`flavor_shape="s"`), colored by algebra family
-    (`U`/`SU` in `#a5dff3`, `SO` in `red`, and `USp` in `blue`). Node marker
-    areas can be tuned globally via `node_size` (and `flavor_node_size`) or
-    per-node via a sequence or `{node_id: area}` dictionary so dense quivers
-    keep all connecting edges unobstructed.
+    nodes to square markers (`flavor_shape="s"`), colored by algebra family:
+    `U`/`SU` in `#a5dff3` (`alpha=1.0`), `SO` in translucent red
+    `(1.0, 0.0, 0.0, 0.35)`, and `USp` in translucent blue
+    `(0.0, 0.0, 1.0, 0.35)` over an opaque white node backing so centered black
+    labels remain legible without edge bleed-through. Custom fills can be
+    supplied via `node_color` using `xcolor` names/mixes, HTML hex codes, 8-bit
+    integer RGB triples `(R, G, B)` in `[0, 255]`, or normalized float RGB
+    triples `(r, g, b)` in `[0.0, 1.0]`.
 
     Args:
         quiver (Quiver | str): Quiver instance or linear quiver string to
@@ -635,9 +778,23 @@ def plot_quiver(
             `"h"`, `"d"`). Defaults to `"o"`.
         flavor_shape (str): Matplotlib marker style for flavor nodes (e.g.
             `"s"`, `"D"`, `"^"`). Defaults to `"s"`.
-        edge_color (str): Color of graph edges. Defaults to `"black"`.
+        edge_color (Any): Stroke color of graph edges (`xcolor` name/mix, HTML
+            hex, or RGB tuple). Defaults to `"black"`.
         edge_width (float): Line width of graph edges in points. Defaults to
             `1.5`.
+        node_color (Any, optional): Custom node fill color specification
+            (single color, per-node sequence, or dictionary keyed by node ID,
+            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
+            `"gauge"`, `"flavor"`). Accepts `xcolor` base and `dvipsnames`
+            names, `"color1!p[!color2]"` mixes, HTML hex strings
+            (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in `[0, 255]`,
+            or normalized float RGB triples `(r, g, b)` in `[0.0, 1.0]` (plus
+            optional 4th RGBA alpha). Defaults to `None`.
+        node_alpha (float | None, optional): Explicit node fill opacity in
+            `[0.0, 1.0]` overriding both default and custom fill alphas while
+            keeping node borders opaque black. Defaults to `None` (`0.35` on
+            default `SO`/`USp` nodes, `1.0` on `U`/`SU` and custom RGB/named
+            fills).
 
     Returns:
         Figure | None: The Matplotlib `Figure` if `return_fig=True`, else
@@ -652,6 +809,13 @@ def plot_quiver(
     if isinstance(ax, str):
         label = ax
         ax = None
+
+    alpha_val = _validate_node_alpha(node_alpha)
+    overrides = _resolve_node_color_overrides(quiver, node_color)
+    edge_hex = mcolors.to_hex(_parse_color_spec(edge_color)[0], keep_alpha=True)
+    family_specs, split_u_su = _resolve_legend_family_specs(
+        node_color, alpha_val
+    )
 
     created_fig = ax is None
     if quiver.n == 0:
@@ -677,39 +841,38 @@ def plot_quiver(
     }
     pos = _resolve_quiver_layout(quiver, layout=layout, layout_seed=layout_seed)
 
-    def get_color(algebra: str) -> str:
-        """Return the fill color corresponding to a gauge/flavor algebra.
-
-        Args:
-            algebra (str): Node algebra family (`"SO"`, `"USp"`, `"U"`, or
-                `"SU"`).
-
-        Returns:
-            str: Matplotlib color name or hex code.
-        """
-        if algebra == "SO":
-            return "red"
-        if algebra == "USp":
-            return "blue"
-        return "#a5dff3"
-
     gauge_nodes: list[int] = []
     flavor_nodes: list[int] = []
-    gauge_colors: list[str] = []
-    flavor_colors: list[str] = []
-    present_families: set[str] = set()
+    gauge_colors: list[tuple[float, float, float, float]] = []
+    flavor_colors: list[tuple[float, float, float, float]] = []
+    present_algebras: set[str] = set()
 
     for n, data in quiver.graph.nodes(data=True):
         node = data["data"]
-        color = get_color(node.algebra)
-        fam = "U/SU" if node.algebra in ("U", "SU") else node.algebra
-        present_families.add(fam)
+        if n in overrides:
+            base_rgba = overrides[n][0]
+        elif node.algebra == "SO":
+            base_rgba = _DEFAULT_MPL_SO_RGBA
+        elif node.algebra == "USp":
+            base_rgba = _DEFAULT_MPL_USP_RGBA
+        else:
+            base_rgba = _DEFAULT_MPL_USU_RGBA
+        color_rgba = _apply_alpha_override(base_rgba, alpha_val)
+        present_algebras.add(node.algebra)
         if node.is_flavor:
             flavor_nodes.append(n)
-            flavor_colors.append(color)
+            flavor_colors.append(color_rgba)
         else:
             gauge_nodes.append(n)
-            gauge_colors.append(color)
+            gauge_colors.append(color_rgba)
+
+    present_families = (
+        present_algebras
+        if split_u_su
+        else {
+            ("U/SU" if alg in ("U", "SU") else alg) for alg in present_algebras
+        }
+    )
 
     graph_nodes = list(quiver.graph.nodes())
     gauge_sizes = _resolve_node_sizes(graph_nodes, gauge_nodes, node_size)
@@ -740,6 +903,19 @@ def plot_quiver(
         fig = ax.figure
 
     if gauge_nodes:
+        if any(c[3] < 1.0 for c in gauge_colors):
+            g_bg = nx.draw_networkx_nodes(
+                quiver.graph,
+                pos,
+                nodelist=gauge_nodes,
+                node_color="white",
+                node_shape=gauge_shape,
+                node_size=gauge_sizes,
+                edgecolors="none",
+                linewidths=0.0,
+                ax=ax,
+            )
+            g_bg.set_zorder(2.8)
         g_coll = nx.draw_networkx_nodes(
             quiver.graph,
             pos,
@@ -751,8 +927,22 @@ def plot_quiver(
             linewidths=0.8,
             ax=ax,
         )
+        g_coll.set_edgecolor(_OPAQUE_BLACK_RGBA)
         g_coll.set_zorder(3)
     if flavor_nodes:
+        if any(c[3] < 1.0 for c in flavor_colors):
+            f_bg = nx.draw_networkx_nodes(
+                quiver.graph,
+                pos,
+                nodelist=flavor_nodes,
+                node_color="white",
+                node_shape=flavor_shape,
+                node_size=flavor_sizes,
+                edgecolors="none",
+                linewidths=0.0,
+                ax=ax,
+            )
+            f_bg.set_zorder(2.8)
         f_coll = nx.draw_networkx_nodes(
             quiver.graph,
             pos,
@@ -764,6 +954,7 @@ def plot_quiver(
             linewidths=0.8,
             ax=ax,
         )
+        f_coll.set_edgecolor(_OPAQUE_BLACK_RGBA)
         f_coll.set_zorder(3)
 
     non_loop_edges = [(u, v) for u, v in quiver.graph.edges() if u != v]
@@ -772,7 +963,7 @@ def plot_quiver(
             quiver.graph,
             pos,
             edgelist=non_loop_edges,
-            edge_color=edge_color,
+            edge_color=edge_hex,
             width=edge_width,
             ax=ax,
         )
@@ -801,7 +992,7 @@ def plot_quiver(
                 theta=theta_u,
                 scale=kappa_u,
                 weight=d.get("weight", 1),
-                edge_color=edge_color,
+                edge_color=edge_hex,
                 edge_width=edge_width,
                 font_size=font_size,
             )
@@ -852,6 +1043,7 @@ def plot_quiver(
             gauge_shape=gauge_shape,
             flavor_shape=flavor_shape,
             force_all=(show_legend is True),
+            family_specs=family_specs,
         )
         ax.legend(handles=handles, loc="best", fontsize=max(font_size - 1, 8))
 
@@ -875,40 +1067,50 @@ def _build_legend_handles(
     gauge_shape: str = "o",
     flavor_shape: str = "s",
     force_all: bool = False,
+    family_specs: Sequence[tuple[str, Any, str]] | None = None,
 ) -> list[Line2D]:
     """Construct legend marker handles for algebra colors and node shapes.
 
     Args:
-        present_families (set[str]): Observed algebra keys (`"U/SU"`, `"SO"`,
-            `"USp"`).
+        present_families (set[str]): Observed algebra keys (`"U/SU"`, `"U"`,
+            `"SU"`, `"SO"`, `"USp"`).
         has_gauge (bool): Whether at least one gauge node is plotted.
         has_flavor (bool): Whether at least one flavor node is plotted.
         gauge_shape (str): Matplotlib marker style for gauge nodes. Defaults to
             `"o"`.
         flavor_shape (str): Matplotlib marker style for flavor nodes. Defaults
             to `"s"`.
-        force_all (bool): If True, include all three algebra color entries even
-            when absent from `present_families`. Defaults to False.
+        force_all (bool): If True, include all algebra color entries even when
+            absent from `present_families`. Defaults to False.
+        family_specs (Sequence[tuple[str, Any, str]] | None, optional):
+            Explicit `(family_key, rgba, label)` triples reflecting active
+            `node_color` and `node_alpha` settings. Defaults to None.
 
     Returns:
         list[Line2D]: Legend proxy artists.
     """
     handles: list[Line2D] = []
-    family_specs = [
-        ("U/SU", "#a5dff3", "U / SU"),
-        ("SO", "red", "SO"),
-        ("USp", "blue", "USp"),
-    ]
-    for fam_key, col, fam_label in family_specs:
+    specs = (
+        list(family_specs)
+        if family_specs is not None
+        else [
+            ("U/SU", _DEFAULT_MPL_USU_RGBA, "U / SU"),
+            ("SO", _DEFAULT_MPL_SO_RGBA, "SO"),
+            ("USp", _DEFAULT_MPL_USP_RGBA, "USp"),
+        ]
+    )
+    for fam_key, col, fam_label in specs:
         if fam_key in present_families or force_all:
             handles.append(
                 Line2D(
                     [0],
                     [0],
                     marker=gauge_shape,
-                    color="w",
+                    linestyle="None",
                     label=fam_label,
                     markerfacecolor=col,
+                    markeredgecolor=_OPAQUE_BLACK_RGBA,
+                    markeredgewidth=0.8,
                     markersize=9,
                 )
             )
@@ -919,7 +1121,7 @@ def _build_legend_handles(
                 [0],
                 [0],
                 marker=gauge_shape,
-                color="w",
+                linestyle="None",
                 label=g_lbl,
                 markerfacecolor="lightgray",
                 markeredgecolor="black",
@@ -933,7 +1135,7 @@ def _build_legend_handles(
                 [0],
                 [0],
                 marker=flavor_shape,
-                color="w",
+                linestyle="None",
                 label=f_lbl,
                 markerfacecolor="lightgray",
                 markeredgecolor="black",
@@ -969,8 +1171,10 @@ def plot_quivers(
     font_size: int = 8,
     gauge_shape: str = "o",
     flavor_shape: str = "s",
-    edge_color: str = "black",
+    edge_color: Any = "black",
     edge_width: float = 1.5,
+    node_color: Any = None,
+    node_alpha: float | None = None,
 ) -> Figure | None:
     """Plot a multi-panel subplot grid of magnetic quiver graphs.
 
@@ -1033,10 +1237,17 @@ def plot_quivers(
             to `"o"`.
         flavor_shape (str): Matplotlib marker style for flavor nodes. Defaults
             to `"s"`.
-        edge_color (str): Stroke color for graph edges and self-loops.
-            Defaults to `"black"`.
+        edge_color (Any): Stroke color for graph edges and self-loops (`xcolor`
+            name/mix, HTML hex, or RGB tuple). Defaults to `"black"`.
         edge_width (float): Stroke width of graph edges in points. Defaults to
             `1.5`.
+        node_color (Any, optional): Custom node fill color specification
+            forwarded to `plot_quiver` (single color, per-node sequence, or
+            dictionary keyed by node ID, algebra, or role; accepts `xcolor`
+            names/mixes, HTML hex codes, 8-bit integer RGB `(R, G, B)`, or
+            normalized float RGB `(r, g, b)`). Defaults to `None`.
+        node_alpha (float | None, optional): Explicit node fill opacity in
+            `[0.0, 1.0]` forwarded to `plot_quiver`. Defaults to `None`.
 
     Returns:
         Figure | None: The Matplotlib `Figure` if `return_fig=True`, else
@@ -1051,6 +1262,11 @@ def plot_quivers(
 
     if filename is None and save_to is not None:
         filename = save_to
+
+    alpha_val = _validate_node_alpha(node_alpha)
+    family_specs, split_u_su = _resolve_legend_family_specs(
+        node_color, alpha_val
+    )
 
     if isinstance(quivers, Mapping):
         default_titles: list[str | None] = [str(k) for k in quivers]
@@ -1124,7 +1340,7 @@ def plot_quivers(
     if n_panels == 0:
         axes_flat[0].axis("off")
 
-    present_families: set[str] = set()
+    present_algebras: set[str] = set()
     any_gauge = False
     any_flavor = False
 
@@ -1132,8 +1348,7 @@ def plot_quivers(
         ax = axes_flat[idx]
         for _, data in q_obj.graph.nodes(data=True):
             nd = data["data"]
-            fam = "U/SU" if nd.algebra in ("U", "SU") else nd.algebra
-            present_families.add(fam)
+            present_algebras.add(nd.algebra)
             if nd.is_flavor:
                 any_flavor = True
             else:
@@ -1155,12 +1370,22 @@ def plot_quivers(
             flavor_shape=flavor_shape,
             edge_color=edge_color,
             edge_width=edge_width,
+            node_color=node_color,
+            node_alpha=node_alpha,
         )
         if title_list[idx] is not None:
             ax.set_title(str(title_list[idx]), fontsize=max(font_size + 1, 9))
 
     for idx in range(n_panels, len(axes_flat)):
         axes_flat[idx].axis("off")
+
+    present_families = (
+        present_algebras
+        if split_u_su
+        else {
+            ("U/SU" if alg in ("U", "SU") else alg) for alg in present_algebras
+        }
+    )
 
     should_show_legend = (
         show_legend if show_legend is not None else (len(present_families) > 1)
@@ -1174,6 +1399,7 @@ def plot_quivers(
             gauge_shape=gauge_shape,
             flavor_shape=flavor_shape,
             force_all=(show_legend is True),
+            family_specs=family_specs,
         )
         if handles:
             fig.legend(
