@@ -21,6 +21,7 @@ from .search import (
 )
 from .t_rho_sigma import (
     collapse_partition,
+    dominates_partition,
     is_partition,
     r_o_even,
     r_o_odd,
@@ -50,6 +51,7 @@ __all__ = [
     "TRhoSigmaMerger",
     "affine_dynkin_quiver",
     "collapse_partition",
+    "dominates_partition",
     "dynkin_quiver",
     "get_partitions",
     "is_partition",

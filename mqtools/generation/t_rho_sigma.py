@@ -52,11 +52,14 @@ def r_usp(a: int) -> int:
     return a - 1 if a % 2 != 0 else a
 
 
-def _normalize_partition_algebra(algebra: str) -> str:
+def _normalize_partition_algebra(algebra: str, total: int | None = None) -> str:
     """Normalize algebra or group identifiers to Cartan family codes.
 
     Args:
         algebra (str): Classical Cartan type or physics group identifier.
+        total (int | None, optional): Optional partition sum used to
+            disambiguate bare `"SO"` into `"B"` (odd) or `"D"` (even).
+            Defaults to `None`.
 
     Returns:
         str: Canonical family code (`"A"`, `"B"`, `"C"`, `"D"`, or
@@ -88,9 +91,12 @@ def _normalize_partition_algebra(algebra: str) -> str:
         return "C"
     if upper in ("D", "SO_EVEN", "SO(2N)") or re.match(r"^D_?\d+$", upper):
         return "D"
-    m_so = re.match(r"^SO\((\d+)\)$", upper)
+    if upper in ("SO", "O") and total is not None:
+        return "B" if total % 2 == 1 else "D"
+    m_so = re.match(r"^O?SO\((\d+)\)$|^O\((\d+)\)$", upper)
     if m_so:
-        dim_val = int(m_so.group(1))
+        dim_str = m_so.group(1) or m_so.group(2)
+        dim_val = int(dim_str)
         return "B" if dim_val % 2 == 1 else "D"
     raise ValueError(
         f"Invalid algebra={algebra!r}. Expected one of 'A' ('SU'), "
@@ -122,10 +128,8 @@ def _explain_partition_failure(
         str | None: Diagnostic error string if validation fails, or `None` if
             valid.
     """
-    fam = _normalize_partition_algebra(algebra)
-    base_fam = "C" if fam == "C_PRIME" else fam
-
     if not isinstance(partition, (list, tuple)) or not partition:
+        _normalize_partition_algebra(algebra, total=n)
         return (
             f"Invalid {name}={partition!r}: expected a non-empty list of "
             f"positive integers in non-increasing order."
@@ -134,12 +138,14 @@ def _explain_partition_failure(
         isinstance(x, int) and not isinstance(x, bool) and x > 0
         for x in partition
     ):
+        _normalize_partition_algebra(algebra, total=n)
         return (
             f"Invalid {name}={list(partition)}: all parts must be positive "
             f"integers (> 0)."
         )
     for idx in range(len(partition) - 1):
         if partition[idx] < partition[idx + 1]:
+            _normalize_partition_algebra(algebra, total=sum(partition))
             return (
                 f"Invalid {name}={list(partition)}: parts must be ordered "
                 f"non-increasingly, but {name}[{idx}]={partition[idx]} < "
@@ -147,6 +153,10 @@ def _explain_partition_failure(
             )
 
     total = sum(partition)
+    fam = _normalize_partition_algebra(
+        algebra, total=n if n is not None else total
+    )
+    base_fam = "C" if fam == "C_PRIME" else fam
     type_label = (
         f"dual {base_fam}-partition" if dual else f"{base_fam}-partition"
     )
@@ -344,11 +354,11 @@ def collapse_partition(partition: list[int], algebra: str = "A") -> list[int]:
         ValueError: If `partition` is not a valid partition or its total sum
             has incompatible parity for `algebra`.
     """
-    fam = _normalize_partition_algebra(algebra)
-    base_fam = "C" if fam == "C_PRIME" else fam
     _validate_partition(partition, algebra="A", name="partition")
-
     total = sum(partition)
+    fam = _normalize_partition_algebra(algebra, total=total)
+    base_fam = "C" if fam == "C_PRIME" else fam
+
     if base_fam == "A":
         return list(partition)
     if base_fam == "B" and total % 2 != 1:
@@ -389,7 +399,63 @@ def collapse_partition(partition: list[int], algebra: str = "A") -> list[int]:
         p = [x for x in p_ext if x > 0]
 
 
-def spaltenstein_dual(partition: list[int], algebra: str = "A") -> list[int]:
+def dominates_partition(
+    partition_a: list[int] | tuple[int, ...],
+    partition_b: list[int] | tuple[int, ...],
+    *,
+    strict: bool = False,
+) -> bool:
+    """Evaluates whether `partition_a` dominates `partition_b`.
+
+    For two non-increasing positive integer partitions `lambda` and `mu` of the
+    same integer `N = sum_i lambda_i = sum_i mu_i`, the dominance partial order
+    `lambda >= mu` holds if and only if
+
+        sum_{i=1..k} lambda_i >= sum_{i=1..k} mu_i    for all k >= 1.
+
+    In classical Lie algebras, `lambda >= mu` characterizes nilpotent orbit
+    closure inclusion `O_mu subset bar(O_lambda)`, and controls whether the
+    Slodowy slice intersection `bar(O_{sigma^v}) cap S_rho` is non-empty.
+
+    Args:
+        partition_a (list[int] | tuple[int, ...]): Candidate dominating
+            partition `lambda`.
+        partition_b (list[int] | tuple[int, ...]): Candidate dominated
+            partition `mu`.
+        strict (bool, optional): If `True`, tests strict dominance
+            `lambda > mu` (`lambda >= mu` and `lambda != mu`). Defaults to
+            `False`.
+
+    Returns:
+        bool: `True` if `partition_a` dominates `partition_b` (and differs from
+            `partition_b` when `strict=True`), `False` otherwise.
+
+    Raises:
+        ValueError: If either input is not a valid non-increasing partition of
+            positive integers.
+    """
+    _validate_partition(list(partition_a), algebra="A", name="partition_a")
+    _validate_partition(list(partition_b), algebra="A", name="partition_b")
+    pa = list(partition_a)
+    pb = list(partition_b)
+    if sum(pa) != sum(pb):
+        return False
+    max_len = max(len(pa), len(pb))
+    pa_ext = pa + [0] * (max_len - len(pa))
+    pb_ext = pb + [0] * (max_len - len(pb))
+    acc_a = 0
+    acc_b = 0
+    for idx in range(max_len):
+        acc_a += pa_ext[idx]
+        acc_b += pb_ext[idx]
+        if acc_a < acc_b:
+            return False
+    return not (strict and pa == pb)
+
+
+def spaltenstein_dual(
+    partition: list[int] | tuple[int, ...], algebra: str = "A"
+) -> list[int]:
     """Computes the Barbasch--Vogan / Spaltenstein dual `sigma^v`.
 
     Maps a partition `sigma` of a classical group `G` to its dual partition
@@ -408,7 +474,8 @@ def spaltenstein_dual(partition: list[int], algebra: str = "A") -> list[int]:
       of `2N+1`, then apply the Type B Spaltenstein map to `sigma_tilde`.
 
     Args:
-        partition (list[int]): Admissible partition `sigma` of `algebra`.
+        partition (list[int] | tuple[int, ...]): Admissible partition `sigma`
+            of `algebra`.
         algebra (str, optional): Classical family identifier (`"A"`, `"B"`,
             `"C"`, `"D"`, `"USp_prime"`, or group aliases). Defaults to `"A"`.
 
@@ -418,45 +485,55 @@ def spaltenstein_dual(partition: list[int], algebra: str = "A") -> list[int]:
     Raises:
         ValueError: If `partition` is not a valid partition of `algebra`.
     """
-    fam = _normalize_partition_algebra(algebra)
-    _validate_partition(partition, algebra=fam, name="partition")
+    part_list = (
+        list(partition) if isinstance(partition, (list, tuple)) else partition
+    )
+    tot = (
+        sum(part_list)
+        if isinstance(part_list, list)
+        and part_list
+        and all(isinstance(x, int) for x in part_list)
+        else None
+    )
+    fam = _normalize_partition_algebra(algebra, total=tot)
+    _validate_partition(part_list, algebra=fam, name="partition")
 
     if fam == "A":
-        return dual_partition(partition)
+        return dual_partition(part_list)
     if fam == "B":
-        transposed = dual_partition(partition)
+        transposed = dual_partition(part_list)
         transposed[-1] -= 1
         trimmed = [x for x in transposed if x > 0]
         return collapse_partition(trimmed, "C")
     if fam == "C":
-        augmented = list(partition) + [1]
+        augmented = list(part_list) + [1]
         transposed = dual_partition(augmented)
         return collapse_partition(transposed, "B")
     if fam == "D":
-        transposed = dual_partition(partition)
+        transposed = dual_partition(part_list)
         return collapse_partition(transposed, "D")
     if fam == "C_PRIME":
-        tilde_sigma = collapse_partition(list(partition) + [1], "B")
+        tilde_sigma = collapse_partition(list(part_list) + [1], "B")
         return spaltenstein_dual(tilde_sigma, "B")
     raise ValueError(f"Unsupported algebra={algebra!r} for spaltenstein_dual.")
 
 
 def _resolve_t_partitions(
-    rho: list[int] | int | None,
-    sigma: list[int] | None,
-    sigma_legacy: list[int] | None,
+    rho: list[int] | tuple[int, ...] | int | None,
+    sigma: list[int] | tuple[int, ...] | None,
+    sigma_legacy: list[int] | tuple[int, ...] | None,
     family: str,
     n: int | None = None,
 ) -> tuple[list[int], list[int]]:
     """Resolve flexible `(rho, sigma)` / `(n)` / `(n, rho, sigma)` arguments.
 
     Args:
-        rho (list[int] | int | None): Partition `rho` or integer rank
-            parameter.
-        sigma (list[int] | None): Partition `sigma` (or `rho` when the first
-            positional argument is an integer).
-        sigma_legacy (list[int] | None): Legacy third positional argument for
-            `sigma`.
+        rho (list[int] | tuple[int, ...] | int | None): Partition `rho` or
+            integer rank parameter.
+        sigma (list[int] | tuple[int, ...] | None): Partition `sigma` (or
+            `rho` when the first positional argument is an integer).
+        sigma_legacy (list[int] | tuple[int, ...] | None): Legacy third
+            positional argument for `sigma`.
         family (str): Target theory family (`"SU"`, `"SO_even"`, `"USp"`,
             `"SO_odd"`, or `"USp_prime"`).
         n (int | None, optional): Explicit rank validation parameter. Defaults
@@ -594,10 +671,122 @@ def _resolve_t_partitions(
     raise ValueError(f"Unsupported T_rho^sigma family {family!r}.")
 
 
+def _t_su_full_chain(rho: list[int], sigma: list[int]) -> list[tuple[int, int]]:
+    """Evaluate the tail-to-head unitary interval chain for `T_rho^sigma[SU]`.
+
+    Enforces the Hanany--Witten s-rule (`N_j >= 0` across all NS5/D5 intervals)
+    and retains zero-rank interior slots so disconnected product quivers do not
+    receive spurious bifundamental edges across empty intervals.
+
+    Args:
+        rho (list[int]): Validated A-partition `rho` of `N`.
+        sigma (list[int]): Validated A-partition `sigma` of `N`.
+
+    Returns:
+        list[tuple[int, int]]: Ordered `(gauge_rank, flavor_rank)` slots from
+            tail to head, or `[]` if any interval violates `N_j >= 0`.
+    """
+    l_p = len(rho)
+    sigt = dual_partition(sigma)
+    l_sigt = len(sigt)
+    l_max = l_p - 1
+    l_check = max(l_max, l_sigt - 1)
+
+    head_to_tail: list[tuple[int, int]] = []
+    for j in range(1, l_check + 1):
+        nj = sum(rho[j:]) - sum(sigt[j:])
+        if nj < 0:
+            return []
+        if j <= l_max:
+            s_prev = sigt[j - 1] if j - 1 < l_sigt else 0
+            s_curr = sigt[j] if j < l_sigt else 0
+            head_to_tail.append((nj, s_prev - s_curr))
+
+    return list(reversed(head_to_tail))
+
+
+def _t_orthosymplectic_full_chain(
+    family: str, rho: list[int], sigma: list[int]
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
+    """Evaluate the tail-to-head orthosymplectic chain for `T_rho^sigma[G]`.
+
+    Evaluates Section 2.2--2.5 of Cremonesi, Ferlito, Hanany, and Zaffaroni
+    (arXiv:1410.1548) across all NS5/D5 intervals, enforcing `N_j >= 0` and
+    replacing isolated trivial `SO(1)` slots (having zero flavor and no
+    adjacent positive-rank gauge neighbors) with zero-rank separators.
+
+    Args:
+        family (str): Orthosymplectic family (`"SO_even"`, `"SO_odd"`, `"USp"`,
+            or `"USp_prime"`).
+        rho (list[int]): Validated partition `rho` of `G^v`.
+        sigma (list[int]): Validated partition `sigma` of `G`.
+
+    Returns:
+        list[tuple[tuple[str, int], tuple[str, int]]]: Tail-to-head interval
+            chain (including zero-rank separators), or `[]` if `N_j < 0`.
+
+    Raises:
+        ValueError: If `family` is not a recognized orthosymplectic family.
+    """
+    l_p = len(rho)
+    sigt = dual_partition(sigma)
+    l_sigt = len(sigt)
+
+    if family == "SO_even":
+        l_max = max(0, 2 * (l_p // 2) - 1)
+    elif family in ("SO_odd", "USp"):
+        l_max = 2 * (l_p // 2)
+    elif family == "USp_prime":
+        l_max = (l_p - 1) if (l_p % 2 == 0) else l_p
+    else:
+        raise ValueError(f"Unsupported orthosymplectic family {family!r}.")
+
+    l_check = max(l_max, l_sigt - 1)
+    head_to_tail: list[tuple[tuple[str, int], tuple[str, int]]] = []
+
+    for j in range(1, l_check + 1):
+        sr = sum(rho[j:])
+        ss = sum(sigt[j:])
+        if family == "SO_even":
+            g_alg, f_alg = ("USp", "SO") if j % 2 == 1 else ("SO", "USp")
+            nj = (r_usp(sr) if j % 2 == 1 else r_o_even(sr)) - ss
+        elif family == "SO_odd":
+            g_alg, f_alg = ("USp", "SO") if j % 2 == 1 else ("SO", "USp")
+            nj = (r_usp(1 + sr) if j % 2 == 1 else r_o_odd(1 + sr)) - ss
+        elif family == "USp":
+            g_alg, f_alg = ("SO", "USp") if j % 2 == 1 else ("USp", "SO")
+            nj = (r_o_even(sr) if j % 2 == 1 else r_usp(sr)) - ss
+        else:
+            g_alg, f_alg = ("SO", "USp") if j % 2 == 1 else ("USp", "SO")
+            if j % 2 == 1:
+                nj = (r_o_odd(1 + sr) if l_p % 2 == 0 else r_o_odd(sr)) - ss
+            else:
+                nj = (r_usp(sr) if l_p % 2 == 0 else r_o_even(sr)) - ss
+
+        if nj < 0:
+            return []
+        if j <= l_max:
+            s_prev = sigt[j - 1] if j - 1 < l_sigt else 0
+            s_curr = sigt[j] if j < l_sigt else 0
+            head_to_tail.append(((g_alg, nj), (f_alg, s_prev - s_curr)))
+
+    chain = list(reversed(head_to_tail))
+    cleaned: list[tuple[tuple[str, int], tuple[str, int]]] = []
+    for idx, ((g_alg, g_n), (f_alg, f_n)) in enumerate(chain):
+        if g_alg == "SO" and g_n == 1 and f_n == 0:
+            left_pos = idx > 0 and chain[idx - 1][0][1] > 0
+            right_pos = idx + 1 < len(chain) and chain[idx + 1][0][1] > 0
+            if not left_pos and not right_pos:
+                cleaned.append((("SO", 0), (f_alg, 0)))
+                continue
+        cleaned.append(((g_alg, g_n), (f_alg, f_n)))
+    return cleaned
+
+
 def t_su_ranks(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[int, int]]:
@@ -606,62 +795,39 @@ def t_su_ranks(
     In `T_rho^sigma[SU(N)]`, both `rho` and `sigma` are A-partitions of `N`.
     With `sigma_hat = sigma^T`, the flavor ranks are `M_j = sigma_hat_j
     - sigma_hat_{j+1}` and the unitary gauge ranks are
-    `N_j = sum_{k=j+1..l'} rho_k - sum_{i=j+1..l_hat} sigma_hat_i`.
+    `N_j = sum_{k=j+1..l'} rho_k - sum_{i=j+1..l_hat} sigma_hat_i`. When
+    `sigma^T` does not dominate `rho`, the theory is empty and `[]` is
+    returned.
 
     Supports calling as `t_su_ranks(rho, sigma)`, `t_su_ranks(rho)`,
     `t_su_ranks(N)`, or `t_su_ranks(N, rho, sigma)`.
 
     Args:
-        rho (list[int] | int): A-partition `rho` of `N`, or integer `N`.
-        sigma (list[int] | None, optional): A-partition `sigma` of `N` (or
-            `rho` when the first positional argument is `N`). Defaults to
-            `[1]^N`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `N`.
+        rho (list[int] | tuple[int, ...] | int): A-partition `rho` of `N`, or
+            integer `N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): A-partition
+            `sigma` of `N` (or `rho` when the first positional argument is
+            `N`). Defaults to `[1]^N`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `N`.
         n (int | None, optional): Optional explicit `N` validation parameter.
 
     Returns:
         list[tuple[int, int]]: Ordered pairs `(gauge_rank, flavor_rank)` from
-            tail to head.
+            tail to head for all positive-rank gauge nodes.
 
     Raises:
         ValueError: If `rho` or `sigma` is not a valid A-partition of `N`.
     """
-    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "SU", n=n)
-
-    lsig = len(sigma)
-    lrho = len(rho)
-    sigt = dual_partition(sigma)
-    lsigt = len(sigt)
-    max_len = max(lsig, lrho, lsigt)
-
-    rhop = rho + [0] * (max_len - lrho)
-    sigtp = sigt + [0] * (max_len - lsigt)
-
-    lsflv = []
-    for j in range(lrho - 1):
-        lsflv.append(sigtp[j] - sigtp[j + 1])
-
-    lsgauge = []
-    for j in range(lrho - 1):
-        s = sum(sigtp[i] - rhop[i] for i in range(1, j + 1))
-        gauge_val = lsig - rho[0] + s
-        lsgauge.append(gauge_val)
-
-    result = []
-    for i in range(lrho - 1):
-        if lsgauge[i] > 0:
-            result.append((lsgauge[i], lsflv[i]))
-        else:
-            break
-
-    return list(reversed(result))
+    res_rho, res_sigma = _resolve_t_partitions(rho, sigma, _sigma, "SU", n=n)
+    chain = _t_su_full_chain(res_rho, res_sigma)
+    return [(g_n, f_n) for g_n, f_n in chain if g_n > 0]
 
 
 def t_so_even_ranks(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
@@ -674,11 +840,12 @@ def t_so_even_ranks(
     `M_j = sigma_hat_j - sigma_hat_{j+1}`.
 
     Args:
-        rho (list[int] | int): D-partition `rho` of `2N`, or even integer `2N`.
-        sigma (list[int] | None, optional): D-partition `sigma` of `2N`.
-            Defaults to `[1]^(2N)`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N`.
+        rho (list[int] | tuple[int, ...] | int): D-partition `rho` of `2N`, or
+            even integer `2N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): D-partition
+            `sigma` of `2N`. Defaults to `[1]^(2N)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit `2N` validation parameter.
 
     Returns:
@@ -688,61 +855,17 @@ def t_so_even_ranks(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid D-partition of `2N`.
     """
-    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "SO_even", n=n)
-
-    lsig = len(sigma)
-    lrho = len(rho)
-    sigt = dual_partition(sigma)
-    lsigt = len(sigt)
-    max_len = max(lsig, lrho, lsigt) + 4
-
-    sigtp = sigt + [0] * (max_len - lsigt)
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len - 1)]
-
-    limit = lrho // 2
-    lsflv = []
-    for j in range(1, limit + 1):
-        lsflv.append(("SO", diff[2 * j - 2]))
-        lsflv.append(("USp", diff[2 * j - 1]))
-
-    def usig1(j_idx: int) -> int:
-        """Compute the tail sum of partition parts from `j_idx` onward.
-
-        Args:
-            j_idx (int): Zero-based starting index in `rho`.
-
-        Returns:
-            int: Partial sum of `rho[b]` for `b >= j_idx`.
-        """
-        return sum(rho[b] for b in range(j_idx, lrho))
-
-    uo_sig1 = []
-    for j in range(1, limit + 1):
-        uo_sig1.append(r_usp(usig1(2 * j - 1)))
-        uo_sig1.append(r_o_even(usig1(2 * j)))
-
-    lsgauge = []
-    for j in range(len(uo_sig1)):
-        s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = uo_sig1[j] - s
-        alg = "USp" if j % 2 == 0 else "SO"
-        lsgauge.append((alg, gauge_val))
-
-    result = []
-    for i in range(len(lsflv) - 1):
-        g_alg, g_n = lsgauge[i]
-        f_alg, f_n = lsflv[i]
-        if g_n <= 0:
-            continue
-        result.append(((g_alg, g_n), (f_alg, f_n)))
-
-    return list(reversed(result))
+    res_rho, res_sigma = _resolve_t_partitions(
+        rho, sigma, _sigma, "SO_even", n=n
+    )
+    chain = _t_orthosymplectic_full_chain("SO_even", res_rho, res_sigma)
+    return [item for item in chain if item[0][1] > 0]
 
 
 def t_usp_ranks(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
@@ -757,12 +880,13 @@ def t_usp_ranks(
     `SO(N_{2k-1})` gauge nodes.
 
     Args:
-        rho (list[int] | int): B-partition `rho` of `2N+1`, or integer `2N`
-            (or `2N+1`).
-        sigma (list[int] | None, optional): C-partition `sigma` of `2N` (odd
-            parts have even multiplicity). Defaults to `[1]^(2N)`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N`.
+        rho (list[int] | tuple[int, ...] | int): B-partition `rho` of `2N+1`,
+            or integer `2N` (or `2N+1`).
+        sigma (list[int] | tuple[int, ...] | None, optional): C-partition
+            `sigma` of `2N` (odd parts have even multiplicity). Defaults to
+            `[1]^(2N)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
@@ -773,61 +897,15 @@ def t_usp_ranks(
         ValueError: If `rho` is not a valid B-partition of `2N+1` or `sigma` is
             not a valid C-partition of `2N`.
     """
-    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "USp", n=n)
-
-    lsig = len(sigma)
-    lrho = len(rho)
-    sigt = dual_partition(sigma)
-    lsigt = len(sigt)
-    max_len = max(lsig, lrho, lsigt)
-
-    sigtp = sigt + [0] * (max_len - lsigt + 1)
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len)]
-
-    limit = lrho // 2
-    lsflv = []
-    for j in range(1, limit + 1):
-        lsflv.append(("USp", diff[2 * j - 2]))
-        lsflv.append(("SO", diff[2 * j - 1]))
-
-    def usig1(j_idx: int) -> int:
-        """Compute the tail sum of partition parts from `j_idx` onward.
-
-        Args:
-            j_idx (int): Zero-based starting index in `rho`.
-
-        Returns:
-            int: Partial sum of `rho[b]` for `b >= j_idx`.
-        """
-        return sum(rho[b] for b in range(j_idx, lrho))
-
-    usp_sig1 = []
-    for j in range(1, limit + 1):
-        usp_sig1.append(r_o_even(usig1(2 * j - 1)))
-        usp_sig1.append(r_usp(usig1(2 * j)))
-
-    lsgauge = []
-    for j in range(len(usp_sig1)):
-        s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = usp_sig1[j] - s
-        alg = "SO" if j % 2 == 0 else "USp"
-        lsgauge.append((alg, gauge_val))
-
-    result = []
-    for i in range(len(lsflv)):
-        g_alg, g_n = lsgauge[i]
-        f_alg, f_n = lsflv[i]
-        if g_n <= 0:
-            continue
-        result.append(((g_alg, g_n), (f_alg, f_n)))
-
-    return list(reversed(result))
+    res_rho, res_sigma = _resolve_t_partitions(rho, sigma, _sigma, "USp", n=n)
+    chain = _t_orthosymplectic_full_chain("USp", res_rho, res_sigma)
+    return [item for item in chain if item[0][1] > 0]
 
 
 def t_so_odd_ranks(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
@@ -842,12 +920,13 @@ def t_so_odd_ranks(
     gauge nodes.
 
     Args:
-        rho (list[int] | int): C-partition `rho` of `2N`, or integer `2N+1`
-            (or `2N`).
-        sigma (list[int] | None, optional): B-partition `sigma` of `2N+1`
-            (even parts have even multiplicity). Defaults to `[1]^(2N+1)`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N+1`.
+        rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N`, or
+            integer `2N+1` (or `2N`).
+        sigma (list[int] | tuple[int, ...] | None, optional): B-partition
+            `sigma` of `2N+1` (even parts have even multiplicity). Defaults to
+            `[1]^(2N+1)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N+1`.
         n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
@@ -858,61 +937,17 @@ def t_so_odd_ranks(
         ValueError: If `rho` is not a valid C-partition of `2N` or `sigma` is
             not a valid B-partition of `2N+1`.
     """
-    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "SO_odd", n=n)
-
-    lsig = len(sigma)
-    lrho = len(rho)
-    sigt = dual_partition(sigma)
-    lsigt = len(sigt)
-    max_len = max(lsig, lrho, lsigt) + 4
-
-    sigtp = sigt + [0] * (max_len - lsigt)
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len - 1)]
-
-    limit = lrho // 2
-    lsflv = []
-    for j in range(1, limit + 1):
-        lsflv.append(("SO", diff[2 * j - 2]))
-        lsflv.append(("USp", diff[2 * j - 1]))
-
-    def usig1(j_idx: int) -> int:
-        """Compute one plus the tail sum of partition parts from `j_idx`.
-
-        Args:
-            j_idx (int): Zero-based starting index in `rho`.
-
-        Returns:
-            int: Shifted partial sum `1 + sum(rho[b] for b >= j_idx)`.
-        """
-        return 1 + sum(rho[b] for b in range(j_idx, lrho))
-
-    uo_sig1 = []
-    for j in range(1, limit + 1):
-        uo_sig1.append(r_usp(usig1(2 * j - 1)))
-        uo_sig1.append(r_o_odd(usig1(2 * j)))
-
-    lsgauge = []
-    for j in range(len(uo_sig1)):
-        s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = uo_sig1[j] - s
-        alg = "USp" if j % 2 == 0 else "SO"
-        lsgauge.append((alg, gauge_val))
-
-    result = []
-    for i in range(len(lsflv)):
-        g_alg, g_n = lsgauge[i]
-        f_alg, f_n = lsflv[i]
-        if g_n <= 0:
-            continue
-        result.append(((g_alg, g_n), (f_alg, f_n)))
-
-    return list(reversed(result))
+    res_rho, res_sigma = _resolve_t_partitions(
+        rho, sigma, _sigma, "SO_odd", n=n
+    )
+    chain = _t_orthosymplectic_full_chain("SO_odd", res_rho, res_sigma)
+    return [item for item in chain if item[0][1] > 0]
 
 
 def t_usp_prime_ranks(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
@@ -925,11 +960,13 @@ def t_usp_prime_ranks(
     `SO(N_{2k-1})` and `USp(N_{2k})` gauge nodes.
 
     Args:
-        rho (list[int] | int): C-partition `rho` of `2N`, or even integer `2N`.
-        sigma (list[int] | None, optional): C-partition `sigma` of `2N` (odd
-            parts have even multiplicity). Defaults to `[1]^(2N)`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N`.
+        rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N`, or
+            even integer `2N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): C-partition
+            `sigma` of `2N` (odd parts have even multiplicity). Defaults to
+            `[1]^(2N)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit `2N` validation parameter.
 
     Returns:
@@ -939,72 +976,20 @@ def t_usp_prime_ranks(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid C-partition of `2N`.
     """
-    rho, sigma = _resolve_t_partitions(rho, sigma, _sigma, "USp_prime", n=n)
-
-    lsig = len(sigma)
-    lrho = len(rho)
-    sigt = dual_partition(sigma)
-    lsigt = len(sigt)
-    max_len = max(lsig, lrho, lsigt) + 4
-
-    sigtp = sigt + [0] * (max_len - lsigt)
-    diff = [sigtp[j] - sigtp[j + 1] for j in range(max_len - 1)]
-
-    limit_len = lrho - 1 if lrho % 2 == 0 else lrho
-
-    lsflv = []
-    for j in range(1, limit_len + 1):
-        if j % 2 != 0:
-            lsflv.append(("USp", diff[j - 1]))
-        else:
-            lsflv.append(("SO", diff[j - 1]))
-
-    def usig1(j_idx: int) -> int:
-        """Compute the tail sum of partition parts from `j_idx` onward.
-
-        Args:
-            j_idx (int): Zero-based starting index in `rho`.
-
-        Returns:
-            int: Partial sum of `rho[b]` for `b >= j_idx`.
-        """
-        return sum(rho[b] for b in range(j_idx, lrho))
-
-    uo_sig1 = []
-    for j in range(1, limit_len + 1):
-        if lrho % 2 == 0:
-            if j % 2 != 0:
-                uo_sig1.append(r_o_odd(1 + usig1(j)))
-            else:
-                uo_sig1.append(r_usp(usig1(j)))
-        else:
-            if j % 2 != 0:
-                uo_sig1.append(r_o_odd(usig1(j)))
-            else:
-                uo_sig1.append(r_o_even(usig1(j)))
-
-    lsgauge = []
-    for j in range(limit_len):
-        s = sum(sigt[i] for i in range(j + 1, lsigt))
-        gauge_val = uo_sig1[j] - s
-        alg = "SO" if (j + 1) % 2 != 0 else "USp"
-        lsgauge.append((alg, gauge_val))
-
-    result = []
-    for i in range(limit_len):
-        g_alg, g_n = lsgauge[i]
-        f_alg, f_n = lsflv[i]
-        if g_n <= 0:
-            continue
-        result.append(((g_alg, g_n), (f_alg, f_n)))
-
-    return list(reversed(result))
+    res_rho, res_sigma = _resolve_t_partitions(
+        rho, sigma, _sigma, "USp_prime", n=n
+    )
+    chain = _t_orthosymplectic_full_chain("USp_prime", res_rho, res_sigma)
+    return [item for item in chain if item[0][1] > 0]
 
 
 def _build_orthosymplectic_quiver(
     ranks: list[tuple[tuple[str, int], tuple[str, int]]],
 ) -> Quiver:
     """Build linear quiver with alternating orthogonal and symplectic nodes.
+
+    Zero-rank gauge slots (`gauge_N <= 0`) act as component separators so
+    disconnected product theories do not receive edges across empty intervals.
 
     Args:
         ranks (list[tuple[tuple[str, int], tuple[str, int]]]): Sequence of
@@ -1017,18 +1002,23 @@ def _build_orthosymplectic_quiver(
     """
     quiver_nodes = []
     quiver_edges = []
-    gauge_indices = []
+    prev_g_idx: int | None = None
 
     for (g_alg, g_n), (f_alg, f_n) in ranks:
-        # Gauge Node
+        if g_n <= 0:
+            prev_g_idx = None
+            continue
+
         g_rank = g_n // 2 if g_alg in ["SO", "USp"] else g_n
         g_eps = g_n % 2 if g_alg == "SO" else 0
         node = QuiverNode(rank=g_rank, algebra=g_alg, epsilon=g_eps)
         quiver_nodes.append(node)
         g_idx = len(quiver_nodes) - 1
-        gauge_indices.append(g_idx)
 
-        # Flavor Node
+        if prev_g_idx is not None:
+            quiver_edges.append((prev_g_idx, g_idx, 1))
+        prev_g_idx = g_idx
+
         if f_n > 0:
             f_rank = f_n // 2 if f_alg in ["SO", "USp"] else f_n
             f_eps = f_n % 2 if f_alg == "SO" else 0
@@ -1039,19 +1029,13 @@ def _build_orthosymplectic_quiver(
             f_idx = len(quiver_nodes) - 1
             quiver_edges.append((g_idx, f_idx, 1))
 
-    # Connect gauge nodes linearly
-    for k in range(len(gauge_indices) - 1):
-        u = gauge_indices[k]
-        v = gauge_indices[k + 1]
-        quiver_edges.append((u, v, 1))
-
     return Quiver(quiver_nodes, quiver_edges)
 
 
 def t_su(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> Quiver:
@@ -1062,12 +1046,13 @@ def t_su(
     `t_su(N, rho, sigma)`.
 
     Args:
-        rho (list[int] | int): A-partition `rho` of `N`, or integer `N`.
-        sigma (list[int] | None, optional): A-partition `sigma` of `N` (or
-            `rho` when the first positional argument is `N`). Defaults to
-            `[1]^N`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `N`.
+        rho (list[int] | tuple[int, ...] | int): A-partition `rho` of `N`, or
+            integer `N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): A-partition
+            `sigma` of `N` (or `rho` when the first positional argument is
+            `N`). Defaults to `[1]^N`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `N`.
         n (int | None, optional): Optional explicit `N` validation parameter.
 
     Returns:
@@ -1077,16 +1062,23 @@ def t_su(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid A-partition of `N`.
     """
-    ranks = t_su_ranks(rho, sigma, _sigma, n=n)
+    res_rho, res_sigma = _resolve_t_partitions(rho, sigma, _sigma, "SU", n=n)
+    chain = _t_su_full_chain(res_rho, res_sigma)
     quiver_nodes = []
     quiver_edges = []
-    gauge_indices = []
+    prev_g_idx: int | None = None
 
-    for g_rank, f_rank in ranks:
+    for g_rank, f_rank in chain:
+        if g_rank <= 0:
+            prev_g_idx = None
+            continue
         node = QuiverNode(rank=g_rank, algebra="U")
         quiver_nodes.append(node)
         g_idx = len(quiver_nodes) - 1
-        gauge_indices.append(g_idx)
+
+        if prev_g_idx is not None:
+            quiver_edges.append((prev_g_idx, g_idx, 1))
+        prev_g_idx = g_idx
 
         if f_rank > 0:
             fnode = QuiverNode(rank=f_rank, is_flavor=True, algebra="U")
@@ -1094,30 +1086,25 @@ def t_su(
             f_idx = len(quiver_nodes) - 1
             quiver_edges.append((g_idx, f_idx, 1))
 
-    for k in range(len(gauge_indices) - 1):
-        u = gauge_indices[k]
-        v = gauge_indices[k + 1]
-        quiver_edges.append((u, v, 1))
-
     return Quiver(quiver_nodes, quiver_edges)
 
 
 def t_so_even(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[SO(2N)]` theory.
 
     Args:
-        rho (list[int] | int): D-partition `rho` of `2N` (even parts have even
-            multiplicity), or even integer `2N`.
-        sigma (list[int] | None, optional): D-partition `sigma` of `2N`.
-            Defaults to `[1]^(2N)` if `None`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N`.
+        rho (list[int] | tuple[int, ...] | int): D-partition `rho` of `2N`
+            (even parts have even multiplicity), or even integer `2N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): D-partition
+            `sigma` of `2N`. Defaults to `[1]^(2N)` if `None`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit `2N` validation parameter.
 
     Returns:
@@ -1126,26 +1113,30 @@ def t_so_even(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid D-partition of `2N`.
     """
-    ranks = t_so_even_ranks(rho, sigma, _sigma, n=n)
-    return _build_orthosymplectic_quiver(ranks)
+    res_rho, res_sigma = _resolve_t_partitions(
+        rho, sigma, _sigma, "SO_even", n=n
+    )
+    chain = _t_orthosymplectic_full_chain("SO_even", res_rho, res_sigma)
+    return _build_orthosymplectic_quiver(chain)
 
 
 def t_usp(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[USp(2N)]` theory.
 
     Args:
-        rho (list[int] | int): B-partition `rho` of `2N+1` (even parts have
-            even multiplicity), or integer `2N` (or `2N+1`).
-        sigma (list[int] | None, optional): C-partition `sigma` of `2N` (odd
-            parts have even multiplicity). Defaults to `[1]^(2N)` if `None`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N`.
+        rho (list[int] | tuple[int, ...] | int): B-partition `rho` of `2N+1`
+            (even parts have even multiplicity), or integer `2N` (or `2N+1`).
+        sigma (list[int] | tuple[int, ...] | None, optional): C-partition
+            `sigma` of `2N` (odd parts have even multiplicity). Defaults to
+            `[1]^(2N)` if `None`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
@@ -1155,27 +1146,28 @@ def t_usp(
         ValueError: If `rho` is not a valid B-partition of `2N+1` or `sigma` is
             not a valid C-partition of `2N`.
     """
-    ranks = t_usp_ranks(rho, sigma, _sigma, n=n)
-    return _build_orthosymplectic_quiver(ranks)
+    res_rho, res_sigma = _resolve_t_partitions(rho, sigma, _sigma, "USp", n=n)
+    chain = _t_orthosymplectic_full_chain("USp", res_rho, res_sigma)
+    return _build_orthosymplectic_quiver(chain)
 
 
 def t_so_odd(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[SO(2N+1)]` theory.
 
     Args:
-        rho (list[int] | int): C-partition `rho` of `2N` (odd parts have even
-            multiplicity), or integer `2N+1` (or `2N`).
-        sigma (list[int] | None, optional): B-partition `sigma` of `2N+1`
-            (even parts have even multiplicity). Defaults to `[1]^(2N+1)` if
-            `None`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N+1`.
+        rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N` (odd
+            parts have even multiplicity), or integer `2N+1` (or `2N`).
+        sigma (list[int] | tuple[int, ...] | None, optional): B-partition
+            `sigma` of `2N+1` (even parts have even multiplicity). Defaults to
+            `[1]^(2N+1)` if `None`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N+1`.
         n (int | None, optional): Optional explicit rank validation parameter.
 
     Returns:
@@ -1185,26 +1177,30 @@ def t_so_odd(
         ValueError: If `rho` is not a valid C-partition of `2N` or `sigma` is
             not a valid B-partition of `2N+1`.
     """
-    ranks = t_so_odd_ranks(rho, sigma, _sigma, n=n)
-    return _build_orthosymplectic_quiver(ranks)
+    res_rho, res_sigma = _resolve_t_partitions(
+        rho, sigma, _sigma, "SO_odd", n=n
+    )
+    chain = _t_orthosymplectic_full_chain("SO_odd", res_rho, res_sigma)
+    return _build_orthosymplectic_quiver(chain)
 
 
 def t_usp_prime(
-    rho: list[int] | int,
-    sigma: list[int] | None = None,
-    _sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[USp'(2N)]` theory.
 
     Args:
-        rho (list[int] | int): C-partition `rho` of `2N` (odd parts have even
-            multiplicity), or even integer `2N`.
-        sigma (list[int] | None, optional): C-partition `sigma` of `2N` (odd
-            parts have even multiplicity). Defaults to `[1]^(2N)` if `None`.
-        _sigma (list[int] | None, optional): Legacy third positional argument
-            for `sigma` when the first argument is `2N`.
+        rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N` (odd
+            parts have even multiplicity), or even integer `2N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): C-partition
+            `sigma` of `2N` (odd parts have even multiplicity). Defaults to
+            `[1]^(2N)` if `None`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit `2N` validation parameter.
 
     Returns:
@@ -1213,8 +1209,11 @@ def t_usp_prime(
     Raises:
         ValueError: If `rho` or `sigma` is not a valid C-partition of `2N`.
     """
-    ranks = t_usp_prime_ranks(rho, sigma, _sigma, n=n)
-    return _build_orthosymplectic_quiver(ranks)
+    res_rho, res_sigma = _resolve_t_partitions(
+        rho, sigma, _sigma, "USp_prime", n=n
+    )
+    chain = _t_orthosymplectic_full_chain("USp_prime", res_rho, res_sigma)
+    return _build_orthosymplectic_quiver(chain)
 
 
 def _resolve_t_rho_sigma_algebra(
@@ -1316,8 +1315,8 @@ def _resolve_t_rho_sigma_algebra(
 
 
 def t_rho_sigma(
-    rho: list[int] | int | None = None,
-    sigma: list[int] | None = None,
+    rho: list[int] | tuple[int, ...] | int | None = None,
+    sigma: list[int] | tuple[int, ...] | None = None,
     algebra: str = "SU",
     n: int | None = None,
     framed: bool = True,
@@ -1332,11 +1331,13 @@ def t_rho_sigma(
     `"USp_prime"`).
 
     Args:
-        rho (list[int] | int | None, optional): Electric partition `rho` (or
-            integer group parameter `N` for `T[G]` with trivial partitions).
-            Defaults to `None` (inferred from `n` or `algebra`).
-        sigma (list[int] | None, optional): Magnetic partition `sigma`.
-            Defaults to the trivial `[1, ..., 1]` partition when `None`.
+        rho (list[int] | tuple[int, ...] | int | None, optional): Electric
+            partition `rho` (or integer group parameter `N` for `T[G]` with
+            trivial partitions). Defaults to `None` (inferred from `n` or
+            `algebra`).
+        sigma (list[int] | tuple[int, ...] | None, optional): Magnetic
+            partition `sigma`. Defaults to the trivial `[1, ..., 1]` partition
+            when `None`.
         algebra (str, optional): Classical group or Cartan family identifier.
             Defaults to `"SU"`.
         n (int | None, optional): Explicit group parameter `N` (or `2N` /

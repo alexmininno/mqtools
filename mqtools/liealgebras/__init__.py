@@ -48,6 +48,7 @@ from .nilpotent_orbits import (
     dim_usp,
     get_nilpotent_orbit,
     identify_classical,
+    identify_nilpotent_orbit,
     nilpotent_orbits,
 )
 from .properties import (
@@ -120,6 +121,7 @@ __all__ = [
     "dim_usp",
     "get_nilpotent_orbit",
     "identify_classical",
+    "identify_nilpotent_orbit",
     "nilpotent_orbits",
     # Branching Rules
     "BranchingEngine",

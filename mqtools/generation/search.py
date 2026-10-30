@@ -5,6 +5,7 @@ structured databases of 3d N=4 star-shaped magnetic quivers.
 """
 
 import itertools
+import re
 from collections.abc import Generator
 
 from ..quiver import Quiver
@@ -12,40 +13,101 @@ from .merging import TRhoSigmaMerger, _normalize_central_node_type
 from .t_rho_sigma import is_partition
 
 
-def get_partitions(n: int, algebra: str = "A") -> list[list[int]]:
-    """Generates integer partitions of `n` subject to `algebra` parity rules.
+def _resolve_partitions_spec(n: int | str, algebra: str) -> tuple[int, str]:
+    """Resolve `(n, algebra)` when `n` may be a group or Cartan string.
 
     Args:
-        n (int): Integer to partition.
+        n (int | str): Integer size to partition, or group/Cartan label such
+            as `"SU(4)"`, `"SO(6)"`, `"USp(4)"`, `"B2"`, or `"D4"`.
+        algebra (str): Classical partition constraint family.
+
+    Returns:
+        tuple[int, str]: Resolved `(target_n, family_code)` pair.
+
+    Raises:
+        ValueError: If a string specification cannot be parsed into a valid
+            classical partition target.
+    """
+    if isinstance(n, int) and not isinstance(n, bool):
+        return n, algebra
+    if not isinstance(n, str):
+        raise ValueError(
+            f"Expected integer n or classical group/Cartan string, got {n!r}."
+        )
+
+    compact = re.sub(r"[\s_]+", "", n).upper()
+    m_su = re.match(r"^(?:SU|SL)\((\d+)\)$", compact)
+    if m_su:
+        return int(m_su.group(1)), "A"
+    m_so = re.match(r"^S?O\((\d+)\)$", compact)
+    if m_so:
+        val = int(m_so.group(1))
+        return val, ("B" if val % 2 == 1 else "D")
+    m_sp = re.match(
+        r"^(?:USP|SP)(?:PRIME|')?\((\d+)\)$",
+        compact,
+    )
+    if m_sp:
+        val = int(m_sp.group(1))
+        if val % 2 != 0:
+            raise ValueError(
+                f"Symplectic group {n!r} requires an even dimension 2N."
+            )
+        return val, "C"
+    m_cartan = re.match(r"^([ABCD])(\d+)$", compact)
+    if m_cartan:
+        fam, rk = m_cartan.group(1), int(m_cartan.group(2))
+        if fam == "A":
+            return rk + 1, "A"
+        if fam == "B":
+            return 2 * rk + 1, "B"
+        return 2 * rk, fam
+    raise ValueError(
+        f"Cannot infer partition size and classical family from {n!r}."
+    )
+
+
+def get_partitions(n: int | str, algebra: str = "A") -> list[list[int]]:
+    """Generates integer partitions of `n` subject to `algebra` parity rules.
+
+    Accepts either `(n, algebra)` (e.g. `get_partitions(6, "SO")`) or a single
+    group/Cartan string (e.g. `get_partitions("SO(6)")`,
+    `get_partitions("USp(4)")`, `get_partitions("B2")`).
+
+    Args:
+        n (int | str): Positive integer to partition, or classical group /
+            Cartan label encoding both size and algebra family.
         algebra (str, optional): Classical partition constraint type:
             - `"A"` (`"SU"`): All integer partitions of `n` (for `SU(N)`).
             - `"B"` (`"SO_odd"`): Partitions of `n` (`n = 2N+1`) where even
               parts have even multiplicity (for `SO(2N+1)`).
-            - `"C"` (`"USp"`): Partitions of `n` (`n = 2N`) where odd parts
-              have even multiplicity (for `USp(2N)`).
+            - `"C"` (`"USp"`, `"USp_prime"`): Partitions of `n` (`n = 2N`)
+              where odd parts have even multiplicity (for `USp(2N)`).
             - `"D"` (`"SO_even"`): Partitions of `n` (`n = 2N`) where even
               parts have even multiplicity (for `SO(2N)`).
+            - `"SO"`: Disambiguates `"B"` vs `"D"` from the parity of `n`.
             Defaults to `"A"`.
 
     Returns:
         list[list[int]]: Admissible integer partitions in non-increasing order.
     """
-    if n <= 0:
+    target_n, eff_alg = _resolve_partitions_spec(n, algebra)
+    if target_n <= 0:
         return []
     partitions = []
 
-    def accel_asc(target_n: int) -> Generator[list[int]]:
-        """Yield integer partitions of `target_n` in ascending part order.
+    def accel_asc(m_target: int) -> Generator[list[int]]:
+        """Yield integer partitions of `m_target` in ascending part order.
 
         Args:
-            target_n (int): Positive integer to partition.
+            m_target (int): Positive integer to partition.
 
         Yields:
-            list[int]: Ascending integer partition of `target_n`.
+            list[int]: Ascending integer partition of `m_target`.
         """
-        a = [0 for _ in range(target_n + 1)]
+        a = [0 for _ in range(m_target + 1)]
         k = 1
-        y = target_n - 1
+        y = m_target - 1
         while k != 0:
             x = a[k - 1] + 1
             k -= 1
@@ -64,10 +126,12 @@ def get_partitions(n: int, algebra: str = "A") -> list[list[int]]:
             y = x + y - 1
             yield a[: k + 1]
 
-    for p in accel_asc(n):
+    for p in accel_asc(target_n):
         partitions.append(sorted(p, reverse=True))
 
-    return [p for p in partitions if is_partition(p, algebra=algebra, n=n)]
+    return [
+        p for p in partitions if is_partition(p, algebra=eff_alg, n=target_n)
+    ]
 
 
 class StarQuiverDatabase:

@@ -1780,6 +1780,9 @@ def adjoint_highest_weight(
     elif fam == "D":
         if n == 2:
             hw[0] = 2
+        elif n == 3:
+            hw[1] = 1
+            hw[2] = 1
         else:
             hw[1] = 1
     elif fam == "E":
