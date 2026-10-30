@@ -67,6 +67,7 @@ from mqtools import (
     is_e_shaped,
     is_scaled_affine,
     is_star_shaped,
+    plot_quivers,
     star_quiver,
     validate_excess,
 )
@@ -158,6 +159,13 @@ for label, q in benchmark_quivers:
         f"excess={q.excess}"
     )
 
+plot_quivers(
+    dict(benchmark_quivers),
+    label="excess",
+    node_size=340,
+    title="Block 1.1: Node Excess & Gaiotto-Witten Balance",
+)
+
 # %% [markdown]
 # ### 1.2 Mutating Ranks Across the `Good` $\to$ `Ugly` $\to$ `Bad` Transitions
 #
@@ -170,8 +178,10 @@ for label, q in benchmark_quivers:
 
 # %%
 q_var = Quiver("1 - 2 - [3]")
+q_var_snapshots: dict[str, Quiver] = {}
 for nf in (3, 2, 1):
     q_var[2].N = nf
+    q_var_snapshots[f"Nf = {nf} ({q_var.status})"] = q_var.copy()
     is_valid = q_var.validate_excess(strict=False)
     assert is_valid == validate_excess(q_var, strict=False) == q_var.is_good
     print(
@@ -184,6 +194,13 @@ try:
     validate_excess(q_var, strict=True)
 except ValueError as err:
     print(f"Strict excess check caught underbalanced quiver: {err}")
+
+plot_quivers(
+    q_var_snapshots,
+    label="excess",
+    node_size=440,
+    title="Block 1.2: Good -> Ugly -> Bad Excess Transition",
+)
 
 # %% [markdown]
 # ## Block 2: Quaternionic Moduli Space Dimensions (`dim_cb` and `dim_hb`)
@@ -267,6 +284,17 @@ try:
 except ValueError as err:
     print(f"Odd half-hypermultiplet guard triggered: {err}")
 
+plot_quivers(
+    {
+        "Framed E6^(1) (dim_C=11, dim_H=1)": q_e6_u_framed,
+        "Mixed E6 Star (dim_C=11, dim_H=1)": q_e6_mixed_star,
+        "ADHM 2@-[4] (dim_C=2, dim_H=8)": q_adhm,
+        "Anomalous SO(3)-USp(2)": q_anomalous,
+    },
+    node_size=320,
+    title="Block 2.2: Moduli Space Dimension Benchmarks",
+)
+
 # %% [markdown]
 # ## Block 3: Topological Recognition, Connectivity, and Isomorphism Hashing
 #
@@ -319,6 +347,19 @@ for label, q in topology_benchmarks:
         f"E-type={e_matches}"
     )
 
+plot_quivers(
+    {
+        "Finite E6 ([1,2,2])": q_e6_fin,
+        "Finite E7 ([1,2,3])": q_e7_fin,
+        "Finite E8 ([1,2,4])": q_e8_fin,
+        "Non-star D5^(1)": q_d5_u,
+        "Cyclic A3^(1)": q_a3_aff,
+    },
+    layout=["auto", "auto", "auto", "auto", "circular"],
+    node_size=310,
+    title="Block 3.1: Star, Double-Junction, and Cyclic Topologies",
+)
+
 # %% [markdown]
 # ### 3.2 Scaled Affine Dynkin Recognition and Generating Partitions $\rho$
 #
@@ -362,6 +403,17 @@ for label, q in [
     )
     center_label = q[q.find_center_node()].label
     print(f"  {label:32s} | center={center_label:6s} | rho={parts}")
+
+plot_quivers(
+    {
+        "Scaled 2 * E6^(1)": q_2e6,
+        "Scaled 3 * D5^(1)": q_3d5,
+        "20-Node Pure OS E8 Star": q_e8_os,
+    },
+    node_size=230,
+    font_size=7,
+    title="Block 3.2: Scaled Affine & Orthosymplectic Star Quivers",
+)
 
 # %% [markdown]
 # ### 3.3 Connected Components (`compute_connection` and `q.ncc`)
@@ -415,6 +467,16 @@ for cid in sorted({nd.cluster for nd in q_split}):
     print(
         f"  Component cluster={cid!r}: nodes={comp_nodes}, edges={comp_edges}"
     )
+
+plot_quivers(
+    {
+        "Before Hub Removal (ncc=1)": q_e6_u,
+        "After Removing U(3) Hub (ncc=3)": q_split,
+    },
+    label="cluster",
+    node_size=360,
+    title="Block 3.3: Connected Component Cluster Labels",
+)
 
 # %% [markdown]
 # ### 3.4 Graph Isomorphism vs. Node Indexing (`get_wl_hash`, `are_isomorphic`)
@@ -492,6 +554,16 @@ print(
     f"[ignores flag]:       {are_isomorphic(q_e6_u, q_e6_reb, False)}"
 )
 
+plot_quivers(
+    {
+        "affine_dynkin_quiver('E6') (center=#2)": q_e6_u,
+        "Quiver.star (center=#0)": q_e6_star,
+    },
+    label="index",
+    node_size=380,
+    title="Block 3.4: Isomorphic Quivers Under Distinct Vertex Numbering",
+)
+
 # %% [markdown]
 # ## Block 4: Automorphism Groups (`SymmetryGroup`) and Subgroup Lattices
 #
@@ -545,6 +617,20 @@ sym_e6 = q_e6_u.symmetries
 print("\nAut(Unitary affine E6) cycle decompositions:")
 print(" ", sym_e6.cycle_strings())
 print("First non-trivial permutation dict:", sym_e6.to_dicts()[1])
+
+plot_quivers(
+    {
+        "E8^(1): Aut = 1": q_e8_u,
+        "OS E6: Aut = Z2": q_e6_os,
+        "E6^(1): Aut = S3": q_e6_u,
+        "D5^(1): Aut = D4": q_d5_u,
+        "D4^(1): Aut = S4": q_d4_u,
+    },
+    label="index",
+    node_size=320,
+    font_size=7,
+    title="Block 4.1: Automorphism Benchmarks (Indexed Vertices)",
+)
 
 # %% [markdown]
 # ### 4.2 Enumerating `SubgroupList` and Indexing by Subgroup Name

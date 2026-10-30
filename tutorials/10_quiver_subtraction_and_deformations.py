@@ -73,6 +73,18 @@ print(
 assert isinstance(sample_sq, mqtools.Quiver)
 assert detached_unit.n == 3 and int(detached_unit.dim_cb) == 2
 
+mqtools.plot_quivers(
+    {
+        "Parent E6^(1)": e6_aff,
+        f"k=3 SubQuiver {sample_sq.node_indices}": sample_sq,
+        "Unit-Rank Detached Quiver": detached_unit,
+    },
+    label=["index", "N", "N"],
+    node_size=360,
+    font_size=7,
+    title="Section 1: Induced SubQuiver & Detached Quiver",
+)
+
 # %% [markdown]
 # ## 2. Kraft--Procesi Affine Quiver Subtractions & $\mathrm{U}(1)$ Rebalancing
 #
@@ -146,6 +158,25 @@ assert framed_a2.available_subtractions().transitions == ["A2^(1)"]
 assert f4_aff.available_subtractions().transitions == ["A1^(1)", "F4^(1)"]
 assert g2_aff.available_subtractions().transitions == ["G2^(1)"]
 
+mqtools.plot_quivers(
+    {
+        "Parent SU(8)xSU(2) (CB=18)": q_su8_su2,
+        "After -E7^(1): A1^(1) (CB=1)": leaf_a1,
+        "After -A1^(1): Top Leaf (CB=0)": leaf_top,
+    },
+    node_size=310,
+    title="Section 2a: Two-Step Kraft-Procesi Subtraction Cascade",
+)
+mqtools.plot_quivers(
+    {
+        "Framed [1]-2-2-[1]": framed_a2,
+        "Non-Simply-Laced F4^(1)": f4_aff,
+        "Non-Simply-Laced G2^(1)": g2_aff,
+    },
+    node_size=360,
+    title="Section 2b: Framed & Non-Simply-Laced KP Targets",
+)
+
 # %% [markdown]
 # ## 3. Scaled Dynkin Deformations & Match Container Ergonomics
 #
@@ -196,6 +227,17 @@ assert len(defs_2e6.filter("E6").quivers) == 3
 q_min_e7_star = mqtools.star_quiver([[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]])
 d6_flow = mqtools.deform_quiver(q_min_e7_star, "D6")
 assert int(d6_flow.dim_cb) == 9 and int(d6_flow.dim_hb) == 1
+
+mqtools.plot_quivers(
+    {
+        "Scaled 2 * E6^(1) (CB=23)": e6_k2,
+        "2*E6^(1) - 2*D5 (CB=11)": defs_2e6["D5"].apply(),
+        "E7-Star Parent (CB=17)": q_min_e7_star,
+        "After -D6 Flow (CB=9)": d6_flow,
+    },
+    node_size=300,
+    title="Section 3: HB-Preserving Scaled Dynkin Deformations",
+)
 
 # %% [markdown]
 # ## 4. Fayet--Iliopoulos Flows & Orbi-Instantons to Class $\mathcal{S}$
@@ -315,6 +357,20 @@ print(
 )
 assert fig4_res.is_isomorphic(q_so16_su2)
 
+mqtools.plot_quivers(
+    {
+        "E8^(1) Parent (CB=29)": e8_aff,
+        "Mid (-2*A6, CB=17)": mid_32,
+        "E7^(1) (-A3, CB=17)": e7_manual,
+        "Fig. 1: E7^(1) - D6 -> D6^(1)": fig1_res,
+        "Fig. 4 Parent (CB=43)": q_fig4_parent,
+        "Fig. 4 Result: SO(16)xSU(2)": fig4_res,
+    },
+    node_size=260,
+    font_size=7,
+    title="Section 4a: Multi-Node Fayet-Iliopoulos Deformations",
+)
+
 # %%
 # --- Full Orbi-Instanton Cascade: E8 -> E7 -> E6 (T_4) -> Class-S Star ---
 # Following arXiv:2411.03425 Sec. 4 & Sec. 5.2.1 at N = 3 (fixed dim_HB = 3):
@@ -378,6 +434,29 @@ print(
 )
 assert q_4p_end.is_isomorphic(q_star_4p, include_rebalancing=False)
 
+mqtools.plot_quivers(
+    {
+        "1. Q_E8 Orbi (CB=57)": q_e8_orbi,
+        "2. Q_E7 Flow (CB=33)": q_e7_flow,
+        "3. MQ(T_4) Star (CB=21)": q_t4_flow,
+        "4. Non-Star Pants 1 (CB=14)": q_pants_1,
+        "5. Non-Star Pants 2 (CB=10)": q_pants_2,
+        "6. 5-Punctured Star (CB=9)": q_class_s_5p,
+    },
+    node_size=230,
+    font_size=7,
+    title="Section 4b: Orbi-Instanton -> Non-Star Pants -> Class-S Star",
+)
+mqtools.plot_quivers(
+    {
+        "SU(8)xSU(2) (CB=18)": q_su8_su2,
+        "Mid (-A6, CB=12)": q_4p_mid,
+        "4-Punctured Star (CB=10)": q_4p_end,
+    },
+    node_size=290,
+    title="Section 4c: 3-Tail -> 4-Punctured Class-S Star Flow",
+)
+
 # %% [markdown]
 # ## 5. Unitary Hyper-Kähler Quotient Subtractions & the Junction Union Rule
 #
@@ -432,6 +511,16 @@ print(
 assert len(e8_su4_match.subquivers) == 2 and e8_su4_union.ncc == 2
 assert all(m.apply().ncc == 1 for m in e8_conn_only)
 
+mqtools.plot_quivers(
+    {
+        "D4^(1) Parent": d4_aff,
+        "D4^(1) /// SU(2) (ncc=3)": d4_su2_union,
+        "E8^(1) /// SU(4) (ncc=2)": e8_su4_union,
+    },
+    node_size=280,
+    title="Section 5: Unitary Quotient Subtractions & Junction Union Rule",
+)
+
 # %% [markdown]
 # ## 6. Classical $\mathrm{USp}(2n)$ & $\mathrm{SO}(m)$ Quotient Subtractions
 #
@@ -477,6 +566,15 @@ assert e8_usp4.graph_type == "C" and int(e8_usp4.dim_cb) == 19
 assert e6_so3.graph_type == "B"
 assert any(w == 2 for _, _, w in e6_so3.edges)
 assert {"SU(2)", "USp(4)", "SO(5)"}.issubset(set(mixed_catalog.transitions))
+
+mqtools.plot_quivers(
+    {
+        "E8^(1) /// USp(4) (Split U(3)xU(2))": e8_usp4,
+        "E6^(1) /// SO(3) (Folded Mult-2)": e6_so3,
+    },
+    node_size=330,
+    title="Section 6: Classical USp(4) Splitting & SO(3) Folding Quotients",
+)
 
 # %% [markdown]
 # ## 7. Orthosymplectic Quotient & Kraft--Procesi Subtractions
@@ -546,3 +644,17 @@ print(
     f"rebalancing={reb_os_node}"
 )
 assert reb_os_node.algebra == "USp" and reb_os_node.is_rebalancing
+
+mqtools.plot_quivers(
+    {
+        "OS E8 Star (CB=29)": e8_os,
+        "OS E8 /// SU(2) (CB=26)": e8_os_su2,
+        "OS E8 /// G2 (ncc=2)": e8_os_g2,
+        "Framed T[SO(8)] /// SU(2)": t_so8_su2,
+        "5-Leg OS Star": d5_os_star,
+        "After -D4^(1) (+USp(2)_reb)": d5_os_after_kp,
+    },
+    node_size=230,
+    font_size=7,
+    title="Section 7: Orthosymplectic Quotients & USp(2)-Rebalanced KP",
+)

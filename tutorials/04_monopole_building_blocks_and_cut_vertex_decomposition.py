@@ -60,6 +60,7 @@ from mqtools import (
     group_isomorphic_branches,
     local_monopole_dim_2x,
     mixing_dim_2x,
+    plot_quivers,
     prefactor,
     prefactor_series_2x,
     symbols,
@@ -253,6 +254,18 @@ print(
     f"Delta = {d_os} (2*Delta_loc = {local_monopole_dim_2x(q_os, 0, (1, 0))})"
 )
 
+plot_quivers(
+    {
+        "T[SU(3)]: 1_0 - 2_1 - [3]_2": q_tsu3,
+        "Half-Integer C^2/Z_3: 1 - [3]": q_u1_nf3,
+        "Adjoint Loop ADHM: 2@ - [1]": q_adhm,
+        "Orthosymplectic: SO(4) - [USp(6)]": q_os,
+    },
+    label=["index", "algebra", "algebra", "algebra"],
+    node_size=420,
+    title="Block 1.2: Monopole Conformal Dimension Benchmark Quivers",
+)
+
 
 # %% [markdown]
 # ### 1.3 Residual Gauge Casimir Factors (`prefactor` & `prefactor_series_2x`)
@@ -440,6 +453,16 @@ for desc, uses_dfs in routing_examples:
     engine = "DFS (parallelizable)" if uses_dfs else "DP  (frontier table)"
     print(f"  {desc:<44}: {str(uses_dfs):<5} -> {engine}")
 
+plot_quivers(
+    {
+        "Tree Topology: E6^(1) (Cutwidth 1 -> DP)": q_e6,
+        "Biconnected 6-Node Grid (Looped -> DFS)": q_grid,
+    },
+    label="index",
+    node_size=360,
+    title="Block 2.1: Tree DP vs. Looped Grid DFS Topologies",
+)
+
 
 # %% [markdown]
 # ### 2.2 Articulation Nodes, Branch Splitting & Isomorphism Grouping
@@ -516,6 +539,22 @@ print(
     "(flavor node 3 stays with leg {1, 2, 3})\n"
     f"  group_isomorphic_branches classes={len(grouped_lf)} "
     "(flavored leg != unflavored leg)"
+)
+
+plot_quivers(
+    {
+        "E7^(1) (cv=#3)": q_e7,
+        "E8^(1) (cv=#2)": q_e8,
+        "D5^(1) (cv=#2,#3)": q_d5,
+        "Framed Star 1-2([1])-1 (cv=#1)": q_framed_star,
+        "Necklace A3^(1) (no cv)": q_a3_aff,
+        "Flavored Leg 1-2-1-[2] (cv=#1)": q_leg_flav,
+    },
+    layout=["auto", "auto", "auto", "auto", "circular", "linear"],
+    label="index",
+    node_size=290,
+    font_size=7,
+    title="Block 2.2: Articulation Nodes & Branch Decomposition Topologies",
 )
 
 
@@ -616,4 +655,12 @@ print(f"  Factorized refined t^1      : {hs_star_factorized[1]}")
 print(
     f"  Exact refined match (hs_star_factorized == hs_star_kernel): "
     f"{hs_star_factorized == hs_star_kernel}"
+)
+
+q_star.plot(
+    label="index",
+    title="T_[2,1,1][SU(4)]: Cut-Vertex #1 U(2) & Symmetric Leaves #0, #2",
+    figsize=(5.4, 3.2),
+    node_size=460,
+    font_size=8,
 )

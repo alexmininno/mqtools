@@ -302,11 +302,13 @@ print(orbits_su3)
 #
 # In a Jupyter notebook cell, leaving a `Quiver`, `SeriesResult`, `RepSum`, or
 # `NilpotentOrbitList` as the final expression invokes IPython's rich display
-# protocol (`_repr_html_()` or `_repr_latex_()`). The three cells below
-# demonstrate the rendered outputs for `q_tsu3`, `hs_tsu3`, and `prod_3_3bar`.
+# protocol (`_repr_html_()` or `_repr_latex_()`), while `q.plot()` embeds an
+# inline PNG graph diagram. The three cells below demonstrate the rendered
+# outputs for `q_tsu3`, `hs_tsu3`, and `prod_3_3bar`.
 
 # %%
-# Rich HTML diagnostic table for Quiver("1 - 2 - [3]") via _repr_html_()
+# Inline PNG quiver plot + rich HTML diagnostic table via _repr_html_()
+q_tsu3.plot(title="T[SU(3)]: U(1) - U(2) - [3]", figsize=(5.2, 2.4))
 q_tsu3  # noqa: B018
 
 # %%

@@ -78,6 +78,7 @@ from mqtools import (
     hilbert_series_coulomb_branch_wreathed,
     hilbert_series_higgs_branch,
     hilbert_series_higgs_branch_wreathed,
+    plot_quivers,
 )
 
 
@@ -121,6 +122,14 @@ assert sym_e6.name == "S3"
 assert sym_e6.order == 6
 assert sym_e6.fixed_nodes == [2]
 assert sym_e6.legs == [(0, 4, 6), (1, 3, 5)]
+
+q_e6.plot(
+    label="index",
+    title="Affine E6^(1): Fixed Center #2 & S3 Leg Orbits (0,4,6), (1,3,5)",
+    figsize=(5.6, 3.6),
+    node_size=390,
+    font_size=8,
+)
 
 # %% [markdown]
 # We next inspect the full lattice of closed subgroups of
@@ -219,6 +228,14 @@ cb_both, hb_both = q_a3.wreathed_hs(sg_z2, branch="both", order=4)
 print("Framed A3 1-2([2])-1 wreathed by Z2 (HB, order=4):", hb_1)
 assert hb_1 == hb_2 == hb_3 == hb_4 == hb_5 == hb_both
 assert cb_both == hs_1a
+
+q_a3.plot(
+    label="index",
+    title="Framed A3: 1_0 - 2_1([2]_3) - 1_2 (Z2 Swaps Leaves 0 <-> 2)",
+    figsize=(5.2, 3.2),
+    node_size=460,
+    font_size=8,
+)
 
 
 # %% [markdown]
@@ -348,6 +365,14 @@ for grp_name, (exp_list, exp_pl) in d4_cb_benchmarks.items():
     assert hs_d4.to_list() == exp_list
     assert pl_d4.to_list() == exp_pl
 
+q_d4.plot(
+    label="index",
+    title="Affine D4^(1): Center #2 & Four S4-Permuted Leaves {0, 1, 3, 4}",
+    figsize=(5.2, 3.6),
+    node_size=430,
+    font_size=8,
+)
+
 # %% [markdown]
 # ### 2.3 Refined Wreathed Coulomb Branch & Global Symmetry Folding
 #
@@ -468,6 +493,16 @@ print("Orthosymplectic E6 CB [Gamma=Z2]:", hs_os_z2, "| PL:", hs_os_z2.pl())
 
 assert hs_os_id.to_list() == [1, 78, 2430]
 assert hs_os_z2.to_list() == [1, 46, 1278]
+
+plot_quivers(
+    {
+        "Framed A3 (Z2: A3 -> B2)": q_framed_a3,
+        "Orthosymplectic E6 Star (Z2 Leg Exchange)": q_e6_os,
+    },
+    label=["index", "algebra"],
+    node_size=330,
+    title="Block 2.4: Framed Unitary & Orthosymplectic Wreathed Quivers",
+)
 
 
 # %% [markdown]
@@ -662,3 +697,11 @@ print("  CB [Z2]:", cb_fa3_z2)
 print("  HB [Z2]:", hb_fa3_z2)
 assert cb_fa3_z2.to_list() == [1, 10, 64, 270, 915]
 assert hb_fa3_z2.to_list() == [1, 3, 6, 10, 20]
+
+q_sym_framed.plot(
+    label="index",
+    title="Symmetric Framed Quiver: Z2 Pairs [2]_0 <-> [2]_4 & Fixes [2]_5",
+    figsize=(6.2, 2.8),
+    node_size=440,
+    font_size=8,
+)

@@ -189,6 +189,16 @@ direct_map = mqtools.find_fugacity_mapping(
 )
 assert hs_d4.rewrite_in_fugacities(direct_map)[1] == target_d4_adj
 
+mqtools.plot_quivers(
+    {
+        "Depth 1: Affine D4^(1) -> D4": q_d4,
+        "Depth 2: 1 - 2 - 3([6]) -> A2 + U1": q_comp,
+    },
+    label="excess",
+    node_size=390,
+    title="Section 2.1: Depth 1 vs. Depth 2 Balanced Subgraphs",
+)
+
 # %%
 # 2. Depth 3 (Subalgebra branching) and Depth 4 (Blind search without quiver)
 sub_cands = mqtools.get_subalgebras("D4")
@@ -257,6 +267,16 @@ print(
 )
 assert match_star_ugly.algebra == "D4"
 assert str(hwg_star_ugly.pl()) == "6*t + m1_2*t**2"
+
+mqtools.plot_quivers(
+    {
+        "Ugly Linear: 1 - 1 - 2([4])": q_ugly,
+        "Ugly Star: [[1,1,1], [2,1]^3]": q_star_ugly,
+    },
+    label="excess",
+    node_size=330,
+    title="Section 2.3: Gaiotto-Witten Ugly Quivers (e = -1 Free Hypers)",
+)
 
 # %% [markdown]
 # ## 3. Fugacity Basis Rewriting, Character Decomposition, and HWGs
@@ -410,6 +430,17 @@ assert (
     == match_hb_u2.rewrite()
 )
 
+mqtools.plot_quivers(
+    {
+        "CB: 1-2([3])-1([1]) -> A1+U1^2": q_multi_u1,
+        "HB: [3]-1-[1] -> A3 min.": q_hb,
+        "HB: [4]-2 -> A3 [2,2]": q_hb_u2,
+    },
+    label="algebra",
+    node_size=420,
+    title="Section 3.3: Multi-U(1) Coulomb & Higgs Branch Benchmarks",
+)
+
 # %% [markdown]
 # ## 4. Flavor Symmetry Discovery on Wreathed and Orthosymplectic Quivers
 #
@@ -528,6 +559,14 @@ for grp_name, (true_alg, man_alg) in expected_e6.items():
     assert m_w_e6.manifest_algebra == man_alg
     assert dec_w_e6.unrefine() == hs_w_e6.unrefine()
 
+q_e6.plot(
+    label="index",
+    title="Affine E6^(1) Wreathed by 1, Z2, Z3, S3",
+    figsize=(5.4, 3.6),
+    node_size=380,
+    font_size=8,
+)
+
 # %%
 # 2. Affine D5 wreathed across its subgroup lattice (8 conjugacy classes)
 q_d5 = mqtools.affine_dynkin_quiver("D5")
@@ -560,6 +599,14 @@ for sg_idx, label, true_alg, man_alg in expected_d5:
     assert m_w_d5.algebra == true_alg
     assert m_w_d5.manifest_algebra == man_alg
     assert dec_w_d5.unrefine() == hs_w_d5.unrefine()
+
+q_d5.plot(
+    label="index",
+    title="Affine D5^(1) Wreathed Across 8 D4 Subgroup Classes",
+    figsize=(5.4, 3.4),
+    node_size=400,
+    font_size=8,
+)
 
 # %%
 # 3. Orthosymplectic E7 magnetic quiver and its Z2 wreathing (Z2 fugacity w)
@@ -595,3 +642,11 @@ for grp_name, (true_alg, man_alg, d_plus, d_minus) in expected_e7_os.items():
     assert m_e7_os.algebra == true_alg
     assert m_e7_os.manifest_algebra == man_alg
     assert m_e7_os["d_plus"] == d_plus and m_e7_os["d_minus"] == d_minus
+
+q_e7_os.plot(
+    label="algebra",
+    title="11-Node Orthosymplectic E7 Star (Z2 Parity Fugacity w)",
+    figsize=(6.2, 4.4),
+    node_size=290,
+    font_size=7,
+)

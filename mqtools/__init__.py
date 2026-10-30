@@ -227,7 +227,7 @@ from .physics import (
     dim_hb,
     validate_excess,
 )
-from .plotting import plot_quiver
+from .plotting import plot_quiver, plot_quivers
 from .queue import DiskQueue
 from .quiver import Quiver
 from .utils import (
@@ -399,6 +399,7 @@ __all__ = [
     "pl",
     "plf",
     "plot_quiver",
+    "plot_quivers",
     "plotting",
     "prefactor",
     "prefactor_series_2x",

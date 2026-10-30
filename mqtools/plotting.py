@@ -7,7 +7,7 @@ labels, self-loops, legends, and edge multiplicity annotations.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import matplotlib
@@ -370,6 +370,8 @@ def plot_quiver(
             fig, ax = plt.subplots(figsize=figsize or (8, 6))
         else:
             fig = ax.figure
+        ax.set_xticks([])
+        ax.set_yticks([])
         if title is not None:
             ax.set_title(title)
         if filename is not None:
@@ -522,53 +524,14 @@ def plot_quiver(
         else (created_fig and len(present_families) > 1)
     )
     if should_show_legend:
-        handles: list[Line2D] = []
-        family_specs = [
-            ("U/SU", "#a5dff3", "U / SU"),
-            ("SO", "red", "SO"),
-            ("USp", "blue", "USp"),
-        ]
-        for fam_key, col, fam_label in family_specs:
-            if fam_key in present_families or show_legend is True:
-                handles.append(
-                    Line2D(
-                        [0],
-                        [0],
-                        marker=gauge_shape,
-                        color="w",
-                        label=fam_label,
-                        markerfacecolor=col,
-                        markersize=9,
-                    )
-                )
-        if gauge_nodes:
-            g_lbl = "Gauge (circle)" if gauge_shape == "o" else "Gauge"
-            handles.append(
-                Line2D(
-                    [0],
-                    [0],
-                    marker=gauge_shape,
-                    color="w",
-                    label=g_lbl,
-                    markerfacecolor="lightgray",
-                    markeredgecolor="black",
-                    markersize=8,
-                )
-            )
-        if flavor_nodes:
-            f_lbl = "Flavor (square)" if flavor_shape == "s" else "Flavor"
-            handles.append(
-                Line2D(
-                    [0],
-                    [0],
-                    marker=flavor_shape,
-                    color="w",
-                    label=f_lbl,
-                    markerfacecolor="lightgray",
-                    markeredgecolor="black",
-                    markersize=8,
-                )
-            )
+        handles = _build_legend_handles(
+            present_families=present_families,
+            has_gauge=bool(gauge_nodes),
+            has_flavor=bool(flavor_nodes),
+            gauge_shape=gauge_shape,
+            flavor_shape=flavor_shape,
+            force_all=(show_legend is True),
+        )
         ax.legend(handles=handles, loc="best", fontsize=max(font_size - 1, 8))
 
     ax.margins(0.2)
@@ -583,3 +546,340 @@ def plot_quiver(
     if return_fig:
         return fig
     return None
+
+
+def _build_legend_handles(
+    present_families: set[str],
+    has_gauge: bool,
+    has_flavor: bool,
+    gauge_shape: str = "o",
+    flavor_shape: str = "s",
+    force_all: bool = False,
+) -> list[Line2D]:
+    """Construct legend marker handles for algebra colors and node shapes.
+
+    Args:
+        present_families (set[str]): Observed algebra keys (`"U/SU"`, `"SO"`,
+            `"USp"`).
+        has_gauge (bool): Whether at least one gauge node is plotted.
+        has_flavor (bool): Whether at least one flavor node is plotted.
+        gauge_shape (str): Matplotlib marker style for gauge nodes. Defaults to
+            `"o"`.
+        flavor_shape (str): Matplotlib marker style for flavor nodes. Defaults
+            to `"s"`.
+        force_all (bool): If True, include all three algebra color entries even
+            when absent from `present_families`. Defaults to False.
+
+    Returns:
+        list[Line2D]: Legend proxy artists.
+    """
+    handles: list[Line2D] = []
+    family_specs = [
+        ("U/SU", "#a5dff3", "U / SU"),
+        ("SO", "red", "SO"),
+        ("USp", "blue", "USp"),
+    ]
+    for fam_key, col, fam_label in family_specs:
+        if fam_key in present_families or force_all:
+            handles.append(
+                Line2D(
+                    [0],
+                    [0],
+                    marker=gauge_shape,
+                    color="w",
+                    label=fam_label,
+                    markerfacecolor=col,
+                    markersize=9,
+                )
+            )
+    if has_gauge:
+        g_lbl = "Gauge (circle)" if gauge_shape == "o" else "Gauge"
+        handles.append(
+            Line2D(
+                [0],
+                [0],
+                marker=gauge_shape,
+                color="w",
+                label=g_lbl,
+                markerfacecolor="lightgray",
+                markeredgecolor="black",
+                markersize=8,
+            )
+        )
+    if has_flavor:
+        f_lbl = "Flavor (square)" if flavor_shape == "s" else "Flavor"
+        handles.append(
+            Line2D(
+                [0],
+                [0],
+                marker=flavor_shape,
+                color="w",
+                label=f_lbl,
+                markerfacecolor="lightgray",
+                markeredgecolor="black",
+                markersize=8,
+            )
+        )
+    return handles
+
+
+def plot_quivers(
+    quivers: Iterable[Quiver | str] | Mapping[str, Quiver | str],
+    titles: Sequence[str | None] | None = None,
+    cols: int | None = None,
+    layout: (
+        str
+        | dict[int, tuple[float, float]]
+        | Sequence[str | dict[int, tuple[float, float]]]
+    ) = "auto",
+    label: str | Sequence[str] = "N",
+    show_legend: bool | None = None,
+    title: str | None = None,
+    figsize: tuple[float, float] | None = None,
+    filename: str | None = None,
+    save_to: str | None = None,
+    dpi: int = 300,
+    show: bool = True,
+    return_fig: bool = False,
+    layout_seed: int = 42,
+    node_size: int | float | Sequence[int | float] | dict[int, int | float] = (
+        380
+    ),
+    flavor_node_size: int | float | None = None,
+    font_size: int = 8,
+    gauge_shape: str = "o",
+    flavor_shape: str = "s",
+    edge_color: str = "black",
+    edge_width: float = 1.5,
+) -> Figure | None:
+    """Plot a multi-panel subplot grid of magnetic quiver graphs.
+
+    Arranges a sequence or `{title: quiver}` mapping of `Quiver` instances (or
+    linear quiver strings) into a `rows x cols` grid for side-by-side
+    comparisons of framing operations, 3d mirror pairs, and subtraction
+    cascades. Each panel delegates rendering to `plot_quiver` with per-panel
+    legends suppressed. When multiple algebra families (`U(N)`/`SU(N)`,
+    `SO(N)`, `USp(2N)`) appear across the panels, or when `show_legend=True`,
+    one shared legend is placed below the grid.
+
+    Args:
+        quivers (Iterable[Quiver | str] | Mapping[str, Quiver | str]): Ordered
+            collection of `Quiver` instances or linear quiver strings, or a
+            `{panel_title: quiver}` mapping whose keys populate subplot titles
+            when `titles` is None.
+        titles (Sequence[str | None] | None, optional): Explicit per-panel
+            subplot titles aligned with `quivers`. Overrides mapping keys when
+            provided. Defaults to None.
+        cols (int | None, optional): Number of subplot columns. When None,
+            selects `len(quivers)` for `1..3` panels, `2` for `4` panels, and
+            `3` for `5` or more panels. Defaults to None.
+        layout (str | dict | Sequence[str | dict]): Graph layout mode
+            (`"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`,
+            `"circular"`), coordinate dictionary, or per-panel sequence of
+            layouts. Defaults to `"auto"`.
+        label (str | Sequence[str]): Node label mode (`"N"`, `"rank"`,
+            `"algebra"`, `"index"`, `"excess"`, `"excess_number"`,
+            `"cluster"`, or `"count"`), or per-panel sequence of label modes.
+            Defaults to `"N"`.
+        show_legend (bool | None, optional): Whether to attach a shared
+            figure-level legend for algebra colors and gauge/flavor shapes.
+            When None, enables the legend automatically if more than one
+            algebra family occurs across `quivers`. Defaults to None.
+        title (str | None, optional): Figure-level super-title
+            (`fig.suptitle`). Defaults to None.
+        figsize (tuple[float, float] | None, optional): Overall figure
+            dimensions `(width, height)` in inches. When None, scales
+            automatically with `(cols, rows)`. Defaults to None.
+        filename (str | None, optional): Output file path (PNG, PDF, SVG) for
+            saving the grid figure. Defaults to None.
+        save_to (str | None, optional): Alias for `filename`. Defaults to
+            None.
+        dpi (int): Resolution in dots per inch when saving to `filename`.
+            Defaults to 300.
+        show (bool): Whether to call `plt.show()` after rendering. Defaults to
+            True.
+        return_fig (bool): If True, return the `matplotlib.figure.Figure`
+            instance; otherwise return None. Defaults to False.
+        layout_seed (int): Random seed forwarded to spring layouts. Defaults
+            to 42.
+        node_size (int | float | Sequence | dict): Marker area in `pt^2` for
+            quiver nodes. Defaults to `380` so multi-panel star and
+            orthosymplectic graphs keep all incident edges unobstructed.
+        flavor_node_size (int | float | None, optional): Optional separate
+            marker area in `pt^2` for flavor framing nodes. Defaults to None.
+        font_size (int): Font size for node labels, edge multiplicities, and
+            panel titles. Defaults to `8`.
+        gauge_shape (str): Matplotlib marker style for gauge nodes. Defaults
+            to `"o"`.
+        flavor_shape (str): Matplotlib marker style for flavor nodes. Defaults
+            to `"s"`.
+        edge_color (str): Stroke color for graph edges and self-loops.
+            Defaults to `"black"`.
+        edge_width (float): Stroke width of graph edges in points. Defaults to
+            `1.5`.
+
+    Returns:
+        Figure | None: The Matplotlib `Figure` if `return_fig=True`, else
+        None.
+
+    Raises:
+        ValueError: If `cols` is non-positive, or if `titles`, per-panel
+            `layout`, or per-panel `label` sequences do not match the number
+            of quivers.
+    """
+    from .quiver import Quiver as _Quiver
+
+    if filename is None and save_to is not None:
+        filename = save_to
+
+    if isinstance(quivers, Mapping):
+        default_titles: list[str | None] = [str(k) for k in quivers]
+        raw_items = list(quivers.values())
+    elif isinstance(quivers, str):
+        default_titles = [None]
+        raw_items = [quivers]
+    else:
+        raw_items = list(quivers)
+        default_titles = [None] * len(raw_items)
+
+    quiver_objs: list[Quiver] = [
+        _Quiver(item) if isinstance(item, str) else item for item in raw_items
+    ]
+    n_panels = len(quiver_objs)
+
+    if titles is not None:
+        title_list = list(titles)
+        if len(title_list) != n_panels:
+            raise ValueError(
+                f"titles length ({len(title_list)}) must match the number of "
+                f"quivers ({n_panels})."
+            )
+    else:
+        title_list = default_titles
+
+    if isinstance(layout, Sequence) and not isinstance(layout, str):
+        panel_layouts = list(layout)
+        if len(panel_layouts) != n_panels:
+            raise ValueError(
+                f"layout sequence length ({len(panel_layouts)}) must match "
+                f"the number of quivers ({n_panels})."
+            )
+    else:
+        panel_layouts = [layout] * n_panels
+
+    if isinstance(label, Sequence) and not isinstance(label, str):
+        panel_labels = list(label)
+        if len(panel_labels) != n_panels:
+            raise ValueError(
+                f"label sequence length ({len(panel_labels)}) must match "
+                f"the number of quivers ({n_panels})."
+            )
+    else:
+        panel_labels = [label] * n_panels
+
+    if cols is not None:
+        if cols < 1:
+            raise ValueError(f"cols must be >= 1, got {cols}.")
+        n_cols = int(cols)
+    elif n_panels <= 3:
+        n_cols = max(n_panels, 1)
+    elif n_panels == 4:
+        n_cols = 2
+    else:
+        n_cols = 3
+
+    n_rows = max((n_panels + n_cols - 1) // n_cols, 1)
+    auto_figsize = (
+        n_cols * 4.2,
+        n_rows * 3.5 + (0.45 if title is not None else 0.0),
+    )
+    fig, axes = plt.subplots(
+        n_rows,
+        n_cols,
+        figsize=figsize or auto_figsize,
+        squeeze=False,
+    )
+    axes_flat = axes.flatten()
+
+    if n_panels == 0:
+        axes_flat[0].axis("off")
+
+    present_families: set[str] = set()
+    any_gauge = False
+    any_flavor = False
+
+    for idx, q_obj in enumerate(quiver_objs):
+        ax = axes_flat[idx]
+        for _, data in q_obj.graph.nodes(data=True):
+            nd = data["data"]
+            fam = "U/SU" if nd.algebra in ("U", "SU") else nd.algebra
+            present_families.add(fam)
+            if nd.is_flavor:
+                any_flavor = True
+            else:
+                any_gauge = True
+
+        plot_quiver(
+            q_obj,
+            ax=ax,
+            layout=panel_layouts[idx],
+            label=panel_labels[idx],
+            show_legend=False,
+            title=None,
+            show=False,
+            layout_seed=layout_seed,
+            node_size=node_size,
+            flavor_node_size=flavor_node_size,
+            font_size=font_size,
+            gauge_shape=gauge_shape,
+            flavor_shape=flavor_shape,
+            edge_color=edge_color,
+            edge_width=edge_width,
+        )
+        if title_list[idx] is not None:
+            ax.set_title(str(title_list[idx]), fontsize=max(font_size + 1, 9))
+
+    for idx in range(n_panels, len(axes_flat)):
+        axes_flat[idx].axis("off")
+
+    should_show_legend = (
+        show_legend if show_legend is not None else (len(present_families) > 1)
+    )
+    handles: list[Line2D] = []
+    if should_show_legend and n_panels > 0:
+        handles = _build_legend_handles(
+            present_families=present_families,
+            has_gauge=any_gauge,
+            has_flavor=any_flavor,
+            gauge_shape=gauge_shape,
+            flavor_shape=flavor_shape,
+            force_all=(show_legend is True),
+        )
+        if handles:
+            fig.legend(
+                handles=handles,
+                loc="lower center",
+                ncol=min(len(handles), 5),
+                fontsize=max(font_size, 8),
+                frameon=True,
+                bbox_to_anchor=(0.5, 0.0),
+            )
+
+    top_rect = 0.92 if title is not None else 1.0
+    bot_rect = 0.08 if (should_show_legend and handles) else 0.0
+    if title is not None:
+        fig.suptitle(title, fontsize=max(font_size + 3, 11))
+    fig.tight_layout(rect=(0.0, bot_rect, 1.0, top_rect))
+
+    if filename is not None:
+        fig.savefig(filename, dpi=dpi, bbox_inches="tight")
+    if show:
+        _safe_plt_show(fig)
+    else:
+        plt.close(fig)
+    if return_fig:
+        return fig
+    return None
+
+
+__all__ = ["plot_quiver", "plot_quivers"]

@@ -28,6 +28,7 @@ from mqtools import (
     QuiverNode,
     affine_dynkin_quiver,
     dynkin_quiver,
+    plot_quivers,
     star_quiver,
     t_rho_sigma,
     tikz_preamble,
@@ -202,6 +203,19 @@ print("  list(q.edges):       ", list(q_e6_folded_mixed.edges))
 print("  q.edges(data=False): ", q_e6_folded_mixed.edges(data=False))
 print("  q.edges(data=True):  ", q_e6_folded_mixed.edges(data=True))
 
+plot_quivers(
+    {
+        "Unitary E6^(1)": q_e6_u,
+        "Orthosymplectic E6": q_e6_os,
+        "Mixed E6 (8-node star)": e6_mixed_star,
+        "Mixed E6 (4-node looped/charge-2)": q_e6_folded_mixed,
+        "Unitary D5^(1) (non-star)": q_d5_u,
+        "ADHM U(2)@ - [4]": q_adhm,
+    },
+    title="Block 1.2: Node/Edge List Benchmark Quivers",
+    node_size=300,
+)
+
 # %% [markdown]
 # ## Block 2: Adjacency Matrix Construction and Round-Trip Mutation
 #
@@ -266,6 +280,16 @@ print(
     q_e6_from_legacy.equals(q_e6_u),
 )
 
+plot_quivers(
+    {
+        "D5^(1) from Adjacency": q_d5_from_adj,
+        "Looped Mixed E6 from Adjacency": q_mixed_from_adj,
+        "Scaled 2 * E6^(1) Mutation": q_e6_scaled,
+    },
+    title="Block 2.1: Adjacency Matrix Constructions & Rank Scaling",
+    node_size=330,
+)
+
 # %% [markdown]
 # ## Block 3: String DSL and Parametric Family Constructors
 #
@@ -317,6 +341,22 @@ for label, q_obj in (
     ("Framed Mixed E5", q_str_e5_mixed_framed),
 ):
     print(f"{label:<20} -> {q_obj!r}")
+
+plot_quivers(
+    {
+        "T[SU(4)]: 1-2-3-[4]": q_str_t_su4,
+        "SU(2) - [4]": q_str_su2_flav,
+        "OS chain": q_str_os_chain,
+        "Multi-edge: 1=2===3=4=[4]": q_str_mult,
+        "Folded Mixed E6 (~2~)": q_str_folded_e6,
+        "Framed D5: 1-2([1])-2([1])-1": q_str_d5_u_framed,
+        "Framed OS E6": q_str_e6_os_framed,
+        "Framed Mixed E6": q_str_e6_mixed_framed,
+        "Framed Mixed E5": q_str_e5_mixed_framed,
+    },
+    title="Block 3.1: String DSL Quivers",
+    node_size=290,
+)
 
 # %% [markdown]
 # ### 3.2 Parametric Quiver Factories
@@ -426,6 +466,33 @@ print("  T_[1^5](USp(4)) leg:                 ", repr(leg_usp4))
 print("  T_[1^4](SO(5)) leg:                  ", repr(leg_so5))
 print("  T_[1^4](USp'(4)) leg:                ", repr(leg_usp4_prime))
 
+plot_quivers(
+    {
+        "Quiver.linear Framed D5": q_d5_linear_framed,
+        "star_quiver Unitary E6": q_e6_u_part,
+        "star_quiver OS E6": q_e6_os_part,
+        "Quiver.star Mixed E5": q_e5_mixed_star,
+        "Scaled 2 * D5^(1)": q_d5_scaled,
+        "Finite E6 Dynkin": q_e6_finite,
+        "Non-simply-laced F4^(1)": q_f4_aff,
+    },
+    title="Block 3.2a: Linear, Star, and Dynkin Parametric Factories",
+    node_size=300,
+)
+plot_quivers(
+    {
+        "T_[1^3][SU(3)]": leg_su3,
+        "T_[1^4][SO(4)] (long)": leg_so4_long,
+        "T_[2,2][SO(4)] (short)": leg_so4_short,
+        "T_[1^5][USp(4)]": leg_usp4,
+        "T_[1^4][SO(5)]": leg_so5,
+        "T_[1^4][USp'(4)]": leg_usp4_prime,
+    },
+    title="Block 3.2b: T_rho^sigma[G] Tail Building Blocks",
+    label="algebra",
+    node_size=360,
+)
+
 # %% [markdown]
 # ## Block 4: Progressive Structural Manipulation and Export
 #
@@ -517,6 +584,22 @@ print("\n5. Pruning zero-rank nodes via q.drop_zeros(inplace=False):")
 print("   Before drop_zeros (len):", len(q_mut))
 print("   After drop_zeros:       ", repr(q_pruned))
 print(q_pruned)
+
+plot_quivers(
+    {
+        "Before: Framed OS E6": q_str_e6_os_framed,
+        "After unframe(7): OS E6 Star": q_e6_os_unframed,
+        "Before: Linear Framed D5": q_d5_linear_framed,
+        "After CoM unframe(): U(1) Weight-2": q_d5_com_unframed,
+        "Framed E6 Leaf (frame(2))": q_e6_framed_leaf,
+        "Framed D5 Leaves (frame(2..5))": q_d5_framed_leaves,
+        "Depleted E6 (before drop_zeros)": q_mut,
+        "Pruned A5 (after drop_zeros)": q_pruned,
+    },
+    cols=2,
+    title="Block 4.2: Framing, Unframing, and Zero-Rank Pruning",
+    node_size=300,
+)
 
 # %% [markdown]
 # ### 4.3 Rich Summaries and Exporting to TikZ, LaTeX, and Mathematica

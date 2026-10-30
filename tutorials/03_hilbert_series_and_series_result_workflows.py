@@ -56,6 +56,7 @@ from mqtools import (
     pef,
     pl,
     plf,
+    plot_quivers,
     resum_hilbert_series,
     symbols,
     to_latex,
@@ -168,6 +169,14 @@ print(f"  hilbert_series(q, 'higgs')        : {hs_hb_disp}")
 print(f"  hilbert_series_higgs_branch(q)    : {hs_hb_func}")
 print(f"  q.higgs_hs(order=6)               : {hs_hb_meth}")
 print(f"  3d self-mirror match (HS_C==HS_H) : {hs_cb_meth == hs_hb_meth}")
+
+q_tsu3.plot(
+    label="index",
+    title="Self-Mirror T[SU(3)]: 1_0 - 2_1 - [3]_2",
+    figsize=(5.4, 2.5),
+    node_size=500,
+    font_size=8,
+)
 
 
 # %% [markdown]
@@ -320,6 +329,14 @@ print(
 )
 print(f"  fugacities={{0: ('a', 'b'), 2: 1}}    : {hb_custom}")
 
+q_sqed4.plot(
+    label="index",
+    title="Split-Flavor SQED_4: [2]_0 - U(1)_1 - [2]_2",
+    figsize=(5.4, 2.5),
+    node_size=500,
+    font_size=8,
+)
+
 
 # %% [markdown]
 # ### 2.3 Overall $\text{U}(1)$ Decoupling (`decoupling_node`)
@@ -362,6 +379,15 @@ for idx, sr in [(0, cb_dec_0), (1, cb_dec_1), (2, cb_dec_2)]:
 print(
     f"  Higgs   decoupling_node=0,1,2 all equal: {hb_dec_0} "
     f"(minimal A2 nilpotent orbit closure)"
+)
+
+q_a2_aff.plot(
+    layout="circular",
+    label="index",
+    title="Necklace Affine A2^(1) (Decoupling Nodes 0, 1, 2)",
+    figsize=(4.6, 3.6),
+    node_size=520,
+    font_size=8,
 )
 
 
@@ -417,6 +443,16 @@ print(f"  half_integer=True, refined=False (w=1)      : {hs_os_full_unr}")
 print(f"  half_integer=True, refined=True  (w-graded) : {hs_os_full_ref}")
 print(f"  (hs_os_ref^2) before omega_z2_replace (t<=2): {sq_raw}")
 print(f"  (hs_os_ref^2) after  omega_z2_replace (w^2=1): {sq_z2_reduced}")
+
+plot_quivers(
+    {
+        "U(1) - [3] (C^2 / Z_3)": q_u1_nf3,
+        "SO(2) - [USp(4)] (Z_2 parity w)": q_os,
+    },
+    label="algebra",
+    node_size=460,
+    title="Block 2.4: Half-Integer Grading & Orthosymplectic Parity",
+)
 
 
 # %% [markdown]
@@ -575,6 +611,15 @@ print(f"  to_latex(hs_c2)        : {to_latex(hs_c2)}")
 print(f"  hs_c2._repr_latex_()   : {hs_c2._repr_latex_()}")
 print(f"  hs_c2.to_mathematica() : {hs_c2.to_mathematica()}")
 print(f"  to_mathematica(hs_c2)  : {to_mathematica(hs_c2)}")
+
+plot_quivers(
+    {
+        "Connected: 1 - [2]": q_a1,
+        "Disconnected Union: (1 - [2]) |_| (1 - [2])": q_disj,
+    },
+    node_size=420,
+    title="Block 3.3: Disconnected Quiver Product Factorization",
+)
 
 
 # %% [markdown]

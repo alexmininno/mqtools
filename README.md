@@ -2,7 +2,7 @@
 
 `mqtools` is a Python library for analyzing $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories, magnetic quivers, and their Coulomb and Higgs branch moduli spaces. It implements exact evaluators for unrefined, refined, and wreathed Hilbert series, plethystic calculus, Highest Weight Generating (HWG) functions, semisimple Lie algebra representation theory and branching rules, nilpotent orbit classifications, $T^\sigma_\rho[G]$ constructions, and Hasse diagram subtraction algorithms.
 
-All 42 public classes and 164 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
+All 42 public classes and 165 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
 
 ---
 
@@ -123,12 +123,12 @@ The [`tutorials/`](tutorials/) directory contains paired `.py` (`# %%` cell form
 
 ```text
 mqtools/
-├── __init__.py                      # Root namespace hoisting all 42 classes and 164 functions
+├── __init__.py                      # Root namespace hoisting all 42 classes and 165 functions
 ├── core.py                          # QuiverNode, EdgeList, CoreQuiver (NetworkX-backed graph container)
 ├── quiver.py                        # Quiver class (builders, framing/unframing, physics/HS/diagram methods, TikZ export)
 ├── physics.py                       # Node excess, balance classification (Good/Ugly/Bad), dim_cb, dim_hb
 ├── analysis.py                      # Star/affine/E-shape recognition, WL hashing, automorphisms (SymmetryGroup, SubgroupList)
-├── plotting.py                      # plot_quiver (Matplotlib layouts, algebra/index/excess labels, self-loops)
+├── plotting.py                      # plot_quiver, plot_quivers (Matplotlib layouts, subplot grids, labels, self-loops)
 ├── utils.py                         # Symbolic variable helpers (symbols, var), ASCII string DSL parser, dual_partition
 ├── queue.py                         # DiskQueue for out-of-core breadth-first quiver generation
 ├── generation_worker.py             # Multiprocessing worker routines and JSON graph serialization

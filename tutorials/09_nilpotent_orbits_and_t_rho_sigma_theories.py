@@ -381,6 +381,18 @@ print(
 assert q_sqed_a.is_isomorphic(q_sqed_b)
 assert q_sqed_a.coulomb_hs(order=6) == q_sqed_b.higgs_hs(order=6)
 
+mqtools.plot_quivers(
+    {
+        "Electric T_[2,1,1]^[1^4][SU(4)]": q_su_e,
+        "3d Mirror T_[1^4]^[2,1,1][SU(4)]": q_su_m,
+        "Self-Mirror T_[2,1,1]^[2,2][SU(4)]": q_sqed_a,
+    },
+    label="excess",
+    node_size=550,
+    font_size=7,
+    title="Section 4.1: Unitary T_rho^sigma[SU(4)] 3d Mirror Symmetry",
+)
+
 # %%
 # 2. Exact Hilbert-series 3d mirror symmetry and centralizer global symmetry
 hs_cb_ref = q_su_e.coulomb_hs(order=4, refined=True)
@@ -481,6 +493,19 @@ assert mqtools.Quiver.t_so_odd(5).is_isomorphic(q_t_so5)
 assert mqtools.Quiver.t_usp(4).is_isomorphic(q_t_usp4)
 assert mqtools.Quiver.t_usp_prime(4).is_isomorphic(q_t_uspp4)
 
+mqtools.plot_quivers(
+    {
+        "T[SO(6)] (Good)": q_t_so6,
+        "T[SO(5)] (Bad)": q_t_so5,
+        "T[USp(4)] (Good)": q_t_usp4,
+        "T[USp'(4)] (Bad)": q_t_uspp4,
+    },
+    label="excess",
+    node_size=480,
+    font_size=7,
+    title="Section 5.1: Orthosymplectic T[G] Families & Node Excess",
+)
+
 # %% [markdown]
 # ## 6. Orthosymplectic 3d Mirror Symmetry, Magnetic Lattices & $\mathrm{USp}'$
 #
@@ -547,6 +572,17 @@ print("HB(T_[3,1^3][SO(6)]):              ", hb_so6_m)
 assert cb_so6_int == hb_so6_m
 assert [cb_so6_spin[k] for k in range(5)] == [hb_so6_m[k] for k in range(5)]
 
+mqtools.plot_quivers(
+    {
+        "Electric T^[3,1^3][SO(6)]": q_so6_e,
+        "3d Mirror T_[3,1^3][SO(6)]": q_so6_m,
+    },
+    label="algebra",
+    node_size=480,
+    font_size=7,
+    title="Section 6.1: Self-Dual SO(6) 3d Mirror Pair",
+)
+
 # %%
 # 2. Langlands-dual SO(5) <-> USp(4) two-way 3d mirror symmetry & Table 4 check
 q_so5_slice = mqtools.t_so_odd([2, 2], [1, 1, 1, 1, 1])
@@ -566,6 +602,17 @@ assert cb_usp4 == hb_so5
 cb_reg_usp4 = q_t_usp4.coulomb_hs(order=4, half_integer=False)
 print("CB(T[USp(4)], SO lattice) [arXiv:1410.1548 Table 4]:", cb_reg_usp4)
 assert [cb_reg_usp4[k] for k in range(5)] == [1, 10, 54, 210, 659]
+
+mqtools.plot_quivers(
+    {
+        "T_[2,2][SO(5)]": q_so5_slice,
+        "Langlands Mirror T^[2,2][USp(4)]": q_usp4_slice,
+    },
+    label="algebra",
+    node_size=500,
+    font_size=7,
+    title="Section 6.2: Langlands-Dual SO(5) <-> USp(4) Mirror Pair",
+)
 
 # %%
 # 3. USp'(6) -> USp(6) Higgs equivalence & O(3) = SO(3) x Z2 baryon projection
@@ -601,4 +648,15 @@ assert (
         1470,
         7539,
     ]
+)
+
+mqtools.plot_quivers(
+    {
+        "T_[4,2][USp'(6)]: SO(3)-[USp(6)]": q_uspp6,
+        "T_[3,3,1][USp(6)]: SO(4)-[USp(6)]": q_usp6,
+    },
+    label="algebra",
+    node_size=580,
+    font_size=8,
+    title="Section 6.3: USp'(6) vs. USp(6) Higgs Branch Equivalence",
 )

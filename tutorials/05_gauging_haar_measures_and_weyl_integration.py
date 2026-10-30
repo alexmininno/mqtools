@@ -72,6 +72,7 @@ from mqtools import (
     integrate_series,
     irrep_character,
     pe,
+    plot_quivers,
 )
 
 
@@ -367,6 +368,17 @@ print(
     hs_sqed3_manual == hs_sqed3_kernel,
 )
 
+plot_quivers(
+    {
+        "SU(2) - [4] SQCD": "SU(2) - [4]",
+        "SU(3) - [5] SQCD": "SU(3) - [5]",
+        "Split-Flavor SQED_3: [1]-1-[2]": q_sqed3,
+    },
+    label=["algebra", "algebra", "index"],
+    node_size=440,
+    title="Block 2.2: Non-Abelian SQCD & Split-Flavor SQED_3",
+)
+
 
 # %% [markdown]
 # ## Block 3: Flavor Gauging, ADE Klein Singularities & Discrete Projections
@@ -441,6 +453,19 @@ hs_direct_su2 = q_gauged_su2.higgs_hs(order=4, refined=False)
 assert hs_gauged_su2 == hs_direct_su2
 print("Gauged SU(2) subgroup HS     :", hs_gauged_su2)
 print("Direct Quiver('SU(2)-2-[4]') :", hs_direct_su2)
+
+plot_quivers(
+    {
+        "Before: [1] - 2 - [3]": q_framed_u1,
+        "U(1) Gauged: 1 - 2 - [3]": q_gauged_u1,
+        "Before: [2] - 2 - [4]": q_framed_u2,
+        "U(2) Gauged: 2 - 2 - [4]": q_gauged_u2,
+        "SU(2) Subgroup Gauged: SU(2) - 2 - [4]": q_gauged_su2,
+    },
+    label="algebra",
+    node_size=400,
+    title="Block 3.1: Continuous Flavor Gauging vs. Quiver Unframing",
+)
 
 
 # %% [markdown]
