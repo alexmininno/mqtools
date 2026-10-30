@@ -69,6 +69,9 @@ from .diagrams import (
     BaseDiagram,
     DeformerDiagram,
     HasseDiagram,
+    deformation_diagram,
+    deformer_diagram,
+    hasse_diagram,
     interactive_spine_plot,
 )
 from .generation import (
@@ -309,6 +312,8 @@ __all__ = [
     "decompose_series_characters",
     "deform_quiver",
     "deformation",
+    "deformation_diagram",
+    "deformer_diagram",
     "delta_contribution",
     "diagrams",
     "dim_cb",
@@ -352,6 +357,7 @@ __all__ = [
     "get_wl_hash",
     "group_isomorphic_branches",
     "haar_measure",
+    "hasse_diagram",
     "higgs_bifundamental_character",
     "highest_weight_generating_function",
     "highest_weights_from",

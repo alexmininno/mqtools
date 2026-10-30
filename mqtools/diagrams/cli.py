@@ -13,6 +13,8 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 
+from ..plotting import _safe_plt_show
+from .base import _TheoryStore
 from .hasse import HasseDiagram
 
 
@@ -124,55 +126,45 @@ def interactive_spine_plot(
     expected_sequence: list[str] = []
 
     def find_path(
-        current_node, sequence_idx, current_path_nodes, current_path_edges
-    ):
-        """Traces a physical transition sequence through the Hasse diagram.
+        current_node: int,
+        sequence_idx: int,
+        current_path_nodes: list[int],
+        current_path_edges: list[tuple[int, int]],
+    ) -> tuple[list[int] | None, list[tuple[int, int]] | None]:
+        """Trace a physical transition sequence through the Hasse diagram.
 
-        Traverses the directed edges of the moduli space diagram, matching the
-        topological transitions encoded in the edge metadata against the
-        expected sequence array (e.g., A_5^(1), d_6). Reconstructs the exact
-        physical spine corresponding to the maximal totally ordered sub-chain
-        of quiver transitions.
+        Traverses the directed edges of the moduli-space DAG, matching edge
+        transition labels against `expected_sequence` (preserving affine
+        `"^(1)"` suffixes before falling back to stripped labels) to
+        reconstruct the ordered spine.
 
         Args:
-            current_node (int): The current quiver node index in the DFS
-                traversal.
-            sequence_idx (int): The index mapping to the current expected
-                transition string in the physical sequence array.
-            current_path_nodes (List[int]): The accumulated sequence of
-                visited node indices forming the topological trace.
-            current_path_edges (List[Tuple[int, int]]): The accumulated sequence
-                of traversed directed edges representing the transition
-                sequence.
+            current_node (int): Current diagram node ID in the DFS traversal.
+            sequence_idx (int): Current index in `expected_sequence`.
+            current_path_nodes (list[int]): Accumulated node IDs along the
+                path.
+            current_path_edges (list[tuple[int, int]]): Accumulated directed
+                edges along the path.
 
         Returns:
-            Tuple[Optional[List[int]], Optional[List[Tuple[int, int]]]]: The
-                completed sequence of nodes and directed edges forming the
-                physical spine. Returns `(None, None)` if the topological trace
-                terminates without satisfying the expected sequence.
+            tuple[list[int] | None, list[tuple[int, int]] | None]: Matched
+            `(path_nodes, path_edges)` or `(None, None)` if no path matches.
         """
         if sequence_idx == len(expected_sequence):
             return current_path_nodes, current_path_edges
 
-        expected_type = (
-            expected_sequence[sequence_idx]
-            .lower()
-            .replace("_", "")
-            .replace("^(1)", "")
-        )
+        raw_expected = expected_sequence[sequence_idx].lower().replace("_", "")
+        stripped_expected = raw_expected.replace("^(1)", "")
 
+        # Pass 1: exact normalized match preserving ^(1) (e.g. A2 vs A2^(1))
         for neighbor in hasse_diagram.graph.successors(current_node):
             edge_data = hasse_diagram.graph.get_edge_data(
                 current_node, neighbor
             )
-            edge_types = [
-                t.lower().replace("_", "").replace("^(1)", "")
-                for t in edge_data.get("types", [])
+            exact_types = [
+                t.lower().replace("_", "") for t in edge_data.get("types", [])
             ]
-
-            if expected_type in edge_types or any(
-                expected_type == et for et in edge_types
-            ):
+            if raw_expected in exact_types:
                 res_nodes, res_edges = find_path(
                     neighbor,
                     sequence_idx + 1,
@@ -181,13 +173,33 @@ def interactive_spine_plot(
                 )
                 if res_nodes:
                     return res_nodes, res_edges
+
+        # Pass 2: fallback stripping ^(1) when raw_expected had no ^(1)
+        if "^(1)" not in raw_expected:
+            for neighbor in hasse_diagram.graph.successors(current_node):
+                edge_data = hasse_diagram.graph.get_edge_data(
+                    current_node, neighbor
+                )
+                stripped_types = [
+                    t.lower().replace("_", "").replace("^(1)", "")
+                    for t in edge_data.get("types", [])
+                ]
+                if stripped_expected in stripped_types:
+                    res_nodes, res_edges = find_path(
+                        neighbor,
+                        sequence_idx + 1,
+                        current_path_nodes + [neighbor],
+                        current_path_edges + [(current_node, neighbor)],
+                    )
+                    if res_nodes:
+                        return res_nodes, res_edges
         return None, None
 
     pruned_diagrams: list[tuple[str, HasseDiagram]] = []
     for selected_name in selected_names:
         expected_sequence = spines[selected_name]
         print(f"\nExtracting spine: {selected_name}")
-        path_nodes, path_edges = find_path(root, 0, [], [])
+        path_nodes, path_edges = find_path(root, 0, [root], [])
 
         if not path_nodes:
             print(f"Debug: expected_sequence = {expected_sequence}")
@@ -201,6 +213,13 @@ def interactive_spine_plot(
         pruned_graph = hasse_diagram.graph.edge_subgraph(path_edges).copy()
         pruned_diagram = copy.copy(hasse_diagram)
         pruned_diagram.graph = pruned_graph
+        pruned_diagram.theory_store = _TheoryStore(
+            {
+                n: hasse_diagram.theory_store[n]
+                for n in pruned_graph.nodes()
+                if n in hasse_diagram.theory_store
+            }
+        )
         pruned_diagrams.append((selected_name, pruned_diagram))
 
     if not pruned_diagrams:
@@ -241,8 +260,11 @@ def interactive_spine_plot(
             print(f"Spines extracted. Plotting to {filename}...")
             fig.savefig(filename, dpi=dpi, bbox_inches="tight")
             print("Done!")
+            plt.close(fig)
         elif show:
-            plt.show()
+            _safe_plt_show(fig)
+        else:
+            plt.close(fig)
         return fig if return_fig else None
 
     figs: list[Any] = []

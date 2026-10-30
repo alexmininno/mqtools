@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import matplotlib.pyplot as plt
 import networkx as nx
 
+from ..plotting import _safe_plt_show
 from ..quiver import Quiver
 from ..utils import sort_algebra_labels
 
@@ -368,19 +369,42 @@ class BaseDiagram:
                 pos[node] = [x, y]
         return pos
 
-    def _dimension_layout(self) -> dict[int, list[float]]:
-        """Compute a layout based on the Higgs branch dimension.
+    def _dimension_layout(self, branch: str = "cb") -> dict[int, list[float]]:
+        """Compute a vertical layout stratified by moduli-space dimension.
 
-        Nodes are arranged into horizontal layers corresponding to dim_H H.
+        Nodes are arranged into horizontal layers ordered by their quaternionic
+        Coulomb branch dimension `dim_cb()` (when `branch="cb"`, placing the
+        maximum UV dimension at `y = 1.0` and minimum IR dimension at
+        `y = 0.0`) or Higgs branch dimension `dim_hb()` (when `branch="hb"`).
+
+        Args:
+            branch (str): Moduli-space branch selector (`"cb"` or `"hb"`).
+                Defaults to `"cb"`.
 
         Returns:
-            dict[int, list[float]]: Dictionary mapping node IDs to (x, y)
+            dict[int, list[float]]: Dictionary mapping node IDs to `(x, y)`
             coordinates.
+
+        Raises:
+            ValueError: If `branch` is neither `"cb"` nor `"hb"`.
         """
+        if branch not in ("cb", "hb"):
+            raise ValueError(
+                f"Unsupported dimension branch {branch!r}; expected 'cb' or "
+                "'hb'."
+            )
         pos: dict[int, list[float]] = {}
-        dims = {i: q.dim_hb() for i, q in self.theory_store.items()}
-        if not dims:
+        active_nodes = [i for i in self.graph.nodes() if i in self.theory_store]
+        if not active_nodes:
             return {}
+        dims = {
+            i: (
+                int(self.theory_store[i].dim_cb())
+                if branch == "cb"
+                else int(self.theory_store[i].dim_hb())
+            )
+            for i in active_nodes
+        }
 
         max_dim = max(dims.values())
         min_dim = min(dims.values())
@@ -415,6 +439,12 @@ class BaseDiagram:
         dpi: int = 300,
         show: bool = True,
         return_fig: bool = False,
+        node_size: int = 700,
+        quiver_node_size: int | float | None = None,
+        quiver_font_size: int | None = None,
+        quiver_label: str = "N",
+        gauge_shape: str = "o",
+        flavor_shape: str = "s",
     ) -> Figure | None:
         """Plot the directed graph diagram of theories.
 
@@ -422,7 +452,10 @@ class BaseDiagram:
             filename (str | None, optional): If provided, saves the plot to
                 this file path. Defaults to None.
             layout (str): Graph layout algorithm (`"hierarchical"`,
-                `"dimension"`, `"circular"`, or `"spring"`). Defaults to
+                `"dimension"`, `"dim_cb"`, `"dim_hb"`, `"circular"`, or
+                `"spring"`). `"dimension"` and `"dim_cb"` stratify vertically
+                by quaternionic Coulomb branch dimension `dim_cb()`, while
+                `"dim_hb"` stratifies by `dim_hb()`. Defaults to
                 `"hierarchical"`.
             draw_quivers (bool): If True, draws mini quiver plots inside the
                 diagram nodes. Defaults to False.
@@ -445,10 +478,28 @@ class BaseDiagram:
                 and `ax` was not externally provided. Defaults to True.
             return_fig (bool): If True, return the `matplotlib.figure.Figure`
                 instance. Defaults to False.
+            node_size (int): Marker area in `pt^2` for diagram vertices when
+                `not (draw_quivers and hide_nodes)`. Defaults to `700`.
+            quiver_node_size (int | float | None, optional): Marker area in
+                `pt^2` for quiver nodes inside `draw_quivers=True` insets. When
+                `None`, scales adaptively with `quiver_size` and each theory's
+                node count so edges remain unobstructed. Defaults to `None`.
+            quiver_font_size (int | None, optional): Font size for quiver node
+                labels inside `draw_quivers=True` insets. When `None`, scales
+                with `quiver_size`. Defaults to `None`.
+            quiver_label (str): Node label mode passed to inset `Quiver.plot`
+                calls. Defaults to `"N"`.
+            gauge_shape (str): Matplotlib marker style for inset gauge nodes.
+                Defaults to `"o"`.
+            flavor_shape (str): Matplotlib marker style for inset flavor nodes.
+                Defaults to `"s"`.
 
         Returns:
             Figure | None: The Matplotlib `Figure` if `return_fig=True`,
             else None.
+
+        Raises:
+            ValueError: If `layout` is not a recognized layout mode.
         """
         if filename is None and save_to is not None:
             filename = save_to
@@ -456,15 +507,23 @@ class BaseDiagram:
 
         if layout == "hierarchical":
             pos = self._hierarchical_layout()
-        elif layout == "dimension":
-            pos = self._dimension_layout()
+        elif layout in ("dimension", "dim_cb"):
+            pos = self._dimension_layout(branch="cb")
+        elif layout == "dim_hb":
+            pos = self._dimension_layout(branch="hb")
         elif layout == "circular":
             pos = nx.circular_layout(self.graph)
-        else:
+        elif layout == "spring":
             try:
-                pos = nx.spring_layout(self.graph)
+                pos = nx.spring_layout(self.graph, seed=42)
             except ImportError:
                 pos = nx.circular_layout(self.graph)
+        else:
+            raise ValueError(
+                f"Unsupported diagram layout {layout!r}. Expected "
+                "'hierarchical', 'dimension', 'dim_cb', 'dim_hb', 'circular', "
+                "or 'spring'."
+            )
 
         created_fig = ax is None
         if created_fig:
@@ -472,14 +531,17 @@ class BaseDiagram:
         else:
             fig = ax.figure
 
-        node_size_q = max(50, int(300 * quiver_size))
-        font_size_q = max(4, int(40 * quiver_size))
+        default_font_q = (
+            quiver_font_size
+            if quiver_font_size is not None
+            else max(4, int(36 * quiver_size))
+        )
 
         if not (draw_quivers and hide_nodes):
             nx.draw_networkx_nodes(
                 self.graph,
                 pos,
-                node_size=700,
+                node_size=node_size,
                 node_color=node_color,
                 ax=ax,
             )
@@ -538,10 +600,26 @@ class BaseDiagram:
                         size,
                     ]
                 )
+                eff_node_q = (
+                    quiver_node_size
+                    if quiver_node_size is not None
+                    else max(
+                        18,
+                        int(
+                            260
+                            * quiver_size
+                            / max(1.0, (max(q.n, 1) / 4.0) ** 0.5)
+                        ),
+                    )
+                )
                 q.plot(
                     ax=box_ax,
-                    node_size=node_size_q,
-                    font_size=font_size_q,
+                    label=quiver_label,
+                    node_size=eff_node_q,
+                    font_size=default_font_q,
+                    gauge_shape=gauge_shape,
+                    flavor_shape=flavor_shape,
+                    edge_width=0.9,
                     show=False,
                     show_legend=False,
                 )
@@ -558,8 +636,12 @@ class BaseDiagram:
         if filename:
             fig.savefig(filename, dpi=dpi, bbox_inches="tight")
             print(f"{title} saved to {filename}")
+            if created_fig:
+                plt.close(fig)
         elif created_fig and show:
-            plt.show()
+            _safe_plt_show(fig)
+        elif created_fig:
+            plt.close(fig)
         if return_fig:
             return fig
         return None
@@ -586,6 +668,13 @@ class BaseDiagram:
         show: bool = True,
         return_fig: bool = False,
         label: str = "N",
+        node_size: int | float = 350,
+        flavor_node_size: int | float | None = None,
+        font_size: int = 8,
+        layout: str | dict[int, tuple[float, float]] = "auto",
+        gauge_shape: str = "o",
+        flavor_shape: str = "s",
+        edge_width: float = 1.5,
     ) -> Figure | None:
         """Plot a grid gallery of distinct theory quivers in the diagram.
 
@@ -604,6 +693,22 @@ class BaseDiagram:
                 instance. Defaults to False.
             label (str): Node label mode passed to `Quiver.plot`. Defaults to
                 `"N"`.
+            node_size (int | float): Marker area in `pt^2` for gallery quiver
+                nodes. Defaults to `350` so multi-node subplot quivers keep all
+                edges clearly visible.
+            flavor_node_size (int | float | None, optional): Optional separate
+                marker area in `pt^2` for flavor framing nodes. Defaults to
+                `None`.
+            font_size (int): Font size for gallery node and edge labels.
+                Defaults to `8`.
+            layout (str | dict): Layout mode forwarded to `Quiver.plot`.
+                Defaults to `"auto"`.
+            gauge_shape (str): Matplotlib marker style for gauge nodes.
+                Defaults to `"o"`.
+            flavor_shape (str): Matplotlib marker style for flavor nodes.
+                Defaults to `"s"`.
+            edge_width (float): Line width of quiver edges in points. Defaults
+                to `1.5`.
 
         Returns:
             Figure | None: The Matplotlib `Figure` if `return_fig=True`,
@@ -612,14 +717,19 @@ class BaseDiagram:
         if filename is None and save_to is not None:
             filename = save_to
         self._ensure_built()
-        node_ids = sorted(self.theory_store.keys())
+        node_ids = sorted(
+            n for n in self.graph.nodes() if n in self.theory_store
+        )
         num_theories = len(node_ids)
         if num_theories == 0:
             fig, _ax = plt.subplots(figsize=figsize or (4, 4))
             if filename:
                 fig.savefig(filename, dpi=dpi, bbox_inches="tight")
+                plt.close(fig)
             elif show:
-                plt.show()
+                _safe_plt_show(fig)
+            else:
+                plt.close(fig)
             return fig if return_fig else None
 
         rows = (num_theories + cols - 1) // cols
@@ -634,7 +744,19 @@ class BaseDiagram:
         for i, node_id in enumerate(node_ids):
             ax = axes_flat[i]
             q = self.theory_store[node_id]
-            q.plot(ax=ax, label=label, show=False, show_legend=False)
+            q.plot(
+                ax=ax,
+                layout=layout,
+                label=label,
+                node_size=node_size,
+                flavor_node_size=flavor_node_size,
+                font_size=font_size,
+                gauge_shape=gauge_shape,
+                flavor_shape=flavor_shape,
+                edge_width=edge_width,
+                show=False,
+                show_legend=False,
+            )
             ax.set_title(f"Q{node_id} (Node {node_id})")
 
         for i in range(num_theories, len(axes_flat)):
@@ -644,8 +766,11 @@ class BaseDiagram:
         if filename:
             fig.savefig(filename, dpi=dpi, bbox_inches="tight")
             print(f"Theory gallery saved to {filename}")
+            plt.close(fig)
         elif show:
-            plt.show()
+            _safe_plt_show(fig)
+        else:
+            plt.close(fig)
         if return_fig:
             return fig
         return None
@@ -725,6 +850,16 @@ class BaseDiagram:
             ]
             lines.append("Transitions: " + "; ".join(edge_strs))
         return "\n".join(lines)
+
+    def summary(self) -> str:
+        """Build the diagram if needed and return a multi-line text summary.
+
+        Returns:
+            str: Formatted multi-line summary of theories, leaves, spines, and
+            transitions.
+        """
+        self._ensure_built()
+        return str(self)
 
     def _repr_html_(self) -> str:
         """Render an HTML summary table of the diagram for Jupyter notebooks.

@@ -72,6 +72,7 @@ def available_subtractions(
     keep_connected: bool = False,
     *,
     templates: Any = None,
+    include_kleinian: bool = False,
 ) -> SubtractionMatchList:
     """Return all valid affine Kraft--Procesi subtractions on `quiver`.
 
@@ -85,6 +86,9 @@ def available_subtractions(
             the remaining graph connected. Defaults to `False`.
         templates (Any): Optional custom template `Quiver` or list of
             `(name, Quiver)` pairs. Defaults to `None`.
+        include_kleinian (bool): If `True`, include two-node multi-edge
+            Kleinian surface singularity slices `A_{k-1}`
+            (`U(1) =k= U(1)` for `k >= 3`). Defaults to `False`.
 
     Returns:
         SubtractionMatchList: List of valid `SubtractionMatch` transitions.
@@ -95,6 +99,7 @@ def available_subtractions(
         algebra=algebra,
         keep_connected=keep_connected,
         templates=templates,
+        include_kleinian=include_kleinian,
     )
 
 
@@ -108,6 +113,7 @@ def subtract_quiver(
     template: Quiver | None = None,
     mapping: dict[int, int] | None = None,
     templates: Any = None,
+    include_kleinian: bool = False,
 ) -> Quiver | list[tuple[str, Quiver]]:
     """Apply an affine Kraft--Procesi subtraction to `quiver`.
 
@@ -132,6 +138,9 @@ def subtract_quiver(
             when `target` is a template `Quiver`. Defaults to `None`.
         templates (Any): Optional custom template catalog when `target` is
             `None`. Defaults to `None`.
+        include_kleinian (bool): If `True`, include two-node multi-edge
+            Kleinian surface singularity slices `A_{k-1}`
+            (`U(1) =k= U(1)` for `k >= 3`). Defaults to `False`.
 
     Returns:
         Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target` is
@@ -146,6 +155,7 @@ def subtract_quiver(
         template=template,
         mapping=mapping,
         templates=templates,
+        include_kleinian=include_kleinian,
     )
 
 

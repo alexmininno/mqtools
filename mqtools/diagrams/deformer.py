@@ -51,27 +51,36 @@ class DeformerDiagram(BaseDiagram):
 
     def build(
         self,
-        rank_limit: int = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         max_depth: int | None = None,
+        *,
+        include_affine: bool = True,
+        fi_only: bool = False,
+        check_hb: bool = True,
     ) -> DeformerDiagram:
-        """Recursively build diagram by applying `QuiverDeformer`.
+        """Recursively build the deformation diagram via `QuiverDeformer`.
 
-        Valid transitions are retained only if the resulting quiver is:
-        1. Connected.
-        2. Classified as a 'Good' theory.
-        3. Possesses the exact same Higgs Branch dimension as the original
-           parent quiver.
-        4. Is not a scaled affine quiver (to prevent infinite looping or
-           trivial deformations).
+        Valid transitions are retained when the resulting quiver is connected,
+        classified as a `"Good"` 3d N=4 theory, not a non-trivially scaled
+        affine Dynkin quiver, and (when `check_hb=True`) preserves the Higgs
+        branch dimension `dim_hb()` of the root quiver.
 
         Args:
-            rank_limit (int): The maximum rank of Dynkin templates to consider
-                for subtraction. Defaults to 10.
-            algebra (Union[str, List[str]], optional): Specific algebra
-                families to search for during subtraction.
-            max_depth (int, optional): The maximum depth to traverse in the
-                deformation tree.
+            rank_limit (int | None, optional): Maximum Cartan rank of Dynkin
+                templates considered during deformation. When `None`, scales
+                automatically to `max(10, current_quiver.n)`. Defaults to
+                `None`.
+            algebra (str | list[str] | None, optional): Specific algebra
+                families or slice labels to search for. Defaults to `None`.
+            max_depth (int | None, optional): Maximum BFS traversal depth from
+                the root quiver. Defaults to `None`.
+            include_affine (bool): Whether to include affine Dynkin templates
+                alongside finite Dynkin templates. Defaults to `True`.
+            fi_only (bool): If `True`, restrict templates strictly to finite
+                (non-good) Fayet--Iliopoulos templates. Defaults to `False`.
+            check_hb (bool): If `True`, retain only transitions that conserve
+                `dim_hb()`. Defaults to `True`.
 
         Returns:
             DeformerDiagram: The populated diagram instance (`self`).
@@ -109,10 +118,12 @@ class DeformerDiagram(BaseDiagram):
                 multiplier,
                 result_quiver,
             ) in deformer.find_subtractions(
-                check_hb=True, rank_limit=rank_limit, algebra=algebra
+                check_hb=check_hb,
+                rank_limit=rank_limit,
+                algebra=algebra,
+                include_affine=include_affine,
+                fi_only=fi_only,
             ):
-                # Check constraints
-
                 # 1. Connected
                 if not nx.is_connected(result_quiver.graph):
                     continue
@@ -121,8 +132,8 @@ class DeformerDiagram(BaseDiagram):
                 if result_quiver.classify_quiver() != "Good":
                     continue
 
-                # 3. Same HB Dimension (Double check)
-                if result_quiver.dim_hb() != target_hb:
+                # 3. Same HB Dimension (when check_hb is active)
+                if check_hb and result_quiver.dim_hb() != target_hb:
                     continue
 
                 # 4. Not Scaled Affine
@@ -130,6 +141,8 @@ class DeformerDiagram(BaseDiagram):
                     continue
 
                 result_id = self._add_quiver_node(result_quiver)
+                if result_id == current_id:
+                    continue
                 edge_label = f"{name} (x{multiplier})"
 
                 if not self.graph.has_edge(current_id, result_id):

@@ -7,6 +7,7 @@ space dimensions, balance vectors, unframing operations, and visual rendering.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Any
 
 # Re-export QuiverNode and CoreQuiver functionality
@@ -872,9 +873,15 @@ class Quiver(CoreQuiver):
         show: bool = True,
         return_fig: bool = False,
         layout_seed: int = 42,
-        node_size: int = 900,
+        node_size: (
+            int | float | Sequence[int | float] | dict[int, int | float]
+        ) = 900,
+        flavor_node_size: int | float | None = None,
         font_size: int = 10,
+        gauge_shape: str = "o",
+        flavor_shape: str = "s",
         edge_color: str = "black",
+        edge_width: float = 1.5,
     ) -> Any:
         """Plot the quiver graph using NetworkX and Matplotlib.
 
@@ -906,9 +913,22 @@ class Quiver(CoreQuiver):
             return_fig (bool): If True, return the `matplotlib.figure.Figure`
                 instance. Defaults to False.
             layout_seed (int): Random seed for spring layout. Defaults to 42.
-            node_size (int): Marker size for nodes. Defaults to 900.
+            node_size (int | float | Sequence | dict): Marker area in `pt^2`
+                for quiver nodes (uniform scalar, sequence aligned with node
+                order, or `{node_id: area}` dictionary). Reduce (e.g.
+                `250..400`) on dense quivers so edges remain visible. Defaults
+                to `900`.
+            flavor_node_size (int | float | None, optional): Optional separate
+                marker area in `pt^2` for flavor framing nodes. When `None`,
+                uses `node_size`. Defaults to `None`.
             font_size (int): Font size for node and edge labels. Defaults to 10.
+            gauge_shape (str): Matplotlib marker style for gauge nodes (e.g.
+                `"o"`, `"h"`, `"d"`). Defaults to `"o"`.
+            flavor_shape (str): Matplotlib marker style for flavor nodes (e.g.
+                `"s"`, `"D"`, `"^"`). Defaults to `"s"`.
             edge_color (str): Color of graph edges. Defaults to `"black"`.
+            edge_width (float): Line width of graph edges in points. Defaults
+                to `1.5`.
 
         Returns:
             Figure | None: The Matplotlib `Figure` if `return_fig=True`,
@@ -929,8 +949,12 @@ class Quiver(CoreQuiver):
             return_fig=return_fig,
             layout_seed=layout_seed,
             node_size=node_size,
+            flavor_node_size=flavor_node_size,
             font_size=font_size,
+            gauge_shape=gauge_shape,
+            flavor_shape=flavor_shape,
             edge_color=edge_color,
+            edge_width=edge_width,
         )
 
     def get_subgroups(self) -> analysis.SubgroupList:
@@ -1252,7 +1276,7 @@ class Quiver(CoreQuiver):
         """
         from .diagrams.hasse import HasseDiagram
 
-        hd = HasseDiagram(self)
+        hd = HasseDiagram(self, auto_build=False, **kwargs)
         if build:
             hd.build(**kwargs)
         return hd
@@ -1270,7 +1294,7 @@ class Quiver(CoreQuiver):
         """
         from .diagrams.deformer import DeformerDiagram
 
-        dd = DeformerDiagram(self)
+        dd = DeformerDiagram(self, auto_build=False, **kwargs)
         if build:
             dd.build(**kwargs)
         return dd
@@ -1335,6 +1359,7 @@ class Quiver(CoreQuiver):
         keep_connected: bool = False,
         *,
         templates: Any = None,
+        include_kleinian: bool = False,
     ) -> Any:
         """Return a `SubtractionMatchList` of valid affine subtractions.
 
@@ -1348,6 +1373,9 @@ class Quiver(CoreQuiver):
                 the parent graph connected. Defaults to False.
             templates (Any): Optional custom template `Quiver` or list of
                 `(name, Quiver)` pairs. Defaults to None.
+            include_kleinian (bool): If True, include two-node multi-edge
+                Kleinian surface singularity slices `A_{k-1}`
+                (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
@@ -1360,6 +1388,7 @@ class Quiver(CoreQuiver):
             algebra=algebra,
             keep_connected=keep_connected,
             templates=templates,
+            include_kleinian=include_kleinian,
         )
 
     def available_deformations(
@@ -1663,6 +1692,7 @@ class Quiver(CoreQuiver):
         template: Quiver | None = None,
         mapping: dict[int, int] | None = None,
         templates: Any = None,
+        include_kleinian: bool = False,
     ) -> Any:
         """Apply a single affine subtraction or return all valid subtractions.
 
@@ -1684,6 +1714,9 @@ class Quiver(CoreQuiver):
                 to None.
             templates (Any): Optional custom template catalog when `target` is
                 None. Defaults to None.
+            include_kleinian (bool): If True, include two-node multi-edge
+                Kleinian surface singularity slices `A_{k-1}`
+                (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
 
         Returns:
             Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target`
@@ -1700,6 +1733,7 @@ class Quiver(CoreQuiver):
                 mapping=mapping,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
+                include_kleinian=include_kleinian,
             )
         return [
             (m.name, m.apply())
@@ -1708,6 +1742,7 @@ class Quiver(CoreQuiver):
                 algebra=algebra,
                 keep_connected=keep_connected,
                 templates=templates,
+                include_kleinian=include_kleinian,
             )
         ]
 

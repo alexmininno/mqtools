@@ -9,14 +9,46 @@ from collections.abc import Generator
 
 import networkx as nx
 
+from ..liealgebras.properties import canonicalize_algebra
 from ..quiver import Quiver, QuiverNode
+from ..utils import sort_algebra_labels
 from .base import (
     BaseDeformer,
     SubtractionMatch,
     SubtractionMatchList,
     _find_match_by_name,
 )
-from .subquiver import SubQuiver, SubQuiverIterator
+from .subquiver import SubQuiver
+
+
+def _kleinian_matches_algebra(rk: int, algebra: str | list[str] | None) -> bool:
+    """Check whether Kleinian slice `A_{rk}` passes an `algebra` filter.
+
+    Args:
+        rk (int): Kleinian index `k - 1 >= 2` for `C^2 / Z_k` (`U(1) =k= U(1)`).
+        algebra (str | list[str] | None): Optional algebra family or slice
+            filter.
+
+    Returns:
+        bool: `True` if `A_{rk}` is permitted by `algebra`.
+    """
+    if algebra is None:
+        return True
+    tokens = [algebra] if isinstance(algebra, str) else list(algebra)
+    target = f"A{rk}"
+    for tok in tokens:
+        s = tok.strip()
+        if s.endswith("^(1)"):
+            continue
+        u = s.upper().replace("_", "")
+        if u in ("A", "SU", "SL", "U") or u == target:
+            return True
+        try:
+            if canonicalize_algebra(s) == target:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 class QuiverSubtraction(BaseDeformer):
@@ -42,6 +74,7 @@ class QuiverSubtraction(BaseDeformer):
             | list[str]
             | None
         ) = None,
+        include_kleinian: bool = False,
     ) -> Generator[SubtractionMatch]:
         """Yield valid affine quiver subtractions as SubtractionMatch items.
 
@@ -58,17 +91,33 @@ class QuiverSubtraction(BaseDeformer):
                 `Quiver`, list of `(name, Quiver)` pairs, or slice name(s)
                 overriding the default affine template catalog. Defaults to
                 `None`.
+            include_kleinian (bool, optional): If `True`, include two-node
+                multi-edge Kleinian surface singularity templates `A_{k-1}`
+                (`U(1) =k= U(1)` for `k >= 3`) representing `C^2 / Z_k`
+                elementary slices on simply-laced unitary quivers. Defaults to
+                `False`.
 
         Yields:
             SubtractionMatch: Valid affine or custom quiver subtraction match.
         """
         if self.quiver.n < 1:
             return
-        eff_limit = max(10, self.quiver.n) if rank_limit is None else rank_limit
-        # 1. Get Subquivers (min_nodes=1 for Subtraction)
-        it = SubQuiverIterator(self.quiver, min_nodes=1)
-
-        # 2. Get Templates (Affine Only unless custom templates supplied)
+        int_weights = sorted(
+            {
+                d.get("weight", 1)
+                for _u, _v, d in self.quiver.graph.edges(data=True)
+                if isinstance(d.get("weight", 1), int)
+                and not isinstance(d.get("weight", 1), bool)
+                and d.get("weight", 1) >= 3
+            }
+        )
+        max_klein = max((w - 1 for w in int_weights), default=0)
+        eff_limit = (
+            max(10, self.quiver.n, max_klein if include_kleinian else 0)
+            if rank_limit is None
+            else rank_limit
+        )
+        # 1. Get Templates (Affine Only unless custom templates supplied)
         resolved_templates = self._get_templates(
             eff_limit,
             algebra,
@@ -76,71 +125,154 @@ class QuiverSubtraction(BaseDeformer):
             include_finite=False,
             templates=templates,
         )
+        if include_kleinian and templates is None and int_weights:
+            existing_names = {nm for nm, _ in resolved_templates}
+            klein_cap = (
+                max_klein if rank_limit is None else max(eff_limit, max_klein)
+            )
+            for w in int_weights:
+                rk = w - 1
+                if rk <= klein_cap and _kleinian_matches_algebra(rk, algebra):
+                    k_name = f"A{rk}"
+                    if k_name not in existing_names:
+                        k_tmpl = Quiver(
+                            [QuiverNode(rank=1), QuiverNode(rank=1)],
+                            [(0, 1, w)],
+                        )
+                        resolved_templates.append((k_name, k_tmpl))
+                        existing_names.add(k_name)
+            resolved_templates.sort(
+                key=lambda pair: sort_algebra_labels([pair[0]])[0]
+            )
+
+        if not resolved_templates:
+            return
+
+        templates_by_sig: dict[
+            tuple[int, int, tuple[int, ...]], list[tuple[str, Quiver]]
+        ] = {}
+        min_t_n = self.quiver.n + 1
+        max_t_n = 0
+        for name, template in resolved_templates:
+            tn = template.n
+            if tn > self.quiver.n:
+                continue
+            min_t_n = min(min_t_n, tn)
+            max_t_n = max(max_t_n, tn)
+            t_sig = (
+                tn,
+                template.graph.number_of_edges(),
+                tuple(sorted(d for _, d in template.graph.degree())),
+            )
+            templates_by_sig.setdefault(t_sig, []).append((name, template))
+
+        if not templates_by_sig or min_t_n > max_t_n:
+            return
+
+        # 2. Traverse connected gauge-only node subsets up to max_t_n
+        g = self.quiver.graph
+        gauge_vertices = [
+            idx for idx in g.nodes() if not g.nodes[idx]["data"].is_flavor
+        ]
+        gauge_set = set(gauge_vertices)
+        if len(gauge_vertices) < min_t_n:
+            return
 
         seen_subtractions = set()
+        visited_subsets: set[frozenset[int]] = set()
+        current_layer: list[frozenset[int]] = []
+        for idx in gauge_vertices:
+            fs = frozenset([idx])
+            current_layer.append(fs)
+            visited_subsets.add(fs)
 
-        for sub in it:
-            if not self._is_physically_valid(sub):
-                continue
+        size = 1
+        while size <= max_t_n and current_layer:
+            next_layer: list[frozenset[int]] = []
+            for nodes_subset in current_layer:
+                if size >= min_t_n and any(
+                    not g.nodes[i]["data"].is_rebalancing for i in nodes_subset
+                ):
+                    sub_view = g.subgraph(nodes_subset)
+                    sub_sig = (
+                        size,
+                        sub_view.number_of_edges(),
+                        tuple(sorted(d for _, d in sub_view.degree())),
+                    )
+                    cand_templates = templates_by_sig.get(sub_sig)
+                    if cand_templates:
+                        indices = sorted(nodes_subset)
+                        sub = SubQuiver(self.quiver, indices, sub_view.copy())
+                        for name, template in cand_templates:
+                            t_is_os = template.graph_type == "OS" or any(
+                                n.algebra in ("SO", "USp")
+                                for n in template.nodes
+                            )
+                            for mapping in self._match_subgraph(sub, template):
+                                valid_ranks = True
+                                signature = []
+                                for q_idx, t_idx in mapping.items():
+                                    q_data = g.nodes[q_idx]["data"]
+                                    t_data = template.graph.nodes[t_idx]["data"]
+                                    if t_is_os and (
+                                        q_data.algebra != t_data.algebra
+                                        or q_data.N < t_data.N
+                                        or (q_data.N - t_data.N) % 2 != 0
+                                    ):
+                                        valid_ranks = False
+                                        break
+                                    if q_data.rank < t_data.rank:
+                                        valid_ranks = False
+                                        break
+                                    if (
+                                        q_data.algebra == "SO"
+                                        and getattr(q_data, "epsilon", 0) == 1
+                                        and q_data.rank == t_data.rank
+                                    ):
+                                        valid_ranks = False
+                                        break
+                                    signature.append((q_idx, t_data.rank))
 
-            for name, template in resolved_templates:
-                if sub.n != template.n:
-                    continue
+                                if valid_ranks:
+                                    sig_key = (name, tuple(sorted(signature)))
+                                    if sig_key in seen_subtractions:
+                                        continue
+                                    seen_subtractions.add(sig_key)
 
-                t_is_os = template.graph_type == "OS" or any(
-                    n.algebra in ("SO", "USp") for n in template.nodes
-                )
+                                    sub_with_mapping = copy.copy(sub)
+                                    sub_with_mapping.mapping = mapping
 
-                for mapping in self._match_subgraph(sub, template):
-                    # Check ranks: q >= t (plus OS algebra/parity compatibility)
-                    valid_ranks = True
-                    signature = []
+                                    if keep_connected:
+                                        parent_g = g.copy()
+                                        parent_g.remove_nodes_from(
+                                            sub.node_indices
+                                        )
+                                        if (
+                                            parent_g.number_of_nodes() > 0
+                                            and not nx.is_connected(parent_g)
+                                        ):
+                                            continue
 
-                    for q_idx, t_idx in mapping.items():
-                        q_data = self.quiver.graph.nodes[q_idx]["data"]
-                        t_data = template.graph.nodes[t_idx]["data"]
-                        if t_is_os and (
-                            q_data.algebra != t_data.algebra
-                            or q_data.N < t_data.N
-                            or (q_data.N - t_data.N) % 2 != 0
-                        ):
-                            valid_ranks = False
-                            break
-                        if q_data.rank < t_data.rank:
-                            valid_ranks = False
-                            break
-                        if (
-                            q_data.algebra == "SO"
-                            and getattr(q_data, "epsilon", 0) == 1
-                            and q_data.rank == t_data.rank
-                        ):
-                            valid_ranks = False
-                            break
-                        signature.append((q_idx, t_data.rank))
+                                    yield SubtractionMatch(
+                                        (name, sub_with_mapping, template),
+                                        mode="subtract",
+                                        deformer=self,
+                                    )
 
-                    if valid_ranks:
-                        sig_key = (name, tuple(sorted(signature)))
-                        if sig_key in seen_subtractions:
-                            continue
-                        seen_subtractions.add(sig_key)
+                if size < max_t_n:
+                    expansions: set[int] = set()
+                    for node in nodes_subset:
+                        for nb in g.neighbors(node):
+                            if nb in gauge_set and nb not in nodes_subset:
+                                expansions.add(nb)
+                    for nb in expansions:
+                        nf = nodes_subset | {nb}
+                        if nf not in visited_subsets:
+                            visited_subsets.add(nf)
+                            next_layer.append(nf)
 
-                        sub_with_mapping = copy.copy(sub)
-                        sub_with_mapping.mapping = mapping
-
-                        if keep_connected:
-                            parent_g = self.quiver.graph.copy()
-                            parent_g.remove_nodes_from(sub.node_indices)
-                            if (
-                                parent_g.number_of_nodes() > 0
-                                and not nx.is_connected(parent_g)
-                            ):
-                                continue
-
-                        yield SubtractionMatch(
-                            (name, sub_with_mapping, template),
-                            mode="subtract",
-                            deformer=self,
-                        )
+            current_layer = next_layer
+            size += 1
 
     def find_subtractions(
         self,
@@ -156,6 +288,7 @@ class QuiverSubtraction(BaseDeformer):
             | list[str]
             | None
         ) = None,
+        include_kleinian: bool = False,
     ) -> SubtractionMatchList:
         """Return all valid affine quiver subtractions on the parent quiver.
 
@@ -177,6 +310,9 @@ class QuiverSubtraction(BaseDeformer):
             templates (Quiver | list | str | None, optional): Optional custom
                 template `Quiver` or list of `(name, Quiver)` pairs. Defaults
                 to `None`.
+            include_kleinian (bool): If True, include two-node multi-edge
+                Kleinian surface singularity slices `A_{k-1}`
+                (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
 
         Returns:
             SubtractionMatchList: List of valid `SubtractionMatch` instances.
@@ -187,6 +323,7 @@ class QuiverSubtraction(BaseDeformer):
                 algebra=algebra,
                 keep_connected=keep_connected,
                 templates=templates,
+                include_kleinian=include_kleinian,
             )
         )
 
@@ -255,6 +392,7 @@ class QuiverSubtraction(BaseDeformer):
         mapping: dict[int, int] | None = None,
         rank_limit: int | None = 10,
         keep_connected: bool = False,
+        include_kleinian: bool = False,
     ) -> Quiver:
         """Performs the subtraction operation and rebalances the quiver.
 
@@ -287,6 +425,9 @@ class QuiverSubtraction(BaseDeformer):
                 by `str` or `int`. Defaults to 10.
             keep_connected (bool): Connectivity filter when resolving
                 `subquiver` by `str` or `int`. Defaults to False.
+            include_kleinian (bool): If True, include Kleinian `A_{k-1}`
+                (`U(1) =k= U(1)` for `k >= 3`) slices when resolving
+                `subquiver` by `str` or `int`. Defaults to False.
 
         Returns:
             Quiver: A new `Quiver` instance representing the state after
@@ -302,7 +443,9 @@ class QuiverSubtraction(BaseDeformer):
             node_map = subquiver.mapping
         elif isinstance(subquiver, int) and not isinstance(subquiver, bool):
             matches = self.find_subtractions(
-                rank_limit=rank_limit, keep_connected=keep_connected
+                rank_limit=rank_limit,
+                keep_connected=keep_connected,
+                include_kleinian=include_kleinian,
             )
             return self.apply_subtraction(matches[subquiver])
         elif isinstance(subquiver, str):
@@ -310,10 +453,13 @@ class QuiverSubtraction(BaseDeformer):
                 rank_limit=rank_limit,
                 algebra=subquiver,
                 keep_connected=keep_connected,
+                include_kleinian=include_kleinian,
             )
             if not matches:
                 matches = self.find_subtractions(
-                    rank_limit=rank_limit, keep_connected=keep_connected
+                    rank_limit=rank_limit,
+                    keep_connected=keep_connected,
+                    include_kleinian=include_kleinian,
                 )
             matched = _find_match_by_name(matches, subquiver)
             return self.apply_subtraction(matched)

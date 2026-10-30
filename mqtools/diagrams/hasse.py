@@ -1,94 +1,254 @@
 """Hasse diagram construction for quiver subtraction and symplectic leaves.
 
-Builds partially ordered sets of theories reachable via affine Dynkin and
-quotient quiver subtractions, mapping the geometry of moduli spaces.
+Builds partially ordered sets of theories reachable via affine Dynkin,
+Kleinian surface singularity, and quotient quiver subtractions, mapping the
+symplectic stratification of 3d N=4 moduli spaces.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..deformation.subtraction import QuiverSubtraction
+from ..quiver import Quiver
 from .base import BaseDiagram
 
 
-class HasseDiagram(BaseDiagram):
-    """Constructs a Hasse diagram of quiver subtractions.
+if TYPE_CHECKING:
+    from ..liealgebras.nilpotent_orbits import NilpotentOrbitList
 
-    This diagram represents the partially ordered set of theories reachable
-    via affine Dynkin quiver subtractions. It is often used to map out the
-    symplectic leaves of the moduli space (e.g., nilpotent orbit closures).
+
+def _filter_quotient_spec_by_families(
+    q_spec: Any,
+    families: set[str],
+    is_os_quiver: bool,
+) -> tuple[Any, list[str] | None]:
+    """Resolve `quotients` / `quotient_templates` against allowed families.
+
+    Args:
+        q_spec (Any): User-supplied quotient specification (`None`, `True`,
+            `str`, `Quiver`, or list of strings/`Quiver`s/`(name, Quiver)`
+            tuples).
+        families (set[str]): Active quotient transition families (`"unitary"`,
+            `"classical"`, `"orthosymplectic"`).
+        is_os_quiver (bool): Whether the current quiver is orthosymplectic.
+
+    Returns:
+        tuple[Any, list[str] | None]: Pair `(templates_arg, algebra_arg)` ready
+        for `Quiver.available_quotients`.
+    """
+    if is_os_quiver:
+        if "orthosymplectic" not in families:
+            return [], None
+        if q_spec is None or q_spec is True:
+            return None, None
+        return q_spec, None
+
+    allowed_alg: list[str] = []
+    if "unitary" in families:
+        allowed_alg.append("SU")
+    if "classical" in families:
+        allowed_alg.extend(["USp", "SO"])
+    if not allowed_alg:
+        return [], None
+
+    if q_spec is None or q_spec is True:
+        return None, allowed_alg
+
+    def token_ok(tok: str) -> bool:
+        """Check whether a quotient label belongs to an active family.
+
+        Args:
+            tok (str): Quotient group or template name.
+
+        Returns:
+            bool: `True` if `tok` matches an active quotient family.
+        """
+        cls = Quiver._classify_quotient_token(tok)
+        if cls == "SU":
+            return "unitary" in families
+        if cls in ("USp", "SO"):
+            return "classical" in families
+        if cls == "OS":
+            return "orthosymplectic" in families
+        return False
+
+    if isinstance(q_spec, str):
+        return (q_spec, None) if token_ok(q_spec) else ([], None)
+    if isinstance(q_spec, Quiver):
+        t_os = q_spec.graph_type == "OS" or any(
+            n.algebra in ("SO", "USp") for n in q_spec.nodes
+        )
+        if t_os:
+            return (
+                (q_spec, None) if "orthosymplectic" in families else ([], None)
+            )
+        return q_spec, (allowed_alg[0] if len(allowed_alg) == 1 else None)
+    if isinstance(q_spec, list):
+        if not q_spec:
+            return [], None
+        if isinstance(q_spec[0], str):
+            kept = [s for s in q_spec if token_ok(str(s))]
+            return kept, None
+        if isinstance(q_spec[0], tuple):
+            kept_pairs = []
+            for nm, tmpl in q_spec:
+                t_os = tmpl.graph_type == "OS" or any(
+                    n.algebra in ("SO", "USp") for n in tmpl.nodes
+                )
+                if t_os:
+                    if "orthosymplectic" in families:
+                        kept_pairs.append((nm, tmpl))
+                elif token_ok(str(nm)):
+                    kept_pairs.append((nm, tmpl))
+            return kept_pairs, None
+    return q_spec, None
+
+
+class HasseDiagram(BaseDiagram):
+    """Constructs a Hasse diagram of Coulomb-branch quiver subtractions.
+
+    Represents the partially ordered set of 3d N=4 magnetic quivers reachable
+    via affine Dynkin and Kleinian Kraft--Procesi transitions (solid directed
+    edges) together with optional unitary, classical, or orthosymplectic
+    quotient quiver subtractions (dashed directed edges).
     """
 
     def build(
         self,
-        rank_limit: int = 10,
-        algebra: list[str] | None = None,
+        rank_limit: int | None = 10,
+        algebra: str | list[str] | None = None,
         max_depth: int | None = None,
-        quotient_templates: list[tuple] | None = None,
+        quotient_templates: Any = None,
         quotient_depth_limit: int = 0,
         allowed_transitions: list[str] | None = None,
+        *,
+        quotients: Any = None,
+        max_quotient_jumps: int | None = 1,
+        include_kleinian: bool | None = None,
     ) -> HasseDiagram:
-        """Recursively build the Hasse diagram via `QuiverSubtraction`.
+        """Recursively build the Hasse diagram via quiver subtraction.
 
-        It starts with the parent quiver at the root and recursively finds all
-        valid affine subtractions. The result is a directed acyclic graph
-        mapping the hierarchy of accessible quivers. If quotient transitions
-        are enabled via `allowed_transitions`, it will also evaluate and
-        branch the graph using quotient subtractions for the provided
-        `quotient_templates`, represented visually by dashed edges.
+        Starts from the prepared parent quiver at the UV root (`Q0`) and
+        recursively enumerates valid Kraft--Procesi subtractions (solid edges)
+        and optional quotient subtractions (dashed edges), deduplicating
+        isomorphic daughter theories via Weisfeiler--Lehman graph hashes.
 
         Args:
-            rank_limit (int): The maximum rank of affine Dynkin templates to
-                consider. Defaults to 10.
-            algebra (List[str], optional): Specific algebra families to
-                restrict the search to.
-            max_depth (int, optional): The maximum recursion depth for diagram
-                generation.
-            quotient_templates (List[tuple], optional): Templates required for
-                quotient subtractions.
-            quotient_depth_limit (int): Maximum depth to apply quotient
-                subtractions.
-            allowed_transitions (List[str], optional): List of allowed
-                transitions, e.g., ["kraft_procesi", "unitary", "classical",
-                "orthosymplectic"].
+            rank_limit (int | None, optional): Maximum Cartan rank of affine
+                Dynkin templates to consider. If `None`, scales automatically
+                with the active quiver size. Defaults to `10`.
+            algebra (str | list[str] | None, optional): Optional Cartan series
+                or slice filter for Kraft--Procesi transitions (e.g.
+                `["A", "D", "E"]`). Defaults to `None`.
+            max_depth (int | None, optional): Maximum BFS depth from the root
+                theory. Defaults to `None`.
+            quotient_templates (Any, optional): Quotient templates specified as
+                group name(s) (e.g. `"SU(2)"`, `["SU(2)", "USp(4)"]`), template
+                `Quiver`(s), or `(name, Quiver)` pairs. Defaults to `None`.
+            quotient_depth_limit (int): Maximum BFS depth at which quotient
+                jumps may originate (`0` restricts quotient jumps to the root
+                theory `Q0`). Defaults to `0`.
+            allowed_transitions (list[str] | None, optional): Active transition
+                families chosen from `"kraft_procesi"`, `"unitary"`,
+                `"classical"`, and `"orthosymplectic"`. When `None`, defaults
+                to `["kraft_procesi"]` and automatically enables matching
+                quotient families if `quotients` or `quotient_templates` is
+                provided. Defaults to `None`.
+            quotients (Any, optional): Ergonomic alias for `quotient_templates`
+                accepting `"SU(2)"`, `["SU(2)", "SU(3)"]`, `True` (all default
+                quotients up to rank 4), `Quiver`, or `(name, Quiver)` pairs.
+                Defaults to `None`.
+            max_quotient_jumps (int | None, optional): Maximum cumulative
+                number of quotient jumps permitted along any single root-to-leaf
+                path (`None` removes the bound). Defaults to `1`.
+            include_kleinian (bool | None, optional): Whether to include
+                two-node multi-edge Kleinian surface singularity slices
+                `A_{k-1}` (`U(1) =k= U(1)` for `k >= 3`). When `None`,
+                automatically enables Kleinian slices (with simply-laced ADE
+                affine slices unless `algebra` is specified) on framed unitary
+                `graph_type == "A"` quivers such as `T_rho^sigma[SU(N)]`.
+                Defaults to `None`.
 
         Returns:
             HasseDiagram: The populated Hasse diagram instance (`self`).
         """
+        q_spec = quotients if quotients is not None else quotient_templates
+        root_is_os = self.quiver.graph_type == "OS" or any(
+            n.algebra in ("SO", "USp") for n in self.quiver.nodes
+        )
+
+        if include_kleinian is None:
+            use_kleinian = (
+                not root_is_os
+                and self.quiver.graph_type == "A"
+                and bool(self.quiver.flavor_nodes)
+            )
+        else:
+            use_kleinian = bool(include_kleinian)
+
+        if (
+            algebra is None
+            and use_kleinian
+            and not root_is_os
+            and self.quiver.graph_type == "A"
+        ):
+            eff_kp_algebra: str | list[str] | None = ["A", "D", "E"]
+        else:
+            eff_kp_algebra = algebra
+
         if allowed_transitions is None:
-            allowed_transitions = ["kraft_procesi"]
+            transitions = ["kraft_procesi"]
+            if q_spec is not None and q_spec is not False:
+                if root_is_os:
+                    transitions.append("orthosymplectic")
+                else:
+                    transitions.extend(["unitary", "classical"])
+        else:
+            transitions = [t.strip().lower() for t in allowed_transitions]
+
+        quotient_families = {
+            "unitary",
+            "classical",
+            "orthosymplectic",
+        } & set(transitions)
+        quotients_enabled = (
+            bool(quotient_families)
+            and q_spec is not False
+            and (q_spec is not None or allowed_transitions is not None)
+        )
+        default_q_rank = min(rank_limit, 4) if rank_limit is not None else 4
 
         self._reset_state()
-        root_quiver = (
-            self.quiver.unframe() if self.quiver.flavor_nodes else self.quiver
-        )
+        root_quiver = self.quiver._prepare_for_deformation()
         root_id = self._add_quiver_node(root_quiver)
-        queue = [(root_id, 0)]
-        processed = set()
+        queue: list[tuple[int, int, int]] = [(root_id, 0, 0)]
+        kp_processed: set[int] = set()
+        quot_processed: set[int] = set()
 
         while queue:
-            current_id, depth = queue.pop(0)
+            current_id, depth, q_jumps = queue.pop(0)
 
             if max_depth is not None and depth >= max_depth:
                 continue
 
-            if current_id in processed:
-                continue
-
-            processed.add(current_id)
             current_quiver = self.theory_store[current_id]
 
-            # 1. Standard Quiver Subtraction (KP Transitions -> Solid lines)
-            if "kraft_procesi" in allowed_transitions:
+            # 1. Standard Kraft--Procesi Subtraction (solid edges)
+            if (
+                "kraft_procesi" in transitions
+                and current_id not in kp_processed
+            ):
+                kp_processed.add(current_id)
                 sub_tool = QuiverSubtraction(current_quiver)
                 for name, sub, template in sub_tool.find_subtractions(
-                    rank_limit=rank_limit, algebra=algebra
+                    rank_limit=rank_limit,
+                    algebra=eff_kp_algebra,
+                    include_kleinian=use_kleinian,
                 ):
                     result_quiver = sub_tool.apply_subtraction(sub, template)
                     result_id = self._add_quiver_node(result_quiver)
 
-                    # Add edge with subtraction type
                     if not self.graph.has_edge(current_id, result_id):
                         self.graph.add_edge(
                             current_id, result_id, types=[name], style="solid"
@@ -100,84 +260,53 @@ class HasseDiagram(BaseDiagram):
                         if name not in edge_data["types"]:
                             edge_data["types"].append(name)
 
-                    if result_id not in processed:
-                        queue.append((result_id, depth + 1))
+                    queue.append((result_id, depth + 1, q_jumps))
 
-            # 2. Quotient Quiver Subtraction (HKQ Transitions -> Dashed lines)
-            # Only apply quotient jumps up to the allowed depth limit to
-            # prevent unphysical infinite recursion.
-            if quotient_templates and depth <= quotient_depth_limit:
-                from ..deformation.quotient import (
-                    ClassicalQuotientSubtraction,
-                    OrthosymplecticQuotientSubtraction,
-                    UnitaryQuotientSubtraction,
+            # 2. Quotient Quiver Subtraction (dashed edges)
+            can_jump = (
+                quotients_enabled
+                and current_id not in quot_processed
+                and depth <= quotient_depth_limit
+                and (max_quotient_jumps is None or q_jumps < max_quotient_jumps)
+            )
+            if can_jump:
+                quot_processed.add(current_id)
+                curr_is_os = current_quiver.graph_type == "OS" or any(
+                    n.algebra in ("SO", "USp") for n in current_quiver.nodes
                 )
+                tmpl_arg, alg_arg = _filter_quotient_spec_by_families(
+                    q_spec, quotient_families, curr_is_os
+                )
+                if tmpl_arg != []:
+                    q_matches = current_quiver.available_quotients(
+                        templates=tmpl_arg,
+                        rank_limit=(
+                            default_q_rank
+                            if tmpl_arg is None
+                            else (rank_limit or 10)
+                        ),
+                        algebra=alg_arg,
+                    )
+                    for m in q_matches:
+                        sub_name = m.name
+                        result_quiver = m.apply()
+                        result_id = self._add_quiver_node(result_quiver)
 
-                for name, template in quotient_templates:
-                    q_tools = []
-
-                    if (
-                        "unitary" in allowed_transitions
-                        and "SU" in name
-                        and not name.endswith("_OS")
-                    ):
-                        q_tools.append(
-                            UnitaryQuotientSubtraction(current_quiver)
-                        )
-
-                    if "classical" in allowed_transitions:
-                        if name.startswith("USp"):
-                            q_tools.append(
-                                ClassicalQuotientSubtraction(
-                                    current_quiver,
-                                    target_graph_type="C",
-                                    subtraction_type="USp",
-                                )
+                        if not self.graph.has_edge(current_id, result_id):
+                            self.graph.add_edge(
+                                current_id,
+                                result_id,
+                                types=[sub_name],
+                                style="dashed",
                             )
-                        elif name.startswith("SO"):
-                            q_tools.append(
-                                ClassicalQuotientSubtraction(
-                                    current_quiver,
-                                    target_graph_type="B",
-                                    subtraction_type="SO",
-                                )
+                        else:
+                            edge_data = self.graph.get_edge_data(
+                                current_id, result_id
                             )
+                            if sub_name not in edge_data["types"]:
+                                edge_data["types"].append(sub_name)
 
-                    if (
-                        "orthosymplectic" in allowed_transitions
-                        and name.endswith("_OS")
-                    ):
-                        q_tools.append(
-                            OrthosymplecticQuotientSubtraction(current_quiver)
-                        )
-
-                    for q_tool in q_tools:
-                        for (
-                            sub_name,
-                            union_subs,
-                            match_template,
-                        ) in q_tool.find_subtractions([(name, template)]):
-                            result_quiver = q_tool.apply_subtraction(
-                                union_subs, match_template
-                            )
-                            result_id = self._add_quiver_node(result_quiver)
-
-                            if not self.graph.has_edge(current_id, result_id):
-                                self.graph.add_edge(
-                                    current_id,
-                                    result_id,
-                                    types=[sub_name],
-                                    style="dashed",
-                                )
-                            else:
-                                edge_data = self.graph.get_edge_data(
-                                    current_id, result_id
-                                )
-                                if sub_name not in edge_data["types"]:
-                                    edge_data["types"].append(sub_name)
-
-                            if result_id not in processed:
-                                queue.append((result_id, depth + 1))
+                        queue.append((result_id, depth + 1, q_jumps + 1))
 
         self._built = True
         return self
@@ -185,15 +314,11 @@ class HasseDiagram(BaseDiagram):
     def plot(self, **kwargs: Any) -> Any:
         """Render the topological structure of the computed Hasse diagram.
 
-        This method visually instantiates the partially ordered set of theories
-        computed via quiver subtraction. It inherits the graph generation
-        routines from the base diagram class while enforcing the standard
-        topological presentation properties characteristic of Hasse diagrams.
-
         Args:
-            **kwargs (Any): Arbitrary keyword arguments passed to the
-                underlying plotting backend. Overrides default title and color
-                if specified.
+            **kwargs (Any): Keyword arguments forwarded to `BaseDiagram.plot`
+                (e.g. `layout="hierarchical" | "dimension" | "dim_cb" |
+                "dim_hb"`, `draw_quivers=True`, `quiver_size`, `figsize`,
+                `filename`, `show`, `return_fig`).
 
         Returns:
             Any: Result returned by `BaseDiagram.plot`.
@@ -205,23 +330,67 @@ class HasseDiagram(BaseDiagram):
             kwargs["node_color"] = "lightblue"
         return super().plot(**kwargs)
 
-    def identify_nilpotent_orbit(self, algebra: str) -> list[str]:
-        """Attempts to identify the nilpotent orbit of this Hasse diagram.
+    def plot_spines(
+        self,
+        filename: str | None = None,
+        spine_choice: int | str | None = None,
+        side_by_side: bool = False,
+        save_to: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Render one or more maximal spines extracted from this Hasse diagram.
 
-        It does this by calculating the complex dimension of the Coulomb branch
-        (which is the dimension of the orbit closure) and searching the catalog.
+        Fluent wrapper around `interactive_spine_plot`.
 
         Args:
-            algebra: The flavor symmetry algebra (e.g. 'A2', 'B3', 'C4',
-                'D5', 'E6', 'F4').
+            filename (str | None, optional): Output path for saving the plot.
+                Defaults to `None`.
+            spine_choice (int | str | None, optional): Spine selector (`0`,
+                `1..N`, `"longest"`, `"main"`, `"all"`, or exact spine key).
+                Defaults to `None`.
+            side_by_side (bool): When `spine_choice="all"`, render all spines
+                as side-by-side panels in one figure if `True`. Defaults to
+                `False`.
+            save_to (str | None, optional): Alias for `filename`. Defaults to
+                `None`.
+            **kwargs (Any): Additional rendering options forwarded to
+                `HasseDiagram.plot` (e.g. `layout`, `draw_quivers`, `show`,
+                `return_fig`).
 
         Returns:
-            A list of matching partitions or Bala-Carter labels.
+            Any: Matplotlib `Figure` (or `list[Figure]`) when
+            `return_fig=True`, else `None`.
+        """
+        from .cli import interactive_spine_plot
+
+        return interactive_spine_plot(
+            self,
+            filename=filename,
+            spine_choice=spine_choice,
+            side_by_side=side_by_side,
+            save_to=save_to,
+            **kwargs,
+        )
+
+    def identify_nilpotent_orbit(self, algebra: str) -> NilpotentOrbitList:
+        """Identify nilpotent orbits matching the root Coulomb branch dimension.
+
+        Evaluates the complex dimension `dim_C = 2 * dim_cb()` of the root
+        magnetic quiver's Coulomb branch and queries `NilpotentOrbitCatalog`
+        for orbits of `algebra` with matching complex dimension.
+
+        Args:
+            algebra (str): Target Lie algebra or group name (e.g. `"A3"`,
+                `"SU(4)"`, `"SO(8)"`, `"E6"`, `"F4"`).
+
+        Returns:
+            NilpotentOrbitList: Matching `NilpotentOrbit` entries for
+            `algebra`.
         """
         from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
 
         self._ensure_built()
-        target_dim = self.quiver.dim_cb()
+        target_dim = int(2 * self.quiver.dim_cb())
         return NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
 
     def _spine_summary_info(self) -> tuple[int, int]:
@@ -235,28 +404,17 @@ class HasseDiagram(BaseDiagram):
         max_len = max((len(v) for v in spines.values()), default=0)
         return len(spines), max_len
 
-    def get_spines(self) -> dict:
-        """Extracts maximal totally ordered sub-chains from the Hasse diagram.
+    def get_spines(self) -> dict[str, list[str]]:
+        """Extract maximal totally ordered transition chains (spines).
 
-        Isolates the primary physical decay sequence generated by standard
-        Kraft-Procesi (KP) transitions, mapped to solid edges in the directed
-        acyclic graph (DAG). For moduli space jumps governed by quotient
-        subtractions (mapped to dashed edges), the algorithm computes the
-        longest linear transition sequence originating from the ultraviolet
-        (UV) root, traversing the quotient jump, and cascading down to the
-        infrared (IR) trivial theory.
-
-        Topologically, the primary KP spine is computed as the longest path of
-        the edge-induced solid subgraph. For quotient spines, the algorithm
-        identifies the shortest path from the root to the pre-jump state
-        within the solid subgraph, concatenates the quotient transition, and
-        appends the longest directed path within the sub-DAG accessible from
-        the post-jump state.
+        Isolates the primary Kraft--Procesi decay sequence along solid edges
+        from the UV root to the IR minimal leaf, together with maximal chains
+        traversing each dashed quotient jump.
 
         Returns:
-            dict: A dictionary mapping branch identifiers to an ordered
-                list of elementary transition labels (e.g., `['a_5', 'd_4',
-                'SU(2)']`).
+            dict[str, list[str]]: Mapping from spine identifier (e.g.
+            `"Main KP Branch"` or `"Quotient Jump: SU(2) (Q0 -> Q2)"`) to its
+            ordered sequence of elementary transition labels.
         """
         import networkx as nx
 
@@ -267,7 +425,7 @@ class HasseDiagram(BaseDiagram):
             return {}
         main_root = roots[0]
 
-        spines = {}
+        spines: dict[str, list[str]] = {}
 
         # 1. Main KP Branch (solid edges only)
         solid_edges = [
@@ -279,7 +437,6 @@ class HasseDiagram(BaseDiagram):
 
         if trunk_dag.number_of_nodes() > 0 and main_root in trunk_dag:
             try:
-                # Restrict to nodes reachable from main_root
                 reachable = nx.descendants(trunk_dag, main_root) | {main_root}
                 sub_trunk = trunk_dag.subgraph(reachable)
                 longest_trunk = nx.dag_longest_path(sub_trunk)
@@ -301,14 +458,11 @@ class HasseDiagram(BaseDiagram):
             if d.get("style") == "dashed"
         ]
         for u, v, d in dashed_edges:
-            branch_name = d.get("types", ["Unknown"])[0]
-
-            # Subgraph starting from v
+            branch_types = d.get("types", ["Unknown"]) or ["Unknown"]
             branch_reachable = nx.descendants(self.graph, v) | {v}
             branch_dag = self.graph.subgraph(branch_reachable)
 
             try:
-                # Prepend the solid transition path from root to u
                 try:
                     path_to_u = nx.shortest_path(trunk_dag, main_root, u)
                     root_to_u_labels = []
@@ -321,19 +475,16 @@ class HasseDiagram(BaseDiagram):
                     root_to_u_labels = []
 
                 longest_path = nx.dag_longest_path(branch_dag)
-                path_labels = root_to_u_labels + [
-                    branch_name
-                ]  # Path to jump + jump label
-
+                tail_labels = []
                 for i in range(len(longest_path) - 1):
                     e_data = self.graph.get_edge_data(
                         longest_path[i], longest_path[i + 1]
                     )
-                    path_labels.append(e_data.get("types", [""])[0])
+                    tail_labels.append(e_data.get("types", [""])[0])
 
-                spines[f"Quotient Jump: {branch_name} (from node {u})"] = (
-                    path_labels
-                )
+                for branch_name in branch_types:
+                    key = f"Quotient Jump: {branch_name} (Q{u} -> Q{v})"
+                    spines[key] = root_to_u_labels + [branch_name] + tail_labels
             except nx.NetworkXUnfeasible:
                 continue
 

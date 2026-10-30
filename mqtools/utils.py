@@ -69,39 +69,41 @@ def var(
 
 
 def sort_algebra_labels(labels: list[str]) -> list[str]:
-    """Sorts algebra labels (e.g., A1, D4, E6^(1)) based on standard priority.
+    """Sort Lie algebra and slice labels by Cartan series and numerical rank.
 
-    The priority order is: A, D, E, C, B, F, G.
-
-    Sorting key criteria:
-        1. Algebra Priority (A=1, D=2, E=3, C=4, B=5, F=6, G=7)
-        2. Finite before Affine (Finite=0, Affine=1)
-        3. Lexicographical string sorting for labels (e.g., A1, A2...)
+    The series priority order is `A`, `D`, `E`, `C`, `B`, `F`, `G`, followed by
+    non-Cartan group labels (such as `SU(2)` or `USp(4)`). Within each series,
+    finite labels precede affine `^(1)` labels and lower numerical ranks
+    precede higher numerical ranks (e.g. `A2^(1)` before `A10^(1)`).
 
     Args:
-        labels (List[str]): A list of algebra labels to sort.
+        labels (list[str]): Algebra or transition labels to sort.
 
     Returns:
-        List[str]: The sorted list of algebra labels.
+        list[str]: Sorted list of algebra labels.
     """
     priority = {"A": 1, "D": 2, "E": 3, "C": 4, "B": 5, "F": 6, "G": 7}
 
-    def get_key(label: str) -> tuple[int, int, str]:
+    def get_key(label: str) -> tuple[int, int, int, str]:
         """Compute the sorting key tuple for a Lie algebra label.
 
         Args:
             label (str): Algebra label string.
 
         Returns:
-            tuple[int, int, str]: Tuple `(series_priority, is_affine, label)`.
+            tuple[int, int, int, str]: Key
+            `(series_priority, is_affine, rank_num, label)`.
         """
-        match = re.search(r"^([A-G])", label)
+        s = label.strip()
+        num_match = re.search(r"(\d+)", s)
+        rank_num = int(num_match.group(1)) if num_match else 0
+        match = re.match(r"^([A-G])(?:_?\d|\b)", s)
         if match:
             alg = match.group(1)
             p = priority.get(alg, 8)
-            is_affine = 1 if "^(1)" in label else 0
-            return (p, is_affine, label)
-        return (10, 0, label)
+            is_affine = 1 if "^(1)" in s else 0
+            return (p, is_affine, rank_num, s)
+        return (10, 0, rank_num, s)
 
     return sorted(labels, key=get_key)
 
