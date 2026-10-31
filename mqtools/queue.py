@@ -1,4 +1,4 @@
-r"""Disk-backed queue data structures for memory-constrained search.
+"""Disk-backed queue data structures for memory-constrained search.
 
 Provides persistent file-based queues for large-scale graph exploration and
 quiver deformation state-space traversals.
@@ -8,52 +8,57 @@ from __future__ import annotations
 
 import os
 import pickle
+import shutil
+import tempfile
 from typing import Any
 
 
 class DiskQueue:
-    """A disk-based queue implementation for large-scale BFS.
+    """Out-of-core two-layer disk queue for breadth-first quiver searches.
 
-    It manages two files:
-    1. 'current' file: read-only, contains items for the current layer.
-    2. 'next' file: write-only, accumulating items for the next layer.
+    Manages two serialized stream files per `(N, hb)` search stratum:
+    1. `current` file: read-only frontier consumed in batches via
+       `fetch_batch`.
+    2. `next` file: append-only buffer populated via `enqueue` and rotated
+       into `current` via `swap_layers`.
     """
 
     def __init__(
         self,
-        directory: str,
+        directory: str | None = None,
         N: int | None = None,
         hb: int = 0,
         *,
         n_val: int | None = None,
     ) -> None:
-        """Initializes the disk queue for BFS over quiver topologies.
+        """Initialize the disk queue for BFS over quiver topologies.
 
         Args:
-            directory (str): Path where layer files are stored.
-            N (int | None, optional): Node count parameterizing the search
-                stratum.
+            directory (str | None, optional): Directory path where layer files
+                are stored. When `None`, allocates a self-managed temporary
+                directory that is automatically removed by `cleanup()` or on
+                context-manager exit. Defaults to `None`.
+            N (int | None, optional): Node-count or central-rank label
+                indexing the queue filenames. Defaults to `0` when neither `N`
+                nor `n_val` is provided.
             hb (int, optional): Higgs branch dimension indexing the search
                 slice. Defaults to `0`.
-            n_val (int | None, optional): Alias for `N`.
-
-        Raises:
-            ValueError: If neither `N` nor `n_val` is specified.
+            n_val (int | None, optional): Legacy alias for `N`.
         """
         if N is None:
-            if n_val is None:
-                raise ValueError(
-                    "DiskQueue requires either 'N' or 'n_val' to be specified."
-                )
-            N = n_val
-        self.directory = directory
+            N = 0 if n_val is None else n_val
+
+        if directory is None:
+            self.directory = tempfile.mkdtemp(prefix="mqtools_queue_")
+            self._owns_temp_dir = True
+        else:
+            self.directory = directory
+            self._owns_temp_dir = False
+            os.makedirs(self.directory, exist_ok=True)
+
         self.N = N
         self.hb = hb
 
-        # Ensure directory exists
-        os.makedirs(self.directory, exist_ok=True)
-
-        # File paths
         self.current_file_path = os.path.join(
             self.directory, f"queue_current_n{N}_hb{hb}.pkl"
         )
@@ -61,127 +66,134 @@ class DiskQueue:
             self.directory, f"queue_next_n{N}_hb{hb}.pkl"
         )
 
-        # File handles
-        self.current_file = None
-        self.next_file = None
+        self.current_file: Any = None
+        self.next_file: Any = None
 
-        # State
-        self.current_count = 0  # Items remaining in current file
-        self.next_count = 0  # Items written to next file
+        self.current_count = 0
+        self.next_count = 0
 
-        # Open 'next' file for writing initially (to add seeds).
-        # Long-lived stream managed by the DiskQueue context lifecycle.
+        # Long-lived stream managed by the DiskQueue lifecycle.
         self.next_file = open(self.next_file_path, "wb")  # noqa: SIM115
 
     @property
     def n_val(self) -> int:
-        """Compatibility property for legacy n_val attribute.
+        """Compatibility property returning `self.N`.
 
         Returns:
-            int: Node count parameter `N`.
+            int: Stratum index `N`.
         """
         return self.N
 
-    def enqueue(self, item: Any) -> None:
-        """Add an item to the 'next' layer queue.
+    def path_for(self, filename: str) -> str:
+        """Join `filename` onto `self.directory` for co-located artifacts.
 
         Args:
-            item (Any): Picklable quiver or state object to enqueue.
+            filename (str): Relative file name to place inside the queue
+                workspace directory.
+
+        Returns:
+            str: Full filesystem path inside `self.directory`.
+        """
+        return os.path.join(self.directory, filename)
+
+    def enqueue(self, item: Any) -> None:
+        """Append a picklable quiver or traversal record to the `next` layer.
+
+        Args:
+            item (Any): Picklable quiver or state tuple to enqueue.
         """
         if self.next_file is None:
-            # Reopen stream in append mode across incremental enqueue calls.
+            os.makedirs(self.directory, exist_ok=True)
             self.next_file = open(self.next_file_path, "ab")  # noqa: SIM115
 
         pickle.dump(item, self.next_file)
         self.next_count += 1
 
     def fetch_batch(self, batch_size: int) -> list[Any]:
-        """Fetch a batch of items from the 'current' layer queue.
-
-        Returns fewer than batch_size if end of file is reached.
+        """Deserialize up to `batch_size` items from the `current` layer.
 
         Args:
             batch_size (int): Maximum number of items to read.
 
         Returns:
-            list[Any]: Deserialized items from the current layer.
+            list[Any]: Deserialized items from the active frontier layer
+            (fewer than `batch_size` when EOF is reached).
         """
         if self.current_file is None:
             return []
 
-        batch = []
+        batch: list[Any] = []
         try:
             for _ in range(batch_size):
                 item = pickle.load(self.current_file)
                 batch.append(item)
         except EOFError:
-            # End of current layer
             pass
 
-        self.current_count -= len(batch)
+        self.current_count = max(0, self.current_count - len(batch))
         return batch
 
     def swap_layers(self) -> bool:
-        """Rotate the queues.
+        """Rotate `next` into `current` to begin the next BFS layer.
 
-        - Close current and next files.
-        - Delete old current file.
-        - Rename next file to current file.
-        - Open new next file for writing.
+        Closes open stream handles, removes the consumed `current` file,
+        renames `next` to `current`, and opens `current` for reading.
 
         Returns:
-            True if the new current file has items, False if BFS is complete.
+            bool: `True` if the new `current` frontier is non-empty; `False`
+            when no items were enqueued for the next layer.
         """
-        # 1. Close files
-        if self.current_file:
+        if self.current_file is not None:
             self.current_file.close()
             self.current_file = None
 
-        if self.next_file:
+        if self.next_file is not None:
             self.next_file.close()
             self.next_file = None
 
-        # 2. Check if we have any items for the next layer
         if self.next_count == 0:
-            # cleanup will be called by caller or at end
+            self.current_count = 0
             return False
 
-        # 3. Rotate files
         if os.path.exists(self.current_file_path):
             os.remove(self.current_file_path)
 
         if os.path.exists(self.next_file_path):
             os.rename(self.next_file_path, self.current_file_path)
 
-        # 4. Open new handles.
-        # Long-lived read stream maintaining cursor across batch fetches.
         self.current_file = open(self.current_file_path, "rb")  # noqa: SIM115
-        # Next file will be opened on first enqueue to avoid empty file
-        # creation if not needed immediately.
-
-        # 5. Update counts
         self.current_count = self.next_count
         self.next_count = 0
-
         return True
 
     def cleanup(self) -> None:
-        """Remove all temporary queue files."""
-        if self.current_file:
+        """Close open handles and remove temporary queue files.
+
+        When the queue allocated a self-managed temporary directory
+        (`directory=None`), the temporary directory itself is also removed.
+        """
+        if self.current_file is not None:
             self.current_file.close()
-        if self.next_file:
+            self.current_file = None
+        if self.next_file is not None:
             self.next_file.close()
+            self.next_file = None
+
+        self.current_count = 0
+        self.next_count = 0
 
         if os.path.exists(self.current_file_path):
             os.remove(self.current_file_path)
         if os.path.exists(self.next_file_path):
             os.remove(self.next_file_path)
+        if self._owns_temp_dir and os.path.isdir(self.directory):
+            shutil.rmtree(self.directory, ignore_errors=True)
 
     def __len__(self) -> int:
-        """Return total items pending (current + next).
+        """Return total items pending across `current` and `next` layers.
 
         Returns:
-            int: Total items pending across current and next layers.
+            int: Sum `current_count + next_count`.
         """
         return self.current_count + self.next_count
 
@@ -189,7 +201,7 @@ class DiskQueue:
         """Return a summary string of the disk queue state.
 
         Returns:
-            str: Summary string of the disk queue state.
+            str: String representation of `DiskQueue`.
         """
         return (
             f"DiskQueue(directory={self.directory!r}, N={self.N}, "
@@ -197,15 +209,15 @@ class DiskQueue:
         )
 
     def __enter__(self) -> DiskQueue:
-        """Enter context manager, returning the disk queue instance.
+        """Enter context manager, returning the active `DiskQueue`.
 
         Returns:
-            DiskQueue: The active disk queue instance.
+            DiskQueue: Active disk queue instance.
         """
         return self
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-        """Exit context manager and clean up disk queue storage.
+        """Exit context manager and invoke `cleanup()`.
 
         Args:
             exc_type (Any): Exception class if raised within the context.
@@ -213,3 +225,27 @@ class DiskQueue:
             exc_tb (Any): Traceback object if raised within the context.
         """
         self.cleanup()
+
+
+def disk_queue(
+    directory: str | None = None,
+    N: int | None = None,
+    hb: int = 0,
+    *,
+    n_val: int | None = None,
+) -> DiskQueue:
+    """Create an out-of-core two-layer `DiskQueue` for BFS pipelines.
+
+    Args:
+        directory (str | None, optional): Directory path for serialized queue
+            files. When `None`, allocates a self-managed temporary directory
+            cleaned up on `cleanup()` or `with` exit. Defaults to `None`.
+        N (int | None, optional): Stratum label `N` in queue filenames.
+            Defaults to `0` when omitted.
+        hb (int, optional): Higgs branch dimension label. Defaults to `0`.
+        n_val (int | None, optional): Legacy alias for `N`.
+
+    Returns:
+        DiskQueue: Configured disk-backed BFS queue.
+    """
+    return DiskQueue(directory=directory, N=N, hb=hb, n_val=n_val)

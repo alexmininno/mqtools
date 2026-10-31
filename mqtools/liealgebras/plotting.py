@@ -218,9 +218,7 @@ def _resolve_dynkin_input(
                 else dynkin_slansky_to_bourbaki(algebra.algebra, kac_w[1:])
             )
             kac_w = (kac_w[0], *(int(v) for v in fin_conv))
-        eff_w = (
-            tuple(int(v) for v in weights) if weights is not None else kac_w
-        )
+        eff_w = tuple(int(v) for v in weights) if weights is not None else kac_w
         tag = f"N={algebra.order}, g^s={algebra.fixed_subalgebra}"
         return algebra.algebra, True, algebra.twist, use_slansky, eff_w, tag
 

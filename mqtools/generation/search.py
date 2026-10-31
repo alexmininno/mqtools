@@ -4,6 +4,7 @@ Enumerates admissible nilpotent orbit partition configurations to build
 structured databases of 3d N=4 star-shaped magnetic quivers.
 """
 
+import html
 import itertools
 import re
 from collections.abc import Generator
@@ -134,6 +135,25 @@ def get_partitions(n: int | str, algebra: str = "A") -> list[list[int]]:
     ]
 
 
+def _node_vector_dim(algebra: str, dim_n: int) -> int:
+    """Return vector multiplet dimension `dim(G)` for gauge node `(alg, N)`.
+
+    Args:
+        algebra (str): Gauge node algebra (`"U"`, `"SO"`, or `"USp"`).
+        dim_n (int): Defining representation dimension `N`.
+
+    Returns:
+        int: Lie group dimension (`N^2`, `N(N-1)/2`, or `N(N+1)/2`).
+    """
+    if algebra == "U":
+        return dim_n * dim_n
+    if algebra == "SO":
+        return dim_n * (dim_n - 1) // 2
+    if algebra == "USp":
+        return dim_n * (dim_n + 1) // 2
+    return max(0, dim_n * dim_n - 1)
+
+
 class StarQuiverDatabase:
     """Generator for creating databases of star-shaped quivers.
 
@@ -152,6 +172,9 @@ class StarQuiverDatabase:
         max_cb: int | None = None,
         central_node_type: str = "U",
         as_quivers: bool = True,
+        *,
+        good_only: bool = True,
+        unique: bool = True,
     ):
         """Initialize the database iterator for star-shaped quivers.
 
@@ -160,14 +183,14 @@ class StarQuiverDatabase:
                 `SO(2n)` with `N = 2n`, `USp(2n)` with `N = 2n`, or `SO(2n+1)`
                 with `N = 2n+1`).
             k (int): Number of `T_rho[G]` tails to attach.
-            min_hb (int, optional): Minimum Higgs Branch dimension
-                (inclusive).
-            max_hb (int, optional): Maximum Higgs Branch dimension
-                (inclusive).
-            min_cb (int, optional): Minimum Coulomb Branch dimension
-                (inclusive).
-            max_cb (int, optional): Maximum Coulomb Branch dimension
-                (inclusive).
+            min_hb (int | None, optional): Minimum Higgs Branch dimension
+                (inclusive). Defaults to `None`.
+            max_hb (int | None, optional): Maximum Higgs Branch dimension
+                (inclusive). Defaults to `None`.
+            min_cb (int | None, optional): Minimum Coulomb Branch dimension
+                (inclusive). Defaults to `None`.
+            max_cb (int | None, optional): Maximum Coulomb Branch dimension
+                (inclusive). Defaults to `None`.
             central_node_type (str, optional): Lie algebra type of the central
                 gauge node (`"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, or
                 `"USp_prime"`). Defaults to `"U"`.
@@ -175,8 +198,34 @@ class StarQuiverDatabase:
                 yields merged `Quiver` instances (with `.generating_partitions`
                 attached). If `False`, yields raw partition lists
                 `list[list[int]]`. Defaults to `True`.
+            good_only (bool, optional): If `True`, retains only `"Good"`
+                3d N=4 star quivers whose gauge nodes all satisfy `e_i >= 0`.
+                Defaults to `True`.
+            unique (bool, optional): If `True`, deduplicates orthosymplectic
+                tail partitions that collapse to isomorphic single-leg quivers,
+                retaining the dominant partition. Defaults to `True`.
+
+        Raises:
+            ValueError: If `N` or `k` violates positivity or parity rules for
+                `central_node_type`.
         """
         central_node_type = _normalize_central_node_type(central_node_type)
+        if not isinstance(N, int) or isinstance(N, bool) or N < 1:
+            raise ValueError(f"Central dimension N must be >= 1, got {N!r}.")
+        if not isinstance(k, int) or isinstance(k, bool) or k < 1:
+            raise ValueError(f"Tail count k must be >= 1, got {k!r}.")
+        if central_node_type in ("SO_even", "USp", "USp_prime") and (
+            N < 2 or N % 2 != 0
+        ):
+            raise ValueError(
+                f"central_node_type={central_node_type!r} requires positive "
+                f"even N, got N={N}."
+            )
+        if central_node_type == "SO_odd" and (N < 3 or N % 2 != 1):
+            raise ValueError(
+                f"central_node_type='SO_odd' requires odd N >= 3, got N={N}."
+            )
+
         self.N = N
         self.k = k
         self.min_hb = min_hb
@@ -185,6 +234,8 @@ class StarQuiverDatabase:
         self.max_cb = max_cb
         self.central_node_type = central_node_type
         self.as_quivers = as_quivers
+        self.good_only = good_only
+        self.unique = unique
 
         if central_node_type == "SO_even":
             algebra = "D"
@@ -202,29 +253,53 @@ class StarQuiverDatabase:
             algebra = "A"
             part_n = N
 
-        self.partitions = get_partitions(part_n, algebra=algebra)
+        raw_partitions = get_partitions(part_n, algebra=algebra)
+        self._metrics_cache: dict[tuple[int, ...], tuple[int, int, int]] = {}
+        self._leg_lengths: dict[tuple[int, ...], int] = {}
 
-        # Pre-calculate metrics for each partition
-        # Stores (excess_contrib, hb_contrib, cb_contrib)
-        self._metrics_cache = {}
-        for _idx, rho in enumerate(self.partitions):
-            self._metrics_cache[tuple(rho)] = self._calculate_metrics(rho)
+        by_leg_hash: dict[str, list[list[int]]] = {}
+        valid_raw: list[list[int]] = []
+        temp_metrics: dict[tuple[int, ...], tuple[int, int, int, int]] = {}
 
-    def _calculate_metrics(self, rho: list[int]) -> tuple[int, int, int]:
-        """Calculates contributions of a tail T_rho[G] to central invariants.
+        for rho in raw_partitions:
+            evaluated = self._evaluate_single_tail(rho)
+            if evaluated is None:
+                continue
+            n_half, hb_c, cb_c, leg_len, leg_hash = evaluated
+            temp_metrics[tuple(rho)] = (n_half, hb_c, cb_c, leg_len)
+            if self.unique:
+                by_leg_hash.setdefault(leg_hash, []).append(rho)
+            else:
+                valid_raw.append(rho)
 
-        Computes Excess, HB, and CB contributions.
+        if self.unique:
+            chosen = [max(group) for group in by_leg_hash.values()]
+            valid_raw = [p for p in raw_partitions if p in chosen]
+
+        self.partitions = valid_raw
+        for rho in self.partitions:
+            key = tuple(rho)
+            n_half, hb_c, cb_c, leg_len = temp_metrics[key]
+            self._metrics_cache[key] = (n_half, hb_c, cb_c)
+            self._leg_lengths[key] = leg_len
+
+    def _evaluate_single_tail(
+        self, rho: list[int]
+    ) -> tuple[int, int, int, int, str] | None:
+        """Evaluate single-leg gauge validity, excess, and dimension metrics.
 
         Args:
-            rho (list[int]): Partition defining the tail.
+            rho (list[int]): Candidate partition defining `T_rho[G]`.
 
         Returns:
-            tuple[int, int, int]: Tuple of (excess_contrib, hb_contrib,
-                cb_contrib).
+            tuple[int, int, int, int, str] | None: Tuple
+            `(n_half_center, hb_contrib, cb_contrib, leg_len, leg_hash)`, or
+            `None` if the partition yields zero gauge leg nodes or violates
+            `self.good_only` on interior leg nodes.
 
         Raises:
-            ValueError: If `TRhoSigmaMerger.merge` fails with an error
-                other than an ungaugeable tail.
+            ValueError: If `TRhoSigmaMerger.merge` rejects `rho` for reasons
+                other than zero-rank flavor gauging.
         """
         try:
             q = TRhoSigmaMerger.merge(
@@ -232,76 +307,65 @@ class StarQuiverDatabase:
             )
         except ValueError as e:
             if "Cannot gauge" in str(e):
-                return 0, 0, 0
+                return None
             raise
-        # 1. Excess Contrib
-        excess_contrib = 0
+
+        if q.n <= 1:
+            return None
+
+        q.compute_excess()
+        if self.good_only:
+            for idx in range(1, q.n):
+                exc = q.graph.nodes[idx]["data"].excess_number
+                if exc is not None and exc < 0:
+                    return None
+
+        n_half_center = 0
         for neighbor in q.graph.neighbors(0):
             w = q.graph.edges[0, neighbor].get("weight", 1)
             neighbor_node = q.graph.nodes[neighbor]["data"]
-            excess_contrib += w * getattr(
-                neighbor_node, "N", neighbor_node.rank
-            )
+            n_half_center += w * neighbor_node.N
 
-        # 2. HB Contrib
-        is_orthosymplectic = any(
-            node.algebra in ("SO", "USp") for node in q.nodes
+        is_os = any(node.algebra in ("SO", "USp") for node in q.nodes)
+        nh_tail = 0
+        for u, v, data in q.graph.edges(data=True):
+            if u == v:
+                continue
+            w = data.get("weight", 1)
+            nu = q.graph.nodes[u]["data"].N
+            nv = q.graph.nodes[v]["data"].N
+            nh_tail += (w * nu * nv) // 2 if is_os else (w * nu * nv)
+
+        nv_tail = sum(
+            _node_vector_dim(node.algebra, node.N)
+            for i, node in enumerate(q.nodes)
+            if not node.is_flavor and i != 0
         )
-
-        if not is_orthosymplectic:
-            # Unitary
-            nv_tail = sum(
-                node.rank**2
-                for i, node in enumerate(q.nodes)
-                if not node.is_flavor and i != 0
-            )
-            nh_tail = sum(
-                q.graph.nodes[u]["data"].rank
-                * q.graph.nodes[v]["data"].rank
-                * data.get("weight", 1)
-                for u, v, data in q.graph.edges(data=True)
-            )
-            hb_contrib = nh_tail - nv_tail
-        else:
-            dim_h_contrib = 0.0
-            for u, v, data in q.graph.edges(data=True):
-                if u != v:
-                    w = data.get("weight", 1)
-                    node_u = q.graph.nodes[u]["data"]
-                    node_v = q.graph.nodes[v]["data"]
-                    e_u = getattr(node_u, "epsilon", 0)
-                    e_v = getattr(node_v, "epsilon", 0)
-                    dim_h_contrib += (
-                        0.5
-                        * w
-                        * (2 * node_u.rank + e_u)
-                        * (2 * node_v.rank + e_v)
-                    )
-
-            for i, node_data in q.graph.nodes(data=True):
-                if i == 0:
-                    continue
-                node = node_data["data"]
-                if not node.is_flavor:
-                    a_ii = (
-                        q.graph.edges[i, i].get("weight", 1)
-                        if q.graph.has_edge(i, i)
-                        else 0
-                    )
-                    e_i = getattr(node, "epsilon", 0)
-                    s_i = 1 if node.algebra == "USp" else -1
-                    dim_h_contrib += (
-                        (a_ii - 1) * node.rank * (2 * node.rank + s_i + 2 * e_i)
-                    )
-
-            hb_contrib = int(dim_h_contrib)
-
-        # 3. CB Contrib
+        hb_contrib = nh_tail - nv_tail
         cb_contrib = sum(
             n.rank for i, n in enumerate(q.nodes) if not n.is_flavor and i != 0
         )
+        leg_len = q.n - 1
+        leg_hash = q.get_wl_hash()
+        return n_half_center, hb_contrib, cb_contrib, leg_len, leg_hash
 
-        return excess_contrib, hb_contrib, cb_contrib
+    def _calculate_metrics(self, rho: list[int]) -> tuple[int, int, int]:
+        """Calculate contributions of a tail `T_rho[G]` to central invariants.
+
+        Args:
+            rho (list[int]): Partition defining the tail.
+
+        Returns:
+            tuple[int, int, int]: Tuple `(n_half_center, hb_contrib,
+                cb_contrib)`.
+        """
+        key = tuple(rho)
+        if key in self._metrics_cache:
+            return self._metrics_cache[key]
+        evaluated = self._evaluate_single_tail(rho)
+        if evaluated is None:
+            return 0, 0, 0
+        return evaluated[0], evaluated[1], evaluated[2]
 
     def _check_config(self, tail_config: tuple[list[int], ...]) -> bool:
         """Check whether a tail configuration satisfies balance and bounds.
@@ -310,55 +374,46 @@ class StarQuiverDatabase:
             tail_config (tuple[list[int], ...]): Tuple of `k` tail partitions.
 
         Returns:
-            bool: True if the central node has non-negative balance and the
-            Higgs and Coulomb branch dimensions satisfy the configured bounds.
+            bool: `True` if the central node satisfies balance constraints and
+            Higgs/Coulomb branch dimensions fall within configured bounds.
         """
-        total_excess_contrib = 0
+        total_n_half = 0
         total_hb_contrib = 0
         total_cb_contrib = 0
 
         for rho in tail_config:
             e, h, c = self._metrics_cache[tuple(rho)]
-            total_excess_contrib += e
+            total_n_half += e
             total_hb_contrib += h
             total_cb_contrib += c
 
-        # Excess >= 0
         if self.central_node_type == "U":
-            excess = total_excess_contrib - 2 * self.N
-        elif self.central_node_type == "SO_even":
-            excess = total_excess_contrib - self.N + 1
-        elif self.central_node_type == "USp":
-            excess = total_excess_contrib - self.N - 1
-        elif self.central_node_type == "SO_odd":
-            excess = total_excess_contrib - self.N + 1
+            excess: float = float(total_n_half - 2 * self.N)
+        elif self.central_node_type in ("SO_even", "SO_odd"):
+            excess = 0.5 * total_n_half - self.N + 1
         else:
-            excess = 0
+            excess = 0.5 * total_n_half - self.N - 1
 
-        if excess < 0:
+        if self.good_only and excess < 0:
             return False
 
-        # Check HB
         if self.min_hb is not None or self.max_hb is not None:
             if self.central_node_type == "U":
-                hb_val = total_hb_contrib - (self.N**2) + 1
+                nv_center = self.N * self.N - 1
+            elif self.central_node_type in ("SO_even", "SO_odd"):
+                nv_center = self.N * (self.N - 1) // 2
             else:
-                central_n = self.N // 2
-                e_i = 1 if self.central_node_type == "SO_odd" else 0
-                s_i = 1 if self.central_node_type == "USp" else -1
-                hb_val = total_hb_contrib - central_n * (
-                    2 * central_n + s_i + 2 * e_i
-                )
+                nv_center = self.N * (self.N + 1) // 2
+            hb_val = total_hb_contrib - nv_center
 
             if self.min_hb is not None and hb_val < self.min_hb:
                 return False
             if self.max_hb is not None and hb_val > self.max_hb:
                 return False
 
-        # Check CB
         if self.min_cb is not None or self.max_cb is not None:
             if self.central_node_type == "U":
-                cb_val = self.N + total_cb_contrib - 1
+                cb_val = (self.N - 1) + total_cb_contrib
             else:
                 cb_val = (self.N // 2) + total_cb_contrib
 
@@ -382,27 +437,17 @@ class StarQuiverDatabase:
             self.partitions, self.k
         ):
             if self._check_config(tail_config):
-                try:
-                    parts = [list(p) for p in tail_config]
-                    q = TRhoSigmaMerger.merge(
-                        parts,
-                        central_node_type=self.central_node_type,
-                    )
-                    if q.is_scaled_affine():
-                        continue
-                    q.generating_partitions = parts
-                    yield parts, q
-                except (
-                    ValueError,
-                    KeyError,
-                    IndexError,
-                    TypeError,
-                    AttributeError,
-                ) as e:
-                    print(
-                        f"Warning: Failed to merge TSUs for "
-                        f"tail_config {tail_config}: {e}"
-                    )
+                parts = [list(p) for p in tail_config]
+                q = TRhoSigmaMerger.merge(
+                    parts,
+                    central_node_type=self.central_node_type,
+                )
+                if q.is_scaled_affine():
+                    continue
+                if self.good_only and q.classify_quiver() != "Good":
+                    continue
+                q.generating_partitions = parts
+                yield parts, q
 
     def iter_partitions(self) -> Generator[list[list[int]]]:
         """Yield raw partition configurations `list[list[int]]`.
@@ -505,6 +550,71 @@ class StarQuiverDatabase:
         """
         return self.to_list()[index]
 
+    def summary(self) -> str:
+        """Return a tabular plain-text summary of matching star quivers.
+
+        Returns:
+            str: Formatted ASCII table of generated star quivers.
+        """
+        entries = list(self._iter_configs_and_quivers())
+        lines = [
+            f"{self!r} ({len(entries)} quivers)",
+            f"{'#':>3}  {'Nodes':>5} {'dim_CB':>6} {'dim_HB':>6}  "
+            f"{'Partitions'}",
+            "-" * 68,
+        ]
+        for idx, (parts, q) in enumerate(entries):
+            lines.append(
+                f"{idx:>3}  {q.n:>5} {q.dim_cb():>6} {q.dim_hb():>6}  {parts}"
+            )
+        return "\n".join(lines)
+
+    def _repr_html_(self) -> str:
+        """Return an HTML table summary for Jupyter notebook display.
+
+        Returns:
+            str: HTML table string.
+        """
+        entries = list(self._iter_configs_and_quivers())
+        esc_title = html.escape(repr(self))
+        max_rows = 25
+        rows = [
+            "<div style='margin:4px 0'>",
+            f"<strong>{esc_title}</strong> ({len(entries)} quivers)",
+            "<table style='border-collapse:collapse;margin-top:4px'>",
+            "<thead><tr>"
+            "<th style='padding:3px 8px;text-align:right'>#</th>"
+            "<th style='padding:3px 8px;text-align:right'>Nodes</th>"
+            "<th style='padding:3px 8px;text-align:right'>dim_H(C)</th>"
+            "<th style='padding:3px 8px;text-align:right'>dim_H(H)</th>"
+            "<th style='padding:3px 8px;text-align:left'>Status</th>"
+            "<th style='padding:3px 8px;text-align:left'>Tail Partitions</th>"
+            "</tr></thead><tbody>",
+        ]
+        for idx, (parts, q) in enumerate(entries[:max_rows]):
+            esc_parts = html.escape(str(parts))
+            status = html.escape(q.classify_quiver())
+            rows.append(
+                "<tr>"
+                f"<td style='padding:2px 8px;text-align:right'>{idx}</td>"
+                f"<td style='padding:2px 8px;text-align:right'>{q.n}</td>"
+                f"<td style='padding:2px 8px;text-align:right'>"
+                f"{q.dim_cb()}</td>"
+                f"<td style='padding:2px 8px;text-align:right'>"
+                f"{q.dim_hb()}</td>"
+                f"<td style='padding:2px 8px'>{status}</td>"
+                f"<td style='padding:2px 8px'><code>{esc_parts}</code></td>"
+                "</tr>"
+            )
+        if len(entries) > max_rows:
+            rem = len(entries) - max_rows
+            rows.append(
+                "<tr><td colspan='6' style='padding:3px 8px;font-style:italic'>"
+                f"... {rem} more entries omitted ...</td></tr>"
+            )
+        rows.append("</tbody></table></div>")
+        return "".join(rows)
+
     def __repr__(self) -> str:
         """Return a concise summary string of the database configuration.
 
@@ -519,7 +629,7 @@ class StarQuiverDatabase:
 
 
 class E8QuiverDatabase(StarQuiverDatabase):
-    """Specialized generator for E8-type star-shaped quivers."""
+    """Specialized generator for E_8-family star-shaped quivers."""
 
     def __init__(
         self,
@@ -530,27 +640,38 @@ class E8QuiverDatabase(StarQuiverDatabase):
         max_cb: int | None = None,
         central_node_type: str = "U",
         as_quivers: bool = True,
+        *,
+        good_only: bool = True,
+        unique: bool = True,
     ):
-        """Initialize the E8 Quiver Database for a central rank N.
+        """Initialize the E_8 star quiver database for central dimension `N`.
 
-        E8 constraints:
-        - Exactly k = 3 tails.
-        - Tail 1: Partition length 1 (rho size 2).
-        - Tail 2: Partition length 2 (rho size 3).
-        - Tail 3: Partition length >= 5 (rho size >= 6).
+        For unitary hubs (`central_node_type="U"`), enforces `k = 3` tails with
+        gauge leg lengths `(1, 2, >= 5)` generalizing `E_8^(1)`. For
+        orthosymplectic hubs (`"SO_even"`), enforces `k = 3` tails with gauge
+        leg lengths `(1, >= 6, >= 6)` matching the orthosymplectic `E_8`
+        class-S family.
 
         Args:
-            N (int): Rank of the central node.
-            min_hb (int, optional): Minimum Higgs Branch dimension.
-            max_hb (int, optional): Maximum Higgs Branch dimension.
-            min_cb (int, optional): Minimum Coulomb Branch dimension.
-            max_cb (int, optional): Maximum Coulomb Branch dimension.
-            central_node_type (str, optional): Lie algebra type of the central
-                gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
-                to "U".
+            N (int): Defining dimension of the central gauge node.
+            min_hb (int | None, optional): Minimum Higgs branch dimension.
+                Defaults to `None`.
+            max_hb (int | None, optional): Maximum Higgs branch dimension.
+                Defaults to `None`.
+            min_cb (int | None, optional): Minimum Coulomb branch dimension.
+                Defaults to `None`.
+            max_cb (int | None, optional): Maximum Coulomb branch dimension.
+                Defaults to `None`.
+            central_node_type (str, optional): Central gauge node type (`"U"`,
+                `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults
+                to `"U"`.
             as_quivers (bool, optional): If `True`, yields merged `Quiver`
                 objects; if `False`, yields raw partition lists. Defaults to
                 `True`.
+            good_only (bool, optional): If `True`, retains only `"Good"` star
+                quivers. Defaults to `True`.
+            unique (bool, optional): If `True`, deduplicates collapsed single
+                legs. Defaults to `True`.
         """
         super().__init__(
             N,
@@ -561,52 +682,68 @@ class E8QuiverDatabase(StarQuiverDatabase):
             max_cb=max_cb,
             central_node_type=central_node_type,
             as_quivers=as_quivers,
+            good_only=good_only,
+            unique=unique,
         )
 
-        # Filter partitions
-        self.s1 = [p for p in self.partitions if len(p) == 2]
-        self.s2 = [p for p in self.partitions if len(p) == 3]
-        self.s5 = [p for p in self.partitions if len(p) >= 6]
+        self.s1 = [
+            p for p in self.partitions if self._leg_lengths[tuple(p)] == 1
+        ]
+        if self.central_node_type == "U":
+            self.s2 = [
+                p for p in self.partitions if self._leg_lengths[tuple(p)] == 2
+            ]
+            self.s5 = [
+                p for p in self.partitions if self._leg_lengths[tuple(p)] >= 5
+            ]
+        else:
+            self.s2 = []
+            self.s5 = [
+                p for p in self.partitions if self._leg_lengths[tuple(p)] >= 6
+            ]
 
     def _iter_configs_and_quivers(
         self,
     ) -> Generator[tuple[list[list[int]], Quiver]]:
-        """Yield admissible `(partition_config, merged_quiver)` for E8.
+        """Yield admissible `(partition_config, merged_quiver)` for E_8 family.
 
         Yields:
-            tuple[list[list[int]], Quiver]: Pair of E8 tail partition list and
+            tuple[list[list[int]], Quiver]: Pair of E_8 tail partition list and
             merged `Quiver`.
         """
-        for p1 in self.s1:
-            for p2 in self.s2:
-                for p5 in self.s5:
-                    tail_config = (p1, p2, p5)
-                    if self._check_config(tail_config):
-                        try:
-                            parts = [list(p) for p in tail_config]
-                            q = TRhoSigmaMerger.merge(
-                                parts,
-                                central_node_type=self.central_node_type,
-                            )
-                            if q.is_scaled_affine():
-                                continue
-                            q.generating_partitions = parts
-                            yield parts, q
-                        except (
-                            ValueError,
-                            KeyError,
-                            IndexError,
-                            TypeError,
-                            AttributeError,
-                        ) as e:
-                            print(
-                                f"Warning: Failed to merge TSUs for "
-                                f"tail_config {tail_config}: {e}"
-                            )
+        if self.central_node_type == "U":
+            triple_iter: Generator[tuple[list[int], ...]] = (
+                (p1, p2, p5)
+                for p1 in self.s1
+                for p2 in self.s2
+                for p5 in self.s5
+            )
+        else:
+            triple_iter = (
+                (p1, p2, p3)
+                for p1 in self.s1
+                for p2, p3 in itertools.combinations_with_replacement(
+                    self.s5, 2
+                )
+            )
+
+        for tail_config in triple_iter:
+            if self._check_config(tail_config):
+                parts = [list(p) for p in tail_config]
+                q = TRhoSigmaMerger.merge(
+                    parts,
+                    central_node_type=self.central_node_type,
+                )
+                if q.is_scaled_affine():
+                    continue
+                if self.good_only and q.classify_quiver() != "Good":
+                    continue
+                q.generating_partitions = parts
+                yield parts, q
 
 
 class E7QuiverDatabase(StarQuiverDatabase):
-    """Specialized generator for E7-type star-shaped quivers."""
+    """Specialized generator for E_7-family star-shaped quivers."""
 
     def __init__(
         self,
@@ -617,27 +754,38 @@ class E7QuiverDatabase(StarQuiverDatabase):
         max_cb: int | None = None,
         central_node_type: str = "U",
         as_quivers: bool = True,
+        *,
+        good_only: bool = True,
+        unique: bool = True,
     ):
-        """Initialize the E7 Quiver Database for a central rank N.
+        """Initialize the E_7 star quiver database for central dimension `N`.
 
-        E7 constraints:
-        - Exactly k = 3 tails.
-        - Tail 1: Partition length 1 (rho size 2).
-        - Tail 2: Partition length >= 3 (rho size >= 4).
-        - Tail 3: Partition length >= 3 (rho size >= 4).
+        For unitary hubs (`central_node_type="U"`), enforces `k = 3` tails with
+        gauge leg lengths `(1, >= 3, >= 3)` generalizing `E_7^(1)`. For even
+        orthogonal hubs (`"SO_even"`), enforces `k = 3` tails with gauge leg
+        lengths `(2, >= 4, >= 4)` matching the orthosymplectic `E_7` class-S
+        family.
 
         Args:
-            N (int): Rank of the central node.
-            min_hb (int, optional): Minimum Higgs Branch dimension.
-            max_hb (int, optional): Maximum Higgs Branch dimension.
-            min_cb (int, optional): Minimum Coulomb Branch dimension.
-            max_cb (int, optional): Maximum Coulomb Branch dimension.
-            central_node_type (str, optional): Lie algebra type of the central
-                gauge node ("U", "SO_even", "USp", or "SO_odd"). Defaults
-                to "U".
+            N (int): Defining dimension of the central gauge node.
+            min_hb (int | None, optional): Minimum Higgs branch dimension.
+                Defaults to `None`.
+            max_hb (int | None, optional): Maximum Higgs branch dimension.
+                Defaults to `None`.
+            min_cb (int | None, optional): Minimum Coulomb branch dimension.
+                Defaults to `None`.
+            max_cb (int | None, optional): Maximum Coulomb branch dimension.
+                Defaults to `None`.
+            central_node_type (str, optional): Central gauge node type (`"U"`,
+                `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults
+                to `"U"`.
             as_quivers (bool, optional): If `True`, yields merged `Quiver`
                 objects; if `False`, yields raw partition lists. Defaults to
                 `True`.
+            good_only (bool, optional): If `True`, retains only `"Good"` star
+                quivers. Defaults to `True`.
+            unique (bool, optional): If `True`, deduplicates collapsed single
+                legs. Defaults to `True`.
         """
         super().__init__(
             N,
@@ -648,42 +796,197 @@ class E7QuiverDatabase(StarQuiverDatabase):
             max_cb=max_cb,
             central_node_type=central_node_type,
             as_quivers=as_quivers,
+            good_only=good_only,
+            unique=unique,
         )
 
-        self.s1 = [p for p in self.partitions if len(p) == 2]
-        self.s3 = [p for p in self.partitions if len(p) >= 4]
+        short_len = 2 if self.central_node_type == "SO_even" else 1
+        long_min = 4 if self.central_node_type == "SO_even" else 3
+        self.s1 = [
+            p
+            for p in self.partitions
+            if self._leg_lengths[tuple(p)] == short_len
+        ]
+        self.s3 = [
+            p
+            for p in self.partitions
+            if self._leg_lengths[tuple(p)] >= long_min
+        ]
 
     def _iter_configs_and_quivers(
         self,
     ) -> Generator[tuple[list[list[int]], Quiver]]:
-        """Yield admissible `(partition_config, merged_quiver)` for E7.
+        """Yield admissible `(partition_config, merged_quiver)` for E_7 family.
 
         Yields:
-            tuple[list[list[int]], Quiver]: Pair of E7 tail partition list and
+            tuple[list[list[int]], Quiver]: Pair of E_7 tail partition list and
             merged `Quiver`.
         """
         for p1 in self.s1:
             for p2, p3 in itertools.combinations_with_replacement(self.s3, 2):
                 tail_config = (p1, p2, p3)
                 if self._check_config(tail_config):
-                    try:
-                        parts = [list(p) for p in tail_config]
-                        q = TRhoSigmaMerger.merge(
-                            parts,
-                            central_node_type=self.central_node_type,
-                        )
-                        if q.is_scaled_affine():
-                            continue
-                        q.generating_partitions = parts
-                        yield parts, q
-                    except (
-                        ValueError,
-                        KeyError,
-                        IndexError,
-                        TypeError,
-                        AttributeError,
-                    ) as e:
-                        print(
-                            f"Warning: Failed to merge TSUs for "
-                            f"tail_config {tail_config}: {e}"
-                        )
+                    parts = [list(p) for p in tail_config]
+                    q = TRhoSigmaMerger.merge(
+                        parts,
+                        central_node_type=self.central_node_type,
+                    )
+                    if q.is_scaled_affine():
+                        continue
+                    if self.good_only and q.classify_quiver() != "Good":
+                        continue
+                    q.generating_partitions = parts
+                    yield parts, q
+
+
+def star_quiver_database(
+    N: int,
+    k: int,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    central_node_type: str = "U",
+    as_quivers: bool = True,
+    *,
+    good_only: bool = True,
+    unique: bool = True,
+) -> StarQuiverDatabase:
+    """Create a filterable search database of `k`-tail star-shaped quivers.
+
+    Args:
+        N (int): Defining dimension of the central gauge node.
+        k (int): Number of `T_rho[G]` tails glued to the central node.
+        min_hb (int | None, optional): Minimum Higgs branch dimension. Defaults
+            to `None`.
+        max_hb (int | None, optional): Maximum Higgs branch dimension. Defaults
+            to `None`.
+        min_cb (int | None, optional): Minimum Coulomb branch dimension.
+            Defaults to `None`.
+        max_cb (int | None, optional): Maximum Coulomb branch dimension.
+            Defaults to `None`.
+        central_node_type (str, optional): Central gauge node type (`"U"`,
+            `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults to
+            `"U"`.
+        as_quivers (bool, optional): If `True`, yields merged `Quiver` objects;
+            if `False`, yields raw partition lists. Defaults to `True`.
+        good_only (bool, optional): If `True`, retains only `"Good"` star
+            quivers (`e_i >= 0` on all gauge nodes). Defaults to `True`.
+        unique (bool, optional): If `True`, deduplicates collapsed single legs.
+            Defaults to `True`.
+
+    Returns:
+        StarQuiverDatabase: Iterable and sliceable star-quiver search database.
+    """
+    return StarQuiverDatabase(
+        N=N,
+        k=k,
+        min_hb=min_hb,
+        max_hb=max_hb,
+        min_cb=min_cb,
+        max_cb=max_cb,
+        central_node_type=central_node_type,
+        as_quivers=as_quivers,
+        good_only=good_only,
+        unique=unique,
+    )
+
+
+def e7_quiver_database(
+    N: int,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    central_node_type: str = "U",
+    as_quivers: bool = True,
+    *,
+    good_only: bool = True,
+    unique: bool = True,
+) -> E7QuiverDatabase:
+    """Create a filterable search database of E_7-family star-shaped quivers.
+
+    Args:
+        N (int): Defining dimension of the central gauge node.
+        min_hb (int | None, optional): Minimum Higgs branch dimension. Defaults
+            to `None`.
+        max_hb (int | None, optional): Maximum Higgs branch dimension. Defaults
+            to `None`.
+        min_cb (int | None, optional): Minimum Coulomb branch dimension.
+            Defaults to `None`.
+        max_cb (int | None, optional): Maximum Coulomb branch dimension.
+            Defaults to `None`.
+        central_node_type (str, optional): Central gauge node type (`"U"`,
+            `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults to
+            `"U"`.
+        as_quivers (bool, optional): If `True`, yields merged `Quiver` objects;
+            if `False`, yields raw partition lists. Defaults to `True`.
+        good_only (bool, optional): If `True`, retains only `"Good"` star
+            quivers. Defaults to `True`.
+        unique (bool, optional): If `True`, deduplicates collapsed single legs.
+            Defaults to `True`.
+
+    Returns:
+        E7QuiverDatabase: Iterable and sliceable E_7 star-quiver database.
+    """
+    return E7QuiverDatabase(
+        N=N,
+        min_hb=min_hb,
+        max_hb=max_hb,
+        min_cb=min_cb,
+        max_cb=max_cb,
+        central_node_type=central_node_type,
+        as_quivers=as_quivers,
+        good_only=good_only,
+        unique=unique,
+    )
+
+
+def e8_quiver_database(
+    N: int,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    central_node_type: str = "U",
+    as_quivers: bool = True,
+    *,
+    good_only: bool = True,
+    unique: bool = True,
+) -> E8QuiverDatabase:
+    """Create a filterable search database of E_8-family star-shaped quivers.
+
+    Args:
+        N (int): Defining dimension of the central gauge node.
+        min_hb (int | None, optional): Minimum Higgs branch dimension. Defaults
+            to `None`.
+        max_hb (int | None, optional): Maximum Higgs branch dimension. Defaults
+            to `None`.
+        min_cb (int | None, optional): Minimum Coulomb branch dimension.
+            Defaults to `None`.
+        max_cb (int | None, optional): Maximum Coulomb branch dimension.
+            Defaults to `None`.
+        central_node_type (str, optional): Central gauge node type (`"U"`,
+            `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults to
+            `"U"`.
+        as_quivers (bool, optional): If `True`, yields merged `Quiver` objects;
+            if `False`, yields raw partition lists. Defaults to `True`.
+        good_only (bool, optional): If `True`, retains only `"Good"` star
+            quivers. Defaults to `True`.
+        unique (bool, optional): If `True`, deduplicates collapsed single legs.
+            Defaults to `True`.
+
+    Returns:
+        E8QuiverDatabase: Iterable and sliceable E_8 star-quiver database.
+    """
+    return E8QuiverDatabase(
+        N=N,
+        min_hb=min_hb,
+        max_hb=max_hb,
+        min_cb=min_cb,
+        max_cb=max_cb,
+        central_node_type=central_node_type,
+        as_quivers=as_quivers,
+        good_only=good_only,
+        unique=unique,
+    )

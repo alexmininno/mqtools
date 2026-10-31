@@ -4,6 +4,7 @@ Constructs simply laced and non-simply laced affine Dynkin diagrams across
 infinite families (A, B, C, D) and exceptional algebras (E6, E7, E8, F4, G2).
 """
 
+import html
 import re
 from collections.abc import Generator
 
@@ -55,17 +56,112 @@ def _normalize_algebra_filter_token(token: str) -> str:
     return canon
 
 
+def _expand_algebra_filter_token(token: str) -> list[str]:
+    """Expand a filter token into one or more normalized Cartan tokens.
+
+    Maps orthogonal group prefixes `"SO"` and `"O"` to both odd and even
+    orthogonal Cartan families `["B", "D"]`.
+
+    Args:
+        token (str): Algebra family letter, physics group prefix, or Cartan
+            string.
+
+    Returns:
+        list[str]: Normalized Cartan family letters or canonical algebra
+            strings.
+    """
+    clean = token.replace("^(1)", "").strip().upper()
+    if clean in ("SO", "O", "SPIN"):
+        return ["B", "D"]
+    return [_normalize_algebra_filter_token(token)]
+
+
+def _format_catalog_summary(title: str, items: list[tuple[str, Quiver]]) -> str:
+    """Format a plain-text tabular summary of `(name, quiver)` catalog pairs.
+
+    Args:
+        title (str): Header line identifying the catalog configuration.
+        items (list[tuple[str, Quiver]]): Materialized `(name, quiver)` pairs.
+
+    Returns:
+        str: Multi-line ASCII summary table.
+    """
+    lines = [
+        f"{title} ({len(items)} quivers)",
+        f"{'#':>3}  {'Template':<16} {'Nodes':>5} "
+        f"{'dim_CB':>6} {'dim_HB':>6}  {'Status':<6}",
+        "-" * 50,
+    ]
+    for idx, (name, q) in enumerate(items):
+        lines.append(
+            f"{idx:>3}  {name:<16} {q.n:>5} "
+            f"{q.dim_cb():>6} {q.dim_hb():>6}  {q.classify_quiver():<6}"
+        )
+    return "\n".join(lines)
+
+
+def _format_catalog_html(
+    title: str, items: list[tuple[str, Quiver]], max_rows: int = 30
+) -> str:
+    """Render an HTML diagnostic table of `(name, quiver)` catalog entries.
+
+    Args:
+        title (str): Header label identifying the catalog configuration.
+        items (list[tuple[str, Quiver]]): Materialized `(name, quiver)` pairs.
+        max_rows (int, optional): Maximum rows displayed before truncation.
+            Defaults to 30.
+
+    Returns:
+        str: HTML table string for Jupyter display.
+    """
+    esc_title = html.escape(title)
+    rows = [
+        "<div style='margin:4px 0'>",
+        f"<strong>{esc_title}</strong> ({len(items)} quivers)",
+        "<table style='border-collapse:collapse;margin-top:4px'>",
+        "<thead><tr>"
+        "<th style='padding:3px 8px;text-align:right'>#</th>"
+        "<th style='padding:3px 8px;text-align:left'>Template</th>"
+        "<th style='padding:3px 8px;text-align:right'>Nodes</th>"
+        "<th style='padding:3px 8px;text-align:right'>dim_H(C)</th>"
+        "<th style='padding:3px 8px;text-align:right'>dim_H(H)</th>"
+        "<th style='padding:3px 8px;text-align:left'>Status</th>"
+        "</tr></thead><tbody>",
+    ]
+    for idx, (name, q) in enumerate(items[:max_rows]):
+        esc_name = html.escape(name)
+        status = html.escape(q.classify_quiver())
+        rows.append(
+            "<tr>"
+            f"<td style='padding:2px 8px;text-align:right'>{idx}</td>"
+            f"<td style='padding:2px 8px'><code>{esc_name}</code></td>"
+            f"<td style='padding:2px 8px;text-align:right'>{q.n}</td>"
+            f"<td style='padding:2px 8px;text-align:right'>{q.dim_cb()}</td>"
+            f"<td style='padding:2px 8px;text-align:right'>{q.dim_hb()}</td>"
+            f"<td style='padding:2px 8px'>{status}</td>"
+            "</tr>"
+        )
+    if len(items) > max_rows:
+        rem = len(items) - max_rows
+        rows.append(
+            "<tr><td colspan='6' style='padding:3px 8px;font-style:italic'>"
+            f"... {rem} more entries omitted ...</td></tr>"
+        )
+    rows.append("</tbody></table></div>")
+    return "".join(rows)
+
+
 def _resolve_dynkin_spec(
-    algebra: str, n: int | None = None, k: int = 1
+    algebra: str | tuple[str, int], n: int | None = None, k: int = 1
 ) -> tuple[str, int, int]:
     """Resolve `(algebra, n, k)` into `(cartan_series, cartan_rank, scale)`.
 
     Args:
-        algebra (str): Lie algebra or group name, or Cartan series letter when
-            `n` is supplied.
+        algebra (str | tuple[str, int]): Lie algebra or group name, Cartan
+            series letter when `n` is supplied, or `(series, rank)` tuple.
         n (int | None, optional): Cartan rank or group parameter. Defaults to
-            None.
-        k (int, optional): Multiplicative rank scaling factor. Defaults to 1.
+            `None`.
+        k (int, optional): Multiplicative rank scaling factor. Defaults to `1`.
 
     Returns:
         tuple[str, int, int]: Resolved `(cartan_series, cartan_rank, scale)`
@@ -77,6 +173,12 @@ def _resolve_dynkin_spec(
     """
     if not isinstance(k, int) or isinstance(k, bool) or k < 1:
         raise ValueError(f"Rank scaling factor k must be >= 1, got {k!r}.")
+    if isinstance(algebra, tuple):
+        if n is not None or len(algebra) != 2:
+            raise ValueError(
+                f"Invalid Dynkin tuple specification: {algebra!r} (n={n!r})."
+            )
+        algebra, n = algebra[0], algebra[1]
     if not isinstance(algebra, str) or not algebra.strip():
         raise ValueError(f"Invalid Dynkin algebra specification: {algebra!r}.")
 
@@ -176,6 +278,9 @@ class AffineDynkinQuivers:
                 Weisfeiler-Lehman hashes.
             rank_algebra (int | None, optional): Alias for `rank_limit`.
         """
+        if isinstance(min_hb, (str, list)) and algebra is None:
+            algebra = min_hb
+            min_hb = None
         if rank_limit is None:
             rank_limit = 8 if rank_algebra is None else rank_algebra
         self.rank_limit = rank_limit
@@ -471,13 +576,26 @@ class AffineDynkinQuivers:
         )
         cand = algebra.replace("^(1)", "").strip().upper()
         for a in raw_algs:
-            norm = _normalize_algebra_filter_token(a)
-            if len(norm) == 1:
-                if cand.startswith(norm):
+            for norm in _expand_algebra_filter_token(a):
+                if len(norm) == 1:
+                    if cand.startswith(norm):
+                        return True
+                elif cand == norm:
                     return True
-            elif cand == norm:
-                return True
         return False
+
+    def _iter_named(self) -> Generator[tuple[str, Quiver]]:
+        """Yield `(name, quiver)` pairs matching all configured filters.
+
+        Yields:
+            tuple[str, Quiver]: Canonical affine template name and `Quiver`.
+        """
+        seen_hashes: set[str] | None = set() if self.unique else None
+        for name, q in self.get_templates(
+            rank_limit=self.rank_limit, algebra=self.algebra
+        ):
+            for filtered_q in self._filter(q, seen_hashes):
+                yield name, filtered_q
 
     def __iter__(self) -> Generator[Quiver]:
         """Yield generated Dynkin quivers matching the specified filters.
@@ -486,44 +604,25 @@ class AffineDynkinQuivers:
             Quiver: Generated affine Dynkin quiver matching the configured
                 filters.
         """
-        seen_hashes = set() if self.unique else None
+        for _, q in self._iter_named():
+            yield q
 
-        # Priority order: A, D, E, C, B, F, G
-        # 1. A
-        for r in range(1, self.rank_limit + 1):
-            if self._matches_algebra(f"A{r}"):
-                yield from self._filter(self.get_an(r), seen_hashes)
+    def items(self) -> list[tuple[str, Quiver]]:
+        """Materialize `(name, quiver)` pairs matching all configured filters.
 
-        # 2. D
-        for r in range(4, self.rank_limit + 1):
-            if self._matches_algebra(f"D{r}"):
-                yield from self._filter(self.get_dn(r), seen_hashes)
+        Returns:
+            list[tuple[str, Quiver]]: List of `(template_name, quiver)` pairs.
+        """
+        return list(self._iter_named())
 
-        # 3. E
-        if self.rank_limit >= 6 and self._matches_algebra("E6"):
-            yield from self._filter(self.get_e6(), seen_hashes)
-        if self.rank_limit >= 7 and self._matches_algebra("E7"):
-            yield from self._filter(self.get_e7(), seen_hashes)
-        if self.rank_limit >= 8 and self._matches_algebra("E8"):
-            yield from self._filter(self.get_e8(), seen_hashes)
+    @property
+    def names(self) -> list[str]:
+        """Return template names of all matching affine Dynkin quivers.
 
-        # 4. C
-        for r in range(2, self.rank_limit + 1):
-            if self._matches_algebra(f"C{r}"):
-                yield from self._filter(self.get_cn(r), seen_hashes)
-
-        # 5. B
-        for r in range(3, self.rank_limit + 1):
-            if self._matches_algebra(f"B{r}"):
-                yield from self._filter(self.get_bn(r), seen_hashes)
-
-        # 6. F
-        if self.rank_limit >= 4 and self._matches_algebra("F4"):
-            yield from self._filter(self.get_f4(), seen_hashes)
-
-        # 7. G
-        if self.rank_limit >= 2 and self._matches_algebra("G2"):
-            yield from self._filter(self.get_g2(), seen_hashes)
+        Returns:
+            list[str]: Ordered list of template names (e.g. `"E6^(1)"`).
+        """
+        return [name for name, _ in self._iter_named()]
 
     @classmethod
     def get_templates(
@@ -592,7 +691,7 @@ class AffineDynkinQuivers:
         """Convert the database generator into a list.
 
         Returns:
-            List[Quiver]: A list of all generated quivers.
+            list[Quiver]: A list of all generated quivers.
         """
         return list(self)
 
@@ -604,17 +703,55 @@ class AffineDynkinQuivers:
         """
         return self.count()
 
-    def __getitem__(self, index: int | slice) -> Quiver | list[Quiver]:
-        """Index or slice into the materialized affine Dynkin quivers.
+    def __getitem__(self, index: int | slice | str) -> Quiver | list[Quiver]:
+        """Index, slice, or look up by algebra name in the affine catalog.
 
         Args:
-            index (int | slice): Integer position or slice object.
+            index (int | slice | str): Integer position, slice object, or
+                algebra identifier (e.g. `"E7^(1)"`, `"E7"`, `"SO(8)"`).
 
         Returns:
             Quiver | list[Quiver]: Indexed `Quiver` or sliced list of `Quiver`
                 instances.
+
+        Raises:
+            KeyError: If a string key does not match any quiver in the catalog.
         """
+        if isinstance(index, str):
+            by_name = dict(self._iter_named())
+            key = index.strip()
+            if key in by_name:
+                return by_name[key]
+            if f"{key.upper()}^(1)" in by_name:
+                return by_name[f"{key.upper()}^(1)"]
+            try:
+                ser, rk, _ = _resolve_dynkin_spec(key)
+                cand = f"{ser}{rk}^(1)"
+                if cand in by_name:
+                    return by_name[cand]
+            except ValueError:
+                pass
+            raise KeyError(
+                f"Template {index!r} not found in filtered "
+                f"AffineDynkinQuivers catalog."
+            )
         return self.to_list()[index]
+
+    def summary(self) -> str:
+        """Return a tabular plain-text summary of matching affine quivers.
+
+        Returns:
+            str: Formatted ASCII table of catalog entries.
+        """
+        return _format_catalog_summary(repr(self), self.items())
+
+    def _repr_html_(self) -> str:
+        """Return an HTML table summary for Jupyter notebook display.
+
+        Returns:
+            str: HTML table string.
+        """
+        return _format_catalog_html(repr(self), self.items())
 
     def __repr__(self) -> str:
         """Return a concise summary string of the generator configuration.
@@ -638,25 +775,44 @@ class DynkinDiagram:
     def __init__(
         self,
         rank_limit: int | None = None,
+        min_hb: int | str | list[str] | None = None,
+        max_hb: int | None = None,
+        min_cb: int | None = None,
+        max_cb: int | None = None,
         algebra: str | list[str] | None = None,
         unique: bool = True,
         *,
         rank_algebra: int | None = None,
     ):
-        """Initialize the finite Dynkin quiver generator.
+        """Initialize the finite Dynkin quiver catalog.
 
         Args:
             rank_limit (int | None, optional): Maximum rank of the algebras to
-                generate. Defaults to 8.
+                generate. Defaults to `8`.
+            min_hb (int | None, optional): Minimum quaternionic Higgs branch
+                dimension filter. Defaults to `None`.
+            max_hb (int | None, optional): Maximum quaternionic Higgs branch
+                dimension filter. Defaults to `None`.
+            min_cb (int | None, optional): Minimum quaternionic Coulomb branch
+                dimension filter. Defaults to `None`.
+            max_cb (int | None, optional): Maximum quaternionic Coulomb branch
+                dimension filter. Defaults to `None`.
             algebra (str | list[str] | None, optional): Specific algebra
                 families or Cartan labels to include. Defaults to `None`.
-            unique (bool, optional): If True, filters out isomorphic quivers.
+            unique (bool, optional): If `True`, filters out isomorphic quivers.
                 Defaults to `True`.
             rank_algebra (int | None, optional): Alias for `rank_limit`.
         """
+        if isinstance(min_hb, (str, list)) and algebra is None:
+            algebra = min_hb
+            min_hb = None
         if rank_limit is None:
             rank_limit = 8 if rank_algebra is None else rank_algebra
         self.rank_limit = rank_limit
+        self.min_hb = min_hb
+        self.max_hb = max_hb
+        self.min_cb = min_cb
+        self.max_cb = max_cb
         self.algebra = algebra
         self.unique = unique
 
@@ -890,12 +1046,12 @@ class DynkinDiagram:
                 return True
             searches = [search] if isinstance(search, str) else search
             for s in searches:
-                norm = _normalize_algebra_filter_token(s)
-                if len(norm) == 1:
-                    if cand_alg.startswith(norm):
+                for norm in _expand_algebra_filter_token(s):
+                    if len(norm) == 1:
+                        if cand_alg.startswith(norm):
+                            return True
+                    elif cand_alg == norm:
                         return True
-                elif cand_alg == norm:
-                    return True
             return False
 
         # Priority order: A, D, E, C, B, F, G
@@ -935,6 +1091,38 @@ class DynkinDiagram:
         if rank_limit >= 2 and matches("G2", algebra):
             yield "G2", cls.get_g2()
 
+    def _iter_named(self) -> Generator[tuple[str, Quiver]]:
+        """Yield `(name, quiver)` pairs matching all configured filters.
+
+        Yields:
+            tuple[str, Quiver]: Canonical finite Dynkin name and `Quiver`.
+        """
+        seen_hashes: set[str] | None = set() if self.unique else None
+        need_dim = any(
+            x is not None
+            for x in (self.min_hb, self.max_hb, self.min_cb, self.max_cb)
+        )
+        for name, q in self.get_templates(
+            rank_limit=self.rank_limit, algebra=self.algebra
+        ):
+            if need_dim:
+                hb = q.dim_hb()
+                cb = q.dim_cb()
+                if self.min_hb is not None and hb < self.min_hb:
+                    continue
+                if self.max_hb is not None and hb > self.max_hb:
+                    continue
+                if self.min_cb is not None and cb < self.min_cb:
+                    continue
+                if self.max_cb is not None and cb > self.max_cb:
+                    continue
+            if seen_hashes is not None:
+                h = q.get_wl_hash(include_rebalancing=True)
+                if h in seen_hashes:
+                    continue
+                seen_hashes.add(h)
+            yield name, q
+
     def __iter__(self) -> Generator[Quiver]:
         """Yield finite Dynkin quivers matching the configured filters.
 
@@ -942,16 +1130,25 @@ class DynkinDiagram:
             Quiver: Generated finite Dynkin quiver matching the configured
                 filters.
         """
-        seen_hashes = set() if self.unique else None
-        for _, q in self.get_templates(
-            rank_limit=self.rank_limit, algebra=self.algebra
-        ):
-            if seen_hashes is not None:
-                h = q.get_wl_hash(include_rebalancing=True)
-                if h in seen_hashes:
-                    continue
-                seen_hashes.add(h)
+        for _, q in self._iter_named():
             yield q
+
+    def items(self) -> list[tuple[str, Quiver]]:
+        """Materialize `(name, quiver)` pairs matching all configured filters.
+
+        Returns:
+            list[tuple[str, Quiver]]: List of `(template_name, quiver)` pairs.
+        """
+        return list(self._iter_named())
+
+    @property
+    def names(self) -> list[str]:
+        """Return template names of all matching finite Dynkin quivers.
+
+        Returns:
+            list[str]: Ordered list of template names (e.g. `"E6"`).
+        """
+        return [name for name, _ in self._iter_named()]
 
     def count(self) -> int:
         """Count the total number of finite Dynkin quivers in the database.
@@ -977,17 +1174,55 @@ class DynkinDiagram:
         """
         return self.count()
 
-    def __getitem__(self, index: int | slice) -> Quiver | list[Quiver]:
-        """Index or slice into the materialized finite Dynkin quivers.
+    def __getitem__(self, index: int | slice | str) -> Quiver | list[Quiver]:
+        """Index, slice, or look up by algebra name in the finite catalog.
 
         Args:
-            index (int | slice): Integer position or slice object.
+            index (int | slice | str): Integer position, slice object, or
+                algebra identifier (e.g. `"E6"`, `"SO(9)"`).
 
         Returns:
             Quiver | list[Quiver]: Indexed `Quiver` or sliced list of `Quiver`
                 instances.
+
+        Raises:
+            KeyError: If a string key does not match any quiver in the catalog.
         """
+        if isinstance(index, str):
+            by_name = dict(self._iter_named())
+            key = index.strip()
+            if key in by_name:
+                return by_name[key]
+            if key.upper() in by_name:
+                return by_name[key.upper()]
+            try:
+                ser, rk, _ = _resolve_dynkin_spec(key)
+                cand = f"{ser}{rk}"
+                if cand in by_name:
+                    return by_name[cand]
+            except ValueError:
+                pass
+            raise KeyError(
+                f"Template {index!r} not found in filtered "
+                f"DynkinDiagram catalog."
+            )
         return self.to_list()[index]
+
+    def summary(self) -> str:
+        """Return a tabular plain-text summary of matching finite quivers.
+
+        Returns:
+            str: Formatted ASCII table of catalog entries.
+        """
+        return _format_catalog_summary(repr(self), self.items())
+
+    def _repr_html_(self) -> str:
+        """Return an HTML table summary for Jupyter notebook display.
+
+        Returns:
+            str: HTML table string.
+        """
+        return _format_catalog_html(repr(self), self.items())
 
     def __repr__(self) -> str:
         """Return a concise summary string of the generator configuration.
@@ -1002,7 +1237,11 @@ class DynkinDiagram:
 
 
 def dynkin_quiver(
-    algebra: str, n: int | None = None, *, affine: bool = False, k: int = 1
+    algebra: str | tuple[str, int],
+    n: int | None = None,
+    *,
+    affine: bool = False,
+    k: int = 1,
 ) -> Quiver:
     """Construct a finite or affine Dynkin quiver by algebra name.
 
@@ -1011,8 +1250,9 @@ def dynkin_quiver(
     `"USp(4)"`, `"SO(7)"`).
 
     Args:
-        algebra (str): Lie algebra or group identifier, or Cartan series letter
-            when `n` is supplied.
+        algebra (str | tuple[str, int]): Lie algebra or group identifier,
+            Cartan series letter when `n` is supplied, or `(series, rank)`
+            tuple.
         n (int | None, optional): Cartan rank when `algebra` is a series letter.
             Defaults to `None`.
         affine (bool, optional): If `True`, constructs the extended affine
@@ -1030,14 +1270,14 @@ def dynkin_quiver(
 
 
 def affine_dynkin_quiver(
-    algebra: str, n: int | None = None, *, k: int = 1
+    algebra: str | tuple[str, int], n: int | None = None, *, k: int = 1
 ) -> Quiver:
     """Construct an affine Dynkin quiver `g^(1)` by algebra name.
 
     Args:
-        algebra (str): Lie algebra or group identifier (e.g. `"A3"`,
-            `"E6"`, `"E6^(1)"`, `"SU(4)"`, `"SO(8)"`), or Cartan series
-            letter when `n` is supplied.
+        algebra (str | tuple[str, int]): Lie algebra or group identifier (e.g.
+            `"A3"`, `"E6"`, `"E6^(1)"`, `"SU(4)"`, `"SO(8)"`), Cartan series
+            letter when `n` is supplied, or `(series, rank)` tuple.
         n (int | None, optional): Cartan rank when `algebra` is a series letter.
             Defaults to `None`.
         k (int, optional): Multiplicative rank scaling factor applied to all
@@ -1047,3 +1287,94 @@ def affine_dynkin_quiver(
         Quiver: The constructed affine Dynkin quiver.
     """
     return AffineDynkinQuivers.get(algebra, n=n, k=k)
+
+
+def dynkin_quivers(
+    rank_limit: int | None = None,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    algebra: str | list[str] | None = None,
+    unique: bool = True,
+    *,
+    rank_algebra: int | None = None,
+) -> DynkinDiagram:
+    """Create a filterable, sliceable catalog of finite Dynkin quivers.
+
+    Args:
+        rank_limit (int | None, optional): Maximum Cartan rank to generate.
+            Defaults to `8`.
+        min_hb (int | None, optional): Minimum quaternionic Higgs branch
+            dimension filter. Defaults to `None`.
+        max_hb (int | None, optional): Maximum quaternionic Higgs branch
+            dimension filter. Defaults to `None`.
+        min_cb (int | None, optional): Minimum quaternionic Coulomb branch
+            dimension filter. Defaults to `None`.
+        max_cb (int | None, optional): Maximum quaternionic Coulomb branch
+            dimension filter. Defaults to `None`.
+        algebra (str | list[str] | None, optional): Specific algebra families
+            or Cartan labels to include. Defaults to `None`.
+        unique (bool, optional): If `True`, deduplicates isomorphic quivers.
+            Defaults to `True`.
+        rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
+
+    Returns:
+        DynkinDiagram: Iterable and sliceable catalog of finite Dynkin quivers.
+    """
+    return DynkinDiagram(
+        rank_limit=rank_limit,
+        min_hb=min_hb,
+        max_hb=max_hb,
+        min_cb=min_cb,
+        max_cb=max_cb,
+        algebra=algebra,
+        unique=unique,
+        rank_algebra=rank_algebra,
+    )
+
+
+def affine_dynkin_quivers(
+    rank_limit: int | None = None,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    algebra: str | list[str] | None = None,
+    unique: bool = True,
+    *,
+    rank_algebra: int | None = None,
+) -> AffineDynkinQuivers:
+    """Create a filterable, sliceable catalog of affine Dynkin quivers `g^(1)`.
+
+    Args:
+        rank_limit (int | None, optional): Maximum Cartan rank to generate.
+            Defaults to `8`.
+        min_hb (int | None, optional): Minimum quaternionic Higgs branch
+            dimension filter. Defaults to `None`.
+        max_hb (int | None, optional): Maximum quaternionic Higgs branch
+            dimension filter. Defaults to `None`.
+        min_cb (int | None, optional): Minimum quaternionic Coulomb branch
+            dimension filter. Defaults to `None`.
+        max_cb (int | None, optional): Maximum quaternionic Coulomb branch
+            dimension filter. Defaults to `None`.
+        algebra (str | list[str] | None, optional): Specific algebra families
+            or Cartan labels to include. Defaults to `None`.
+        unique (bool, optional): If `True`, deduplicates isomorphic quivers.
+            Defaults to `True`.
+        rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
+
+    Returns:
+        AffineDynkinQuivers: Iterable and sliceable catalog of affine Dynkin
+            quivers.
+    """
+    return AffineDynkinQuivers(
+        rank_limit=rank_limit,
+        min_hb=min_hb,
+        max_hb=max_hb,
+        min_cb=min_cb,
+        max_cb=max_cb,
+        algebra=algebra,
+        unique=unique,
+        rank_algebra=rank_algebra,
+    )

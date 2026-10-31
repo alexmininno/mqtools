@@ -384,26 +384,35 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             partitions.append(sorted(rho, reverse=True))
         return partitions
 
-    # Orthosymplectic (SO_even, USp, SO_odd)
+    # Orthosymplectic (SO_even, USp, SO_odd, USp_prime)
     from .generation.search import get_partitions
     from .generation.t_rho_sigma import (
         t_so_even_ranks,
         t_so_odd_ranks,
+        t_usp_prime_ranks,
         t_usp_ranks,
     )
 
+    forward_map: dict[tuple[tuple[str, int], ...], list[list[int]]] = {}
     if center_alg == "SO" and center_eps == 0:
-        algebra = "D"
-        tail_func = t_so_even_ranks
-        n_val = center_dim
+        for p in get_partitions(center_dim, algebra="D"):
+            seq = tuple(
+                (g[0], g[1]) for (g, _f) in reversed(t_so_even_ranks(p))
+            )
+            forward_map.setdefault(seq, []).append(p)
     elif center_alg == "USp":
-        algebra = "B"
-        tail_func = t_usp_ranks
-        n_val = center_dim + 1
+        for p in get_partitions(center_dim + 1, algebra="B"):
+            seq = tuple((g[0], g[1]) for (g, _f) in reversed(t_usp_ranks(p)))
+            forward_map.setdefault(seq, []).append(p)
+        for p in get_partitions(center_dim, algebra="C"):
+            seq = tuple(
+                (g[0], g[1]) for (g, _f) in reversed(t_usp_prime_ranks(p))
+            )
+            forward_map.setdefault(seq, []).append(p)
     elif center_alg == "SO" and center_eps == 1:
-        algebra = "C"
-        tail_func = t_so_odd_ranks
-        n_val = center_dim - 1
+        for p in get_partitions(center_dim - 1, algebra="C"):
+            seq = tuple((g[0], g[1]) for (g, _f) in reversed(t_so_odd_ranks(p)))
+            forward_map.setdefault(seq, []).append(p)
     else:
         # Fallback to rank differences
         partitions = []
@@ -417,13 +426,6 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             rho.append(prev_r)
             partitions.append([x for x in rho if x > 0])
         return partitions
-
-    # Precompute forward signatures for all candidate partitions of n_val
-    candidates = get_partitions(n_val, algebra=algebra)
-    forward_map = {}
-    for p in candidates:
-        seq = tuple((g[0], g[1]) for (g, f) in reversed(tail_func(p)))
-        forward_map.setdefault(seq, []).append(p)
 
     partitions = []
     for path in legs_paths:

@@ -256,10 +256,7 @@ assert kac_d5_u1.in_slansky().in_bourbaki() == kac_d5_u1
 print("\n" + kac_d5_u1.summary())
 
 mq.plot_dynkins(
-    {
-        f"E6^({a.twist}) -> {a.fixed_subalgebra}": a
-        for a in e6_inv
-    },
+    {f"E6^({a.twist}) -> {a.fixed_subalgebra}": a for a in e6_inv},
     cols=2,
     show_indices=True,
     highlight_nonzero=True,

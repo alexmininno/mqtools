@@ -126,6 +126,17 @@ class QuiverDeformer(BaseDeformer):
             max_rank = max((n.rank for n in self.quiver.nodes), default=1)
             multipliers = list(range(1, max_rank + 1))
 
+        templates_by_sig: dict[
+            tuple[int, int, tuple[int, ...]], list[tuple[str, Quiver]]
+        ] = {}
+        for name, template in resolved_templates:
+            t_sig = (
+                template.n,
+                template.graph.number_of_edges(),
+                tuple(sorted(d for _, d in template.graph.degree())),
+            )
+            templates_by_sig.setdefault(t_sig, []).append((name, template))
+
         seen_subtractions = set()
 
         for sub in it:
@@ -137,10 +148,16 @@ class QuiverDeformer(BaseDeformer):
             ):
                 continue
 
-            for name, template in resolved_templates:
-                if sub.n != template.n:
-                    continue
+            sub_sig = (
+                sub.n,
+                sub.graph.number_of_edges(),
+                tuple(sorted(d for _, d in sub.graph.degree())),
+            )
+            cand_templates = templates_by_sig.get(sub_sig)
+            if not cand_templates:
+                continue
 
+            for name, template in cand_templates:
                 for mapping in self._match_subgraph(sub, template):
                     for multiplier in multipliers:
                         valid_ranks = True

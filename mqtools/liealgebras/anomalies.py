@@ -180,8 +180,7 @@ class LiftingObstruction:
             "1"
             if not self.cohomology_group_factors
             else r" \times ".join(
-                rf"\mathbb{{Z}}_{{{f}}}"
-                for f in self.cohomology_group_factors
+                rf"\mathbb{{Z}}_{{{f}}}" for f in self.cohomology_group_factors
             )
         )
         cls_tex = (
@@ -190,9 +189,7 @@ class LiftingObstruction:
             else (
                 str(self.obstruction_class)
                 if self.obstruction_class is not None
-                else (
-                    "0" if self.is_anomaly_free else r"\neq 0"
-                )
+                else ("0" if self.is_anomaly_free else r"\neq 0")
             )
         )
         return (
@@ -397,9 +394,7 @@ def _obstruction_for_kac_sequence(
             f"Expected {len(grp.components)} KacAutomorphism factor(s) for "
             f"{grp.name!r}, got {len(auts)}."
         )
-    for idx, (aut, comp) in enumerate(
-        zip(auts, grp.components, strict=True)
-    ):
+    for idx, (aut, comp) in enumerate(zip(auts, grp.components, strict=True)):
         if aut.algebra != comp:
             raise ValueError(
                 f"Factor {idx} KacAutomorphism algebra {aut.algebra!r} does "
@@ -451,9 +446,7 @@ def _obstruction_for_diagram_subgroup(
     hom = canonical_automorphism_lift(grp.algebra, slansky=grp.slansky)
     closed_elems = hom._normalize_subgroup_elements(subgroup)
     inner_elems = [
-        (key, p_dict)
-        for key, p_dict in closed_elems
-        if key in hom._inner_keys
+        (key, p_dict) for key, p_dict in closed_elems if key in hom._inner_keys
     ]
     h_ord = len(closed_elems)
     h_inn_ord = len(inner_elems)
@@ -485,9 +478,7 @@ def _obstruction_for_diagram_subgroup(
 
     if len(cyc_obs_list) == 0:
         # Purely trivial inner intersection (e.g. identity or pure outer Z_2)
-        triv_obs = _evaluate_coweight_obstruction(
-            grp, (0,) * grp.rank, order=1
-        )
+        triv_obs = _evaluate_coweight_obstruction(grp, (0,) * grp.rank, order=1)
         return LiftingObstruction(
             global_group=grp,
             order=1,
@@ -553,9 +544,7 @@ def _obstruction_for_diagram_subgroup(
 
 
 def lifting_obstruction(
-    morphism: KacAutomorphism
-    | SymmetryGroup
-    | Sequence[Any],
+    morphism: KacAutomorphism | SymmetryGroup | Sequence[Any],
     global_group: GlobalLieGroup | str | RootSpace | None = None,
     *,
     order: int | None = None,
@@ -736,9 +725,7 @@ def lifting_obstruction(
 
 
 def stiefel_whitney_obstruction(
-    morphism: KacAutomorphism
-    | SymmetryGroup
-    | Sequence[Any],
+    morphism: KacAutomorphism | SymmetryGroup | Sequence[Any],
     global_group: GlobalLieGroup | str | RootSpace | None = None,
     *,
     order: int | None = None,

@@ -265,9 +265,7 @@ def _abelian_subquotient_snf(
         [_to_top_coords(mat_bot_raw[:, j]) for j in range(mat_bot_raw.shape[1])]
     )
     u_rel, _, s_rel, _ = _smith_normal_form_rect(mat_rel)
-    active = [
-        (i, int(s_rel[i, i])) for i in range(s) if int(s_rel[i, i]) > 1
-    ]
+    active = [(i, int(s_rel[i, i])) for i in range(s) if int(s_rel[i, i]) > 1]
     out_factors = tuple(mod_i for _, mod_i in active)
 
     def _project(z: Sequence[int]) -> tuple[int, ...]:
@@ -427,9 +425,7 @@ class LieGroupCenter:
             tuple(int(x) for x in el) for el in itertools.product(*ranges)
         )
 
-    def add(
-        self, z1: Sequence[int], z2: Sequence[int]
-    ) -> tuple[int, ...]:
+    def add(self, z1: Sequence[int], z2: Sequence[int]) -> tuple[int, ...]:
         """Multiply two central elements (written additively in `P^v / Q^v`).
 
         Args:
@@ -460,8 +456,7 @@ class LieGroupCenter:
         vz = self._validate_element(z)
         k = int(scalar)
         return tuple(
-            (k * a) % f
-            for a, f in zip(vz, self.invariant_factors, strict=True)
+            (k * a) % f for a, f in zip(vz, self.invariant_factors, strict=True)
         )
 
     def element_order(self, z: Sequence[int]) -> int:
@@ -949,9 +944,7 @@ def _parse_global_group_string(
         ValueError: If `spec` cannot be resolved uniquely to a global Lie group.
     """
     s = spec.strip()
-    m_diag = re.match(
-        r"^\(\s*(.+?)\s*\)\s*/\s*Z_?(\d+)\s*$", s, re.IGNORECASE
-    )
+    m_diag = re.match(r"^\(\s*(.+?)\s*\)\s*/\s*Z_?(\d+)\s*$", s, re.IGNORECASE)
     if m_diag:
         inner_str = m_diag.group(1)
         q_order = int(m_diag.group(2))
@@ -980,9 +973,7 @@ def _parse_global_group_string(
 
     if " x " in s or " * " in s or " × " in s:
         parts = [
-            p.strip()
-            for p in re.split(r"\s+(?:x|\*|×)\s+", s)
-            if p.strip()
+            p.strip() for p in re.split(r"\s+(?:x|\*|×)\s+", s) if p.strip()
         ]
         sub_groups = [GlobalLieGroup(p, slansky=slansky) for p in parts]
         full_alg = " + ".join(g.algebra for g in sub_groups)
@@ -1125,9 +1116,7 @@ def _parse_global_group_string(
         cnt = LieGroupCenter(f"USp({m})", slansky=slansky)
         return cnt, (cnt.identity,), None
 
-    m_exc_q = re.match(
-        r"^([A-Za-z]_?\d+)\s*/\s*Z_?(\d+)$", s, re.IGNORECASE
-    )
+    m_exc_q = re.match(r"^([A-Za-z]_?\d+)\s*/\s*Z_?(\d+)$", s, re.IGNORECASE)
     if m_exc_q:
         alg_part = canonicalize_algebra(m_exc_q.group(1))
         k = int(m_exc_q.group(2))
@@ -1242,8 +1231,8 @@ class GlobalLieGroup:
         )
         self.center_invariant_factors: tuple[int, ...] = zg_factors
         self.center_name: str = _format_abelian_factors(zg_factors)
-        self.center_order: int = (
-            self.universal_cover_center.order // len(self.quotient_subgroup)
+        self.center_order: int = self.universal_cover_center.order // len(
+            self.quotient_subgroup
         )
 
         if name is not None:
@@ -1303,10 +1292,7 @@ class GlobalLieGroup:
         Returns:
             bool: True when `self.quotient_subgroup` equals `Z(G_sc)`.
         """
-        return (
-            len(self.quotient_subgroup)
-            == self.universal_cover_center.order
-        )
+        return len(self.quotient_subgroup) == self.universal_cover_center.order
 
     def admits_representation(
         self,
@@ -1636,9 +1622,7 @@ class GlobalLieGroup:
         idx_b_by_type = [
             [i for i, c in enumerate(comps_b) if c == t] for t in distinct_types
         ]
-        perm_blocks = [
-            list(itertools.permutations(ib)) for ib in idx_b_by_type
-        ]
+        perm_blocks = [list(itertools.permutations(ib)) for ib in idx_b_by_type]
         k_factors = len(comps_a)
         outer_choices = [outer_maps_cache[c] for c in comps_a]
 
@@ -1823,9 +1807,7 @@ def simply_connected_group(
         GlobalLieGroup: Universal compact cover `G_sc` (`pi_1(G_sc) = 1`).
     """
     cnt = LieGroupCenter(algebra, slansky=slansky)
-    return GlobalLieGroup(
-        cnt.algebra, (cnt.identity,), slansky=cnt.slansky
-    )
+    return GlobalLieGroup(cnt.algebra, (cnt.identity,), slansky=cnt.slansky)
 
 
 def adjoint_group(
@@ -1843,9 +1825,7 @@ def adjoint_group(
         GlobalLieGroup: Adjoint compact Lie group `G_ad` (`Z(G_ad) = 1`).
     """
     cnt = LieGroupCenter(algebra, slansky=slansky)
-    return GlobalLieGroup(
-        cnt.algebra, cnt.elements, slansky=cnt.slansky
-    )
+    return GlobalLieGroup(cnt.algebra, cnt.elements, slansky=cnt.slansky)
 
 
 def global_forms(

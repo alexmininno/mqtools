@@ -5,19 +5,82 @@ encoding isolated singularity transitions along the Coulomb branch.
 """
 
 import re
+from collections.abc import Generator
 
 from ..core import QuiverNode
 from ..quiver import Quiver
+from .dynkin import _format_catalog_html, _format_catalog_summary
 
 
 class QuotientQuivers:
-    """Constructs quotient quiver templates for Coulomb branch subtractions.
+    """Catalog and factory of quotient quiver templates for subtractions.
 
     These structures encode localized moduli space singularities associated
     with exceptional transitions. They act as subtraction templates against
     physical quivers to enforce Kraft--Procesi rebalancing rules and derive
     degenerate phases.
     """
+
+    def __init__(
+        self,
+        rank_limit: int | None = None,
+        min_hb: int | str | list[str] | None = None,
+        max_hb: int | None = None,
+        min_cb: int | None = None,
+        max_cb: int | None = None,
+        algebra: str | list[str] | None = None,
+        orthosymplectic: bool = False,
+        unique: bool = True,
+        *,
+        rank_algebra: int | None = None,
+    ):
+        """Initialize a filterable catalog of quotient quiver templates.
+
+        Args:
+            rank_limit (int | None, optional): Maximum Cartan rank of classical
+                templates when `orthosymplectic=False`. Defaults to `10`.
+            min_hb (int | None, optional): Minimum quaternionic Higgs branch
+                dimension filter. Defaults to `None`.
+            max_hb (int | None, optional): Maximum quaternionic Higgs branch
+                dimension filter. Defaults to `None`.
+            min_cb (int | None, optional): Minimum quaternionic Coulomb branch
+                dimension filter. Defaults to `None`.
+            max_cb (int | None, optional): Maximum quaternionic Coulomb branch
+                dimension filter. Defaults to `None`.
+            algebra (str | list[str] | None, optional): Specific families or
+                group names to include (e.g. `"A"`, `"USp"`, `"SO"`,
+                `["SU(3)", "SO(7)"]`). When `None` and `orthosymplectic=False`,
+                includes all four classical families `["A", "C", "D", "B"]`.
+                Defaults to `None`.
+            orthosymplectic (bool, optional): If `True`, enumerates
+                orthosymplectic quotient templates (`SU(2)`, `SU(3)`, `G2`,
+                `SO(7)`). Defaults to `False`.
+            unique (bool, optional): If `True`, deduplicates isomorphic
+                templates by Weisfeiler--Lehman hash. Defaults to `True`.
+            rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
+        """
+        if isinstance(min_hb, (str, list)) and algebra is None:
+            algebra = min_hb
+            min_hb = None
+        if rank_limit is None:
+            rank_limit = 10 if rank_algebra is None else rank_algebra
+        self.rank_limit = rank_limit
+        self.min_hb = min_hb
+        self.max_hb = max_hb
+        self.min_cb = min_cb
+        self.max_cb = max_cb
+        self.algebra = algebra
+        self.orthosymplectic = orthosymplectic
+        self.unique = unique
+
+    @property
+    def rank_algebra(self) -> int:
+        """Compatibility property returning `self.rank_limit`.
+
+        Returns:
+            int: Configured maximum Cartan rank (`rank_limit`).
+        """
+        return self.rank_limit
 
     @staticmethod
     def get_su_n(n: int) -> Quiver:
@@ -174,7 +237,7 @@ class QuotientQuivers:
     @classmethod
     def get(
         cls,
-        algebra: str,
+        algebra: str | tuple[str, int],
         n: int | None = None,
         *,
         orthosymplectic: bool = False,
@@ -191,8 +254,9 @@ class QuotientQuivers:
         `SU(2)`, `SU(3)`, `G_2`, or `SO(7)`.
 
         Args:
-            algebra (str): Group or Cartan algebra identifier, or family prefix
-                when `n` is supplied.
+            algebra (str | tuple[str, int]): Group or Cartan algebra
+                identifier, family prefix when `n` is supplied, or
+                `(series, rank)` tuple.
             n (int | None, optional): Cartan rank (for `"A"`, `"B"`,
                 `"C"`, `"D"`) or group parameter when `algebra` is a family
                 prefix. Defaults to `None`.
@@ -210,6 +274,13 @@ class QuotientQuivers:
         """
         if not isinstance(k, int) or isinstance(k, bool) or k < 1:
             raise ValueError(f"Rank scaling factor k must be >= 1, got {k!r}.")
+        if isinstance(algebra, tuple):
+            if n is not None or len(algebra) != 2:
+                raise ValueError(
+                    f"Invalid quotient tuple specification: {algebra!r} "
+                    f"(n={n!r})."
+                )
+            algebra, n = algebra[0], algebra[1]
         if not isinstance(algebra, str) or not algebra.strip():
             raise ValueError(
                 f"Invalid quotient algebra specification: {algebra!r}."
@@ -419,19 +490,174 @@ class QuotientQuivers:
                     templates.append(
                         (f"SO({2 * r + 1})", cls.get_so_2n_plus_1(r))
                     )
-            elif upper == "SO":
+            elif upper in ("SO", "O"):
                 for r in range(1, rank_limit + 1):
                     templates.append((f"SO({2 * r})", cls.get_so_2n(r)))
                     templates.append(
                         (f"SO({2 * r + 1})", cls.get_so_2n_plus_1(r))
                     )
+            elif upper in ("G", "G2", "G_2"):
+                if rank_limit >= 2 or upper != "G":
+                    templates.append(("G2", cls.get_orthosymplectic("G2")))
             else:
                 templates.append((a.strip(), cls.get(a)))
         return templates
 
+    def _iter_named(self) -> Generator[tuple[str, Quiver]]:
+        """Yield `(name, quiver)` pairs matching all configured filters.
+
+        Yields:
+            tuple[str, Quiver]: Quotient template name and `Quiver`.
+        """
+        eff_alg: str | list[str] | None = self.algebra
+        if eff_alg is None and not self.orthosymplectic:
+            eff_alg = ["A", "C", "D", "B"]
+
+        raw_items = self.get_templates(
+            rank_limit=self.rank_limit,
+            algebra=eff_alg,
+            orthosymplectic=self.orthosymplectic,
+        )
+        seen_hashes: set[str] | None = set() if self.unique else None
+        need_dim = any(
+            x is not None
+            for x in (self.min_hb, self.max_hb, self.min_cb, self.max_cb)
+        )
+        for name, q in raw_items:
+            if need_dim:
+                hb = q.dim_hb()
+                cb = q.dim_cb()
+                if self.min_hb is not None and hb < self.min_hb:
+                    continue
+                if self.max_hb is not None and hb > self.max_hb:
+                    continue
+                if self.min_cb is not None and cb < self.min_cb:
+                    continue
+                if self.max_cb is not None and cb > self.max_cb:
+                    continue
+            if seen_hashes is not None:
+                h = q.get_wl_hash(include_rebalancing=True)
+                if h in seen_hashes:
+                    continue
+                seen_hashes.add(h)
+            yield name, q
+
+    def __iter__(self) -> Generator[Quiver]:
+        """Yield quotient quiver templates matching all configured filters.
+
+        Yields:
+            Quiver: Quotient template `Quiver`.
+        """
+        for _, q in self._iter_named():
+            yield q
+
+    def items(self) -> list[tuple[str, Quiver]]:
+        """Materialize `(name, quiver)` pairs matching all configured filters.
+
+        Returns:
+            list[tuple[str, Quiver]]: List of `(template_name, quiver)` pairs.
+        """
+        return list(self._iter_named())
+
+    @property
+    def names(self) -> list[str]:
+        """Return template names of all matching quotient quivers.
+
+        Returns:
+            list[str]: Ordered list of template names (e.g. `"SU(3)"`).
+        """
+        return [name for name, _ in self._iter_named()]
+
+    def count(self) -> int:
+        """Count the number of quotient quivers matching all filters.
+
+        Returns:
+            int: Number of matching quotient quiver templates.
+        """
+        return sum(1 for _ in self)
+
+    def to_list(self) -> list[Quiver]:
+        """Materialize the quotient quiver catalog into a list.
+
+        Returns:
+            list[Quiver]: List of matching quotient `Quiver` templates.
+        """
+        return list(self)
+
+    def __len__(self) -> int:
+        """Return the number of quotient quivers in the catalog.
+
+        Returns:
+            int: Number of matching quotient quiver templates.
+        """
+        return self.count()
+
+    def __getitem__(self, index: int | slice | str) -> Quiver | list[Quiver]:
+        """Index, slice, or look up by algebra name in the quotient catalog.
+
+        Args:
+            index (int | slice | str): Integer position, slice object, or
+                group/Cartan identifier (e.g. `"SU(4)"`, `"A3"`, `"USp(4)"`).
+
+        Returns:
+            Quiver | list[Quiver]: Indexed `Quiver` or sliced list of `Quiver`
+                instances.
+
+        Raises:
+            KeyError: If a string key does not match any quiver in the catalog.
+        """
+        if isinstance(index, str):
+            entries = self.items()
+            by_name = dict(entries)
+            key = index.strip()
+            if key in by_name:
+                return by_name[key]
+            try:
+                target_h = self.get(
+                    key, orthosymplectic=self.orthosymplectic
+                ).get_wl_hash(include_rebalancing=True)
+                for _, q in entries:
+                    if q.get_wl_hash(include_rebalancing=True) == target_h:
+                        return q
+            except ValueError:
+                pass
+            raise KeyError(
+                f"Template {index!r} not found in filtered "
+                f"QuotientQuivers catalog."
+            )
+        return self.to_list()[index]
+
+    def summary(self) -> str:
+        """Return a tabular plain-text summary of matching quotient quivers.
+
+        Returns:
+            str: Formatted ASCII table of catalog entries.
+        """
+        return _format_catalog_summary(repr(self), self.items())
+
+    def _repr_html_(self) -> str:
+        """Return an HTML table summary for Jupyter notebook display.
+
+        Returns:
+            str: HTML table string.
+        """
+        return _format_catalog_html(repr(self), self.items())
+
+    def __repr__(self) -> str:
+        """Return a concise summary string of the catalog configuration.
+
+        Returns:
+            str: String representation of `QuotientQuivers`.
+        """
+        return (
+            f"QuotientQuivers(rank_limit={self.rank_limit}, "
+            f"algebra={self.algebra!r}, "
+            f"orthosymplectic={self.orthosymplectic}, unique={self.unique})"
+        )
+
 
 def quotient_quiver(
-    algebra: str,
+    algebra: str | tuple[str, int],
     n: int | None = None,
     *,
     orthosymplectic: bool = False,
@@ -442,9 +668,9 @@ def quotient_quiver(
     Convenience wrapper around `QuotientQuivers.get`.
 
     Args:
-        algebra (str): Group or Cartan algebra identifier (e.g. `"SU(3)"`,
-            `"USp(4)"`, `"SO(7)"`, `"A2"`, `"C2"`), or family prefix
-            when `n` is supplied.
+        algebra (str | tuple[str, int]): Group or Cartan algebra identifier
+            (e.g. `"SU(3)"`, `"USp(4)"`, `"SO(7)"`, `"A2"`, `"C2"`), family
+            prefix when `n` is supplied, or `(series, rank)` tuple.
         n (int | None, optional): Cartan rank or group parameter when `algebra`
             is a family prefix. Defaults to `None`.
         orthosymplectic (bool, optional): If `True`, constructs the
@@ -458,4 +684,54 @@ def quotient_quiver(
     """
     return QuotientQuivers.get(
         algebra, n=n, orthosymplectic=orthosymplectic, k=k
+    )
+
+
+def quotient_quivers(
+    rank_limit: int | None = None,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    algebra: str | list[str] | None = None,
+    orthosymplectic: bool = False,
+    unique: bool = True,
+    *,
+    rank_algebra: int | None = None,
+) -> QuotientQuivers:
+    """Create a filterable, sliceable catalog of quotient quiver templates.
+
+    Args:
+        rank_limit (int | None, optional): Maximum Cartan rank of classical
+            templates when `orthosymplectic=False`. Defaults to `10`.
+        min_hb (int | None, optional): Minimum quaternionic Higgs branch
+            dimension filter. Defaults to `None`.
+        max_hb (int | None, optional): Maximum quaternionic Higgs branch
+            dimension filter. Defaults to `None`.
+        min_cb (int | None, optional): Minimum quaternionic Coulomb branch
+            dimension filter. Defaults to `None`.
+        max_cb (int | None, optional): Maximum quaternionic Coulomb branch
+            dimension filter. Defaults to `None`.
+        algebra (str | list[str] | None, optional): Specific families or group
+            names to include. Defaults to `None`.
+        orthosymplectic (bool, optional): If `True`, enumerates
+            orthosymplectic quotient templates (`SU(2)`, `SU(3)`, `G2`,
+            `SO(7)`). Defaults to `False`.
+        unique (bool, optional): If `True`, deduplicates isomorphic templates.
+            Defaults to `True`.
+        rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
+
+    Returns:
+        QuotientQuivers: Iterable and sliceable catalog of quotient quivers.
+    """
+    return QuotientQuivers(
+        rank_limit=rank_limit,
+        min_hb=min_hb,
+        max_hb=max_hb,
+        min_cb=min_cb,
+        max_cb=max_cb,
+        algebra=algebra,
+        orthosymplectic=orthosymplectic,
+        unique=unique,
+        rank_algebra=rank_algebra,
     )

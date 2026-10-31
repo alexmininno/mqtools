@@ -2,7 +2,7 @@
 
 `mqtools` is a Python library for analyzing $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories, magnetic quivers, and their Coulomb and Higgs branch moduli spaces. It implements exact evaluators for unrefined, refined, and wreathed Hilbert series, plethystic calculus, Highest Weight Generating (HWG) functions, semisimple Lie algebra representation theory, finite-order Kac automorphisms, global Lie groups and discrete 't Hooft anomaly obstructions, branching rules, nilpotent orbit classifications, $T^\sigma_\rho[G]$ constructions, and Hasse diagram subtraction algorithms.
 
-All 46 public classes and 167 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
+All 48 public classes and 177 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
 
 ---
 
@@ -38,6 +38,7 @@ uv run python tutorials/09_nilpotent_orbits_and_t_rho_sigma_theories.py
 uv run python tutorials/10_quiver_subtraction_and_deformations.py
 uv run python tutorials/11_hasse_diagrams_and_visualization.py
 uv run python tutorials/12_lie_automorphisms_global_groups_and_anomalies.py
+uv run python tutorials/13_quiver_catalogs_star_mergers_and_parallel_pipelines.py
 ```
 
 Alternatively, activate `.venv` in your shell:
@@ -117,7 +118,7 @@ The [`tutorials/`](tutorials/) directory contains paired `.py` (`# %%` cell form
 - **`10_quiver_subtraction_and_deformations`** ([`.py`](tutorials/10_quiver_subtraction_and_deformations.py) | [`.ipynb`](tutorials/10_quiver_subtraction_and_deformations.ipynb)): Connected and disconnected induced `SubQuiver` lattices (`subquivers`, `q.subquivers`, `.get_quiver`), affine Dynkin Kraft--Procesi Coulomb branch subtractions with $\mathrm{U}(1)$ rebalancing and Crawley-Boevey flavor unframing (`available_subtractions`, `subtract_quiver`, `q.available_subtractions`, `q.subtract`), Higgs-branch-preserving scaled Dynkin deformations and `SubtractionMatchList` indexing (`available_deformations`, `deform_quiver`, `q.available_deformations`, `q.deform`, `.transitions`, `.delta_cb`, `.delta_hb`, `.summary()`, `.filter()`), Fayet--Iliopoulos (FI) deformations via non-good quiver subtractions, frozen intermediate rebalancing (`fi_nodes`, `fi_only`, `freeze_rebalancing`, `q.reset_rebalancing`), and the full $E_8 \to E_7 \to E_6 (T_4) \to \text{class-}\mathcal{S}$ star-quiver RG flow cascade (`arXiv:2411.03425`), unitary $\mathrm{SU}(n)$ hyper-Kähler quotient subtractions and the Junction Union Rule (`available_quotients`, `quotient_subtract`, `q.available_quotients`, `q.quotient`), classical $\mathrm{USp}(2n)$ junction-splitting and $\mathrm{SO}(m)$ edge-folding quotients, and orthosymplectic quotient and Kraft--Procesi subtractions with $C_1 \simeq \mathrm{USp}(2)$ rebalancing and framing preservation.
 - **`11_hasse_diagrams_and_visualization`** ([`.py`](tutorials/11_hasse_diagrams_and_visualization.py) | [`.ipynb`](tutorials/11_hasse_diagrams_and_visualization.ipynb)): Static quiver plotting across `"auto"` (star-aware), `"linear"`, `"circular"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, and custom planar `{node_id: (x, y)}` layouts (`q.plot`, `plot_quiver`), uniform and per-node marker sizing (`node_size`, `flavor_node_size`, `font_size`, `edge_width`) and custom gauge/flavor marker shapes (`gauge_shape`, `flavor_shape`), all eight node label modes distinguishing defining vector dimension (`label="N"`) from Cartan rank (`label="rank"`) alongside `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, and `"count"`, self-loops, legends, and LaTeX TikZ export (`to_tikz`, `tikz_preamble`), Coulomb-branch `HasseDiagram` construction (`q.hasse_diagram`, `hasse_diagram`) with Option A multi-edge Kleinian $A_{k-1} = \mathbb{C}^2/\mathbb{Z}_k$ slices on $T[\mathrm{SU}(6)]$ ($p(6) = 11$ nilpotent orbits of $\mathfrak{sl}_6$), reconverging Sicilian $T_4$ star slices ($E_6^{(1)} / E_7^{(1)}$), unitary/classical/orthosymplectic dashed hyper-Kähler quotient branches (`quotients=...`, `max_quotient_jumps=...`), container indexing (`hd[0]`, `hd["Q0"]`, `hd.theories`, `.get_minimal_theories()`, `.get_spines()`, `.summary()`), and complex-dimension nilpotent orbit matching (`.identify_nilpotent_orbit()`), Higgs-branch-preserving strict-DAG `DeformerDiagram` flows (`q.deformation_diagram`, `q.deformer_diagram`, `deformation_diagram`, `deformer_diagram`) on $2 \cdot E_6^{(1)}$, topological vs. Coulomb/Higgs-dimension diagram stratification (`layout="hierarchical" | "dimension" | "dim_cb" | "dim_hb"`, `draw_quivers=True`, `quiver_node_size`), subplot theory galleries (`.plot_theory_gallery()`), and side-by-side spine isolation (`.plot_spines()`, `interactive_spine_plot`).
 - **`12_lie_automorphisms_global_groups_and_anomalies`** ([`.py`](tutorials/12_lie_automorphisms_global_groups_and_anomalies.py) | [`.ipynb`](tutorials/12_lie_automorphisms_global_groups_and_anomalies.ipynb)): Untwisted and twisted affine Kac--Moody generalized Cartan matrices, Kac marks, and dual comarks (`valid_affine_twists`, `kac_marks`, `affine_marks`, `rs.affine_cartan_matrix`, `plot_dynkin`, `plot_dynkins`) across all six twisted families ($A_{2k}^{(2)}, A_{2k-1}^{(2)}, D_{k+1}^{(2)}, E_6^{(2)}, D_4^{(3)}$), outer and affine diagram automorphism groups (`outer_automorphism_group`, `affine_diagram_automorphisms`) including semisimple factor wreathing, Kac's finite-order automorphism classification (`kac_automorphisms`, `kac_automorphism`, `KacAutomorphism`) across `Aut`/`Inn`/`GlobalLieGroup` conjugacy, $\mathbb{Z}_N$ gradings, $D_4^{(3)}$ triality, and $E_8$ order-$3$/$6$ classes, Smith-normal-form universal-cover centers (`center_of`, `LieGroupCenter`) and global compact Lie groups (`global_forms`, `lie_group`, `simply_connected_group`, `adjoint_group`, `GlobalLieGroup`, `.is_isomorphic_to()`, `.admits_representation()`, `.torsion_homomorphisms()`), Carter's torsion-free Chevalley lift (`canonical_automorphism_lift`, `AffineDiagramHomomorphism`, `.align_quiver()`, `quiver=...`) matched 1-to-1 against $t^1$ wreathed $E_6^{(1)}$ and $D_5^{(1)}$ Coulomb branch Hilbert series (`arXiv:2609.20917v1`), and Stiefel--Whitney degree-2 cohomology obstructions (`lifting_obstruction`, `stiefel_whitney_obstruction`, `LiftingObstruction`) diagnosing discrete 't Hooft anomalies, $\mathrm{SO}(10) \to \mathrm{PSO}(10)$ spinor trivialization, $\mathrm{Ss}(12)/\mathrm{Sc}(12)$ chirality duality, and diagonal composite quotients.
-- Tutorial `13` covers parallel database generation pipelines.
+- **`13_quiver_catalogs_star_mergers_and_parallel_pipelines`** ([`.py`](tutorials/13_quiver_catalogs_star_mergers_and_parallel_pipelines.py) | [`.ipynb`](tutorials/13_quiver_catalogs_star_mergers_and_parallel_pipelines.ipynb)): Finite, untwisted affine, and hyper-Kähler $G / \mathrm{U}(1)$ quotient quiver templates (`dynkin_quiver`, `affine_dynkin_quiver`, `quotient_quiver`) across Cartan identifiers, `(series, rank)` tuples, physics group strings, and `k`-scaled dual Coxeter marks, filterable/sliceable/name-indexable template catalogs (`dynkin_quivers`, `affine_dynkin_quivers`, `quotient_quivers`, `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`), gluing Gaiotto--Witten $T_{\rho}[G^\vee]$ tails (`star_quiver`, `TRhoSigmaMerger.merge`) and recovering generating partitions (`get_generating_partitions`) across all five central hub families (`"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`), pure orthosymplectic Chacaltana--Distler star realizations of $\overline{\mathcal{O}}_{\min}(E_{6,7,8})$, exhaustive `"Good"` star-quiver search with Lusztig/Spaltenstein single-leg collapse deduplication (`star_quiver_database`, `e7_quiver_database`, `e8_quiver_database`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`), self-managed out-of-core `DiskQueue` (`disk_queue`) frontier rotation (`enqueue`, `swap_layers`, `fetch_batch`, `cleanup`), canonical Weisfeiler--Lehman hashing modulo rebalancing flags (`get_quiver_id`), atomic JSON `DatabaseGraph` persistence (`database_graph`, `save_database_graph`, `load_database_graph`, `load_visited_ids`), and fixed-$\dim_{\mathbb{H}}\mathcal{M}_H$ seed expansion and parallel BFS deformation pipelines tunneling across non-star intermediate quivers (`process_hb_seeds`, `expand_batch`, `run_bfs_pipeline`).
 
 ---
 
@@ -125,15 +126,15 @@ The [`tutorials/`](tutorials/) directory contains paired `.py` (`# %%` cell form
 
 ```text
 mqtools/
-├── __init__.py                      # Root namespace hoisting all 46 classes and 167 functions
+├── __init__.py                      # Root namespace hoisting all 48 classes and 177 functions
 ├── core.py                          # QuiverNode, EdgeList, CoreQuiver (NetworkX-backed graph container)
 ├── quiver.py                        # Quiver class (builders, framing/unframing, physics/HS/diagram methods, TikZ export)
 ├── physics.py                       # Node excess, balance classification (Good/Ugly/Bad), dim_cb, dim_hb
 ├── analysis.py                      # Star/affine/E-shape recognition, WL hashing, automorphisms (SymmetryGroup, SubgroupList)
 ├── plotting.py                      # plot_quiver, plot_quivers (Matplotlib layouts, subplot grids, labels, self-loops)
 ├── utils.py                         # Symbolic variable helpers (symbols, var), ASCII string DSL parser, dual_partition
-├── queue.py                         # DiskQueue for out-of-core breadth-first quiver generation
-├── generation_worker.py             # Multiprocessing worker routines and JSON graph serialization
+├── queue.py                         # DiskQueue, disk_queue for out-of-core breadth-first quiver generation
+├── generation_worker.py             # DatabaseGraph, run_bfs_pipeline, process_hb_seeds, expand_batch, JSON persistence
 ├── deformation/
 │   ├── __init__.py                  # Top-level subquivers, subtract_quiver, deform_quiver, quotient_subtract
 │   ├── base.py                      # BaseDeformer, SubtractionMatch, SubtractionMatchList
@@ -149,11 +150,11 @@ mqtools/
 │   └── cli.py                       # interactive_spine_plot (DFS spine isolation and visualization)
 ├── generation/
 │   ├── __init__.py
-│   ├── dynkin.py                    # DynkinDiagram, AffineDynkinQuivers, dynkin_quiver, affine_dynkin_quiver
-│   ├── quotients.py                 # QuotientQuivers, quotient_quiver (unitary, classical, orthosymplectic templates)
+│   ├── dynkin.py                    # DynkinDiagram, AffineDynkinQuivers, dynkin_quiver(s), affine_dynkin_quiver(s)
+│   ├── quotients.py                 # QuotientQuivers, quotient_quiver, quotient_quivers (unitary, classical, OS templates)
 │   ├── t_rho_sigma.py               # t_rho_sigma, t_su, t_so_even, t_so_odd, t_usp, t_usp_prime, partition predicates & Spaltenstein duals
 │   ├── merging.py                   # TRhoSigmaMerger, star_quiver (gluing T_rho[G] tails onto central nodes)
-│   └── search.py                    # StarQuiverDatabase, E7QuiverDatabase, E8QuiverDatabase, get_partitions
+│   └── search.py                    # StarQuiverDatabase, E7/E8QuiverDatabase, star/e7/e8_quiver_database, get_partitions
 ├── hilbert_series/
 │   ├── __init__.py
 │   ├── core.py                      # Unified hilbert_series dispatcher (_CallableHilbertSeriesModule)

@@ -200,8 +200,9 @@ def _cartan_automorphism_dicts(
     gm = isomorphism.DiGraphMatcher(
         graph,
         graph,
-        node_match=lambda a, b: a["diag"] == b["diag"]
-        and a["comp"] == b["comp"],
+        node_match=lambda a, b: (
+            a["diag"] == b["diag"] and a["comp"] == b["comp"]
+        ),
         edge_match=lambda a, b: a["w"] == b["w"],
     )
     raw_maps: list[tuple[tuple[tuple[int, ...], ...], dict[int, int]]] = []
@@ -713,8 +714,7 @@ class KacAutomorphism:
             f"KacAutomorphism({self.algebra}^({self.twist}))",
             f"  Order / effective : {self.order} / {self.effective_order} "
             f"({kind})",
-            f"  Kac labels        : {self.kac_labels} "
-            f"(slansky={self.slansky})",
+            f"  Kac labels        : {self.kac_labels} (slansky={self.slansky})",
             f"  Fixed subalgebra  : {self.fixed_subalgebra}",
             f"  Grading dims      : {self.grading_dimensions}",
         ]
@@ -1518,9 +1518,7 @@ def _build_simple_chevalley_data(
         extraspecial[s_rt] = (e1, f1)
 
         p1 = 0
-        while (
-            tuple(f1[k] - (p1 + 1) * e1[k] for k in range(r_rk)) in all_roots
-        ):
+        while tuple(f1[k] - (p1 + 1) * e1[k] for k in range(r_rk)) in all_roots:
             p1 += 1
         me1 = tuple(-x for x in e1)
         mf1 = tuple(-x for x in f1)
@@ -1538,9 +1536,7 @@ def _build_simple_chevalley_data(
             e1_minus_e2 = tuple(e1[k] - e2[k] for k in range(r_rk))
             t1 = _get_n(f1, me2) * _get_n(e1, f1_minus_e2)
             t2 = _get_n(e1, me2) * _get_n(f1, e1_minus_e2)
-            val = (-(t1 - t2) * _bil(s_rt, s_rt)) // (
-                (p1 + 1) * _bil(f2, f2)
-            )
+            val = (-(t1 - t2) * _bil(s_rt, s_rt)) // ((p1 + 1) * _bil(f2, f2))
             n_struct[(e2, f2)] = val
             n_struct[(f2, e2)] = -val
             n_struct[(me2, mf2)] = -val
@@ -1797,9 +1793,7 @@ def _identify_projected_subalgebra(
     evecs = np.empty((ds, 0), dtype=complex)
 
     for seed in range(1, 32):
-        x_reg = np.sin(
-            np.arange(1, ds + 1, dtype=float) * (seed * 1.37 + 0.41)
-        )
+        x_reg = np.sin(np.arange(1, ds + 1, dtype=float) * (seed * 1.37 + 0.41))
         ad_x = np.einsum("q,pqm->pm", x_reg, c_ss)
         _, sx, vhx = np.linalg.svd(ad_x)
         r_cand = int(np.sum(sx < 1e-6))
@@ -2216,15 +2210,11 @@ class AffineDiagramHomomorphism:
         if all(
             isinstance(cyc, (tuple, list))
             and len(cyc) >= 1
-            and all(
-                isinstance(u, int) and not isinstance(u, bool) for u in cyc
-            )
+            and all(isinstance(u, int) and not isinstance(u, bool) for u in cyc)
             for cyc in seq
         ):
             return [[phi[int(u)] for u in cyc] for cyc in seq]
-        return [
-            [[phi[int(u)] for u in cyc] for cyc in elem] for elem in seq
-        ]
+        return [[[phi[int(u)] for u in cyc] for cyc in elem] for elem in seq]
 
     def from_quiver_symmetry(
         self,
