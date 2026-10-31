@@ -25,6 +25,7 @@ __all__ = [
     "get_slansky_permutation",
     "kac_marks",
     "rank_of",
+    "valid_affine_twists",
 ]
 
 
@@ -88,12 +89,12 @@ def canonicalize_algebra(algebra: str | Any) -> str:
             return "U1"
         return f"A{n - 1} + U1"
 
-    m_so = re.match(r"^SO\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
+    m_so = re.match(r"^(?:SO|Spin)\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
     if m_so:
         m_val = int(m_so.group(1))
         if m_val < 2:
             raise ValueError(
-                f"Orthogonal group {algebra!r} requires dimension >= 2."
+                f"Orthogonal/Spin group {algebra!r} requires dimension >= 2."
             )
         if m_val == 2:
             return "U1"
@@ -624,33 +625,56 @@ def get_slansky_permutation(comps: list | str | Any) -> list:
 
 
 def _normalize_simple_for_marks(
-    algebra: str | Any, slansky: bool | None = None
-) -> tuple[str, bool]:
-    """Normalize a simple Lie algebra identifier and resolve Slansky flag.
+    algebra: str | Any,
+    slansky: bool | None = None,
+    twist: int | None = None,
+) -> tuple[str, bool, int]:
+    """Normalize a simple Lie algebra identifier, Slansky flag, and twist order.
 
     Args:
         algebra (str | Any): Simple Lie algebra identifier (optionally carrying
-            an untwisted affine `"^(1)"` suffix) or `RootSpace` instance.
+            an affine `"^(1)"`, `"^(2)"`, or `"^(3)"` suffix) or `RootSpace`
+            instance.
         slansky (bool | None, optional): Explicit Slansky flag, or `None` to
             inherit `algebra.slansky` when `algebra` is a `RootSpace`. Defaults
             to `None`.
+        twist (int | None, optional): Explicit Kac-Moody twist order `ell` in
+            `{1, 2, 3}`, or `None` to infer from an affine suffix (defaulting
+            to `1`). Defaults to `None`.
 
     Returns:
-        tuple[str, bool]: Canonical simple Cartan label and resolved Slansky
-        boolean.
+        tuple[str, bool, int]: Canonical simple Cartan label, resolved Slansky
+        boolean, and validated twist order `ell`.
 
     Raises:
-        ValueError: If `algebra` is composite, abelian (`"U1"`), or `"D2"`.
+        ValueError: If `algebra` is composite, abelian (`"U1"`), `"D2"`, or if
+            `twist` conflicts with an affine suffix or is unsupported for the
+            simple Cartan family.
     """
     use_slansky = (
         bool(getattr(algebra, "slansky", False))
         if slansky is None
         else bool(slansky)
     )
-    raw = (
-        re.sub(r"\^\(\s*1\s*\)\s*$", "", algebra.strip())
-        if isinstance(algebra, str)
-        else algebra
+    suffix_twist: int | None = None
+    raw: Any = algebra
+    if isinstance(algebra, str):
+        m_aff = re.search(r"\^\(\s*(\d+)\s*\)\s*$", algebra.strip())
+        if m_aff:
+            suffix_twist = int(m_aff.group(1))
+            raw = re.sub(r"\^\(\s*\d+\s*\)\s*$", "", algebra.strip())
+    if (
+        twist is not None
+        and suffix_twist is not None
+        and int(twist) != suffix_twist
+    ):
+        raise ValueError(
+            f"Conflicting twist={twist} for affine specification {algebra!r}."
+        )
+    eff_twist = (
+        int(twist)
+        if twist is not None
+        else (suffix_twist if suffix_twist is not None else 1)
     )
     alg = canonicalize_algebra(raw)
     if " + " in alg or alg in ("U1", "D2"):
@@ -658,48 +682,142 @@ def _normalize_simple_for_marks(
             "Kac marks and Coxeter numbers require a simple Lie algebra, "
             f"got {alg!r}."
         )
-    return alg, use_slansky
+    allowed = _allowed_twists_for_canonical_simple(alg)
+    if eff_twist not in allowed:
+        raise ValueError(
+            f"Twist order {eff_twist} is not defined for simple Lie algebra "
+            f"{alg!r}; admissible twists are {allowed}."
+        )
+    return alg, use_slansky, eff_twist
+
+
+def _allowed_twists_for_canonical_simple(alg: str) -> tuple[int, ...]:
+    """Return admissible Kac-Moody twist orders for a canonical simple label.
+
+    Args:
+        alg (str): Canonical simple Cartan string (e.g. `"A4"`, `"D4"`, `"E6"`).
+
+    Returns:
+        tuple[int, ...]: Sorted tuple of supported twist orders in `{1, 2, 3}`.
+    """
+    fam = alg[0]
+    rk = rank_of(alg)
+    if alg == "D4":
+        return (1, 2, 3)
+    if (fam == "A" and rk >= 2) or (fam == "D" and rk >= 3) or alg == "E6":
+        return (1, 2)
+    return (1,)
+
+
+def valid_affine_twists(algebra: str | Any) -> tuple[int, ...]:
+    """Return admissible Kac-Moody twist orders `ell` for a simple Lie algebra.
+
+    Untwisted `ell = 1` exists for every simple Cartan type. Twisted `ell = 2`
+    exists whenever `Out(g)` contains an involution (`A_r` for `r >= 2`, `D_r`
+    for `r >= 3`, and `E_6`), while `ell = 3` exists exclusively for `D_4`.
+
+    Args:
+        algebra (str | Any): Simple Lie algebra identifier (`"A4"`, `"D4"`,
+            `"E6"`, `"SO(8)"`) or `RootSpace` instance.
+
+    Returns:
+        tuple[int, ...]: Sorted tuple of admissible twist orders in `{1, 2, 3}`.
+
+    Raises:
+        ValueError: If `algebra` is not a recognized simple Lie algebra.
+    """
+    raw = (
+        re.sub(r"\^\(\s*\d+\s*\)\s*$", "", algebra.strip())
+        if isinstance(algebra, str)
+        else algebra
+    )
+    alg = canonicalize_algebra(raw)
+    if " + " in alg or alg in ("U1", "D2"):
+        raise ValueError(
+            f"Affine twists require a simple Lie algebra, got {alg!r}."
+        )
+    rank_of(alg)
+    return _allowed_twists_for_canonical_simple(alg)
 
 
 def kac_marks(
     algebra: str | Any,
     *,
+    twist: int | None = None,
     dual: bool = False,
     include_affine: bool = True,
     slansky: bool | None = None,
 ) -> tuple[int, ...]:
-    """Return the Kac marks or dual Kac comarks of a simple Lie algebra.
+    """Return the Kac marks or dual Kac comarks of `g^(ell)`.
 
-    For a simple Lie algebra `g` of rank `r` with simple roots
-    `{alpha_1, ..., alpha_r}` and highest root `theta = sum_{i=1..r} a_i
-    alpha_i`, the null root of the untwisted affine extension `g^(1)` expands
-    as `delta = alpha_0 + theta = sum_{i=0..r} a_i alpha_i` with `a_0 = 1`.
-    When `dual=True`, returns the dual Kac comarks `a_i^v = a_i (alpha_i,
-    alpha_i) / (theta, theta)` with `a_0^v = 1`.
+    For an untwisted (`ell = 1`) or twisted (`ell in {2, 3}`) affine Kac-Moody
+    algebra `g^(ell)` with generalized Cartan matrix `tilde_A^(ell)` of size
+    `(m + 1) x (m + 1)`, the Kac marks `a = (a_0, ..., a_m)` and dual comarks
+    `a^v = (a_0^v, ..., a_m^v)` are the unique coprime positive integer vectors
+    spanning the left and right nullspaces:
+
+        a @ tilde_A^(ell) = 0,    tilde_A^(ell) @ a^v = 0
+
+    Node `0` is always ordered so `a_0 = 1` and deleting node `0` yields the
+    Dynkin diagram of the pinned outer-automorphism fixed-point subalgebra
+    `g^vartheta` (`g` for `ell = 1`, `B_k` for `A_{2k}^(2)` and `D_{k+1}^(2)`,
+    `C_k` for `A_{2k-1}^(2)`, `F_4` for `E_6^(2)`, and `G_2` for `D_4^(3)`).
 
     Args:
         algebra (str | Any): Simple Lie algebra identifier (`"A5"`, `"E6"`,
-            `"F4"`, `"G2^(1)"`, `"SU(6)"`) or `RootSpace` instance.
+            `"E6^(2)"`, `"D4^(3)"`, `"SU(6)"`) or `RootSpace` instance.
+        twist (int | None, optional): Kac-Moody twist order `ell` in
+            `{1, 2, 3}`. When `None`, inferred from an `"^(ell)"` suffix on
+            `algebra` if present, else `1`. Defaults to None.
         dual (bool, optional): If True, return dual Kac comarks `a_i^v`
             instead of Kac marks `a_i`. Defaults to False.
-        include_affine (bool, optional): If True, prepend `a_0 = 1` at index
-            `0` so the returned tuple has length `r + 1`; if False, return
-            only `(a_1, ..., a_r)`. Defaults to True.
-        slansky (bool | None, optional): If True, order the finite simple-root
-            entries `(1..r)` in the Slansky convention. When `None`, inherits
-            `algebra.slansky` if `algebra` is a `RootSpace`, else defaults to
-            Bourbaki (`False`). Defaults to None.
+        include_affine (bool, optional): If True, include node `0` at index `0`
+            so the returned tuple has length `m + 1`; if False, return only
+            `(a_1, ..., a_m)`. Defaults to True.
+        slansky (bool | None, optional): For untwisted `ell = 1`, order finite
+            nodes `1..r` in the Slansky convention when True. When `None`,
+            inherits `algebra.slansky` if `algebra` is a `RootSpace`, else
+            defaults to Bourbaki (`False`). Defaults to None.
 
     Returns:
-        tuple[int, ...]: Integer Kac marks `(a_0, a_1, ..., a_r)` (or
-        `(a_1, ..., a_r)` when `include_affine=False`).
+        tuple[int, ...]: Coprime integer Kac marks `(a_0, ..., a_m)` (or
+        `(a_1, ..., a_m)` when `include_affine=False`).
 
     Raises:
-        ValueError: If `algebra` is not a recognized simple Lie algebra.
+        ValueError: If `algebra` is not a recognized simple Lie algebra or if
+            `twist` is unsupported for `algebra`.
     """
-    alg, use_slansky = _normalize_simple_for_marks(algebra, slansky=slansky)
+    alg, use_slansky, ell = _normalize_simple_for_marks(
+        algebra, slansky=slansky, twist=twist
+    )
     fam = alg[0]
     rk = rank_of(alg)
+
+    if ell == 2:
+        if fam == "A" and rk % 2 == 0:
+            k = rk // 2
+            full = (2,) * k + (1,) if dual else (1,) + (2,) * k
+        elif fam == "A" and rk % 2 == 1:
+            k = (rk + 1) // 2
+            full = (
+                (1, 1) + (2,) * (k - 1)
+                if dual
+                else (1, 1) + (2,) * (k - 2) + (1,)
+            )
+        elif fam == "D":
+            k = rk - 1
+            full = (1,) + (2,) * (k - 1) + (1,) if dual else (1,) * (k + 1)
+        elif alg == "E6":
+            full = (1, 2, 3, 4, 2) if dual else (1, 2, 3, 2, 1)
+        else:
+            raise ValueError(f"Unsupported ell=2 algebra: {alg!r}.")
+        return full if include_affine else full[1:]
+
+    if ell == 3:
+        if alg != "D4":
+            raise ValueError(f"Unsupported ell=3 algebra: {alg!r}.")
+        full = (1, 2, 3) if dual else (1, 2, 1)
+        return full if include_affine else full[1:]
 
     if fam == "A":
         finite = (1,) * rk
@@ -734,26 +852,31 @@ def kac_marks(
 def affine_marks(
     algebra: str | Any,
     *,
+    twist: int | None = None,
     dual: bool = False,
     include_affine: bool = True,
     slansky: bool | None = None,
 ) -> tuple[int, ...]:
-    """Return Kac marks or dual comarks of `g^(1)` (alias for `kac_marks`).
+    """Return Kac marks or dual comarks of `g^(ell)` (alias for `kac_marks`).
 
     Args:
         algebra (str | Any): Simple Lie algebra identifier or `RootSpace`.
+        twist (int | None, optional): Kac-Moody twist order `ell` in
+            `{1, 2, 3}`, or `None` to infer from `algebra` (default `1`).
+            Defaults to None.
         dual (bool, optional): If True, return dual Kac comarks `a_i^v`.
             Defaults to False.
-        include_affine (bool, optional): If True, prepend `a_0 = 1`. Defaults
-            to True.
-        slansky (bool | None, optional): If True, order finite nodes in the
-            Slansky convention. Defaults to None.
+        include_affine (bool, optional): If True, include node `0` at index `0`.
+            Defaults to True.
+        slansky (bool | None, optional): For `ell = 1`, order finite nodes in
+            the Slansky convention when True. Defaults to None.
 
     Returns:
-        tuple[int, ...]: Integer Kac marks or dual comarks.
+        tuple[int, ...]: Coprime integer Kac marks or dual comarks.
     """
     return kac_marks(
         algebra,
+        twist=twist,
         dual=dual,
         include_affine=include_affine,
         slansky=slansky,

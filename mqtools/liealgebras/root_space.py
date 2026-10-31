@@ -20,6 +20,7 @@ from .properties import (
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     kac_marks,
+    valid_affine_twists,
 )
 
 
@@ -868,22 +869,30 @@ class RootSpace:
         return tuple(int(v) for v in dyn.tolist())
 
     def kac_marks(
-        self, *, dual: bool = False, include_affine: bool = True
+        self,
+        *,
+        twist: int = 1,
+        dual: bool = False,
+        include_affine: bool = True,
     ) -> tuple[int, ...]:
-        """Return the Kac marks or dual Kac comarks of `self`.
+        """Return the Kac marks or dual Kac comarks of `self^(twist)`.
 
         Args:
+            twist (int, optional): Kac-Moody twist order `ell` in `{1, 2, 3}`.
+                Defaults to 1.
             dual (bool, optional): If True, return dual Kac comarks `a_i^v`
                 instead of Kac marks `a_i`. Defaults to False.
-            include_affine (bool, optional): If True, prepend `a_0 = 1` at
+            include_affine (bool, optional): If True, include node `0` at
                 index `0`. Defaults to True.
 
         Returns:
             tuple[int, ...]: Kac marks or dual comarks ordered according to
-            `self.slansky`.
+            `self.slansky` (for `twist=1`) or canonical folded order (for
+            `twist > 1`).
         """
         return kac_marks(
             self.algebra,
+            twist=twist,
             dual=dual,
             include_affine=include_affine,
             slansky=self.slansky,
@@ -907,40 +916,129 @@ class RootSpace:
         """
         return dual_coxeter_number(self.algebra)
 
-    def affine_cartan_matrix(self) -> np.ndarray:
-        """Return the `(r + 1) x (r + 1)` untwisted affine Cartan matrix.
+    def affine_cartan_matrix(self, twist: int = 1) -> np.ndarray:
+        """Return the generalized Cartan matrix of `self^(twist)`.
 
-        Row and column `0` correspond to the affine simple root
-        `alpha_0 = delta - theta`, while rows and columns `1..r` match
-        `self.cartan_matrix`. Off-diagonal entries satisfy
-        `tilde_A[0, j] = -(theta, alpha_j^v)` and
-        `tilde_A[j, 0] = -(alpha_j, theta^v)`, with left nullvector given by
-        the Kac marks `a @ tilde_A = 0` and right nullvector given by the dual
-        comarks `tilde_A @ a^v = 0`.
+        Constructs `tilde_A^(ell)` under the convention `A[i, j] = 2 (alpha_i,
+        alpha_j) / (alpha_j, alpha_j)` so the Kac marks satisfy `a @
+        tilde_A^(ell) = 0` and the dual comarks satisfy `tilde_A^(ell) @ a^v =
+        0`. For `twist=1`, row and column `0` represent `alpha_0 = delta -
+        theta` and rows `1..r` match `self.cartan_matrix`. For `twist in
+        {2, 3}`, deleting node `0` yields the finite Cartan matrix of the
+        pinned outer-automorphism fixed-point subalgebra `g^vartheta`.
+
+        Args:
+            twist (int, optional): Kac-Moody twist order `ell` in `{1, 2, 3}`.
+                Defaults to 1.
 
         Returns:
-            np.ndarray: Integer `(r + 1) x (r + 1)` affine Cartan matrix of
-            `g^(1)`.
+            np.ndarray: Integer `(m + 1) x (m + 1)` affine Cartan matrix of
+            `g^(twist)`.
 
         Raises:
-            ValueError: If `self.algebra` is not a simple Lie algebra.
+            ValueError: If `self.algebra` is not a simple Lie algebra or if
+                `twist` is unsupported for `self.algebra`.
         """
-        theta_dyn = self.highest_root
-        r = self.rank
-        ext = np.zeros((r + 1, r + 1), dtype=int)
-        ext[0, 0] = 2
-        ext[1:, 1:] = self.cartan_matrix
-        d_max = int(np.max(self.D_int))
-        for j in range(r):
-            c_0j = -int(theta_dyn[j])
-            ext[0, j + 1] = c_0j
-            ext[j + 1, 0] = (c_0j * int(self.D_int[j])) // d_max
-        return ext
+        ell = int(twist)
+        allowed = valid_affine_twists(self.algebra)
+        if ell not in allowed:
+            raise ValueError(
+                f"Twist order {ell} is not defined for simple Lie algebra "
+                f"{self.algebra!r}; admissible twists are {allowed}."
+            )
+        if ell == 1:
+            theta_dyn = self.highest_root
+            r = self.rank
+            ext = np.zeros((r + 1, r + 1), dtype=int)
+            ext[0, 0] = 2
+            ext[1:, 1:] = self.cartan_matrix
+            d_max = int(np.max(self.D_int))
+            for j in range(r):
+                c_0j = -int(theta_dyn[j])
+                ext[0, j + 1] = c_0j
+                ext[j + 1, 0] = (c_0j * int(self.D_int[j])) // d_max
+            return ext
+
+        fam = self.algebra[0]
+        rk = self.rank
+        if ell == 2:
+            if fam == "A" and rk % 2 == 0:
+                k = rk // 2
+                mat = np.eye(k + 1, dtype=int) * 2
+                if k == 1:
+                    mat[0, 1] = -4
+                    mat[1, 0] = -1
+                else:
+                    mat[0, 1] = -2
+                    mat[1, 0] = -1
+                    for i in range(1, k - 1):
+                        mat[i, i + 1] = -1
+                        mat[i + 1, i] = -1
+                    mat[k - 1, k] = -2
+                    mat[k, k - 1] = -1
+                return mat
+            if fam == "A" and rk % 2 == 1:
+                k = (rk + 1) // 2
+                mat = np.eye(k + 1, dtype=int) * 2
+                if k == 2:
+                    mat[0, 2] = -1
+                    mat[2, 0] = -2
+                    mat[1, 2] = -1
+                    mat[2, 1] = -2
+                else:
+                    mat[0, 2] = -1
+                    mat[2, 0] = -1
+                    mat[1, 2] = -1
+                    mat[2, 1] = -1
+                    for i in range(2, k - 1):
+                        mat[i, i + 1] = -1
+                        mat[i + 1, i] = -1
+                    mat[k - 1, k] = -1
+                    mat[k, k - 1] = -2
+                return mat
+            if fam == "D":
+                k = rk - 1
+                mat = np.eye(k + 1, dtype=int) * 2
+                mat[0, 1] = -1
+                mat[1, 0] = -2
+                for i in range(1, k - 1):
+                    mat[i, i + 1] = -1
+                    mat[i + 1, i] = -1
+                mat[k - 1, k] = -2
+                mat[k, k - 1] = -1
+                return mat
+            if self.algebra == "E6":
+                return np.array(
+                    [
+                        [2, -1, 0, 0, 0],
+                        [-1, 2, -1, 0, 0],
+                        [0, -1, 2, -1, 0],
+                        [0, 0, -2, 2, -1],
+                        [0, 0, 0, -1, 2],
+                    ],
+                    dtype=int,
+                )
+
+        if ell == 3 and self.algebra == "D4":
+            return np.array(
+                [
+                    [2, -1, 0],
+                    [-1, 2, -1],
+                    [0, -3, 2],
+                ],
+                dtype=int,
+            )
+
+        raise ValueError(
+            f"Unsupported twisted affine specification: "
+            f"{self.algebra!r}^({ell})."
+        )
 
     def plot_dynkin(
         self,
         *,
         affine: bool = False,
+        twist: int | None = None,
         slansky: bool | None = None,
         show_indices: bool = False,
         marks: bool | str = False,
@@ -948,22 +1046,25 @@ class RootSpace:
         removed_nodes: int | list[int] | tuple[int, ...] | None = None,
         **kwargs: Any,
     ) -> Any:
-        """Plot the finite or untwisted affine Dynkin diagram of `self`.
+        """Plot the finite or affine Dynkin diagram of `self`.
 
         Args:
-            affine (bool, optional): If True, render the untwisted affine
-                extension `g^(1)`. Defaults to False.
+            affine (bool, optional): If True, render the affine extension
+                `g^(twist)`. Automatically enabled when `twist` is in `{2, 3}`.
+                Defaults to False.
+            twist (int | None, optional): Kac-Moody twist order `ell` in
+                `{1, 2, 3}` when rendering an affine diagram. Defaults to None.
             slansky (bool | None, optional): Node-numbering convention. When
                 `None`, inherits `self.slansky`. Defaults to None.
             show_indices (bool, optional): If True, display 1-based textbook
-                node indices (`0` for `alpha_0`, `1..r` for `alpha_1..alpha_r`)
+                node indices (`0` for `alpha_0`, `1..m` for `alpha_1..alpha_m`)
                 inside the node circles. Defaults to False.
             marks (bool | str, optional): If `True` or `"marks"`, display Kac
                 marks `a_i` outside the node circles; if `"comarks"` or
                 `"dual"`, display dual Kac comarks `a_i^v`. Defaults to False.
             weights (tuple[int, ...] | list[int] | None, optional): Explicit
-                per-node weight or characteristic labels displayed outside the
-                node circles. Defaults to None.
+                per-node weight or Kac labels displayed outside the node
+                circles. Defaults to None.
             removed_nodes (int | list[int] | tuple[int, ...] | None, optional):
                 1-based node index or indices (`0` for the affine node) to mark
                 as deleted in Borel-de Siebenthal subalgebra diagrams. Defaults
@@ -980,6 +1081,7 @@ class RootSpace:
         return plot_dynkin(
             self,
             affine=affine,
+            twist=twist,
             slansky=use_slansky,
             show_indices=show_indices,
             marks=marks,
@@ -1029,6 +1131,84 @@ class RootSpace:
             show_fundamental_weights=show_fundamental_weights,
             show_chamber=show_chamber,
             **kwargs,
+        )
+
+    def center(self) -> Any:
+        """Return the universal-cover center `LieGroupCenter` of `self`.
+
+        Returns:
+            LieGroupCenter: Center lattice `Z(G_sc) ~= P^v / Q^v` inheriting
+            `self.slansky`.
+        """
+        from .groups import center_of
+
+        return center_of(self, slansky=self.slansky)
+
+    def global_forms(
+        self,
+        *,
+        up_to_isomorphism: bool = False,
+    ) -> list[Any]:
+        """Enumerate connected global Lie group forms `G_sc / Z_quot` of `self`.
+
+        Args:
+            up_to_isomorphism (bool, optional): If True, retain one
+                representative per abstract Lie-group isomorphism class.
+                Defaults to False.
+
+        Returns:
+            list[GlobalLieGroup]: Global Lie group forms inheriting
+            `self.slansky`.
+        """
+        from .groups import global_forms
+
+        return global_forms(
+            self,
+            up_to_isomorphism=up_to_isomorphism,
+            slansky=self.slansky,
+        )
+
+    def kac_automorphisms(
+        self,
+        order: int,
+        **kwargs: Any,
+    ) -> list[Any]:
+        """Classify finite-order Kac automorphisms of `self`.
+
+        Args:
+            order (int): Positive cyclic period `N >= 1`.
+            **kwargs (Any): Keyword arguments forwarded to
+                `mqtools.kac_automorphisms`.
+
+        Returns:
+            list[KacAutomorphism]: Canonical Kac automorphism representatives.
+        """
+        from .automorphisms import kac_automorphisms
+
+        kwargs.setdefault("slansky", self.slansky)
+        return kac_automorphisms(self, order, **kwargs)
+
+    def canonical_automorphism_lift(
+        self,
+        *,
+        allow_factor_permutations: bool = True,
+    ) -> Any:
+        """Return the canonical Chevalley lift `AffineDiagramHomomorphism`.
+
+        Args:
+            allow_factor_permutations (bool, optional): Whether diagram
+                symmetries permuting isomorphic simple ideals are included.
+                Defaults to True.
+
+        Returns:
+            AffineDiagramHomomorphism: Exact integer Chevalley lift object.
+        """
+        from .automorphisms import canonical_automorphism_lift
+
+        return canonical_automorphism_lift(
+            self,
+            allow_factor_permutations=allow_factor_permutations,
+            slansky=self.slansky,
         )
 
     def __repr__(self) -> str:

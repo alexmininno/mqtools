@@ -523,8 +523,20 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
         if elem_orders.count(4) == 6:
             return "Q8"
         return "Z4 x Z2"
-    if order == 12 and elem_orders.count(3) == 8:
-        return "A4"
+    if order == 9:
+        return "Z9" if max_ord == 9 else "Z3 x Z3"
+    if order == 10:
+        return "Z10" if max_ord == 10 else "D5"
+    if order == 12:
+        if max_ord == 12:
+            return "Z12"
+        if elem_orders.count(3) == 8:
+            return "A4"
+        if elem_orders.count(6) == 6:
+            return "Z6 x Z2"
+        if elem_orders.count(2) == 7:
+            return "D6"
+        return "Dic3"
     if order == 24 and max_ord == 4 and elem_orders.count(4) == 6:
         return "S4"
     return f"G(|G|={order})"

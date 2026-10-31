@@ -37,6 +37,7 @@ from .properties import (
     dynkin_slansky_to_bourbaki,
     kac_marks,
     rank_of,
+    valid_affine_twists,
 )
 from .representations import (
     HighestWeight,
@@ -167,32 +168,61 @@ def _resolve_dynkin_input(
     algebra: Any,
     *,
     affine: bool,
+    twist: int | None,
     slansky: bool | None,
     weights: Sequence[int] | None,
-) -> tuple[str, bool, bool, tuple[int, ...] | None, str | None]:
-    """Coerce an algebra, representation, or orbit input for `plot_dynkin`.
+) -> tuple[str, bool, int, bool, tuple[int, ...] | None, str | None]:
+    """Coerce an algebra, representation, orbit, or Kac automorphism input.
 
     Args:
-        algebra (Any): Algebra string (including optional `"^(1)"` suffix),
-            `RootSpace`, `Representation`, `HighestWeight`, or
-            `NilpotentOrbit`.
+        algebra (Any): Algebra string (including optional `"^(1)"`, `"^(2)"`,
+            `"^(3)"` suffix), `RootSpace`, `Representation`, `HighestWeight`,
+            `NilpotentOrbit`, or `KacAutomorphism`.
         affine (bool): Requested affine extension flag.
+        twist (int | None): Requested affine twist `1`, `2`, or `3` (`None`
+            defaults to `1` or inherits from suffix / `KacAutomorphism`).
         slansky (bool | None): Requested Slansky flag, or `None` to inherit.
         weights (Sequence[int] | None): Optional explicit per-node weights.
 
     Returns:
-        tuple[str, bool, bool, tuple[int, ...] | None, str | None]: Canonical
-        algebra string, resolved `is_affine`, resolved `use_slansky`, resolved
-        per-node weights tuple (or `None`), and optional default subtitle tag.
+        tuple[str, bool, int, bool, tuple[int, ...] | None, str | None]:
+        Canonical algebra string, resolved `is_affine`, resolved `eff_twist`,
+        resolved `use_slansky`, resolved per-node weights tuple (or `None`),
+        and optional default subtitle tag.
 
     Raises:
-        ValueError: If an unbound `HighestWeight` is supplied without algebra
-            metadata.
+        ValueError: If an unbound `HighestWeight` is supplied or conflicting
+            `twist` values are given.
     """
+    from .automorphisms import KacAutomorphism
     from .nilpotent_orbits import NilpotentOrbit
 
     is_affine = bool(affine)
+    eff_twist = int(twist) if twist is not None else 1
+    if twist is not None and eff_twist > 1:
+        is_affine = True
     default_tag: str | None = None
+
+    if isinstance(algebra, KacAutomorphism):
+        if twist is not None and int(twist) != algebra.twist:
+            raise ValueError(
+                f"Explicit twist={twist} conflicts with "
+                f"KacAutomorphism.twist={algebra.twist}."
+            )
+        use_slansky = algebra.slansky if slansky is None else bool(slansky)
+        kac_w = algebra.kac_labels
+        if use_slansky != algebra.slansky and algebra.twist == 1:
+            fin_conv = (
+                dynkin_bourbaki_to_slansky(algebra.algebra, kac_w[1:])
+                if use_slansky
+                else dynkin_slansky_to_bourbaki(algebra.algebra, kac_w[1:])
+            )
+            kac_w = (kac_w[0], *(int(v) for v in fin_conv))
+        eff_w = (
+            tuple(int(v) for v in weights) if weights is not None else kac_w
+        )
+        tag = f"N={algebra.order}, g^s={algebra.fixed_subalgebra}"
+        return algebra.algebra, True, algebra.twist, use_slansky, eff_w, tag
 
     if isinstance(algebra, Representation):
         rs = algebra.root_space
@@ -209,7 +239,14 @@ def _resolve_dynkin_input(
                 )
             )
         eff_w = tuple(int(v) for v in weights) if weights is not None else hw
-        return rs.algebra, is_affine, use_slansky, eff_w, algebra.name
+        return (
+            rs.algebra,
+            is_affine,
+            eff_twist,
+            use_slansky,
+            eff_w,
+            algebra.name,
+        )
 
     if isinstance(algebra, HighestWeight):
         if not algebra.algebra:
@@ -233,7 +270,14 @@ def _resolve_dynkin_input(
                 )
             )
         eff_w = tuple(int(v) for v in weights) if weights is not None else hw
-        return algebra.algebra, is_affine, use_slansky, eff_w, algebra.name
+        return (
+            algebra.algebra,
+            is_affine,
+            eff_twist,
+            use_slansky,
+            eff_w,
+            algebra.name,
+        )
 
     if isinstance(algebra, NilpotentOrbit):
         use_slansky = bool(slansky) if slansky is not None else False
@@ -242,26 +286,55 @@ def _resolve_dynkin_input(
         )
         eff_w = tuple(int(v) for v in weights) if weights is not None else w_dyn
         canon_alg = canonicalize_algebra(algebra.algebra)
-        return canon_alg, is_affine, use_slansky, eff_w, algebra.label
+        return (
+            canon_alg,
+            is_affine,
+            eff_twist,
+            use_slansky,
+            eff_w,
+            algebra.label,
+        )
 
     if isinstance(algebra, RootSpace):
         use_slansky = algebra.slansky if slansky is None else bool(slansky)
         eff_w = tuple(int(v) for v in weights) if weights is not None else None
-        return algebra.algebra, is_affine, use_slansky, eff_w, default_tag
+        return (
+            algebra.algebra,
+            is_affine,
+            eff_twist,
+            use_slansky,
+            eff_w,
+            default_tag,
+        )
 
     if isinstance(algebra, str):
         s = algebra.strip()
-        if re.search(r"\^\(\s*1\s*\)", s):
+        tw_matches = [int(m) for m in re.findall(r"\^\(\s*(\d+)\s*\)", s)]
+        if tw_matches:
             is_affine = True
-            s = re.sub(r"\^\(\s*1\s*\)", "", s)
+            uniq_tw = set(tw_matches)
+            if len(uniq_tw) > 1:
+                raise ValueError(
+                    f"Mixed affine twist suffixes in {algebra!r} are not "
+                    "supported."
+                )
+            parsed_tw = tw_matches[0]
+            if twist is not None and int(twist) != parsed_tw:
+                raise ValueError(
+                    f"Explicit twist={twist} conflicts with '^({parsed_tw})' "
+                    f"in {algebra!r}."
+                )
+            eff_twist = parsed_tw
+            s = re.sub(r"\^\(\s*\d+\s*\)", "", s)
         canon = canonicalize_algebra(s)
         use_slansky = bool(slansky) if slansky is not None else False
         eff_w = tuple(int(v) for v in weights) if weights is not None else None
-        return canon, is_affine, use_slansky, eff_w, default_tag
+        return canon, is_affine, eff_twist, use_slansky, eff_w, default_tag
 
     raise ValueError(
         f"Unsupported input {algebra!r} for plot_dynkin; expected algebra "
-        "string, RootSpace, Representation, HighestWeight, or NilpotentOrbit."
+        "string, RootSpace, Representation, HighestWeight, NilpotentOrbit, "
+        "or KacAutomorphism."
     )
 
 
@@ -269,32 +342,36 @@ def _simple_dynkin_coordinates(
     comp_alg: str,
     *,
     affine: bool,
+    twist: int = 1,
     slansky: bool,
 ) -> dict[int, tuple[float, float]]:
     """Compute canonical 2D textbook node coordinates for one Dynkin component.
 
     Keys of the returned dictionary match the matrix indices of
     `RootSpace(comp_alg, slansky=slansky)` (`0..r-1` when `affine=False`) or
-    `RootSpace(comp_alg, slansky=slansky).affine_cartan_matrix()` (`0` for the
-    affine root `alpha_0` and `1..r` for finite roots `alpha_1..alpha_r` when
+    `RootSpace(comp_alg, slansky=slansky).affine_cartan_matrix(twist=twist)`
+    (`0` for the affine root `alpha_0` and `1..m` for `alpha_1..alpha_m` when
     `affine=True`).
 
     Args:
         comp_alg (str): Canonical simple (or `"U1"` / `"D2"`) component label.
-        affine (bool): Whether to include the untwisted affine node at key `0`.
+        affine (bool): Whether to include the affine node at key `0`.
+        twist (int, optional): Affine Kac--Moody twist `1`, `2`, or `3`.
+            Defaults to 1.
         slansky (bool): Whether finite nodes use Slansky numbering.
 
     Returns:
         dict[int, tuple[float, float]]: Mapping `{matrix_idx: (x, y)}`.
 
     Raises:
-        ValueError: If `affine=True` is requested for `"U1"` or `"D2"`.
+        ValueError: If `affine=True` is requested for `"U1"` or `"D2"`, or if
+            `twist` is invalid for `comp_alg`.
     """
     if comp_alg == "U1":
         if affine:
             raise ValueError(
-                "Untwisted affine Dynkin diagrams are not defined for "
-                "abelian u(1) factors."
+                "Affine Dynkin diagrams are not defined for abelian u(1) "
+                "factors."
             )
         return {0: (0.0, 0.0)}
 
@@ -308,6 +385,38 @@ def _simple_dynkin_coordinates(
 
     fam = comp_alg[0]
     r = rank_of(comp_alg)
+
+    if affine and twist != 1:
+        allowed = valid_affine_twists(comp_alg)
+        if twist not in allowed:
+            raise ValueError(
+                f"Invalid affine twist {twist} for {comp_alg}; valid twists "
+                f"are {allowed}."
+            )
+        if twist == 2 and fam == "A":
+            if r % 2 == 0:
+                k = r // 2
+                return {i: (float(i), 0.0) for i in range(k + 1)}
+            k = (r + 1) // 2
+            if k == 2:
+                # A_3^(2): 0 <== 2 ==> 1
+                return {0: (0.0, 0.0), 2: (1.0, 0.0), 1: (2.0, 0.0)}
+            # A_{2k-1}^(2) (k >= 3): left fork (0, 1) attached to node 2
+            pos_tw: dict[int, tuple[float, float]] = {
+                0: (1.0 - 0.78, 0.68),
+                1: (1.0 - 0.78, -0.68),
+            }
+            for j in range(2, k + 1):
+                pos_tw[j] = (float(j - 1), 0.0)
+            return pos_tw
+        if twist == 2 and fam == "D":
+            k = r - 1
+            return {i: (float(i), 0.0) for i in range(k + 1)}
+        if twist == 2 and comp_alg == "E6":
+            return {i: (float(i), 0.0) for i in range(5)}
+        if twist == 3 and comp_alg == "D4":
+            return {i: (float(i), 0.0) for i in range(3)}
+
     idx_shift = 1 if affine else 0
     pos: dict[int, tuple[float, float]] = {}
 
@@ -712,6 +821,7 @@ def plot_dynkin(
     ax: Any = None,
     *,
     affine: bool = False,
+    twist: int | None = None,
     slansky: bool | None = None,
     show_indices: bool = False,
     marks: bool | str = False,
@@ -737,50 +847,56 @@ def plot_dynkin(
     nonzero_color: Any = "#b8e186",
     node_alpha: float | None = None,
 ) -> Figure | None:
-    """Plot the finite or untwisted affine Dynkin diagram of a Lie algebra.
+    """Plot the finite, untwisted affine, or twisted affine Dynkin diagram.
 
     Renders classical (`A_n`, `B_n`, `C_n`, `D_n`), exceptional (`E_6`, `E_7`,
     `E_8`, `F_4`, `G_2`), and direct-sum (`"A2 + A1 + U1"`) Lie algebras as
-    well as untwisted affine extensions `g^(1)` in either Bourbaki
-    (`slansky=False`) or Slansky (`slansky=True`) root-numbering conventions.
-    Bond multiplicities `m_{ij} = max(|A_{ij}|, |A_{ji}|)` and long-to-short
-    root arrows (`i -> j` whenever `|A_{ij}| > |A_{ji}|`, plus `<==>` on
-    `A_1^(1)`) are derived directly from the Cartan matrix. When enabled,
-    1-based textbook node indices (`0` for `alpha_0`, `1..r` for
-    `alpha_1..alpha_r`) appear inside the node circles, while Kac marks `a_i`,
-    dual comarks `a_i^v`, highest-weight Dynkin labels, or `NilpotentOrbit`
-    weighted Dynkin characteristics appear outside the circles.
+    well as untwisted (`g^(1)`) and twisted (`A_{2k}^(2)`, `A_{2k-1}^(2)`,
+    `D_{k+1}^(2)`, `E_6^(2)`, `D_4^(3)`) affine Kac--Moody extensions in
+    Bourbaki (`slansky=False`) or Slansky (`slansky=True`) conventions.
+    Bond multiplicities `m_{ij} = max(|A_{ij}|, |A_{ji}|)` (including quadruple
+    bonds on `A_2^(2)`) and long-to-short root arrows (`i -> j` whenever
+    `|A_{ij}| > |A_{ji}|`, plus `<==>` on `A_1^(1)`) are derived directly from
+    the Cartan matrix. When enabled, 1-based textbook node indices (`0` for
+    `alpha_0`, `1..m` for `alpha_1..alpha_m`) appear inside the node circles,
+    while Kac marks `a_i`, dual comarks `a_i^v`, highest-weight Dynkin labels,
+    `NilpotentOrbit` characteristics, or `KacAutomorphism` tuples appear
+    outside the circles.
 
     Args:
         algebra (Any): Lie algebra identifier (`"A5"`, `"E6"`, `"G2^(1)"`,
-            `"SO(10)"`, `"A2 + A1 + U1"`), `RootSpace`, `Representation`,
-            `HighestWeight`, or `NilpotentOrbit`.
+            `"A4^(2)"`, `"D4^(3)"`, `"SO(10)"`, `"A2 + A1 + U1"`), `RootSpace`,
+            `Representation`, `HighestWeight`, `NilpotentOrbit`, or
+            `KacAutomorphism`.
         ax (Any, optional): Target Matplotlib `Axes`. When `None`, creates a
             new figure and axes. Defaults to None.
-        affine (bool, optional): If True, render the untwisted affine
-            extension `g^(1)` with the affine node `0` highlighted in
-            `affine_color`. Automatically enabled when `algebra` ends with
-            `"^(1)"`. Defaults to False.
+        affine (bool, optional): If True, render the affine extension `g^(k)`
+            with the affine node `0` highlighted in `affine_color`.
+            Automatically enabled when `algebra` carries a `"^(k)"` suffix, is
+            a `KacAutomorphism`, or `twist > 1` is passed. Defaults to False.
+        twist (int | None, optional): Affine Kac--Moody twist order `1`, `2`,
+            or `3`. When `None`, defaults to `1` unless inferred from a
+            `"^(k)"` suffix or `KacAutomorphism`. Defaults to None.
         slansky (bool | None, optional): If True, use the Slansky numbering
             convention (`E_6`, `E_7`, `E_8`, `G_2`); if False, use Bourbaki.
             When `None`, inherits the convention of `algebra` if it is a
-            `RootSpace`, `Representation`, or `HighestWeight`, else defaults to
-            False. Defaults to None.
+            `RootSpace`, `Representation`, `HighestWeight`, or
+            `KacAutomorphism`, else defaults to False. Defaults to None.
         show_indices (bool, optional): If True, draw 1-based textbook simple
-            root indices (`0` for `alpha_0`, `1..r` for `alpha_1..alpha_r`)
+            root indices (`0` for `alpha_0`, `1..m` for `alpha_1..alpha_m`)
             inside the node circles. Defaults to False.
         marks (bool | str, optional): External affine mark annotation mode:
-            `True` or `"marks"` displays Kac marks `a_i` (`theta = sum a_i
-            alpha_i`, `a_0 = 1`); `"comarks"` or `"dual"` displays dual Kac
-            comarks `a_i^v` (`sum a_i^v = h^v`); `False` hides marks. Defaults
-            to False.
+            `True` or `"marks"` displays Kac marks `a_i` (`a_0 = 1`);
+            `"comarks"` or `"dual"` displays dual Kac comarks `a_i^v`; `False`
+            hides marks. Defaults to False.
         show_marks (bool, optional): Convenience alias setting `marks="marks"`
             when True. Defaults to False.
         comarks (bool, optional): Convenience alias setting `marks="comarks"`
             when True. Defaults to False.
         weights (Sequence[int] | None, optional): Explicit per-node integer
-            labels (e.g. highest-weight Dynkin coordinates or orbit
-            characteristics) placed outside the node circles. Defaults to None.
+            labels (e.g. highest-weight Dynkin coordinates, orbit
+            characteristics, or Kac labels) placed outside the node circles.
+            Defaults to None.
         removed_nodes (int | Sequence[int] | None, optional): 1-based textbook
             node index or sequence of indices (`0` for the affine node) to
             cross out with dashed incident edges for Borel-de Siebenthal
@@ -826,8 +942,9 @@ def plot_dynkin(
 
     Raises:
         ValueError: If `weights` length does not match the diagram node count,
-            if `removed_nodes` contains an out-of-range textbook node index, or
-            if `affine=True` is requested on an algebra with `u(1)` factors.
+            if `removed_nodes` contains an out-of-range textbook node index, if
+            `affine=True` is requested on an algebra with `u(1)` factors, or if
+            `twist` is unsupported for the target algebra.
     """
     if filename is None and save_to is not None:
         filename = save_to
@@ -836,13 +953,26 @@ def plot_dynkin(
     marks_mode = _normalize_marks_mode(marks, show_marks, comarks)
     edge_hex = mcolors.to_hex(_parse_color_spec(edge_color)[0], keep_alpha=True)
 
-    canon_alg, is_affine, use_slansky, eff_weights, _ = _resolve_dynkin_input(
+    (
+        canon_alg,
+        is_affine,
+        eff_twist,
+        use_slansky,
+        eff_weights,
+        _,
+    ) = _resolve_dynkin_input(
         algebra,
         affine=affine,
+        twist=twist,
         slansky=slansky,
         weights=weights,
     )
     comps = [c.strip() for c in canon_alg.split("+") if c.strip()]
+    if is_affine and eff_twist != 1 and len(comps) != 1:
+        raise ValueError(
+            "Twisted affine Dynkin diagrams (twist > 1) are defined only for "
+            "simple Lie algebras."
+        )
 
     removed_set: set[int] = set()
     if removed_nodes is not None:
@@ -865,7 +995,10 @@ def plot_dynkin(
 
     for comp in comps:
         comp_pos = _simple_dynkin_coordinates(
-            comp, affine=is_affine, slansky=use_slansky
+            comp,
+            affine=is_affine,
+            twist=eff_twist,
+            slansky=use_slansky,
         )
         n_comp_nodes = len(comp_pos)
         xs_c = [xy[0] for xy in comp_pos.values()]
@@ -878,7 +1011,9 @@ def plot_dynkin(
         else:
             rs_c = RootSpace(comp, slansky=use_slansky)
             mat = (
-                rs_c.affine_cartan_matrix() if is_affine else rs_c.cartan_matrix
+                rs_c.affine_cartan_matrix(twist=eff_twist)
+                if is_affine
+                else rs_c.cartan_matrix
             )
 
         comp_marks: tuple[int, ...] | None = None
@@ -890,12 +1025,18 @@ def plot_dynkin(
                 )
             comp_marks = kac_marks(
                 comp,
+                twist=eff_twist,
                 dual=(marks_mode == "comarks"),
                 include_affine=is_affine,
                 slansky=use_slansky,
             )
 
-        is_an_cycle = is_affine and comp.startswith("A") and rank_of(comp) >= 2
+        is_an_cycle = (
+            is_affine
+            and eff_twist == 1
+            and comp.startswith("A")
+            and rank_of(comp) >= 2
+        )
 
         for local_i in range(n_comp_nodes):
             lx, ly = comp_pos[local_i]
@@ -1225,6 +1366,7 @@ def plot_dynkins(
     titles: Sequence[str | None] | None = None,
     cols: int | None = None,
     affine: bool | Sequence[bool] = False,
+    twist: int | None | Sequence[int | None] = None,
     slansky: bool | None | Sequence[bool | None] = None,
     show_indices: bool | Sequence[bool] = False,
     marks: bool | str | Sequence[bool | str] = False,
@@ -1252,11 +1394,12 @@ def plot_dynkins(
 ) -> Figure | None:
     """Plot a multi-panel subplot grid of finite or affine Dynkin diagrams.
 
-    Arranges a sequence or `{panel_title: spec}` mapping of algebra strings,
-    `RootSpace` instances, `Representation` or `HighestWeight` instances, or
-    `NilpotentOrbit` instances into a `rows x cols` grid. Supports uniform or
-    per-panel `affine`, `slansky`, `show_indices`, `marks`, `weights`, and
-    `removed_nodes` settings.
+    Arranges a sequence or `{panel_title: spec}` mapping of algebra strings
+    (including `"^(1)"`, `"^(2)"`, `"^(3)"` affine suffixes), `RootSpace`
+    instances, `Representation` or `HighestWeight` instances, `NilpotentOrbit`
+    instances, or `KacAutomorphism` instances into a `rows x cols` grid.
+    Supports uniform or per-panel `affine`, `twist`, `slansky`, `show_indices`,
+    `marks`, `weights`, and `removed_nodes` settings.
 
     Args:
         algebras (Iterable[Any] | Mapping[str, Any]): Ordered collection of
@@ -1268,8 +1411,10 @@ def plot_dynkins(
             chooses `len(algebras)` for `1..3` panels, `2` for `4` panels, and
             `3` for `5` or more panels. Defaults to None.
         affine (bool | Sequence[bool], optional): Uniform boolean or per-panel
-            sequence controlling untwisted affine extensions `g^(1)`. Defaults
-            to False.
+            sequence controlling affine extensions `g^(k)`. Defaults to False.
+        twist (int | None | Sequence[int | None], optional): Uniform twist
+            (`1`, `2`, `3`, or `None`) or per-panel sequence selecting
+            untwisted vs. twisted affine extensions. Defaults to None.
         slansky (bool | None | Sequence[bool | None], optional): Uniform flag
             or per-panel sequence selecting Slansky (`True`) vs. Bourbaki
             (`False`) root numbering. Defaults to None.
@@ -1381,6 +1526,7 @@ def plot_dynkins(
         return [val] * n_panels
 
     aff_list = _broadcast(affine, "affine")
+    tw_list = _broadcast(twist, "twist")
     sl_list = _broadcast(slansky, "slansky")
     idx_list = _broadcast(show_indices, "show_indices")
     marks_list = _broadcast(marks, "marks", allow_str=True)
@@ -1429,9 +1575,10 @@ def plot_dynkins(
     any_affine_rendered = False
     for idx, item in enumerate(items):
         ax_i = flat_axes[idx]
-        c_alg, c_aff, c_sl, _, tag = _resolve_dynkin_input(
+        c_alg, c_aff, c_tw, c_sl, _, tag = _resolve_dynkin_input(
             item,
             affine=bool(aff_list[idx]),
+            twist=tw_list[idx],
             slansky=sl_list[idx],
             weights=w_list[idx],
         )
@@ -1439,7 +1586,7 @@ def plot_dynkins(
             any_affine_rendered = True
         p_title = panel_titles[idx]
         if p_title is None:
-            base_lbl = f"{c_alg}^(1)" if c_aff else c_alg
+            base_lbl = f"{c_alg}^({c_tw})" if c_aff else c_alg
             if tag:
                 base_lbl = f"{base_lbl} ({tag})"
             if c_sl:
@@ -1450,6 +1597,7 @@ def plot_dynkins(
             item,
             ax=ax_i,
             affine=bool(aff_list[idx]),
+            twist=tw_list[idx],
             slansky=sl_list[idx],
             show_indices=bool(idx_list[idx]),
             marks=marks_list[idx],
