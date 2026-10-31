@@ -8,6 +8,7 @@ for semi-simple Lie algebras and direct product groups.
 from . import (
     branching_rules,
     characters,
+    plotting,
     properties,
     representations,
     root_space,
@@ -51,14 +52,25 @@ from .nilpotent_orbits import (
     identify_nilpotent_orbit,
     nilpotent_orbits,
 )
+from .plotting import (
+    plot_branching,
+    plot_dynkin,
+    plot_dynkins,
+    plot_roots,
+    plot_weights,
+)
 from .properties import (
+    affine_marks,
     canonicalize_algebra,
+    coxeter_number,
     dim_of,
     dimension_of,
+    dual_coxeter_number,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     find_lie_algebras_by_dimension,
     get_slansky_permutation,
+    kac_marks,
     rank_of,
 )
 from .representations import (
@@ -106,6 +118,7 @@ __all__ = [
     "branching_rules",
     "characters",
     "nilpotent_orbits",
+    "plotting",
     "properties",
     "representations",
     "root_space",
@@ -142,14 +155,24 @@ __all__ = [
     "make_character",
     "monomial_coefficient",
     "star_product",
+    # Plotting
+    "plot_branching",
+    "plot_dynkin",
+    "plot_dynkins",
+    "plot_roots",
+    "plot_weights",
     # Properties
+    "affine_marks",
     "canonicalize_algebra",
+    "coxeter_number",
     "dim_of",
     "dimension_of",
+    "dual_coxeter_number",
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
     "find_lie_algebras_by_dimension",
     "get_slansky_permutation",
+    "kac_marks",
     "rank_of",
     # Representations
     "HighestWeight",

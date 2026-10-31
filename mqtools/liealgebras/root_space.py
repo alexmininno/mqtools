@@ -7,15 +7,19 @@ generation.
 
 import collections
 from fractions import Fraction
+from typing import Any
 
 import numpy as np
 import sympy as sp
 
 from .properties import (
     canonicalize_algebra,
+    coxeter_number,
     dim_of,
+    dual_coxeter_number,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
+    kac_marks,
 )
 
 
@@ -827,6 +831,204 @@ class RootSpace:
             embedding_type=embedding_type,
             embedding_index=embedding_index,
             slansky=use_slansky,
+        )
+
+    @property
+    def highest_root_simple(self) -> tuple[int, ...]:
+        """Return the highest root `theta` in the simple-root (`alpha`) basis.
+
+        Returns:
+            tuple[int, ...]: Expansion coefficients `(a_1, ..., a_r)` such that
+            `theta = sum_{i=1..r} a_i alpha_i` in the active numbering
+            convention of `self`.
+
+        Raises:
+            ValueError: If `self.algebra` is not a simple Lie algebra.
+        """
+        return kac_marks(
+            self.algebra,
+            dual=False,
+            include_affine=False,
+            slansky=self.slansky,
+        )
+
+    @property
+    def highest_root(self) -> tuple[int, ...]:
+        """Return the highest root `theta` in Dynkin (`omega`) coordinates.
+
+        Returns:
+            tuple[int, ...]: Dynkin coordinates `(theta, alpha_j^v)` of the
+            highest root in the active numbering convention of `self`.
+
+        Raises:
+            ValueError: If `self.algebra` is not a simple Lie algebra.
+        """
+        a_vec = np.array(self.highest_root_simple, dtype=int)
+        dyn = a_vec @ self.cartan_matrix
+        return tuple(int(v) for v in dyn.tolist())
+
+    def kac_marks(
+        self, *, dual: bool = False, include_affine: bool = True
+    ) -> tuple[int, ...]:
+        """Return the Kac marks or dual Kac comarks of `self`.
+
+        Args:
+            dual (bool, optional): If True, return dual Kac comarks `a_i^v`
+                instead of Kac marks `a_i`. Defaults to False.
+            include_affine (bool, optional): If True, prepend `a_0 = 1` at
+                index `0`. Defaults to True.
+
+        Returns:
+            tuple[int, ...]: Kac marks or dual comarks ordered according to
+            `self.slansky`.
+        """
+        return kac_marks(
+            self.algebra,
+            dual=dual,
+            include_affine=include_affine,
+            slansky=self.slansky,
+        )
+
+    @property
+    def coxeter_number(self) -> int:
+        """Return the Coxeter number `h = sum_{i=0..r} a_i` of `self`.
+
+        Returns:
+            int: Coxeter number `h` of the simple Lie algebra.
+        """
+        return coxeter_number(self.algebra)
+
+    @property
+    def dual_coxeter_number(self) -> int:
+        """Return the dual Coxeter number `h^v = sum_{i=0..r} a_i^v` of `self`.
+
+        Returns:
+            int: Dual Coxeter number `h^v` of the simple Lie algebra.
+        """
+        return dual_coxeter_number(self.algebra)
+
+    def affine_cartan_matrix(self) -> np.ndarray:
+        """Return the `(r + 1) x (r + 1)` untwisted affine Cartan matrix.
+
+        Row and column `0` correspond to the affine simple root
+        `alpha_0 = delta - theta`, while rows and columns `1..r` match
+        `self.cartan_matrix`. Off-diagonal entries satisfy
+        `tilde_A[0, j] = -(theta, alpha_j^v)` and
+        `tilde_A[j, 0] = -(alpha_j, theta^v)`, with left nullvector given by
+        the Kac marks `a @ tilde_A = 0` and right nullvector given by the dual
+        comarks `tilde_A @ a^v = 0`.
+
+        Returns:
+            np.ndarray: Integer `(r + 1) x (r + 1)` affine Cartan matrix of
+            `g^(1)`.
+
+        Raises:
+            ValueError: If `self.algebra` is not a simple Lie algebra.
+        """
+        theta_dyn = self.highest_root
+        r = self.rank
+        ext = np.zeros((r + 1, r + 1), dtype=int)
+        ext[0, 0] = 2
+        ext[1:, 1:] = self.cartan_matrix
+        d_max = int(np.max(self.D_int))
+        for j in range(r):
+            c_0j = -int(theta_dyn[j])
+            ext[0, j + 1] = c_0j
+            ext[j + 1, 0] = (c_0j * int(self.D_int[j])) // d_max
+        return ext
+
+    def plot_dynkin(
+        self,
+        *,
+        affine: bool = False,
+        slansky: bool | None = None,
+        show_indices: bool = False,
+        marks: bool | str = False,
+        weights: tuple[int, ...] | list[int] | None = None,
+        removed_nodes: int | list[int] | tuple[int, ...] | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot the finite or untwisted affine Dynkin diagram of `self`.
+
+        Args:
+            affine (bool, optional): If True, render the untwisted affine
+                extension `g^(1)`. Defaults to False.
+            slansky (bool | None, optional): Node-numbering convention. When
+                `None`, inherits `self.slansky`. Defaults to None.
+            show_indices (bool, optional): If True, display 1-based textbook
+                node indices (`0` for `alpha_0`, `1..r` for `alpha_1..alpha_r`)
+                inside the node circles. Defaults to False.
+            marks (bool | str, optional): If `True` or `"marks"`, display Kac
+                marks `a_i` outside the node circles; if `"comarks"` or
+                `"dual"`, display dual Kac comarks `a_i^v`. Defaults to False.
+            weights (tuple[int, ...] | list[int] | None, optional): Explicit
+                per-node weight or characteristic labels displayed outside the
+                node circles. Defaults to None.
+            removed_nodes (int | list[int] | tuple[int, ...] | None, optional):
+                1-based node index or indices (`0` for the affine node) to mark
+                as deleted in Borel-de Siebenthal subalgebra diagrams. Defaults
+                to None.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_dynkin`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_dynkin
+
+        use_slansky = self.slansky if slansky is None else slansky
+        return plot_dynkin(
+            self,
+            affine=affine,
+            slansky=use_slansky,
+            show_indices=show_indices,
+            marks=marks,
+            weights=weights,
+            removed_nodes=removed_nodes,
+            **kwargs,
+        )
+
+    def plot_roots(
+        self,
+        *,
+        slansky: bool | None = None,
+        show_simple: bool = True,
+        show_highest: bool = True,
+        show_fundamental_weights: bool = False,
+        show_chamber: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot the root system of `self` in 2D Euclidean or Coxeter space.
+
+        Args:
+            slansky (bool | None, optional): Numbering convention for simple
+                root labels. When `None`, inherits `self.slansky`. Defaults to
+                None.
+            show_simple (bool, optional): Highlight and label the simple roots
+                `alpha_i`. Defaults to True.
+            show_highest (bool, optional): Highlight the highest root `theta`.
+                Defaults to True.
+            show_fundamental_weights (bool, optional): Overlay fundamental
+                weight vectors `omega_i` on rank-2 plots. Defaults to False.
+            show_chamber (bool, optional): Shade the fundamental Weyl chamber
+                on rank-2 plots. Defaults to False.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_roots`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_roots
+
+        use_slansky = self.slansky if slansky is None else slansky
+        return plot_roots(
+            self,
+            slansky=use_slansky,
+            show_simple=show_simple,
+            show_highest=show_highest,
+            show_fundamental_weights=show_fundamental_weights,
+            show_chamber=show_chamber,
+            **kwargs,
         )
 
     def __repr__(self) -> str:

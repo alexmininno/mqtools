@@ -13,13 +13,17 @@ from typing import Any
 
 
 __all__ = [
+    "affine_marks",
     "canonicalize_algebra",
+    "coxeter_number",
     "dim_of",
     "dimension_of",
+    "dual_coxeter_number",
     "dynkin_bourbaki_to_slansky",
     "dynkin_slansky_to_bourbaki",
     "find_lie_algebras_by_dimension",
     "get_slansky_permutation",
+    "kac_marks",
     "rank_of",
 ]
 
@@ -617,3 +621,164 @@ def get_slansky_permutation(comps: list | str | Any) -> list:
         perm.extend([x + offset for x in p_comp])
         offset += r
     return perm
+
+
+def _normalize_simple_for_marks(
+    algebra: str | Any, slansky: bool | None = None
+) -> tuple[str, bool]:
+    """Normalize a simple Lie algebra identifier and resolve Slansky flag.
+
+    Args:
+        algebra (str | Any): Simple Lie algebra identifier (optionally carrying
+            an untwisted affine `"^(1)"` suffix) or `RootSpace` instance.
+        slansky (bool | None, optional): Explicit Slansky flag, or `None` to
+            inherit `algebra.slansky` when `algebra` is a `RootSpace`. Defaults
+            to `None`.
+
+    Returns:
+        tuple[str, bool]: Canonical simple Cartan label and resolved Slansky
+        boolean.
+
+    Raises:
+        ValueError: If `algebra` is composite, abelian (`"U1"`), or `"D2"`.
+    """
+    use_slansky = (
+        bool(getattr(algebra, "slansky", False))
+        if slansky is None
+        else bool(slansky)
+    )
+    raw = (
+        re.sub(r"\^\(\s*1\s*\)\s*$", "", algebra.strip())
+        if isinstance(algebra, str)
+        else algebra
+    )
+    alg = canonicalize_algebra(raw)
+    if " + " in alg or alg in ("U1", "D2"):
+        raise ValueError(
+            "Kac marks and Coxeter numbers require a simple Lie algebra, "
+            f"got {alg!r}."
+        )
+    return alg, use_slansky
+
+
+def kac_marks(
+    algebra: str | Any,
+    *,
+    dual: bool = False,
+    include_affine: bool = True,
+    slansky: bool | None = None,
+) -> tuple[int, ...]:
+    """Return the Kac marks or dual Kac comarks of a simple Lie algebra.
+
+    For a simple Lie algebra `g` of rank `r` with simple roots
+    `{alpha_1, ..., alpha_r}` and highest root `theta = sum_{i=1..r} a_i
+    alpha_i`, the null root of the untwisted affine extension `g^(1)` expands
+    as `delta = alpha_0 + theta = sum_{i=0..r} a_i alpha_i` with `a_0 = 1`.
+    When `dual=True`, returns the dual Kac comarks `a_i^v = a_i (alpha_i,
+    alpha_i) / (theta, theta)` with `a_0^v = 1`.
+
+    Args:
+        algebra (str | Any): Simple Lie algebra identifier (`"A5"`, `"E6"`,
+            `"F4"`, `"G2^(1)"`, `"SU(6)"`) or `RootSpace` instance.
+        dual (bool, optional): If True, return dual Kac comarks `a_i^v`
+            instead of Kac marks `a_i`. Defaults to False.
+        include_affine (bool, optional): If True, prepend `a_0 = 1` at index
+            `0` so the returned tuple has length `r + 1`; if False, return
+            only `(a_1, ..., a_r)`. Defaults to True.
+        slansky (bool | None, optional): If True, order the finite simple-root
+            entries `(1..r)` in the Slansky convention. When `None`, inherits
+            `algebra.slansky` if `algebra` is a `RootSpace`, else defaults to
+            Bourbaki (`False`). Defaults to None.
+
+    Returns:
+        tuple[int, ...]: Integer Kac marks `(a_0, a_1, ..., a_r)` (or
+        `(a_1, ..., a_r)` when `include_affine=False`).
+
+    Raises:
+        ValueError: If `algebra` is not a recognized simple Lie algebra.
+    """
+    alg, use_slansky = _normalize_simple_for_marks(algebra, slansky=slansky)
+    fam = alg[0]
+    rk = rank_of(alg)
+
+    if fam == "A":
+        finite = (1,) * rk
+    elif fam == "B":
+        finite = (
+            (1,) + (2,) * (rk - 2) + (1,) if dual else (1,) + (2,) * (rk - 1)
+        )
+    elif fam == "C":
+        finite = (1,) * rk if dual else (2,) * (rk - 1) + (1,)
+    elif fam == "D":
+        finite = (1, 1, 1) if rk == 3 else (1,) + (2,) * (rk - 3) + (1, 1)
+    elif alg == "E6":
+        finite = (1, 2, 2, 3, 2, 1)
+    elif alg == "E7":
+        finite = (2, 2, 3, 4, 3, 2, 1)
+    elif alg == "E8":
+        finite = (2, 3, 4, 6, 5, 4, 3, 2)
+    elif alg == "F4":
+        finite = (2, 3, 2, 1) if dual else (2, 3, 4, 2)
+    elif alg == "G2":
+        finite = (1, 2) if dual else (3, 2)
+    else:
+        raise ValueError(f"Unsupported simple Lie algebra: {alg!r}.")
+
+    if use_slansky:
+        finite = tuple(int(x) for x in dynkin_bourbaki_to_slansky(alg, finite))
+    if include_affine:
+        return (1, *finite)
+    return finite
+
+
+def affine_marks(
+    algebra: str | Any,
+    *,
+    dual: bool = False,
+    include_affine: bool = True,
+    slansky: bool | None = None,
+) -> tuple[int, ...]:
+    """Return Kac marks or dual comarks of `g^(1)` (alias for `kac_marks`).
+
+    Args:
+        algebra (str | Any): Simple Lie algebra identifier or `RootSpace`.
+        dual (bool, optional): If True, return dual Kac comarks `a_i^v`.
+            Defaults to False.
+        include_affine (bool, optional): If True, prepend `a_0 = 1`. Defaults
+            to True.
+        slansky (bool | None, optional): If True, order finite nodes in the
+            Slansky convention. Defaults to None.
+
+    Returns:
+        tuple[int, ...]: Integer Kac marks or dual comarks.
+    """
+    return kac_marks(
+        algebra,
+        dual=dual,
+        include_affine=include_affine,
+        slansky=slansky,
+    )
+
+
+def coxeter_number(algebra: str | Any) -> int:
+    """Return the Coxeter number `h = sum_{i=0..r} a_i` of a simple algebra.
+
+    Args:
+        algebra (str | Any): Simple Lie algebra identifier or `RootSpace`.
+
+    Returns:
+        int: Coxeter number `h` of the simple Lie algebra.
+    """
+    return sum(kac_marks(algebra, dual=False, include_affine=True))
+
+
+def dual_coxeter_number(algebra: str | Any) -> int:
+    """Return the dual Coxeter number `h^v = sum_{i=0..r} a_i^v` of `g`.
+
+    Args:
+        algebra (str | Any): Simple Lie algebra identifier or `RootSpace`.
+
+    Returns:
+        int: Dual Coxeter number `h^v` of the simple Lie algebra.
+    """
+    return sum(kac_marks(algebra, dual=True, include_affine=True))

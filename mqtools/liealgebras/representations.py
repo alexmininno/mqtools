@@ -386,6 +386,110 @@ class HighestWeight(tuple):
             embedding_index=embedding_index,
         )
 
+    def plot_dynkin(
+        self,
+        *,
+        slansky: bool | None = None,
+        show_indices: bool = False,
+        highlight_nonzero: bool = True,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot the Dynkin diagram decorated with this highest weight's labels.
+
+        Args:
+            slansky (bool | None, optional): Numbering convention override.
+                When `None`, inherits `self._slansky`. Defaults to None.
+            show_indices (bool, optional): Display 1-based simple-root indices
+                inside the node circles. Defaults to False.
+            highlight_nonzero (bool, optional): Highlight nodes carrying
+                non-zero Dynkin coordinates. Defaults to True.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_dynkin`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_dynkin
+
+        return plot_dynkin(
+            self,
+            slansky=slansky,
+            show_indices=show_indices,
+            highlight_nonzero=highlight_nonzero,
+            **kwargs,
+        )
+
+    def plot_weights(
+        self,
+        *,
+        slansky: bool | None = None,
+        show_shells: bool = True,
+        show_labels: bool | str = "auto",
+        **kwargs: Any,
+    ) -> Any:
+        """Plot the 2D weight diagram and Freudenthal multiplicity rings.
+
+        Args:
+            slansky (bool | None, optional): Numbering convention override.
+                Defaults to None.
+            show_shells (bool, optional): Connect Weyl-orbit polygons or
+                Coxeter shells. Defaults to True.
+            show_labels (bool | str, optional): Toggle Dynkin coordinate
+                annotations (`True`, `False`, or `"auto"`). Defaults to
+                `"auto"`.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_weights`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_weights
+
+        return plot_weights(
+            self,
+            slansky=slansky,
+            show_shells=show_shells,
+            show_labels=show_labels,
+            **kwargs,
+        )
+
+    def plot_branching(
+        self,
+        target_or_chain: Any,
+        *,
+        embedding_type: Any = None,
+        embedding_index: Any = 0,
+        slansky: bool | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot a symmetry-breaking decomposition tree starting from `self`.
+
+        Args:
+            target_or_chain (Any): Target subalgebra or sequence of subalgebras
+                along a branching chain.
+            embedding_type (Any, optional): Uniform or per-step embedding type
+                filter (`"R"`, `"S"`, `"D"`). Defaults to None.
+            embedding_index (Any, optional): Uniform or per-step embedding
+                index. Defaults to 0.
+            slansky (bool | None, optional): Numbering convention override.
+                Defaults to None.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_branching`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_branching
+
+        return plot_branching(
+            self,
+            target_or_chain,
+            embedding_type=embedding_type,
+            embedding_index=embedding_index,
+            slansky=slansky,
+            **kwargs,
+        )
+
     def __mul__(self, other: object) -> Any:
         """Multiply tuple by integer or compute tensor product with an irrep.
 
@@ -1300,6 +1404,111 @@ class Representation:
 
             return decompose_product(self, other)
         return NotImplemented
+
+    def plot_dynkin(
+        self,
+        *,
+        slansky: bool | None = None,
+        show_indices: bool = False,
+        highlight_nonzero: bool = True,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot the Dynkin diagram decorated with this representation's labels.
+
+        Args:
+            slansky (bool | None, optional): Numbering convention override.
+                When `None`, inherits `self.root_space.slansky`. Defaults to
+                None.
+            show_indices (bool, optional): Display 1-based simple-root indices
+                inside the node circles. Defaults to False.
+            highlight_nonzero (bool, optional): Highlight nodes carrying
+                non-zero Dynkin coordinates. Defaults to True.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_dynkin`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_dynkin
+
+        return plot_dynkin(
+            self,
+            slansky=slansky,
+            show_indices=show_indices,
+            highlight_nonzero=highlight_nonzero,
+            **kwargs,
+        )
+
+    def plot_weights(
+        self,
+        *,
+        slansky: bool | None = None,
+        show_shells: bool = True,
+        show_labels: bool | str = "auto",
+        **kwargs: Any,
+    ) -> Any:
+        """Plot the 2D weight diagram and Freudenthal multiplicity rings.
+
+        Args:
+            slansky (bool | None, optional): Numbering convention override.
+                Defaults to None.
+            show_shells (bool, optional): Connect Weyl-orbit polygons or
+                Coxeter shells. Defaults to True.
+            show_labels (bool | str, optional): Toggle Dynkin coordinate
+                annotations (`True`, `False`, or `"auto"`). Defaults to
+                `"auto"`.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_weights`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_weights
+
+        return plot_weights(
+            self,
+            slansky=slansky,
+            show_shells=show_shells,
+            show_labels=show_labels,
+            **kwargs,
+        )
+
+    def plot_branching(
+        self,
+        target_or_chain: Any,
+        *,
+        embedding_type: Any = None,
+        embedding_index: Any = 0,
+        slansky: bool | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot a symmetry-breaking decomposition tree starting from `self`.
+
+        Args:
+            target_or_chain (Any): Target subalgebra or sequence of subalgebras
+                along a branching chain.
+            embedding_type (Any, optional): Uniform or per-step embedding type
+                filter (`"R"`, `"S"`, `"D"`). Defaults to None.
+            embedding_index (Any, optional): Uniform or per-step embedding
+                index. Defaults to 0.
+            slansky (bool | None, optional): Numbering convention override.
+                Defaults to None.
+            **kwargs (Any): Additional styling arguments forwarded to
+                `plot_branching`.
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, otherwise `None`.
+        """
+        from .plotting import plot_branching
+
+        return plot_branching(
+            self,
+            target_or_chain,
+            embedding_type=embedding_type,
+            embedding_index=embedding_index,
+            slansky=slansky,
+            **kwargs,
+        )
 
 
 def irrep(

@@ -893,6 +893,39 @@ class NilpotentOrbit:
         g_dim = dim_of(self.algebra)
         return int(g_dim - c_dim)
 
+    def plot_dynkin(
+        self,
+        *,
+        slansky: bool = False,
+        show_indices: bool = False,
+        highlight_nonzero: bool = True,
+        **kwargs: object,
+    ) -> object:
+        """Plot the weighted Dynkin diagram `d_i in {0, 1, 2}` of this orbit.
+
+        Args:
+            slansky (bool, optional): If True, render in the Slansky numbering
+                convention. Defaults to False.
+            show_indices (bool, optional): Display 1-based simple-root indices
+                inside the node circles. Defaults to False.
+            highlight_nonzero (bool, optional): Highlight nodes with non-zero
+                characteristic `d_i > 0`. Defaults to True.
+            **kwargs (object): Additional styling arguments forwarded to
+                `plot_dynkin`.
+
+        Returns:
+            object: Matplotlib `Figure` when `return_fig=True`, else `None`.
+        """
+        from .plotting import plot_dynkin
+
+        return plot_dynkin(
+            self,
+            slansky=slansky,
+            show_indices=show_indices,
+            highlight_nonzero=highlight_nonzero,
+            **kwargs,
+        )
+
     def __eq__(self, other: object) -> bool:
         """Compares equality against `NilpotentOrbit`, label, or partition.
 

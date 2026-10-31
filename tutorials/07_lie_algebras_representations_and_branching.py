@@ -28,16 +28,17 @@
 #
 # $$\begin{equation}
 # A_{ij} = \frac{2(\alpha_i, \alpha_j)}{(\alpha_j, \alpha_j)}, \qquad
-# \omega_i = \sum_{j=1}^r (A^{-1})_{ji}\,\alpha_j, \qquad
+# \omega_i = \sum_{j=1}^r (A^{-1})_{ij}\,\alpha_j, \qquad
 # G_{ij} = (\omega_i, \omega_j) = (A^{-1})_{ik}\,\frac{(\alpha_k, \alpha_k)}{2}.
 # \tag{1}
 # \end{equation}$$
 #
 # Two numbering conventions for simple roots appear in the physics literature:
 # the Bourbaki ordering (used by default throughout `mqtools`) and the Slansky
-# ordering common in grand unified model building. They differ by permutations
-# of the Dynkin nodes in $\mathfrak{b}_n$, $\mathfrak{c}_n$, $\mathfrak{d}_n$,
-# $\mathfrak{e}_6$, $\mathfrak{e}_7$, $\mathfrak{e}_8$, $\mathfrak{f}_4$, and
+# ordering common in grand unified model building. They coincide on the
+# classical series $\mathfrak{a}_n$, $\mathfrak{b}_n$, $\mathfrak{c}_n$,
+# $\mathfrak{d}_n$, and on $\mathfrak{f}_4$, and differ by permutations of the
+# Dynkin nodes in $\mathfrak{e}_6$, $\mathfrak{e}_7$, $\mathfrak{e}_8$, and
 # $\mathfrak{g}_2$.
 
 # %%
@@ -90,7 +91,132 @@ w_comp_s = mqtools.dynkin_bourbaki_to_slansky("E6 + A1 + U1", w_comp_b)
 assert mqtools.dynkin_slansky_to_bourbaki("E6 + A1 + U1", w_comp_s) == w_comp_b
 
 # %% [markdown]
-# ## 2. Irreducible Representations, Weyl Dimension, Casimir, and Reality
+# ## 2. Dynkin Diagrams, Extended (Affine) Diagrams, Kac Marks, and Root Systems
+#
+# In the Dynkin diagram of $\mathfrak{g}$, each simple root $\alpha_i$
+# ($i = 1, \dots, r$) corresponds to a node, and distinct nodes $i \neq j$ are
+# joined by $n_{ij} = A_{ij} A_{ji} \in \{0, 1, 2, 3\}$ laces. Whenever
+# $\lvert A_{ij} \rvert \neq \lvert A_{ji} \rvert$, an arrow points from the
+# longer root to the shorter root ($\lvert A_{ji} \rvert > \lvert A_{ij} \rvert$
+# implies $(\alpha_i, \alpha_i) < (\alpha_j, \alpha_j)$, so the arrow points
+# $j \to i$).
+#
+# Expanding the highest root $\theta \in \Delta^+$ in the simple-root basis
+# defines the Kac marks $(a_1, \dots, a_r)$. Adjoining the affine simple root
+# $\alpha_0 = -\theta$ with $a_0 = a_0^\vee = 1$ produces the $(r + 1) \times
+# (r + 1)$ untwisted affine Cartan matrix $\tilde{A}$ of $\mathfrak{g}^{(1)}$,
+# whose left and right integer nullvectors are the Kac marks $a_i$ and dual Kac
+# comarks $a_i^\vee$:
+#
+# $$\begin{equation}
+# \theta = \sum_{i=1}^r a_i\,\alpha_i, \qquad
+# \alpha_0 = -\theta, \qquad
+# \sum_{i=0}^r a_i\,\tilde{A}_{ij} = 0, \qquad
+# \sum_{j=0}^r \tilde{A}_{ij}\,a_j^\vee = 0,
+# \tag{2}
+# \end{equation}$$
+#
+# summing to the Coxeter number $h = \sum_{i=0}^r a_i$ and dual Coxeter number
+# $h^\vee = \sum_{i=0}^r a_i^\vee$.
+
+# %%
+# 1. All finite simple Lie algebra Dynkin diagrams with explicit node indices
+#    (taking A5, B5, C5, D5 as rank-5 representatives of the classical series)
+all_simple_families = ["A5", "B5", "C5", "D5", "E6", "E7", "E8", "F4", "G2"]
+
+mqtools.plot_dynkins(
+    all_simple_families,
+    titles=all_simple_families,
+    cols=3,
+    show_indices=True,
+    title="Finite Simple Lie Algebras (Bourbaki Node Indices)",
+)
+
+# %%
+# 2. All untwisted affine Dynkin diagrams g^(1) with node indices and Kac marks
+for alg in all_simple_families:
+    rs_alg = mqtools.parse_algebra(alg)
+    a_marks = mqtools.kac_marks(alg)
+    a_comarks = mqtools.kac_marks(alg, dual=True)
+    a_tilde = rs_alg.affine_cartan_matrix()
+    h_num = mqtools.coxeter_number(alg)
+    hv_num = mqtools.dual_coxeter_number(alg)
+    assert sum(a_marks) == h_num and sum(a_comarks) == hv_num
+    assert all(
+        sum(a_marks[i] * int(a_tilde[i, j]) for i in range(len(a_marks))) == 0
+        for j in range(len(a_marks))
+    )
+    assert all(
+        sum(int(a_tilde[i, j]) * a_comarks[j] for j in range(len(a_comarks)))
+        == 0
+        for i in range(len(a_comarks))
+    )
+    print(
+        f"{alg + '^(1)':7s}: h = {h_num:2d}, h^v = {hv_num:2d}, "
+        f"marks = {a_marks}, comarks = {a_comarks}"
+    )
+
+affine_titles = [
+    f"{g}^(1)  (h={mqtools.coxeter_number(g)}, "
+    f"h^v={mqtools.dual_coxeter_number(g)})"
+    for g in all_simple_families
+]
+mqtools.plot_dynkins(
+    all_simple_families,
+    titles=affine_titles,
+    cols=3,
+    affine=True,
+    show_indices=True,
+    marks=True,
+    title="Untwisted Affine Dynkin Diagrams g^(1) (Indices Inside, Kac Marks)",
+)
+
+# %%
+# 3. Bourbaki vs. Slansky numbering on E6, E7, E8, G2 and dual Kac comarks
+diff_families = ["E6", "E7", "E8", "G2"]
+bs_algebras = diff_families + diff_families
+bs_titles = [f"{g}^(1) (Bourbaki)" for g in diff_families] + [
+    f"{g}^(1) (Slansky)" for g in diff_families
+]
+mqtools.plot_dynkins(
+    bs_algebras,
+    titles=bs_titles,
+    cols=4,
+    affine=True,
+    slansky=[False] * 4 + [True] * 4,
+    show_indices=True,
+    marks=True,
+    title=(
+        "Bourbaki vs. Slansky Root Numbering on E6^(1), E7^(1), E8^(1), G2^(1)"
+    ),
+)
+
+non_simply_laced = ["B5", "C5", "F4", "G2"]
+mqtools.plot_dynkins(
+    non_simply_laced,
+    titles=[f"{g}^(1) dual comarks a_i^v" for g in non_simply_laced],
+    cols=4,
+    affine=True,
+    show_indices=True,
+    marks="comarks",
+    title="Dual Kac Comarks a_i^v on Non-Simply Laced Affine Algebras",
+)
+
+# %%
+# 4. 2D Euclidean root systems and Steinberg Coxeter-plane projections
+mqtools.plot_roots(
+    "G2",
+    show_fundamental_weights=True,
+    title="G2 Root System, Fundamental Weights, and Weyl Chamber",
+)
+mqtools.plot_roots(
+    "E8",
+    show_simple=False,
+    title="E8 Root System (240 Roots Projected onto the Coxeter Plane)",
+)
+
+# %% [markdown]
+# ## 3. Irreducible Representations, Weyl Dimension, Casimir, and Reality
 #
 # Each finite-dimensional irreducible representation $R_\Lambda$ of
 # $\mathfrak{g}$ is uniquely specified by a dominant integral highest weight
@@ -104,12 +230,13 @@ assert mqtools.dynkin_slansky_to_bourbaki("E6 + A1 + U1", w_comp_s) == w_comp_b
 # \frac{(\Lambda + \rho, \alpha)}{(\rho, \alpha)}, \qquad
 # C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho), \qquad
 # I(\Lambda) = \frac{\dim R_\Lambda}{\dim \mathfrak{g}}\,C_2(\Lambda).
-# \tag{2}
+# \tag{3}
 # \end{equation}$$
 #
 # Representations can be constructed from Dynkin weight tuples, physics
 # dimension strings (`"27"`, `"27bar"`, `"10"`), or directly from a `RootSpace`
-# or bound `HighestWeight`.
+# or bound `HighestWeight`, and rendered as decorated Dynkin diagrams placing
+# the Dynkin labels $\lambda_i$ outside the numbered nodes.
 
 # %%
 # Constructing representations via irrep(), Representation(), and RootSpace
@@ -170,8 +297,18 @@ reps_d4_8 = mqtools.RepresentationList(
 print("SO(8) 8-dimensional triality triplet:", reps_d4_8)
 assert len(reps_d4_8) == 3
 
+# Decorated Dynkin diagrams showing highest-weight labels outside each node
+mqtools.plot_dynkins(
+    [rep_27, rep_27_bar, rep_78],
+    titles=["E6: 27", "E6: 27bar (conjugate)", "E6: 78 (adjoint)"],
+    cols=3,
+    show_indices=True,
+    highlight_nonzero=True,
+    title="Decorated E6 Dynkin Diagrams for 27, 27bar, and 78",
+)
+
 # %% [markdown]
-# ## 3. Weyl Orbits, Weight Multiplicities, and Freudenthal Recursion
+# ## 4. Weyl Orbits, Weight Multiplicities, and Freudenthal Recursion
 #
 # Acting with the Weyl group $W(\mathfrak{g})$ on a dominant weight $\mu$
 # partitions the weight system $\Pi(\Lambda)$ of an irreducible representation
@@ -184,7 +321,7 @@ assert len(reps_d4_8) == 3
 # \bigl((\Lambda + \rho, \Lambda + \rho) - (\mu + \rho, \mu + \rho)\bigr)\,
 # m_\Lambda(\mu) = 2 \sum_{\alpha \in \Delta^+} \sum_{k \ge 1}
 # (\mu + k\alpha, \alpha)\, m_\Lambda(\mu + k\alpha).
-# \tag{3}
+# \tag{4}
 # \end{equation}$$
 #
 # Summing $m_\Lambda(\mu)\,\lvert W \cdot \mu \rvert$ over all dominant weights
@@ -217,8 +354,11 @@ assert len(g2_adj.orthogonal_weights) == len(g2_adj.weights)
 assert len(mqtools.lowest_orbit("E7")) == 56
 assert len(mqtools.lowest_orbit("E8")) == 240
 
+# Plot the 14-dimensional G2 adjoint weight diagram (double ring at origin)
+g2_adj.plot_weights(show_chamber=True)
+
 # %% [markdown]
-# ## 4. Tensor Products and Klimyk's Algorithm
+# ## 5. Tensor Products and Klimyk's Algorithm
 #
 # The tensor product of two irreducible representations
 # $R_\Lambda \otimes R_{\Lambda'}$ decomposes into irreducible summands via the
@@ -229,7 +369,7 @@ assert len(mqtools.lowest_orbit("E8")) == 240
 # $$\begin{equation}
 # R_\Lambda \otimes R_{\Lambda'} = \sum_{\mu \in \Pi(\Lambda)}
 # m_\Lambda(\mu)\,\det(w)\, R_{w(\mu + \Lambda' + \rho) - \rho},
-# \tag{4}
+# \tag{5}
 # \end{equation}$$
 #
 # where terms stabilizing the boundary of the shifted Weyl chamber
@@ -265,17 +405,17 @@ print("SU(3) + SU(2) + U(1) (3, 2)_{+1} x (3bar, 2)_{-1} =", sm_prod)
 assert sm_prod.dimension == 6 * 6 == 36
 
 # %% [markdown]
-# ## 5. Maximal Regular, Special ($S$-), and Non-Semisimple Embeddings
+# ## 6. Maximal Regular, Special ($S$-), and Non-Semisimple Embeddings
 #
 # Maximal subalgebras $\mathfrak{h} \subset \mathfrak{g}$ fall into two classes
 # in Dynkin's classification:
 #
 # 1. **Regular subalgebras (`type="R"`)**: root subsystems of $\mathfrak{g}$,
-#    constructed by deleting a node with prime Kac label from the extended
-#    Dynkin diagram $\mathfrak{g}^{(1)}$ (semisimple regular subalgebras of
-#    equal rank) or deleting a node from the ordinary Dynkin diagram of
-#    $\mathfrak{g}$ while adjoining the orthogonal $\mathfrak{u}(1)$ generator
-#    (non-semisimple regular subalgebras).
+#    constructed via Borel--de Siebenthal theory by deleting a node with prime
+#    Kac mark from the extended Dynkin diagram $\mathfrak{g}^{(1)}$ (semisimple
+#    regular subalgebras of equal rank) or deleting a node from the ordinary
+#    Dynkin diagram of $\mathfrak{g}$ while adjoining the orthogonal
+#    $\mathfrak{u}(1)$ generator (non-semisimple regular subalgebras).
 # 2. **Special $S$-subalgebras (`type="S"`)**: embeddings whose simple roots are
 #    linear combinations of simple roots of $\mathfrak{g}$ that do not form a
 #    closed sub-root system, classified into sporadic exceptional embeddings and
@@ -289,7 +429,7 @@ assert sm_prod.dimension == 6 * 6 == 36
 # \mu_{\mathfrak{h}} = P\,\mu_{\mathfrak{g}}, \qquad
 # \left. R_\Lambda \right|_{\mathfrak{h}} = \bigoplus_{\lambda}
 # c_{\Lambda}^{\lambda}\, R_{\lambda}^{(\mathfrak{h})}.
-# \tag{5}
+# \tag{6}
 # \end{equation}$$
 
 # %%
@@ -326,6 +466,16 @@ print(
 print(
     "27 under E6 -> F4 (S):",
     rep_27.branch_to("F4", embedding_type="S").names,
+)
+
+# Visualize Borel--de Siebenthal deletion of node 4 (a_4 = 3) on E6^(1)
+mqtools.plot_dynkin(
+    "E6",
+    affine=True,
+    show_indices=True,
+    marks=True,
+    removed_nodes=4,
+    title="Borel-de Siebenthal Deletion: E6^(1) \\ {alpha_4} -> A2 + A2 + A2",
 )
 
 # %%
@@ -368,7 +518,7 @@ print("SU(15) 224 -> SU(5) + SU(3):", b_15_adj, "->", b_15_adj.names)
 assert b_15_fund.dimension == 15 and b_15_adj.dimension == 224
 
 # %% [markdown]
-# ## 6. Non-Maximal Chains, Diagonal Contractions, and High-Rank Families
+# ## 7. Non-Maximal Chains, Diagonal Contractions, and Branching Trees
 #
 # Physical symmetry-breaking patterns frequently traverse several intermediate
 # subalgebras, drop abelian $\mathfrak{u}(1)$ factors, or lock identical
@@ -382,13 +532,13 @@ assert b_15_fund.dimension == 15 and b_15_adj.dimension == 224
 # P_{\mathfrak{g} \to \mathfrak{h}_k} =
 # P_{\mathfrak{h}_{k-1} \to \mathfrak{h}_k} \cdots
 # P_{\mathfrak{h}_1 \to \mathfrak{h}_2}\, P_{\mathfrak{g} \to \mathfrak{h}_1}.
-# \tag{6}
+# \tag{7}
 # \end{equation}$$
 #
-# This enables direct multi-step branching across grand unified chains,
-# automatic $\mathfrak{u}(1)$ truncation, diagonal contractions across arbitrary
-# identical factors, and dynamic generation of special embeddings for high-rank
-# classical algebras beyond static lookup tables.
+# Multi-step decompositions can also be rendered directly as layered genealogy
+# trees via `plot_branching` (or `rep.plot_branching([...])`), tracking how each
+# intermediate irreducible representation splits at subsequent symmetry-breaking
+# stages.
 
 # %%
 # 1. Grand unified chain E6 -> SO(10)+U(1) -> SU(5)+U(1)^2 -> SU(3)+SU(2)+U(1)^3
@@ -421,6 +571,16 @@ assert (
     == e6_to_su3_su2_spec.dimension
     == e6_to_su3_su2_gg.dimension
     == 27
+)
+
+# Visualize the full E6 -> SO(10) -> SU(5) -> SU(3) + SU(2) branching tree
+rep_27.plot_branching(
+    ["SO(10)", "SU(5)", "SU(3) + SU(2)"],
+    show_dims=True,
+    title=(
+        "Grand Unified Branching Tree: "
+        "E6 (27) -> SO(10) -> SU(5) -> SU(3)+SU(2)"
+    ),
 )
 
 # %%
@@ -478,7 +638,7 @@ print("SU(35) 35 -> SU(7) + SU(5):", b_a34, "->", b_a34.names)
 assert b_a34.dimension == 35
 
 # %% [markdown]
-# ## 7. Weyl Characters, Haar Integration, and Symmetry Identification
+# ## 8. Weyl Characters, Haar Integration, and Symmetry Identification
 #
 # In torus fugacities $z = (z_1, \dots, z_r) \in (\mathbb{C}^\times)^r$, the
 # character $\chi_\Lambda(z)$ of an irreducible representation $R_\Lambda$ sums
@@ -487,7 +647,7 @@ assert b_a34.dimension == 35
 # $$\begin{equation}
 # \chi_\Lambda(z) = \sum_{\mu \in \Pi(\Lambda)} m_\Lambda(\mu)
 # \prod_{i=1}^r z_i^{\mu_i}.
-# \tag{7}
+# \tag{8}
 # \end{equation}$$
 #
 # The multiplicity of gauge-invariant singlets in any representation with
@@ -502,7 +662,7 @@ assert b_a34.dimension == 35
 # \frac{dz_i}{2\pi i\, z_i}\, \Delta_+(z)\,\chi_R(z)
 # = [z^0]\left(\chi_R(z)\,\prod_{\alpha \in \Delta^+}
 # \bigl(1 - z^\alpha\bigr)\right).
-# \tag{8}
+# \tag{9}
 # \end{equation}$$
 
 # %%
