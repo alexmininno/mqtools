@@ -8,7 +8,6 @@ Fayet--Iliopoulos (FI) deformations preserving the Higgs branch dimension.
 from __future__ import annotations
 
 import copy
-import warnings
 from collections import deque
 from collections.abc import Generator, Sequence
 from itertools import combinations
@@ -16,7 +15,9 @@ from itertools import combinations
 import networkx as nx
 
 from ..generation.dynkin import DynkinDiagram
+from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver, QuiverNode
+from ..utils import _emit_user_warning
 from .base import (
     BaseDeformer,
     SubtractionMatch,
@@ -100,6 +101,26 @@ class QuiverDeformer(BaseDeformer):
             include_finite=True,
             templates=templates,
         )
+        if (
+            templates is None
+            and any(nm == "C2" for nm, _ in resolved_templates)
+            and any(
+                d.get("weight", 1) == 2
+                and isinstance(d.get("weight", 1), int)
+                and not isinstance(d.get("weight", 1), bool)
+                for _u, _v, d in self.quiver.graph.edges(data=True)
+            )
+        ):
+            resolved_templates = [
+                *resolved_templates,
+                (
+                    "C2",
+                    Quiver(
+                        [QuiverNode(rank=2), QuiverNode(rank=1)],
+                        [(0, 1, 2)],
+                    ),
+                ),
+            ]
         if not resolved_templates:
             return
 
@@ -578,8 +599,22 @@ class QuiverDeformer(BaseDeformer):
                     f"FI node {idx} ({nd}) must be a unitary gauge node."
                 )
 
-        orig_hb = q0.dim_hb()
+        orig_hb = _dim_hb(q0, warn=False)
         final_res: Quiver | None = None
+
+        def _hb_ok(cand_q: Quiver) -> bool:
+            """Check Higgs branch dimension conservation when `check_hb` is set.
+
+            Args:
+                cand_q (Quiver): Candidate deformed quiver.
+
+            Returns:
+                bool: `True` when `not check_hb` or `cand_q` matches `orig_hb`.
+            """
+            if not check_hb:
+                return True
+            cand_hb = _dim_hb(cand_q, warn=False)
+            return orig_hb is not None and cand_hb == orig_hb
 
         if len(nodes_seq) == 2:
             u, v = nodes_seq
@@ -601,7 +636,7 @@ class QuiverDeformer(BaseDeformer):
                 )
                 if step_out is not None:
                     cand, _ = step_out
-                    if not check_hb or cand.dim_hb() == orig_hb:
+                    if _hb_ok(cand):
                         final_res = cand
             elif r_u == 2 * r_v or r_v == 2 * r_u:
                 u_small, v_large = (v, u) if r_u == 2 * r_v else (u, v)
@@ -614,7 +649,7 @@ class QuiverDeformer(BaseDeformer):
                     )
                     if step_out is not None:
                         cand, _ = step_out
-                        if not check_hb or cand.dim_hb() == orig_hb:
+                        if _hb_ok(cand):
                             final_res = cand
                             break
             else:
@@ -663,7 +698,7 @@ class QuiverDeformer(BaseDeformer):
                             )
                             if step2 is not None:
                                 cand, _ = step2
-                                if not check_hb or cand.dim_hb() == orig_hb:
+                                if _hb_ok(cand):
                                     final_res = cand
                                     break
 
@@ -705,7 +740,7 @@ class QuiverDeformer(BaseDeformer):
                     )
                     if step2 is not None:
                         cand, _ = step2
-                        if not check_hb or cand.dim_hb() == orig_hb:
+                        if _hb_ok(cand):
                             final_res = cand
                             break
 
@@ -792,13 +827,13 @@ class QuiverDeformer(BaseDeformer):
                     )
                     if s3 is not None:
                         cand, _ = s3
-                        if not check_hb or cand.dim_hb() == orig_hb:
+                        if _hb_ok(cand):
                             final_res = cand
 
         if final_res is None:
             raise ValueError(
                 f"No valid FI deformation preserving the Higgs branch "
-                f"(dim_hb={int(orig_hb)}) found for fi_nodes={nodes_seq}."
+                f"(dim_hb={orig_hb}) found for fi_nodes={nodes_seq}."
             )
 
         if reset_flags:
@@ -830,6 +865,7 @@ class QuiverDeformer(BaseDeformer):
         rank_limit: int | None = None,
         keep_connected: bool = False,
         include_affine: bool = True,
+        warn: bool | None = None,
     ) -> Quiver | None:
         """Perform a scaled template subtraction or multi-node FI deformation.
 
@@ -881,6 +917,9 @@ class QuiverDeformer(BaseDeformer):
                 `subquiver` by `str` or `int`. Defaults to `False`.
             include_affine (bool): Whether to include affine templates when
                 resolving `subquiver` by `str` or `int`. Defaults to `True`.
+            warn (bool | None, optional): Per-call override for diagnostic
+                rebalancing `MqtoolsWarning` (`UserWarning`) notices. When
+                `None`, inherits `self.warn`. Defaults to `None`.
 
         Returns:
             Quiver | None: The deformed `Quiver`, or `None` if `check_hb`
@@ -917,6 +956,7 @@ class QuiverDeformer(BaseDeformer):
                 matches[subquiver],
                 check_hb=check_hb,
                 freeze_rebalancing=freeze_rebalancing,
+                warn=warn,
             )
         elif isinstance(subquiver, str):
             matches = self.find_subtractions(
@@ -944,6 +984,7 @@ class QuiverDeformer(BaseDeformer):
                 matched,
                 check_hb=check_hb,
                 freeze_rebalancing=freeze_rebalancing,
+                warn=warn,
             )
         elif isinstance(subquiver, dict):
             if template is None:
@@ -987,12 +1028,13 @@ class QuiverDeformer(BaseDeformer):
                     matches[0],
                     check_hb=check_hb,
                     freeze_rebalancing=freeze_rebalancing,
+                    warn=warn,
                 )
         else:
             raise ValueError(f"Unsupported deformation target {subquiver!r}.")
 
         result = copy.deepcopy(self.quiver)
-        dim_hb_orig = self.quiver.dim_hb()
+        dim_hb_orig = _dim_hb(self.quiver, warn=False)
 
         # 1. Rank Subtraction (scaled by eff_mult)
         for q_idx, t_idx in node_map.items():
@@ -1031,12 +1073,14 @@ class QuiverDeformer(BaseDeformer):
 
             if diff > 0:
                 if diff % eff_mult != 0:
-                    warnings.warn(
+                    eff_warn = self.warn if warn is None else warn
+                    _emit_user_warning(
                         (
                             f"Rebalancing edge weight discrepancy: diff {diff}"
                             " is not divisible by multiplier "
                             f"{eff_mult}."
                         ),
+                        warn=eff_warn,
                         stacklevel=2,
                     )
 
@@ -1044,7 +1088,9 @@ class QuiverDeformer(BaseDeformer):
                 if weight > 0:
                     result.graph.add_edge(i, um_idx, weight=weight)
 
-        if check_hb and result.dim_hb() != dim_hb_orig:
+        if check_hb and (
+            dim_hb_orig is None or _dim_hb(result, warn=False) != dim_hb_orig
+        ):
             return None
 
         # Cleanup

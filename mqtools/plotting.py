@@ -422,12 +422,18 @@ def _draw_self_loop(
     ax.add_patch(patch)
 
     label_extra_pt = 0.0
-    if weight not in (1, (1, 1)):
-        w_str = (
-            f"{weight[0]},{weight[1]}"
-            if isinstance(weight, tuple)
-            else str(weight)
-        )
+    if weight not in (1, (1, 1), (1, 1, 1)):
+        if isinstance(weight, tuple):
+            if len(weight) == 3:
+                w_str = (
+                    f"{weight[0]}x({weight[1]},{weight[2]})"
+                    if weight[0] > 1
+                    else f"{weight[1]},{weight[2]}"
+                )
+            else:
+                w_str = f"{weight[0]},{weight[1]}"
+        else:
+            w_str = str(weight)
         eff_fs = max(font_size - 1, 6)
         lbl_dist = d_center + r_loop + 0.55 * eff_fs + 2.0
         ax.annotate(
@@ -1006,16 +1012,28 @@ def plot_quiver(
     for txt in lbl_artists.values():
         txt.set_zorder(4)
 
+    from .physics import _unpack_edge_weight
+
     edge_labels: dict[tuple[int, int], Any] = {}
     for u, v, d in quiver.graph.edges(data=True):
         if u == v:
             continue
         w = d.get("weight", 1)
         if isinstance(w, tuple):
-            if w != (1, 1):
-                edge_labels[(u, v)] = (
-                    f"({w[0]},{w[1]})" if w[1] != 1 else str(w[0])
-                )
+            nu = quiver.graph.nodes[u]["data"]
+            nv = quiver.graph.nodes[v]["data"]
+            mult, q_u, q_v = _unpack_edge_weight(
+                w, u, v, nu.is_flavor, nv.is_flavor
+            )
+            if (q_u, q_v) != (1, 1):
+                if len(w) == 2 and q_v == 1:
+                    edge_labels[(u, v)] = str(q_u)
+                elif mult > 1:
+                    edge_labels[(u, v)] = f"{mult}x({q_u},{q_v})"
+                else:
+                    edge_labels[(u, v)] = f"({q_u},{q_v})"
+            elif mult > 1:
+                edge_labels[(u, v)] = mult
         elif isinstance(w, (int, float)) and w > 1:
             edge_labels[(u, v)] = w
 

@@ -2081,7 +2081,9 @@ class AffineDiagramHomomorphism:
                 f"{len(self.nodes)} for extended {self.algebra!r}."
             )
 
-        g_quiv = nx.Graph()
+        from ..physics import _unpack_edge_weight
+
+        g_quiv = nx.DiGraph()
         for u in q_nodes:
             g_quiv.add_node(u)
         for u, v, data in quiver.edges(data=True):
@@ -2089,24 +2091,34 @@ class AffineDiagramHomomorphism:
                 raise ValueError(
                     "Extended Dynkin diagrams do not have self-loops."
                 )
+            u_i, v_i = int(u), int(v)
             w_raw = data.get("weight", 1)
             q_pair = data.get("charges")
-            bond_w = (
-                max(abs(int(q_pair[0])), abs(int(q_pair[1])))
-                if q_pair is not None
-                else abs(int(w_raw))
+            if q_pair is not None:
+                c_u, c_v = abs(int(q_pair[0])), abs(int(q_pair[1]))
+                oriented = c_u != c_v
+            else:
+                w_mult, q_u, q_v = _unpack_edge_weight(w_raw, u_i, v_i)
+                c_u = w_mult * abs(q_u)
+                c_v = w_mult * abs(q_v)
+                oriented = abs(q_u) != abs(q_v)
+            bond_w = max(c_u, c_v)
+            g_quiv.add_edge(
+                u_i, v_i, bond=bond_w, oriented=oriented, pair=(c_u, c_v)
             )
-            g_quiv.add_edge(int(u), int(v), bond=bond_w)
+            g_quiv.add_edge(
+                v_i, u_i, bond=bond_w, oriented=oriented, pair=(c_v, c_u)
+            )
 
-        for cc in nx.connected_components(g_quiv):
+        for cc in nx.weakly_connected_components(g_quiv):
             g_scale = math.gcd(*(int(n_dict[u]) for u in cc))
             if g_scale < 1:
                 raise ValueError("Quiver node ranks must be positive integers.")
             for u in cc:
                 g_quiv.nodes[u]["mark"] = int(n_dict[u]) // g_scale
 
-        # Each simple component in mqtools.affine_dynkin_quiver uses either
-        # Kac marks (A, C, D, E) or dual Kac comarks (B, F4, G2).
+        # Each simple component in mqtools.affine_dynkin_quiver uses dual Kac
+        # comarks (or standard Kac marks for legacy/custom inputs).
         comp_mark_options: list[list[tuple[int, ...]]] = []
         comp_aff_mats: list[np.ndarray] = []
         for comp in self.components:
@@ -2136,7 +2148,7 @@ class AffineDiagramHomomorphism:
         best_map: dict[int, int] | None = None
         best_vec: tuple[int, ...] | None = None
         for marks_choice in itertools.product(*comp_mark_options):
-            g_cartan = nx.Graph()
+            g_cartan = nx.DiGraph()
             for comp_nodes, aff_mat, m_vec in zip(
                 self.component_node_ranges,
                 comp_aff_mats,
@@ -2149,19 +2161,31 @@ class AffineDiagramHomomorphism:
                 for i in range(m_cnt):
                     for j in range(i + 1, m_cnt):
                         if aff_mat[i, j] != 0 or aff_mat[j, i] != 0:
-                            bond = max(
-                                abs(int(aff_mat[i, j])),
-                                abs(int(aff_mat[j, i])),
+                            aij = abs(int(aff_mat[i, j]))
+                            aji = abs(int(aff_mat[j, i]))
+                            bond = max(aij, aji)
+                            g_cartan.add_edge(
+                                comp_nodes[i],
+                                comp_nodes[j],
+                                bond=bond,
+                                pair=(aij, aji),
                             )
                             g_cartan.add_edge(
-                                comp_nodes[i], comp_nodes[j], bond=bond
+                                comp_nodes[j],
+                                comp_nodes[i],
+                                bond=bond,
+                                pair=(aji, aij),
                             )
 
-            matcher = isomorphism.GraphMatcher(
+            matcher = isomorphism.DiGraphMatcher(
                 g_quiv,
                 g_cartan,
                 node_match=lambda a, b: a["mark"] == b["mark"],
-                edge_match=lambda a, b: a["bond"] == b["bond"],
+                edge_match=lambda a, b: (
+                    a["pair"] == b["pair"]
+                    if a["oriented"]
+                    else a["bond"] == b["bond"]
+                ),
             )
             for mapping in matcher.isomorphisms_iter():
                 cand = {int(u): int(mapping[u]) for u in q_nodes}

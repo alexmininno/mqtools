@@ -38,7 +38,7 @@ def hilbert_series(
     subgroup: str | list | bool | None = None,
     generators: list | None = None,
     wreathed: bool | str | list | None = False,
-    max_flux: int | None = None,
+    max_flux: int | dict[int, int] | None = None,
     decoupling_node: int | bool | None = None,
     double_charge: bool = False,
     max_mem_gb: float = 0.0,
@@ -51,8 +51,9 @@ def hilbert_series(
     slansky: bool = False,
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
+    warn: bool = True,
     **kwargs,
-) -> list | SeriesResult | tuple:
+) -> list | SeriesResult | tuple | None:
     """Evaluate the Hilbert series of the Coulomb, Higgs, or both branches.
 
     Dispatches the evaluation of the moduli space Hilbert series for a
@@ -104,12 +105,14 @@ def hilbert_series(
         wreathed (bool | str | list | None, optional): If True (or a group
             specification), evaluates the wreathed Hilbert series on the
             requested branch(es). Defaults to False.
-        max_flux (int | None, optional): Explicit upper bound `M` on the
-            magnetic lattice truncation `[-M, M]^(r_i)` on the Coulomb branch.
-            Defaults to None.
+        max_flux (int | dict[int, int] | None, optional): Uniform magnetic
+            flux cutoff, per-node `{node_idx: bound}` mapping, or `None` for
+            automatic lacing-scaled per-node bounds on the Coulomb branch.
+            Defaults to `None`.
         decoupling_node (int | bool | None, optional): Node index (or boolean
-            selector) at which the overall U(1) gauge factor is decoupled.
-            Defaults to None.
+            selector) at which an overall `U(1)` gauge factor is decoupled,
+            preferring a long `U(N)` cut-vertex when auto-selected. Defaults
+            to `None`.
         double_charge (bool, optional): If True, rescales the R-charge
             grading `t -> t^2` so half-integer conformal dimensions map to
             integer powers. Defaults to False.
@@ -138,12 +141,17 @@ def hilbert_series(
             None.
         fugacities (dict | Sequence | None, optional): Custom fugacity names or
             symbols for refined nodes. Defaults to None.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            (`UserWarning`) notices when encountering non-Lagrangian edges,
+            incomplete Higgsing, or mixed orthosymplectic-unitary refinement.
+            Defaults to `True`.
         **kwargs: Additional keyword arguments forwarded to the underlying
             branch evaluator.
 
     Returns:
-        list | SeriesResult | tuple: The evaluated Hilbert series as a
-        coefficient list or `SeriesResult` for a single branch, or a 2-tuple
+        list | SeriesResult | tuple | None: The evaluated Hilbert series as a
+        coefficient list or `SeriesResult` for a single branch (or `None` with
+        a `UserWarning` when the Higgs branch is undefined), or a 2-tuple
         `(hs_coulomb, hs_higgs)` when `branch` is `"both"` or `"all"`.
 
     Raises:
@@ -230,6 +238,7 @@ def hilbert_series(
                 force_dfs=force_dfs,
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
+                warn=warn,
                 **kwargs,
             )
         else:
@@ -248,6 +257,7 @@ def hilbert_series(
                 force_dfs=force_dfs,
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
+                warn=warn,
                 **kwargs,
             )
         if b in (
@@ -276,6 +286,7 @@ def hilbert_series(
             slansky=slansky,
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
+            warn=warn,
             **kwargs,
         )
     else:
@@ -292,6 +303,7 @@ def hilbert_series(
             slansky=slansky,
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
+            warn=warn,
             **kwargs,
         )
     if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):

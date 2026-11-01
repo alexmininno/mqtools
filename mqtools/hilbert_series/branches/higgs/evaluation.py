@@ -16,6 +16,7 @@ from mqtools.liealgebras.characters import (
     haar_measure,
     irrep_character,
 )
+from mqtools.utils import _emit_user_warning
 
 from .utils import ResPoly, get_dynkin
 
@@ -184,6 +185,8 @@ def _evaluate_hs_higgs(
     slansky=False,
     decoupling_node=None,
     double_charge: bool = False,
+    *,
+    warn: bool = True,
 ):
     """Evaluates the Higgs branch Hilbert series via Molien--Weyl integration.
 
@@ -219,11 +222,22 @@ def _evaluate_hs_higgs(
         double_charge (bool, optional): If True, rescales `t^(1/2) -> t` so
             half-hypermultiplet weights have integer degree 1. Defaults to
             False.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when returning `None`. Defaults to `True`.
 
     Returns:
-        SeriesResult or list: The Hilbert series evaluated as a formal expansion
-            in the fugacity `t`.
+        SeriesResult | list | None: The Hilbert series evaluated as a formal
+            expansion in the fugacity `t`, or `None` when the quiver is
+            non-Lagrangian or not completely Higgsed.
     """
+    from mqtools.physics import _diagnose_higgs_branch
+
+    hb_val, hb_reason = _diagnose_higgs_branch(quiver)
+    if hb_val is None:
+        if hb_reason is not None:
+            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
+        return None
+
     if verbose:
         print(
             f"Evaluating Higgs branch Hilbert series (order={order}, "
@@ -373,40 +387,49 @@ def _evaluate_hs_higgs(
 
     any_refined = len(flavor_vars) > 0
 
-    # U(1) decoupling early (only for unframed pure unitary quivers with unit
-    # charges, unless explicitly controlled by decoupling_node)
-    from mqtools.physics import _has_non_unit_charges, _unpack_edge_weight
+    # U(1) decoupling early (whenever a cycle-consistent 1D abelian gauge
+    # subgroup decouples on an unframed pure unitary quiver, unless explicitly
+    # disabled by decoupling_node=False)
+    from mqtools.hilbert_series.branches.coulomb.utils import (
+        _select_auto_decoupling_node,
+    )
+    from mqtools.physics import (
+        _compute_gauge_lacing_ratios,
+        _has_decoupled_u1,
+        _unpack_edge_weight,
+    )
 
     x_decouple = None
     decouple_node_idx = None
-    has_flavor = len(flavor_node_indices) > 0
-    all_unitary = (
-        all(
-            quiver.graph.nodes[idx]["data"].algebra == "U"
-            for idx in gauge_node_indices
-        )
-        and len(gauge_node_indices) > 0
-    )
-    non_unit_charges = _has_non_unit_charges(quiver)
     should_decouple = (
         decoupling_node is not False
-        and not has_flavor
-        and all_unitary
-        and not non_unit_charges
+        and _has_decoupled_u1(quiver)
         and bool(gauge_vars)
     )
     if should_decouple:
+        _, _, components = _compute_gauge_lacing_ratios(quiver)
+        consistent_nodes = {u for comp, ok in components if ok for u in comp}
         if (
             isinstance(decoupling_node, int)
             and not isinstance(decoupling_node, bool)
             and decoupling_node in node_to_vars
+            and decoupling_node in consistent_nodes
         ):
             _na_v, u1_v = node_to_vars[decoupling_node]
             if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
                 x_decouple = u1_v
                 decouple_node_idx = decoupling_node
         if x_decouple is None:
+            auto_idx = _select_auto_decoupling_node(quiver)
+            if auto_idx is not None and auto_idx in node_to_vars:
+                _na_v, u1_v = node_to_vars[auto_idx]
+                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                    x_decouple = u1_v
+                    decouple_node_idx = auto_idx
+        if x_decouple is None:
             for idx in gauge_node_indices:
+                if idx not in consistent_nodes:
+                    continue
                 _na_v, u1_v = node_to_vars[idx]
                 if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
                     x_decouple = u1_v
@@ -748,6 +771,33 @@ def _evaluate_hs_higgs(
         else:
             res_orders.append(None)
 
+    for i, p in enumerate(res_orders):
+        if not p:
+            continue
+        unref_val = (
+            p.get_constant_term()
+            if not any_refined
+            else sum(p.data_dict.values())
+        )
+        if isinstance(unref_val, (int, float, complex, sp.Number)):
+            real_v = (
+                complex(unref_val).real
+                if isinstance(unref_val, complex)
+                else float(unref_val)
+            )
+            if real_v < -1e-7:
+                t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
+                _emit_user_warning(
+                    "Higgs branch Hilbert series contains a negative "
+                    f"unrefined coefficient ({round(real_v)}) at t^({t_deg}): "
+                    "F-term syzygy over-subtraction indicates incomplete "
+                    "Higgsing on a subquiver, so the Molien--Weyl integral is "
+                    "not physically valid.",
+                    warn=warn,
+                    stacklevel=3,
+                )
+                return None
+
     if as_list:
         out_list = []
         for p in res_orders:
@@ -845,7 +895,11 @@ def _evaluate_hs_higgs_twisted_element(
             or if nodes within a cycle have mismatched algebras, dimensions,
             ranks, or flavor status.
     """
-    from mqtools.physics import _has_non_unit_charges, _unpack_edge_weight
+    from mqtools.physics import (
+        _compute_gauge_lacing_ratios,
+        _has_decoupled_u1,
+        _unpack_edge_weight,
+    )
 
     sorted_indices = sorted(quiver.graph.nodes())
     gauge_node_indices = [
@@ -1077,27 +1131,19 @@ def _evaluate_hs_higgs_twisted_element(
     # Overall U(1) decoupling
     x_decouple = None
     decouple_cycle = None
-    has_flavor = len(flavor_node_indices) > 0
-    all_unitary = (
-        all(
-            quiver.graph.nodes[idx]["data"].algebra == "U"
-            for idx in gauge_node_indices
-        )
-        and len(gauge_node_indices) > 0
-    )
-    non_unit_charges = _has_non_unit_charges(quiver)
     should_decouple = (
         decoupling_node is not False
-        and not has_flavor
-        and all_unitary
-        and not non_unit_charges
+        and _has_decoupled_u1(quiver)
         and bool(gauge_vars)
     )
     if should_decouple:
+        _, _, components = _compute_gauge_lacing_ratios(quiver)
+        consistent_nodes = {u for comp, ok in components if ok for u in comp}
         if (
             isinstance(decoupling_node, int)
             and not isinstance(decoupling_node, bool)
             and decoupling_node in node_to_cycle
+            and decoupling_node in consistent_nodes
         ):
             cand_cyc = node_to_cycle[decoupling_node]
             if cand_cyc in cycle_to_vars:
@@ -1109,6 +1155,8 @@ def _evaluate_hs_higgs_twisted_element(
         if x_decouple is None:
             sorted_cycles = sorted(gauge_cycles, key=lambda c: (len(c), c[0]))
             for cyc in sorted_cycles:
+                if cyc[0] not in consistent_nodes:
+                    continue
                 _na_v, u1_v = cycle_to_vars[cyc]
                 if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
                     x_decouple = u1_v
@@ -1661,6 +1709,8 @@ def _average_twisted_hs_higgs(
     slansky: bool = False,
     decoupling_node=None,
     double_charge: bool = False,
+    *,
+    warn: bool = True,
 ):
     """Average the twisted Higgs branch Hilbert series over `Gamma`.
 
@@ -1693,15 +1743,27 @@ def _average_twisted_hs_higgs(
             or boolean flag for overall U(1) decoupling. Defaults to None.
         double_charge (bool, optional): If True, rescales `t^(1/2) -> t`.
             Defaults to False.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
+            (`UserWarning`) when returning `None` or when `decoupling_node`
+            breaks wreathed symmetry. Defaults to `True`.
 
     Returns:
-        SeriesResult | list: The wreathed Higgs branch Hilbert series.
+        SeriesResult | list | None: The wreathed Higgs branch Hilbert series,
+            or `None` when the quiver is non-Lagrangian or not completely
+            Higgsed.
     """
-    import logging
+    import multiprocessing as mp
 
     from tqdm import tqdm
 
     from mqtools.hilbert_series.utils.factorization import get_best_cut_vertex
+    from mqtools.physics import _diagnose_higgs_branch
+
+    hb_val, hb_reason = _diagnose_higgs_branch(quiver)
+    if hb_val is None:
+        if hb_reason is not None:
+            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
+        return None
 
     sorted_indices = sorted(quiver.graph.nodes())
     gauge_node_indices = [
@@ -1757,11 +1819,12 @@ def _average_twisted_hs_higgs(
             if cv in fixed_unitary
             else (fixed_unitary[0] if fixed_unitary else cv)
         )
-        logging.warning(
-            "Decoupling node %s breaks the symmetry of the wreathed group. "
-            "Defaulting to decoupling at the pivotal node %s.",
-            decoupling_node,
-            fallback,
+        _emit_user_warning(
+            f"Decoupling node {decoupling_node} breaks the symmetry of the "
+            f"wreathed group. Defaulting to decoupling at the pivotal node "
+            f"{fallback}.",
+            warn=warn,
+            stacklevel=3,
         )
         eff_decouple = fallback
     elif eff_decouple is None or eff_decouple is True:
@@ -1794,7 +1857,12 @@ def _average_twisted_hs_higgs(
         ],
     ] = {}
 
-    for i_g, g in enumerate(tqdm(group_list, desc="Evaluating group elements")):
+    disable_bar = (
+        len(group_list) <= 1 or mp.current_process().name != "MainProcess"
+    )
+    for i_g, g in enumerate(
+        tqdm(group_list, desc="Evaluating group elements", disable=disable_bar)
+    ):
         c_key = conj_keys[i_g]
         if c_key in class_cache:
             res_g, f_vars, node_fugs, is_ref = class_cache[c_key]
@@ -1835,6 +1903,33 @@ def _average_twisted_hs_higgs(
             )
         else:
             res_orders.append(None)
+
+    for i, p in enumerate(res_orders):
+        if not p:
+            continue
+        unref_val = (
+            p.get_constant_term()
+            if not any_refined
+            else sum(p.data_dict.values())
+        )
+        if isinstance(unref_val, (int, float, complex, sp.Number)):
+            real_v = (
+                complex(unref_val).real
+                if isinstance(unref_val, complex)
+                else float(unref_val)
+            )
+            if real_v < -1e-7:
+                t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
+                _emit_user_warning(
+                    "Wreathed Higgs branch Hilbert series contains a negative "
+                    f"unrefined coefficient ({round(real_v)}) at t^({t_deg}): "
+                    "F-term syzygy over-subtraction indicates incomplete "
+                    "Higgsing on a subquiver, so the Molien--Weyl integral is "
+                    "not physically valid.",
+                    warn=warn,
+                    stacklevel=3,
+                )
+                return None
 
     def _to_exact_scalar(val: float | complex) -> int | sp.Expr:
         """Convert a numerical constant term to an exact integer or rational.

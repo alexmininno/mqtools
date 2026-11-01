@@ -37,7 +37,12 @@
 # Consequently, `.dim_cb`, `.dim_hb`, `.status`, `.excess`, and
 # `.hilbert_series()` evaluate directly on any induced subgraph, while
 # `.node_indices` records its parent vertex embedding and
-# `.get_quiver(ranks=...)` detaches an independent `Quiver`.
+# `.get_quiver(ranks=...)` detaches an independent `Quiver`. Because unframed
+# induced subquivers often satisfy $n_H - n_V < 0$ (or carry `'Bad'`/`'Ugly'`
+# nodes), calling `.dim_hb`, `mqtools.dim_hb(sq)`, or `.hilbert_series()` emits
+# an `mqtools.MqtoolsWarning` (`UserWarning`); pass `warn=False` or wrap
+# subgraph scans in `with mqtools.mute_warnings():` to suppress `stderr`
+# warnings during automated searches and database exports.
 
 # %%
 import mqtools
@@ -63,6 +68,14 @@ assert len(disc_all) == (2**e6_aff.n) - 1
 # Every SubQuiver is a full Quiver carrying its parent node_indices
 sample_sq = conn_k3[0]
 detached_unit = sample_sq.get_quiver(ranks=1)
+
+# Mute incomplete-Higgsing warnings when scanning dim_hb across all subquivers:
+with mqtools.mute_warnings():
+    defined_hb_subquivers = [
+        sq for sq in conn_k3 if sq.higgs_dim is not None
+    ]
+assert mqtools.dim_hb(sample_sq, warn=False) is None
+assert len(defined_hb_subquivers) <= len(conn_k3)
 print(
     "Sample k=3 SubQuiver:",
     f"indices={sample_sq.node_indices},",
@@ -155,7 +168,7 @@ print(
     g2_aff.available_subtractions().transitions,
 )
 assert framed_a2.available_subtractions().transitions == ["A2^(1)"]
-assert f4_aff.available_subtractions().transitions == ["A1^(1)", "F4^(1)"]
+assert f4_aff.available_subtractions().transitions == ["F4^(1)"]
 assert g2_aff.available_subtractions().transitions == ["G2^(1)"]
 
 mqtools.plot_quivers(
@@ -204,7 +217,12 @@ mqtools.plot_quivers(
 # `SubtractionMatchList` supporting dictionary-style slice lookup
 # (`matches["D5"]`), membership tests (`"D5" in matches`), `.transitions`,
 # `.delta_cb`, `.delta_hb`, `.summary()`, `.filter()`, and batch evaluation via
-# `.quivers`.
+# `.quivers`. If a manual subtraction (`QuiverDeformer`, `deform_quiver`,
+# `q.deform`, `subtract_quiver`, or `quotient_subtract`) encounters an excess
+# deficit $e_i(Q) - e_i(Q \setminus m T)$ not divisible by $m$, it emits an
+# `mqtools.MqtoolsWarning`; pass `warn=False` or use
+# `with mqtools.mute_warnings():` to silence rebalancing diagnostics in batch
+# deformation pipelines.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)

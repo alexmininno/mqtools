@@ -13,6 +13,7 @@ import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import networkx as nx
 
+from ..physics import dim_hb as _dim_hb
 from ..plotting import _safe_plt_show
 from ..quiver import Quiver
 from ..utils import (
@@ -402,14 +403,13 @@ class BaseDiagram:
         active_nodes = [i for i in self.graph.nodes() if i in self.theory_store]
         if not active_nodes:
             return {}
-        dims = {
-            i: (
-                int(self.theory_store[i].dim_cb())
-                if branch == "cb"
-                else int(self.theory_store[i].dim_hb())
-            )
-            for i in active_nodes
-        }
+        dims: dict[int, int] = {}
+        for i in active_nodes:
+            if branch == "cb":
+                dims[i] = int(self.theory_store[i].dim_cb())
+            else:
+                hb_v = _dim_hb(self.theory_store[i], warn=False)
+                dims[i] = 0 if hb_v is None else int(hb_v)
 
         max_dim = max(dims.values())
         min_dim = min(dims.values())
@@ -864,11 +864,15 @@ class BaseDiagram:
         min_nodes = [
             n for n in self.graph.nodes() if self.graph.out_degree(n) == 0
         ]
-        min_str = ", ".join(
-            f"Q{n} (dim_CB={self.theory_store[n].dim_cb()}, "
-            f"dim_HB={self.theory_store[n].dim_hb()})"
-            for n in min_nodes
-        )
+        min_parts = []
+        for n in min_nodes:
+            hb_v = _dim_hb(self.theory_store[n], warn=False)
+            hb_s = "N/A" if hb_v is None else str(hb_v)
+            min_parts.append(
+                f"Q{n} (dim_CB={self.theory_store[n].dim_cb()}, "
+                f"dim_HB={hb_s})"
+            )
+        min_str = ", ".join(min_parts)
         lines = [
             f"{cls_name}: {n_nodes} theories, {n_edges} transitions",
             f"Minimal theories: {min_str or 'none'}",
@@ -944,12 +948,14 @@ class BaseDiagram:
             )
             nodes_desc = ", ".join(nd.label for nd in q.nodes)
             trans_cell = out_transitions or "-"
+            hb_v = _dim_hb(q, warn=False)
+            hb_s = "N/A" if hb_v is None else str(hb_v)
             rows.append(
                 f"<tr><td style='padding:2px 8px;'><code>Q{nid}</code></td>"
                 f"<td style='padding:2px 8px;'>{role}</td>"
                 f"<td style='padding:2px 8px;'><code>{nodes_desc}</code></td>"
                 f"<td style='padding:2px 8px;'>{q.dim_cb()}</td>"
-                f"<td style='padding:2px 8px;'>{q.dim_hb()}</td>"
+                f"<td style='padding:2px 8px;'>{hb_s}</td>"
                 f"<td style='padding:2px 8px;'>{trans_cell}</td></tr>"
             )
         table = (

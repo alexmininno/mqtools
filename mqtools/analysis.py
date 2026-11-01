@@ -133,12 +133,53 @@ def get_legs_lengths(quiver: Quiver) -> list[int]:
     return sorted(lengths)
 
 
+def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
+    """Convert an undirected quiver graph into a charge-oriented `DiGraph`.
+
+    Each undirected edge `{u, v}` (`u != v`) with unpacked charges
+    `(mult, q_u, q_v)` emits two directed arcs `u -> v` with weight
+    `(mult, q_u, q_v)` (or `mult` when `q_u == q_v == 1`) and `v -> u` with
+    weight `(mult, q_v, q_u)`, making isomorphism and automorphism checks
+    invariant under arbitrary vertex relabelings.
+
+    Args:
+        graph (nx.Graph): Undirected quiver graph or subgraph.
+
+    Returns:
+        nx.DiGraph: Directed graph preserving all node attributes and
+        endpoint-ordered hypermultiplet charges.
+    """
+    from .physics import _unpack_edge_weight
+
+    dg = nx.DiGraph()
+    for n_id, n_attrs in graph.nodes(data=True):
+        dg.add_node(n_id, **n_attrs)
+
+    for u, v, data in graph.edges(data=True):
+        w = data.get("weight", 1)
+        nu = graph.nodes[u].get("data")
+        nv = graph.nodes[v].get("data")
+        is_u_fl = getattr(nu, "is_flavor", False) if nu is not None else False
+        is_v_fl = getattr(nv, "is_flavor", False) if nv is not None else False
+        mult, q_u, q_v = _unpack_edge_weight(w, u, v, is_u_fl, is_v_fl)
+        if u == v:
+            norm_w = (mult, q_u, q_u) if q_u != 1 else mult
+            dg.add_edge(u, u, weight=norm_w)
+        elif q_u == 1 and q_v == 1:
+            dg.add_edge(u, v, weight=mult)
+            dg.add_edge(v, u, weight=mult)
+        else:
+            dg.add_edge(u, v, weight=(mult, q_u, q_v))
+            dg.add_edge(v, u, weight=(mult, q_v, q_u))
+    return dg
+
+
 def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
-    r"""Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
+    """Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
 
     Encodes node algebras, dimensions, ranks, flavor flags, and optionally
-    rebalancing flags into node labels, and edge multiplicities (`weight`)
-    into edge attributes.
+    rebalancing flags into node labels, and edge multiplicities and directed
+    non-simply-laced charges into relabeling-invariant edge attributes.
 
     Args:
         quiver (Quiver): The quiver object to hash.
@@ -148,32 +189,47 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
     Returns:
         str: Hexadecimal Weisfeiler--Lehman graph hash string.
     """
-    g = quiver.graph.copy()
-    for i, data in g.nodes(data=True):
+    from .physics import _unpack_edge_weight
+
+    g_hash = nx.Graph()
+    for i, data in quiver.graph.nodes(data=True):
         node_data = data["data"]
         alg = getattr(node_data, "algebra", "U")
         dim_n = getattr(node_data, "N", node_data.rank)
-        if include_rebalancing:
-            label = (
-                f"{alg}_{dim_n}_{node_data.rank}_{node_data.is_flavor}_"
-                f"{node_data.is_rebalancing}"
-            )
+        label = f"{alg}_{dim_n}_{node_data.rank}_{node_data.is_flavor}"
+        if include_rebalancing and node_data.is_rebalancing:
+            label += "_rebal"
+        g_hash.add_node(i, label=label)
+
+    for edge_idx, (u, v, edata) in enumerate(quiver.graph.edges(data=True)):
+        w = edata.get("weight", 1)
+        nu = quiver.graph.nodes[u]["data"]
+        nv = quiver.graph.nodes[v]["data"]
+        mult, q_u, q_v = _unpack_edge_weight(
+            w, u, v, nu.is_flavor, nv.is_flavor
+        )
+        if u == v or q_u == q_v:
+            w_attr: Any = mult if q_u == 1 else f"{mult}_{q_u}_{q_v}"
+            g_hash.add_edge(u, v, weight=w_attr)
         else:
-            label = f"{alg}_{dim_n}_{node_data.rank}_{node_data.is_flavor}"
-        g.nodes[i]["label"] = label
+            sub_node = ("__nsl_edge__", edge_idx)
+            g_hash.add_node(sub_node, label=f"__nsl_mult_{mult}__")
+            g_hash.add_edge(u, sub_node, weight=f"q_{q_u}")
+            g_hash.add_edge(v, sub_node, weight=f"q_{q_v}")
+
     return nx.weisfeiler_lehman_graph_hash(
-        g, node_attr="label", edge_attr="weight"
+        g_hash, node_attr="label", edge_attr="weight"
     )
 
 
 def are_isomorphic(
     quiver1: Quiver, quiver2: Quiver, include_rebalancing: bool = True
 ) -> bool:
-    r"""Checks whether two magnetic quivers are graph-isomorphic.
+    """Checks whether two magnetic quivers are graph-isomorphic.
 
-    Compares underlying graph topologies, edge weights, node algebras,
-    dimensions, ranks, flavor flags, and optionally rebalancing flags via
-    the VF2 isomorphism algorithm.
+    Compares underlying graph topologies, edge multiplicities and directed
+    hypermultiplet charges, node algebras, dimensions, ranks, flavor flags,
+    and optionally rebalancing flags via the VF2 isomorphism algorithm.
 
     Args:
         quiver1 (Quiver): First quiver to compare.
@@ -186,9 +242,11 @@ def are_isomorphic(
     """
     if quiver1.n != quiver2.n:
         return False
+    dg1 = _to_directed_charge_graph(quiver1.graph)
+    dg2 = _to_directed_charge_graph(quiver2.graph)
     return nx.is_isomorphic(
-        quiver1.graph,
-        quiver2.graph,
+        dg1,
+        dg2,
         node_match=(
             (
                 lambda d1, d2: (
@@ -1011,8 +1069,9 @@ def get_symmetries(quiver: Quiver) -> SymmetryGroup:
         """
         return e1.get("weight", 1) == e2.get("weight", 1)
 
-    matcher = isomorphism.GraphMatcher(
-        quiver.graph, quiver.graph, node_match=node_match, edge_match=edge_match
+    dg = _to_directed_charge_graph(quiver.graph)
+    matcher = isomorphism.DiGraphMatcher(
+        dg, dg, node_match=node_match, edge_match=edge_match
     )
 
     group_cycles = []

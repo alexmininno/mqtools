@@ -1164,7 +1164,8 @@ class BranchingEngine:
         if BranchingEngine._dict_specials_cache is None:
             import json
             import os
-            import warnings
+
+            from ..utils import _emit_user_warning
 
             cache_path = os.path.join(
                 os.path.dirname(__file__), "special_embeddings.json"
@@ -1173,7 +1174,7 @@ class BranchingEngine:
                 with open(cache_path) as f:
                     BranchingEngine._dict_specials_cache = json.load(f)
             except FileNotFoundError:
-                warnings.warn(
+                _emit_user_warning(
                     (
                         f"special_embeddings.json not found at {cache_path}. "
                         "Special embeddings will not be available."

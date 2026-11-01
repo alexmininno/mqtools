@@ -572,6 +572,8 @@ def pl(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list: ...
 
 
@@ -582,6 +584,8 @@ def pl(
     order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list: ...
 
 
@@ -592,6 +596,8 @@ def pl(
     order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> SeriesResult: ...
 
 
@@ -602,6 +608,8 @@ def pl(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> "PolySeries": ...
 
 
@@ -612,6 +620,8 @@ def pl(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    *,
+    warn: bool = True,  # noqa: ARG001
 ) -> Any:
     """Evaluate the bosonic Plethystic Logarithm (inverse of `pe`).
 
@@ -631,6 +641,9 @@ def pl(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity variables `z` mapped via
             `z_i |-> z_i^k`. Defaults to `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when normalizing a non-unit constant term
+            `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated Plethystic Logarithm.
@@ -648,6 +661,8 @@ def _(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list:
     """Evaluate the bosonic Plethystic Logarithm on a coefficient list.
 
@@ -665,6 +680,8 @@ def _(
             `False`.
         fugacities (Any, optional): Fugacity symbols `z` mapped as
             `z_i |-> z_i^k`. Defaults to `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list: Coefficient list `[0, p_1, ..., p_N]` of `PL[f]`.
@@ -690,12 +707,13 @@ def _(
         )
 
     if c0 != 1:
-        import warnings
+        from mqtools.utils import _emit_user_warning
 
-        warnings.warn(
+        _emit_user_warning(
             f"HS list theoretically must start with 1 (the constant term) "
             f"for a valid PL, but got {c0}. The series will be normalized "
             f"by dividing all terms by this constant.",
+            warn=warn,
             stacklevel=2,
         )
         hs_list = [sp.cancel(x / c0) for x in hs_list]
@@ -737,6 +755,8 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list | SeriesResult:
     """Evaluate the bosonic Plethystic Logarithm of a symbolic series.
 
@@ -750,6 +770,8 @@ def _(
             coefficient list (`u = t^(1/2)`). Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
@@ -762,7 +784,9 @@ def _(
 
     fast_res = _try_fast_polyseries_plethystic(hs_list, fugacs, "pl")
     pl_list = (
-        fast_res if fast_res is not None else pl(hs_list, fugacities=fugacs)
+        fast_res
+        if fast_res is not None
+        else pl(hs_list, fugacities=fugacs, warn=warn)
     )
 
     if as_list:
@@ -990,6 +1014,8 @@ def plf(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list: ...
 
 
@@ -1000,6 +1026,8 @@ def plf(
     order: int | None = 10,
     as_list: Literal[True] = True,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list: ...
 
 
@@ -1010,6 +1038,8 @@ def plf(
     order: int | None = 10,
     as_list: Literal[False] = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> SeriesResult: ...
 
 
@@ -1020,6 +1050,8 @@ def plf(
     order: int | None = 10,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> "PolySeries": ...
 
 
@@ -1030,6 +1062,8 @@ def plf(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    *,
+    warn: bool = True,  # noqa: ARG001
 ) -> Any:
     """Evaluate the fermionic Plethystic Logarithm (inverse of `pef`).
 
@@ -1049,6 +1083,9 @@ def plf(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity variables `z` mapped via
             `z_i |-> z_i^k`. Defaults to `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when normalizing a non-unit constant term
+            `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list | SeriesResult | PolySeries: Truncated fermionic Plethystic
@@ -1091,6 +1128,8 @@ def _(
     order: int | None = None,  # noqa: ARG001
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list:
     """Evaluate the fermionic Plethystic Logarithm on a coefficient list.
 
@@ -1104,6 +1143,8 @@ def _(
             `False`.
         fugacities (Any, optional): Fugacity symbols `z` mapped as
             `z_i |-> z_i^k`. Defaults to `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list: Coefficient list `[0, p_1, ..., p_N]` of `PLF[f]`.
@@ -1129,12 +1170,13 @@ def _(
         )
 
     if c0 != 1:
-        import warnings
+        from mqtools.utils import _emit_user_warning
 
-        warnings.warn(
+        _emit_user_warning(
             f"HS list theoretically must start with 1 (the constant term) "
             f"for a valid PLF, but got {c0}. The series will be normalized "
             f"by dividing all terms by this constant.",
+            warn=warn,
             stacklevel=2,
         )
         hs_list = [sp.cancel(x / c0) for x in hs_list]
@@ -1178,6 +1220,8 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list | SeriesResult:
     """Evaluate the fermionic Plethystic Logarithm of a symbolic series.
 
@@ -1191,6 +1235,8 @@ def _(
             coefficient list (`u = t^(1/2)`). Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
@@ -1203,7 +1249,9 @@ def _(
 
     fast_res = _try_fast_polyseries_plethystic(hs_list, fugacs, "plf")
     pl_list = (
-        fast_res if fast_res is not None else plf(hs_list, fugacities=fugacs)
+        fast_res
+        if fast_res is not None
+        else plf(hs_list, fugacities=fugacs, warn=warn)
     )
 
     if as_list:
@@ -2294,6 +2342,8 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list | SeriesResult:
     """Evaluate the bosonic Plethystic Logarithm of a string expression.
 
@@ -2306,6 +2356,8 @@ def _(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
@@ -2317,6 +2369,7 @@ def _(
         order=order,
         as_list=as_list,
         fugacities=fugacities,
+        warn=warn,
     )
 
 
@@ -2364,6 +2417,8 @@ def _(
     order: int | None = None,
     as_list: bool = False,
     fugacities: Any = None,
+    *,
+    warn: bool = True,
 ) -> list | SeriesResult:
     """Evaluate the fermionic Plethystic Logarithm of a string expression.
 
@@ -2376,6 +2431,8 @@ def _(
             Defaults to `False`.
         fugacities (Any, optional): Fugacity symbols `z`. Defaults to
             `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
 
     Returns:
         list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
@@ -2387,6 +2444,7 @@ def _(
         order=order,
         as_list=as_list,
         fugacities=fugacities,
+        warn=warn,
     )
 
 
@@ -2434,6 +2492,8 @@ def _(
     order: int | None = None,
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    *,
+    warn: bool = True,  # noqa: ARG001
 ) -> PolySeries:
     """Evaluate the bosonic Plethystic Logarithm of a `PolySeries`.
 
@@ -2447,6 +2507,8 @@ def _(
             `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
             `None`.
+        warn (bool, optional): Unused dispatch placeholder. Defaults to
+            `True`.
 
     Returns:
         PolySeries: Logarithmic derivative series truncated to `order`.
@@ -2494,6 +2556,8 @@ def _(
     order: int | None = None,
     as_list: bool = False,  # noqa: ARG001
     fugacities: Any = None,  # noqa: ARG001
+    *,
+    warn: bool = True,  # noqa: ARG001
 ) -> PolySeries:
     """Evaluate the fermionic Plethystic Logarithm of a `PolySeries`.
 
@@ -2507,6 +2571,8 @@ def _(
             `False`.
         fugacities (Any, optional): Unused dispatch placeholder. Defaults to
             `None`.
+        warn (bool, optional): Unused dispatch placeholder. Defaults to
+            `True`.
 
     Returns:
         PolySeries: Logarithmic derivative series truncated to `order`.

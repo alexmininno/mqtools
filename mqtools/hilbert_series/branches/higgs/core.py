@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Any
 
 from mqtools.analysis import _resolve_wreathing_group
 from mqtools.hilbert_series.result import SeriesResult
+from mqtools.physics import _diagnose_higgs_branch
+from mqtools.utils import _emit_user_warning
 
 from .evaluation import _average_twisted_hs_higgs, _evaluate_hs_higgs
 
@@ -35,7 +37,9 @@ def hilbert_series_higgs_branch(
     max_terms: int = 10_000_000,
     verbose: bool = False,
     slansky: bool = False,
-) -> list | SeriesResult:
+    *,
+    warn: bool = True,
+) -> list | SeriesResult | None:
     """Evaluate the Higgs branch Hilbert series via Molien--Weyl integration.
 
     Computes the Higgs branch Hilbert series `HS_H(t; f)` of a 3d N=4
@@ -45,7 +49,9 @@ def hilbert_series_higgs_branch(
     gauge group using Weyl's integration formula. Gauge variables are
     eliminated sequentially via greedy minimum-degree variable elimination.
     When `wreathed`, `group`, or `generators` is supplied, delegates to
-    `hilbert_series_higgs_branch_wreathed`.
+    `hilbert_series_higgs_branch_wreathed`. If the quiver contains a
+    non-Lagrangian non-simply-laced bond or is not completely Higgsed, emits a
+    `UserWarning` and returns `None`.
 
     Args:
         quiver (Quiver): The quiver diagram `Q`.
@@ -82,10 +88,20 @@ def hilbert_series_higgs_branch(
         verbose (bool): If True, prints integration progress. Defaults to False.
         slansky (bool): If True, uses the Slansky ordering convention for
             Dynkin labels. Defaults to False.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) explaining why the Higgs branch Hilbert series is
+            undefined when returning `None`. Defaults to `True`.
 
     Returns:
-        list | SeriesResult: The evaluated Higgs branch Hilbert series.
+        list | SeriesResult | None: The evaluated Higgs branch Hilbert series,
+        or `None` when the quiver is non-Lagrangian or not completely Higgsed.
     """
+    hb_val, hb_reason = _diagnose_higgs_branch(quiver)
+    if hb_val is None:
+        if hb_reason is not None:
+            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
+        return None
+
     if subgroup is not None and group is None:
         group = subgroup
     if wreathed not in (False, None) and group is None:
@@ -110,6 +126,7 @@ def hilbert_series_higgs_branch(
             max_terms=max_terms,
             verbose=verbose,
             slansky=slansky,
+            warn=warn,
         )
 
     return _evaluate_hs_higgs(
@@ -125,6 +142,7 @@ def hilbert_series_higgs_branch(
         slansky=slansky,
         decoupling_node=decoupling_node,
         double_charge=double_charge,
+        warn=warn,
     )
 
 
@@ -144,7 +162,9 @@ def hilbert_series_higgs_branch_wreathed(
     max_terms: int = 10_000_000,
     verbose: bool = False,
     slansky: bool = False,
-) -> list | SeriesResult:
+    *,
+    warn: bool = True,
+) -> list | SeriesResult | None:
     """Evaluate the wreathed Higgs branch Hilbert series over `Gamma`.
 
     Computes the Molien--Weyl integral over the disconnected gauge group
@@ -160,7 +180,8 @@ def hilbert_series_higgs_branch_wreathed(
     length `L_c = |c|` collapse to a single diagonal gauge subgroup `G_{u_0}`
     with F-term denominator graded at `t^(2 L_c)`, while each directed edge
     orbit `O` of length `L_O` contributes via its cycle-holonomy character at
-    `t^(L_O)`.
+    `t^(L_O)`. If the quiver contains a non-Lagrangian non-simply-laced bond
+    or is not completely Higgsed, emits a `UserWarning` and returns `None`.
 
     Args:
         quiver (Quiver): The quiver diagram `Q`.
@@ -196,10 +217,20 @@ def hilbert_series_higgs_branch_wreathed(
         verbose (bool): If True, prints integration progress. Defaults to False.
         slansky (bool): If True, uses the Slansky ordering convention for
             Dynkin labels. Defaults to False.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) explaining why the wreathed Higgs branch Hilbert
+            series is undefined when returning `None`. Defaults to `True`.
 
     Returns:
-        list | SeriesResult: The wreathed Higgs branch Hilbert series.
+        list | SeriesResult | None: The wreathed Higgs branch Hilbert series,
+        or `None` when the quiver is non-Lagrangian or not completely Higgsed.
     """
+    hb_val, hb_reason = _diagnose_higgs_branch(quiver)
+    if hb_val is None:
+        if hb_reason is not None:
+            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
+        return None
+
     if subgroup is not None and group is None:
         group = subgroup
     group_elements = _resolve_wreathing_group(
@@ -219,4 +250,5 @@ def hilbert_series_higgs_branch_wreathed(
         slansky=slansky,
         decoupling_node=decoupling_node,
         double_charge=double_charge,
+        warn=warn,
     )

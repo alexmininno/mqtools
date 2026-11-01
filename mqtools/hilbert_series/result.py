@@ -1484,6 +1484,8 @@ class SeriesResult:
         variables: Any = None,
         as_list: bool = False,
         fugacities: Any = None,
+        *,
+        warn: bool = True,
     ) -> SeriesResult | list:
         """Evaluate the bosonic Plethystic Logarithm PL.
 
@@ -1496,6 +1498,9 @@ class SeriesResult:
                 coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
                 `self.fugacities`.
+            warn (bool, optional): If `True`, emit a diagnostic
+                `MqtoolsWarning` (`UserWarning`) when normalizing `c_0 != 1`.
+                Defaults to `True`.
 
         Returns:
             SeriesResult | list: Plethystic logarithm of the series.
@@ -1513,6 +1518,7 @@ class SeriesResult:
             order=eff_order,
             as_list=as_list,
             fugacities=fugacities,
+            warn=warn,
         )
 
     def at_degree(self, degree: int | float = 1) -> SeriesResult:
@@ -1624,6 +1630,8 @@ class SeriesResult:
         variables: Any = None,
         as_list: bool = False,
         fugacities: Any = None,
+        *,
+        warn: bool = True,
     ) -> SeriesResult | list:
         """Evaluate the fermionic Plethystic Logarithm PLF.
 
@@ -1636,6 +1644,9 @@ class SeriesResult:
                 coefficients. Defaults to `False`.
             fugacities (Any, optional): Non-grading fugacities. Defaults to
                 `self.fugacities`.
+            warn (bool, optional): If `True`, emit a diagnostic
+                `MqtoolsWarning` (`UserWarning`) when normalizing `c_0 != 1`.
+                Defaults to `True`.
 
         Returns:
             SeriesResult | list: Fermionic plethystic logarithm of the series.
@@ -1653,6 +1664,7 @@ class SeriesResult:
             order=eff_order,
             as_list=as_list,
             fugacities=fugacities,
+            warn=warn,
         )
 
     def resum(

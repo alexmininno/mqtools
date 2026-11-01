@@ -6,7 +6,12 @@ Higgs and Coulomb branch quaternionic dimensions for 3d N=4 gauge theories.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import math
+from collections import deque
+from fractions import Fraction
+from typing import TYPE_CHECKING, Any
+
+from .utils import _emit_user_warning
 
 
 if TYPE_CHECKING:
@@ -76,9 +81,152 @@ def _has_non_unit_charges(quiver: Quiver) -> bool:
             _, q_u, q_v = _unpack_edge_weight(
                 w, u, v, node_u.is_flavor, node_v.is_flavor
             )
-            if (u == v and q_u > 1) or (u != v and q_u != q_v):
+            if (u == v and abs(q_u) > 1) or (u != v and q_u != q_v):
                 return True
     return False
+
+
+def _compute_gauge_lacing_ratios(
+    quiver: Quiver,
+) -> tuple[
+    dict[int, Fraction],
+    dict[int, int],
+    list[tuple[list[int], bool]],
+]:
+    """Compute per-node lacing ratios across connected gauge components.
+
+    Traverses gauge-gauge bonds via BFS using `r_v / r_u = q_u / q_v` and
+    normalizes each connected gauge component so its longest root(s) have
+    magnitude ratio `abs_ratios[u] == 1` and shorter roots satisfy
+    `abs_ratios[u] >= 1`.
+
+    Args:
+        quiver (Quiver): Quiver object whose gauge subgraph is analyzed.
+
+    Returns:
+        tuple: Triple `(abs_ratios, signed_int_lacing, components)` where:
+            - `abs_ratios` (`dict[int, Fraction]`) maps each gauge node index
+              `u` to its normalized positive `Fraction` lacing multiplier
+              (`>= 1`).
+            - `signed_int_lacing` (`dict[int, int]`) maps each gauge node index
+              `u` to its cleared-denominator signed integer ray weight `L_u`
+              satisfying `q_u * L_u == q_v * L_v` on consistent components.
+            - `components` (`list[tuple[list[int], bool]]`) lists
+              `(comp_nodes, kernel_consistent)` pairs for each connected gauge
+              component, where `kernel_consistent` is `True` iff all
+              gauge-gauge charge ratios are cycle-consistent and no self-loop
+              in the component carries net abelian charge `|q| > 1`.
+    """
+    gauge_nodes = [
+        idx
+        for idx in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[idx]["data"].is_flavor
+    ]
+    if not gauge_nodes:
+        return {}, {}, []
+
+    gauge_set = set(gauge_nodes)
+    adj: dict[int, list[tuple[int, int, int]]] = {u: [] for u in gauge_nodes}
+    charged_self_loop: set[int] = set()
+    for u, v, data in quiver.graph.edges(data=True):
+        if u not in gauge_set or v not in gauge_set:
+            continue
+        w = data.get("weight", 1)
+        nu = quiver.graph.nodes[u]["data"]
+        nv = quiver.graph.nodes[v]["data"]
+        _, q_u, q_v = _unpack_edge_weight(w, u, v, nu.is_flavor, nv.is_flavor)
+        if u == v:
+            if isinstance(w, tuple) and abs(q_u) > 1:
+                charged_self_loop.add(u)
+            continue
+        adj[u].append((v, q_u, q_v))
+        adj[v].append((u, q_v, q_u))
+
+    abs_ratios: dict[int, Fraction] = {}
+    signed_int_lacing: dict[int, int] = {}
+    components: list[tuple[list[int], bool]] = []
+    visited: set[int] = set()
+
+    for root in gauge_nodes:
+        if root in visited:
+            continue
+        comp: list[int] = []
+        raw_signed: dict[int, Fraction] = {root: Fraction(1, 1)}
+        consistent = True
+        max_edge_q = 1
+        q_bfs: deque[int] = deque([root])
+        visited.add(root)
+        while q_bfs:
+            u = q_bfs.popleft()
+            comp.append(u)
+            if u in charged_self_loop:
+                consistent = False
+            for v, q_u, q_v in adj[u]:
+                max_edge_q = max(max_edge_q, abs(q_u), abs(q_v))
+                if q_u == 0 or q_v == 0:
+                    consistent = False
+                    cand = raw_signed[u]
+                else:
+                    cand = raw_signed[u] * Fraction(q_u, q_v)
+                if v not in visited:
+                    visited.add(v)
+                    raw_signed[v] = cand
+                    q_bfs.append(v)
+                elif raw_signed[v] != cand:
+                    consistent = False
+
+        comp.sort()
+        min_abs = min(abs(raw_signed[u]) for u in comp)
+        if min_abs == 0:
+            min_abs = Fraction(1, 1)
+
+        if consistent:
+            for u in comp:
+                abs_ratios[u] = abs(raw_signed[u]) / min_abs
+            denom_lcm = 1
+            for u in comp:
+                norm_s = raw_signed[u] / min_abs
+                denom_lcm = math.lcm(denom_lcm, norm_s.denominator)
+            for u in comp:
+                norm_s = raw_signed[u] / min_abs
+                signed_int_lacing[u] = int(norm_s * denom_lcm)
+        else:
+            fallback = Fraction(max_edge_q, 1)
+            for u in comp:
+                tree_r = abs(raw_signed[u]) / min_abs
+                abs_ratios[u] = max(tree_r, fallback)
+                signed_int_lacing[u] = 1
+
+        components.append((comp, consistent))
+
+    return abs_ratios, signed_int_lacing, components
+
+
+def _has_decoupled_u1(quiver: Quiver) -> bool:
+    """Return True if the quiver possesses a decoupled overall U(1) subgroup.
+
+    An unframed all-`U(N)` quiver admits a decoupled overall `U(1)` gauge
+    subgroup `(exp(i r_v theta))` whenever at least one connected gauge
+    component has cycle-consistent gauge-gauge charge ratios `r_v / r_u =
+    q_u / q_v` and no self-loop with net abelian charge `|q| > 1`.
+
+    Args:
+        quiver (Quiver): The quiver object to inspect.
+
+    Returns:
+        bool: `True` if an overall `U(1)` gauge factor decouples, `False`
+        otherwise.
+    """
+    gauge_nodes = [node for node in quiver.nodes if not node.is_flavor]
+    if not gauge_nodes:
+        return False
+    has_flavor = any(node.is_flavor and node.N > 0 for node in quiver.nodes)
+    if has_flavor:
+        return False
+    if not all(node.algebra == "U" for node in gauge_nodes):
+        return False
+    _, _, components = _compute_gauge_lacing_ratios(quiver)
+    return any(consistent for _, consistent in components)
 
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
@@ -93,7 +241,9 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
 
     where N_f is the number of full hypermultiplets transforming in the
     fundamental representation of node i (for SO/USp nodes, N_f = n_half / 2
-    where n_half is the number of fundamental half-hypermultiplets).
+    where n_half is the number of fundamental half-hypermultiplets). A
+    standard adjoint self-loop on `U(1)` is gauge-neutral and contributes 0
+    to `n_half`.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -112,12 +262,15 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
             w, node_idx, neighbor, node_data.is_flavor, neigh_node.is_flavor
         )
         if neighbor == node_idx:
-            if isinstance(w, tuple) and q_node > 1:
-                n_half += mult * q_node * node_data.N
+            if isinstance(w, tuple) and abs(q_node) > 1:
+                n_half += mult * abs(q_node) * node_data.N
             elif node_data.algebra == "SO":
                 n_half += 2 * mult * max(0, node_data.N - 1)
             elif node_data.algebra == "USp":
                 n_half += 2 * mult * max(0, node_data.N - 2)
+            elif node_data.algebra == "U" and node_data.N == 1:
+                # U(1) adjoint hypermultiplet is gauge-neutral (charge 0).
+                n_half += 0
             else:
                 n_half += 2 * mult * node_data.N
         else:
@@ -127,7 +280,7 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
                 "SU",
             ):
                 neigh_eff_n = 2 * neigh_node.N
-            n_half += mult * q_node * neigh_eff_n
+            n_half += mult * abs(q_node) * neigh_eff_n
 
     if node_data.algebra in ("SO", "USp"):
         n_f: int | float = n_half // 2 if n_half % 2 == 0 else 0.5 * n_half
@@ -170,7 +323,8 @@ def dim_cb(quiver: Quiver) -> int:
     Evaluates dim_H(C) = sum_{v in gauge} r_v - delta_decouple, where r_v is
     the Cartan rank of gauge node v (N for U(N), N-1 for SU(N), floor(N/2) for
     SO(N), r for USp(2r)) and delta_decouple = 1 if and only if the quiver is
-    unframed, every gauge node is U(N), and all edges carry equal charges.
+    unframed, every gauge node is U(N), and a cycle-consistent 1D abelian
+    gauge subgroup decouples.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -185,50 +339,93 @@ def dim_cb(quiver: Quiver) -> int:
     if not gauge_nodes:
         return 0
 
-    has_flavor = any(node.is_flavor and node.N > 0 for node in quiver.nodes)
-    all_unitary = all(node.algebra == "U" for node in gauge_nodes)
-    non_unit = _has_non_unit_charges(quiver)
-
-    decouple = 1 if (not has_flavor and all_unitary and not non_unit) else 0
+    decouple = 1 if _has_decoupled_u1(quiver) else 0
 
     return sum(node.rank for node in gauge_nodes) - decouple
 
 
-def dim_hb(quiver: Quiver) -> int:
-    """Compute the quaternionic dimension of the Higgs branch.
-
-    Evaluates dim_H(H) = n_H - n_V across unitary, special unitary,
-    orthosymplectic, and mixed unitary-orthosymplectic quivers. Each gauge
-    node G_i contributes dim(G_i) to n_V (N^2 for U(N), N^2 - 1 for SU(N),
-    N(N-1)/2 for SO(N), r(2r+1) for USp(2r)), self-loops `@` contribute
-    a_ii dim(G_i) to n_H, and an overall U(1) decouples (-1 to n_V) when all
-    gauge nodes are U(N), no flavor nodes are present, and all edges carry
-    equal charges.
+def _is_u1_or_trivial_node(node: Any) -> bool:
+    """Return True if `node` is an abelian `U(1)` or trivial (`N <= 0`) node.
 
     Args:
-        quiver (Quiver): The quiver object.
+        node (Any): `QuiverNode` metadata object to inspect.
 
     Returns:
-        int: Quaternionic dimension of the Higgs branch.
+        bool: `True` when `node.N <= 0` or `(node.algebra == "U" and
+        node.N == 1)`, `False` otherwise.
+    """
+    return bool(node.N <= 0 or (node.algebra == "U" and node.N == 1))
+
+
+def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
+    """Evaluate Lagrangian Higgs branch dimension or return a failure reason.
+
+    Checks that every non-unit hypermultiplet charge sits exclusively on an
+    abelian `U(1)` endpoint (so the quiver admits a 3d N=4 Lagrangian
+    hypermultiplet representation) and that complete Higgsing yields a
+    non-negative quaternionic dimension `n_H - n_V >= 0` (including overall
+    `U(1)` decoupling when applicable).
+
+    Args:
+        quiver (Quiver): The quiver object to diagnose.
+
+    Returns:
+        tuple[int | None, str | None]: Pair `(dim_hb_value, failure_reason)`,
+        where `dim_hb_value` is a non-negative integer when valid (`reason` is
+        `None`) or `None` when invalid (`reason` explains the physical cause).
 
     Raises:
         ValueError: If an orthosymplectic quiver has an odd number of
             half-hypermultiplets.
     """
     if quiver.n == 0:
-        return 0
+        return 0, None
 
-    gauge_nodes = [node for node in quiver.nodes if not node.is_flavor]
-    has_flavor = any(node.is_flavor and node.N > 0 for node in quiver.nodes)
-    all_unitary = (
-        all(node.algebra == "U" for node in gauge_nodes)
-        and len(gauge_nodes) > 0
-    )
-    non_unit = _has_non_unit_charges(quiver)
+    for u, v, data in quiver.graph.edges(data=True):
+        w = data.get("weight", 1)
+        node_u = quiver.graph.nodes[u]["data"]
+        node_v = quiver.graph.nodes[v]["data"]
+        mult, q_u, q_v = _unpack_edge_weight(
+            w, u, v, node_u.is_flavor, node_v.is_flavor
+        )
+        if mult <= 0:
+            continue
+        if u == v:
+            if isinstance(w, tuple) and node_u.N > 0 and (
+                q_u <= 0
+                or (abs(q_u) != 1 and not _is_u1_or_trivial_node(node_u))
+            ):
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"self-loop on non-abelian node {u} ({node_u.label}) "
+                    f"carries charge q={q_u}, which has no 3d N=4 Lagrangian "
+                    "hypermultiplet representation."
+                )
+        elif node_u.N > 0 and node_v.N > 0:
+            if q_u == 0 or q_v == 0:
+                return None, (
+                    "Higgs branch is not computable from the quiver: edge "
+                    f"({u}, {v}) carries zero hypermultiplet charge "
+                    f"({q_u}, {q_v})."
+                )
+            if q_u != 1 and not _is_u1_or_trivial_node(node_u):
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"non-simply-laced edge ({u}, {v}) with charges "
+                    f"({q_u}, {q_v}) attaches non-unit charge q={q_u} to "
+                    f"non-abelian node {u} ({node_u.label}), which has no "
+                    "3d N=4 Lagrangian hypermultiplet representation."
+                )
+            if q_v != 1 and not _is_u1_or_trivial_node(node_v):
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"non-simply-laced edge ({u}, {v}) with charges "
+                    f"({q_u}, {q_v}) attaches non-unit charge q={q_v} to "
+                    f"non-abelian node {v} ({node_v.label}), which has no "
+                    "3d N=4 Lagrangian hypermultiplet representation."
+                )
 
-    dim_h = 0.0
-    if not has_flavor and all_unitary and not non_unit:
-        dim_h += 1.0
+    dim_h = 1.0 if _has_decoupled_u1(quiver) else 0.0
 
     for u, v, data in quiver.graph.edges(data=True):
         if u != v:
@@ -265,7 +462,7 @@ def dim_hb(quiver: Quiver) -> int:
                 mult, q_self, _ = _unpack_edge_weight(
                     w_self, i, i, node.is_flavor, node.is_flavor
                 )
-                if isinstance(w_self, tuple) and q_self > 1:
+                if isinstance(w_self, tuple) and abs(q_self) > 1:
                     nh_self = float(mult * node.N)
                 else:
                     nh_self = float(mult * dim_g)
@@ -277,7 +474,52 @@ def dim_hb(quiver: Quiver) -> int:
             "Anomalous theory: odd number of half-hypermultiplets detected."
         )
 
-    return int(dim_h)
+    val = int(dim_h)
+    if val < 0:
+        return None, (
+            "Higgs branch dimension under complete Higgsing is negative "
+            f"(n_H - n_V = {val} < 0): the gauge group is not completely "
+            "Higgsed, so the Higgs branch cannot be evaluated via naive "
+            "vector subtraction or Molien--Weyl integration."
+        )
+
+    return val, None
+
+
+def dim_hb(quiver: Quiver, *, warn: bool = True) -> int | None:
+    """Compute the quaternionic dimension of the Higgs branch under Higgsing.
+
+    Evaluates `dim_H(H) = n_H - n_V` across unitary, special unitary,
+    orthosymplectic, and mixed unitary-orthosymplectic Lagrangian quivers
+    assuming complete Higgsing. Each gauge node `G_i` contributes `dim(G_i)`
+    to `n_V` (`N^2` for `U(N)`, `N^2 - 1` for `SU(N)`, `N(N-1)/2` for `SO(N)`,
+    `r(2r+1)` for `USp(2r)`), self-loops `@` contribute `a_ii dim(G_i)` to
+    `n_H`, and an overall `U(1)` decouples (`-1` to `n_V`) when all gauge
+    nodes are `U(N)`, no flavor nodes are present, and a cycle-consistent 1D
+    abelian gauge subgroup decouples. If a non-simply-laced edge attaches
+    non-unit charge to a non-abelian node or `n_H - n_V < 0` (incomplete
+    Higgsing), emits a `UserWarning` (when `warn=True`) and returns `None`.
+
+    Args:
+        quiver (Quiver): The quiver object.
+        warn (bool, optional): If `True`, emit a `UserWarning` explaining why
+            the Higgs branch dimension is undefined when returning `None`.
+            Defaults to `True`.
+
+    Returns:
+        int | None: Quaternionic dimension of the Higgs branch, or `None` when
+        the quiver is non-Lagrangian or not completely Higgsed.
+
+    Raises:
+        ValueError: If an orthosymplectic quiver has an odd number of
+            half-hypermultiplets.
+    """
+    val, reason = _diagnose_higgs_branch(quiver)
+    if val is None:
+        if reason is not None:
+            _emit_user_warning(reason, warn=warn, stacklevel=2)
+        return None
+    return val
 
 
 def validate_excess(quiver: Quiver, strict: bool = False) -> bool:
@@ -308,16 +550,175 @@ def validate_excess(quiver: Quiver, strict: bool = False) -> bool:
     return not ub_nodes
 
 
+def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
+    """Detect collective or single-entry 2*Delta == 1 monopoles on U(N) blocks.
+
+    Checks single-entry monopoles on adjoint-carrying `U(N >= 2)` nodes and
+    center-of-mass 1-instanton block monopoles on framed or `U(1)`-leaf
+    unframed affine Dynkin components where all local node excesses satisfy
+    `e_i >= 0`.
+
+    Args:
+        quiver (Quiver): Quiver whose local gauge excesses are already `>= -1`.
+
+    Returns:
+        bool: `True` if a gauge-nontrivial block monopole satisfies
+        `2*Delta == 1`, `False` otherwise.
+    """
+    _, signed_int_lacing, components = _compute_gauge_lacing_ratios(quiver)
+    if not components:
+        return False
+
+    def _two_delta_block(
+        comp_nodes: list[int],
+        comp_set: set[int],
+        n_tilde: dict[int, int],
+        l_map: dict[int, int],
+    ) -> int:
+        """Evaluate `2 * Delta` for a block magnetic flux configuration.
+
+        Args:
+            comp_nodes (list[int]): Ordered gauge node indices in the
+                connected unitary component.
+            comp_set (set[int]): Set of gauge node indices in `comp_nodes`.
+            n_tilde (dict[int, int]): Active block sizes `N_tilde_u` on each
+                gauge node `u` (`0 <= N_tilde_u <= N_u`).
+            l_map (dict[int, int]): Signed integer lacing weights `L_u` on
+                each gauge node `u`.
+
+        Returns:
+            int: Twice the conformal dimension `2 * Delta` of the block
+            monopole configuration.
+        """
+        total_2x = 0
+        for u in comp_nodes:
+            nu_val = n_tilde.get(u, 0)
+            nd_u = quiver.graph.nodes[u]["data"]
+            lu_s = l_map.get(u, 1)
+            lu = abs(lu_s)
+            if nu_val > 0:
+                total_2x -= 2 * nu_val * (nd_u.N - nu_val) * lu
+                if quiver.graph.has_edge(u, u):
+                    w_s = quiver.graph.edges[u, u].get("weight", 1)
+                    mult_s, q_s, _ = _unpack_edge_weight(
+                        w_s, u, u, False, False
+                    )
+                    if isinstance(w_s, tuple) and abs(q_s) > 1:
+                        total_2x += mult_s * abs(q_s) * nu_val * lu
+                    else:
+                        total_2x += 2 * mult_s * nu_val * (nd_u.N - nu_val) * lu
+            for nb in quiver.graph.neighbors(u):
+                if nb == u:
+                    continue
+                nd_nb = quiver.graph.nodes[nb]["data"]
+                w_e = quiver.graph.edges[u, nb].get("weight", 1)
+                mult_e, q_u, q_nb = _unpack_edge_weight(
+                    w_e, u, nb, False, nd_nb.is_flavor
+                )
+                if nd_nb.is_flavor:
+                    if nu_val > 0 and nd_nb.N > 0:
+                        total_2x += mult_e * nd_nb.N * nu_val * abs(q_u * lu_s)
+                elif nb in comp_set and u < nb:
+                    nv_val = n_tilde.get(nb, 0)
+                    if nu_val == 0 and nv_val == 0:
+                        continue
+                    lv_s = l_map.get(nb, 1)
+                    active_diff = abs(q_u * lu_s - q_nb * lv_s)
+                    total_2x += mult_e * (
+                        nu_val * nv_val * active_diff
+                        + nu_val * (nd_nb.N - nv_val) * abs(q_u * lu_s)
+                        + (nd_u.N - nu_val) * nv_val * abs(q_nb * lv_s)
+                    )
+        return total_2x
+
+    for comp, consistent in components:
+        if not all(
+            quiver.graph.nodes[u]["data"].algebra == "U" for u in comp
+        ):
+            continue
+        comp_set = set(comp)
+        comp_has_flavor = any(
+            quiver.graph.nodes[nb]["data"].is_flavor
+            and quiver.graph.nodes[nb]["data"].N > 0
+            for u in comp
+            for nb in quiver.graph.neighbors(u)
+            if nb != u
+        )
+
+        # 1. Single-entry probe on U(N >= 2) nodes carrying a self-loop
+        for u in comp:
+            nd_u = quiver.graph.nodes[u]["data"]
+            if (
+                nd_u.N >= 2
+                and quiver.graph.has_edge(u, u)
+                and _two_delta_block(comp, comp_set, {u: 1}, {u: 1}) == 1
+            ):
+                return True
+
+        if not consistent:
+            continue
+
+        # 2. Collective GCD-comark and uniform-1 probes on framed components
+        if comp_has_flavor:
+            g_all = math.gcd(
+                *(quiver.graph.nodes[u]["data"].N for u in comp)
+            )
+            nt_gcd = {
+                u: quiver.graph.nodes[u]["data"].N // g_all for u in comp
+            }
+            if (
+                _two_delta_block(comp, comp_set, nt_gcd, signed_int_lacing)
+                == 1
+            ):
+                return True
+            if g_all != max(quiver.graph.nodes[u]["data"].N for u in comp):
+                nt_one = dict.fromkeys(comp, 1)
+                if (
+                    _two_delta_block(comp, comp_set, nt_one, signed_int_lacing)
+                    == 1
+                ):
+                    return True
+
+        # 3. Unframed U(1)-leaf subquiver GCD-comark probe (1408.6835 family)
+        if len(comp) >= 2:
+            for u_leaf in comp:
+                if quiver.graph.nodes[u_leaf]["data"].N != 1:
+                    continue
+                gauge_deg = sum(
+                    1
+                    for nb in quiver.graph.neighbors(u_leaf)
+                    if nb != u_leaf and nb in comp_set
+                )
+                if gauge_deg != 1:
+                    continue
+                sub_h = [u for u in comp if u != u_leaf]
+                g_sub = math.gcd(
+                    *(quiver.graph.nodes[u]["data"].N for u in sub_h)
+                )
+                nt_sub = {
+                    u: quiver.graph.nodes[u]["data"].N // g_sub for u in sub_h
+                }
+                if (
+                    _two_delta_block(comp, comp_set, nt_sub, signed_int_lacing)
+                    == 1
+                ):
+                    return True
+
+    return False
+
+
 def classify_quiver(quiver: Quiver) -> str:
-    """Classify quiver balance from the excess numbers of its gauge nodes.
+    """Classify quiver balance from gauge node excesses and minimal monopoles.
 
     Classes:
-        - `'Good'`: All gauge nodes satisfy e_i >= 0.
-        - `'Ugly'`: No gauge node is bad, and at least one unitary gauge node
-          has e_i = -1 or at least one orthosymplectic gauge node has
-          e_i = -1/2.
-        - `'Bad'`: At least one unitary gauge node has e_i < -1 or at least one
-          orthosymplectic gauge node has e_i <= -1.
+        - `'Good'`: All gauge nodes satisfy e_i >= 0 and no collective or
+          adjoint-unitary center-of-mass monopole hits 2*Delta == 1.
+        - `'Ugly'`: No gauge node is bad, and either at least one unitary
+          gauge node has e_i == -1, at least one orthosymplectic gauge node
+          has e_i == -1/2, or a center-of-mass unitary monopole operator has
+          2*Delta == 1 (Delta == 1/2 free hypermultiplet).
+        - `'Bad'`: At least one unitary gauge node has e_i < -1 or at least
+          one orthosymplectic gauge node has e_i <= -1.
 
     Args:
         quiver (Quiver): The quiver object to classify.
@@ -342,4 +743,6 @@ def classify_quiver(quiver: Quiver) -> str:
                 if exc == -1:
                     has_ugly = True
 
-    return "Ugly" if has_ugly else "Good"
+    if has_ugly or _has_collective_ugly_monopole(quiver):
+        return "Ugly"
+    return "Good"

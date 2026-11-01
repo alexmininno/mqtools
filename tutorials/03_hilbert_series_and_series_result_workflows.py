@@ -191,6 +191,19 @@ q_tsu3.plot(
 #   extracts `[c_0, c_1, ..., c_order]` in integer steps $t^k$ whenever odd
 #   half-integer powers vanish (and uses half-integer steps only when genuine
 #   $t^{k/2}$ terms are present).
+#
+# > **Muting Diagnostic `MqtoolsWarning`s (`warn=False` / `mq.mute_warnings`)**:
+# > Hilbert series evaluators emit `mq.MqtoolsWarning` (`UserWarning`) on four
+# > non-fatal conditions: (1) `'Ugly'` or `'Bad'` quiver balance in
+# > `coulomb_hs`, (2) mixed orthosymplectic-unitary `coulomb_hs(refined=True)`
+# > (evaluated via the discrete $\mathbb{Z}_2$ fugacity $w$), (3) undefined
+# > Higgs branches in `higgs_hs` (non-Lagrangian non-simply-laced bonds on
+# > non-abelian nodes, $n_H - n_V < 0$, or negative Taylor coefficients from
+# > subquiver F-term syzygies, all returning `None`), and (4) non-unit constant
+# > terms $c_0 \neq 1$ normalized in `pl` / `plf`. Pass `warn=False` to any
+# > call, wrap blocks in `with mq.mute_warnings():`, or call
+# > `mq.set_warnings(False)` so automated pipelines and database exports never
+# > print or capture warning strings.
 
 # %%
 # Compare raw kernel list (as_list=True, 2*order+1 slots) vs. hs.to_list():
@@ -228,6 +241,19 @@ print(
 )
 print(f"    fugacities     = {hs_hb_ref.fugacities}")
 print(f"    node_fugacities= {hs_hb_ref.node_fugacities}")
+
+# Muting warnings on 'Ugly' Coulomb evaluations and non-Lagrangian Higgs checks
+# for clean batch or database recording (no stdout/stderr diagnostic text):
+q_ugly_inst = Quiver("[1] - (2)@")
+q_f4_nsl = affine_dynkin_quiver("F4")
+hs_ugly_silent = q_ugly_inst.coulomb_hs(order=2, warn=False)
+with mq.mute_warnings():
+    cb_f4, hb_f4 = hilbert_series(q_f4_nsl, branch="both", order=1)
+assert hb_f4 is None and cb_f4[1] == 52
+print(
+    f"\nSilent batch check: [1]-(2)@ CB={hs_ugly_silent.to_list()}, "
+    f"F4^(1) (CB t^1={cb_f4[1]}, HB={hb_f4})"
+)
 
 
 # %% [markdown]
@@ -342,12 +368,18 @@ q_sqed4.plot(
 # ### 2.3 Overall $\text{U}(1)$ Decoupling (`decoupling_node`)
 #
 # In an unframed quiver composed exclusively of unitary gauge nodes
-# $\prod_i \text{U}(N_i)$ with unit-charge bifundamental edges, the diagonal
-# subgroup $\text{U}(1)_{\text{diag}}$ acts trivially on all hypermultiplets.
-# By default (`decoupling_node=None`), `mqtools` automatically decouples a
-# $\text{U}(1)$ factor at the optimal cut-vertex or first rank-$1$ gauge node;
-# passing `decoupling_node=i` explicitly fixes which node's $\text{U}(1)$ is
-# decoupled on both the Coulomb and Higgs branches.
+# $\prod_i \text{U}(N_i)$ with cycle-consistent charge ratios
+# $q_{ij} L_i = q_{ji} L_j$, the weighted abelian subgroup
+# $(\mathrm{e}^{\mathrm{i} L_i \theta})$ acts trivially on all hypermultiplets
+# and shifts magnetic fluxes by $m_{i,a} \mapsto m_{i,a} + k L_i$. By default
+# (`decoupling_node=None` or `decoupling_node=True`), `mqtools` restricts
+# automatic gauge fixing to **long** $\text{U}(N)$ nodes ($|L_i| = 1$),
+# preferring `get_best_cut_vertex(q)` when it is long and choosing maximal rank
+# otherwise so the slice $m_{i,-1} = 0$ meets each integer shift orbit once and
+# preserves isomorphic-leg caching on star quivers. Refined topological
+# fugacities obey $\prod_i z_i^{N_i L_i} = 1$; passing an explicit short-node
+# index `decoupling_node=i_short` evaluates short-node ungauging (incorporating
+# the residual $\mathbb{Z}_{|L_{i_{\text{short}}}|}$ quotient).
 
 # %%
 # Unframed affine A2^(1) quiver: triangle of three U(1) gauge nodes {0, 1, 2}
@@ -380,6 +412,16 @@ print(
     f"  Higgs   decoupling_node=0,1,2 all equal: {hb_dec_0} "
     f"(minimal A2 nilpotent orbit closure)"
 )
+
+# Non-simply-laced C2^(1): nodes 0, 2 are long (|L|=1), node 1 is short (|L|=2)
+q_c2_aff = affine_dynkin_quiver("C2")
+cb_c2_auto = q_c2_aff.coulomb_hs(order=3, decoupling_node=True)
+cb_c2_long2 = q_c2_aff.coulomb_hs(order=3, decoupling_node=2)
+cb_c2_short1 = q_c2_aff.coulomb_hs(order=3, decoupling_node=1)
+assert cb_c2_auto == cb_c2_long2
+assert cb_c2_short1 != cb_c2_auto
+print(f"\nNSL C2^(1) long-node auto/node-2 HS : {cb_c2_auto}")
+print(f"NSL C2^(1) explicit short-node-1 HS : {cb_c2_short1}")
 
 q_a2_aff.plot(
     layout="circular",
@@ -453,6 +495,45 @@ plot_quivers(
     node_size=460,
     title="Block 2.4: Half-Integer Grading & Orthosymplectic Parity",
 )
+
+
+# %% [markdown]
+# ### 2.5 Per-Node Flux Cutoffs (`max_flux`: Lacing, $\text{SU}(N)$ & Dicts)
+#
+# When `max_flux=None` (the default), `coulomb_hs` assigns an automatic
+# per-node flux bound `max_flux_map[u]` tailored to the quiver geometry:
+#
+# 1. **`Ugly` theories**: Doubles the base cutoff `base_flux = 2 * order` to
+#    capture $\Delta = \frac{1}{2}$ free twisted hypermultiplets.
+# 2. **Non-simply-laced lacing ratios**: Scales each gauge node by its
+#    normalized root-length ratio $r_u \ge 1$ (`ceil(r_u * node_base)`), giving
+#    e.g. `{0: 2, 1: 2, 2: 6}` on $G_2^{(1)}$ at `order=2` without inflating
+#    long-root nodes.
+# 3. **$\text{SU}(N \ge 3)$ traceless Weyl chambers**: Enforces the floor
+#    $\lfloor 2\,\text{base\_flux}\,(N - 1)/N \rfloor$ across unframed
+#    $\text{SU}(N \ge 3)$ components so asymmetric traceless fluxes such as
+#    $m = (2, 2, -4)$ ($|m_a| = 4 > 3$ at $\Delta = 3$) are retained.
+# 4. **Manual overrides**: Passing an `int` enforces a uniform bound on all
+#    gauge nodes, whereas passing a `dict[int, int]` overrides specific nodes
+#    and leaves omitted nodes at their automatic defaults.
+
+# %%
+q_g2_aff = affine_dynkin_quiver("G2")
+hs_g2_auto = q_g2_aff.coulomb_hs(order=2)
+hs_g2_dict = q_g2_aff.coulomb_hs(order=2, max_flux={2: 6})
+assert hs_g2_auto == hs_g2_dict
+assert hs_g2_auto.to_list() == [1, 14, 77]
+
+q_su3_star = Quiver(
+    [1, 2, "SU(3)", 2, 1, 1],
+    [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (2, 5, 1)],
+)
+hs_su3_auto = q_su3_star.coulomb_hs(order=3)
+hs_su3_ref = q_su3_star.coulomb_hs(order=3, max_flux=5)
+assert hs_su3_auto == hs_su3_ref
+
+print(f"G2^(1) auto / dict max_flux (order=2): {hs_g2_auto}")
+print(f"SU(3)-hub star auto max_flux (order=3): {hs_su3_auto}")
 
 
 # %% [markdown]
@@ -768,7 +849,11 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 # All four plethystic operators (`pe`, `pl`, `pef`, `plf`) accept symbolic
 # expressions, strings, coefficient lists, or existing series directly without
 # requiring any manual container imports, routing integer-coefficient Laurent
-# polynomials through the fast sparse `PolySeries` engine automatically.
+# polynomials through the fast sparse `PolySeries` engine automatically. When
+# `pl` or `plf` receives a series whose constant term is $c_0 \neq 1$, it
+# divides the series by $c_0$ and emits an `MqtoolsWarning`; pass `warn=False`
+# (e.g. `pl(expr, t, order=4, warn=False)` or `hs.pl(warn=False)`) or use
+# `with mq.mute_warnings():` to silence that normalization notice.
 
 # %%
 # 1. Fermionic SU(3) triplet at degree t^1: chi_3(y1, y2) = y1 + y2/y1 + 1/y2

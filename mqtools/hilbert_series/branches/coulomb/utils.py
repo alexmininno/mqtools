@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import functools
 import itertools
+import math
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from fractions import Fraction
 from typing import Any
 
 import networkx as nx
@@ -526,9 +528,230 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     return term1_l_2x // 2 - term2_2x
 
 
+def _resolve_per_node_max_flux(
+    quiver,
+    order: int | float,
+    max_flux: int | dict[int, int] | None,
+    quality: str = "Good",
+) -> dict[int, int]:
+    """Resolve per-node magnetic flux cutoffs across all gauge nodes.
+
+    An integer `max_flux` sets a uniform cutoff on every gauge node. When
+    `max_flux` is `None` or a partial `dict[int, int]`, unmapped nodes
+    receive `ceil(r_u * B_u)`, where `r_u >= 1` denotes the component lacing
+    multiplier from `r_v / r_u = q_u / q_v` and `B_u` includes both the
+    `"Ugly"` factor of 2 and the `SU(N)` (`N >= 3`) Weyl cancellation floor
+    `floor(2 * B * (N - 1) / N)`.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        order (int | float): Truncation order of the `t` expansion.
+        max_flux (int | dict[int, int] | None): Uniform integer flux bound,
+            per-node `{node_idx: bound}` mapping, or `None` for automatic
+            per-node lacing bounds.
+        quality (str, optional): Quiver classification (`"Good"`, `"Ugly"`,
+            or `"Bad"`). Defaults to `"Good"`.
+
+    Returns:
+        dict[int, int]: Mapping from each gauge node index `u` to its
+        non-negative integer magnetic flux bound.
+
+    Raises:
+        ValueError: If an integer `max_flux` or any entry in a `max_flux`
+            dictionary is negative.
+    """
+    gauge_nodes = [
+        idx
+        for idx in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[idx]["data"].is_flavor
+    ]
+    if not gauge_nodes:
+        return {}
+
+    if isinstance(max_flux, (int, np.integer)) and not isinstance(
+        max_flux, bool
+    ):
+        bound = int(max_flux)
+        if bound < 0:
+            raise ValueError(f"max_flux must be non-negative, got {bound}.")
+        return dict.fromkeys(gauge_nodes, bound)
+
+    if isinstance(max_flux, dict) and all(u in max_flux for u in gauge_nodes):
+        for k, val in max_flux.items():
+            if int(val) < 0:
+                raise ValueError(
+                    f"max_flux bound for node {k} must be non-negative, "
+                    f"got {val}."
+                )
+        return {u: int(max_flux[u]) for u in gauge_nodes}
+
+    from mqtools.physics import _compute_gauge_lacing_ratios
+
+    base_order = (
+        order if isinstance(order, int) else int(math.ceil(float(order)))
+    )
+    base_flux = 2 * base_order if quality == "Ugly" else base_order
+    abs_ratios, _, components = _compute_gauge_lacing_ratios(quiver)
+
+    default_map: dict[int, int] = {}
+    for comp, _ in components:
+        comp_has_flavor = any(
+            quiver.graph.nodes[nb]["data"].is_flavor
+            for u in comp
+            for nb in quiver.graph.neighbors(u)
+        )
+        max_su_n = max(
+            (
+                getattr(quiver.graph.nodes[u]["data"], "N", 0)
+                for u in comp
+                if getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+                == "SU"
+            ),
+            default=0,
+        )
+        if not comp_has_flavor and max_su_n >= 3:
+            comp_base = max(
+                base_flux,
+                (2 * base_flux * (max_su_n - 1)) // max_su_n,
+            )
+        else:
+            comp_base = base_flux
+
+        for u in comp:
+            node_d = quiver.graph.nodes[u]["data"]
+            node_base = comp_base
+            if getattr(node_d, "algebra", "U") == "SU":
+                n_u = getattr(node_d, "N", node_d.rank + 1)
+                if n_u >= 3:
+                    node_base = max(
+                        node_base,
+                        (2 * base_flux * (n_u - 1)) // n_u,
+                    )
+            ratio_u = abs_ratios.get(u, Fraction(1, 1))
+            default_map[u] = int(math.ceil(ratio_u * node_base))
+
+    if isinstance(max_flux, dict):
+        for k, val in max_flux.items():
+            if int(val) < 0:
+                raise ValueError(
+                    f"max_flux bound for node {k} must be non-negative, "
+                    f"got {val}."
+                )
+        return {
+            u: (
+                int(max_flux[u])
+                if u in max_flux
+                else default_map.get(u, base_flux)
+            )
+            for u in gauge_nodes
+        }
+
+    return default_map
+
+
+def _select_auto_decoupling_node(quiver) -> int | bool:
+    """Select an eligible `U(N)` gauge node to decouple an overall `U(1)`.
+
+    Restricts candidates to long `U(N)` nodes (`|L_u| == 1`, `r_u == 1`) so
+    the gauge slice `m_{u,-1} = 0` meets every integer shift orbit
+    `m_v -> m_v + k * L_v` once. Returns the optimal cut-vertex if it is a
+    long candidate; otherwise picks maximal rank, breaking ties by lowest
+    node index.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+
+    Returns:
+        int | bool: Selected gauge node index, or `False` when the quiver
+        contains no gauge nodes.
+    """
+    from mqtools.physics import _compute_gauge_lacing_ratios
+
+    gauge_nodes = [
+        idx
+        for idx in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[idx]["data"].is_flavor
+    ]
+    if not gauge_nodes:
+        return False
+
+    u_nodes = [
+        u
+        for u in gauge_nodes
+        if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+    ]
+    if not u_nodes:
+        return gauge_nodes[0]
+
+    abs_ratios, signed_int_lacing, components = _compute_gauge_lacing_ratios(
+        quiver
+    )
+    unframed_consistent_u = [
+        u
+        for comp, consistent in components
+        if consistent
+        and not any(
+            quiver.graph.nodes[nb]["data"].is_flavor
+            for v in comp
+            for nb in quiver.graph.neighbors(v)
+        )
+        for u in comp
+        if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+    ]
+    pool = unframed_consistent_u if unframed_consistent_u else u_nodes
+    prim_long = [u for u in pool if abs(signed_int_lacing.get(u, 1)) == 1]
+    if prim_long:
+        candidates = prim_long
+    else:
+        ratio_one = [
+            u for u in pool if abs_ratios.get(u, Fraction(1, 1)) == 1
+        ]
+        candidates = ratio_one if ratio_one else pool
+
+    cv_best = get_best_cut_vertex(quiver)
+    if cv_best is not None and cv_best in candidates:
+        return int(cv_best)
+
+    return int(
+        max(candidates, key=lambda u: quiver.graph.nodes[u]["data"].rank)
+    )
+
+
+def _u1_decoupling_lacing_weights(quiver, target_node: int) -> dict[int, int]:
+    """Compute effective `U(1)` topological fugacity weights on a component.
+
+    Under the decoupled shift `m_{u,a} -> m_{u,a} + k * L_u`, topological
+    fugacities on the connected component of `target_node` obey
+    `prod_u z_u^(N_u * L_u) = 1`.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        target_node (int): Gauge node index at which the `U(1)` factor is
+            decoupled.
+
+    Returns:
+        dict[int, int]: Mapping `{u: N_u * L_u}` across `U(N)` gauge nodes
+        in the connected gauge component of `target_node`.
+    """
+    from mqtools.physics import _compute_gauge_lacing_ratios
+
+    _, signed_int_lacing, components = _compute_gauge_lacing_ratios(quiver)
+    for comp, consistent in components:
+        if target_node in comp:
+            return {
+                u: (
+                    quiver.graph.nodes[u]["data"].rank
+                    * (signed_int_lacing.get(u, 1) if consistent else 1)
+                )
+                for u in comp
+                if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            }
+    return {}
+
+
 def estimate_hs_complexity(
     quiver,
-    max_flux: int = 10,
+    max_flux: int | dict[int, int] | None = 10,
     force_dfs: bool = False,
     decoupling_node: int | bool | None = None,
     dp_width_threshold: int = 5,
@@ -540,7 +763,8 @@ def estimate_hs_complexity(
 
     Args:
         quiver (Quiver): The quiver graph representation.
-        max_flux (int): Maximum monopole flux per gauge node. Defaults to 10.
+        max_flux (int | dict[int, int] | None): Maximum monopole flux per
+            gauge node or `{node_idx: bound}` mapping. Defaults to 10.
         force_dfs (bool): If True, forces depth-first search summation.
             Defaults to False.
         decoupling_node (int | bool | None): Gauge node index or flag for
@@ -557,26 +781,22 @@ def estimate_hs_complexity(
         return True
 
     gauge_nodes = []
-    has_flavor = False
-
     sorted_indices = sorted(quiver.graph.nodes())
     for idx in sorted_indices:
         node_data = quiver.graph.nodes[idx]["data"]
-        if node_data.is_flavor:
-            has_flavor = True
-        else:
+        if not node_data.is_flavor:
             gauge_nodes.append(idx)
 
     if decoupling_node is None:
-        from mqtools.physics import _has_non_unit_charges
+        from mqtools.physics import _has_decoupled_u1
 
-        all_u = all(
-            getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
-            for u in gauge_nodes
-        )
         decoupling_node = (
-            (not has_flavor) and all_u and not _has_non_unit_charges(quiver)
+            _select_auto_decoupling_node(quiver)
+            if _has_decoupled_u1(quiver)
+            else False
         )
+    elif decoupling_node is True:
+        decoupling_node = _select_auto_decoupling_node(quiver)
 
     gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
     if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
@@ -592,15 +812,30 @@ def estimate_hs_complexity(
     if num_nodes == 0:
         return False
 
+    flux_bound_map = _resolve_per_node_max_flux(
+        quiver,
+        order=10,
+        max_flux=10 if max_flux is None else max_flux,
+    )
+
+    node_to_fix = -1
+    if (
+        isinstance(decoupling_node, int)
+        and not isinstance(decoupling_node, bool)
+        and decoupling_node in gauge_nodes
+    ):
+        node_to_fix = gauge_nodes.index(decoupling_node)
+
     num_fluxes = []
     for i, u in enumerate(gauge_nodes):
         node_u = quiver.graph.nodes[u]["data"]
         rank = node_u.rank
         algebra = getattr(node_u, "algebra", "U")
         flux_len = node_u.N if algebra == "SU" else rank
+        mf_u = flux_bound_map.get(u, 10)
         f_list_raw = list(
             itertools.combinations_with_replacement(
-                range(max_flux, -max_flux - 1, -1), flux_len
+                range(mf_u, -mf_u - 1, -1), flux_len
             )
         )
 
@@ -630,24 +865,7 @@ def estimate_hs_complexity(
                         if m[-2] >= abs(m[-1]):
                             f_list.append(m)
 
-        # Find the node to gauge fix: preferably a node of rank 1
-        node_to_fix = 0
-        if isinstance(decoupling_node, int) and not isinstance(
-            decoupling_node, bool
-        ):
-            if decoupling_node in gauge_nodes:
-                node_to_fix = gauge_nodes.index(decoupling_node)
-        else:
-            for idx, u_test in enumerate(gauge_nodes):
-                if quiver.graph.nodes[u_test]["data"].rank == 1:
-                    node_to_fix = idx
-                    break
-
-        if (
-            decoupling_node is not False
-            and decoupling_node is not None
-            and i == node_to_fix
-        ):
+        if node_to_fix != -1 and i == node_to_fix:
             f_list = [m for m in f_list if not m or m[-1] == 0]
         num_fluxes.append(len(f_list))
 

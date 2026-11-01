@@ -372,6 +372,15 @@ assert len(hd_e8_os) == 3
 # inspect all `"Good"` connected deformations regardless of
 # $\Delta\dim_{\mathbb{H}}\mathcal{M}_H$, `fi_only=True` filters out affine KP
 # transitions and retains only finite-Dynkin FI moves.
+#
+# > **Muting `dim_hb` & Rebalancing `MqtoolsWarning`s**: `HasseDiagram` and
+# > `DeformerDiagram` pass `warn=False` internally when probing intermediate
+# > `dim_hb` values. When inspecting `.dim_hb` / `.higgs_dim` or calling
+# > `deform_quiver` / `quotient_subtract` directly on unframed or
+# > non-Lagrangian nodes in custom graph-export pipelines, pass
+# > `mqtools.dim_hb(q, warn=False)`, `warn=False` on deformation calls, or wrap
+# > blocks in `with mqtools.mute_warnings():` to keep `stderr` and exported
+# > metadata free of warning lines.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
@@ -382,6 +391,8 @@ cb_values = sorted(
     {int(q.dim_cb) for q in dd_e6.theories.values()}, reverse=True
 )
 hb_values = {int(q.dim_hb) for q in dd_e6.theories.values()}
+with mqtools.mute_warnings():
+    assert {q.higgs_dim for q in dd_e6.theories.values()} == {1}
 
 print(
     f"2*E6^(1) DeformerDiagram: {len(dd_e6)} theories, "

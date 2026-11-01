@@ -15,6 +15,7 @@ import networkx as nx
 
 from ..generation.dynkin import AffineDynkinQuivers, DynkinDiagram
 from ..liealgebras.properties import canonicalize_algebra
+from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
 from ..utils import sort_algebra_labels
 from .subquiver import SubQuiver
@@ -376,7 +377,11 @@ class SubtractionMatch(tuple):
         res = self.result
         if res is None:
             return None
-        diff = self._deformer.quiver.dim_hb() - res.dim_hb()
+        p_hb = _dim_hb(self._deformer.quiver, warn=False)
+        r_hb = _dim_hb(res, warn=False)
+        if p_hb is None or r_hb is None:
+            return None
+        diff = p_hb - r_hb
         return int(diff) if diff == int(diff) else diff
 
     def summary(self) -> str:
@@ -391,11 +396,15 @@ class SubtractionMatch(tuple):
             res = self.result
             if res is not None:
                 p = self._deformer.quiver
+                p_hb = _dim_hb(p, warn=False)
+                r_hb = _dim_hb(res, warn=False)
+                p_hb_str = "N/A" if p_hb is None else str(p_hb)
+                r_hb_str = "N/A" if r_hb is None else str(r_hb)
                 return (
                     f"{self.name}{mult_str} [{self.mode}] on nodes "
                     f"{self.nodes}: dim_cb {int(p.dim_cb())} -> "
-                    f"{int(res.dim_cb())}, dim_hb {int(p.dim_hb())} -> "
-                    f"{int(res.dim_hb())}"
+                    f"{int(res.dim_cb())}, dim_hb {p_hb_str} -> "
+                    f"{r_hb_str}"
                 )
         return f"{self.name}{mult_str} [{self.mode}] on nodes {self.nodes}"
 
@@ -674,7 +683,13 @@ class BaseDeformer:
     `QuiverSubtraction`, `QuiverDeformer`).
     """
 
-    def __init__(self, quiver: Quiver, rebalancing_mode: str = "unitary"):
+    def __init__(
+        self,
+        quiver: Quiver,
+        rebalancing_mode: str = "unitary",
+        *,
+        warn: bool = True,
+    ):
         """Initializes the `BaseDeformer` with a specified `Quiver` instance.
 
         Establishes the topological structure of the gauge theory for
@@ -686,9 +701,13 @@ class BaseDeformer:
             rebalancing_mode (str, optional): Rebalancing node convention
                 (e.g. `"unitary"` or `"orthosymplectic"`). Defaults to
                 `"unitary"`.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices on rebalancing
+                remainder discrepancies. Defaults to `True`.
         """
         self.quiver = quiver
         self.rebalancing_mode = rebalancing_mode
+        self.warn = warn
 
     def _get_templates(
         self,
@@ -796,8 +815,8 @@ class BaseDeformer:
     ) -> Generator[dict]:
         """Yields isomorphic mappings from subquiver nodes to template nodes.
 
-        The matching considers the graph connectivity and numerical edge
-        weights.
+        Matches graph connectivity, edge multiplicities, and directed
+        non-simply-laced hypermultiplet charges.
 
         Args:
             subquiver (SubQuiver): The subquiver to match.
@@ -807,11 +826,20 @@ class BaseDeformer:
             dict: A mapping dictionary of the form
                 `{parent_node_idx: template_node_idx}`.
         """
-        em = nx.isomorphism.numerical_edge_match("weight", 1)
-        sub_g = getattr(subquiver, "subgraph", subquiver.graph)
-        template_g = template.graph
+        from ..analysis import _to_directed_charge_graph
 
-        matcher = nx.isomorphism.GraphMatcher(sub_g, template_g, edge_match=em)
+        sub_g = _to_directed_charge_graph(
+            getattr(subquiver, "subgraph", subquiver.graph)
+        )
+        template_g = _to_directed_charge_graph(template.graph)
+
+        matcher = nx.isomorphism.DiGraphMatcher(
+            sub_g,
+            template_g,
+            edge_match=lambda e1, e2: (
+                e1.get("weight", 1) == e2.get("weight", 1)
+            ),
+        )
 
         if matcher.is_isomorphic():
             yield from matcher.isomorphisms_iter()

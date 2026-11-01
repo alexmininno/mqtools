@@ -26,6 +26,62 @@ class _CallableInt(int):
         return int(self)
 
 
+class _CallableNone:
+    """Sentinel representing `None` that can also be called as a method."""
+
+    def __call__(self) -> None:
+        """Return `None` when called as a zero-argument method.
+
+        Returns:
+            None: Always returns `None`.
+        """
+        return None
+
+    def __eq__(self, other: object) -> bool:
+        """Compare equal to `None` or another `_CallableNone` instance.
+
+        Args:
+            other (object): Value to compare against.
+
+        Returns:
+            bool: `True` when `other is None` or `isinstance(other,
+            _CallableNone)`.
+        """
+        return other is None or isinstance(other, _CallableNone)
+
+    def __hash__(self) -> int:
+        """Return the hash of `None`.
+
+        Returns:
+            int: Hash value matching `hash(None)`.
+        """
+        return hash(None)
+
+    def __bool__(self) -> bool:
+        """Evaluate truthiness as `False`, matching `bool(None)`.
+
+        Returns:
+            bool: Always `False`.
+        """
+        return False
+
+    def __repr__(self) -> str:
+        """Return `'None'` as the canonical representation.
+
+        Returns:
+            str: String `'None'`.
+        """
+        return "None"
+
+    def __str__(self) -> str:
+        """Return `'None'` when formatted as a string.
+
+        Returns:
+            str: String `'None'`.
+        """
+        return "None"
+
+
 class Quiver(CoreQuiver):
     """Full-featured Quiver class for analytical, physical, and visual logic.
 
@@ -581,22 +637,43 @@ class Quiver(CoreQuiver):
         return self.classify_quiver() == "Bad"
 
     @property
-    def dim_hb(self) -> _CallableInt:
-        """Returns the quaternionic dimension of the Higgs branch.
+    def dim_hb(self) -> _CallableInt | _CallableNone:
+        """Return the quaternionic dimension of the Higgs branch.
+
+        Emits a `UserWarning` and returns a `_CallableNone` sentinel (which
+        compares equal to `None` and returns `None` when called as
+        `q.dim_hb()`) if the quiver contains a non-Lagrangian
+        non-simply-laced bond or is not completely Higgsed (`n_H - n_V < 0`).
 
         Returns:
-            _CallableInt: Quaternionic dimension of the Higgs branch.
+            _CallableInt | _CallableNone: Quaternionic dimension of the Higgs
+            branch, or a callable `None` sentinel when undefined.
         """
-        return _CallableInt(physics.dim_hb(self))
+        val, reason = physics._diagnose_higgs_branch(self)
+        if val is None:
+            if reason is not None:
+                utils._emit_user_warning(reason, stacklevel=2)
+            return _CallableNone()
+        return _CallableInt(val)
 
     @property
-    def higgs_dim(self) -> int:
-        """Returns the quaternionic dimension of the Higgs branch.
+    def higgs_dim(self) -> int | None:
+        """Return the quaternionic dimension of the Higgs branch.
+
+        Emits a `UserWarning` and returns `None` if the quiver contains a
+        non-Lagrangian non-simply-laced bond or is not completely Higgsed
+        (`n_H - n_V < 0`).
 
         Returns:
-            int: Quaternionic dimension of the Higgs branch.
+            int | None: Quaternionic dimension of the Higgs branch, or `None`
+            when undefined.
         """
-        return int(physics.dim_hb(self))
+        val, reason = physics._diagnose_higgs_branch(self)
+        if val is None:
+            if reason is not None:
+                utils._emit_user_warning(reason, stacklevel=2)
+            return None
+        return int(val)
 
     @property
     def dim_cb(self) -> _CallableInt:
@@ -1086,6 +1163,8 @@ class Quiver(CoreQuiver):
         branch: str = "coulomb",
         order: int | float = 10,
         refined: bool = False,
+        *,
+        warn: bool = True,
         **kwargs: Any,
     ) -> Any:
         """Evaluate the Hilbert series of this quiver on the requested branch.
@@ -1097,20 +1176,32 @@ class Quiver(CoreQuiver):
             order (int | float): Maximum degree in t. Defaults to 10.
             refined (bool): If True, retain global symmetry fugacities.
                 Defaults to False.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
             **kwargs (Any): Additional keyword arguments forwarded to
                 `mqtools.hilbert_series`.
 
         Returns:
-            Any: Evaluated Hilbert series expression or coefficient list.
+            Any: Evaluated Hilbert series (`SeriesResult`, `list`, `tuple`,
+            or `None` with a `UserWarning` when the Higgs branch is undefined).
         """
         from .hilbert_series.core import hilbert_series as _hs
 
-        return _hs(self, branch=branch, order=order, refined=refined, **kwargs)
+        return _hs(
+            self,
+            branch=branch,
+            order=order,
+            refined=refined,
+            warn=warn,
+            **kwargs,
+        )
 
     def coulomb_hs(
         self,
         order: int | float = 10,
         refined: bool = False,
+        *,
+        warn: bool = True,
         **kwargs: Any,
     ) -> Any:
         """Evaluate the Coulomb branch Hilbert series of this quiver.
@@ -1119,8 +1210,12 @@ class Quiver(CoreQuiver):
             order (int | float): Maximum degree in t. Defaults to 10.
             refined (bool): If True, retain topological fugacities. Defaults to
                 False.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices on mixed
+                orthosymplectic-unitary refinement. Defaults to `True`.
             **kwargs (Any): Additional keyword arguments (including
-                `wreathed`, `group`, `subgroup`, and `generators`) forwarded to
+                `max_flux`, `decoupling_node`, `wreathed`, `group`,
+                `subgroup`, and `generators`) forwarded to
                 `mqtools.hilbert_series_coulomb_branch`.
 
         Returns:
@@ -1143,13 +1238,15 @@ class Quiver(CoreQuiver):
         )
 
         return hilbert_series_coulomb_branch(
-            self, order=order, refined=refined, **kwargs
+            self, order=order, refined=refined, warn=warn, **kwargs
         )
 
     def higgs_hs(
         self,
         order: int = 10,
         refined: bool = False,
+        *,
+        warn: bool = True,
         **kwargs: Any,
     ) -> Any:
         """Evaluate the Higgs branch Hilbert series of this quiver.
@@ -1158,12 +1255,17 @@ class Quiver(CoreQuiver):
             order (int): Maximum degree in t. Defaults to 10.
             refined (bool): If True, retain flavor fugacities. Defaults to
                 False.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices when returning `None`.
+                Defaults to `True`.
             **kwargs (Any): Additional keyword arguments (including
                 `wreathed`, `group`, `subgroup`, and `generators`) forwarded to
                 `mqtools.hilbert_series_higgs_branch`.
 
         Returns:
-            Any: Evaluated Higgs branch Hilbert series.
+            Any: Evaluated Higgs branch Hilbert series (`SeriesResult` or
+            `list`), or `None` (with a `UserWarning`) if the quiver is
+            non-Lagrangian or not completely Higgsed.
         """
         if (
             "wreathing" in kwargs
@@ -1180,7 +1282,7 @@ class Quiver(CoreQuiver):
         from .hilbert_series.branches.higgs import hilbert_series_higgs_branch
 
         return hilbert_series_higgs_branch(
-            self, order=order, refined=refined, **kwargs
+            self, order=order, refined=refined, warn=warn, **kwargs
         )
 
     def wreathed_hs(
@@ -1190,6 +1292,8 @@ class Quiver(CoreQuiver):
         refined: bool = False,
         branch: str = "coulomb",
         subgroup: Any = None,
+        *,
+        warn: bool = True,
         **kwargs: Any,
     ) -> Any:
         """Evaluate the wreathed Hilbert series of this quiver.
@@ -1205,6 +1309,8 @@ class Quiver(CoreQuiver):
                 `"higgs"`, or `"both"`). Defaults to `"coulomb"`.
             subgroup (Any): Alias for `group` specifying the discrete symmetry
                 subgroup Gamma to wreath by. Defaults to None.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
             **kwargs (Any): Additional keyword arguments forwarded to the
                 underlying wreathed branch evaluator.
 
@@ -1236,7 +1342,12 @@ class Quiver(CoreQuiver):
             )
 
             return hilbert_series_higgs_branch_wreathed(
-                self, order=int(order), group=group, refined=refined, **kwargs
+                self,
+                order=int(order),
+                group=group,
+                refined=refined,
+                warn=warn,
+                **kwargs,
             )
         if b in ("both", "all"):
             from .hilbert_series.branches.coulomb import (
@@ -1255,7 +1366,12 @@ class Quiver(CoreQuiver):
             max_mem_gb = kwargs.get("max_mem_gb", 0.0)
 
             hs_cb = hilbert_series_coulomb_branch_wreathed(
-                self, order=order, group=group, refined=refined, **kwargs
+                self,
+                order=order,
+                group=group,
+                refined=refined,
+                warn=warn,
+                **kwargs,
             )
             hs_hb = hilbert_series_higgs_branch_wreathed(
                 self,
@@ -1269,6 +1385,7 @@ class Quiver(CoreQuiver):
                 decoupling_node=decoupling_node,
                 double_charge=double_charge,
                 max_mem_gb=max_mem_gb,
+                warn=warn,
             )
             return (hs_cb, hs_hb)
 
@@ -1277,7 +1394,12 @@ class Quiver(CoreQuiver):
         )
 
         return hilbert_series_coulomb_branch_wreathed(
-            self, order=order, group=group, refined=refined, **kwargs
+            self,
+            order=order,
+            group=group,
+            refined=refined,
+            warn=warn,
+            **kwargs,
         )
 
     def hasse_diagram(self, build: bool = True, **kwargs: Any) -> Any:
@@ -1710,6 +1832,7 @@ class Quiver(CoreQuiver):
         mapping: dict[int, int] | None = None,
         templates: Any = None,
         include_kleinian: bool = False,
+        warn: bool = True,
     ) -> Any:
         """Apply a single affine subtraction or return all valid subtractions.
 
@@ -1734,34 +1857,42 @@ class Quiver(CoreQuiver):
             include_kleinian (bool): If True, include two-node multi-edge
                 Kleinian surface singularity slices `A_{k-1}`
                 (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target`
             is provided, or list of `(slice_name, child_quiver)` pairs when
             `target` is None.
         """
+        from contextlib import nullcontext
+
         from .deformation.subtraction import QuiverSubtraction
 
-        engine = QuiverSubtraction(self._prepare_for_deformation())
-        if target is not None:
-            return engine.apply_subtraction(
-                target,
-                template=template,
-                mapping=mapping,
-                rank_limit=rank_limit,
-                keep_connected=keep_connected,
-                include_kleinian=include_kleinian,
+        ctx = nullcontext() if warn else utils.mute_warnings()
+        with ctx:
+            engine = QuiverSubtraction(
+                self._prepare_for_deformation(), warn=warn
             )
-        return [
-            (m.name, m.apply())
-            for m in engine.find_subtractions(
-                rank_limit=rank_limit,
-                algebra=algebra,
-                keep_connected=keep_connected,
-                templates=templates,
-                include_kleinian=include_kleinian,
-            )
-        ]
+            if target is not None:
+                return engine.apply_subtraction(
+                    target,
+                    template=template,
+                    mapping=mapping,
+                    rank_limit=rank_limit,
+                    keep_connected=keep_connected,
+                    include_kleinian=include_kleinian,
+                )
+            return [
+                (m.name, m.apply())
+                for m in engine.find_subtractions(
+                    rank_limit=rank_limit,
+                    algebra=algebra,
+                    keep_connected=keep_connected,
+                    templates=templates,
+                    include_kleinian=include_kleinian,
+                )
+            ]
 
     def deform(
         self,
@@ -1779,6 +1910,7 @@ class Quiver(CoreQuiver):
         fi_nodes: Any = None,
         fi_only: bool = False,
         freeze_rebalancing: bool = False,
+        warn: bool = True,
     ) -> Any:
         """Apply a quiver deformation or FI flow, or return all deformations.
 
@@ -1821,6 +1953,10 @@ class Quiver(CoreQuiver):
             freeze_rebalancing (bool): If True, freeze prior rebalancing nodes
                 (`is_rebalancing=True`) during matching and `U(m)` excess
                 restoration. Defaults to False.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices when `U(m)`
+                rebalancing encounters non-divisible excess differences.
+                Defaults to `True`.
 
         Returns:
             Quiver | None | list[tuple[str, int, Quiver]]: Deformed `Quiver`
@@ -1829,7 +1965,7 @@ class Quiver(CoreQuiver):
         """
         from .deformation.deformer import QuiverDeformer
 
-        engine = QuiverDeformer(self._prepare_for_deformation())
+        engine = QuiverDeformer(self._prepare_for_deformation(), warn=warn)
         if fi_nodes is not None:
             return engine.deform_fi(fi_nodes, check_hb=check_hb)
         if target is not None:
@@ -1844,6 +1980,7 @@ class Quiver(CoreQuiver):
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
                 include_affine=include_affine,
+                warn=warn,
             )
         return [
             (m.name, m.multiplicity, m.apply())
@@ -1869,6 +2006,7 @@ class Quiver(CoreQuiver):
         target: Any = None,
         algebra: str | list[str] | None = None,
         mapping: dict[int, int] | None = None,
+        warn: bool = True,
     ) -> Any:
         """Apply a single quotient subtraction or return all valid quotients.
 
@@ -1888,12 +2026,50 @@ class Quiver(CoreQuiver):
                 (e.g. `"USp"`, `"SO"`, `"SU"`). Defaults to None.
             mapping (dict[int, int] | None): Explicit node mapping when
                 subtracting a standalone template `Quiver`. Defaults to None.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             Quiver | list[tuple[str, Quiver]]: Quotiented `Quiver` when a
             single target (`str`, `int`, `Quiver`, or `SubtractionMatch`) is
             supplied, or list of `(quotient_name, child_quiver)` pairs
             otherwise.
+        """
+        from contextlib import nullcontext
+
+        ctx = nullcontext() if warn else utils.mute_warnings()
+        with ctx:
+            return self._quotient_impl(
+                templates=templates,
+                rank_limit=rank_limit,
+                keep_connected=keep_connected,
+                target=target,
+                algebra=algebra,
+                mapping=mapping,
+            )
+
+    def _quotient_impl(
+        self,
+        *,
+        templates: Any,
+        rank_limit: int,
+        keep_connected: bool,
+        target: Any,
+        algebra: str | list[str] | None,
+        mapping: dict[int, int] | None,
+    ) -> Any:
+        """Internal implementation helper for `Quiver.quotient`.
+
+        Args:
+            templates (Any): Quotient slice selector or template list.
+            rank_limit (int): Maximum template rank.
+            keep_connected (bool): Connectivity filter.
+            target (Any): Explicit single-step target selector.
+            algebra (str | list[str] | None): Algebra family filter.
+            mapping (dict[int, int] | None): Explicit node mapping.
+
+        Returns:
+            Any: Quotiented `Quiver` or list of `(name, Quiver)` pairs.
         """
         from .deformation.base import SubtractionMatch
         from .deformation.quotient import (

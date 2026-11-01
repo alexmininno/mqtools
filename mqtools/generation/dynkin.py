@@ -11,6 +11,7 @@ from collections.abc import Generator
 import networkx as nx
 
 from ..liealgebras.properties import canonicalize_algebra
+from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver, QuiverNode
 
 
@@ -93,9 +94,11 @@ def _format_catalog_summary(title: str, items: list[tuple[str, Quiver]]) -> str:
         "-" * 50,
     ]
     for idx, (name, q) in enumerate(items):
+        hb_val = _dim_hb(q, warn=False)
+        hb_str = "N/A" if hb_val is None else str(hb_val)
         lines.append(
             f"{idx:>3}  {name:<16} {q.n:>5} "
-            f"{q.dim_cb():>6} {q.dim_hb():>6}  {q.classify_quiver():<6}"
+            f"{q.dim_cb():>6} {hb_str:>6}  {q.classify_quiver():<6}"
         )
     return "\n".join(lines)
 
@@ -131,13 +134,15 @@ def _format_catalog_html(
     for idx, (name, q) in enumerate(items[:max_rows]):
         esc_name = html.escape(name)
         status = html.escape(q.classify_quiver())
+        hb_val = _dim_hb(q, warn=False)
+        hb_str = "N/A" if hb_val is None else str(hb_val)
         rows.append(
             "<tr>"
             f"<td style='padding:2px 8px;text-align:right'>{idx}</td>"
             f"<td style='padding:2px 8px'><code>{esc_name}</code></td>"
             f"<td style='padding:2px 8px;text-align:right'>{q.n}</td>"
             f"<td style='padding:2px 8px;text-align:right'>{q.dim_cb()}</td>"
-            f"<td style='padding:2px 8px;text-align:right'>{q.dim_hb()}</td>"
+            f"<td style='padding:2px 8px;text-align:right'>{hb_str}</td>"
             f"<td style='padding:2px 8px'>{status}</td>"
             "</tr>"
         )
@@ -321,47 +326,57 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_bn(n: int) -> Quiver:
-        """Generate the affine Dynkin quiver of type B.
+        """Generate the affine Dynkin quiver of type `B_n^(1)`.
+
+        Uses dual Kac comarks `[1, 1, 2, ..., 2, 1]` as `U(N)` node ranks and
+        encodes the non-simply-laced bond from long node `n - 1` to short node
+        `n` via the directed charge tuple `(1, 2, 1)`.
 
         Args:
-            n (int): The rank of the algebra.
+            n (int): Cartan rank of `B_n` (`n >= 3`).
 
         Returns:
-            Quiver: The quiver object corresponding to B_n^(1).
+            Quiver: Affine Dynkin quiver corresponding to `B_n^(1)`, or `None`
+            when `n < 3`.
         """
         if n < 3:
             return None
-        # B_n^(1) has n+1 nodes. Marks: 1, 1, 2, ..., 2, 1
-        # Following convention n >= 3 to avoid B2 = C2 redundancy.
-        # Following user description: fork {0, 1} -> 2 (U(2))
         ranks = [1, 1] + [2] * (n - 2) + [1]
         nodes = [QuiverNode(rank=r) for r in ranks]
-        edges = [(0, 2, 1), (1, 2, 1)]
+        edges: list[tuple[int, int, int | tuple[int, int, int]]] = [
+            (0, 2, 1),
+            (1, 2, 1),
+        ]
         for i in range(2, n - 1):
             edges.append((i, i + 1, 1))
-        edges.append((n - 1, n, 2))
+        edges.append((n - 1, n, (1, 2, 1)))
         return Quiver(nodes, edges)
 
     @staticmethod
     def get_cn(n: int) -> Quiver:
-        """Generate the affine Dynkin quiver of type C.
+        """Generate the affine Dynkin quiver of type `C_n^(1)`.
+
+        Uses dual Kac comarks `[1, 1, ..., 1]` (`n + 1` nodes of `U(1)`) and
+        encodes the two inward-pointing double bonds at the affine and right
+        endpoints via `(0, 1, (1, 2, 1))` and `(n - 1, n, (1, 1, 2))`.
 
         Args:
-            n (int): The rank of the algebra.
+            n (int): Cartan rank of `C_n` (`n >= 2`).
 
         Returns:
-            Quiver: The quiver object corresponding to C_n^(1).
+            Quiver: Affine Dynkin quiver corresponding to `C_n^(1)`, or `None`
+            when `n < 2`.
         """
         if n < 2:
             return None
-        # C_n^(1) has n+1 nodes.
-        # User: Affine is U(1) weight 2 to U(2) hub
-        ranks = [1] + [2] * (n - 1) + [1]
+        ranks = [1] * (n + 1)
         nodes = [QuiverNode(rank=r) for r in ranks]
-        edges = [(0, 1, 2)]
+        edges: list[tuple[int, int, int | tuple[int, int, int]]] = [
+            (0, 1, (1, 2, 1))
+        ]
         for i in range(1, n - 1):
             edges.append((i, i + 1, 1))
-        edges.append((n - 1, n, 2))
+        edges.append((n - 1, n, (1, 1, 2)))
         return Quiver(nodes, edges)
 
     @staticmethod
@@ -451,26 +466,33 @@ class AffineDynkinQuivers:
 
     @staticmethod
     def get_f4() -> Quiver:
-        """Generate the affine Dynkin quiver of type F4.
+        """Generate the affine Dynkin quiver of type `F_4^(1)`.
+
+        Uses dual Kac comarks `[1, 2, 3, 2, 1]` and encodes the central double
+        bond from long node 2 (`U(3)`) to short node 3 (`U(2)`) as
+        `(2, 3, (1, 2, 1))`.
 
         Returns:
-            Quiver: The quiver object corresponding to F_4^(1).
+            Quiver: Affine Dynkin quiver corresponding to `F_4^(1)`.
         """
         ranks = [1, 2, 3, 2, 1]
         nodes = [QuiverNode(rank=r) for r in ranks]
-        edges = [(0, 1, 1), (1, 2, 1), (2, 3, 2), (3, 4, 1)]
+        edges = [(0, 1, 1), (1, 2, 1), (2, 3, (1, 2, 1)), (3, 4, 1)]
         return Quiver(nodes, edges)
 
     @staticmethod
     def get_g2() -> Quiver:
-        """Generate the affine Dynkin quiver of type G2.
+        """Generate the affine Dynkin quiver of type `G_2^(1)`.
+
+        Uses dual Kac comarks `[1, 2, 1]` and encodes the triple bond from
+        long node 1 (`U(2)`) to short node 2 (`U(1)`) as `(1, 2, (1, 3, 1))`.
 
         Returns:
-            Quiver: The quiver object corresponding to G_2^(1).
+            Quiver: Affine Dynkin quiver corresponding to `G_2^(1)`.
         """
         ranks = [1, 2, 1]
         nodes = [QuiverNode(rank=r) for r in ranks]
-        edges = [(0, 1, 1), (1, 2, 3)]
+        edges = [(0, 1, 1), (1, 2, (1, 3, 1))]
         return Quiver(nodes, edges)
 
     @classmethod
@@ -540,16 +562,20 @@ class AffineDynkinQuivers:
         """
         if quiver is None:
             return
-        hb = quiver.dim_hb()
-        cb = quiver.dim_cb()
-        if self.min_hb is not None and hb < self.min_hb:
-            return
-        if self.max_hb is not None and hb > self.max_hb:
-            return
-        if self.min_cb is not None and cb < self.min_cb:
-            return
-        if self.max_cb is not None and cb > self.max_cb:
-            return
+        if self.min_hb is not None or self.max_hb is not None:
+            hb = _dim_hb(quiver, warn=False)
+            if hb is None:
+                return
+            if self.min_hb is not None and hb < self.min_hb:
+                return
+            if self.max_hb is not None and hb > self.max_hb:
+                return
+        if self.min_cb is not None or self.max_cb is not None:
+            cb = quiver.dim_cb()
+            if self.min_cb is not None and cb < self.min_cb:
+                return
+            if self.max_cb is not None and cb > self.max_cb:
+                return
 
         if self.unique and seen_hashes is not None:
             h = self._get_quiver_hash(quiver)
@@ -1098,20 +1124,21 @@ class DynkinDiagram:
             tuple[str, Quiver]: Canonical finite Dynkin name and `Quiver`.
         """
         seen_hashes: set[str] | None = set() if self.unique else None
-        need_dim = any(
-            x is not None
-            for x in (self.min_hb, self.max_hb, self.min_cb, self.max_cb)
-        )
+        need_hb = self.min_hb is not None or self.max_hb is not None
+        need_cb = self.min_cb is not None or self.max_cb is not None
         for name, q in self.get_templates(
             rank_limit=self.rank_limit, algebra=self.algebra
         ):
-            if need_dim:
-                hb = q.dim_hb()
-                cb = q.dim_cb()
+            if need_hb:
+                hb = _dim_hb(q, warn=False)
+                if hb is None:
+                    continue
                 if self.min_hb is not None and hb < self.min_hb:
                     continue
                 if self.max_hb is not None and hb > self.max_hb:
                     continue
+            if need_cb:
+                cb = q.dim_cb()
                 if self.min_cb is not None and cb < self.min_cb:
                     continue
                 if self.max_cb is not None and cb > self.max_cb:

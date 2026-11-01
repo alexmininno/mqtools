@@ -47,6 +47,8 @@
 
 # %%
 # Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
+import warnings
+
 import mqtools as mq
 from mqtools import (
     Quiver,
@@ -203,6 +205,55 @@ plot_quivers(
 )
 
 # %% [markdown]
+# ### 1.3 Neutral $\text{U}(1)$ Self-Loops & Collective `Ugly` Monopoles
+#
+# Two physical mechanisms refine naive node-by-node excess counting on unitary
+# quivers:
+#
+# 1. **Gauge-neutral $\text{U}(1)$ adjoint self-loops**: For an abelian
+#    $\text{U}(1)$ gauge node, a standard adjoint hypermultiplet transforms in
+#    the trivial representation ($q = 0$) and contributes $0$ to the charged
+#    matter count $N_{f,i}$. Consequently, unframed `(1)@` has $e_0 = -2$
+#    (`Bad`), whereas `[1] - (1)@` has $e_1 = 1 - 2 = -1$ (`Ugly`).
+# 2. **Center-of-mass `Ugly` monopole operators ($2\Delta = 1$)**: Even when
+#    every gauge node satisfies $e_i \ge 0$, a single-node adjoint monopole
+#    (such as $m = (1, 0)$ on the rank-$2$ ADHM quiver `[1] - (2)@`, where
+#    $e_1 = +1$) or a collective Kac-comark monopole across a balanced
+#    subquiver coupled to a single fundamental flavor or $\text{U}(1)$ leaf
+#    (such as $m = (1, 1, 1)$ on the $1$-instanton $\text{SU}(3)$ quiver) can
+#    saturate the free-hypermultiplet bound $\Delta = \frac{1}{2}$
+#    ($2\Delta = 1$). `classify_quiver` detects these weight-$1$ center-of-mass
+#    sectors and classifies the theory as `Ugly`, while unframed scaled affine
+#    quivers $k \cdot \mathfrak{g}^{(1)}$ ($2\Delta = 0$) remain `Good`.
+
+# %%
+q_u1_loop_bad = Quiver("(1)@")
+q_adhm1_ugly = Quiver("[1] - (1)@")
+q_adhm2_ugly = Quiver("[1] - (2)@")
+q_su3_inst1 = Quiver(
+    [1, 1, 1, "[1]"],
+    [(0, 1, 1), (1, 2, 1), (2, 0, 1), (0, 3, 1)],
+)
+q_e6_scaled = mq.affine_dynkin_quiver("E6", k=2)
+
+assert q_u1_loop_bad.excess == {0: -2} and q_u1_loop_bad.is_bad
+assert q_adhm1_ugly.excess == {1: -1} and q_adhm1_ugly.is_ugly
+assert q_adhm2_ugly.excess == {1: 1} and q_adhm2_ugly.is_ugly
+assert all(e >= 0 for e in q_su3_inst1.excess.values()) and q_su3_inst1.is_ugly
+assert q_e6_scaled.is_good and q_e6_scaled.is_scaled_affine()
+
+for name, q_chk in [
+    ("Unframed (1)@", q_u1_loop_bad),
+    ("Rank-1 ADHM [1]-(1)@", q_adhm1_ugly),
+    ("Rank-2 ADHM [1]-(2)@", q_adhm2_ugly),
+    ("1-instanton SU(3) ADHM", q_su3_inst1),
+    ("Unframed 2 * E6^(1)", q_e6_scaled),
+]:
+    print(
+        f"{name:24s} | excess={str(q_chk.excess):24s} | status={q_chk.status}"
+    )
+
+# %% [markdown]
 # ## Block 2: Quaternionic Moduli Space Dimensions (`dim_cb` and `dim_hb`)
 #
 # ### 2.1 Coulomb Branch Dimension $\dim_{\mathbb{H}}\mathcal{M}_C$
@@ -210,8 +261,9 @@ plot_quivers(
 # At a generic point on the Coulomb branch $\mathcal{M}_C$, the gauge group is
 # broken to its maximal torus, so the quaternionic dimension equals the sum of
 # the gauge Cartan ranks minus the overall decoupled $\text{U}(1)$ when all
-# gauge nodes are unitary, no flavor nodes are present, and all edges carry
-# equal charges:
+# gauge nodes are unitary, no flavor nodes are present, and a cycle-consistent
+# one-dimensional abelian subgroup $(\mathrm{e}^{\mathrm{i} L_i \theta})$ acts
+# trivially on all hypermultiplets:
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_C(\mathcal{Q})
 # = \sum_{i \in V_G} \text{rank}(\mathfrak{g}_i) - \delta_{\text{decouple}}\,,
@@ -240,9 +292,17 @@ plot_quivers(
 # Orthosymplectic links between $\text{SO}(N_i)$ and $\text{USp}(N_j)$ nodes
 # contribute $\frac{1}{2} m_{ij} N_i N_j$ full hypermultiplets to $n_H$, while
 # each gauge node contributes $\dim(\mathfrak{g}_i)$ to $n_V$. On `Quiver`,
-# both `q.dim_cb` and `q.dim_hb` return a `_CallableInt` that acts directly as
-# an `int` (`q.dim_cb == 11`) while remaining callable as a zero-argument
-# method (`q.dim_cb() == 11`).
+# `q.dim_cb` (and `q.dim_hb` on Lagrangian completely Higgsed quivers) returns a
+# `_CallableInt` that acts directly as an `int` (`q.dim_cb == 11`) while
+# remaining callable as a zero-argument method (`q.dim_cb() == 11`). When a
+# quiver contains a non-Lagrangian non-simply-laced bond (such as
+# `USp(4)@ ~2~ U(1)`) or is not completely Higgsed ($n_H - n_V < 0$),
+# `dim_hb` emits a descriptive `MqtoolsWarning` (`UserWarning`) and returns
+# `None`. To suppress diagnostic warnings during batch scans or database
+# serialization—ensuring `None` serializes cleanly as JSON `null` without
+# printing to `stderr`—pass `dim_hb(q, warn=False)`, wrap `@property` reads
+# (`q.dim_hb`, `q.higgs_dim`) in `with mq.mute_warnings():`, or toggle
+# `mq.set_warnings(False)` across the session.
 
 # %%
 # Compare Coulomb and Higgs branch dimensions across seven benchmark theories:
@@ -255,6 +315,7 @@ q_e6_mixed_star = Quiver.star(
         ["U(1)"],
     ],
 )
+q_charge2_ab = Quiver("1 ~2~ [3]")  # Abelian charge-2 SQED with 3 flavors
 q_adhm = Quiver("2@ - [4]")  # k=2 SU(4) instanton ADHM quiver
 
 moduli_benchmarks = [
@@ -263,7 +324,7 @@ moduli_benchmarks = [
     ("Unitary affine E6 (1 leaf framed)", q_e6_u_framed, 11, 1),
     ("Pure OS E6 (8-node star)", q_e6_os, 11, 1),
     ("Mixed E6 (8-node star)", q_e6_mixed_star, 11, 1),
-    ("Folded Mixed E6 (4-node looped)", q_e6_folded_mixed, 5, 5),
+    ("Abelian charge-2 1 ~2~ [3]", q_charge2_ab, 1, 2),
     ("k=2 SU(4) ADHM quiver 2@ - [4]", q_adhm, 2, 8),
 ]
 
@@ -276,9 +337,29 @@ for label, q, expected_cb, expected_hb in moduli_benchmarks:
         f"dim_hb = {int(q.dim_hb):2d}"
     )
 
+# Non-Lagrangian NSL bonds (USp(4)@ ~2~ U(1)) and incompletely Higgsed quivers
+# (such as unframed SO(3) - USp(2), where n_H - n_V = -3 < 0) emit a
+# descriptive UserWarning and return None for dim_hb:
+q_incomplete = Quiver("SO(3) - USp(2)")
+with warnings.catch_warnings(record=True) as caught_hb:
+    warnings.simplefilter("always")
+    assert dim_hb(q_e6_folded_mixed) is None
+    assert q_e6_folded_mixed.dim_hb() is None
+    assert q_e6_folded_mixed.dim_hb == None  # noqa: E711
+    assert dim_hb(q_incomplete) is None
+print(f"Non-Lagrangian NSL guard triggered: {caught_hb[0].message}")
+print(f"Incomplete Higgsing guard triggered: {caught_hb[-1].message}")
+
+# Mute dim_hb warnings per call (warn=False) or across a block (mute_warnings)
+# so batch database sweeps emit zero stderr lines and record clean None values:
+assert dim_hb(q_e6_folded_mixed, warn=False) is None
+with mq.mute_warnings():
+    muted_dims = [q.higgs_dim for q in (q_e6_folded_mixed, q_incomplete)]
+assert muted_dims == [None, None]
+
 # If an orthosymplectic quiver has an odd total number of half-hypermultiplets,
 # dim_hb raises a ValueError flagging the global anomaly:
-q_anomalous = Quiver("SO(3) - USp(2)")
+q_anomalous = Quiver("SO(3) - [SO(3)]")
 try:
     dim_hb(q_anomalous)
 except ValueError as err:
@@ -289,7 +370,7 @@ plot_quivers(
         "Framed E6^(1) (dim_C=11, dim_H=1)": q_e6_u_framed,
         "Mixed E6 Star (dim_C=11, dim_H=1)": q_e6_mixed_star,
         "ADHM 2@-[4] (dim_C=2, dim_H=8)": q_adhm,
-        "Anomalous SO(3)-USp(2)": q_anomalous,
+        "Incomplete SO(3)-USp(2) (dim_H=N/A)": q_incomplete,
     },
     node_size=320,
     title="Block 2.2: Moduli Space Dimension Benchmarks",

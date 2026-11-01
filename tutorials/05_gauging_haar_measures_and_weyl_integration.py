@@ -71,6 +71,7 @@ from mqtools import (
     higgs_bifundamental_character,
     integrate_series,
     irrep_character,
+    mute_warnings,
     pe,
     plot_quivers,
 )
@@ -309,6 +310,16 @@ for label, char_prod, meaning in products:
 # standard `pe(...)` and `.integrate(...)` calls—both for non-abelian SQCD
 # ($\text{SU}(2)$ with $N_f = 4$ and $\text{SU}(3)$ with $N_f = 5$) and for a
 # multi-edge refined quiver (`[1] - 1 - [2]`).
+#
+# > **Muting Higgs Branch & Plethystic `MqtoolsWarning`s**: Calling
+# > `q.higgs_hs(...)` (or `hilbert_series_higgs_branch`) on a quiver with a
+# > non-Lagrangian non-simply-laced bond on a non-abelian node, incomplete
+# > Higgsing ($n_H - n_V < 0$), or negative unrefined Taylor coefficients from
+# > subquiver $\mathcal{F}$-term syzygies emits an `MqtoolsWarning`
+# > (`UserWarning`) and returns `None` (while `.pl()` emits an `MqtoolsWarning`
+# > if $c_0 \neq 1$). Pass `warn=False` (e.g. `q.higgs_hs(order=3, warn=False)`)
+# > or wrap batch evaluations in `with mute_warnings():` so database runs record
+# > clean `None` (`null`) values without printing warning lines.
 
 # %%
 # 1. Non-abelian SQCD benchmarks: SU(2)-[4] (min. so_8 orbit) and SU(3)-[5]
@@ -367,6 +378,12 @@ print(
     "  Exact match with q.higgs_hs()    :",
     hs_sqed3_manual == hs_sqed3_kernel,
 )
+
+# Incompletely Higgsed quivers (such as SU(3) - [2], n_H - n_V = -2 < 0) return
+# None; warn=False or mute_warnings() silences the diagnostic warning cleanly:
+assert Quiver("SU(3) - [2]").higgs_hs(order=2, warn=False) is None
+with mute_warnings():
+    assert Quiver("SU(3) - [2]").higgs_hs(order=2) is None
 
 plot_quivers(
     {

@@ -9,6 +9,7 @@ import itertools
 import re
 from collections.abc import Generator
 
+from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
 from .merging import TRhoSigmaMerger, _normalize_central_node_type
 from .t_rho_sigma import is_partition
@@ -564,8 +565,10 @@ class StarQuiverDatabase:
             "-" * 68,
         ]
         for idx, (parts, q) in enumerate(entries):
+            hb_val = _dim_hb(q, warn=False)
+            hb_str = "N/A" if hb_val is None else str(hb_val)
             lines.append(
-                f"{idx:>3}  {q.n:>5} {q.dim_cb():>6} {q.dim_hb():>6}  {parts}"
+                f"{idx:>3}  {q.n:>5} {q.dim_cb():>6} {hb_str:>6}  {parts}"
             )
         return "\n".join(lines)
 
@@ -594,6 +597,8 @@ class StarQuiverDatabase:
         for idx, (parts, q) in enumerate(entries[:max_rows]):
             esc_parts = html.escape(str(parts))
             status = html.escape(q.classify_quiver())
+            hb_val = _dim_hb(q, warn=False)
+            hb_str = "N/A" if hb_val is None else str(hb_val)
             rows.append(
                 "<tr>"
                 f"<td style='padding:2px 8px;text-align:right'>{idx}</td>"
@@ -601,7 +606,7 @@ class StarQuiverDatabase:
                 f"<td style='padding:2px 8px;text-align:right'>"
                 f"{q.dim_cb()}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>"
-                f"{q.dim_hb()}</td>"
+                f"{hb_str}</td>"
                 f"<td style='padding:2px 8px'>{status}</td>"
                 f"<td style='padding:2px 8px'><code>{esc_parts}</code></td>"
                 "</tr>"

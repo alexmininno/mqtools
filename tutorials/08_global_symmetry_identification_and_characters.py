@@ -155,6 +155,15 @@ assert (1, 0, 0, 0, 0, 0) in extracted_hws
 # `character_decomposition`), and `rewrite_in_fugacities` / `to_hwg` restore
 # the $N_{\text{free}} = \chi_{\text{free}}(\mathbf{1})$ free
 # half-hypermultiplets unrefined at $t^{\text{half\_deg}}$.
+#
+# > **Muting `'Ugly'` / `'Bad'` & Wreathed `MqtoolsWarning`s**: Evaluating
+# > `coulomb_hs`, `higgs_hs`, `wreathed_hs`, or `pl` on `'Ugly'`/`'Bad'`
+# > quivers, mixed orthosymplectic-unitary refinements, incompletely Higgsed
+# > quivers, or non-unit-constant series emits `mqtools.MqtoolsWarning`
+# > (`UserWarning`). Pass `warn=False` to the Hilbert series call or wrap batch
+# > symmetry-identification loops in `with mqtools.mute_warnings():` (or call
+# > `mqtools.set_warnings(False)`) so warning text never prints or leaks into
+# > symmetry/HWG database records.
 
 # %%
 # 1. Depth 1 (Simple D4 & E6) and Depth 2 (Composite A2 + U1 with U(1) factor)
@@ -222,7 +231,10 @@ print(
 assert q_ugly.is_ugly
 
 # Case A: double_charge=False -> free hyper at t^(1/2), Sym^2 + adj at t^1
-hs_ugly_half = q_ugly.coulomb_hs(order=2, refined=True, double_charge=False)
+# Pass warn=False to silence the 'Ugly' MqtoolsWarning during evaluation:
+hs_ugly_half = q_ugly.coulomb_hs(
+    order=2, refined=True, double_charge=False, warn=False
+)
 pl_ugly_half = hs_ugly_half.pl()
 # Passing the isolated spin-1 polynomial hs_ugly_half[1] without factoring out
 # the free hyper at t^(1/2) misidentifies Sym^2(2) + adj(A1+U1) as D2 + U1:
@@ -248,13 +260,15 @@ assert (
 assert pl_ugly_half.identify_algebra().algebra == "A1 + U1"
 
 # Case B: Ugly star quiver [[1,1,1], [2,1], [2,1], [2,1]] (double_charge=True)
-# 6 free half-hypers at t^1 share (z1, z2) with the interacting affine D4 tail
+# 6 free half-hypers at t^1 share (z1, z2) with the interacting affine D4 tail.
+# Wrap in mqtools.mute_warnings() to suppress 'Ugly' MqtoolsWarning in batch:
 q_star_ugly = mqtools.star_quiver(
     [[1, 1, 1], [2, 1], [2, 1], [2, 1]], central_node_type="U"
 )
-hs_star_ugly = q_star_ugly.wreathed_hs(
-    order=2, group=[[()]], refined=True, double_charge=True
-)
+with mqtools.mute_warnings():
+    hs_star_ugly = q_star_ugly.wreathed_hs(
+        order=2, group=[[()]], refined=True, double_charge=True
+    )
 match_star_ugly = hs_star_ugly.identify_algebra(
     depth=3, nodes=q_star_ugly, use_pl=True, power=2
 )

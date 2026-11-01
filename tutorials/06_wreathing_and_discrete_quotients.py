@@ -78,6 +78,7 @@ from mqtools import (
     hilbert_series_coulomb_branch_wreathed,
     hilbert_series_higgs_branch,
     hilbert_series_higgs_branch_wreathed,
+    mute_warnings,
     plot_quivers,
 )
 
@@ -188,6 +189,15 @@ assert z3_from_cycles == sgs_e6[4]
 # a `SymmetryGroup` object from `q.get_subgroups()`, a symbolic string name
 # (`"1"`, `"Z2"`, `"S2"`, `"Z3"`, `"S3"`, `"full"`), a list of disjoint cycle
 # generators, or a permutation dictionary.
+#
+# > **Muting Wreathed Diagnostic `MqtoolsWarning`s**: Wreathed evaluators emit
+# > `MqtoolsWarning` (`UserWarning`) when: (1) an explicit `decoupling_node` is
+# > moved by $\Gamma$ and falls back to the pivotal fixed cut-vertex, (2) the
+# > Coulomb quiver is `'Ugly'` or `'Bad'`, (3) a mixed orthosymplectic-unitary
+# > Coulomb evaluation uses `refined=True`, or (4) the Higgs branch is
+# > non-Lagrangian or incompletely Higgsed (returning `None`). Pass `warn=False`
+# > to any of the four entry points or wrap loops in `with mute_warnings():` so
+# > batch subgroup tables and database exports never print or capture warnings.
 
 # %%
 # Verify all 4 entry points and all 4 subgroup input formats on framed A3
@@ -228,6 +238,16 @@ cb_both, hb_both = q_a3.wreathed_hs(sg_z2, branch="both", order=4)
 print("Framed A3 1-2([2])-1 wreathed by Z2 (HB, order=4):", hb_1)
 assert hb_1 == hb_2 == hb_3 == hb_4 == hb_5 == hb_both
 assert cb_both == hs_1a
+
+# Passing decoupling_node=0 (moved by Z2: 0 <-> 2) falls back to node 1;
+# warn=False or mute_warnings() silences the symmetry-breaking MqtoolsWarning:
+hs_muted_dec = q_a3.wreathed_hs(
+    "Z2", branch="coulomb", decoupling_node=0, order=2, warn=False
+)
+with mute_warnings():
+    assert hs_muted_dec == q_a3.wreathed_hs(
+        "Z2", branch="coulomb", decoupling_node=0, order=2
+    )
 
 q_a3.plot(
     label="index",

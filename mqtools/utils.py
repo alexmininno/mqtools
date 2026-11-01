@@ -4,7 +4,9 @@ Provides canonical sorting functions for classical and exceptional Lie algebra
 series according to standard classification precedence.
 """
 
+import contextvars
 import re
+import warnings
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -270,7 +272,18 @@ def _format_edge_ascii(weight: Any) -> str:
         str: ASCII edge connector string.
     """
     if isinstance(weight, tuple):
-        return f"~{weight[0]}~"
+        if len(weight) == 3:
+            mult, q0, q1 = weight
+            if (q0, q1) == (1, 1):
+                weight = mult
+            elif mult == 1:
+                return f" =({q0},{q1})= "
+            else:
+                return f" ={mult}x({q0},{q1})= "
+        else:
+            if weight[1] == 1:
+                return f"~{weight[0]}~"
+            return f" =({weight[0]},{weight[1]})= "
     if weight == 1:
         return " - "
     if weight == 2:
@@ -280,13 +293,13 @@ def _format_edge_ascii(weight: Any) -> str:
     return f" ={weight}= "
 
 
-def _format_node_ascii(node: Any, self_loop: int = 0) -> str:
+def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
     """Format a QuiverNode for ASCII quiver display.
 
     Args:
         node (Any): `QuiverNode` instance.
-        self_loop (int, optional): Number of adjoint self-loops on the node.
-            Defaults to 0.
+        self_loop (Any, optional): Adjoint self-loop multiplicity or charge
+            tuple on the node. Defaults to 0.
 
     Returns:
         str: ASCII node token string.
@@ -296,6 +309,12 @@ def _format_node_ascii(node: Any, self_loop: int = 0) -> str:
         if node.is_flavor
         else (f"({node.N})" if node.algebra == "U" else f"({node.label})")
     )
+    if isinstance(self_loop, tuple):
+        if len(self_loop) == 3:
+            mult, q0, q1 = self_loop
+            return f"{base}@({mult},{q0},{q1})"
+        q, mult = self_loop
+        return f"{base}@({q}x{mult})" if mult > 1 else f"{base}@(q={q})"
     if self_loop == 1:
         return f"{base}@"
     if self_loop > 1:
@@ -320,8 +339,10 @@ def _format_quiver_repr(quiver: Any) -> str:
         f"{u}-{v}" if w == 1 else f"{u}-{v}({w})" for u, v, w in quiver.edges
     )
     try:
+        from . import physics
+
         dim_c = quiver.dim_cb()
-        dim_h = quiver.dim_hb()
+        dim_h = physics.dim_hb(quiver, warn=False)
         balance = quiver.classify_quiver()
         return (
             f"Quiver(nodes=[{node_str}], edges=[{edges_str}], "
@@ -377,6 +398,8 @@ def _format_quiver_str(quiver: Any) -> str:
                     break
                 prev, curr = curr, nbrs[0]
                 order.append(curr)
+        from .physics import _unpack_edge_weight
+
         parts = []
         for idx, nid in enumerate(order):
             nd = quiver.graph.nodes[nid]["data"]
@@ -384,14 +407,28 @@ def _format_quiver_str(quiver: Any) -> str:
             if idx + 1 < len(order):
                 nxt = order[idx + 1]
                 w = simple_g.edges[nid, nxt].get("weight", 1)
+                if isinstance(w, tuple) and len(w) == 3:
+                    nd_nxt = quiver.graph.nodes[nxt]["data"]
+                    w = _unpack_edge_weight(
+                        w, nid, nxt, nd.is_flavor, nd_nxt.is_flavor
+                    )
                 parts.append(_format_edge_ascii(w))
         diagram_line = "".join(parts)
     else:
+        from .physics import _unpack_edge_weight
+
         edge_parts = []
         for u, v, w in quiver.edges:
-            nu = quiver.graph.nodes[u]["data"].label
-            nv = quiver.graph.nodes[v]["data"].label
-            conn = _format_edge_ascii(w).strip()
+            nd_u = quiver.graph.nodes[u]["data"]
+            nd_v = quiver.graph.nodes[v]["data"]
+            nu = nd_u.label
+            nv = nd_v.label
+            w_disp = (
+                _unpack_edge_weight(w, u, v, nd_u.is_flavor, nd_v.is_flavor)
+                if isinstance(w, tuple) and len(w) == 3
+                else w
+            )
+            conn = _format_edge_ascii(w_disp).strip()
             edge_parts.append(f"{u}:{nu} {conn} {v}:{nv}")
         diagram_line = (
             ", ".join(edge_parts)
@@ -403,11 +440,14 @@ def _format_quiver_str(quiver: Any) -> str:
 
     exc_str = ", ".join(f"{i}:{e}" for i, e in quiver.excess.items())
     try:
+        from . import physics
+
         dim_c = quiver.dim_cb()
-        dim_h = quiver.dim_hb()
+        dim_h = physics.dim_hb(quiver, warn=False)
+        dim_h_str = "N/A" if dim_h is None else str(dim_h)
         bal = quiver.classify_quiver()
         meta = (
-            f"dim_CB = {dim_c} | dim_HB = {dim_h} | "
+            f"dim_CB = {dim_c} | dim_HB = {dim_h_str} | "
             f"balance = {bal} (excess: {{{exc_str}}})"
         )
     except (ValueError, TypeError, AttributeError):
@@ -431,12 +471,22 @@ def _format_quiver_html(quiver: Any) -> str:
         nd = quiver.graph.nodes[i]["data"]
         role = "Flavor" if nd.is_flavor else "Gauge"
         exc = "-" if nd.is_flavor else str(nd.excess_number)
-        nbrs = ", ".join(
-            f"{v}"
-            if quiver.graph.edges[i, v].get("weight", 1) == 1
-            else f"{v} (x{quiver.graph.edges[i, v].get('weight', 1)})"
-            for v in sorted(quiver.graph.neighbors(i))
-        )
+        nbr_tokens: list[str] = []
+        for v in sorted(quiver.graph.neighbors(i)):
+            ew = quiver.graph.edges[i, v].get("weight", 1)
+            if isinstance(ew, tuple) and len(ew) == 3:
+                mult, q0, q1 = ew
+                qi, qv = (q0, q1) if i <= v else (q1, q0)
+                if (qi, qv) == (1, 1):
+                    ew = mult
+                elif mult == 1:
+                    nbr_tokens.append(f"{v} (({qi},{qv}))")
+                    continue
+                else:
+                    nbr_tokens.append(f"{v} (x{mult} ({qi},{qv}))")
+                    continue
+            nbr_tokens.append(f"{v}" if ew == 1 else f"{v} (x{ew})")
+        nbrs = ", ".join(nbr_tokens)
         rows.append(
             f"<tr><td style='padding:2px 8px;'>{i}</td>"
             f"<td style='padding:2px 8px;'><code>{nd.label}</code></td>"
@@ -447,14 +497,17 @@ def _format_quiver_html(quiver: Any) -> str:
             f"<td style='padding:2px 8px;'>{nbrs}</td></tr>"
         )
     try:
+        from . import physics
+
         dim_c = quiver.dim_cb()
-        dim_h = quiver.dim_hb()
+        dim_h = physics.dim_hb(quiver, warn=False)
+        dim_h_str = "N/A" if dim_h is None else str(dim_h)
         bal = quiver.classify_quiver()
         header = (
             f"<div><strong>Quiver</strong> ({quiver.n} nodes, "
             f"{len(quiver.edges)} edges) &mdash; "
             f"<code>dim_CB = {dim_c}</code>, "
-            f"<code>dim_HB = {dim_h}</code>, "
+            f"<code>dim_HB = {dim_h_str}</code>, "
             f"balance: <strong>{bal}</strong></div>"
         )
     except (ValueError, TypeError, AttributeError):
@@ -1283,6 +1336,26 @@ def _export_quiver_tikz(
                 f"    \\draw{f'[{snake[2:]}]' if snake else ''} (n{u}) "
                 f"to[out=45, in=135, loop, min distance=5mm] (n{u});"
             )
+        elif isinstance(w, tuple) and len(w) == 3:
+            mult, q0, q1 = w
+            if (q0, q1) == (1, 1):
+                if mult == 1:
+                    lines.append(f"    \\draw (n{u}) -- (n{v});")
+                else:
+                    lines.append(
+                        f"    \\draw (n{u}) -- node[midway, above] "
+                        f"{{${mult}$}} (n{v});"
+                    )
+            else:
+                lbl = (
+                    f"({q0},{q1})"
+                    if mult == 1
+                    else f"{mult}\\times({q0},{q1})"
+                )
+                lines.append(
+                    f"    \\draw (n{u}) -- node[midway, above] "
+                    f"{{$\\scriptstyle {lbl}$}} (n{v});"
+                )
         elif isinstance(w, tuple) and 2 in w:
             lines.append(f"    \\draw[snake it] (n{u}) -- (n{v});")
         elif isinstance(w, tuple):
@@ -1362,8 +1435,165 @@ def to_tikz(
     )
 
 
+class MqtoolsWarning(UserWarning):
+    """Diagnostic warning category for non-fatal `mqtools` conditions.
+
+    Subclasses `UserWarning` so standard `UserWarning` filters continue to
+    match. Filtering on `category=MqtoolsWarning` silences `mqtools`
+    diagnostics across interactive notebooks and batch pipelines regardless of
+    caller `stacklevel`, leaving warnings from external libraries untouched.
+    """
+
+
+_GLOBAL_WARNINGS_ENABLED: bool = True
+_WARNINGS_CTX: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "_mqtools_warnings_enabled", default=True
+)
+
+
+def _are_warnings_enabled(warn: bool = True) -> bool:
+    """Check whether `mqtools` `UserWarning` emission is currently active.
+
+    Args:
+        warn (bool, optional): Per-call warning flag. Defaults to `True`.
+
+    Returns:
+        bool: `True` when per-call, scoped, and session-wide gates are enabled.
+    """
+    return bool(warn and _GLOBAL_WARNINGS_ENABLED and _WARNINGS_CTX.get())
+
+
+def _emit_user_warning(
+    message: str,
+    *,
+    warn: bool = True,
+    stacklevel: int = 2,
+) -> None:
+    """Emit an `MqtoolsWarning` if per-call, scoped, and global gates permit.
+
+    Args:
+        message (str): Diagnostic warning text.
+        warn (bool, optional): Per-call warning flag. Defaults to `True`.
+        stacklevel (int, optional): Caller stack offset relative to the public
+            entry point invoking `_emit_user_warning`. Defaults to `2`.
+    """
+    if not _are_warnings_enabled(warn):
+        return
+    warnings.warn(message, MqtoolsWarning, stacklevel=stacklevel + 1)
+
+
+def set_warnings(enabled: bool = True) -> bool:
+    """Set the session-wide `mqtools` diagnostic `UserWarning` state.
+
+    Toggles global emission of `MqtoolsWarning` diagnostics across Higgs branch
+    dimension and Hilbert series evaluators, `'Ugly'` and `'Bad'` Coulomb
+    branch balance checks, mixed Coulomb refinement, wreathed symmetry-breaking
+    `decoupling_node` fallbacks, plethystic logarithms, and quiver deformation
+    rebalancing. Passing `enabled=False` suppresses `stderr` warning output
+    during batch or database pipelines; passing `enabled=True` restores default
+    warning emission.
+
+    Args:
+        enabled (bool, optional): Target session-wide warning state. Defaults
+            to `True`.
+
+    Returns:
+        bool: Updated session-wide warning state.
+    """
+    global _GLOBAL_WARNINGS_ENABLED
+    _GLOBAL_WARNINGS_ENABLED = bool(enabled)
+    if not _GLOBAL_WARNINGS_ENABLED:
+        warnings.filterwarnings("ignore", category=MqtoolsWarning)
+    else:
+        warnings.filters[:] = [
+            flt
+            for flt in warnings.filters
+            if not (flt[0] == "ignore" and flt[2] is MqtoolsWarning)
+        ]
+        if hasattr(warnings, "_filters_mutated"):
+            warnings._filters_mutated()
+    return _GLOBAL_WARNINGS_ENABLED
+
+
+class _MuteWarningsContext:
+    """Scoped context manager suppressing diagnostic `MqtoolsWarning` output.
+
+    Silences non-fatal `mqtools` physical diagnostics inside a `with` block
+    without altering return values (such as `None` for undefined Higgs branch
+    quantities or `SeriesResult` objects) or masking warnings from external
+    packages.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the context-manager state tokens."""
+        self._token: contextvars.Token[bool] | None = None
+        self._catch_ctx: warnings.catch_warnings | None = None
+
+    def __enter__(self) -> "_MuteWarningsContext":
+        """Enter the muted context and suppress `MqtoolsWarning` emissions.
+
+        Returns:
+            _MuteWarningsContext: Active warning-suppression context manager.
+        """
+        self._token = _WARNINGS_CTX.set(False)
+        self._catch_ctx = warnings.catch_warnings()
+        self._catch_ctx.__enter__()
+        warnings.filterwarnings("ignore", category=MqtoolsWarning)
+        return self
+
+    def __exit__(
+        self,
+        exc_type: Any,
+        exc_val: Any,
+        exc_tb: Any,
+    ) -> None:
+        """Restore the prior warning filter and context state on block exit.
+
+        Args:
+            exc_type (Any): Exception class raised inside the `with` block.
+            exc_val (Any): Exception instance raised inside the `with` block.
+            exc_tb (Any): Traceback associated with `exc_val`.
+        """
+        if self._catch_ctx is not None:
+            self._catch_ctx.__exit__(exc_type, exc_val, exc_tb)
+            self._catch_ctx = None
+        if self._token is not None:
+            _WARNINGS_CTX.reset(self._token)
+            self._token = None
+
+
+def mute_warnings(*, permanent: bool = False) -> _MuteWarningsContext:
+    """Suppress diagnostic `MqtoolsWarning` (`UserWarning`) emissions.
+
+    Silences non-fatal diagnostics (non-Lagrangian non-simply-laced bonds,
+    incomplete Higgsing `n_H - n_V < 0`, F-term syzygy negativity, `'Ugly'` and
+    `'Bad'` Coulomb branch balance checks, mixed orthosymplectic-unitary `Z_2`
+    Coulomb refinement, wreathed symmetry-breaking `decoupling_node` fallbacks,
+    `c_0 != 1` plethystic normalization, and `U(m)` rebalancing remainder
+    checks). Used as a context manager (`with mute_warnings():`), restores the
+    previous warning state on exit; when `permanent=True`, disables `mqtools`
+    warning output across the active Python session until `set_warnings(True)`
+    is called.
+
+    Args:
+        permanent (bool, optional): If `True`, disable `mqtools` warnings
+            session-wide immediately in addition to returning a reusable
+            context manager. Defaults to `False`.
+
+    Returns:
+        _MuteWarningsContext: Context manager suppressing `MqtoolsWarning`
+        inside a `with` statement.
+    """
+    if permanent:
+        set_warnings(False)
+    return _MuteWarningsContext()
+
+
 __all__ = [
+    "MqtoolsWarning",
     "dual_partition",
+    "mute_warnings",
+    "set_warnings",
     "sort_algebra_labels",
     "symbols",
     "tikz_preamble",

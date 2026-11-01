@@ -270,7 +270,10 @@ from .plotting import plot_quiver, plot_quivers
 from .queue import DiskQueue, disk_queue
 from .quiver import Quiver
 from .utils import (
+    MqtoolsWarning,
     dual_partition,
+    mute_warnings,
+    set_warnings,
     sort_algebra_labels,
     symbols,
     tikz_preamble,
@@ -303,6 +306,7 @@ __all__ = [
     "KacAutomorphism",
     "LieGroupCenter",
     "LiftingObstruction",
+    "MqtoolsWarning",
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",
     "NilpotentOrbitList",
@@ -456,6 +460,7 @@ __all__ = [
     "make_character",
     "mixing_dim_2x",
     "monomial_coefficient",
+    "mute_warnings",
     "nilpotent_orbits",
     "omega_z2_replace",
     "orbit",
@@ -495,6 +500,7 @@ __all__ = [
     "root_space",
     "run_bfs_pipeline",
     "save_database_graph",
+    "set_warnings",
     "simply_connected_group",
     "sort_algebra_labels",
     "spaltenstein_dual",

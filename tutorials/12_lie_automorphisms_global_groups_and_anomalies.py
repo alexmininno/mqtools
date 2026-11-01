@@ -541,7 +541,11 @@ mq.canonical_automorphism_lift("E6")
 # Passing `quiver=q` aligns the quiver's vertex numbering to extended Cartan
 # indices automatically, allowing direct comparison between Chevalley
 # projection Eq. (6) and the wreathed monopole formula Eq. (7) across every
-# subgroup conjugacy class of $E_6^{(1)}$ (`S3`) and $D_5^{(1)}$ (`D4`).
+# subgroup conjugacy class of $E_6^{(1)}$ (`S3`) and $D_5^{(1)}$ (`D4`). When
+# sweeping `wreathed_hs` across larger families that include `'Ugly'`/`'Bad'`
+# quivers, symmetry-breaking `decoupling_node` indices, or non-Lagrangian Higgs
+# branches, pass `warn=False` or wrap the sweep in `with mq.mute_warnings():`
+# so automated tables and database logs emit zero `MqtoolsWarning` lines.
 
 # %%
 # 2. Exact 1-to-1 physical match between Chevalley lift & wreathed Coulomb HS
@@ -561,7 +565,7 @@ for alg in ["E6", "D5"]:
         sg_quiv = mq.generate_subgroup(q_cycles, nodes=list(q_aff.gauge_nodes))
         alg_chevalley = hom.fixed_point_subalgebra(sg_quiv, quiver=q_aff)
 
-        hs_w = q_aff.wreathed_hs(sg_quiv, order=1, refined=True)
+        hs_w = q_aff.wreathed_hs(sg_quiv, order=1, refined=True, warn=False)
         alg_coulomb = hs_w.identify_algebra().algebra
         assert alg_chevalley == row["fixed_subalgebra"] == alg_coulomb
         print(

@@ -18,6 +18,7 @@ from typing import Any
 import networkx as nx
 
 from mqtools.deformation.deformer import QuiverDeformer
+from mqtools.physics import dim_hb as _dim_hb
 from mqtools.queue import DiskQueue
 from mqtools.quiver import Quiver
 
@@ -73,7 +74,7 @@ class DatabaseGraph(nx.DiGraph):
         clean_q.reset_rebalancing()
         qid = quiver_id if quiver_id is not None else get_quiver_id(clean_q)
         if qid not in self:
-            hb_val = clean_q.dim_hb() if dim_hb is None else dim_hb
+            hb_val = _dim_hb(clean_q, warn=False) if dim_hb is None else dim_hb
             self.add_node(
                 qid,
                 adj=clean_q.get_adj_matrix(),
@@ -208,12 +209,13 @@ class DatabaseGraph(nx.DiGraph):
         for qid, q in q_map.items():
             attrs = self.nodes[qid]
             cb = attrs.get("dimCB", q.dim_cb())
-            hb = attrs.get("dimHB", q.dim_hb())
+            hb = attrs.get("dimHB", _dim_hb(q, warn=False))
+            hb_s = "N/A" if hb is None else str(hb)
             out_deg = self.out_degree(qid)
             nodes_str = ", ".join(str(nd) for nd in q.nodes)
             lines.append(
                 f"{qid[:10]:<12} {q.n:>5} {cb:>6} "
-                f"{hb:>6} {out_deg:>4}  [{nodes_str}]"
+                f"{hb_s:>6} {out_deg:>4}  [{nodes_str}]"
             )
         if self.number_of_edges() > 0:
             lines.append("-" * 70)
@@ -249,7 +251,8 @@ class DatabaseGraph(nx.DiGraph):
         for qid, q in items[:max_rows]:
             attrs = self.nodes[qid]
             cb = attrs.get("dimCB", q.dim_cb())
-            hb = attrs.get("dimHB", q.dim_hb())
+            hb = attrs.get("dimHB", _dim_hb(q, warn=False))
+            hb_s = "N/A" if hb is None else str(hb)
             out_deg = self.out_degree(qid)
             nodes_str = html.escape(", ".join(str(nd) for nd in q.nodes))
             esc_id = html.escape(qid[:10])
@@ -258,7 +261,7 @@ class DatabaseGraph(nx.DiGraph):
                 f"<td style='padding:2px 8px'><code>{esc_id}</code></td>"
                 f"<td style='padding:2px 8px;text-align:right'>{q.n}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>{cb}</td>"
-                f"<td style='padding:2px 8px;text-align:right'>{hb}</td>"
+                f"<td style='padding:2px 8px;text-align:right'>{hb_s}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>{out_deg}</td>"
                 f"<td style='padding:2px 8px'><code>[{nodes_str}]</code></td>"
                 "</tr>"
@@ -494,7 +497,10 @@ def process_hb_seeds(
             if res_id == curr_id:
                 continue
 
-            if res_q.classify_quiver() != "Good" or res_q.dim_hb() != hb:
+            if (
+                res_q.classify_quiver() != "Good"
+                or _dim_hb(res_q, warn=False) != hb
+            ):
                 continue
 
             if res_q.is_star_shaped():
@@ -585,7 +591,10 @@ def expand_batch(
             if res_id == curr_id:
                 continue
 
-            if res_q.classify_quiver() != "Good" or res_q.dim_hb() != hb_val:
+            if (
+                res_q.classify_quiver() != "Good"
+                or _dim_hb(res_q, warn=False) != hb_val
+            ):
                 continue
 
             if res_q.is_star_shaped():
@@ -743,7 +752,7 @@ def run_bfs_pipeline(
             save_database_graph(db_graph, output_file)
         return db_graph
 
-    target_hb = seeds[0].dim_hb() if hb is None else hb
+    target_hb = _dim_hb(seeds[0], warn=False) if hb is None else hb
     n_label = max((q.n for q in seeds), default=0)
     deform_opts: dict[str, Any] = {
         "rank_limit": rank_limit,
@@ -758,7 +767,7 @@ def run_bfs_pipeline(
 
     with DiskQueue(directory=directory, N=n_label, hb=target_hb) as dq:
         for seed in seeds:
-            if seed.dim_hb() != target_hb:
+            if _dim_hb(seed, warn=False) != target_hb:
                 continue
             clean_seed = seed.copy()
             clean_seed.reset_rebalancing()

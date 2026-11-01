@@ -8,6 +8,7 @@ import re
 from collections.abc import Generator
 
 from ..core import QuiverNode
+from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
 from .dynkin import _format_catalog_html, _format_catalog_summary
 
@@ -519,18 +520,19 @@ class QuotientQuivers:
             orthosymplectic=self.orthosymplectic,
         )
         seen_hashes: set[str] | None = set() if self.unique else None
-        need_dim = any(
-            x is not None
-            for x in (self.min_hb, self.max_hb, self.min_cb, self.max_cb)
-        )
+        need_hb = self.min_hb is not None or self.max_hb is not None
+        need_cb = self.min_cb is not None or self.max_cb is not None
         for name, q in raw_items:
-            if need_dim:
-                hb = q.dim_hb()
-                cb = q.dim_cb()
+            if need_hb:
+                hb = _dim_hb(q, warn=False)
+                if hb is None:
+                    continue
                 if self.min_hb is not None and hb < self.min_hb:
                     continue
                 if self.max_hb is not None and hb > self.max_hb:
                     continue
+            if need_cb:
+                cb = q.dim_cb()
                 if self.min_cb is not None and cb < self.min_cb:
                     continue
                 if self.max_cb is not None and cb > self.max_cb:

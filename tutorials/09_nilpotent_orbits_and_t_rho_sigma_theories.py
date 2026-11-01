@@ -454,6 +454,16 @@ assert hs_cb_mir == hs_hb_e
 # unitary family, generic $T^\sigma[\mathrm{SO}(2n+1)]$ and
 # $T_\rho^\sigma[\mathrm{USp}'(2n)]$ quivers contain underbalanced (*bad*)
 # orthogonal nodes ($e_{\mathrm{SO}(k)} = N_f - k + 1 < 0$).
+#
+# > **Muting `'Bad'` / `'Ugly'` & Incomplete-Higgsing `MqtoolsWarning`s**:
+# > Evaluating `coulomb_hs` on bad/ugly $T_\rho^\sigma[G]$ quivers (such as
+# > $T[\mathrm{SO}(5)]$ or $T[\mathrm{USp}'(4)]$) or calling `dim_hb` /
+# > `higgs_hs` on incompletely Higgsed partition pairs ($n_H - n_V < 0$, which
+# > returns `None`) emits `mqtools.MqtoolsWarning` (`UserWarning`). Pass
+# > `warn=False` (e.g. `q.coulomb_hs(order=2, warn=False)`,
+# > `mqtools.dim_hb(q, warn=False)`) or wrap partition sweeps in
+# > `with mqtools.mute_warnings():` so batch catalog builders record clean
+# > `SeriesResult` / `None` entries with zero `stderr` output.
 
 # %%
 # 1. Parity-rounding operators and the four orthosymplectic rank constructors
@@ -485,6 +495,12 @@ for name, q in [
 
 assert q_t_so6.is_good and q_t_usp4.is_good
 assert q_t_so5.is_bad and q_t_uspp4.is_bad
+
+# Silent batch inspection on 'Bad' T[SO(5)] via warn=False / mute_warnings():
+with mqtools.mute_warnings():
+    bad_dims = (q_t_so5.coulomb_dim, q_t_so5.higgs_dim)
+assert bad_dims == (4, 4)
+assert mqtools.dim_hb(q_t_so5, warn=False) == 4
 
 # Unified dispatcher and Quiver factory aliases
 assert mqtools.t_rho_sigma(algebra="SO(6)").is_isomorphic(q_t_so6)

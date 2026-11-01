@@ -434,6 +434,11 @@ class CoreQuiver:
         for edge in edges_list:
             u, v = edge[0], edge[1]
             weight = edge[2] if len(edge) > 2 else 1
+            if isinstance(weight, tuple) and u > v:
+                if len(weight) == 3:
+                    weight = (weight[0], weight[2], weight[1])
+                elif len(weight) == 2:
+                    weight = (weight[1], weight[0])
             if isinstance(weight, tuple) or weight > 0:
                 self.graph.add_edge(u, v, weight=weight)
 
@@ -533,9 +538,12 @@ class CoreQuiver:
                 distinct nodes. Defaults to `0.0`.
 
         Returns:
-            np.ndarray: Symmetric n x n adjacency matrix indexed in sorted node
-            order.
+            np.ndarray: n x n adjacency matrix indexed in sorted node order
+            (with directed hypermultiplet charge weights `mult * q_u` at
+            `[u, v]` and `mult * q_v` at `[v, u]` for non-simply-laced bonds).
         """
+        from .physics import _unpack_edge_weight
+
         node_ids = sorted(self.graph.nodes())
         idx_map = {nid: pos for pos, nid in enumerate(node_ids)}
         n = len(node_ids)
@@ -544,10 +552,14 @@ class CoreQuiver:
 
         for u, v, data in self.graph.edges(data=True):
             w = data.get("weight", 1)
-            w_val = float(w[0] * w[1]) if isinstance(w, tuple) else float(w)
+            nu = self.graph.nodes[u]["data"]
+            nv = self.graph.nodes[v]["data"]
+            mult, q_u, q_v = _unpack_edge_weight(
+                w, u, v, nu.is_flavor, nv.is_flavor
+            )
             iu, iv = idx_map[u], idx_map[v]
-            adj[iu, iv] = w_val
-            adj[iv, iu] = w_val
+            adj[iu, iv] = float(mult * q_u)
+            adj[iv, iu] = float(mult * q_v)
         return adj
 
     def get_adj_matrix(self) -> list[list[float]]:
@@ -556,14 +568,21 @@ class CoreQuiver:
         Returns:
             list[list[float]]: 2D list representing the adjacency matrix.
         """
+        from .physics import _unpack_edge_weight
+
         n = self.n
         adj = np.full((n, n), np.inf)
         np.fill_diagonal(adj, 0)
 
         for u, v, data in self.graph.edges(data=True):
             w = data.get("weight", 1)
-            adj[u][v] = w
-            adj[v][u] = w
+            nu = self.graph.nodes[u]["data"]
+            nv = self.graph.nodes[v]["data"]
+            mult, q_u, q_v = _unpack_edge_weight(
+                w, u, v, nu.is_flavor, nv.is_flavor
+            )
+            adj[u][v] = float(mult * q_u)
+            adj[v][u] = float(mult * q_v)
         return adj.tolist()
 
     def copy(self) -> CoreQuiver:

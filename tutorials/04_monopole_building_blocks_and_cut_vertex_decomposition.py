@@ -60,6 +60,7 @@ from mqtools import (
     group_isomorphic_branches,
     local_monopole_dim_2x,
     mixing_dim_2x,
+    mute_warnings,
     plot_quivers,
     prefactor,
     prefactor_series_2x,
@@ -346,6 +347,17 @@ for label, m_vec, alg, n_val in casimir_cases:
 # $$
 # and verify that the result coincides identically with
 # `q_tsu3.coulomb_hs(order=2, refined=True)`.
+#
+# > **Muting Coulomb Balance & Refinement `MqtoolsWarning`s**: While the
+# > low-level monopole building blocks (`generate_fluxes`,
+# > `local_monopole_dim_2x`, `mixing_dim_2x`, `delta_contribution`, `prefactor`)
+# > never emit warnings, calling `q.coulomb_hs(...)` (or
+# > `hilbert_series_coulomb_branch`) on an `'Ugly'` or `'Bad'` quiver—or with
+# > `refined=True` on a mixed orthosymplectic-unitary quiver—emits an
+# > `MqtoolsWarning` (`UserWarning`). Pass `warn=False` (e.g.
+# > `q.coulomb_hs(order=2, warn=False)`), wrap loops in
+# > `with mute_warnings():`, or call `set_warnings(False)` to prevent `stderr`
+# > diagnostic output during automated evaluations or database population.
 
 # %%
 t, z0, z1 = symbols("t z0 z1")
@@ -395,6 +407,13 @@ print(
     f"  Exact match (hs_manual == hs_kernel)   : "
     f"{hs_manual_ref == hs_kernel_ref}"
 )
+
+# Silent Coulomb evaluation on an 'Ugly' 2-instanton quiver via warn=False /
+# mute_warnings() (zero stderr output in batch or database pipelines):
+q_ugly_2inst = Quiver("[1] - (2)@")
+with mute_warnings():
+    assert q_ugly_2inst.coulomb_hs(order=2).to_list() == [1, 2, 6, 10, 19]
+assert q_ugly_2inst.coulomb_hs(order=2, warn=False)[1] == 6
 
 
 # %% [markdown]

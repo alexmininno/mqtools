@@ -6,13 +6,13 @@ Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import sympy as sp
 
+from ....utils import _emit_user_warning
 from ...result import SeriesResult
 from .evaluation import (
     _average_twisted_hs,
@@ -235,7 +235,7 @@ def hilbert_series_coulomb_branch(
     order: int | float | None = 10,
     refined: bool | Sequence[int] | set[int] = False,
     as_list: bool = False,
-    max_flux: int | None = None,
+    max_flux: int | dict[int, int] | None = None,
     decoupling_node: int | bool | None = None,
     double_charge: bool = False,
     max_mem_gb: float = 0.0,
@@ -250,6 +250,8 @@ def hilbert_series_coulomb_branch(
     subgroup: str | list | bool | None = None,
     generators: list | None = None,
     wreathed: bool | str | list | None = False,
+    *,
+    warn: bool = True,
 ) -> list | SeriesResult:
     """Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 
@@ -271,10 +273,13 @@ def hilbert_series_coulomb_branch(
             those nodes. Defaults to False.
         as_list (bool): If True, returns a list of coefficients. If False,
             returns a `SeriesResult` object. Defaults to False.
-        max_flux (int | None, optional): The maximum flux value to truncate the
-            infinite sum. Defaults to `order`.
-        decoupling_node (int | bool | None, optional): Whether to decouple an
-            overall U(1) gauge node. If None, automatically determined.
+        max_flux (int | dict[int, int] | None, optional): Uniform magnetic
+            flux cutoff, per-node `{node_idx: bound}` mapping, or `None` for
+            automatic lacing-scaled per-node bounds. Defaults to `None`.
+        decoupling_node (int | bool | None, optional): Gauge node index or
+            boolean selector for decoupling an overall `U(1)` gauge factor.
+            When `None` or `True`, selects a long `U(N)` node preferring the
+            optimal cut-vertex. Defaults to `None`.
         double_charge (bool, optional): Whether magnetic monopole charges are
             doubled in orthosymplectic quivers. Defaults to False.
         max_mem_gb (float): Maximum memory in GB allowed for the DP state
@@ -308,6 +313,9 @@ def hilbert_series_coulomb_branch(
         wreathed (bool | str | list | None, optional): If True (or a group
             specification), evaluates the wreathed Coulomb branch Hilbert
             series. Defaults to False.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
+            (`UserWarning`) for `'Ugly'` or `'Bad'` quiver balance or mixed
+            orthosymplectic-unitary refinement. Defaults to `True`.
 
     Returns:
         list | SeriesResult: The evaluated Coulomb branch Hilbert series.
@@ -339,6 +347,7 @@ def hilbert_series_coulomb_branch(
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
             half_integer=half_integer,
+            warn=warn,
         )
 
     eff_refined: bool | Sequence[int] | set[int] = refined
@@ -376,11 +385,11 @@ def hilbert_series_coulomb_branch(
     )
 
     if has_ortho and has_unitary and bool(eff_refined):
-        warnings.warn(
+        _emit_user_warning(
             "Continuous topological fugacities for unitary nodes are currently "
             "not implemented in mixed orthosymplectic-unitary quivers; "
             "refinement is evaluated purely via the discrete Z2 fugacity 'w'.",
-            UserWarning,
+            warn=warn,
             stacklevel=2,
         )
 
@@ -401,6 +410,7 @@ def hilbert_series_coulomb_branch(
             refined=False,
             half_integer=False,
             double_charge=double_charge,
+            warn=warn,
         )
         hs_half = _evaluate_hs_coulomb(
             quiver,
@@ -416,6 +426,7 @@ def hilbert_series_coulomb_branch(
             refined=False,
             half_integer=True,
             double_charge=double_charge,
+            warn=False,
         )
         res = _combine_flux_series(
             hs_int, hs_half, as_list=as_list, refined=bool(eff_refined)
@@ -436,6 +447,7 @@ def hilbert_series_coulomb_branch(
             half_integer=False,
             double_charge=double_charge,
             unrefine_nodes=unrefine_nodes,
+            warn=warn,
         )
 
     return _postprocess_coulomb_result(
@@ -462,7 +474,7 @@ def hilbert_series_coulomb_branch_wreathed(
     group: str | list | None = None,
     subgroup: str | list | None = None,
     generators: list | None = None,
-    max_flux: int | None = None,
+    max_flux: int | dict[int, int] | None = None,
     decoupling_node: int | bool | None = None,
     double_charge: bool = False,
     max_mem_gb: float = 0.0,
@@ -473,6 +485,8 @@ def hilbert_series_coulomb_branch_wreathed(
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
     half_integer: bool | None = None,
+    *,
+    warn: bool = True,
 ) -> list | SeriesResult:
     """Computes Wreathed Coulomb Branch Hilbert Series of quiver theory.
 
@@ -495,10 +509,12 @@ def hilbert_series_coulomb_branch_wreathed(
             the discrete wreathing subgroup. Defaults to None.
         generators (list | None, optional): Group generators to construct the
             group if not provided.
-        max_flux (int | None, optional): The maximum flux value. Defaults to
-            `order`.
-        decoupling_node (int | bool | None, optional): Whether to decouple an
-            overall U(1) gauge node. If None, automatically determined.
+        max_flux (int | dict[int, int] | None, optional): Uniform magnetic
+            flux cutoff, per-node `{node_idx: bound}` mapping, or `None` for
+            automatic lacing-scaled per-node bounds. Defaults to `None`.
+        decoupling_node (int | bool | None, optional): Gauge node index or
+            boolean selector for decoupling an overall `U(1)` gauge factor.
+            Defaults to `None`.
         double_charge (bool, optional): Whether magnetic monopole charges are
             doubled in orthosymplectic quivers. Defaults to False.
         max_mem_gb (float): Maximum memory in GB allowed for the DP state
@@ -521,6 +537,9 @@ def hilbert_series_coulomb_branch_wreathed(
             the integer flux sector. If None, defaults to True when
             orthosymplectic gauge nodes are present without any SO(2r+1) gauge
             nodes, and False otherwise. Defaults to None.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
+            (`UserWarning`) for `'Ugly'` or `'Bad'` quiver balance or mixed
+            orthosymplectic-unitary refinement. Defaults to `True`.
 
     Returns:
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
@@ -569,11 +588,11 @@ def hilbert_series_coulomb_branch_wreathed(
     )
 
     if has_ortho and has_unitary and bool(eff_refined):
-        warnings.warn(
+        _emit_user_warning(
             "Continuous topological fugacities for unitary nodes are currently "
             "not implemented in mixed orthosymplectic-unitary quivers; "
             "refinement is evaluated purely via the discrete Z2 fugacity 'w'.",
-            UserWarning,
+            warn=warn,
             stacklevel=2,
         )
 
@@ -595,6 +614,7 @@ def hilbert_series_coulomb_branch_wreathed(
             refined=False,
             half_integer=False,
             double_charge=double_charge,
+            warn=warn,
         )
         hs_half = _average_twisted_hs(
             quiver,
@@ -611,6 +631,7 @@ def hilbert_series_coulomb_branch_wreathed(
             refined=False,
             half_integer=True,
             double_charge=double_charge,
+            warn=False,
         )
         res = _combine_flux_series(
             hs_int, hs_half, as_list=as_list, refined=bool(eff_refined)
@@ -632,6 +653,7 @@ def hilbert_series_coulomb_branch_wreathed(
             False,
             double_charge,
             unrefine_nodes=unrefine_nodes,
+            warn=warn,
         )
 
     return _postprocess_coulomb_result(

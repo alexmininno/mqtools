@@ -57,8 +57,10 @@
 
 # %%
 import inspect
+import json
 import pathlib
 import sys
+import warnings
 
 import mqtools as mq
 
@@ -76,8 +78,8 @@ print(f"Repository root  : {repo_root}")
 #
 # ### 1.1 Root Namespace Hoisting in `mqtools/__init__.py`
 #
-# `mqtools/__init__.py` hoists all 42 public classes and 132 public functions to
-# the root package namespace. Users never need to import from internal submodule
+# `mqtools/__init__.py` hoists every public class and function directly to the
+# root package namespace. Users never need to import from internal submodule
 # paths such as `mqtools.hilbert_series.branches.coulomb` or
 # `mqtools.liealgebras.branching_rules`, nor do they need to import `sympy`,
 # `networkx`, or `matplotlib` to build quivers, manipulate series, or plot
@@ -97,6 +99,7 @@ print(f"Repository root  : {repo_root}")
 # Copy-paste top-level preamble for scripts and notebooks
 from mqtools import (  # noqa: E402, F401
     HasseDiagram,
+    MqtoolsWarning,
     Quiver,
     QuiverDeformer,
     QuiverNode,
@@ -134,6 +137,7 @@ from mqtools import (  # noqa: E402, F401
     interactive_spine_plot,
     irrep_character,
     is_partition,
+    mute_warnings,
     nilpotent_orbits,
     pe,
     pef,
@@ -146,6 +150,7 @@ from mqtools import (  # noqa: E402, F401
     resolve_representation,
     resum_hilbert_series,
     rewrite_in_fugacities,
+    set_warnings,
     spaltenstein_dual,
     star_quiver,
     symbols,
@@ -318,3 +323,85 @@ hs_tsu3  # noqa: B018
 # %%
 # Direct-sum decomposition rendering for RepSum (3 x 3bar = 8 + 1)
 prod_3_3bar  # noqa: B018
+
+# %% [markdown]
+# ### 2.4 Controlling Diagnostic `MqtoolsWarning`s in Batch & Database Runs
+#
+# Non-fatal physical diagnostics in `mqtools` emit `mq.MqtoolsWarning` (a
+# subclass of Python's `UserWarning`) via Python's `warnings` module—never via
+# `print(...)` to `stdout`. Return values remain structured Python objects
+# (`None` $\to$ JSON `null` when a Higgs branch quantity is undefined, or
+# `SeriesResult` / `Quiver` instances), so diagnostic text is never embedded in
+# returned data:
+# - **Higgs branch dimension (`dim_hb`, `q.dim_hb`, `q.higgs_dim`)**:
+#   Non-Lagrangian NSL bond on a non-abelian node or $n_H - n_V < 0$
+#   (returns `None`).
+# - **Higgs branch Hilbert series (`hilbert_series_higgs_branch`, `q.higgs_hs`,
+#   `q.wreathed_hs(branch="higgs")`, `hilbert_series(branch="higgs"|"both")`)**:
+#   Same as above, or negative unrefined Taylor coefficients from subquiver
+#   F-term syzygies (returns `None`).
+# - **Coulomb balance check (`hilbert_series_coulomb_branch`, `q.coulomb_hs`,
+#   `hilbert_series(branch="coulomb")`)**: Evaluating the monopole formula on
+#   `'Ugly'` or `'Bad'` quivers.
+# - **Mixed refinement & wreathed decoupling (`coulomb_hs(refined=True)`,
+#   `wreathed_hs`)**: Mixed `SO`/`USp` + `U` refinement via discrete
+#   $\mathbb{Z}_2$ fugacity $w$, or symmetry-breaking `decoupling_node`
+#   fallback to the pivotal cut-vertex.
+# - **Plethystic logarithms (`pl`, `plf`, `hs.pl`, `hs.plf`)**: Normalizing a
+#   non-unit constant term $c_0 \neq 1$.
+# - **Deformation rebalancing (`QuiverDeformer`, `deform_quiver`, `q.deform`,
+#   `subtract_quiver`, `quotient_subtract`)**: Excess difference not divisible
+#   by the subtraction multiplicity $m$.
+#
+# Four complementary controls silence `MqtoolsWarning` output so batch jobs,
+# notebook cells, and captured database logs never print or record `stderr`
+# warning lines:
+# 1. **Per-call flag (`warn=False`)**: Supported on every warning-capable
+#    function and method (`mq.dim_hb(q, warn=False)`,
+#    `q.coulomb_hs(..., warn=False)`, `q.higgs_hs(..., warn=False)`,
+#    `mq.pl(..., warn=False)`).
+# 2. **Scoped context manager (`with mq.mute_warnings():`)**: Silences all
+#    `MqtoolsWarning`s inside a `with` block, including zero-argument
+#    `@property` accesses (`q.dim_hb`, `q.higgs_dim`).
+# 3. **Session-wide toggle (`mq.set_warnings(False)` /
+#    `mq.mute_warnings(permanent=True)`)**: Disables `MqtoolsWarning`s across
+#    an entire script or database worker process until `mq.set_warnings(True)`
+#    restores them.
+# 4. **Standard Python `warnings` filter**:
+#    `warnings.filterwarnings("ignore", category=mq.MqtoolsWarning)` silences
+#    `mqtools` diagnostics while leaving `UserWarning`s from external packages
+#    active.
+
+# %%
+q_f4_aff = mq.affine_dynkin_quiver("F4")
+q_bad_os = mq.Quiver("SO(3) - USp(2)")
+
+# 1. Per-call suppression via warn=False:
+assert mq.dim_hb(q_f4_aff, warn=False) is None
+assert q_f4_aff.higgs_hs(order=2, warn=False) is None
+hs_bad_cb = q_bad_os.coulomb_hs(order=2, warn=False)
+
+# 2. Scoped suppression (covers @property getters and JSON serialization):
+with mq.mute_warnings():
+    db_row = {
+        "name": "F4^(1)",
+        "dim_cb": int(q_f4_aff.dim_cb),
+        "dim_hb": q_f4_aff.higgs_dim,
+        "cb_hs_t2": q_f4_aff.coulomb_hs(order=2).to_list(),
+        "hb_hs_t2": q_f4_aff.higgs_hs(order=2),
+    }
+json_record = json.dumps(db_row)
+print(f"Clean JSON database record : {json_record}")
+
+# 3. Session-wide toggle for batch scripts (always restore in interactive use):
+mq.set_warnings(False)
+try:
+    assert q_f4_aff.dim_hb() is None
+finally:
+    mq.set_warnings(True)
+
+# 4. Standard Python filter targeting only mq.MqtoolsWarning:
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", category=mq.MqtoolsWarning)
+    assert q_bad_os.higgs_dim is None
+print(f"SO(3)-USp(2) CB HS (muted) : {hs_bad_cb}")

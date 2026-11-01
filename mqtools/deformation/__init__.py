@@ -114,6 +114,7 @@ def subtract_quiver(
     mapping: dict[int, int] | None = None,
     templates: Any = None,
     include_kleinian: bool = False,
+    warn: bool = True,
 ) -> Quiver | list[tuple[str, Quiver]]:
     """Apply an affine Kraft--Procesi subtraction to `quiver`.
 
@@ -141,6 +142,9 @@ def subtract_quiver(
         include_kleinian (bool): If `True`, include two-node multi-edge
             Kleinian surface singularity slices `A_{k-1}`
             (`U(1) =k= U(1)` for `k >= 3`). Defaults to `False`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            (`UserWarning`) notices during subtraction rebalancing. Defaults
+            to `True`.
 
     Returns:
         Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target` is
@@ -156,6 +160,7 @@ def subtract_quiver(
         mapping=mapping,
         templates=templates,
         include_kleinian=include_kleinian,
+        warn=warn,
     )
 
 
@@ -230,6 +235,7 @@ def deform_quiver(
     fi_nodes: Sequence[int] | None = None,
     fi_only: bool = False,
     freeze_rebalancing: bool = False,
+    warn: bool = True,
 ) -> Quiver | None | list[tuple[str, int, Quiver]]:
     """Apply a scaled quiver deformation or multi-node FI flow to `quiver`.
 
@@ -270,6 +276,9 @@ def deform_quiver(
         freeze_rebalancing (bool): If `True`, freeze prior rebalancing nodes
             (`is_rebalancing=True`) during matching and `U(m)` excess
             restoration. Defaults to `False`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            (`UserWarning`) notices when `U(m)` rebalancing encounters
+            non-divisible excess differences. Defaults to `True`.
 
     Returns:
         Quiver | None | list[tuple[str, int, Quiver]]: Deformed `Quiver` when
@@ -291,6 +300,7 @@ def deform_quiver(
         fi_nodes=fi_nodes,
         fi_only=fi_only,
         freeze_rebalancing=freeze_rebalancing,
+        warn=warn,
     )
 
 
@@ -343,6 +353,7 @@ def quotient_subtract(
     target: Any = None,
     algebra: str | list[str] | None = None,
     mapping: dict[int, int] | None = None,
+    warn: bool = True,
 ) -> Quiver | list[tuple[str, Quiver]]:
     """Apply a hyper-Kahler quotient quiver subtraction to `quiver`.
 
@@ -365,6 +376,9 @@ def quotient_subtract(
             `"USp"`, `"SO"`, `"SU"`). Defaults to `None`.
         mapping (dict[int, int] | None): Explicit node mapping when subtracting
             a standalone template `Quiver`. Defaults to `None`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            (`UserWarning`) notices during quotient subtraction. Defaults to
+            `True`.
 
     Returns:
         Quiver | list[tuple[str, Quiver]]: Quotiented `Quiver` when a single
@@ -379,6 +393,7 @@ def quotient_subtract(
         target=target,
         algebra=algebra,
         mapping=mapping,
+        warn=warn,
     )
 
 

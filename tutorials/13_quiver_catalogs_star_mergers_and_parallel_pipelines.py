@@ -31,12 +31,16 @@
 # = \sum_{i=0}^{r} a_i^\vee - 1 = h^\vee(\mathfrak{g}) - 1. \tag{1}
 # $$
 #
-# For simply-laced $\mathfrak{g} \in \{A_r, D_r, E_{6,7,8}\}$, every node of
-# $Q(\mathfrak{g}^{(1)})$ is balanced, $\mathcal{M}_H = \mathbb{C}^2 /
-# \Gamma_{\mathfrak{g}}$, and $\mathcal{M}_C =
-# \overline{\mathcal{O}}_{\min}(\mathfrak{g})$ under the McKay--Kronheimer
-# correspondence; for non-simply-laced $\mathfrak{g}$, `AffineDynkinQuivers`
-# stores the undirected multi-edge subtraction templates weighted by $a_i^\vee$.
+# Across all seven Cartan--Killing families (simply-laced $A_r, D_r, E_{6,7,8}$
+# and non-simply-laced $B_r, C_r, F_4, G_2$), `AffineDynkinQuivers` assigns the
+# dual Kac comarks $a_i^\vee$ as $\mathrm{U}(a_i^\vee)$ node ranks (in
+# particular $[1, 1, \dots, 1]$ on $C_r^{(1)}$) and encodes directed
+# non-simply-laced bonds via 3-tuples `(1, q_u, q_v)` with
+# $q_{\text{long}} \in \{2, 3\}$ and $q_{\text{short}} = 1$. Every gauge node
+# is balanced ($e_i = 0$), and the Coulomb branch reproduces the minimal
+# nilpotent orbit closure $\mathcal{M}_C\!\left(Q(\mathfrak{g}^{(1)})\right) =
+# \overline{\mathcal{O}}_{\min}(\mathfrak{g})$ with $t^1$ coefficient
+# $\dim(\mathfrak{g})$.
 # Along external quiver legs, Kraft--Procesi degenerations also require
 # hyper-Kähler quotient templates $Q_{\text{quot}}(G)$ describing
 # $G / \mathrm{U}(1)$ slices, whose unitary $\mathrm{SU}(n)$ chain takes the
@@ -67,14 +71,16 @@ aff_g2 = mq.affine_dynkin_quiver("G", 2)
 aff_so8_k2 = mq.affine_dynkin_quiver(("D", 4), k=2)
 assert aff_so8_k2.is_scaled_affine()
 
-# Verify Eq. (1) and McKay--Kronheimer minimal-orbit Coulomb Hilbert series
-for alg_label in ("D4", "E6"):
+# Verify Eq. (1) and minimal-orbit Coulomb Hilbert series across both
+# simply-laced (D4, E6) and non-simply-laced (B3, C3, F4, G2) affine quivers
+for alg_label in ("D4", "E6", "B3", "C3", "F4", "G2"):
     q_aff = mq.affine_dynkin_quiver(alg_label)
     h_dual = mq.dual_coxeter_number(alg_label)
     dim_g = mq.dim_of(alg_label)
-    hs_cb = q_aff.coulomb_hs(order=1, refined=False)
+    ord_eval = 2 if alg_label in ("F4", "G2") else 1
+    hs_cb = q_aff.coulomb_hs(order=ord_eval, refined=False)
+    assert all(e == 0 for e in q_aff.excess.values())
     assert q_aff.dim_cb() == h_dual - 1
-    assert q_aff.dim_hb() == 1
     assert hs_cb.coeff(1) == dim_g
     print(
         f"{alg_label}^(1): nodes={q_aff.n}, dim_CB={q_aff.dim_cb()} "
@@ -124,6 +130,17 @@ print(q_quot_so7_os.summary())
 # deduplication (`unique=True`). Catalogs support iteration, Python slicing
 # `cat[a:b]`, dictionary-style lookup by Cartan or physics group string
 # (`cat["E7"]`, `cat["SO(8)"]`, `cat["USp(4)"]`), and `.items()`.
+#
+# > **Warning-Free Catalog & Database Pipelines**: Built-in catalog and BFS
+# > engines (`DynkinDiagram`, `AffineDynkinQuivers`, `StarQuiverDatabase`,
+# > `DatabaseGraph`, and `run_bfs_pipeline`) pass `warn=False` internally when
+# > probing `dim_hb`, recording Python `None` (JSON `null`) rather than warning
+# > strings whenever a non-Lagrangian NSL or incompletely Higgsed quiver has no
+# > quiver-computable Higgs branch. When iterating over catalog entries in your
+# > own database-export loops (`dim_hb`, `coulomb_hs`, `higgs_hs`), pass
+# > `warn=False`, wrap the loop in `with mq.mute_warnings():`, or call
+# > `mq.set_warnings(False)` across the worker script so zero `MqtoolsWarning`
+# > lines print to `stderr`.
 
 # %%
 # Finite Dynkin catalog filtered to orthogonal and exceptional series
@@ -137,6 +154,8 @@ assert mq.DynkinDiagram(rank_limit=4, algebra="A").count() == 4
 print(fin_cat.summary())
 
 # Affine Dynkin catalog filtered by Coulomb and Higgs branch dimensions
+# (non-Lagrangian NSL quivers such as B_n^(1), F_4^(1), G_2^(1) have
+# dim_hb = None and are automatically excluded when min_hb/max_hb is active)
 aff_cat = mq.affine_dynkin_quivers(
     rank_limit=8,
     algebra=["SO", "E", "F", "G"],
@@ -151,7 +170,30 @@ assert mq.AffineDynkinQuivers(rank_limit=8, algebra="E").names == [
     "E8^(1)",
 ]
 assert aff_cat["E7"].dim_cb() == 17
-assert aff_cat["B6^(1)"].dim_hb() == 2
+assert aff_cat["D6^(1)"].dim_hb() == 1
+assert "F4^(1)" not in aff_cat.names and "B6^(1)" not in aff_cat.names
+
+# Custom database-row export over mixed simply-laced & NSL affine quivers:
+# mute_warnings() silences NSL Higgs warnings while recording clean None values
+full_ef_cat = mq.affine_dynkin_quivers(rank_limit=6, algebra=["E", "F"])
+with mq.mute_warnings():
+    ef_db_rows = [
+        {
+            "name": name,
+            "dim_cb": int(q.dim_cb),
+            "dim_hb": q.higgs_dim,
+            "hb_hs_t1": (
+                hs.to_list()
+                if (hs := q.higgs_hs(order=1)) is not None
+                else None
+            ),
+        }
+        for name, q in full_ef_cat.items()
+    ]
+assert ef_db_rows == [
+    {"name": "E6^(1)", "dim_cb": 11, "dim_hb": 1, "hb_hs_t1": [1, 0]},
+    {"name": "F4^(1)", "dim_cb": 8, "dim_hb": None, "hb_hs_t1": None},
+]
 
 # Classical vs orthosymplectic QuotientQuivers catalogs
 quot_classical = mq.quotient_quivers(

@@ -8,6 +8,7 @@ from collections.abc import Generator
 
 import networkx as nx
 
+from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver, QuiverNode
 
 
@@ -161,11 +162,12 @@ class SubQuiver(Quiver):
         mapping_str = (
             f", mapping={mapping_val}" if mapping_val is not None else ""
         )
+        hb_val = _dim_hb(self, warn=False)
         return (
             f"SubQuiver(node_indices={self.node_indices}, "
             f"nodes=[{nodes_str}], status={self.status!r}, "
             f"dim_cb={int(self.dim_cb)}, "
-            f"dim_hb={int(self.dim_hb)}{mapping_str})"
+            f"dim_hb={hb_val}{mapping_str})"
         )
 
 

@@ -11,6 +11,7 @@ from typing import Any
 import networkx as nx
 
 from ..deformation.deformer import QuiverDeformer
+from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
 from .base import BaseDiagram
 
@@ -87,7 +88,7 @@ class DeformerDiagram(BaseDiagram):
         """
         self._reset_state()
         root_id = self._add_quiver_node(self.quiver)
-        target_hb = self.quiver.dim_hb()
+        target_hb = _dim_hb(self.quiver, warn=False)
 
         queue = [(root_id, 0)]
         processed = set()
@@ -133,7 +134,10 @@ class DeformerDiagram(BaseDiagram):
                     continue
 
                 # 3. Same HB Dimension (when check_hb is active)
-                if check_hb and result_quiver.dim_hb() != target_hb:
+                if check_hb and (
+                    target_hb is None
+                    or _dim_hb(result_quiver, warn=False) != target_hb
+                ):
                     continue
 
                 # 4. Not Scaled Affine

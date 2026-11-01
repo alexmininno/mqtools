@@ -92,8 +92,12 @@ def group_isomorphic_branches(
         list[tuple[set[int], list[dict[int, int]]]]: List of
         `(rep_branch, mappings)` pairs for each isomorphism class.
     """
-    # Create subgraphs for each branch
-    branch_subgraphs = [quiver.graph.subgraph(b) for b in branches]
+    from mqtools.analysis import _to_directed_charge_graph
+
+    # Create charge-oriented directed subgraphs for each branch
+    branch_subgraphs = [
+        _to_directed_charge_graph(quiver.graph.subgraph(b)) for b in branches
+    ]
 
     # We define a node matching function that checks rank, algebra, and flavor
     # status, and _num_fluxes if present
@@ -148,7 +152,7 @@ def group_isomorphic_branches(
         matched = False
         for eq_class in equivalence_classes:
             rep_sg = branch_subgraphs[eq_class["rep_index"]]
-            matcher = nx.algorithms.isomorphism.GraphMatcher(
+            matcher = nx.algorithms.isomorphism.DiGraphMatcher(
                 b_sg, rep_sg, node_match=node_match, edge_match=edge_match
             )
             if matcher.is_isomorphic():
