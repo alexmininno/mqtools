@@ -421,17 +421,22 @@ assert q_ugly_2inst.coulomb_hs(order=2, warn=False)[1] == 6
 #
 # ### 2.1 Solver Routing (`estimate_hs_complexity` — DP vs. Parallel DFS)
 #
-# Before evaluating the monopole sum, `mqtools` inspects the gauge graph
-# cutwidth, per-node flux counts, and 64-bit state-key capacity via
+# Before evaluating the monopole sum, `mqtools` orders gauge nodes via bottom-up
+# degree-1 leaf-peeling (`_order_nodes_for_dp`), enumerates exact Weyl-chamber
+# magnetic lattices (`_generate_weyl_chamber_fluxes`), and inspects the active
+# core frontier cutwidth and 64-bit frontier key capacity via
 # `estimate_hs_complexity(quiver, max_flux=10, force_dfs=False,
 # decoupling_node=None, dp_width_threshold=5, dp_state_threshold=1000000)`:
 # - Returns `False` when the solver routes to **Dynamic Programming (DP)**
-#   (fast frontier state-table elimination on trees and low-cutwidth graphs).
+#   (bottom-up leaf-peeling transfer matrices + active-frontier state-table
+#   elimination on trees and low-cutwidth graphs, even when the cumulative bit
+#   sum $\sum_u \lceil \log_2(|\Gamma_u| + 1) \rceil$ exceeds $64$ bits).
 # - Returns `True` when the solver routes to **Depth-First Search (DFS)**
 #   (parallelizable across `num_cpus` threads via `numba.prange`), triggered
-#   whenever `force_dfs=True`, the cutwidth exceeds `dp_width_threshold`, the
-#   estimated frontier state count exceeds `dp_state_threshold`, or the bit
-#   width $\sum_u \lceil \log_2(|\Gamma_u| + 1) \rceil$ exceeds $64$ bits.
+#   whenever `force_dfs=True`, the cyclic-core active frontier cutwidth exceeds
+#   `dp_width_threshold`, the estimated active-frontier state count exceeds
+#   `dp_state_threshold`, or the peak active-frontier bit width exceeds $62$
+#   bits.
 
 # %%
 q_e6 = affine_dynkin_quiver("E6")
@@ -450,7 +455,7 @@ routing_examples = [
         estimate_hs_complexity(q_e6, max_flux=3),
     ),
     (
-        "Affine E6^(1) at max_flux=10 (>64-bit key)",
+        "Affine E6^(1) at max_flux=10 (>64-bit total, peeled to 0)",
         estimate_hs_complexity(q_e6, max_flux=10),
     ),
     (
@@ -458,8 +463,8 @@ routing_examples = [
         estimate_hs_complexity(q_e6, max_flux=3, force_dfs=True),
     ),
     (
-        "Affine E6^(1) with dp_state_threshold=10",
-        estimate_hs_complexity(q_e6, max_flux=3, dp_state_threshold=10),
+        "Looped 6-node grid with dp_state_threshold=10",
+        estimate_hs_complexity(q_grid, max_flux=3, dp_state_threshold=10),
     ),
     (
         "Looped 6-node grid with dp_width_threshold=1",
@@ -683,3 +688,35 @@ q_star.plot(
     node_size=460,
     font_size=8,
 )
+
+
+# %% [markdown]
+# ### 2.4 High-Rank Cut-Vertex & Leaf-Peeling DP (`total_bits > 64`)
+#
+# On high-rank tree and star quivers (such as affine $\hat{D}_6$ or multi-node
+# legs where the cumulative bit-width $\sum_u \lceil \log_2(|\Gamma_u| + 1)
+# \rceil$ exceeds $64$ bits), `mqtools` combines cut-vertex branch decomposition
+# with bottom-up degree-1 leaf-peeling transfer matrices and active-frontier
+# 64-bit key packing (`max_frontier_bits <= 62`). Because each degree-1 leaf is
+# contracted directly into its parent's series table before advancing up the
+# branch, the active DP frontier never accumulates more than the currently open
+# boundary nodes, evaluating high-rank branches in milliseconds without falling
+# back to exponential DFS.
+
+# %%
+q_d6_aff = affine_dynkin_quiver("D6")
+assert estimate_hs_complexity(q_d6_aff, max_flux=5) is False
+
+hs_d6_aff = q_d6_aff.coulomb_hs(order=5, max_flux=5)
+assert hs_d6_aff.to_list() == [1, 66, 1638, 23100, 222156, 1613898]
+
+print(
+    "\nHigh-rank cut-vertex + leaf-peeling DP on affine D6^(1) "
+    "(order=5, max_flux=5):"
+)
+print(
+    f"  estimate_hs_complexity(D6^(1), max_flux=5) -> "
+    f"{estimate_hs_complexity(q_d6_aff, max_flux=5)} (routes to DP)"
+)
+print(f"  Coulomb HS (up to t^5): {hs_d6_aff}")
+

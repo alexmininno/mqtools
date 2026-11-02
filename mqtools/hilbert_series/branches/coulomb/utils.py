@@ -14,8 +14,6 @@ from collections.abc import Sequence
 from fractions import Fraction
 from typing import Any
 
-import networkx as nx
-
 # Numba imports
 import numpy as np
 import sympy as sp
@@ -365,6 +363,36 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
     return mult * pair_sum
 
 
+@functools.lru_cache(maxsize=32768)
+def _cached_prefactor_series_2x(
+    degrees_tuple: tuple[int, ...],
+    order_2x: int,
+) -> tuple[tuple[int, int], ...]:
+    """Expand a Casimir degree tuple into sorted `(exp, coeff)` pairs.
+
+    Args:
+        degrees_tuple (tuple[int, ...]): Sorted tuple of Casimir generator
+            degrees `d >= 2`.
+        order_2x (int): Maximum exponent in the `t^2` series expansion.
+
+    Returns:
+        tuple[tuple[int, int], ...]: Sorted `(exponent, coefficient)` pairs
+        of `prod_{d in degrees_tuple} 1 / (1 - t^d)` truncated at `order_2x`.
+    """
+    if order_2x < 0:
+        return ()
+    res: dict[int, int] = {0: 1}
+    for d in degrees_tuple:
+        if d > order_2x:
+            continue
+        new_res: dict[int, int] = defaultdict(int)
+        for t2_exp, c in res.items():
+            for k in range((order_2x - t2_exp) // d + 1):
+                new_res[t2_exp + k * d] += c
+        res = new_res
+    return tuple(sorted(res.items()))
+
+
 def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
     """Generates the Taylor expansion of Casimir prefactor `P(t, m)` for `t^2`.
 
@@ -387,25 +415,21 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
         Dictionary mapping the integer exponents of `t^2` to their
         corresponding integer coefficients.
     """
-    from collections import Counter
-
     if isinstance(m_vec, (int, np.integer)):
         m_vec = (int(m_vec),)
 
-    res = {0: 1}
+    degrees: list[int] = []
 
     if algebra in ("U", "SU"):
         counts = Counter(m_vec).values()
-        degrees = []
         for count in counts:
-            degrees.extend([2 * j for j in range(1, count + 1)])
+            degrees.extend(2 * j for j in range(1, count + 1))
         if algebra == "SU" and 2 in degrees:
             degrees.remove(2)
     elif algebra in ("USp", "SO"):
         fzeros = sum(1 for x in m_vec if x == 0)
         fnonzeros = [abs(x) for x in m_vec if x != 0]
         counts = Counter(fnonzeros).values()
-        degrees = []
 
         if algebra == "SO" and N == 2:
             # SO(2) is abelian, Weyl group is trivial, gauge group is always
@@ -414,31 +438,284 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
         else:
             # Non-zero fluxes contribute U(count) factors
             for count in counts:
-                degrees.extend([2 * j for j in range(1, count + 1)])
+                degrees.extend(2 * j for j in range(1, count + 1))
 
             # Zero fluxes contribute the unbroken group Z
             if algebra == "USp":
                 if fzeros > 0:
-                    degrees.extend([4 * j for j in range(1, fzeros + 1)])
+                    degrees.extend(4 * j for j in range(1, fzeros + 1))
             elif algebra == "SO" and fzeros > 0:
                 if N is not None and N % 2 == 1:
                     # SO(2r+1) PB = PC
-                    degrees.extend([4 * j for j in range(1, fzeros + 1)])
+                    degrees.extend(4 * j for j in range(1, fzeros + 1))
                 else:
                     # SO(2r) PD
                     if fzeros == 1:
                         degrees.append(2)
                     else:
                         degrees.append(2 * fzeros)
-                        degrees.extend([4 * j for j in range(1, fzeros)])
+                        degrees.extend(4 * j for j in range(1, fzeros))
 
-    for d in degrees:
-        new_res = defaultdict(int)
-        for t2_exp, c in res.items():
-            for k in range((order_2x - t2_exp) // d + 1):
-                new_res[t2_exp + k * d] += c
-        res = new_res
-    return res
+    degrees_tuple = tuple(sorted(degrees))
+    return dict(_cached_prefactor_series_2x(degrees_tuple, int(order_2x)))
+
+
+def _generate_weyl_chamber_fluxes(
+    algebra: str,
+    flux_len: int,
+    mf_u: int,
+    half_integer: bool = False,
+    n_val: int | None = None,
+    fix_last_zero: bool = False,
+) -> list[tuple[int, ...]]:
+    """Enumerate dominant Weyl-chamber magnetic flux tuples directly.
+
+    Constructs non-increasing dominant magnetic flux vectors `m` without
+    materializing out-of-chamber tuples. Supports `U(N)`, traceless `SU(N)`
+    (`sum(m) == 0`), `USp(2r)` and `SO(2r+1)` (`m_a >= 0`), and `SO(2r)`
+    (`m_{r-2} >= |m_{r-1}|`), as well as `m[-1] == 0` gauge fixing.
+
+    Args:
+        algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, or
+            `"SO"`).
+        flux_len (int): Number of flux components (`N` for `"SU"`, Cartan
+            rank otherwise).
+        mf_u (int): Non-negative integer magnetic flux bound per coordinate.
+        half_integer (bool, optional): If `True`, enumerates doubled odd
+            integers in `[-2*mf_u + 1, 2*mf_u - 1]`. Defaults to `False`.
+        n_val (int | None, optional): Fundamental dimension `N` for `"SO"`
+            nodes. Defaults to `None`.
+        fix_last_zero (bool, optional): If `True`, restricts to tuples with
+            `m[-1] == 0` when `flux_len >= 1`. Defaults to `False`.
+
+    Returns:
+        list[tuple[int, ...]]: Dominant Weyl-chamber flux tuples in descending
+        lexicographical order.
+    """
+    if flux_len <= 0:
+        return [()]
+
+    if half_integer:
+        if fix_last_zero:
+            return []
+        bound = 2 * mf_u - 1
+        step = 2
+        if bound < 1:
+            return []
+    else:
+        bound = mf_u
+        step = 1
+        if bound < 0:
+            return []
+
+    if algebra == "U":
+        if fix_last_zero:
+            if flux_len == 1:
+                return [(0,)]
+            return [
+                (*p, 0)
+                for p in itertools.combinations_with_replacement(
+                    range(bound, -1, -step), flux_len - 1
+                )
+            ]
+        return list(
+            itertools.combinations_with_replacement(
+                range(bound, -bound - 1, -step), flux_len
+            )
+        )
+
+    if algebra == "SU":
+        if half_integer and flux_len % 2 == 1:
+            return []
+        if flux_len == 1:
+            return [(0,)] if not half_integer else []
+        res_su: list[tuple[int, ...]] = []
+        buf = [0] * flux_len
+
+        def _rec_su(idx: int, prev_m: int, curr_sum: int) -> None:
+            """Recursively populate dominant traceless `SU(N)` flux tuples.
+
+            Args:
+                idx (int): Current coordinate position in `buf`.
+                prev_m (int): Upper bound `m_{idx-1}` from the preceding entry.
+                curr_sum (int): Partial sum of `buf[:idx]`.
+            """
+            rem = flux_len - idx
+            if rem == 1:
+                m_last = -curr_sum
+                if -bound <= m_last <= prev_m and (
+                    not fix_last_zero or m_last == 0
+                ):
+                    buf[idx] = m_last
+                    res_su.append(tuple(buf))
+                return
+            hi = min(prev_m, -curr_sum + (rem - 1) * bound)
+            lo = max(-bound, -(curr_sum // rem))
+            if fix_last_zero:
+                # Since m_{N-1} == 0, all coordinates must be >= 0 and sum to 0
+                hi = min(hi, 0)
+                lo = max(lo, 0)
+            if step == 2:
+                if (bound - hi) % 2 != 0:
+                    hi -= 1
+                if (bound - lo) % 2 != 0:
+                    lo += 1
+            for m_val in range(hi, lo - 1, -step):
+                buf[idx] = m_val
+                _rec_su(idx + 1, m_val, curr_sum + m_val)
+
+        _rec_su(0, bound, 0)
+        return res_su
+
+    if algebra == "USp" or (
+        algebra == "SO" and n_val is not None and n_val % 2 == 1
+    ):
+        if fix_last_zero:
+            if flux_len == 1:
+                return [(0,)]
+            return [
+                (*p, 0)
+                for p in itertools.combinations_with_replacement(
+                    range(bound, -1, -step), flux_len - 1
+                )
+            ]
+        return list(
+            itertools.combinations_with_replacement(
+                range(bound, -1, -step), flux_len
+            )
+        )
+
+    if algebra == "SO":
+        if flux_len == 1:
+            if fix_last_zero:
+                return [(0,)]
+            return [(m,) for m in range(bound, -bound - 1, -step)]
+        if fix_last_zero:
+            return [
+                (*p, 0)
+                for p in itertools.combinations_with_replacement(
+                    range(bound, -1, -step), flux_len - 1
+                )
+            ]
+        return [
+            (*p, m_last)
+            for p in itertools.combinations_with_replacement(
+                range(bound, -1, -step), flux_len - 1
+            )
+            for m_last in range(p[-1], -p[-1] - 1, -step)
+        ]
+
+    f_raw = list(
+        itertools.combinations_with_replacement(
+            range(bound, -bound - 1, -step), flux_len
+        )
+    )
+    if fix_last_zero:
+        return [m for m in f_raw if not m or m[-1] == 0]
+    return f_raw
+
+
+def _order_nodes_for_dp(
+    gauge_nodes: Sequence[int],
+    edge_pairs: Sequence[tuple[int, int]],
+    ranks_map: dict[int, int],
+    root_node: int | None = None,
+) -> tuple[list[int], int]:
+    """Order gauge nodes via bottom-up leaf peeling and min-frontier core order.
+
+    Iteratively peels degree-1 gauge leaves `v != root` so that every tree (and
+    every tree hair attached to a cyclic core) reduces along single-parent
+    transfers, and orders any remaining cyclic core to minimize active frontier
+    width with `root` placed last.
+
+    Args:
+        gauge_nodes (Sequence[int]): Gauge node identifiers to order.
+        edge_pairs (Sequence[tuple[int, int]]): Undirected gauge-to-gauge edge
+            endpoint pairs.
+        ranks_map (dict[int, int]): Mapping `{node_id: rank}` used for tie
+            breaking.
+        root_node (int | None, optional): Node required to be placed last
+            (e.g. `cut_vertex` during branch evaluation). Defaults to `None`.
+
+    Returns:
+        tuple[list[int], int]: Pair `(ordered_nodes, num_peeled)` where the
+        first `num_peeled` nodes each have at most one neighbor appearing after
+        them in `ordered_nodes`.
+    """
+    nodes_list = list(gauge_nodes)
+    n_total = len(nodes_list)
+    if n_total <= 1:
+        return nodes_list, 0
+
+    node_set = set(nodes_list)
+    adj: dict[int, set[int]] = {u: set() for u in nodes_list}
+    for u, v in edge_pairs:
+        if u != v and u in node_set and v in node_set:
+            adj[u].add(v)
+            adj[v].add(u)
+
+    if root_node is not None and root_node in node_set:
+        root = root_node
+    else:
+        root = max(
+            nodes_list,
+            key=lambda u: (len(adj[u]), ranks_map.get(u, 1), -u),
+        )
+
+    remaining = set(nodes_list)
+    ordered: list[int] = []
+
+    while len(remaining) > 1:
+        leaf_candidates = [
+            u
+            for u in remaining
+            if u != root and len(adj[u] & remaining) <= 1
+        ]
+        if not leaf_candidates:
+            break
+        best_leaf = min(
+            leaf_candidates,
+            key=lambda u: (
+                len(adj[u] & remaining),
+                ranks_map.get(u, 1),
+                u,
+            ),
+        )
+        ordered.append(best_leaf)
+        remaining.remove(best_leaf)
+
+    num_peeled = len(ordered)
+
+    if len(remaining) > 1:
+        placed = set(ordered)
+        while len(remaining) > 1:
+            core_candidates = [u for u in remaining if u != root]
+
+            def _frontier_cost(cand: int) -> tuple[int, int, int]:
+                """Return the active-frontier cost tuple for `cand`.
+
+                Args:
+                    cand (int): Candidate core gauge node index.
+
+                Returns:
+                    tuple[int, int, int]: Tuple `(front_cnt, rank, cand)`.
+                """
+                new_placed = placed | {cand}
+                new_rem = remaining - {cand}
+                front_cnt = sum(
+                    1
+                    for w in new_placed
+                    if w not in ordered[:num_peeled] and (adj[w] & new_rem)
+                )
+                return (front_cnt, ranks_map.get(cand, 1), cand)
+
+            best_core = min(core_candidates, key=_frontier_cost)
+            ordered.append(best_core)
+            placed.add(best_core)
+            remaining.remove(best_core)
+
+    ordered.append(root)
+    return ordered, num_peeled
 
 
 def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
@@ -798,19 +1075,28 @@ def estimate_hs_complexity(
     elif decoupling_node is True:
         decoupling_node = _select_auto_decoupling_node(quiver)
 
-    gauge_subgraph = quiver.graph.subgraph(gauge_nodes)
-    if len(gauge_nodes) > 1 and not nx.is_tree(gauge_subgraph):
-        rcm_order = list(
-            nx.utils.reverse_cuthill_mckee_ordering(gauge_subgraph)
-        )
-        gauge_nodes = rcm_order
-    else:
-        gauge_nodes = list(gauge_nodes)
-        gauge_nodes.sort(key=lambda u: quiver.graph.nodes[u]["data"].rank)
-
     num_nodes = len(gauge_nodes)
     if num_nodes == 0:
         return False
+
+    edge_pairs = [
+        (u, v)
+        for u, v in quiver.graph.edges()
+        if u in gauge_nodes and v in gauge_nodes and u != v
+    ]
+    ranks_map = {u: quiver.graph.nodes[u]["data"].rank for u in gauge_nodes}
+    root_cand = (
+        decoupling_node
+        if (
+            isinstance(decoupling_node, int)
+            and not isinstance(decoupling_node, bool)
+            and decoupling_node in gauge_nodes
+        )
+        else None
+    )
+    gauge_nodes, num_peeled = _order_nodes_for_dp(
+        gauge_nodes, edge_pairs, ranks_map, root_node=root_cand
+    )
 
     flux_bound_map = _resolve_per_node_max_flux(
         quiver,
@@ -827,47 +1113,29 @@ def estimate_hs_complexity(
         node_to_fix = gauge_nodes.index(decoupling_node)
 
     num_fluxes = []
+    bits_arr = []
     for i, u in enumerate(gauge_nodes):
         node_u = quiver.graph.nodes[u]["data"]
         rank = node_u.rank
         algebra = getattr(node_u, "algebra", "U")
         flux_len = node_u.N if algebra == "SU" else rank
         mf_u = flux_bound_map.get(u, 10)
-        f_list_raw = list(
-            itertools.combinations_with_replacement(
-                range(mf_u, -mf_u - 1, -1), flux_len
-            )
+        n_val = (
+            getattr(node_u, "N", 2 * rank)
+            if algebra == "SO"
+            else None
         )
-
-        f_list = []
-        for m in f_list_raw:
-            if algebra == "U":
-                f_list.append(m)
-            elif algebra == "SU":
-                if sum(m) == 0:
-                    f_list.append(m)
-            elif algebra == "USp":
-                if not m or m[-1] >= 0:
-                    f_list.append(m)
-            elif algebra == "SO":
-                N = (
-                    quiver.graph.nodes[u]["data"].N
-                    if hasattr(quiver.graph.nodes[u]["data"], "N")
-                    else 2 * rank
-                )
-                if N % 2 == 1:
-                    if not m or m[-1] >= 0:
-                        f_list.append(m)
-                else:
-                    if rank <= 1:
-                        f_list.append(m)
-                    else:
-                        if m[-2] >= abs(m[-1]):
-                            f_list.append(m)
-
-        if node_to_fix != -1 and i == node_to_fix:
-            f_list = [m for m in f_list if not m or m[-1] == 0]
-        num_fluxes.append(len(f_list))
+        f_list = _generate_weyl_chamber_fluxes(
+            algebra=algebra,
+            flux_len=flux_len,
+            mf_u=mf_u,
+            half_integer=False,
+            n_val=n_val,
+            fix_last_zero=(node_to_fix != -1 and i == node_to_fix),
+        )
+        nf = len(f_list)
+        num_fluxes.append(nf)
+        bits_arr.append(int(np.ceil(np.log2(max(nf + 1, 2)))))
 
     edge_u, edge_v, edge_w = [], [], []
     processed = set()
@@ -882,10 +1150,12 @@ def estimate_hs_complexity(
                     edge_v.append(gauge_nodes.index(v))
                     edge_w.append(w)
 
-    max_width = 0
-    for i in range(num_nodes):
+    max_width = 1 if (num_peeled > 0 and num_nodes > 1) else 0
+    max_frontier_bits = 0
+    for i in range(num_peeled, num_nodes):
         width = 0
-        for j in range(i + 1):
+        step_bits = 0
+        for j in range(num_peeled, i + 1):
             has_future = False
             for u_idx, v_idx, _ in zip(edge_u, edge_v, edge_w, strict=False):
                 if (u_idx == j and v_idx > i) or (v_idx == j and u_idx > i):
@@ -893,7 +1163,9 @@ def estimate_hs_complexity(
                     break
             if has_future:
                 width += 1
+                step_bits += bits_arr[j]
         max_width = max(max_width, width)
+        max_frontier_bits = max(max_frontier_bits, step_bits)
 
     avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
     expected_states = avg_fluxes**max_width
@@ -905,12 +1177,7 @@ def estimate_hs_complexity(
     if use_dfs:
         return True
 
-    total_bits = 0
-    for nf in num_fluxes:
-        b = int(np.ceil(np.log2(nf + 1)))
-        total_bits += b
-
-    return total_bits > 64
+    return max_frontier_bits > 62
 
 
 def _get_vector_dim_2x(
