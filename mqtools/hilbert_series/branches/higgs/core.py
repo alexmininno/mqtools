@@ -37,6 +37,10 @@ def hilbert_series_higgs_branch(
     max_terms: int = 10_000_000,
     verbose: bool = False,
     slansky: bool = False,
+    ungauge_mode: str = "standard",
+    lattice_constraints: (
+        list[dict[str, Any]] | tuple[dict[str, Any], ...] | None
+    ) = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult | None:
@@ -88,6 +92,11 @@ def hilbert_series_higgs_branch(
         verbose (bool): If True, prints integration progress. Defaults to False.
         slansky (bool): If True, uses the Slansky ordering convention for
             Dynkin labels. Defaults to False.
+        ungauge_mode (str, optional): Overall U(1) ungauging scheme
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant constraints on `U(N)` gauge factors. Defaults
+            to `None`.
         warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
             (`UserWarning`) explaining why the Higgs branch Hilbert series is
             undefined when returning `None`. Defaults to `True`.
@@ -126,6 +135,8 @@ def hilbert_series_higgs_branch(
             max_terms=max_terms,
             verbose=verbose,
             slansky=slansky,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
             warn=warn,
         )
 
@@ -142,6 +153,8 @@ def hilbert_series_higgs_branch(
         slansky=slansky,
         decoupling_node=decoupling_node,
         double_charge=double_charge,
+        ungauge_mode=ungauge_mode,
+        lattice_constraints=lattice_constraints,
         warn=warn,
     )
 
@@ -162,6 +175,10 @@ def hilbert_series_higgs_branch_wreathed(
     max_terms: int = 10_000_000,
     verbose: bool = False,
     slansky: bool = False,
+    ungauge_mode: str = "standard",
+    lattice_constraints: (
+        list[dict[str, Any]] | tuple[dict[str, Any], ...] | None
+    ) = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult | None:
@@ -179,9 +196,10 @@ def hilbert_series_higgs_branch_wreathed(
     For each permutation `gamma in Gamma`, gauge nodes in a cycle `c` of
     length `L_c = |c|` collapse to a single diagonal gauge subgroup `G_{u_0}`
     with F-term denominator graded at `t^(2 L_c)`, while each directed edge
-    orbit `O` of length `L_O` contributes via its cycle-holonomy character at
-    `t^(L_O)`. If the quiver contains a non-Lagrangian non-simply-laced bond
-    or is not completely Higgsed, emits a `UserWarning` and returns `None`.
+    or hyperedge orbit `O` of length `L_O` contributes via its cycle-holonomy
+    character at `t^(L_O)`. If the quiver contains a non-Lagrangian
+    non-simply-laced bond or is not completely Higgsed, emits a `UserWarning`
+    and returns `None`.
 
     Args:
         quiver (Quiver): The quiver diagram `Q`.
@@ -217,6 +235,11 @@ def hilbert_series_higgs_branch_wreathed(
         verbose (bool): If True, prints integration progress. Defaults to False.
         slansky (bool): If True, uses the Slansky ordering convention for
             Dynkin labels. Defaults to False.
+        ungauge_mode (str, optional): Overall U(1) ungauging scheme
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant constraints on `U(N)` gauge factors. Defaults
+            to `None`.
         warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
             (`UserWarning`) explaining why the wreathed Higgs branch Hilbert
             series is undefined when returning `None`. Defaults to `True`.
@@ -250,5 +273,7 @@ def hilbert_series_higgs_branch_wreathed(
         slansky=slansky,
         decoupling_node=decoupling_node,
         double_charge=double_charge,
+        ungauge_mode=ungauge_mode,
+        lattice_constraints=lattice_constraints,
         warn=warn,
     )

@@ -51,6 +51,9 @@ def hilbert_series(
     slansky: bool = False,
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
+    ungauge_mode: str = "standard",
+    lattice_constraints: Sequence[dict] | None = None,
+    discrete_gauging: dict | Sequence[dict] | None = None,
     warn: bool = True,
     **kwargs,
 ) -> list | SeriesResult | tuple | None:
@@ -141,6 +144,17 @@ def hilbert_series(
             None.
         fugacities (dict | Sequence | None, optional): Custom fugacity names or
             symbols for refined nodes. Defaults to None.
+        ungauge_mode (str, optional): Overall `U(1)` ungauging scheme
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
+        lattice_constraints (Sequence[dict] | None, optional): Linear
+            constraints on `U(N)` magnetic trace sums (or dual `U(1)`
+            Higgs-branch central fugacities) of the form
+            `[{"terms": [{"node": idx, "coeff": c}, ...]}]`. Defaults to
+            `None`.
+        discrete_gauging (dict | Sequence[dict] | None, optional): Discrete
+            group gauging specification(s) on the Coulomb branch (cyclic
+            magnetic lattice extension `Z_q` or charge conjugation `Z_2`).
+            Defaults to `None`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
             (`UserWarning`) notices when encountering non-Lagrangian edges,
             incomplete Higgsing, or mixed orthosymplectic-unitary refinement.
@@ -238,6 +252,9 @@ def hilbert_series(
                 force_dfs=force_dfs,
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
+                ungauge_mode=ungauge_mode,
+                lattice_constraints=lattice_constraints,
+                discrete_gauging=discrete_gauging,
                 warn=warn,
                 **kwargs,
             )
@@ -257,6 +274,9 @@ def hilbert_series(
                 force_dfs=force_dfs,
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
+                ungauge_mode=ungauge_mode,
+                lattice_constraints=lattice_constraints,
+                discrete_gauging=discrete_gauging,
                 warn=warn,
                 **kwargs,
             )
@@ -270,6 +290,11 @@ def hilbert_series(
             return hs_cb
 
     higgs_order = 10 if order is None else int(order)
+    hb_kwargs = {
+        k: v
+        for k, v in kwargs.items()
+        if k not in ("half_integer", "parity", "discrete_theta")
+    }
     if is_wreathed:
         hs_hb = hilbert_series_higgs_branch_wreathed(
             quiver,
@@ -286,8 +311,10 @@ def hilbert_series(
             slansky=slansky,
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
             warn=warn,
-            **kwargs,
+            **hb_kwargs,
         )
     else:
         hs_hb = hilbert_series_higgs_branch(
@@ -303,8 +330,10 @@ def hilbert_series(
             slansky=slansky,
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
             warn=warn,
-            **kwargs,
+            **hb_kwargs,
         )
     if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
         return hs_hb

@@ -314,6 +314,111 @@ def _unpack_edge_weight(
     return sum(c[0] for c in channels), channels[0][1], channels[0][2]
 
 
+def _get_quiver_hyperedges(quiver: Any) -> list[dict[str, Any]]:
+    """Return canonical hyperedge specifications active on `quiver.graph`.
+
+    Args:
+        quiver (Any): `Quiver` or `CoreQuiver` instance.
+
+    Returns:
+        list[dict[str, Any]]: Active hyperedge dictionaries whose member nodes
+        all belong to `quiver.graph`.
+    """
+    graph = getattr(quiver, "graph", None)
+    if graph is None:
+        return []
+    raw = graph.graph.get("hyperedges", [])
+    if not raw:
+        return []
+    return [
+        dict(he)
+        for he in raw
+        if all(u in graph for u in he.get("nodes", ()))
+    ]
+
+
+def _node_rep_dim_and_index(
+    node_data: Any, rep: str | None = "fundamental", q: int = 1
+) -> tuple[int, int | float, int]:
+    """Return representation dimension, fundamental index, and U(1) shift.
+
+    Evaluates `(dim(R), I(G, R, q), abelian_shift)` for a node `node_data`
+    in representation `rep` with charge `q`, where `I(G, R, q)` is normalized
+    so that the defining fundamental representation with `q = 1` has
+    `I(G, fund, 1) = 1`.
+
+    Args:
+        node_data (Any): `QuiverNode` metadata instance.
+        rep (str | None, optional): Canonical representation identifier
+            (`"fundamental"`, `"antifundamental"`, `"adjoint"`,
+            `"antisymmetric"`, `"symmetric"`, or `"determinant"`). Defaults to
+            `"fundamental"`.
+        q (int, optional): Integer charge multiplier. Defaults to 1.
+
+    Returns:
+        tuple[int, int | float, int]: Triple `(dim_R, index_1x, abelian_shift)`.
+    """
+    alg = node_data.algebra
+    n_val = int(node_data.N)
+    abs_q = abs(int(q))
+    r_clean = "fundamental" if rep is None else str(rep).strip().lower()
+
+    if n_val <= 0:
+        return 0, 0, 0
+
+    if r_clean in ("fundamental", "antifundamental"):
+        ab_s = (
+            (int(q) if r_clean == "fundamental" else -int(q))
+            if (alg == "U" and not node_data.is_flavor)
+            else 0
+        )
+        return n_val, abs_q, ab_s
+
+    if r_clean == "determinant":
+        ab_s = (
+            int(q) * n_val
+            if (alg == "U" and not node_data.is_flavor)
+            else 0
+        )
+        return 1, abs_q, ab_s
+
+    if r_clean == "adjoint":
+        if alg in _EXCEPTIONAL_DIM_G:
+            dim_g = _EXCEPTIONAL_DIM_G[alg]
+            idx_g: int | float = abs_q * _EXCEPTIONAL_EXCESS_SHIFT[alg]
+        elif alg == "U":
+            dim_g = n_val * n_val
+            idx_g = 0 if (n_val == 1 and abs_q == 1) else abs_q * 2 * n_val
+        elif alg == "SU":
+            dim_g = max(0, n_val * n_val - 1)
+            idx_g = abs_q * 2 * n_val
+        elif alg == "SO":
+            dim_g = n_val * (n_val - 1) // 2
+            idx_g = abs_q * max(0, n_val - 2)
+        elif alg == "USp":
+            dim_g = n_val * (n_val + 1) // 2
+            idx_g = abs_q * (n_val + 2)
+        else:
+            dim_g = n_val * n_val
+            idx_g = abs_q * 2 * n_val
+        return dim_g, idx_g, 0
+
+    if r_clean == "antisymmetric":
+        dim_a = n_val * (n_val - 1) // 2
+        ab_s = 2 * int(q) if (alg == "U" and not node_data.is_flavor) else 0
+        idx_a = abs_q * max(0, n_val - 2)
+        return dim_a, idx_a, ab_s
+
+    if r_clean == "symmetric":
+        dim_s = n_val * (n_val + 1) // 2
+        ab_s = 2 * int(q) if (alg == "U" and not node_data.is_flavor) else 0
+        idx_s = abs_q * (n_val + 2)
+        return dim_s, idx_s, ab_s
+
+    ab_s = int(q) if (alg == "U" and not node_data.is_flavor) else 0
+    return n_val, abs_q, ab_s
+
+
 def _has_non_unit_charges(quiver: Quiver) -> bool:
     """Return True if any edge in the quiver carries non-unit U(1) charges.
 
@@ -326,6 +431,8 @@ def _has_non_unit_charges(quiver: Quiver) -> bool:
         from 1 or non-standard tensor/multi-channel structure, `False`
         otherwise.
     """
+    if _get_quiver_hyperedges(quiver):
+        return True
     for u, v, data in quiver.graph.edges(data=True):
         w = data.get("weight", 1)
         node_u = quiver.graph.nodes[u]["data"]
@@ -417,6 +524,35 @@ def _compute_gauge_lacing_ratios(
                 adj[u].append((v, q_u, q_v))
                 adj[v].append((u, q_v, q_u))
 
+    hyperedges = _get_quiver_hyperedges(quiver)
+    for he in hyperedges:
+        he_nodes = he["nodes"]
+        he_charges = he["charges"]
+        he_reps = he["reps"]
+        gauge_legs = [
+            (he_nodes[a], he_charges[a], he_reps[a])
+            for a in range(len(he_nodes))
+            if he_nodes[a] in gauge_set
+        ]
+        if not gauge_legs:
+            continue
+        has_flavor_or_non_u = any(
+            quiver.graph.nodes[u]["data"].is_flavor
+            or quiver.graph.nodes[u]["data"].algebra != "U"
+            for u in he_nodes
+            if quiver.graph.nodes[u]["data"].N > 0
+        )
+        if has_flavor_or_non_u:
+            for u_g, _, _ in gauge_legs:
+                charged_self_loop.add(u_g)
+        for idx_a in range(len(gauge_legs)):
+            for idx_b in range(idx_a + 1, len(gauge_legs)):
+                ua = gauge_legs[idx_a][0]
+                ub = gauge_legs[idx_b][0]
+                if ua != ub:
+                    adj[ua].append((ub, 1, 1))
+                    adj[ub].append((ua, 1, 1))
+
     abs_ratios: dict[int, Fraction] = {}
     signed_int_lacing: dict[int, int] = {}
     components: list[tuple[list[int], bool]] = []
@@ -448,6 +584,25 @@ def _compute_gauge_lacing_ratios(
                     raw_signed[v] = cand
                     q_bfs.append(v)
                 elif raw_signed[v] != cand:
+                    consistent = False
+
+        if consistent and hyperedges:
+            comp_set = set(comp)
+            for he in hyperedges:
+                he_nodes = he["nodes"]
+                if not any(u in comp_set for u in he_nodes):
+                    continue
+                net_shift = Fraction(0, 1)
+                for a, u_a in enumerate(he_nodes):
+                    if u_a not in comp_set:
+                        consistent = False
+                        break
+                    nd_a = quiver.graph.nodes[u_a]["data"]
+                    _, _, ab_s = _node_rep_dim_and_index(
+                        nd_a, he["reps"][a], he["charges"][a]
+                    )
+                    net_shift += ab_s * raw_signed[u_a]
+                if net_shift != 0:
                     consistent = False
 
         comp.sort()
@@ -592,17 +747,67 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
             ):
                 n_half += mult * abs(q_node) * neigh_eff_n
 
+    for he in _get_quiver_hyperedges(quiver):
+        he_nodes = he["nodes"]
+        if node_idx not in he_nodes:
+            continue
+        he_mult = int(he["multiplicity"])
+        he_charges = he["charges"]
+        he_reps = he["reps"]
+        he_matter = he["matter"]
+        leg_dims = [
+            _node_rep_dim_and_index(
+                quiver.graph.nodes[he_nodes[b]]["data"],
+                he_reps[b],
+                he_charges[b],
+            )[0]
+            for b in range(len(he_nodes))
+        ]
+        for a, u_a in enumerate(he_nodes):
+            if u_a != node_idx:
+                continue
+            _, idx_a, _ = _node_rep_dim_and_index(
+                node_data, he_reps[a], he_charges[a]
+            )
+            spec_dim = 1
+            for b, d_b in enumerate(leg_dims):
+                if b != a:
+                    spec_dim *= d_b
+            if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS:
+                m_scale: int | float = 1 if he_matter == "half" else 2
+            else:
+                m_scale = 0.5 if he_matter == "half" else 1
+            contrib = he_mult * m_scale * idx_a * spec_dim
+            if isinstance(contrib, float) and contrib.is_integer():
+                n_half += int(contrib)
+            else:
+                n_half += contrib
+
     if node_data.algebra in ("SO", "USp"):
-        n_f: int | float = n_half // 2 if n_half % 2 == 0 else 0.5 * n_half
+        n_f: int | float = (
+            int(n_half) // 2
+            if isinstance(n_half, int) and n_half % 2 == 0
+            else 0.5 * n_half
+        )
+        if isinstance(n_f, float) and n_f.is_integer():
+            n_f = int(n_f)
         if node_data.algebra == "SO":
             return n_f - node_data.N + 1
         return n_f - node_data.N - 1
     if node_data.algebra in _EXCEPTIONAL_EXCESS_SHIFT:
         if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS:
-            n_f = n_half // 2 if n_half % 2 == 0 else 0.5 * n_half
+            n_f = (
+                int(n_half) // 2
+                if isinstance(n_half, int) and n_half % 2 == 0
+                else 0.5 * n_half
+            )
+            if isinstance(n_f, float) and n_f.is_integer():
+                n_f = int(n_f)
         else:
             n_f = n_half
         return n_f - _EXCEPTIONAL_EXCESS_SHIFT[node_data.algebra]
+    if isinstance(n_half, float) and n_half.is_integer():
+        n_half = int(n_half)
     if node_data.algebra == "SU":
         return n_half - 2 * node_data.N + 1
     return n_half - 2 * node_data.N
@@ -774,6 +979,37 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                 dim_h += 0.5 * mult * node_u.N * node_v.N
             else:
                 dim_h += float(mult * node_u.N * node_v.N)
+
+    for he in _get_quiver_hyperedges(quiver):
+        he_nodes = he["nodes"]
+        he_charges = he["charges"]
+        he_reps = he["reps"]
+        for a, u_a in enumerate(he_nodes):
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            q_a = he_charges[a]
+            if q_a == 0 and nd_a.N > 0:
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"hyperedge {he_nodes} carries zero charge on node {u_a}."
+                )
+            if (
+                abs(q_a) != 1
+                and nd_a.N > 0
+                and he_reps[a] != "determinant"
+                and not _is_u1_or_trivial_node(nd_a)
+            ):
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"hyperedge {he_nodes} attaches non-unit charge q={q_a} "
+                    f"to non-abelian node {u_a} ({nd_a.label})."
+                )
+        prod_dim = 1
+        for a, u_a in enumerate(he_nodes):
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            d_a, _, _ = _node_rep_dim_and_index(nd_a, he_reps[a], he_charges[a])
+            prod_dim *= d_a
+        factor_he = 0.5 if he["matter"] == "half" else 1.0
+        dim_h += factor_he * float(he["multiplicity"]) * float(prod_dim)
 
     for i in quiver.graph.nodes():
         node = quiver.graph.nodes[i]["data"]

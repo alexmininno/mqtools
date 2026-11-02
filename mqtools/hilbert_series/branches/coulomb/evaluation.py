@@ -19,7 +19,10 @@ import numpy as np
 import sympy as sp
 
 from mqtools.physics import (
+    _compute_gauge_lacing_ratios,
+    _get_quiver_hyperedges,
     _has_decoupled_u1,
+    _node_rep_dim_and_index,
     _unpack_edge_channels,
 )
 from mqtools.utils import _emit_user_warning
@@ -34,6 +37,7 @@ from .numba_compute import (
     compute_dfs_refined_numba_branch,
     compute_dp_numba,
     compute_dp_numba_branch,
+    mixing_dim_2x_numba,
 )
 from .utils import (
     _DISCONNECTED_ORTHO_FORMS,
@@ -41,6 +45,8 @@ from .utils import (
     _exceptional_numba_flux_row,
     _flux_int_sum,
     _generate_weyl_chamber_fluxes,
+    _get_node_rep_weights_2x,
+    _hyperedge_d2_contribution_2x,
     _order_nodes_for_dp,
     _resolve_half_integer_coset,
     _resolve_per_node_max_flux,
@@ -289,7 +295,7 @@ def _warn_quiver_quality(
     quiver: Quiver,
     *,
     warn: bool = True,
-    stacklevel: int = 4,
+    stacklevel: int = 7,
 ) -> str:
     """Classify quiver balance and optionally warn on 'Ugly' or 'Bad' inputs.
 
@@ -298,7 +304,7 @@ def _warn_quiver_quality(
         warn (bool): If `True`, emit a diagnostic `MqtoolsWarning` when the
             quiver is classified as `'Ugly'` or `'Bad'`. Defaults to `True`.
         stacklevel (int): Caller stack offset passed to `_emit_user_warning`.
-            Defaults to `4`.
+            Defaults to `7`.
 
     Returns:
         str: Balance classification (`'Good'`, `'Ugly'`, or `'Bad'`).
@@ -359,17 +365,572 @@ def _warn_quiver_quality(
     return quality
 
 
+def _cc_prefactor_series_2x(
+    m_vec: Sequence[int] | int,
+    order_2x: int,
+    algebra: str = "SO",
+    N: int | None = None,
+    parity_eta: int = 0,
+) -> dict[int, int]:
+    """Compute the charge-conjugation twisted (`chi = -1`) Casimir series.
+
+    For `SO(2r)` nodes, evaluates `P_{O+(2r)}(t, m; eta) - P_{O+(2r)}(t, m;
+    1 - eta)`. For `U(N)` / `SU(N)` nodes on self-conjugate fluxes (`m = -m`),
+    evaluates the outer-automorphism folded Casimir factor weighted by
+    `(-1)^parity_eta`.
+
+    Args:
+        m_vec (Sequence[int] | int): Dominant magnetic flux vector `m`.
+        order_2x (int): Maximum exponent in the `t^2` series expansion.
+        algebra (str, optional): Gauge algebra (`"SO"`, `"O"`, `"U"`, or
+            `"SU"`). Defaults to `"SO"`.
+        N (int | None, optional): Fundamental dimension `N`. Defaults to
+            `None`.
+        parity_eta (int, optional): Bare monopole charge-conjugation parity
+            `eta in {0, 1}`. Defaults to `0`.
+
+    Returns:
+        dict[int, int]: Mapping from `2*Delta` exponents to signed integer
+        coefficients.
+    """
+    if isinstance(m_vec, (int, np.integer)):
+        m_vec = (int(m_vec),)
+    eff_alg = "SO" if algebra in _DISCONNECTED_ORTHO_FORMS else algebra
+    eta_bit = int(parity_eta) % 2
+    if eff_alg == "SO":
+        p0 = prefactor_series_2x(
+            m_vec, order_2x, "SO", N, global_form="O+", parity_eta=eta_bit
+        )
+        p1 = prefactor_series_2x(
+            m_vec, order_2x, "SO", N, global_form="O+", parity_eta=1 - eta_bit
+        )
+        out: dict[int, int] = {}
+        for e2 in sorted(set(p0) | set(p1)):
+            diff = int(p0.get(e2, 0)) - int(p1.get(e2, 0))
+            if diff != 0:
+                out[e2] = diff
+        return out
+
+    if eff_alg in ("U", "SU"):
+        if any(
+            m_vec[a] != -m_vec[len(m_vec) - 1 - a] for a in range(len(m_vec))
+        ):
+            return {}
+        from collections import Counter
+
+        fzeros = sum(1 for x in m_vec if x == 0)
+        pos_counts = Counter(x for x in m_vec if x > 0).values()
+        # Start with (-1)^eta_bit at degree 0
+        res: dict[int, int] = {0: -1 if eta_bit == 1 else 1}
+        # Zero-flux block: prod_{j=1..fzeros} 1 / (1 - (-1)^j t^(2j))
+        start_j = 2 if (eff_alg == "SU" and fzeros > 0) else 1
+        for j in range(start_j, fzeros + 1):
+            d = 2 * j
+            sign_j = -1 if (j % 2 == 1) else 1
+            if d > order_2x:
+                continue
+            new_res: dict[int, int] = {}
+            for e0, c0 in res.items():
+                sk = 1
+                for k in range((order_2x - e0) // d + 1):
+                    e_new = e0 + k * d
+                    new_res[e_new] = new_res.get(e_new, 0) + c0 * sk
+                    sk *= sign_j
+            res = {k: v for k, v in new_res.items() if v != 0}
+        # Positive-negative paired blocks: prod_{j=1..c} 1 / (1 - t^(4j))
+        for c in pos_counts:
+            for j in range(1, c + 1):
+                d = 4 * j
+                if d > order_2x:
+                    continue
+                new_res = {}
+                for e0, c0 in res.items():
+                    for k in range((order_2x - e0) // d + 1):
+                        e_new = e0 + k * d
+                        new_res[e_new] = new_res.get(e_new, 0) + c0
+                res = {k: v for k, v in new_res.items() if v != 0}
+        return res
+
+    return prefactor_series_2x(m_vec, order_2x, algebra, N)
+
+
+def _evaluate_multi_hyperedge_core(
+    quiver: Quiver,
+    cycles: list[list[int]],
+    flux_lists: list[list[tuple[int, ...]]],
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    multi_hyperedges: list[dict[str, Any]],
+    flavor_map: dict[int, Any],
+    offset: int,
+    is_doubled: bool,
+    is_branch_eval: bool = False,
+    keep_node_flux: int = -1,
+    max_cv_shift: int = 0,
+    is_refined: bool = False,
+    weight_shifts: np.ndarray | None = None,
+    weight_offsets: np.ndarray | None = None,
+) -> Any:
+    """Evaluate the monopole sum when multi-node hyperedges are present.
+
+    Peels degree-1 two-edge gauge leaves not participating in any multi-node
+    hyperedge and evaluates the remaining core via depth-first search with
+    precomputed representation weight tables.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        cycles (list[list[int]]): List of gauge node cycles (singleton lists
+            in the untwisted case).
+        flux_lists (list[list[tuple[int, ...]]]): Dominant Weyl-chamber flux
+            tuples per item.
+        order_2x (int): Maximum exponent in `2*Delta` units.
+        ranks (np.ndarray): Flux row lengths per item.
+        num_fluxes (np.ndarray): Flux counts per item.
+        flux_arr (np.ndarray): 3D array of flux rows.
+        dim2_arr (np.ndarray): 2D array of local `2*Delta` dimensions.
+        coeff_arr (np.ndarray): 3D array of Casimir series coefficients.
+        edge_u (np.ndarray): 2-edge source item indices.
+        edge_v (np.ndarray): 2-edge target item indices.
+        edge_w (np.ndarray): 2-edge multiplicities.
+        edge_t (np.ndarray): 2-edge packed type/charge flags.
+        multi_hyperedges (list[dict[str, Any]]): Hyperedges spanning at least
+            two items in `cycles`.
+        flavor_map (dict[int, Any]): Flavor node index map.
+        offset (int): Branch series array zero-degree offset.
+        is_doubled (bool): Whether flux coordinates in `flux_lists` are
+            doubled (`2 * m`).
+        is_branch_eval (bool, optional): Whether evaluating a cut-vertex
+            branch. Defaults to `False`.
+        keep_node_flux (int, optional): Retained cut-vertex item index.
+            Defaults to `-1`.
+        max_cv_shift (int, optional): Maximum negative local dimension shift on
+            the cut-vertex. Defaults to `0`.
+        is_refined (bool, optional): Whether topological fugacity bit-packing
+            is active. Defaults to `False`.
+        weight_shifts (np.ndarray | None, optional): Bit shifts per item for
+            packed net fluxes. Defaults to `None`.
+        weight_offsets (np.ndarray | None, optional): Non-negative offsets per
+            item for packed net fluxes. Defaults to `None`.
+
+    Returns:
+        Any: Series array, `(valid_keys, valid_arrays)` branch tuple, or
+        `res_dict` mapping packed weights to series arrays.
+    """
+    num_items = len(cycles)
+    eff_order_2x = order_2x + max_cv_shift
+    coeff_size = eff_order_2x + 1
+    node_to_item = {u: i for i, cyc in enumerate(cycles) for u in cyc}
+
+    dim2_work = dim2_arr.copy()
+    coeff_work = coeff_arr.copy()
+
+    he_items_set = {
+        node_to_item[u_a]
+        for he in multi_hyperedges
+        for u_a in he.get("nodes", ())
+        if u_a in node_to_item
+    }
+
+    active_mask = [True] * num_items
+    num_edges = len(edge_u)
+    div_e = 2 if is_doubled else 1
+
+    # Peel degree-1 2-edge leaves that are not in any multi-item hyperedge
+    for i in range(num_items - 1):
+        if (
+            i in he_items_set
+            or (is_branch_eval and i == keep_node_flux)
+            or (
+                is_refined
+                and weight_offsets is not None
+                and int(weight_offsets[i]) >= 0
+            )
+        ):
+            continue
+        incident_edges: list[int] = []
+        parent_cand = -1
+        can_peel = True
+        for e_idx in range(num_edges):
+            u_e = int(edge_u[e_idx])
+            v_e = int(edge_v[e_idx])
+            if not (active_mask[u_e] and active_mask[v_e]):
+                continue
+            other = v_e if u_e == i else (u_e if v_e == i else -1)
+            if other != -1 and other != i:
+                if other < i:
+                    can_peel = False
+                    break
+                if parent_cand == -1:
+                    parent_cand = other
+                elif parent_cand != other:
+                    can_peel = False
+                    break
+                incident_edges.append(e_idx)
+        if not can_peel or parent_cand == -1:
+            continue
+
+        p = parent_cand
+        nf_p = int(num_fluxes[p])
+        nf_i = int(num_fluxes[i])
+        r_p = int(ranks[p])
+        r_i = int(ranks[i])
+        for f_p in range(nf_p):
+            d2_p = int(dim2_work[p, f_p])
+            if d2_p > eff_order_2x + offset:
+                continue
+            row_p = flux_arr[p, f_p]
+            child_d2s: list[tuple[int, int]] = []
+            for f_i in range(nf_i):
+                d2_i = int(dim2_work[i, f_i])
+                if d2_i >= 999999:
+                    continue
+                row_i = flux_arr[i, f_i]
+                mix_e = 0
+                for e_idx in incident_edges:
+                    u_e = int(edge_u[e_idx])
+                    v_e = int(edge_v[e_idx])
+                    w_e = int(edge_w[e_idx])
+                    t_e = int(edge_t[e_idx])
+                    if u_e == p:
+                        mix_e += (
+                            int(
+                                mixing_dim_2x_numba(
+                                    row_p, row_i, w_e, r_p, r_i, t_e
+                                )
+                            )
+                            // div_e
+                        )
+                    else:
+                        mix_e += (
+                            int(
+                                mixing_dim_2x_numba(
+                                    row_i, row_p, w_e, r_i, r_p, t_e
+                                )
+                            )
+                            // div_e
+                        )
+                child_d2s.append((f_i, d2_i + mix_e))
+            if not child_d2s:
+                dim2_work[p, f_p] = 999999
+                coeff_work[p, f_p, :] = 0
+                continue
+            min_child_d2 = min(d_val for _, d_val in child_d2s)
+            leaf_poly = np.zeros(coeff_size, dtype=np.int64)
+            for f_i, d_val in child_d2s:
+                sh = d_val - min_child_d2
+                if sh < coeff_size:
+                    rem_len = coeff_size - sh
+                    leaf_poly[sh:] += coeff_work[i, f_i, :rem_len]
+            if is_branch_eval and p == keep_node_flux:
+                # For cut_vertex, coeff_work[p, f_p] starts at [1, 0, ...]
+                p_poly = coeff_work[p, f_p]
+                conv = np.convolve(p_poly, leaf_poly)[:coeff_size]
+                coeff_work[p, f_p, :] = conv
+                dim2_work[p, f_p] = d2_p + min_child_d2
+            else:
+                p_poly = coeff_work[p, f_p]
+                conv = np.convolve(p_poly, leaf_poly)[:coeff_size]
+                coeff_work[p, f_p, :] = conv
+                dim2_work[p, f_p] = d2_p + min_child_d2
+        active_mask[i] = False
+
+    active_items = [i for i in range(num_items) if active_mask[i]]
+    pos_of = {item: pos for pos, item in enumerate(active_items)}
+    n_active = len(active_items)
+
+    edges_by_pos: list[list[tuple[int, int, int, int, bool]]] = [
+        [] for _ in range(n_active)
+    ]
+    for e_idx in range(num_edges):
+        u_e = int(edge_u[e_idx])
+        v_e = int(edge_v[e_idx])
+        if u_e in pos_of and v_e in pos_of:
+            pu = pos_of[u_e]
+            pv = pos_of[v_e]
+            w_e = int(edge_w[e_idx])
+            t_e = int(edge_t[e_idx])
+            if pu > pv:
+                edges_by_pos[pu].append((u_e, v_e, w_e, t_e, True))
+            else:
+                edges_by_pos[pv].append((v_e, u_e, w_e, t_e, False))
+
+    # Precompute weight tables for each hyperedge leg
+    he_specs_by_pos: list[
+        list[
+            tuple[
+                int,
+                int,
+                list[tuple[int, list[tuple[int, ...]]]],
+                dict[tuple[tuple[int, ...], ...], int],
+            ]
+        ]
+    ] = [[] for _ in range(n_active)]
+
+    for he in multi_hyperedges:
+        mult = int(he.get("multiplicity", 1))
+        if mult <= 0:
+            continue
+        nodes_he = he.get("nodes", ())
+        charges_he = he.get("charges", (1,) * len(nodes_he))
+        reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+        matter_he = he.get("matter", "full")
+        denom = 4 if matter_he == "half" else 2
+        d_flav = 1
+        leg_tables: list[tuple[int, list[tuple[int, ...]]]] = []
+        max_pos = -1
+        for u_a, q_a, rep_a in zip(nodes_he, charges_he, reps_he, strict=False):
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            if u_a in flavor_map or getattr(nd_a, "is_flavor", False):
+                dim_a, _, _ = _node_rep_dim_and_index(nd_a, rep_a)
+                d_flav *= max(1, int(dim_a))
+            elif u_a in node_to_item:
+                item_a = node_to_item[u_a]
+                pos_a = pos_of[item_a]
+                if pos_a > max_pos:
+                    max_pos = pos_a
+                w_tab: list[tuple[int, ...]] = []
+                for m in flux_lists[item_a]:
+                    m_2x = m if is_doubled else tuple(2 * int(x) for x in m)
+                    w_a = _get_node_rep_weights_2x(
+                        m_2x, nd_a, rep_a, int(q_a)
+                    )
+                    w_tab.append(tuple(int(x) for x in w_a))
+                leg_tables.append((pos_a, w_tab))
+        if max_pos >= 0 and leg_tables:
+            scale_num = mult * d_flav
+            he_specs_by_pos[max_pos].append(
+                (scale_num, denom, leg_tables, {})
+            )
+
+    suffix_min = [0] * (n_active + 1)
+    for pos in range(n_active - 1, -1, -1):
+        item = active_items[pos]
+        nf = int(num_fluxes[item])
+        min_d = (
+            int(np.min(dim2_work[item, :nf])) if nf > 0 else 0
+        )
+        suffix_min[pos] = suffix_min[pos + 1] + min(0, min_d)
+
+    chosen_f = [0] * n_active
+    keep_pos = (
+        pos_of.get(keep_node_flux, -1)
+        if (is_branch_eval and keep_node_flux != -1)
+        else -1
+    )
+
+    if is_refined:
+        res_dict: dict[int, np.ndarray] = {}
+        kf_size = (
+            int(num_fluxes[keep_node_flux])
+            if (is_branch_eval and keep_node_flux != -1)
+            else 0
+        )
+        item_net_flux: list[list[int]] = []
+        for pos in range(n_active):
+            item = active_items[pos]
+            item_net_flux.append([int(sum(m)) for m in flux_lists[item]])
+    else:
+        if is_branch_eval:
+            kf_size = int(num_fluxes[keep_node_flux])
+            arr_size = eff_order_2x + offset + 1
+            branch_out = np.zeros((kf_size, arr_size), dtype=np.int64)
+        else:
+            total_out = np.zeros(order_2x + 1, dtype=np.int64)
+
+    def _dfs_step(
+        pos: int,
+        curr_d2: int,
+        curr_coeff: np.ndarray,
+        curr_w_key: int,
+    ) -> None:
+        """Recursively assign fluxes to `active_items[pos]` and accumulate.
+
+        Args:
+            pos (int): Current position in `active_items`.
+            curr_d2 (int): Accumulated `2*Delta` conformal dimension.
+            curr_coeff (np.ndarray): Accumulated Casimir polynomial array.
+            curr_w_key (int): Packed topological fugacity bitmask.
+        """
+        if pos == n_active:
+            if is_refined:
+                if is_branch_eval:
+                    kf_f = chosen_f[keep_pos]
+                    if curr_d2 <= eff_order_2x:
+                        arr = res_dict.get(curr_w_key)
+                        if arr is None:
+                            arr = np.zeros(
+                                (kf_size, coeff_size), dtype=np.int64
+                            )
+                            res_dict[curr_w_key] = arr
+                        if curr_d2 >= 0:
+                            rem = coeff_size - curr_d2
+                            arr[kf_f, curr_d2:] += curr_coeff[:rem]
+                else:
+                    if curr_d2 <= order_2x:
+                        arr = res_dict.get(curr_w_key)
+                        if arr is None:
+                            arr = np.zeros(order_2x + 1, dtype=np.int64)
+                            res_dict[curr_w_key] = arr
+                        if curr_d2 >= 0:
+                            rem = order_2x + 1 - curr_d2
+                            arr[curr_d2:] += curr_coeff[:rem]
+                        else:
+                            sh = -curr_d2
+                            if sh < len(curr_coeff):
+                                rem = min(
+                                    order_2x + 1, len(curr_coeff) - sh
+                                )
+                                arr[:rem] += curr_coeff[sh : sh + rem]
+            else:
+                if is_branch_eval:
+                    kf_f = chosen_f[keep_pos]
+                    base_idx = curr_d2 + offset
+                    if base_idx < arr_size:
+                        lo_c = max(0, -base_idx)
+                        hi_c = min(coeff_size, arr_size - base_idx)
+                        if hi_c > lo_c:
+                            branch_out[
+                                kf_f, base_idx + lo_c : base_idx + hi_c
+                            ] += curr_coeff[lo_c:hi_c]
+                else:
+                    if curr_d2 <= order_2x:
+                        if curr_d2 >= 0:
+                            rem = order_2x + 1 - curr_d2
+                            total_out[curr_d2:] += curr_coeff[:rem]
+                        else:
+                            sh = -curr_d2
+                            if sh < len(curr_coeff):
+                                rem = min(
+                                    order_2x + 1, len(curr_coeff) - sh
+                                )
+                                total_out[:rem] += curr_coeff[sh : sh + rem]
+            return
+
+        item = active_items[pos]
+        nf = int(num_fluxes[item])
+        r_item = int(ranks[item])
+        e_list = edges_by_pos[pos]
+        he_list = he_specs_by_pos[pos]
+        has_w = (
+            is_refined
+            and weight_offsets is not None
+            and int(weight_offsets[item]) >= 0
+        )
+        if has_w and weight_shifts is not None and weight_offsets is not None:
+            w_sh = int(weight_shifts[item])
+            w_off = int(weight_offsets[item])
+
+        for f_idx in range(nf):
+            d2_loc = int(dim2_work[item, f_idx])
+            if d2_loc >= 999999:
+                continue
+            chosen_f[pos] = f_idx
+            new_d2 = curr_d2 + d2_loc
+            row_hi = flux_arr[item, f_idx]
+            for _u_hi, v_lo, w_e, t_e, is_u_hi in e_list:
+                f_lo = chosen_f[pos_of[v_lo]]
+                row_lo = flux_arr[v_lo, f_lo]
+                r_lo = int(ranks[v_lo])
+                if is_u_hi:
+                    d2_mix = int(
+                        mixing_dim_2x_numba(
+                            row_hi, row_lo, w_e, r_item, r_lo, t_e
+                        )
+                    )
+                else:
+                    d2_mix = int(
+                        mixing_dim_2x_numba(
+                            row_lo, row_hi, w_e, r_lo, r_item, t_e
+                        )
+                    )
+                new_d2 += d2_mix // div_e
+
+            for scale_num, denom, leg_tables, cache_dict in he_list:
+                w_key_he = tuple(
+                    w_tab[chosen_f[p_leg]] for p_leg, w_tab in leg_tables
+                )
+                d2_he = cache_dict.get(w_key_he)
+                if d2_he is None:
+                    if len(w_key_he) == 2:
+                        w0, w1 = w_key_he
+                        s_abs = sum(abs(x + y) for x in w0 for y in w1)
+                    elif len(w_key_he) == 3:
+                        w0, w1, w2 = w_key_he
+                        s_abs = sum(
+                            abs(x + y + z)
+                            for x in w0
+                            for y in w1
+                            for z in w2
+                        )
+                    else:
+                        s_abs = sum(
+                            abs(sum(comb))
+                            for comb in itertools.product(*w_key_he)
+                        )
+                    d2_he = (scale_num * s_abs) // denom
+                    cache_dict[w_key_he] = d2_he
+                new_d2 += d2_he
+
+            if new_d2 + suffix_min[pos + 1] > eff_order_2x:
+                continue
+
+            c_row = coeff_work[item, f_idx]
+            if not np.any(c_row):
+                continue
+            if c_row[0] == 1 and not np.any(c_row[1:]):
+                next_coeff = curr_coeff
+            elif curr_coeff[0] == 1 and not np.any(curr_coeff[1:]):
+                next_coeff = c_row
+            else:
+                next_coeff = np.convolve(curr_coeff, c_row)[:coeff_size]
+
+            next_w_key = curr_w_key
+            if has_w:
+                nf_val = item_net_flux[pos][f_idx] + w_off
+                next_w_key = curr_w_key | (int(nf_val) << w_sh)
+
+            _dfs_step(pos + 1, new_d2, next_coeff, next_w_key)
+
+    init_coeff = np.zeros(coeff_size, dtype=np.int64)
+    init_coeff[0] = 1
+    _dfs_step(0, 0, init_coeff, 0)
+
+    if is_refined:
+        return res_dict
+    if is_branch_eval:
+        valid_keys = [
+            k for k in range(kf_size) if np.any(branch_out[k])
+        ]
+        if not valid_keys:
+            return (
+                np.zeros(0, dtype=np.int64),
+                np.zeros((0, arr_size), dtype=np.int64),
+            )
+        vk_arr = np.array(valid_keys, dtype=np.int64)
+        return vk_arr, branch_out[vk_arr]
+    return total_out
+
+
 def _resolve_ortho_parity_coupling(
     quiver: Quiver,
     gauge_nodes: Sequence[int],
     shift_mask: set[int] | None = None,
+    cc_nodes: set[int] | None = None,
 ) -> tuple[dict[int, list[int]], list[int]]:
-    """Identify odd-charge gauge neighbors of `O`/`Pin` nodes.
+    """Identify odd-charge gauge neighbors of `O`/`Pin` and CC-gauged nodes.
 
     For each gauge node `u` with disconnected orthogonal or Pin global form
-    (`"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`), collects adjacent gauge
-    nodes `v` (`alg_v in ("SO", "USp", "U", "SU")` with `rank_v >= 1`)
-    connected by an odd total multiplicity of odd-odd
+    (`"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`) or in `cc_nodes`, collects
+    adjacent gauge nodes `v` (`alg_v in ("SO", "USp", "U", "SU")` with
+    `rank_v >= 1`) connected by an odd total multiplicity of odd-odd
     (`(q_u % 2, q_v % 2) == (1, 1)`) hypermultiplet channels.
 
     Args:
@@ -377,6 +938,8 @@ def _resolve_ortho_parity_coupling(
         gauge_nodes (Sequence[int]): Active gauge node indices.
         shift_mask (set[int] | None, optional): Half-integer shifted gauge
             node indices. Defaults to `None`.
+        cc_nodes (set[int] | None, optional): Gauge node indices twisted by
+            discrete charge conjugation (`chi = -1`). Defaults to `None`.
 
     Returns:
         tuple[dict[int, list[int]], list[int]]: Pair
@@ -386,14 +949,16 @@ def _resolve_ortho_parity_coupling(
         enters the charge-conjugation action.
     """
     gauge_set = set(gauge_nodes)
+    cc_set = cc_nodes or set()
     odd_ortho_nbrs: dict[int, list[int]] = {}
     parity_nbr_set: set[int] = set()
     for u in gauge_nodes:
         node_u = quiver.graph.nodes[u]["data"]
         gf_u = getattr(node_u, "global_form", None)
-        if (
-            getattr(node_u, "algebra", "U") != "SO"
-            or gf_u not in _DISCONNECTED_ORTHO_FORMS
+        alg_u = getattr(node_u, "algebra", "U")
+        is_cc_so = u in cc_set and alg_u in ("SO", "O")
+        if not is_cc_so and (
+            alg_u != "SO" or gf_u not in _DISCONNECTED_ORTHO_FORMS
         ):
             continue
         if (
@@ -457,7 +1022,9 @@ def _evaluate_hs_coulomb(
     fugacities: dict | Sequence | None = None,
     *,
     warn: bool = True,
+    ungauge_mode: str = "standard",
     _nbr_parity_sector: dict[int, int] | None = None,
+    _charge_conj_nodes: set[int] | None = None,
 ) -> list | sp.Expr | tuple:
     """Compute the Numba-optimized Coulomb branch Hilbert series.
 
@@ -499,6 +1066,9 @@ def _evaluate_hs_coulomb(
             mapping. Defaults to None.
         warn (bool): If `True`, emit a diagnostic `MqtoolsWarning` when the
             quiver is `'Ugly'` or `'Bad'`. Defaults to `True`.
+        ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
+            `'standard'` (`m_{u, N_u-1} = 0`) or `'fixed-charge'` (`0 in m_u`).
+            Defaults to `'standard'`.
 
     Returns:
         list | sp.Expr | tuple: Evaluated Hilbert series coefficients, symbolic
@@ -506,16 +1076,24 @@ def _evaluate_hs_coulomb(
 
     Raises:
         ValueError: If `is_branch_eval` is True and `cut_vertex` is a
-            flavor node.
+            flavor node, or if `ungauge_mode` is invalid.
     """
+    if ungauge_mode not in ("standard", "fixed-charge"):
+        raise ValueError(
+            f"Unsupported ungauge_mode={ungauge_mode!r}. "
+            "Expected 'standard' or 'fixed-charge'."
+        )
+    is_fixed_charge = ungauge_mode == "fixed-charge"
+    cc_set = set(_charge_conj_nodes) if _charge_conj_nodes else set()
+
     quality = (
-        _warn_quiver_quality(quiver, warn=warn, stacklevel=4)
+        _warn_quiver_quality(quiver, warn=warn, stacklevel=7)
         if not is_branch_eval
         else "Good"
     )
 
     max_flux_map = _resolve_per_node_max_flux(
-        quiver, order, max_flux, quality
+        quiver, order, max_flux, quality, ungauge_mode=ungauge_mode
     )
 
     order_2x = 2 * order if isinstance(order, int) else int(round(2 * order))
@@ -537,17 +1115,55 @@ def _evaluate_hs_coulomb(
     if decoupling_node is None:
         decoupling_node = (
             _select_auto_decoupling_node(quiver)
-            if _has_decoupled_u1(quiver)
+            if (is_fixed_charge or _has_decoupled_u1(quiver))
             else False
         )
     elif decoupling_node is True:
         decoupling_node = _select_auto_decoupling_node(quiver)
+    elif (
+        not is_branch_eval
+        and not is_fixed_charge
+        and not cc_set
+        and refined is False
+        and not flavor_map
+        and not _get_quiver_hyperedges(quiver)
+        and isinstance(decoupling_node, int)
+        and not isinstance(decoupling_node, bool)
+        and decoupling_node in gauge_nodes
+        and _has_decoupled_u1(quiver)
+    ):
+        _, _s_lac, _comps = _compute_gauge_lacing_ratios(quiver)
+        for _comp, _cons in _comps:
+            if (
+                decoupling_node in _comp
+                and _cons
+                and all(
+                    getattr(quiver.graph.nodes[v]["data"], "algebra", "U")
+                    == "U"
+                    and _s_lac.get(v, 0) == 1
+                    for v in _comp
+                )
+            ):
+                _auto_dn = _select_auto_decoupling_node(quiver)
+                if (
+                    isinstance(_auto_dn, int)
+                    and not isinstance(_auto_dn, bool)
+                    and _auto_dn in _comp
+                ):
+                    decoupling_node = _auto_dn
+                break
 
     gauge_edge_pairs = [
         (u, v)
         for u, v in quiver.graph.edges()
         if u in gauge_nodes and v in gauge_nodes and u != v
     ]
+    for he in _get_quiver_hyperedges(quiver):
+        he_g = [u_a for u_a in he.get("nodes", ()) if u_a in gauge_nodes]
+        for idx_a in range(len(he_g)):
+            for idx_b in range(idx_a + 1, len(he_g)):
+                if he_g[idx_a] != he_g[idx_b]:
+                    gauge_edge_pairs.append((he_g[idx_a], he_g[idx_b]))
     ranks_map = {
         u: quiver.graph.nodes[u]["data"].rank for u in gauge_nodes
     }
@@ -619,7 +1235,7 @@ def _evaluate_hs_coulomb(
     pin_div = 1 << num_shifted_pin
 
     odd_ortho_nbrs, parity_nbr_nodes = _resolve_ortho_parity_coupling(
-        quiver, gauge_nodes, shift_mask
+        quiver, gauge_nodes, shift_mask, cc_nodes=cc_set
     )
     if (
         not is_branch_eval
@@ -646,9 +1262,11 @@ def _evaluate_hs_coulomb(
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
                 warn=False,
+                ungauge_mode=ungauge_mode,
                 _nbr_parity_sector=dict(
                     zip(parity_nbr_nodes, sector_bits, strict=False)
                 ),
+                _charge_conj_nodes=cc_set,
             )
             for sector_bits in itertools.product(
                 (0, 1), repeat=len(parity_nbr_nodes)
@@ -673,7 +1291,14 @@ def _evaluate_hs_coulomb(
             int: Effective parity bit `0` or `1`.
         """
         nd_u = quiver.graph.nodes[u_node]["data"]
-        gf_u = getattr(nd_u, "global_form", None)
+        gf_u = (
+            "O+"
+            if (
+                u_node in cc_set
+                and getattr(nd_u, "algebra", "U") in ("SO", "O")
+            )
+            else getattr(nd_u, "global_form", None)
+        )
         if gf_u not in _DISCONNECTED_ORTHO_FORMS:
             return 0
         n_u_val = getattr(nd_u, "N", 2 * nd_u.rank)
@@ -703,16 +1328,37 @@ def _evaluate_hs_coulomb(
         n_val = (
             getattr(node_u, "N", 2 * rank) if algebra == "SO" else None
         )
+        u_in_cc = u in cc_set
+        is_fix_node = node_to_fix != -1 and i == node_to_fix
+        eff_gf = (
+            "O+"
+            if (u_in_cc and algebra in ("SO", "O"))
+            else getattr(node_u, "global_form", None)
+        )
         f_list = _generate_weyl_chamber_fluxes(
             algebra,
             flux_len,
             mf_u,
             half_integer=is_doubled,
             n_val=n_val,
-            fix_last_zero=(node_to_fix != -1 and i == node_to_fix),
+            fix_last_zero=(
+                is_fix_node
+                or (
+                    u_in_cc
+                    and algebra in ("SO", "O")
+                    and (n_val or 0) % 2 == 0
+                )
+            ),
+            fix_any_zero=False,
             doubled_even=(is_doubled and u not in shift_mask),
-            global_form=getattr(node_u, "global_form", None),
+            global_form=eff_gf,
         )
+        if u_in_cc and algebra in ("U", "SU"):
+            f_list = [
+                m
+                for m in f_list
+                if all(m[a] == -m[flux_len - 1 - a] for a in range(flux_len))
+            ]
         if u in active_sector:
             target_p = active_sector[u]
             f_list = [
@@ -814,14 +1460,23 @@ def _evaluate_hs_coulomb(
                 if is_branch_eval and u == cut_vertex:
                     coeff_arr[i, f_idx, 0] = 1
                 else:
-                    p_dict = prefactor_series_2x(
-                        m,
-                        eff_order_2x,
-                        alg_u,
-                        n_u,
-                        global_form=gf_u,
-                        parity_eta=_node_parity_eta(u, m),
-                    )
+                    if u in cc_set:
+                        p_dict = _cc_prefactor_series_2x(
+                            m,
+                            eff_order_2x,
+                            alg_u,
+                            n_u,
+                            parity_eta=_node_parity_eta(u, m),
+                        )
+                    else:
+                        p_dict = prefactor_series_2x(
+                            m,
+                            eff_order_2x,
+                            alg_u,
+                            n_u,
+                            global_form=gf_u,
+                            parity_eta=_node_parity_eta(u, m),
+                        )
                     for e2, c in p_dict.items():
                         if e2 < coeff_size:
                             coeff_arr[i, f_idx, e2] = c
@@ -944,7 +1599,38 @@ def _evaluate_hs_coulomb(
         ):
             pack_set.add(decoupling_node)
 
+    multi_hyperedges = [
+        he
+        for he in _get_quiver_hyperedges(quiver)
+        if len([u_a for u_a in he.get("nodes", ()) if u_a in gauge_nodes]) >= 2
+    ]
+    cycles_single = [[u] for u in gauge_nodes]
+
     if not is_refined and is_branch_eval:
+        if multi_hyperedges:
+            return _evaluate_multi_hyperedge_core(
+                quiver,
+                cycles_single,
+                flux_lists,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                multi_hyperedges,
+                flavor_map,
+                offset,
+                is_doubled,
+                is_branch_eval=True,
+                keep_node_flux=keep_node_flux,
+                max_cv_shift=max_cv_shift,
+                is_refined=False,
+            )
         bits_arr, max_frontier_bits = _compute_dp_bits_and_frontier(
             num_nodes,
             num_fluxes,
@@ -994,10 +1680,10 @@ def _evaluate_hs_coulomb(
 
     if len(gauge_nodes) > 1 and not is_branch_eval:
         from mqtools.hilbert_series.utils.factorization import (
+            _make_branch_subgraph,
             decompose_branches,
             group_isomorphic_branches,
         )
-        from mqtools.quiver import Quiver
 
         cv = get_best_cut_vertex(quiver)
         if cv is not None:
@@ -1020,6 +1706,9 @@ def _evaluate_hs_coulomb(
                 )
                 quiver.graph.nodes[u_mark]["_is_half_shifted"] = (
                     u_mark in shift_mask
+                )
+                quiver.graph.nodes[u_mark]["_is_cc_twisted"] = (
+                    u_mark in cc_set
                 )
                 quiver.graph.nodes[u_mark]["_ortho_nbr_parity"] = (
                     active_sector.get(u_mark)
@@ -1051,6 +1740,7 @@ def _evaluate_hs_coulomb(
             for u_mark in quiver.graph.nodes():
                 quiver.graph.nodes[u_mark].pop("_is_refined", None)
                 quiver.graph.nodes[u_mark].pop("_is_half_shifted", None)
+                quiver.graph.nodes[u_mark].pop("_is_cc_twisted", None)
                 quiver.graph.nodes[u_mark].pop("_ortho_nbr_parity", None)
                 quiver.graph.nodes[u_mark].pop("_ortho_parity", None)
                 quiver.graph.nodes[u_mark].pop("_num_fluxes", None)
@@ -1072,9 +1762,13 @@ def _evaluate_hs_coulomb(
             for _group_idx, (branch_nodes, mappings) in enumerate(
                 grouped_branches_list
             ):
-                branch_graph = quiver.graph.subgraph(branch_nodes).copy()
-                branch_quiver = Quiver([], [])
-                branch_quiver.graph = branch_graph
+                import types
+
+                branch_graph = _make_branch_subgraph(quiver, branch_nodes)
+                branch_quiver: Any = types.SimpleNamespace(
+                    graph=branch_graph,
+                    hyperedges=list(branch_graph.graph.get("hyperedges", ())),
+                )
 
                 branch_keys, branch_vals = _evaluate_hs_coulomb(
                     branch_quiver,
@@ -1094,7 +1788,9 @@ def _evaluate_hs_coulomb(
                     double_charge,
                     is_branch_eval=True,
                     cut_vertex=cv,
+                    ungauge_mode=ungauge_mode,
                     _nbr_parity_sector=active_sector,
+                    _charge_conj_nodes=cc_set,
                 )
 
                 if is_refined:
@@ -1335,7 +2031,7 @@ def _evaluate_hs_coulomb(
                         and decoupling_node is not None
                         and decoupling_node == cv
                         and m
-                        and m[-1] != 0
+                        and (0 not in m if is_fixed_charge else m[-1] != 0)
                     ):
                         continue
 
@@ -1351,14 +2047,23 @@ def _evaluate_hs_coulomb(
                         if double_charge
                         else sp.Rational(vector_dim, 2)
                     )
-                    p_dict = prefactor_series_2x(
-                        m,
-                        order_2x,
-                        cv_alg,
-                        cv_n,
-                        global_form=cv_gf,
-                        parity_eta=_node_parity_eta(cv, m),
-                    )
+                    if cv in cc_set:
+                        p_dict = _cc_prefactor_series_2x(
+                            m,
+                            order_2x,
+                            cv_alg,
+                            cv_n,
+                            parity_eta=_node_parity_eta(cv, m),
+                        )
+                    else:
+                        p_dict = prefactor_series_2x(
+                            m,
+                            order_2x,
+                            cv_alg,
+                            cv_n,
+                            global_form=cv_gf,
+                            parity_eta=_node_parity_eta(cv, m),
+                        )
 
                     for deg_p, inner_z in d_poly.items():
                         if not inner_z:
@@ -1510,20 +2215,29 @@ def _evaluate_hs_coulomb(
                         and decoupling_node is not None
                         and decoupling_node == cv
                         and m
-                        and m[-1] != 0
+                        and (0 not in m if is_fixed_charge else m[-1] != 0)
                     ):
                         continue
 
                     vector_dim = -int(dim2_arr[cv_idx, k])
 
-                    p_dict = prefactor_series_2x(
-                        m,
-                        order_2x,
-                        cv_alg,
-                        cv_n,
-                        global_form=cv_gf,
-                        parity_eta=_node_parity_eta(cv, m),
-                    )
+                    if cv in cc_set:
+                        p_dict = _cc_prefactor_series_2x(
+                            m,
+                            order_2x,
+                            cv_alg,
+                            cv_n,
+                            parity_eta=_node_parity_eta(cv, m),
+                        )
+                    else:
+                        p_dict = prefactor_series_2x(
+                            m,
+                            order_2x,
+                            cv_alg,
+                            cv_n,
+                            global_form=cv_gf,
+                            parity_eta=_node_parity_eta(cv, m),
+                        )
 
                     poly_len = len(poly)
                     for e2, c in p_dict.items():
@@ -1568,7 +2282,29 @@ def _evaluate_hs_coulomb(
                 return res_expr
 
     if not is_refined:
-        if use_dfs:
+        if multi_hyperedges:
+            total_res = _evaluate_multi_hyperedge_core(
+                quiver,
+                cycles_single,
+                flux_lists,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                multi_hyperedges,
+                flavor_map,
+                offset,
+                is_doubled,
+                is_branch_eval=False,
+                is_refined=False,
+            )
+        elif use_dfs:
             if num_cpus > 1:
                 numba.set_num_threads(num_cpus)
                 total_res = compute_dfs_parallel_numba(
@@ -1688,7 +2424,33 @@ def _evaluate_hs_coulomb(
         if curr_shift > 64:
             raise ValueError("Refined HS weight packing exceeds 64 bits")
 
-        if is_branch_eval:
+        if multi_hyperedges:
+            res_dict = _evaluate_multi_hyperedge_core(
+                quiver,
+                cycles_single,
+                flux_lists,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                multi_hyperedges,
+                flavor_map,
+                offset,
+                is_doubled,
+                is_branch_eval=is_branch_eval,
+                keep_node_flux=keep_node_flux,
+                max_cv_shift=max_cv_shift,
+                is_refined=True,
+                weight_shifts=weight_shifts[:-1],
+                weight_offsets=weight_offsets,
+            )
+        elif is_branch_eval:
             if num_cpus > 1:
                 numba.set_num_threads(num_cpus)
                 res_dict = compute_dfs_parallel_refined_numba_branch(
@@ -1951,6 +2713,8 @@ def _average_twisted_hs(
     fugacities: dict | Sequence | None = None,
     *,
     warn: bool = True,
+    ungauge_mode: str = "standard",
+    _charge_conj_nodes: set[int] | None = None,
 ) -> list[int] | sp.Expr:
     """Average the twisted Coulomb branch monopole formula over a finite group.
 
@@ -1986,6 +2750,8 @@ def _average_twisted_hs(
         warn (bool): If `True`, emit diagnostic `MqtoolsWarning`s when the
             quiver is `'Ugly'` or `'Bad'` or when `decoupling_node` breaks
             wreathed symmetry. Defaults to `True`.
+        ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
+            `'standard'` or `'fixed-charge'`. Defaults to `'standard'`.
 
     Returns:
         list[int] | sp.Expr: Orbit-averaged wreathed Coulomb branch Hilbert
@@ -1993,7 +2759,7 @@ def _average_twisted_hs(
     """
     from tqdm import tqdm
 
-    _warn_quiver_quality(quiver, warn=warn, stacklevel=4)
+    _warn_quiver_quality(quiver, warn=warn, stacklevel=7)
 
     refined_set = _resolve_refined_set(
         quiver, refined, unrefine_nodes, fugacities
@@ -2031,7 +2797,7 @@ def _average_twisted_hs(
                 "the wreathed group. Defaulting to decoupling at the pivotal "
                 f"node {cv}.",
                 warn=warn,
-                stacklevel=3,
+                stacklevel=6,
             )
             decoupling_node = cv
 
@@ -2057,6 +2823,8 @@ def _average_twisted_hs(
             refined_set if is_refined else False,
             half_integer,
             double_charge,
+            ungauge_mode=ungauge_mode,
+            _charge_conj_nodes=_charge_conj_nodes,
         )
         if total_series is None:
             total_series = res
@@ -2204,7 +2972,9 @@ def _evaluate_hs_twisted_element(
     is_branch_eval: bool = False,
     cut_cycle_nodes: Sequence[int] | None = None,
     *,
+    ungauge_mode: str = "standard",
     _nbr_parity_sector: dict[int, int] | None = None,
+    _charge_conj_nodes: set[int] | None = None,
 ) -> list[int] | sp.Expr | tuple[Any, ...]:
     """Evaluate the Coulomb branch monopole formula twisted by an element `g`.
 
@@ -2244,6 +3014,8 @@ def _evaluate_hs_twisted_element(
             Defaults to False.
         cut_cycle_nodes (Sequence[int] | None): Nodes belonging to the cut
             cycle during branch decomposition. Defaults to None.
+        ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
+            `'standard'` or `'fixed-charge'`. Defaults to `'standard'`.
 
     Returns:
         list[int] | sp.Expr | tuple[Any, ...]: Twisted Hilbert series
@@ -2253,6 +3025,14 @@ def _evaluate_hs_twisted_element(
         ValueError: If an invalid cut-cycle configuration or unsupported node
             attribute is encountered during twisted evaluation.
     """
+    if ungauge_mode not in ("standard", "fixed-charge"):
+        raise ValueError(
+            f"Unsupported ungauge_mode={ungauge_mode!r}. "
+            "Expected 'standard' or 'fixed-charge'."
+        )
+    is_fixed_charge = ungauge_mode == "fixed-charge"
+    cc_set = set(_charge_conj_nodes) if _charge_conj_nodes else set()
+
     quality = "Good"
     if not is_branch_eval and not isinstance(max_flux, int):
         with contextlib.suppress(
@@ -2260,7 +3040,7 @@ def _evaluate_hs_twisted_element(
         ):
             quality = quiver.classify_quiver()
     max_flux_map = _resolve_per_node_max_flux(
-        quiver, order, max_flux, quality
+        quiver, order, max_flux, quality, ungauge_mode=ungauge_mode
     )
 
     refined_set = _resolve_refined_set(quiver, refined)
@@ -2282,7 +3062,7 @@ def _evaluate_hs_twisted_element(
     if decoupling_node is None:
         decoupling_node = (
             _select_auto_decoupling_node(quiver)
-            if _has_decoupled_u1(quiver)
+            if (is_fixed_charge or _has_decoupled_u1(quiver))
             else False
         )
     elif decoupling_node is True:
@@ -2319,6 +3099,8 @@ def _evaluate_hs_twisted_element(
             refined=refined_set if is_refined else False,
             half_integer=half_integer,
             warn=False,
+            ungauge_mode=ungauge_mode,
+            _charge_conj_nodes=cc_set,
         )
 
     num_cycles = len(cycles)
@@ -2331,6 +3113,14 @@ def _evaluate_hs_twisted_element(
             cv = node_to_cycle[v]
             if cu != cv:
                 cycle_graph.add_edge(cu, cv)
+    for he in _get_quiver_hyperedges(quiver):
+        he_g = [u_a for u_a in he.get("nodes", ()) if u_a in node_to_cycle]
+        for idx_a in range(len(he_g)):
+            for idx_b in range(idx_a + 1, len(he_g)):
+                cu = node_to_cycle[he_g[idx_a]]
+                cv = node_to_cycle[he_g[idx_b]]
+                if cu != cv:
+                    cycle_graph.add_edge(cu, cv)
 
     if num_cycles > 1:
         cut_cycle_idx = None
@@ -2365,6 +3155,14 @@ def _evaluate_hs_twisted_element(
                 cv = node_to_cycle[v]
                 if cu != cv:
                     new_cycle_graph.add_edge(cu, cv)
+        for he in _get_quiver_hyperedges(quiver):
+            he_g = [u_a for u_a in he.get("nodes", ()) if u_a in node_to_cycle]
+            for idx_a in range(len(he_g)):
+                for idx_b in range(idx_a + 1, len(he_g)):
+                    cu = node_to_cycle[he_g[idx_a]]
+                    cv = node_to_cycle[he_g[idx_b]]
+                    if cu != cv:
+                        new_cycle_graph.add_edge(cu, cv)
         cycle_graph = new_cycle_graph
 
     cycle_to_fix = -1
@@ -2428,7 +3226,7 @@ def _evaluate_hs_twisted_element(
     pin_div = 1 << num_shifted_pin
 
     odd_ortho_nbrs, parity_nbr_nodes = _resolve_ortho_parity_coupling(
-        quiver, gauge_nodes, shift_mask
+        quiver, gauge_nodes, shift_mask, cc_nodes=cc_set
     )
     if (
         not is_branch_eval
@@ -2454,6 +3252,7 @@ def _evaluate_hs_twisted_element(
                 double_charge=double_charge,
                 is_branch_eval=False,
                 cut_cycle_nodes=cut_cycle_nodes,
+                ungauge_mode=ungauge_mode,
                 _nbr_parity_sector={
                     u_c: bit
                     for cyc_idx, bit in zip(
@@ -2461,6 +3260,7 @@ def _evaluate_hs_twisted_element(
                     )
                     for u_c in cycles[cyc_idx]
                 },
+                _charge_conj_nodes=cc_set,
             )
             for sector_bits in itertools.product(
                 (0, 1), repeat=len(parity_cycles)
@@ -2485,7 +3285,14 @@ def _evaluate_hs_twisted_element(
             int: Effective parity bit `0` or `1`.
         """
         nd_u = quiver.graph.nodes[u_node]["data"]
-        gf_u = getattr(nd_u, "global_form", None)
+        gf_u = (
+            "O+"
+            if (
+                u_node in cc_set
+                and getattr(nd_u, "algebra", "U") in ("SO", "O")
+            )
+            else getattr(nd_u, "global_form", None)
+        )
         if gf_u not in _DISCONNECTED_ORTHO_FORMS:
             return 0
         n_u_val = getattr(nd_u, "N", 2 * nd_u.rank)
@@ -2524,6 +3331,15 @@ def _evaluate_hs_twisted_element(
             cyc_doubled_even = not all(in_shift)
         else:
             cyc_doubled_even = False
+        u_in_cc = any(u_c in cc_set for u_c in cyc)
+        is_fix_cyc = (
+            cycle_to_fix != -1 and i == cycle_to_fix and not is_branch_eval
+        )
+        eff_gf = (
+            "O+"
+            if (u_in_cc and algebra in ("SO", "O"))
+            else getattr(node_u, "global_form", None)
+        )
         f_list = _generate_weyl_chamber_fluxes(
             algebra,
             flux_len,
@@ -2531,11 +3347,23 @@ def _evaluate_hs_twisted_element(
             half_integer=is_doubled,
             n_val=n_val,
             fix_last_zero=(
-                cycle_to_fix != -1 and i == cycle_to_fix and not is_branch_eval
+                is_fix_cyc
+                or (
+                    u_in_cc
+                    and algebra in ("SO", "O")
+                    and (n_val or 0) % 2 == 0
+                )
             ),
+            fix_any_zero=False,
             doubled_even=cyc_doubled_even,
-            global_form=getattr(node_u, "global_form", None),
+            global_form=eff_gf,
         )
+        if u_in_cc and algebra in ("U", "SU"):
+            f_list = [
+                m
+                for m in f_list
+                if all(m[a] == -m[flux_len - 1 - a] for a in range(flux_len))
+            ]
         if u in active_sector:
             target_p = active_sector[u]
             f_list = [
@@ -2547,11 +3375,19 @@ def _evaluate_hs_twisted_element(
         flux_lists.append(f_list)
 
     self_dual_algs = ("SO", "USp", "G2", "F4", "E7", "E8")
+    multi_hyperedges = [
+        he
+        for he in _get_quiver_hyperedges(quiver)
+        if len([u_a for u_a in he.get("nodes", ()) if u_a in node_to_cycle])
+        >= 2
+    ]
 
     if num_cycles > 1 and not is_branch_eval and not is_refined:
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
         if cut_cycles_indices:
-            from mqtools.quiver import Quiver
+            from mqtools.hilbert_series.utils.factorization import (
+                _make_branch_subgraph,
+            )
 
             best_cv_idx = None
             best_score = (-1, -float("inf"))
@@ -2598,9 +3434,6 @@ def _evaluate_hs_twisted_element(
                 orbits = []
                 processed_branches = set()
 
-                # We need to apply element to cycle indices in the branch
-                # (which are sets of c_idx)
-                # First, find which nodes are in which cycle
                 cycle_to_nodes = {
                     c_idx: cycles[c_idx] for c_idx in range(len(cycles))
                 }
@@ -2620,8 +3453,6 @@ def _evaluate_hs_twisted_element(
                     while True:
                         next_branch = set()
                         for c_idx in current_branch:
-                            # Map the first node of the cycle to see where the
-                            # cycle goes
                             mapped_u = apply_g(
                                 cycle_to_nodes[c_idx][0], element
                             )
@@ -2646,8 +3477,6 @@ def _evaluate_hs_twisted_element(
                     orbits.append(current_orbit)
 
                 for orbit in orbits:
-                    # branch_nodes is the union of all nodes in all branches
-                    # in the orbit (plus any adjacent flavor nodes)
                     branch_nodes = set()
                     for branch in orbit:
                         for c_idx in branch:
@@ -2663,13 +3492,25 @@ def _evaluate_hs_twisted_element(
                     if len(branch_nodes) == 0:
                         continue
 
-                    # Generate branch quiver
-                    branch_quiver = Quiver([], [])
-                    branch_quiver.graph = quiver.graph.subgraph(
-                        list(branch_nodes) + list(cut_nodes)
-                    ).copy()
+                    for he in _get_quiver_hyperedges(quiver):
+                        he_ns = he.get("nodes", ())
+                        if any(u_a in branch_nodes for u_a in he_ns):
+                            for u_a in he_ns:
+                                if quiver.graph.nodes[u_a]["data"].is_flavor:
+                                    branch_nodes.add(u_a)
 
-                    # Get sub-group acting on branch
+                    import types
+
+                    branch_graph = _make_branch_subgraph(
+                        quiver, list(branch_nodes) + list(cut_nodes)
+                    )
+                    branch_quiver: Any = types.SimpleNamespace(
+                        graph=branch_graph,
+                        hyperedges=list(
+                            branch_graph.graph.get("hyperedges", ())
+                        ),
+                    )
+
                     b_nodes = list(branch_quiver.graph.nodes())
                     sub_g = []
                     for c in element:
@@ -2699,7 +3540,9 @@ def _evaluate_hs_twisted_element(
                         double_charge=double_charge,
                         is_branch_eval=True,
                         cut_cycle_nodes=cut_nodes,
+                        ungauge_mode=ungauge_mode,
                         _nbr_parity_sector=active_sector,
+                        _charge_conj_nodes=cc_set,
                     )
 
                     if combined_table is None:
@@ -2750,8 +3593,6 @@ def _evaluate_hs_twisted_element(
                 )
                 cyc_len = len(cycles[best_cv_idx])
 
-                # We also need the cut cycle's internal edges to adjust the
-                # dimension
                 internal_edges = []
                 for u in cycles[best_cv_idx]:
                     for v in quiver.graph.neighbors(u):
@@ -2761,6 +3602,15 @@ def _evaluate_hs_twisted_element(
                                 raw_w, u, v, False, False
                             ):
                                 internal_edges.append((m_w, q_u, q_v))
+                internal_hyperedges = [
+                    he
+                    for he in multi_hyperedges
+                    if {
+                        u_a
+                        for u_a in he.get("nodes", ())
+                        if u_a in node_to_cycle
+                    }.issubset(set(cycles[best_cv_idx]))
+                ]
 
                 edge_t_val = 1 if cv_alg in self_dual_algs else 0
 
@@ -2777,7 +3627,7 @@ def _evaluate_hs_twisted_element(
                         decoupling_node is not False
                         and decoupling_node is not None
                         and m
-                        and m[-1] != 0
+                        and (0 not in m if is_fixed_charge else m[-1] != 0)
                     ):
                         continue
 
@@ -2803,6 +3653,13 @@ def _evaluate_hs_twisted_element(
                                     q_v * w_cv[a]
                                 )
                         int_edge_dim += m_w * edge_dim
+                    for he_int in internal_hyperedges:
+                        he_fmap = dict(flavor_map)
+                        for u_c in cycles[best_cv_idx]:
+                            he_fmap[u_c] = m
+                        int_edge_dim += _hyperedge_d2_contribution_2x(
+                            quiver, he_int, he_fmap
+                        )
 
                     d2_base = sum(
                         local_monopole_dim_2x(quiver, u, m, flavor_map)
@@ -2824,14 +3681,23 @@ def _evaluate_hs_twisted_element(
                     else:
                         shifted_poly = poly
 
-                    p_dict = prefactor_series_2x(
-                        m,
-                        order_2x,
-                        cv_alg,
-                        cv_n,
-                        global_form=cv_gf,
-                        parity_eta=_node_parity_eta(cv_rep_node, m),
-                    )
+                    if cv_rep_node in cc_set:
+                        p_dict = _cc_prefactor_series_2x(
+                            m,
+                            order_2x,
+                            cv_alg,
+                            cv_n,
+                            parity_eta=_node_parity_eta(cv_rep_node, m),
+                        )
+                    else:
+                        p_dict = prefactor_series_2x(
+                            m,
+                            order_2x,
+                            cv_alg,
+                            cv_n,
+                            global_form=cv_gf,
+                            parity_eta=_node_parity_eta(cv_rep_node, m),
+                        )
                     p_scaled = {}
                     for e_pow, c_coeff in p_dict.items():
                         if e_pow * cyc_len <= order_2x:
@@ -2975,6 +3841,19 @@ def _evaluate_hs_twisted_element(
                     ):
                         cut_weights[c_u] += w * abs(q_u)
 
+    inter_cycle_hyperedges = [
+        he
+        for he in multi_hyperedges
+        if len(
+            {
+                node_to_cycle[u_a]
+                for u_a in he.get("nodes", ())
+                if u_a in node_to_cycle
+            }
+        )
+        >= 2
+    ]
+
     for i, cyc in enumerate(cycles):
         u_rep = cyc[0]
         cyc_len = len(cyc)
@@ -2995,6 +3874,15 @@ def _evaluate_hs_twisted_element(
                         raw_w, u, v, False, False
                     ):
                         internal_edges.append((m_w, q_u, q_v))
+        internal_hyperedges = [
+            he
+            for he in multi_hyperedges
+            if {
+                u_a
+                for u_a in he.get("nodes", ())
+                if u_a in node_to_cycle
+            }.issubset(set(cyc))
+        ]
 
         for f_idx, m in enumerate(fl):
             alg = alg_rep
@@ -3030,6 +3918,13 @@ def _evaluate_hs_twisted_element(
                                     q_v * w_row[a]
                                 )
                         int_edge_dim += m_w * edge_dim
+                for he_int in internal_hyperedges:
+                    he_m_2x = {
+                        u_c: tuple(2 * int(x) for x in m) for u_c in cyc
+                    }
+                    int_edge_dim += _hyperedge_d2_contribution_2x(
+                        he_int, he_m_2x, quiver, flavor_map
+                    )
 
                 d2_l = d2_base + int_edge_dim
                 if is_doubled:
@@ -3047,14 +3942,23 @@ def _evaluate_hs_twisted_element(
                         if alg == "SO"
                         else None
                     )
-                    p_dict = prefactor_series_2x(
-                        m,
-                        eff_order_2x // cyc_len,
-                        alg,
-                        n_u,
-                        global_form=gf_rep,
-                        parity_eta=_node_parity_eta(u_rep, m),
-                    )
+                    if u_rep in cc_set:
+                        p_dict = _cc_prefactor_series_2x(
+                            m,
+                            eff_order_2x // cyc_len,
+                            alg,
+                            n_u,
+                            parity_eta=_node_parity_eta(u_rep, m),
+                        )
+                    else:
+                        p_dict = prefactor_series_2x(
+                            m,
+                            eff_order_2x // cyc_len,
+                            alg,
+                            n_u,
+                            global_form=gf_rep,
+                            parity_eta=_node_parity_eta(u_rep, m),
+                        )
 
                     p_scaled = {}
                     for e, c in p_dict.items():
@@ -3089,8 +3993,6 @@ def _evaluate_hs_twisted_element(
                             ):
                                 if m_w <= 0:
                                     continue
-                                # Higher cycle index j is the outer node (u)
-                                # and i is the inner node (v).
                                 q_hi_abs = abs(q_v)
                                 q_lo_abs = abs(q_u)
                                 s_flag = 1 if (q_u * q_v < 0) else 0
@@ -3164,7 +4066,31 @@ def _evaluate_hs_twisted_element(
 
     if not is_refined:
         if is_branch_eval:
-            if max_frontier_bits > 62 or force_dfs:
+            if inter_cycle_hyperedges:
+                valid_keys, valid_arrays = _evaluate_multi_hyperedge_core(
+                    quiver,
+                    cycles,
+                    flux_lists,
+                    order_2x,
+                    ranks,
+                    num_fluxes,
+                    flux_arr,
+                    dim2_arr,
+                    coeff_arr,
+                    edge_u,
+                    edge_v,
+                    edge_w,
+                    edge_t,
+                    inter_cycle_hyperedges,
+                    flavor_map,
+                    offset,
+                    is_doubled,
+                    is_branch_eval=True,
+                    keep_node_flux=keep_idx,
+                    max_cv_shift=max_cv_shift,
+                    is_refined=False,
+                )
+            elif max_frontier_bits > 62 or force_dfs:
                 valid_keys, valid_arrays = compute_dfs_numba_branch(
                     num_cycles,
                     order_2x,
@@ -3205,6 +4131,28 @@ def _evaluate_hs_twisted_element(
             fl_keep = flux_lists[keep_idx]
             valid_keys_tuples = [tuple(fl_keep[k]) for k in valid_keys]
             return valid_keys_tuples, valid_arrays
+        elif inter_cycle_hyperedges:
+            total_res = _evaluate_multi_hyperedge_core(
+                quiver,
+                cycles,
+                flux_lists,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                inter_cycle_hyperedges,
+                flavor_map,
+                offset,
+                is_doubled,
+                is_branch_eval=False,
+                is_refined=False,
+            )
         elif max_frontier_bits > 62 or force_dfs:
             if num_cpus > 1:
                 import numba
@@ -3312,7 +4260,33 @@ def _evaluate_hs_twisted_element(
         if curr_shift > 64:
             raise ValueError("Refined HS weight packing exceeds 64 bits")
 
-        if num_cpus > 1:
+        if inter_cycle_hyperedges:
+            res_dict = _evaluate_multi_hyperedge_core(
+                quiver,
+                cycles,
+                flux_lists,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_arr,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t,
+                inter_cycle_hyperedges,
+                flavor_map,
+                offset,
+                is_doubled,
+                is_branch_eval=is_branch_eval,
+                keep_node_flux=keep_node_flux,
+                max_cv_shift=max_cv_shift,
+                is_refined=True,
+                weight_shifts=weight_shifts[:-1],
+                weight_offsets=weight_offsets,
+            )
+        elif num_cpus > 1:
             import numba
 
             numba.set_num_threads(num_cpus)
@@ -3529,3 +4503,390 @@ def _evaluate_hs_twisted_element(
                     power = e if double_charge else sp.Rational(e, 2)
                     poly += sp.Rational(int(c), pin_div) * (t_sym**power)
             return poly
+
+
+def _normalize_lattice_constraints(
+    quiver: Quiver,
+    lattice_constraints: Sequence[dict[str, Any]] | None,
+) -> list[dict[int, int]]:
+    """Validate and normalize linear determinant/trace constraints.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        lattice_constraints (Sequence[dict[str, Any]] | None): Sequence of
+            constraint specifications `{"type": "determinant" | "trace",
+            "nodes": [u_1, ...], "coefficients": [c_1, ...]}` or
+            `{"terms": [{"node": u_1, "coeff": c_1}, ...]}`.
+
+    Returns:
+        list[dict[int, int]]: Linearly independent constraint weight maps
+        `{node_idx: coeff}`.
+
+    Raises:
+        ValueError: If a constraint type is unknown, a referenced node is not
+            a `U(N)` gauge node, or `coefficients` has mismatched length.
+    """
+    if not lattice_constraints:
+        return []
+    raw_weights: list[dict[int, int]] = []
+    for item in lattice_constraints:
+        if not isinstance(item, dict):
+            raise ValueError(
+                "Each lattice constraint must be a dict with "
+                "'nodes' or 'terms'."
+            )
+        ctype = str(item.get("type", "determinant")).strip().lower()
+        if ctype not in ("determinant", "trace"):
+            raise ValueError(
+                f"Unsupported lattice constraint type {ctype!r}. "
+                "Expected 'determinant' or 'trace'."
+            )
+        if "terms" in item and item["terms"] is not None:
+            terms_raw = list(item["terms"])
+            nodes = [t["node"] for t in terms_raw]
+            coeffs: list[Any] | None = [t.get("coeff", 1) for t in terms_raw]
+        else:
+            nodes = list(item.get("nodes", ()))
+            coeffs = item.get("coefficients")
+        if not nodes:
+            raise ValueError(
+                "Lattice constraint must specify at least one gauge node."
+            )
+        if coeffs is None:
+            coeffs = [1] * len(nodes)
+        else:
+            coeffs = list(coeffs)
+            if len(coeffs) != len(nodes):
+                raise ValueError(
+                    "Lattice constraint 'coefficients' length must match "
+                    "'nodes' length."
+                )
+        w_map: dict[int, int] = {}
+        for u_raw, c_raw in zip(nodes, coeffs, strict=False):
+            u = int(u_raw)
+            c = int(c_raw)
+            if u not in quiver.graph:
+                raise ValueError(
+                    f"Lattice constraint references unknown node {u}."
+                )
+            nd = quiver.graph.nodes[u]["data"]
+            if nd.is_flavor or getattr(nd, "algebra", "U") != "U":
+                raise ValueError(
+                    f"Lattice constraint node {u} must be a U(N) gauge node."
+                )
+            if c != 0:
+                w_map[u] = w_map.get(u, 0) + c
+        w_map = {u: c for u, c in w_map.items() if c != 0}
+        if w_map:
+            raw_weights.append(w_map)
+
+    if not raw_weights:
+        return []
+
+    all_u = sorted({u for w in raw_weights for u in w})
+    mat = sp.Matrix([[w.get(u, 0) for u in all_u] for w in raw_weights])
+    _, pivots = mat.T.rref()
+    return [raw_weights[i] for i in pivots]
+
+
+def _normalize_discrete_gauging(
+    quiver: Quiver,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None,
+) -> tuple[Quiver, list[frozenset[int]], list[tuple[int, int]], bool]:
+    """Validate and normalize discrete outer-automorphism gauging specs.
+
+    Args:
+        quiver (Quiver): Input quiver instance.
+        discrete_gauging (dict[str, Any] | Sequence[dict[str, Any]] | None):
+            Discrete gauging specification or sequence of specifications.
+
+    Returns:
+        tuple[Quiver, list[frozenset[int]], list[tuple[int, int]], bool]:
+        `(working_quiver, cc_generators, flavor_reflections, is_active)` where
+        `cc_generators` are gauge-node charge-conjugation `Z_2` generators and
+        `flavor_reflections` are `(flavor_node, half_hyper_count)` pairs.
+
+    Raises:
+        ValueError: If an invalid node or discrete gauging action is provided.
+    """
+    if not discrete_gauging:
+        return quiver, [], [], False
+
+    if isinstance(discrete_gauging, dict):
+        specs: list[Any] = [discrete_gauging]
+    elif all(
+        isinstance(x, (int, np.integer)) and not isinstance(x, bool)
+        for x in discrete_gauging
+    ):
+        specs = [{"nodes": [int(x) for x in discrete_gauging]}]
+    else:
+        specs = list(discrete_gauging)
+    if not specs:
+        return quiver, [], [], False
+
+    import copy
+
+    work_q = quiver
+    copied = False
+    cc_gens: list[frozenset[int]] = []
+    flavor_refs: list[tuple[int, int]] = []
+    is_active = False
+
+    for spec in specs:
+        if not isinstance(spec, dict):
+            raise ValueError("discrete_gauging entry must be a dict.")
+        dtype = str(spec.get("type", "")).strip()
+        action = str(spec.get("action", "")).strip()
+        act_low = (dtype or action).lower()
+
+        if (
+            dtype == "O1-charge-conjugation"
+            or "o1-charge-conjugation" in act_low
+        ):
+            u_node = int(spec["node"])
+            if u_node not in work_q.graph:
+                raise ValueError(
+                    f"discrete_gauging references unknown node {u_node}."
+                )
+            delta = int(spec.get("delta", 0))
+            if not copied:
+                work_q = copy.deepcopy(quiver)
+                copied = True
+            nd = work_q.graph.nodes[u_node]["data"]
+            nd.global_form = "O-" if delta % 2 == 1 else "O+"
+            is_active = True
+            continue
+
+        f_key = (
+            spec.get("flavor_node")
+            if "flavor_node" in spec
+            else spec.get("flavour_node")
+        )
+        if (
+            f_key is not None
+            or "mirror" in act_low
+            or "flavour" in act_low
+            or "flavor" in act_low
+        ):
+            if f_key is not None:
+                f_node = int(f_key)
+                if f_node not in work_q.graph:
+                    raise ValueError(
+                        "discrete_gauging references unknown flavor "
+                        f"node {f_node}."
+                    )
+                hh_count = int(spec.get("half_hyper_count", 2))
+                flavor_refs.append((f_node, hh_count))
+            is_active = True
+            continue
+
+        raw_nodes = spec.get("nodes")
+        if raw_nodes is None and "node" in spec:
+            raw_nodes = [spec["node"]]
+        if raw_nodes is not None and (
+            not act_low
+            or "charge" in act_low
+            or "conjugat" in act_low
+            or "outer" in act_low
+            or "diagc" in act_low
+        ):
+            g_set = set()
+            for u_raw in raw_nodes:
+                u = int(u_raw)
+                if (
+                    u not in work_q.graph
+                    or work_q.graph.nodes[u]["data"].is_flavor
+                ):
+                    raise ValueError(
+                        f"discrete_gauging charge conjugation node {u} "
+                        "must be a gauge node."
+                    )
+                g_set.append(u) if isinstance(g_set, list) else g_set.add(u)
+            if g_set:
+                cc_gens.append(frozenset(g_set))
+                is_active = True
+            continue
+
+        raise ValueError(
+            f"Unsupported discrete_gauging specification: {spec!r}."
+        )
+
+    return work_q, cc_gens, flavor_refs, is_active
+
+
+def _expand_z2_generators(
+    generators: Sequence[frozenset[int]],
+) -> list[set[int]]:
+    """Expand `Z_2` generators into all subgroup elements via symmetric diff.
+
+    Args:
+        generators (Sequence[frozenset[int]]): Generating node subsets.
+
+    Returns:
+        list[set[int]]: Distinct `Z_2` subgroup elements as sets of active
+        nodes.
+    """
+    elements: list[frozenset[int]] = [frozenset()]
+    seen: set[frozenset[int]] = {frozenset()}
+    for gen in generators:
+        for curr in list(elements):
+            comb = curr ^ gen
+            if comb not in seen:
+                seen.add(comb)
+                elements.append(comb)
+    return [set(el) for el in elements]
+
+
+def _extract_refined_deg_buckets(
+    expr: sp.Expr,
+    t_sym: sp.Symbol,
+    z_sym_to_node: dict[sp.Symbol, int],
+) -> dict[sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]]:
+    """Convert a refined SymPy series into degree-bucketed `z` exponent dicts.
+
+    Args:
+        expr (sp.Expr): Expanded refined Hilbert series expression.
+        t_sym (sp.Symbol): Grading symbol `t`.
+        z_sym_to_node (dict[sp.Symbol, int]): Mapping from `z_u` symbol to node
+            index `u`.
+
+    Returns:
+        dict[sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]]:
+        Mapping `{t_deg: {((u, exp_u), ...): coeff}}`.
+    """
+    buckets: dict[
+        sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]
+    ] = {}
+    if expr == 0:
+        return buckets
+    terms = expr.as_ordered_terms() if isinstance(expr, sp.Add) else [expr]
+    for term in terms:
+        coeff, rest = term.as_coeff_Mul()
+        if coeff == 0:
+            continue
+        p_dict = rest.as_powers_dict()
+        t_deg = p_dict.get(t_sym, sp.Integer(0))
+        z_pairs: list[tuple[int, sp.Expr]] = []
+        for sym, exp_val in p_dict.items():
+            if sym == t_sym or exp_val == 0:
+                continue
+            u_idx = z_sym_to_node.get(sym)
+            if u_idx is not None:
+                z_pairs.append((u_idx, exp_val))
+        z_key = tuple(sorted(z_pairs))
+        b_deg = buckets.setdefault(t_deg, {})
+        nv = b_deg.get(z_key, sp.Integer(0)) + sp.Rational(coeff)
+        if nv != 0:
+            b_deg[z_key] = nv
+        else:
+            b_deg.pop(z_key, None)
+    return {d: b for d, b in buckets.items() if b}
+
+
+def _project_and_dress_lattice_constraints(
+    deg_buckets: dict[
+        sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]
+    ],
+    constraints: Sequence[dict[int, int]],
+    user_refined_set: set[int],
+    order: int | float,
+    double_charge: bool,
+    as_list: bool,
+    is_user_refined: bool,
+    z_sym_map: dict[int, sp.Symbol],
+) -> list[int] | sp.Expr:
+    """Project degree buckets onto linear constraints and dress by `(1-t^d)^C`.
+
+    Args:
+        deg_buckets (dict): Degree-bucketed `z` exponent dictionary.
+        constraints (Sequence[dict[int, int]]): Independent linear constraint
+            weight maps `{u: c_u}`.
+        user_refined_set (set[int]): User-requested refined node indices.
+        order (int | float): Truncation order.
+        double_charge (bool): Whether `t` exponents are doubled.
+        as_list (bool): Whether to return an unrefined coefficient list.
+        is_user_refined (bool): Whether user requested refined output.
+        z_sym_map (dict[int, sp.Symbol]): Mapping `{u: z_u}`.
+
+    Returns:
+        list[int] | sp.Expr: Projected and dressed Hilbert series.
+    """
+    order_2x = 2 * order if isinstance(order, int) else int(round(2 * order))
+    max_power = order_2x if double_charge else sp.Rational(order_2x, 2)
+    shift_deg = sp.Integer(2) if double_charge else sp.Integer(1)
+
+    proj_buckets: dict[
+        sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]
+    ] = {}
+    for d, inner in deg_buckets.items():
+        if d > max_power or not inner:
+            continue
+        for zk, c_val in inner.items():
+            if c_val == 0:
+                continue
+            exp_dict = dict(zk)
+            ok = True
+            for w_map in constraints:
+                tot_w = sum(
+                    c_u * exp_dict.get(u, sp.Integer(0))
+                    for u, c_u in w_map.items()
+                )
+                if tot_w != 0:
+                    ok = False
+                    break
+            if not ok:
+                continue
+            kept_zk = (
+                tuple((u, e_u) for u, e_u in zk if u in user_refined_set)
+                if is_user_refined
+                else ()
+            )
+            b_d = proj_buckets.setdefault(d, {})
+            nv = b_d.get(kept_zk, sp.Integer(0)) + c_val
+            if nv != 0:
+                b_d[kept_zk] = nv
+            else:
+                b_d.pop(kept_zk, None)
+
+    for _ in range(len(constraints)):
+        next_buckets: dict[
+            sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]
+        ] = {d: dict(b) for d, b in proj_buckets.items() if b}
+        for d, b in proj_buckets.items():
+            if not b:
+                continue
+            d_up = d + shift_deg
+            if d_up <= max_power:
+                b_up = next_buckets.setdefault(d_up, {})
+                for zk, c_val in b.items():
+                    nv = b_up.get(zk, sp.Integer(0)) - c_val
+                    if nv != 0:
+                        b_up[zk] = nv
+                    else:
+                        b_up.pop(zk, None)
+        proj_buckets = {d: b for d, b in next_buckets.items() if b}
+
+    if not is_user_refined and as_list:
+        out_list = [0] * (order_2x + 1)
+        for d, b in proj_buckets.items():
+            c_tot = b.get((), sp.Integer(0))
+            if c_tot != 0:
+                idx_2x = int(d) if double_charge else int(2 * d)
+                if 0 <= idx_2x <= order_2x:
+                    out_list[idx_2x] = int(c_tot)
+        return out_list
+
+    t_sym = sp.Symbol("t", positive=True)
+    terms: list[sp.Expr] = []
+    for d, b in sorted(proj_buckets.items(), key=lambda x: float(x[0])):
+        if d < 0 or d > max_power or not b:
+            continue
+        t_fac = t_sym**d if d != 0 else sp.Integer(1)
+        for zk, c_val in b.items():
+            if c_val == 0:
+                continue
+            facs: list[sp.Expr] = [c_val, t_fac]
+            for u, e_u in zk:
+                facs.append(z_sym_map[u] ** e_u)
+            terms.append(sp.Mul(*facs))
+    return sp.Add(*terms) if terms else sp.Integer(0)

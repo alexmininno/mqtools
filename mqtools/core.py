@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -711,6 +711,176 @@ class EdgeList(list):
         return [(u, v) for u, v, _ in self]
 
 
+def _canonicalize_hyperedge_rep(rep: str | None) -> str:
+    """Normalize a hyperedge leg representation token to canonical form.
+
+    Args:
+        rep (str | None): Raw representation label.
+
+    Returns:
+        str: Canonical representation token (`"fundamental"`,
+        `"antifundamental"`, `"adjoint"`, `"antisymmetric"`, `"symmetric"`,
+        or `"determinant"`).
+
+    Raises:
+        ValueError: If `rep` is not a supported hyperedge representation.
+    """
+    if rep is None:
+        return "fundamental"
+    clean = str(rep).strip().lower().replace("-", "_").replace(" ", "_")
+    if clean in ("fund", "fundamental", "vector", "vec", "def", "defining"):
+        return "fundamental"
+    if clean in ("antifund", "antifundamental", "anti_fundamental", " conj"):
+        return "antifundamental"
+    if clean in ("adj", "adjoint"):
+        return "adjoint"
+    if clean in (
+        "antisym",
+        "antisymmetric",
+        "anti_symmetric",
+        "asym",
+        "wedge2",
+        "rank2_antisymmetric",
+    ):
+        return "antisymmetric"
+    if clean in ("sym", "symmetric", "sym2", "rank2_symmetric"):
+        return "symmetric"
+    if clean in ("det", "determinant", "ab", "abelian"):
+        return "determinant"
+    raise ValueError(
+        f"Unsupported representation {rep!r}. Allowed representations are "
+        "'fundamental', 'antifundamental', 'adjoint', 'antisymmetric', "
+        "'symmetric', or 'determinant'."
+    )
+
+
+def _normalize_hyperedge_spec(
+    spec: Any,
+    *,
+    multiplicity: int | None = None,
+    charges: Sequence[int] | None = None,
+    matter: str | float | bool | None = None,
+    reps: Sequence[str | None] | None = None,
+) -> dict[str, Any] | None:
+    """Normalize a raw multi-node hyperedge specification into canonical form.
+
+    Args:
+        spec (Any): Hyperedge dictionary, node sequence `(u_1, ..., u_p)`, or
+            tuple `(nodes, multiplicity[, charges[, matter[, reps]]])`.
+        multiplicity (int | None, optional): Explicit multiplicity override.
+            Defaults to None.
+        charges (Sequence[int] | None, optional): Explicit per-leg charges
+            override. Defaults to None.
+        matter (str | float | bool | None, optional): Matter content selector
+            (`"full"` or `"half"`). Defaults to None.
+        reps (Sequence[str | None] | None, optional): Explicit per-leg
+            representation names. Defaults to None.
+
+    Returns:
+        dict[str, Any] | None: Canonicalized hyperedge dictionary with keys
+        `"nodes"`, `"multiplicity"`, `"charges"`, `"matter"`, and `"reps"`,
+        or `None` when multiplicity is non-positive.
+
+    Raises:
+        ValueError: If fewer than 2 nodes are provided or leg attribute lengths
+            do not match `len(nodes)`.
+    """
+    raw_nodes: Any = None
+    raw_mult: Any = multiplicity
+    raw_charges: Any = charges
+    raw_matter: Any = matter
+    raw_reps: Any = reps
+
+    if isinstance(spec, dict):
+        raw_nodes = spec.get("nodes", spec.get("vertices"))
+        if raw_mult is None:
+            raw_mult = spec.get("multiplicity", spec.get("mult", 1))
+        if raw_charges is None:
+            raw_charges = spec.get("charges")
+        if raw_matter is None:
+            if "matter" in spec:
+                raw_matter = spec["matter"]
+            elif "half_hyper" in spec:
+                raw_matter = "half" if spec["half_hyper"] else "full"
+            elif "half" in spec:
+                raw_matter = "half" if spec["half"] else "full"
+        if raw_reps is None:
+            raw_reps = spec.get("reps", spec.get("representations"))
+    elif isinstance(spec, (tuple, list)):
+        if (
+            len(spec) >= 1
+            and isinstance(spec[0], (tuple, list))
+            and not isinstance(spec[0], (str, bytes))
+        ):
+            raw_nodes = spec[0]
+            if raw_mult is None and len(spec) >= 2:
+                raw_mult = spec[1]
+            if raw_charges is None and len(spec) >= 3:
+                raw_charges = spec[2]
+            if raw_matter is None and len(spec) >= 4:
+                raw_matter = spec[3]
+            if raw_reps is None and len(spec) >= 5:
+                raw_reps = spec[4]
+        else:
+            raw_nodes = spec
+    else:
+        raise ValueError(f"Unsupported hyperedge specification: {spec!r}")
+
+    if raw_nodes is None:
+        raise ValueError(f"Hyperedge specification missing 'nodes': {spec!r}")
+    nodes_list = [int(u) for u in raw_nodes]
+    p = len(nodes_list)
+    if p < 2:
+        raise ValueError(
+            f"Hyperedge requires at least 2 nodes, got {p}: {nodes_list!r}"
+        )
+
+    mult_val = 1 if raw_mult is None else int(raw_mult)
+    if mult_val <= 0:
+        return None
+
+    if raw_charges is None:
+        charges_list = [1] * p
+    else:
+        charges_list = [int(q) for q in raw_charges]
+        if len(charges_list) != p:
+            raise ValueError(
+                f"Hyperedge charges length {len(charges_list)} does not match "
+                f"nodes length {p}."
+            )
+
+    if raw_reps is None:
+        reps_list = ["fundamental"] * p
+    else:
+        reps_list = [_canonicalize_hyperedge_rep(r) for r in raw_reps]
+        if len(reps_list) != p:
+            raise ValueError(
+                f"Hyperedge reps length {len(reps_list)} does not match "
+                f"nodes length {p}."
+            )
+
+    if raw_matter in ("half", "half-hyper", "half_hyper", "1/2", 0.5, True):
+        matter_str = "half"
+    else:
+        matter_str = "full"
+
+    legs = sorted(
+        zip(nodes_list, charges_list, reps_list, strict=True),
+        key=lambda item: (item[0], item[1], item[2]),
+    )
+    sorted_nodes = tuple(item[0] for item in legs)
+    sorted_charges = tuple(item[1] for item in legs)
+    sorted_reps = tuple(item[2] for item in legs)
+
+    return {
+        "nodes": sorted_nodes,
+        "multiplicity": mult_val,
+        "charges": sorted_charges,
+        "matter": matter_str,
+        "reps": sorted_reps,
+    }
+
+
 class CoreQuiver:
     """Core Quiver class handling graph structure and basic operations.
 
@@ -722,8 +892,9 @@ class CoreQuiver:
     def __init__(
         self,
         node_list: list[QuiverNode | int | str | dict[str, Any]],
-        edges_list: list[tuple[int, int] | tuple[int, int, Any]],
+        edges_list: list[tuple[int, int] | tuple[int, int, Any] | Any],
         graph_type: str = "A",
+        hyperedges: Sequence[Any] | None = None,
     ) -> None:
         """Initialize the CoreQuiver.
 
@@ -732,12 +903,16 @@ class CoreQuiver:
                 of `QuiverNode` objects, integers (cast to gauge `U(N)` nodes),
                 node strings (parsed via `QuiverNode.from_str`), or keyword
                 dictionaries.
-            edges_list (list[tuple[int, int] | tuple[int, int, Any]]): Sequence
-                of edges given as `(u, v)` (default weight 1) or
+            edges_list (list[tuple[int, int] | tuple[int, int, Any] | Any]):
+                Sequence of edges given as `(u, v)` (default weight 1) or
                 `(u, v, weight)`.
             graph_type (str): Quiver family identifier (e.g. `"A"` for simply
                 laced or `"B"`, `"C"`, `"D"` for folded quivers). Defaults to
                 `"A"`.
+            hyperedges (Sequence[Any] | None, optional): Optional sequence of
+                multi-node hyperedge specifications (e.g. trifundamental or
+                p-fundamental hypermultiplets or half-hypermultiplets).
+                Defaults to None.
 
         Raises:
             TypeError: If an element of `node_list` cannot be coerced into a
@@ -745,6 +920,7 @@ class CoreQuiver:
         """
         self.graph_type = graph_type
         self.graph = nx.Graph()
+        self.graph.graph["hyperedges"] = []
 
         for i, node in enumerate(node_list):
             if isinstance(node, QuiverNode):
@@ -764,6 +940,14 @@ class CoreQuiver:
         from .physics import _unpack_edge_channels, _unpack_self_loop_channels
 
         for edge in edges_list:
+            if isinstance(edge, dict) or (
+                isinstance(edge, (tuple, list))
+                and len(edge) >= 1
+                and isinstance(edge[0], (tuple, list))
+                and not isinstance(edge[0], (str, bytes))
+            ):
+                self._append_hyperedge_spec(edge)
+                continue
             u, v = edge[0], edge[1]
             weight = edge[2] if len(edge) > 2 else 1
             if u == v:
@@ -930,6 +1114,134 @@ class CoreQuiver:
                         weight = (-q0, -q1)
             if isinstance(weight, tuple) or weight > 0:
                 self.graph.add_edge(u, v, weight=weight)
+
+        if hyperedges:
+            for h_spec in hyperedges:
+                self._append_hyperedge_spec(h_spec)
+
+    def _append_hyperedge_spec(
+        self,
+        spec: Any,
+        *,
+        multiplicity: int | None = None,
+        charges: Sequence[int] | None = None,
+        matter: str | float | bool | None = None,
+        reps: Sequence[str | None] | None = None,
+    ) -> dict[str, Any] | None:
+        """Normalize and merge a hyperedge specification into `self.graph`.
+
+        Args:
+            spec (Any): Hyperedge dictionary, node sequence, or tuple.
+            multiplicity (int | None, optional): Multiplicity override.
+                Defaults to None.
+            charges (Sequence[int] | None, optional): Per-leg charges override.
+                Defaults to None.
+            matter (str | float | bool | None, optional): Matter content
+                (`"full"` or `"half"`). Defaults to None.
+            reps (Sequence[str | None] | None, optional): Per-leg
+                representation names. Defaults to None.
+
+        Returns:
+            dict[str, Any] | None: Canonicalized hyperedge dict, or `None` when
+            ignored.
+
+        Raises:
+            KeyError: If any referenced node index does not exist in
+                `self.graph`.
+        """
+        norm = _normalize_hyperedge_spec(
+            spec,
+            multiplicity=multiplicity,
+            charges=charges,
+            matter=matter,
+            reps=reps,
+        )
+        if norm is None:
+            return None
+        for u in norm["nodes"]:
+            if u not in self.graph:
+                raise KeyError(
+                    f"Hyperedge references unknown node index {u}."
+                )
+        he_list: list[dict[str, Any]] = self.graph.graph.setdefault(
+            "hyperedges", []
+        )
+        key_new = (
+            norm["nodes"],
+            norm["charges"],
+            norm["matter"],
+            norm["reps"],
+        )
+        for existing in he_list:
+            key_ex = (
+                existing["nodes"],
+                existing["charges"],
+                existing["matter"],
+                existing["reps"],
+            )
+            if key_ex == key_new:
+                existing["multiplicity"] += norm["multiplicity"]
+                return existing
+        he_list.append(norm)
+        return norm
+
+    def add_hyperedge(
+        self,
+        nodes: Sequence[int] | dict[str, Any],
+        multiplicity: int = 1,
+        charges: Sequence[int] | None = None,
+        matter: str = "full",
+        reps: Sequence[str | None] | None = None,
+        kind: str | None = None,
+    ) -> CoreQuiver:
+        """Add a multi-node hypermultiplet or half-hypermultiplet hyperedge.
+
+        Args:
+            nodes (Sequence[int] | dict[str, Any]): Ordered sequence of `>= 2`
+                node indices `(u_1, ..., u_p)` or a full hyperedge dictionary.
+            multiplicity (int, optional): Number of copies of the hyperedge.
+                Defaults to 1.
+            charges (Sequence[int] | None, optional): Per-leg charges
+                `(q_1, ..., q_p)`. Defaults to `(1, ..., 1)`.
+            matter (str, optional): `"full"` for a full hypermultiplet or
+                `"half"` for a half-hypermultiplet. Defaults to `"full"`.
+            reps (Sequence[str | None] | None, optional): Per-leg
+                representation labels (`"fundamental"`, `"antifundamental"`,
+                `"adjoint"`, `"antisymmetric"`, `"symmetric"`, `"determinant"`).
+                Defaults to `("fundamental", ..., "fundamental")`.
+            kind (str | None, optional): Alias for `matter` (`"full"` or
+                `"half"`). Defaults to `None`.
+
+        Returns:
+            CoreQuiver: `self` for method chaining.
+        """
+        eff_matter = kind if kind is not None else matter
+        if isinstance(nodes, dict):
+            self._append_hyperedge_spec(nodes)
+        else:
+            self._append_hyperedge_spec(
+                nodes,
+                multiplicity=multiplicity,
+                charges=charges,
+                matter=eff_matter,
+                reps=reps,
+            )
+        return self
+
+    @property
+    def hyperedges(self) -> list[dict[str, Any]]:
+        """Return the list of canonical multi-node hyperedge specifications.
+
+        Returns:
+            list[dict[str, Any]]: List of hyperedge dictionaries with keys
+            `"nodes"`, `"multiplicity"`, `"charges"`, `"matter"`, and `"reps"`.
+        """
+        raw = self.graph.graph.get("hyperedges", [])
+        return [
+            dict(he)
+            for he in raw
+            if all(u in self.graph for u in he.get("nodes", ()))
+        ]
 
     @property
     def n(self) -> int:
@@ -1109,7 +1421,17 @@ class CoreQuiver:
             old_idx: new_idx
             for new_idx, old_idx in enumerate(sorted(target.graph.nodes()))
         }
+        old_hyperedges = list(target.graph.graph.get("hyperedges", []))
         target.graph = nx.relabel_nodes(target.graph, mapping)
+        new_hyperedges: list[dict[str, Any]] = []
+        for he in old_hyperedges:
+            if all(u in mapping for u in he["nodes"]):
+                relabeled = dict(he)
+                relabeled["nodes"] = tuple(mapping[u] for u in he["nodes"])
+                norm_he = _normalize_hyperedge_spec(relabeled)
+                if norm_he is not None:
+                    new_hyperedges.append(norm_he)
+        target.graph.graph["hyperedges"] = new_hyperedges
         return target
 
     def __len__(self) -> int:

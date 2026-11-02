@@ -351,6 +351,62 @@ plot_quivers(
 )
 
 # %% [markdown]
+# ### 1.5 Multi-Node Hyperedges and Generalized Excess Numbers
+#
+# Beyond two-node edges and single-node self-loops, `Quiver(...,
+# hyperedges=[...])` and `q.add_hyperedge(nodes, ...)` represent $k$-leg
+# hypermultiplet tensor products $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$
+# coupling any collection of gauge and flavor nodes (`arXiv:2610.37766`
+# Sec. 3.3). Each leg $a$ supports the six canonical `Quiver` representations
+# `"fundamental"`, `"antifundamental"`, `"adjoint"`, `"antisymmetric"`,
+# `"symmetric"`, and `"determinant"`, with general-algebra excess contribution
+# $$
+# \Delta e_u = m_{\text{eff}}\, T(\mathcal{R}_u)\,
+# \prod_{b \neq u} \dim(\mathcal{R}_b),
+# \tag{2}
+# $$
+# where $T(\mathcal{R}_u)$ is the normalized Dynkin index on node $u$ and
+# $m_{\text{eff}} = m / 2$ for half-hypermultiplets (`matter="half"`). For a
+# 3-node fundamental trifundamental on $(u_1, u_2, u_3)$, this reduces to
+# $\Delta e_{u_1} = m_{\text{eff}}\, N_{u_2} N_{u_3}$.
+
+# %%
+# 1. Unframed 3-node U(1)^3 trifundamental hyperedge (2007.15600-U1cube)
+q_u1_trifund = Quiver(
+    ["U(1)", "U(1)", "U(1)"],
+    [],
+    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 4, "charges": [1, 1, 1]}],
+)
+print("=== U(1)^3 Trifundamental Hyperedge Quiver ===")
+print("hyperedges:", q_u1_trifund.hyperedges)
+print(
+    "excess numbers:",
+    [nd.excess_number for nd in q_u1_trifund],
+    "| classification:",
+    q_u1_trifund.classification,
+)
+
+# 2. Adding a half-trifundamental on SU(2) x SU(2) x [USp(4)] via add_hyperedge
+q_half_trifund = Quiver(["SU(2)", "SU(2)", "[USp(4)]"], [])
+q_half_trifund.add_hyperedge(
+    [0, 1, 2],
+    multiplicity=1,
+    matter="half",
+    reps=["fundamental", "fundamental", "fundamental"],
+)
+print("\n=== Half-Trifundamental SU(2) x SU(2) x [USp(4)] ===")
+print("hyperedges:", q_half_trifund.hyperedges)
+print(
+    "gauge excess numbers:",
+    [q_half_trifund[i].excess_number for i in (0, 1)],
+    "| dim_cb:",
+    q_half_trifund.dim_cb,
+    "| dim_hb:",
+    q_half_trifund.dim_hb,
+)
+
+
+# %% [markdown]
 # ## Block 2: Adjacency Matrix Construction and Round-Trip Mutation
 #
 # ### 2.1 Building Quivers via `Quiver.from_adjacency` and Matrix Round-Trips

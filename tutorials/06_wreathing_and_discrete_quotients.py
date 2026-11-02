@@ -827,3 +827,81 @@ print("  [USp(6)] - (Pin+(4)) :", cb_pin4)
 print("  [USp(6)] - (O+(4))   :", cb_op4)
 assert cb_pin4.to_list() == [1, 0, 2, 1, 6]
 assert cb_op4.to_list() == [1, 1, 3, 4, 9]
+
+# %% [markdown]
+# ### 4.3 Coulomb-Branch `discrete_gauging` & Wreathed Hyperedges
+#
+# In addition to diagram-automorphism wreathing (`q.wreathed_hs(subgroup, ...)`)
+# and Higgs-branch flavor Molien integration (`hs.integrate(group, ...)` in
+# Tutorial 05), `q.coulomb_hs(..., discrete_gauging=...)` implements
+# **Coulomb-branch charge-conjugation discrete gauging** (`arXiv:2610.37766`
+# Sec. 3.3, `arXiv:2203.16550`, `arXiv:2206.05362`):
+#
+# - Given `discrete_gauging={"nodes": [...], "flavour_node": f,
+#   "half_hyper_count": k}` (or a shorthand node list `discrete_gauging=[...]`),
+#   the monopole formula averages $\frac{1}{2}(Z_{\text{id}} + Z_{\text{tw}})$
+#   over the identity sector and the simultaneous $\mathbb{Z}_2$ outer
+#   automorphism acting by charge conjugation $m_u \mapsto -m_u$ on each
+#   unitary gauge node $u \in S$ (restricting to the folded Weyl chamber
+#   $m_{u,1} \ge \dots \ge m_{u,\lfloor N_u/2 \rfloor} \ge 0$ with $B/C/BC$
+#   Casimir factors) and by reflection on $k$ half-hypermultiplets at flavor
+#   node $f$ (weighting twisted fluxes by $(-1)^{\sum_a m_{w,a}}$ on the gauge
+#   neighbor $w$ of $f$).
+# - Wreathed Coulomb and Higgs branch evaluators also support multi-node
+#   `hyperedges` that are preserved as a set under $\Gamma \le
+#   \operatorname{Aut}(\mathcal{Q})$.
+
+# %%
+# 1. Simultaneous charge-conjugation & mirror discrete_gauging (2505.03875)
+q_diag_c = Quiver("(SO(2)) - (USp(2))([SO(2)]) - (SO(2))")
+cb_diag_c = q_diag_c.coulomb_hs(order=3, discrete_gauging=[0, 2], warn=False)
+cb_diag_c_ref = q_diag_c.coulomb_hs(
+    order=2, discrete_gauging=[0, 2], refined=True, warn=False
+)
+assert cb_diag_c.to_list() == [1, 7, 44, 148]
+assert cb_diag_c_ref.unrefine() == q_diag_c.coulomb_hs(
+    order=2, discrete_gauging=[0, 2], warn=False
+)
+
+q_tso6 = Quiver("SO(2) - USp(2) - SO(4) - USp(4) - [SO(6)]")
+cb_tso6_spin = q_tso6.coulomb_hs(
+    order=3,
+    half_integer=True,
+    discrete_gauging={
+        "action": "mirror magnetic gauging",
+        "flavour_node": 4,
+        "half_hyper_count": 2,
+    },
+)
+cb_tso6_oplus = q_tso6.coulomb_hs(
+    order=3,
+    half_integer=False,
+    discrete_gauging={
+        "action": "mirror charge-conjugation gauging",
+        "flavour_node": 4,
+        "half_hyper_count": 2,
+    },
+)
+assert cb_tso6_spin.to_list() == [1, 0, 15, 4, 119, 56, 664]
+assert cb_tso6_oplus.to_list() == [1, 15, 119, 664]
+print("1. Coulomb-Branch Charge-Conjugation & Mirror discrete_gauging:")
+print("  SO(2)-USp(2)([SO(2)])-SO(2) (dg=[0, 2])    :", cb_diag_c)
+print("  TSO(6) mirror k=1 Spin (flavour_node=4)    :", cb_tso6_spin)
+print("  TSO(6) mirror k=1 O+   (flavour_node=4)    :", cb_tso6_oplus)
+
+# 2. Wreathed Coulomb & Higgs HS on a symmetric trifundamental quiver
+q_tri_sym = Quiver(
+    ["U(1)", "U(1)", "[U(2)]"],
+    [],
+    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}],
+)
+cb_tri_w = q_tri_sym.wreathed_hs(
+    "Z2", branch="coulomb", order=3, decoupling_node=False, warn=False
+)
+hb_tri_w = q_tri_sym.wreathed_hs(
+    "Z2", branch="higgs", order=3, decoupling_node=False, warn=False
+)
+print("\n2. Z2-Wreathed Trifundamental Quiver U(1) x U(1) x [U(2)]:")
+print("  Wreathed Coulomb (Z2, order=3):", cb_tri_w)
+print("  Wreathed Higgs   (Z2, order=3):", hb_tri_w)
+

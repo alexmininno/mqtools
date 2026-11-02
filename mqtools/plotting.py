@@ -624,9 +624,15 @@ def _resolve_quiver_layout(
     for u in list(simple_g.nodes()):
         if simple_g.has_edge(u, u):
             simple_g.remove_edge(u, u)
+    hyperedges = getattr(quiver, "hyperedges", [])
+    for he in hyperedges:
+        he_nodes = [u for u in he.get("nodes", ()) if u in simple_g]
+        for i_a in range(len(he_nodes)):
+            for i_b in range(i_a + 1, len(he_nodes)):
+                simple_g.add_edge(he_nodes[i_a], he_nodes[i_b])
 
     mode = layout.lower().strip()
-    if mode == "linear":
+    if mode == "linear" and not hyperedges:
         pos = _compute_tikz_positions(quiver, scale=1.0)
         if pos:
             return pos
@@ -639,10 +645,13 @@ def _resolve_quiver_layout(
         ]
         g_sub = simple_g.subgraph(gauge_ids)
         degs = dict(g_sub.degree())
-        is_linear_gauge = len(gauge_ids) <= 1 or (
-            g_sub.number_of_edges() == len(gauge_ids) - 1
-            and all(d <= 2 for d in degs.values())
-            and sum(1 for d in degs.values() if d == 1) == 2
+        is_linear_gauge = not hyperedges and (
+            len(gauge_ids) <= 1
+            or (
+                g_sub.number_of_edges() == len(gauge_ids) - 1
+                and all(d <= 2 for d in degs.values())
+                and sum(1 for d in degs.values() if d == 1) == 2
+            )
         )
         if is_linear_gauge:
             return _compute_tikz_positions(quiver, scale=1.0)
@@ -1033,6 +1042,42 @@ def plot_quiver(
                 artist.set_zorder(1)
         elif e_coll is not None:
             e_coll.set_zorder(1)
+
+    for he_idx, he in enumerate(getattr(quiver, "hyperedges", [])):
+        he_pts = [pos[u] for u in he.get("nodes", ()) if u in pos]
+        if len(he_pts) < 2:
+            continue
+        cx = sum(pt[0] for pt in he_pts) / len(he_pts)
+        cy = sum(pt[1] for pt in he_pts) / len(he_pts)
+        if he_idx > 0:
+            cx += 0.015 * ((he_idx % 3) - 1)
+            cy += 0.015 * (((he_idx // 3) % 3) - 1)
+        ls_he = "--" if he.get("matter") == "half" else "-"
+        for px, py in he_pts:
+            ax.plot(
+                [cx, px],
+                [cy, py],
+                linestyle=ls_he,
+                color=edge_hex,
+                linewidth=edge_width,
+                zorder=1.2,
+            )
+        ax.scatter(
+            [cx],
+            [cy],
+            s=max(24.0, 12.0 * edge_width),
+            color=edge_hex,
+            zorder=2.2,
+        )
+        if int(he.get("multiplicity", 1)) > 1:
+            ax.text(
+                cx,
+                cy,
+                f" {he['multiplicity']}",
+                fontsize=max(font_size - 1, 7),
+                color=edge_hex,
+                zorder=4,
+            )
 
     ax.margins(0.2)
 

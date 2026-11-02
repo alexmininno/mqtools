@@ -9,14 +9,22 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
+import networkx as nx
 import numpy as np
 import sympy as sp
 
+from ....physics import _get_quiver_hyperedges
 from ....utils import _emit_user_warning
 from ...result import SeriesResult
+from ...utils.factorization import _make_branch_subgraph
 from .evaluation import (
     _average_twisted_hs,
     _evaluate_hs_coulomb,
+    _expand_z2_generators,
+    _extract_refined_deg_buckets,
+    _normalize_discrete_gauging,
+    _normalize_lattice_constraints,
+    _project_and_dress_lattice_constraints,
     _resolve_refined_set,
 )
 from .utils import _resolve_half_integer_coset
@@ -231,6 +239,363 @@ def _postprocess_coulomb_result(
     return sr
 
 
+def _eval_coulomb_sector_with_constraints(
+    quiver: Quiver,
+    constraints: Sequence[dict[int, int]],
+    order: int | float,
+    max_flux: int | dict[int, int] | None,
+    decoupling_node: int | bool | None,
+    as_list: bool,
+    max_mem_gb: float,
+    dp_width_threshold: int,
+    dp_state_threshold: int,
+    num_cpus: int,
+    force_dfs: bool,
+    eff_refined: bool | Sequence[int] | set[int],
+    unrefine_nodes: Sequence[int] | int | None,
+    fugacities: dict | Sequence | None,
+    half_integer: Any,
+    double_charge: bool,
+    ungauge_mode: str,
+    cc_set: set[int] | None,
+    group_elements: Sequence[Sequence[Sequence[int]]] | None = None,
+    warn: bool = True,
+) -> list[int] | sp.Expr:
+    """Evaluate a Coulomb sector subject to linear determinant constraints.
+
+    Factorizes disconnected components when not wreathed, groups refined
+    monomials by their constraint charge signature `tau = (sum c_{r,u} n_u)_r`,
+    convolves across components, projects onto `tau = (0, ..., 0)`, and dresses
+    by `(1 - t^d)^C`.
+
+    Args:
+        quiver (Quiver): Input quiver instance.
+        constraints (Sequence[dict[int, int]]): Independent linear constraint
+            weight maps `{u: c_u}`.
+        order (int | float): Truncation order.
+        max_flux (int | dict[int, int] | None): Flux cutoff specification.
+        decoupling_node (int | bool | None): Decoupling node specification.
+        as_list (bool): Whether to return an unrefined coefficient list.
+        max_mem_gb (float): Memory cap in GB for DP tables.
+        dp_width_threshold (int): Max DP cutwidth before DFS.
+        dp_state_threshold (int): Max DP state count before DFS.
+        num_cpus (int): Number of parallel CPU threads.
+        force_dfs (bool): Whether to force DFS summation.
+        eff_refined (bool | Sequence[int] | set[int]): Effective user refinement
+            specification.
+        unrefine_nodes (Sequence[int] | int | None): Nodes excluded from user
+            refinement.
+        fugacities (dict | Sequence | None): User fugacity mapping.
+        half_integer (Any): Half-integer sector specification.
+        double_charge (bool): Whether `t` exponents are doubled.
+        ungauge_mode (str): Overall `U(1)` gauge-fixing mode.
+        cc_set (set[int] | None): Active `Z_2` charge-conjugation gauge nodes.
+        group_elements (Sequence | None): Wreathed permutation group elements,
+            or `None` for standard evaluation. Defaults to `None`.
+        warn (bool): Whether to emit quality warnings. Defaults to `True`.
+
+    Returns:
+        list[int] | sp.Expr: Constrained Coulomb branch sector series.
+    """
+    user_refined_set = _resolve_refined_set(
+        quiver, eff_refined, unrefine_nodes, fugacities
+    )
+    is_user_refined = len(user_refined_set) > 0
+    constrained_nodes = {u for w_map in constraints for u in w_map}
+    full_refined_set = user_refined_set | constrained_nodes
+
+    t_sym = sp.Symbol("t", positive=True)
+    all_nodes = sorted(quiver.graph.nodes())
+    z_sym_map = {u: sp.Symbol(f"z{u}", positive=True) for u in all_nodes}
+    z_sym_to_node = {sym: u for u, sym in z_sym_map.items()}
+
+    if group_elements is not None:
+        comp_dec = False if decoupling_node is None else decoupling_node
+        expr = _average_twisted_hs(
+            quiver,
+            group_elements,
+            max_flux,
+            order,
+            comp_dec,
+            False,
+            max_mem_gb,
+            dp_width_threshold,
+            dp_state_threshold,
+            num_cpus,
+            force_dfs,
+            refined=full_refined_set,
+            half_integer=half_integer,
+            double_charge=double_charge,
+            warn=warn,
+            ungauge_mode=ungauge_mode,
+            _charge_conj_nodes=cc_set,
+        )
+        deg_buckets = _extract_refined_deg_buckets(
+            expr, t_sym, z_sym_to_node
+        )
+        return _project_and_dress_lattice_constraints(
+            deg_buckets,
+            constraints,
+            user_refined_set,
+            order,
+            double_charge,
+            as_list,
+            is_user_refined,
+            z_sym_map,
+        )
+
+    conn_g = quiver.graph.copy()
+    for he in _get_quiver_hyperedges(quiver):
+        he_ns = list(he.get("nodes", ()))
+        for idx_a in range(len(he_ns)):
+            for idx_b in range(idx_a + 1, len(he_ns)):
+                if he_ns[idx_a] != he_ns[idx_b]:
+                    conn_g.add_edge(he_ns[idx_a], he_ns[idx_b])
+
+    raw_comps = [sorted(c) for c in nx.connected_components(conn_g)]
+    gauge_comps = [
+        c
+        for c in raw_comps
+        if any(not quiver.graph.nodes[u]["data"].is_flavor for u in c)
+    ]
+
+    order_2x = 2 * order if isinstance(order, int) else int(round(2 * order))
+    max_power = order_2x if double_charge else sp.Rational(order_2x, 2)
+    shift_deg = sp.Integer(2) if double_charge else sp.Integer(1)
+    num_c = len(constraints)
+    zero_tau = tuple([sp.Integer(0)] * num_c)
+
+    # Accumulate `{t_deg: {(tau_tuple, kept_zk): coeff}}` across components
+    accum_tau: dict[
+        sp.Expr,
+        dict[
+            tuple[tuple[sp.Expr, ...], tuple[tuple[int, sp.Expr], ...]],
+            sp.Rational,
+        ],
+    ] = {sp.Integer(0): {(zero_tau, ()): sp.Integer(1)}}
+
+    for comp_idx, comp_nodes in enumerate(gauge_comps):
+        comp_set = set(comp_nodes)
+        if len(gauge_comps) == 1:
+            comp_q: Any = quiver
+        else:
+            import types
+
+            sub_g = _make_branch_subgraph(quiver, comp_nodes)
+            comp_q = types.SimpleNamespace(
+                graph=sub_g,
+                hyperedges=list(sub_g.graph.get("hyperedges", ())),
+            )
+        comp_ref = full_refined_set & comp_set
+        comp_has_constr = bool(constrained_nodes & comp_set)
+        if isinstance(decoupling_node, int) and not isinstance(
+            decoupling_node, bool
+        ):
+            comp_dec: int | bool | None = (
+                decoupling_node if decoupling_node in comp_set else False
+            )
+        elif decoupling_node is None and comp_has_constr:
+            comp_dec = False
+        else:
+            comp_dec = decoupling_node
+
+        comp_mf = (
+            {u: v for u, v in max_flux.items() if u in comp_set}
+            if isinstance(max_flux, dict)
+            else max_flux
+        )
+        comp_hi = (
+            frozenset(half_integer & comp_set)
+            if isinstance(half_integer, (set, frozenset))
+            else half_integer
+        )
+        comp_cc = (cc_set & comp_set) if cc_set else None
+
+        comp_expr = _evaluate_hs_coulomb(
+            comp_q,
+            comp_mf,
+            order,
+            comp_dec,
+            False,
+            max_mem_gb,
+            dp_width_threshold,
+            dp_state_threshold,
+            num_cpus,
+            force_dfs,
+            refined=comp_ref if comp_ref else False,
+            half_integer=comp_hi,
+            double_charge=double_charge,
+            warn=(warn and comp_idx == 0),
+            ungauge_mode=ungauge_mode,
+            _charge_conj_nodes=comp_cc,
+        )
+        comp_deg_b = _extract_refined_deg_buckets(
+            comp_expr, t_sym, z_sym_to_node
+        )
+        comp_tau_b: dict[
+            sp.Expr,
+            dict[
+                tuple[tuple[sp.Expr, ...], tuple[tuple[int, sp.Expr], ...]],
+                sp.Rational,
+            ],
+        ] = {}
+        for d, inner in comp_deg_b.items():
+            if d > max_power or not inner:
+                continue
+            b_d = comp_tau_b.setdefault(d, {})
+            for zk, c_val in inner.items():
+                if c_val == 0:
+                    continue
+                exp_d = dict(zk)
+                tau_c = tuple(
+                    sum(
+                        c_u * exp_d.get(u, sp.Integer(0))
+                        for u, c_u in w_map.items()
+                        if u in comp_set
+                    )
+                    for w_map in constraints
+                )
+                kept_zk = (
+                    tuple((u, e_u) for u, e_u in zk if u in user_refined_set)
+                    if is_user_refined
+                    else ()
+                )
+                key_c = (tau_c, kept_zk)
+                nv = b_d.get(key_c, sp.Integer(0)) + c_val
+                if nv != 0:
+                    b_d[key_c] = nv
+                else:
+                    b_d.pop(key_c, None)
+
+        new_accum: dict[
+            sp.Expr,
+            dict[
+                tuple[tuple[sp.Expr, ...], tuple[tuple[int, sp.Expr], ...]],
+                sp.Rational,
+            ],
+        ] = {}
+        for d1, in1 in accum_tau.items():
+            if not in1 or d1 > max_power:
+                continue
+            for d2, in2 in comp_tau_b.items():
+                deg = d1 + d2
+                if deg > max_power or not in2:
+                    continue
+                out_d = new_accum.setdefault(deg, {})
+                for (tau1, zk1), c1 in in1.items():
+                    for (tau2, zk2), c2 in in2.items():
+                        tau_sum = tuple(
+                            t1 + t2 for t1, t2 in zip(tau1, tau2, strict=False)
+                        )
+                        zk_sum = (
+                            zk1
+                            if not zk2
+                            else (
+                                zk2
+                                if not zk1
+                                else tuple(sorted(zk1 + zk2))
+                            )
+                        )
+                        k_out = (tau_sum, zk_sum)
+                        nv = out_d.get(k_out, sp.Integer(0)) + c1 * c2
+                        if nv != 0:
+                            out_d[k_out] = nv
+                        else:
+                            out_d.pop(k_out, None)
+        accum_tau = {d: b for d, b in new_accum.items() if b}
+
+    proj_buckets: dict[
+        sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]
+    ] = {}
+    for d, inner in accum_tau.items():
+        for (tau_val, zk), c_val in inner.items():
+            if tau_val == zero_tau and c_val != 0:
+                b_d = proj_buckets.setdefault(d, {})
+                b_d[zk] = b_d.get(zk, sp.Integer(0)) + c_val
+
+    for _ in range(num_c):
+        next_buckets: dict[
+            sp.Expr, dict[tuple[tuple[int, sp.Expr], ...], sp.Rational]
+        ] = {d: dict(b) for d, b in proj_buckets.items() if b}
+        for d, b in proj_buckets.items():
+            if not b:
+                continue
+            d_up = d + shift_deg
+            if d_up <= max_power:
+                b_up = next_buckets.setdefault(d_up, {})
+                for zk, c_val in b.items():
+                    nv = b_up.get(zk, sp.Integer(0)) - c_val
+                    if nv != 0:
+                        b_up[zk] = nv
+                    else:
+                        b_up.pop(zk, None)
+        proj_buckets = {d: b for d, b in next_buckets.items() if b}
+
+    if not is_user_refined and as_list:
+        out_list = [0] * (order_2x + 1)
+        for d, b in proj_buckets.items():
+            c_tot = b.get((), sp.Integer(0))
+            if c_tot != 0:
+                idx_2x = int(d) if double_charge else int(2 * d)
+                if 0 <= idx_2x <= order_2x:
+                    out_list[idx_2x] = int(c_tot)
+        return out_list
+
+    terms: list[sp.Expr] = []
+    for d, b in sorted(proj_buckets.items(), key=lambda x: float(x[0])):
+        if d < 0 or d > max_power or not b:
+            continue
+        t_fac = t_sym**d if d != 0 else sp.Integer(1)
+        for zk, c_val in b.items():
+            if c_val == 0:
+                continue
+            facs: list[sp.Expr] = [c_val, t_fac]
+            for u, e_u in zk:
+                facs.append(z_sym_map[u] ** e_u)
+            terms.append(sp.Mul(*facs))
+    return sp.Add(*terms) if terms else sp.Integer(0)
+
+
+def _average_over_cc_subsets(
+    eval_fn: Any,
+    cc_subsets: list[set[int]],
+    as_list: bool,
+) -> list[Any] | sp.Expr:
+    """Average a sector evaluation callable over `Z_2^k` conjugation sets.
+
+    Args:
+        eval_fn (Callable[[set[int] | None, bool], list | sp.Expr]): Sector
+            evaluator accepting `(cc_set, warn_flag)`.
+        cc_subsets (list[set[int]]): Charge-conjugation node subsets.
+        as_list (bool): Whether output is a coefficient list.
+
+    Returns:
+        list[Any] | sp.Expr: Averaged Hilbert series.
+    """
+    if len(cc_subsets) <= 1:
+        cc0 = cc_subsets[0] if cc_subsets else None
+        return eval_fn(cc0 if cc0 else None, True)
+
+    results = [
+        eval_fn(cc_s if cc_s else None, idx == 0)
+        for idx, cc_s in enumerate(cc_subsets)
+    ]
+    n_cc = len(cc_subsets)
+    if as_list and all(isinstance(r, list) for r in results):
+        max_len = max(len(r) for r in results)
+        padded = [list(r) + [0] * (max_len - len(r)) for r in results]
+        out = []
+        for vals in zip(*padded, strict=False):
+            if all(isinstance(v, (int, np.integer)) for v in vals):
+                out.append(sum(int(v) for v in vals) // n_cc)
+            else:
+                out.append(
+                    sp.expand(sp.Add(*(sp.sympify(v) for v in vals)) / n_cc)
+                )
+        return out
+    return sp.expand(sp.Add(*(sp.sympify(r) for r in results)) / n_cc)
+
+
 def hilbert_series_coulomb_branch(
     quiver: Quiver,
     order: int | float | None = 10,
@@ -258,6 +623,9 @@ def hilbert_series_coulomb_branch(
     subgroup: str | list | bool | None = None,
     generators: list | None = None,
     wreathed: bool | str | list | None = False,
+    ungauge_mode: str = "standard",
+    lattice_constraints: Sequence[dict[str, Any]] | None = None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult:
@@ -324,6 +692,17 @@ def hilbert_series_coulomb_branch(
         wreathed (bool | str | list | None, optional): If True (or a group
             specification), evaluates the wreathed Coulomb branch Hilbert
             series. Defaults to False.
+        ungauge_mode (str, optional): Overall `U(1)` gauge-fixing convention,
+            either `'standard'` (`m_{u, N_u-1} = 0`) or `'fixed-charge'`
+            (`0 in m_u`). Defaults to `'standard'`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant/trace constraints on `U(N)` gauge nodes, e.g.
+            `[{"type": "determinant", "nodes": [u_1, u_2], "coefficients":
+            [1, 1]}]`. Defaults to `None`.
+        discrete_gauging (dict | Sequence | None, optional): Discrete
+            outer-automorphism gauging specification, such as simultaneous
+            `Z_2` charge conjugation `{"group": "Z2", "action":
+            "charge_conjugation", "nodes": [u_1, u_2]}`. Defaults to `None`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
             (`UserWarning`) for `'Ugly'` or `'Bad'` quiver balance or mixed
             orthosymplectic-unitary refinement. Defaults to `True`.
@@ -358,8 +737,19 @@ def hilbert_series_coulomb_branch(
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
             half_integer=half_integer,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
             warn=warn,
         )
+
+    quiver, cc_gens, _flavor_refs, has_dg = _normalize_discrete_gauging(
+        quiver, discrete_gauging
+    )
+    cc_subsets = _expand_z2_generators(cc_gens)
+    norm_constraints = _normalize_lattice_constraints(
+        quiver, lattice_constraints
+    )
 
     eff_refined: bool | Sequence[int] | set[int] = refined
     if fugacities is not None and refined is False and unrefine_nodes is None:
@@ -384,7 +774,8 @@ def hilbert_series_coulomb_branch(
             elif alg == "U":
                 has_unitary = True
 
-    shift_mask = _resolve_half_integer_coset(quiver, half_integer)
+    eff_half_int = False if (half_integer is None and has_dg) else half_integer
+    shift_mask = _resolve_half_integer_coset(quiver, eff_half_int)
     use_half_integer = len(shift_mask) > 0
 
     if has_ortho and has_unitary and bool(eff_refined):
@@ -396,61 +787,85 @@ def hilbert_series_coulomb_branch(
             stacklevel=2,
         )
 
+    def _run_single_sector(
+        hi_arg: Any, cc_set: set[int] | None, warn_flag: bool
+    ) -> list[Any] | sp.Expr:
+        """Evaluate a single flux and charge-conjugation sector.
+
+        Args:
+            hi_arg (Any): Half-integer sector specification.
+            cc_set (set[int] | None): Active charge-conjugation node set.
+            warn_flag (bool): Whether to emit quality warnings.
+
+        Returns:
+            list[Any] | sp.Expr: Sector Hilbert series.
+        """
+        if norm_constraints:
+            return _eval_coulomb_sector_with_constraints(
+                quiver,
+                norm_constraints,
+                order,
+                max_flux,
+                decoupling_node,
+                as_list,
+                max_mem_gb,
+                dp_width_threshold,
+                dp_state_threshold,
+                num_cpus,
+                force_dfs,
+                False if has_ortho else eff_refined,
+                unrefine_nodes,
+                fugacities,
+                hi_arg,
+                double_charge,
+                ungauge_mode,
+                cc_set,
+                group_elements=None,
+                warn=warn_flag,
+            )
+        return _evaluate_hs_coulomb(
+            quiver,
+            max_flux,
+            order,
+            decoupling_node,
+            as_list,
+            max_mem_gb,
+            dp_width_threshold,
+            dp_state_threshold,
+            num_cpus,
+            force_dfs,
+            False if (has_ortho or use_half_integer) else eff_refined,
+            half_integer=hi_arg,
+            double_charge=double_charge,
+            unrefine_nodes=unrefine_nodes,
+            warn=warn_flag,
+            ungauge_mode=ungauge_mode,
+            _charge_conj_nodes=cc_set,
+        )
+
     if use_half_integer:
         if decoupling_node is None:
             decoupling_node = False
-        hs_int = _evaluate_hs_coulomb(
-            quiver,
-            max_flux,
-            order,
-            decoupling_node,
-            as_list,
-            max_mem_gb,
-            dp_width_threshold,
-            dp_state_threshold,
-            num_cpus,
-            force_dfs,
-            refined=False,
-            half_integer=False,
-            double_charge=double_charge,
-            warn=warn,
+        hs_int = _average_over_cc_subsets(
+            lambda cc_s, w_f: _run_single_sector(False, cc_s, warn and w_f),
+            cc_subsets,
+            as_list=as_list,
         )
-        hs_half = _evaluate_hs_coulomb(
-            quiver,
-            max_flux,
-            order,
-            decoupling_node,
-            as_list,
-            max_mem_gb,
-            dp_width_threshold,
-            dp_state_threshold,
-            num_cpus,
-            force_dfs,
-            refined=False,
-            half_integer=frozenset(shift_mask),
-            double_charge=double_charge,
-            warn=False,
+        hs_half = _average_over_cc_subsets(
+            lambda cc_s, _w_f: _run_single_sector(
+                frozenset(shift_mask), cc_s, False
+            ),
+            cc_subsets,
+            as_list=as_list,
         )
         res = _combine_flux_series(
             hs_int, hs_half, as_list=as_list, refined=bool(eff_refined)
         )
     else:
-        res = _evaluate_hs_coulomb(
-            quiver,
-            max_flux,
-            order,
-            decoupling_node,
-            as_list,
-            max_mem_gb,
-            dp_width_threshold,
-            dp_state_threshold,
-            num_cpus,
-            force_dfs,
-            False if has_ortho else eff_refined,
-            half_integer=False,
-            double_charge=double_charge,
-            unrefine_nodes=unrefine_nodes,
-            warn=warn,
+        res = _average_over_cc_subsets(
+            lambda cc_s, w_f: _run_single_sector(False, cc_s, warn and w_f),
+            cc_subsets,
+            as_list=as_list,
         )
 
     return _postprocess_coulomb_result(
@@ -495,6 +910,9 @@ def hilbert_series_coulomb_branch_wreathed(
         | dict[int, int | bool]
         | None
     ) = None,
+    ungauge_mode: str = "standard",
+    lattice_constraints: Sequence[dict[str, Any]] | None = None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult:
@@ -551,6 +969,13 @@ def hilbert_series_coulomb_branch_wreathed(
             integer flux sector. If `None`, defaults to `True` when
             orthosymplectic gauge nodes are present without any `SO(2r+1)`
             gauge nodes, and `False` otherwise. Defaults to `None`.
+        ungauge_mode (str, optional): Overall `U(1)` gauge-fixing convention,
+            either `'standard'` or `'fixed-charge'`. Defaults to `'standard'`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant/trace constraints on `U(N)` gauge nodes.
+            Defaults to `None`.
+        discrete_gauging (dict | Sequence | None, optional): Discrete
+            outer-automorphism gauging specification. Defaults to `None`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
             (`UserWarning`) for `'Ugly'` or `'Bad'` quiver balance or mixed
             orthosymplectic-unitary refinement. Defaults to `True`.
@@ -562,6 +987,14 @@ def hilbert_series_coulomb_branch_wreathed(
 
     if subgroup is not None and group is None:
         group = subgroup
+
+    quiver, cc_gens, _flavor_refs, has_dg = _normalize_discrete_gauging(
+        quiver, discrete_gauging
+    )
+    cc_subsets = _expand_z2_generators(cc_gens)
+    norm_constraints = _normalize_lattice_constraints(
+        quiver, lattice_constraints
+    )
 
     group_elements = _resolve_wreathing_group(
         quiver, group=group, generators=generators
@@ -590,7 +1023,8 @@ def hilbert_series_coulomb_branch_wreathed(
             elif alg == "U":
                 has_unitary = True
 
-    shift_mask = _resolve_half_integer_coset(quiver, half_integer)
+    eff_half_int = False if (half_integer is None and has_dg) else half_integer
+    shift_mask = _resolve_half_integer_coset(quiver, eff_half_int)
     use_half_integer = len(shift_mask) > 0
 
     if has_ortho and has_unitary and bool(eff_refined):
@@ -602,64 +1036,86 @@ def hilbert_series_coulomb_branch_wreathed(
             stacklevel=2,
         )
 
+    def _run_wreathed_sector(
+        hi_arg: Any, cc_set: set[int] | None, warn_flag: bool
+    ) -> list[Any] | sp.Expr:
+        """Evaluate a single wreathed flux and charge-conjugation sector.
+
+        Args:
+            hi_arg (Any): Half-integer sector specification.
+            cc_set (set[int] | None): Active charge-conjugation node set.
+            warn_flag (bool): Whether to emit quality warnings.
+
+        Returns:
+            list[Any] | sp.Expr: Wreathed sector Hilbert series.
+        """
+        if norm_constraints:
+            return _eval_coulomb_sector_with_constraints(
+                quiver,
+                norm_constraints,
+                order,
+                max_flux,
+                decoupling_node,
+                as_list,
+                max_mem_gb,
+                dp_width_threshold,
+                dp_state_threshold,
+                num_cpus,
+                force_dfs,
+                False if has_ortho else eff_refined,
+                unrefine_nodes,
+                fugacities,
+                hi_arg,
+                double_charge,
+                ungauge_mode,
+                cc_set,
+                group_elements=group_elements,
+                warn=warn_flag,
+            )
+        return _average_twisted_hs(
+            quiver,
+            group_elements,
+            max_flux,
+            order,
+            decoupling_node,
+            as_list,
+            max_mem_gb,
+            dp_width_threshold,
+            dp_state_threshold,
+            num_cpus,
+            force_dfs,
+            False if (has_ortho or use_half_integer) else eff_refined,
+            hi_arg,
+            double_charge,
+            unrefine_nodes=unrefine_nodes,
+            warn=warn_flag,
+            ungauge_mode=ungauge_mode,
+            _charge_conj_nodes=cc_set,
+        )
+
     if use_half_integer:
         if decoupling_node is None:
             decoupling_node = False
-        hs_int = _average_twisted_hs(
-            quiver,
-            group_elements,
-            max_flux,
-            order,
-            decoupling_node,
-            as_list,
-            max_mem_gb,
-            dp_width_threshold,
-            dp_state_threshold,
-            num_cpus,
-            force_dfs,
-            refined=False,
-            half_integer=False,
-            double_charge=double_charge,
-            warn=warn,
+        hs_int = _average_over_cc_subsets(
+            lambda cc_s, w_f: _run_wreathed_sector(False, cc_s, warn and w_f),
+            cc_subsets,
+            as_list=as_list,
         )
-        hs_half = _average_twisted_hs(
-            quiver,
-            group_elements,
-            max_flux,
-            order,
-            decoupling_node,
-            as_list,
-            max_mem_gb,
-            dp_width_threshold,
-            dp_state_threshold,
-            num_cpus,
-            force_dfs,
-            refined=False,
-            half_integer=frozenset(shift_mask),
-            double_charge=double_charge,
-            warn=False,
+        hs_half = _average_over_cc_subsets(
+            lambda cc_s, _w_f: _run_wreathed_sector(
+                frozenset(shift_mask), cc_s, False
+            ),
+            cc_subsets,
+            as_list=as_list,
         )
         res = _combine_flux_series(
             hs_int, hs_half, as_list=as_list, refined=bool(eff_refined)
         )
     else:
-        res = _average_twisted_hs(
-            quiver,
-            group_elements,
-            max_flux,
-            order,
-            decoupling_node,
-            as_list,
-            max_mem_gb,
-            dp_width_threshold,
-            dp_state_threshold,
-            num_cpus,
-            force_dfs,
-            False if has_ortho else eff_refined,
-            False,
-            double_charge,
-            unrefine_nodes=unrefine_nodes,
-            warn=warn,
+        res = _average_over_cc_subsets(
+            lambda cc_s, w_f: _run_wreathed_sector(False, cc_s, warn and w_f),
+            cc_subsets,
+            as_list=as_list,
         )
 
     return _postprocess_coulomb_result(

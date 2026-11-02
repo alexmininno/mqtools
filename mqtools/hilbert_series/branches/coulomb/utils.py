@@ -597,6 +597,211 @@ def prefactor(
     )
 
 
+def _get_node_rep_weights_2x(
+    m_2x: Sequence[int | sp.Expr],
+    node_data: Any,
+    rep: str = "fundamental",
+    q: int = 1,
+) -> tuple[int | sp.Expr, ...]:
+    """Evaluate doubled representation weights `2 * q * w(m)` on `m_2x = 2*m`.
+
+    Args:
+        m_2x (Sequence[int | sp.Expr]): Doubled magnetic flux vector `2 * m`
+            at the node.
+        node_data (Any): Node metadata object (`QuiverNode`).
+        rep (str, optional): Canonical representation label (`"fundamental"`,
+            `"antifundamental"`, `"adjoint"`, `"antisymmetric"`, `"symmetric"`,
+            or `"determinant"`). Defaults to `"fundamental"`.
+        q (int, optional): Integer charge / weight multiplier on the leg.
+            Defaults to `1`.
+
+    Returns:
+        tuple[int | sp.Expr, ...]: Tuple of `dim(R)` doubled weight values.
+    """
+    from mqtools.core import _canonicalize_hyperedge_rep
+    from mqtools.physics import _node_rep_dim_and_index
+
+    rep_norm = _canonicalize_hyperedge_rep(rep)
+    alg = getattr(node_data, "algebra", "U")
+    eff_alg = "SO" if alg in _DISCONNECTED_ORTHO_FORMS else alg
+    rank = int(getattr(node_data, "rank", len(m_2x)))
+    n_val = int(getattr(node_data, "N", 2 * rank))
+    if getattr(node_data, "is_flavor", False) or q == 0 or len(m_2x) == 0:
+        dim_r, _, _ = _node_rep_dim_and_index(node_data, rep_norm)
+        return (0,) * max(1, int(dim_r))
+
+    if eff_alg in _EXCEPTIONAL_ALGEBRAS:
+        w_fund = _exceptional_full_fund_weights(eff_alg, m_2x)
+        if rep_norm == "fundamental":
+            return tuple(q * x for x in w_fund)
+        if rep_norm == "antifundamental":
+            return tuple(-q * x for x in w_fund)
+        if rep_norm == "adjoint":
+            pos_roots = _exceptional_pos_roots(eff_alg, m_2x)
+            return tuple(
+                [q * x for x in pos_roots]
+                + [-q * x for x in pos_roots]
+                + [0] * rank
+            )
+        if rep_norm == "antisymmetric":
+            return tuple(
+                q * (w_fund[a] + w_fund[b])
+                for a in range(len(w_fund))
+                for b in range(a + 1, len(w_fund))
+            )
+        if rep_norm == "symmetric":
+            return tuple(
+                q * (w_fund[a] + w_fund[b])
+                for a in range(len(w_fund))
+                for b in range(a, len(w_fund))
+            )
+        return (0,)
+
+    if eff_alg in ("U", "SU"):
+        if rep_norm == "fundamental":
+            return tuple(q * x for x in m_2x)
+        if rep_norm == "antifundamental":
+            return tuple(-q * x for x in m_2x)
+        if rep_norm == "determinant":
+            return (q * sum(m_2x),)
+        if rep_norm == "adjoint":
+            n_z = len(m_2x) - 1 if eff_alg == "SU" else len(m_2x)
+            return tuple(
+                [
+                    q * (m_2x[a] - m_2x[b])
+                    for a in range(len(m_2x))
+                    for b in range(len(m_2x))
+                    if a != b
+                ]
+                + [0] * max(0, n_z)
+            )
+        if rep_norm == "antisymmetric":
+            return tuple(
+                q * (m_2x[a] + m_2x[b])
+                for a in range(len(m_2x))
+                for b in range(a + 1, len(m_2x))
+            )
+        if rep_norm == "symmetric":
+            return tuple(
+                [
+                    q * (m_2x[a] + m_2x[b])
+                    for a in range(len(m_2x))
+                    for b in range(a + 1, len(m_2x))
+                ]
+                + [2 * q * x for x in m_2x]
+            )
+        return tuple(q * x for x in m_2x)
+
+    if eff_alg == "USp":
+        fund_w = [q * x for x in m_2x] + [-q * x for x in m_2x]
+        if rep_norm in ("fundamental", "antifundamental"):
+            return tuple(fund_w)
+        if rep_norm in ("adjoint", "symmetric"):
+            return tuple(
+                fund_w[a] + fund_w[b]
+                for a in range(len(fund_w))
+                for b in range(a, len(fund_w))
+            )
+        if rep_norm == "antisymmetric":
+            return tuple(
+                fund_w[a] + fund_w[b]
+                for a in range(len(fund_w))
+                for b in range(a + 1, len(fund_w))
+            )
+        return (0,)
+
+    if eff_alg == "SO":
+        fund_w = (
+            [q * x for x in m_2x]
+            + [-q * x for x in m_2x]
+            + ([0] if n_val % 2 == 1 else [])
+        )
+        if rep_norm in ("fundamental", "antifundamental"):
+            return tuple(fund_w)
+        if rep_norm in ("adjoint", "antisymmetric"):
+            return tuple(
+                fund_w[a] + fund_w[b]
+                for a in range(len(fund_w))
+                for b in range(a + 1, len(fund_w))
+            )
+        if rep_norm == "symmetric":
+            return tuple(
+                fund_w[a] + fund_w[b]
+                for a in range(len(fund_w))
+                for b in range(a, len(fund_w))
+            )
+        return (0,)
+
+    return tuple(q * x for x in m_2x)
+
+
+def _hyperedge_d2_contribution_2x(
+    he: dict[str, Any],
+    fluxes_2x_by_node: dict[int, tuple[int, ...]],
+    quiver: Any,
+    flavor_map: dict[int, Any] | None = None,
+) -> int:
+    """Compute twice the monopole conformal dimension `2*Delta_e(m)` of `he`.
+
+    Args:
+        he (dict[str, Any]): Canonical hyperedge dictionary with keys
+            `"nodes"`, `"multiplicity"`, `"charges"`, `"matter"`, `"reps"`.
+        fluxes_2x_by_node (dict[int, tuple[int, ...]]): Mapping from gauge
+            node index `u` to its doubled magnetic flux vector `2 * m_u`.
+        quiver (Any): Parent `Quiver` instance.
+        flavor_map (dict[int, Any] | None, optional): Set or mapping of flavor
+            node indices. Defaults to `None`.
+
+    Returns:
+        int: Integer `2 * Delta_e(m)` contribution of the hyperedge.
+    """
+    from mqtools.physics import _node_rep_dim_and_index
+
+    mult = int(he.get("multiplicity", 1))
+    if mult <= 0:
+        return 0
+    nodes = he.get("nodes", ())
+    charges = he.get("charges", (1,) * len(nodes))
+    reps = he.get("reps", ("fundamental",) * len(nodes))
+    matter = he.get("matter", "full")
+
+    d_flav = 1
+    w_lists: list[tuple[int, ...]] = []
+    for u_a, q_a, rep_a in zip(nodes, charges, reps, strict=False):
+        if u_a not in quiver.graph:
+            return 0
+        nd_a = quiver.graph.nodes[u_a]["data"]
+        is_flav = (
+            (u_a in flavor_map)
+            if flavor_map is not None
+            else getattr(nd_a, "is_flavor", False)
+        )
+        if is_flav or u_a not in fluxes_2x_by_node:
+            dim_a, _, _ = _node_rep_dim_and_index(nd_a, rep_a)
+            d_flav *= max(1, int(dim_a))
+        else:
+            w_a = _get_node_rep_weights_2x(
+                fluxes_2x_by_node[u_a], nd_a, rep_a, int(q_a)
+            )
+            w_lists.append(tuple(int(x) for x in w_a))
+
+    if not w_lists:
+        return 0
+    if len(w_lists) == 1:
+        sum_abs = sum(abs(x) for x in w_lists[0])
+    elif len(w_lists) == 2:
+        w0, w1 = w_lists
+        sum_abs = sum(abs(x + y) for x in w0 for y in w1)
+    elif len(w_lists) == 3:
+        w0, w1, w2 = w_lists
+        sum_abs = sum(abs(x + y + z) for x in w0 for y in w1 for z in w2)
+    else:
+        sum_abs = sum(abs(sum(comb)) for comb in itertools.product(*w_lists))
+
+    denom = 4 if matter == "half" else 2
+    return (mult * d_flav * sum_abs) // denom
+
+
 def delta_contribution(
     quiver,
     m_map,
@@ -801,6 +1006,44 @@ def delta_contribution(
                     elif eps_u == 1:
                         term += w * sum(abs(x) for x in m_u)
                     total += term
+
+    # Hyperedges
+    from mqtools.physics import (
+        _get_quiver_hyperedges,
+        _node_rep_dim_and_index,
+    )
+
+    for he in _get_quiver_hyperedges(quiver):
+        mult_he = int(he.get("multiplicity", 1))
+        if mult_he <= 0:
+            continue
+        nodes_he = he.get("nodes", ())
+        charges_he = he.get("charges", (1,) * len(nodes_he))
+        reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+        matter_he = he.get("matter", "full")
+        d_flav_he = 1
+        w_lists_he: list[tuple] = []
+        valid_he = True
+        for u_a, q_a, rep_a in zip(nodes_he, charges_he, reps_he, strict=False):
+            if u_a not in quiver.graph:
+                valid_he = False
+                break
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            if nd_a.is_flavor:
+                dim_a, _ = _node_rep_dim_and_index(nd_a, rep_a)
+                d_flav_he *= max(1, int(dim_a))
+            else:
+                m_a_2x = tuple(2 * x for x in norm_map[u_a])
+                w_lists_he.append(
+                    _get_node_rep_weights_2x(m_a_2x, nd_a, rep_a, int(q_a))
+                )
+        if not valid_he or not w_lists_he:
+            continue
+        sum_abs_he = sum(
+            abs(sum(comb)) for comb in itertools.product(*w_lists_he)
+        )
+        denom_he = 8 if matter_he == "half" else 4
+        total += sp.Rational(mult_he * d_flav_he, denom_he) * sum_abs_he
 
     # Vector multiplets
     for i in quiver.graph.nodes():
@@ -1065,6 +1308,7 @@ def _generate_weyl_chamber_fluxes(
     fix_last_zero: bool = False,
     doubled_even: bool = False,
     global_form: str | None = None,
+    fix_any_zero: bool = False,
 ) -> list[tuple[int, ...]]:
     """Enumerate dominant Weyl-chamber magnetic flux tuples directly.
 
@@ -1073,8 +1317,8 @@ def _generate_weyl_chamber_fluxes(
     (`sum(m) == 0`), `USp(2r)`, `SO(2r+1)`, and disconnected `O(N)` / `Pin(N)`
     (`m_a >= 0`), `SO(2r)` (`m_{r-2} >= |m_{r-1}|`), simply connected
     `Spin(N)` and `Pin+/Pin-(N)` (`sum(m) in 2Z` in integer units), and
-    exceptional `G2`, `F4`, `E6`, `E7`, `E8`, as well as `m[-1] == 0` gauge
-    fixing.
+    exceptional `G2`, `F4`, `E6`, `E7`, `E8`, as well as `m[-1] == 0` or
+    `0 in m` gauge fixing.
 
     Args:
         algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, `"SO"`,
@@ -1095,6 +1339,9 @@ def _generate_weyl_chamber_fluxes(
         global_form (str | None, optional): Global group form (`"Spin"`,
             `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, or `None`). Defaults
             to `None`.
+        fix_any_zero (bool, optional): If `True`, restricts to tuples that
+            contain at least one `0` coordinate (`0 in m`). Defaults to
+            `False`.
 
     Returns:
         list[tuple[int, ...]]: Dominant Weyl-chamber flux tuples in descending
@@ -1104,6 +1351,21 @@ def _generate_weyl_chamber_fluxes(
         if half_integer and not doubled_even:
             return []
         return [()]
+
+    def _filter_any_z(
+        tuples: list[tuple[int, ...]],
+    ) -> list[tuple[int, ...]]:
+        """Filter dominant flux tuples to those containing `0` if requested.
+
+        Args:
+            tuples (list[tuple[int, ...]]): Candidate dominant flux tuples.
+
+        Returns:
+            list[tuple[int, ...]]: Filtered flux tuples.
+        """
+        if not fix_any_zero:
+            return tuples
+        return [m for m in tuples if 0 in m]
 
     if algebra in _EXCEPTIONAL_ALGEBRAS:
         if half_integer and not doubled_even:
@@ -1118,7 +1380,7 @@ def _generate_weyl_chamber_fluxes(
                 for m1 in range(b_eff, -1, -1)
                 for m2 in range(0 if fix_last_zero else m1, -1, -1)
             ]
-            return res_ex
+            return _filter_any_z(res_ex)
         if algebra == "F4":
             res_ex = [
                 (scale * m1, scale * m2, scale * m3, scale * m4)
@@ -1130,7 +1392,7 @@ def _generate_weyl_chamber_fluxes(
                 )
                 if (m1 + m2 + m3 + m4) % 2 == 0
             ]
-            return res_ex
+            return _filter_any_z(res_ex)
         if algebra == "E6":
             lim = 3 * b_eff
             res_e6: list[tuple[int, ...]] = []
@@ -1164,7 +1426,7 @@ def _generate_weyl_chamber_fluxes(
                                             scale * a5,
                                         )
                                     )
-            return res_e6
+            return _filter_any_z(res_e6)
         if algebra == "E7":
             lim = 2 * b_eff
             res_e7: list[tuple[int, ...]] = []
@@ -1190,7 +1452,7 @@ def _generate_weyl_chamber_fluxes(
                     _rec_e7(idx + 1, rem_b - v * c_e7[idx])
 
             _rec_e7(0, lim)
-            return res_e7
+            return _filter_any_z(res_e7)
         if algebra == "E8":
             lim = b_eff
             res_e8: list[tuple[int, ...]] = []
@@ -1215,7 +1477,7 @@ def _generate_weyl_chamber_fluxes(
                     _rec_e8(idx + 1, rem_b - v * c_e8[idx])
 
             _rec_e8(0, lim)
-            return res_e8
+            return _filter_any_z(res_e8)
 
     if half_integer:
         if doubled_even:
@@ -1224,7 +1486,7 @@ def _generate_weyl_chamber_fluxes(
             if bound < 0:
                 return []
         else:
-            if fix_last_zero:
+            if fix_last_zero or fix_any_zero:
                 return []
             bound = 2 * mf_u - 1
             step = 2
@@ -1246,9 +1508,11 @@ def _generate_weyl_chamber_fluxes(
                     range(bound, -1, -step), flux_len - 1
                 )
             ]
-        return list(
-            itertools.combinations_with_replacement(
-                range(bound, -bound - 1, -step), flux_len
+        return _filter_any_z(
+            list(
+                itertools.combinations_with_replacement(
+                    range(bound, -bound - 1, -step), flux_len
+                )
             )
         )
 
@@ -1293,7 +1557,7 @@ def _generate_weyl_chamber_fluxes(
                 _rec_su(idx + 1, m_val, curr_sum + m_val)
 
         _rec_su(0, bound, 0)
-        return res_su
+        return _filter_any_z(res_su)
 
     is_disc_ortho = algebra in _DISCONNECTED_ORTHO_FORMS or (
         algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS
@@ -1314,14 +1578,16 @@ def _generate_weyl_chamber_fluxes(
             `"Spin"`, `"Pin+"`, or `"Pin-"`.
         """
         if eff_alg != "SO" or global_form not in ("Spin", "Pin+", "Pin-"):
-            return tuples
+            return _filter_any_z(tuples)
         if not half_integer:
-            return [m for m in tuples if sum(m) % 2 == 0]
+            return _filter_any_z([m for m in tuples if sum(m) % 2 == 0])
         if doubled_even:
-            return [m for m in tuples if (sum(m) // 2) % 2 == 0]
+            return _filter_any_z([m for m in tuples if (sum(m) // 2) % 2 == 0])
         if global_form in ("Pin+", "Pin-"):
-            return tuples
-        return [m for m in tuples if ((sum(m) - flux_len) // 2) % 2 == 0]
+            return _filter_any_z(tuples)
+        return _filter_any_z(
+            [m for m in tuples if ((sum(m) - flux_len) // 2) % 2 == 0]
+        )
 
     if (
         eff_alg == "USp"
@@ -1378,7 +1644,7 @@ def _generate_weyl_chamber_fluxes(
     )
     if fix_last_zero:
         return [m for m in f_raw if not m or m[-1] == 0]
-    return f_raw
+    return _filter_any_z(f_raw)
 
 
 def _order_nodes_for_dp(
@@ -1652,6 +1918,22 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                             * sum(abs(x) for x in m_vec)
                         )
 
+    from mqtools.physics import _get_quiver_hyperedges
+
+    hyperedges = _get_quiver_hyperedges(quiver)
+    if hyperedges:
+        m_2x_local = {node_idx: tuple(2 * int(x) for x in m_vec)}
+        for he in hyperedges:
+            active_g = {
+                u_a
+                for u_a in he.get("nodes", ())
+                if u_a in quiver.graph and u_a not in flavor_map
+            }
+            if active_g == {node_idx}:
+                term1_l_2x += 2 * _hyperedge_d2_contribution_2x(
+                    he, m_2x_local, quiver, flavor_map
+                )
+
     return term1_l_2x // 2 - term2_2x
 
 
@@ -1660,6 +1942,7 @@ def _resolve_per_node_max_flux(
     order: int | float,
     max_flux: int | dict[int, int] | None,
     quality: str = "Good",
+    ungauge_mode: str = "standard",
 ) -> dict[int, int]:
     """Resolve per-node magnetic flux cutoffs across all gauge nodes.
 
@@ -1678,6 +1961,8 @@ def _resolve_per_node_max_flux(
             per-node lacing bounds.
         quality (str, optional): Quiver classification (`"Good"`, `"Ugly"`,
             or `"Bad"`). Defaults to `"Good"`.
+        ungauge_mode (str, optional): Overall `U(1)` ungauging mode
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
 
     Returns:
         dict[int, int]: Mapping from each gauge node index `u` to its
@@ -1712,20 +1997,41 @@ def _resolve_per_node_max_flux(
                 )
         return {u: int(max_flux[u]) for u in gauge_nodes}
 
-    from mqtools.physics import _compute_gauge_lacing_ratios
+    from mqtools.physics import (
+        _compute_gauge_lacing_ratios,
+        _get_quiver_hyperedges,
+    )
 
     base_order = (
         order if isinstance(order, int) else int(math.ceil(float(order)))
     )
-    base_flux = 2 * base_order if quality == "Ugly" else base_order
+    is_fixed_charge = str(ungauge_mode).strip().lower() in (
+        "fixed-charge",
+        "fixed_charge",
+    )
+    base_flux = (
+        2 * base_order
+        if (quality == "Ugly" or is_fixed_charge)
+        else base_order
+    )
     abs_ratios, _, components = _compute_gauge_lacing_ratios(quiver)
+    hyperedges = _get_quiver_hyperedges(quiver)
 
     default_map: dict[int, int] = {}
     for comp, _ in components:
+        comp_set = set(comp)
         comp_has_flavor = any(
             quiver.graph.nodes[nb]["data"].is_flavor
             for u in comp
             for nb in quiver.graph.neighbors(u)
+        ) or any(
+            any(
+                u_a in quiver.graph
+                and quiver.graph.nodes[u_a]["data"].is_flavor
+                for u_a in he.get("nodes", ())
+            )
+            for he in hyperedges
+            if any(u_a in comp_set for u_a in he.get("nodes", ()))
         )
         max_su_n = max(
             (
@@ -1736,10 +2042,19 @@ def _resolve_per_node_max_flux(
             ),
             default=0,
         )
+        comp_has_multi_he = any(
+            sum(1 for u_a in he.get("nodes", ()) if u_a in comp_set) >= 2
+            for he in hyperedges
+        )
         if not comp_has_flavor and max_su_n >= 3:
             comp_base = max(
                 base_flux,
                 (2 * base_flux * (max_su_n - 1)) // max_su_n,
+            )
+        elif not comp_has_flavor and comp_has_multi_he:
+            comp_base = max(
+                base_flux,
+                int(math.ceil(1.5 * base_flux)),
             )
         else:
             comp_base = base_flux
@@ -2292,5 +2607,48 @@ def _resolve_half_integer_coset(
             if nb not in pinned_zero:
                 pinned_zero.add(nb)
                 queue.append(nb)
+
+    from mqtools.physics import _get_quiver_hyperedges
+
+    hyperedges = _get_quiver_hyperedges(quiver)
+    if hyperedges:
+        changed = True
+        while changed:
+            changed = False
+            active = gauge_set - pinned_zero
+            for he in hyperedges:
+                if int(he.get("multiplicity", 1)) <= 0:
+                    continue
+                nodes_he = he.get("nodes", ())
+                charges_he = he.get("charges", (1,) * len(nodes_he))
+                reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+                odd_active_legs: list[int] = []
+                for u_a, q_a, rep_a in zip(
+                    nodes_he, charges_he, reps_he, strict=False
+                ):
+                    if u_a not in active:
+                        continue
+                    nd_a = quiver.graph.nodes[u_a]["data"]
+                    n_a = getattr(nd_a, "N", 2 * nd_a.rank)
+                    if rep_a in ("fundamental", "antifundamental"):
+                        p_a = abs(int(q_a)) % 2
+                    elif rep_a == "determinant":
+                        p_a = (abs(int(q_a)) * int(n_a)) % 2
+                    else:
+                        p_a = 0
+                    if p_a == 1:
+                        odd_active_legs.append(u_a)
+                if len(odd_active_legs) % 2 == 1:
+                    for u_pin in odd_active_legs:
+                        if u_pin not in pinned_zero:
+                            pinned_zero.add(u_pin)
+                            q_pin = [u_pin]
+                            while q_pin:
+                                c_p = q_pin.pop()
+                                for nb in odd_odd_adj.get(c_p, ()):
+                                    if nb not in pinned_zero:
+                                        pinned_zero.add(nb)
+                                        q_pin.append(nb)
+                            changed = True
 
     return gauge_set - pinned_zero

@@ -23,13 +23,21 @@ def find_cut_vertices(quiver: Quiver) -> set[int]:
     Returns:
         set[int]: Set of gauge node indices that act as articulation points.
     """
+    from mqtools.physics import _get_quiver_hyperedges
+
     # Create an induced subgraph of only gauge nodes
     gauge_nodes = [
         n
         for n, d in quiver.graph.nodes(data=True)
         if not getattr(d.get("data"), "is_flavor", False)
     ]
-    g_gauge = quiver.graph.subgraph(gauge_nodes)
+    g_gauge = quiver.graph.subgraph(gauge_nodes).copy()
+    gauge_set = set(gauge_nodes)
+    for he in _get_quiver_hyperedges(quiver):
+        he_g = [u for u in he["nodes"] if u in gauge_set]
+        for i_a in range(len(he_g)):
+            for i_b in range(i_a + 1, len(he_g)):
+                g_gauge.add_edge(he_g[i_a], he_g[i_b])
 
     # Using networkx to find articulation points
     cut_vertices = set(nx.articulation_points(g_gauge))
@@ -50,12 +58,21 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
     Returns:
         list[set[int]]: Node index sets for each branch sharing `cut_vertex`.
     """
+    from mqtools.physics import _get_quiver_hyperedges
+
     gauge_nodes = [
         n
         for n, d in quiver.graph.nodes(data=True)
         if not getattr(d.get("data"), "is_flavor", False)
     ]
     g_gauge = quiver.graph.subgraph(gauge_nodes).copy()
+    gauge_set = set(gauge_nodes)
+    hyperedges = _get_quiver_hyperedges(quiver)
+    for he in hyperedges:
+        he_g = [u for u in he["nodes"] if u in gauge_set]
+        for i_a in range(len(he_g)):
+            for i_b in range(i_a + 1, len(he_g)):
+                g_gauge.add_edge(he_g[i_a], he_g[i_b])
 
     g_gauge.remove_node(cut_vertex)
 
@@ -68,10 +85,54 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
                     quiver.graph.nodes[nb].get("data"), "is_flavor", False
                 ):
                     branch.add(nb)
+        for he in hyperedges:
+            he_g = [u for u in he["nodes"] if u in gauge_set]
+            if any(u in comp for u in he_g) and all(
+                u in comp or u == cut_vertex for u in he_g
+            ):
+                for u_all in he["nodes"]:
+                    branch.add(u_all)
         branch.add(cut_vertex)
         branches.append(branch)
 
     return branches
+
+
+def _make_branch_subgraph(
+    quiver: Quiver, branch_nodes: set[int] | list[int]
+) -> nx.Graph:
+    """Create a branch subgraph with filtered `hyperedges` metadata.
+
+    Args:
+        quiver (Quiver): The parent quiver graph.
+        branch_nodes (set[int] | list[int]): Node indices belonging to the
+            branch.
+
+    Returns:
+        nx.Graph: Copied branch subgraph containing only hyperedges supported
+        inside `branch_nodes`.
+    """
+    from mqtools.physics import _get_quiver_hyperedges
+
+    b_set = set(branch_nodes)
+    sg = quiver.graph.subgraph(branch_nodes).copy()
+    cut_nodes = {
+        u for u in b_set if quiver.graph.nodes[u].get("_is_cut_vertex", False)
+    }
+    filtered_he = []
+    for he in _get_quiver_hyperedges(quiver):
+        nodes_he = he.get("nodes", ())
+        if not all(u_a in b_set for u_a in nodes_he):
+            continue
+        if cut_nodes and all(
+            u_a in cut_nodes
+            or getattr(quiver.graph.nodes[u_a].get("data"), "is_flavor", False)
+            for u_a in nodes_he
+        ):
+            continue
+        filtered_he.append(he)
+    sg.graph["hyperedges"] = filtered_he
+    return sg
 
 
 def group_isomorphic_branches(
@@ -96,7 +157,8 @@ def group_isomorphic_branches(
 
     # Create charge-oriented directed subgraphs for each branch
     branch_subgraphs = [
-        _to_directed_charge_graph(quiver.graph.subgraph(b)) for b in branches
+        _to_directed_charge_graph(_make_branch_subgraph(quiver, b))
+        for b in branches
     ]
 
     # We define a node matching function that checks rank, algebra, and flavor
@@ -113,8 +175,12 @@ def group_isomorphic_branches(
         """
         d1 = n1.get("data")
         d2 = n2.get("data")
-        if not d1 or not d2:
-            return True
+        if d1 is None or d2 is None:
+            return (
+                d1 is None
+                and d2 is None
+                and n1.get("hyperedge_spec") == n2.get("hyperedge_spec")
+            )
         match_base = (
             d1.rank == d2.rank
             and getattr(d1, "N", d1.rank) == getattr(d2, "N", d2.rank)
@@ -163,7 +229,13 @@ def group_isomorphic_branches(
             )
             if matcher.is_isomorphic():
                 eq_class["branches"].append(branches[i])
-                eq_class["mappings"].append(matcher.mapping)
+                eq_class["mappings"].append(
+                    {
+                        k: v
+                        for k, v in matcher.mapping.items()
+                        if not isinstance(k, tuple)
+                    }
+                )
                 matched = True
                 break
 

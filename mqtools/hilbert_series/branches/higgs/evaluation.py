@@ -332,6 +332,155 @@ def _node_sym_character(
     return sym_u
 
 
+def _node_rep_character(
+    alg: str,
+    fam: str,
+    rk: int,
+    eps: int,
+    dim_n: int,
+    na_vars: Sequence[sp.Expr],
+    x_var: sp.Expr,
+    rep_kind: str,
+    q_leg: int,
+    slansky: bool,
+    is_o_minus: bool = False,
+    conjugate: bool = False,
+) -> sp.Expr:
+    """Return the character polynomial of a hyperedge leg representation.
+
+    Args:
+        alg (str): Node Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"USp"`,
+            `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
+        fam (str): Cartan family letter (`"A"`..`"G"`).
+        rk (int): Semi-simple Cartan rank.
+        eps (int): Orthogonal parity (`0` or `1`).
+        dim_n (int): Defining representation dimension `N`.
+        na_vars (Sequence[sp.Expr]): Non-abelian fugacity symbols.
+        x_var (sp.Expr): Abelian `U(1)` fugacity symbol (or `1`).
+        rep_kind (str): Canonical representation name (`"fundamental"`,
+            `"antifundamental"`, `"adjoint"`, `"antisymmetric"`,
+            `"symmetric"`, or `"determinant"`).
+        q_leg (int): Integer charge multiplier on the hyperedge leg.
+        slansky (bool): Whether to use Slansky Dynkin label ordering.
+        is_o_minus (bool, optional): Whether the node is evaluated in its
+            disconnected `O_-(N)` component. Defaults to `False`.
+        conjugate (bool, optional): If `True`, return the dual/conjugate
+            representation character. Defaults to `False`.
+
+    Returns:
+        sp.Expr: Symbolic character polynomial over `na_vars` and `x_var`.
+    """
+    from mqtools.core import _canonicalize_hyperedge_rep
+    from mqtools.liealgebras import dynkin_bourbaki_to_slansky
+
+    rep_norm = _canonicalize_hyperedge_rep(rep_kind)
+    if rep_norm in ("fundamental", "antifundamental"):
+        q_eff = (
+            (int(q_leg) if int(q_leg) != 0 else 1)
+            if rep_norm == "fundamental"
+            else (-abs(int(q_leg)) if int(q_leg) != 0 else -1)
+        )
+        if conjugate:
+            q_eff = -q_eff
+        r_sub = "fundamental" if q_eff >= 0 else "antifundamental"
+        u1_fac = x_var ** (-q_eff) if alg == "U" else sp.Integer(1)
+        return u1_fac * _node_fund_character(
+            alg, fam, rk, eps, na_vars, r_sub, slansky, is_o_minus
+        )
+
+    if rep_norm == "adjoint":
+        return _node_adj_character(
+            alg,
+            fam,
+            rk,
+            eps,
+            na_vars,
+            include_u1=(alg == "U"),
+            slansky=slansky,
+            is_o_minus=is_o_minus,
+        )
+
+    if rep_norm == "determinant":
+        q_eff = int(q_leg) if int(q_leg) != 0 else 1
+        if conjugate:
+            q_eff = -q_eff
+        if alg in ("U", "SU"):
+            return x_var ** (-q_eff * dim_n) if alg == "U" else sp.Integer(1)
+        if alg == "SO":
+            return (
+                _W_ORTHO_SIGN
+                if (is_o_minus and q_eff % 2 != 0)
+                else sp.Integer(1)
+            )
+        return sp.Integer(1)
+
+    if rep_norm == "antisymmetric":
+        q_eff = int(q_leg) if int(q_leg) != 0 else 2
+        if conjugate:
+            q_eff = -q_eff
+        if alg in ("U", "SU"):
+            u1_fac = x_var ** (-q_eff) if alg == "U" else sp.Integer(1)
+            if dim_n < 2:
+                return sp.Integer(0)
+            if dim_n == 2:
+                return u1_fac
+            dyn = (
+                [0, 1] + [0] * (rk - 2)
+                if q_eff >= 0
+                else [0] * (rk - 2) + [1, 0]
+            )
+            if slansky:
+                dyn = list(dynkin_bourbaki_to_slansky(f"A{rk}", tuple(dyn)))
+            return (
+                u1_fac
+                * irrep_character(f"A{rk}", dyn, na_vars, slansky=slansky).expr
+            )
+        if alg == "USp":
+            asym_u = sp.Integer(0)
+            if rk >= 2:
+                dyn_c = [0, 1] + [0] * (rk - 2)
+                if slansky:
+                    dyn_c = list(
+                        dynkin_bourbaki_to_slansky(f"C{rk}", tuple(dyn_c))
+                    )
+                asym_u += irrep_character(
+                    f"C{rk}", dyn_c, na_vars, slansky=slansky
+                ).expr
+            if rk >= 1:
+                asym_u += 1
+            return asym_u
+        return _node_adj_character(
+            alg, fam, rk, eps, na_vars, False, slansky, is_o_minus
+        )
+
+    if rep_norm == "symmetric":
+        q_eff = int(q_leg) if int(q_leg) != 0 else 2
+        if conjugate:
+            q_eff = -q_eff
+        if alg in ("U", "SU"):
+            u1_fac = x_var ** (-q_eff) if alg == "U" else sp.Integer(1)
+            if dim_n == 1:
+                return u1_fac
+            dyn = (
+                [2] + [0] * (rk - 1) if q_eff >= 0 else [0] * (rk - 1) + [2]
+            )
+            if slansky:
+                dyn = list(dynkin_bourbaki_to_slansky(f"A{rk}", tuple(dyn)))
+            return (
+                u1_fac
+                * irrep_character(f"A{rk}", dyn, na_vars, slansky=slansky).expr
+            )
+        if alg == "SO":
+            return _node_sym_character(
+                fam, rk, eps, dim_n, na_vars, False, slansky, is_o_minus
+            )
+        return _node_adj_character(
+            alg, fam, rk, eps, na_vars, False, slansky, is_o_minus
+        )
+
+    return sp.Integer(1)
+
+
 def _node_haar_measure(
     alg: str,
     rank: int,
@@ -559,6 +708,8 @@ def _evaluate_hs_higgs(
     slansky=False,
     decoupling_node=None,
     double_charge: bool = False,
+    ungauge_mode: str = "standard",
+    lattice_constraints: Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
     _ortho_comp_sector: dict[int, int] | None = None,
@@ -566,10 +717,10 @@ def _evaluate_hs_higgs(
 ):
     """Evaluates the Higgs branch Hilbert series via Molien--Weyl integration.
 
-    Edges correspond to matter transforming in bifundamental or fundamental
-    representations, while nodes dictate gauge vector multiplet contributions
-    and Haar measures. The series is expanded up to a specified order in the
-    highest weight fugacities.
+    Edges and hyperedges correspond to matter transforming in bifundamental,
+    fundamental, or multi-leg tensor representations, while nodes dictate
+    gauge vector multiplet contributions and Haar measures. The series is
+    expanded up to a specified order in the highest weight fugacities.
 
     Args:
         quiver (Quiver): The quiver gauge theory.
@@ -598,6 +749,11 @@ def _evaluate_hs_higgs(
         double_charge (bool, optional): If True, rescales `t^(1/2) -> t` so
             half-hypermultiplet weights have integer degree 1. Defaults to
             False.
+        ungauge_mode (str, optional): Overall U(1) ungauging scheme
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant constraints on `U(N)` gauge factors. Defaults
+            to `None`.
         warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
             (`UserWarning`) when returning `None`. Defaults to `True`.
         _ortho_comp_sector (dict[int, int] | None, optional): Internal mapping
@@ -612,8 +768,21 @@ def _evaluate_hs_higgs(
         SeriesResult | list | tuple | None: The Hilbert series evaluated as a
             formal expansion in the fugacity `t`, or `None` when the quiver is
             non-Lagrangian or not completely Higgsed.
+
+    Raises:
+        ValueError: If `ungauge_mode` is not `"standard"` or `"fixed-charge"`.
     """
-    from mqtools.physics import _diagnose_higgs_branch
+    from mqtools.hilbert_series.branches.coulomb.evaluation import (
+        _normalize_lattice_constraints,
+    )
+    from mqtools.physics import _diagnose_higgs_branch, _get_quiver_hyperedges
+
+    um_norm = str(ungauge_mode or "standard").strip().lower()
+    if um_norm not in ("standard", "fixed-charge", "fixed_charge"):
+        raise ValueError(
+            f"Unknown ungauge_mode={ungauge_mode!r}; expected 'standard' or "
+            "'fixed-charge'."
+        )
 
     if _ortho_comp_sector is None:
         hb_val, hb_reason = _diagnose_higgs_branch(quiver)
@@ -629,6 +798,8 @@ def _evaluate_hs_higgs(
             )
 
     sorted_indices = sorted(quiver.graph.nodes())
+    quiver_hyperedges = _get_quiver_hyperedges(quiver)
+    he_node_set = {u for he in quiver_hyperedges for u in he.get("nodes", ())}
 
     # Identify variables
     gauge_node_indices = [
@@ -668,6 +839,8 @@ def _evaluate_hs_higgs(
                 slansky=slansky,
                 decoupling_node=decoupling_node,
                 double_charge=double_charge,
+                ungauge_mode=ungauge_mode,
+                lattice_constraints=lattice_constraints,
                 warn=warn,
                 _ortho_comp_sector=sector_map,
                 _return_raw_poly=True,
@@ -719,6 +892,9 @@ def _evaluate_hs_higgs(
 
         is_enhanced_flavor = {}
         for idx in flavor_node_indices:
+            if idx in he_node_set:
+                is_enhanced_flavor[idx] = False
+                continue
             neighbors = list(quiver.graph.neighbors(idx))
             gauge_neighbors = [
                 n
@@ -892,6 +1068,40 @@ def _evaluate_hs_higgs(
             if x_decouple:
                 gauge_vars.remove(x_decouple)
 
+        norm_constraints = _normalize_lattice_constraints(
+            quiver, lattice_constraints
+        )
+        constraint_subs: dict[sp.Symbol, sp.Expr] = {}
+        constrained_u1_nodes: set[int] = set()
+        for w_map in norm_constraints:
+            valid_t = [
+                (u_c, q_c)
+                for u_c, q_c in sorted(w_map.items())
+                if u_c in node_to_vars
+                and isinstance(node_to_vars[u_c][1], sp.Symbol)
+                and node_to_vars[u_c][1] in gauge_vars
+                and u_c not in constrained_u1_nodes
+            ]
+            if not valid_t:
+                continue
+            piv_idx = next(
+                (i_t for i_t, (_, q_c) in enumerate(valid_t) if abs(q_c) == 1),
+                0,
+            )
+            u_piv, q_piv = valid_t[piv_idx]
+            x_piv = node_to_vars[u_piv][1]
+            assert isinstance(x_piv, sp.Symbol)
+            rhs = sp.Integer(1)
+            for i_t, (u_o, q_o) in enumerate(valid_t):
+                if i_t == piv_idx:
+                    continue
+                x_o = node_to_vars[u_o][1]
+                rhs *= x_o ** (-int(q_o // q_piv))
+            constraint_subs[x_piv] = rhs
+            if x_piv in gauge_vars:
+                gauge_vars.remove(x_piv)
+            constrained_u1_nodes.add(u_piv)
+
         actual_vars = list(gauge_vars)
         if any_refined:
             actual_vars.extend(flavor_vars)
@@ -913,6 +1123,8 @@ def _evaluate_hs_higgs(
             raw = expr.expr if isinstance(expr, SeriesResult) else expr
             if x_decouple:
                 raw = raw.subs(x_decouple, 1)
+            if constraint_subs:
+                raw = raw.subs(constraint_subs)
             if unrefined_flavor_vars:
                 raw = raw.subs(dict.fromkeys(unrefined_flavor_vars, 1))
             if not any_refined and flavor_vars:
@@ -1251,6 +1463,79 @@ def _evaluate_hs_higgs(
                 )
                 factors.append(pe_hyper)
 
+        # Hyperedges (Multi-leg hypermultiplets & half-hypermultiplets)
+        for he in quiver_hyperedges:
+            mult_he = int(he.get("multiplicity", 1))
+            if mult_he <= 0:
+                continue
+            nodes_he = he.get("nodes", ())
+            charges_he = he.get("charges", (1,) * len(nodes_he))
+            reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+            matter_he = he.get("matter", "full")
+
+            term_pos = sp.Integer(1)
+            term_neg = sp.Integer(1)
+            for u_a, q_a, rep_a in zip(
+                nodes_he, charges_he, reps_he, strict=False
+            ):
+                if u_a not in node_to_vars:
+                    continue
+                na_a, x_a = node_to_vars[u_a]
+                data_a = quiver.graph.nodes[u_a]["data"]
+                alg_a = data_a.algebra
+                eps_a = data_a.epsilon
+                dim_a = data_a.N
+                fam_a = _get_cartan_fam(alg_a, eps_a)
+                rk_a = dim_a - 1 if alg_a in ("U", "SU") else data_a.rank
+                is_om_a = comp_sector.get(u_a, 0) == 1
+                term_pos *= _node_rep_character(
+                    alg_a,
+                    fam_a,
+                    rk_a,
+                    eps_a,
+                    dim_a,
+                    na_a,
+                    x_a,
+                    rep_a,
+                    int(q_a),
+                    slansky,
+                    is_o_minus=is_om_a,
+                    conjugate=False,
+                )
+                if matter_he != "half":
+                    term_neg *= _node_rep_character(
+                        alg_a,
+                        fam_a,
+                        rk_a,
+                        eps_a,
+                        dim_a,
+                        na_a,
+                        x_a,
+                        rep_a,
+                        int(q_a),
+                        slansky,
+                        is_o_minus=is_om_a,
+                        conjugate=True,
+                    )
+
+            he_expr = (
+                mult_he * term_pos
+                if matter_he == "half"
+                else mult_he * (term_pos + term_neg)
+            )
+            he_expr = prepare_expr(he_expr)
+            if he_expr != 0:
+                pe_he = _pe_with_ortho_sign(
+                    he_expr,
+                    actual_vars,
+                    t_power=1,
+                    num_vars=num_vars,
+                    order_2x=2 * order,
+                    max_terms=max_terms,
+                    poly_min_free_gb=poly_min_free_gb,
+                )
+                factors.append(pe_he)
+
         # Nodes (Vector multiplets & Haar)
         for idx in gauge_node_indices:
             na_vars, _x_var = node_to_vars[idx]
@@ -1269,7 +1554,7 @@ def _evaluate_hs_higgs(
                 rk_n,
                 eps,
                 na_vars,
-                idx != decouple_node_idx,
+                idx != decouple_node_idx and idx not in constrained_u1_nodes,
                 slansky,
                 is_om_idx,
             )
@@ -1433,6 +1718,8 @@ def _evaluate_hs_higgs_twisted_element(
     slansky: bool = False,
     decoupling_node: int | bool | None = None,
     global_flavor_rep: dict[int, int] | None = None,
+    ungauge_mode: str = "standard",
+    lattice_constraints: Sequence[dict[str, Any]] | None = None,
     *,
     _cycle_comp_sector: dict[tuple[int, ...], int] | None = None,
 ) -> tuple[
@@ -1447,8 +1734,8 @@ def _evaluate_hs_higgs_twisted_element(
     `c in C_gauge(gamma)` with monodromy fugacities `Z_c in T_{H_c}` and
     Haar measure `dmu_{H_c}(Z_c)`, scales vector multiplet F-term
     numerators by `t^2 |-> t^(2|c|)`, and evaluates directed
-    half-hypermultiplet edge orbits of length `L` with `t |-> t^L` and
-    fugacity powers `Z_{c_u}^(L/|c_u|), Z_{c_v}^(L/|c_v|)`.
+    half-hypermultiplet edge and hyperedge orbits of length `L` with
+    `t |-> t^L` and fugacity powers `Z_{c_u}^(L/|c_u|), Z_{c_v}^(L/|c_v|)`.
 
     Args:
         quiver (Quiver): The quiver gauge theory.
@@ -1472,6 +1759,11 @@ def _evaluate_hs_higgs_twisted_element(
         global_flavor_rep (dict[int, int] | None, optional): Mapping from each
             flavor node index to the canonical representative of its global
             `Gamma`-orbit. Defaults to None.
+        ungauge_mode (str, optional): Overall U(1) ungauging scheme
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant constraints on `U(N)` gauge factors. Defaults
+            to `None`.
         _cycle_comp_sector (dict[tuple[int, ...], int] | None, optional):
             Internal mapping `{cycle_tuple: 0 | 1}` fixing the connected (`0`)
             or disconnected (`1`) monodromy component for each `O/Pin` gauge
@@ -1485,13 +1777,23 @@ def _evaluate_hs_higgs_twisted_element(
             or if nodes within a cycle have mismatched algebras, dimensions,
             ranks, or flavor status.
     """
+    import math
+    import operator
+    from collections import defaultdict
+
+    from mqtools.hilbert_series.branches.coulomb.evaluation import (
+        _normalize_lattice_constraints,
+    )
     from mqtools.physics import (
         _compute_gauge_lacing_ratios,
+        _get_quiver_hyperedges,
         _has_decoupled_u1,
         _unpack_edge_weight,
     )
 
     sorted_indices = sorted(quiver.graph.nodes())
+    quiver_hyperedges = _get_quiver_hyperedges(quiver)
+    he_node_set = {u for he in quiver_hyperedges for u in he.get("nodes", ())}
     gauge_node_indices = [
         i for i in sorted_indices if not quiver.graph.nodes[i]["data"].is_flavor
     ]
@@ -1541,6 +1843,9 @@ def _evaluate_hs_higgs_twisted_element(
 
     is_enhanced_flavor = {}
     for idx in flavor_node_indices:
+        if idx in he_node_set:
+            is_enhanced_flavor[idx] = False
+            continue
         neighbors = list(quiver.graph.neighbors(idx))
         gauge_neighbors = [
             n for n in neighbors if not quiver.graph.nodes[n]["data"].is_flavor
@@ -1648,6 +1953,8 @@ def _evaluate_hs_higgs_twisted_element(
                     slansky=slansky,
                     decoupling_node=decoupling_node,
                     global_flavor_rep=global_flavor_rep,
+                    ungauge_mode=ungauge_mode,
+                    lattice_constraints=lattice_constraints,
                     _cycle_comp_sector=sector_map,
                 )
             )
@@ -1818,6 +2125,44 @@ def _evaluate_hs_higgs_twisted_element(
         if x_decouple:
             gauge_vars.remove(x_decouple)
 
+    norm_constraints = _normalize_lattice_constraints(
+        quiver, lattice_constraints
+    )
+    constraint_subs: dict[sp.Symbol, sp.Expr] = {}
+    constrained_u1_cycles: set[tuple[int, ...]] = set()
+    for w_map in norm_constraints:
+        cyc_q: dict[tuple[int, ...], int] = defaultdict(int)
+        for u_c, q_c in sorted(w_map.items()):
+            if u_c in node_to_cycle and node_to_cycle[u_c] in cycle_to_vars:
+                cyc_q[node_to_cycle[u_c]] += int(q_c)
+        valid_t = [
+            (cyc_c, q_c)
+            for cyc_c, q_c in sorted(cyc_q.items())
+            if q_c != 0
+            and isinstance(cycle_to_vars[cyc_c][1], sp.Symbol)
+            and cycle_to_vars[cyc_c][1] in gauge_vars
+            and cyc_c not in constrained_u1_cycles
+        ]
+        if not valid_t:
+            continue
+        piv_idx = next(
+            (i_t for i_t, (_, q_c) in enumerate(valid_t) if abs(q_c) == 1),
+            0,
+        )
+        cyc_piv, q_piv = valid_t[piv_idx]
+        x_piv = cycle_to_vars[cyc_piv][1]
+        assert isinstance(x_piv, sp.Symbol)
+        rhs = sp.Integer(1)
+        for i_t, (cyc_o, q_o) in enumerate(valid_t):
+            if i_t == piv_idx:
+                continue
+            x_o = cycle_to_vars[cyc_o][1]
+            rhs *= x_o ** (-int(q_o // q_piv))
+        constraint_subs[x_piv] = rhs
+        if x_piv in gauge_vars:
+            gauge_vars.remove(x_piv)
+        constrained_u1_cycles.add(cyc_piv)
+
     actual_vars = list(gauge_vars)
     if any_refined:
         actual_vars.extend(flavor_vars)
@@ -1838,6 +2183,8 @@ def _evaluate_hs_higgs_twisted_element(
         raw = expr.expr if isinstance(expr, SeriesResult) else expr
         if x_decouple:
             raw = raw.subs(x_decouple, 1)
+        if constraint_subs:
+            raw = raw.subs(constraint_subs)
         if unrefined_flavor_vars:
             raw = raw.subs(dict.fromkeys(unrefined_flavor_vars, 1))
         if not any_refined and flavor_vars:
@@ -2270,6 +2617,238 @@ def _evaluate_hs_higgs_twisted_element(
             )
             factors.append(pe_hyper)
 
+    # 2b. Hyperedge Orbits under element
+    he_lookup: dict[tuple[tuple[tuple[int, int, str], ...], str], int] = (
+        defaultdict(int)
+    )
+    for he in quiver_hyperedges:
+        m_he = int(he.get("multiplicity", 1))
+        if m_he <= 0:
+            continue
+        legs_t = tuple(
+            sorted(
+                zip(
+                    he.get("nodes", ()),
+                    he.get("charges", (1,) * len(he.get("nodes", ()))),
+                    he.get("reps", ("fundamental",) * len(he.get("nodes", ()))),
+                    strict=False,
+                )
+            )
+        )
+        he_lookup[(legs_t, str(he.get("matter", "full")))] += m_he
+
+    visited_he: set[tuple[tuple[tuple[int, int, str], ...], str]] = set()
+    for he_key in sorted(he_lookup.keys()):
+        if he_key in visited_he:
+            continue
+        legs0, matter_he = he_key
+        mult_he = he_lookup[he_key]
+
+        curr_legs = legs0
+        l_he = 0
+        while True:
+            visited_he.add((curr_legs, matter_he))
+            curr_legs = tuple(
+                sorted((perm_map[u], q, r) for u, q, r in curr_legs)
+            )
+            l_he += 1
+            if curr_legs == legs0:
+                break
+
+        def _apply_perm_l(u_in: int, steps: int) -> int:
+            """Apply `perm_map` `steps` times to node index `u_in`.
+
+            Args:
+                u_in (int): Starting node index.
+                steps (int): Number of permutation applications.
+
+            Returns:
+                int: Image node index `perm_map^steps(u_in)`.
+            """
+            cur_u = u_in
+            for _ in range(steps):
+                cur_u = perm_map[cur_u]
+            return cur_u
+
+        used_leg_b: set[int] = set()
+        tau_leg: dict[int, int] = {}
+        for idx_a, (u_a, q_a, rep_a) in enumerate(legs0):
+            u_img = _apply_perm_l(u_a, l_he)
+            target_b = idx_a
+            for idx_b, (u_b, q_b, rep_b) in enumerate(legs0):
+                if (
+                    idx_b not in used_leg_b
+                    and (u_b, q_b, rep_b) == (u_img, q_a, rep_a)
+                ):
+                    target_b = idx_b
+                    used_leg_b.add(idx_b)
+                    break
+            tau_leg[idx_a] = target_b
+
+        vis_leg: set[int] = set()
+        leg_cycles: list[tuple[int, ...]] = []
+        for idx_a in range(len(legs0)):
+            if idx_a not in vis_leg:
+                c_l: list[int] = []
+                cur_l = idx_a
+                while cur_l not in vis_leg:
+                    vis_leg.add(cur_l)
+                    c_l.append(cur_l)
+                    cur_l = tau_leg[cur_l]
+                leg_cycles.append(tuple(c_l))
+
+        leg_base_chars: list[tuple[sp.Expr, sp.Expr, list[sp.Symbol], int]] = []
+        for c_l in leg_cycles:
+            a0 = c_l[0]
+            u_a, q_a, rep_a = legs0[a0]
+            d_c = len(c_l)
+            na_a, x_a = _get_node_vars(u_a)
+            data_a = quiver.graph.nodes[u_a]["data"]
+            alg_a = data_a.algebra
+            eps_a = data_a.epsilon
+            dim_a = data_a.N
+            fam_a = _get_cartan_fam(alg_a, eps_a)
+            rk_a = dim_a - 1 if alg_a in ("U", "SU") else data_a.rank
+            cyc_a = node_to_cycle[u_a]
+            is_om_a = cyc_sector.get(cyc_a, 0) == 1
+            s_c = (
+                d_c * l_he
+                if data_a.is_flavor
+                else (d_c * l_he) // len(cyc_a)
+            )
+            vars_a = [v for v in na_a if isinstance(v, sp.Symbol)] + (
+                [x_a] if isinstance(x_a, sp.Symbol) else []
+            )
+            chi_pos = _node_rep_character(
+                alg_a,
+                fam_a,
+                rk_a,
+                eps_a,
+                dim_a,
+                na_a,
+                x_a,
+                rep_a,
+                int(q_a),
+                slansky,
+                is_o_minus=is_om_a,
+                conjugate=False,
+            )
+            chi_neg = (
+                sp.Integer(0)
+                if matter_he == "half"
+                else _node_rep_character(
+                    alg_a,
+                    fam_a,
+                    rk_a,
+                    eps_a,
+                    dim_a,
+                    na_a,
+                    x_a,
+                    rep_a,
+                    int(q_a),
+                    slansky,
+                    is_o_minus=is_om_a,
+                    conjugate=True,
+                )
+            )
+            leg_base_chars.append((chi_pos, chi_neg, vars_a, s_c))
+
+        if all(len(c_l) == 1 for c_l in leg_cycles):
+            t_pos = sp.Integer(1)
+            t_neg = sp.Integer(1)
+            for chi_pos, chi_neg, vars_a, s_c in leg_base_chars:
+                t_pos *= _scale_char(chi_pos, vars_a, s_c)
+                if matter_he != "half":
+                    t_neg *= _scale_char(chi_neg, vars_a, s_c)
+            he_expr = (
+                mult_he * t_pos
+                if matter_he == "half"
+                else mult_he * (t_pos + t_neg)
+            )
+            he_expr = prepare_expr(he_expr)
+            if he_expr != 0:
+                pe_he = _pe_with_ortho_sign(
+                    he_expr,
+                    actual_vars,
+                    t_power=l_he,
+                    num_vars=num_vars,
+                    order_2x=2 * order,
+                    max_terms=max_terms,
+                    poly_min_free_gb=poly_min_free_gb,
+                )
+                factors.append(pe_he)
+        else:
+            order_2x = 2 * order
+            l_coeffs = [defaultdict(float) for _ in range(order_2x + 1)]
+            for m_pow in range(1, order_2x // l_he + 1):
+                deg = m_pow * l_he
+                tr_pos = sp.Integer(1)
+                tr_neg = sp.Integer(1)
+                for c_l, (chi_pos, chi_neg, vars_a, s_c) in zip(
+                    leg_cycles, leg_base_chars, strict=False
+                ):
+                    d_c = len(c_l)
+                    g_cd = math.gcd(m_pow, d_c)
+                    scale_p = (m_pow // g_cd) * s_c
+                    sc_pos = _scale_char(chi_pos, vars_a, scale_p)
+                    tr_pos *= sc_pos**g_cd
+                    if matter_he != "half":
+                        sc_neg = _scale_char(chi_neg, vars_a, scale_p)
+                        tr_neg *= sc_neg**g_cd
+                tr_tot = (
+                    mult_he * tr_pos
+                    if matter_he == "half"
+                    else mult_he * (tr_pos + tr_neg)
+                )
+                tr_tot = prepare_expr(tr_tot)
+                if (
+                    hasattr(tr_tot, "free_symbols")
+                    and _W_ORTHO_SIGN in tr_tot.free_symbols
+                ):
+                    tr_tot = tr_tot.subs(_W_ORTHO_SIGN, -1)
+                if tr_tot == 0:
+                    continue
+                p_m = PolySeries.from_sympy(
+                    tr_tot,
+                    actual_vars,
+                    t_power=1,
+                    num_vars=num_vars,
+                    order=1,
+                    max_terms=max_terms,
+                )
+                for p_key, c_val in p_m.coeffs[1].items():
+                    c_real = (
+                        float(c_val.real)
+                        if isinstance(c_val, complex)
+                        else float(c_val)
+                    )
+                    l_coeffs[deg][p_key] += c_real / m_pow
+
+            _add = operator.add
+            a_coeffs = [defaultdict(float) for _ in range(order_2x + 1)]
+            a_coeffs[0][tuple([0] * num_vars)] = 1.0
+            for n_deg in range(1, order_2x + 1):
+                tgt = a_coeffs[n_deg]
+                for k_deg in range(1, n_deg + 1):
+                    l_k = l_coeffs[k_deg]
+                    a_nk = a_coeffs[n_deg - k_deg]
+                    if not l_k or not a_nk:
+                        continue
+                    for p_l, c_l_val in l_k.items():
+                        for p_a, c_a_val in a_nk.items():
+                            key_p = tuple(map(_add, p_l, p_a))
+                            tgt[key_p] += k_deg * c_l_val * c_a_val
+                for p_key in list(tgt.keys()):
+                    tgt[p_key] /= n_deg
+            pe_he = PolySeries(
+                [dict(c) for c in a_coeffs],
+                order_2x,
+                poly_min_free_gb,
+                max_terms,
+            )
+            pe_he.prune_tol()
+            factors.append(pe_he)
+
     # 3. Gauge Cycles (Vector multiplets & Haar measure)
     for cyc in gauge_cycles:
         rep = cyc[0]
@@ -2290,7 +2869,10 @@ def _evaluate_hs_higgs_twisted_element(
             rk_n,
             eps,
             na_vars_g,
-            not (cyc == decouple_cycle and k_c == 1),
+            not (
+                (cyc == decouple_cycle and k_c == 1)
+                or cyc in constrained_u1_cycles
+            ),
             slansky,
             is_om_cyc,
         )
@@ -2484,6 +3066,8 @@ def _average_twisted_hs_higgs(
     slansky: bool = False,
     decoupling_node=None,
     double_charge: bool = False,
+    ungauge_mode: str = "standard",
+    lattice_constraints: Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
 ):
@@ -2518,6 +3102,11 @@ def _average_twisted_hs_higgs(
             or boolean flag for overall U(1) decoupling. Defaults to None.
         double_charge (bool, optional): If True, rescales `t^(1/2) -> t`.
             Defaults to False.
+        ungauge_mode (str, optional): Overall U(1) ungauging scheme
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant constraints on `U(N)` gauge factors. Defaults
+            to `None`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
             (`UserWarning`) when returning `None` or when `decoupling_node`
             breaks wreathed symmetry. Defaults to `True`.
@@ -2526,6 +3115,9 @@ def _average_twisted_hs_higgs(
         SeriesResult | list | None: The wreathed Higgs branch Hilbert series,
             or `None` when the quiver is non-Lagrangian or not completely
             Higgsed.
+
+    Raises:
+        ValueError: If `ungauge_mode` is not `"standard"` or `"fixed-charge"`.
     """
     import multiprocessing as mp
 
@@ -2533,6 +3125,13 @@ def _average_twisted_hs_higgs(
 
     from mqtools.hilbert_series.utils.factorization import get_best_cut_vertex
     from mqtools.physics import _diagnose_higgs_branch
+
+    um_norm = str(ungauge_mode or "standard").strip().lower()
+    if um_norm not in ("standard", "fixed-charge", "fixed_charge"):
+        raise ValueError(
+            f"Unknown ungauge_mode={ungauge_mode!r}; expected 'standard' or "
+            "'fixed-charge'."
+        )
 
     hb_val, hb_reason = _diagnose_higgs_branch(quiver)
     if hb_val is None:
@@ -2655,6 +3254,8 @@ def _average_twisted_hs_higgs(
                     slansky=slansky,
                     decoupling_node=eff_decouple,
                     global_flavor_rep=global_flavor_rep,
+                    ungauge_mode=ungauge_mode,
+                    lattice_constraints=lattice_constraints,
                 )
             )
             class_cache[c_key] = (res_g, f_vars, node_fugs, is_ref)

@@ -31,8 +31,17 @@ def compute_connection(quiver: Quiver) -> int:
     for _, node_data in quiver.graph.nodes(data=True):
         node_data["data"].cluster = None
 
+    from .physics import _get_quiver_hyperedges
+
+    conn_g = quiver.graph.copy()
+    for he in _get_quiver_hyperedges(quiver):
+        he_nodes = he["nodes"]
+        for i_a in range(len(he_nodes)):
+            for i_b in range(i_a + 1, len(he_nodes)):
+                conn_g.add_edge(he_nodes[i_a], he_nodes[i_b])
+
     cluster_id = 0
-    for component in nx.connected_components(quiver.graph):
+    for component in nx.connected_components(conn_g):
         for node_idx in component:
             quiver.graph.nodes[node_idx]["data"].cluster = str(cluster_id)
         cluster_id += 1
@@ -187,6 +196,21 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
             )
             dg.add_edge(u, v, weight=tuple(uv_ch))
             dg.add_edge(v, u, weight=tuple(vu_ch))
+
+    for he_idx, he in enumerate(graph.graph.get("hyperedges", [])):
+        he_nodes = he.get("nodes", ())
+        if not all(u in graph for u in he_nodes):
+            continue
+        he_hub = ("__hyperedge__", he_idx)
+        dg.add_node(
+            he_hub,
+            data=None,
+            hyperedge_spec=(int(he["multiplicity"]), str(he["matter"])),
+        )
+        for a, u_a in enumerate(he_nodes):
+            leg_w = ("__he_leg__", int(he["charges"][a]), str(he["reps"][a]))
+            dg.add_edge(u_a, he_hub, weight=leg_w)
+            dg.add_edge(he_hub, u_a, weight=leg_w)
     return dg
 
 
@@ -269,9 +293,60 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
                     g_hash.add_edge(u, sub_node, weight=f"q_{abs(q_u)}")
                     g_hash.add_edge(v, sub_node, weight=f"q_{abs(q_v)}")
 
+    for he_idx, he in enumerate(quiver.graph.graph.get("hyperedges", [])):
+        he_nodes = he.get("nodes", ())
+        if not all(u in quiver.graph for u in he_nodes):
+            continue
+        he_hub = ("__hyperedge__", he_idx)
+        g_hash.add_node(
+            he_hub,
+            label=f"__he_{he['multiplicity']}_{he['matter']}__",
+        )
+        for a, u_a in enumerate(he_nodes):
+            g_hash.add_edge(
+                u_a,
+                he_hub,
+                weight=f"he_{he['charges'][a]}_{he['reps'][a]}",
+            )
+
     return nx.weisfeiler_lehman_graph_hash(
         g_hash, node_attr="label", edge_attr="weight"
     )
+
+
+def _match_quiver_or_hyperedge_node(
+    d1: dict[str, Any], d2: dict[str, Any], include_rebalancing: bool = True
+) -> bool:
+    """Compare two node attribute dicts in `_to_directed_charge_graph`.
+
+    Args:
+        d1 (dict[str, Any]): First node attribute dictionary.
+        d2 (dict[str, Any]): Second node attribute dictionary.
+        include_rebalancing (bool, optional): Whether to compare
+            `is_rebalancing` on `QuiverNode` instances. Defaults to True.
+
+    Returns:
+        bool: True if both nodes represent equivalent quiver or hyperedge nodes.
+    """
+    nd1 = d1.get("data")
+    nd2 = d2.get("data")
+    if nd1 is None or nd2 is None:
+        return (
+            nd1 is None
+            and nd2 is None
+            and d1.get("hyperedge_spec") == d2.get("hyperedge_spec")
+        )
+    base_ok = (
+        nd1.rank == nd2.rank
+        and getattr(nd1, "N", nd1.rank) == getattr(nd2, "N", nd2.rank)
+        and getattr(nd1, "algebra", "U") == getattr(nd2, "algebra", "U")
+        and getattr(nd1, "global_form", None)
+        == getattr(nd2, "global_form", None)
+        and nd1.is_flavor == nd2.is_flavor
+    )
+    if include_rebalancing:
+        return base_ok and nd1.is_rebalancing == nd2.is_rebalancing
+    return base_ok
 
 
 def are_isomorphic(
@@ -297,36 +372,13 @@ def are_isomorphic(
         return False
     dg1 = _to_directed_charge_graph(quiver1.graph)
     dg2 = _to_directed_charge_graph(quiver2.graph)
+    if dg1.number_of_nodes() != dg2.number_of_nodes():
+        return False
     return nx.is_isomorphic(
         dg1,
         dg2,
-        node_match=(
-            (
-                lambda d1, d2: (
-                    d1["data"].rank == d2["data"].rank
-                    and getattr(d1["data"], "N", d1["data"].rank)
-                    == getattr(d2["data"], "N", d2["data"].rank)
-                    and getattr(d1["data"], "algebra", "U")
-                    == getattr(d2["data"], "algebra", "U")
-                    and getattr(d1["data"], "global_form", None)
-                    == getattr(d2["data"], "global_form", None)
-                    and d1["data"].is_flavor == d2["data"].is_flavor
-                    and d1["data"].is_rebalancing == d2["data"].is_rebalancing
-                )
-            )
-            if include_rebalancing
-            else (
-                lambda d1, d2: (
-                    d1["data"].rank == d2["data"].rank
-                    and getattr(d1["data"], "N", d1["data"].rank)
-                    == getattr(d2["data"], "N", d2["data"].rank)
-                    and getattr(d1["data"], "algebra", "U")
-                    == getattr(d2["data"], "algebra", "U")
-                    and getattr(d1["data"], "global_form", None)
-                    == getattr(d2["data"], "global_form", None)
-                    and d1["data"].is_flavor == d2["data"].is_flavor
-                )
-            )
+        node_match=lambda d1, d2: _match_quiver_or_hyperedge_node(
+            d1, d2, include_rebalancing=include_rebalancing
         ),
         edge_match=lambda d1, d2: d1.get("weight", 1) == d2.get("weight", 1),
     )
@@ -1105,8 +1157,12 @@ def get_symmetries(quiver: Quiver) -> SymmetryGroup:
         """
         d1 = n1.get("data")
         d2 = n2.get("data")
-        if not d1 or not d2:
-            return True
+        if d1 is None or d2 is None:
+            return (
+                d1 is None
+                and d2 is None
+                and n1.get("hyperedge_spec") == n2.get("hyperedge_spec")
+            )
         return (
             d1.rank == d2.rank
             and getattr(d1, "N", d1.rank) == getattr(d2, "N", d2.rank)
@@ -1134,8 +1190,14 @@ def get_symmetries(quiver: Quiver) -> SymmetryGroup:
     )
 
     group_cycles = []
+    seen_cycles: set[tuple[tuple[int, ...], ...]] = set()
     nodes = list(quiver.graph.nodes())
     for mapping in matcher.isomorphisms_iter():
+        if any(
+            isinstance(k, tuple) != isinstance(v, tuple)
+            for k, v in mapping.items()
+        ):
+            continue
         visited = set()
         cycles = []
         for n in nodes:
@@ -1148,7 +1210,10 @@ def get_symmetries(quiver: Quiver) -> SymmetryGroup:
                     curr = mapping[curr]
                 if len(cycle) > 1:
                     cycles.append(tuple(cycle))
-        group_cycles.append(cycles)
+        key_c = tuple(cycles)
+        if key_c not in seen_cycles:
+            seen_cycles.add(key_c)
+            group_cycles.append(cycles)
 
     group_cycles.sort(key=lambda g: (len(g), g))
     return SymmetryGroup(group_cycles, nodes=nodes)

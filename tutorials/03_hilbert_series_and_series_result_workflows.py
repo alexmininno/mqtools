@@ -1164,3 +1164,126 @@ print(
     "  Refined PL[HB HS]([U(2)]-G2, order=2) = "
     f"{hs_hb_g2_ref.pl(order=2).unrefine()}"
 )
+
+# %% [markdown]
+# ### 4.6 Multi-Node Hyperedges, Fixed-Charge Ungauging & Lattice Constraints
+#
+# Both `coulomb_hs` and `higgs_hs` (including their `wreathed=True` and
+# `refined=True` modes) support three generalizations beyond standard edges
+# (`arXiv:2610.37766` Sec. 3.3):
+#
+# 1. **Fixed-charge $\text{U}(1)$ ungauging (`ungauge_mode="fixed-charge"`)**:
+#    Instead of pinning a single Cartan entry $m_{u_0, r_{u_0}} = 0$ on the
+#    decoupling node $u_0$ (`ungauge_mode="standard"`), `"fixed-charge"` keeps
+#    all $r_{u_0}$ Cartan fluxes on $u_0$ free in the Weyl chamber, restores the
+#    full $\text{U}(r_{u_0})$ Casimir factor multiplied by $(1 - t^2)$, and
+#    enforces the linear trace constraint $\sum_{a=1}^{r_{u_0}} m_{u_0, a} = 0$
+#    (equivalent on the Higgs branch to gauging $\text{SU}(r_{u_0}) \subset
+#    \text{U}(r_{u_0})$ by setting the baryonic $\text{U}(1)$ fugacity of $u_0$
+#    to $1$).
+# 2. **Linear determinant / magnetic trace constraints
+#    (`lattice_constraints`)**:
+#    Each constraint `{"nodes": [u_1, ...], "coefficients": [c_1, ...]}` (or
+#    `{"terms": [{"node": u_k, "coeff": c_k}, ...]}`) enforces
+#    $\sum_k c_k \sum_a m_{u_k, a} = 0$ on the magnetic flux lattice (and drops
+#    one constrained baryonic $\text{U}(1)$ torus integration on the Higgs
+#    branch when redundant).
+# 3. **Multi-node hyperedges (`hyperedges=[...]`)**:
+#    Evaluates arbitrary $k$-leg tensor-product hypermultiplets
+#    $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$ across the six canonical
+#    `Quiver` representations (`"fundamental"`, `"antifundamental"`,
+#    `"adjoint"`, `"antisymmetric"`, `"symmetric"`, `"determinant"`).
+#
+# > **Distinguishing Coulomb `discrete_gauging` from Higgs Discrete Flavor
+# > Integration**: The `discrete_gauging` parameter of `q.coulomb_hs(...)`
+# > averages the monopole formula over a simultaneous $\mathbb{Z}_2$ charge
+# > conjugation on unitary gauge nodes and reflection on an attached flavor node
+# > (illustrated in `06_wreathing_and_discrete_quotients.py`). By contrast,
+# > quotienting a Higgs branch by a finite flavor group $\Gamma \subset G_F$ is
+# > performed post-evaluation via Molien averaging on the refined series,
+# > `hs.integrate(group, fugacities=...)` (illustrated in
+# > `05_gauging_haar_measures_and_weyl_integration.py`).
+
+# %%
+# 1. Fixed-charge ungauging on U(2)-U(2) with weight 3 (2205.00013-table5-r1)
+q_fc = Quiver(["U(2)", "U(2)"], [(0, 1, 3)])
+cb_fc_unr = q_fc.coulomb_hs(
+    order=3, decoupling_node=0, ungauge_mode="fixed-charge", warn=False
+)
+cb_fc_ref = q_fc.coulomb_hs(
+    order=2,
+    decoupling_node=0,
+    ungauge_mode="fixed-charge",
+    refined=True,
+    warn=False,
+)
+hb_fc_unr = q_fc.higgs_hs(
+    order=3, decoupling_node=0, ungauge_mode="fixed-charge"
+)
+assert cb_fc_unr.to_list() == [1, 2, 11, 25]
+assert cb_fc_ref.unrefine() == q_fc.coulomb_hs(
+    order=2, decoupling_node=0, ungauge_mode="fixed-charge", warn=False
+)
+print("1. Fixed-charge U(1) ungauging on U(2) === U(2):")
+print(f"  CB HS (ungauge_mode='fixed-charge', order=3) = {cb_fc_unr}")
+print(f"  CB HS (refined=True, order=2)                = {cb_fc_ref}")
+print(f"  HB HS (ungauge_mode='fixed-charge', order=3) = {hb_fc_unr}")
+
+# 2. Determinant / lattice_constraints on U(2)-U(2) with parallel signed edges
+q_lc = Quiver(
+    ["U(2)", "U(2)"],
+    [(0, 1, ((2, 1, 1), (1, 1, -1)))],
+)
+constraints = [{"nodes": [0, 1], "coefficients": [1, -1]}]
+cb_lc_unr = q_lc.coulomb_hs(
+    order=3,
+    decoupling_node=False,
+    lattice_constraints=constraints,
+    warn=False,
+)
+cb_lc_ref = q_lc.coulomb_hs(
+    order=2,
+    decoupling_node=False,
+    lattice_constraints=constraints,
+    refined=True,
+    warn=False,
+)
+assert cb_lc_unr.to_list() == [1, 1, 6, 12]
+assert cb_lc_ref.unrefine() == q_lc.coulomb_hs(
+    order=2,
+    decoupling_node=False,
+    lattice_constraints=constraints,
+    warn=False,
+)
+print("\n2. Linear lattice_constraints on signed U(2)-U(2) (m_0 - m_1 = 0):")
+print(f"  CB HS (lattice_constraints, order=3) = {cb_lc_unr}")
+print(f"  CB HS (refined=True, order=2)        = {cb_lc_ref}")
+
+# 3. Trifundamental hyperedges on Coulomb and Higgs branches (unrefined/refined)
+q_tri_cb = Quiver(
+    ["U(1)", "U(1)", "U(1)"],
+    [(0, 1, 2), (1, 2, 2), (0, 2, 2)],
+    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 1, "charges": [1, 1, 1]}],
+)
+cb_tri_unr = q_tri_cb.coulomb_hs(order=3, decoupling_node=0, warn=False)
+cb_tri_ref = q_tri_cb.coulomb_hs(
+    order=2, decoupling_node=0, refined=True, warn=False
+)
+assert cb_tri_unr.to_list() == [1, 0, 2, 0, 3, 4, 6]
+assert cb_tri_ref.unrefine() == q_tri_cb.coulomb_hs(
+    order=2, decoupling_node=0, warn=False
+)
+
+q_tri_hb = Quiver(
+    ["U(1)", "U(1)", "[U(2)]"],
+    [],
+    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}],
+)
+hb_tri_unr = q_tri_hb.higgs_hs(order=3, decoupling_node=0)
+hb_tri_ref = q_tri_hb.higgs_hs(order=2, decoupling_node=0, refined=True)
+assert hb_tri_ref.unrefine() == q_tri_hb.higgs_hs(order=2, decoupling_node=0)
+print("\n3. Trifundamental hyperedges on Coulomb & Higgs branches:")
+print(f"  CB HS (U(1)^3 + trifund, order=3)           = {cb_tri_unr}")
+print(f"  HB HS (U(1)xU(1)x[U(2)], 2 trifunds, ord=3) = {hb_tri_unr}")
+print(f"  HB HS (refined=True, order=2)               = {hb_tri_ref}")
+

@@ -488,6 +488,27 @@ plot_quivers(
 # %% [markdown]
 # ### 3.2 McKay ADE Klein Singularities $\mathbb{C}^2 / \Gamma$
 #
+# > **Important Distinction: Three Types of Discrete Gauging in `mqtools`**
+# >
+# > Before projecting series over finite groups $\Gamma$, note how `mqtools`
+# > distinguishes three physically different discrete quotient operations:
+# > 1. **Flavor / Higgs-Branch Molien Projection (`hs.integrate(group, ...)` /
+# >    `integrate_series(...)`, Sections 3.2--3.3 below)**: Acts on a refined
+# >    Hilbert or character series $\mathcal{I}(\vec{z}; t)$ by substituting the
+# >    eigenvalues $(\lambda_1(g), \dots, \lambda_N(g))$ of $g \in \Gamma$
+# >    $\subset G_F$ into the flavor fugacities $\vec{z}$ and averaging via
+# >    Eq. (2).
+# > 2. **Coulomb-Branch Charge-Conjugation `discrete_gauging`
+# >    (`q.coulomb_hs(..., discrete_gauging=...)`, Tutorial 06 Block 4.3)**:
+# >    Acts inside the Coulomb-branch monopole formula by gauging a simultaneous
+# >    $\mathbb{Z}_2$ charge conjugation $m_u \mapsto -m_u$ on specified unitary
+# >    gauge nodes (folding their magnetic chambers to $m_{u,a} \ge 0$ with
+# >    $B/C/BC$ Casimir factors) and reflection on an attached flavor node.
+# > 3. **Quiver Automorphism Wreathing (`q.wreathed_hs(subgroup, ...)`,
+# >    Tutorial 06 Blocks 1--4)**: Gauges a graph permutation group
+# >    $\Gamma \le \operatorname{Aut}(\mathcal{Q})$ permuting identical quiver
+# >    nodes and edges on either the Coulomb or Higgs branch.
+#
 # Under the McKay correspondence, quotienting a free hypermultiplet
 # $\mathbb{C}^2$ with coordinate ring $\mathrm{PE}[(z_1 + z_2)\, t]$ by a
 # finite subgroup $\Gamma \subset \text{SU}(2)$ produces an ADE du Val Klein

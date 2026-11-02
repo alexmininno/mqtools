@@ -93,10 +93,11 @@ class Quiver(CoreQuiver):
     def __init__(
         self,
         node_list: list[QuiverNode | int | str | dict] | str,
-        edges_list: list[tuple[int, int] | tuple[int, int, int | tuple]]
+        edges_list: list[tuple[int, int] | tuple[int, int, int | tuple] | Any]
         | None = None,
         strict: bool = False,
         graph_type: str = "A",
+        hyperedges: Sequence[Any] | None = None,
     ) -> None:
         """Initializes the Quiver, computing node excesses and connectivity.
 
@@ -105,13 +106,17 @@ class Quiver(CoreQuiver):
                 specifications defining gauge algebras, ranks, and flavor
                 types, or a linear quiver string (e.g. `"[3]-(2)-(1)"`) when
                 `edges_list` is omitted.
-            edges_list (list[tuple] | None): Edge connections and associated
-                hypermultiplet multiplicities. Optional when `node_list` is a
-                string.
+            edges_list (list[tuple | Any] | None): Edge connections and
+                associated hypermultiplet multiplicities. Optional when
+                `node_list` is a string.
             strict (bool): If True, raises on underbalanced gauge
                 nodes. Defaults to False.
             graph_type (str): Dynkin classification or family identifier
                 (e.g., `'A'`, `'B'`, `'C'`, `'D'`). Defaults to `'A'`.
+            hyperedges (Sequence[Any] | None, optional): Optional sequence of
+                multi-node hyperedge specifications (e.g. trifundamental or
+                p-fundamental hypermultiplets or half-hypermultiplets).
+                Defaults to None.
         """
         if isinstance(node_list, str) and edges_list is None:
             parsed_nodes, parsed_edges = utils._parse_quiver_string(node_list)
@@ -120,11 +125,54 @@ class Quiver(CoreQuiver):
         elif edges_list is None:
             edges_list = []
 
-        super().__init__(node_list, edges_list, graph_type=graph_type)
+        super().__init__(
+            node_list,
+            edges_list,
+            graph_type=graph_type,
+            hyperedges=hyperedges,
+        )
         self.compute_excess()
         self.compute_connection()
 
         self.validate_excess(strict=strict)
+
+    def add_hyperedge(
+        self,
+        nodes: Sequence[int] | dict[str, Any],
+        multiplicity: int = 1,
+        charges: Sequence[int] | None = None,
+        matter: str = "full",
+        reps: Sequence[str | None] | None = None,
+    ) -> Quiver:
+        """Add a multi-node hypermultiplet or half-hypermultiplet hyperedge.
+
+        Args:
+            nodes (Sequence[int] | dict[str, Any]): Ordered sequence of `>= 2`
+                node indices `(u_1, ..., u_p)` or a full hyperedge dictionary.
+            multiplicity (int, optional): Number of copies of the hyperedge.
+                Defaults to 1.
+            charges (Sequence[int] | None, optional): Per-leg charges
+                `(q_1, ..., q_p)`. Defaults to `(1, ..., 1)`.
+            matter (str, optional): `"full"` for a full hypermultiplet or
+                `"half"` for a half-hypermultiplet. Defaults to `"full"`.
+            reps (Sequence[str | None] | None, optional): Per-leg
+                representation labels (`"fundamental"`, `"adjoint"`,
+                `"antisymmetric"`, `"symmetric"`, `"determinant"`, etc.).
+                Defaults to `("fundamental", ..., "fundamental")`.
+
+        Returns:
+            Quiver: `self` with updated excess numbers and connectivity.
+        """
+        super().add_hyperedge(
+            nodes,
+            multiplicity=multiplicity,
+            charges=charges,
+            matter=matter,
+            reps=reps,
+        )
+        self.compute_excess()
+        self.compute_connection()
+        return self
 
     @classmethod
     def from_string(
@@ -1156,7 +1204,10 @@ class Quiver(CoreQuiver):
                 n2.is_flavor,
             ):
                 return False
-        return sorted(self.edges) == sorted(other.edges)
+        return (
+            sorted(self.edges) == sorted(other.edges)
+            and self.hyperedges == other.hyperedges
+        )
 
     def hilbert_series(
         self,
@@ -1385,6 +1436,8 @@ class Quiver(CoreQuiver):
                 decoupling_node=decoupling_node,
                 double_charge=double_charge,
                 max_mem_gb=max_mem_gb,
+                ungauge_mode=kwargs.get("ungauge_mode", "standard"),
+                lattice_constraints=kwargs.get("lattice_constraints"),
                 warn=warn,
             )
             return (hs_cb, hs_hb)
