@@ -1098,13 +1098,14 @@ print(f"  HB HS (parallel U(1)-U(1)) = {hs_hb_par}")
 #     and dressing factors
 #     $P_{\mathfrak{g}}(t, m) = \prod_{i=1}^r (1 - t^{d_i(m)})^{-1}$ (graded
 #     by conformal dimension $\Delta$ when `double_charge=False`, the default).
-#     Because every semisimple (traceless) gauge group has $\mathrm{Tr}(\Phi)=0$,
-#     there is no degree-$1$ Casimir at $m=0$: its lowest Casimir invariant is
-#     the quadratic invariant $\mathrm{Tr}(\Phi^2)$ at $\Delta = 2$ ($t^2$). A
-#     linear $t^1$ ($\Delta = 1$) term therefore appears if and only if the
-#     minimal non-zero monopole has $\Delta(m_{\min}) = 1$ (e.g. `G2-[SO(7)]`
-#     with $7$ half-hypermultiplets, whereas `G2-[USp(8)]` has
-#     $\Delta(m_{\min}) = 2$ and starts at $1 + 2 t^2 + t^3 + \dots$).
+#     Because every semisimple (traceless) gauge group has
+#     $\mathrm{Tr}(\Phi) = 0$, there is no degree-$1$ Casimir at $m=0$: its
+#     lowest Casimir invariant is the quadratic invariant $\mathrm{Tr}(\Phi^2)$
+#     at $\Delta = 2$ ($t^2$). A linear $t^1$ ($\Delta = 1$) term therefore
+#     appears if and only if the minimal non-zero monopole has
+#     $\Delta(m_{\min}) = 1$ (e.g. `G2-[SO(7)]` with $7$ half-hypermultiplets,
+#     whereas `G2-[USp(8)]` has $\Delta(m_{\min}) = 2$ and starts at
+#     $1 + 2 t^2 + t^3 + \dots$).
 #   - On the **Higgs branch**, Molien--Weyl integration uses the exact
 #     positive-root Haar measure and fundamental/adjoint weight systems of
 #     `G2`, `F4`, `E6`, `E7`, and `E8`.
