@@ -46,6 +46,12 @@ _DEFAULT_MPL_USU_RGBA: tuple[float, float, float, float] = (
 )
 _DEFAULT_MPL_SO_RGBA: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 0.35)
 _DEFAULT_MPL_USP_RGBA: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 0.35)
+_DEFAULT_MPL_EXC_RGBA: tuple[float, float, float, float] = (
+    0.15,
+    0.70,
+    0.35,
+    0.35,
+)
 _OPAQUE_BLACK_RGBA: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0)
 
 
@@ -121,6 +127,10 @@ def _resolve_legend_family_specs(
     col_su = _apply_alpha_override(_DEFAULT_MPL_USU_RGBA, alpha_override)
     col_so = _apply_alpha_override(_DEFAULT_MPL_SO_RGBA, alpha_override)
     col_usp = _apply_alpha_override(_DEFAULT_MPL_USP_RGBA, alpha_override)
+    col_exc = _apply_alpha_override(_DEFAULT_MPL_EXC_RGBA, alpha_override)
+    exc_cols: dict[str, tuple[float, float, float, float]] = dict.fromkeys(
+        ("G2", "F4", "E6", "E7", "E8"), col_exc
+    )
 
     if isinstance(node_color, Mapping):
         parsed_map: dict[int | str, tuple[float, float, float, float]] = {}
@@ -134,8 +144,10 @@ def _resolve_legend_family_specs(
             )
         if "default" in parsed_map:
             col_u = col_su = col_so = col_usp = parsed_map["default"]
+            exc_cols = dict.fromkeys(exc_cols, parsed_map["default"])
         if "gauge" in parsed_map:
             col_u = col_su = col_so = col_usp = parsed_map["gauge"]
+            exc_cols = dict.fromkeys(exc_cols, parsed_map["gauge"])
         if "U/SU" in parsed_map:
             col_u = col_su = parsed_map["U/SU"]
         if "U" in parsed_map:
@@ -146,12 +158,16 @@ def _resolve_legend_family_specs(
             col_so = parsed_map["SO"]
         if "USp" in parsed_map:
             col_usp = parsed_map["USp"]
+        for ek in ("G2", "F4", "E6", "E7", "E8"):
+            if ek in parsed_map:
+                exc_cols[ek] = parsed_map[ek]
     elif isinstance(node_color, str) or _is_numeric_color_seq(node_color):
         unif = _apply_alpha_override(
             _parse_color_spec(node_color)[0],
             alpha_override,
         )
         col_u = col_su = col_so = col_usp = unif
+        exc_cols = dict.fromkeys(exc_cols, unif)
 
     split_u_su = col_u != col_su
     if split_u_su:
@@ -167,6 +183,8 @@ def _resolve_legend_family_specs(
             ("SO", col_so, "SO"),
             ("USp", col_usp, "USp"),
         ]
+    for ek in ("G2", "F4", "E6", "E7", "E8"):
+        specs.append((ek, exc_cols[ek], ek))
     return specs, split_u_su
 
 
@@ -663,23 +681,21 @@ def _format_node_plot_label(node_id: int, node: Any, label: str) -> Any:
         ValueError: If `label` is not a supported label mode.
     """
     mode = label.strip()
-    alg_disp = (
-        "Spin"
-        if getattr(node, "global_form", None) == "Spin"
-        else node.algebra
-    )
+    core_lbl = node.label.strip("[]")
     if mode == "N":
+        if node.algebra in ("G2", "F4", "E6", "E7", "E8"):
+            return core_lbl
         return node.N
     if mode == "rank":
         return node.rank
     if mode == "algebra":
-        return f"{alg_disp}({node.N})"
+        return core_lbl
     if mode == "index":
-        return f"#{node_id}: {alg_disp}({node.N})"
+        return f"#{node_id}: {core_lbl}"
     if mode == "excess":
         if node.is_flavor:
-            return f"{alg_disp}({node.N})"
-        return f"{alg_disp}({node.N})\ne={node.excess_number}"
+            return core_lbl
+        return f"{core_lbl}\ne={node.excess_number}"
     if mode == "excess_number":
         return (
             node.excess_number
@@ -898,6 +914,8 @@ def plot_quiver(
             base_rgba = _DEFAULT_MPL_SO_RGBA
         elif node.algebra == "USp":
             base_rgba = _DEFAULT_MPL_USP_RGBA
+        elif node.algebra in ("G2", "F4", "E6", "E7", "E8"):
+            base_rgba = _DEFAULT_MPL_EXC_RGBA
         else:
             base_rgba = _DEFAULT_MPL_USU_RGBA
         color_rgba = _apply_alpha_override(base_rgba, alpha_val)

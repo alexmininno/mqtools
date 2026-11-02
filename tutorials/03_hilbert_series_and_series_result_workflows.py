@@ -1018,7 +1018,7 @@ print(f"  ref_c2z2.unrefine().resum()   = {ref_c2z2.unrefine().resum()}")
 print(f"  ref_c2z2.pl(order=3)          = {ref_c2z2.pl(order=3)}")
 
 # %% [markdown]
-# ### 4.3 `Spin(N)` Gauge Nodes and Parallel Signed Unitary Edges
+# ### 4.4 `Spin(N)` Gauge Nodes and Parallel Signed Unitary Edges
 #
 # Both Coulomb- and Higgs-branch Hilbert series support:
 # - **`Spin(N)` gauge nodes**: Restricting the orthogonal coweight lattice to
@@ -1072,3 +1072,94 @@ assert hs_hb_par == hs_hb_so2
 print("\n2. Parallel Signed Unitary Edges ((1,1,1) + (1,1,-1)) vs SO(2)-SO(2):")
 print(f"  CB HS (parallel U(1)-U(1)) = {hs_cb_par}")
 print(f"  HB HS (parallel U(1)-U(1)) = {hs_hb_par}")
+
+# %% [markdown]
+# ### 4.5 Disconnected Orthogonal/Pin Global Forms and Exceptional Gauge Groups
+#
+# `mqtools` natively evaluates Coulomb- and Higgs-branch Hilbert series for:
+# - **Disconnected orthogonal & Pin global forms (`O`, `O+`, `O-`, `Pin+`,
+#   `Pin-`, and rank-$0$ `O(1)`)**:
+#   - On the **Coulomb branch**, gauging charge conjugation $\mathbb{Z}_2^C$
+#     averages the classical dressing factor (`O_+(2r+1)` vs `O_-(2r+1)`
+#     folded $C_r$/$BC_r$ root systems in odd $N$, and $\text{SO}(2r)$ vs
+#     folded $B_{r-1}$ stabilizer in even $N$ with $m_r = 0$) and weights each
+#     monopole flux by $(-1)^{\eta_{\text{eff}}\sum m}$ where
+#     $\eta_{\text{eff}} \equiv \eta_u + \sum_{v \sim u}\sum m_v \pmod 2$.
+#     For `Pin+(N)` and `Pin-(N)`, the integer-flux sector is restricted to
+#     even sum $\sum_a m_a \in 2\mathbb{Z}$ and the half-integer coset
+#     $m_a \in \mathbb{Z} + \tfrac{1}{2}$ is included (`arXiv:2505.03875`).
+#   - On the **Higgs branch**, disconnected `O(N)`, `O+(N)`, and `O-(N)` gauge
+#     nodes average the Molien--Weyl integrand over the connected (`SO(N)`) and
+#     improper (`O_-(N)`) components.
+# - **All five exceptional gauge groups (`G2`, `F4`, `E6`, `E7`, `E8`)**:
+#   - On the **Coulomb branch**, the monopole formula sums over dominant
+#     coweights in the fundamental Weyl chamber using the exact Weyl orbit
+#     stabilizer indices $|\mathcal{W}_{\mathfrak{g}}| / |\mathcal{W}_H(m)|$
+#     and dressing factors
+#     $P_{\mathfrak{g}}(t, m) = \prod_{i=1}^r (1 - t^{d_i(m)})^{-1}$ (graded
+#     by conformal dimension $\Delta$ when `double_charge=False`, the default).
+#     Because every semisimple (traceless) gauge group has $\mathrm{Tr}(\Phi)=0$,
+#     there is no degree-$1$ Casimir at $m=0$: its lowest Casimir invariant is
+#     the quadratic invariant $\mathrm{Tr}(\Phi^2)$ at $\Delta = 2$ ($t^2$). A
+#     linear $t^1$ ($\Delta = 1$) term therefore appears if and only if the
+#     minimal non-zero monopole has $\Delta(m_{\min}) = 1$ (e.g. `G2-[SO(7)]`
+#     with $7$ half-hypermultiplets, whereas `G2-[USp(8)]` has
+#     $\Delta(m_{\min}) = 2$ and starts at $1 + 2 t^2 + t^3 + \dots$).
+#   - On the **Higgs branch**, Molien--Weyl integration uses the exact
+#     positive-root Haar measure and fundamental/adjoint weight systems of
+#     `G2`, `F4`, `E6`, `E7`, and `E8`.
+
+# %%
+# 1. SO(3) / Spin(3) / O+(3) / O-(3) / Pin+(3) / Pin-(3) coupled to [USp(6)]
+ortho3_forms = ["SO(3)", "Spin(3)", "O+(3)", "O-(3)", "Pin+(3)", "Pin-(3)"]
+print("1. Orthogonal & Pin Global Forms on [USp(6)] (Coulomb, order=6):")
+for gf in ortho3_forms:
+    hs_gf = Quiver(f"{gf}-[USp(6)]").coulomb_hs(order=6)
+    print(f"  {gf:<8}-[USp(6)] : {hs_gf}")
+
+# Rank-0 O+(1) vs O-(1) charge-conjugation nodes coupled to USp(2)-[SO(6)]
+hs_o1_plus = Quiver("O+(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
+hs_o1_minus = Quiver("O-(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
+print(f"  O+(1)-USp(2)-[SO(6)] : {hs_o1_plus}")
+print(f"  O-(1)-USp(2)-[SO(6)] : {hs_o1_minus}")
+
+# Disconnected O(N) vs connected SO(N) on the Higgs branch
+hs_hb_so2_usp4 = Quiver("SO(2)-[USp(4)]").higgs_hs(order=4, refined=False)
+hs_hb_o2_usp4 = Quiver("O(2)-[USp(4)]").higgs_hs(order=4, refined=False)
+print("\n2. Disconnected O(2) vs Connected SO(2) on the Higgs Branch:")
+print(f"  HB HS (SO(2)-[USp(4)]) = {hs_hb_so2_usp4}")
+print(
+    f"  HB HS (O(2)-[USp(4)])  = {hs_hb_o2_usp4} "
+    "(baryonic invariants projected out)"
+)
+
+# 3. Exceptional Gauge Groups (G2, F4, E6, E7, E8) on the Coulomb Branch
+# Note: double_charge=False is the default (grading by t^Delta, as shown by odd
+# powers t^3, t^5). Semisimple groups have no degree-1 Casimir Tr(Phi) at m=0
+# (their quadratic Casimir Tr(Phi^2) sits at Delta=2, t^2), so a t^1 term only
+# appears when a non-zero monopole has Delta(m_min) = 1 (such as G2-[SO(7)]):
+exc_cb_benchmarks = [
+    ("G2-[SO(7)]", 4),
+    ("G2-[USp(8)]", 5),
+    ("F4-[U(3)]", 4),
+    ("E6-[U(4)]", 4),
+    ("E7-[USp(6)]", 4),
+    ("E8-[U(2)]", 4),
+]
+print("\n3. Exceptional Gauge Groups on the Coulomb Branch (G2..E8):")
+for q_str, ord_k in exc_cb_benchmarks:
+    hs_exc_cb = Quiver(q_str).coulomb_hs(order=ord_k)
+    print(f"  {q_str:<14} (order={ord_k}): {hs_exc_cb}")
+
+# 4. Exceptional G2 on the Higgs Branch (unrefined and refined)
+q_g2_u2 = Quiver("[U(2)]-G2")
+hs_hb_g2_unr = q_g2_u2.higgs_hs(order=3, refined=False)
+hs_hb_g2_ref = q_g2_u2.higgs_hs(order=2, refined=True)
+assert hs_hb_g2_ref.unrefine() == q_g2_u2.higgs_hs(order=2, refined=False)
+print("\n4. Exceptional G2 on the Higgs Branch ([U(2)]-G2):")
+print(f"  Unrefined HB HS ([U(2)]-G2, order=3) = {hs_hb_g2_unr}")
+print(f"  Refined   HB HS ([U(2)]-G2, order=2) = {hs_hb_g2_ref}")
+print(
+    "  Refined PL[HB HS]([U(2)]-G2, order=2) = "
+    f"{hs_hb_g2_ref.pl(order=2).unrefine()}"
+)

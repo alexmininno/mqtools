@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 
 
 _SELF_LOOP_REP_ALIASES: dict[str, str] = {
+    "fund": "fundamental",
+    "fundamental": "fundamental",
+    "antifund": "antifundamental",
+    "antifundamental": "antifundamental",
     "adj": "adjoint",
     "adjoint": "adjoint",
     "asym": "antisymmetric",
@@ -32,6 +36,24 @@ _SELF_LOOP_REP_ALIASES: dict[str, str] = {
     "det": "determinant",
     "determinant": "determinant",
 }
+
+_EXCEPTIONAL_DIM_G: dict[str, int] = {
+    "G2": 14,
+    "F4": 52,
+    "E6": 78,
+    "E7": 133,
+    "E8": 248,
+}
+
+_EXCEPTIONAL_EXCESS_SHIFT: dict[str, int] = {
+    "G2": 4,
+    "F4": 3,
+    "E6": 4,
+    "E7": 3,
+    "E8": 2,
+}
+
+_REAL_OR_PSEUDOREAL_ALGEBRAS = ("SO", "USp", "G2", "F4", "E7", "E8")
 
 
 def _normalize_self_loop_rep(rep: str | None) -> str | None:
@@ -78,7 +100,35 @@ def _unpack_self_loop_weight(
         `"antisymmetric"`, `"symmetric"`, `"determinant"`, or `None` when
         unspecified.
     """
-    _ = algebra
+    def _check_rep(r_val: str | None) -> str | None:
+        """Validate self-loop representation compatibility with `algebra`.
+
+        Args:
+            r_val (str | None): Normalized representation name or `None`.
+
+        Returns:
+            str | None: Validated representation name.
+
+        Raises:
+            ValueError: If `r_val == "determinant"` on a group with trivial
+                determinant (`SU`, `USp`, or exceptional algebras).
+        """
+        if r_val == "determinant" and algebra in (
+            "SU",
+            "USp",
+            "G2",
+            "F4",
+            "E6",
+            "E7",
+            "E8",
+        ):
+            raise ValueError(
+                f"Representation 'determinant' is not supported for algebra "
+                f"{algebra!r} (only U(N) and O(N) carry a non-trivial "
+                "determinant character)."
+            )
+        return r_val
+
     if (
         isinstance(w, (tuple, list))
         and len(w) > 0
@@ -88,20 +138,27 @@ def _unpack_self_loop_weight(
         if not channels:
             return 0, 1, None, False
         _, q0, rep0, tr0 = channels[0]
-        return sum(c[0] for c in channels), q0, rep0, tr0
+        return sum(c[0] for c in channels), q0, _check_rep(rep0), tr0
     if isinstance(w, dict):
         mult = int(
             w.get("weight", w.get("multiplicity", w.get("mult", 1)))
         )
         q_self = int(w.get("q", 1))
-        rep = _normalize_self_loop_rep(w.get("rep", w.get("kind")))
+        rep = _check_rep(
+            _normalize_self_loop_rep(w.get("rep", w.get("kind")))
+        )
         traceless = bool(w.get("traceless", False))
         return mult, q_self, rep, traceless
     if not isinstance(w, tuple):
         return int(w), 1, None, False
     if len(w) == 2:
         if isinstance(w[1], str):
-            return int(w[0]), 1, _normalize_self_loop_rep(w[1]), False
+            return (
+                int(w[0]),
+                1,
+                _check_rep(_normalize_self_loop_rep(w[1])),
+                False,
+            )
         q_self, mult = int(w[0]), int(w[1])
         return mult, q_self, None, False
     if len(w) == 3:
@@ -109,7 +166,7 @@ def _unpack_self_loop_weight(
             return (
                 int(w[0]),
                 1,
-                _normalize_self_loop_rep(w[1]),
+                _check_rep(_normalize_self_loop_rep(w[1])),
                 bool(w[2]),
             )
         return int(w[0]), int(w[1]), None, False
@@ -117,13 +174,13 @@ def _unpack_self_loop_weight(
         return (
             int(w[0]),
             int(w[1]),
-            _normalize_self_loop_rep(w[3]),
+            _check_rep(_normalize_self_loop_rep(w[3])),
             False,
         )
     return (
         int(w[0]),
         int(w[1]),
-        _normalize_self_loop_rep(w[3]),
+        _check_rep(_normalize_self_loop_rep(w[3])),
         bool(w[4]),
     )
 
@@ -482,6 +539,11 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
             ):
                 if rep == "determinant":
                     n_half += mult * abs(q_self)
+                elif rep in ("fundamental", "antifundamental"):
+                    if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS:
+                        n_half += 2 * mult * abs(q_self)
+                    else:
+                        n_half += mult * abs(q_self)
                 elif abs(q_self) > 1:
                     n_half += mult * abs(q_self) * node_data.N
                 elif node_data.algebra == "SO":
@@ -494,6 +556,22 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
                         n_half += 2 * mult * (node_data.N + 2)
                     else:
                         n_half += 2 * mult * max(0, node_data.N - 2)
+                elif node_data.algebra in _EXCEPTIONAL_EXCESS_SHIFT:
+                    scale_f = (
+                        2
+                        if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
+                        else 1
+                    )
+                    if rep == "symmetric":
+                        n_half += scale_f * mult * (node_data.N + 2)
+                    elif rep == "antisymmetric":
+                        n_half += scale_f * mult * max(0, node_data.N - 2)
+                    else:
+                        n_half += (
+                            scale_f
+                            * mult
+                            * _EXCEPTIONAL_EXCESS_SHIFT[node_data.algebra]
+                        )
                 elif rep == "antisymmetric":
                     n_half += mult * max(0, node_data.N - 1)
                 elif rep == "symmetric":
@@ -504,9 +582,9 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
                     n_half += 2 * mult * node_data.N
         else:
             neigh_eff_n = neigh_node.N
-            if node_data.algebra in ("SO", "USp") and neigh_node.algebra in (
-                "U",
-                "SU",
+            if (
+                node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
+                and neigh_node.algebra not in _REAL_OR_PSEUDOREAL_ALGEBRAS
             ):
                 neigh_eff_n = 2 * neigh_node.N
             for mult, q_node, _ in _unpack_edge_channels(
@@ -519,6 +597,12 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
         if node_data.algebra == "SO":
             return n_f - node_data.N + 1
         return n_f - node_data.N - 1
+    if node_data.algebra in _EXCEPTIONAL_EXCESS_SHIFT:
+        if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS:
+            n_f = n_half // 2 if n_half % 2 == 0 else 0.5 * n_half
+        else:
+            n_f = n_half
+        return n_f - _EXCEPTIONAL_EXCESS_SHIFT[node_data.algebra]
     if node_data.algebra == "SU":
         return n_half - 2 * node_data.N + 1
     return n_half - 2 * node_data.N
@@ -683,9 +767,9 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                     w, u, v, node_u.is_flavor, node_v.is_flavor
                 )
             )
-            if node_u.algebra in ("SO", "USp") and node_v.algebra in (
-                "SO",
-                "USp",
+            if (
+                node_u.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
+                and node_v.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
             ):
                 dim_h += 0.5 * mult * node_u.N * node_v.N
             else:
@@ -694,7 +778,9 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
     for i in quiver.graph.nodes():
         node = quiver.graph.nodes[i]["data"]
         if not node.is_flavor:
-            if node.algebra == "U":
+            if node.algebra in _EXCEPTIONAL_DIM_G:
+                dim_g = _EXCEPTIONAL_DIM_G[node.algebra]
+            elif node.algebra == "U":
                 dim_g = node.N**2
             elif node.algebra == "SU":
                 dim_g = (node.N**2 - 1) if node.N > 0 else 0
@@ -712,20 +798,27 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                 ):
                     if rep == "determinant":
                         nh_self += float(mult * (1 if node.N > 0 else 0))
-                    elif abs(q_self) > 1:
+                    elif (
+                        rep in ("fundamental", "antifundamental")
+                        or abs(q_self) > 1
+                    ):
                         nh_self += float(mult * node.N)
-                    elif node.algebra == "USp":
+                    elif node.algebra in ("USp", "E7"):
                         if rep == "antisymmetric":
                             nh_self += float(
                                 mult
                                 * (
-                                    node.rank * (2 * node.rank - 1)
+                                    node.N * (node.N - 1) // 2
                                     - (1 if traceless else 0)
                                 )
                             )
+                        elif rep == "symmetric":
+                            nh_self += float(
+                                mult * (node.N * (node.N + 1) // 2)
+                            )
                         else:
                             nh_self += float(mult * dim_g)
-                    elif node.algebra == "SO":
+                    elif node.algebra in ("SO", "G2", "F4", "E8"):
                         if rep == "symmetric":
                             nh_self += float(
                                 mult
@@ -733,6 +826,10 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                                     node.N * (node.N + 1) // 2
                                     - (1 if traceless else 0)
                                 )
+                            )
+                        elif rep == "antisymmetric" and node.algebra != "SO":
+                            nh_self += float(
+                                mult * (node.N * (node.N - 1) // 2)
                             )
                         else:
                             nh_self += float(mult * dim_g)
@@ -1041,7 +1138,7 @@ def classify_quiver(quiver: Quiver) -> str:
         node_data = node["data"]
         exc = node_data.excess_number
         if exc is not None and not node_data.is_flavor:
-            if node_data.algebra in ("SO", "USp"):
+            if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS:
                 if exc <= -1:
                     return "Bad"
                 if exc < 0:

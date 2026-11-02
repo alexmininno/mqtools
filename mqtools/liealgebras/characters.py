@@ -383,9 +383,11 @@ def adjoint_character(algebra, fugacities=None, slansky: bool = False):
         return SeriesResult(char_val, fugacities=fugs)
 
     if isinstance(algebra, str):
-        if algebra == "U1":
+        if algebra in ("U1", "D1"):
             fugs = _coerce_character_fugacities(fugacities, 1)
             return SeriesResult(sp.Integer(1), fugacities=fugs)
+        if algebra == "A0":
+            return SeriesResult(sp.Integer(0), fugacities=[])
         rs = RootSpace(algebra)
     else:
         rs = algebra
@@ -495,7 +497,7 @@ def haar_measure(
             vars_list = [
                 sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(r_val)
             ]
-            if r_val == 0:
+            if r_val == 0 or (fam == "D" and r_val == 1):
                 return SeriesResult(1, fugacities=vars_list), vars_list
             alg_str = f"{fam}{r_val}"
             rs = RootSpace(alg_str)
@@ -512,7 +514,7 @@ def haar_measure(
             return SeriesResult(measure, fugacities=vars_list), vars_list
 
         m_phys = re.fullmatch(
-            r"(SU|U|SO|SPIN|USP|SP)\s*(?:\(\s*(\d+)\s*\)|_?(\d+))",
+            r"(SU|U|SO|SPIN|O[+-]?|PIN[+-]?|USP|SP)\s*(?:\(\s*(\d+)\s*\)|_?(\d+))",
             s_clean,
             re.IGNORECASE,
         )
@@ -534,7 +536,7 @@ def haar_measure(
                     fugacity_prefix=fugacity_prefix,
                     slansky=slansky,
                 )
-            if kind in ("SO", "SPIN"):
+            if kind in ("SO", "SPIN", "O", "O+", "O-", "PIN", "PIN+", "PIN-"):
                 return haar_measure(
                     "SO",
                     n_val // 2,
@@ -556,8 +558,11 @@ def haar_measure(
     alg_up = algebra.upper()
     if alg_up == "USP":
         algebra = "USp"
-    elif alg_up == "SPIN":
+    elif alg_up in ("SPIN", "O", "O+", "O-", "PIN", "PIN+", "PIN-"):
         algebra = "SO"
+    elif alg_up in ("G2", "F4", "E6", "E7", "E8"):
+        rank = int(alg_up[1])
+        algebra = alg_up[0]
     else:
         algebra = alg_up
 
@@ -623,7 +628,7 @@ def haar_measure(
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
-        if rank == 0:
+        if rank == 0 or (epsilon == 0 and rank == 1):
             return SeriesResult(1, fugacities=vars_list), vars_list
 
         alg_fam = "B" if epsilon == 1 else "D"

@@ -285,6 +285,72 @@ plot_quivers(
 )
 
 # %% [markdown]
+# ### 1.4 Disconnected Orthogonal/Pin Global Forms and Exceptional Gauge Groups
+#
+# Beyond connected classical gauge algebras, `QuiverNode` and `Quiver` support:
+# - **Disconnected orthogonal and Pin global forms (`O(N)`, `O+(N)`, `O-(N)`,
+#   `Pin+(N)`, `Pin-(N)`, and rank-$0$ `O(1)`)**:
+#   Parsed directly from string tokens (such as `"O-(3)-[USp(6)]"`,
+#   `"Pin+(4)-USp(2)-[SO(4)]"`, or `"O+(1)-USp(2)-[SO(6)]"`) or via
+#   `global_form` and `discrete_theta` (`"+"` or `"-"`). Rank-$0$ nodes
+#   `O(1)`, `O+(1)`, `O-(1)`, `Pin+(1)`, and `Pin-(1)` represent pure
+#   $\mathbb{Z}_2$ charge-conjugation gauge nodes ($r = 0$, $N = 1$).
+# - **All five exceptional simple Lie algebras (`G2`, `F4`, `E6`, `E7`, `E8`)**:
+#   With Cartan ranks $r \in \{2, 4, 6, 7, 8\}$, fundamental representation
+#   dimensions $N \in \{7, 26, 27, 56, 248\}$, zero-weight multiplicities
+#   $\epsilon \in \{1, 2, 0, 0, 8\}$, and good-theory thresholds
+#   $N_f^{\text{good}} = \{4, 3, 4, 3, 2\}$. In `plot_quiver` / `plot_quivers`
+#   and `to_tikz`, exceptional nodes are styled in green.
+
+# %%
+# 1. Disconnected orthogonal, Pin, and rank-0 O(1) gauge nodes
+q_o3_minus = Quiver("O-(3)-[USp(6)]")
+q_pin4_plus = Quiver("Pin+(4)-USp(2)-[SO(4)]")
+q_o1_usp2 = Quiver("O+(1)-USp(2)-O-(1)-[SO(6)]")
+
+print("=== Disconnected Orthogonal & Pin Quivers ===")
+for q_ortho in (q_o3_minus, q_pin4_plus, q_o1_usp2):
+    nd0 = q_ortho.nodes[0]
+    print(
+        f"{str(q_ortho):<32} | node 0: label={nd0.label:<8} "
+        f"global_form={nd0.global_form:<5} theta={nd0.discrete_theta!s:<4} "
+        f"latex={nd0.latex}"
+    )
+
+# 2. All five exceptional gauge algebras (G2, F4, E6, E7, E8)
+exc_quivers = {
+    "G2-[USp(8)]": Quiver("G2-[USp(8)]"),
+    "F4-[U(3)]": Quiver("F4-[U(3)]"),
+    "E6-[U(4)]": Quiver("E6-[U(4)]"),
+    "E7-[USp(6)]": Quiver("E7-[USp(6)]"),
+    "E8-[U(2)]": Quiver("E8-[U(2)]"),
+    "G2-[USp(10)]-G2": Quiver("G2-[USp(10)]-G2"),
+}
+print("\n=== Exceptional Gauge Quivers (G2, F4, E6, E7, E8) ===")
+for name, q_exc in exc_quivers.items():
+    nd0 = q_exc.nodes[0]
+    print(
+        f"{name:<18} | r={nd0.rank}, N={nd0.N:<3}, eps={nd0.epsilon} | "
+        f"excess={nd0.excess_number:+d} ({q_exc.classification:<9}) | "
+        f"dim_cb={q_exc.dim_cb:<2}, dim_hb={q_exc.dim_hb:<3}"
+    )
+
+plot_quivers(
+    {
+        "O-(3)-[USp(6)]": q_o3_minus,
+        "Pin+(4)-USp(2)-[SO(4)]": q_pin4_plus,
+        "G2-[USp(8)]": exc_quivers["G2-[USp(8)]"],
+        "F4-[U(3)]": exc_quivers["F4-[U(3)]"],
+        "E6-[U(4)]": exc_quivers["E6-[U(4)]"],
+        "G2-[USp(10)]-G2": exc_quivers["G2-[USp(10)]-G2"],
+    },
+    cols=3,
+    label="algebra",
+    title="Block 1.4: Disconnected Orthogonal/Pin & Exceptional Gauge Quivers",
+    node_size=360,
+)
+
+# %% [markdown]
 # ## Block 2: Adjacency Matrix Construction and Round-Trip Mutation
 #
 # ### 2.1 Building Quivers via `Quiver.from_adjacency` and Matrix Round-Trips

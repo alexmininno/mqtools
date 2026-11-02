@@ -4,6 +4,7 @@ Evaluates the Molien--Weyl formula by computing matrix integrals over the
 compact gauge group using Haar measures and plethystic exponentials.
 """
 
+import itertools
 from collections.abc import Sequence
 from typing import Any
 
@@ -19,6 +20,374 @@ from mqtools.liealgebras.characters import (
 from mqtools.utils import _emit_user_warning
 
 from .utils import ResPoly, get_dynkin
+
+
+_DISCONNECTED_ORTHO_FORMS = frozenset({"O", "O+", "O-", "Pin+", "Pin-"})
+_EXCEPTIONAL_ALGEBRAS = frozenset({"G2", "F4", "E6", "E7", "E8"})
+_ORTHOSYMP_SELF_DUAL_ALGS = frozenset({"SO", "USp", "G2", "F4", "E7", "E8"})
+_W_ORTHO_SIGN = sp.Symbol("_w_ortho_sign")
+
+
+def _get_cartan_fam(algebra: str, epsilon: int) -> str:
+    """Map node algebra and orthogonal parity to Cartan family label.
+
+    Args:
+        algebra (str): Node Lie algebra label.
+        epsilon (int): Orthogonal parity indicator (`0` or `1`).
+
+    Returns:
+        str: Cartan family label (`"A"`, `"B"`, `"C"`, `"D"`, `"E"`,
+        `"F"`, or `"G"`).
+    """
+    if algebra in ("U", "SU"):
+        return "A"
+    if algebra == "USp":
+        return "C"
+    if algebra == "SO":
+        return "B" if epsilon == 1 else "D"
+    if algebra in _EXCEPTIONAL_ALGEBRAS:
+        return algebra[0]
+    return "A"
+
+
+def _pe_with_ortho_sign(
+    expr: sp.Expr,
+    actual_vars: list[sp.Symbol],
+    t_power: int,
+    num_vars: int,
+    order_2x: int,
+    max_terms: int,
+    poly_min_free_gb: float,
+) -> PolySeries:
+    """Evaluate `PE[expr * t^t_power]` with `_W_ORTHO_SIGN = -1`.
+
+    Decomposes `expr = expr_plus + _W_ORTHO_SIGN * expr_minus` into
+    `+1`-eigenvalue and `-1`-eigenvalue pieces, evaluating
+    `PE[expr_plus * t^t_power] * PEF[-expr_minus * t^t_power]`.
+
+    Args:
+        expr (sp.Expr): SymPy character polynomial over `actual_vars` and
+            optional `_W_ORTHO_SIGN`.
+        actual_vars (list[sp.Symbol]): Active continuous fugacity symbols.
+        t_power (int): Grading degree `d` of `t^d`.
+        num_vars (int): Length of `actual_vars`.
+        order_2x (int): Truncation degree in `t^(1/2)`.
+        max_terms (int): Maximum polynomial terms to retain.
+        poly_min_free_gb (float): Minimum free memory threshold in GB.
+
+    Returns:
+        PolySeries: Expanded Plethystic exponential factor.
+    """
+    if (
+        not hasattr(expr, "free_symbols")
+        or _W_ORTHO_SIGN not in expr.free_symbols
+    ):
+        f_s = PolySeries.from_sympy(
+            expr,
+            actual_vars,
+            t_power=t_power,
+            num_vars=num_vars,
+            order=order_2x,
+            max_terms=max_terms,
+        )
+        f_s.min_free_gb = poly_min_free_gb
+        pe_s = PolySeries._plethystic_exp(f_s, order_2x, num_vars)
+        pe_s.min_free_gb = poly_min_free_gb
+        return pe_s
+
+    e_pos = expr.subs(_W_ORTHO_SIGN, 1)
+    e_neg = expr.subs(_W_ORTHO_SIGN, -1)
+    expr_plus = sp.expand((e_pos + e_neg) / 2)
+    expr_minus = sp.expand((e_pos - e_neg) / 2)
+
+    out = PolySeries.from_scalar(
+        1.0, num_vars, order=order_2x, max_terms=max_terms
+    )
+    out.min_free_gb = poly_min_free_gb
+
+    if expr_plus != 0:
+        f_p = PolySeries.from_sympy(
+            expr_plus,
+            actual_vars,
+            t_power=t_power,
+            num_vars=num_vars,
+            order=order_2x,
+            max_terms=max_terms,
+        )
+        f_p.min_free_gb = poly_min_free_gb
+        pe_p = PolySeries._plethystic_exp(f_p, order_2x, num_vars)
+        pe_p.min_free_gb = poly_min_free_gb
+        out = out * pe_p
+
+    if expr_minus != 0:
+        f_m = PolySeries.from_sympy(
+            -expr_minus,
+            actual_vars,
+            t_power=t_power,
+            num_vars=num_vars,
+            order=order_2x,
+            max_terms=max_terms,
+        )
+        f_m.min_free_gb = poly_min_free_gb
+        pe_m = PolySeries._fermionic_exp(f_m, order_2x, num_vars)
+        pe_m.min_free_gb = poly_min_free_gb
+        out = out * pe_m
+
+    return out
+
+
+def _node_fund_character(
+    _alg: str,
+    fam: str,
+    rk: int,
+    eps: int,
+    na_vars: Sequence[sp.Expr],
+    rep_kind: str,
+    slansky: bool,
+    is_o_minus: bool = False,
+) -> sp.Expr:
+    """Return fundamental or antifundamental character for a quiver node.
+
+    Args:
+        _alg (str): Node Lie algebra family.
+        fam (str): Cartan family letter.
+        rk (int): Semi-simple Cartan rank.
+        eps (int): Orthogonal parity indicator (`0` or `1`).
+        na_vars (Sequence[sp.Expr]): Non-abelian fugacity symbols.
+        rep_kind (str): `"fundamental"` or `"antifundamental"`.
+        slansky (bool): Whether to use Slansky Dynkin label ordering.
+        is_o_minus (bool, optional): Whether the node is evaluated in its
+            disconnected `O_-(N)` component. Defaults to `False`.
+
+    Returns:
+        sp.Expr: Symbolic character polynomial.
+    """
+    if is_o_minus:
+        if eps == 1:
+            if rk <= 0:
+                return _W_ORTHO_SIGN
+            return (
+                _W_ORTHO_SIGN
+                * irrep_character(
+                    f"B{rk}",
+                    get_dynkin("B", rk, "fundamental", slansky=slansky),
+                    na_vars,
+                    slansky=slansky,
+                ).expr
+            )
+        if rk <= 1:
+            return 1 + _W_ORTHO_SIGN
+        return (
+            irrep_character(
+                f"C{rk - 1}",
+                get_dynkin("C", rk - 1, "fundamental", slansky=slansky),
+                na_vars,
+                slansky=slansky,
+            ).expr
+            + 1
+            + _W_ORTHO_SIGN
+        )
+    if rk <= 0:
+        return sp.Integer(1)
+    return irrep_character(
+        f"{fam}{rk}",
+        get_dynkin(fam, rk, rep_kind, slansky=slansky),
+        na_vars,
+        slansky=slansky,
+    ).expr
+
+
+def _node_adj_character(
+    alg: str,
+    fam: str,
+    rk: int,
+    eps: int,
+    na_vars: Sequence[sp.Expr],
+    include_u1: bool,
+    slansky: bool,
+    is_o_minus: bool = False,
+) -> sp.Expr:
+    """Return adjoint representation character for a quiver node.
+
+    Args:
+        alg (str): Node Lie algebra family.
+        fam (str): Cartan family letter.
+        rk (int): Semi-simple Cartan rank.
+        eps (int): Orthogonal parity indicator (`0` or `1`).
+        na_vars (Sequence[sp.Expr]): Non-abelian fugacity symbols.
+        include_u1 (bool): Whether to include the overall `u(1)` singlet on
+            unitary nodes.
+        slansky (bool): Whether to use Slansky Dynkin label ordering.
+        is_o_minus (bool, optional): Whether the node is evaluated in its
+            disconnected `O_-(N)` component. Defaults to `False`.
+
+    Returns:
+        sp.Expr: Symbolic adjoint character polynomial.
+    """
+    if is_o_minus:
+        if eps == 1:
+            if rk <= 0:
+                return sp.Integer(0)
+            return adjoint_character(f"B{rk}", na_vars, slansky=slansky).expr
+        if rk <= 1:
+            return _W_ORTHO_SIGN
+        c_rk = rk - 1
+        chi_f = irrep_character(
+            f"C{c_rk}",
+            get_dynkin("C", c_rk, "fundamental", slansky=slansky),
+            na_vars,
+            slansky=slansky,
+        ).expr
+        if c_rk == 1:
+            lam2_v = sp.Integer(1)
+        else:
+            dyn_asym = [0, 1] + [0] * (c_rk - 2)
+            if slansky:
+                from mqtools.liealgebras import dynkin_bourbaki_to_slansky
+
+                dyn_asym = list(
+                    dynkin_bourbaki_to_slansky(f"C{c_rk}", tuple(dyn_asym))
+                )
+            lam2_v = (
+                irrep_character(
+                    f"C{c_rk}", dyn_asym, na_vars, slansky=slansky
+                ).expr
+                + 1
+            )
+        return lam2_v + (1 + _W_ORTHO_SIGN) * chi_f + _W_ORTHO_SIGN
+
+    adj_u = sp.Integer(0)
+    if alg in ("U", "SU"):
+        if rk > 0:
+            adj_u += adjoint_character(f"A{rk}", na_vars, slansky=slansky).expr
+        if alg == "U" and include_u1:
+            adj_u += 1
+    elif alg == "USp" and rk > 0:
+        adj_u += adjoint_character(f"C{rk}", na_vars, slansky=slansky).expr
+    elif (alg == "SO" or alg in _EXCEPTIONAL_ALGEBRAS) and rk > 0:
+        adj_u += adjoint_character(
+            f"{fam}{rk}", na_vars, slansky=slansky
+        ).expr
+    return adj_u
+
+
+def _node_sym_character(
+    fam: str,
+    rk: int,
+    eps: int,
+    dim_n: int,
+    na_vars: Sequence[sp.Expr],
+    tr_s: bool,
+    slansky: bool,
+    is_o_minus: bool = False,
+) -> sp.Expr:
+    """Return rank-2 symmetric character on an orthogonal node.
+
+    Args:
+        fam (str): Cartan family letter (`"B"` or `"D"`).
+        rk (int): Orthogonal rank `floor(N / 2)`.
+        eps (int): Orthogonal parity `N mod 2`.
+        dim_n (int): Defining vector dimension `N`.
+        na_vars (Sequence[sp.Expr]): Non-abelian fugacity symbols.
+        tr_s (bool): Whether the singlet trace is removed.
+        slansky (bool): Whether to use Slansky Dynkin label ordering.
+        is_o_minus (bool, optional): Whether the node is evaluated in its
+            disconnected `O_-(N)` component. Defaults to `False`.
+
+    Returns:
+        sp.Expr: Symbolic symmetric tensor character polynomial.
+    """
+    if is_o_minus and eps == 0:
+        if rk <= 1:
+            return (1 if tr_s else 2) + _W_ORTHO_SIGN
+        c_rk = rk - 1
+        chi_f = irrep_character(
+            f"C{c_rk}",
+            get_dynkin("C", c_rk, "fundamental", slansky=slansky),
+            na_vars,
+            slansky=slansky,
+        ).expr
+        sym2_v = adjoint_character(f"C{c_rk}", na_vars, slansky=slansky).expr
+        return (
+            sym2_v
+            + (1 + _W_ORTHO_SIGN) * chi_f
+            + (1 if tr_s else 2)
+            + _W_ORTHO_SIGN
+        )
+
+    sym_u = sp.Integer(0)
+    if dim_n == 2 and rk >= 1:
+        sym_u += na_vars[0] ** 2 + na_vars[0] ** (-2)
+    elif dim_n >= 3 and rk >= 1:
+        dyn_fund = get_dynkin(fam, rk, "fundamental", slansky=slansky)
+        dyn_sym = [2 * d for d in dyn_fund]
+        sym_u += irrep_character(
+            f"{fam}{rk}",
+            dyn_sym,
+            na_vars,
+            slansky=slansky,
+        ).expr
+    if not tr_s and dim_n >= 1:
+        sym_u += 1
+    return sym_u
+
+
+def _node_haar_measure(
+    alg: str,
+    rank: int,
+    eps: int,
+    dim_n: int,
+    prefix: str,
+    slansky: bool,
+    is_o_minus: bool = False,
+) -> sp.Expr:
+    """Return the Weyl Haar measure polynomial for a gauge node or cycle.
+
+    Args:
+        alg (str): Node Lie algebra family.
+        rank (int): Node rank parameter.
+        eps (int): Orthogonal parity (`0` or `1`).
+        dim_n (int): Defining representation dimension `N`.
+        prefix (str): Fugacity variable prefix (e.g. `f"y{idx}"`).
+        slansky (bool): Whether to use Slansky Dynkin label ordering.
+        is_o_minus (bool, optional): Whether the node is evaluated in its
+            disconnected `O_-(N)` component. Defaults to `False`.
+
+    Returns:
+        sp.Expr: Symbolic Haar measure polynomial.
+    """
+    if is_o_minus:
+        if eps == 1:
+            if rank <= 0:
+                return sp.Integer(1)
+            h, _ = haar_measure(
+                "SO", rank, 1, fugacity_prefix=prefix, slansky=slansky
+            )
+            return h.expr
+        if rank <= 1:
+            return sp.Integer(1)
+        h, _ = haar_measure(
+            "USp", rank - 1, 0, fugacity_prefix=prefix, slansky=slansky
+        )
+        return h.expr
+
+    if alg in ("U", "SU"):
+        if dim_n > 1:
+            h, _ = haar_measure(
+                "SU", dim_n, eps, fugacity_prefix=prefix, slansky=slansky
+            )
+            return h.expr
+    elif alg in ("USp", "SO") and rank > 0:
+        h, _ = haar_measure(
+            alg, rank, eps, fugacity_prefix=prefix, slansky=slansky
+        )
+        return h.expr
+    elif alg in _EXCEPTIONAL_ALGEBRAS and rank > 0:
+        h, _ = haar_measure(
+            alg[0], rank, 0, fugacity_prefix=prefix, slansky=slansky
+        )
+        return h.expr
+    return sp.Integer(1)
 
 
 def _resolve_custom_flavor_syms(spec: Any, count: int) -> list[sp.Expr]:
@@ -76,11 +445,16 @@ def _scale_char(
         sp.Expr: Scaled SymPy character expression.
     """
     raw = expr.expr if isinstance(expr, SeriesResult) else expr
-    if power == 1 or not vars_list:
+    if power == 1:
         return raw
-    return raw.subs(
-        {v: v**power for v in vars_list if isinstance(v, sp.Symbol)}
-    )
+    subs_map = {v: v**power for v in vars_list if isinstance(v, sp.Symbol)}
+    if hasattr(raw, "free_symbols") and _W_ORTHO_SIGN in raw.free_symbols:
+        subs_map[_W_ORTHO_SIGN] = (
+            sp.Integer(1) if power % 2 == 0 else _W_ORTHO_SIGN
+        )
+    if not subs_map:
+        return raw
+    return raw.subs(subs_map)
 
 
 def _eliminate_gauge_vars(
@@ -187,6 +561,8 @@ def _evaluate_hs_higgs(
     double_charge: bool = False,
     *,
     warn: bool = True,
+    _ortho_comp_sector: dict[int, int] | None = None,
+    _return_raw_poly: bool = False,
 ):
     """Evaluates the Higgs branch Hilbert series via Molien--Weyl integration.
 
@@ -224,25 +600,33 @@ def _evaluate_hs_higgs(
             False.
         warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
             (`UserWarning`) when returning `None`. Defaults to `True`.
+        _ortho_comp_sector (dict[int, int] | None, optional): Internal mapping
+            `{node_idx: 0 | 1}` fixing the connected (`0`) or disconnected (`1`)
+            orthogonal component for each `O/Pin` gauge node. Defaults to
+            `None`.
+        _return_raw_poly (bool, optional): If `True`, return the projected
+            `(PolySeries, flavor_vars, node_fugacities, any_refined)` tuple
+            prior to final `SeriesResult` formatting. Defaults to `False`.
 
     Returns:
-        SeriesResult | list | None: The Hilbert series evaluated as a formal
-            expansion in the fugacity `t`, or `None` when the quiver is
+        SeriesResult | list | tuple | None: The Hilbert series evaluated as a
+            formal expansion in the fugacity `t`, or `None` when the quiver is
             non-Lagrangian or not completely Higgsed.
     """
     from mqtools.physics import _diagnose_higgs_branch
 
-    hb_val, hb_reason = _diagnose_higgs_branch(quiver)
-    if hb_val is None:
-        if hb_reason is not None:
-            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
-        return None
+    if _ortho_comp_sector is None:
+        hb_val, hb_reason = _diagnose_higgs_branch(quiver)
+        if hb_val is None:
+            if hb_reason is not None:
+                _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
+            return None
 
-    if verbose:
-        print(
-            f"Evaluating Higgs branch Hilbert series (order={order}, "
-            f"refined={refined})..."
-        )
+        if verbose:
+            print(
+                f"Evaluating Higgs branch Hilbert series (order={order}, "
+                f"refined={refined})..."
+            )
 
     sorted_indices = sorted(quiver.graph.nodes())
 
@@ -254,658 +638,715 @@ def _evaluate_hs_higgs(
         i for i in sorted_indices if quiver.graph.nodes[i]["data"].is_flavor
     ]
 
-    if isinstance(refined, (list, tuple, set)):
-        refined_flavor_set = {int(i) for i in refined} & set(
-            flavor_node_indices
-        )
-    elif refined or fugacities is not None:
-        refined_flavor_set = set(flavor_node_indices)
-    else:
-        refined_flavor_set = set()
+    disc_ortho_nodes = [
+        i
+        for i in gauge_node_indices
+        if getattr(quiver.graph.nodes[i]["data"], "global_form", None)
+        in _DISCONNECTED_ORTHO_FORMS
+    ]
 
-    if unrefine_nodes is not None:
-        if isinstance(unrefine_nodes, int):
-            refined_flavor_set.discard(unrefine_nodes)
-        else:
-            refined_flavor_set -= {int(i) for i in unrefine_nodes}
-
-    if isinstance(fugacities, dict):
-        for k, v in fugacities.items():
-            if v == 1 or v is False:
-                refined_flavor_set.discard(int(k))
-
-    any_refined = len(refined_flavor_set) > 0
-
-    is_enhanced_flavor = {}
-    for idx in flavor_node_indices:
-        neighbors = list(quiver.graph.neighbors(idx))
-        gauge_neighbors = [
-            n for n in neighbors if not quiver.graph.nodes[n]["data"].is_flavor
-        ]
-        if gauge_neighbors and all(
-            quiver.graph.nodes[n]["data"].N == 2
-            and quiver.graph.nodes[n]["data"].algebra == "SU"
-            for n in gauge_neighbors
+    if _ortho_comp_sector is None and disc_ortho_nodes:
+        n_sectors = 1 << len(disc_ortho_nodes)
+        total_series: PolySeries | None = None
+        flavor_vars_out: list[sp.Symbol] = []
+        node_fugacities_out: dict[int, tuple[sp.Symbol, ...]] = {}
+        any_refined_out = False
+        for comp_tuple in itertools.product(
+            (0, 1), repeat=len(disc_ortho_nodes)
         ):
-            is_enhanced_flavor[idx] = True
-        else:
-            is_enhanced_flavor[idx] = False
-
-    # 1. Setup Variables
-    gauge_vars = []
-    flavor_vars = []
-    unrefined_flavor_vars = []
-    node_to_vars = {}
-    node_fugacities: dict[int, tuple[sp.Symbol, ...]] = {}
-
-    # Normalize sequence fugacities if not a dict
-    seq_fugacities_map: dict[int, Any] = {}
-    if fugacities is not None and not isinstance(fugacities, dict):
-        if isinstance(fugacities, (list, tuple)) and len(fugacities) == len(
-            flavor_node_indices
-        ):
-            for f_idx, spec in zip(
-                flavor_node_indices, fugacities, strict=False
-            ):
-                seq_fugacities_map[f_idx] = spec
-                if spec == 1 or spec is False:
-                    refined_flavor_set.discard(f_idx)
-        elif len(flavor_node_indices) == 1:
-            seq_fugacities_map[flavor_node_indices[0]] = fugacities
-
-    for idx in sorted_indices:
-        data = quiver.graph.nodes[idx]["data"]
-        rank = data.rank
-        dim_n = data.N
-        algebra = data.algebra
-        is_enhanced = is_enhanced_flavor.get(idx, False)
-
-        alg_rank = dim_n - 1 if algebra in ("U", "SU") else rank
-
-        if alg_rank > 0 or (is_enhanced and dim_n > 0):
-            if is_enhanced:
-                na_vars = [sp.Symbol(f"yf{idx}_{i + 1}") for i in range(dim_n)]
-            else:
-                prefix = "yf" if data.is_flavor else "y"
-                na_vars = [
-                    sp.Symbol(f"{prefix}{idx}_{i + 1}") for i in range(alg_rank)
-                ]
-        else:
-            na_vars = []
-
-        if not is_enhanced:
-            if not data.is_flavor and algebra != "U":
-                u1_var = sp.Integer(1)
-            elif algebra == "U":
-                u1_var = (
-                    sp.Symbol(f"xf{idx}")
-                    if data.is_flavor
-                    else sp.Symbol(f"x{idx}")
-                )
-            else:
-                u1_var = sp.Integer(1)
-        else:
-            u1_var = sp.Integer(1)
-
-        if data.is_flavor:
-            node_syms = list(na_vars) + (
-                [u1_var] if isinstance(u1_var, sp.Symbol) else []
+            sector_map = dict(zip(disc_ortho_nodes, comp_tuple, strict=False))
+            sec_res, f_vars, node_fugs, is_ref = _evaluate_hs_higgs(
+                quiver,
+                order=order,
+                max_mem_gb=max_mem_gb,
+                max_terms=max_terms,
+                refined=refined,
+                unrefine_nodes=unrefine_nodes,
+                fugacities=fugacities,
+                as_list=False,
+                verbose=False,
+                slansky=slansky,
+                decoupling_node=decoupling_node,
+                double_charge=double_charge,
+                warn=warn,
+                _ortho_comp_sector=sector_map,
+                _return_raw_poly=True,
             )
-            custom_spec = None
-            if isinstance(fugacities, dict) and idx in fugacities:
-                custom_spec = fugacities[idx]
-            elif idx in seq_fugacities_map:
-                custom_spec = seq_fugacities_map[idx]
+            flavor_vars_out = f_vars
+            node_fugacities_out = node_fugs
+            any_refined_out = is_ref
+            total_series = (
+                sec_res if total_series is None else (total_series + sec_res)
+            )
+        assert total_series is not None
+        avg_series = (1.0 / n_sectors) * total_series
+        if _return_raw_poly:
+            return (
+                avg_series,
+                flavor_vars_out,
+                node_fugacities_out,
+                any_refined_out,
+            )
+        res = avg_series
+        actual_vars = flavor_vars_out if any_refined_out else []
+        flavor_vars = flavor_vars_out
+        node_fugacities = node_fugacities_out
+        any_refined = any_refined_out
+    else:
+        comp_sector = _ortho_comp_sector or {}
 
-            if custom_spec is not None and node_syms:
-                custom_syms = _resolve_custom_flavor_syms(
-                    custom_spec, len(node_syms)
-                )
-                if len(custom_syms) == len(node_syms):
-                    na_vars = custom_syms[: len(na_vars)]
-                    if isinstance(u1_var, sp.Symbol):
-                        u1_var = custom_syms[-1]
-                    node_syms = [
-                        s for s in custom_syms if isinstance(s, sp.Symbol)
-                    ]
-                elif len(custom_syms) == len(na_vars) and len(na_vars) > 0:
-                    na_vars = custom_syms
-                    node_syms = [
-                        s for s in custom_syms if isinstance(s, sp.Symbol)
-                    ] + ([u1_var] if isinstance(u1_var, sp.Symbol) else [])
-            if idx in refined_flavor_set and node_syms:
-                flavor_vars.extend(node_syms)
-                node_fugacities[idx] = tuple(node_syms)
-            else:
-                unrefined_flavor_vars.extend(node_syms)
+        if isinstance(refined, (list, tuple, set)):
+            refined_flavor_set = {int(i) for i in refined} & set(
+                flavor_node_indices
+            )
+        elif refined or fugacities is not None:
+            refined_flavor_set = set(flavor_node_indices)
         else:
-            gauge_vars.extend(na_vars)
-            if isinstance(u1_var, sp.Symbol):
-                gauge_vars.append(u1_var)
+            refined_flavor_set = set()
 
-        node_to_vars[idx] = (na_vars, u1_var)
+        if unrefine_nodes is not None:
+            if isinstance(unrefine_nodes, int):
+                refined_flavor_set.discard(unrefine_nodes)
+            else:
+                refined_flavor_set -= {int(i) for i in unrefine_nodes}
 
-    any_refined = len(flavor_vars) > 0
+        if isinstance(fugacities, dict):
+            for k, v in fugacities.items():
+                if v == 1 or v is False:
+                    refined_flavor_set.discard(int(k))
 
-    # U(1) decoupling early (whenever a cycle-consistent 1D abelian gauge
-    # subgroup decouples on an unframed pure unitary quiver, unless explicitly
-    # disabled by decoupling_node=False)
-    from mqtools.hilbert_series.branches.coulomb.utils import (
-        _select_auto_decoupling_node,
-    )
-    from mqtools.physics import (
-        _compute_gauge_lacing_ratios,
-        _has_decoupled_u1,
-        _unpack_edge_weight,
-    )
+        any_refined = len(refined_flavor_set) > 0
 
-    x_decouple = None
-    decouple_node_idx = None
-    should_decouple = (
-        decoupling_node is not False
-        and _has_decoupled_u1(quiver)
-        and bool(gauge_vars)
-    )
-    if should_decouple:
-        _, _, components = _compute_gauge_lacing_ratios(quiver)
-        consistent_nodes = {u for comp, ok in components if ok for u in comp}
-        if (
-            isinstance(decoupling_node, int)
-            and not isinstance(decoupling_node, bool)
-            and decoupling_node in node_to_vars
-            and decoupling_node in consistent_nodes
-        ):
-            _na_v, u1_v = node_to_vars[decoupling_node]
-            if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
-                x_decouple = u1_v
-                decouple_node_idx = decoupling_node
-        if x_decouple is None:
-            auto_idx = _select_auto_decoupling_node(quiver)
-            if auto_idx is not None and auto_idx in node_to_vars:
-                _na_v, u1_v = node_to_vars[auto_idx]
-                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
-                    x_decouple = u1_v
-                    decouple_node_idx = auto_idx
-        if x_decouple is None:
-            for idx in gauge_node_indices:
-                if idx not in consistent_nodes:
-                    continue
-                _na_v, u1_v = node_to_vars[idx]
-                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
-                    x_decouple = u1_v
-                    decouple_node_idx = idx
-                    break
-        if x_decouple:
-            gauge_vars.remove(x_decouple)
+        is_enhanced_flavor = {}
+        for idx in flavor_node_indices:
+            neighbors = list(quiver.graph.neighbors(idx))
+            gauge_neighbors = [
+                n
+                for n in neighbors
+                if not quiver.graph.nodes[n]["data"].is_flavor
+            ]
+            if gauge_neighbors and all(
+                quiver.graph.nodes[n]["data"].N == 2
+                and quiver.graph.nodes[n]["data"].algebra == "SU"
+                for n in gauge_neighbors
+            ):
+                is_enhanced_flavor[idx] = True
+            else:
+                is_enhanced_flavor[idx] = False
 
-    actual_vars = list(gauge_vars)
-    if any_refined:
-        actual_vars.extend(flavor_vars)
+        # 1. Setup Variables
+        gauge_vars = []
+        flavor_vars = []
+        unrefined_flavor_vars = []
+        node_to_vars = {}
+        node_fugacities = {}
 
-    var_to_idx = {v: i for i, v in enumerate(actual_vars)}
-    actual_by_name = {v.name: v for v in actual_vars}
-    num_vars = len(actual_vars)
+        # Normalize sequence fugacities if not a dict
+        seq_fugacities_map: dict[int, Any] = {}
+        if fugacities is not None and not isinstance(fugacities, dict):
+            if isinstance(fugacities, (list, tuple)) and len(fugacities) == len(
+                flavor_node_indices
+            ):
+                for f_idx, spec in zip(
+                    flavor_node_indices, fugacities, strict=False
+                ):
+                    seq_fugacities_map[f_idx] = spec
+                    if spec == 1 or spec is False:
+                        refined_flavor_set.discard(f_idx)
+            elif len(flavor_node_indices) == 1:
+                seq_fugacities_map[flavor_node_indices[0]] = fugacities
 
-    def prepare_expr(expr: sp.Expr | SeriesResult) -> sp.Expr:
-        """Substitute decoupled and unrefined fugacities and align symbols.
+        for idx in sorted_indices:
+            data = quiver.graph.nodes[idx]["data"]
+            rank = data.rank
+            dim_n = data.N
+            algebra = data.algebra
+            is_enhanced = is_enhanced_flavor.get(idx, False)
+            is_o_minus_idx = comp_sector.get(idx, 0) == 1
 
-        Args:
-            expr (sp.Expr | SeriesResult): Raw character or measure expression.
+            if algebra in ("U", "SU"):
+                alg_rank = dim_n - 1
+            elif is_o_minus_idx and data.epsilon == 0:
+                alg_rank = max(0, rank - 1)
+            else:
+                alg_rank = rank
 
-        Returns:
-            sp.Expr: Normalized SymPy expression over `actual_vars`.
-        """
-        raw = expr.expr if isinstance(expr, SeriesResult) else expr
-        if x_decouple:
-            raw = raw.subs(x_decouple, 1)
-        if unrefined_flavor_vars:
-            raw = raw.subs(dict.fromkeys(unrefined_flavor_vars, 1))
-        if not any_refined and flavor_vars:
-            raw = raw.subs(dict.fromkeys(flavor_vars, 1))
-        if hasattr(raw, "free_symbols") and raw.free_symbols:
-            rep = {
-                s: actual_by_name[s.name]
-                for s in raw.free_symbols
-                if s.name in actual_by_name and s != actual_by_name[s.name]
+            if alg_rank > 0 or (is_enhanced and dim_n > 0):
+                if is_enhanced:
+                    na_vars = [
+                        sp.Symbol(f"yf{idx}_{i + 1}") for i in range(dim_n)
+                    ]
+                else:
+                    prefix = "yf" if data.is_flavor else "y"
+                    na_vars = [
+                        sp.Symbol(f"{prefix}{idx}_{i + 1}")
+                        for i in range(alg_rank)
+                    ]
+            else:
+                na_vars = []
+
+            if not is_enhanced:
+                if not data.is_flavor and algebra != "U":
+                    u1_var = sp.Integer(1)
+                elif algebra == "U":
+                    u1_var = (
+                        sp.Symbol(f"xf{idx}")
+                        if data.is_flavor
+                        else sp.Symbol(f"x{idx}")
+                    )
+                else:
+                    u1_var = sp.Integer(1)
+            else:
+                u1_var = sp.Integer(1)
+
+            if data.is_flavor:
+                node_syms = list(na_vars) + (
+                    [u1_var] if isinstance(u1_var, sp.Symbol) else []
+                )
+                custom_spec = None
+                if isinstance(fugacities, dict) and idx in fugacities:
+                    custom_spec = fugacities[idx]
+                elif idx in seq_fugacities_map:
+                    custom_spec = seq_fugacities_map[idx]
+
+                if custom_spec is not None and node_syms:
+                    custom_syms = _resolve_custom_flavor_syms(
+                        custom_spec, len(node_syms)
+                    )
+                    if len(custom_syms) == len(node_syms):
+                        na_vars = custom_syms[: len(na_vars)]
+                        if isinstance(u1_var, sp.Symbol):
+                            u1_var = custom_syms[-1]
+                        node_syms = [
+                            s for s in custom_syms if isinstance(s, sp.Symbol)
+                        ]
+                    elif len(custom_syms) == len(na_vars) and len(na_vars) > 0:
+                        na_vars = custom_syms
+                        node_syms = [
+                            s for s in custom_syms if isinstance(s, sp.Symbol)
+                        ] + ([u1_var] if isinstance(u1_var, sp.Symbol) else [])
+                if idx in refined_flavor_set and node_syms:
+                    flavor_vars.extend(node_syms)
+                    node_fugacities[idx] = tuple(node_syms)
+                else:
+                    unrefined_flavor_vars.extend(node_syms)
+            else:
+                gauge_vars.extend(na_vars)
+                if isinstance(u1_var, sp.Symbol):
+                    gauge_vars.append(u1_var)
+
+            node_to_vars[idx] = (na_vars, u1_var)
+
+        any_refined = len(flavor_vars) > 0
+
+        # U(1) decoupling early (whenever a cycle-consistent 1D abelian gauge
+        # subgroup decouples on an unframed pure unitary quiver, unless
+        # explicitly disabled by decoupling_node=False)
+        from mqtools.hilbert_series.branches.coulomb.utils import (
+            _select_auto_decoupling_node,
+        )
+        from mqtools.physics import (
+            _compute_gauge_lacing_ratios,
+            _has_decoupled_u1,
+            _unpack_edge_weight,
+        )
+
+        x_decouple = None
+        decouple_node_idx = None
+        should_decouple = (
+            decoupling_node is not False
+            and _has_decoupled_u1(quiver)
+            and bool(gauge_vars)
+        )
+        if should_decouple:
+            _, _, components = _compute_gauge_lacing_ratios(quiver)
+            consistent_nodes = {
+                u for comp, ok in components if ok for u in comp
             }
-            if rep:
-                raw = raw.xreplace(rep)
-        return raw
+            if (
+                isinstance(decoupling_node, int)
+                and not isinstance(decoupling_node, bool)
+                and decoupling_node in node_to_vars
+                and decoupling_node in consistent_nodes
+            ):
+                _na_v, u1_v = node_to_vars[decoupling_node]
+                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                    x_decouple = u1_v
+                    decouple_node_idx = decoupling_node
+            if x_decouple is None:
+                auto_idx = _select_auto_decoupling_node(quiver)
+                if auto_idx is not None and auto_idx in node_to_vars:
+                    _na_v, u1_v = node_to_vars[auto_idx]
+                    if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                        x_decouple = u1_v
+                        decouple_node_idx = auto_idx
+            if x_decouple is None:
+                for idx in gauge_node_indices:
+                    if idx not in consistent_nodes:
+                        continue
+                    _na_v, u1_v = node_to_vars[idx]
+                    if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                        x_decouple = u1_v
+                        decouple_node_idx = idx
+                        break
+            if x_decouple:
+                gauge_vars.remove(x_decouple)
 
-    poly_min_free_gb = float(max_mem_gb)
+        actual_vars = list(gauge_vars)
+        if any_refined:
+            actual_vars.extend(flavor_vars)
 
-    # 2. Local Factors
-    factors = []
+        var_to_idx = {v: i for i, v in enumerate(actual_vars)}
+        actual_by_name = {v.name: v for v in actual_vars}
+        num_vars = len(actual_vars)
 
-    edges = list(quiver.graph.edges(data=True))
-    for u, v, data_edge in edges:
-        na_u, x_u = node_to_vars[u]
-        na_v, x_v = node_to_vars[v]
-        data_u = quiver.graph.nodes[u]["data"]
-        data_v = quiver.graph.nodes[v]["data"]
-        rank_u = data_u.rank
-        rank_v = data_v.rank
-        dim_u = data_u.N
-        dim_v = data_v.N
-        alg_u = data_u.algebra
-        alg_v = data_v.algebra
-        epsilon_u = data_u.epsilon
-        epsilon_v = data_v.epsilon
-
-        enh_u = is_enhanced_flavor.get(u, False)
-        enh_v = is_enhanced_flavor.get(v, False)
-
-        edge_expr = sp.Integer(0)
-
-        def get_fam(algebra: str, epsilon: int) -> str:
-            """Map node algebra and orthogonal parity to Cartan family label.
+        def prepare_expr(expr: sp.Expr | SeriesResult) -> sp.Expr:
+            """Substitute decoupled and unrefined fugacities and align symbols.
 
             Args:
-                algebra (str): Node Lie algebra label.
-                epsilon (int): Orthogonal parity indicator (0 or 1).
+                expr (sp.Expr | SeriesResult): Raw character or measure
+                    expression.
 
             Returns:
-                str: Cartan family label (`"A"`, `"B"`, `"C"`, or `"D"`).
+                sp.Expr: Normalized SymPy expression over `actual_vars`.
             """
-            if algebra in ("U", "SU"):
-                return "A"
-            if algebra == "USp":
-                return "C"
-            if algebra == "SO":
-                return "B" if epsilon == 1 else "D"
-            return "A"
+            raw = expr.expr if isinstance(expr, SeriesResult) else expr
+            if x_decouple:
+                raw = raw.subs(x_decouple, 1)
+            if unrefined_flavor_vars:
+                raw = raw.subs(dict.fromkeys(unrefined_flavor_vars, 1))
+            if not any_refined and flavor_vars:
+                raw = raw.subs(dict.fromkeys(flavor_vars, 1))
+            if hasattr(raw, "free_symbols") and raw.free_symbols:
+                rep = {
+                    s: actual_by_name[s.name]
+                    for s in raw.free_symbols
+                    if s.name in actual_by_name and s != actual_by_name[s.name]
+                }
+                if rep:
+                    raw = raw.xreplace(rep)
+            return raw
 
-        fam_u = get_fam(alg_u, epsilon_u)
-        fam_v = get_fam(alg_v, epsilon_v)
+        poly_min_free_gb = float(max_mem_gb)
 
-        rk_u = dim_u - 1 if alg_u in ("U", "SU") else rank_u
-        rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
+        # 2. Local Factors
+        factors = []
 
-        raw_weight = data_edge.get("weight", 1)
-        from mqtools.physics import (
-            _unpack_edge_channels,
-            _unpack_self_loop_channels,
-        )
+        edges = list(quiver.graph.edges(data=True))
+        for u, v, data_edge in edges:
+            na_u, x_u = node_to_vars[u]
+            na_v, x_v = node_to_vars[v]
+            data_u = quiver.graph.nodes[u]["data"]
+            data_v = quiver.graph.nodes[v]["data"]
+            rank_u = data_u.rank
+            rank_v = data_v.rank
+            dim_u = data_u.N
+            dim_v = data_v.N
+            alg_u = data_u.algebra
+            alg_v = data_v.algebra
+            epsilon_u = data_u.epsilon
+            epsilon_v = data_v.epsilon
+            is_om_u = comp_sector.get(u, 0) == 1
+            is_om_v = comp_sector.get(v, 0) == 1
 
-        if u == v:
-            for mult_s, q_s, rep_s, tr_s in _unpack_self_loop_channels(
-                raw_weight, alg_u
-            ):
-                if mult_s <= 0:
-                    continue
-                q_eff = abs(q_s)
-                if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
-                    q_eff = 2
-                if rep_s == "determinant" and alg_u in ("U", "SU"):
-                    q_det = q_eff if q_eff > 0 else 1
-                    edge_expr += mult_s * (
-                        x_u ** (-q_det * dim_u) + x_u ** (q_det * dim_u)
-                    )
-                elif q_eff > 1:
-                    term1 = x_u ** (-q_eff)
-                    term2 = x_u**q_eff
-                    if rk_u > 0:
-                        term1 *= irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u, rk_u, "fundamental", slansky=slansky
-                            ),
+            enh_u = is_enhanced_flavor.get(u, False)
+            enh_v = is_enhanced_flavor.get(v, False)
+
+            edge_expr = sp.Integer(0)
+
+            fam_u = _get_cartan_fam(alg_u, epsilon_u)
+            fam_v = _get_cartan_fam(alg_v, epsilon_v)
+
+            rk_u = dim_u - 1 if alg_u in ("U", "SU") else rank_u
+            rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
+
+            raw_weight = data_edge.get("weight", 1)
+            from mqtools.physics import (
+                _unpack_edge_channels,
+                _unpack_self_loop_channels,
+            )
+
+            if u == v:
+                for mult_s, q_s, rep_s, tr_s in _unpack_self_loop_channels(
+                    raw_weight, alg_u
+                ):
+                    if mult_s <= 0:
+                        continue
+                    q_eff = abs(q_s)
+                    if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
+                        q_eff = 2
+                    if rep_s == "determinant":
+                        if alg_u in ("U", "SU"):
+                            q_det = q_eff if q_eff > 0 else 1
+                            edge_expr += mult_s * (
+                                x_u ** (-q_det * dim_u) + x_u ** (q_det * dim_u)
+                            )
+                        elif alg_u == "SO":
+                            edge_expr += mult_s * 2 * (
+                                _W_ORTHO_SIGN if is_om_u else 1
+                            )
+                    elif q_eff > 1 or rep_s in (
+                        "fundamental",
+                        "antifundamental",
+                    ):
+                        q_f = q_eff if q_eff > 0 else 1
+                        term1 = x_u ** (-q_f) * _node_fund_character(
+                            alg_u,
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
                             na_u,
-                            slansky=slansky,
+                            "fundamental",
+                            slansky,
+                            is_om_u,
                         )
-                        term2 *= irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
+                        term2 = (x_u**q_f) * _node_fund_character(
+                            alg_u,
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
+                            na_u,
+                            "antifundamental",
+                            slansky,
+                            is_om_u,
+                        )
+                        edge_expr += mult_s * (term1 + term2)
+                    elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
+                        if dim_u == 2:
+                            edge_expr += mult_s * (x_u ** (-2) + x_u**2)
+                        elif dim_u >= 3:
+                            dyn_a = [0, 1] + [0] * (rk_u - 2)
+                            dyn_ac = [0] * (rk_u - 2) + [1, 0]
+                            if slansky:
+                                from mqtools.liealgebras import (
+                                    dynkin_bourbaki_to_slansky,
+                                )
+
+                                dyn_a = list(
+                                    dynkin_bourbaki_to_slansky(
+                                        f"A{rk_u}", tuple(dyn_a)
+                                    )
+                                )
+                                dyn_ac = list(
+                                    dynkin_bourbaki_to_slansky(
+                                        f"A{rk_u}", tuple(dyn_ac)
+                                    )
+                                )
+                            term1 = (x_u ** (-2)) * irrep_character(
+                                f"A{rk_u}", dyn_a, na_u, slansky=slansky
+                            )
+                            term2 = (x_u**2) * irrep_character(
+                                f"A{rk_u}", dyn_ac, na_u, slansky=slansky
+                            )
+                            edge_expr += mult_s * (term1 + term2)
+                    elif alg_u in ("U", "SU") and rep_s == "symmetric":
+                        if dim_u == 1:
+                            edge_expr += mult_s * (x_u ** (-2) + x_u**2)
+                        else:
+                            dyn_s = [2] + [0] * (rk_u - 1)
+                            dyn_sc = [0] * (rk_u - 1) + [2]
+                            if slansky:
+                                from mqtools.liealgebras import (
+                                    dynkin_bourbaki_to_slansky,
+                                )
+
+                                dyn_s = list(
+                                    dynkin_bourbaki_to_slansky(
+                                        f"A{rk_u}", tuple(dyn_s)
+                                    )
+                                )
+                                dyn_sc = list(
+                                    dynkin_bourbaki_to_slansky(
+                                        f"A{rk_u}", tuple(dyn_sc)
+                                    )
+                                )
+                            term1 = (x_u ** (-2)) * irrep_character(
+                                f"A{rk_u}", dyn_s, na_u, slansky=slansky
+                            )
+                            term2 = (x_u**2) * irrep_character(
+                                f"A{rk_u}", dyn_sc, na_u, slansky=slansky
+                            )
+                            edge_expr += mult_s * (term1 + term2)
+                    elif alg_u == "SO" and rep_s == "symmetric":
+                        sym_u = _node_sym_character(
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
+                            dim_u,
+                            na_u,
+                            tr_s,
+                            slansky,
+                            is_om_u,
+                        )
+                        edge_expr += mult_s * 2 * sym_u
+                    elif alg_u == "USp" and rep_s == "antisymmetric":
+                        asym_u = sp.Integer(0)
+                        if rk_u >= 2:
+                            dyn_asym = [0, 1] + [0] * (rk_u - 2)
+                            if slansky:
+                                from mqtools.liealgebras import (
+                                    dynkin_bourbaki_to_slansky,
+                                )
+
+                                dyn_asym = list(
+                                    dynkin_bourbaki_to_slansky(
+                                        f"C{rk_u}", tuple(dyn_asym)
+                                    )
+                                )
+                            asym_u += irrep_character(
+                                f"C{rk_u}",
+                                dyn_asym,
+                                na_u,
+                                slansky=slansky,
+                            )
+                        if not tr_s and rk_u >= 1:
+                            asym_u += 1
+                        edge_expr += mult_s * 2 * asym_u
+                    else:
+                        adj_u = _node_adj_character(
+                            alg_u,
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
+                            na_u,
+                            not tr_s,
+                            slansky,
+                            is_om_u,
+                        )
+                        edge_expr += mult_s * 2 * adj_u
+            elif enh_u and dim_v == 2 and alg_v == "SU":
+                mult_weight, _, _ = _unpack_edge_weight(
+                    raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+                )
+                char_f = irrep_character(
+                    f"D{dim_u}",
+                    get_dynkin("D", dim_u, "fundamental", slansky=slansky),
+                    na_u,
+                    slansky=slansky,
+                )
+                char_g = irrep_character(
+                    "A1",
+                    get_dynkin("A", 1, "fundamental", slansky=slansky),
+                    na_v,
+                    slansky=slansky,
+                )
+                edge_expr += mult_weight * char_f * char_g
+            elif enh_v and dim_u == 2 and alg_u == "SU":
+                mult_weight, _, _ = _unpack_edge_weight(
+                    raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+                )
+                char_f = irrep_character(
+                    f"D{dim_v}",
+                    get_dynkin("D", dim_v, "fundamental", slansky=slansky),
+                    na_v,
+                    slansky=slansky,
+                )
+                char_g = irrep_character(
+                    "A1",
+                    get_dynkin("A", 1, "fundamental", slansky=slansky),
+                    na_u,
+                    slansky=slansky,
+                )
+                edge_expr += mult_weight * char_f * char_g
+            else:
+                is_both_orthosymp = (
+                    alg_u in _ORTHOSYMP_SELF_DUAL_ALGS
+                    and alg_v in _ORTHOSYMP_SELF_DUAL_ALGS
+                )
+                for mult_e, q_u, q_v in _unpack_edge_channels(
+                    raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+                ):
+                    if mult_e <= 0:
+                        continue
+                    if is_both_orthosymp:
+                        term = (
+                            (x_u**q_u)
+                            * (x_v**q_v)
+                            * _node_fund_character(
+                                alg_u,
                                 fam_u,
                                 rk_u,
-                                "antifundamental",
-                                slansky=slansky,
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                    edge_expr += mult_s * (term1 + term2)
-                elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
-                    if dim_u == 2:
-                        edge_expr += mult_s * (x_u ** (-2) + x_u**2)
-                    elif dim_u >= 3:
-                        dyn_a = [0, 1] + [0] * (rk_u - 2)
-                        dyn_ac = [0] * (rk_u - 2) + [1, 0]
-                        if slansky:
-                            from mqtools.liealgebras import (
-                                dynkin_bourbaki_to_slansky,
+                                epsilon_u,
+                                na_u,
+                                "fundamental",
+                                slansky,
+                                is_om_u,
                             )
-
-                            dyn_a = list(
-                                dynkin_bourbaki_to_slansky(
-                                    f"A{rk_u}", tuple(dyn_a)
-                                )
+                            * _node_fund_character(
+                                alg_v,
+                                fam_v,
+                                rk_v,
+                                epsilon_v,
+                                na_v,
+                                "fundamental",
+                                slansky,
+                                is_om_v,
                             )
-                            dyn_ac = list(
-                                dynkin_bourbaki_to_slansky(
-                                    f"A{rk_u}", tuple(dyn_ac)
-                                )
-                            )
-                        term1 = (x_u ** (-2)) * irrep_character(
-                            f"A{rk_u}", dyn_a, na_u, slansky=slansky
                         )
-                        term2 = (x_u**2) * irrep_character(
-                            f"A{rk_u}", dyn_ac, na_u, slansky=slansky
-                        )
-                        edge_expr += mult_s * (term1 + term2)
-                elif alg_u in ("U", "SU") and rep_s == "symmetric":
-                    if dim_u == 1:
-                        edge_expr += mult_s * (x_u ** (-2) + x_u**2)
+                        edge_expr += mult_e * term
                     else:
-                        dyn_s = [2] + [0] * (rk_u - 1)
-                        dyn_sc = [0] * (rk_u - 1) + [2]
-                        if slansky:
-                            from mqtools.liealgebras import (
-                                dynkin_bourbaki_to_slansky,
-                            )
-
-                            dyn_s = list(
-                                dynkin_bourbaki_to_slansky(
-                                    f"A{rk_u}", tuple(dyn_s)
-                                )
-                            )
-                            dyn_sc = list(
-                                dynkin_bourbaki_to_slansky(
-                                    f"A{rk_u}", tuple(dyn_sc)
-                                )
-                            )
-                        term1 = (x_u ** (-2)) * irrep_character(
-                            f"A{rk_u}", dyn_s, na_u, slansky=slansky
-                        )
-                        term2 = (x_u**2) * irrep_character(
-                            f"A{rk_u}", dyn_sc, na_u, slansky=slansky
-                        )
-                        edge_expr += mult_s * (term1 + term2)
-                elif alg_u == "SO" and rep_s == "symmetric":
-                    sym_u = sp.Integer(0)
-                    if dim_u == 2 and rk_u >= 1:
-                        sym_u += na_u[0] ** 2 + na_u[0] ** (-2)
-                    elif dim_u >= 3 and rk_u >= 1:
-                        dyn_fund = get_dynkin(
-                            fam_u, rk_u, "fundamental", slansky=slansky
-                        )
-                        dyn_sym = [2 * d for d in dyn_fund]
-                        sym_u += irrep_character(
-                            f"{fam_u}{rk_u}",
-                            dyn_sym,
+                        qa = abs(q_u)
+                        qb = abs(q_v)
+                        same_sign = (q_u * q_v) >= 0
+                        if same_sign:
+                            term1 = (x_v**qb) / (x_u**qa)
+                            term2 = (x_u**qa) / (x_v**qb)
+                            rep_v1 = "antifundamental"
+                            rep_v2 = "fundamental"
+                        else:
+                            term1 = sp.Integer(1) / ((x_u**qa) * (x_v**qb))
+                            term2 = (x_u**qa) * (x_v**qb)
+                            rep_v1 = "fundamental"
+                            rep_v2 = "antifundamental"
+                        term1 *= _node_fund_character(
+                            alg_u,
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
                             na_u,
-                            slansky=slansky,
+                            "fundamental",
+                            slansky,
+                            is_om_u,
+                        ) * _node_fund_character(
+                            alg_v,
+                            fam_v,
+                            rk_v,
+                            epsilon_v,
+                            na_v,
+                            rep_v1,
+                            slansky,
+                            is_om_v,
                         )
-                    if not tr_s and dim_u >= 2:
-                        sym_u += 1
-                    edge_expr += mult_s * 2 * sym_u
-                elif alg_u == "USp" and rep_s == "antisymmetric":
-                    asym_u = sp.Integer(0)
-                    if rk_u >= 2:
-                        dyn_asym = [0, 1] + [0] * (rk_u - 2)
-                        if slansky:
-                            from mqtools.liealgebras import (
-                                dynkin_bourbaki_to_slansky,
-                            )
-
-                            dyn_asym = list(
-                                dynkin_bourbaki_to_slansky(
-                                    f"C{rk_u}", tuple(dyn_asym)
-                                )
-                            )
-                        asym_u += irrep_character(
-                            f"C{rk_u}",
-                            dyn_asym,
+                        term2 *= _node_fund_character(
+                            alg_u,
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
                             na_u,
-                            slansky=slansky,
+                            "antifundamental",
+                            slansky,
+                            is_om_u,
+                        ) * _node_fund_character(
+                            alg_v,
+                            fam_v,
+                            rk_v,
+                            epsilon_v,
+                            na_v,
+                            rep_v2,
+                            slansky,
+                            is_om_v,
                         )
-                    if not tr_s and rk_u >= 1:
-                        asym_u += 1
-                    edge_expr += mult_s * 2 * asym_u
-                else:
-                    adj_u = sp.Integer(0)
-                    if alg_u in ("U", "SU"):
-                        if rk_u > 0:
-                            adj_u += adjoint_character(
-                                f"A{rk_u}", na_u, slansky=slansky
-                            )
-                        if alg_u == "U" and not tr_s:
-                            adj_u += 1
-                    elif alg_u == "USp":
-                        if rk_u > 0:
-                            adj_u += adjoint_character(
-                                f"C{rk_u}", na_u, slansky=slansky
-                            )
-                    elif alg_u == "SO" and rk_u > 0:
-                        adj_u += adjoint_character(
-                            f"{fam_u}{rk_u}", na_u, slansky=slansky
-                        )
-                    edge_expr += mult_s * 2 * adj_u
-        elif enh_u and dim_v == 2 and alg_v == "SU":
-            mult_weight, _, _ = _unpack_edge_weight(
-                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+                        edge_expr += mult_e * (term1 + term2)
+
+            edge_expr = prepare_expr(edge_expr)
+            if edge_expr != 0:
+                pe_hyper = _pe_with_ortho_sign(
+                    edge_expr,
+                    actual_vars,
+                    t_power=1,
+                    num_vars=num_vars,
+                    order_2x=2 * order,
+                    max_terms=max_terms,
+                    poly_min_free_gb=poly_min_free_gb,
+                )
+                factors.append(pe_hyper)
+
+        # Nodes (Vector multiplets & Haar)
+        for idx in gauge_node_indices:
+            na_vars, _x_var = node_to_vars[idx]
+            data = quiver.graph.nodes[idx]["data"]
+            rank = data.rank
+            dim_n = data.N
+            alg = data.algebra
+            eps = data.epsilon
+            is_om_idx = comp_sector.get(idx, 0) == 1
+            fam = _get_cartan_fam(alg, eps)
+            rk_n = dim_n - 1 if alg in ("U", "SU") else rank
+
+            vectors_expr = _node_adj_character(
+                alg,
+                fam,
+                rk_n,
+                eps,
+                na_vars,
+                idx != decouple_node_idx,
+                slansky,
+                is_om_idx,
             )
-            char_f = irrep_character(
-                f"D{dim_u}",
-                get_dynkin("D", dim_u, "fundamental", slansky=slansky),
-                na_u,
-                slansky=slansky,
+
+            vectors_expr = prepare_expr(vectors_expr)
+            pe_node = PolySeries.from_scalar(
+                1.0, num_vars, order=2 * order, max_terms=max_terms
             )
-            char_g = irrep_character(
-                "A1",
-                get_dynkin("A", 1, "fundamental", slansky=slansky),
-                na_v,
-                slansky=slansky,
+            pe_node.min_free_gb = poly_min_free_gb
+            if vectors_expr != 0:
+                pe_vector = _pe_with_ortho_sign(
+                    -vectors_expr,
+                    actual_vars,
+                    t_power=2,
+                    num_vars=num_vars,
+                    order_2x=2 * order,
+                    max_terms=max_terms,
+                    poly_min_free_gb=poly_min_free_gb,
+                )
+                pe_node = pe_node * pe_vector
+
+            haar_expr = _node_haar_measure(
+                alg,
+                rank,
+                eps,
+                dim_n,
+                f"y{idx}",
+                slansky,
+                is_om_idx,
             )
-            edge_expr += mult_weight * char_f * char_g
-        elif enh_v and dim_u == 2 and alg_u == "SU":
-            mult_weight, _, _ = _unpack_edge_weight(
-                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
-            )
-            char_f = irrep_character(
-                f"D{dim_v}",
-                get_dynkin("D", dim_v, "fundamental", slansky=slansky),
-                na_v,
-                slansky=slansky,
-            )
-            char_g = irrep_character(
-                "A1",
-                get_dynkin("A", 1, "fundamental", slansky=slansky),
-                na_u,
-                slansky=slansky,
-            )
-            edge_expr += mult_weight * char_f * char_g
+
+            haar_expr = prepare_expr(haar_expr)
+            if haar_expr != 1:
+                p_haar = PolySeries.from_sympy(
+                    haar_expr,
+                    actual_vars,
+                    t_power=0,
+                    num_vars=num_vars,
+                    order=2 * order,
+                    max_terms=max_terms,
+                )
+                pe_node = pe_node * p_haar
+
+            factors.append(pe_node)
+
+        # 3. Variable Elimination (DP)
+        factors = _eliminate_gauge_vars(factors, gauge_vars, var_to_idx)
+
+        if factors:
+            res = factors[0]
+            for f in factors[1:]:
+                res = res * f
         else:
-            is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in (
-                "SO",
-                "USp",
+            res = PolySeries.from_scalar(
+                1.0, num_vars, 2 * order, max_terms=max_terms
             )
-            for mult_e, q_u, q_v in _unpack_edge_channels(
-                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
-            ):
-                if mult_e <= 0:
-                    continue
-                if is_both_orthosymp:
-                    term = (x_u**q_u) * (x_v**q_v)
-                    if rk_u > 0:
-                        term *= irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u, rk_u, "fundamental", slansky=slansky
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                    if rk_v > 0:
-                        term *= irrep_character(
-                            f"{fam_v}{rk_v}",
-                            get_dynkin(
-                                fam_v, rk_v, "fundamental", slansky=slansky
-                            ),
-                            na_v,
-                            slansky=slansky,
-                        )
-                    edge_expr += mult_e * term
+            res.min_free_gb = poly_min_free_gb
+
+        if _return_raw_poly:
+            n_fv = len(flavor_vars) if any_refined else 0
+            proj_coeffs = []
+            for c_dict in res.coeffs:
+                if not c_dict:
+                    proj_coeffs.append({})
+                elif n_fv > 0:
+                    proj_coeffs.append(
+                        {k[-n_fv:]: v for k, v in c_dict.items()}
+                    )
                 else:
-                    qa = abs(q_u)
-                    qb = abs(q_v)
-                    same_sign = (q_u * q_v) >= 0
-                    if same_sign:
-                        term1 = (x_v**qb) / (x_u**qa)
-                        term2 = (x_u**qa) / (x_v**qb)
-                        rep_v1 = "antifundamental"
-                        rep_v2 = "fundamental"
-                    else:
-                        term1 = sp.Integer(1) / ((x_u**qa) * (x_v**qb))
-                        term2 = (x_u**qa) * (x_v**qb)
-                        rep_v1 = "fundamental"
-                        rep_v2 = "antifundamental"
-                    if rk_u > 0:
-                        term1 *= irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u, rk_u, "fundamental", slansky=slansky
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                        term2 *= irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u,
-                                rk_u,
-                                "antifundamental",
-                                slansky=slansky,
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                    if rk_v > 0:
-                        term1 *= irrep_character(
-                            f"{fam_v}{rk_v}",
-                            get_dynkin(
-                                fam_v, rk_v, rep_v1, slansky=slansky
-                            ),
-                            na_v,
-                            slansky=slansky,
-                        )
-                        term2 *= irrep_character(
-                            f"{fam_v}{rk_v}",
-                            get_dynkin(
-                                fam_v, rk_v, rep_v2, slansky=slansky
-                            ),
-                            na_v,
-                            slansky=slansky,
-                        )
-
-                    edge_expr += mult_e * (term1 + term2)
-
-        edge_expr = prepare_expr(edge_expr)
-        if edge_expr != 0:
-            f_hyper = PolySeries.from_sympy(
-                edge_expr,
-                actual_vars,
-                t_power=1,
-                num_vars=num_vars,
-                order=2 * order,
-                max_terms=max_terms,
+                    total_c = sum(c_dict.values())
+                    proj_coeffs.append(
+                        {(): total_c} if abs(total_c) > 1e-12 else {}
+                    )
+            res_proj = PolySeries(
+                proj_coeffs, res.order, res.min_free_gb, res.max_terms
             )
-            f_hyper.min_free_gb = poly_min_free_gb
-            pe_hyper = PolySeries._plethystic_exp(f_hyper, 2 * order, num_vars)
-            pe_hyper.min_free_gb = poly_min_free_gb
-            factors.append(pe_hyper)
-
-    # Nodes (Vector multiplets & Haar)
-    for idx in gauge_node_indices:
-        na_vars, _x_var = node_to_vars[idx]
-        data = quiver.graph.nodes[idx]["data"]
-        rank = data.rank
-        dim_n = data.N
-        alg = data.algebra
-        eps = data.epsilon
-
-        vectors_expr = sp.Integer(0)
-
-        if alg in ("U", "SU"):
-            su_rk = dim_n - 1
-            if su_rk > 0:
-                vectors_expr += adjoint_character(
-                    f"A{su_rk}", na_vars, slansky=slansky
-                )
-            if alg == "U" and idx != decouple_node_idx:
-                vectors_expr += 1
-        elif alg == "USp":
-            if rank > 0:
-                vectors_expr += adjoint_character(
-                    f"C{rank}", na_vars, slansky=slansky
-                )
-        elif alg == "SO":
-            if rank > 0:
-                fam = "B" if eps == 1 else "D"
-                vectors_expr += adjoint_character(
-                    f"{fam}{rank}", na_vars, slansky=slansky
-                )
-
-        vectors_expr = prepare_expr(vectors_expr)
-        pe_node = PolySeries.from_scalar(
-            1.0, num_vars, order=2 * order, max_terms=max_terms
-        )
-        pe_node.min_free_gb = poly_min_free_gb
-        if vectors_expr != 0:
-            f_vector = PolySeries.from_sympy(
-                -vectors_expr,
-                actual_vars,
-                t_power=2,
-                num_vars=num_vars,
-                order=2 * order,
-                max_terms=max_terms,
-            )
-            f_vector.min_free_gb = poly_min_free_gb
-            pe_vector = PolySeries._plethystic_exp(
-                f_vector, 2 * order, num_vars
-            )
-            pe_vector.min_free_gb = poly_min_free_gb
-            pe_node = pe_node * pe_vector
-
-        haar_expr = sp.Integer(1)
-        if alg in ("U", "SU"):
-            if dim_n > 1:
-                h, _ = haar_measure(
-                    "SU", dim_n, eps, fugacity_prefix=f"y{idx}", slansky=slansky
-                )
-                haar_expr *= h
-        elif alg in ("USp", "SO") and rank > 0:
-            h, _ = haar_measure(
-                alg, rank, eps, fugacity_prefix=f"y{idx}", slansky=slansky
-            )
-            haar_expr *= h
-
-        haar_expr = prepare_expr(haar_expr)
-        if haar_expr != 1:
-            p_haar = PolySeries.from_sympy(
-                haar_expr,
-                actual_vars,
-                t_power=0,
-                num_vars=num_vars,
-                order=2 * order,
-                max_terms=max_terms,
-            )
-            pe_node = pe_node * p_haar
-
-        factors.append(pe_node)
-
-    # 3. Variable Elimination (DP)
-    factors = _eliminate_gauge_vars(factors, gauge_vars, var_to_idx)
-
-    if factors:
-        res = factors[0]
-        for f in factors[1:]:
-            res = res * f
-    else:
-        res = PolySeries.from_scalar(
-            1.0, num_vars, 2 * order, max_terms=max_terms
-        )
-        res.min_free_gb = poly_min_free_gb
+            return res_proj, flavor_vars, node_fugacities, any_refined
 
     res_orders = []
     for n in range(2 * order + 1):
@@ -992,6 +1433,8 @@ def _evaluate_hs_higgs_twisted_element(
     slansky: bool = False,
     decoupling_node: int | bool | None = None,
     global_flavor_rep: dict[int, int] | None = None,
+    *,
+    _cycle_comp_sector: dict[tuple[int, ...], int] | None = None,
 ) -> tuple[
     PolySeries,
     list[sp.Symbol],
@@ -1029,6 +1472,10 @@ def _evaluate_hs_higgs_twisted_element(
         global_flavor_rep (dict[int, int] | None, optional): Mapping from each
             flavor node index to the canonical representative of its global
             `Gamma`-orbit. Defaults to None.
+        _cycle_comp_sector (dict[tuple[int, ...], int] | None, optional):
+            Internal mapping `{cycle_tuple: 0 | 1}` fixing the connected (`0`)
+            or disconnected (`1`) monodromy component for each `O/Pin` gauge
+            cycle. Defaults to `None`.
 
     Returns:
         tuple: `(res_projected, flavor_vars, node_fugacities, any_refined)`.
@@ -1171,6 +1618,51 @@ def _evaluate_hs_higgs_twisted_element(
             for v in cyc_t:
                 node_to_cycle[v] = cyc_t
 
+    disc_ortho_cycles = [
+        cyc
+        for cyc in gauge_cycles
+        if getattr(quiver.graph.nodes[cyc[0]]["data"], "global_form", None)
+        in _DISCONNECTED_ORTHO_FORMS
+    ]
+
+    if _cycle_comp_sector is None and disc_ortho_cycles:
+        n_sectors = 1 << len(disc_ortho_cycles)
+        total_series: PolySeries | None = None
+        flavor_vars_out: list[sp.Symbol] = []
+        node_fugacities_out: dict[int, tuple[sp.Symbol, ...]] = {}
+        any_refined_out = False
+        for comp_tuple in itertools.product(
+            (0, 1), repeat=len(disc_ortho_cycles)
+        ):
+            sector_map = dict(zip(disc_ortho_cycles, comp_tuple, strict=False))
+            sec_res, f_vars, node_fugs, is_ref = (
+                _evaluate_hs_higgs_twisted_element(
+                    quiver=quiver,
+                    element=element,
+                    order=order,
+                    max_mem_gb=max_mem_gb,
+                    max_terms=max_terms,
+                    refined=refined,
+                    unrefine_nodes=unrefine_nodes,
+                    fugacities=fugacities,
+                    slansky=slansky,
+                    decoupling_node=decoupling_node,
+                    global_flavor_rep=global_flavor_rep,
+                    _cycle_comp_sector=sector_map,
+                )
+            )
+            flavor_vars_out = f_vars
+            node_fugacities_out = node_fugs
+            any_refined_out = is_ref
+            total_series = (
+                sec_res if total_series is None else (total_series + sec_res)
+            )
+        assert total_series is not None
+        avg_series = (1.0 / n_sectors) * total_series
+        return avg_series, flavor_vars_out, node_fugacities_out, any_refined_out
+
+    cyc_sector = _cycle_comp_sector or {}
+
     # 1. Setup Cycle & Flavor Variables
     gauge_vars: list[sp.Symbol] = []
     flavor_vars: list[sp.Symbol] = []
@@ -1273,7 +1765,13 @@ def _evaluate_hs_higgs_twisted_element(
         rank = data.rank
         dim_n = data.N
         algebra = data.algebra
-        alg_rank = dim_n - 1 if algebra in ("U", "SU") else rank
+        is_om_cyc = cyc_sector.get(cyc, 0) == 1
+        if algebra in ("U", "SU"):
+            alg_rank = dim_n - 1
+        elif is_om_cyc and data.epsilon == 0:
+            alg_rank = max(0, rank - 1)
+        else:
+            alg_rank = rank
         na_vars_g = [sp.Symbol(f"y{rep}_{i + 1}") for i in range(alg_rank)]
         u1_var_g = sp.Symbol(f"x{rep}") if algebra == "U" else sp.Integer(1)
         gauge_vars.extend(na_vars_g)
@@ -1403,6 +1901,8 @@ def _evaluate_hs_higgs_twisted_element(
         cyc_v = node_to_cycle[v]
         na_u, x_u = _get_node_vars(u)
         na_v, x_v = _get_node_vars(v)
+        is_om_u = cyc_sector.get(cyc_u, 0) == 1
+        is_om_v = cyc_sector.get(cyc_v, 0) == 1
 
         data_u = quiver.graph.nodes[u]["data"]
         data_v = quiver.graph.nodes[v]["data"]
@@ -1425,26 +1925,8 @@ def _evaluate_hs_higgs_twisted_element(
         x_u_s = x_u**d_u
         x_v_s = x_v**d_v
 
-        def get_fam(algebra: str, epsilon: int) -> str:
-            """Map node algebra and orthogonal parity to Cartan family label.
-
-            Args:
-                algebra (str): Node Lie algebra label.
-                epsilon (int): Orthogonal parity indicator (0 or 1).
-
-            Returns:
-                str: Cartan family label (`"A"`, `"B"`, `"C"`, or `"D"`).
-            """
-            if algebra in ("U", "SU"):
-                return "A"
-            if algebra == "USp":
-                return "C"
-            if algebra == "SO":
-                return "B" if epsilon == 1 else "D"
-            return "A"
-
-        fam_u = get_fam(alg_u, epsilon_u)
-        fam_v = get_fam(alg_v, epsilon_v)
+        fam_u = _get_cartan_fam(alg_u, epsilon_u)
+        fam_v = _get_cartan_fam(alg_v, epsilon_v)
 
         rk_u = dim_u - 1 if alg_u in ("U", "SU") else rank_u
         rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
@@ -1466,36 +1948,42 @@ def _evaluate_hs_higgs_twisted_element(
                 q_eff = abs(q_s)
                 if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
                     q_eff = 2
-                if rep_s == "determinant" and alg_u in ("U", "SU"):
-                    q_det = q_eff if q_eff > 0 else 1
-                    edge_expr += mult_s * (
-                        x_u_s ** (-q_det * dim_u) + x_u_s ** (q_det * dim_u)
+                if rep_s == "determinant":
+                    if alg_u in ("U", "SU"):
+                        q_det = q_eff if q_eff > 0 else 1
+                        edge_expr += mult_s * (
+                            x_u_s ** (-q_det * dim_u) + x_u_s ** (q_det * dim_u)
+                        )
+                    elif alg_u == "SO":
+                        edge_expr += mult_s * 2 * _scale_char(
+                            _W_ORTHO_SIGN if is_om_u else sp.Integer(1),
+                            na_u,
+                            d_u,
+                        )
+                elif q_eff > 1 or rep_s in ("fundamental", "antifundamental"):
+                    q_f = q_eff if q_eff > 0 else 1
+                    c_u1 = _node_fund_character(
+                        alg_u,
+                        fam_u,
+                        rk_u,
+                        epsilon_u,
+                        na_u,
+                        "fundamental",
+                        slansky,
+                        is_om_u,
                     )
-                elif q_eff > 1:
-                    term1 = x_u_s ** (-q_eff)
-                    term2 = x_u_s**q_eff
-                    if rk_u > 0:
-                        c_u1 = irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u, rk_u, "fundamental", slansky=slansky
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                        c_u2 = irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u,
-                                rk_u,
-                                "antifundamental",
-                                slansky=slansky,
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                        term1 *= _scale_char(c_u1, na_u, d_u)
-                        term2 *= _scale_char(c_u2, na_u, d_u)
+                    c_u2 = _node_fund_character(
+                        alg_u,
+                        fam_u,
+                        rk_u,
+                        epsilon_u,
+                        na_u,
+                        "antifundamental",
+                        slansky,
+                        is_om_u,
+                    )
+                    term1 = (x_u_s ** (-q_f)) * _scale_char(c_u1, na_u, d_u)
+                    term2 = (x_u_s**q_f) * _scale_char(c_u2, na_u, d_u)
                     edge_expr += mult_s * (term1 + term2)
                 elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
                     if dim_u == 2:
@@ -1558,28 +2046,20 @@ def _evaluate_hs_higgs_twisted_element(
                         term2 = (x_u_s**2) * _scale_char(c_sc, na_u, d_u)
                         edge_expr += mult_s * (term1 + term2)
                 elif alg_u == "SO" and rep_s == "symmetric":
-                    sym_u = sp.Integer(0)
-                    if dim_u == 2 and rk_u >= 1:
-                        sym_u += _scale_char(
-                            na_u[0] ** 2 + na_u[0] ** (-2), na_u, d_u
-                        )
-                    elif dim_u >= 3 and rk_u >= 1:
-                        dyn_fund = get_dynkin(
-                            fam_u, rk_u, "fundamental", slansky=slansky
-                        )
-                        dyn_sym = [2 * d for d in dyn_fund]
-                        sym_u += _scale_char(
-                            irrep_character(
-                                f"{fam_u}{rk_u}",
-                                dyn_sym,
-                                na_u,
-                                slansky=slansky,
-                            ),
+                    sym_u = _scale_char(
+                        _node_sym_character(
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
+                            dim_u,
                             na_u,
-                            d_u,
-                        )
-                    if not tr_s and dim_u >= 2:
-                        sym_u += 1
+                            tr_s,
+                            slansky,
+                            is_om_u,
+                        ),
+                        na_u,
+                        d_u,
+                    )
                     edge_expr += mult_s * 2 * sym_u
                 elif alg_u == "USp" and rep_s == "antisymmetric":
                     asym_u = sp.Integer(0)
@@ -1609,35 +2089,20 @@ def _evaluate_hs_higgs_twisted_element(
                         asym_u += 1
                     edge_expr += mult_s * 2 * asym_u
                 else:
-                    adj_u = sp.Integer(0)
-                    if alg_u in ("U", "SU"):
-                        if rk_u > 0:
-                            adj_u += _scale_char(
-                                adjoint_character(
-                                    f"A{rk_u}", na_u, slansky=slansky
-                                ),
-                                na_u,
-                                d_u,
-                            )
-                        if alg_u == "U" and not tr_s:
-                            adj_u += 1
-                    elif alg_u == "USp":
-                        if rk_u > 0:
-                            adj_u += _scale_char(
-                                adjoint_character(
-                                    f"C{rk_u}", na_u, slansky=slansky
-                                ),
-                                na_u,
-                                d_u,
-                            )
-                    elif alg_u == "SO" and rk_u > 0:
-                        adj_u += _scale_char(
-                            adjoint_character(
-                                f"{fam_u}{rk_u}", na_u, slansky=slansky
-                            ),
+                    adj_u = _scale_char(
+                        _node_adj_character(
+                            alg_u,
+                            fam_u,
+                            rk_u,
+                            epsilon_u,
                             na_u,
-                            d_u,
-                        )
+                            not tr_s,
+                            slansky,
+                            is_om_u,
+                        ),
+                        na_u,
+                        d_u,
+                    )
                     edge_expr += mult_s * 2 * adj_u
         elif enh_u and dim_v == 2 and alg_v == "SU":
             mult_weight, _, _ = _unpack_edge_weight(
@@ -1690,9 +2155,9 @@ def _evaluate_hs_higgs_twisted_element(
             )
             edge_expr += mult_weight * char_f * char_g
         else:
-            is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in (
-                "SO",
-                "USp",
+            is_both_orthosymp = (
+                alg_u in _ORTHOSYMP_SELF_DUAL_ALGS
+                and alg_v in _ORTHOSYMP_SELF_DUAL_ALGS
             )
             for mult_e, q_u, q_v in _unpack_edge_channels(
                 raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
@@ -1700,27 +2165,32 @@ def _evaluate_hs_higgs_twisted_element(
                 if mult_e <= 0:
                     continue
                 if is_both_orthosymp:
-                    term = (x_u_s**q_u) * (x_v_s**q_v)
-                    if rk_u > 0:
-                        c_u = irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u, rk_u, "fundamental", slansky=slansky
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                        term *= _scale_char(c_u, na_u, d_u)
-                    if rk_v > 0:
-                        c_v = irrep_character(
-                            f"{fam_v}{rk_v}",
-                            get_dynkin(
-                                fam_v, rk_v, "fundamental", slansky=slansky
-                            ),
-                            na_v,
-                            slansky=slansky,
-                        )
-                        term *= _scale_char(c_v, na_v, d_v)
+                    c_u = _node_fund_character(
+                        alg_u,
+                        fam_u,
+                        rk_u,
+                        epsilon_u,
+                        na_u,
+                        "fundamental",
+                        slansky,
+                        is_om_u,
+                    )
+                    c_v = _node_fund_character(
+                        alg_v,
+                        fam_v,
+                        rk_v,
+                        epsilon_v,
+                        na_v,
+                        "fundamental",
+                        slansky,
+                        is_om_v,
+                    )
+                    term = (
+                        (x_u_s**q_u)
+                        * (x_v_s**q_v)
+                        * _scale_char(c_u, na_u, d_u)
+                        * _scale_char(c_v, na_v, d_v)
+                    )
                     edge_expr += mult_e * term
                 else:
                     qa = abs(q_u)
@@ -1736,47 +2206,52 @@ def _evaluate_hs_higgs_twisted_element(
                         term2 = (x_u_s**qa) * (x_v_s**qb)
                         rep_v1 = "fundamental"
                         rep_v2 = "antifundamental"
-                    if rk_u > 0:
-                        c_u1 = irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u, rk_u, "fundamental", slansky=slansky
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                        term1 *= _scale_char(c_u1, na_u, d_u)
-                        c_u2 = irrep_character(
-                            f"{fam_u}{rk_u}",
-                            get_dynkin(
-                                fam_u,
-                                rk_u,
-                                "antifundamental",
-                                slansky=slansky,
-                            ),
-                            na_u,
-                            slansky=slansky,
-                        )
-                        term2 *= _scale_char(c_u2, na_u, d_u)
-                    if rk_v > 0:
-                        c_v1 = irrep_character(
-                            f"{fam_v}{rk_v}",
-                            get_dynkin(
-                                fam_v, rk_v, rep_v1, slansky=slansky
-                            ),
-                            na_v,
-                            slansky=slansky,
-                        )
-                        term1 *= _scale_char(c_v1, na_v, d_v)
-                        c_v2 = irrep_character(
-                            f"{fam_v}{rk_v}",
-                            get_dynkin(
-                                fam_v, rk_v, rep_v2, slansky=slansky
-                            ),
-                            na_v,
-                            slansky=slansky,
-                        )
-                        term2 *= _scale_char(c_v2, na_v, d_v)
+                    c_u1 = _node_fund_character(
+                        alg_u,
+                        fam_u,
+                        rk_u,
+                        epsilon_u,
+                        na_u,
+                        "fundamental",
+                        slansky,
+                        is_om_u,
+                    )
+                    c_u2 = _node_fund_character(
+                        alg_u,
+                        fam_u,
+                        rk_u,
+                        epsilon_u,
+                        na_u,
+                        "antifundamental",
+                        slansky,
+                        is_om_u,
+                    )
+                    c_v1 = _node_fund_character(
+                        alg_v,
+                        fam_v,
+                        rk_v,
+                        epsilon_v,
+                        na_v,
+                        rep_v1,
+                        slansky,
+                        is_om_v,
+                    )
+                    c_v2 = _node_fund_character(
+                        alg_v,
+                        fam_v,
+                        rk_v,
+                        epsilon_v,
+                        na_v,
+                        rep_v2,
+                        slansky,
+                        is_om_v,
+                    )
+                    term1 *= _scale_char(c_u1, na_u, d_u) * _scale_char(
+                        c_v1, na_v, d_v
+                    )
+                    term2 *= _scale_char(c_u2, na_u, d_u) * _scale_char(
+                        c_v2, na_v, d_v
+                    )
 
                     edge_expr += mult_e * (
                         term1 if flipped else (term1 + term2)
@@ -1784,17 +2259,15 @@ def _evaluate_hs_higgs_twisted_element(
 
         edge_expr = prepare_expr(edge_expr)
         if edge_expr != 0:
-            f_hyper = PolySeries.from_sympy(
+            pe_hyper = _pe_with_ortho_sign(
                 edge_expr,
                 actual_vars,
                 t_power=l_dir,
                 num_vars=num_vars,
-                order=2 * order,
+                order_2x=2 * order,
                 max_terms=max_terms,
+                poly_min_free_gb=poly_min_free_gb,
             )
-            f_hyper.min_free_gb = poly_min_free_gb
-            pe_hyper = PolySeries._plethystic_exp(f_hyper, 2 * order, num_vars)
-            pe_hyper.min_free_gb = poly_min_free_gb
             factors.append(pe_hyper)
 
     # 3. Gauge Cycles (Vector multiplets & Haar measure)
@@ -1807,27 +2280,20 @@ def _evaluate_hs_higgs_twisted_element(
         dim_n = data.N
         alg = data.algebra
         eps = data.epsilon
+        is_om_cyc = cyc_sector.get(cyc, 0) == 1
+        fam = _get_cartan_fam(alg, eps)
+        rk_n = dim_n - 1 if alg in ("U", "SU") else rank
 
-        vectors_expr = sp.Integer(0)
-        if alg in ("U", "SU"):
-            su_rk = dim_n - 1
-            if su_rk > 0:
-                vectors_expr += adjoint_character(
-                    f"A{su_rk}", na_vars_g, slansky=slansky
-                )
-            if alg == "U" and not (cyc == decouple_cycle and k_c == 1):
-                vectors_expr += 1
-        elif alg == "USp":
-            if rank > 0:
-                vectors_expr += adjoint_character(
-                    f"C{rank}", na_vars_g, slansky=slansky
-                )
-        elif alg == "SO":
-            if rank > 0:
-                fam = "B" if eps == 1 else "D"
-                vectors_expr += adjoint_character(
-                    f"{fam}{rank}", na_vars_g, slansky=slansky
-                )
+        vectors_expr = _node_adj_character(
+            alg,
+            fam,
+            rk_n,
+            eps,
+            na_vars_g,
+            not (cyc == decouple_cycle and k_c == 1),
+            slansky,
+            is_om_cyc,
+        )
 
         vectors_expr = prepare_expr(vectors_expr)
         pe_node = PolySeries.from_scalar(
@@ -1835,19 +2301,15 @@ def _evaluate_hs_higgs_twisted_element(
         )
         pe_node.min_free_gb = poly_min_free_gb
         if vectors_expr != 0:
-            f_vector = PolySeries.from_sympy(
+            pe_vector = _pe_with_ortho_sign(
                 -vectors_expr,
                 actual_vars,
                 t_power=2 * k_c,
                 num_vars=num_vars,
-                order=2 * order,
+                order_2x=2 * order,
                 max_terms=max_terms,
+                poly_min_free_gb=poly_min_free_gb,
             )
-            f_vector.min_free_gb = poly_min_free_gb
-            pe_vector = PolySeries._plethystic_exp(
-                f_vector, 2 * order, num_vars
-            )
-            pe_vector.min_free_gb = poly_min_free_gb
             pe_node = pe_node * pe_vector
 
         if cyc == decouple_cycle and k_c > 1:
@@ -1864,18 +2326,15 @@ def _evaluate_hs_higgs_twisted_element(
             pe_dec.min_free_gb = poly_min_free_gb
             pe_node = pe_node * pe_dec
 
-        haar_expr = sp.Integer(1)
-        if alg in ("U", "SU"):
-            if dim_n > 1:
-                h, _ = haar_measure(
-                    "SU", dim_n, eps, fugacity_prefix=f"y{rep}", slansky=slansky
-                )
-                haar_expr *= h
-        elif alg in ("USp", "SO") and rank > 0:
-            h, _ = haar_measure(
-                alg, rank, eps, fugacity_prefix=f"y{rep}", slansky=slansky
-            )
-            haar_expr *= h
+        haar_expr = _node_haar_measure(
+            alg,
+            rank,
+            eps,
+            dim_n,
+            f"y{rep}",
+            slansky,
+            is_om_cyc,
+        )
 
         haar_expr = prepare_expr(haar_expr)
         if haar_expr != 1:

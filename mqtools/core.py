@@ -16,12 +16,125 @@ import networkx as nx
 import numpy as np
 
 
-_ALLOWED_ALGEBRAS = ("U", "SU", "SO", "Spin", "USp")
+_ALLOWED_ALGEBRAS = (
+    "U",
+    "SU",
+    "SO",
+    "Spin",
+    "O",
+    "O+",
+    "O-",
+    "Pin",
+    "Pin+",
+    "Pin-",
+    "USp",
+    "G2",
+    "F4",
+    "E6",
+    "E7",
+    "E8",
+)
+_EXCEPTIONAL_SPECS: dict[str, tuple[int, int, int]] = {
+    "G2": (2, 7, 1),
+    "F4": (4, 26, 2),
+    "E6": (6, 27, 0),
+    "E7": (7, 56, 0),
+    "E8": (8, 248, 8),
+}
+_DISCONNECTED_ORTHO_FORMS = ("O", "O+", "O-", "Pin+", "Pin-")
+_ALL_ORTHO_GLOBAL_FORMS = ("SO", "Spin", "O", "O+", "O-", "Pin", "Pin+", "Pin-")
 _NODE_SPEC_RE = re.compile(
     r"^\s*(?P<flavor>\[)?\s*"
-    r"(?:(?P<alg>[A-Za-z]+)\s*\(\s*(?P<N>\d+)\s*\)|(?P<bare_N>\d+))"
+    r"(?:"
+    r"(?P<alg>[A-Za-z_]+\d*[+-]?)\s*\(\s*(?P<N>\d+)\s*\)"
+    r"|(?P<exc>(?:G_?2|F_?4|E_?[678]))"
+    r"|(?P<bare_N>\d+)"
+    r")"
     r"\s*(?P<flavor_close>\])?\s*$"
 )
+
+
+def _normalize_discrete_theta(
+    discrete_theta: str | int | bool | None,
+) -> str | None:
+    """Normalize a discrete theta angle parameter to `'+'`, `'-'`, or `None`.
+
+    Args:
+        discrete_theta (str | int | bool | None): Raw discrete theta selector
+            (`None`, `'+'`, `'-'`, `'0'`, `'1'`, `0`, `1`).
+
+    Returns:
+        str | None: Canonical `'+'`, `'-'`, or `None`.
+
+    Raises:
+        ValueError: If `discrete_theta` is not a recognized indicator.
+    """
+    if discrete_theta is None:
+        return None
+    if isinstance(discrete_theta, bool):
+        return "-" if discrete_theta else "+"
+    if isinstance(discrete_theta, (int, np.integer)):
+        if int(discrete_theta) == 0:
+            return "+"
+        if int(discrete_theta) == 1:
+            return "-"
+        raise ValueError(
+            f"Unsupported integer discrete_theta={discrete_theta!r}; "
+            "expected 0 ('+') or 1 ('-')."
+        )
+    if isinstance(discrete_theta, str):
+        s = discrete_theta.strip().lower()
+        if s in ("+", "0", "plus", "even", "false", "none", ""):
+            return "+" if s != "" else None
+        if s in ("-", "1", "minus", "odd", "true"):
+            return "-"
+    raise ValueError(
+        f"Unsupported discrete_theta={discrete_theta!r}. Allowed values are "
+        "'+', '-', 0, 1, or None."
+    )
+
+
+def _canonicalize_algebra_token(
+    algebra: str,
+    rank: int | None,
+    N: int | None,
+) -> str:
+    """Canonicalize exceptional and orthogonal algebra shorthand strings.
+
+    Args:
+        algebra (str): Raw algebra identifier string.
+        rank (int | None): Optional Cartan rank parameter.
+        N (int | None): Optional fundamental representation dimension.
+
+    Returns:
+        str: Canonicalized algebra token.
+    """
+    s = algebra.strip()
+    su = s.upper().replace("_", "")
+    if su in ("G2", "F4", "E6", "E7", "E8"):
+        return su
+    if su == "G" and (rank in (2, 7, None) and N in (2, 7, None)):
+        return "G2"
+    if su == "F" and (rank in (4, 26, None) and N in (4, 26, None)):
+        return "F4"
+    if su == "E":
+        if rank in (6, 7, 8):
+            return f"E{rank}"
+        if N in (6, 7, 8):
+            return f"E{N}"
+        if N == 27 or rank == 27:
+            return "E6"
+        if N == 56 or rank == 56:
+            return "E7"
+        if N == 248 or rank == 248:
+            return "E8"
+    if su in ("O", "O+", "O-"):
+        return su
+    if su in ("PIN", "PIN+", "PIN-"):
+        return "Pin" + su[3:]
+    if su == "SPIN":
+        return "Spin"
+    return s
 
 
 def _resolve_algebra_rank_n(
@@ -30,52 +143,130 @@ def _resolve_algebra_rank_n(
     N: int | None,
     epsilon: int | None,
     global_form: str | None = None,
-) -> tuple[str, int, int, str | None]:
-    """Validate algebra, Cartan rank, defining dimension N, and parity epsilon.
+    discrete_theta: str | int | bool | None = None,
+) -> tuple[str, int, int, str | None, str | None]:
+    """Validate algebra, Cartan rank, defining dimension N, and global form.
 
     Args:
         algebra (str): Gauge or flavor Lie algebra label (`"U"`, `"SU"`,
-            `"SO"`, `"Spin"`, or `"USp"`).
+            `"SO"`, `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`,
+            `"Pin-"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
         rank (int | None): Cartan rank r of the algebra.
         N (int | None): Fundamental representation dimension N.
-        epsilon (int | None): Parity indicator (0 or 1) for orthogonal groups.
+        epsilon (int | None): Number of zero weights in the fundamental
+            representation (0 or 1 for `SO(N)`, 1 for `G2`, 2 for `F4`,
+            8 for `E8`).
         global_form (str | None, optional): Global group form override (`"SO"`,
-            `"Spin"`, or `None`). Defaults to `None`.
+            `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`, `"Pin-"`,
+            `"Ad"`, or `None`). Defaults to `None`.
+        discrete_theta (str | int | bool | None, optional): Discrete theta
+            angle (`"+"`, `"-"`, or `None`) for disconnected orthogonal or Pin
+            nodes. Defaults to `None`.
 
     Returns:
-        tuple[str, int, int, str | None]: Normalized
-        `(algebra, rank, epsilon, global_form)`.
+        tuple[str, int, int, str | None, str | None]: Normalized
+        `(algebra, rank, epsilon, global_form, discrete_theta)`.
 
     Raises:
         ValueError: If the algebra or global form is unsupported or parameters
             conflict.
     """
+    norm_theta = _normalize_discrete_theta(discrete_theta)
+    algebra = _canonicalize_algebra_token(algebra, rank, N)
     if algebra not in _ALLOWED_ALGEBRAS:
         raise ValueError(
             f"Unsupported algebra {algebra!r}. Allowed algebras are "
-            f"{_ALLOWED_ALGEBRAS} (use 'SO' or 'Spin' instead of 'O' and "
-            "'USp' with USp(2) = SU(2) instead of 'Sp')."
+            f"{_ALLOWED_ALGEBRAS} (use 'USp' with USp(2) = SU(2) instead "
+            "of 'Sp')."
         )
 
     resolved_gf = global_form
-    if algebra == "Spin":
-        algebra = "SO"
-        if resolved_gf is None:
+    if isinstance(resolved_gf, str):
+        gf_clean = resolved_gf.strip()
+        gf_up = gf_clean.upper()
+        if gf_up in ("O", "O+", "O-", "SO"):
+            resolved_gf = gf_up
+        elif gf_up in ("PIN", "PIN+", "PIN-"):
+            resolved_gf = "Pin" + gf_up[3:]
+        elif gf_up == "SPIN":
             resolved_gf = "Spin"
+        elif gf_up in ("AD", "ADJOINT"):
+            resolved_gf = "Ad"
+        elif gf_up in ("SC", "SIMPLYCONNECTED", "SIMPLY_CONNECTED"):
+            resolved_gf = None
+
+    if algebra in ("Spin", "O", "O+", "O-", "Pin", "Pin+", "Pin-"):
+        if resolved_gf is None:
+            resolved_gf = algebra
+        algebra = "SO"
 
     if resolved_gf is not None:
-        if resolved_gf not in ("SO", "Spin"):
+        if algebra == "SO":
+            if resolved_gf not in _ALL_ORTHO_GLOBAL_FORMS:
+                raise ValueError(
+                    f"Unsupported global_form {resolved_gf!r} for 'SO'. "
+                    f"Allowed values are {_ALL_ORTHO_GLOBAL_FORMS} or None."
+                )
+            if resolved_gf == "SO":
+                resolved_gf = None
+            elif resolved_gf == "Pin":
+                resolved_gf = "Pin-" if norm_theta == "-" else "Pin+"
+            elif resolved_gf in ("O", "O+") and norm_theta == "-":
+                resolved_gf = "O-"
+            elif resolved_gf == "O-" and norm_theta == "+":
+                raise ValueError(
+                    "Conflicting global_form='O-' and discrete_theta='+'."
+                )
+            elif resolved_gf == "Pin-" and norm_theta == "+":
+                raise ValueError(
+                    "Conflicting global_form='Pin-' and discrete_theta='+'."
+                )
+            elif resolved_gf == "Pin+" and norm_theta == "-":
+                resolved_gf = "Pin-"
+        elif algebra in ("E6", "E7"):
+            if resolved_gf not in ("Ad",):
+                raise ValueError(
+                    f"Unsupported global_form {resolved_gf!r} for {algebra!r}. "
+                    "Allowed values are 'Ad' or None."
+                )
+        else:
             raise ValueError(
-                f"Unsupported global_form {resolved_gf!r}. Allowed values are "
-                "'SO', 'Spin', or None."
+                f"global_form={resolved_gf!r} is not supported for "
+                f"algebra={algebra!r}."
             )
-        if resolved_gf == "Spin" and algebra != "SO":
+
+    if algebra == "SO" and norm_theta is None:
+        if resolved_gf in ("O-", "Pin-"):
+            norm_theta = "-"
+        elif resolved_gf in ("O+", "Pin+"):
+            norm_theta = "+"
+
+    if algebra in _EXCEPTIONAL_SPECS:
+        exp_rank, exp_n, exp_eps = _EXCEPTIONAL_SPECS[algebra]
+        if epsilon is not None and epsilon not in (0, exp_eps):
             raise ValueError(
-                "global_form='Spin' is only valid for orthogonal ('SO'/'Spin') "
-                "nodes."
+                f"Invalid epsilon={epsilon} for {algebra} "
+                f"(expected {exp_eps})."
             )
-        if resolved_gf == "SO":
-            resolved_gf = None
+        if rank is not None and rank not in (exp_rank, exp_n):
+            raise ValueError(
+                f"Inconsistent rank={rank} for {algebra} "
+                f"(expected rank={exp_rank})."
+            )
+        if N is not None and N not in (exp_n, exp_rank):
+            raise ValueError(
+                f"Inconsistent N={N} for {algebra} (expected N={exp_n})."
+            )
+        if (
+            rank is not None
+            and N is not None
+            and not (rank == exp_rank and exp_n == N)
+        ):
+            raise ValueError(
+                f"Inconsistent rank={rank} and N={N} for {algebra} "
+                f"(expected rank={exp_rank}, N={exp_n})."
+            )
+        return algebra, exp_rank, exp_eps, resolved_gf, norm_theta
 
     eps = 0 if epsilon is None else epsilon
     if eps not in (0, 1):
@@ -124,26 +315,42 @@ def _resolve_algebra_rank_n(
     assert rank is not None
     if rank < 0:
         raise ValueError(f"rank must be non-negative, got {rank}")
+    if (
+        algebra == "SO"
+        and resolved_gf in ("Spin", "Pin+", "Pin-")
+        and (2 * rank + eps) < 2
+    ):
+        raise ValueError(
+            f"global_form={resolved_gf!r} requires N >= 2, got "
+            f"N={2 * rank + eps}."
+        )
 
-    return algebra, rank, eps, resolved_gf
+    return algebra, rank, eps, resolved_gf, norm_theta
 
 
 @dataclass(init=False, eq=False)
 class QuiverNode:
     """Data class representing a single gauge or flavor node in a quiver.
 
-    Stores the Cartan rank `rank` (r), the Lie algebra family `algebra` (U, SU,
-    SO, or USp), the orthogonal parity flag `epsilon` (epsilon in {0, 1}), and
-    the optional global Lie group form `global_form` (`"Spin"` for simply
-    connected `Spin(N)` nodes, `None` for default `SO(N)`), while exposing the
-    fundamental representation dimension `N`:
+    Stores the Cartan rank `rank` (r), the Lie algebra family `algebra` (`U`,
+    `SU`, `SO`, `USp`, `G2`, `F4`, `E6`, `E7`, or `E8`), the zero-weight parity
+    count `epsilon`, the optional global Lie group form `global_form` (`"Spin"`,
+    `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"` for orthogonal nodes, `"Ad"` for
+    adjoint `E6`/`E7`, or `None` for the default connected form), and the
+    optional discrete theta angle `discrete_theta` (`"+"` or `"-"`), while
+    exposing the minimal fundamental representation dimension `N`:
 
     * U(N): rank = N, N = rank.
     * SU(N): rank = N - 1, N = rank + 1.
-    * SO(N) / Spin(N): rank = floor(N / 2), epsilon = N mod 2,
-      N = 2*rank + epsilon.
+    * SO(N) / Spin(N) / O(N) / O+(N) / O-(N) / Pin+(N) / Pin-(N):
+      rank = floor(N / 2), epsilon = N mod 2, N = 2*rank + epsilon.
     * USp(2r): rank = r = N / 2, epsilon = 0, N = 2r (following the convention
       USp(2) ~= SU(2)).
+    * G2: rank = 2, N = 7, epsilon = 1.
+    * F4: rank = 4, N = 26, epsilon = 2.
+    * E6: rank = 6, N = 27, epsilon = 0.
+    * E7: rank = 7, N = 56, epsilon = 0.
+    * E8: rank = 8, N = 248, epsilon = 8.
 
     Attributes:
         rank (int): Cartan rank r of the Lie algebra.
@@ -151,9 +358,15 @@ class QuiverNode:
         is_rebalancing (bool): True if the node was inserted for rebalancing.
         excess_number (int | float | None): Node excess e_i (balance parameter).
         cluster (str | None): Cluster identifier for grouped nodes.
-        algebra (str): Lie algebra type (`"U"`, `"SU"`, `"SO"`, `"USp"`).
-        epsilon (int): Parity indicator N mod 2 in {0, 1} for SO(N) nodes.
-        global_form (str | None): Global group form (`"Spin"` or `None`).
+        algebra (str): Lie algebra type (`"U"`, `"SU"`, `"SO"`, `"USp"`,
+            `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
+        epsilon (int): Number of zero weights in the fundamental representation
+            (`N mod 2` in `{0, 1}` for `SO(N)`, `1` for `G2`, `2` for `F4`,
+            `8` for `E8`, and `0` otherwise).
+        global_form (str | None): Global group form (`"Spin"`, `"O"`, `"O+"`,
+            `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, or `None`).
+        discrete_theta (str | None): Discrete theta angle (`"+"`, `"-"`, or
+            `None`) for disconnected orthogonal or Pin nodes.
     """
 
     rank: int
@@ -164,6 +377,7 @@ class QuiverNode:
     algebra: str = "U"
     epsilon: int = 0
     global_form: str | None = None
+    discrete_theta: str | None = None
 
     def __init__(
         self,
@@ -177,13 +391,15 @@ class QuiverNode:
         *,
         N: int | None = None,
         global_form: str | None = None,
+        discrete_theta: str | int | bool | None = None,
     ) -> None:
         """Initialize a QuiverNode from rank, defining dimension N, or string.
 
         Args:
             rank (int | str | None): Cartan rank r, or a string specification
-                such as `"U(2)"`, `"[SU(3)]"`, `"SO(5)"`, `"Spin(7)"`, or
-                `"USp(4)"`.
+                such as `"U(2)"`, `"[SU(3)]"`, `"SO(5)"`, `"Spin(7)"`,
+                `"O(2)"`, `"O+(4)"`, `"O-(4)"`, `"Pin+(4)"`, `"USp(4)"`,
+                `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`.
             is_flavor (bool): Whether the node is a flavor node. Defaults to
                 False.
             is_rebalancing (bool): Whether the node is a rebalancing node.
@@ -192,34 +408,58 @@ class QuiverNode:
                 Defaults to None.
             cluster (str | None): Cluster label. Defaults to None.
             algebra (str): Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"Spin"`,
-                `"USp"`). Defaults to `"U"`.
-            epsilon (int | None): Parity indicator for `"SO"` algebras.
-                Defaults to None (inferred from `N` or set to 0).
+                `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`, `"Pin-"`, `"USp"`,
+                `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`). Defaults to `"U"`.
+            epsilon (int | None): Parity/zero-weight indicator. Defaults to
+                None (inferred from `N` or `algebra`).
             N (int | None): Defining representation dimension N. If given
                 instead of `rank`, `rank` and `epsilon` are derived
                 automatically.
             global_form (str | None, optional): Global group form (`"SO"`,
-                `"Spin"`, or `None`). Defaults to `None`.
+                `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`, `"Pin-"`,
+                `"Ad"`, or `None`). Defaults to `None`.
+            discrete_theta (str | int | bool | None, optional): Discrete theta
+                angle (`"+"`, `"-"`, or `None`) for disconnected orthogonal or
+                Pin nodes. Defaults to `None`.
         """
         if isinstance(rank, str):
             parsed = self.from_str(rank)
-            self.rank = parsed.rank
+            eff_gf = parsed.global_form if global_form is None else global_form
+            eff_theta = (
+                parsed.discrete_theta
+                if discrete_theta is None
+                else discrete_theta
+            )
+            alg, resolved_rank, eps, resolved_gf, resolved_theta = (
+                _resolve_algebra_rank_n(
+                    algebra=parsed.algebra,
+                    rank=parsed.rank,
+                    N=parsed.N,
+                    epsilon=parsed.epsilon,
+                    global_form=eff_gf,
+                    discrete_theta=eff_theta,
+                )
+            )
+            self.rank = resolved_rank
             self.is_flavor = parsed.is_flavor or is_flavor
             self.is_rebalancing = is_rebalancing
             self.excess_number = excess_number
             self.cluster = cluster
-            self.algebra = parsed.algebra
-            self.epsilon = parsed.epsilon
-            gf = parsed.global_form if global_form is None else global_form
-            self.global_form = None if gf == "SO" else gf
+            self.algebra = alg
+            self.epsilon = eps
+            self.global_form = resolved_gf
+            self.discrete_theta = resolved_theta
             return
 
-        alg, resolved_rank, eps, resolved_gf = _resolve_algebra_rank_n(
-            algebra=algebra,
-            rank=rank,
-            N=N,
-            epsilon=epsilon,
-            global_form=global_form,
+        alg, resolved_rank, eps, resolved_gf, resolved_theta = (
+            _resolve_algebra_rank_n(
+                algebra=algebra,
+                rank=rank,
+                N=N,
+                epsilon=epsilon,
+                global_form=global_form,
+                discrete_theta=discrete_theta,
+            )
         )
         self.rank = resolved_rank
         self.is_flavor = is_flavor
@@ -229,15 +469,17 @@ class QuiverNode:
         self.algebra = alg
         self.epsilon = eps
         self.global_form = resolved_gf
+        self.discrete_theta = resolved_theta
 
     @classmethod
     def from_str(cls, spec: str) -> QuiverNode:
         """Parse a concise string specification into a QuiverNode.
 
         Supports gauge strings such as `"U(2)"`, `"SU(3)"`, `"SO(5)"`,
-        `"Spin(6)"`, `"USp(4)"`, or bare integer strings `"2"`, and bracketed
-        flavor strings such as `"[U(3)]"`, `"[SO(8)]"`, `"[Spin(7)]"`, or
-        `"[4]"`.
+        `"Spin(6)"`, `"O(2)"`, `"O+(4)"`, `"O-(4)"`, `"Pin+(4)"`, `"Pin-(6)"`,
+        `"USp(4)"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`, or bare integer
+        strings `"2"`, and bracketed flavor strings such as `"[U(3)]"`,
+        `"[SO(8)]"`, `"[Spin(7)]"`, `"[G2]"`, or `"[4]"`.
 
         Args:
             spec (str): Node specification string.
@@ -253,8 +495,8 @@ class QuiverNode:
         if not match:
             raise ValueError(
                 f"Invalid QuiverNode specification {spec!r}. Expected forms "
-                "like 'U(2)', '[SU(3)]', 'SO(5)', 'Spin(7)', 'USp(4)', '2', "
-                "or '[3]'."
+                "like 'U(2)', '[SU(3)]', 'SO(5)', 'Spin(7)', 'O+(4)', "
+                "'Pin+(4)', 'USp(4)', 'G2', 'F4', '2', or '[3]'."
             )
         has_open = match.group("flavor") is not None
         has_close = match.group("flavor_close") is not None
@@ -267,18 +509,26 @@ class QuiverNode:
         if bare_n is not None:
             return cls(N=int(bare_n), algebra="U", is_flavor=is_flavor)
 
+        exc_alg = match.group("exc")
+        if exc_alg is not None:
+            return cls(algebra=exc_alg, is_flavor=is_flavor)
+
         alg = match.group("alg")
         dim_n = int(match.group("N"))
         return cls(N=dim_n, algebra=alg, is_flavor=is_flavor)
 
     @property
     def N(self) -> int:
-        """Return the fundamental representation dimension N.
+        """Return the minimal fundamental representation dimension N.
 
         Returns:
-            int: Defining dimension N (r for U(r), r+1 for SU(r+1),
-            2r+epsilon for SO(2r+epsilon), and 2r for USp(2r)).
+            int: Defining dimension N (`r` for `U(r)`, `r+1` for `SU(r+1)`,
+            `2r+epsilon` for `SO(2r+epsilon)`, `2r` for `USp(2r)`, `7` for
+            `G2`, `26` for `F4`, `27` for `E6`, `56` for `E7`, and `248` for
+            `E8`).
         """
+        if self.algebra in _EXCEPTIONAL_SPECS:
+            return _EXCEPTIONAL_SPECS[self.algebra][1]
         if self.algebra == "U":
             return self.rank
         if self.algebra == "SU":
@@ -296,12 +546,13 @@ class QuiverNode:
         Args:
             value (int): New fundamental representation dimension N.
         """
-        _, resolved_rank, eps, _ = _resolve_algebra_rank_n(
+        _, resolved_rank, eps, _, _ = _resolve_algebra_rank_n(
             algebra=self.algebra,
             rank=None,
             N=value,
             epsilon=None,
             global_form=self.global_form,
+            discrete_theta=self.discrete_theta,
         )
         self.rank = resolved_rank
         self.epsilon = eps
@@ -320,10 +571,22 @@ class QuiverNode:
         """Return the human-readable algebra label of the node.
 
         Returns:
-            str: Label such as `"U(2)"`, `"SO(5)"`, `"Spin(7)"`, or
-            `"[USp(4)]"`.
+            str: Label such as `"U(2)"`, `"SO(5)"`, `"Spin(7)"`, `"O+(4)"`,
+            `"Pin+(4)"`, `"G2"`, `"F4"`, or `"[USp(4)]"`.
         """
-        disp_alg = "Spin" if self.global_form == "Spin" else self.algebra
+        if self.algebra in _EXCEPTIONAL_SPECS:
+            core = (
+                f"{self.algebra}_Ad"
+                if self.global_form == "Ad"
+                else self.algebra
+            )
+            return f"[{core}]" if self.is_flavor else core
+        disp_alg = (
+            self.global_form
+            if self.global_form
+            in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
+            else self.algebra
+        )
         core = f"{disp_alg}({self.N})"
         return f"[{core}]" if self.is_flavor else core
 
@@ -332,11 +595,25 @@ class QuiverNode:
         r"""Return the LaTeX-formatted algebra label of the node.
 
         Returns:
-            str: LaTeX string such as `r"\mathrm{U}(2)"` or
+            str: LaTeX string such as `r"\mathrm{U}(2)"`, `r"G_{2}"`, or
             `r"[\mathrm{SO}(5)]"`.
         """
-        disp_alg = "Spin" if self.global_form == "Spin" else self.algebra
-        core = rf"\mathrm{{{disp_alg}}}({self.N})"
+        if self.algebra in _EXCEPTIONAL_SPECS:
+            fam = self.algebra[0]
+            rk = self.algebra[1:]
+            core = rf"{fam}_{{{rk}}}"
+            if self.global_form == "Ad":
+                core += r"^{\mathrm{ad}}"
+            return f"[{core}]" if self.is_flavor else core
+        if self.global_form in ("O+", "O-", "Pin+", "Pin-"):
+            base_gf = self.global_form[:-1]
+            sign_gf = self.global_form[-1]
+            disp_tex = rf"\mathrm{{{base_gf}}}^{{{sign_gf}}}"
+        elif self.global_form in ("Spin", "O"):
+            disp_tex = rf"\mathrm{{{self.global_form}}}"
+        else:
+            disp_tex = rf"\mathrm{{{self.algebra}}}"
+        core = rf"{disp_tex}({self.N})"
         return f"[{core}]" if self.is_flavor else core
 
     def __str__(self) -> str:
@@ -386,6 +663,7 @@ class QuiverNode:
             and self.algebra == other.algebra
             and self.epsilon == other.epsilon
             and self.global_form == other.global_form
+            and self.discrete_theta == other.discrete_theta
         )
         if not intrinsic_eq:
             return False
@@ -489,6 +767,11 @@ class CoreQuiver:
             u, v = edge[0], edge[1]
             weight = edge[2] if len(edge) > 2 else 1
             if u == v:
+                u_alg = (
+                    self.graph.nodes[u]["data"].algebra
+                    if u in self.graph
+                    else None
+                )
                 is_multi_self = (
                     isinstance(weight, (tuple, list))
                     and len(weight) > 0
@@ -501,8 +784,10 @@ class CoreQuiver:
                     raw_self: list[tuple[int, int, str | None, bool]] = []
                     if self.graph.has_edge(u, u):
                         old_w = self.graph.edges[u, u].get("weight", 1)
-                        raw_self.extend(_unpack_self_loop_channels(old_w))
-                    raw_self.extend(_unpack_self_loop_channels(weight))
+                        raw_self.extend(
+                            _unpack_self_loop_channels(old_w, u_alg)
+                        )
+                    raw_self.extend(_unpack_self_loop_channels(weight, u_alg))
                     merged_self: dict[
                         tuple[int, str | None, bool], int
                     ] = {}
@@ -544,7 +829,7 @@ class CoreQuiver:
                     and (isinstance(weight[1], str) or len(weight) >= 4)
                 ):
                     mult, q_s, rep_s, tr_s = _unpack_self_loop_channels(
-                        weight
+                        weight, u_alg
                     )[0]
                     if mult <= 0:
                         continue
@@ -812,7 +1097,7 @@ class CoreQuiver:
         nodes_to_remove = [
             n
             for n, data in target.graph.nodes(data=True)
-            if data["data"].N == 0 or data["data"].rank == 0
+            if data["data"].N == 0
         ]
 
         if not nodes_to_remove:

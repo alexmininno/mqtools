@@ -19,45 +19,506 @@ import numpy as np
 import sympy as sp
 
 
+_EXCEPTIONAL_ALGEBRAS = ("G2", "F4", "E6", "E7", "E8")
+_DISCONNECTED_ORTHO_FORMS = ("O", "O+", "O-", "Pin+", "Pin-")
+_FULL_EXCEPTIONAL_CASIMIR_DEGREES: dict[str, tuple[int, ...]] = {
+    "G2": (2, 6),
+    "F4": (2, 6, 8, 12),
+    "E6": (2, 5, 6, 8, 9, 12),
+    "E7": (2, 6, 8, 10, 12, 14, 18),
+    "E8": (2, 8, 12, 14, 18, 20, 24, 30),
+}
+
+
+@functools.cache
+def _exceptional_e_data(
+    algebra: str,
+) -> tuple[
+    tuple[tuple[int, ...], ...],
+    int,
+    tuple[tuple[int, ...], ...],
+    tuple[int, ...],
+]:
+    """Precompute positive roots and fundamental weights for `E6`, `E7`, `E8`.
+
+    Coordinates `a = (a_1, ..., a_r)` represent the simple-root pairings
+    `a_i = alpha_i(m)` in Bourbaki numbering (where nodes `1, 3, 4, 5, 6, ...`
+    form the main `A_{r-1}` line and node `2` branches off node `4`).
+
+    Args:
+        algebra (str): Exceptional algebra label (`"E6"`, `"E7"`, or `"E8"`).
+
+    Returns:
+        tuple: 4-tuple `(pos_roots, det_a, fund_weights_scaled, two_rho)` where
+        `pos_roots` are positive root coefficient tuples in the simple-root
+        basis, `det_a` is the Cartan determinant (`3`, `2`, or `1`),
+        `fund_weights_scaled` are weight linear forms scaled by `det_a` (all
+        27 weights of `27` for `E6`, 28 positive weights of `56` for `E7`, or
+        120 positive roots for `E8`), and `two_rho` is the sum of positive
+        roots in the simple-root basis.
+    """
+    r = {"E6": 6, "E7": 7, "E8": 8}[algebra]
+    a_mat = 2 * np.eye(r, dtype=int)
+    edges = [(0, 2), (2, 3), (3, 4), (4, 5), (1, 3)]
+    if r >= 7:
+        edges.append((5, 6))
+    if r == 8:
+        edges.append((6, 7))
+    for u, v in edges:
+        a_mat[u, v] = a_mat[v, u] = -1
+
+    roots = {tuple(1 if i == j else 0 for j in range(r)) for i in range(r)}
+    queue = list(roots)
+    while queue:
+        alpha = queue.pop()
+        for i in range(r):
+            pairing = sum(alpha[j] * int(a_mat[j, i]) for j in range(r))
+            if pairing < 0:
+                for k in range(1, -pairing + 1):
+                    nxt = list(alpha)
+                    nxt[i] += k
+                    nxt_t = tuple(nxt)
+                    if nxt_t not in roots:
+                        roots.add(nxt_t)
+                        queue.append(nxt_t)
+    pos_roots = tuple(sorted(roots, key=lambda x: (sum(x), x)))
+    two_rho = tuple(sum(rt[i] for rt in pos_roots) for i in range(r))
+
+    if algebra == "E8":
+        return pos_roots, 1, pos_roots, two_rho
+
+    hw = (1, 0, 0, 0, 0, 0) if algebra == "E6" else (0, 0, 0, 0, 0, 0, 1)
+    weights = {hw}
+    w_queue = [hw]
+    while w_queue:
+        mu = w_queue.pop()
+        for i in range(r):
+            if mu[i] != 0:
+                nxt = tuple(
+                    mu[j] - mu[i] * int(a_mat[i, j]) for j in range(r)
+                )
+                if nxt not in weights:
+                    weights.add(nxt)
+                    w_queue.append(nxt)
+
+    det_a = 3 if algebra == "E6" else 2
+    a_adj = np.round(det_a * np.linalg.inv(a_mat)).astype(int)
+    all_scaled = [
+        tuple(int(x) for x in (np.array(mu, dtype=int) @ a_adj))
+        for mu in sorted(weights)
+    ]
+    if algebra == "E6":
+        return pos_roots, det_a, tuple(all_scaled), two_rho
+
+    # For E7 (56), keep one representative from each +- pair (those with > 0
+    # sum of coefficients, since a_adj has all positive entries).
+    pos_scaled = tuple(
+        c
+        for c in all_scaled
+        if sum(c) > 0 or (sum(c) == 0 and c > tuple(-x for x in c))
+    )
+    return pos_roots, det_a, pos_scaled, two_rho
+
+
+def _exceptional_pos_roots(
+    algebra: str, m_vec: Sequence[int]
+) -> tuple[int, ...]:
+    """Evaluate positive roots `alpha(m)` of an exceptional algebra on `m_vec`.
+
+    Args:
+        algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            or `"E8"`).
+        m_vec (Sequence[int]): Flux vector `m` in the algebra's Cartan
+            parameterization.
+
+    Returns:
+        tuple[int, ...]: Positive root pairings `alpha(m)` across `Phi^+`.
+    """
+    if not m_vec:
+        return ()
+    if algebra == "G2":
+        m1, m2 = int(m_vec[0]), int(m_vec[1])
+        return (m1, m2, m1 + m2, m1 - m2, 2 * m1 + m2, m1 + 2 * m2)
+    if algebra == "F4":
+        m1, m2, m3, m4 = (
+            int(m_vec[0]),
+            int(m_vec[1]),
+            int(m_vec[2]),
+            int(m_vec[3]),
+        )
+        long_roots = (
+            m1 - m2,
+            m1 + m2,
+            m1 - m3,
+            m1 + m3,
+            m1 - m4,
+            m1 + m4,
+            m2 - m3,
+            m2 + m3,
+            m2 - m4,
+            m2 + m4,
+            m3 - m4,
+            m3 + m4,
+        )
+        short_roots = (
+            m1,
+            m2,
+            m3,
+            m4,
+            (m1 + m2 + m3 + m4) // 2,
+            (m1 + m2 + m3 - m4) // 2,
+            (m1 + m2 - m3 + m4) // 2,
+            (m1 + m2 - m3 - m4) // 2,
+            (m1 - m2 + m3 + m4) // 2,
+            (m1 - m2 + m3 - m4) // 2,
+            (m1 - m2 - m3 + m4) // 2,
+            (m1 - m2 - m3 - m4) // 2,
+        )
+        return long_roots + short_roots
+    pos_roots, _, _, _ = _exceptional_e_data(algebra)
+    return tuple(
+        sum(rt[k] * int(m_vec[k]) for k in range(len(m_vec)))
+        for rt in pos_roots
+    )
+
+
+def _exceptional_numba_flux_row(
+    algebra: str, m_vec: Sequence[int]
+) -> tuple[int, ...]:
+    """Return the fundamental weight vector stored in `flux_arr` for `m_vec`.
+
+    For self-dual exceptional representations (`G2` `7`, `F4` `26`, `E7` `56`,
+    `E8` `248`), stores the non-negative half-weights (with pairs of zero
+    weights encoded as single `0` entries for `F4` and `E8`, and the single
+    zero weight of `G2` handled via `epsilon = 1`). For complex `E6` (`27`),
+    stores all 27 signed weights.
+
+    Args:
+        algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            or `"E8"`).
+        m_vec (Sequence[int]): Flux vector `m`.
+
+    Returns:
+        tuple[int, ...]: Weight row for `mixing_dim_2x_numba`.
+    """
+    if algebra == "G2":
+        if not m_vec:
+            return (0, 0, 0)
+        m1, m2 = int(m_vec[0]), int(m_vec[1])
+        return (m1, m2, m1 + m2)
+    if algebra == "F4":
+        if not m_vec:
+            return (0,) * 13
+        m1, m2, m3, m4 = (
+            int(m_vec[0]),
+            int(m_vec[1]),
+            int(m_vec[2]),
+            int(m_vec[3]),
+        )
+        return (
+            m1,
+            m2,
+            m3,
+            m4,
+            (m1 + m2 + m3 + m4) // 2,
+            (m1 + m2 + m3 - m4) // 2,
+            (m1 + m2 - m3 + m4) // 2,
+            (m1 + m2 - m3 - m4) // 2,
+            (m1 - m2 + m3 + m4) // 2,
+            (m1 - m2 + m3 - m4) // 2,
+            (m1 - m2 - m3 + m4) // 2,
+            (m1 - m2 - m3 - m4) // 2,
+            0,
+        )
+    if algebra == "E6":
+        if not m_vec:
+            return (0,) * 27
+        _, det_a, w_scaled, _ = _exceptional_e_data("E6")
+        return tuple(
+            sum(c[k] * int(m_vec[k]) for k in range(6)) // det_a
+            for c in w_scaled
+        )
+    if algebra == "E7":
+        if not m_vec:
+            return (0,) * 28
+        _, det_a, w_scaled, _ = _exceptional_e_data("E7")
+        return tuple(
+            sum(c[k] * int(m_vec[k]) for k in range(7)) // det_a
+            for c in w_scaled
+        )
+    if algebra == "E8":
+        if not m_vec:
+            return (0,) * 124
+        pos_roots, _, _, _ = _exceptional_e_data("E8")
+        return (
+            *(
+                sum(rt[k] * int(m_vec[k]) for k in range(8))
+                for rt in pos_roots
+            ),
+            0,
+            0,
+            0,
+            0,
+        )
+    return tuple(int(x) for x in m_vec)
+
+
+def _exceptional_full_fund_weights(
+    algebra: str, m_vec: Sequence[int]
+) -> tuple[int, ...]:
+    """Evaluate all `N` weights of the fundamental representation on `m_vec`.
+
+    Args:
+        algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            or `"E8"`).
+        m_vec (Sequence[int]): Flux vector `m`.
+
+    Returns:
+        tuple[int, ...]: Full tuple of `N` fundamental representation weights.
+    """
+    row = _exceptional_numba_flux_row(algebra, m_vec)
+    if algebra == "E6":
+        return row
+    if algebra == "G2":
+        return (*row, 0, *(-x for x in row))
+    if algebra == "F4":
+        pos = row[:12]
+        return (*pos, 0, 0, *(-x for x in pos))
+    if algebra == "E7":
+        return (*row, *(-x for x in row))
+    if algebra == "E8":
+        pos = row[:120]
+        return (*pos, 0, 0, 0, 0, 0, 0, 0, 0, *(-x for x in pos))
+    return row
+
+
+@functools.cache
+def _exceptional_levi_degrees_from_mask(
+    algebra: str, zero_mask: tuple[bool, ...]
+) -> tuple[int, ...]:
+    """Compute sorted Casimir degrees `(d_1, ..., d_r)` for a Levi subalgebra.
+
+    Args:
+        algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            or `"E8"`).
+        zero_mask (tuple[bool, ...]): Boolean mask `alpha_i(m) == 0` over the
+            simple roots `i = 0, ..., r - 1` of `algebra`.
+
+    Returns:
+        tuple[int, ...]: Sorted Casimir degrees `(d_1, ..., d_r)` in `Delta`
+        units (`t^d`).
+    """
+    r = len(zero_mask)
+    if all(zero_mask):
+        return _FULL_EXCEPTIONAL_CASIMIR_DEGREES[algebra]
+    active = {i for i, z in enumerate(zero_mask) if z}
+    degrees: list[int] = [1] * (r - len(active))
+    if not active:
+        return tuple(degrees)
+
+    if algebra == "G2":
+        # Any proper non-empty subset has size 1 -> A_1
+        degrees.append(2)
+        return tuple(sorted(degrees))
+
+    if algebra == "F4":
+        edges = [(0, 1), (1, 2), (2, 3)]
+    else:
+        edges = [(0, 2), (2, 3), (3, 4), (4, 5), (1, 3)]
+        if r >= 7:
+            edges.append((5, 6))
+        if r == 8:
+            edges.append((6, 7))
+
+    adj: dict[int, list[int]] = {i: [] for i in active}
+    for u, v in edges:
+        if u in active and v in active:
+            adj[u].append(v)
+            adj[v].append(u)
+
+    visited: set[int] = set()
+    for start in sorted(active):
+        if start in visited:
+            continue
+        comp: set[int] = set()
+        stack = [start]
+        while stack:
+            curr = stack.pop()
+            if curr not in comp:
+                comp.add(curr)
+                stack.extend(nb for nb in adj[curr] if nb not in comp)
+        visited |= comp
+        k = len(comp)
+        if algebra == "F4" and 1 in comp and 2 in comp:
+            # Contains the double bond -> B_k / C_k
+            degrees.extend(2 * j for j in range(1, k + 1))
+        elif algebra in ("E6", "E7", "E8") and 3 in comp and len(adj[3]) == 3:
+            # Contains the trivalent branch node 3 with all 3 neighbors {1,2,4}
+            arm1 = 1
+            arm2 = 2 if 0 in comp else 1
+            arm3 = 0
+            for node_idx in (4, 5, 6, 7):
+                if node_idx in comp:
+                    arm3 += 1
+                else:
+                    break
+            p, q, s = sorted((arm1, arm2, arm3))
+            if p == 1 and q == 1:
+                # D_k (k >= 4)
+                degrees.append(k)
+                degrees.extend(2 * j for j in range(1, k))
+            elif (p, q, s) == (1, 2, 2):
+                degrees.extend(_FULL_EXCEPTIONAL_CASIMIR_DEGREES["E6"])
+            elif (p, q, s) == (1, 2, 3):
+                degrees.extend(_FULL_EXCEPTIONAL_CASIMIR_DEGREES["E7"])
+            else:
+                degrees.extend(_FULL_EXCEPTIONAL_CASIMIR_DEGREES["E8"])
+        else:
+            # Simply-laced linear chain -> A_k
+            degrees.extend(range(2, k + 2))
+
+    return tuple(sorted(degrees))
+
+
+def _exceptional_casimir_degrees(
+    algebra: str, m_vec: Sequence[int]
+) -> tuple[int, ...]:
+    """Return Casimir degrees `(d_1, ..., d_r)` of the unbroken Levi at `m_vec`.
+
+    Args:
+        algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            or `"E8"`).
+        m_vec (Sequence[int]): Dominant flux vector `m`.
+
+    Returns:
+        tuple[int, ...]: Sorted Casimir degrees `(d_1, ..., d_r)` in `Delta`
+        units (`t^d`).
+    """
+    if algebra == "G2":
+        if len(m_vec) < 2:
+            return _FULL_EXCEPTIONAL_CASIMIR_DEGREES["G2"]
+        m1, m2 = abs(int(m_vec[0])), abs(int(m_vec[1]))
+        if m1 < m2:
+            m1, m2 = m2, m1
+        mask = (m2 == 0, m1 == m2)
+        return _exceptional_levi_degrees_from_mask("G2", mask)
+    if algebra == "F4":
+        if len(m_vec) < 4:
+            return _FULL_EXCEPTIONAL_CASIMIR_DEGREES["F4"]
+        m1, m2, m3, m4 = (
+            int(m_vec[0]),
+            int(m_vec[1]),
+            int(m_vec[2]),
+            int(m_vec[3]),
+        )
+        mask = (
+            m2 == m3,
+            m3 == m4,
+            m4 == 0,
+            m1 == m2 + m3 + m4,
+        )
+        return _exceptional_levi_degrees_from_mask("F4", mask)
+    r = {"E6": 6, "E7": 7, "E8": 8}[algebra]
+    if len(m_vec) < r:
+        return _FULL_EXCEPTIONAL_CASIMIR_DEGREES[algebra]
+    mask = tuple(int(m_vec[i]) == 0 for i in range(r))
+    return _exceptional_levi_degrees_from_mask(algebra, mask)
+
+
+def _flux_int_sum(
+    m_vec: Sequence[int],
+    is_doubled: bool = False,
+    is_shifted: bool = False,
+) -> int:
+    """Return the integer-normalized coordinate sum `sum_a tilde_m_a`.
+
+    Args:
+        m_vec (Sequence[int]): Flux vector `m` (either in integer units or
+            doubled `2 * m` units when `is_doubled=True`).
+        is_doubled (bool, optional): Whether `m_vec` is stored in doubled
+            units (`2 * m`). Defaults to `False`.
+        is_shifted (bool, optional): Whether `m_vec` belongs to a
+            half-integer shifted node (`m_a in Z + 1/2`). Defaults to `False`.
+
+    Returns:
+        int: Integer flux sum `sum_a (m_a - 1/2)` if shifted, else `sum_a m_a`.
+    """
+    if not m_vec:
+        return 0
+    s = sum(int(x) for x in m_vec)
+    if not is_doubled:
+        return s
+    if is_shifted:
+        return (s - len(m_vec)) // 2
+    return s // 2
+
+
 @functools.cache
 def _prefactor_cached(
     m_vec: tuple[int, ...],
     grading_var: sp.Symbol,
     algebra: str,
     N: int | None = None,
+    global_form: str | None = None,
+    parity_eta: int = 0,
 ) -> sp.Expr:
     """Compute the cached rational Casimir prefactor for a flux vector.
 
     Args:
         m_vec (tuple[int, ...]): Monopole flux vector `m`.
         grading_var (sp.Symbol): Grading variable `t`.
-        algebra (str): Gauge algebra label (`"U"`, `"SU"`, `"USp"`, or
-            `"SO"`).
-        N (int | None, optional): Fundamental dimension `N` for `"SO"`
+        algebra (str): Gauge algebra label (`"U"`, `"SU"`, `"USp"`, `"SO"`,
+            `"O"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
+        N (int | None, optional): Fundamental dimension `N` for `"SO"` / `"O"`
             gauge nodes. Defaults to `None`.
+        global_form (str | None, optional): Global group form (`"Spin"`,
+            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, or `None`). Defaults
+            to `None`.
+        parity_eta (int, optional): Bare monopole charge-conjugation parity
+            `eta in {0, 1}` for disconnected orthogonal/Pin groups. Defaults
+            to `0`.
 
     Returns:
         sp.Expr: Rational Casimir prefactor `P(t, m)`.
     """
+    is_disc_ortho = algebra in _DISCONNECTED_ORTHO_FORMS or (
+        algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS
+    )
+    eff_alg = "SO" if algebra in _DISCONNECTED_ORTHO_FORMS else algebra
+
     degrees: list[int] = []
-    if algebra in ("U", "SU"):
+    num_pow = 0
+    if eff_alg in _EXCEPTIONAL_ALGEBRAS:
+        degrees.extend(_exceptional_casimir_degrees(eff_alg, m_vec))
+    elif eff_alg in ("U", "SU"):
         counts = Counter(m_vec).values()
         for count in counts:
             degrees.extend(range(1, count + 1))
-        if algebra == "SU" and 1 in degrees:
+        if eff_alg == "SU" and 1 in degrees:
             degrees.remove(1)
-    elif algebra in ("USp", "SO"):
+    elif eff_alg in ("USp", "SO"):
         fzeros = sum(1 for x in m_vec if x == 0)
         fnonzeros = [abs(x) for x in m_vec if x != 0]
         counts = Counter(fnonzeros).values()
-        if algebra == "SO" and N == 2:
+        if is_disc_ortho:
+            n_eff = (2 * len(m_vec)) if N is None else int(N)
+            if parity_eta % 2 == 1:
+                if n_eff % 2 == 1:
+                    return sp.Integer(0)
+                if fzeros > 0:
+                    num_pow = fzeros
+            for count in counts:
+                degrees.extend(range(1, count + 1))
+            if fzeros > 0:
+                degrees.extend(2 * j for j in range(1, fzeros + 1))
+        elif eff_alg == "SO" and N == 2:
             degrees.append(1)
         else:
             for count in counts:
                 degrees.extend(range(1, count + 1))
-            if algebra == "USp" and fzeros > 0:
+            if eff_alg == "USp" and fzeros > 0:
                 degrees.extend(2 * j for j in range(1, fzeros + 1))
-            elif algebra == "SO" and fzeros > 0:
+            elif eff_alg == "SO" and fzeros > 0:
                 if N is not None and N % 2 == 1:
                     degrees.extend(2 * j for j in range(1, fzeros + 1))
                 elif fzeros == 1:
@@ -69,7 +530,8 @@ def _prefactor_cached(
     term = sp.Integer(1)
     for j in sorted(degrees):
         term *= 1 - grading_var**j
-    return 1 / term
+    num = grading_var**num_pow if num_pow > 0 else sp.Integer(1)
+    return num / term
 
 
 def prefactor(
@@ -77,6 +539,8 @@ def prefactor(
     grading_var: str | sp.Symbol | None = None,
     algebra: str = "U",
     N: int | None = None,
+    global_form: str | None = None,
+    parity_eta: int = 0,
 ):
     """Computes the Casimir prefactor P(t, m) for a gauge node.
 
@@ -85,17 +549,27 @@ def prefactor(
     For SU(N), one overall U(1) factor 1/(1 - t) is removed. For USp(2r)
     and SO(N), non-zero flux blocks contribute U(n_k) factors while zero
     flux components contribute Casimir degrees of the unbroken USp(2*f_0)
-    or SO(2*f_0 + epsilon) subgroup.
+    or SO(2*f_0 + epsilon) subgroup. Disconnected orthogonal/Pin groups
+    (`O`, `O+`, `O-`, `Pin+`, `Pin-`) project the unbroken `O(2*f_0 + eps)`
+    factor onto charge-conjugation parity `parity_eta`. Exceptional groups
+    (`G2`, `F4`, `E6`, `E7`, `E8`) use the Casimir degrees of the unbroken
+    Levi subgroup `L_m`.
 
     Args:
         m_vec (Sequence[int] | int): Flux vector or scalar flux.
         grading_var (str | sp.Symbol | None, optional): Grading variable.
             Defaults to `t`.
         algebra (str, optional): Gauge algebra label (`"U"`, `"SU"`,
-            `"USp"`, or `"SO"`). Defaults to `"U"`.
-        N (int | None, optional): Fundamental dimension `N` for `"SO"`
+            `"USp"`, `"SO"`, `"O"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or
+            `"E8"`). Defaults to `"U"`.
+        N (int | None, optional): Fundamental dimension `N` for `"SO"` / `"O"`
             algebras (distinguishing `SO(2r)` from `SO(2r+1)`). Defaults
             to `None`.
+        global_form (str | None, optional): Global group form (`"Spin"`,
+            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, or `None`). Defaults
+            to `None`.
+        parity_eta (int, optional): Charge-conjugation parity `eta in {0, 1}`
+            for disconnected orthogonal/Pin groups. Defaults to `0`.
 
     Returns:
         SeriesResult: Casimir prefactor wrapped in `SeriesResult`.
@@ -116,7 +590,10 @@ def prefactor(
     )
     n_val = int(N) if N is not None else None
     return SeriesResult(
-        _prefactor_cached(m_tuple, g_var, algebra, n_val), grading_var=g_var
+        _prefactor_cached(
+            m_tuple, g_var, algebra, n_val, global_form, int(parity_eta)
+        ),
+        grading_var=g_var,
     )
 
 
@@ -205,32 +682,44 @@ def delta_contribution(
         eps_v = getattr(node_v, "epsilon", 0)
 
         if u != v:
+            w_u = (
+                _exceptional_numba_flux_row(alg_u, m_u)
+                if alg_u in _EXCEPTIONAL_ALGEBRAS
+                else m_u
+            )
+            w_v = (
+                _exceptional_numba_flux_row(alg_v, m_v)
+                if alg_v in _EXCEPTIONAL_ALGEBRAS
+                else m_v
+            )
+            eff_eps_u = 1 if eps_u == 1 else 0
+            eff_eps_v = 1 if eps_v == 1 else 0
             for w, q_u, q_v in _unpack_edge_channels(
                 raw_w, u, v, node_u.is_flavor, node_v.is_flavor
             ):
-                if alg_u in ("U", "SU") and alg_v in ("U", "SU"):
+                if alg_u in ("U", "SU", "E6") and alg_v in ("U", "SU", "E6"):
                     pair_sum = sum(
-                        abs(q_u * x - q_v * y) for x in m_u for y in m_v
+                        abs(q_u * x - q_v * y) for x in w_u for y in w_v
                     )
                     total += sp.Rational(1, 2) * w * pair_sum
                 else:
                     pair_sum = sum(
                         abs(q_u * x - q_v * y) + abs(q_u * x + q_v * y)
-                        for x in m_u
-                        for y in m_v
+                        for x in w_u
+                        for y in w_v
                     )
                     term = sp.Rational(1, 2) * w * pair_sum
-                    if eps_u == 1:
+                    if eff_eps_u == 1:
                         term += (
                             sp.Rational(1, 2)
                             * w
-                            * sum(abs(q_v * y) for y in m_v)
+                            * sum(abs(q_v * y) for y in w_v)
                         )
-                    if eps_v == 1:
+                    if eff_eps_v == 1:
                         term += (
                             sp.Rational(1, 2)
                             * w
-                            * sum(abs(q_u * x) for x in m_u)
+                            * sum(abs(q_u * x) for x in w_u)
                         )
                     total += term
         else:
@@ -238,13 +727,42 @@ def delta_contribution(
             for w, q_self, rep, _ in _unpack_self_loop_channels(raw_w, alg_u):
                 if rep == "determinant":
                     total += sp.Rational(1, 2) * w * abs(q_self * sum(m_u))
-                elif abs(q_self) > 1:
-                    total += (
-                        sp.Rational(1, 2)
-                        * w
-                        * abs(q_self)
-                        * sum(abs(x) for x in m_u)
-                    )
+                elif alg_u in _EXCEPTIONAL_ALGEBRAS:
+                    if rep == "adjoint":
+                        total += w * sum(
+                            abs(x) for x in _exceptional_pos_roots(alg_u, m_u)
+                        )
+                    elif rep in ("fundamental", "antifundamental"):
+                        w_full = _exceptional_full_fund_weights(alg_u, m_u)
+                        total += (
+                            sp.Rational(1, 2)
+                            * w
+                            * abs(q_self)
+                            * sum(abs(x) for x in w_full)
+                        )
+                    elif rep in ("antisymmetric", "symmetric"):
+                        w_full = _exceptional_full_fund_weights(alg_u, m_u)
+                        self_sum = sum(
+                            abs(w_full[a] + w_full[b])
+                            for a in range(len(w_full))
+                            for b in range(a + 1, len(w_full))
+                        )
+                        if rep == "symmetric":
+                            self_sum += sum(abs(2 * x) for x in w_full)
+                        total += sp.Rational(1, 2) * w * self_sum
+                elif abs(q_self) > 1 or rep in (
+                    "fundamental",
+                    "antifundamental",
+                ):
+                    if alg_u in ("U", "SU"):
+                        total += (
+                            sp.Rational(1, 2)
+                            * w
+                            * abs(q_self)
+                            * sum(abs(x) for x in m_u)
+                        )
+                    else:
+                        total += w * abs(q_self) * sum(abs(x) for x in m_u)
                 elif alg_u in ("U", "SU"):
                     if rep == "antisymmetric":
                         self_sum = sum(
@@ -294,7 +812,9 @@ def delta_contribution(
         alg = node.algebra
         eps = getattr(node, "epsilon", 0)
 
-        if alg in ("U", "SU"):
+        if alg in _EXCEPTIONAL_ALGEBRAS:
+            total -= sum(abs(x) for x in _exceptional_pos_roots(alg, m))
+        elif alg in ("U", "SU"):
             vec_sum = sum(
                 abs(m[a] - m[b])
                 for a in range(len(m))
@@ -429,23 +949,36 @@ def _cached_prefactor_series_2x(
     return tuple(sorted(res.items()))
 
 
-def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
+def prefactor_series_2x(
+    m_vec,
+    order_2x,
+    algebra="U",
+    N=None,
+    global_form=None,
+    parity_eta=0,
+):
     """Generates the Taylor expansion of Casimir prefactor `P(t, m)` for `t^2`.
 
     Constructs the polynomial expansion of the residual unbroken gauge group
     contribution up to a specified truncation order `order_2x`. The algorithm
-    handles varying gauge algebras (U, SU, USp, SO) and properly evaluates the
-    invariant polynomials matching the unbroken symmetry dictated by the
-    magnetic flux vector `m_vec`.
+    handles varying gauge algebras (`U`, `SU`, `USp`, `SO`, `O`, `G2`, `F4`,
+    `E6`, `E7`, `E8`) and global forms (`Spin`, `O`, `O+`, `O-`, `Pin+`,
+    `Pin-`) and evaluates the invariant polynomials matching the unbroken
+    symmetry dictated by the magnetic flux vector `m_vec`.
 
     Args:
         m_vec: Tuple of integers defining the magnetic fluxes.
         order_2x: Integer setting the maximum exponent in the `t^2` series
             expansion.
-        algebra: String denoting the gauge algebra ("U", "SU", "USp", or "SO").
-            Defaults to "U".
-        N: Integer specifying the fundamental rank/dimension for SO algebras.
-            Defaults to None.
+        algebra: String denoting the gauge algebra (`"U"`, `"SU"`, `"USp"`,
+            `"SO"`, `"O"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
+            Defaults to `"U"`.
+        N: Integer specifying the fundamental rank/dimension for `SO` / `O`
+            algebras. Defaults to `None`.
+        global_form: Optional global group form (`"Spin"`, `"O"`, `"O+"`,
+            `"O-"`, `"Pin+"`, `"Pin-"`, or `None`). Defaults to `None`.
+        parity_eta: Bare monopole charge-conjugation parity `eta in {0, 1}`
+            for disconnected orthogonal/Pin groups. Defaults to `0`.
 
     Returns:
         Dictionary mapping the integer exponents of `t^2` to their
@@ -454,20 +987,41 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
     if isinstance(m_vec, (int, np.integer)):
         m_vec = (int(m_vec),)
 
-    degrees: list[int] = []
+    is_disc_ortho = algebra in _DISCONNECTED_ORTHO_FORMS or (
+        algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS
+    )
+    eff_alg = "SO" if algebra in _DISCONNECTED_ORTHO_FORMS else algebra
 
-    if algebra in ("U", "SU"):
+    degrees: list[int] = []
+    shift_2x = 0
+
+    if eff_alg in _EXCEPTIONAL_ALGEBRAS:
+        degrees.extend(
+            2 * d for d in _exceptional_casimir_degrees(eff_alg, m_vec)
+        )
+    elif eff_alg in ("U", "SU"):
         counts = Counter(m_vec).values()
         for count in counts:
             degrees.extend(2 * j for j in range(1, count + 1))
-        if algebra == "SU" and 2 in degrees:
+        if eff_alg == "SU" and 2 in degrees:
             degrees.remove(2)
-    elif algebra in ("USp", "SO"):
+    elif eff_alg in ("USp", "SO"):
         fzeros = sum(1 for x in m_vec if x == 0)
         fnonzeros = [abs(x) for x in m_vec if x != 0]
         counts = Counter(fnonzeros).values()
 
-        if algebra == "SO" and N == 2:
+        if is_disc_ortho:
+            n_eff = (2 * len(m_vec)) if N is None else int(N)
+            if int(parity_eta) % 2 == 1:
+                if n_eff % 2 == 1:
+                    return {}
+                if fzeros > 0:
+                    shift_2x = 2 * fzeros
+            for count in counts:
+                degrees.extend(2 * j for j in range(1, count + 1))
+            if fzeros > 0:
+                degrees.extend(4 * j for j in range(1, fzeros + 1))
+        elif eff_alg == "SO" and N == 2:
             # SO(2) is abelian, Weyl group is trivial, gauge group is always
             # unbroken U(1)
             degrees.append(2)
@@ -477,10 +1031,10 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
                 degrees.extend(2 * j for j in range(1, count + 1))
 
             # Zero fluxes contribute the unbroken group Z
-            if algebra == "USp":
+            if eff_alg == "USp":
                 if fzeros > 0:
                     degrees.extend(4 * j for j in range(1, fzeros + 1))
-            elif algebra == "SO" and fzeros > 0:
+            elif eff_alg == "SO" and fzeros > 0:
                 if N is not None and N % 2 == 1:
                     # SO(2r+1) PB = PC
                     degrees.extend(4 * j for j in range(1, fzeros + 1))
@@ -493,7 +1047,13 @@ def prefactor_series_2x(m_vec, order_2x, algebra="U", N=None):
                         degrees.extend(4 * j for j in range(1, fzeros))
 
     degrees_tuple = tuple(sorted(degrees))
-    return dict(_cached_prefactor_series_2x(degrees_tuple, int(order_2x)))
+    rem_order = int(order_2x) - shift_2x
+    if rem_order < 0:
+        return {}
+    base_pairs = _cached_prefactor_series_2x(degrees_tuple, rem_order)
+    if shift_2x == 0:
+        return dict(base_pairs)
+    return {e + shift_2x: c for e, c in base_pairs}
 
 
 def _generate_weyl_chamber_fluxes(
@@ -510,13 +1070,15 @@ def _generate_weyl_chamber_fluxes(
 
     Constructs non-increasing dominant magnetic flux vectors `m` without
     materializing out-of-chamber tuples. Supports `U(N)`, traceless `SU(N)`
-    (`sum(m) == 0`), `USp(2r)` and `SO(2r+1)` (`m_a >= 0`), `SO(2r)`
-    (`m_{r-2} >= |m_{r-1}|`), and simply connected `Spin(N)` (`sum(m) in 2Z`
-    in integer units), as well as `m[-1] == 0` gauge fixing.
+    (`sum(m) == 0`), `USp(2r)`, `SO(2r+1)`, and disconnected `O(N)` / `Pin(N)`
+    (`m_a >= 0`), `SO(2r)` (`m_{r-2} >= |m_{r-1}|`), simply connected
+    `Spin(N)` and `Pin+/Pin-(N)` (`sum(m) in 2Z` in integer units), and
+    exceptional `G2`, `F4`, `E6`, `E7`, `E8`, as well as `m[-1] == 0` gauge
+    fixing.
 
     Args:
-        algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, or
-            `"SO"`).
+        algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, `"SO"`,
+            `"O"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
         flux_len (int): Number of flux components (`N` for `"SU"`, Cartan
             rank otherwise).
         mf_u (int): Non-negative integer magnetic flux bound per coordinate.
@@ -530,15 +1092,130 @@ def _generate_weyl_chamber_fluxes(
             enumerates doubled even integers in `[-2*mf_u, 2*mf_u]` (for
             unshifted nodes in a mixed half-integer coset) instead of doubled
             odd integers in `[-2*mf_u + 1, 2*mf_u - 1]`. Defaults to `False`.
-        global_form (str | None, optional): Global group form (`"Spin"` or
-            `None`). Defaults to `None`.
+        global_form (str | None, optional): Global group form (`"Spin"`,
+            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, or `None`). Defaults
+            to `None`.
 
     Returns:
         list[tuple[int, ...]]: Dominant Weyl-chamber flux tuples in descending
         lexicographical order.
     """
     if flux_len <= 0:
+        if half_integer and not doubled_even:
+            return []
         return [()]
+
+    if algebra in _EXCEPTIONAL_ALGEBRAS:
+        if half_integer and not doubled_even:
+            return []
+        if mf_u < 0:
+            return []
+        scale = 2 if (half_integer and doubled_even) else 1
+        b_eff = mf_u
+        if algebra == "G2":
+            res_ex = [
+                (scale * m1, scale * m2)
+                for m1 in range(b_eff, -1, -1)
+                for m2 in range(0 if fix_last_zero else m1, -1, -1)
+            ]
+            return res_ex
+        if algebra == "F4":
+            res_ex = [
+                (scale * m1, scale * m2, scale * m3, scale * m4)
+                for m1 in range(b_eff, -1, -1)
+                for m2 in range(m1, -1, -1)
+                for m3 in range(min(m2, m1 - m2), -1, -1)
+                for m4 in range(
+                    0 if fix_last_zero else min(m3, m1 - m2 - m3), -1, -1
+                )
+                if (m1 + m2 + m3 + m4) % 2 == 0
+            ]
+            return res_ex
+        if algebra == "E6":
+            lim = 3 * b_eff
+            res_e6: list[tuple[int, ...]] = []
+            for a3 in range(lim // 6, -1, -1):
+                r3_1 = lim - 6 * a3
+                for a2 in range(r3_1 // 5, -1, -1):
+                    r2_1 = r3_1 - 5 * a2
+                    r2_2 = lim - 6 * a3 - 4 * a2
+                    for a4 in range(min(r2_1 // 4, r2_2 // 5), -1, -1):
+                        r4_1 = r2_1 - 4 * a4
+                        r4_2 = r2_2 - 5 * a4
+                        for a0 in range(min(r4_1 // 4, r4_2 // 2), -1, -1):
+                            r0_1 = r4_1 - 4 * a0
+                            r0_2 = r4_2 - 2 * a0
+                            for a5 in (
+                                (0,)
+                                if fix_last_zero
+                                else range(min(r0_1 // 2, r0_2 // 4), -1, -1)
+                            ):
+                                if (a0 - a2 + a4 - a5) % 3 != 0:
+                                    continue
+                                r5 = min(r0_1 - 2 * a5, r0_2 - 4 * a5)
+                                for a1 in range(r5 // 3, -1, -1):
+                                    res_e6.append(
+                                        (
+                                            scale * a0,
+                                            scale * a1,
+                                            scale * a2,
+                                            scale * a3,
+                                            scale * a4,
+                                            scale * a5,
+                                        )
+                                    )
+            return res_e6
+        if algebra == "E7":
+            lim = 2 * b_eff
+            res_e7: list[tuple[int, ...]] = []
+            c_e7 = (2, 3, 4, 6, 5, 4, 3)
+            buf7 = [0] * 7
+
+            def _rec_e7(idx: int, rem_b: int) -> None:
+                """Recursively enumerate dominant E7 root-pairing tuples.
+
+                Args:
+                    idx (int): Current simple-root coordinate index (0..7).
+                    rem_b (int): Remaining fundamental height budget.
+                """
+                if idx == 7:
+                    if (buf7[1] + buf7[4] + buf7[6]) % 2 == 0:
+                        res_e7.append(tuple(scale * x for x in buf7))
+                    return
+                hi_i = (
+                    0 if (fix_last_zero and idx == 6) else rem_b // c_e7[idx]
+                )
+                for v in range(hi_i, -1, -1):
+                    buf7[idx] = v
+                    _rec_e7(idx + 1, rem_b - v * c_e7[idx])
+
+            _rec_e7(0, lim)
+            return res_e7
+        if algebra == "E8":
+            lim = b_eff
+            res_e8: list[tuple[int, ...]] = []
+            c_e8 = (2, 3, 4, 6, 5, 4, 3, 2)
+            buf8 = [0] * 8
+
+            def _rec_e8(idx: int, rem_b: int) -> None:
+                """Recursively enumerate dominant E8 root-pairing tuples.
+
+                Args:
+                    idx (int): Current simple-root coordinate index (0..8).
+                    rem_b (int): Remaining fundamental height budget.
+                """
+                if idx == 8:
+                    res_e8.append(tuple(scale * x for x in buf8))
+                    return
+                hi_i = (
+                    0 if (fix_last_zero and idx == 7) else rem_b // c_e8[idx]
+                )
+                for v in range(hi_i, -1, -1):
+                    buf8[idx] = v
+                    _rec_e8(idx + 1, rem_b - v * c_e8[idx])
+
+            _rec_e8(0, lim)
+            return res_e8
 
     if half_integer:
         if doubled_even:
@@ -618,29 +1295,38 @@ def _generate_weyl_chamber_fluxes(
         _rec_su(0, bound, 0)
         return res_su
 
+    is_disc_ortho = algebra in _DISCONNECTED_ORTHO_FORMS or (
+        algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS
+    )
+    eff_alg = "SO" if algebra in _DISCONNECTED_ORTHO_FORMS else algebra
+
     def _filter_spin(
         tuples: list[tuple[int, ...]],
     ) -> list[tuple[int, ...]]:
-        """Filter orthogonal dominant fluxes to the `Spin(N)` coroot lattice.
+        """Filter orthogonal dominant fluxes to `Spin(N)` / `Pin(N)` lattice.
 
         Args:
-            tuples (list[tuple[int, ...]]): Unfiltered `SO(N)` dominant flux
-                tuples.
+            tuples (list[tuple[int, ...]]): Unfiltered `SO(N)` / `O(N)` dominant
+                flux tuples.
 
         Returns:
-            list[tuple[int, ...]]: Filtered flux tuples when
-            `global_form == "Spin"`.
+            list[tuple[int, ...]]: Filtered flux tuples when `global_form` is
+            `"Spin"`, `"Pin+"`, or `"Pin-"`.
         """
-        if algebra != "SO" or global_form != "Spin":
+        if eff_alg != "SO" or global_form not in ("Spin", "Pin+", "Pin-"):
             return tuples
         if not half_integer:
             return [m for m in tuples if sum(m) % 2 == 0]
         if doubled_even:
             return [m for m in tuples if (sum(m) // 2) % 2 == 0]
+        if global_form in ("Pin+", "Pin-"):
+            return tuples
         return [m for m in tuples if ((sum(m) - flux_len) // 2) % 2 == 0]
 
-    if algebra == "USp" or (
-        algebra == "SO" and n_val is not None and n_val % 2 == 1
+    if (
+        eff_alg == "USp"
+        or is_disc_ortho
+        or (eff_alg == "SO" and n_val is not None and n_val % 2 == 1)
     ):
         if fix_last_zero:
             if flux_len == 1:
@@ -661,7 +1347,7 @@ def _generate_weyl_chamber_fluxes(
             )
         )
 
-    if algebra == "SO":
+    if eff_alg == "SO":
         if flux_len == 1:
             if fix_last_zero:
                 return _filter_spin([(0,)])
@@ -837,32 +1523,71 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     N = getattr(node_data, "N", 2 * rank)
 
     mixed_2x = 0
-    for a in range(len(m_vec)):
-        for b in range(a + 1, len(m_vec)):
-            if alg in ("SO", "USp"):
-                mixed_2x += 2 * (
-                    abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b])
-                )
-            else:
-                mixed_2x += 2 * abs(m_vec[a] - m_vec[b])
+    if alg in _EXCEPTIONAL_ALGEBRAS:
+        pos_roots = _exceptional_pos_roots(alg, m_vec)
+        term2_2x = 2 * sum(abs(x) for x in pos_roots)
+        mixed_2x = term2_2x
+        w_fund = _exceptional_full_fund_weights(alg, m_vec)
+        fund_abs_sum = sum(abs(x) for x in w_fund)
+    else:
+        for a in range(len(m_vec)):
+            for b in range(a + 1, len(m_vec)):
+                if alg in ("SO", "USp"):
+                    mixed_2x += 2 * (
+                        abs(m_vec[a] - m_vec[b]) + abs(m_vec[a] + m_vec[b])
+                    )
+                else:
+                    mixed_2x += 2 * abs(m_vec[a] - m_vec[b])
 
-    if alg == "SO" and (N % 2 == 1):
-        mixed_2x += 2 * sum(abs(x) for x in m_vec)
+        if alg == "SO" and (N % 2 == 1):
+            mixed_2x += 2 * sum(abs(x) for x in m_vec)
 
-    term2_2x = mixed_2x
-    if alg == "USp":
-        term2_2x += 2 * sum(abs(2 * x) for x in m_vec)
+        term2_2x = mixed_2x
+        if alg == "USp":
+            term2_2x += 2 * sum(abs(2 * x) for x in m_vec)
+        w_fund = ()
+        fund_abs_sum = 0
 
+    self_dual_algs = ("SO", "USp", "G2", "F4", "E7", "E8")
     term1_l_2x = 0
     for n1, n2, data in quiver.graph.edges(node_idx, data=True):
         w = data.get("weight", 1)
         if n1 == node_idx and n2 == node_idx:
             for mult, q_self, rep, _ in _unpack_self_loop_channels(w, alg):
-                if rep == "determinant":
+                if alg in _EXCEPTIONAL_ALGEBRAS:
+                    q_abs = max(1, abs(q_self))
+                    if rep in ("fundamental", "antifundamental"):
+                        term1_l_2x += 2 * mult * q_abs * fund_abs_sum
+                    elif rep == "symmetric":
+                        sym_sum = sum(
+                            abs(w_fund[a] + w_fund[b])
+                            for a in range(len(w_fund))
+                            for b in range(a, len(w_fund))
+                        )
+                        term1_l_2x += 2 * mult * q_abs * sym_sum
+                    elif rep == "antisymmetric":
+                        asym_sum = sum(
+                            abs(w_fund[a] + w_fund[b])
+                            for a in range(len(w_fund))
+                            for b in range(a + 1, len(w_fund))
+                        )
+                        term1_l_2x += 2 * mult * q_abs * asym_sum
+                    else:
+                        term1_l_2x += mult * 2 * q_abs * term2_2x
+                elif rep == "determinant":
                     term1_l_2x += 2 * mult * abs(q_self * sum(m_vec))
-                elif abs(q_self) > 1:
+                elif abs(q_self) > 1 or rep in (
+                    "fundamental",
+                    "antifundamental",
+                ):
+                    q_abs = max(1, abs(q_self))
+                    factor_f = 2 if alg in ("SO", "USp") else 1
                     term1_l_2x += (
-                        2 * mult * abs(q_self) * sum(abs(x) for x in m_vec)
+                        2
+                        * mult
+                        * q_abs
+                        * factor_f
+                        * sum(abs(x) for x in m_vec)
                     )
                 elif alg in ("U", "SU") and rep == "antisymmetric":
                     asym_sum = sum(
@@ -897,21 +1622,35 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                 f_alg = getattr(f_node, "algebra", "U")
                 f_rank = f_node.rank
                 f_n = getattr(f_node, "N", 2 * f_rank)
-                eff_f_n = (
-                    2 * f_n
-                    if (alg in ("SO", "USp") and f_alg in ("U", "SU"))
-                    else f_n
-                )
-                for mult, q_node, _ in _unpack_edge_channels(
-                    w, node_idx, flavor_n, node_data.is_flavor, True
-                ):
-                    term1_l_2x += (
-                        2
-                        * mult
-                        * abs(q_node)
-                        * eff_f_n
-                        * sum(abs(x) for x in m_vec)
+                both_sd = alg in self_dual_algs and f_alg in self_dual_algs
+                if alg in _EXCEPTIONAL_ALGEBRAS:
+                    sd_scale = 1 if both_sd else 2
+                    for mult, q_node, _ in _unpack_edge_channels(
+                        w, node_idx, flavor_n, node_data.is_flavor, True
+                    ):
+                        term1_l_2x += (
+                            sd_scale
+                            * mult
+                            * abs(q_node)
+                            * f_n
+                            * fund_abs_sum
+                        )
+                else:
+                    eff_f_n = (
+                        2 * f_n
+                        if (alg in ("SO", "USp") and not both_sd)
+                        else f_n
                     )
+                    for mult, q_node, _ in _unpack_edge_channels(
+                        w, node_idx, flavor_n, node_data.is_flavor, True
+                    ):
+                        term1_l_2x += (
+                            2
+                            * mult
+                            * abs(q_node)
+                            * eff_f_n
+                            * sum(abs(x) for x in m_vec)
+                        )
 
     return term1_l_2x // 2 - term2_2x
 
@@ -1299,8 +2038,8 @@ def _get_vector_dim_2x(
 
     Args:
         m_vec (Sequence[int]): Magnetic flux vector at a single gauge node.
-        algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"SO"`, or
-            `"USp"`).
+        algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"SO"`, `"USp"`,
+            `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
         N (int | None): Fundamental dimension `N` (used to check parity for
             SO(N)).
 
@@ -1308,6 +2047,8 @@ def _get_vector_dim_2x(
         int: Positive integer `2 * sum_{alpha in Phi^+} |alpha(m)|`
         subtracted by the vector multiplet in `2*Delta(m)`.
     """
+    if algebra in _EXCEPTIONAL_ALGEBRAS:
+        return 2 * sum(abs(x) for x in _exceptional_pos_roots(algebra, m_vec))
     term2_2x = 0
     for a in range(len(m_vec)):
         for b in range(a + 1, len(m_vec)):
@@ -1473,7 +2214,7 @@ def _resolve_half_integer_coset(
         )
         has_spin = any(
             getattr(quiver.graph.nodes[n]["data"], "global_form", None)
-            == "Spin"
+            in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
             for n in gauge_nodes
         )
         if not (has_ortho and not has_so_odd and not has_spin):
@@ -1503,7 +2244,9 @@ def _resolve_half_integer_coset(
         nd = quiver.graph.nodes[u]["data"]
         alg = getattr(nd, "algebra", "U")
         n_val = getattr(nd, "N", 2 * nd.rank)
-        if alg in ("SO", "SU") and n_val % 2 == 1:
+        if alg in _EXCEPTIONAL_ALGEBRAS or (
+            alg in ("SO", "SU") and n_val % 2 == 1
+        ):
             pinned_zero.add(u)
 
     odd_odd_adj: dict[int, set[int]] = defaultdict(set)

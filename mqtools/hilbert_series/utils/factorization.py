@@ -130,6 +130,8 @@ def group_isomorphic_branches(
             and n1.get("_is_refined", True) == n2.get("_is_refined", True)
             and n1.get("_is_half_shifted", False)
             == n2.get("_is_half_shifted", False)
+            and n1.get("_ortho_parity") == n2.get("_ortho_parity")
+            and n1.get("_ortho_nbr_parity") == n2.get("_ortho_nbr_parity")
         )
 
         nf1 = n1.get("_num_fluxes")

@@ -134,9 +134,11 @@ def dual_partition(partition: list[int]) -> list[int]:
     return [sum(1 for x in p if x >= i) for i in range(1, p[0] + 1)]
 
 
-_EDGE_TOKEN_RE = re.compile(r"(\s*(?:=\d+=|~(\d+)~|=+|-)\s*)")
+_EDGE_TOKEN_RE = re.compile(
+    r"(\s*(?:=\d+=|~(\d+)~|=+|(?<!\bO)(?<!\bPin)-)\s*)", re.IGNORECASE
+)
 _NODE_WITH_LOOP_RE = re.compile(
-    r"^\s*(?P<core>.*?)\s*(?P<at>@(?P<loop_m1>\d*)(?P<loop_rep>adj|adjoint|asym|antisym|antisymmetric|sym|symmetric|det|determinant)?(?P<loop_m2>\d*))?\s*$",
+    r"^\s*(?P<core>.*?)\s*(?P<at>@(?P<loop_m1>\d*)(?P<loop_rep>fund|fundamental|antifund|antifundamental|adj|adjoint|asym|antisym|antisymmetric|sym|symmetric|det|determinant)?(?P<loop_m2>\d*))?\s*$",
     re.IGNORECASE,
 )
 
@@ -332,6 +334,8 @@ def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
             mult = self_loop[0]
             rep = self_loop[3]
             short_rep = {
+                "fundamental": "fund",
+                "antifundamental": "antifund",
                 "adjoint": "adj",
                 "antisymmetric": "asym",
                 "symmetric": "sym",
@@ -1138,8 +1142,25 @@ _COLOR_MAP_KEY_ALIASES: dict[str, str] = {
     "u/su": "U/SU",
     "u_su": "U/SU",
     "so": "SO",
+    "o": "SO",
+    "o+": "SO",
+    "o-": "SO",
+    "spin": "SO",
+    "pin": "SO",
+    "pin+": "SO",
+    "pin-": "SO",
     "usp": "USp",
     "sp": "USp",
+    "g2": "G2",
+    "g_2": "G2",
+    "f4": "F4",
+    "f_4": "F4",
+    "e6": "E6",
+    "e_6": "E6",
+    "e7": "E7",
+    "e_7": "E7",
+    "e8": "E8",
+    "e_8": "E8",
     "gauge": "gauge",
     "flavor": "flavor",
     "flavour": "flavor",
@@ -1324,8 +1345,18 @@ def _export_quiver_tikz(
         x, y = pos.get(i, (0.0, 0.0))
         shape = "sqnode" if nd.is_flavor else "node"
         lbl_dir = "right" if abs(y) > 1e-6 else "below"
-        is_spin = getattr(nd, "global_form", None) == "Spin"
-        base_lbl = f"\\mathrm{{Spin}}({nd.N})" if is_spin else f"{nd.N}"
+        gf_nd = getattr(nd, "global_form", None)
+        if nd.algebra in ("G2", "F4", "E6", "E7", "E8") or gf_nd in (
+            "Spin",
+            "O",
+            "O+",
+            "O-",
+            "Pin+",
+            "Pin-",
+        ):
+            base_lbl = nd.latex.strip("[]")
+        else:
+            base_lbl = f"{nd.N}"
         lbl_text = f"${base_lbl}$"
         if show_excess and not nd.is_flavor and nd.excess_number is not None:
             lbl_text = f"${base_lbl}\\,(e={nd.excess_number})$"
@@ -1353,6 +1384,8 @@ def _export_quiver_tikz(
             color_attr = ",fill=red"
         elif nd.algebra == "USp":
             color_attr = ",fill=blue"
+        elif nd.algebra in ("G2", "F4", "E6", "E7", "E8"):
+            color_attr = ",fill=green!35"
         elif style == "colored" and not nd.is_flavor:
             color_attr = ",fill=cyan!15"
 
