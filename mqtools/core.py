@@ -431,10 +431,31 @@ class CoreQuiver:
                 )
             self.graph.add_node(i, data=qnode)
 
+        from .physics import _unpack_self_loop_weight
+
         for edge in edges_list:
             u, v = edge[0], edge[1]
             weight = edge[2] if len(edge) > 2 else 1
-            if isinstance(weight, tuple) and u > v:
+            if u == v and (
+                isinstance(weight, dict)
+                or (
+                    isinstance(weight, tuple)
+                    and len(weight) >= 2
+                    and (isinstance(weight[1], str) or len(weight) >= 4)
+                )
+            ):
+                mult, q_s, rep_s, tr_s = _unpack_self_loop_weight(weight)
+                if mult <= 0:
+                    continue
+                if tr_s:
+                    weight = (mult, q_s, q_s, rep_s, True)
+                elif rep_s is not None:
+                    weight = (mult, q_s, q_s, rep_s)
+                elif q_s != 1:
+                    weight = (mult, q_s, q_s)
+                else:
+                    weight = mult
+            elif isinstance(weight, tuple) and u > v:
                 if len(weight) == 3:
                     weight = (weight[0], weight[2], weight[1])
                 elif len(weight) == 2:

@@ -445,13 +445,14 @@ q_a2_aff.plot(
 #
 # For orthosymplectic quivers without $\text{SO}(2r+1)$ gauge nodes, the
 # monopole sum splits into an integer flux sector $m \in \mathbb{Z}^r$ and a
-# half-integer flux sector $m \in (\mathbb{Z} + \frac{1}{2})^r$ controlled by
-# `half_integer=True/False` (defaulting to `False` when any $\text{SO}(2r+1)$
-# gauge node is present, since $Z(\text{SO}(2r+1)) = \{1\}$). When
-# `refined=True`, the half-integer sector is weighted by the discrete
-# $\mathbb{Z}_2$ magnetic parity fugacity $w$ ($w^2 = 1$), and
-# `omega_z2_replace(expr, omega_var="w")` reduces higher powers $w^{2k} \to 1$
-# and $w^{2k+1} \to w$.
+# Dirac-admissible half-integer coset $m_u \in \mathbb{Z} + \frac{s_u}{2}$
+# ($s_u \in \{0, 1\}$) satisfying $q_u s_u \equiv q_v s_v \pmod 2$ across every
+# gauge-gauge bond. You can pass `half_integer=True/False`, or specify a partial
+# $\mathbb{Z}_2$ central-quotient subset as a list/set of shifted node indices
+# or a `{node_id: phase}` mapping. When `refined=True`, the half-integer sector
+# is weighted by the discrete $\mathbb{Z}_2$ magnetic parity fugacity $w$
+# ($w^2 = 1$), and `omega_z2_replace(expr, omega_var="w")` reduces higher powers
+# $w^{2k} \to 1$ and $w^{2k+1} \to w$.
 
 # %%
 # 1. Half-integer vs. doubled R-charge grading on U(1) with 3 flavors (C^2/Z_3):
@@ -485,6 +486,19 @@ print(f"  half_integer=True, refined=False (w=1)      : {hs_os_full_unr}")
 print(f"  half_integer=True, refined=True  (w-graded) : {hs_os_full_ref}")
 print(f"  (hs_os_ref^2) before omega_z2_replace (t<=2): {sq_raw}")
 print(f"  (hs_os_ref^2) after  omega_z2_replace (w^2=1): {sq_z2_reduced}")
+
+# 3. Even-lacing NSL Dirac coset (USp(2) ==4==> SO(2)) & USp(2)@adj vs @asym:
+q_osp_nsl4 = Quiver(["USp(2)", "SO(2)"], [(0, 1, (1, 4, 1))])
+hs_osp_nsl4 = q_osp_nsl4.coulomb_hs(order=4).to_list()
+q_usp2_adj = Quiver.from_string("[SO(4)] - USp(2)@adj")
+q_usp2_asym = Quiver.from_string("[SO(4)] - USp(2)@asym")
+print(
+    f"\nEven-lacing OSp NSL USp(2) ==4==> SO(2) CB HS (C^3): {hs_osp_nsl4}"
+    f"\n[SO(4)] - USp(2)@adj  (dim_hb={q_usp2_adj.dim_hb}) HB HS: "
+    f"{q_usp2_adj.higgs_hs(order=3).to_list()}"
+    f"\n[SO(4)] - USp(2)@asym (dim_hb={q_usp2_asym.dim_hb}) HB HS: "
+    f"{q_usp2_asym.higgs_hs(order=3).to_list()}"
+)
 
 plot_quivers(
     {

@@ -733,4 +733,23 @@ print(
 assert obs_comp_anom.is_anomalous
 assert obs_comp_anom.cohomology_group_name == "Z6"
 assert obs_comp_free.is_anomaly_free
+
+# Partial Z_2 central quotient on a Coulomb branch magnetic lattice:
+q_c4_cq = mq.Quiver(
+    ["U(1)", "U(2)", "SU(2)", "U(2)", "U(1)"],
+    [(0, 1, 1), (1, 2, 1), (3, 2, (1, 2, 1)), (4, 1, (1, 2, 1))],
+)
+hs_cq_int = q_c4_cq.coulomb_hs(
+    order=2, decoupling_node=False, half_integer=False
+).to_list()
+hs_cq_half = q_c4_cq.coulomb_hs(
+    order=2,
+    decoupling_node=False,
+    half_integer={0: 0, 1: 0, 2: 0, 3: 1, 4: 1},
+).to_list()
+print(
+    f"\nPartial Z_2 central quotient on C_4 quiver (nodes 3, 4 shifted by 1/2):"
+    f"\n  Integer coset     : {hs_cq_int}"
+    f"\n  Half-integer coset: {hs_cq_half}"
+)
 g_su3_su2.lifting_obstruction([(4, 2, 0), (5, 1)])

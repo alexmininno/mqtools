@@ -155,7 +155,7 @@ def delta_contribution(
         if isinstance(m_map, (list, tuple))
         else dict(m_map)
     )
-    from mqtools.physics import _unpack_edge_weight
+    from mqtools.physics import _unpack_edge_weight, _unpack_self_loop_weight
 
     def _coerce_flux_val(x: Any) -> int | sp.Expr:
         """Coerce a flux component to an `int` or exact SymPy rational.
@@ -226,8 +226,15 @@ def delta_contribution(
                 total += term
         else:
             # Self-loop
-            if isinstance(raw_w, tuple) and q_u > 1:
-                total += sp.Rational(1, 2) * w * q_u * sum(abs(x) for x in m_u)
+            w, q_self, rep, _ = _unpack_self_loop_weight(raw_w, alg_u)
+            if alg_u == "U" and node_u.N == 1 and rep == "symmetric":
+                q_self = 2
+            if q_self > 1 or (
+                alg_u == "U" and node_u.N == 1 and rep == "determinant"
+            ):
+                total += (
+                    sp.Rational(1, 2) * w * q_self * sum(abs(x) for x in m_u)
+                )
             elif alg_u in ("U", "SU"):
                 self_sum = sum(
                     abs(m_u[a] - m_u[b])
@@ -242,7 +249,9 @@ def delta_contribution(
                     for b in range(a + 1, len(m_u))
                 )
                 term = w * self_sum
-                if eps_u == 1:
+                if alg_u == "USp" and rep in ("adjoint", "symmetric"):
+                    term += 2 * w * sum(abs(x) for x in m_u)
+                elif eps_u == 1:
                     term += w * sum(abs(x) for x in m_u)
                 total += term
 
@@ -467,6 +476,7 @@ def _generate_weyl_chamber_fluxes(
     half_integer: bool = False,
     n_val: int | None = None,
     fix_last_zero: bool = False,
+    doubled_even: bool = False,
 ) -> list[tuple[int, ...]]:
     """Enumerate dominant Weyl-chamber magnetic flux tuples directly.
 
@@ -481,12 +491,16 @@ def _generate_weyl_chamber_fluxes(
         flux_len (int): Number of flux components (`N` for `"SU"`, Cartan
             rank otherwise).
         mf_u (int): Non-negative integer magnetic flux bound per coordinate.
-        half_integer (bool, optional): If `True`, enumerates doubled odd
-            integers in `[-2*mf_u + 1, 2*mf_u - 1]`. Defaults to `False`.
+        half_integer (bool, optional): If `True`, enumerates doubled flux
+            coordinates (`2 * m_a`). Defaults to `False`.
         n_val (int | None, optional): Fundamental dimension `N` for `"SO"`
             nodes. Defaults to `None`.
         fix_last_zero (bool, optional): If `True`, restricts to tuples with
             `m[-1] == 0` when `flux_len >= 1`. Defaults to `False`.
+        doubled_even (bool, optional): If `True` while `half_integer=True`,
+            enumerates doubled even integers in `[-2*mf_u, 2*mf_u]` (for
+            unshifted nodes in a mixed half-integer coset) instead of doubled
+            odd integers in `[-2*mf_u + 1, 2*mf_u - 1]`. Defaults to `False`.
 
     Returns:
         list[tuple[int, ...]]: Dominant Weyl-chamber flux tuples in descending
@@ -496,12 +510,18 @@ def _generate_weyl_chamber_fluxes(
         return [()]
 
     if half_integer:
-        if fix_last_zero:
-            return []
-        bound = 2 * mf_u - 1
-        step = 2
-        if bound < 1:
-            return []
+        if doubled_even:
+            bound = 2 * mf_u
+            step = 2
+            if bound < 0:
+                return []
+        else:
+            if fix_last_zero:
+                return []
+            bound = 2 * mf_u - 1
+            step = 2
+            if bound < 1:
+                return []
     else:
         bound = mf_u
         step = 1
@@ -525,10 +545,10 @@ def _generate_weyl_chamber_fluxes(
         )
 
     if algebra == "SU":
-        if half_integer and flux_len % 2 == 1:
+        if half_integer and not doubled_even and flux_len % 2 == 1:
             return []
         if flux_len == 1:
-            return [(0,)] if not half_integer else []
+            return [(0,)] if (not half_integer or doubled_even) else []
         res_su: list[tuple[int, ...]] = []
         buf = [0] * flux_len
 
@@ -738,7 +758,7 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
     """
-    from mqtools.physics import _unpack_edge_weight
+    from mqtools.physics import _unpack_edge_weight, _unpack_self_loop_weight
 
     if isinstance(m_vec, (int, np.integer)):
         m_vec = (int(m_vec),)
@@ -774,11 +794,15 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     for n1, n2, data in quiver.graph.edges(node_idx, data=True):
         w = data.get("weight", 1)
         if n1 == node_idx and n2 == node_idx:
-            mult, q_self, _ = _unpack_edge_weight(
-                w, node_idx, node_idx, node_data.is_flavor, node_data.is_flavor
-            )
-            if isinstance(w, tuple) and q_self > 1:
+            mult, q_self, rep, _ = _unpack_self_loop_weight(w, alg)
+            if alg == "U" and N == 1 and rep == "symmetric":
+                q_self = 2
+            if q_self > 1 or (
+                alg == "U" and N == 1 and rep == "determinant"
+            ):
                 term1_l_2x += 2 * mult * q_self * sum(abs(x) for x in m_vec)
+            elif alg == "USp" and rep in ("adjoint", "symmetric"):
+                term1_l_2x += mult * 2 * term2_2x
             else:
                 term1_l_2x += mult * 2 * mixed_2x
         else:
@@ -1298,3 +1322,126 @@ def _truncate_poly(expr, grading_var, order):
             res_terms.append(coeff * term)
 
     return sp.Add(*res_terms) if res_terms else sp.Integer(0)
+
+
+def _resolve_half_integer_coset(
+    quiver,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+        | None
+    ),
+) -> set[int]:
+    """Resolve the Dirac-admissible Z_2 half-integer magnetic flux coset.
+
+    Determines the set of gauge node indices `u` whose magnetic fluxes take
+    half-integer values `m_u in (Z + 1/2)^{r_u}` in the shifted topological
+    sector. Nodes `u` with `SO(2r+1)`, `SU(2k+1)`, odd-charge self-loops, or
+    odd charge `q_u` on a gauge-gauge bond `(u, v)` whose opposite charge
+    `q_v` is even are pinned to integer flux `s_u = 0`, and integer-flux
+    pinning propagates across all odd-odd (`(q_u % 2, q_v % 2) == (1, 1)`)
+    gauge-gauge bonds.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        half_integer (bool | Sequence[int] | set[int] | dict | None):
+            Half-integer sector specification. `False` returns an empty set;
+            `None` auto-activates when `SO(2r)` or `USp(2r)` gauge nodes are
+            present without `SO(2r+1)` gauge nodes; `True` starts from all
+            gauge nodes; a sequence, set, or `{node_id: phase}` mapping
+            starts from the specified subset of gauge nodes.
+
+    Returns:
+        set[int]: Dirac-admissible subset of gauge node indices shifted by
+        `1/2`.
+    """
+    from mqtools.physics import _unpack_edge_weight, _unpack_self_loop_weight
+
+    gauge_nodes = [
+        n
+        for n, d in quiver.graph.nodes(data=True)
+        if not getattr(d.get("data"), "is_flavor", False)
+    ]
+    gauge_set = set(gauge_nodes)
+    if half_integer is False or not gauge_set:
+        return set()
+
+    if half_integer is None:
+        has_ortho = any(
+            getattr(quiver.graph.nodes[n]["data"], "algebra", "U")
+            in ("SO", "USp")
+            for n in gauge_nodes
+        )
+        has_so_odd = any(
+            getattr(quiver.graph.nodes[n]["data"], "algebra", "U") == "SO"
+            and getattr(quiver.graph.nodes[n]["data"], "N", 0) % 2 == 1
+            for n in gauge_nodes
+        )
+        if not (has_ortho and not has_so_odd):
+            return set()
+        candidates = set(gauge_set)
+    elif half_integer is True:
+        candidates = set(gauge_set)
+    elif isinstance(half_integer, dict):
+        candidates = {
+            int(u)
+            for u, val in half_integer.items()
+            if int(u) in gauge_set
+            and (
+                int(val) % 2 == 1
+                if isinstance(val, int) and not isinstance(val, bool)
+                else bool(val)
+            )
+        }
+    else:
+        candidates = {int(u) for u in half_integer if int(u) in gauge_set}
+
+    if not candidates:
+        return set()
+
+    pinned_zero: set[int] = set(gauge_set - candidates)
+    for u in gauge_nodes:
+        nd = quiver.graph.nodes[u]["data"]
+        alg = getattr(nd, "algebra", "U")
+        n_val = getattr(nd, "N", 2 * nd.rank)
+        if alg in ("SO", "SU") and n_val % 2 == 1:
+            pinned_zero.add(u)
+
+    odd_odd_adj: dict[int, set[int]] = defaultdict(set)
+    for u, v, data in quiver.graph.edges(data=True):
+        w = data.get("weight", 1)
+        if u == v:
+            if u in gauge_set:
+                nd_u = quiver.graph.nodes[u]["data"]
+                alg_u = getattr(nd_u, "algebra", "U")
+                n_u = getattr(nd_u, "N", 2 * nd_u.rank)
+                _, q_self, rep, _ = _unpack_self_loop_weight(w, alg_u)
+                if alg_u == "U" and n_u == 1 and rep == "symmetric":
+                    q_self = 2
+                if (alg_u == "U" and n_u == 1 and rep == "determinant") or (
+                    q_self > 1 and q_self % 2 == 1
+                ):
+                    pinned_zero.add(u)
+        elif u in gauge_set and v in gauge_set:
+            _, q_u, q_v = _unpack_edge_weight(w, u, v, False, False)
+            pu, pv = q_u % 2, q_v % 2
+            if pu == 0 and pv == 1:
+                pinned_zero.add(v)
+            elif pu == 1 and pv == 0:
+                pinned_zero.add(u)
+            elif pu == 1 and pv == 1:
+                odd_odd_adj[u].add(v)
+                odd_odd_adj[v].add(u)
+
+    queue = list(pinned_zero)
+    while queue:
+        curr = queue.pop()
+        for nb in odd_odd_adj.get(curr, ()):
+            if nb not in pinned_zero:
+                pinned_zero.add(nb)
+                queue.append(nb)
+
+    return gauge_set - pinned_zero

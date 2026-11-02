@@ -19,6 +19,7 @@ from .evaluation import (
     _evaluate_hs_coulomb,
     _resolve_refined_set,
 )
+from .utils import _resolve_half_integer_coset
 
 
 if TYPE_CHECKING:
@@ -245,7 +246,14 @@ def hilbert_series_coulomb_branch(
     force_dfs: bool = False,
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
-    half_integer: bool | None = None,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+        | None
+    ) = None,
     group: str | list | bool | None = None,
     subgroup: str | list | bool | None = None,
     generators: list | None = None,
@@ -298,12 +306,15 @@ def hilbert_series_coulomb_branch(
         fugacities (dict | Sequence | None, optional): Custom topological
             fugacity names or symbols, specified either as a mapping
             `{node_id: name_or_symbol}` or a sequence. Defaults to None.
-        half_integer (bool | None, optional): If True, sums over both integer
-            and half-integer magnetic flux sectors (e.g. when decoupling a
-            diagonal Z_2 subgroup). If False, sums only over the integer flux
-            sector. If None, defaults to True when orthosymplectic gauge nodes
-            are present without any SO(2r+1) gauge nodes, and False otherwise.
-            Defaults to None.
+        half_integer (bool | Sequence[int] | set[int] | dict | None, optional):
+            Half-integer magnetic flux sector specification. If `True`, sums
+            over both integer and Dirac-admissible half-integer flux sectors.
+            If a sequence, set, or `{node_id: phase}` mapping is given,
+            shifts only the specified Dirac-admissible subset of gauge nodes
+            by `1/2` in the nontrivial coset. If `False`, sums only over the
+            integer flux sector. If `None`, defaults to `True` when
+            orthosymplectic gauge nodes are present without any `SO(2r+1)`
+            gauge nodes, and `False` otherwise. Defaults to `None`.
         group (str | list | bool | None, optional): Discrete wreathing subgroup
             specification. Defaults to None.
         subgroup (str | list | bool | None, optional): Alias for `group`
@@ -363,7 +374,6 @@ def hilbert_series_coulomb_branch(
             eff_refined = True
 
     has_ortho = False
-    has_so_odd = False
     has_unitary = False
     for n in quiver.graph.nodes():
         node_data = quiver.graph.nodes[n]["data"]
@@ -371,18 +381,11 @@ def hilbert_series_coulomb_branch(
             alg = getattr(node_data, "algebra", "U")
             if alg in ("SO", "USp"):
                 has_ortho = True
-                if alg == "SO":
-                    n_val = getattr(node_data, "N", 2 * node_data.rank)
-                    if n_val % 2 == 1:
-                        has_so_odd = True
             elif alg == "U":
                 has_unitary = True
 
-    use_half_integer = (
-        (has_ortho and not has_so_odd)
-        if half_integer is None
-        else bool(half_integer)
-    )
+    shift_mask = _resolve_half_integer_coset(quiver, half_integer)
+    use_half_integer = len(shift_mask) > 0
 
     if has_ortho and has_unitary and bool(eff_refined):
         _emit_user_warning(
@@ -424,7 +427,7 @@ def hilbert_series_coulomb_branch(
             num_cpus,
             force_dfs,
             refined=False,
-            half_integer=True,
+            half_integer=frozenset(shift_mask),
             double_charge=double_charge,
             warn=False,
         )
@@ -484,7 +487,14 @@ def hilbert_series_coulomb_branch_wreathed(
     force_dfs: bool = False,
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
-    half_integer: bool | None = None,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+        | None
+    ) = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult:
@@ -532,11 +542,15 @@ def hilbert_series_coulomb_branch_wreathed(
             kernel evaluation. Defaults to None.
         fugacities (dict | Sequence | None, optional): Custom topological
             fugacity names or symbols. Defaults to None.
-        half_integer (bool | None, optional): If True, sums over both integer
-            and half-integer magnetic flux sectors. If False, sums only over
-            the integer flux sector. If None, defaults to True when
-            orthosymplectic gauge nodes are present without any SO(2r+1) gauge
-            nodes, and False otherwise. Defaults to None.
+        half_integer (bool | Sequence[int] | set[int] | dict | None, optional):
+            Half-integer magnetic flux sector specification. If `True`, sums
+            over both integer and Dirac-admissible half-integer flux sectors.
+            If a sequence, set, or `{node_id: phase}` mapping is given,
+            shifts only the specified Dirac-admissible subset of gauge nodes
+            by `1/2` in the nontrivial coset. If `False`, sums only over the
+            integer flux sector. If `None`, defaults to `True` when
+            orthosymplectic gauge nodes are present without any `SO(2r+1)`
+            gauge nodes, and `False` otherwise. Defaults to `None`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
             (`UserWarning`) for `'Ugly'` or `'Bad'` quiver balance or mixed
             orthosymplectic-unitary refinement. Defaults to `True`.
@@ -566,7 +580,6 @@ def hilbert_series_coulomb_branch_wreathed(
             eff_refined = True
 
     has_ortho = False
-    has_so_odd = False
     has_unitary = False
     for n in quiver.graph.nodes():
         node_data = quiver.graph.nodes[n]["data"]
@@ -574,18 +587,11 @@ def hilbert_series_coulomb_branch_wreathed(
             alg = getattr(node_data, "algebra", "U")
             if alg in ("SO", "USp"):
                 has_ortho = True
-                if alg == "SO":
-                    n_val = getattr(node_data, "N", 2 * node_data.rank)
-                    if n_val % 2 == 1:
-                        has_so_odd = True
             elif alg == "U":
                 has_unitary = True
 
-    use_half_integer = (
-        (has_ortho and not has_so_odd)
-        if half_integer is None
-        else bool(half_integer)
-    )
+    shift_mask = _resolve_half_integer_coset(quiver, half_integer)
+    use_half_integer = len(shift_mask) > 0
 
     if has_ortho and has_unitary and bool(eff_refined):
         _emit_user_warning(
@@ -629,7 +635,7 @@ def hilbert_series_coulomb_branch_wreathed(
             num_cpus,
             force_dfs,
             refined=False,
-            half_integer=True,
+            half_integer=frozenset(shift_mask),
             double_charge=double_charge,
             warn=False,
         )

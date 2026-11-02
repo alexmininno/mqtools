@@ -424,7 +424,19 @@ def _draw_self_loop(
     label_extra_pt = 0.0
     if weight not in (1, (1, 1), (1, 1, 1)):
         if isinstance(weight, tuple):
-            if len(weight) == 3:
+            if len(weight) >= 4 and isinstance(weight[3], str):
+                short_rep = {
+                    "adjoint": "adj",
+                    "antisymmetric": "asym",
+                    "symmetric": "sym",
+                    "determinant": "det",
+                }.get(weight[3], weight[3])
+                w_str = (
+                    f"{weight[0]}x{short_rep}"
+                    if weight[0] > 1
+                    else short_rep
+                )
+            elif len(weight) == 3:
                 w_str = (
                     f"{weight[0]}x({weight[1]},{weight[2]})"
                     if weight[0] > 1

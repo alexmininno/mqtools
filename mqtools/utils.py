@@ -135,7 +135,10 @@ def dual_partition(partition: list[int]) -> list[int]:
 
 
 _EDGE_TOKEN_RE = re.compile(r"(\s*(?:=\d+=|~(\d+)~|=+|-)\s*)")
-_NODE_WITH_LOOP_RE = re.compile(r"^\s*(?P<core>.*?)\s*(?:@(?P<loop>\d*))?\s*$")
+_NODE_WITH_LOOP_RE = re.compile(
+    r"^\s*(?P<core>.*?)\s*(?P<at>@(?P<loop_m1>\d*)(?P<loop_rep>adj|adjoint|asym|antisym|antisymmetric|sym|symmetric|det|determinant)?(?P<loop_m2>\d*))?\s*$",
+    re.IGNORECASE,
+)
 
 
 _INLINE_FLAVOR_RE = re.compile(r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\])\s*\)$")
@@ -143,14 +146,14 @@ _INLINE_FLAVOR_RE = re.compile(r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\])\s*\)$")
 
 def _parse_single_node_token(
     token: str,
-) -> tuple[Any, int, Any | None]:
+) -> tuple[Any, Any, Any | None]:
     """Parse a single node token (with optional `@` loop or inline flavor).
 
     Args:
         token (str): Node specification token.
 
     Returns:
-        tuple[Any, int, Any | None]: Tuple
+        tuple[Any, Any, Any | None]: Tuple
             `(node, self_loop_weight, inline_flavor_node)`.
 
     Raises:
@@ -158,13 +161,26 @@ def _parse_single_node_token(
             specification.
     """
     from .core import QuiverNode
+    from .physics import _normalize_self_loop_rep
 
     m = _NODE_WITH_LOOP_RE.match(token)
     if not m:
         raise ValueError(f"Invalid node token {token!r} in quiver string.")
     core = m.group("core").strip()
-    loop_str = m.group("loop")
-    loop_weight = 0 if loop_str is None else (int(loop_str) if loop_str else 1)
+    if m.group("at") is None:
+        loop_weight: Any = 0
+    else:
+        m1 = m.group("loop_m1") or ""
+        m2 = m.group("loop_m2") or ""
+        if m1 and m2:
+            raise ValueError(f"Invalid node token {token!r} in quiver string.")
+        m_str = m1 or m2
+        mult = int(m_str) if m_str else 1
+        rep_raw = m.group("loop_rep")
+        if rep_raw:
+            loop_weight = (mult, 1, 1, _normalize_self_loop_rep(rep_raw))
+        else:
+            loop_weight = mult
 
     inline_flavor = None
     m_flav = _INLINE_FLAVOR_RE.match(core)
@@ -240,7 +256,9 @@ def _parse_quiver_string(
         cur_node_id = len(nodes)
         nodes.append(node)
         chain_ids.append(cur_node_id)
-        if loop_w > 0:
+        if (isinstance(loop_w, tuple) and loop_w[0] > 0) or (
+            isinstance(loop_w, int) and loop_w > 0
+        ):
             edges.append((cur_node_id, cur_node_id, loop_w))
         if flav_node is not None:
             inline_flavors.append((cur_node_id, flav_node))
@@ -310,6 +328,20 @@ def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
         else (f"({node.N})" if node.algebra == "U" else f"({node.label})")
     )
     if isinstance(self_loop, tuple):
+        if len(self_loop) >= 4 and isinstance(self_loop[3], str):
+            mult = self_loop[0]
+            rep = self_loop[3]
+            short_rep = {
+                "adjoint": "adj",
+                "antisymmetric": "asym",
+                "symmetric": "sym",
+                "determinant": "det",
+            }.get(rep, rep)
+            return (
+                f"{base}@{mult}{short_rep}"
+                if mult > 1
+                else f"{base}@{short_rep}"
+            )
         if len(self_loop) == 3:
             mult, q0, q1 = self_loop
             return f"{base}@({mult},{q0},{q1})"

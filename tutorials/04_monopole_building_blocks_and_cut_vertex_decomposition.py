@@ -254,6 +254,17 @@ print(
     f"  Orthosymplectic Quiver('SO(4) - [USp(6)]') at m=(1, 0): "
     f"Delta = {d_os} (2*Delta_loc = {local_monopole_dim_2x(q_os, 0, (1, 0))})"
 )
+q_usp4_adj = Quiver.from_string("USp(4)@adj")
+q_usp4_asym = Quiver.from_string("USp(4)@asym")
+assert delta_contribution(q_usp4_adj, {0: (2, 1)}) == 0
+assert delta_contribution(q_usp4_asym, {0: (2, 1)}) == -6
+print(
+    f"  USp(4)@adj vs @asym at m=(2, 1): "
+    f"Delta_adj = {delta_contribution(q_usp4_adj, {0: (2, 1)})} "
+    f"(2x={local_monopole_dim_2x(q_usp4_adj, 0, (2, 1))}), "
+    f"Delta_asym = {delta_contribution(q_usp4_asym, {0: (2, 1)})} "
+    f"(2x={local_monopole_dim_2x(q_usp4_asym, 0, (2, 1))})"
+)
 
 plot_quivers(
     {

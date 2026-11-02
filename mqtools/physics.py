@@ -18,8 +18,108 @@ if TYPE_CHECKING:
     from .quiver import Quiver
 
 
+_SELF_LOOP_REP_ALIASES: dict[str, str] = {
+    "adj": "adjoint",
+    "adjoint": "adjoint",
+    "asym": "antisymmetric",
+    "antisym": "antisymmetric",
+    "antisymmetric": "antisymmetric",
+    "lambda2": "antisymmetric",
+    "exterior2": "antisymmetric",
+    "sym": "symmetric",
+    "symmetric": "symmetric",
+    "sym2": "symmetric",
+    "det": "determinant",
+    "determinant": "determinant",
+}
+
+
+def _normalize_self_loop_rep(rep: str | None) -> str | None:
+    """Normalize a self-loop representation label to its canonical name.
+
+    Args:
+        rep (str | None): Raw representation string (`"adj"`, `"adjoint"`,
+            `"asym"`, `"antisymmetric"`, `"sym"`, `"symmetric"`, `"det"`,
+            `"determinant"`, or `None`).
+
+    Returns:
+        str | None: Canonical representation label (`"adjoint"`,
+        `"antisymmetric"`, `"symmetric"`, `"determinant"`, or `None`).
+
+    Raises:
+        ValueError: If `rep` is not a recognized representation identifier.
+    """
+    if rep is None:
+        return None
+    key = str(rep).strip().lower()
+    if not key:
+        return None
+    if key not in _SELF_LOOP_REP_ALIASES:
+        raise ValueError(f"Unsupported self-loop representation {rep!r}.")
+    return _SELF_LOOP_REP_ALIASES[key]
+
+
+def _unpack_self_loop_weight(
+    w: Any,
+    algebra: str | None = None,
+) -> tuple[int, int, str | None, bool]:
+    """Unpack a self-loop edge weight into `(mult, q_self, rep, traceless)`.
+
+    Args:
+        w (Any): Raw self-loop weight stored on `(u, u)`, given as an
+            integer multiplicity, a charge/representation tuple, or a
+            dictionary.
+        algebra (str | None, optional): Host node gauge algebra (`"U"`,
+            `"SU"`, `"SO"`, or `"USp"`). Defaults to `None`.
+
+    Returns:
+        tuple[int, int, str | None, bool]: Unpacked
+        `(multiplicity, q_self, rep, traceless)` where `rep` is `"adjoint"`,
+        `"antisymmetric"`, `"symmetric"`, `"determinant"`, or `None` when
+        unspecified.
+    """
+    _ = algebra
+    if isinstance(w, dict):
+        mult = int(
+            w.get("weight", w.get("multiplicity", w.get("mult", 1)))
+        )
+        q_self = int(w.get("q", 1))
+        rep = _normalize_self_loop_rep(w.get("rep", w.get("kind")))
+        traceless = bool(w.get("traceless", False))
+        return mult, q_self, rep, traceless
+    if not isinstance(w, tuple):
+        return int(w), 1, None, False
+    if len(w) == 2:
+        if isinstance(w[1], str):
+            return int(w[0]), 1, _normalize_self_loop_rep(w[1]), False
+        q_self, mult = int(w[0]), int(w[1])
+        return mult, q_self, None, False
+    if len(w) == 3:
+        if isinstance(w[1], str):
+            return (
+                int(w[0]),
+                1,
+                _normalize_self_loop_rep(w[1]),
+                bool(w[2]),
+            )
+        return int(w[0]), int(w[1]), None, False
+    if len(w) == 4:
+        return (
+            int(w[0]),
+            int(w[1]),
+            _normalize_self_loop_rep(w[3]),
+            False,
+        )
+    return (
+        int(w[0]),
+        int(w[1]),
+        _normalize_self_loop_rep(w[3]),
+        bool(w[4]),
+    )
+
+
 def _unpack_edge_weight(
-    w: int | tuple[int, ...],
+    w: Any,
     u: int,
     v: int,
     is_u_flavor: bool = False,
@@ -28,9 +128,9 @@ def _unpack_edge_weight(
     """Unpack an edge weight into `(multiplicity, q_u, q_v)`.
 
     Args:
-        w (int | tuple[int, ...]): Raw edge weight stored on a `Quiver`
-            multigraph edge, given either as an integer multiplicity or as a
-            charge tuple.
+        w (Any): Raw edge weight stored on a `Quiver` multigraph edge, given
+            either as an integer multiplicity, a charge/representation
+            tuple, or a self-loop dictionary.
         u (int): First endpoint node index of the edge.
         v (int): Second endpoint node index of the edge.
         is_u_flavor (bool, optional): Whether `u` is a flavor node (`u < 0`).
@@ -42,16 +142,16 @@ def _unpack_edge_weight(
         tuple[int, int, int]: Unpacked `(multiplicity, q_u, q_v)` tuple
         aligned with endpoints `u` and `v`.
     """
+    if u == v:
+        mult, q_s, _, _ = _unpack_self_loop_weight(w)
+        return mult, q_s, q_s
     if not isinstance(w, tuple):
         return int(w), 1, 1
-    if len(w) == 3:
+    if len(w) >= 3:
         mult, q0, q1 = int(w[0]), int(w[1]), int(w[2])
         if u > v:
             q0, q1 = q1, q0
         return mult, q0, q1
-    if u == v:
-        q, mult = int(w[0]), int(w[1])
-        return mult, q, q
     q0, q1 = int(w[0]), int(w[1])
     if u > v:
         q0, q1 = q1, q0
@@ -262,15 +362,27 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
             w, node_idx, neighbor, node_data.is_flavor, neigh_node.is_flavor
         )
         if neighbor == node_idx:
-            if isinstance(w, tuple) and abs(q_node) > 1:
-                n_half += mult * abs(q_node) * node_data.N
+            mult, q_self, rep, _ = _unpack_self_loop_weight(
+                w, node_data.algebra
+            )
+            if abs(q_self) > 1:
+                n_half += mult * abs(q_self) * node_data.N
             elif node_data.algebra == "SO":
                 n_half += 2 * mult * max(0, node_data.N - 1)
             elif node_data.algebra == "USp":
-                n_half += 2 * mult * max(0, node_data.N - 2)
+                if rep in ("adjoint", "symmetric"):
+                    n_half += 2 * mult * (node_data.N + 2)
+                else:
+                    n_half += 2 * mult * max(0, node_data.N - 2)
             elif node_data.algebra == "U" and node_data.N == 1:
-                # U(1) adjoint hypermultiplet is gauge-neutral (charge 0).
-                n_half += 0
+                if rep == "symmetric":
+                    n_half += 2 * mult
+                elif rep == "determinant":
+                    n_half += mult
+                else:
+                    # U(1) adjoint or antisymmetric hypermultiplet is
+                    # gauge-neutral (charge 0).
+                    n_half += 0
             else:
                 n_half += 2 * mult * node_data.N
         else:
@@ -459,11 +571,19 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             nh_self = 0.0
             if quiver.graph.has_edge(i, i):
                 w_self = quiver.graph.edges[i, i].get("weight", 1)
-                mult, q_self, _ = _unpack_edge_weight(
-                    w_self, i, i, node.is_flavor, node.is_flavor
+                mult, q_self, rep, traceless = _unpack_self_loop_weight(
+                    w_self, node.algebra
                 )
-                if isinstance(w_self, tuple) and abs(q_self) > 1:
+                if abs(q_self) > 1:
                     nh_self = float(mult * node.N)
+                elif node.algebra == "USp" and rep == "antisymmetric":
+                    nh_self = float(
+                        mult
+                        * (
+                            node.rank * (2 * node.rank - 1)
+                            - (1 if traceless else 0)
+                        )
+                    )
                 else:
                     nh_self = float(mult * dim_g)
 

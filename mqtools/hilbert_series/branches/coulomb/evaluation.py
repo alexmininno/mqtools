@@ -34,6 +34,7 @@ from .numba_compute import (
 from .utils import (
     _generate_weyl_chamber_fluxes,
     _order_nodes_for_dp,
+    _resolve_half_integer_coset,
     _resolve_per_node_max_flux,
     _select_auto_decoupling_node,
     _u1_decoupling_lacing_weights,
@@ -362,7 +363,13 @@ def _evaluate_hs_coulomb(
     num_cpus: int = 1,
     force_dfs: bool = False,
     refined: bool | Sequence[int] | set[int] = False,
-    half_integer: bool = False,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+    ) = False,
     double_charge: bool = False,
     is_branch_eval: bool = False,
     cut_vertex: int | None = None,
@@ -493,6 +500,31 @@ def _evaluate_hs_coulomb(
     ):
         node_to_fix = gauge_nodes.index(decoupling_node)
 
+    if is_branch_eval and isinstance(half_integer, frozenset):
+        shift_mask = set(half_integer)
+        is_doubled = True
+    elif half_integer is False or half_integer is None:
+        shift_mask = set()
+        is_doubled = False
+    else:
+        shift_mask = _resolve_half_integer_coset(quiver, half_integer)
+        is_doubled = len(shift_mask) > 0
+        if not is_branch_eval and not is_doubled:
+            if isinstance(refined, set):
+                is_ref_early = len(refined & set(gauge_nodes)) > 0
+            else:
+                is_ref_early = (
+                    len(
+                        _resolve_refined_set(
+                            quiver, refined, unrefine_nodes, fugacities
+                        )
+                    )
+                    > 0
+                )
+            if not is_ref_early and as_list:
+                return [0] * (order_2x + 1)
+            return sp.Integer(0)
+
     flux_lists = []
     for i, u in enumerate(gauge_nodes):
         node_u = quiver.graph.nodes[u]["data"]
@@ -507,9 +539,10 @@ def _evaluate_hs_coulomb(
             algebra,
             flux_len,
             mf_u,
-            half_integer=bool(half_integer),
+            half_integer=is_doubled,
             n_val=n_val,
             fix_last_zero=(node_to_fix != -1 and i == node_to_fix),
+            doubled_even=(is_doubled and u not in shift_mask),
         )
         flux_lists.append(f_list)
 
@@ -526,7 +559,7 @@ def _evaluate_hs_coulomb(
         cv_shifts = np.zeros(len(flux_lists[keep_node_flux]), dtype=np.int32)
         for kf_idx, m_cv in enumerate(flux_lists[keep_node_flux]):
             d2_cv = local_monopole_dim_2x(quiver, cut_vertex, m_cv, flavor_map)
-            if half_integer:
+            if is_doubled:
                 d2_cv = d2_cv // 2
             cv_shifts[kf_idx] = max(0, -int(d2_cv))
         max_cv_shift = int(np.max(cv_shifts)) if len(cv_shifts) > 0 else 0
@@ -542,7 +575,7 @@ def _evaluate_hs_coulomb(
             d2_i = []
             for m in fl:
                 d2_l = local_monopole_dim_2x(quiver, u, m, flavor_map)
-                if half_integer:
+                if is_doubled:
                     d2_l = d2_l // 2
                 d2_i.append(d2_l)
             if num_nodes == 1 and not is_branch_eval:
@@ -736,7 +769,7 @@ def _evaluate_hs_coulomb(
                 edge_w,
                 edge_t,
                 offset,
-                half_integer,
+                is_doubled,
                 keep_node_flux=keep_node_flux,
                 max_cv_shift=max_cv_shift,
             )
@@ -754,7 +787,7 @@ def _evaluate_hs_coulomb(
                 edge_w,
                 edge_t,
                 offset,
-                half_integer,
+                is_doubled,
                 max_mem_gb,
                 bits_arr,
                 keep_node_flux=keep_node_flux,
@@ -787,6 +820,9 @@ def _evaluate_hs_coulomb(
                 quiver.graph.nodes[u_mark]["_is_refined"] = (
                     u_mark in refined_set
                 )
+                quiver.graph.nodes[u_mark]["_is_half_shifted"] = (
+                    u_mark in shift_mask
+                )
             for i_g, u_g in enumerate(gauge_nodes):
                 quiver.graph.nodes[u_g]["_num_fluxes"] = int(num_fluxes[i_g])
 
@@ -804,6 +840,7 @@ def _evaluate_hs_coulomb(
             del quiver.graph.nodes[cv]["_is_cut_vertex"]
             for u_mark in quiver.graph.nodes():
                 quiver.graph.nodes[u_mark].pop("_is_refined", None)
+                quiver.graph.nodes[u_mark].pop("_is_half_shifted", None)
                 quiver.graph.nodes[u_mark].pop("_num_fluxes", None)
 
             cv_idx = gauge_nodes.index(cv)
@@ -836,7 +873,9 @@ def _evaluate_hs_coulomb(
                     num_cpus,
                     force_dfs,
                     (pack_set - {cv}) if is_refined else False,
-                    half_integer,
+                    frozenset(shift_mask & set(branch_nodes))
+                    if is_doubled
+                    else False,
                     double_charge,
                     is_branch_eval=True,
                     cut_vertex=cv,
@@ -1178,7 +1217,7 @@ def _evaluate_hs_coulomb(
                             for u_node, nf in full_zk:
                                 z_exp = (
                                     sp.Rational(nf, 2)
-                                    if half_integer
+                                    if is_doubled
                                     else int(nf)
                                 )
                                 if u_node == cv:
@@ -1198,7 +1237,7 @@ def _evaluate_hs_coulomb(
                             for u_node, nf in full_zk:
                                 z_exp = (
                                     sp.Rational(nf, 2)
-                                    if half_integer
+                                    if is_doubled
                                     else int(nf)
                                 )
                                 m_factors.append(z_sym_map[u_node] ** z_exp)
@@ -1310,7 +1349,7 @@ def _evaluate_hs_coulomb(
                     edge_w,
                     edge_t,
                     offset,
-                    half_integer,
+                    is_doubled,
                 )
             else:
                 total_res = compute_dfs_numba(
@@ -1326,7 +1365,7 @@ def _evaluate_hs_coulomb(
                     edge_w,
                     edge_t,
                     offset,
-                    half_integer,
+                    is_doubled,
                 )
         else:
             bits_arr, max_frontier_bits = _compute_dp_bits_and_frontier(
@@ -1354,7 +1393,7 @@ def _evaluate_hs_coulomb(
                         edge_w,
                         edge_t,
                         offset,
-                        half_integer,
+                        is_doubled,
                     )
                 else:
                     total_res = compute_dfs_numba(
@@ -1370,7 +1409,7 @@ def _evaluate_hs_coulomb(
                         edge_w,
                         edge_t,
                         offset,
-                        half_integer,
+                        is_doubled,
                     )
             else:
                 total_res = compute_dp_numba(
@@ -1386,7 +1425,7 @@ def _evaluate_hs_coulomb(
                     edge_w,
                     edge_t,
                     offset,
-                    half_integer,
+                    is_doubled,
                     max_mem_gb,
                     bits_arr,
                 )
@@ -1401,7 +1440,7 @@ def _evaluate_hs_coulomb(
             if u_node in pack_set and alg_i == "U":
                 r = ranks[i]
                 mf_i = max_flux_map.get(u_node, 0)
-                bound = 2 * mf_i if half_integer else mf_i
+                bound = 2 * mf_i if is_doubled else mf_i
                 bits = int(np.ceil(np.log2(2 * r * bound + 2)))
                 weight_shifts[i] = curr_shift
                 weight_offsets[i] = r * bound
@@ -1432,7 +1471,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                     keep_node_flux,
                     max_cv_shift,
                 )
@@ -1452,7 +1491,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                     keep_node_flux,
                     max_cv_shift,
                 )
@@ -1474,7 +1513,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                 )
             else:
                 res_dict = compute_dfs_refined_numba(
@@ -1492,7 +1531,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                 )
 
         import sympy as sp
@@ -1604,7 +1643,7 @@ def _evaluate_hs_coulomb(
                 if net_flux != 0:
                     z_exp = (
                         sp.Rational(int(net_flux), 2)
-                        if half_integer
+                        if is_doubled
                         else int(net_flux)
                     )
                     term_weight *= z_map[gauge_nodes[i]] ** z_exp
@@ -1665,7 +1704,13 @@ def _average_twisted_hs(
     num_cpus: int,
     force_dfs: bool,
     refined: bool | Sequence[int] | set[int],
-    half_integer: bool,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+    ),
     double_charge: bool,
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
@@ -1913,7 +1958,13 @@ def _evaluate_hs_twisted_element(
     num_cpus: int = 1,
     force_dfs: bool = False,
     refined: bool | Sequence[int] | set[int] = False,
-    half_integer: bool = False,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+    ) = False,
     double_charge: bool = False,
     is_branch_eval: bool = False,
     cut_cycle_nodes: Sequence[int] | None = None,
@@ -2113,6 +2164,20 @@ def _evaluate_hs_twisted_element(
             if cycle_to_fix == -1 and len(cycles) > 0:
                 cycle_to_fix = 0
 
+    if is_branch_eval and isinstance(half_integer, frozenset):
+        shift_mask = set(half_integer)
+        is_doubled = True
+    elif half_integer is False or half_integer is None:
+        shift_mask = set()
+        is_doubled = False
+    else:
+        shift_mask = _resolve_half_integer_coset(quiver, half_integer)
+        is_doubled = len(shift_mask) > 0
+        if not is_branch_eval and not is_doubled:
+            if not is_refined and as_list:
+                return [0] * (order_2x + 1)
+            return sp.Integer(0)
+
     flux_lists = []
     for i, cyc in enumerate(cycles):
         u = cyc[0]
@@ -2124,15 +2189,24 @@ def _evaluate_hs_twisted_element(
         n_val = (
             getattr(node_u, "N", 2 * rank) if algebra == "SO" else None
         )
+        if is_doubled:
+            in_shift = [u_c in shift_mask for u_c in cyc]
+            if any(in_shift) and not all(in_shift):
+                flux_lists.append([])
+                continue
+            cyc_doubled_even = not all(in_shift)
+        else:
+            cyc_doubled_even = False
         f_list = _generate_weyl_chamber_fluxes(
             algebra,
             flux_len,
             mf_cyc,
-            half_integer=bool(half_integer),
+            half_integer=is_doubled,
             n_val=n_val,
             fix_last_zero=(
                 cycle_to_fix != -1 and i == cycle_to_fix and not is_branch_eval
             ),
+            doubled_even=cyc_doubled_even,
         )
         flux_lists.append(f_list)
 
@@ -2279,7 +2353,11 @@ def _evaluate_hs_twisted_element(
                         num_cpus=num_cpus,
                         force_dfs=force_dfs,
                         refined=refined,
-                        half_integer=half_integer,
+                        half_integer=(
+                            frozenset(shift_mask & set(b_nodes))
+                            if is_doubled
+                            else False
+                        ),
                         double_charge=double_charge,
                         is_branch_eval=True,
                         cut_cycle_nodes=cut_nodes,
@@ -2371,7 +2449,7 @@ def _evaluate_hs_twisted_element(
                     )
 
                     delta_2x = d2_base + int_edge_dim
-                    delta = delta_2x // 2 if half_integer else delta_2x
+                    delta = delta_2x // 2 if is_doubled else delta_2x
 
                     shifted_poly = np.zeros_like(poly)
                     if delta < 0:
@@ -2415,7 +2493,7 @@ def _evaluate_hs_twisted_element(
 
                     parity_exp = (
                         (cut_w * sum(m)) // 2
-                        if (half_integer and cut_w % 2 == 0)
+                        if (is_doubled and cut_w % 2 == 0)
                         else cut_w * sum(m)
                     )
                     if cut_w > 0 and parity_exp % 2 != 0:
@@ -2473,7 +2551,7 @@ def _evaluate_hs_twisted_element(
                 local_monopole_dim_2x(quiver, u_cv, m_cv, flavor_map)
                 for u_cv in cycles[keep_idx]
             )
-            if half_integer:
+            if is_doubled:
                 d2_cv = d2_cv // 2
             if -d2_cv > max_cv_shift:
                 max_cv_shift = int(-d2_cv)
@@ -2561,7 +2639,7 @@ def _evaluate_hs_twisted_element(
                         int_edge_dim += m_w * edge_dim
 
                 d2_l = d2_base + int_edge_dim
-                if half_integer:
+                if is_doubled:
                     d2_l = d2_l // 2
             dim2_arr[i, f_idx] = d2_l
 
@@ -2588,7 +2666,7 @@ def _evaluate_hs_twisted_element(
                 cw = cut_weights[i]
                 parity_exp = (
                     (cw * sum(m)) // 2
-                    if (half_integer and cw % 2 == 0)
+                    if (is_doubled and cw % 2 == 0)
                     else cw * sum(m)
                 )
                 if cw > 0 and parity_exp % 2 != 0:
@@ -2692,7 +2770,7 @@ def _evaluate_hs_twisted_element(
                     edge_w,
                     edge_t,
                     offset,
-                    half_integer,
+                    is_doubled,
                     keep_node_flux=keep_idx,
                     max_cv_shift=max_cv_shift,
                 )
@@ -2710,7 +2788,7 @@ def _evaluate_hs_twisted_element(
                     edge_w,
                     edge_t,
                     offset,
-                    half_integer,
+                    is_doubled,
                     max_mem_gb,
                     bits_arr,
                     keep_node_flux=keep_idx,
@@ -2737,7 +2815,7 @@ def _evaluate_hs_twisted_element(
                     edge_w,
                     edge_t,
                     offset,
-                    half_integer,
+                    is_doubled,
                 )
             else:
                 total_res = compute_dfs_numba(
@@ -2753,7 +2831,7 @@ def _evaluate_hs_twisted_element(
                     edge_w,
                     edge_t,
                     offset,
-                    half_integer,
+                    is_doubled,
                 )
         else:
             total_res = compute_dp_numba(
@@ -2769,7 +2847,7 @@ def _evaluate_hs_twisted_element(
                 edge_w,
                 edge_t,
                 offset,
-                half_integer,
+                is_doubled,
                 max_mem_gb,
                 bits_arr,
             )
@@ -2795,7 +2873,7 @@ def _evaluate_hs_twisted_element(
         weight_shifts = np.zeros(num_cycles + 1, dtype=np.int64)
         weight_offsets = np.zeros(num_cycles, dtype=np.int64)
         curr_shift = 0
-        flux_scale = 2 if half_integer else 1
+        flux_scale = 2 if is_doubled else 1
         for i in range(num_cycles):
             has_u_i = any(
                 quiver.graph.nodes[u]["data"].algebra == "U" for u in cycles[i]
@@ -2846,7 +2924,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                     keep_node_flux,
                 )
             else:
@@ -2865,7 +2943,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                 )
         else:
             if is_branch_eval:
@@ -2884,7 +2962,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                     keep_node_flux,
                 )
             else:
@@ -2903,7 +2981,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    half_integer,
+                    is_doubled,
                 )
 
         sorted(quiver.graph.nodes())
@@ -2969,7 +3047,7 @@ def _evaluate_hs_twisted_element(
                 if net_flux != 0:
                     z_exp = (
                         sp.Rational(int(net_flux), 2)
-                        if half_integer
+                        if is_doubled
                         else int(net_flux)
                     )
                     for u in cycles[i]:

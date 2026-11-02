@@ -126,6 +126,8 @@ def group_isomorphic_branches(
             and n1.get("_is_cut_vertex", False)
             == n2.get("_is_cut_vertex", False)
             and n1.get("_is_refined", True) == n2.get("_is_refined", True)
+            and n1.get("_is_half_shifted", False)
+            == n2.get("_is_half_shifted", False)
         )
 
         nf1 = n1.get("_num_fluxes")

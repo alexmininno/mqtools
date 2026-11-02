@@ -299,7 +299,10 @@ plot_quivers(
 # `Quiver("...")` or `Quiver.from_string("...")`:
 # - Edge connectors: `-` (single bifundamental), `=` (double), `===` (triple),
 #   `=m=` (multiplicity $m$), and `~q~` (charge-$(q,1)$ hypermultiplet).
-# - Self-loops: `@` (single loop) or `@m` ($m$ loops).
+# - Self-loops: `@` (single loop), `@m` ($m$ loops), or explicit representation
+#   qualifiers `@adj`, `@asym`, `@sym`, `@det` (with optional multiplicity
+#   `@2adj` or `@adj2`, distinguishing $\mathrm{Sym}^2(\mathbf{2r})$ adjoint vs
+#   $\Lambda^2(\mathbf{2r})$ antisymmetric matter on $\mathrm{USp}(2r)$).
 # - Inline flavor attachments: `node([flavor])` attaches a square flavor node
 #   to `node` along the spine.
 
@@ -309,9 +312,15 @@ q_str_t_su4 = Quiver("1 - 2 - 3 - [4]")
 q_str_su2_flav = Quiver.from_string("SU(2) - [4]")
 q_str_os_chain = Quiver.from_string("SO(2) - USp(2) - SO(4) - [USp(4)]")
 
-# 2. Multi-edges (=, ===, =4=), self-loops (@, @2), and charge-2 edges (~2~)
+# 2. Multi-edges (=, ===, =4=), self-loops (@, @adj, @asym), and ~2~ edges
 q_str_mult = Quiver.from_string("1 = 2 === 3 =4= [4]")
-q_str_folded_e6 = Quiver.from_string("SO(2) - USp(2) - USp(4)@ ~2~ U(1)")
+q_str_folded_e6 = Quiver.from_string("SO(2) - USp(2) - USp(4)@asym ~2~ U(1)")
+q_str_usp_adj = Quiver.from_string("[SO(2)] - USp(4)@adj")
+q_dict_usp_adj = Quiver(
+    ["[SO(2)]", "USp(4)"],
+    [(0, 1, 1), (1, 1, {"mult": 1, "rep": "adjoint"})],
+)
+assert q_str_usp_adj.edges == q_dict_usp_adj.edges
 
 # 3. Inline flavor attachments node([flavor]) for branched quivers:
 #    - Framed Unitary D5: 1 - 2([1]) - 2([1]) - 1

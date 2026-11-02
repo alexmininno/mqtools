@@ -527,9 +527,16 @@ def _evaluate_hs_higgs(
         )
 
         if u == v:
-            if isinstance(raw_weight, tuple) and q_u > 1:
-                term1 = x_u ** (-q_u)
-                term2 = x_u**q_u
+            from mqtools.physics import _unpack_self_loop_weight
+
+            _, q_s, rep_s, tr_s = _unpack_self_loop_weight(raw_weight, alg_u)
+            if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
+                q_s = 2
+            if q_s > 1 or (
+                alg_u == "U" and dim_u == 1 and rep_s == "determinant"
+            ):
+                term1 = x_u ** (-q_s)
+                term2 = x_u**q_s
                 if rk_u > 0:
                     term1 *= irrep_character(
                         f"{fam_u}{rk_u}",
@@ -546,6 +553,18 @@ def _evaluate_hs_higgs(
                         slansky=slansky,
                     )
                 edge_expr += term1 + term2
+            elif alg_u == "USp" and rep_s == "antisymmetric":
+                asym_u = sp.Integer(0)
+                if rk_u >= 2:
+                    asym_u += irrep_character(
+                        f"C{rk_u}",
+                        [0, 1] + [0] * (rk_u - 2),
+                        na_u,
+                        slansky=slansky,
+                    )
+                if not tr_s and rk_u >= 1:
+                    asym_u += 1
+                edge_expr += 2 * asym_u
             else:
                 adj_u = sp.Integer(0)
                 if alg_u in ("U", "SU"):
@@ -553,7 +572,7 @@ def _evaluate_hs_higgs(
                         adj_u += adjoint_character(
                             f"A{rk_u}", na_u, slansky=slansky
                         )
-                    if alg_u == "U":
+                    if alg_u == "U" and not tr_s:
                         adj_u += 1
                 elif alg_u == "USp":
                     if rk_u > 0:

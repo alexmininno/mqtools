@@ -149,7 +149,7 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
         nx.DiGraph: Directed graph preserving all node attributes and
         endpoint-ordered hypermultiplet charges.
     """
-    from .physics import _unpack_edge_weight
+    from .physics import _unpack_edge_weight, _unpack_self_loop_weight
 
     dg = nx.DiGraph()
     for n_id, n_attrs in graph.nodes(data=True):
@@ -163,7 +163,11 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
         is_v_fl = getattr(nv, "is_flavor", False) if nv is not None else False
         mult, q_u, q_v = _unpack_edge_weight(w, u, v, is_u_fl, is_v_fl)
         if u == v:
-            norm_w = (mult, q_u, q_u) if q_u != 1 else mult
+            _, _, rep_s, tr_s = _unpack_self_loop_weight(w)
+            if rep_s is not None or tr_s:
+                norm_w: Any = (mult, q_u, q_u, rep_s, tr_s)
+            else:
+                norm_w = (mult, q_u, q_u) if q_u != 1 else mult
             dg.add_edge(u, u, weight=norm_w)
         elif q_u == 1 and q_v == 1:
             dg.add_edge(u, v, weight=mult)
@@ -189,7 +193,7 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
     Returns:
         str: Hexadecimal Weisfeiler--Lehman graph hash string.
     """
-    from .physics import _unpack_edge_weight
+    from .physics import _unpack_edge_weight, _unpack_self_loop_weight
 
     g_hash = nx.Graph()
     for i, data in quiver.graph.nodes(data=True):
@@ -208,8 +212,15 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
         mult, q_u, q_v = _unpack_edge_weight(
             w, u, v, nu.is_flavor, nv.is_flavor
         )
-        if u == v or q_u == q_v:
-            w_attr: Any = mult if q_u == 1 else f"{mult}_{q_u}_{q_v}"
+        if u == v:
+            _, _, rep_s, tr_s = _unpack_self_loop_weight(w)
+            if rep_s is not None or tr_s:
+                w_attr: Any = f"{mult}_{q_u}_{q_v}_{rep_s}_{tr_s}"
+            else:
+                w_attr = mult if q_u == 1 else f"{mult}_{q_u}_{q_v}"
+            g_hash.add_edge(u, v, weight=w_attr)
+        elif q_u == q_v:
+            w_attr = mult if q_u == 1 else f"{mult}_{q_u}_{q_v}"
             g_hash.add_edge(u, v, weight=w_attr)
         else:
             sub_node = ("__nsl_edge__", edge_idx)
