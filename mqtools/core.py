@@ -16,7 +16,7 @@ import networkx as nx
 import numpy as np
 
 
-_ALLOWED_ALGEBRAS = ("U", "SU", "SO", "USp")
+_ALLOWED_ALGEBRAS = ("U", "SU", "SO", "Spin", "USp")
 _NODE_SPEC_RE = re.compile(
     r"^\s*(?P<flavor>\[)?\s*"
     r"(?:(?P<alg>[A-Za-z]+)\s*\(\s*(?P<N>\d+)\s*\)|(?P<bare_N>\d+))"
@@ -29,27 +29,53 @@ def _resolve_algebra_rank_n(
     rank: int | None,
     N: int | None,
     epsilon: int | None,
-) -> tuple[str, int, int]:
+    global_form: str | None = None,
+) -> tuple[str, int, int, str | None]:
     """Validate algebra, Cartan rank, defining dimension N, and parity epsilon.
 
     Args:
-        algebra (str): Gauge or flavor Lie algebra label.
+        algebra (str): Gauge or flavor Lie algebra label (`"U"`, `"SU"`,
+            `"SO"`, `"Spin"`, or `"USp"`).
         rank (int | None): Cartan rank r of the algebra.
         N (int | None): Fundamental representation dimension N.
         epsilon (int | None): Parity indicator (0 or 1) for orthogonal groups.
+        global_form (str | None, optional): Global group form override (`"SO"`,
+            `"Spin"`, or `None`). Defaults to `None`.
 
     Returns:
-        tuple[str, int, int]: Normalized `(algebra, rank, epsilon)`.
+        tuple[str, int, int, str | None]: Normalized
+        `(algebra, rank, epsilon, global_form)`.
 
     Raises:
-        ValueError: If the algebra is unsupported or parameters conflict.
+        ValueError: If the algebra or global form is unsupported or parameters
+            conflict.
     """
     if algebra not in _ALLOWED_ALGEBRAS:
         raise ValueError(
             f"Unsupported algebra {algebra!r}. Allowed algebras are "
-            f"{_ALLOWED_ALGEBRAS} (use 'SO' instead of 'O' and 'USp' with "
-            "USp(2) = SU(2) instead of 'Sp')."
+            f"{_ALLOWED_ALGEBRAS} (use 'SO' or 'Spin' instead of 'O' and "
+            "'USp' with USp(2) = SU(2) instead of 'Sp')."
         )
+
+    resolved_gf = global_form
+    if algebra == "Spin":
+        algebra = "SO"
+        if resolved_gf is None:
+            resolved_gf = "Spin"
+
+    if resolved_gf is not None:
+        if resolved_gf not in ("SO", "Spin"):
+            raise ValueError(
+                f"Unsupported global_form {resolved_gf!r}. Allowed values are "
+                "'SO', 'Spin', or None."
+            )
+        if resolved_gf == "Spin" and algebra != "SO":
+            raise ValueError(
+                "global_form='Spin' is only valid for orthogonal ('SO'/'Spin') "
+                "nodes."
+            )
+        if resolved_gf == "SO":
+            resolved_gf = None
 
     eps = 0 if epsilon is None else epsilon
     if eps not in (0, 1):
@@ -99,7 +125,7 @@ def _resolve_algebra_rank_n(
     if rank < 0:
         raise ValueError(f"rank must be non-negative, got {rank}")
 
-    return algebra, rank, eps
+    return algebra, rank, eps, resolved_gf
 
 
 @dataclass(init=False, eq=False)
@@ -107,12 +133,15 @@ class QuiverNode:
     """Data class representing a single gauge or flavor node in a quiver.
 
     Stores the Cartan rank `rank` (r), the Lie algebra family `algebra` (U, SU,
-    SO, or USp), and the orthogonal parity flag `epsilon` (epsilon in {0, 1}),
-    while exposing the fundamental representation dimension `N`:
+    SO, or USp), the orthogonal parity flag `epsilon` (epsilon in {0, 1}), and
+    the optional global Lie group form `global_form` (`"Spin"` for simply
+    connected `Spin(N)` nodes, `None` for default `SO(N)`), while exposing the
+    fundamental representation dimension `N`:
 
     * U(N): rank = N, N = rank.
     * SU(N): rank = N - 1, N = rank + 1.
-    * SO(N): rank = floor(N / 2), epsilon = N mod 2, N = 2*rank + epsilon.
+    * SO(N) / Spin(N): rank = floor(N / 2), epsilon = N mod 2,
+      N = 2*rank + epsilon.
     * USp(2r): rank = r = N / 2, epsilon = 0, N = 2r (following the convention
       USp(2) ~= SU(2)).
 
@@ -124,6 +153,7 @@ class QuiverNode:
         cluster (str | None): Cluster identifier for grouped nodes.
         algebra (str): Lie algebra type (`"U"`, `"SU"`, `"SO"`, `"USp"`).
         epsilon (int): Parity indicator N mod 2 in {0, 1} for SO(N) nodes.
+        global_form (str | None): Global group form (`"Spin"` or `None`).
     """
 
     rank: int
@@ -133,6 +163,7 @@ class QuiverNode:
     cluster: str | None = None
     algebra: str = "U"
     epsilon: int = 0
+    global_form: str | None = None
 
     def __init__(
         self,
@@ -145,12 +176,14 @@ class QuiverNode:
         epsilon: int | None = None,
         *,
         N: int | None = None,
+        global_form: str | None = None,
     ) -> None:
         """Initialize a QuiverNode from rank, defining dimension N, or string.
 
         Args:
             rank (int | str | None): Cartan rank r, or a string specification
-                such as `"U(2)"`, `"[SU(3)]"`, `"SO(5)"`, or `"USp(4)"`.
+                such as `"U(2)"`, `"[SU(3)]"`, `"SO(5)"`, `"Spin(7)"`, or
+                `"USp(4)"`.
             is_flavor (bool): Whether the node is a flavor node. Defaults to
                 False.
             is_rebalancing (bool): Whether the node is a rebalancing node.
@@ -158,13 +191,15 @@ class QuiverNode:
             excess_number (int | float | None): Precomputed excess number.
                 Defaults to None.
             cluster (str | None): Cluster label. Defaults to None.
-            algebra (str): Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"USp"`).
-                Defaults to `"U"`.
+            algebra (str): Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"Spin"`,
+                `"USp"`). Defaults to `"U"`.
             epsilon (int | None): Parity indicator for `"SO"` algebras.
                 Defaults to None (inferred from `N` or set to 0).
             N (int | None): Defining representation dimension N. If given
                 instead of `rank`, `rank` and `epsilon` are derived
                 automatically.
+            global_form (str | None, optional): Global group form (`"SO"`,
+                `"Spin"`, or `None`). Defaults to `None`.
         """
         if isinstance(rank, str):
             parsed = self.from_str(rank)
@@ -175,10 +210,16 @@ class QuiverNode:
             self.cluster = cluster
             self.algebra = parsed.algebra
             self.epsilon = parsed.epsilon
+            gf = parsed.global_form if global_form is None else global_form
+            self.global_form = None if gf == "SO" else gf
             return
 
-        alg, resolved_rank, eps = _resolve_algebra_rank_n(
-            algebra=algebra, rank=rank, N=N, epsilon=epsilon
+        alg, resolved_rank, eps, resolved_gf = _resolve_algebra_rank_n(
+            algebra=algebra,
+            rank=rank,
+            N=N,
+            epsilon=epsilon,
+            global_form=global_form,
         )
         self.rank = resolved_rank
         self.is_flavor = is_flavor
@@ -187,14 +228,16 @@ class QuiverNode:
         self.cluster = cluster
         self.algebra = alg
         self.epsilon = eps
+        self.global_form = resolved_gf
 
     @classmethod
     def from_str(cls, spec: str) -> QuiverNode:
         """Parse a concise string specification into a QuiverNode.
 
         Supports gauge strings such as `"U(2)"`, `"SU(3)"`, `"SO(5)"`,
-        `"USp(4)"`, or bare integer strings `"2"`, and bracketed flavor
-        strings such as `"[U(3)]"`, `"[SO(8)]"`, or `"[4]"`.
+        `"Spin(6)"`, `"USp(4)"`, or bare integer strings `"2"`, and bracketed
+        flavor strings such as `"[U(3)]"`, `"[SO(8)]"`, `"[Spin(7)]"`, or
+        `"[4]"`.
 
         Args:
             spec (str): Node specification string.
@@ -210,7 +253,8 @@ class QuiverNode:
         if not match:
             raise ValueError(
                 f"Invalid QuiverNode specification {spec!r}. Expected forms "
-                "like 'U(2)', '[SU(3)]', 'SO(5)', 'USp(4)', '2', or '[3]'."
+                "like 'U(2)', '[SU(3)]', 'SO(5)', 'Spin(7)', 'USp(4)', '2', "
+                "or '[3]'."
             )
         has_open = match.group("flavor") is not None
         has_close = match.group("flavor_close") is not None
@@ -252,8 +296,12 @@ class QuiverNode:
         Args:
             value (int): New fundamental representation dimension N.
         """
-        _, resolved_rank, eps = _resolve_algebra_rank_n(
-            algebra=self.algebra, rank=None, N=value, epsilon=None
+        _, resolved_rank, eps, _ = _resolve_algebra_rank_n(
+            algebra=self.algebra,
+            rank=None,
+            N=value,
+            epsilon=None,
+            global_form=self.global_form,
         )
         self.rank = resolved_rank
         self.epsilon = eps
@@ -272,9 +320,11 @@ class QuiverNode:
         """Return the human-readable algebra label of the node.
 
         Returns:
-            str: Label such as `"U(2)"`, `"SO(5)"`, or `"[USp(4)]"`.
+            str: Label such as `"U(2)"`, `"SO(5)"`, `"Spin(7)"`, or
+            `"[USp(4)]"`.
         """
-        core = f"{self.algebra}({self.N})"
+        disp_alg = "Spin" if self.global_form == "Spin" else self.algebra
+        core = f"{disp_alg}({self.N})"
         return f"[{core}]" if self.is_flavor else core
 
     @property
@@ -285,7 +335,8 @@ class QuiverNode:
             str: LaTeX string such as `r"\mathrm{U}(2)"` or
             `r"[\mathrm{SO}(5)]"`.
         """
-        core = rf"\mathrm{{{self.algebra}}}({self.N})"
+        disp_alg = "Spin" if self.global_form == "Spin" else self.algebra
+        core = rf"\mathrm{{{disp_alg}}}({self.N})"
         return f"[{core}]" if self.is_flavor else core
 
     def __str__(self) -> str:
@@ -334,6 +385,7 @@ class QuiverNode:
             and self.is_rebalancing == other.is_rebalancing
             and self.algebra == other.algebra
             and self.epsilon == other.epsilon
+            and self.global_form == other.global_form
         )
         if not intrinsic_eq:
             return False
@@ -431,35 +483,166 @@ class CoreQuiver:
                 )
             self.graph.add_node(i, data=qnode)
 
-        from .physics import _unpack_self_loop_weight
+        from .physics import _unpack_edge_channels, _unpack_self_loop_channels
 
         for edge in edges_list:
             u, v = edge[0], edge[1]
             weight = edge[2] if len(edge) > 2 else 1
-            if u == v and (
-                isinstance(weight, dict)
-                or (
+            if u == v:
+                is_multi_self = (
+                    isinstance(weight, (tuple, list))
+                    and len(weight) > 0
+                    and all(
+                        isinstance(item, (tuple, list, dict))
+                        for item in weight
+                    )
+                )
+                if self.graph.has_edge(u, u) or is_multi_self:
+                    raw_self: list[tuple[int, int, str | None, bool]] = []
+                    if self.graph.has_edge(u, u):
+                        old_w = self.graph.edges[u, u].get("weight", 1)
+                        raw_self.extend(_unpack_self_loop_channels(old_w))
+                    raw_self.extend(_unpack_self_loop_channels(weight))
+                    merged_self: dict[
+                        tuple[int, str | None, bool], int
+                    ] = {}
+                    for m_s, q_s, rep_s, tr_s in raw_self:
+                        if m_s > 0:
+                            key_s = (q_s, rep_s, tr_s)
+                            merged_self[key_s] = (
+                                merged_self.get(key_s, 0) + m_s
+                            )
+                    if not merged_self:
+                        continue
+                    if len(merged_self) == 1:
+                        (q_s, rep_s, tr_s), m_s = next(
+                            iter(merged_self.items())
+                        )
+                        if tr_s:
+                            weight = (m_s, q_s, q_s, rep_s, True)
+                        elif rep_s is not None:
+                            weight = (m_s, q_s, q_s, rep_s)
+                        elif q_s != 1:
+                            weight = (m_s, q_s, q_s)
+                        else:
+                            weight = m_s
+                    else:
+                        weight = tuple(
+                            (m_s, q_s, q_s, rep_s, True)
+                            if tr_s
+                            else (
+                                (m_s, q_s, q_s, rep_s)
+                                if rep_s is not None
+                                else (m_s, q_s, q_s)
+                            )
+                            for (q_s, rep_s, tr_s), m_s in merged_self.items()
+                        )
+                    self.graph.add_edge(u, u, weight=weight)
+                elif isinstance(weight, dict) or (
                     isinstance(weight, tuple)
                     and len(weight) >= 2
                     and (isinstance(weight[1], str) or len(weight) >= 4)
+                ):
+                    mult, q_s, rep_s, tr_s = _unpack_self_loop_channels(
+                        weight
+                    )[0]
+                    if mult <= 0:
+                        continue
+                    if tr_s:
+                        weight = (mult, q_s, q_s, rep_s, True)
+                    elif rep_s is not None:
+                        weight = (mult, q_s, q_s, rep_s)
+                    elif q_s != 1:
+                        weight = (mult, q_s, q_s)
+                    else:
+                        weight = mult
+                    self.graph.add_edge(u, u, weight=weight)
+                elif isinstance(weight, tuple) or weight > 0:
+                    self.graph.add_edge(u, u, weight=weight)
+                continue
+
+            is_multi_edge = (
+                isinstance(weight, (tuple, list))
+                and len(weight) > 0
+                and all(isinstance(item, (tuple, list)) for item in weight)
+            )
+            if self.graph.has_edge(u, v) or is_multi_edge:
+                u_lo, u_hi = (u, v) if u < v else (v, u)
+                is_lo_f = (
+                    self.graph.nodes[u_lo]["data"].is_flavor
+                    if u_lo in self.graph
+                    else False
                 )
-            ):
-                mult, q_s, rep_s, tr_s = _unpack_self_loop_weight(weight)
-                if mult <= 0:
+                is_hi_f = (
+                    self.graph.nodes[u_hi]["data"].is_flavor
+                    if u_hi in self.graph
+                    else False
+                )
+                is_u_f = (
+                    self.graph.nodes[u]["data"].is_flavor
+                    if u in self.graph
+                    else False
+                )
+                is_v_f = (
+                    self.graph.nodes[v]["data"].is_flavor
+                    if v in self.graph
+                    else False
+                )
+                raw_ch: list[tuple[int, int, int]] = []
+                if self.graph.has_edge(u_lo, u_hi):
+                    old_w = self.graph.edges[u_lo, u_hi].get("weight", 1)
+                    raw_ch.extend(
+                        _unpack_edge_channels(
+                            old_w, u_lo, u_hi, is_lo_f, is_hi_f
+                        )
+                    )
+                for m_e, q_u, q_v in _unpack_edge_channels(
+                    weight, u, v, is_u_f, is_v_f
+                ):
+                    q_lo, q_hi = (q_u, q_v) if u < v else (q_v, q_u)
+                    raw_ch.append((m_e, q_lo, q_hi))
+                merged_ch: dict[tuple[int, int], int] = {}
+                for m_e, q_lo, q_hi in raw_ch:
+                    if m_e > 0:
+                        key_e = (q_lo, q_hi)
+                        merged_ch[key_e] = merged_ch.get(key_e, 0) + m_e
+                if not merged_ch:
                     continue
-                if tr_s:
-                    weight = (mult, q_s, q_s, rep_s, True)
-                elif rep_s is not None:
-                    weight = (mult, q_s, q_s, rep_s)
-                elif q_s != 1:
-                    weight = (mult, q_s, q_s)
+                if len(merged_ch) == 1:
+                    (q_lo, q_hi), m_e = next(iter(merged_ch.items()))
+                    stored_w: Any = (
+                        m_e
+                        if (q_lo == 1 and q_hi == 1)
+                        else (m_e, q_lo, q_hi)
+                    )
                 else:
-                    weight = mult
-            elif isinstance(weight, tuple) and u > v:
+                    stored_w = tuple(
+                        (m_e, q_lo, q_hi)
+                        for (q_lo, q_hi), m_e in merged_ch.items()
+                    )
+                self.graph.add_edge(u_lo, u_hi, weight=stored_w)
+                continue
+
+            if isinstance(weight, tuple):
+                if u > v:
+                    if len(weight) == 3:
+                        weight = (weight[0], weight[2], weight[1])
+                    elif len(weight) == 2:
+                        weight = (weight[1], weight[0])
                 if len(weight) == 3:
-                    weight = (weight[0], weight[2], weight[1])
+                    m_e, q0, q1 = (
+                        int(weight[0]),
+                        int(weight[1]),
+                        int(weight[2]),
+                    )
+                    if m_e <= 0:
+                        continue
+                    if q0 < 0:
+                        weight = (m_e, -q0, -q1)
                 elif len(weight) == 2:
-                    weight = (weight[1], weight[0])
+                    q0, q1 = int(weight[0]), int(weight[1])
+                    if q0 < 0:
+                        weight = (-q0, -q1)
             if isinstance(weight, tuple) or weight > 0:
                 self.graph.add_edge(u, v, weight=weight)
 

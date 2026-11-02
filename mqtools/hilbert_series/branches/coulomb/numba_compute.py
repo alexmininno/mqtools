@@ -42,10 +42,13 @@ def mixing_dim_2x_numba(
     t_mode = edge_t & 0xF
     q_u = (edge_t >> 4) & 0xFFF
     q_v = (edge_t >> 16) & 0xFFF
+    sign_flip = (edge_t >> 28) & 1
     if q_u == 0:
         q_u = 1
     if q_v == 0:
         q_v = 1
+    if sign_flip == 1:
+        q_v = -q_v
     pair_sum = 0
     for i in range(rank_u):
         mu_i = q_u * m_u[i]

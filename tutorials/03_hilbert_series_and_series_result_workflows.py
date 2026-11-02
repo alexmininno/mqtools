@@ -1016,3 +1016,59 @@ print(f"  rat_min_a2.pl(order=6)        = {rat_min_a2.pl(order=6)}")
 print(f"  Refined C^2/Z_2 via pe(...)   = {ref_c2z2}")
 print(f"  ref_c2z2.unrefine().resum()   = {ref_c2z2.unrefine().resum()}")
 print(f"  ref_c2z2.pl(order=3)          = {ref_c2z2.pl(order=3)}")
+
+# %% [markdown]
+# ### 4.3 `Spin(N)` Gauge Nodes and Parallel Signed Unitary Edges
+#
+# Both Coulomb- and Higgs-branch Hilbert series support:
+# - **`Spin(N)` gauge nodes**: Restricting the orthogonal coweight lattice to
+#   the even-sum spinor sublattice $\sum_a m_a \in 2\mathbb{Z}$ (plus half-odd
+#   sectors $\mathbb{Z} + \tfrac{1}{2}$) on the Coulomb branch, while matching
+#   the continuous `SO(N)` Weyl integration on the Higgs branch.
+# - **Parallel and opposite-sign unitary edges**: Passing multiple edges
+#   `((1, 1, 1), (1, 1, -1))` between two `U(1)` nodes evaluates both
+#   $|q_u m_u - q_v m_v|$ (for $q_u q_v > 0$) and $|q_u m_u + |q_v| m_v|$ (for
+#   $q_u q_v < 0$), matching the integer-flux `SO(2)-SO(2)` orthosymplectic
+#   bifundamental on both branches.
+
+# %%
+# 1. Spin(3)-[USp(6)] vs SU(2)-[SO(6)] (Coulomb) and SO(3)-[USp(6)] (Higgs)
+q_spin3 = Quiver("Spin(3)-[USp(6)]")
+q_su2_so6 = Quiver("SU(2)-[SO(6)]")
+q_so3_usp6 = Quiver("SO(3)-[USp(6)]")
+
+hs_cb_spin3 = q_spin3.coulomb_hs(order=6)
+hs_cb_su2 = q_su2_so6.coulomb_hs(order=6)
+assert hs_cb_spin3 == hs_cb_su2
+
+hs_hb_spin3 = q_spin3.higgs_hs(order=4, refined=False)
+hs_hb_so3 = q_so3_usp6.higgs_hs(order=4, refined=False)
+assert hs_hb_spin3 == hs_hb_so3
+
+print("1. Spin(3)-[USp(6)] Coulomb & Higgs Branch Hilbert Series:")
+print(f"  CB HS (Spin(3)-[USp(6)]) = {hs_cb_spin3}")
+print(f"  CB HS (SU(2)-[SO(6)])    = {hs_cb_su2}")
+print(f"  HB HS (Spin(3)-[USp(6)]) = {hs_hb_spin3}")
+
+# 2. Parallel opposite-sign unitary edges ((1, 1, 1), (1, 1, -1)) vs SO(2)-SO(2)
+q_par_u1 = Quiver(
+    ["U(1)", "U(1)", "[U(2)]"],
+    [(0, 1, (1, 1, 1)), (0, 1, (1, 1, -1)), (0, 2, 1), (1, 2, 1)],
+)
+q_so2_pair = Quiver(
+    ["SO(2)", "SO(2)", "[USp(2)]"],
+    [(0, 1, 1), (0, 2, 1), (1, 2, 1)],
+)
+hs_cb_par = q_par_u1.coulomb_hs(order=6, decoupling_node=False)
+hs_cb_so2 = q_so2_pair.coulomb_hs(
+    order=6, decoupling_node=False, half_integer=False
+)
+assert hs_cb_par == hs_cb_so2
+
+hs_hb_par = q_par_u1.higgs_hs(order=2, refined=False, decoupling_node=False)
+hs_hb_so2 = q_so2_pair.higgs_hs(order=2, refined=False, decoupling_node=False)
+assert hs_hb_par == hs_hb_so2
+
+print("\n2. Parallel Signed Unitary Edges ((1,1,1) + (1,1,-1)) vs SO(2)-SO(2):")
+print(f"  CB HS (parallel U(1)-U(1)) = {hs_cb_par}")
+print(f"  HB HS (parallel U(1)-U(1)) = {hs_hb_par}")

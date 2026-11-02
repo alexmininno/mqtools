@@ -217,6 +217,74 @@ plot_quivers(
 )
 
 # %% [markdown]
+# ### 1.3 `Spin(N)` Gauge Nodes, Parallel Signed Edges, and Tensor Self-Loops
+#
+# `QuiverNode` and `Quiver` also support:
+# - **`Spin(N)` global form**: Specifying `algebra="Spin"` or parsing
+#   `"Spin(N)"` creates an orthogonal node with `algebra="SO"` and
+#   `global_form="Spin"`, restricting the Coulomb-branch coweight lattice to the
+#   even-sum spinor sublattice $\sum_a m_a \in 2\mathbb{Z}$.
+# - **Parallel signed unitary edges**: Multiple $(u, v)$ edges with distinct
+#   charge pairs `(mult, q_u, q_v)` (such as `(1, 1, 1)` and `(1, 1, -1)`
+#   encoding both $Q \tilde{Q}$ and fundamental $\times$ fundamental channels)
+#   are merged into a canonical multi-channel tuple on $(u, v)$.
+# - **Rank-2 tensor, determinant, and multi-channel self-loops**: Self-loops on
+#   $(u, u)$ accept `(mult, q_u, q_v, rep)` with `rep` in `{"adjoint",
+#   "antisymmetric", "symmetric", "determinant"}` (plus optional `traceless`
+#   boolean), and multiple distinct self-loop representations on the same node
+#   are preserved as a multi-channel tuple.
+
+# %%
+# 1. Spin(7) gauge node coupled to [USp(12)] flavor
+q_spin7 = Quiver("Spin(7)-[USp(12)]")
+print("=== Spin(7)-[USp(12)] Quiver ===")
+print(
+    f"node 0: label={q_spin7.nodes[0].label}, "
+    f"algebra={q_spin7.nodes[0].algebra}, "
+    f"global_form={q_spin7.nodes[0].global_form}"
+)
+print(q_spin7)
+
+# 2. Parallel opposite-charge unitary edges: (1, 1, 1) and (1, 1, -1)
+q_par_signed = Quiver(
+    ["U(1)", "U(1)", "[U(2)]"],
+    [(0, 1, (1, 1, 1)), (0, 1, (1, 1, -1)), (0, 2, 1), (1, 2, 1)],
+)
+print("\n=== Parallel Signed Unitary Edges ((1,1,1) + (1,1,-1)) ===")
+print("Merged edge (0, 1):", q_par_signed.edges(data=True))
+
+# 3. Rank-2 antisymmetric, symmetric, and determinant self-loops
+q_u2_asym = Quiver(
+    ["U(2)", "[U(4)]"],
+    [(0, 0, (1, 1, 1, "antisymmetric")), (0, 1, 1)],
+)
+q_so3_sym = Quiver(
+    ["SO(3)", "[USp(4)]"],
+    [(0, 0, (1, 1, 1, "symmetric")), (0, 1, 1)],
+)
+q_u3_det = Quiver(
+    ["U(3)", "[U(6)]"],
+    [(0, 0, (1, 1, 1, "determinant")), (0, 1, 1)],
+)
+print("\n=== Rank-2 & Determinant Self-Loop Quivers ===")
+print("U(2) + antisymmetric: excess =", q_u2_asym.nodes[0].excess_number)
+print("SO(3) + symmetric:    excess =", q_so3_sym.nodes[0].excess_number)
+print("U(3) + determinant:   dim_hb =", q_u3_det.dim_hb)
+
+plot_quivers(
+    {
+        "Spin(7)-[USp(12)]": q_spin7,
+        "Parallel (1,1)+(1,-1)": q_par_signed,
+        "U(2) Antisymmetric Loop": q_u2_asym,
+        "SO(3) Symmetric Loop": q_so3_sym,
+    },
+    cols=2,
+    label="algebra",
+    title="Block 1.3: Spin(N), Parallel Signed Edges, and Tensor Self-Loops",
+    node_size=340,
+)
+
+# %% [markdown]
 # ## Block 2: Adjacency Matrix Construction and Round-Trip Mutation
 #
 # ### 2.1 Building Quivers via `Quiver.from_adjacency` and Matrix Round-Trips

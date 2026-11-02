@@ -67,8 +67,8 @@ def _unpack_self_loop_weight(
 
     Args:
         w (Any): Raw self-loop weight stored on `(u, u)`, given as an
-            integer multiplicity, a charge/representation tuple, or a
-            dictionary.
+            integer multiplicity, a charge/representation tuple, a
+            multi-channel tuple of tuples, or a dictionary.
         algebra (str | None, optional): Host node gauge algebra (`"U"`,
             `"SU"`, `"SO"`, or `"USp"`). Defaults to `None`.
 
@@ -79,6 +79,16 @@ def _unpack_self_loop_weight(
         unspecified.
     """
     _ = algebra
+    if (
+        isinstance(w, (tuple, list))
+        and len(w) > 0
+        and all(isinstance(item, (tuple, list, dict)) for item in w)
+    ):
+        channels = _unpack_self_loop_channels(w, algebra)
+        if not channels:
+            return 0, 1, None, False
+        _, q0, rep0, tr0 = channels[0]
+        return sum(c[0] for c in channels), q0, rep0, tr0
     if isinstance(w, dict):
         mult = int(
             w.get("weight", w.get("multiplicity", w.get("mult", 1)))
@@ -118,6 +128,103 @@ def _unpack_self_loop_weight(
     )
 
 
+def _unpack_self_loop_channels(
+    w: Any,
+    algebra: str | None = None,
+) -> list[tuple[int, int, str | None, bool]]:
+    """Unpack a self-loop weight into `(mult, q_self, rep, traceless)` tuples.
+
+    Args:
+        w (Any): Raw self-loop weight stored on `(u, u)`, given as an integer
+            multiplicity, a single-channel tuple/dict, or a tuple of channel
+            tuples.
+        algebra (str | None, optional): Host node gauge algebra (`"U"`,
+            `"SU"`, `"SO"`, or `"USp"`). Defaults to `None`.
+
+    Returns:
+        list[tuple[int, int, str | None, bool]]: List of unpacked channels
+        `(multiplicity, q_self, rep, traceless)`.
+    """
+    if (
+        isinstance(w, (tuple, list))
+        and len(w) > 0
+        and all(isinstance(item, (tuple, list, dict)) for item in w)
+    ):
+        out: list[tuple[int, int, str | None, bool]] = []
+        for item in w:
+            out.extend(_unpack_self_loop_channels(item, algebra))
+        return out
+    return [_unpack_self_loop_weight(w, algebra)]
+
+
+def _unpack_edge_channels(
+    w: Any,
+    u: int,
+    v: int,
+    is_u_flavor: bool = False,
+    is_v_flavor: bool = False,
+) -> list[tuple[int, int, int]]:
+    """Unpack an edge weight into a list of `(multiplicity, q_u, q_v)` channels.
+
+    Normalizes each gauge-gauge or gauge-flavor channel on `u != v` so that on
+    the canonical endpoint ordering `(min(u, v), max(u, v))`, the first charge
+    is positive and the second charge carries `sign(q_u * q_v)`.
+
+    Args:
+        w (Any): Raw edge weight stored on a `Quiver` graph edge, given as an
+            integer multiplicity, a single-channel charge tuple, or a tuple of
+            channel tuples.
+        u (int): First endpoint node index of the edge.
+        v (int): Second endpoint node index of the edge.
+        is_u_flavor (bool, optional): Whether `u` is a flavor node (`u < 0`).
+            Defaults to `False`.
+        is_v_flavor (bool, optional): Whether `v` is a flavor node (`v < 0`).
+            Defaults to `False`.
+
+    Returns:
+        list[tuple[int, int, int]]: List of unpacked `(multiplicity, q_u, q_v)`
+        tuples aligned with endpoints `u` and `v`.
+    """
+    if u == v:
+        return [
+            (mult, q_s, q_s)
+            for mult, q_s, _, _ in _unpack_self_loop_channels(w)
+        ]
+    if (
+        isinstance(w, (tuple, list))
+        and len(w) > 0
+        and all(isinstance(item, (tuple, list)) for item in w)
+    ):
+        out: list[tuple[int, int, int]] = []
+        for item in w:
+            out.extend(
+                _unpack_edge_channels(item, u, v, is_u_flavor, is_v_flavor)
+            )
+        return out
+    if not isinstance(w, tuple):
+        return [(int(w), 1, 1)]
+    if len(w) >= 3:
+        mult, q0, q1 = int(w[0]), int(w[1]), int(w[2])
+        if u > v:
+            q0, q1 = q1, q0
+    else:
+        mult = 1
+        q0, q1 = int(w[0]), int(w[1])
+        if u > v:
+            q0, q1 = q1, q0
+        if is_u_flavor and not is_v_flavor and q1 == 1 and abs(q0) > 1:
+            q0, q1 = 1, q0
+        elif is_v_flavor and not is_u_flavor and q0 == 1 and abs(q1) > 1:
+            q0, q1 = q1, 1
+    q_lo, q_hi = (q0, q1) if u < v else (q1, q0)
+    if q_lo * q_hi < 0:
+        q_lo, q_hi = abs(q_lo), -abs(q_hi)
+    else:
+        q_lo, q_hi = abs(q_lo), abs(q_hi)
+    q_u, q_v = (q_lo, q_hi) if u < v else (q_hi, q_lo)
+    return [(mult, q_u, q_v)]
+
+
 def _unpack_edge_weight(
     w: Any,
     u: int,
@@ -130,7 +237,7 @@ def _unpack_edge_weight(
     Args:
         w (Any): Raw edge weight stored on a `Quiver` multigraph edge, given
             either as an integer multiplicity, a charge/representation
-            tuple, or a self-loop dictionary.
+            tuple, a multi-channel tuple, or a self-loop dictionary.
         u (int): First endpoint node index of the edge.
         v (int): Second endpoint node index of the edge.
         is_u_flavor (bool, optional): Whether `u` is a flavor node (`u < 0`).
@@ -142,24 +249,12 @@ def _unpack_edge_weight(
         tuple[int, int, int]: Unpacked `(multiplicity, q_u, q_v)` tuple
         aligned with endpoints `u` and `v`.
     """
-    if u == v:
-        mult, q_s, _, _ = _unpack_self_loop_weight(w)
-        return mult, q_s, q_s
-    if not isinstance(w, tuple):
-        return int(w), 1, 1
-    if len(w) >= 3:
-        mult, q0, q1 = int(w[0]), int(w[1]), int(w[2])
-        if u > v:
-            q0, q1 = q1, q0
-        return mult, q0, q1
-    q0, q1 = int(w[0]), int(w[1])
-    if u > v:
-        q0, q1 = q1, q0
-    if is_u_flavor and not is_v_flavor and q1 == 1 and q0 > 1:
-        q0, q1 = 1, q0
-    elif is_v_flavor and not is_u_flavor and q0 == 1 and q1 > 1:
-        q0, q1 = q1, 1
-    return 1, q0, q1
+    channels = _unpack_edge_channels(w, u, v, is_u_flavor, is_v_flavor)
+    if not channels:
+        return 0, 1, 1
+    if len(channels) == 1:
+        return channels[0]
+    return sum(c[0] for c in channels), channels[0][1], channels[0][2]
 
 
 def _has_non_unit_charges(quiver: Quiver) -> bool:
@@ -171,18 +266,32 @@ def _has_non_unit_charges(quiver: Quiver) -> bool:
 
     Returns:
         bool: `True` if any edge carries a hypermultiplet charge different
-        from 1, `False` otherwise.
+        from 1 or non-standard tensor/multi-channel structure, `False`
+        otherwise.
     """
     for u, v, data in quiver.graph.edges(data=True):
         w = data.get("weight", 1)
-        if isinstance(w, tuple):
-            node_u = quiver.graph.nodes[u]["data"]
-            node_v = quiver.graph.nodes[v]["data"]
-            _, q_u, q_v = _unpack_edge_weight(
+        node_u = quiver.graph.nodes[u]["data"]
+        node_v = quiver.graph.nodes[v]["data"]
+        if u == v:
+            for _, q_s, rep_s, _ in _unpack_self_loop_channels(
+                w, node_u.algebra
+            ):
+                if abs(q_s) > 1 or rep_s in (
+                    "antisymmetric",
+                    "symmetric",
+                    "determinant",
+                ):
+                    return True
+        else:
+            channels = _unpack_edge_channels(
                 w, u, v, node_u.is_flavor, node_v.is_flavor
             )
-            if (u == v and abs(q_u) > 1) or (u != v and q_u != q_v):
+            if len(channels) > 1:
                 return True
+            for _, q_u, q_v in channels:
+                if q_u != 1 or q_v != 1:
+                    return True
     return False
 
 
@@ -215,7 +324,7 @@ def _compute_gauge_lacing_ratios(
               `(comp_nodes, kernel_consistent)` pairs for each connected gauge
               component, where `kernel_consistent` is `True` iff all
               gauge-gauge charge ratios are cycle-consistent and no self-loop
-              in the component carries net abelian charge `|q| > 1`.
+              in the component carries net abelian charge.
     """
     gauge_nodes = [
         idx
@@ -234,13 +343,22 @@ def _compute_gauge_lacing_ratios(
         w = data.get("weight", 1)
         nu = quiver.graph.nodes[u]["data"]
         nv = quiver.graph.nodes[v]["data"]
-        _, q_u, q_v = _unpack_edge_weight(w, u, v, nu.is_flavor, nv.is_flavor)
         if u == v:
-            if isinstance(w, tuple) and abs(q_u) > 1:
-                charged_self_loop.add(u)
+            for mult_s, q_s, rep_s, _ in _unpack_self_loop_channels(
+                w, nu.algebra
+            ):
+                if mult_s > 0 and (
+                    (isinstance(w, tuple) and abs(q_s) > 1)
+                    or rep_s in ("antisymmetric", "symmetric", "determinant")
+                ):
+                    charged_self_loop.add(u)
             continue
-        adj[u].append((v, q_u, q_v))
-        adj[v].append((u, q_v, q_u))
+        for mult_e, q_u, q_v in _unpack_edge_channels(
+            w, u, v, nu.is_flavor, nv.is_flavor
+        ):
+            if mult_e > 0:
+                adj[u].append((v, q_u, q_v))
+                adj[v].append((u, q_v, q_u))
 
     abs_ratios: dict[int, Fraction] = {}
     signed_int_lacing: dict[int, int] = {}
@@ -358,33 +476,32 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
     for neighbor in quiver.graph.neighbors(node_idx):
         w = quiver.graph.edges[node_idx, neighbor].get("weight", 1)
         neigh_node = quiver.graph.nodes[neighbor]["data"]
-        mult, q_node, _ = _unpack_edge_weight(
-            w, node_idx, neighbor, node_data.is_flavor, neigh_node.is_flavor
-        )
         if neighbor == node_idx:
-            mult, q_self, rep, _ = _unpack_self_loop_weight(
+            for mult, q_self, rep, _ in _unpack_self_loop_channels(
                 w, node_data.algebra
-            )
-            if abs(q_self) > 1:
-                n_half += mult * abs(q_self) * node_data.N
-            elif node_data.algebra == "SO":
-                n_half += 2 * mult * max(0, node_data.N - 1)
-            elif node_data.algebra == "USp":
-                if rep in ("adjoint", "symmetric"):
-                    n_half += 2 * mult * (node_data.N + 2)
-                else:
-                    n_half += 2 * mult * max(0, node_data.N - 2)
-            elif node_data.algebra == "U" and node_data.N == 1:
-                if rep == "symmetric":
-                    n_half += 2 * mult
-                elif rep == "determinant":
-                    n_half += mult
-                else:
-                    # U(1) adjoint or antisymmetric hypermultiplet is
-                    # gauge-neutral (charge 0).
+            ):
+                if rep == "determinant":
+                    n_half += mult * abs(q_self)
+                elif abs(q_self) > 1:
+                    n_half += mult * abs(q_self) * node_data.N
+                elif node_data.algebra == "SO":
+                    if rep == "symmetric":
+                        n_half += 2 * mult * (node_data.N + 1)
+                    else:
+                        n_half += 2 * mult * max(0, node_data.N - 1)
+                elif node_data.algebra == "USp":
+                    if rep in ("adjoint", "symmetric"):
+                        n_half += 2 * mult * (node_data.N + 2)
+                    else:
+                        n_half += 2 * mult * max(0, node_data.N - 2)
+                elif rep == "antisymmetric":
+                    n_half += mult * max(0, node_data.N - 1)
+                elif rep == "symmetric":
+                    n_half += mult * (node_data.N + 1)
+                elif node_data.algebra == "U" and node_data.N == 1:
                     n_half += 0
-            else:
-                n_half += 2 * mult * node_data.N
+                else:
+                    n_half += 2 * mult * node_data.N
         else:
             neigh_eff_n = neigh_node.N
             if node_data.algebra in ("SO", "USp") and neigh_node.algebra in (
@@ -392,7 +509,10 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
                 "SU",
             ):
                 neigh_eff_n = 2 * neigh_node.N
-            n_half += mult * abs(q_node) * neigh_eff_n
+            for mult, q_node, _ in _unpack_edge_channels(
+                w, node_idx, neighbor, node_data.is_flavor, neigh_node.is_flavor
+            ):
+                n_half += mult * abs(q_node) * neigh_eff_n
 
     if node_data.algebra in ("SO", "USp"):
         n_f: int | float = n_half // 2 if n_half % 2 == 0 else 0.5 * n_half
@@ -497,45 +617,58 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
         w = data.get("weight", 1)
         node_u = quiver.graph.nodes[u]["data"]
         node_v = quiver.graph.nodes[v]["data"]
-        mult, q_u, q_v = _unpack_edge_weight(
-            w, u, v, node_u.is_flavor, node_v.is_flavor
-        )
-        if mult <= 0:
-            continue
         if u == v:
-            if isinstance(w, tuple) and node_u.N > 0 and (
-                q_u <= 0
-                or (abs(q_u) != 1 and not _is_u1_or_trivial_node(node_u))
+            for mult, q_u, rep_u, _ in _unpack_self_loop_channels(
+                w, node_u.algebra
             ):
-                return None, (
-                    "Higgs branch is not computable from the quiver: "
-                    f"self-loop on non-abelian node {u} ({node_u.label}) "
-                    f"carries charge q={q_u}, which has no 3d N=4 Lagrangian "
-                    "hypermultiplet representation."
-                )
+                if mult <= 0:
+                    continue
+                if node_u.N > 0 and isinstance(w, tuple):
+                    if rep_u == "determinant":
+                        if q_u == 0:
+                            return None, (
+                                "Higgs branch is not computable from the "
+                                f"quiver: determinant self-loop on node {u} "
+                                f"({node_u.label}) carries charge q=0."
+                            )
+                    elif q_u <= 0 or (
+                        abs(q_u) != 1 and not _is_u1_or_trivial_node(node_u)
+                    ):
+                        return None, (
+                            "Higgs branch is not computable from the quiver: "
+                            f"self-loop on non-abelian node {u} "
+                            f"({node_u.label}) carries charge q={q_u}, which "
+                            "has no 3d N=4 Lagrangian hypermultiplet "
+                            "representation."
+                        )
         elif node_u.N > 0 and node_v.N > 0:
-            if q_u == 0 or q_v == 0:
-                return None, (
-                    "Higgs branch is not computable from the quiver: edge "
-                    f"({u}, {v}) carries zero hypermultiplet charge "
-                    f"({q_u}, {q_v})."
-                )
-            if q_u != 1 and not _is_u1_or_trivial_node(node_u):
-                return None, (
-                    "Higgs branch is not computable from the quiver: "
-                    f"non-simply-laced edge ({u}, {v}) with charges "
-                    f"({q_u}, {q_v}) attaches non-unit charge q={q_u} to "
-                    f"non-abelian node {u} ({node_u.label}), which has no "
-                    "3d N=4 Lagrangian hypermultiplet representation."
-                )
-            if q_v != 1 and not _is_u1_or_trivial_node(node_v):
-                return None, (
-                    "Higgs branch is not computable from the quiver: "
-                    f"non-simply-laced edge ({u}, {v}) with charges "
-                    f"({q_u}, {q_v}) attaches non-unit charge q={q_v} to "
-                    f"non-abelian node {v} ({node_v.label}), which has no "
-                    "3d N=4 Lagrangian hypermultiplet representation."
-                )
+            for mult, q_u, q_v in _unpack_edge_channels(
+                w, u, v, node_u.is_flavor, node_v.is_flavor
+            ):
+                if mult <= 0:
+                    continue
+                if q_u == 0 or q_v == 0:
+                    return None, (
+                        "Higgs branch is not computable from the quiver: edge "
+                        f"({u}, {v}) carries zero hypermultiplet charge "
+                        f"({q_u}, {q_v})."
+                    )
+                if abs(q_u) != 1 and not _is_u1_or_trivial_node(node_u):
+                    return None, (
+                        "Higgs branch is not computable from the quiver: "
+                        f"non-simply-laced edge ({u}, {v}) with charges "
+                        f"({q_u}, {q_v}) attaches non-unit charge q={q_u} to "
+                        f"non-abelian node {u} ({node_u.label}), which has no "
+                        "3d N=4 Lagrangian hypermultiplet representation."
+                    )
+                if abs(q_v) != 1 and not _is_u1_or_trivial_node(node_v):
+                    return None, (
+                        "Higgs branch is not computable from the quiver: "
+                        f"non-simply-laced edge ({u}, {v}) with charges "
+                        f"({q_u}, {q_v}) attaches non-unit charge q={q_v} to "
+                        f"non-abelian node {v} ({node_v.label}), which has no "
+                        "3d N=4 Lagrangian hypermultiplet representation."
+                    )
 
     dim_h = 1.0 if _has_decoupled_u1(quiver) else 0.0
 
@@ -544,8 +677,11 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             w = data.get("weight", 1)
             node_u = quiver.graph.nodes[u]["data"]
             node_v = quiver.graph.nodes[v]["data"]
-            mult, _, _ = _unpack_edge_weight(
-                w, u, v, node_u.is_flavor, node_v.is_flavor
+            mult = sum(
+                m
+                for m, _, _ in _unpack_edge_channels(
+                    w, u, v, node_u.is_flavor, node_v.is_flavor
+                )
             )
             if node_u.algebra in ("SO", "USp") and node_v.algebra in (
                 "SO",
@@ -571,21 +707,55 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             nh_self = 0.0
             if quiver.graph.has_edge(i, i):
                 w_self = quiver.graph.edges[i, i].get("weight", 1)
-                mult, q_self, rep, traceless = _unpack_self_loop_weight(
+                for mult, q_self, rep, traceless in _unpack_self_loop_channels(
                     w_self, node.algebra
-                )
-                if abs(q_self) > 1:
-                    nh_self = float(mult * node.N)
-                elif node.algebra == "USp" and rep == "antisymmetric":
-                    nh_self = float(
-                        mult
-                        * (
-                            node.rank * (2 * node.rank - 1)
-                            - (1 if traceless else 0)
+                ):
+                    if rep == "determinant":
+                        nh_self += float(mult * (1 if node.N > 0 else 0))
+                    elif abs(q_self) > 1:
+                        nh_self += float(mult * node.N)
+                    elif node.algebra == "USp":
+                        if rep == "antisymmetric":
+                            nh_self += float(
+                                mult
+                                * (
+                                    node.rank * (2 * node.rank - 1)
+                                    - (1 if traceless else 0)
+                                )
+                            )
+                        else:
+                            nh_self += float(mult * dim_g)
+                    elif node.algebra == "SO":
+                        if rep == "symmetric":
+                            nh_self += float(
+                                mult
+                                * (
+                                    node.N * (node.N + 1) // 2
+                                    - (1 if traceless else 0)
+                                )
+                            )
+                        else:
+                            nh_self += float(mult * dim_g)
+                    elif rep == "antisymmetric":
+                        nh_self += float(mult * (node.N * (node.N - 1) // 2))
+                    elif rep == "symmetric":
+                        nh_self += float(mult * (node.N * (node.N + 1) // 2))
+                    else:
+                        nh_self += float(
+                            mult
+                            * (
+                                dim_g
+                                - (
+                                    1
+                                    if (
+                                        traceless
+                                        and node.algebra == "U"
+                                        and node.N > 0
+                                    )
+                                    else 0
+                                )
+                            )
                         )
-                    )
-                else:
-                    nh_self = float(mult * dim_g)
 
             dim_h += nh_self - float(dim_g)
 
@@ -720,35 +890,54 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
                 total_2x -= 2 * nu_val * (nd_u.N - nu_val) * lu
                 if quiver.graph.has_edge(u, u):
                     w_s = quiver.graph.edges[u, u].get("weight", 1)
-                    mult_s, q_s, _ = _unpack_edge_weight(
-                        w_s, u, u, False, False
-                    )
-                    if isinstance(w_s, tuple) and abs(q_s) > 1:
-                        total_2x += mult_s * abs(q_s) * nu_val * lu
-                    else:
-                        total_2x += 2 * mult_s * nu_val * (nd_u.N - nu_val) * lu
+                    for (
+                        mult_s,
+                        q_s,
+                        rep_s,
+                        _,
+                    ) in _unpack_self_loop_channels(w_s, nd_u.algebra):
+                        if rep_s == "determinant" or (
+                            isinstance(w_s, tuple) and abs(q_s) > 1
+                        ):
+                            total_2x += mult_s * abs(q_s) * nu_val * lu
+                        elif rep_s == "antisymmetric":
+                            total_2x += mult_s * (
+                                nu_val * (nu_val - 1) * lu
+                                + nu_val * (nd_u.N - nu_val) * lu
+                            )
+                        elif rep_s == "symmetric":
+                            total_2x += mult_s * (
+                                nu_val * (nu_val + 1) * lu
+                                + nu_val * (nd_u.N - nu_val) * lu
+                            )
+                        else:
+                            total_2x += (
+                                2 * mult_s * nu_val * (nd_u.N - nu_val) * lu
+                            )
             for nb in quiver.graph.neighbors(u):
                 if nb == u:
                     continue
                 nd_nb = quiver.graph.nodes[nb]["data"]
                 w_e = quiver.graph.edges[u, nb].get("weight", 1)
-                mult_e, q_u, q_nb = _unpack_edge_weight(
+                for mult_e, q_u, q_nb in _unpack_edge_channels(
                     w_e, u, nb, False, nd_nb.is_flavor
-                )
-                if nd_nb.is_flavor:
-                    if nu_val > 0 and nd_nb.N > 0:
-                        total_2x += mult_e * nd_nb.N * nu_val * abs(q_u * lu_s)
-                elif nb in comp_set and u < nb:
-                    nv_val = n_tilde.get(nb, 0)
-                    if nu_val == 0 and nv_val == 0:
-                        continue
-                    lv_s = l_map.get(nb, 1)
-                    active_diff = abs(q_u * lu_s - q_nb * lv_s)
-                    total_2x += mult_e * (
-                        nu_val * nv_val * active_diff
-                        + nu_val * (nd_nb.N - nv_val) * abs(q_u * lu_s)
-                        + (nd_u.N - nu_val) * nv_val * abs(q_nb * lv_s)
-                    )
+                ):
+                    if nd_nb.is_flavor:
+                        if nu_val > 0 and nd_nb.N > 0:
+                            total_2x += (
+                                mult_e * nd_nb.N * nu_val * abs(q_u * lu_s)
+                            )
+                    elif nb in comp_set and u < nb:
+                        nv_val = n_tilde.get(nb, 0)
+                        if nu_val == 0 and nv_val == 0:
+                            continue
+                        lv_s = l_map.get(nb, 1)
+                        active_diff = abs(q_u * lu_s - q_nb * lv_s)
+                        total_2x += mult_e * (
+                            nu_val * nv_val * active_diff
+                            + nu_val * (nd_nb.N - nv_val) * abs(q_u * lu_s)
+                            + (nd_u.N - nu_val) * nv_val * abs(q_nb * lv_s)
+                        )
         return total_2x
 
     for comp, consistent in components:

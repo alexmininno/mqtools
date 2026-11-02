@@ -155,7 +155,10 @@ def delta_contribution(
         if isinstance(m_map, (list, tuple))
         else dict(m_map)
     )
-    from mqtools.physics import _unpack_edge_weight, _unpack_self_loop_weight
+    from mqtools.physics import (
+        _unpack_edge_channels,
+        _unpack_self_loop_channels,
+    )
 
     def _coerce_flux_val(x: Any) -> int | sp.Expr:
         """Coerce a flux component to an `int` or exact SymPy rational.
@@ -200,60 +203,86 @@ def delta_contribution(
         alg_v = node_v.algebra
         eps_u = getattr(node_u, "epsilon", 0)
         eps_v = getattr(node_v, "epsilon", 0)
-        w, q_u, q_v = _unpack_edge_weight(
-            raw_w, u, v, node_u.is_flavor, node_v.is_flavor
-        )
 
         if u != v:
-            if alg_u in ("U", "SU") and alg_v in ("U", "SU"):
-                pair_sum = sum(abs(q_u * x - q_v * y) for x in m_u for y in m_v)
-                total += sp.Rational(1, 2) * w * pair_sum
-            else:
-                pair_sum = sum(
-                    abs(q_u * x - q_v * y) + abs(q_u * x + q_v * y)
-                    for x in m_u
-                    for y in m_v
-                )
-                term = sp.Rational(1, 2) * w * pair_sum
-                if eps_u == 1:
-                    term += (
-                        sp.Rational(1, 2) * w * sum(abs(q_v * y) for y in m_v)
+            for w, q_u, q_v in _unpack_edge_channels(
+                raw_w, u, v, node_u.is_flavor, node_v.is_flavor
+            ):
+                if alg_u in ("U", "SU") and alg_v in ("U", "SU"):
+                    pair_sum = sum(
+                        abs(q_u * x - q_v * y) for x in m_u for y in m_v
                     )
-                if eps_v == 1:
-                    term += (
-                        sp.Rational(1, 2) * w * sum(abs(q_u * x) for x in m_u)
+                    total += sp.Rational(1, 2) * w * pair_sum
+                else:
+                    pair_sum = sum(
+                        abs(q_u * x - q_v * y) + abs(q_u * x + q_v * y)
+                        for x in m_u
+                        for y in m_v
                     )
-                total += term
+                    term = sp.Rational(1, 2) * w * pair_sum
+                    if eps_u == 1:
+                        term += (
+                            sp.Rational(1, 2)
+                            * w
+                            * sum(abs(q_v * y) for y in m_v)
+                        )
+                    if eps_v == 1:
+                        term += (
+                            sp.Rational(1, 2)
+                            * w
+                            * sum(abs(q_u * x) for x in m_u)
+                        )
+                    total += term
         else:
             # Self-loop
-            w, q_self, rep, _ = _unpack_self_loop_weight(raw_w, alg_u)
-            if alg_u == "U" and node_u.N == 1 and rep == "symmetric":
-                q_self = 2
-            if q_self > 1 or (
-                alg_u == "U" and node_u.N == 1 and rep == "determinant"
-            ):
-                total += (
-                    sp.Rational(1, 2) * w * q_self * sum(abs(x) for x in m_u)
-                )
-            elif alg_u in ("U", "SU"):
-                self_sum = sum(
-                    abs(m_u[a] - m_u[b])
-                    for a in range(len(m_u))
-                    for b in range(a + 1, len(m_u))
-                )
-                total += w * self_sum
-            else:
-                self_sum = sum(
-                    abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b])
-                    for a in range(len(m_u))
-                    for b in range(a + 1, len(m_u))
-                )
-                term = w * self_sum
-                if alg_u == "USp" and rep in ("adjoint", "symmetric"):
-                    term += 2 * w * sum(abs(x) for x in m_u)
-                elif eps_u == 1:
-                    term += w * sum(abs(x) for x in m_u)
-                total += term
+            for w, q_self, rep, _ in _unpack_self_loop_channels(raw_w, alg_u):
+                if rep == "determinant":
+                    total += sp.Rational(1, 2) * w * abs(q_self * sum(m_u))
+                elif abs(q_self) > 1:
+                    total += (
+                        sp.Rational(1, 2)
+                        * w
+                        * abs(q_self)
+                        * sum(abs(x) for x in m_u)
+                    )
+                elif alg_u in ("U", "SU"):
+                    if rep == "antisymmetric":
+                        self_sum = sum(
+                            abs(m_u[a] + m_u[b])
+                            for a in range(len(m_u))
+                            for b in range(a + 1, len(m_u))
+                        )
+                        total += sp.Rational(1, 2) * w * self_sum
+                    elif rep == "symmetric":
+                        self_sum = sum(
+                            abs(m_u[a] + m_u[b])
+                            for a in range(len(m_u))
+                            for b in range(a + 1, len(m_u))
+                        ) + sum(abs(2 * x) for x in m_u)
+                        total += sp.Rational(1, 2) * w * self_sum
+                    else:
+                        self_sum = sum(
+                            abs(m_u[a] - m_u[b])
+                            for a in range(len(m_u))
+                            for b in range(a + 1, len(m_u))
+                        )
+                        total += w * self_sum
+                else:
+                    self_sum = sum(
+                        abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b])
+                        for a in range(len(m_u))
+                        for b in range(a + 1, len(m_u))
+                    )
+                    term = w * self_sum
+                    if alg_u == "USp" and rep in ("adjoint", "symmetric"):
+                        term += 2 * w * sum(abs(x) for x in m_u)
+                    elif alg_u == "SO" and rep == "symmetric":
+                        term += 2 * w * sum(abs(x) for x in m_u)
+                        if eps_u == 1:
+                            term += w * sum(abs(x) for x in m_u)
+                    elif eps_u == 1:
+                        term += w * sum(abs(x) for x in m_u)
+                    total += term
 
     # Vector multiplets
     for i in quiver.graph.nodes():
@@ -345,6 +374,8 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
     Returns:
         Integer representing the rescaled mixing dimension.
     """
+    from mqtools.physics import _unpack_edge_channels
+
     m_u_tup = (
         (int(m_u),)
         if isinstance(m_u, (int, np.integer))
@@ -355,21 +386,17 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
         if isinstance(m_v, (int, np.integer))
         else tuple(int(x) for x in m_v)
     )
-    if isinstance(edge_weight, tuple):
-        if len(edge_weight) == 3:
-            mult, q_u, q_v = (
-                int(edge_weight[0]),
-                int(edge_weight[1]),
-                int(edge_weight[2]),
-            )
-        else:
-            mult, q_u, q_v = 1, int(edge_weight[0]), int(edge_weight[1])
-    else:
-        mult, q_u, q_v = int(edge_weight), 1, 1
-    pair_sum = sum(
-        abs(q_u * val_u - q_v * val_v) for val_u in m_u_tup for val_v in m_v_tup
-    )
-    return mult * pair_sum
+    total_mix = 0
+    for mult, q_u, q_v in _unpack_edge_channels(
+        edge_weight, 0, 1, False, False
+    ):
+        pair_sum = sum(
+            abs(q_u * val_u - q_v * val_v)
+            for val_u in m_u_tup
+            for val_v in m_v_tup
+        )
+        total_mix += mult * pair_sum
+    return total_mix
 
 
 @functools.lru_cache(maxsize=32768)
@@ -477,13 +504,15 @@ def _generate_weyl_chamber_fluxes(
     n_val: int | None = None,
     fix_last_zero: bool = False,
     doubled_even: bool = False,
+    global_form: str | None = None,
 ) -> list[tuple[int, ...]]:
     """Enumerate dominant Weyl-chamber magnetic flux tuples directly.
 
     Constructs non-increasing dominant magnetic flux vectors `m` without
     materializing out-of-chamber tuples. Supports `U(N)`, traceless `SU(N)`
-    (`sum(m) == 0`), `USp(2r)` and `SO(2r+1)` (`m_a >= 0`), and `SO(2r)`
-    (`m_{r-2} >= |m_{r-1}|`), as well as `m[-1] == 0` gauge fixing.
+    (`sum(m) == 0`), `USp(2r)` and `SO(2r+1)` (`m_a >= 0`), `SO(2r)`
+    (`m_{r-2} >= |m_{r-1}|`), and simply connected `Spin(N)` (`sum(m) in 2Z`
+    in integer units), as well as `m[-1] == 0` gauge fixing.
 
     Args:
         algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, or
@@ -501,6 +530,8 @@ def _generate_weyl_chamber_fluxes(
             enumerates doubled even integers in `[-2*mf_u, 2*mf_u]` (for
             unshifted nodes in a mixed half-integer coset) instead of doubled
             odd integers in `[-2*mf_u + 1, 2*mf_u - 1]`. Defaults to `False`.
+        global_form (str | None, optional): Global group form (`"Spin"` or
+            `None`). Defaults to `None`.
 
     Returns:
         list[tuple[int, ...]]: Dominant Weyl-chamber flux tuples in descending
@@ -587,43 +618,72 @@ def _generate_weyl_chamber_fluxes(
         _rec_su(0, bound, 0)
         return res_su
 
+    def _filter_spin(
+        tuples: list[tuple[int, ...]],
+    ) -> list[tuple[int, ...]]:
+        """Filter orthogonal dominant fluxes to the `Spin(N)` coroot lattice.
+
+        Args:
+            tuples (list[tuple[int, ...]]): Unfiltered `SO(N)` dominant flux
+                tuples.
+
+        Returns:
+            list[tuple[int, ...]]: Filtered flux tuples when
+            `global_form == "Spin"`.
+        """
+        if algebra != "SO" or global_form != "Spin":
+            return tuples
+        if not half_integer:
+            return [m for m in tuples if sum(m) % 2 == 0]
+        if doubled_even:
+            return [m for m in tuples if (sum(m) // 2) % 2 == 0]
+        return [m for m in tuples if ((sum(m) - flux_len) // 2) % 2 == 0]
+
     if algebra == "USp" or (
         algebra == "SO" and n_val is not None and n_val % 2 == 1
     ):
         if fix_last_zero:
             if flux_len == 1:
-                return [(0,)]
-            return [
-                (*p, 0)
-                for p in itertools.combinations_with_replacement(
-                    range(bound, -1, -step), flux_len - 1
+                return _filter_spin([(0,)])
+            return _filter_spin(
+                [
+                    (*p, 0)
+                    for p in itertools.combinations_with_replacement(
+                        range(bound, -1, -step), flux_len - 1
+                    )
+                ]
+            )
+        return _filter_spin(
+            list(
+                itertools.combinations_with_replacement(
+                    range(bound, -1, -step), flux_len
                 )
-            ]
-        return list(
-            itertools.combinations_with_replacement(
-                range(bound, -1, -step), flux_len
             )
         )
 
     if algebra == "SO":
         if flux_len == 1:
             if fix_last_zero:
-                return [(0,)]
-            return [(m,) for m in range(bound, -bound - 1, -step)]
+                return _filter_spin([(0,)])
+            return _filter_spin([(m,) for m in range(bound, -bound - 1, -step)])
         if fix_last_zero:
-            return [
-                (*p, 0)
+            return _filter_spin(
+                [
+                    (*p, 0)
+                    for p in itertools.combinations_with_replacement(
+                        range(bound, -1, -step), flux_len - 1
+                    )
+                ]
+            )
+        return _filter_spin(
+            [
+                (*p, m_last)
                 for p in itertools.combinations_with_replacement(
                     range(bound, -1, -step), flux_len - 1
                 )
+                for m_last in range(p[-1], -p[-1] - 1, -step)
             ]
-        return [
-            (*p, m_last)
-            for p in itertools.combinations_with_replacement(
-                range(bound, -1, -step), flux_len - 1
-            )
-            for m_last in range(p[-1], -p[-1] - 1, -step)
-        ]
+        )
 
     f_raw = list(
         itertools.combinations_with_replacement(
@@ -758,7 +818,10 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
     """
-    from mqtools.physics import _unpack_edge_weight, _unpack_self_loop_weight
+    from mqtools.physics import (
+        _unpack_edge_channels,
+        _unpack_self_loop_channels,
+    )
 
     if isinstance(m_vec, (int, np.integer)):
         m_vec = (int(m_vec),)
@@ -794,17 +857,37 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
     for n1, n2, data in quiver.graph.edges(node_idx, data=True):
         w = data.get("weight", 1)
         if n1 == node_idx and n2 == node_idx:
-            mult, q_self, rep, _ = _unpack_self_loop_weight(w, alg)
-            if alg == "U" and N == 1 and rep == "symmetric":
-                q_self = 2
-            if q_self > 1 or (
-                alg == "U" and N == 1 and rep == "determinant"
-            ):
-                term1_l_2x += 2 * mult * q_self * sum(abs(x) for x in m_vec)
-            elif alg == "USp" and rep in ("adjoint", "symmetric"):
-                term1_l_2x += mult * 2 * term2_2x
-            else:
-                term1_l_2x += mult * 2 * mixed_2x
+            for mult, q_self, rep, _ in _unpack_self_loop_channels(w, alg):
+                if rep == "determinant":
+                    term1_l_2x += 2 * mult * abs(q_self * sum(m_vec))
+                elif abs(q_self) > 1:
+                    term1_l_2x += (
+                        2 * mult * abs(q_self) * sum(abs(x) for x in m_vec)
+                    )
+                elif alg in ("U", "SU") and rep == "antisymmetric":
+                    asym_sum = sum(
+                        abs(m_vec[a] + m_vec[b])
+                        for a in range(len(m_vec))
+                        for b in range(a + 1, len(m_vec))
+                    )
+                    term1_l_2x += 2 * mult * asym_sum
+                elif alg in ("U", "SU") and rep == "symmetric":
+                    sym_sum = sum(
+                        abs(m_vec[a] + m_vec[b])
+                        for a in range(len(m_vec))
+                        for b in range(a + 1, len(m_vec))
+                    ) + sum(abs(2 * x) for x in m_vec)
+                    term1_l_2x += 2 * mult * sym_sum
+                elif alg == "SO" and rep == "symmetric":
+                    term1_l_2x += (
+                        mult
+                        * 2
+                        * (mixed_2x + 2 * sum(abs(2 * x) for x in m_vec))
+                    )
+                elif alg == "USp" and rep in ("adjoint", "symmetric"):
+                    term1_l_2x += mult * 2 * term2_2x
+                else:
+                    term1_l_2x += mult * 2 * mixed_2x
         else:
             flavor_n = (
                 n2 if n2 in flavor_map else (n1 if n1 in flavor_map else None)
@@ -814,17 +897,21 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                 f_alg = getattr(f_node, "algebra", "U")
                 f_rank = f_node.rank
                 f_n = getattr(f_node, "N", 2 * f_rank)
-                mult, q_node, _ = _unpack_edge_weight(
-                    w, node_idx, flavor_n, node_data.is_flavor, True
-                )
                 eff_f_n = (
                     2 * f_n
                     if (alg in ("SO", "USp") and f_alg in ("U", "SU"))
                     else f_n
                 )
-                term1_l_2x += (
-                    2 * mult * q_node * eff_f_n * sum(abs(x) for x in m_vec)
-                )
+                for mult, q_node, _ in _unpack_edge_channels(
+                    w, node_idx, flavor_n, node_data.is_flavor, True
+                ):
+                    term1_l_2x += (
+                        2
+                        * mult
+                        * abs(q_node)
+                        * eff_f_n
+                        * sum(abs(x) for x in m_vec)
+                    )
 
     return term1_l_2x // 2 - term2_2x
 
@@ -1156,6 +1243,7 @@ def estimate_hs_complexity(
             half_integer=False,
             n_val=n_val,
             fix_last_zero=(node_to_fix != -1 and i == node_to_fix),
+            global_form=getattr(node_u, "global_form", None),
         )
         nf = len(f_list)
         num_fluxes.append(nf)
@@ -1358,7 +1446,10 @@ def _resolve_half_integer_coset(
         set[int]: Dirac-admissible subset of gauge node indices shifted by
         `1/2`.
     """
-    from mqtools.physics import _unpack_edge_weight, _unpack_self_loop_weight
+    from mqtools.physics import (
+        _unpack_edge_channels,
+        _unpack_self_loop_channels,
+    )
 
     gauge_nodes = [
         n
@@ -1380,7 +1471,12 @@ def _resolve_half_integer_coset(
             and getattr(quiver.graph.nodes[n]["data"], "N", 0) % 2 == 1
             for n in gauge_nodes
         )
-        if not (has_ortho and not has_so_odd):
+        has_spin = any(
+            getattr(quiver.graph.nodes[n]["data"], "global_form", None)
+            == "Spin"
+            for n in gauge_nodes
+        )
+        if not (has_ortho and not has_so_odd and not has_spin):
             return set()
         candidates = set(gauge_set)
     elif half_integer is True:
@@ -1418,23 +1514,33 @@ def _resolve_half_integer_coset(
                 nd_u = quiver.graph.nodes[u]["data"]
                 alg_u = getattr(nd_u, "algebra", "U")
                 n_u = getattr(nd_u, "N", 2 * nd_u.rank)
-                _, q_self, rep, _ = _unpack_self_loop_weight(w, alg_u)
-                if alg_u == "U" and n_u == 1 and rep == "symmetric":
-                    q_self = 2
-                if (alg_u == "U" and n_u == 1 and rep == "determinant") or (
-                    q_self > 1 and q_self % 2 == 1
+                for mult, q_self, rep, _ in _unpack_self_loop_channels(
+                    w, alg_u
                 ):
-                    pinned_zero.add(u)
+                    if mult <= 0:
+                        continue
+                    if alg_u == "U":
+                        if rep == "determinant":
+                            if (abs(q_self) * n_u) % 2 == 1:
+                                pinned_zero.add(u)
+                        elif rep in ("antisymmetric", "symmetric"):
+                            pass
+                        elif abs(q_self) > 1 and abs(q_self) % 2 == 1:
+                            pinned_zero.add(u)
         elif u in gauge_set and v in gauge_set:
-            _, q_u, q_v = _unpack_edge_weight(w, u, v, False, False)
-            pu, pv = q_u % 2, q_v % 2
-            if pu == 0 and pv == 1:
-                pinned_zero.add(v)
-            elif pu == 1 and pv == 0:
-                pinned_zero.add(u)
-            elif pu == 1 and pv == 1:
-                odd_odd_adj[u].add(v)
-                odd_odd_adj[v].add(u)
+            for mult, q_u, q_v in _unpack_edge_channels(
+                w, u, v, False, False
+            ):
+                if mult <= 0:
+                    continue
+                pu, pv = abs(q_u) % 2, abs(q_v) % 2
+                if pu == 0 and pv == 1:
+                    pinned_zero.add(v)
+                elif pu == 1 and pv == 0:
+                    pinned_zero.add(u)
+                elif pu == 1 and pv == 1:
+                    odd_odd_adj[u].add(v)
+                    odd_odd_adj[v].add(u)
 
     queue = list(pinned_zero)
     while queue:

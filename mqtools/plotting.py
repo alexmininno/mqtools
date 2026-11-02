@@ -424,7 +424,27 @@ def _draw_self_loop(
     label_extra_pt = 0.0
     if weight not in (1, (1, 1), (1, 1, 1)):
         if isinstance(weight, tuple):
-            if len(weight) >= 4 and isinstance(weight[3], str):
+            if weight and all(isinstance(c, tuple) for c in weight):
+                parts: list[str] = []
+                for c in weight:
+                    if len(c) >= 4 and isinstance(c[3], str):
+                        sr = {
+                            "adjoint": "adj",
+                            "antisymmetric": "asym",
+                            "symmetric": "sym",
+                            "determinant": "det",
+                        }.get(c[3], c[3])
+                        parts.append(f"{c[0]}x{sr}" if c[0] > 1 else sr)
+                    elif len(c) == 3:
+                        parts.append(
+                            f"{c[0]}x({c[1]},{c[2]})"
+                            if c[0] > 1
+                            else f"({c[1]},{c[2]})"
+                        )
+                    else:
+                        parts.append(str(c))
+                w_str = "+".join(parts)
+            elif len(weight) >= 4 and isinstance(weight[3], str):
                 short_rep = {
                     "adjoint": "adj",
                     "antisymmetric": "asym",
@@ -643,18 +663,23 @@ def _format_node_plot_label(node_id: int, node: Any, label: str) -> Any:
         ValueError: If `label` is not a supported label mode.
     """
     mode = label.strip()
+    alg_disp = (
+        "Spin"
+        if getattr(node, "global_form", None) == "Spin"
+        else node.algebra
+    )
     if mode == "N":
         return node.N
     if mode == "rank":
         return node.rank
     if mode == "algebra":
-        return f"{node.algebra}({node.N})"
+        return f"{alg_disp}({node.N})"
     if mode == "index":
-        return f"#{node_id}: {node.algebra}({node.N})"
+        return f"#{node_id}: {alg_disp}({node.N})"
     if mode == "excess":
         if node.is_flavor:
-            return f"{node.algebra}({node.N})"
-        return f"{node.algebra}({node.N})\ne={node.excess_number}"
+            return f"{alg_disp}({node.N})"
+        return f"{alg_disp}({node.N})\ne={node.excess_number}"
     if mode == "excess_number":
         return (
             node.excess_number
@@ -1024,7 +1049,7 @@ def plot_quiver(
     for txt in lbl_artists.values():
         txt.set_zorder(4)
 
-    from .physics import _unpack_edge_weight
+    from .physics import _unpack_edge_channels, _unpack_edge_weight
 
     edge_labels: dict[tuple[int, int], Any] = {}
     for u, v, d in quiver.graph.edges(data=True):
@@ -1034,18 +1059,27 @@ def plot_quiver(
         if isinstance(w, tuple):
             nu = quiver.graph.nodes[u]["data"]
             nv = quiver.graph.nodes[v]["data"]
-            mult, q_u, q_v = _unpack_edge_weight(
+            channels = _unpack_edge_channels(
                 w, u, v, nu.is_flavor, nv.is_flavor
             )
-            if (q_u, q_v) != (1, 1):
-                if len(w) == 2 and q_v == 1:
-                    edge_labels[(u, v)] = str(q_u)
+            if len(channels) > 1:
+                edge_labels[(u, v)] = "+".join(
+                    f"{m}x({qu},{qv})" if m > 1 else f"({qu},{qv})"
+                    for m, qu, qv in channels
+                )
+            else:
+                mult, q_u, q_v = _unpack_edge_weight(
+                    w, u, v, nu.is_flavor, nv.is_flavor
+                )
+                if (q_u, q_v) != (1, 1):
+                    if len(w) == 2 and q_v == 1:
+                        edge_labels[(u, v)] = str(q_u)
+                    elif mult > 1:
+                        edge_labels[(u, v)] = f"{mult}x({q_u},{q_v})"
+                    else:
+                        edge_labels[(u, v)] = f"({q_u},{q_v})"
                 elif mult > 1:
-                    edge_labels[(u, v)] = f"{mult}x({q_u},{q_v})"
-                else:
-                    edge_labels[(u, v)] = f"({q_u},{q_v})"
-            elif mult > 1:
-                edge_labels[(u, v)] = mult
+                    edge_labels[(u, v)] = mult
         elif isinstance(w, (int, float)) and w > 1:
             edge_labels[(u, v)] = w
 

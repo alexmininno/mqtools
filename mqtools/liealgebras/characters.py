@@ -512,7 +512,7 @@ def haar_measure(
             return SeriesResult(measure, fugacities=vars_list), vars_list
 
         m_phys = re.fullmatch(
-            r"(SU|U|SO|USP|SP)\s*(?:\(\s*(\d+)\s*\)|_?(\d+))",
+            r"(SU|U|SO|SPIN|USP|SP)\s*(?:\(\s*(\d+)\s*\)|_?(\d+))",
             s_clean,
             re.IGNORECASE,
         )
@@ -534,7 +534,7 @@ def haar_measure(
                     fugacity_prefix=fugacity_prefix,
                     slansky=slansky,
                 )
-            if kind == "SO":
+            if kind in ("SO", "SPIN"):
                 return haar_measure(
                     "SO",
                     n_val // 2,
@@ -553,7 +553,13 @@ def haar_measure(
                     slansky=slansky,
                 )
 
-    algebra = "USp" if algebra.upper() == "USP" else algebra.upper()
+    alg_up = algebra.upper()
+    if alg_up == "USP":
+        algebra = "USp"
+    elif alg_up == "SPIN":
+        algebra = "SO"
+    else:
+        algebra = alg_up
 
     if algebra == "U" or algebra == "SU":
         # Create variables z_1 ... z_N

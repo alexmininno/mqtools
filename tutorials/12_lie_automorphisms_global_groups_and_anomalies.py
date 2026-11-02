@@ -752,4 +752,15 @@ print(
     f"\n  Integer coset     : {hs_cq_int}"
     f"\n  Half-integer coset: {hs_cq_half}"
 )
+
+# Spin(N) vs SO(N) global gauge group form on the Coulomb branch:
+q_so7 = mq.Quiver("SO(7)-[USp(12)]")
+q_spin7 = mq.Quiver("Spin(7)-[USp(12)]")
+hs_so7 = q_so7.coulomb_hs(order=4)
+hs_spin7 = q_spin7.coulomb_hs(order=4)
+print(
+    f"\nGlobal form comparison on B_3 gauge node with [USp(12)] flavor:"
+    f"\n  SO(7)-[USp(12)]   CB HS: {hs_so7}"
+    f"\n  Spin(7)-[USp(12)] CB HS: {hs_spin7}"
+)
 g_su3_su2.lifting_obstruction([(4, 2, 0), (5, 1)])

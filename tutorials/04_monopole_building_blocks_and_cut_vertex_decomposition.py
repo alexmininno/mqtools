@@ -731,3 +731,47 @@ print(
 )
 print(f"  Coulomb HS (up to t^5): {hs_d6_aff}")
 
+# %% [markdown]
+# ### 3.4 Rank-2 Tensor, Determinant, and Multi-Channel Self-Loops
+#
+# Both `local_monopole_dim_2x` and `delta_contribution` evaluate non-adjoint
+# self-loop representations on `U(N)`, `SU(N)`, `SO(N)`, and `USp(2k)` gauge
+# nodes:
+# - **`"antisymmetric"` (`U(N)`/`SU(N)`)**: Contributes
+#   $\sum_{a < b} |m_a + m_b|$ to $2\Delta(\mathbf{m})$.
+# - **`"symmetric"` (`U(N)`/`SU(N)`)**: Contributes
+#   $\sum_{a \le b} |m_a + m_b|$ to $2\Delta(\mathbf{m})$.
+# - **`"determinant"` (`U(N)`)**: Contributes
+#   $\tfrac{1}{2}|q \sum_a m_a|$ to $\Delta(\mathbf{m})$.
+# - **`"symmetric"` (`SO(N)`) and `"antisymmetric"` (`USp(2k)`)**: Include the
+#   doubled diagonal root contributions $\sum_a |2 m_a|$ on `"symmetric"`
+#   `SO(N)` self-loops (and omit them on `"antisymmetric"` `USp(2k)`
+#   self-loops).
+
+# %%
+q_u2_asym = Quiver(
+    ["U(2)", "[U(4)]"],
+    [(0, 0, (1, 1, 1, "antisymmetric")), (0, 1, 1)],
+)
+q_so3_sym = Quiver(
+    ["SO(3)", "[USp(4)]"],
+    [(0, 0, (1, 1, 1, "symmetric")), (0, 1, 1)],
+)
+q_u3_det = Quiver(
+    ["U(3)", "[U(6)]"],
+    [(0, 0, (1, 1, 1, "determinant")), (0, 1, 1)],
+)
+
+dim2_u2 = local_monopole_dim_2x(q_u2_asym, 0, (1, 0))
+delta_u2 = delta_contribution(q_u2_asym, {0: (1, 0)}, as_exponent=True)
+dim2_so3 = local_monopole_dim_2x(q_so3_sym, 0, (1,))
+delta_u3 = delta_contribution(q_u3_det, {0: (1, 0, 0)}, as_exponent=True)
+
+print("Rank-2 & determinant self-loop monopole conformal dimensions:")
+print(
+    f"  U(2) antisymmetric + [U(4)] at m=(1,0): "
+    f"2*Delta={dim2_u2}, Delta={delta_u2}"
+)
+print(f"  SO(3) symmetric + [USp(4)]  at m=(1,):    2*Delta={dim2_so3}")
+print(f"  U(3) determinant + [U(6)]   at m=(1,0,0): Delta={delta_u3}")
+

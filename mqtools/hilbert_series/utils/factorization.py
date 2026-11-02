@@ -119,6 +119,8 @@ def group_isomorphic_branches(
             d1.rank == d2.rank
             and getattr(d1, "N", d1.rank) == getattr(d2, "N", d2.rank)
             and getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U")
+            and getattr(d1, "global_form", None)
+            == getattr(d2, "global_form", None)
             and getattr(d1, "is_flavor", False)
             == getattr(d2, "is_flavor", False)
             and n1.get("_is_gauge_fixed", False)

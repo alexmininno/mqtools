@@ -1324,9 +1324,11 @@ def _export_quiver_tikz(
         x, y = pos.get(i, (0.0, 0.0))
         shape = "sqnode" if nd.is_flavor else "node"
         lbl_dir = "right" if abs(y) > 1e-6 else "below"
-        lbl_text = f"${nd.N}$"
+        is_spin = getattr(nd, "global_form", None) == "Spin"
+        base_lbl = f"\\mathrm{{Spin}}({nd.N})" if is_spin else f"{nd.N}"
+        lbl_text = f"${base_lbl}$"
         if show_excess and not nd.is_flavor and nd.excess_number is not None:
-            lbl_text = f"${nd.N}\\,(e={nd.excess_number})$"
+            lbl_text = f"${base_lbl}\\,(e={nd.excess_number})$"
 
         color_attr = ""
         if i in overrides:
@@ -1367,6 +1369,21 @@ def _export_quiver_tikz(
             lines.append(
                 f"    \\draw{f'[{snake[2:]}]' if snake else ''} (n{u}) "
                 f"to[out=45, in=135, loop, min distance=5mm] (n{u});"
+            )
+        elif (
+            isinstance(w, tuple)
+            and w
+            and all(isinstance(c, tuple) for c in w)
+        ):
+            lbl = "+".join(
+                f"({c[1]},{c[2]})"
+                if c[0] == 1
+                else f"{c[0]}\\times({c[1]},{c[2]})"
+                for c in w
+            )
+            lines.append(
+                f"    \\draw (n{u}) -- node[midway, above] "
+                f"{{$\\scriptstyle {lbl}$}} (n{v});"
             )
         elif isinstance(w, tuple) and len(w) == 3:
             mult, q0, q1 = w

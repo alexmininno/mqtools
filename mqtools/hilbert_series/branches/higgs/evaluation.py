@@ -522,69 +522,169 @@ def _evaluate_hs_higgs(
         rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
 
         raw_weight = data_edge.get("weight", 1)
-        mult_weight, q_u, q_v = _unpack_edge_weight(
-            raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+        from mqtools.physics import (
+            _unpack_edge_channels,
+            _unpack_self_loop_channels,
         )
 
         if u == v:
-            from mqtools.physics import _unpack_self_loop_weight
-
-            _, q_s, rep_s, tr_s = _unpack_self_loop_weight(raw_weight, alg_u)
-            if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
-                q_s = 2
-            if q_s > 1 or (
-                alg_u == "U" and dim_u == 1 and rep_s == "determinant"
+            for mult_s, q_s, rep_s, tr_s in _unpack_self_loop_channels(
+                raw_weight, alg_u
             ):
-                term1 = x_u ** (-q_s)
-                term2 = x_u**q_s
-                if rk_u > 0:
-                    term1 *= irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
-                        na_u,
-                        slansky=slansky,
+                if mult_s <= 0:
+                    continue
+                q_eff = abs(q_s)
+                if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
+                    q_eff = 2
+                if rep_s == "determinant" and alg_u in ("U", "SU"):
+                    q_det = q_eff if q_eff > 0 else 1
+                    edge_expr += mult_s * (
+                        x_u ** (-q_det * dim_u) + x_u ** (q_det * dim_u)
                     )
-                    term2 *= irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(
-                            fam_u, rk_u, "antifundamental", slansky=slansky
-                        ),
-                        na_u,
-                        slansky=slansky,
-                    )
-                edge_expr += term1 + term2
-            elif alg_u == "USp" and rep_s == "antisymmetric":
-                asym_u = sp.Integer(0)
-                if rk_u >= 2:
-                    asym_u += irrep_character(
-                        f"C{rk_u}",
-                        [0, 1] + [0] * (rk_u - 2),
-                        na_u,
-                        slansky=slansky,
-                    )
-                if not tr_s and rk_u >= 1:
-                    asym_u += 1
-                edge_expr += 2 * asym_u
-            else:
-                adj_u = sp.Integer(0)
-                if alg_u in ("U", "SU"):
+                elif q_eff > 1:
+                    term1 = x_u ** (-q_eff)
+                    term2 = x_u**q_eff
                     if rk_u > 0:
-                        adj_u += adjoint_character(
-                            f"A{rk_u}", na_u, slansky=slansky
+                        term1 *= irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u, rk_u, "fundamental", slansky=slansky
+                            ),
+                            na_u,
+                            slansky=slansky,
                         )
-                    if alg_u == "U" and not tr_s:
-                        adj_u += 1
-                elif alg_u == "USp":
-                    if rk_u > 0:
-                        adj_u += adjoint_character(
-                            f"C{rk_u}", na_u, slansky=slansky
+                        term2 *= irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u,
+                                rk_u,
+                                "antifundamental",
+                                slansky=slansky,
+                            ),
+                            na_u,
+                            slansky=slansky,
                         )
-                elif alg_u == "SO" and rk_u > 0:
-                    adj_u += adjoint_character(
-                        f"{fam_u}{rk_u}", na_u, slansky=slansky
-                    )
-                edge_expr += 2 * adj_u
+                    edge_expr += mult_s * (term1 + term2)
+                elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
+                    if dim_u == 2:
+                        edge_expr += mult_s * (x_u ** (-2) + x_u**2)
+                    elif dim_u >= 3:
+                        dyn_a = [0, 1] + [0] * (rk_u - 2)
+                        dyn_ac = [0] * (rk_u - 2) + [1, 0]
+                        if slansky:
+                            from mqtools.liealgebras import (
+                                dynkin_bourbaki_to_slansky,
+                            )
+
+                            dyn_a = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_a)
+                                )
+                            )
+                            dyn_ac = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_ac)
+                                )
+                            )
+                        term1 = (x_u ** (-2)) * irrep_character(
+                            f"A{rk_u}", dyn_a, na_u, slansky=slansky
+                        )
+                        term2 = (x_u**2) * irrep_character(
+                            f"A{rk_u}", dyn_ac, na_u, slansky=slansky
+                        )
+                        edge_expr += mult_s * (term1 + term2)
+                elif alg_u in ("U", "SU") and rep_s == "symmetric":
+                    if dim_u == 1:
+                        edge_expr += mult_s * (x_u ** (-2) + x_u**2)
+                    else:
+                        dyn_s = [2] + [0] * (rk_u - 1)
+                        dyn_sc = [0] * (rk_u - 1) + [2]
+                        if slansky:
+                            from mqtools.liealgebras import (
+                                dynkin_bourbaki_to_slansky,
+                            )
+
+                            dyn_s = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_s)
+                                )
+                            )
+                            dyn_sc = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_sc)
+                                )
+                            )
+                        term1 = (x_u ** (-2)) * irrep_character(
+                            f"A{rk_u}", dyn_s, na_u, slansky=slansky
+                        )
+                        term2 = (x_u**2) * irrep_character(
+                            f"A{rk_u}", dyn_sc, na_u, slansky=slansky
+                        )
+                        edge_expr += mult_s * (term1 + term2)
+                elif alg_u == "SO" and rep_s == "symmetric":
+                    sym_u = sp.Integer(0)
+                    if dim_u == 2 and rk_u >= 1:
+                        sym_u += na_u[0] ** 2 + na_u[0] ** (-2)
+                    elif dim_u >= 3 and rk_u >= 1:
+                        dyn_fund = get_dynkin(
+                            fam_u, rk_u, "fundamental", slansky=slansky
+                        )
+                        dyn_sym = [2 * d for d in dyn_fund]
+                        sym_u += irrep_character(
+                            f"{fam_u}{rk_u}",
+                            dyn_sym,
+                            na_u,
+                            slansky=slansky,
+                        )
+                    if not tr_s and dim_u >= 2:
+                        sym_u += 1
+                    edge_expr += mult_s * 2 * sym_u
+                elif alg_u == "USp" and rep_s == "antisymmetric":
+                    asym_u = sp.Integer(0)
+                    if rk_u >= 2:
+                        dyn_asym = [0, 1] + [0] * (rk_u - 2)
+                        if slansky:
+                            from mqtools.liealgebras import (
+                                dynkin_bourbaki_to_slansky,
+                            )
+
+                            dyn_asym = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"C{rk_u}", tuple(dyn_asym)
+                                )
+                            )
+                        asym_u += irrep_character(
+                            f"C{rk_u}",
+                            dyn_asym,
+                            na_u,
+                            slansky=slansky,
+                        )
+                    if not tr_s and rk_u >= 1:
+                        asym_u += 1
+                    edge_expr += mult_s * 2 * asym_u
+                else:
+                    adj_u = sp.Integer(0)
+                    if alg_u in ("U", "SU"):
+                        if rk_u > 0:
+                            adj_u += adjoint_character(
+                                f"A{rk_u}", na_u, slansky=slansky
+                            )
+                        if alg_u == "U" and not tr_s:
+                            adj_u += 1
+                    elif alg_u == "USp":
+                        if rk_u > 0:
+                            adj_u += adjoint_character(
+                                f"C{rk_u}", na_u, slansky=slansky
+                            )
+                    elif alg_u == "SO" and rk_u > 0:
+                        adj_u += adjoint_character(
+                            f"{fam_u}{rk_u}", na_u, slansky=slansky
+                        )
+                    edge_expr += mult_s * 2 * adj_u
         elif enh_u and dim_v == 2 and alg_v == "SU":
+            mult_weight, _, _ = _unpack_edge_weight(
+                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+            )
             char_f = irrep_character(
                 f"D{dim_u}",
                 get_dynkin("D", dim_u, "fundamental", slansky=slansky),
@@ -597,8 +697,11 @@ def _evaluate_hs_higgs(
                 na_v,
                 slansky=slansky,
             )
-            edge_expr += char_f * char_g
+            edge_expr += mult_weight * char_f * char_g
         elif enh_v and dim_u == 2 and alg_u == "SU":
+            mult_weight, _, _ = _unpack_edge_weight(
+                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+            )
             char_f = irrep_character(
                 f"D{dim_v}",
                 get_dynkin("D", dim_v, "fundamental", slansky=slansky),
@@ -611,70 +714,91 @@ def _evaluate_hs_higgs(
                 na_u,
                 slansky=slansky,
             )
-            edge_expr += char_f * char_g
+            edge_expr += mult_weight * char_f * char_g
         else:
             is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in (
                 "SO",
                 "USp",
             )
+            for mult_e, q_u, q_v in _unpack_edge_channels(
+                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+            ):
+                if mult_e <= 0:
+                    continue
+                if is_both_orthosymp:
+                    term = (x_u**q_u) * (x_v**q_v)
+                    if rk_u > 0:
+                        term *= irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u, rk_u, "fundamental", slansky=slansky
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                    if rk_v > 0:
+                        term *= irrep_character(
+                            f"{fam_v}{rk_v}",
+                            get_dynkin(
+                                fam_v, rk_v, "fundamental", slansky=slansky
+                            ),
+                            na_v,
+                            slansky=slansky,
+                        )
+                    edge_expr += mult_e * term
+                else:
+                    qa = abs(q_u)
+                    qb = abs(q_v)
+                    same_sign = (q_u * q_v) >= 0
+                    if same_sign:
+                        term1 = (x_v**qb) / (x_u**qa)
+                        term2 = (x_u**qa) / (x_v**qb)
+                        rep_v1 = "antifundamental"
+                        rep_v2 = "fundamental"
+                    else:
+                        term1 = sp.Integer(1) / ((x_u**qa) * (x_v**qb))
+                        term2 = (x_u**qa) * (x_v**qb)
+                        rep_v1 = "fundamental"
+                        rep_v2 = "antifundamental"
+                    if rk_u > 0:
+                        term1 *= irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u, rk_u, "fundamental", slansky=slansky
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                        term2 *= irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u,
+                                rk_u,
+                                "antifundamental",
+                                slansky=slansky,
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                    if rk_v > 0:
+                        term1 *= irrep_character(
+                            f"{fam_v}{rk_v}",
+                            get_dynkin(
+                                fam_v, rk_v, rep_v1, slansky=slansky
+                            ),
+                            na_v,
+                            slansky=slansky,
+                        )
+                        term2 *= irrep_character(
+                            f"{fam_v}{rk_v}",
+                            get_dynkin(
+                                fam_v, rk_v, rep_v2, slansky=slansky
+                            ),
+                            na_v,
+                            slansky=slansky,
+                        )
 
-            if is_both_orthosymp:
-                term = (x_u**q_u) * (x_v**q_v)
-                if rk_u > 0:
-                    term *= irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
-                        na_u,
-                        slansky=slansky,
-                    )
-                if rk_v > 0:
-                    term *= irrep_character(
-                        f"{fam_v}{rk_v}",
-                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
-                        na_v,
-                        slansky=slansky,
-                    )
-                edge_expr += term
-            else:
-                term1 = (x_v**q_v) / (x_u**q_u)
-                if rk_u > 0:
-                    term1 *= irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
-                        na_u,
-                        slansky=slansky,
-                    )
-                if rk_v > 0:
-                    term1 *= irrep_character(
-                        f"{fam_v}{rk_v}",
-                        get_dynkin(
-                            fam_v, rk_v, "antifundamental", slansky=slansky
-                        ),
-                        na_v,
-                        slansky=slansky,
-                    )
-
-                term2 = (x_u**q_u) / (x_v**q_v)
-                if rk_u > 0:
-                    term2 *= irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(
-                            fam_u, rk_u, "antifundamental", slansky=slansky
-                        ),
-                        na_u,
-                        slansky=slansky,
-                    )
-                if rk_v > 0:
-                    term2 *= irrep_character(
-                        f"{fam_v}{rk_v}",
-                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
-                        na_v,
-                        slansky=slansky,
-                    )
-
-                edge_expr += term1 + term2
-
-        edge_expr = edge_expr * mult_weight
+                    edge_expr += mult_e * (term1 + term2)
 
         edge_expr = prepare_expr(edge_expr)
         if edge_expr != 0:
@@ -992,12 +1116,24 @@ def _evaluate_hs_higgs_twisted_element(
             if u_ref not in perm_map:
                 raise ValueError(f"Cycle node {u_ref} is not in quiver.")
             d_ref = quiver.graph.nodes[u_ref]["data"]
-            sig_ref = (d_ref.algebra, d_ref.N, d_ref.rank, d_ref.is_flavor)
+            sig_ref = (
+                d_ref.algebra,
+                d_ref.N,
+                d_ref.rank,
+                d_ref.is_flavor,
+                getattr(d_ref, "global_form", None),
+            )
             for idx_c, u in enumerate(cycle):
                 if u not in perm_map:
                     raise ValueError(f"Cycle node {u} is not in quiver.")
                 d_u = quiver.graph.nodes[u]["data"]
-                sig_u = (d_u.algebra, d_u.N, d_u.rank, d_u.is_flavor)
+                sig_u = (
+                    d_u.algebra,
+                    d_u.N,
+                    d_u.rank,
+                    d_u.is_flavor,
+                    getattr(d_u, "global_form", None),
+                )
                 if sig_u != sig_ref:
                     raise ValueError(
                         f"Invalid wreathing cycle {cycle}: node {u} ({sig_u}) "
@@ -1314,66 +1450,199 @@ def _evaluate_hs_higgs_twisted_element(
         rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
 
         raw_weight = data_edge.get("weight", 1)
-        mult_weight, q_u, q_v = _unpack_edge_weight(
-            raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+        from mqtools.physics import (
+            _unpack_edge_channels,
+            _unpack_self_loop_channels,
         )
 
         edge_expr = sp.Integer(0)
 
         if u == v:
-            if isinstance(raw_weight, tuple) and q_u > 1:
-                term1 = x_u_s ** (-q_u)
-                term2 = x_u_s**q_u
-                if rk_u > 0:
-                    c_u1 = irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
-                        na_u,
-                        slansky=slansky,
+            for mult_s, q_s, rep_s, tr_s in _unpack_self_loop_channels(
+                raw_weight, alg_u
+            ):
+                if mult_s <= 0:
+                    continue
+                q_eff = abs(q_s)
+                if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
+                    q_eff = 2
+                if rep_s == "determinant" and alg_u in ("U", "SU"):
+                    q_det = q_eff if q_eff > 0 else 1
+                    edge_expr += mult_s * (
+                        x_u_s ** (-q_det * dim_u) + x_u_s ** (q_det * dim_u)
                     )
-                    c_u2 = irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(
-                            fam_u, rk_u, "antifundamental", slansky=slansky
-                        ),
-                        na_u,
-                        slansky=slansky,
-                    )
-                    term1 *= _scale_char(c_u1, na_u, d_u)
-                    term2 *= _scale_char(c_u2, na_u, d_u)
-                edge_expr += term1 + term2
-            else:
-                adj_u = sp.Integer(0)
-                if alg_u in ("U", "SU"):
+                elif q_eff > 1:
+                    term1 = x_u_s ** (-q_eff)
+                    term2 = x_u_s**q_eff
                     if rk_u > 0:
-                        adj_u += _scale_char(
-                            adjoint_character(
-                                f"A{rk_u}", na_u, slansky=slansky
+                        c_u1 = irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u, rk_u, "fundamental", slansky=slansky
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                        c_u2 = irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u,
+                                rk_u,
+                                "antifundamental",
+                                slansky=slansky,
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                        term1 *= _scale_char(c_u1, na_u, d_u)
+                        term2 *= _scale_char(c_u2, na_u, d_u)
+                    edge_expr += mult_s * (term1 + term2)
+                elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
+                    if dim_u == 2:
+                        edge_expr += mult_s * (x_u_s ** (-2) + x_u_s**2)
+                    elif dim_u >= 3:
+                        dyn_a = [0, 1] + [0] * (rk_u - 2)
+                        dyn_ac = [0] * (rk_u - 2) + [1, 0]
+                        if slansky:
+                            from mqtools.liealgebras import (
+                                dynkin_bourbaki_to_slansky,
+                            )
+
+                            dyn_a = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_a)
+                                )
+                            )
+                            dyn_ac = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_ac)
+                                )
+                            )
+                        c_a = irrep_character(
+                            f"A{rk_u}", dyn_a, na_u, slansky=slansky
+                        )
+                        c_ac = irrep_character(
+                            f"A{rk_u}", dyn_ac, na_u, slansky=slansky
+                        )
+                        term1 = (x_u_s ** (-2)) * _scale_char(c_a, na_u, d_u)
+                        term2 = (x_u_s**2) * _scale_char(c_ac, na_u, d_u)
+                        edge_expr += mult_s * (term1 + term2)
+                elif alg_u in ("U", "SU") and rep_s == "symmetric":
+                    if dim_u == 1:
+                        edge_expr += mult_s * (x_u_s ** (-2) + x_u_s**2)
+                    else:
+                        dyn_s = [2] + [0] * (rk_u - 1)
+                        dyn_sc = [0] * (rk_u - 1) + [2]
+                        if slansky:
+                            from mqtools.liealgebras import (
+                                dynkin_bourbaki_to_slansky,
+                            )
+
+                            dyn_s = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_s)
+                                )
+                            )
+                            dyn_sc = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"A{rk_u}", tuple(dyn_sc)
+                                )
+                            )
+                        c_s = irrep_character(
+                            f"A{rk_u}", dyn_s, na_u, slansky=slansky
+                        )
+                        c_sc = irrep_character(
+                            f"A{rk_u}", dyn_sc, na_u, slansky=slansky
+                        )
+                        term1 = (x_u_s ** (-2)) * _scale_char(c_s, na_u, d_u)
+                        term2 = (x_u_s**2) * _scale_char(c_sc, na_u, d_u)
+                        edge_expr += mult_s * (term1 + term2)
+                elif alg_u == "SO" and rep_s == "symmetric":
+                    sym_u = sp.Integer(0)
+                    if dim_u == 2 and rk_u >= 1:
+                        sym_u += _scale_char(
+                            na_u[0] ** 2 + na_u[0] ** (-2), na_u, d_u
+                        )
+                    elif dim_u >= 3 and rk_u >= 1:
+                        dyn_fund = get_dynkin(
+                            fam_u, rk_u, "fundamental", slansky=slansky
+                        )
+                        dyn_sym = [2 * d for d in dyn_fund]
+                        sym_u += _scale_char(
+                            irrep_character(
+                                f"{fam_u}{rk_u}",
+                                dyn_sym,
+                                na_u,
+                                slansky=slansky,
                             ),
                             na_u,
                             d_u,
                         )
-                    if alg_u == "U":
-                        adj_u += 1
-                elif alg_u == "USp":
-                    if rk_u > 0:
-                        adj_u += _scale_char(
-                            adjoint_character(
-                                f"C{rk_u}", na_u, slansky=slansky
+                    if not tr_s and dim_u >= 2:
+                        sym_u += 1
+                    edge_expr += mult_s * 2 * sym_u
+                elif alg_u == "USp" and rep_s == "antisymmetric":
+                    asym_u = sp.Integer(0)
+                    if rk_u >= 2:
+                        dyn_asym = [0, 1] + [0] * (rk_u - 2)
+                        if slansky:
+                            from mqtools.liealgebras import (
+                                dynkin_bourbaki_to_slansky,
+                            )
+
+                            dyn_asym = list(
+                                dynkin_bourbaki_to_slansky(
+                                    f"C{rk_u}", tuple(dyn_asym)
+                                )
+                            )
+                        asym_u += _scale_char(
+                            irrep_character(
+                                f"C{rk_u}",
+                                dyn_asym,
+                                na_u,
+                                slansky=slansky,
                             ),
                             na_u,
                             d_u,
                         )
-                elif alg_u == "SO" and rk_u > 0:
-                    adj_u += _scale_char(
-                        adjoint_character(
-                            f"{fam_u}{rk_u}", na_u, slansky=slansky
-                        ),
-                        na_u,
-                        d_u,
-                    )
-                edge_expr += 2 * adj_u
+                    if not tr_s and rk_u >= 1:
+                        asym_u += 1
+                    edge_expr += mult_s * 2 * asym_u
+                else:
+                    adj_u = sp.Integer(0)
+                    if alg_u in ("U", "SU"):
+                        if rk_u > 0:
+                            adj_u += _scale_char(
+                                adjoint_character(
+                                    f"A{rk_u}", na_u, slansky=slansky
+                                ),
+                                na_u,
+                                d_u,
+                            )
+                        if alg_u == "U" and not tr_s:
+                            adj_u += 1
+                    elif alg_u == "USp":
+                        if rk_u > 0:
+                            adj_u += _scale_char(
+                                adjoint_character(
+                                    f"C{rk_u}", na_u, slansky=slansky
+                                ),
+                                na_u,
+                                d_u,
+                            )
+                    elif alg_u == "SO" and rk_u > 0:
+                        adj_u += _scale_char(
+                            adjoint_character(
+                                f"{fam_u}{rk_u}", na_u, slansky=slansky
+                            ),
+                            na_u,
+                            d_u,
+                        )
+                    edge_expr += mult_s * 2 * adj_u
         elif enh_u and dim_v == 2 and alg_v == "SU":
+            mult_weight, _, _ = _unpack_edge_weight(
+                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+            )
             char_f = _scale_char(
                 irrep_character(
                     f"D{dim_u}",
@@ -1394,8 +1663,11 @@ def _evaluate_hs_higgs_twisted_element(
                 na_v,
                 d_v,
             )
-            edge_expr += char_f * char_g
+            edge_expr += mult_weight * char_f * char_g
         elif enh_v and dim_u == 2 and alg_u == "SU":
+            mult_weight, _, _ = _unpack_edge_weight(
+                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+            )
             char_f = _scale_char(
                 irrep_character(
                     f"D{dim_v}",
@@ -1416,76 +1688,101 @@ def _evaluate_hs_higgs_twisted_element(
                 na_u,
                 d_u,
             )
-            edge_expr += char_f * char_g
+            edge_expr += mult_weight * char_f * char_g
         else:
             is_both_orthosymp = alg_u in ("SO", "USp") and alg_v in (
                 "SO",
                 "USp",
             )
+            for mult_e, q_u, q_v in _unpack_edge_channels(
+                raw_weight, u, v, data_u.is_flavor, data_v.is_flavor
+            ):
+                if mult_e <= 0:
+                    continue
+                if is_both_orthosymp:
+                    term = (x_u_s**q_u) * (x_v_s**q_v)
+                    if rk_u > 0:
+                        c_u = irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u, rk_u, "fundamental", slansky=slansky
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                        term *= _scale_char(c_u, na_u, d_u)
+                    if rk_v > 0:
+                        c_v = irrep_character(
+                            f"{fam_v}{rk_v}",
+                            get_dynkin(
+                                fam_v, rk_v, "fundamental", slansky=slansky
+                            ),
+                            na_v,
+                            slansky=slansky,
+                        )
+                        term *= _scale_char(c_v, na_v, d_v)
+                    edge_expr += mult_e * term
+                else:
+                    qa = abs(q_u)
+                    qb = abs(q_v)
+                    same_sign = (q_u * q_v) >= 0
+                    if same_sign:
+                        term1 = (x_v_s**qb) / (x_u_s**qa)
+                        term2 = (x_u_s**qa) / (x_v_s**qb)
+                        rep_v1 = "antifundamental"
+                        rep_v2 = "fundamental"
+                    else:
+                        term1 = sp.Integer(1) / ((x_u_s**qa) * (x_v_s**qb))
+                        term2 = (x_u_s**qa) * (x_v_s**qb)
+                        rep_v1 = "fundamental"
+                        rep_v2 = "antifundamental"
+                    if rk_u > 0:
+                        c_u1 = irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u, rk_u, "fundamental", slansky=slansky
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                        term1 *= _scale_char(c_u1, na_u, d_u)
+                        c_u2 = irrep_character(
+                            f"{fam_u}{rk_u}",
+                            get_dynkin(
+                                fam_u,
+                                rk_u,
+                                "antifundamental",
+                                slansky=slansky,
+                            ),
+                            na_u,
+                            slansky=slansky,
+                        )
+                        term2 *= _scale_char(c_u2, na_u, d_u)
+                    if rk_v > 0:
+                        c_v1 = irrep_character(
+                            f"{fam_v}{rk_v}",
+                            get_dynkin(
+                                fam_v, rk_v, rep_v1, slansky=slansky
+                            ),
+                            na_v,
+                            slansky=slansky,
+                        )
+                        term1 *= _scale_char(c_v1, na_v, d_v)
+                        c_v2 = irrep_character(
+                            f"{fam_v}{rk_v}",
+                            get_dynkin(
+                                fam_v, rk_v, rep_v2, slansky=slansky
+                            ),
+                            na_v,
+                            slansky=slansky,
+                        )
+                        term2 *= _scale_char(c_v2, na_v, d_v)
 
-            if is_both_orthosymp:
-                term = (x_u_s**q_u) * (x_v_s**q_v)
-                if rk_u > 0:
-                    c_u = irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
-                        na_u,
-                        slansky=slansky,
+                    edge_expr += mult_e * (
+                        term1 if flipped else (term1 + term2)
                     )
-                    term *= _scale_char(c_u, na_u, d_u)
-                if rk_v > 0:
-                    c_v = irrep_character(
-                        f"{fam_v}{rk_v}",
-                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
-                        na_v,
-                        slansky=slansky,
-                    )
-                    term *= _scale_char(c_v, na_v, d_v)
-                edge_expr += term
-            else:
-                term1 = (x_v_s**q_v) / (x_u_s**q_u)
-                if rk_u > 0:
-                    c_u = irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(fam_u, rk_u, "fundamental", slansky=slansky),
-                        na_u,
-                        slansky=slansky,
-                    )
-                    term1 *= _scale_char(c_u, na_u, d_u)
-                if rk_v > 0:
-                    c_v = irrep_character(
-                        f"{fam_v}{rk_v}",
-                        get_dynkin(
-                            fam_v, rk_v, "antifundamental", slansky=slansky
-                        ),
-                        na_v,
-                        slansky=slansky,
-                    )
-                    term1 *= _scale_char(c_v, na_v, d_v)
 
-                term2 = (x_u_s**q_u) / (x_v_s**q_v)
-                if rk_u > 0:
-                    c_u = irrep_character(
-                        f"{fam_u}{rk_u}",
-                        get_dynkin(
-                            fam_u, rk_u, "antifundamental", slansky=slansky
-                        ),
-                        na_u,
-                        slansky=slansky,
-                    )
-                    term2 *= _scale_char(c_u, na_u, d_u)
-                if rk_v > 0:
-                    c_v = irrep_character(
-                        f"{fam_v}{rk_v}",
-                        get_dynkin(fam_v, rk_v, "fundamental", slansky=slansky),
-                        na_v,
-                        slansky=slansky,
-                    )
-                    term2 *= _scale_char(c_v, na_v, d_v)
-
-                edge_expr += term1 if flipped else (term1 + term2)
-
-        edge_expr = prepare_expr(edge_expr * mult_weight)
+        edge_expr = prepare_expr(edge_expr)
         if edge_expr != 0:
             f_hyper = PolySeries.from_sympy(
                 edge_expr,

@@ -17,7 +17,10 @@ import numba
 import numpy as np
 import sympy as sp
 
-from mqtools.physics import _has_decoupled_u1, _unpack_edge_weight
+from mqtools.physics import (
+    _has_decoupled_u1,
+    _unpack_edge_channels,
+)
 from mqtools.utils import _emit_user_warning
 
 from .numba_compute import (
@@ -543,6 +546,7 @@ def _evaluate_hs_coulomb(
             n_val=n_val,
             fix_last_zero=(node_to_fix != -1 and i == node_to_fix),
             doubled_even=(is_doubled and u not in shift_mask),
+            global_form=getattr(node_u, "global_form", None),
         )
         flux_lists.append(f_list)
 
@@ -644,17 +648,9 @@ def _evaluate_hs_coulomb(
                     raw_w = quiver.graph.edges[u, v].get("weight", 1)
                     node_u_d = quiver.graph.nodes[u]["data"]
                     node_v_d = quiver.graph.nodes[v]["data"]
-                    w_mult, q_u, q_v = _unpack_edge_weight(
-                        raw_w, u, v, node_u_d.is_flavor, node_v_d.is_flavor
-                    )
                     idx_u = gauge_nodes.index(u)
                     idx_v = gauge_nodes.index(v)
-                    if idx_u > idx_v:
-                        hi_u, lo_v = u, v
-                        q_hi, q_lo = q_u, q_v
-                    else:
-                        hi_u, lo_v = v, u
-                        q_hi, q_lo = q_v, q_u
+                    hi_u, lo_v = (u, v) if idx_u > idx_v else (v, u)
 
                     alg_hi = getattr(
                         quiver.graph.nodes[hi_u]["data"], "algebra", "U"
@@ -679,19 +675,31 @@ def _evaluate_hs_coulomb(
                         else:
                             t_mode = 1
 
-                    if q_hi != 1 or q_lo != 1:
-                        is_ortho_edge = (
-                            t_mode
-                            | ((q_hi & 0xFFF) << 4)
-                            | ((q_lo & 0xFFF) << 16)
+                    for w_mult, q_u, q_v in _unpack_edge_channels(
+                        raw_w, u, v, node_u_d.is_flavor, node_v_d.is_flavor
+                    ):
+                        if w_mult <= 0:
+                            continue
+                        q_hi, q_lo = (
+                            (q_u, q_v) if idx_u > idx_v else (q_v, q_u)
                         )
-                    else:
-                        is_ortho_edge = t_mode
+                        q_hi_abs = abs(q_hi)
+                        q_lo_abs = abs(q_lo)
+                        sign_bit = (1 << 28) if (q_hi * q_lo < 0) else 0
+                        if q_hi_abs != 1 or q_lo_abs != 1 or sign_bit != 0:
+                            is_ortho_edge = (
+                                t_mode
+                                | ((q_hi_abs & 0xFFF) << 4)
+                                | ((q_lo_abs & 0xFFF) << 16)
+                                | sign_bit
+                            )
+                        else:
+                            is_ortho_edge = t_mode
 
-                    edge_u.append(idx_u)
-                    edge_v.append(idx_v)
-                    edge_w.append(w_mult)
-                    edge_t.append(is_ortho_edge)
+                        edge_u.append(idx_u)
+                        edge_v.append(idx_v)
+                        edge_w.append(w_mult)
+                        edge_t.append(is_ortho_edge)
 
     edge_u = np.array(edge_u, dtype=np.int32)
     edge_v = np.array(edge_v, dtype=np.int32)
@@ -2207,6 +2215,7 @@ def _evaluate_hs_twisted_element(
                 cycle_to_fix != -1 and i == cycle_to_fix and not is_branch_eval
             ),
             doubled_even=cyc_doubled_even,
+            global_form=getattr(node_u, "global_form", None),
         )
         flux_lists.append(f_list)
 
@@ -2407,10 +2416,10 @@ def _evaluate_hs_twisted_element(
                     for v in quiver.graph.neighbors(u):
                         if v in cycles[best_cv_idx] and u < v:
                             raw_w = quiver.graph.edges[u, v].get("weight", 1)
-                            m_w, q_u, q_v = _unpack_edge_weight(
+                            for m_w, q_u, q_v in _unpack_edge_channels(
                                 raw_w, u, v, False, False
-                            )
-                            internal_edges.append((m_w, q_u, q_v))
+                            ):
+                                internal_edges.append((m_w, q_u, q_v))
 
                 edge_t_val = 1 if cv_alg in ("SO", "USp") else 0
 
@@ -2482,14 +2491,14 @@ def _evaluate_hs_twisted_element(
                                 raw_w = quiver.graph.edges[u, v].get(
                                     "weight", 1
                                 )
-                                w, q_u, _ = _unpack_edge_weight(
-                                    raw_w, u, v, False, False
-                                )
                                 if (
                                     g_map.get(u, u) == v
                                     and g_map.get(v, v) == u
                                 ):
-                                    cut_w += w * q_u
+                                    for w, q_u, _ in _unpack_edge_channels(
+                                        raw_w, u, v, False, False
+                                    ):
+                                        cut_w += w * abs(q_u)
 
                     parity_exp = (
                         (cut_w * sum(m)) // 2
@@ -2588,10 +2597,12 @@ def _evaluate_hs_twisted_element(
         for v in quiver.graph.neighbors(u):
             if v in gauge_nodes and u < v:
                 raw_w = quiver.graph.edges[u, v].get("weight", 1)
-                w, q_u, _ = _unpack_edge_weight(raw_w, u, v, False, False)
                 c_u = node_to_cycle[u]
                 if g_map[u] == v and g_map[v] == u:
-                    cut_weights[c_u] += w * q_u
+                    for w, q_u, _ in _unpack_edge_channels(
+                        raw_w, u, v, False, False
+                    ):
+                        cut_weights[c_u] += w * abs(q_u)
 
     for i, cyc in enumerate(cycles):
         u_rep = cyc[0]
@@ -2608,10 +2619,10 @@ def _evaluate_hs_twisted_element(
             for v in quiver.graph.neighbors(u):
                 if v in cyc and u < v:
                     raw_w = quiver.graph.edges[u, v].get("weight", 1)
-                    m_w, q_u, q_v = _unpack_edge_weight(
+                    for m_w, q_u, q_v in _unpack_edge_channels(
                         raw_w, u, v, False, False
-                    )
-                    internal_edges.append((m_w, q_u, q_v))
+                    ):
+                        internal_edges.append((m_w, q_u, q_v))
 
         for f_idx, m in enumerate(fl):
             flux_arr[i, f_idx, : len(m)] = m
@@ -2681,26 +2692,26 @@ def _evaluate_hs_twisted_element(
     for i, cyc_i in enumerate(cycles):
         for j, cyc_j in enumerate(cycles):
             if i < j:
-                weight = 0
-                q_hi = 1
-                q_lo = 1
+                ch_weights: dict[tuple[int, int, int], int] = {}
                 for u in cyc_i:
                     for v in cyc_j:
                         if quiver.graph.has_edge(u, v):
                             raw_w = quiver.graph.edges[u, v].get("weight", 1)
-                            m_w, q_u, q_v = _unpack_edge_weight(
+                            for m_w, q_u, q_v in _unpack_edge_channels(
                                 raw_w, u, v, False, False
-                            )
-                            weight += m_w
-                            # In compute_dfs_numba / compute_dp_numba, the
-                            # higher cycle index j is the outer node (u)
-                            # and i is the inner node (v).
-                            q_hi = q_v
-                            q_lo = q_u
-                if weight > 0:
-                    edge_u.append(i)
-                    edge_v.append(j)
-                    edge_w.append(weight)
+                            ):
+                                if m_w <= 0:
+                                    continue
+                                # Higher cycle index j is the outer node (u)
+                                # and i is the inner node (v).
+                                q_hi_abs = abs(q_v)
+                                q_lo_abs = abs(q_u)
+                                s_flag = 1 if (q_u * q_v < 0) else 0
+                                ch_key = (q_hi_abs, q_lo_abs, s_flag)
+                                ch_weights[ch_key] = (
+                                    ch_weights.get(ch_key, 0) + m_w
+                                )
+                if ch_weights:
                     u_rep = cyc_i[0]
                     v_rep = cyc_j[0]
                     alg_u = getattr(
@@ -2725,12 +2736,22 @@ def _evaluate_hs_twisted_element(
                             t_mode = 3
                         else:
                             t_mode = 1
-                    packed_t = (
-                        int(t_mode)
-                        | (int(q_hi & 0xFFF) << 4)
-                        | (int(q_lo & 0xFFF) << 16)
-                    )
-                    edge_t.append(packed_t)
+                    for (
+                        q_hi_abs,
+                        q_lo_abs,
+                        s_flag,
+                    ), weight in ch_weights.items():
+                        sign_bit = (1 << 28) if s_flag == 1 else 0
+                        packed_t = (
+                            int(t_mode)
+                            | (int(q_hi_abs & 0xFFF) << 4)
+                            | (int(q_lo_abs & 0xFFF) << 16)
+                            | sign_bit
+                        )
+                        edge_u.append(i)
+                        edge_v.append(j)
+                        edge_w.append(weight)
+                        edge_t.append(packed_t)
 
     edge_u = np.array(edge_u, dtype=np.int32)
     edge_v = np.array(edge_v, dtype=np.int32)
