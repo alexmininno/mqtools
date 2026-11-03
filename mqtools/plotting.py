@@ -868,7 +868,7 @@ def plot_quiver(
         Figure | None: The Matplotlib `Figure` if `return_fig=True`, else
         None.
     """
-    if isinstance(quiver, str):
+    if isinstance(quiver, (str, dict)):
         from .quiver import Quiver as _Quiver
 
         quiver = _Quiver(quiver)

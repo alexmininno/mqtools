@@ -122,7 +122,7 @@ class Quiver(CoreQuiver):
             parsed_nodes, parsed_edges = utils._parse_quiver_string(node_list)
             node_list = parsed_nodes
             edges_list = parsed_edges
-        elif edges_list is None:
+        elif edges_list is None and not isinstance(node_list, dict):
             edges_list = []
 
         super().__init__(
@@ -135,6 +135,48 @@ class Quiver(CoreQuiver):
         self.compute_connection()
 
         self.validate_excess(strict=strict)
+
+    def add_edge(
+        self,
+        u_or_spec: Any,
+        v_or_mult: Any = None,
+        weight: Any = 1,
+        *,
+        charges: Sequence[int] | None = None,
+        matter: str | None = None,
+        reps: Sequence[str | None] | None = None,
+    ) -> Quiver:
+        """Add a 2-node edge, self-loop, or multi-node hyperedge to the quiver.
+
+        Args:
+            u_or_spec (Any): First endpoint node index `u`, node sequence
+                `[u_1, ..., u_p]`, or complete edge/hyperedge specification.
+            v_or_mult (Any, optional): Second endpoint node index `v` (when
+                `u_or_spec` is an integer node index) or hyperedge multiplicity
+                (when `u_or_spec` is a node sequence). Defaults to `None`.
+            weight (Any, optional): Edge weight or multiplicity when adding a
+                2-node edge `(u, v, weight)`. Defaults to `1`.
+            charges (Sequence[int] | None, optional): Per-leg charges when
+                adding a hyperedge. Defaults to `None`.
+            matter (str | None, optional): Matter content (`"full"` or
+                `"half"`) when adding a hyperedge. Defaults to `None`.
+            reps (Sequence[str | None] | None, optional): Per-leg
+                representations when adding a hyperedge. Defaults to `None`.
+
+        Returns:
+            Quiver: `self` with updated excess numbers and connectivity.
+        """
+        super().add_edge(
+            u_or_spec,
+            v_or_mult=v_or_mult,
+            weight=weight,
+            charges=charges,
+            matter=matter,
+            reps=reps,
+        )
+        self.compute_excess()
+        self.compute_connection()
+        return self
 
     def add_hyperedge(
         self,
@@ -1256,8 +1298,10 @@ class Quiver(CoreQuiver):
                 n2.is_flavor,
             ):
                 return False
+        two_self = [e for e in self.edges if isinstance(e[0], int)]
+        two_other = [e for e in other.edges if isinstance(e[0], int)]
         return (
-            sorted(self.edges) == sorted(other.edges)
+            sorted(two_self) == sorted(two_other)
             and self.hyperedges == other.hyperedges
         )
 

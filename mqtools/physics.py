@@ -149,7 +149,7 @@ def _unpack_self_loop_weight(
         )
         traceless = bool(w.get("traceless", False))
         return mult, q_self, rep, traceless
-    if not isinstance(w, tuple):
+    if not isinstance(w, (tuple, list)):
         return int(w), 1, None, False
     if len(w) == 2:
         if isinstance(w[1], str):
@@ -272,7 +272,7 @@ def _unpack_edge_channels(
                 _unpack_edge_channels(item, u, v, is_u_flavor, is_v_flavor)
             )
         return out
-    if not isinstance(w, tuple):
+    if not isinstance(w, (tuple, list)):
         return [(int(w), 1, 1)]
     if len(w) >= 3:
         mult, q0, q1 = int(w[0]), int(w[1]), int(w[2])

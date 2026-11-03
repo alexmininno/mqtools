@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+from collections.abc import Sequence
 from typing import Any
 
 import sympy as sp
@@ -665,6 +666,9 @@ class SeriesResult:
             algebra (str | None): Canonical Lie algebra identifier associated
                 with the series.
         """
+        asc_cache_from_list: (
+            list[tuple[int | sp.Rational, sp.Expr]] | None
+        ) = None
         if isinstance(expr, SeriesResult):
             if grading_var is None:
                 grading_var = expr.grading_var
@@ -683,6 +687,52 @@ class SeriesResult:
             if algebra is None:
                 algebra = expr.algebra
             expr = expr.expr
+        elif isinstance(expr, (list, tuple)):
+            seq = list(expr)
+            if isinstance(grading_var, sp.Symbol):
+                g_sym = grading_var
+            elif isinstance(grading_var, str):
+                g_sym = sp.Symbol(grading_var)
+            else:
+                g_sym = sp.Symbol("t")
+            step_half = not bool(double_charge)
+            if (
+                step_half
+                and order is not None
+                and len(seq) == int(float(order)) + 1
+                and len(seq) != int(round(2 * float(order))) + 1
+            ):
+                step_half = False
+            if order is None and seq:
+                max_idx = len(seq) - 1
+                if step_half:
+                    order = (
+                        max_idx // 2
+                        if max_idx % 2 == 0
+                        else float(max_idx) / 2.0
+                    )
+                else:
+                    order = max_idx
+            asc_terms: list[tuple[int | sp.Rational, sp.Expr]] = []
+            res_terms: list[sp.Expr] = []
+            for idx, raw_c in enumerate(seq):
+                c_val = raw_c.expr if isinstance(raw_c, SeriesResult) else raw_c
+                if c_val == 0:
+                    continue
+                c_sym = sp.sympify(c_val)
+                if c_sym == 0:
+                    continue
+                if step_half:
+                    deg: int | sp.Rational = (
+                        idx // 2 if idx % 2 == 0 else sp.Rational(idx, 2)
+                    )
+                else:
+                    deg = idx
+                asc_terms.append((deg, c_sym))
+                res_terms.append(c_sym * (g_sym**deg) if deg != 0 else c_sym)
+            expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
+            grading_var = g_sym
+            asc_cache_from_list = asc_terms or [(0, sp.Integer(0))]
 
         self.expr: sp.Expr = sp.sympify(expr)
         self.grading_var: sp.Symbol = _resolve_grading_var(
@@ -712,7 +762,47 @@ class SeriesResult:
         self.algebra: str | None = algebra
         self._asc_terms_cache: (
             list[tuple[int | sp.Rational, sp.Expr]] | None | bool
-        ) = False
+        ) = (
+            asc_cache_from_list
+            if asc_cache_from_list is not None
+            else False
+        )
+
+    @classmethod
+    def from_list(
+        cls,
+        coeffs: Sequence[Any],
+        grading_var: str | sp.Symbol | None = None,
+        order: int | float | None = None,
+        double_charge: bool = False,
+        **kwargs: Any,
+    ) -> SeriesResult:
+        """Construct a `SeriesResult` polynomial from a coefficient list.
+
+        Args:
+            coeffs (Sequence[Any]): Coefficient list `[c_0, c_1, ...]` where
+                index `k` corresponds to `t^{k/2}` when `double_charge=False`
+                (matching `hilbert_series_coulomb_branch(..., as_list=True)`)
+                or `t^k` when `double_charge=True`.
+            grading_var (str | sp.Symbol | None, optional): Grading variable
+                symbol or name. Defaults to `t`.
+            order (int | float | None, optional): Explicit truncation order.
+                Defaults to `None` (inferred from `len(coeffs)`).
+            double_charge (bool, optional): Whether exponents of `t` are
+                doubled (`t^k` instead of `t^{k/2}`). Defaults to `False`.
+            **kwargs (Any): Additional metadata keyword arguments forwarded to
+                `SeriesResult`.
+
+        Returns:
+            SeriesResult: Symbolic polynomial series in `grading_var`.
+        """
+        return cls(
+            list(coeffs),
+            grading_var=grading_var,
+            order=order,
+            double_charge=double_charge,
+            **kwargs,
+        )
 
     def _clone(self, new_expr: Any, **overrides: Any) -> SeriesResult:
         """Construct a derived `SeriesResult` preserving metadata.

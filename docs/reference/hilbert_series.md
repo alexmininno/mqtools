@@ -47,6 +47,7 @@ Rich symbolic container wrapping a SymPy Hilbert series, Plethystic Logarithm, o
 | `coeff` | `coeff(var_or_deg: Any, n: int \| None = None) -> Expr` | If passed an integer `k`, returns the coefficient of $t^k$; if passed `(var, n)`, returns `self.expr.coeff(var, n)` |
 | `coefficients` | `coefficients(as_sympy: bool = False, order: int \| None = None) -> list[int \| float \| Expr]` | Returns the dense Taylor coefficient list $[c_0, c_1, \dots, c_{\text{order}}]$ |
 | `to_list` | `to_list(order: int \| None = None) -> list[int \| float \| Expr]` | Alias for `coefficients(as_sympy=False, order=order)` |
+| `from_list` | `SeriesResult.from_list(coeffs: Sequence[Any], grading_var=None, order=None, double_charge=False, **kwargs) -> SeriesResult` | Reconstructs a symbolic polynomial in $t$ from a coefficient list $[c_0, c_1, \dots]$ (where index $k$ is $t^{k/2}$ when `double_charge=False` or $t^k$ when `double_charge=True`) |
 
 #### Expansion, Substitution & Unrefinement Methods
 

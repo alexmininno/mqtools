@@ -397,9 +397,18 @@ def _format_quiver_repr(quiver: Any) -> str:
     node_str = ", ".join(
         f"{i}:{quiver.graph.nodes[i]['data'].label}" for i in node_ids
     )
-    edges_str = ", ".join(
-        f"{u}-{v}" if w == 1 else f"{u}-{v}({w})" for u, v, w in quiver.edges
-    )
+    edge_tokens: list[str] = []
+    for edge in quiver.edges:
+        if isinstance(edge[0], (tuple, list)):
+            nodes_tup, mult, _charges, matter, _reps = edge
+            he_str = "-".join(str(u) for u in nodes_tup)
+            edge_tokens.append(
+                f"({he_str})" if mult == 1 else f"({he_str})(x{mult},{matter})"
+            )
+        else:
+            u, v, w = edge
+            edge_tokens.append(f"{u}-{v}" if w == 1 else f"{u}-{v}({w})")
+    edges_str = ", ".join(edge_tokens)
     try:
         from . import physics
 
@@ -437,10 +446,13 @@ def _format_quiver_str(quiver: Any) -> str:
         simple_g.remove_edge(u, u)
 
     degrees = dict(simple_g.degree())
-    is_path = quiver.n == 1 or (
-        simple_g.number_of_edges() == quiver.n - 1
-        and all(d <= 2 for d in degrees.values())
-        and sum(1 for d in degrees.values() if d == 1) == 2
+    is_path = not getattr(quiver, "hyperedges", None) and (
+        quiver.n == 1
+        or (
+            simple_g.number_of_edges() == quiver.n - 1
+            and all(d <= 2 for d in degrees.values())
+            and sum(1 for d in degrees.values() if d == 1) == 2
+        )
     )
 
     if is_path:
@@ -480,7 +492,18 @@ def _format_quiver_str(quiver: Any) -> str:
         from .physics import _unpack_edge_weight
 
         edge_parts = []
-        for u, v, w in quiver.edges:
+        for edge in quiver.edges:
+            if isinstance(edge[0], (tuple, list)):
+                nodes_tup, mult, _charges, matter, _reps = edge
+                leg_str = " -- ".join(
+                    f"{u}:{quiver.graph.nodes[u]['data'].label}"
+                    for u in nodes_tup
+                )
+                edge_parts.append(
+                    f"hyperedge[{matter}, x{mult}]({leg_str})"
+                )
+                continue
+            u, v, w = edge
             nd_u = quiver.graph.nodes[u]["data"]
             nd_v = quiver.graph.nodes[v]["data"]
             nu = nd_u.label
@@ -1422,7 +1445,10 @@ def _export_quiver_tikz(
 
     lines = [header, *definecolor_lines, *node_lines]
 
-    for u, v, w in quiver.edges:
+    for edge in quiver.edges:
+        if isinstance(edge[0], (tuple, list)):
+            continue
+        u, v, w = edge
         if u == v:
             snake = ", snake it" if (isinstance(w, tuple) and 2 in w) else ""
             lines.append(

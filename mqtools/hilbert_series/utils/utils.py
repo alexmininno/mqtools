@@ -776,6 +776,8 @@ def collect_expansion(
     Returns:
         SeriesResult: Series expression collected in powers of `grading_var`.
     """
+    if isinstance(expr, (list, tuple)):
+        expr = SeriesResult(expr, grading_var=grading_var)
     is_sr = isinstance(expr, SeriesResult)
     g_var = _resolve_grading_var(expr, grading_var)
     raw_expr = expr.expr if is_sr else sp.sympify(expr)
@@ -960,6 +962,8 @@ def to_latex(expr: Any, grading_var: str | sp.Symbol | None = None) -> str:
     Returns:
         str: LaTeX representation of `expr`.
     """
+    if isinstance(expr, (list, tuple)):
+        expr = SeriesResult(expr, grading_var=grading_var)
     g_var = _resolve_grading_var(expr, grading_var)
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else sp.sympify(expr)
 
@@ -1054,6 +1058,8 @@ def to_mathematica(
     Returns:
         str: Mathematica code representation of `expr`.
     """
+    if isinstance(expr, (list, tuple)):
+        expr = SeriesResult(expr, grading_var=grading_var)
     g_var = _resolve_grading_var(expr, grading_var)
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else sp.sympify(expr)
 
@@ -1330,6 +1336,8 @@ def resum_hilbert_series(
     """
     from .plethystics import pl
 
+    if isinstance(expr, (list, tuple)):
+        expr = SeriesResult(expr, grading_var=grading_var, order=order)
     is_sr = isinstance(expr, SeriesResult)
     g_var = _resolve_grading_var(expr, grading_var)
     if order is None and is_sr and expr.order is not None:

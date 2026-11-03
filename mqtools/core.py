@@ -392,6 +392,7 @@ class QuiverNode:
         N: int | None = None,
         global_form: str | None = None,
         discrete_theta: str | int | bool | None = None,
+        label: str | None = None,
     ) -> None:
         """Initialize a QuiverNode from rank, defining dimension N, or string.
 
@@ -421,7 +422,11 @@ class QuiverNode:
             discrete_theta (str | int | bool | None, optional): Discrete theta
                 angle (`"+"`, `"-"`, or `None`) for disconnected orthogonal or
                 Pin nodes. Defaults to `None`.
+            label (str | None, optional): Ignored display label accepted for
+                JSON dictionary deserialization compatibility. Defaults to
+                `None`.
         """
+        del label
         if isinstance(rank, str):
             parsed = self.from_str(rank)
             eff_gf = parsed.global_form if global_form is None else global_form
@@ -616,6 +621,33 @@ class QuiverNode:
         core = rf"{disp_tex}({self.N})"
         return f"[{core}]" if self.is_flavor else core
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this node into a JSON-compatible dictionary.
+
+        The returned dictionary can be passed directly to `QuiverNode(**d)` or
+        included in `Quiver(nodes, edges)`.
+
+        Returns:
+            dict[str, Any]: Dictionary encoding `label`, `algebra`, `rank`,
+            `N`, `epsilon`, `is_flavor`, and optional `global_form`,
+            `discrete_theta`, and `is_rebalancing`.
+        """
+        out: dict[str, Any] = {
+            "label": self.label,
+            "algebra": self.algebra,
+            "rank": int(self.rank),
+            "N": int(self.N),
+            "epsilon": int(self.epsilon),
+            "is_flavor": bool(self.is_flavor),
+        }
+        if self.global_form is not None:
+            out["global_form"] = self.global_form
+        if self.discrete_theta is not None:
+            out["discrete_theta"] = self.discrete_theta
+        if self.is_rebalancing:
+            out["is_rebalancing"] = True
+        return out
+
     def __str__(self) -> str:
         """Return the concise human-readable node label.
 
@@ -687,17 +719,19 @@ class QuiverNode:
 
 
 class EdgeList(list):
-    """List of `(u, v, weight)` edge tuples that is also callable.
+    """List of `(u, v, weight)` edge tuples and hyperedges that is callable.
 
-    Iterating over `quiver.edges` yields `(u, v, weight)` triples directly,
-    while calling `quiver.edges(data=True)` or `quiver.edges(data=False)`
-    emulates the NetworkX `Graph.edges` interface.
+    Iterating over `quiver.edges` yields `(u, v, weight)` triples and any
+    multi-node hyperedge tuples
+    `((u_1, ..., u_p), multiplicity, charges, matter, reps)` directly, while
+    calling `quiver.edges(data=True)` or `quiver.edges(data=False)` emulates
+    the NetworkX `Graph.edges` interface on the 2-node graph edges.
     """
 
     def __call__(
         self, data: bool = False
     ) -> list[tuple[int, int]] | list[tuple[int, int, dict[str, Any]]]:
-        """Return edges in NetworkX format when called as a method.
+        """Return 2-node edges in NetworkX format when called as a method.
 
         Args:
             data (bool): If True, include edge attribute dictionaries
@@ -706,9 +740,30 @@ class EdgeList(list):
         Returns:
             list: List of `(u, v)` pairs or `(u, v, {"weight": w})` triples.
         """
+        two_node = [
+            e
+            for e in self
+            if isinstance(e, (tuple, list))
+            and len(e) == 3
+            and isinstance(e[0], (int, np.integer))
+        ]
         if data:
-            return [(u, v, {"weight": w}) for u, v, w in self]
-        return [(u, v) for u, v, _ in self]
+            return [(int(u), int(v), {"weight": w}) for u, v, w in two_node]
+        return [(int(u), int(v)) for u, v, _ in two_node]
+
+
+def _normalize_json_edge_weight(w: Any) -> Any:
+    """Recursively convert list edge weights (e.g. from JSON) into tuples.
+
+    Args:
+        w (Any): Raw edge weight (integer, list, tuple, or dictionary).
+
+    Returns:
+        Any: Normalized edge weight with nested lists converted to tuples.
+    """
+    if isinstance(w, list):
+        return tuple(_normalize_json_edge_weight(item) for item in w)
+    return w
 
 
 def _canonicalize_hyperedge_rep(rep: str | None) -> str:
@@ -813,14 +868,30 @@ def _normalize_hyperedge_spec(
             and not isinstance(spec[0], (str, bytes))
         ):
             raw_nodes = spec[0]
-            if raw_mult is None and len(spec) >= 2:
-                raw_mult = spec[1]
-            if raw_charges is None and len(spec) >= 3:
-                raw_charges = spec[2]
-            if raw_matter is None and len(spec) >= 4:
-                raw_matter = spec[3]
-            if raw_reps is None and len(spec) >= 5:
-                raw_reps = spec[4]
+            if len(spec) == 2 and isinstance(spec[1], dict):
+                w_dict = spec[1]
+                if raw_mult is None:
+                    raw_mult = w_dict.get(
+                        "multiplicity",
+                        w_dict.get("mult", w_dict.get("weight", 1)),
+                    )
+                if raw_charges is None:
+                    raw_charges = w_dict.get("charges")
+                if raw_matter is None and "matter" in w_dict:
+                    raw_matter = w_dict["matter"]
+                if raw_reps is None:
+                    raw_reps = w_dict.get(
+                        "reps", w_dict.get("representations")
+                    )
+            else:
+                if raw_mult is None and len(spec) >= 2:
+                    raw_mult = spec[1]
+                if raw_charges is None and len(spec) >= 3:
+                    raw_charges = spec[2]
+                if raw_matter is None and len(spec) >= 4:
+                    raw_matter = spec[3]
+                if raw_reps is None and len(spec) >= 5:
+                    raw_reps = spec[4]
         else:
             raw_nodes = spec
     else:
@@ -891,21 +962,26 @@ class CoreQuiver:
 
     def __init__(
         self,
-        node_list: list[QuiverNode | int | str | dict[str, Any]],
-        edges_list: list[tuple[int, int] | tuple[int, int, Any] | Any],
+        node_list: (
+            list[QuiverNode | int | str | dict[str, Any]] | dict[str, Any]
+        ),
+        edges_list: (
+            list[tuple[int, int] | tuple[int, int, Any] | Any] | None
+        ) = None,
         graph_type: str = "A",
         hyperedges: Sequence[Any] | None = None,
     ) -> None:
         """Initialize the CoreQuiver.
 
         Args:
-            node_list (list[QuiverNode | int | str | dict[str, Any]]): Sequence
-                of `QuiverNode` objects, integers (cast to gauge `U(N)` nodes),
-                node strings (parsed via `QuiverNode.from_str`), or keyword
-                dictionaries.
-            edges_list (list[tuple[int, int] | tuple[int, int, Any] | Any]):
-                Sequence of edges given as `(u, v)` (default weight 1) or
-                `(u, v, weight)`.
+            node_list (list[QuiverNode | int | str | dict] | dict[str, Any]):
+                Sequence of `QuiverNode` objects, integers (cast to gauge `U(N)`
+                nodes), node strings (parsed via `QuiverNode.from_str`), or
+                keyword dictionaries; or a full quiver dictionary containing
+                `"nodes"` and `"edges"`.
+            edges_list (list[tuple] | None, optional): Sequence of edges given
+                as `(u, v)` (default weight 1), `(u, v, weight)`, or hyperedges
+                `((u_1, ..., u_p), mult, charges, matter, reps)`.
             graph_type (str): Quiver family identifier (e.g. `"A"` for simply
                 laced or `"B"`, `"C"`, `"D"` for folded quivers). Defaults to
                 `"A"`.
@@ -918,6 +994,19 @@ class CoreQuiver:
             TypeError: If an element of `node_list` cannot be coerced into a
                 `QuiverNode`.
         """
+        if isinstance(node_list, dict):
+            if "quiver" in node_list and isinstance(node_list["quiver"], dict):
+                node_list = node_list["quiver"]
+            if edges_list is None:
+                edges_list = list(node_list.get("edges", []))
+            if hyperedges is None and "hyperedges" in node_list:
+                hyperedges = list(node_list["hyperedges"])
+            if graph_type == "A" and "graph_type" in node_list:
+                graph_type = str(node_list["graph_type"])
+            node_list = list(node_list.get("nodes", []))
+        if edges_list is None:
+            edges_list = []
+
         self.graph_type = graph_type
         self.graph = nx.Graph()
         self.graph.graph["hyperedges"] = []
@@ -937,111 +1026,204 @@ class CoreQuiver:
                 )
             self.graph.add_node(i, data=qnode)
 
-        from .physics import _unpack_edge_channels
-
         for edge in edges_list:
-            if isinstance(edge, dict) or (
-                isinstance(edge, (tuple, list))
-                and len(edge) >= 1
-                and isinstance(edge[0], (tuple, list))
-                and not isinstance(edge[0], (str, bytes))
-            ):
-                self._append_hyperedge_spec(edge)
-                continue
-            u, v = edge[0], edge[1]
-            weight = edge[2] if len(edge) > 2 else 1
-            if u == v:
-                self._add_or_merge_self_loop(u, weight)
-                continue
-
-            is_multi_edge = (
-                isinstance(weight, (tuple, list))
-                and len(weight) > 0
-                and all(isinstance(item, (tuple, list)) for item in weight)
-            )
-            if self.graph.has_edge(u, v) or is_multi_edge:
-                u_lo, u_hi = (u, v) if u < v else (v, u)
-                is_lo_f = (
-                    self.graph.nodes[u_lo]["data"].is_flavor
-                    if u_lo in self.graph
-                    else False
-                )
-                is_hi_f = (
-                    self.graph.nodes[u_hi]["data"].is_flavor
-                    if u_hi in self.graph
-                    else False
-                )
-                is_u_f = (
-                    self.graph.nodes[u]["data"].is_flavor
-                    if u in self.graph
-                    else False
-                )
-                is_v_f = (
-                    self.graph.nodes[v]["data"].is_flavor
-                    if v in self.graph
-                    else False
-                )
-                raw_ch: list[tuple[int, int, int]] = []
-                if self.graph.has_edge(u_lo, u_hi):
-                    old_w = self.graph.edges[u_lo, u_hi].get("weight", 1)
-                    raw_ch.extend(
-                        _unpack_edge_channels(
-                            old_w, u_lo, u_hi, is_lo_f, is_hi_f
-                        )
-                    )
-                for m_e, q_u, q_v in _unpack_edge_channels(
-                    weight, u, v, is_u_f, is_v_f
-                ):
-                    q_lo, q_hi = (q_u, q_v) if u < v else (q_v, q_u)
-                    raw_ch.append((m_e, q_lo, q_hi))
-                merged_ch: dict[tuple[int, int], int] = {}
-                for m_e, q_lo, q_hi in raw_ch:
-                    if m_e > 0:
-                        key_e = (q_lo, q_hi)
-                        merged_ch[key_e] = merged_ch.get(key_e, 0) + m_e
-                if not merged_ch:
-                    continue
-                if len(merged_ch) == 1:
-                    (q_lo, q_hi), m_e = next(iter(merged_ch.items()))
-                    stored_w: Any = (
-                        m_e
-                        if (q_lo == 1 and q_hi == 1)
-                        else (m_e, q_lo, q_hi)
-                    )
-                else:
-                    stored_w = tuple(
-                        (m_e, q_lo, q_hi)
-                        for (q_lo, q_hi), m_e in merged_ch.items()
-                    )
-                self.graph.add_edge(u_lo, u_hi, weight=stored_w)
-                continue
-
-            if isinstance(weight, tuple):
-                if u > v:
-                    if len(weight) == 3:
-                        weight = (weight[0], weight[2], weight[1])
-                    elif len(weight) == 2:
-                        weight = (weight[1], weight[0])
-                if len(weight) == 3:
-                    m_e, q0, q1 = (
-                        int(weight[0]),
-                        int(weight[1]),
-                        int(weight[2]),
-                    )
-                    if m_e <= 0:
-                        continue
-                    if q0 < 0:
-                        weight = (m_e, -q0, -q1)
-                elif len(weight) == 2:
-                    q0, q1 = int(weight[0]), int(weight[1])
-                    if q0 < 0:
-                        weight = (-q0, -q1)
-            if isinstance(weight, tuple) or weight > 0:
-                self.graph.add_edge(u, v, weight=weight)
+            self._add_single_edge_or_hyperedge(edge)
 
         if hyperedges:
             for h_spec in hyperedges:
                 self._append_hyperedge_spec(h_spec)
+
+    def _add_single_edge_or_hyperedge(self, edge: Any) -> None:
+        """Insert or merge a single 2-node edge, self-loop, or hyperedge.
+
+        Args:
+            edge (Any): 2-node edge tuple `(u, v[, weight])`, self-loop, or
+                multi-node hyperedge specification.
+        """
+        from .physics import _unpack_edge_channels
+
+        if isinstance(edge, dict) or (
+            isinstance(edge, (tuple, list))
+            and len(edge) >= 1
+            and isinstance(edge[0], (tuple, list))
+            and not isinstance(edge[0], (str, bytes))
+        ):
+            self._append_hyperedge_spec(edge)
+            return
+
+        u, v = int(edge[0]), int(edge[1])
+        weight = (
+            _normalize_json_edge_weight(edge[2]) if len(edge) > 2 else 1
+        )
+        if u == v:
+            self._add_or_merge_self_loop(u, weight)
+            return
+
+        is_multi_edge = (
+            isinstance(weight, (tuple, list))
+            and len(weight) > 0
+            and all(isinstance(item, (tuple, list)) for item in weight)
+        )
+        if self.graph.has_edge(u, v) or is_multi_edge:
+            u_lo, u_hi = (u, v) if u < v else (v, u)
+            is_lo_f = (
+                self.graph.nodes[u_lo]["data"].is_flavor
+                if u_lo in self.graph
+                else False
+            )
+            is_hi_f = (
+                self.graph.nodes[u_hi]["data"].is_flavor
+                if u_hi in self.graph
+                else False
+            )
+            is_u_f = (
+                self.graph.nodes[u]["data"].is_flavor
+                if u in self.graph
+                else False
+            )
+            is_v_f = (
+                self.graph.nodes[v]["data"].is_flavor
+                if v in self.graph
+                else False
+            )
+            raw_ch: list[tuple[int, int, int]] = []
+            if self.graph.has_edge(u_lo, u_hi):
+                old_w = self.graph.edges[u_lo, u_hi].get("weight", 1)
+                raw_ch.extend(
+                    _unpack_edge_channels(
+                        old_w, u_lo, u_hi, is_lo_f, is_hi_f
+                    )
+                )
+            for m_e, q_u, q_v in _unpack_edge_channels(
+                weight, u, v, is_u_f, is_v_f
+            ):
+                q_lo, q_hi = (q_u, q_v) if u < v else (q_v, q_u)
+                raw_ch.append((m_e, q_lo, q_hi))
+            merged_ch: dict[tuple[int, int], int] = {}
+            for m_e, q_lo, q_hi in raw_ch:
+                if m_e > 0:
+                    key_e = (q_lo, q_hi)
+                    merged_ch[key_e] = merged_ch.get(key_e, 0) + m_e
+            if not merged_ch:
+                return
+            if len(merged_ch) == 1:
+                (q_lo, q_hi), m_e = next(iter(merged_ch.items()))
+                stored_w: Any = (
+                    m_e
+                    if (q_lo == 1 and q_hi == 1)
+                    else (m_e, q_lo, q_hi)
+                )
+            else:
+                stored_w = tuple(
+                    (m_e, q_lo, q_hi)
+                    for (q_lo, q_hi), m_e in merged_ch.items()
+                )
+            self.graph.add_edge(u_lo, u_hi, weight=stored_w)
+            return
+
+        if isinstance(weight, tuple):
+            if u > v:
+                if len(weight) == 3:
+                    weight = (weight[0], weight[2], weight[1])
+                elif len(weight) == 2:
+                    weight = (weight[1], weight[0])
+            if len(weight) == 3:
+                m_e, q0, q1 = (
+                    int(weight[0]),
+                    int(weight[1]),
+                    int(weight[2]),
+                )
+                if m_e <= 0:
+                    return
+                if q0 < 0:
+                    weight = (m_e, -q0, -q1)
+            elif len(weight) == 2:
+                q0, q1 = int(weight[0]), int(weight[1])
+                if q0 < 0:
+                    weight = (-q0, -q1)
+        if isinstance(weight, tuple) or weight > 0:
+            self.graph.add_edge(u, v, weight=weight)
+
+    def add_edge(
+        self,
+        u_or_spec: Any,
+        v_or_mult: Any = None,
+        weight: Any = 1,
+        *,
+        charges: Sequence[int] | None = None,
+        matter: str | None = None,
+        reps: Sequence[str | None] | None = None,
+    ) -> CoreQuiver:
+        """Add a 2-node edge, self-loop, or multi-node hyperedge to the quiver.
+
+        Accepts either `(u, v[, weight])` for a standard 2-node edge or
+        self-loop, a single edge/hyperedge tuple or dictionary `u_or_spec`, or
+        `([u_1, ..., u_p], multiplicity, ...)` for a multi-node hyperedge.
+
+        Args:
+            u_or_spec (Any): First endpoint node index `u`, node sequence
+                `[u_1, ..., u_p]`, or complete edge/hyperedge specification.
+            v_or_mult (Any, optional): Second endpoint node index `v` (when
+                `u_or_spec` is an integer node index) or hyperedge multiplicity
+                (when `u_or_spec` is a node sequence). Defaults to `None`.
+            weight (Any, optional): Edge weight or multiplicity when adding a
+                2-node edge `(u, v, weight)`. Defaults to `1`.
+            charges (Sequence[int] | None, optional): Per-leg charges when
+                adding a hyperedge. Defaults to `None`.
+            matter (str | None, optional): Matter content (`"full"` or
+                `"half"`) when adding a hyperedge. Defaults to `None`.
+            reps (Sequence[str | None] | None, optional): Per-leg
+                representations when adding a hyperedge. Defaults to `None`.
+
+        Returns:
+            CoreQuiver: `self` for method chaining.
+
+        Raises:
+            ValueError: If `u_or_spec` is an integer node index and `v_or_mult`
+                is `None`.
+            TypeError: If `u_or_spec` is not a supported edge or hyperedge
+                specification.
+        """
+        if isinstance(u_or_spec, (int, np.integer)):
+            if v_or_mult is None:
+                raise ValueError(
+                    "Second endpoint node index v is required when u is an int."
+                )
+            self._add_single_edge_or_hyperedge(
+                (int(u_or_spec), int(v_or_mult), weight)
+            )
+            return self
+        if isinstance(u_or_spec, dict):
+            self._append_hyperedge_spec(u_or_spec)
+            return self
+        if isinstance(u_or_spec, (tuple, list)):
+            if (
+                v_or_mult is None
+                and charges is None
+                and matter is None
+                and reps is None
+            ):
+                if (
+                    len(u_or_spec) in (2, 3)
+                    and isinstance(u_or_spec[0], (int, np.integer))
+                    and isinstance(u_or_spec[1], (int, np.integer))
+                ):
+                    self._add_single_edge_or_hyperedge(u_or_spec)
+                    return self
+                if len(u_or_spec) >= 1 and isinstance(
+                    u_or_spec[0], (tuple, list)
+                ):
+                    self._append_hyperedge_spec(u_or_spec)
+                    return self
+            self._append_hyperedge_spec(
+                u_or_spec,
+                multiplicity=(1 if v_or_mult is None else int(v_or_mult)),
+                charges=charges,
+                matter=matter,
+                reps=reps,
+            )
+            return self
+        raise TypeError(f"Unsupported edge specification: {u_or_spec!r}")
 
     def _append_hyperedge_spec(
         self,
@@ -1312,15 +1494,79 @@ class CoreQuiver:
 
     @property
     def edges(self) -> EdgeList:
-        """Return the list of `(u, v, weight)` triples in the quiver.
+        """Return the list of `(u, v, weight)` and hyperedge tuples.
 
         Returns:
-            EdgeList: Callable list of `(u, v, weight)` edge tuples.
+            EdgeList: Callable list of `(u, v, weight)` triples and multi-node
+            hyperedge tuples
+            `((u_1, ..., u_p), multiplicity, charges, matter, reps)`.
         """
-        return EdgeList(
+        items: list[Any] = [
             (u, v, data.get("weight", 1))
             for u, v, data in self.graph.edges(data=True)
-        )
+        ]
+        for he in self.hyperedges:
+            items.append(
+                (
+                    he["nodes"],
+                    he["multiplicity"],
+                    he["charges"],
+                    he["matter"],
+                    he["reps"],
+                )
+            )
+        return EdgeList(items)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this quiver into a JSON-compatible dictionary.
+
+        Both standard 2-node edges `[u, v, weight]` and multi-node hyperedges
+        `[[u_1, ..., u_p], multiplicity, charges, matter, reps]` are included in
+        the `"edges"` list so `Quiver(d["nodes"], d["edges"])` or `Quiver(d)`
+        reconstructs the quiver directly.
+
+        Returns:
+            dict[str, Any]: JSON-serializable quiver dictionary.
+        """
+        def _json_val(v: Any) -> Any:
+            """Recursively convert tuples and NumPy integers to JSON types.
+
+            Args:
+                v (Any): Raw edge or attribute value.
+
+            Returns:
+                Any: JSON-compatible list or primitive value.
+            """
+            if isinstance(v, (tuple, list)):
+                return [_json_val(x) for x in v]
+            if isinstance(v, np.integer):
+                return int(v)
+            return v
+
+        nodes_out = [nd.to_dict() for nd in self.nodes]
+        edges_out = [_json_val(e) for e in self.edges]
+        out: dict[str, Any] = {
+            "nodes": nodes_out,
+            "edges": edges_out,
+        }
+        if self.graph_type != "A":
+            out["graph_type"] = self.graph_type
+        return out
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], **kwargs: Any) -> CoreQuiver:
+        """Construct a quiver instance from a serialized dictionary.
+
+        Args:
+            data (dict[str, Any]): Dictionary containing `"nodes"` and
+                `"edges"` (or a top-level record containing `"quiver"`).
+            **kwargs (Any): Additional keyword arguments forwarded to the class
+                constructor.
+
+        Returns:
+            CoreQuiver: Reconstructed quiver instance.
+        """
+        return cls(data, **kwargs)
 
     @property
     def gauge_nodes(self) -> dict[int, QuiverNode]:

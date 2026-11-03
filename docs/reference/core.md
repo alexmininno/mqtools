@@ -23,6 +23,7 @@ class mqtools.QuiverNode(
     N: int | None = None,
     global_form: str | None = None,
     discrete_theta: str | int | bool | None = None,
+    label: str | None = None,
 )
 ```
 
@@ -50,12 +51,15 @@ $$
 
 - **`is_rebalancing`** (`bool`, default `False`): Flag marking $\mathrm{U}(m)$ nodes introduced to restore gauge balance during Fayet--Iliopoulos (FI) or Kraft--Procesi quiver subtractions.
 - **`global_form`** (`str | None`, default `None`): Optional global Lie group form (`"O"`, `"O+"`, `"O-"`, `"Spin"`, `"Pin+"`, `"Pin-"`).
+- **`discrete_theta`** (`str | int | bool | None`, default `None`): Optional discrete theta angle or parity sign (`"+"`/`0` vs `"-"`/`1`).
+- **`label`** (`str | None`, default `None`): Optional string node specification used when deserializing a JSON node dictionary `{"label": "..."}`.
 
 #### Attributes & Properties
 
 - **`N`** (`int`): Defining representation dimension $N_v$ (writable; mutating `node.N` updates `node.rank` and `node.epsilon` consistently).
 - **`label`** (`str`): Canonical ASCII label (`"U(3)"`, `"[U(4)]"`, `"SO(8)"`, `"Spin(7)"`, etc.).
 - **`latex`** (`str`): LaTeX math string (`r"\mathrm{U}(3)"`, `r"[\mathrm{SO}(8)]"`, etc.).
+- **`to_dict() -> dict[str, Any]`**: Serialize the node into a JSON-compatible dictionary executable via `QuiverNode(**d)`.
 
 #### Classmethods
 
@@ -102,12 +106,13 @@ Base graph-theoretic quiver container backed by a `networkx.Graph` (`self.graph`
 - **`graph`** (`networkx.Graph`): Underlying graph whose vertices store `QuiverNode` instances under `graph.nodes[i]["data"]` and whose edges store multiplicity/charge weights under `graph.edges[u, v]["weight"]`.
 - **`n`** (`int`): Total number of nodes $|V(Q)|$.
 - **`nodes`** (`list[QuiverNode]`): Ordered list of `QuiverNode` instances.
-- **`edges`** (`EdgeList`): Canonical list of `(u, v, weight)` edge triples.
+- **`edges`** (`EdgeList`): Canonical list of `(u, v, weight)` edge triples and `((u_1, ..., u_p), multiplicity, charges, matter, reps)` multi-node hyperedge tuples.
 - **`hyperedges`** (`list[dict[str, Any]]`): Active multi-node hyperedge specifications `{"nodes": tuple[int, ...], "multiplicity": int, "charges": tuple[int, ...], "matter": str, "reps": tuple[str, ...]}`.
 - **`add_node(node: QuiverNode | int | str) -> int`**: Append a node and return its integer vertex index.
-- **`add_edge(u: int, v: int, weight: Any = 1) -> None`**: Add or increment an edge between nodes `u` and `v`.
+- **`add_edge(u_or_spec: Any, v_or_mult: Any = None, weight: Any = 1, *, charges: Sequence[int] | None = None, matter: str | None = None, reps: Sequence[str | None] | None = None) -> CoreQuiver`**: Add a 2-node edge, self-loop, or multi-node hyperedge and return `self`.
 - **`add_hyperedge(nodes: Sequence[int], multiplicity: int = 1, *, charges: Sequence[int] | None = None, matter: str = "half", reps: Sequence[str] | str | None = None) -> dict[str, Any]`**: Attach a multi-node hypermultiplet or half-hypermultiplet hyperedge across `nodes`.
 - **`add_matter(node: int, rep: str = "adjoint", count: int = 1, *, charge: int = 1, traceless: bool = False, flavor_algebra: str = "U") -> CoreQuiver`**: Attach `count` hypermultiplets in representation `rep` (`"adjoint"`, `"antisymmetric"`, `"symmetric"`, `"determinant"`, `"fundamental"`, or `"antifundamental"`) to `node`.
+- **`to_dict() -> dict[str, Any]`** / **`from_dict(data: dict[str, Any], **kwargs) -> CoreQuiver`**: Serialize to or reconstruct from a JSON-compatible quiver dictionary `{"nodes": [...], "edges": [...]}`.
 - **`adjacency_matrix() -> np.ndarray`** / **`get_adj_matrix() -> list[list[int]]`**: Return the $n \times n$ symmetric adjacency matrix $A_{uv}$ (with $A_{uu} = 2 m_{\text{loop}}$ on self-loops).
 - **`copy() -> Self`**: Return an independent deep copy of the quiver.
 - **`drop_zeros(inplace: bool = True) -> Self`**: Remove nodes with `rank == 0` and re-index remaining nodes contiguously from $0$ to $n - 1$.
