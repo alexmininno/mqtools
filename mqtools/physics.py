@@ -100,6 +100,7 @@ def _unpack_self_loop_weight(
         `"antisymmetric"`, `"symmetric"`, `"determinant"`, or `None` when
         unspecified.
     """
+
     def _check_rep(r_val: str | None) -> str | None:
         """Validate self-loop representation compatibility with `algebra`.
 
@@ -140,13 +141,9 @@ def _unpack_self_loop_weight(
         _, q0, rep0, tr0 = channels[0]
         return sum(c[0] for c in channels), q0, _check_rep(rep0), tr0
     if isinstance(w, dict):
-        mult = int(
-            w.get("weight", w.get("multiplicity", w.get("mult", 1)))
-        )
+        mult = int(w.get("weight", w.get("multiplicity", w.get("mult", 1))))
         q_self = int(w.get("q", 1))
-        rep = _check_rep(
-            _normalize_self_loop_rep(w.get("rep", w.get("kind")))
-        )
+        rep = _check_rep(_normalize_self_loop_rep(w.get("rep", w.get("kind"))))
         traceless = bool(w.get("traceless", False))
         return mult, q_self, rep, traceless
     if not isinstance(w, (tuple, list)):
@@ -345,9 +342,7 @@ def _get_quiver_hyperedges(quiver: Any) -> list[dict[str, Any]]:
     if not raw:
         return []
     return [
-        dict(he)
-        for he in raw
-        if all(u in graph for u in he.get("nodes", ()))
+        dict(he) for he in raw if all(u in graph for u in he.get("nodes", ()))
     ]
 
 
@@ -389,11 +384,7 @@ def _node_rep_dim_and_index(
         return n_val, abs_q, ab_s
 
     if r_clean == "determinant":
-        ab_s = (
-            int(q) * n_val
-            if (alg == "U" and not node_data.is_flavor)
-            else 0
-        )
+        ab_s = int(q) * n_val if (alg == "U" and not node_data.is_flavor) else 0
         return 1, abs_q, ab_s
 
     if r_clean == "adjoint":
@@ -1288,9 +1279,7 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
         return total_2x
 
     for comp, consistent in components:
-        if not all(
-            quiver.graph.nodes[u]["data"].algebra == "U" for u in comp
-        ):
+        if not all(quiver.graph.nodes[u]["data"].algebra == "U" for u in comp):
             continue
         comp_set = set(comp)
         comp_has_flavor = any(
@@ -1316,16 +1305,9 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
 
         # 2. Collective GCD-comark and uniform-1 probes on framed components
         if comp_has_flavor:
-            g_all = math.gcd(
-                *(quiver.graph.nodes[u]["data"].N for u in comp)
-            )
-            nt_gcd = {
-                u: quiver.graph.nodes[u]["data"].N // g_all for u in comp
-            }
-            if (
-                _two_delta_block(comp, comp_set, nt_gcd, signed_int_lacing)
-                == 1
-            ):
+            g_all = math.gcd(*(quiver.graph.nodes[u]["data"].N for u in comp))
+            nt_gcd = {u: quiver.graph.nodes[u]["data"].N // g_all for u in comp}
+            if _two_delta_block(comp, comp_set, nt_gcd, signed_int_lacing) == 1:
                 return True
             if g_all != max(quiver.graph.nodes[u]["data"].N for u in comp):
                 nt_one = dict.fromkeys(comp, 1)

@@ -76,6 +76,7 @@ nav:
       - 15. Global Lie Groups, Centers & Discrete Anomalies: guides/15_global_lie_groups.md
       - 16. Exotic Gauge Groups & Generalized Matter: guides/16_exotic_gauge_groups.md
       - 17. Catalogs, Star Mergers & Parallel Pipelines: guides/17_catalogs_and_star_mergers.md
+      - 18. Parallel Hilbert Series Verification: guides/18_parallel_hilbert_series.md
   - API Reference:
       - Core Quivers, Topology & Export: reference/core.md
       - Hilbert Series, Plethystics & Integration: reference/hilbert_series.md

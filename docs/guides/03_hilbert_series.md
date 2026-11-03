@@ -292,3 +292,19 @@ print("Mathematica:", hs_small.to_mathematica())
 LaTeX:       1 + \left(z_{0} + 1 + \frac{1}{z_{0}}\right) t + \left(z_{0}^{2} + z_{0} + 1 + \frac{1}{z_{0}} + \frac{1}{z_{0}^{2}}\right) t^{2}
 Mathematica: 1 + (z[0] + 1 + z[0]^(-1))*t + (z[0]^2 + z[0] + 1 + z[0]^(-1) + z[0]^(-2))*t^2
 ```
+
+---
+
+## 8. Multi-Core Parallel Evaluation (`num_cpus > 1`)
+
+Passing `num_cpus > 1` to [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed), `q.coulomb_hs()`, `q.wreathed_hs()`, or `q.hilbert_series()` parallelizes the Coulomb-branch monopole evaluation across `num_cpus` in-process Numba worker threads (`numba.prange`), covering both **Dynamic Programming (DP)** and **Depth-First Search (DFS)** across full quivers and cut-vertex branches (for both `refined=False` and `refined=True`; see [Guide 18: Parallel Hilbert Series Verification](18_parallel_hilbert_series.md)):
+
+```python
+hs_seq = q_tsu3.coulomb_hs(order=4, refined=True, num_cpus=1)
+hs_par = q_tsu3.coulomb_hs(order=4, refined=True, num_cpus=4)
+print("Parallel match (num_cpus=1 == num_cpus=4):", hs_seq == hs_par)
+```
+
+```text
+Parallel match (num_cpus=1 == num_cpus=4): True
+```

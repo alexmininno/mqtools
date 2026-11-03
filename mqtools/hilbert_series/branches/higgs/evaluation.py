@@ -265,9 +265,7 @@ def _node_adj_character(
     elif alg == "USp" and rk > 0:
         adj_u += adjoint_character(f"C{rk}", na_vars, slansky=slansky).expr
     elif (alg == "SO" or alg in _EXCEPTIONAL_ALGEBRAS) and rk > 0:
-        adj_u += adjoint_character(
-            f"{fam}{rk}", na_vars, slansky=slansky
-        ).expr
+        adj_u += adjoint_character(f"{fam}{rk}", na_vars, slansky=slansky).expr
     return adj_u
 
 
@@ -461,9 +459,7 @@ def _node_rep_character(
             u1_fac = x_var ** (-q_eff) if alg == "U" else sp.Integer(1)
             if dim_n == 1:
                 return u1_fac
-            dyn = (
-                [2] + [0] * (rk - 1) if q_eff >= 0 else [0] * (rk - 1) + [2]
-            )
+            dyn = [2] + [0] * (rk - 1) if q_eff >= 0 else [0] * (rk - 1) + [2]
             if slansky:
                 dyn = list(dynkin_bourbaki_to_slansky(f"A{rk}", tuple(dyn)))
             return (
@@ -1194,8 +1190,8 @@ def _evaluate_hs_higgs(
                                 x_u ** (-q_det * dim_u) + x_u ** (q_det * dim_u)
                             )
                         elif alg_u == "SO":
-                            edge_expr += mult_s * 2 * (
-                                _W_ORTHO_SIGN if is_om_u else 1
+                            edge_expr += (
+                                mult_s * 2 * (_W_ORTHO_SIGN if is_om_u else 1)
                             )
                     elif q_eff > 1 or rep_s in (
                         "fundamental",
@@ -2302,10 +2298,14 @@ def _evaluate_hs_higgs_twisted_element(
                             x_u_s ** (-q_det * dim_u) + x_u_s ** (q_det * dim_u)
                         )
                     elif alg_u == "SO":
-                        edge_expr += mult_s * 2 * _scale_char(
-                            _W_ORTHO_SIGN if is_om_u else sp.Integer(1),
-                            na_u,
-                            d_u,
+                        edge_expr += (
+                            mult_s
+                            * 2
+                            * _scale_char(
+                                _W_ORTHO_SIGN if is_om_u else sp.Integer(1),
+                                na_u,
+                                d_u,
+                            )
                         )
                 elif q_eff > 1 or rep_s in ("fundamental", "antifundamental"):
                     q_f = q_eff if q_eff > 0 else 1
@@ -2676,9 +2676,10 @@ def _evaluate_hs_higgs_twisted_element(
             u_img = _apply_perm_l(u_a, l_he)
             target_b = idx_a
             for idx_b, (u_b, q_b, rep_b) in enumerate(legs0):
-                if (
-                    idx_b not in used_leg_b
-                    and (u_b, q_b, rep_b) == (u_img, q_a, rep_a)
+                if idx_b not in used_leg_b and (u_b, q_b, rep_b) == (
+                    u_img,
+                    q_a,
+                    rep_a,
                 ):
                     target_b = idx_b
                     used_leg_b.add(idx_b)
@@ -2711,11 +2712,7 @@ def _evaluate_hs_higgs_twisted_element(
             rk_a = dim_a - 1 if alg_a in ("U", "SU") else data_a.rank
             cyc_a = node_to_cycle[u_a]
             is_om_a = cyc_sector.get(cyc_a, 0) == 1
-            s_c = (
-                d_c * l_he
-                if data_a.is_flavor
-                else (d_c * l_he) // len(cyc_a)
-            )
+            s_c = d_c * l_he if data_a.is_flavor else (d_c * l_he) // len(cyc_a)
             vars_a = [v for v in na_a if isinstance(v, sp.Symbol)] + (
                 [x_a] if isinstance(x_a, sp.Symbol) else []
             )

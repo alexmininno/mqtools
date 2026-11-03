@@ -266,9 +266,7 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
                 )
             g_hash.add_edge(u, v, weight=w_attr)
         else:
-            edge_ch = _unpack_edge_channels(
-                w, u, v, nu.is_flavor, nv.is_flavor
-            )
+            edge_ch = _unpack_edge_channels(w, u, v, nu.is_flavor, nv.is_flavor)
             if len(edge_ch) == 1 and edge_ch[0][1] == edge_ch[0][2]:
                 mult, q_u, q_v = edge_ch[0]
                 w_attr = mult if q_u == 1 else f"{mult}_{q_u}_{q_v}"

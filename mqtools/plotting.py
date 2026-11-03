@@ -470,9 +470,7 @@ def _draw_self_loop(
                     "determinant": "det",
                 }.get(weight[3], weight[3])
                 w_str = (
-                    f"{weight[0]}x{short_rep}"
-                    if weight[0] > 1
-                    else short_rep
+                    f"{weight[0]}x{short_rep}" if weight[0] > 1 else short_rep
                 )
             elif len(weight) == 3:
                 w_str = (

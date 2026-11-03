@@ -666,9 +666,9 @@ class SeriesResult:
             algebra (str | None): Canonical Lie algebra identifier associated
                 with the series.
         """
-        asc_cache_from_list: (
-            list[tuple[int | sp.Rational, sp.Expr]] | None
-        ) = None
+        asc_cache_from_list: list[tuple[int | sp.Rational, sp.Expr]] | None = (
+            None
+        )
         if isinstance(expr, SeriesResult):
             if grading_var is None:
                 grading_var = expr.grading_var
@@ -762,11 +762,7 @@ class SeriesResult:
         self.algebra: str | None = algebra
         self._asc_terms_cache: (
             list[tuple[int | sp.Rational, sp.Expr]] | None | bool
-        ) = (
-            asc_cache_from_list
-            if asc_cache_from_list is not None
-            else False
-        )
+        ) = asc_cache_from_list if asc_cache_from_list is not None else False
 
     @classmethod
     def from_list(

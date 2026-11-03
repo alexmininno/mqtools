@@ -172,6 +172,9 @@ Unified entry point dispatching to Coulomb or Higgs branch evaluators (both stan
   - `max_flux`: Optional integer or `{node_id: M_i}` dict bounding magnetic fluxes on the Coulomb branch.
   - `decoupling_node`: Explicit gauge node ID where a $\mathrm{U}(1)$ flux is fixed to zero in unframed unitary quivers (`False` to disable automatic $\mathrm{U}(1)$ decoupling).
   - `double_charge`: If `True`, grades the Coulomb branch by $t^{2\Delta(\mathbf{m})}$.
+  - `num_cpus`: Number of in-process Numba worker threads (`numba.prange`) used to parallelize Dynamic Programming (leaf-peeling transfer matrices and active-frontier state transitions) and Depth-First Search (3-level flux decomposition and worker-bucketed reduction) across both full quivers and cut-vertex branches (for both `refined=False` and `refined=True`; see [Guide 18](../guides/18_parallel_hilbert_series.md)). Defaults to `1`.
+  - `force_dfs`: If `True`, bypasses Dynamic Programming and forces Depth-First Search on the Coulomb branch.
+  - `dp_width_threshold`, `dp_state_threshold`, `max_mem_gb`: Cutwidth, active-frontier state count, and free-memory thresholds controlling automatic DP vs. DFS routing.
   - `unrefine_nodes`: Sequence of node IDs whose fugacities are fixed to $1$.
   - `fugacities`: Optional custom fugacity dictionary or symbol sequence.
   - `ungauge_mode`: `"standard"` or `"fixed-charge"` (see [Guide 16](../guides/16_exotic_gauge_groups.md)).

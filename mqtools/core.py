@@ -245,8 +245,7 @@ def _resolve_algebra_rank_n(
         exp_rank, exp_n, exp_eps = _EXCEPTIONAL_SPECS[algebra]
         if epsilon is not None and epsilon not in (0, exp_eps):
             raise ValueError(
-                f"Invalid epsilon={epsilon} for {algebra} "
-                f"(expected {exp_eps})."
+                f"Invalid epsilon={epsilon} for {algebra} (expected {exp_eps})."
             )
         if rank is not None and rank not in (exp_rank, exp_n):
             raise ValueError(
@@ -588,8 +587,7 @@ class QuiverNode:
             return f"[{core}]" if self.is_flavor else core
         disp_alg = (
             self.global_form
-            if self.global_form
-            in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
+            if self.global_form in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
             else self.algebra
         )
         core = f"{disp_alg}({self.N})"
@@ -880,9 +878,7 @@ def _normalize_hyperedge_spec(
                 if raw_matter is None and "matter" in w_dict:
                     raw_matter = w_dict["matter"]
                 if raw_reps is None:
-                    raw_reps = w_dict.get(
-                        "reps", w_dict.get("representations")
-                    )
+                    raw_reps = w_dict.get("reps", w_dict.get("representations"))
             else:
                 if raw_mult is None and len(spec) >= 2:
                     raw_mult = spec[1]
@@ -1052,9 +1048,7 @@ class CoreQuiver:
             return
 
         u, v = int(edge[0]), int(edge[1])
-        weight = (
-            _normalize_json_edge_weight(edge[2]) if len(edge) > 2 else 1
-        )
+        weight = _normalize_json_edge_weight(edge[2]) if len(edge) > 2 else 1
         if u == v:
             self._add_or_merge_self_loop(u, weight)
             return
@@ -1090,9 +1084,7 @@ class CoreQuiver:
             if self.graph.has_edge(u_lo, u_hi):
                 old_w = self.graph.edges[u_lo, u_hi].get("weight", 1)
                 raw_ch.extend(
-                    _unpack_edge_channels(
-                        old_w, u_lo, u_hi, is_lo_f, is_hi_f
-                    )
+                    _unpack_edge_channels(old_w, u_lo, u_hi, is_lo_f, is_hi_f)
                 )
             for m_e, q_u, q_v in _unpack_edge_channels(
                 weight, u, v, is_u_f, is_v_f
@@ -1109,14 +1101,11 @@ class CoreQuiver:
             if len(merged_ch) == 1:
                 (q_lo, q_hi), m_e = next(iter(merged_ch.items()))
                 stored_w: Any = (
-                    m_e
-                    if (q_lo == 1 and q_hi == 1)
-                    else (m_e, q_lo, q_hi)
+                    m_e if (q_lo == 1 and q_hi == 1) else (m_e, q_lo, q_hi)
                 )
             else:
                 stored_w = tuple(
-                    (m_e, q_lo, q_hi)
-                    for (q_lo, q_hi), m_e in merged_ch.items()
+                    (m_e, q_lo, q_hi) for (q_lo, q_hi), m_e in merged_ch.items()
                 )
             self.graph.add_edge(u_lo, u_hi, weight=stored_w)
             return
@@ -1266,9 +1255,7 @@ class CoreQuiver:
             return None
         for u in norm["nodes"]:
             if u not in self.graph:
-                raise KeyError(
-                    f"Hyperedge references unknown node index {u}."
-                )
+                raise KeyError(f"Hyperedge references unknown node index {u}.")
         he_list: list[dict[str, Any]] = self.graph.graph.setdefault(
             "hyperedges", []
         )
@@ -1528,6 +1515,7 @@ class CoreQuiver:
         Returns:
             dict[str, Any]: JSON-serializable quiver dictionary.
         """
+
         def _json_val(v: Any) -> Any:
             """Recursively convert tuples and NumPy integers to JSON types.
 

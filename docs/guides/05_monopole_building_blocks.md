@@ -171,7 +171,7 @@ Furthermore, if several branches are graph-isomorphic (such as the symmetric leg
 
 `mqtools` provides five functions to inspect solver routing and cut-vertex factorization:
 
-- [`estimate_hs_complexity(quiver, max_flux=10, force_dfs=False, ...)`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity): Returns `False` when the solver routes to **Dynamic Programming (DP)** (leaf-peeling transfer matrices and active-frontier state tables) and `True` when it routes to **Depth-First Search (DFS)**.
+- [`estimate_hs_complexity(quiver, max_flux=10, force_dfs=False, ...)`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity): Returns `False` when the solver routes to **Dynamic Programming (DP)** (leaf-peeling transfer matrices and active-frontier state tables) and `True` when it routes to **Depth-First Search (DFS)**. Both the DP engine (`_dp_core_engine_parallel_numba`) and the DFS engine (`compute_dfs_parallel_*`) execute in parallel across `num_cpus` worker threads when `num_cpus > 1` (for both full quivers and cut-vertex branches; see [Guide 18](18_parallel_hilbert_series.md)).
 - [`find_cut_vertices(quiver)`](../reference/hilbert_series.md#mqtools.find_cut_vertices): Returns the `set[int]` of all articulation gauge node indices in the quiver.
 - [`get_best_cut_vertex(quiver)`](../reference/hilbert_series.md#mqtools.get_best_cut_vertex): Returns the gauge node index $c$ whose removal maximizes the number of disconnected branches.
 - [`decompose_branches(quiver, cut_vertex)`](../reference/hilbert_series.md#mqtools.decompose_branches): Returns `list[set[int]]` of node-ID sets for each branch attached to `cut_vertex` (each containing its gauge nodes, attached flavor nodes, and `cut_vertex`).

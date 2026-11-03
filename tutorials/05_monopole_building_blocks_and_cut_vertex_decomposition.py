@@ -440,10 +440,11 @@ assert q_ugly_2inst.coulomb_hs(order=2, warn=False)[1] == 6
 # decoupling_node=None, dp_width_threshold=5, dp_state_threshold=1000000)`:
 # - Returns `False` when the solver routes to **Dynamic Programming (DP)**
 #   (bottom-up leaf-peeling transfer matrices + active-frontier state-table
-#   elimination on trees and low-cutwidth graphs, even when the cumulative bit
+#   elimination on trees and low-cutwidth graphs, parallelized across
+#   `num_cpus` threads via `numba.prange`, even when the cumulative bit
 #   sum $\sum_u \lceil \log_2(|\Gamma_u| + 1) \rceil$ exceeds $64$ bits).
 # - Returns `True` when the solver routes to **Depth-First Search (DFS)**
-#   (parallelizable across `num_cpus` threads via `numba.prange`), triggered
+#   (also parallelized across `num_cpus` threads via `numba.prange`), triggered
 #   whenever `force_dfs=True`, the cyclic-core active frontier cutwidth exceeds
 #   `dp_width_threshold`, the estimated active-frontier state count exceeds
 #   `dp_state_threshold`, or the peak active-frontier bit width exceeds $62$

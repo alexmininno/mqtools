@@ -94,9 +94,7 @@ def _exceptional_e_data(
         mu = w_queue.pop()
         for i in range(r):
             if mu[i] != 0:
-                nxt = tuple(
-                    mu[j] - mu[i] * int(a_mat[i, j]) for j in range(r)
-                )
+                nxt = tuple(mu[j] - mu[i] * int(a_mat[i, j]) for j in range(r))
                 if nxt not in weights:
                     weights.add(nxt)
                     w_queue.append(nxt)
@@ -251,10 +249,7 @@ def _exceptional_numba_flux_row(
             return (0,) * 124
         pos_roots, _, _, _ = _exceptional_e_data("E8")
         return (
-            *(
-                sum(rt[k] * int(m_vec[k]) for k in range(8))
-                for rt in pos_roots
-            ),
+            *(sum(rt[k] * int(m_vec[k]) for k in range(8)) for rt in pos_roots),
             0,
             0,
             0,
@@ -1444,9 +1439,7 @@ def _generate_weyl_chamber_fluxes(
                     if (buf7[1] + buf7[4] + buf7[6]) % 2 == 0:
                         res_e7.append(tuple(scale * x for x in buf7))
                     return
-                hi_i = (
-                    0 if (fix_last_zero and idx == 6) else rem_b // c_e7[idx]
-                )
+                hi_i = 0 if (fix_last_zero and idx == 6) else rem_b // c_e7[idx]
                 for v in range(hi_i, -1, -1):
                     buf7[idx] = v
                     _rec_e7(idx + 1, rem_b - v * c_e7[idx])
@@ -1469,9 +1462,7 @@ def _generate_weyl_chamber_fluxes(
                 if idx == 8:
                     res_e8.append(tuple(scale * x for x in buf8))
                     return
-                hi_i = (
-                    0 if (fix_last_zero and idx == 7) else rem_b // c_e8[idx]
-                )
+                hi_i = 0 if (fix_last_zero and idx == 7) else rem_b // c_e8[idx]
                 for v in range(hi_i, -1, -1):
                     buf8[idx] = v
                     _rec_e8(idx + 1, rem_b - v * c_e8[idx])
@@ -1699,9 +1690,7 @@ def _order_nodes_for_dp(
 
     while len(remaining) > 1:
         leaf_candidates = [
-            u
-            for u in remaining
-            if u != root and len(adj[u] & remaining) <= 1
+            u for u in remaining if u != root and len(adj[u] & remaining) <= 1
         ]
         if not leaf_candidates:
             break
@@ -1849,11 +1838,7 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                     q_abs = max(1, abs(q_self))
                     factor_f = 2 if alg in ("SO", "USp") else 1
                     term1_l_2x += (
-                        2
-                        * mult
-                        * q_abs
-                        * factor_f
-                        * sum(abs(x) for x in m_vec)
+                        2 * mult * q_abs * factor_f * sum(abs(x) for x in m_vec)
                     )
                 elif alg in ("U", "SU") and rep == "antisymmetric":
                     asym_sum = sum(
@@ -1895,11 +1880,7 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                         w, node_idx, flavor_n, node_data.is_flavor, True
                     ):
                         term1_l_2x += (
-                            sd_scale
-                            * mult
-                            * abs(q_node)
-                            * f_n
-                            * fund_abs_sum
+                            sd_scale * mult * abs(q_node) * f_n * fund_abs_sum
                         )
                 else:
                     eff_f_n = (
@@ -2010,9 +1991,7 @@ def _resolve_per_node_max_flux(
         "fixed_charge",
     )
     base_flux = (
-        2 * base_order
-        if (quality == "Ugly" or is_fixed_charge)
-        else base_order
+        2 * base_order if (quality == "Ugly" or is_fixed_charge) else base_order
     )
     abs_ratios, _, components = _compute_gauge_lacing_ratios(quiver)
     hyperedges = _get_quiver_hyperedges(quiver)
@@ -2145,9 +2124,7 @@ def _select_auto_decoupling_node(quiver) -> int | bool:
     if prim_long:
         candidates = prim_long
     else:
-        ratio_one = [
-            u for u in pool if abs_ratios.get(u, Fraction(1, 1)) == 1
-        ]
+        ratio_one = [u for u in pool if abs_ratios.get(u, Fraction(1, 1)) == 1]
         candidates = ratio_one if ratio_one else pool
 
     cv_best = get_best_cut_vertex(quiver)
@@ -2285,11 +2262,7 @@ def estimate_hs_complexity(
         algebra = getattr(node_u, "algebra", "U")
         flux_len = node_u.N if algebra == "SU" else rank
         mf_u = flux_bound_map.get(u, 10)
-        n_val = (
-            getattr(node_u, "N", 2 * rank)
-            if algebra == "SO"
-            else None
-        )
+        n_val = getattr(node_u, "N", 2 * rank) if algebra == "SO" else None
         f_list = _generate_weyl_chamber_fluxes(
             algebra=algebra,
             flux_len=flux_len,
@@ -2586,9 +2559,7 @@ def _resolve_half_integer_coset(
                         elif abs(q_self) > 1 and abs(q_self) % 2 == 1:
                             pinned_zero.add(u)
         elif u in gauge_set and v in gauge_set:
-            for mult, q_u, q_v in _unpack_edge_channels(
-                w, u, v, False, False
-            ):
+            for mult, q_u, q_v in _unpack_edge_channels(w, u, v, False, False):
                 if mult <= 0:
                     continue
                 pu, pv = abs(q_u) % 2, abs(q_v) % 2

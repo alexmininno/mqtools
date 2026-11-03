@@ -330,9 +330,7 @@ def _eval_coulomb_sector_with_constraints(
             ungauge_mode=ungauge_mode,
             _charge_conj_nodes=cc_set,
         )
-        deg_buckets = _extract_refined_deg_buckets(
-            expr, t_sym, z_sym_to_node
-        )
+        deg_buckets = _extract_refined_deg_buckets(expr, t_sym, z_sym_to_node)
         return _project_and_dress_lattice_constraints(
             deg_buckets,
             constraints,
@@ -490,11 +488,7 @@ def _eval_coulomb_sector_with_constraints(
                         zk_sum = (
                             zk1
                             if not zk2
-                            else (
-                                zk2
-                                if not zk1
-                                else tuple(sorted(zk1 + zk2))
-                            )
+                            else (zk2 if not zk1 else tuple(sorted(zk1 + zk2)))
                         )
                         k_out = (tau_sum, zk_sum)
                         nv = out_d.get(k_out, sp.Integer(0)) + c1 * c2

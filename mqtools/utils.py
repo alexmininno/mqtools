@@ -499,9 +499,7 @@ def _format_quiver_str(quiver: Any) -> str:
                     f"{u}:{quiver.graph.nodes[u]['data'].label}"
                     for u in nodes_tup
                 )
-                edge_parts.append(
-                    f"hyperedge[{matter}, x{mult}]({leg_str})"
-                )
+                edge_parts.append(f"hyperedge[{matter}, x{mult}]({leg_str})")
                 continue
             u, v, w = edge
             nd_u = quiver.graph.nodes[u]["data"]

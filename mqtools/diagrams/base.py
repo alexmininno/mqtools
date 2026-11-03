@@ -869,8 +869,7 @@ class BaseDiagram:
             hb_v = _dim_hb(self.theory_store[n], warn=False)
             hb_s = "N/A" if hb_v is None else str(hb_v)
             min_parts.append(
-                f"Q{n} (dim_CB={self.theory_store[n].dim_cb()}, "
-                f"dim_HB={hb_s})"
+                f"Q{n} (dim_CB={self.theory_store[n].dim_cb()}, dim_HB={hb_s})"
             )
         min_str = ", ".join(min_parts)
         lines = [
