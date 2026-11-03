@@ -937,7 +937,7 @@ class CoreQuiver:
                 )
             self.graph.add_node(i, data=qnode)
 
-        from .physics import _unpack_edge_channels, _unpack_self_loop_channels
+        from .physics import _unpack_edge_channels
 
         for edge in edges_list:
             if isinstance(edge, dict) or (
@@ -951,83 +951,7 @@ class CoreQuiver:
             u, v = edge[0], edge[1]
             weight = edge[2] if len(edge) > 2 else 1
             if u == v:
-                u_alg = (
-                    self.graph.nodes[u]["data"].algebra
-                    if u in self.graph
-                    else None
-                )
-                is_multi_self = (
-                    isinstance(weight, (tuple, list))
-                    and len(weight) > 0
-                    and all(
-                        isinstance(item, (tuple, list, dict))
-                        for item in weight
-                    )
-                )
-                if self.graph.has_edge(u, u) or is_multi_self:
-                    raw_self: list[tuple[int, int, str | None, bool]] = []
-                    if self.graph.has_edge(u, u):
-                        old_w = self.graph.edges[u, u].get("weight", 1)
-                        raw_self.extend(
-                            _unpack_self_loop_channels(old_w, u_alg)
-                        )
-                    raw_self.extend(_unpack_self_loop_channels(weight, u_alg))
-                    merged_self: dict[
-                        tuple[int, str | None, bool], int
-                    ] = {}
-                    for m_s, q_s, rep_s, tr_s in raw_self:
-                        if m_s > 0:
-                            key_s = (q_s, rep_s, tr_s)
-                            merged_self[key_s] = (
-                                merged_self.get(key_s, 0) + m_s
-                            )
-                    if not merged_self:
-                        continue
-                    if len(merged_self) == 1:
-                        (q_s, rep_s, tr_s), m_s = next(
-                            iter(merged_self.items())
-                        )
-                        if tr_s:
-                            weight = (m_s, q_s, q_s, rep_s, True)
-                        elif rep_s is not None:
-                            weight = (m_s, q_s, q_s, rep_s)
-                        elif q_s != 1:
-                            weight = (m_s, q_s, q_s)
-                        else:
-                            weight = m_s
-                    else:
-                        weight = tuple(
-                            (m_s, q_s, q_s, rep_s, True)
-                            if tr_s
-                            else (
-                                (m_s, q_s, q_s, rep_s)
-                                if rep_s is not None
-                                else (m_s, q_s, q_s)
-                            )
-                            for (q_s, rep_s, tr_s), m_s in merged_self.items()
-                        )
-                    self.graph.add_edge(u, u, weight=weight)
-                elif isinstance(weight, dict) or (
-                    isinstance(weight, tuple)
-                    and len(weight) >= 2
-                    and (isinstance(weight[1], str) or len(weight) >= 4)
-                ):
-                    mult, q_s, rep_s, tr_s = _unpack_self_loop_channels(
-                        weight, u_alg
-                    )[0]
-                    if mult <= 0:
-                        continue
-                    if tr_s:
-                        weight = (mult, q_s, q_s, rep_s, True)
-                    elif rep_s is not None:
-                        weight = (mult, q_s, q_s, rep_s)
-                    elif q_s != 1:
-                        weight = (mult, q_s, q_s)
-                    else:
-                        weight = mult
-                    self.graph.add_edge(u, u, weight=weight)
-                elif isinstance(weight, tuple) or weight > 0:
-                    self.graph.add_edge(u, u, weight=weight)
+                self._add_or_merge_self_loop(u, weight)
                 continue
 
             is_multi_edge = (
@@ -1226,6 +1150,122 @@ class CoreQuiver:
                 matter=eff_matter,
                 reps=reps,
             )
+        return self
+
+    def _add_or_merge_self_loop(self, u: int, weight: Any) -> None:
+        """Add or merge a self-loop weight specification onto node `u`.
+
+        Args:
+            u (int): Target node index in `self.graph`.
+            weight (Any): Self-loop multiplicity, tuple, channel list, or
+                dictionary specification.
+
+        Raises:
+            KeyError: If `u` is not a node in `self.graph`.
+        """
+        if u not in self.graph:
+            raise KeyError(f"Self-loop references unknown node index {u}.")
+        from .physics import _unpack_self_loop_channels
+
+        u_alg = self.graph.nodes[u]["data"].algebra
+        raw_channels: list[tuple[int, int, str | None, bool]] = []
+        if self.graph.has_edge(u, u):
+            old_w = self.graph.edges[u, u].get("weight", 1)
+            raw_channels.extend(_unpack_self_loop_channels(old_w, u_alg))
+        raw_channels.extend(_unpack_self_loop_channels(weight, u_alg))
+        merged_self: dict[tuple[int, str | None, bool], int] = {}
+        for m_c, q_c, rep_c, tr_c in raw_channels:
+            if m_c > 0:
+                key_c = (abs(q_c) if q_c != 0 else 1, rep_c, tr_c)
+                merged_self[key_c] = merged_self.get(key_c, 0) + m_c
+        if not merged_self:
+            return
+        if len(merged_self) == 1:
+            (q_c, rep_c, tr_c), m_c = next(iter(merged_self.items()))
+            if q_c == 1 and rep_c is None and not tr_c:
+                stored_self: Any = m_c
+            elif rep_c is None and not tr_c:
+                stored_self = (m_c, q_c)
+            elif not tr_c:
+                stored_self = (m_c, q_c, rep_c)
+            else:
+                stored_self = (m_c, q_c, rep_c or "adjoint", True)
+        else:
+            stored_self = tuple(
+                (m_c, q_c, rep_c, tr_c) if tr_c else (m_c, q_c, rep_c)
+                for (q_c, rep_c, tr_c), m_c in merged_self.items()
+            )
+        self.graph.add_edge(u, u, weight=stored_self)
+
+    def add_matter(
+        self,
+        node: int,
+        rep: str = "adjoint",
+        count: int = 1,
+        *,
+        charge: int = 1,
+        traceless: bool = False,
+        flavor_algebra: str = "U",
+    ) -> CoreQuiver:
+        """Attach `count` hypermultiplets in representation `rep` to `node`.
+
+        For single-node rank-2 or abelian representations (`"adjoint"`,
+        `"antisymmetric"`, `"symmetric"`, `"determinant"`), merges the matter
+        channel into the self-loop on `(node, node)`. For `"fundamental"` or
+        `"antifundamental"`, appends a new flavor node `[flavor_algebra(count)]`
+        linked to `node`.
+
+        Args:
+            node (int): Target gauge node index in `self.graph`.
+            rep (str, optional): Representation identifier (`"adjoint"` /
+                `"adj"`, `"antisymmetric"` / `"asym"`, `"symmetric"` /
+                `"sym"`, `"determinant"` / `"det"`, `"fundamental"` /
+                `"fund"`, or `"antifundamental"` / `"antifund"`). Defaults to
+                `"adjoint"`.
+            count (int, optional): Number of hypermultiplets `>= 1` to add.
+                Defaults to 1.
+            charge (int, optional): Abelian or U(1) baryonic charge `q` of the
+                hypermultiplet channel. Defaults to 1.
+            traceless (bool, optional): If True, removes the neutral trace
+                singlet from `"adjoint"`, `"antisymmetric"`, or `"symmetric"`
+                self-loop channels. Defaults to False.
+            flavor_algebra (str, optional): Flavor node algebra (`"U"`,
+                `"SO"`, `"USp"`) used when `rep` is `"fundamental"` or
+                `"antifundamental"`. Defaults to `"U"`.
+
+        Returns:
+            CoreQuiver: `self` for method chaining.
+
+        Raises:
+            KeyError: If `node` is not in `self.graph`.
+            ValueError: If `count <= 0` or `rep` is not recognized.
+        """
+        if node not in self.graph:
+            raise KeyError(f"Node index {node} not found in quiver.")
+        mult = int(count)
+        if mult <= 0:
+            raise ValueError(
+                f"Matter multiplicity count must be positive, got {count}."
+            )
+        norm_rep = _canonicalize_hyperedge_rep(rep)
+        q_val = int(charge)
+        if norm_rep in ("fundamental", "antifundamental"):
+            f_idx = max(self.graph.nodes(), default=-1) + 1
+            fnode = QuiverNode(N=mult, is_flavor=True, algebra=flavor_algebra)
+            self.graph.add_node(f_idx, data=fnode)
+            q_edge = -abs(q_val) if norm_rep == "antifundamental" else q_val
+            w_edge: Any = 1 if q_edge == 1 else (1, q_edge, 1)
+            self.graph.add_edge(node, f_idx, weight=w_edge)
+            return self
+        self._add_or_merge_self_loop(
+            node,
+            {
+                "mult": mult,
+                "q": q_val,
+                "rep": norm_rep,
+                "traceless": bool(traceless),
+            },
+        )
         return self
 
     @property

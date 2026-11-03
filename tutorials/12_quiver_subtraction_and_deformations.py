@@ -1,7 +1,7 @@
-"""Tutorial 10: Quiver subtraction, deformations, FI flows, and quotients."""
+"""Tutorial 12: Quiver subtraction, deformations, FI flows, and quotients."""
 
 # %% [markdown]
-# # Tutorial 10: Quiver Subtraction, Deformations, FI Flows, and Quotients
+# # Tutorial 12: Quiver Subtraction, Deformations, FI Flows, and Quotients
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python tutorials/10_quiver_subtraction_and_deformations.py
+# > uv run python tutorials/12_quiver_subtraction_and_deformations.py
 # > ```
 #
 # ## 1. Induced Subquivers as First-Class `Quiver` Objects

@@ -165,13 +165,12 @@ def _parse_single_node_token(
     from .core import QuiverNode
     from .physics import _normalize_self_loop_rep
 
-    m = _NODE_WITH_LOOP_RE.match(token)
-    if not m:
-        raise ValueError(f"Invalid node token {token!r} in quiver string.")
-    core = m.group("core").strip()
-    if m.group("at") is None:
-        loop_weight: Any = 0
-    else:
+    loop_channels: list[Any] = []
+    cur = token.strip()
+    while "@" in cur:
+        m = _NODE_WITH_LOOP_RE.match(cur)
+        if not m or m.group("at") is None:
+            raise ValueError(f"Invalid node token {token!r} in quiver string.")
         m1 = m.group("loop_m1") or ""
         m2 = m.group("loop_m2") or ""
         if m1 and m2:
@@ -180,9 +179,23 @@ def _parse_single_node_token(
         mult = int(m_str) if m_str else 1
         rep_raw = m.group("loop_rep")
         if rep_raw:
-            loop_weight = (mult, 1, 1, _normalize_self_loop_rep(rep_raw))
+            loop_channels.append(
+                (mult, 1, 1, _normalize_self_loop_rep(rep_raw))
+            )
         else:
-            loop_weight = mult
+            loop_channels.append(mult)
+        cur = m.group("core").strip()
+    loop_channels.reverse()
+    core = cur
+    if not loop_channels:
+        loop_weight: Any = 0
+    elif len(loop_channels) == 1:
+        loop_weight = loop_channels[0]
+    else:
+        loop_weight = tuple(
+            (ch, 1, "adjoint") if isinstance(ch, int) else (ch[0], ch[1], ch[3])
+            for ch in loop_channels
+        )
 
     inline_flavor = None
     m_flav = _INLINE_FLAVOR_RE.match(core)
@@ -258,9 +271,12 @@ def _parse_quiver_string(
         cur_node_id = len(nodes)
         nodes.append(node)
         chain_ids.append(cur_node_id)
-        if (isinstance(loop_w, tuple) and loop_w[0] > 0) or (
-            isinstance(loop_w, int) and loop_w > 0
-        ):
+        if isinstance(loop_w, tuple) and len(loop_w) > 0:
+            if isinstance(loop_w[0], tuple):
+                edges.append((cur_node_id, cur_node_id, loop_w))
+            elif loop_w[0] > 0:
+                edges.append((cur_node_id, cur_node_id, loop_w))
+        elif isinstance(loop_w, int) and loop_w > 0:
             edges.append((cur_node_id, cur_node_id, loop_w))
         if flav_node is not None:
             inline_flavors.append((cur_node_id, flav_node))

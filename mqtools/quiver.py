@@ -174,6 +174,58 @@ class Quiver(CoreQuiver):
         self.compute_connection()
         return self
 
+    def add_matter(
+        self,
+        node: int,
+        rep: str = "adjoint",
+        count: int = 1,
+        *,
+        charge: int = 1,
+        traceless: bool = False,
+        flavor_algebra: str = "U",
+    ) -> Quiver:
+        """Attach `count` hypermultiplets in representation `rep` to `node`.
+
+        For single-node rank-2 or abelian representations (`"adjoint"`,
+        `"antisymmetric"`, `"symmetric"`, `"determinant"`), merges the matter
+        channel into the self-loop on `(node, node)`. For `"fundamental"` or
+        `"antifundamental"`, appends a new flavor node `[flavor_algebra(count)]`
+        linked to `node`. Automatically refreshes node excess numbers and
+        connected components.
+
+        Args:
+            node (int): Target gauge node index in `self.graph`.
+            rep (str, optional): Representation identifier (`"adjoint"` /
+                `"adj"`, `"antisymmetric"` / `"asym"`, `"symmetric"` /
+                `"sym"`, `"determinant"` / `"det"`, `"fundamental"` /
+                `"fund"`, or `"antifundamental"` / `"antifund"`). Defaults to
+                `"adjoint"`.
+            count (int, optional): Number of hypermultiplets `>= 1` to add.
+                Defaults to 1.
+            charge (int, optional): Abelian or U(1) baryonic charge `q` of the
+                hypermultiplet channel. Defaults to 1.
+            traceless (bool, optional): If True, removes the neutral trace
+                singlet from `"adjoint"`, `"antisymmetric"`, or `"symmetric"`
+                self-loop channels. Defaults to False.
+            flavor_algebra (str, optional): Flavor node algebra (`"U"`,
+                `"SO"`, `"USp"`) used when `rep` is `"fundamental"` or
+                `"antifundamental"`. Defaults to `"U"`.
+
+        Returns:
+            Quiver: `self` with updated excess numbers and connectivity.
+        """
+        super().add_matter(
+            node,
+            rep=rep,
+            count=count,
+            charge=charge,
+            traceless=traceless,
+            flavor_algebra=flavor_algebra,
+        )
+        self.compute_excess()
+        self.compute_connection()
+        return self
+
     @classmethod
     def from_string(
         cls, spec: str, strict: bool = False, graph_type: str = "A"
@@ -2324,6 +2376,51 @@ class Quiver(CoreQuiver):
             str: HTML table markup of the quiver properties.
         """
         return utils._format_quiver_html(self)
+
+
+def add_matter(
+    quiver: Quiver,
+    node: int,
+    rep: str = "adjoint",
+    count: int = 1,
+    *,
+    charge: int = 1,
+    traceless: bool = False,
+    flavor_algebra: str = "U",
+) -> Quiver:
+    """Attach `count` hypermultiplets in representation `rep` to `node` on `quiver`.
+
+    Functional wrapper around `Quiver.add_matter`.
+
+    Args:
+        quiver (Quiver): Target `Quiver` instance to mutate and return.
+        node (int): Target gauge node index in `quiver.graph`.
+        rep (str, optional): Representation identifier (`"adjoint"` / `"adj"`,
+            `"antisymmetric"` / `"asym"`, `"symmetric"` / `"sym"`,
+            `"determinant"` / `"det"`, `"fundamental"` / `"fund"`, or
+            `"antifundamental"` / `"antifund"`). Defaults to `"adjoint"`.
+        count (int, optional): Number of hypermultiplets `>= 1` to add.
+            Defaults to 1.
+        charge (int, optional): Abelian or U(1) baryonic charge `q` of the
+            hypermultiplet channel. Defaults to 1.
+        traceless (bool, optional): If True, removes the neutral trace singlet
+            from `"adjoint"`, `"antisymmetric"`, or `"symmetric"` self-loop
+            channels. Defaults to False.
+        flavor_algebra (str, optional): Flavor node algebra (`"U"`, `"SO"`,
+            `"USp"`) used when `rep` is `"fundamental"` or `"antifundamental"`.
+            Defaults to `"U"`.
+
+    Returns:
+        Quiver: `quiver` with updated excess numbers and connectivity.
+    """
+    return quiver.add_matter(
+        node,
+        rep=rep,
+        count=count,
+        charge=charge,
+        traceless=traceless,
+        flavor_algebra=flavor_algebra,
+    )
 
 
 from . import analysis, physics, plotting, utils  # noqa: E402

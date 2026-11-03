@@ -1,7 +1,7 @@
-"""Tutorial 09: Nilpotent orbits, Spaltenstein duality, and T_rho^sigma[G]."""
+"""Tutorial 11: Nilpotent orbits, Spaltenstein duality, and T_rho^sigma[G]."""
 
 # %% [markdown]
-# # Tutorial 09: Nilpotent Orbits and $T_\rho^\sigma[G]$ Theories
+# # Tutorial 11: Nilpotent Orbits and $T_\rho^\sigma[G]$ Theories
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python tutorials/09_nilpotent_orbits_and_t_rho_sigma_theories.py
+# > uv run python tutorials/11_nilpotent_orbits_and_t_rho_sigma_theories.py
 # > ```
 #
 # ## 1. Classical & Exceptional Nilpotent Orbit Catalogs

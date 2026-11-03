@@ -1,7 +1,7 @@
-"""Tutorial 04: Monopole building blocks and cut-vertex decomposition."""
+"""Tutorial 05: Monopole building blocks and cut-vertex decomposition."""
 
 # %% [markdown]
-# # Tutorial 04: Monopole Building Blocks and Cut-Vertex Decomposition
+# # Tutorial 05: Monopole Building Blocks and Cut-Vertex Decomposition
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -12,7 +12,7 @@
 # > To execute the companion script from the terminal, run:
 # > ```bash
 # > uv run python \
-# >   tutorials/04_monopole_building_blocks_and_cut_vertex_decomposition.py
+# >   tutorials/05_monopole_building_blocks_and_cut_vertex_decomposition.py
 # > ```
 #
 # The high-level Coulomb branch evaluator `q.coulomb_hs(...)` (and

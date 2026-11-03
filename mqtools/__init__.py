@@ -268,7 +268,7 @@ from .physics import (
 )
 from .plotting import plot_quiver, plot_quivers
 from .queue import DiskQueue, disk_queue
-from .quiver import Quiver
+from .quiver import Quiver, add_matter
 from .utils import (
     MqtoolsWarning,
     dual_partition,
@@ -334,6 +334,7 @@ __all__ = [
     "UnitaryQuotientSubtraction",
     "_ParametrizedSpecialEmbeddings",
     "_repsum_to_slansky",
+    "add_matter",
     "adjoint_character",
     "adjoint_group",
     "adjoint_highest_weight",

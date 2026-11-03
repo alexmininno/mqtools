@@ -1,7 +1,7 @@
-"""Tutorial 08: Global symmetry identification, characters, and HWGs."""
+"""Tutorial 10: Global symmetry identification, characters, and HWGs."""
 
 # %% [markdown]
-# # Tutorial 08: Global Symmetry Identification, Characters, and HWGs
+# # Tutorial 10: Global Symmetry Identification, Characters, and HWGs
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python tutorials/08_global_symmetry_identification_and_characters.py
+# > uv run python tutorials/10_global_symmetry_identification_and_characters.py
 # > ```
 #
 # ## 1. Weyl Characters, Star Products, and Weight-Space Extraction

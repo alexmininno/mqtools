@@ -1,7 +1,7 @@
-"""Tutorial 06: Wreathing and discrete quotients."""
+"""Tutorial 07: Wreathing and discrete quotients."""
 
 # %% [markdown]
-# # Tutorial 06: Wreathing and Discrete Quotients
+# # Tutorial 07: Wreathing and Discrete Quotients
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python tutorials/06_wreathing_and_discrete_quotients.py
+# > uv run python tutorials/07_wreathing_and_discrete_quotients.py
 # > ```
 #
 # When a $3\text{d}$ $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$ admits a
@@ -726,182 +726,4 @@ q_sym_framed.plot(
     font_size=8,
 )
 
-
-# %% [markdown]
-# ## Block 4: Wreathing Exceptional and Disconnected Orthogonal Quivers
-#
-# ### 4.1 Wreathing Exceptional Quivers (`G2`, `F4`) on Coulomb & Higgs
-#
-# Both the Pólya-augmented Coulomb-branch monopole engine and the cycle-index
-# Molien--Weyl Higgs-branch engine support **exceptional gauge nodes**
-# (`G2`, `F4`, `E6`, `E7`, `E8`) under diagram automorphisms $\Gamma \le
-# \operatorname{Aut}(\mathcal{Q})$:
-#
-# 1. **Coulomb branch (`G2 - [USp(10)] - G2` and `F4 - [U(3)] - F4`)**:
-#    When two identical exceptional legs meet at a central flavor node, the
-#    $\mathbb{Z}_2$ reflection swaps the two exceptional gauge nodes. On the
-#    identity element $e \in \mathbb{Z}_2$, the two legs vary independently as
-#    $\operatorname{HS}_C(t)^2$; on the transposition $\tau = (0, 2)$, the two
-#    coweight tuples are locked ($m^{(0)} = m^{(2)}$), contributing
-#    $\operatorname{HS}_C(t^2)$ so that the wreathed Coulomb branch evaluates to
-#    the exact symmetric square
-#    $$\operatorname{HS}_{\mathcal{C}}^{\mathbb{Z}_2}(t)
-#    = \frac{1}{2}\Big(\operatorname{HS}_{\mathcal{C}}(t)^2
-#      + \operatorname{HS}_{\mathcal{C}}(t^2)\Big).$$
-# 2. **Higgs branch (`G2 - [U(2)] - G2`)**:
-#    On the non-trivial $2$-cycle $\tau = (0, 2)$, the two `G2` gauge nodes
-#    fuse into a single `G2` Weyl integral at doubled fugacity power $t^2$,
-#    projecting onto $\mathbb{Z}_2$-symmetric gauge-invariant mesons and
-#    `G2`-invariant contractions.
-
-# %%
-# 1. Z2-wreathed Coulomb branch on symmetric G2 and F4 quivers
-q_g2_sym = Quiver("G2 - [USp(10)] - G2")
-hs_g2_id = q_g2_sym.wreathed_hs("1", branch="coulomb", order=4)
-hs_g2_z2 = q_g2_sym.wreathed_hs("Z2", branch="coulomb", order=4)
-
-q_f4_sym = Quiver("F4 - [U(3)] - F4")
-hs_f4_id = q_f4_sym.wreathed_hs("1", branch="coulomb", order=4)
-hs_f4_z2 = q_f4_sym.wreathed_hs("Z2", branch="coulomb", order=4)
-
-print("1. Wreathed Exceptional Gauge Quivers on the Coulomb Branch (order=4):")
-print("  G2 - [USp(10)] - G2 [Gamma=1]  :", hs_g2_id)
-print("  G2 - [USp(10)] - G2 [Gamma=Z2] :", hs_g2_z2)
-print("  F4 - [U(3)] - F4    [Gamma=1]  :", hs_f4_id)
-print("  F4 - [U(3)] - F4    [Gamma=Z2] :", hs_f4_z2)
-assert hs_g2_id.to_list() == [1, 0, 2, 0, 5]
-assert hs_g2_z2.to_list() == [1, 0, 1, 0, 3]
-assert hs_f4_id.to_list() == [1, 0, 4, 2, 12]
-assert hs_f4_z2.to_list() == [1, 0, 2, 1, 7]
-
-# 2. Z2-wreathed Higgs branch on G2 - [U(2)] - G2
-q_g2_hb_sym = Quiver("G2 - [U(2)] - G2")
-hb_g2_id = q_g2_hb_sym.wreathed_hs("1", branch="higgs", order=2)
-hb_g2_z2 = q_g2_hb_sym.wreathed_hs("Z2", branch="higgs", order=2)
-print("\n2. Wreathed G2 - [U(2)] - G2 on the Higgs Branch (order=2):")
-print("  G2 - [U(2)] - G2 [Gamma=1]  :", hb_g2_id)
-print("  G2 - [U(2)] - G2 [Gamma=Z2] :", hb_g2_z2)
-assert hb_g2_id.to_list() == [1, 0, 20, 8, 200]
-assert hb_g2_z2.to_list() == [1, 0, 10, 4, 105]
-
-
-# %% [markdown]
-# ### 4.2 Wreathing Disconnected Orthogonal Quivers & `Pin+` Quotients
-#
-# Wreathed Hilbert series also compose cleanly with disconnected orthogonal
-# global forms (`O`, `O+`, `O-`, `Pin+`, `Pin-`), and `coulomb_hs(...,
-# half_integer=True)` evaluates simultaneous `Pin±(2r)` and diagonal
-# $\mathbb{Z}_2$ half-integer quotients (`arXiv:2505.03875` eqs. 5.83--5.85),
-# where charge conjugation $\mathbb{Z}_2^C$ exchanges the two half-integer
-# $\text{Spin}(2r)$ cosets $S^+ \leftrightarrow S^-$ and divides the
-# half-integer sector by $2^{\#\{\text{shifted Pin nodes}\}}$.
-
-# %%
-# 1. Z2-wreathed Coulomb branch on (O+(2)) - (USp(2))([SO(2)]) - (O+(2))
-q_o2p_sym = Quiver("(O+(2)) - (USp(2))([SO(2)]) - (O+(2))")
-cb_o2p_id = q_o2p_sym.wreathed_hs("1", branch="coulomb", order=3)
-cb_o2p_z2 = q_o2p_sym.wreathed_hs("Z2", branch="coulomb", order=3)
-print("1. Wreathed (O+(2)) - (USp(2))([SO(2)]) - (O+(2)) Coulomb (order=3):")
-print("  [Gamma=1]  :", cb_o2p_id)
-print("  [Gamma=Z2] :", cb_o2p_z2)
-assert cb_o2p_id.to_list() == [1, 3, 24, 72]
-assert cb_o2p_z2.to_list() == [1, 2, 15, 41]
-
-# 2. Z2-wreathed Higgs branch on O(2) - [USp(2)] - O(2)
-q_o2_sym = Quiver("O(2) - [USp(2)] - O(2)")
-hb_o2_id = q_o2_sym.wreathed_hs("1", branch="higgs", order=4)
-hb_o2_z2 = q_o2_sym.wreathed_hs("Z2", branch="higgs", order=4)
-print("\n2. Wreathed O(2) - [USp(2)] - O(2) Higgs Branch (order=4):")
-print("  [Gamma=1]  :", hb_o2_id)
-print("  [Gamma=Z2] :", hb_o2_z2)
-assert hb_o2_id.to_list() == [1, 6, 19, 44, 85]
-assert hb_o2_z2.to_list() == [1, 3, 11, 22, 45]
-
-# 3. Pin+(4) vs O+(4) coupled to [USp(6)] on the Coulomb branch
-q_pin4 = Quiver("[USp(6)] - (Pin+(4))")
-q_op4 = Quiver("[USp(6)] - (O+(4))")
-cb_pin4 = q_pin4.coulomb_hs(order=4)
-cb_op4 = q_op4.coulomb_hs(order=4)
-print("\n3. Pin+(4) vs O+(4) Coupled to [USp(6)] (Coulomb, order=4):")
-print("  [USp(6)] - (Pin+(4)) :", cb_pin4)
-print("  [USp(6)] - (O+(4))   :", cb_op4)
-assert cb_pin4.to_list() == [1, 0, 2, 1, 6]
-assert cb_op4.to_list() == [1, 1, 3, 4, 9]
-
-# %% [markdown]
-# ### 4.3 Coulomb-Branch `discrete_gauging` & Wreathed Hyperedges
-#
-# In addition to diagram-automorphism wreathing (`q.wreathed_hs(subgroup, ...)`)
-# and Higgs-branch flavor Molien integration (`hs.integrate(group, ...)` in
-# Tutorial 05), `q.coulomb_hs(..., discrete_gauging=...)` implements
-# **Coulomb-branch charge-conjugation discrete gauging** (`arXiv:2610.37766`
-# Sec. 3.3, `arXiv:2203.16550`, `arXiv:2206.05362`):
-#
-# - Given `discrete_gauging={"nodes": [...], "flavour_node": f,
-#   "half_hyper_count": k}` (or a shorthand node list `discrete_gauging=[...]`),
-#   the monopole formula averages $\frac{1}{2}(Z_{\text{id}} + Z_{\text{tw}})$
-#   over the identity sector and the simultaneous $\mathbb{Z}_2$ outer
-#   automorphism acting by charge conjugation $m_u \mapsto -m_u$ on each
-#   unitary gauge node $u \in S$ (restricting to the folded Weyl chamber
-#   $m_{u,1} \ge \dots \ge m_{u,\lfloor N_u/2 \rfloor} \ge 0$ with $B/C/BC$
-#   Casimir factors) and by reflection on $k$ half-hypermultiplets at flavor
-#   node $f$ (weighting twisted fluxes by $(-1)^{\sum_a m_{w,a}}$ on the gauge
-#   neighbor $w$ of $f$).
-# - Wreathed Coulomb and Higgs branch evaluators also support multi-node
-#   `hyperedges` that are preserved as a set under $\Gamma \le
-#   \operatorname{Aut}(\mathcal{Q})$.
-
-# %%
-# 1. Simultaneous charge-conjugation & mirror discrete_gauging (2505.03875)
-q_diag_c = Quiver("(SO(2)) - (USp(2))([SO(2)]) - (SO(2))")
-cb_diag_c = q_diag_c.coulomb_hs(order=3, discrete_gauging=[0, 2], warn=False)
-cb_diag_c_ref = q_diag_c.coulomb_hs(
-    order=2, discrete_gauging=[0, 2], refined=True, warn=False
-)
-assert cb_diag_c.to_list() == [1, 7, 44, 148]
-assert cb_diag_c_ref.unrefine() == q_diag_c.coulomb_hs(
-    order=2, discrete_gauging=[0, 2], warn=False
-)
-
-q_tso6 = Quiver("SO(2) - USp(2) - SO(4) - USp(4) - [SO(6)]")
-cb_tso6_spin = q_tso6.coulomb_hs(
-    order=3,
-    half_integer=True,
-    discrete_gauging={
-        "action": "mirror magnetic gauging",
-        "flavour_node": 4,
-        "half_hyper_count": 2,
-    },
-)
-cb_tso6_oplus = q_tso6.coulomb_hs(
-    order=3,
-    half_integer=False,
-    discrete_gauging={
-        "action": "mirror charge-conjugation gauging",
-        "flavour_node": 4,
-        "half_hyper_count": 2,
-    },
-)
-assert cb_tso6_spin.to_list() == [1, 0, 15, 4, 119, 56, 664]
-assert cb_tso6_oplus.to_list() == [1, 15, 119, 664]
-print("1. Coulomb-Branch Charge-Conjugation & Mirror discrete_gauging:")
-print("  SO(2)-USp(2)([SO(2)])-SO(2) (dg=[0, 2])    :", cb_diag_c)
-print("  TSO(6) mirror k=1 Spin (flavour_node=4)    :", cb_tso6_spin)
-print("  TSO(6) mirror k=1 O+   (flavour_node=4)    :", cb_tso6_oplus)
-
-# 2. Wreathed Coulomb & Higgs HS on a symmetric trifundamental quiver
-q_tri_sym = Quiver(
-    ["U(1)", "U(1)", "[U(2)]"],
-    [],
-    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}],
-)
-cb_tri_w = q_tri_sym.wreathed_hs(
-    "Z2", branch="coulomb", order=3, decoupling_node=False, warn=False
-)
-hb_tri_w = q_tri_sym.wreathed_hs(
-    "Z2", branch="higgs", order=3, decoupling_node=False, warn=False
-)
-print("\n2. Z2-Wreathed Trifundamental Quiver U(1) x U(1) x [U(2)]:")
-print("  Wreathed Coulomb (Z2, order=3):", cb_tri_w)
-print("  Wreathed Higgs   (Z2, order=3):", hb_tri_w)
 

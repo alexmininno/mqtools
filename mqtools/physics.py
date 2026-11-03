@@ -169,8 +169,22 @@ def _unpack_self_loop_weight(
                 _check_rep(_normalize_self_loop_rep(w[1])),
                 bool(w[2]),
             )
+        if isinstance(w[2], str) or w[2] is None:
+            return (
+                int(w[0]),
+                int(w[1]),
+                _check_rep(_normalize_self_loop_rep(w[2])),
+                False,
+            )
         return int(w[0]), int(w[1]), None, False
     if len(w) == 4:
+        if isinstance(w[2], str) or (w[2] is None and isinstance(w[3], bool)):
+            return (
+                int(w[0]),
+                int(w[1]),
+                _check_rep(_normalize_self_loop_rep(w[2])),
+                bool(w[3]),
+            )
         return (
             int(w[0]),
             int(w[1]),

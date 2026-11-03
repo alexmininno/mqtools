@@ -1,7 +1,7 @@
-"""Tutorial 11: Hasse diagrams, deformation diagrams, and visualization."""
+"""Tutorial 13: Hasse diagrams, deformation diagrams, and visualization."""
 
 # %% [markdown]
-# # Tutorial 11: Hasse Diagrams, Deformation Diagrams, and Visualization
+# # Tutorial 13: Hasse Diagrams, Deformation Diagrams, and Visualization
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python tutorials/11_hasse_diagrams_and_visualization.py
+# > uv run python tutorials/13_hasse_diagrams_and_visualization.py
 # > ```
 #
 # ## 1. Static Quiver Visualization: Layouts, Node Labels & TikZ Export

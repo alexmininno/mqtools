@@ -1,7 +1,7 @@
-"""Tutorial 05: Gauging, Haar measures, and Molien--Weyl integration."""
+"""Tutorial 06: Gauging, Haar measures, and Molien--Weyl integration."""
 
 # %% [markdown]
-# # Tutorial 05: Gauging, Haar Measures, and Molien--Weyl Integration
+# # Tutorial 06: Gauging, Haar Measures, and Molien--Weyl Integration
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -11,7 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python tutorials/05_gauging_haar_measures_and_weyl_integration.py
+# > uv run python tutorials/06_gauging_haar_measures_and_weyl_integration.py
 # > ```
 #
 # This tutorial covers the continuous Molien--Weyl contour integration and

@@ -1,7 +1,7 @@
-"""Tutorial 13: Quiver catalogs, star mergers, and parallel BFS pipelines."""
+"""Tutorial 17: Quiver catalogs, star mergers, and parallel BFS pipelines."""
 
 # %% [markdown]
-# # Tutorial 13: Quiver Catalogs, Star Mergers, and Parallel Pipelines
+# # Tutorial 17: Quiver Catalogs, Star Mergers, and Parallel Pipelines
 #
 # > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
 # > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
@@ -12,7 +12,7 @@
 # > To execute the companion script from the terminal, run:
 # > ```bash
 # > uv run python \
-# >   tutorials/13_quiver_catalogs_star_mergers_and_parallel_pipelines.py
+# >   tutorials/17_quiver_catalogs_star_mergers_and_parallel_pipelines.py
 # > ```
 #
 # ## 1. Finite, Affine & Quotient Quiver Catalogs
