@@ -52,7 +52,7 @@ class TRhoSigmaMerger(*args, **kwargs): Utility to merge multiple T_rho^sigma[G]
 class UnitaryQuotientSubtraction(quiver: 'Quiver', rebalancing_mode: 'str' = 'unitary', warn: 'bool' = True): Implements SU(n) quotient quiver subtraction.
 class _ParametrizedSpecialEmbeddings(*args, **kwargs): Encodes infinite parameterized families of maximal special embeddings.
 def _repsum_to_slansky(irrep_sum: mqtools.liealgebras.tensor_products.RepSum) -> mqtools.liealgebras.tensor_products.RepSum: Maps keys of a RepSum from Bourbaki to Slansky convention.
-def add_matter(quiver: 'Quiver', node: 'int', rep: 'str' = 'adjoint', count: 'int' = 1, *, charge: 'int' = 1, traceless: 'bool' = False, flavor_algebra: 'str' = 'U') -> 'Quiver': Attach `count` hypermultiplets in representation `rep` to `node` on `quiver`.
+def add_matter(quiver: 'Quiver', node: 'int', rep: 'str' = 'adjoint', count: 'int' = 1, *, charge: 'int' = 1, traceless: 'bool' = False, flavor_algebra: 'str' = 'U') -> 'Quiver': Attach `count` hypermultiplets in representation `rep` to `node`.
 def adjoint_character(algebra, fugacities=None, slansky: bool = False): Compute adjoint representation character for Lie algebra configurations.
 def adjoint_group(algebra: 'str | RootSpace', *, slansky: 'bool | None' = None) -> 'GlobalLieGroup': Return the centerless adjoint Lie group `G_ad = G_sc / Z(G_sc)`.
 def adjoint_highest_weight(algebra: str | mqtools.liealgebras.root_space.RootSpace, slansky: bool = False) -> tuple: Returns Dynkin labels of highest weight of adjoint representation.
