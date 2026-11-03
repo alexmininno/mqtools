@@ -725,5 +725,3 @@ q_sym_framed.plot(
     node_size=440,
     font_size=8,
 )
-
-

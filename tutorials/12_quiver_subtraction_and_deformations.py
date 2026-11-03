@@ -71,9 +71,7 @@ detached_unit = sample_sq.get_quiver(ranks=1)
 
 # Mute incomplete-Higgsing warnings when scanning dim_hb across all subquivers:
 with mqtools.mute_warnings():
-    defined_hb_subquivers = [
-        sq for sq in conn_k3 if sq.higgs_dim is not None
-    ]
+    defined_hb_subquivers = [sq for sq in conn_k3 if sq.higgs_dim is not None]
 assert mqtools.dim_hb(sample_sq, warn=False) is None
 assert len(defined_hb_subquivers) <= len(conn_k3)
 print(

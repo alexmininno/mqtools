@@ -1,4 +1,4 @@
-"""Tutorial 14: Twisted affine algebras, Kac automorphisms, and Chevalley lifts."""
+"""Tutorial 14: Twisted affine algebras, Kac automorphisms & Chevalley lifts."""
 
 # %% [markdown]
 # # Tutorial 14: Twisted Affine Algebras, Kac Automorphisms, and Chevalley Lifts
@@ -11,8 +11,7 @@
 # > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
 # > To execute the companion script from the terminal, run:
 # > ```bash
-# > uv run python \
-# >   tutorials/14_twisted_affine_algebras_kac_automorphisms_and_chevalley_lifts.py
+# > uv run python tutorials/14_twisted_affine_algebras_kac_automorphisms_and_chevalley_lifts.py  # noqa: E501
 # > ```
 #
 # A semisimple Lie algebra $\mathfrak{g}$ determines the local Lie bracket of

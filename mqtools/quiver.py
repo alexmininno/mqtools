@@ -2388,7 +2388,7 @@ def add_matter(
     traceless: bool = False,
     flavor_algebra: str = "U",
 ) -> Quiver:
-    """Attach `count` hypermultiplets in representation `rep` to `node` on `quiver`.
+    """Attach `count` hypermultiplets in representation `rep` to `node`.
 
     Functional wrapper around `Quiver.add_matter`.
 

@@ -272,9 +272,7 @@ def _parse_quiver_string(
         nodes.append(node)
         chain_ids.append(cur_node_id)
         if isinstance(loop_w, tuple) and len(loop_w) > 0:
-            if isinstance(loop_w[0], tuple):
-                edges.append((cur_node_id, cur_node_id, loop_w))
-            elif loop_w[0] > 0:
+            if isinstance(loop_w[0], tuple) or loop_w[0] > 0:
                 edges.append((cur_node_id, cur_node_id, loop_w))
         elif isinstance(loop_w, int) and loop_w > 0:
             edges.append((cur_node_id, cur_node_id, loop_w))
@@ -1420,9 +1418,7 @@ def _export_quiver_tikz(
                 f"to[out=45, in=135, loop, min distance=5mm] (n{u});"
             )
         elif (
-            isinstance(w, tuple)
-            and w
-            and all(isinstance(c, tuple) for c in w)
+            isinstance(w, tuple) and w and all(isinstance(c, tuple) for c in w)
         ):
             lbl = "+".join(
                 f"({c[1]},{c[2]})"
@@ -1446,9 +1442,7 @@ def _export_quiver_tikz(
                     )
             else:
                 lbl = (
-                    f"({q0},{q1})"
-                    if mult == 1
-                    else f"{mult}\\times({q0},{q1})"
+                    f"({q0},{q1})" if mult == 1 else f"{mult}\\times({q0},{q1})"
                 )
                 lines.append(
                     f"    \\draw (n{u}) -- node[midway, above] "

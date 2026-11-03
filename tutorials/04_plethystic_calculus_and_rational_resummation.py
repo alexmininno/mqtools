@@ -43,6 +43,7 @@ from mqtools import (
     symbols,
 )
 
+
 # Benchmark quivers used across Blocks 1-3:
 q_u1_nf3 = Quiver("1 - [3]")
 q_tsu3 = Quiver("1 - 2 - [3]")
@@ -170,7 +171,7 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 
 
 # %% [markdown]
-# ## Block 2: Fermionic Plethystic Calculus (`pef`, `plf`) & Multi-Fugacity Dispatch
+# ## Block 2: Fermionic Plethystic Calculus (`pef`, `plf`) & Multi-Fugacity
 #
 # For grassmannian (anticommuting) generators, the **fermionic Plethystic
 # Exponential** $\text{PEF}[f]$ and its inverse $\text{PLF}[g]$ weight the
@@ -260,7 +261,7 @@ print(f"  plf(pef(gen_xy)) == gen_xy     : {ferm_plf_back == gen_xy}")
 
 
 # %% [markdown]
-# ## Block 3: Palindromic Rational Resummation (`resum` & `resum_hilbert_series`)
+# ## Block 3: Palindromic Rational Resummation (`resum`, `resum_hilbert_series`)
 #
 # Conical $3\text{d}\;\mathcal{N}=4$ Coulomb and Higgs branches are symplectic
 # singularities (and therefore Gorenstein), so their unrefined Hilbert series

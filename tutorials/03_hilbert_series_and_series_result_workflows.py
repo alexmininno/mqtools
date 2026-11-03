@@ -711,5 +711,3 @@ plot_quivers(
     node_size=420,
     title="Block 3.3: Disconnected Quiver Product Factorization",
 )
-
-

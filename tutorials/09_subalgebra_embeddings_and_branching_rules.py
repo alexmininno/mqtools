@@ -17,7 +17,8 @@
 # When a gauge group higgses or a flavor symmetry fractures along a
 # renormalization group flow, representations of the parent Lie algebra
 # $\mathfrak{g}$ (introduced in **Tutorial 08**) decompose into direct sums of
-# irreducible representations of a subalgebra $\mathfrak{h} \subset \mathfrak{g}$.
+# irreducible representations of a subalgebra
+# $\mathfrak{h} \subset \mathfrak{g}$.
 #
 # ## 1. Maximal Regular, Special ($S$-), and Non-Semisimple Embeddings
 #

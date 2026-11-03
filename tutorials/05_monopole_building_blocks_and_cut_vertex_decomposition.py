@@ -774,4 +774,3 @@ print(
 )
 print(f"  SO(3) symmetric + [USp(4)]  at m=(1,):    2*Delta={dim2_so3}")
 print(f"  U(3) determinant + [U(6)]   at m=(1,0,0): Delta={delta_u3}")
-

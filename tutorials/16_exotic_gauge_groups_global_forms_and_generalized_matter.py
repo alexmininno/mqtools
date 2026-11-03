@@ -45,7 +45,6 @@
 #    flavor-reflection `discrete_gauging`.
 
 # %%
-import mqtools as mq
 from mqtools import Quiver, add_matter, plot_quivers
 
 
@@ -311,7 +310,7 @@ print(f"  HB HS ([U(2)]-G2, refined,   order=2) = {hs_hb_g2_ref}")
 
 
 # %% [markdown]
-# ## Block 4: Fixed-Charge Ungauging, Constraints, Wreathing & `discrete_gauging`
+# ## Block 4: Fixed-Charge Ungauging, Constraints & `discrete_gauging`
 #
 # Both `coulomb_hs` and `higgs_hs` (including `wreathed=True` and
 # `refined=True`) support four advanced moduli-space operations
