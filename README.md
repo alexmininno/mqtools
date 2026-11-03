@@ -6,20 +6,30 @@ All 48 public classes and 178 public functions are hoisted to the root namespace
 
 ---
 
-## Installation and `uv` Virtual Environment
+## Installation and Virtual Environment Setup
 
-`mqtools` uses [`uv`](https://docs.astral.sh/uv/) to manage its Python virtual environment and locked dependencies.
+`mqtools` declares its dependencies in [`pyproject.toml`](pyproject.toml) and supports both [`uv`](https://docs.astral.sh/uv/) and standard Python `venv` + `pip` workflows:
+
+- **Core Runtime & Tutorial Dependencies (`[project].dependencies`)**: `matplotlib`, `networkx`, `numba`, `numpy`, `psutil`, `scipy`, `sympy`, `tqdm`, `ipykernel`, and `ipywidgets`. Installing `mqtools` from Git or `pip` provides everything required to run all `mqtools/` modules as well as all `.py` and `.ipynb` files in [`tutorials/`](tutorials/).
+- **Development, Maintenance & Debugging Dependencies (`[dependency-groups]` / `.[dev]`)**: `pytest` (`test`), `ruff` (`lint`), and `debugpy` + `py-spy` (`debug`).
 
 ### 1. Local Repository Setup (Tutorials and Development)
 
-Clone the repository and synchronize the virtual environment:
+Clone the repository:
 
 ```bash
 git clone https://github.com/alexmininno/mqtools.git
 cd mqtools
+```
 
-# Create .venv/ and install all dependencies plus mqtools in editable mode
+#### Option A: Using `uv`
+
+```bash
+# Create .venv/ with all runtime, tutorial, and dev dependencies (pytest, ruff, debugpy, py-spy)
 uv sync
+
+# Or install only runtime and tutorial dependencies without dev tools:
+uv sync --no-dev
 ```
 
 `uv sync` creates a local `.venv/` directory at the repository root. Execute any script or `# %%` tutorial inside `.venv` via `uv run`:
@@ -45,22 +55,38 @@ uv run python tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matt
 uv run python tutorials/17_quiver_catalogs_star_mergers_and_parallel_pipelines.py
 ```
 
-Alternatively, activate `.venv` in your shell:
+#### Option B: Without `uv` (Standard `venv` + `pip`)
+
+Create and activate a standard `.venv/` virtual environment (Python 3.13+), then install `mqtools` with `pip`:
 
 ```bash
+python3 -m venv .venv
 source .venv/bin/activate
-python tutorials/00_configure_mqtools.py
+
+# Install mqtools with all runtime and tutorial/notebook dependencies:
+pip install -e .
+
+# Or also include development, testing, linting, and debugging tools:
+pip install -e ".[dev]"
 ```
 
-### 2. Installing as an External Dependency
+Once `.venv` is active (or by calling `.venv/bin/python` directly), run any script or `# %%` tutorial with `python`:
 
-To add `mqtools` to another `uv`-managed project:
+```bash
+python tutorials/00_configure_mqtools.py
+# or without activating .venv:
+.venv/bin/python tutorials/00_configure_mqtools.py
+```
+
+### 2. Installing as a Package from Git
+
+With `uv`:
 
 ```bash
 uv add git+https://github.com/alexmininno/mqtools.git
 ```
 
-Or with `pip` inside an active virtual environment:
+Without `uv` (using `pip` inside an active virtual environment):
 
 ```bash
 pip install git+https://github.com/alexmininno/mqtools.git
@@ -68,23 +94,27 @@ pip install git+https://github.com/alexmininno/mqtools.git
 
 ---
 
-## Running `.ipynb` Notebooks with the `uv` Environment
+## Running `.ipynb` Notebooks
 
-Because `uv sync` installs `mqtools` into `.venv/`, opening an `.ipynb` notebook in a system-wide Jupyter server or an IDE requires binding the notebook kernel to `.venv/bin/python`. Any of the three methods below configures this connection.
+Because both `uv sync` and `python3 -m venv .venv` install `mqtools` into `.venv/`, opening an `.ipynb` notebook in a Jupyter server or an IDE requires binding the notebook kernel to `.venv/bin/python`. Any of the three methods below configures this connection.
 
 ### Method 1: Register `.venv` as a Named Jupyter Kernel (Recommended)
 
-`ipykernel` is included in `.venv`. Register the virtual environment once as a user-level Jupyter kernel specification:
+`ipykernel` is installed automatically with `mqtools`. Register `.venv` once as a user-level Jupyter kernel specification:
 
 ```bash
+# With uv:
 uv run python -m ipykernel install --user --name mqtools --display-name "Python 3 (mqtools)"
+
+# Without uv (with .venv activated, or via .venv/bin/python):
+.venv/bin/python -m ipykernel install --user --name mqtools --display-name "Python 3 (mqtools)"
 ```
 
 This command registers the kernel **"Python 3 (mqtools)"** backed by `.venv/bin/python`. All notebooks in [`tutorials/`](tutorials/) carry `"display_name": "Python 3 (mqtools)"` in their metadata, so JupyterLab, classic Jupyter Notebook, VS Code, Cursor, Antigravity, PyCharm, and Zed will select this kernel when opening any tutorial notebook.
 
-### Method 2: Launch JupyterLab or Jupyter Notebook via `uv run`
+### Method 2: Launch JupyterLab or Jupyter Notebook
 
-To start a browser-based Jupyter server running inside `.venv` without installing Jupyter globally:
+With `uv` (launches Jupyter inside `.venv` without installing it globally):
 
 ```bash
 # Launch JupyterLab inside .venv
@@ -92,6 +122,18 @@ uv run --with jupyterlab jupyter lab
 
 # Or launch classic Jupyter Notebook inside .venv
 uv run --with notebook jupyter notebook
+```
+
+Without `uv` (inside your activated `.venv`):
+
+```bash
+# Install and launch JupyterLab
+pip install jupyterlab
+jupyter lab
+
+# Or install and launch classic Jupyter Notebook
+pip install notebook
+jupyter notebook
 ```
 
 When opening a notebook in [`tutorials/`](tutorials/), select **Python 3 (mqtools)** (or `Python 3 (ipykernel)`) from the kernel menu.

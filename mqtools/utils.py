@@ -344,9 +344,21 @@ def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
         else (f"({node.N})" if node.algebra == "U" else f"({node.label})")
     )
     if isinstance(self_loop, tuple):
-        if len(self_loop) >= 4 and isinstance(self_loop[3], str):
+        if len(self_loop) > 0 and all(
+            isinstance(ch, tuple) for ch in self_loop
+        ):
+            out = base
+            for ch in self_loop:
+                out = _format_node_ascii(node, ch)
+                base = out
+            return out
+        if (len(self_loop) >= 3 and isinstance(self_loop[2], str)) or (
+            len(self_loop) >= 4 and isinstance(self_loop[3], str)
+        ):
             mult = self_loop[0]
-            rep = self_loop[3]
+            rep = (
+                self_loop[2] if isinstance(self_loop[2], str) else self_loop[3]
+            )
             short_rep = {
                 "fundamental": "fund",
                 "antifundamental": "antifund",

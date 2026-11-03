@@ -13,12 +13,29 @@
 #
 # ---
 #
-# ## Block 0: Running `.ipynb` Notebooks and `.py` Scripts with `uv`
+# ## Block 0: Running `.ipynb` Notebooks and `.py` Scripts (`uv` or `pip`)
 #
-# `mqtools` manages its Python environment and locked dependencies via
-# [`uv`](https://docs.astral.sh/uv/). Running `uv sync` in the repository root
-# builds `.venv/` containing Python 3.13+, `mqtools` in editable mode, and
-# `ipykernel`.
+# `mqtools` declares its dependencies in `pyproject.toml` and supports both
+# [`uv`](https://docs.astral.sh/uv/) and standard `venv` + `pip` workflows:
+# - **Core & Tutorial Dependencies (`[project].dependencies`)**: `matplotlib`,
+#   `networkx`, `numba`, `numpy`, `psutil`, `scipy`, `sympy`, `tqdm`,
+#   `ipykernel`, and `ipywidgets`—installed automatically via `uv sync`,
+#   `pip install -e .`, `uv add git+...`, or `pip install git+...`.
+# - **Development, Maintenance & Debugging (`[dependency-groups]` / `.[dev]`)**:
+#   `pytest`, `ruff`, `debugpy`, and `py-spy` (installed by `uv sync` or
+#   `pip install -e ".[dev]"`; omitted via `uv sync --no-dev` or
+#   `pip install -e .`).
+#
+# ### Setting Up `.venv/` (`uv` vs. Standard `venv` + `pip`)
+# ```bash
+# # Option A — With uv:
+# uv sync
+#
+# # Option B — Without uv (standard venv + pip):
+# python3 -m venv .venv
+# source .venv/bin/activate
+# pip install -e .          # or: pip install -e ".[dev]"
+# ```
 #
 # Because `.venv/` is local to the project directory, opening an `.ipynb`
 # notebook in JupyterLab, classic Jupyter Notebook, or an IDE requires binding
@@ -28,7 +45,12 @@
 # ### Method 1 — Register `.venv` as a Named Jupyter Kernel (Recommended)
 # Run once from the repository root:
 # ```bash
+# # With uv:
 # uv run python -m ipykernel install --user \
+#     --name mqtools --display-name "Python 3 (mqtools)"
+#
+# # Without uv:
+# .venv/bin/python -m ipykernel install --user \
 #     --name mqtools --display-name "Python 3 (mqtools)"
 # ```
 # Every `.ipynb` in `tutorials/` embeds `"display_name": "Python 3 (mqtools)"`
@@ -36,11 +58,15 @@
 # VS Code, Cursor, Antigravity, PyCharm, and Zed bind to `.venv/bin/python` upon
 # opening the file.
 #
-# ### Method 2 — Launch JupyterLab or Jupyter Notebook Inside `uv`
+# ### Method 2 — Launch JupyterLab or Jupyter Notebook
 # ```bash
+# # With uv:
 # uv run --with jupyterlab jupyter lab
 # # or for classic Jupyter Notebook:
 # uv run --with notebook jupyter notebook
+#
+# # Without uv (inside activated .venv):
+# pip install jupyterlab && jupyter lab
 # ```
 #
 # ### Method 3 — Select `.venv/bin/python` in an IDE or Execute the `.py` Script
@@ -49,7 +75,11 @@
 #   (or **Python 3 (mqtools)**).
 # - **From the terminal**:
 #   ```bash
+#   # With uv:
 #   uv run python tutorials/00_configure_mqtools.py
+#
+#   # Without uv (with .venv activated, or via .venv/bin/python):
+#   python tutorials/00_configure_mqtools.py
 #   ```
 #
 # Run the cell below to verify that your active Python interpreter and `mqtools`
