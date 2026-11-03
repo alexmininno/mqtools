@@ -1,9 +1,87 @@
 site_name: mqtools
-site_description: Magnetic Quiver Tools for physics and mathematics.
+site_description: Magnetic Quiver Tools for 3d N=4 Gauge Theories, Moduli Spaces, and Symplectic Singularities
+
 theme:
   name: material
   features:
-    - navigation.tabs
     - navigation.sections
     - navigation.expand
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+    - search.suggest
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
 nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: getting_started/installation.md
+      - Configuration & Display: getting_started/configuration.md
+  - Explanations:
+      - Lie Algebra & Grading Conventions: explanations/conventions.md
+      - 3d $\mathcal{N}=4$ Moduli Spaces & Magnetic Quivers: explanations/physics_background.md
+  - Guides:
+      - 1. Quiver Construction & Manipulation: guides/01_quiver_construction.md
+      - 2. Topology, Balance & Automorphisms: guides/02_topology_and_symmetries.md
+      - 3. Hilbert Series & SeriesResult Workflows: guides/03_hilbert_series.md
+      - 4. Plethystic Calculus & Rational Resummation: guides/04_plethystics.md
+      - 5. Monopole Building Blocks & Cut-Vertices: guides/05_monopole_building_blocks.md
+      - 6. Gauging, Haar Measures & Weyl Integration: guides/06_gauging_and_integration.md
+      - 7. Wreathing & Discrete Quotients: guides/07_wreathing.md
+      - 8. Lie Algebras, Root Systems & Representations: guides/08_lie_algebras_and_reps.md
+      - 9. Subalgebras, Branching Rules & Characters: guides/09_branching_rules.md
+      - 10. Global Symmetries, Characters & HWGs: guides/10_global_symmetries_and_hwg.md
+      - 11. Nilpotent Orbits & $T_\rho^\sigma[G]$ Theories: guides/11_nilpotent_orbits.md
+      - 12. Quiver Subtractions, FI Deformations & Quotients: guides/12_quiver_subtractions.md
+      - 13. Hasse Diagrams, Spines & Visualization: guides/13_hasse_diagrams.md
+      - 14. Twisted Affine Algebras & Kac Automorphisms: guides/14_twisted_affine_algebras.md
+      - 15. Global Lie Groups, Centers & Discrete Anomalies: guides/15_global_lie_groups.md
+      - 16. Exotic Gauge Groups & Generalized Matter: guides/16_exotic_gauge_groups.md
+      - 17. Catalogs, Star Mergers & Parallel Pipelines: guides/17_catalogs_and_star_mergers.md
+  - API Reference:
+      - Core Quivers, Topology & Export: reference/core.md
+      - Hilbert Series, Plethystics & Integration: reference/hilbert_series.md
+      - Lie Algebras, Representations & Global Groups: reference/lie_algebras.md
+      - Nilpotent Orbits & $T_\rho^\sigma[G]$: reference/nilpotent_orbits.md
+      - Quiver Subtractions, Deformations & Quotients: reference/deformations.md
+      - Hasse & Deformation Diagrams: reference/diagrams.md
+      - Catalogs, Star Mergers & Parallel Pipelines: reference/generation.md
+      - LLM API Cheatsheet: llms.txt
