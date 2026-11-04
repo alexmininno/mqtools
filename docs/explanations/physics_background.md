@@ -41,10 +41,10 @@ $$
 \mathrm{HS}_{\mathcal{M}_C(Q)}(t, \vec{z}) = \sum_{\vec{m} \in \Lambda_w^\vee(G) / \mathcal{W}_G} \vec{z}^{\,\vec{J}(\vec{m})}\, t^{\Delta(\vec{m})} \prod_{v} P_{G_v}(t; \vec{m}_v), \tag{2}
 $$
 
-where $\vec{J}(\vec{m})$ denotes the topological charges under the abelian factors of $G$. The conformal dimension $\Delta(\vec{m})$ is the difference between the one-loop hypermultiplet contribution and the vector-multiplet root contribution:
+where $\vec{J}(\vec{m})$ denotes the topological charges under the abelian factors of $G$. The conformal dimension $\Delta(\vec{m})$ is the difference between the one-loop contribution of the full $\mathcal{N}=4$ hypermultiplets $H_i$ ($i = 1, \dots, n$) in gauge representations $\mathcal{R}_i$ (with prefactor $1/4$ for a half-hypermultiplet in a pseudo-real representation) and the vector-multiplet root contribution:
 
 $$
-\Delta(\vec{m}) = \frac{1}{2} \sum_{H \in \text{half-hypers}} \sum_{\rho \in \mathcal{R}_H} |\rho(\vec{m})| - \sum_{v} \sum_{\alpha \in \Phi^+(G_v)} |\alpha(\vec{m}_v)|. \tag{3}
+\Delta(\vec{m}) = \frac{1}{2} \sum_{i=1}^n \sum_{\rho_i \in \mathcal{R}_i} |\rho_i(\vec{m})| - \sum_{v} \sum_{\alpha \in \Phi^+(G_v)} |\alpha(\vec{m}_v)|. \tag{3}
 $$
 
 Each classical dressing factor $P_{G_v}(t; \vec{m}_v)$ counts the Casimir invariants of the residual gauge subgroup $H_{\vec{m}_v} \subset G_v$ left unbroken by the semi-simple GNO flux $\vec{m}_v$:
