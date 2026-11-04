@@ -1,15 +1,15 @@
 # 13. Hasse Diagrams, Spines & Visualization
 
-Recursive quiver subtraction and mass/FI deformation stratify $3\text{d}\ \mathcal{N}=4$ moduli spaces into directed acyclic graphs (DAGs) of symplectic leaves and RG flows:
+`mqtools` constructs two physically distinct directed acyclic graphs (DAGs) from a root magnetic quiver $Q_0$:
 
-- [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) (constructed via [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) or `q.hasse_diagram()`): Recursively subtracts minimal affine/Kleinian slices (solid edges) and optional hyper-Kähler quotient templates (dashed edges via `quotients=...`) down to minimal leaf theories.
-- [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) (constructed via [`mqtools.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) or [`mqtools.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram)): Recursively applies admissible finite/affine mass and FI deformations while enforcing $\Delta \dim_{\mathbb{H}} \mathcal{M}_H = 0$ (unless `check_hb=False`).
+1. **Moduli-Space Stratification of a Fixed Theory — [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram)** (constructed via [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) or `q.hasse_diagram()`): Stratifies the symplectic leaves $\mathcal{L} \in \mathcal{P}(\mathcal{M}_C(Q_0))$ of a *single* Coulomb branch at fixed Lagrangian couplings by recursively subtracting minimal untwisted affine Dynkin and Kleinian slices (`QuiverSubtraction`, solid edges) and optional hyperkähler quotient leg templates (`quotients=...`, dashed edges). Moving down a `HasseDiagram` reduces $\dim_{\mathbb{H}}\mathcal{M}_C$ while generally changing $\dim_{\mathbb{H}}\mathcal{M}_H$.
+2. **Relevant Mass / FI RG Flow DAG Between Distinct Theories — [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram)** (constructed via [`mqtools.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) or [`mqtools.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram)): Recursively applies single-step scaled finite and affine Dynkin template subtractions $m \cdot T$ rebalanced with $\mathrm{U}(m)$ (`QuiverDeformer`) over connected, `"Good"`, non-scaled-affine daughter quivers while enforcing $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$ (`check_hb=True`), mapping out renormalization-group flows between *distinct* SCFTs.
 
 ---
 
-## 1. Building Coulomb Branch Hasse Diagrams
+## 1. Building Coulomb Branch Hasse Diagrams (`HasseDiagram`)
 
-Calling [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) on $T[\mathrm{SU}(4)]$ stratifies its 6-quaternionic-dimensional Coulomb branch $\mathcal{N}_{\mathfrak{sl}_4}$ into five symplectic leaves `Q0` through `Q4` connected by elementary slice transitions:
+Calling [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) on $T[\mathrm{SU}(4)]$ stratifies its 6-quaternionic-dimensional Coulomb branch $\mathcal{N}_{\mathfrak{sl}_4}$ into five symplectic leaves `Q0` through `Q4` connected by elementary Kraft–Procesi slice transitions, deduplicating daughter quivers via Weisfeiler–Lehman hashes and VF2 graph isomorphism:
 
 ```python
 import mqtools
@@ -40,11 +40,18 @@ Hasse diagram theories: 5, transitions: 4
 
 ![Coulomb Branch Hasse Diagram of T[SU(3)]](../assets/images/hasse_and_deformation_diagrams.png)
 
+> **Scope & Heuristics (`HasseDiagram`)**:
+>
+> - **Auto-detection of two-node Kleinian slices (`include_kleinian`)**: In `HasseDiagram.build(..., include_kleinian=None)`, two-node multi-edge Kleinian surface slices $A_{k-1} = \mathrm{U}(1) \stackrel{k}{=} \mathrm{U}(1)$ ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$) are enabled automatically only when the input unitary quiver is *framed* (`graph_type == "A"` and non-empty `flavor_nodes`), as in $T[\mathrm{SU}(4)]$ above after Crawley–Boevey unframing. If you pass an already-unframed unitary quiver containing multi-edges, pass `include_kleinian=True` explicitly.
+> - **Missing features**: `HasseDiagram` relies on undecorated single-node rebalancing (`QuiverSubtraction`); it does not yet implement decorated quiver subtraction (`arXiv:1909.00667`) or the convex-polytope decay and fission algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`).
+
 ---
 
-## 2. Maximal Spines, Orbit Identification & Deformation Diagrams
+## 2. Maximal Spines, Orbit Identification & RG Flow Deformation Diagrams
 
-[`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) provides `.get_spines()` to extract maximal chains of slice transitions from the root quiver `Q0` to minimal sinks, and `.identify_nilpotent_orbit(algebra)` to match the complex Coulomb branch dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ against nilpotent orbits of a target Lie algebra (note that `.identify_nilpotent_orbit` compares only total Coulomb branch dimension against `NilpotentOrbitCatalog` without verifying Hasse graph isomorphism or slice sequences, emitting an `MqtoolsWarning` when equidimensional orbits match). For mass and FI deformations, [`mqtools.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) builds the full [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) DAG:
+[`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) provides `.get_spines()` to extract maximal chains of slice transitions from the root quiver `Q0` to minimal sinks, and `.identify_nilpotent_orbit(algebra)` to match the complex Coulomb branch dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ against nilpotent orbits of a target Lie algebra.
+
+Conversely, for mass and FI RG flows between distinct theories, [`mqtools.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) builds the [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) DAG:
 
 ```python
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
@@ -64,11 +71,16 @@ Matched A3 nilpotent orbits: ['[4]']
 E6^(1) k=2 DeformationDiagram: theories=16, transitions=40
 ```
 
+> **Heuristics & Diagnostic Warnings (`identify_nilpotent_orbit` and `DeformerDiagram`)**:
+>
+> - **Dimension-only nilpotent orbit matching (`MqtoolsWarning`)**: `hd.identify_nilpotent_orbit(algebra)` compares only the top-leaf complex dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ against `NilpotentOrbitCatalog` without verifying Hasse poset isomorphism or edge slice labels. Whenever multiple equidimensional orbits exist in `algebra`, it emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) (suppressible via `warn=False` or [`mqtools.mute_warnings()`](../reference/core.md#mqtools.mute_warnings)).
+> - **Single-step template search in `DeformerDiagram`**: `DeformerDiagram` (and the parallel out-of-core worker [`mqtools.run_bfs_pipeline`](../reference/diagrams.md#mqtools.run_bfs_pipeline)) explores *single-step* scaled finite and affine template subtractions $m \cdot T$ rebalanced with $\mathrm{U}(m)$ that preserve the naive Higgs branch dimension `dim_hb` (`check_hb=True`) and yield connected, `"Good"`, non-scaled-affine infrared quivers. It does not automatically execute the multi-step frozen-rebalancing cascades of `deform_fi(..., fi_nodes=[...])` (whose intermediate steps temporarily shift `dim_hb`). During automated diagram construction, internal `MqtoolsWarning` diagnostics from non-divisible candidate excesses or negative `dim_hb` on intermediate subquivers are muted via `mute_warnings()`.
+
 ---
 
 ## 3. Quotient-Enriched Hasse Diagrams & Spine Visualization
 
-Passing `quotients=...` to [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) augments Kraft–Procesi stratifications with dashed hyper-Kähler quotient branches (`style="dashed"`). Both [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) expose `.plot(...)`, `.plot_theory_gallery(...)`, `.plot_spines(...)`, and [`mqtools.interactive_spine_plot`](../reference/diagrams.md#mqtools.interactive_spine_plot) for side-by-side comparison of KP trunks and quotient cascades:
+Passing `quotients=...` to [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) augments Kraft–Procesi stratifications of a fixed theory with dashed hyperkähler quotient branches (`style="dashed"`). Both [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) expose `.plot(...)`, `.plot_theory_gallery(...)`, `.plot_spines(...)`, and [`mqtools.interactive_spine_plot`](../reference/diagrams.md#mqtools.interactive_spine_plot) for side-by-side comparison of KP trunks and quotient cascades:
 
 ```python
 hd_e6_q = mqtools.hasse_diagram(

@@ -14,6 +14,28 @@
 # > uv run python tutorials/12_quiver_subtraction_and_deformations.py
 # > ```
 #
+# Graph-theoretic rank subtractions on a magnetic quiver $Q$ encode two
+# physically and geometrically distinct families of operations:
+#
+# - **Class I — Moduli-Space Stratification & Quotients of a Fixed Theory**
+#   (Sections 2, 5, 6, and 7): Kraft--Procesi affine quiver subtraction
+#   (`QuiverSubtraction`, `subtract_quiver`, `available_subtractions`) and
+#   hyper-Kähler quotient quiver subtraction (`UnitaryQuotientSubtraction`,
+#   `ClassicalQuotientSubtraction`, `OrthosymplecticQuotientSubtraction`,
+#   `quotient_subtract`, `available_quotients`) operate on the Coulomb branch
+#   $\mathcal{M}_C(Q)$ of a *fixed* theory at fixed Lagrangian couplings,
+#   stratifying its symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q)$ or
+#   taking quotients $\mathcal{M}_C(Q) \mathbin{///} G_F$ without conserving
+#   $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$.
+# - **Class II — Relevant Operator (Mass / FI) Deformations Between Distinct
+#   SCFTs** (Sections 3 and 4): Fayet--Iliopoulos and mass deformations
+#   (`QuiverDeformer`, `deform_quiver`, `available_deformations`) turn on
+#   relevant magnetic FI parameters $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$
+#   (dual under $3\text{d}$ mirror symmetry to electric mass or Coulomb-branch
+#   deformations) to partially Higgs $\mathcal{M}_H(Q)$ and trigger an RG flow
+#   $Q \to Q_{\text{IR}}$ between *distinct* SCFTs while conserving
+#   $\Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0$.
+#
 # ## 1. Induced Subquivers as First-Class `Quiver` Objects
 #
 # Every magnetic quiver $Q = (V, E)$ admits a lattice of induced subgraphs
@@ -126,9 +148,13 @@ mqtools.plot_quivers(
 # Framed unitary quivers are automatically unframed via Crawley-Boevey's
 # $\mathrm{U}(1)$ flavor-absorption rule prior to matching. Note that
 # `QuiverSubtraction` implements single-node $\mathrm{U}(1)$ (or
-# $\mathrm{USp}(2)$) rebalancing without node decorations (`arXiv:1803.11205`);
-# decorated quiver subtraction (`arXiv:1909.00667`) and the decay and fission
-# algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`) are not yet included.
+# $\mathrm{USp}(2)$) rebalancing without node decorations (`arXiv:1803.11205`,
+# `arXiv:1908.04245`); decorated quiver subtraction (`arXiv:1909.00667`) and the
+# decay and fission algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`) are not
+# yet included. Two-node multi-edge Kleinian slices $A_{k-1}$ are enabled by
+# default in `QuiverSubtraction` (`include_kleinian=True`), whereas
+# `HasseDiagram.build(..., include_kleinian=None)` auto-enables them only when
+# the input unitary quiver is framed (`flavor_nodes` non-empty).
 
 # %%
 e8_aff = mqtools.affine_dynkin_quiver("E8")
@@ -219,12 +245,31 @@ mqtools.plot_quivers(
 # `SubtractionMatchList` supporting dictionary-style slice lookup
 # (`matches["D5"]`), membership tests (`"D5" in matches`), `.transitions`,
 # `.delta_cb`, `.delta_hb`, `.summary()`, `.filter()`, and batch evaluation via
-# `.quivers`. If a manual subtraction (`QuiverDeformer`, `deform_quiver`,
-# `q.deform`, `subtract_quiver`, or `quotient_subtract`) encounters an excess
-# deficit $e_i(Q) - e_i(Q \setminus m T)$ not divisible by $m$, it emits an
-# `mqtools.MqtoolsWarning`; pass `warn=False` or use
-# `with mqtools.mute_warnings():` to silence rebalancing diagnostics in batch
-# deformation pipelines.
+# `.quivers`.
+#
+# > **Heuristics & Diagnostic Warnings (`QuiverDeformer`)**:
+# >
+# > - **Single-step template search**: `available_deformations` and
+# >   `DeformerDiagram` search only *single-step* scaled finite and affine
+# >   template subtractions $m \cdot T$; they do not automatically execute the
+# >   3- and 4-node multi-step frozen-rebalancing cascades of `deform_fi`
+# >   (Section 4), whose intermediate quivers temporarily alter $\dim_{\mathbb{H}}\mathcal{M}_H$.
+# > - **Non-divisible rebalancing excess warning**: If a single-step
+# >   subtraction (`QuiverDeformer.apply_subtraction`, `deform_quiver`,
+# >   `q.deform`) encounters an excess deficit
+# >   $\Delta e_i = e_i(Q) - e_i(Q \setminus m T)$ not divisible by $m$, it
+# >   emits an `mqtools.MqtoolsWarning` (`"Rebalancing edge weight discrepancy:
+# >   diff ... is not divisible by multiplier ..."`) and uses floor division
+# >   `diff // eff_mult`, relying on `check_hb=True` ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$)
+# >   to discard unphysical remainders. Keep warnings enabled (`warn=True`) when
+# >   calling `deform_quiver(..., check_hb=False)`, or pass `warn=False` /
+# >   `with mqtools.mute_warnings():` to silence rebalancing diagnostics in
+# >   automated batch pipelines.
+# > - **Naive Higgs branch dimension filter (`check_hb=True`)**: Conservation of
+# >   $\dim_{\mathbb{H}}\mathcal{M}_H$ is evaluated via the naive complete-Higgsing
+# >   formula `dim_hb`, which is a fast combinatorial filter rather than an
+# >   algebraic proof that the F- and D-term equations admit a completely
+# >   Higgsed vacuum.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
@@ -306,7 +351,12 @@ mqtools.plot_quivers(
 #
 # `q.deform(...)` / `mqtools.deform_quiver(q, ...)` support all three FI
 # interfaces:
-# 1. `fi_nodes=[...]` for automatic 2-, 3-, and 4-node FI rules from Eq. (5);
+# 1. `fi_nodes=[...]` for automatic 2-, 3-, and 4-node FI rules from Eq. (5)
+#    (where every intermediate step strictly requires
+#    $(e_i(Q) - e_i(Q \setminus m T)) \bmod m = 0$, `_find_fi_a_path` selects
+#    a single shortest BFS path connecting the active endpoints — exact on
+#    trees/star quivers, non-exhaustive on loopy graphs — and $|\mathcal{A}| \in \{2, 3, 4\}$
+#    unitary gauge nodes are supported);
 # 2. `fi_only=True` or finite slice names (`"D6"`, `"D5"`, `"A7"`) or arbitrary
 #    custom non-good `Quiver` templates;
 # 3. Manual step-by-step intermediate inspection with `check_hb=False`,
@@ -562,7 +612,11 @@ mqtools.plot_quivers(
 #
 # Passing `"USp(...)"`, `"SO(...)"`, or `algebra=["SU", "USp", "SO"]` to
 # `q.available_quotients()` / `q.quotient()` dispatches each template family to
-# its corresponding rebalancing engine automatically.
+# its corresponding rebalancing engine automatically. Note that in
+# `ClassicalQuotientSubtraction`, node splitting ($\mathrm{USp}$) and incident
+# edge-weight doubling ($\mathrm{SO}$) act on the first surviving gauge node
+# whose excess drops after rank subtraction, which assumes that the subtracted
+# leg attaches to the surviving subgraph at a single junction vertex.
 
 # %%
 e8_usp4 = e8_aff.quotient("USp(4)")

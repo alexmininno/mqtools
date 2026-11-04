@@ -215,6 +215,22 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 # %% [markdown]
 # ## 2. Building & Querying `HasseDiagram` and `DeformerDiagram`
 #
+# `mqtools` builds two physically distinct directed acyclic graphs (DAGs) from
+# a root magnetic quiver $Q_0$:
+#
+# - **`HasseDiagram` (Moduli-Space Stratification of a Fixed Theory, Sections
+#   2.1–2.2)**: Stratifies the symplectic leaves $\mathcal{L} \subset
+#   \mathcal{M}_C(Q_0)$ of a *single* Coulomb branch at fixed Lagrangian
+#   couplings via Kraft--Procesi affine quiver subtraction (`QuiverSubtraction`,
+#   solid edges) and optional hyper-Kähler quotient leg subtractions
+#   (`quotients=...`, dashed edges), reducing $\dim_{\mathbb{H}}\mathcal{M}_C$
+#   without conserving $\dim_{\mathbb{H}}\mathcal{M}_H$.
+# - **`DeformerDiagram` (Relevant Mass / FI RG Flow DAG Between Distinct
+#   Theories, Section 2.3)**: Maps out renormalization-group flows $Q \to
+#   Q_{\text{IR}}$ between *distinct* `"Good"` SCFTs triggered by relevant
+#   magnetic FI or electric mass deformations (`QuiverDeformer`), conserving
+#   $\Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0$.
+#
 # ### 2.1 Coulomb-Branch Hasse Diagrams & Nilpotent Orbit Identification
 #
 # Recursive Kraft--Procesi quiver subtraction stratifies the Coulomb branch
@@ -237,11 +253,27 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 # dimension $\dim_{\mathbb{H}} = 15$ ($\dim_{\mathbb{C}} = 30$). Its Hasse
 # diagram contains all $p(6) = 11$ partitions of $6$ and both incomparable
 # diamond bifurcations ($[4, 1^2]$ vs. $[3, 3]$ at $\dim_{\mathbb{H}} = 12$, and
-# $[3, 1^3]$ vs. $[2^3]$ at $\dim_{\mathbb{H}} = 9$). Note that
-# `hd.identify_nilpotent_orbit(algebra)` matches the total complex dimension
-# $2\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ against `NilpotentOrbitCatalog` without
-# comparing Hasse graph isomorphism or slice labels (emitting an
-# `MqtoolsWarning` when multiple equidimensional orbits match).
+# $[3, 1^3]$ vs. $[2^3]$ at $\dim_{\mathbb{H}} = 9$).
+#
+# > **Scope, Heuristics & Warnings (`HasseDiagram`)**:
+# >
+# > - **Undecorated single-node rebalancing**: `HasseDiagram` uses
+# >   `QuiverSubtraction` (`arXiv:1803.11205`, `arXiv:1908.04245`); it does not
+# >   yet include decorated quiver subtraction (`arXiv:1909.00667`) or the
+# >   convex-polytope decay and fission algorithm (`arXiv:2312.05304`,
+# >   `arXiv:2401.08757`).
+# > - **Auto-detection of two-node Kleinian slices (`include_kleinian`)**:
+# >   Leaving `include_kleinian=None` in `HasseDiagram.build` auto-enables
+# >   two-node multi-edge $A_{k-1}$ slices only when the input unitary quiver is
+# >   framed (`graph_type == "A"` and non-empty `flavor_nodes`); pass
+# >   `include_kleinian=True` explicitly when starting from an already-unframed
+# >   multi-edge quiver.
+# > - **Dimension-only nilpotent orbit matching (`MqtoolsWarning`)**:
+# >   `hd.identify_nilpotent_orbit(algebra)` matches only the top-leaf complex
+# >   dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ against
+# >   `NilpotentOrbitCatalog` without checking Hasse poset isomorphism or edge
+# >   slice labels, emitting an `MqtoolsWarning` (suppressible via `warn=False`
+# >   or `mute_warnings()`) whenever multiple equidimensional orbits match.
 
 # %%
 t_su6 = mqtools.t_su(6)
@@ -377,14 +409,24 @@ assert len(hd_e8_os) == 3
 # $\Delta\dim_{\mathbb{H}}\mathcal{M}_H$, `fi_only=True` filters out affine KP
 # transitions and retains only finite-Dynkin FI moves.
 #
-# > **Muting `dim_hb` & Rebalancing `MqtoolsWarning`s**: `HasseDiagram` and
-# > `DeformerDiagram` pass `warn=False` internally when probing intermediate
-# > `dim_hb` values. When inspecting `.dim_hb` / `.higgs_dim` or calling
-# > `deform_quiver` / `quotient_subtract` directly on unframed or
-# > non-Lagrangian nodes in custom graph-export pipelines, pass
-# > `mqtools.dim_hb(q, warn=False)`, `warn=False` on deformation calls, or wrap
-# > blocks in `with mqtools.mute_warnings():` to keep `stderr` and exported
-# > metadata free of warning lines.
+# > **Heuristics & Muting `MqtoolsWarning`s (`DeformerDiagram`)**:
+# >
+# > - **Single-step template search**: `DeformerDiagram` (and
+# >   `mqtools.run_bfs_pipeline`) explores *single-step* scaled finite and
+# >   affine Dynkin template subtractions $m \cdot T$ rebalanced with
+# >   $\mathrm{U}(m)$ that conserve the naive Higgs branch dimension `dim_hb`
+# >   (`check_hb=True`). It does not automatically execute the 3- and 4-node
+# >   multi-step frozen-rebalancing FI cascades of `deform_fi(..., fi_nodes=[...])`,
+# >   whose intermediate steps temporarily shift `dim_hb`.
+# > - **Diagnostic warnings (`MqtoolsWarning`)**: `HasseDiagram` and
+# >   `DeformerDiagram` mute warnings internally (`with mute_warnings():` /
+# >   `warn=False`) when probing candidate subtractions (where non-divisible
+# >   excesses $\Delta e_i \bmod m \neq 0$ emit `"Rebalancing edge weight
+# >   discrepancy: ..."` and unframed subquivers with $n_H - n_V < 0$ emit a
+# >   `dim_hb` warning). When inspecting `.dim_hb` / `.higgs_dim` or calling
+# >   `deform_quiver` / `quotient_subtract` directly in custom scripts, pass
+# >   `mqtools.dim_hb(q, warn=False)`, `warn=False` on deformation calls, or wrap
+# >   blocks in `with mqtools.mute_warnings():` to suppress `stderr` warnings.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
