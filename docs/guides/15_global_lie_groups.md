@@ -6,16 +6,16 @@ This guide covers universal-cover centers, global compact Lie group forms $G = \
 
 ## 1. Universal-Cover Centers via Smith Normal Form
 
-For a simply-connected compact Lie group $\widetilde{G}$ with Lie algebra $\mathfrak{g}$ and Cartan matrix $A$, the center $Z(\widetilde{G})$ is isomorphic to the quotient of the coweight lattice $P^\vee$ by the coroot lattice $Q^\vee$:
+For a simply-connected compact Lie group $\widetilde{G}$ with Lie algebra $\mathfrak{g}$ and Cartan matrix $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$, simple coroots expand in fundamental coweights as $\alpha_j^\vee = \sum_{i=1}^r A_{ij}\omega_i^\vee$, so the center $Z(\widetilde{G})$ is isomorphic to the quotient of the coweight lattice $P^\vee \cong \mathbb{Z}^r$ by the coroot lattice $Q^\vee = A\mathbb{Z}^r$:
 
 $$
-Z(\widetilde{G}) \cong P^\vee / Q^\vee \cong \mathbb{Z}^r / A^T \mathbb{Z}^r.
+Z(\widetilde{G}) \cong P^\vee / Q^\vee \cong \mathbb{Z}^r / A \mathbb{Z}^r.
 $$
 
-[`LieGroupCenter`](../reference/lie_algebras.md#mqtools.LieGroupCenter) (or [`center_of`](../reference/lie_algebras.md#mqtools.center_of)) computes the invariant factors of $A^T$ via its **Smith normal form**, identifying the cyclic components, minuscule coweight generators (corresponding to affine Dynkin nodes with $a_i = 1$), and exact central character phases:
+[`LieGroupCenter`](../reference/lie_algebras.md#mqtools.LieGroupCenter) (or [`center_of`](../reference/lie_algebras.md#mqtools.center_of)) computes the invariant factors of $A$ via its integer **Smith normal form** $U A V = S = \mathrm{diag}(d_1, \dots, d_r)$, identifying the cyclic components $\bigoplus_{d_q > 1}\mathbb{Z}_{d_q}$ via $[c] = (U c) \bmod \mathrm{diag}(S)$, minuscule coweight generators (corresponding to affine Dynkin nodes with $a_i = 1$), and exact rational central character phases:
 
 $$
-\chi_\Lambda(z) = \exp\bigl(2\pi i \langle \Lambda, \mu_z^\vee \rangle\bigr) = e^{2\pi i \phi(\Lambda, z)}, \qquad \phi(\Lambda, z) \in \mathbb{Q}/\mathbb{Z}.
+\chi_\Lambda(z) = \exp\bigl(2\pi i \langle \Lambda, \mu_z^\vee \rangle\bigr) = e^{2\pi i \phi(\Lambda, z)}, \qquad \phi(\Lambda, z) = (\Lambda^T V) S^{-1} (U c_z) \bmod 1 \in \mathbb{Q}/\mathbb{Z}.
 $$
 
 ```python
@@ -144,7 +144,11 @@ SO(10)   | lands_in_G=True  | H^2=Z2   | class=(1,) | anomaly_free=False
 PSO(10)  | lands_in_G=True  | H^2=Z2   | class=(0,) | anomaly_free=True
 ```
 
-Here, the involution has raw center element $z_{\text{obs}} = 2 \in \mathbb{Z}_4 = Z(\mathrm{Spin}(10))$:
-- In $\mathrm{Spin}(10)$, $z_{\text{obs}} \neq 0$, so the involution has order $4$ rather than $2$ (`lands_in_group=False`).
-- In $\mathrm{SO}(10) = \mathrm{Spin}(10)/\mathbb{Z}_2$, $z_{\text{obs}}$ is the generator of $\pi_1(\mathrm{SO}(10)) \cong \mathbb{Z}_2$, producing a non-trivial Stiefel--Whitney anomaly $[w_2] = (1,) \in H^2(B\mathbb{Z}_2, \mathbb{Z}_2)$.
-- Passing to the adjoint group $\mathrm{PSO}(10) = \mathrm{Spin}(10)/\mathbb{Z}_4$, $z_{\text{obs}} = 2 \in 2\mathbb{Z}_4$ becomes a coboundary, trivializing the obstruction (`class=(0,)`, `anomaly_free=True`)!
+Here, the involution has raw center element $z_{\text{obs}} = (2,) \in \mathbb{Z}_4 = Z(\mathrm{Spin}(10))$:
+- In $\mathrm{Spin}(10)$ ($\pi_1 = 1$, $H^2 = 1$), $z_{\text{obs}} \neq 0$, so the involution lifts to an element of order $4$ rather than $2$ (`lands_in_group=False`). Notice that `is_anomaly_free=False` (alias for `lifts_to_simply_connected`) here reflects non-closure at order $2$ in $\mathrm{Spin}(10)$ rather than a Stiefel--Whitney class (`obs.has_cohomological_obstruction` is `False`).
+- In $\mathrm{SO}(10) = \mathrm{Spin}(10)/\mathbb{Z}_2$, the involution closes at order $2$ (`lands_in_group=True`) and $z_{\text{obs}}$ is the generator of $\pi_1(\mathrm{SO}(10)) \cong \mathbb{Z}_2$, producing a genuine Stiefel--Whitney lifting obstruction $[w_2] = (1,) \in H^2(B\mathbb{Z}_2, \mathbb{Z}_2)$ (`obs.has_cohomological_obstruction` is `True`).
+- Passing to the adjoint group $\mathrm{PSO}(10) = \mathrm{Spin}(10)/\mathbb{Z}_4$, $z_{\text{obs}} = (2,) \in 2\mathbb{Z}_4$ becomes a coboundary, trivializing the obstruction (`class=(0,)`, `anomaly_free=True`)!
+
+> **Scope & Physical Interpretation (`arXiv:1412.5148`, `arXiv:1712.09542`, `arXiv:2105.08724`, `arXiv:2305.08185`, `arXiv:2609.20917`)**:
+> 1. **Group-Extension Obstruction vs. QFT Anomalies**: `lifting_obstruction` evaluates the group-cohomological pullback $\varphi^*\widetilde{w}_2 \in H^2(B\mathbb{Z}_m, \pi_1(G)) \cong Z_{\text{quot}} / (m\,Z_{\text{quot}})$ for the central extension $1 \to \pi_1(G) \to \widetilde{G} \to G \to 1$. It does not compute pure spin-bordism anomalies in $\mathrm{Hom}(\Omega_{d+1}^{\mathrm{Spin}}(B\mathbb{Z}_m), \mathrm{U}(1))$ or inspect 3d quiver matter content. Physically, $\varphi^*\widetilde{w}_2 \neq 0$ diagnoses a projective representation phase on matter charged under $Z_{\text{quot}}$, a mixed 0-form/1-form anomaly when $G$ is gauged, or (in 5d $\mathcal{N}=1$ SCFTs, `arXiv:2305.08185`, `arXiv:2609.20917`) a mixed anomaly $\int_{M_6} w_2(G)\,(c_2(R) \bmod n)$ with $\mathrm{SU}(2)_R$.
+> 2. **Outer Automorphisms & Non-Cyclic Diagram Subgroups**: Stiefel--Whitney lifting obstructions into connected $G = \widetilde{G}/Z_{\text{quot}}$ apply only to inner automorphisms (`twist=1`). When passed an affine diagram symmetry subgroup $H \subseteq \mathrm{Aut}(\hat{D}_{\mathfrak{g}})$, `lifting_obstruction` restricts to the inner shift subgroup $H_{\text{inn}} = H \cap \Omega(\mathfrak{g})$ (ignoring the outer quotient $H/H_{\text{inn}}$) and, for non-cyclic $H_{\text{inn}}$ (such as $\mathbb{Z}_2 \times \mathbb{Z}_2$ in $D_{2n}$), checks cyclic element pullbacks individually (`cyclic_obstructions`), emitting an `MqtoolsWarning` in both cases (suppressible via `warn=False` or `with mqtools.mute_warnings():`).

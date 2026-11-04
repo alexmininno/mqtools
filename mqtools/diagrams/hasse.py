@@ -372,26 +372,50 @@ class HasseDiagram(BaseDiagram):
             **kwargs,
         )
 
-    def identify_nilpotent_orbit(self, algebra: str) -> NilpotentOrbitList:
+    def identify_nilpotent_orbit(
+        self,
+        algebra: str,
+        *,
+        warn: bool = True,
+    ) -> NilpotentOrbitList:
         """Identify nilpotent orbits matching the root Coulomb branch dimension.
 
         Evaluates the complex dimension `dim_C = 2 * dim_cb()` of the root
         magnetic quiver's Coulomb branch and queries `NilpotentOrbitCatalog`
-        for orbits of `algebra` with matching complex dimension.
+        for orbits of `algebra` with matching complex dimension. Note that this
+        lookup compares only the total Coulomb branch dimension and does not
+        verify Hasse diagram graph isomorphism or elementary slice transitions;
+        when multiple equidimensional orbits match `dim_C`, an `MqtoolsWarning`
+        is emitted if `warn=True`.
 
         Args:
             algebra (str): Target Lie algebra or group name (e.g. `"A3"`,
                 `"SU(4)"`, `"SO(8)"`, `"E6"`, `"F4"`).
+            warn (bool, optional): Emit `MqtoolsWarning` when multiple
+                equidimensional orbits match `dim_C`. Defaults to `True`.
 
         Returns:
             NilpotentOrbitList: Matching `NilpotentOrbit` entries for
             `algebra`.
         """
         from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
+        from ..utils import _emit_user_warning
 
         self._ensure_built()
         target_dim = int(2 * self.quiver.dim_cb())
-        return NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
+        orbits = NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
+        if len(orbits) > 1:
+            labels = [o.label for o in orbits]
+            _emit_user_warning(
+                f"HasseDiagram.identify_nilpotent_orbit({algebra!r}) matched "
+                f"{len(orbits)} equidimensional nilpotent orbits at "
+                f"dim_C = {target_dim} ({labels}); matching compares only "
+                "total Coulomb branch dimension and does not check Hasse "
+                "diagram topology or slice labels.",
+                warn=warn,
+                stacklevel=2,
+            )
+        return orbits
 
     def _spine_summary_info(self) -> tuple[int, int]:
         """Return `(num_spines, max_spine_len)` for this Hasse diagram.

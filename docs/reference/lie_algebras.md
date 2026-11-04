@@ -506,6 +506,7 @@ mqtools.identify_algebra(
     use_pl: bool = False,
     orthosymplectic: bool = False,
     _full_series: tuple | None = None,
+    warn: bool = True,
 ) -> AlgebraMatch | list[AlgebraMatch]
 
 mqtools.find_fugacity_mapping(
@@ -788,6 +789,7 @@ mqtools.lifting_obstruction(
     order: int | None = None,
     slansky: bool | None = None,
     quiver: Any | None = None,
+    warn: bool = True,
 ) -> LiftingObstruction
 
 mqtools.stiefel_whitney_obstruction(
@@ -797,6 +799,7 @@ mqtools.stiefel_whitney_obstruction(
     order: int | None = None,
     slansky: bool | None = None,
     quiver: Any | None = None,
+    warn: bool = True,
 ) -> LiftingObstruction
 ```
 

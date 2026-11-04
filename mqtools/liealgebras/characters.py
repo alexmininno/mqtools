@@ -2630,6 +2630,7 @@ def identify_algebra(
     use_pl: bool = False,
     orthosymplectic: bool = False,
     _full_series: tuple | None = None,
+    warn: bool = True,
 ):
     """Identify Lie algebra and evaluate fugacity isomorphism map.
 
@@ -2694,6 +2695,9 @@ def identify_algebra(
         _full_series (tuple | None, optional): Internal tuple
             `(series_expr, g_var, adj_deg)` used to orthogonalize `u(1)`
             fugacities against higher-order series terms. Defaults to `None`.
+        warn (bool, optional): Whether to emit an `MqtoolsWarning` when
+            returning a Depth 4 unrefined match without higher-order
+            character validation. Defaults to `True`.
 
     Returns:
         dict or list[dict] or str: Match dictionary containing algebra
@@ -2715,6 +2719,7 @@ def identify_algebra(
             power=power,
             use_pl=use_pl,
             orthosymplectic=orthosymplectic,
+            warn=warn,
         )
 
     is_osp = bool(orthosymplectic) or _is_orthosymplectic_quiver(nodes)
@@ -2735,6 +2740,7 @@ def identify_algebra(
             power=power,
             use_pl=use_pl,
             orthosymplectic=orthosymplectic,
+            warn=warn,
         )
 
     expr = raw_expr
@@ -3606,6 +3612,18 @@ def identify_algebra(
 
     if successful_matches:
         successful_matches.sort(key=_match_sort_key)
+        selected = successful_matches if return_all else [successful_matches[0]]
+        if any(m.get("unrefinement", False) for m in selected):
+            from mqtools.utils import _emit_user_warning
+
+            _emit_user_warning(
+                "identify_algebra Depth 4 matched via partial fugacity "
+                "unrefinement (`unrefinement=True`); higher-order t^k "
+                "character decomposition validation is skipped for "
+                "partially unrefined matches.",
+                warn=warn,
+                stacklevel=2,
+            )
         return successful_matches if return_all else successful_matches[0]
 
     return [] if return_all else "No match found"

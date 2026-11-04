@@ -46,18 +46,19 @@ import mqtools as mq
 # center $Z(\widetilde{G})$ equals the quotient of the coweight lattice
 # $P^\vee = \bigoplus_{i=1}^r \mathbb{Z}\omega_i^\vee$ by the coroot lattice
 # $Q^\vee = \bigoplus_{j=1}^r \mathbb{Z}\alpha_j^\vee$. Since
-# $\alpha_j^\vee = \sum_{i=1}^r A_{ji}\omega_i^\vee$, the integer Smith normal
-# form $U A^{\mathsf{T}} V = S = \mathrm{diag}(d_1, \dots, d_r)$ gives
+# $\alpha_j^\vee = \sum_{i=1}^r A_{ij}\omega_i^\vee$ in the Bourbaki pairing
+# $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$, the integer Smith normal
+# form $U A V = S = \mathrm{diag}(d_1, \dots, d_r)$ gives
 #
 # $$\begin{equation}
-# Z(\widetilde{G}) \cong P^\vee / Q^\vee \cong
-# \bigoplus_{d_q > 1} \mathbb{Z}_{d_q}, \qquad
+# Z(\widetilde{G}) \cong P^\vee / Q^\vee \cong \mathbb{Z}^r / A\mathbb{Z}^r
+# \cong \bigoplus_{d_q > 1} \mathbb{Z}_{d_q}, \qquad
 # \chi_\Lambda(z) = \exp\!\bigl(2\pi i\,\langle \Lambda, c_z \rangle\bigr),
 # \tag{1}
 # \end{equation}$$
 #
-# where $\langle \Lambda, c_z \rangle \equiv \Lambda^{\mathsf{T}} A^{-1} c_z
-# \pmod 1$ is the exact fractional central charge of an irreducible
+# where $\langle \Lambda, c_z \rangle \equiv (\Lambda^{\mathsf{T}} V) S^{-1}
+# (U c_z) \pmod 1$ is the exact fractional central charge of an irreducible
 # representation $V(\Lambda)$ on the coweight representative $c_z \in P^\vee$.
 
 # %%
@@ -198,8 +199,35 @@ mq.lie_group("(SU(6) x SU(4))/Z2")
 # \end{equation}$$
 #
 # The morphism lifts to a genuine homomorphism $\widetilde{\varphi}:
-# \mathbb{Z}_N \to \widetilde{G}$ (vanishing discrete 't Hooft anomaly) if and
-# only if $[c] \in N \cdot Z_{\text{quot}}$.
+# \mathbb{Z}_N \to \widetilde{G}$ (`lifts_to_simply_connected=True`, aliased as
+# `is_anomaly_free=True`) if and only if $[c] \in Z_{\text{quot}}$
+# (`lands_in_group=True`) and $[c] \in N \cdot Z_{\text{quot}}$
+# (`has_cohomological_obstruction=False`).
+#
+# > **Scope & Physical Interpretation (`arXiv:1412.5148`, `arXiv:1712.09542`,
+# > `arXiv:2105.08724`, `arXiv:2305.08185`, `arXiv:2609.20917`)**:
+# > 1. **Closure vs. Cohomology (`lands_in_group` vs.
+# >    `has_cohomological_obstruction`)**: When `lands_in_group=False` (e.g. an
+# >    adjoint involution lifted to simply-connected `Spin(10)`, where
+# >    $\pi_1 = 1$ and $H^2 = 1$), `is_anomaly_free` evaluates to `False`
+# >    because the lift has order $4 > 2$ in `Spin(10)`, whereas
+# >    `has_cohomological_obstruction` is `False`.
+# > 2. **Central-Extension Obstruction vs. QFT Anomalies**: Eq. (4) is a
+# >    group-extension lifting obstruction rather than a standalone spin-bordism
+# >    invariant in $\mathrm{Hom}(\Omega_{d+1}^{\mathrm{Spin}}(BH),
+# >    \mathrm{U}(1))$ (and `lifting_obstruction` does not inspect 3d quiver
+# >    matter). Physically, $\varphi^*\widetilde{w}_2 \neq 0$ diagnoses a
+# >    projective representation phase on matter charged under $Z_{\text{quot}}$,
+# >    a mixed 0-form/1-form anomaly when $G$ is gauged, or a 5d mixed anomaly
+# >    $\int_{M_6} w_2(G)\,(c_2(R) \bmod n)$ with $\mathrm{SU}(2)_R$
+# >    (`arXiv:2305.08185`, `arXiv:2609.20917`).
+# > 3. **Outer Automorphisms & Non-Cyclic Diagram Subgroups**: Passing a
+# >    diagram symmetry subgroup $H \subseteq \mathrm{Aut}(\hat{D}_{\mathfrak{g}})$
+# >    restricts to the inner subgroup $H_{\text{inn}} = H \cap
+# >    \Omega(\mathfrak{g})$ (ignoring the outer quotient $H/H_{\text{inn}}$)
+# >    and checks cyclic element pullbacks individually when $H_{\text{inn}}$ is
+# >    non-cyclic, emitting an `MqtoolsWarning` in both cases (suppressible via
+# >    `warn=False` or `with mq.mute_warnings():`).
 
 # %%
 # 1. PSU(3), SU(3), and E6/Z3: affine 3-cycles vs. fractional Kac shifts

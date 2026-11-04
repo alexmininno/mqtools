@@ -44,12 +44,12 @@ For a 3d $\mathcal{N}=4$ theory, the global symmetry algebra $\mathfrak{g}_{\tex
 
 When `mqtools` computes a refined Hilbert series, [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) (or `hs.identify_algebra(depth=..., nodes=q)`) solves the unimodular lattice change of variables $\mathbf{z} \mapsto \mathbf{y}$ via [`find_fugacity_mapping`](../reference/lie_algebras.md#mqtools.find_fugacity_mapping) across four progressive search depths:
 
-| Depth | Candidate Search Strategy |
-| :--- | :--- |
-| **`depth=1`** | Tests single simple Lie algebras $\mathfrak{g}$ matching the spin-1 dimension $d_1$ and Cartan rank. |
-| **`depth=2`** | Tests direct sums of balanced quiver subgraphs plus remaining $\mathfrak{u}(1)$ factors (such as $A_2 + U_1$). |
-| **`depth=3`** | Searches maximal subalgebra branching chains of candidate parent algebras. |
-| **`depth=4`** | Performs a blind partition search across all semisimple + $\mathfrak{u}(1)^k$ combinations matching $d_1$ without requiring quiver topology (`nodes=None`). |
+| Depth | Candidate Search Strategy | Rigor & Scope |
+| :--- | :--- | :--- |
+| **`depth=1`** | Tests single simple Lie algebras $\mathfrak{g}$ matching the spin-1 dimension $d_1$ and Cartan rank. | **Exact**: Solves unimodular root bijection at $t^1$ and validates non-negative Weyl character decompositions at all higher orders $t^k$. |
+| **`depth=2`** | Tests direct sums of balanced quiver subgraphs plus remaining $\mathfrak{u}(1)$ factors (such as $A_2 + U_1$). | **Exact**: Solves root bijection at $t^1$ and validates higher-order $t^k$ character decompositions. |
+| **`depth=3`** | Searches maximal regular and special subalgebra branching chains of candidate parent algebras. | **Bounded BFS**: Traverses up to $45$ subalgebra nodes (branching depth $\le 5$) and validates higher-order $t^k$ characters on the manifest subalgebra. |
+| **`depth=4`** | Performs a blind partition search across semisimple + $\mathfrak{u}(1)^k$ combinations and partial fugacity unrefinements without requiring quiver topology (`nodes=None`). | **Heuristic on partial unrefinements**: When matching a higher-rank algebra via fugacity specialization (`unrefinement=True`), candidates are pre-filtered numerically at prime evaluations and checked at $t^1$ without higher-order $t^k$ character validation (emitting an `MqtoolsWarning`). |
 
 ![Global Symmetry Identification Benchmark Quivers](../assets/images/global_symmetry_depth_quivers.png)
 

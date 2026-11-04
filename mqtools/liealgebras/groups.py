@@ -1375,6 +1375,7 @@ class GlobalLieGroup:
         order: int | None = None,
         slansky: bool | None = None,
         quiver: Any | None = None,
+        warn: bool = True,
     ) -> LiftingObstruction:
         """Evaluate the Stiefel--Whitney lifting obstruction into `self`.
 
@@ -1388,6 +1389,9 @@ class GlobalLieGroup:
             quiver (Any | None, optional): Optional affine Dynkin `Quiver`
                 used to align quiver vertex indices when `morphism` is a quiver
                 `SymmetryGroup`. Defaults to None.
+            warn (bool, optional): Emit `MqtoolsWarning` when outer diagram
+                automorphisms are ignored or `H_inn` is non-cyclic. Defaults to
+                `True`.
 
         Returns:
             LiftingObstruction: Cohomological obstruction in
@@ -1402,6 +1406,7 @@ class GlobalLieGroup:
             order=order,
             slansky=use_sl,
             quiver=quiver,
+            warn=warn,
         )
 
     def torsion_homomorphisms(

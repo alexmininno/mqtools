@@ -663,6 +663,7 @@ class KacAutomorphism:
         global_group: GlobalLieGroup | str | RootSpace | None = None,
         *,
         order: int | None = None,
+        warn: bool = True,
     ) -> LiftingObstruction:
         """Compute the Stiefel--Whitney lifting obstruction for `self`.
 
@@ -672,6 +673,8 @@ class KacAutomorphism:
                 defaults to `adjoint_group(self.algebra)`. Defaults to None.
             order (int | None, optional): Optional explicit cyclic period
                 divisible by `self.order`. Defaults to None.
+            warn (bool, optional): Emit `MqtoolsWarning` diagnostics when
+                enabled. Defaults to `True`.
 
         Returns:
             LiftingObstruction: Cohomological obstruction record.
@@ -682,6 +685,7 @@ class KacAutomorphism:
             self,
             global_group=global_group,
             order=order,
+            warn=warn,
         )
 
     def plot_dynkin(self, **kwargs: Any) -> Any:
@@ -2562,6 +2566,7 @@ class AffineDiagramHomomorphism:
         global_group: GlobalLieGroup | str | RootSpace | None = None,
         *,
         quiver: Any | None = None,
+        warn: bool = True,
     ) -> LiftingObstruction:
         """Compute the Stiefel--Whitney lifting obstruction of `subgroup`.
 
@@ -2572,6 +2577,9 @@ class AffineDiagramHomomorphism:
                 defaults to `adjoint_group(self.algebra)`. Defaults to None.
             quiver (Any | None, optional): Optional affine Dynkin `Quiver` used
                 to translate `subgroup` from quiver node IDs. Defaults to None.
+            warn (bool, optional): Emit `MqtoolsWarning` when outer diagram
+                automorphisms are ignored or `H_inn` is non-cyclic. Defaults to
+                `True`.
 
         Returns:
             LiftingObstruction: Cohomological obstruction record over
@@ -2594,6 +2602,7 @@ class AffineDiagramHomomorphism:
             sg,
             global_group=target_grp,
             slansky=self.slansky,
+            warn=warn,
         )
 
     def conjugacy_classes_of_subgroups(self) -> list[SymmetryGroup]:

@@ -2207,6 +2207,7 @@ class SeriesResult:
         power: int | float | None = None,
         use_pl: bool = False,
         orthosymplectic: bool = False,
+        warn: bool = True,
     ) -> Any:
         """Identify the global symmetry algebra from the spin-1 character.
 
@@ -2238,6 +2239,8 @@ class SeriesResult:
                 `manifest_algebra` via Z_2 root-system involutions.
                 Auto-enabled when `nodes` contains `SO` or `USp` nodes or
                 when the character is linear in `w`. Defaults to `False`.
+            warn (bool, optional): Whether to emit an `MqtoolsWarning` when
+                returning a Depth 4 unrefined match. Defaults to `True`.
 
         Returns:
             dict | list[dict] | str: Identified algebra match dictionary.
@@ -2362,6 +2365,7 @@ class SeriesResult:
             verbose=verbose,
             orthosymplectic=orthosymplectic,
             _full_series=full_tuple,
+            warn=warn,
         )
         if (res == "No match found" or res == []) and source_fugacities is None:
             adj_fugs = _resolve_symbol_list(target_expr, None, self.grading_var)
@@ -2377,6 +2381,7 @@ class SeriesResult:
                     verbose=verbose,
                     orthosymplectic=orthosymplectic,
                     _full_series=full_tuple,
+                    warn=warn,
                 )
 
         if isinstance(res, dict):

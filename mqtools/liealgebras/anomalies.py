@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..analysis import SymmetryGroup
+from ..utils import _emit_user_warning
 from .automorphisms import (
     AffineDiagramHomomorphism,
     KacAutomorphism,
@@ -79,7 +80,13 @@ class LiftingObstruction:
         lifts_to_simply_connected (bool): True if `lands_in_group` holds and
             `obstruction_class` vanishes identically.
         is_anomaly_free (bool): Alias equal to `lifts_to_simply_connected`,
-            indicating zero Stiefel--Whitney lifting anomaly.
+            indicating that the morphism both closes inside `G = G_sc / Z_quot`
+            (`lands_in_group == True`) and has a vanishing generalized
+            Stiefel--Whitney lifting obstruction (`obstruction_class == 0`).
+            Note: when `lands_in_group` is `False` (for example on a simply
+            connected cover `G = G_sc` where the lifted element has order
+            `> N`), `is_anomaly_free` evaluates to `False` due to non-closure
+            in `G`, whereas `has_cohomological_obstruction` is `False`.
         inner_subgroup_order (int): Order of `H_inn = H cap Omega(g)` (equals
             `order` on cyclic Kac morphisms).
         outer_quotient_order (int): Index `[H : H_inn]` when `morphism` is a
@@ -101,6 +108,22 @@ class LiftingObstruction:
     inner_subgroup_order: int = 1
     outer_quotient_order: int = 1
     cyclic_obstructions: tuple[LiftingObstruction, ...] = ()
+
+    @property
+    def has_cohomological_obstruction(self) -> bool:
+        """Check whether a `H -> G` morphism has non-zero `H^2` class.
+
+        Distinguishes a genuine degree-2 group-cohomological lifting obstruction
+        (`lands_in_group == True` and `obstruction_class != 0`) from the case
+        where the coweight does not close to order `N` inside `G`
+        (`lands_in_group == False`, such as an adjoint involution lifted to
+        `Spin(2n)`).
+
+        Returns:
+            bool: `True` if `lands_in_group` is True and
+            `lifts_to_simply_connected` is False, else `False`.
+        """
+        return bool(self.lands_in_group and not self.lifts_to_simply_connected)
 
     @property
     def is_anomalous(self) -> bool:
@@ -432,6 +455,8 @@ def _obstruction_for_kac_sequence(
 def _obstruction_for_diagram_subgroup(
     subgroup: Any,
     grp: GlobalLieGroup,
+    *,
+    warn: bool = True,
 ) -> LiftingObstruction:
     """Evaluate lifting obstructions across `H_inn = H cap Omega(g)`.
 
@@ -439,6 +464,9 @@ def _obstruction_for_diagram_subgroup(
         subgroup (Any): `SymmetryGroup`, list of cycle elements, or single
             cycle element in `Aut(tilde_D_g)`.
         grp (GlobalLieGroup): Target simple or semisimple `GlobalLieGroup`.
+        warn (bool, optional): Emit `MqtoolsWarning` when outer diagram
+            automorphisms are ignored (`[H : H_inn] > 1`) or when `H_inn` is
+            non-cyclic. Defaults to `True`.
 
     Returns:
         LiftingObstruction: Aggregated lifting obstruction over `H_inn`.
@@ -451,6 +479,17 @@ def _obstruction_for_diagram_subgroup(
     h_ord = len(closed_elems)
     h_inn_ord = len(inner_elems)
     outer_idx = h_ord // h_inn_ord
+
+    if outer_idx > 1:
+        _emit_user_warning(
+            f"Diagram symmetry subgroup on {grp.name!r} has outer quotient "
+            f"index [H : H_inn] = {outer_idx} > 1; lifting_obstruction "
+            f"evaluates Stiefel--Whitney classes only on the inner subgroup "
+            f"H_inn = H cap Omega(g) (order {h_inn_ord}) and ignores outer "
+            "diagram automorphisms.",
+            warn=warn,
+            stacklevel=2,
+        )
 
     simple_homs: list[AffineDiagramHomomorphism] = [
         canonical_automorphism_lift(comp, slansky=grp.slansky)
@@ -515,6 +554,14 @@ def _obstruction_for_diagram_subgroup(
         )
 
     # Non-cyclic abelian inner subgroup (e.g. V_4 = Z_2 x Z_2 on D_{2m})
+    _emit_user_warning(
+        f"Inner diagram subgroup H_inn on {grp.name!r} (order {h_inn_ord}) "
+        "is non-cyclic; lifting_obstruction evaluates cyclic element "
+        "pullbacks individually rather than the full non-cyclic group "
+        "cohomology H^2(BH_inn, pi_1(G)).",
+        warn=warn,
+        stacklevel=2,
+    )
     exp_n = math.lcm(*(obs.order for obs in cyc_obs_list))
     cnt = grp.universal_cover_center
     z_quot = grp.quotient_subgroup
@@ -550,13 +597,15 @@ def lifting_obstruction(
     order: int | None = None,
     slansky: bool | None = None,
     quiver: Any | None = None,
+    warn: bool = True,
 ) -> LiftingObstruction:
     """Compute the Stiefel--Whitney lifting obstruction in `H^2(BH, Z_quot)`.
 
     Tests whether a discrete symmetry morphism `phi: H -> G = G_sc / Z_quot`
     lifts to a true group homomorphism `phi_tilde: H -> G_sc` into the
-    universal cover `G_sc`. Accepts four natural input representations for
-    `morphism`:
+    universal cover `G_sc` (following Arias-Tamargo et al., `arXiv:2609.20917`,
+    and Sacchi--Sela--Zafrir, `arXiv:2305.08185`). Accepts four natural input
+    representations for `morphism`:
 
     1. A single `KacAutomorphism` (with `twist == 1`) on a simple Lie group.
     2. A sequence of `KacAutomorphism` objects `[aut_1, ..., aut_K]`, one for
@@ -584,6 +633,9 @@ def lifting_obstruction(
         quiver (Any | None, optional): Optional unframed affine Dynkin `Quiver`
             used to translate `morphism` from quiver node IDs into extended
             Cartan diagram indices. Defaults to None.
+        warn (bool, optional): Emit `MqtoolsWarning` when `morphism` is a
+            diagram symmetry subgroup with outer automorphisms (`[H : H_inn] >
+            1`) or a non-cyclic inner subgroup. Defaults to `True`.
 
     Returns:
         LiftingObstruction: Full cohomological obstruction result.
@@ -599,7 +651,7 @@ def lifting_obstruction(
             grp_q.algebra, slansky=grp_q.slansky
         )
         sg_q = hom_q.from_quiver_symmetry(quiver, morphism)
-        return _obstruction_for_diagram_subgroup(sg_q, grp_q)
+        return _obstruction_for_diagram_subgroup(sg_q, grp_q, warn=warn)
 
     if isinstance(morphism, KacAutomorphism):
         eff_sl = morphism.slansky if slansky is None else bool(slansky)
@@ -614,7 +666,7 @@ def lifting_obstruction(
         )
         fb_alg = getattr(morphism, "_algebra", None)
         grp = _resolve_global_group(global_group, fb_alg, eff_sl)
-        return _obstruction_for_diagram_subgroup(morphism, grp)
+        return _obstruction_for_diagram_subgroup(morphism, grp, warn=warn)
 
     seq = list(morphism)
     if len(seq) > 0 and all(isinstance(x, KacAutomorphism) for x in seq):
@@ -721,7 +773,7 @@ def lifting_obstruction(
         return _obstruction_for_kac_sequence(built_auts, grp, order)
 
     # Otherwise interpret as diagram cycle element or subgroup list
-    return _obstruction_for_diagram_subgroup(seq, grp)
+    return _obstruction_for_diagram_subgroup(seq, grp, warn=warn)
 
 
 def stiefel_whitney_obstruction(
@@ -731,6 +783,7 @@ def stiefel_whitney_obstruction(
     order: int | None = None,
     slansky: bool | None = None,
     quiver: Any | None = None,
+    warn: bool = True,
 ) -> LiftingObstruction:
     """Compute the Stiefel--Whitney pullback `phi^* w_2_tilde`.
 
@@ -748,6 +801,9 @@ def stiefel_whitney_obstruction(
         quiver (Any | None, optional): Optional unframed affine Dynkin `Quiver`
             used to translate `morphism` from quiver node IDs. Defaults to
             None.
+        warn (bool, optional): Emit `MqtoolsWarning` when outer diagram
+            automorphisms are ignored or `H_inn` is non-cyclic. Defaults to
+            `True`.
 
     Returns:
         LiftingObstruction: Computed degree-2 cohomology obstruction record.
@@ -758,4 +814,5 @@ def stiefel_whitney_obstruction(
         order=order,
         slansky=slansky,
         quiver=quiver,
+        warn=warn,
     )

@@ -122,9 +122,14 @@ assert (1, 0, 0, 0, 0, 0) in extracted_hws
 #
 # Depth 1 tests the simple Dynkin diagram formed by the balanced gauge nodes;
 # Depth 2 scans semisimple and $\mathfrak{u}(1)$ direct sums supported on the
-# balanced subgraph; Depth 3 traverses the maximal subalgebra branching tree of
-# the parent candidate; and Depth 4 searches all Lie algebras compatible with
-# the rank and adjoint dimension.
+# balanced subgraph (both Depth 1 and Depth 2 validate higher-order $t^k$
+# character decompositions via `character_decomposition`); Depth 3 traverses a
+# bounded breadth-first search ($\le 45$ visited subalgebra nodes, depth $\le
+# 5$) of maximal regular and special subalgebra embeddings; and Depth 4 searches
+# Lie algebras compatible with the rank and adjoint dimension, including
+# heuristic spin-$1$ partial fugacity unrefinements (`unrefinement=True`,
+# pre-filtered numerically at prime evaluations without higher-order $t^k$
+# character validation, which emits an `MqtoolsWarning`).
 #
 # When a quiver is *ugly* in the Gaiotto--Witten classification (minimum node
 # balance $e_i = -1$), monopole operators of conformal dimension $\Delta = 1/2$

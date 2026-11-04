@@ -44,7 +44,7 @@ Hasse diagram theories: 5, transitions: 4
 
 ## 2. Maximal Spines, Orbit Identification & Deformation Diagrams
 
-[`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) provides `.get_spines()` to extract maximal chains of slice transitions from the root quiver `Q0` to minimal sinks, and `.identify_nilpotent_orbit(algebra)` to match the Coulomb branch dimension against nilpotent orbits of a target Lie algebra. For mass and FI deformations, [`mqtools.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) builds the full [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) DAG:
+[`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) provides `.get_spines()` to extract maximal chains of slice transitions from the root quiver `Q0` to minimal sinks, and `.identify_nilpotent_orbit(algebra)` to match the complex Coulomb branch dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ against nilpotent orbits of a target Lie algebra (note that `.identify_nilpotent_orbit` compares only total Coulomb branch dimension against `NilpotentOrbitCatalog` without verifying Hasse graph isomorphism or slice sequences, emitting an `MqtoolsWarning` when equidimensional orbits match). For mass and FI deformations, [`mqtools.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) builds the full [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) DAG:
 
 ```python
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)

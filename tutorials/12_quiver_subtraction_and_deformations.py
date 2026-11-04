@@ -124,7 +124,11 @@ mqtools.plot_quivers(
 # / `mqtools.subtract_quiver(q, target)` accept slice names (`"E7^(1)"`),
 # integer indices, `SubtractionMatch` objects, or an explicit template `Quiver`.
 # Framed unitary quivers are automatically unframed via Crawley-Boevey's
-# $\mathrm{U}(1)$ flavor-absorption rule prior to matching.
+# $\mathrm{U}(1)$ flavor-absorption rule prior to matching. Note that
+# `QuiverSubtraction` implements single-node $\mathrm{U}(1)$ (or
+# $\mathrm{USp}(2)$) rebalancing without node decorations (`arXiv:1803.11205`);
+# decorated quiver subtraction (`arXiv:1909.00667`) and the decay and fission
+# algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`) are not yet included.
 
 # %%
 e8_aff = mqtools.affine_dynkin_quiver("E8")
@@ -500,6 +504,10 @@ mqtools.plot_quivers(
 # Rule bundles them into a single `SubtractionMatch` whose `.apply()` returns
 # the disjoint union $\bigsqcup_\alpha Q_\alpha$ (`ncc > 1`), while
 # `keep_connected=True` filters out multi-branch or disconnecting alignments.
+# Note that the External Leg and Junction Rules are diagrammatic selection rules
+# designed to prevent incomplete Higgsing (where the F-flat locus fails to be a
+# complete intersection, `arXiv:2308.05853`), and are experimental outside
+# standard linear-leg quivers.
 
 # %%
 d4_aff = mqtools.affine_dynkin_quiver("D4")

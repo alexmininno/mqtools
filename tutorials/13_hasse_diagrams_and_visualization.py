@@ -237,7 +237,11 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 # dimension $\dim_{\mathbb{H}} = 15$ ($\dim_{\mathbb{C}} = 30$). Its Hasse
 # diagram contains all $p(6) = 11$ partitions of $6$ and both incomparable
 # diamond bifurcations ($[4, 1^2]$ vs. $[3, 3]$ at $\dim_{\mathbb{H}} = 12$, and
-# $[3, 1^3]$ vs. $[2^3]$ at $\dim_{\mathbb{H}} = 9$).
+# $[3, 1^3]$ vs. $[2^3]$ at $\dim_{\mathbb{H}} = 9$). Note that
+# `hd.identify_nilpotent_orbit(algebra)` matches the total complex dimension
+# $2\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ against `NilpotentOrbitCatalog` without
+# comparing Hasse graph isomorphism or slice labels (emitting an
+# `MqtoolsWarning` when multiple equidimensional orbits match).
 
 # %%
 t_su6 = mqtools.t_su(6)
