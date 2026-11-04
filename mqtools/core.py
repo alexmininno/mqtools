@@ -1354,14 +1354,16 @@ class CoreQuiver:
             if q_c == 1 and rep_c is None and not tr_c:
                 stored_self: Any = m_c
             elif rep_c is None and not tr_c:
-                stored_self = (m_c, q_c)
+                stored_self = (m_c, q_c, q_c)
             elif not tr_c:
                 stored_self = (m_c, q_c, rep_c)
             else:
                 stored_self = (m_c, q_c, rep_c or "adjoint", True)
         else:
             stored_self = tuple(
-                (m_c, q_c, rep_c, tr_c) if tr_c else (m_c, q_c, rep_c)
+                (m_c, q_c, rep_c, tr_c)
+                if tr_c
+                else (m_c, q_c, q_c if rep_c is None else rep_c)
                 for (q_c, rep_c, tr_c), m_c in merged_self.items()
             )
         self.graph.add_edge(u, u, weight=stored_self)

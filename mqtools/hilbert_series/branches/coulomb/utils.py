@@ -1931,8 +1931,8 @@ def _resolve_per_node_max_flux(
     `max_flux` is `None` or a partial `dict[int, int]`, unmapped nodes
     receive `ceil(r_u * B_u)`, where `r_u >= 1` denotes the component lacing
     multiplier from `r_v / r_u = q_u / q_v` and `B_u` includes both the
-    `"Ugly"` factor of 2 and the `SU(N)` (`N >= 3`) Weyl cancellation floor
-    `floor(2 * B * (N - 1) / N)`.
+    `"Ugly"` factor of 2 and the `SU(N)` (`N >= 3`) Weyl cancellation bound
+    `ceil(2 * B * (N - 1) / N)`.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -2028,7 +2028,7 @@ def _resolve_per_node_max_flux(
         if not comp_has_flavor and max_su_n >= 3:
             comp_base = max(
                 base_flux,
-                (2 * base_flux * (max_su_n - 1)) // max_su_n,
+                (2 * base_flux * (max_su_n - 1) + max_su_n - 1) // max_su_n,
             )
         elif not comp_has_flavor and comp_has_multi_he:
             comp_base = max(
@@ -2046,7 +2046,7 @@ def _resolve_per_node_max_flux(
                 if n_u >= 3:
                     node_base = max(
                         node_base,
-                        (2 * base_flux * (n_u - 1)) // n_u,
+                        (2 * base_flux * (n_u - 1) + n_u - 1) // n_u,
                     )
             ratio_u = abs_ratios.get(u, Fraction(1, 1))
             default_map[u] = int(math.ceil(ratio_u * node_base))
