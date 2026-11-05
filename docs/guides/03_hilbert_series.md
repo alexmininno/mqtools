@@ -164,39 +164,36 @@ Ungauge node 1 (long U(2)):  1 + 6*t + 19*t**2 + 44*t**3
 
 ## 5. Grading Conventions, Half-Integer Charges & Parity Projection
 
-### Integer vs. Half-Integer Monopole Dimensions (`double_charge` & `half_integer`)
+### Grading Conventions (`double_charge`) vs. Shifted Flux Cosets (`half_integer`)
 
-In standard $3\mathrm{d}\ \mathcal{N}=4$ conventions, when all magnetic fluxes yield integer conformal dimensions $\Delta(\mathbf{m}) \in \mathbb{Z}$, `mqtools` grades by $t^{\Delta(\mathbf{m})}$ (`double_charge=False`).
-
-However, in theories such as $\mathrm{SQED}(3)$ ($\mathrm{U}(1) - [3]$), odd magnetic fluxes $m \equiv 1 \pmod 2$ carry half-integer conformal dimension $\Delta(m) = \frac{3}{2}|m| \in \mathbb{Z} + \frac{1}{2}$:
+In $3\mathrm{d}\ \mathcal{N}=4$ theories, the parameter `double_charge` controls the exponent of $t$, whereas `half_integer` in `coulomb_hs` controls whether shifted half-integer magnetic flux cosets $\mathbf{m} \in (\mathbb{Z} + \frac{1}{2})^r$ are summed:
 
 ![SQED(3) and Orthosymplectic SO(2)-USp(4)](../assets/images/half_int_and_osp_parity.png)
 
-- If `half_integer=True` (default) or `double_charge=True`, `mqtools` includes half-integer monopole sectors and automatically switches to doubled grading $t^{2\Delta(\mathbf{m})}$ so all exponents remain non-negative integers.
-- If `half_integer=False`, fluxes with $\Delta(\mathbf{m}) \notin \mathbb{Z}$ are projected out (equivalent to gauging the $\mathbb{Z}_2$ charge conjugation / topological parity symmetry).
-- You can also apply the $\mathbb{Z}_2$ parity replacement $t^{2k+1} \mapsto -t^{2k+1}$ or project to even powers using [`omega_z2_replace`](../reference/hilbert_series.md#mqtools.omega_z2_replace).
+- **`double_charge=False` (default) vs. `double_charge=True`**: By default (`double_charge=False`), `mqtools` grades operators by their conformal dimension $t^{\Delta(\mathbf{m})}$, where $\Delta = J_{C/H}$. In theories with odd-charged hypermultiplets such as $\mathrm{SQED}(3)$ ($\mathrm{U}(1) - [3]$), odd magnetic fluxes $m \equiv 1 \pmod 2$ carry half-integer conformal dimension $\Delta(m) = \frac{3}{2}|m| \in \mathbb{Z} + \frac{1}{2}$ and appear with fractional powers $t^{3/2}, t^{5/2}, \dots$. Setting `double_charge=True` substitutes $t \mapsto t^2$ (`t^{2\Delta}`), grading by the integer R-charge $2J_{C/H} \in \mathbb{Z}_{\ge 0}$ up to degree $2 \times \text{order}$.
+- **`half_integer=True` (default) vs. `half_integer=False`**: On quivers whose gauge ranks or orthosymplectic nodes admit half-integer shifted magnetic weight cosets $\mathbf{m} \in (\mathbb{Z} + \frac{1}{2})^r$ (such as $\mathrm{SO}(2) - [\mathrm{USp}(4)]$, `arXiv:2007.04667`), `half_integer=True` sums over both the integer magnetic lattice and the shifted half-integer coset, whereas `half_integer=False` restricts the sum to the integer magnetic lattice $\mathbf{m} \in \mathbb{Z}^r$.
 
 ```python
 q_sqed3 = mq.Quiver("1-[3]")
 
-# Full Coulomb branch C^2 / Z_3 graded by t^(2*Delta): 1 + t^2 + 2*t^3 + t^4 + 2*t^5 + 2*t^6
-hs_full = q_sqed3.coulomb_hs(order=6, double_charge=True, half_integer=True)
+# Default grading t^Delta vs. doubled R-charge grading t^(2*Delta) on C^2 / Z_3
+hs_default = q_sqed3.coulomb_hs(order=3, double_charge=False)
+hs_doubled = q_sqed3.coulomb_hs(order=3, double_charge=True)
 
-# Integer-dimension subsector only (half_integer=False), graded by t^Delta
-hs_int = q_sqed3.coulomb_hs(order=3, half_integer=False)
+print("SQED(3) default (t^Delta):  ", hs_default)
+print("SQED(3) doubled (t^2Delta): ", hs_doubled)
 
-# Apply Z_2 parity twist t^(odd) -> -t^(odd) on the doubled-charge series
-hs_z2 = mq.omega_z2_replace(hs_full.expr, hs_full.grading_var)
-
-print("SQED(3) full (double_charge=True):", hs_full)
-print("SQED(3) integer-Delta only:       ", hs_int)
-print("SQED(3) after omega_z2_replace:   ", hs_z2)
+# Including vs. excluding the shifted half-integer magnetic coset m in Z + 1/2
+q_osp = mq.Quiver("SO(2)-[USp(4)]")
+print("SO(2)-[USp(4)] half_integer=True :", q_osp.coulomb_hs(order=3, half_integer=True))
+print("SO(2)-[USp(4)] half_integer=False:", q_osp.coulomb_hs(order=3, half_integer=False))
 ```
 
 ```text
-SQED(3) full (double_charge=True): 1 + 2*t + t**2 + 4*t**3 + 3*t**4 + 4*t**5 + 5*t**6 + 6*t**7 + 5*t**8 + 8*t**9 + 7*t**10 + 8*t**11 + 9*t**12
-SQED(3) integer-Delta only:        1 + t + 2*t**(3/2) + t**2 + 2*t**(5/2) + 3*t**3
-SQED(3) after omega_z2_replace:    31 + 32*t
+SQED(3) default (t^Delta):   1 + t + 2*t**(3/2) + t**2 + 2*t**(5/2) + 3*t**3
+SQED(3) doubled (t^2Delta):  1 + t**2 + 2*t**3 + t**4 + 2*t**5 + 3*t**6
+SO(2)-[USp(4)] half_integer=True : 1 + 3*t + 5*t**2 + 7*t**3
+SO(2)-[USp(4)] half_integer=False: 1 + t + 3*t**2 + 3*t**3
 ```
 
 ### Orthosymplectic $\mathbb{Z}_2$ Parity (`osp_parity`)

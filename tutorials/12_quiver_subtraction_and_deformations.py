@@ -124,7 +124,7 @@ mqtools.plot_quivers(
 # Elementary transverse slices between symplectic leaves of the Coulomb branch
 # $\mathcal{M}_C(Q)$ of a $3\text{d}\ \mathcal{N}=4$ unitary magnetic quiver are
 # realized combinatorially by Kraft--Procesi (KP) quiver subtraction
-# (Cabrera--Hanany, `arXiv:1803.08061`). Given an embedded extended affine
+# (Cabrera--Hanany, `arXiv:1803.11205`). Given an embedded extended affine
 # Dynkin diagram $\widehat{\mathfrak{g}} = \mathfrak{g}^{(1)} \subseteq Q$ whose
 # dual Coxeter marks $a_i^\vee$ satisfy $N_i \ge a_i^\vee$ on the matched
 # vertices, rank subtraction reduces $N_i \mapsto N_i - a_i^\vee$ and attaches a

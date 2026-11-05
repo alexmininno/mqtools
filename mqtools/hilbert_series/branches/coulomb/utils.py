@@ -1025,7 +1025,7 @@ def delta_contribution(
                 break
             nd_a = quiver.graph.nodes[u_a]["data"]
             if nd_a.is_flavor:
-                dim_a, _ = _node_rep_dim_and_index(nd_a, rep_a)
+                dim_a, _, _ = _node_rep_dim_and_index(nd_a, rep_a)
                 d_flav_he *= max(1, int(dim_a))
             else:
                 m_a_2x = tuple(2 * x for x in norm_map[u_a])

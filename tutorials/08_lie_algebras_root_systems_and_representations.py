@@ -226,7 +226,7 @@ mqtools.plot_roots(
 # \dim R_\Lambda = \prod_{\alpha \in \Delta^+}
 # \frac{(\Lambda + \rho, \alpha)}{(\rho, \alpha)}, \qquad
 # C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho), \qquad
-# I(\Lambda) = \frac{\dim R_\Lambda}{\dim \mathfrak{g}}\,C_2(\Lambda).
+# I(\Lambda) = \frac{2\dim R_\Lambda}{\dim \mathfrak{g}}\,C_2(\Lambda).
 # \tag{3}
 # \end{equation}$$
 #

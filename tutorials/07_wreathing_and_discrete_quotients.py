@@ -24,10 +24,10 @@
 #
 # $$G_{\text{wreathed}} = \left(\prod_{v} G_v\right) \rtimes \Gamma$$
 #
-# defines a **wreathed quiver gauge theory** (Bourget, Grimminger, Hanany,
-# Sperling, Zafrir, [arXiv:2006.16994](https://arxiv.org/abs/2006.16994);
-# Arias-Tamargo, Bourget, Pini, Rodríguez-Gómez,
-# [arXiv:2104.11240](https://arxiv.org/abs/2104.11240)). On both the Coulomb
+# defines a **wreathed quiver gauge theory** (Bourget, Hanany, Miketa,
+# [arXiv:2005.05273](https://arxiv.org/abs/2005.05273);
+# Arias-Tamargo, Bourget, Pini,
+# [arXiv:2105.08755](https://arxiv.org/abs/2105.08755)). On both the Coulomb
 # branch $\mathcal{C}(\mathcal{Q})$ and the Higgs branch
 # $\mathcal{H}(\mathcal{Q})$,
 # wreathing by $\Gamma$ projects the chiral ring onto $\Gamma$-invariant
@@ -288,7 +288,7 @@ q_a3.plot(
 # (t, \mathbf{z})
 # = \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
 # \sum_{\mathbf{m} \in \Gamma_{\text{GNO}}^\gamma / \mathcal{W}^\gamma}
-# t^{2\Delta(\mathbf{m})}
+# t^{\Delta(\mathbf{m})}
 # \prod_{c \in \mathcal{O}_V(\gamma)}
 # z_{\min(c)}^{L_c \sum_a m_{c, a}}\,
 # P_{G_c}^{(\gamma)}(\mathbf{m}_c; t).$$
@@ -302,7 +302,7 @@ q_a3.plot(
 # generators to dimensions $30$ and $28 = \dim \mathfrak{so}(8)$ respectively
 # (producing higher-spin singlets at $t^2$ that distinguish the $\mathbb{Z}_3$
 # and $S_3$ discrete quotients from pure non-simply-laced quiver folding; see
-# Table 1 of [arXiv:2006.16994](https://arxiv.org/abs/2006.16994)).
+# Table 1 of [arXiv:2005.05273](https://arxiv.org/abs/2005.05273)).
 
 # %%
 e6_cb_expected = {
@@ -539,18 +539,18 @@ plot_quivers(
 # = \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
 # \oint_{T_{G^\gamma}} d\mu_{G^\gamma}(\mathbf{x})\,
 # \frac{\det_{\mathfrak{g}_{\mathbb{C}}}\!\left(
-# 1 - t^2 P(\gamma)\,\rho_{\text{adj}}(\mathbf{x})\right)}
+# 1 - t\, P(\gamma)\,\rho_{\text{adj}}(\mathbf{x})\right)}
 # {\det_{\mathcal{R}_{\text{hyper}}}\!\left(
-# 1 - t\, P(\gamma)\,\rho_{\text{hyper}}(\mathbf{x}, \mathbf{f})\right)}.$$
+# 1 - t^{1/2}\, P(\gamma)\,\rho_{\text{hyper}}(\mathbf{x}, \mathbf{f})\right)}.$$
 #
 # Under a permutation $\gamma \in \Gamma$:
 #
 # - Every gauge node cycle $c = (u_0, u_1, \dots, u_{L_c - 1})$ of length $L_c$
 #   collapses to a single diagonal gauge group $G_{u_0}$ whose F-term numerator
-#   is evaluated at the rescaled grading variable $t^{2 L_c}$.
+#   is evaluated at the rescaled grading variable $t^{L_c}$.
 # - Every directed half-hypermultiplet edge orbit $\mathcal{O}$ of length
 #   $L_{\mathcal{O}}$ whose cycle composition returns to $u_0$ with net winding
-#   $k$ contributes a character factor at $t^{L_{\mathcal{O}}}$.
+#   $k$ contributes a character factor at $t^{L_{\mathcal{O}}/2}$.
 #
 # For the unframed affine $\hat{E}_6$ quiver, the unwreathed Higgs branch is the
 # Klein surface singularity $\mathcal{H}(\mathcal{Q}_{\hat{E}_6}) =

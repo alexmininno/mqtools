@@ -95,10 +95,10 @@ dim_su([3, 1]) = 10, dim_so([3, 2, 2]) = 12, dim_usp([4, 2]) = 16
 
 ## 4. Gaiotto–Witten $T_\rho^\sigma[G]$ Linear Quivers & 3d Mirror Symmetry
 
-For a classical group $G$ with Langlands dual $G^\vee$, a pair of partitions $(\rho, \sigma)$—where $\rho$ is a partition of $G^\vee$ and $\sigma$ is a partition of $G$ satisfying $\rho^T > \sigma$—defines the $3\text{d}\ \mathcal{N}=4$ linear quiver theory $T_\rho^\sigma[G]$. Under 3d mirror symmetry, swapping $(\rho, \sigma) \leftrightarrow (\sigma, \rho)$ exchanges the Coulomb and Higgs branches:
+For a classical group $G$ with Langlands dual $G^\vee$, a pair of partitions $(\rho, \sigma)$—where $\rho$ is a partition of $G^\vee$ and $\sigma$ is a partition of $G$ satisfying $\sigma^T > \rho$—defines the $3\text{d}\ \mathcal{N}=4$ linear quiver theory $T_\rho^\sigma[G]$. Under 3d mirror symmetry, swapping $(\rho, \sigma) \leftrightarrow (\sigma, \rho)$ exchanges the Coulomb and Higgs branches:
 
 $$
-\mathcal{M}_C\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\rho \cap \overline{\mathcal{O}}_\sigma \subset \mathfrak{g}, \qquad \mathcal{M}_H\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\sigma \cap \overline{\mathcal{O}}_\rho \subset \mathfrak{g}^\vee.
+\mathcal{M}_C\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\rho \cap \overline{\mathcal{O}}_{\sigma^\vee} \subset \mathfrak{g}^\vee, \qquad \mathcal{M}_H\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\sigma \cap \overline{\mathcal{O}}_{\rho^\vee} \subset \mathfrak{g}.
 $$
 
 [`mqtools.t_su`](../reference/nilpotent_orbits.md#mqtools.t_su), [`mqtools.t_so_even`](../reference/nilpotent_orbits.md#mqtools.t_so_even), [`mqtools.t_so_odd`](../reference/nilpotent_orbits.md#mqtools.t_so_odd), [`mqtools.t_usp`](../reference/nilpotent_orbits.md#mqtools.t_usp), [`mqtools.t_usp_prime`](../reference/nilpotent_orbits.md#mqtools.t_usp_prime), and the unified dispatcher [`mqtools.t_rho_sigma`](../reference/nilpotent_orbits.md#mqtools.t_rho_sigma) build these quivers directly:

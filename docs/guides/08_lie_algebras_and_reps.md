@@ -111,14 +111,14 @@ $$
 - **Quadratic Casimir Invariant** ([`casimir_invariant`](../reference/lie_algebras.md#mqtools.casimir_invariant)):
 
 $$
-C_2(\Lambda) = (\Lambda, \Lambda + 2\rho),
+C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho),
 $$
 
-normalized so that long roots satisfy $(\alpha_{\text{long}}, \alpha_{\text{long}}) = 2$.
+where the Cartan metric $G = A^{-1} D_{\text{int}}$ is normalized so that short roots satisfy $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$.
 - **Dynkin Index** ([`index_of`](../reference/lie_algebras.md#mqtools.index_of)):
 
 $$
-I(\Lambda) = \frac{\dim V(\Lambda)}{\dim \mathfrak{g}} C_2(\Lambda) \in \mathbb{Z}_{\ge 0}.
+I(\Lambda) = \frac{2\dim V(\Lambda)}{\dim \mathfrak{g}} C_2(\Lambda) = \frac{\dim V(\Lambda)}{\dim \mathfrak{g}}(\Lambda, \Lambda + 2\rho) \in \mathbb{Z}_{\ge 0}.
 $$
 
 ---

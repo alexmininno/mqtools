@@ -30,17 +30,17 @@ For non-simply-laced algebras ($B_n, C_n, F_4, G_2$), the off-diagonal entry $A_
 
 In high-energy physics literature (following Slansky, *Phys. Rept.* **79**, 1981), the simple-root numbering for the exceptional series $E_6, E_7, E_8$ and the orientation of $G_2$ differ by a permutation of Dynkin nodes from the mathematical convention of Bourbaki (*Groupes et algèbres de Lie*, Ch. IV--VI).
 
-`mqtools` supports both conventions via `convention="bourbaki"` (the default across `RootSpace`, `Representation`, `cartan_matrix`, and `NilpotentOrbit`) and `convention="slansky"`:
+`mqtools` supports both conventions via `slansky=False` (the Bourbaki default across `RootSpace`, `Representation`, `BranchingEngine`, and `NilpotentOrbit`) and `slansky=True`:
 
-| Series | Bourbaki Convention (`convention="bourbaki"`) | Slansky Convention (`convention="slansky"`) | Permutation $\pi: \text{Bourbaki} \mapsto \text{Slansky}$ |
+| Series | Bourbaki Convention (`slansky=False`) | Slansky Convention (`slansky=True`) | Permutation $\pi: \text{Bourbaki} \mapsto \text{Slansky}$ |
 | :--- | :--- | :--- | :--- |
 | $A_n, B_n, C_n, D_n, F_4$ | Standard linear / bifurcated chain | Identical to Bourbaki | Identity |
-| $G_2$ | $\alpha_1$ short, $\alpha_2$ long ($A_{12} = -1, A_{21} = -3$) | $\alpha_1$ long, $\alpha_2$ short ($A_{12} = -3, A_{21} = -1$) | $(1\ 2)$ |
-| $E_6$ | Backbone $(1, 3, 4, 5, 6)$ with trivalent node $4$ and spinor branch node $2$ | Backbone $(1, 2, 3, 4, 5)$ with trivalent node $3$ and adjoint branch node $6$ | $[0, 5, 1, 2, 3, 4]$ (0-indexed) |
-| $E_7$ | Backbone $(1, 3, 4, 5, 6, 7)$ with trivalent node $4$ and branch node $2$ | Backbone $(1, 2, 3, 4, 5, 6)$ with trivalent node $4$ and branch node $7$ | $[5, 6, 4, 3, 2, 1, 0]$ (0-indexed) |
-| $E_8$ | Backbone $(1, 3, 4, 5, 6, 7, 8)$ with trivalent node $4$ and branch node $2$ | Backbone $(1, 2, 3, 4, 5, 6, 7)$ with trivalent node $5$ and branch node $8$ | $[6, 7, 5, 4, 3, 2, 1, 0]$ (0-indexed) |
+| $G_2$ | $\alpha_1$ short, $\alpha_2$ long ($A_{12} = -1, A_{21} = -3$) | $\alpha_1$ long, $\alpha_2$ short ($A_{12} = -3, A_{21} = -1$) | $[1, 0]$ (0-indexed) |
+| $E_6$ | Backbone $(1, 3, 4, 5, 6)$ with trivalent node $4$ and branch node $2$ | Backbone $(1, 2, 3, 4, 5)$ with trivalent node $3$ and branch node $6$ | $[0, 2, 3, 4, 5, 1]$ (0-indexed) |
+| $E_7$ | Backbone $(1, 3, 4, 5, 6, 7)$ with trivalent node $4$ and branch node $2$ | Backbone $(1, 2, 3, 4, 5, 6)$ with trivalent node $3$ and branch node $7$ | $[0, 2, 3, 4, 5, 6, 1]$ (0-indexed) |
+| $E_8$ | Backbone $(1, 3, 4, 5, 6, 7, 8)$ with trivalent node $4$ and branch node $2$ | Backbone $(1, 2, 3, 4, 5, 6, 7)$ with trivalent node $3$ and branch node $8$ | $[0, 2, 3, 4, 5, 6, 7, 1]$ (0-indexed) |
 
-You can convert Dynkin weight vectors $\lambda = [a_1, \dots, a_r]$ between the two conventions at any time via `Representation.to_convention("slansky")` or `RootSpace(algebra, convention="slansky")`.
+You can convert Dynkin weight vectors $\lambda = (\lambda_1, \dots, \lambda_r)$ between the two conventions at any time via `dynkin_bourbaki_to_slansky(algebra, highest_weight)` and `dynkin_slansky_to_bourbaki(algebra, highest_weight)`, or pass `slansky=True` directly to `RootSpace(algebra, slansky=True)` and `irrep(algebra, spec, slansky=True)`.
 
 ---
 
@@ -91,25 +91,33 @@ Comparing equations $(3)$ and $(4)$ shows that the gauge ranks $k_i$ of a balanc
 
 ---
 
-## 5. Hilbert Series Grading Conventions (`double_charge`)
+## 5. Hilbert Series Grading Conventions (`double_charge` & `half_integer`)
 
-In a $3\text{d}\ \mathcal{N}=4$ superconformal field theory, the $\mathrm{SU}(2)_C \times \mathrm{SU}(2)_H$ R-symmetry assigns spin $J_C \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ to Coulomb branch operators (with conformal dimension $\Delta = J_C$) and spin $J_H \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ to Higgs branch operators (with $\Delta = J_H$).
+In a $3\text{d}\ \mathcal{N}=4$ superconformal field theory, the $\mathrm{SU}(2)_C \times \mathrm{SU}(2)_H$ R-symmetry assigns spin $J_C \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ to Coulomb branch chiral primaries (with conformal dimension $\Delta = J_C$) and spin $J_H \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ to Higgs branch chiral primaries (with $\Delta = J_H$). On the Coulomb branch, the conformal dimension of a monopole operator of magnetic flux $\mathbf{m}$ is
 
-Two grading conventions are common in the literature:
+$$
+\Delta(\mathbf{m}) = -\sum_{\alpha \in \Phi^+(G)} |\alpha(\mathbf{m})| + \frac{1}{2}\sum_{i}\sum_{w \in \mathcal{R}_i} |w(\mathbf{m})|. \tag{5}
+$$
 
-1. **Integer-step conformal dimension grading (`double_charge=False`, default)**:
-   The fugacity $t$ grades the conformal dimension $\Delta$ directly:
+Because the root sum is always an integer while the hypermultiplet weight sum carries a prefactor of $\frac{1}{2}$, $\Delta(\mathbf{m})$ is an integer ($\Delta(\mathbf{m}) \in \mathbb{Z}_{\ge 0}$) whenever $\sum_{i,w} |w(\mathbf{m})|$ is even — for instance, in balanced ADE quiver theories, pure orthosymplectic chains with even flavor ranks, and $T_\rho^\sigma[G]$ theories — whereas half-integer dimensions $\Delta(\mathbf{m}) \in \mathbb{Z} + \frac{1}{2}$ arise when odd-charged hypermultiplets are present (such as $\mathrm{SQED}(N_f)$ for odd $N_f$, ugly quivers with $\Delta(\mathbf{m}) = 1/2$ free hypermultiplets, or half-integer shifted magnetic flux cosets).
 
-   $$
-   \mathrm{HS}(t) = \sum_{\Delta \in \frac{1}{2}\mathbb{Z}_{\ge 0}} \dim(\mathcal{H}_\Delta)\,t^\Delta. \tag{5}
-   $$
+Two grading conventions and a magnetic-lattice coset switch are supported across `mqtools`:
 
-   In this default grading, a free hypermultiplet has $\Delta = 1/2$ ($\mathrm{PE}[2t^{1/2}] = (1 - t^{1/2})^{-2}$), while $\mathfrak{g}_F$ moment-map generators (spin-1 currents on $\mathcal{M}_C$ or meson bilinears $Q\tilde{Q}$ on $\mathcal{M}_H$) appear at linear order $t^1$.
-2. **Half-spin / R-charge doubling (`double_charge=True`)**:
-   Replacing $t \mapsto t^2$ grades operators by $2\Delta = 2J_{C/H} \in \mathbb{Z}_{\ge 0}$:
+1. **Conformal dimension grading (`double_charge=False`, default)**:
+   The fugacity $t$ grades the conformal dimension $\Delta = J_{C/H}$ directly:
 
    $$
-   \mathrm{HS}_{\text{doubled}}(t) = \sum_{\Delta \in \frac{1}{2}\mathbb{Z}_{\ge 0}} \dim(\mathcal{H}_\Delta)\,t^{2\Delta}, \tag{6}
+   \mathrm{HS}(t) = \sum_{\Delta \ge 0} \dim(\mathcal{H}_\Delta)\,t^\Delta. \tag{6}
    $$
 
-   so that half-hypermultiplets sit at $t^1$ and moment maps sit at $t^2$. Every Hilbert series evaluator in `mqtools` accepts `double_charge=True` to switch from equation $(5)$ to equation $(6)$.
+   In this default grading, $\mathfrak{g}_F$ moment-map generators (spin-1 currents on $\mathcal{M}_C$ or meson bilinears $Q\tilde{Q}$ on $\mathcal{M}_H$) appear at linear order $t^1$, while free half-hypermultiplets and odd-flux monopoles with half-integer $\Delta$ appear with fractional powers $t^{1/2}, t^{3/2}, \dots$.
+2. **Doubled R-charge grading (`double_charge=True`)**:
+   Replacing $t \mapsto t^2$ grades operators by the integer $\mathrm{SU}(2)_{C/H}$ weight $2\Delta = 2J_{C/H} \in \mathbb{Z}_{\ge 0}$:
+
+   $$
+   \mathrm{HS}_{\text{doubled}}(t) = \sum_{\Delta \ge 0} \dim(\mathcal{H}_\Delta)\,t^{2\Delta}, \tag{7}
+   $$
+
+   so that half-hypermultiplets sit at $t^1$, moment maps sit at $t^2$, and all exponents are integers even when $\Delta \in \mathbb{Z} + \frac{1}{2}$. Notice that `order=k` always truncates at conformal dimension $\Delta \le k$, so setting `double_charge=True` expands up to $t^{2k}$.
+3. **Shifted half-integer magnetic flux cosets (`half_integer` in `coulomb_hs`)**:
+   The boolean parameter `half_integer` in `coulomb_hs` is distinct from `double_charge`: rather than rescaling the exponent of $t$, `half_integer=True` (default) sums over both the integer magnetic coweight lattice $\mathbf{m} \in \Lambda_w^\vee$ and the shifted half-integer magnetic cosets $\mathbf{m} \in (\mathbb{Z} + \frac{1}{2})^r$ (and $\mathrm{SO}/\mathrm{USp}$ mixed-parity sectors) when all adjacent gauge nodes along the shifted sublattice have congruent parities (`arXiv:2007.04667`). Passing `half_integer=False` restricts the monopole summation strictly to the integer magnetic lattice $\mathbf{m} \in \mathbb{Z}^r$.

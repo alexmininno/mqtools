@@ -79,7 +79,11 @@ $$
 \dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{R}_{\text{half}} - \dim(G) + \delta_{\text{decouple}}, \tag{7}
 $$
 
-where $\delta_{\text{decouple}} = 1$ if an overall decoupled $\mathrm{U}(1)$ gauge factor acts trivially on all matter fields.
+where:
+
+- $\mathcal{R}_{\text{half}}$ is the total pseudo-real representation of all chiral half-hypermultiplets, so $n_H = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{R}_{\text{half}}$ sums: (i) $w_{uv} N_u N_v$ for each bifundamental edge $(u, v)$ with at least one unitary/complex endpoint (where $\mathcal{R}_{\text{half}} \supset \mathbb{C}^{w_{uv}} \otimes (\mathbf{N}_u \otimes \overline{\mathbf{N}}_v \oplus \overline{\mathbf{N}}_u \otimes \mathbf{N}_v)$) and $\frac{1}{2} w_{uv} N_u N_v$ when both endpoints belong to real/pseudo-real algebras $\{\mathrm{SO}, \mathrm{USp}, G_2, F_4, E_7, E_8\}$; (ii) $m(\dim_{\mathbb{C}}(\rho_v) - \delta_{\text{traceless}})$ for each single-node tensor self-loop on node $v$; and (iii) $m_e \prod_a \dim_{\mathbb{C}}(\rho_{v_a})$ (or $\frac{1}{2}$ thereof for `matter="half"`) for each multi-node hyperedge $e$.
+- $n_V = \dim(G) = \sum_{v \in V_{\text{gauge}}} \dim(G_v)$ is the total dimension of the gauge group ($N_v^2$ for $\mathrm{U}(N_v)$, $N_v^2 - 1$ for $\mathrm{SU}(N_v)$, $N_v(N_v - 1)/2$ for $\mathrm{SO}(N_v)$, $r_v(2r_v + 1)$ for $\mathrm{USp}(2r_v)$, and $14, 52, 78, 133, 248$ for $G_2, F_4, E_6, E_7, E_8$).
+- $\delta_{\text{decouple}} \in \{0, 1\}$ equals $1$ if and only if $Q$ is unframed, every gauge node is $\mathrm{U}(N_v)$, and a cycle-consistent 1D diagonal $\mathrm{U}(1)$ gauge factor acts trivially on all matter fields. If $\dim_{\mathbb{C}}\mathcal{R}_{\text{half}}$ is odd ($n_H \notin \mathbb{Z}$), `dim_hb` raises a `ValueError`; if $n_H - n_V + \delta_{\text{decouple}} < 0$ (incomplete Higgsing) or a non-simply-laced edge attaches charge $|q| \neq 1$ to a non-abelian node, `dim_hb` emits an `MqtoolsWarning` and returns `None`.
 
 ---
 
@@ -148,7 +152,7 @@ Graph-theoretic rank subtractions on a magnetic quiver $Q$ encode two physically
 1. **Moduli-space stratification and hyperkähler quotients of a fixed theory** (Section 5): moving along symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q)$ or gauging a flavor subgroup $\mathcal{M}_C(Q) \sslash G_F$ at fixed Lagrangian couplings.
 2. **Relevant mass and Fayet--Iliopoulos (FI) deformations between distinct SCFTs** (Section 6): deforming the Lagrangian by $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ on the magnetic quiver to trigger an RG flow $Q \to Q_{\text{IR}}$ conserving $\Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0$.
 
-By a theorem of Beauville (*Invent. Math.* **139**, 2000) and Kaledin (*Geom. Funct. Anal.* **16**, 2006), every conical symplectic singularity $X$ — such as $\mathcal{M}_C(Q)$ or $\mathcal{M}_H(Q)$ for a fixed quiver $Q$ — decomposes into a finite partially ordered set of smooth symplectic leaves:
+By a theorem of Beauville (*Invent. Math.* **139**, 2000, `arXiv:math/9903070`) and Kaledin (*J. Reine Angew. Math.* **600**, 2006, `arXiv:math/0310186`), every conical symplectic singularity $X$ — such as $\mathcal{M}_C(Q)$ or $\mathcal{M}_H(Q)$ for a fixed quiver $Q$ — decomposes into a finite partially ordered set of smooth symplectic leaves:
 
 $$
 X = \bigsqcup_{\mathcal{L} \in \mathcal{P}(X)} \mathcal{L}, \qquad \mathcal{L}_1 \le \mathcal{L}_2 \iff \mathcal{L}_1 \subset \overline{\mathcal{L}}_2. \tag{9}

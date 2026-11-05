@@ -74,7 +74,7 @@ from mqtools import (
 # $$
 # \text{HS}_{\mathcal{C}}(t; \mathbf{z}) =
 # \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G}
-# t^{2\Delta(\mathbf{m})}\, \mathbf{z}^{\mathbf{J}(\mathbf{m})}\,
+# t^{\Delta(\mathbf{m})}\, \mathbf{z}^{\mathbf{J}(\mathbf{m})}\,
 # P_G(t; \mathbf{m})\,,
 # \tag{1}
 # $$
