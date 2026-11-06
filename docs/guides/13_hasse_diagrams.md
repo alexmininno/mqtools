@@ -78,9 +78,9 @@ E6^(1) k=2 DeformationDiagram: theories=16, transitions=40
 
 ---
 
-## 3. Quotient-Enriched Hasse Diagrams & Spine Visualization
+## 3. Quotient-Enriched Hasse Diagrams, Spine Visualization & TikZ Export
 
-Passing `quotients=...` to [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) augments Kraft–Procesi stratifications of a fixed theory with dashed hyperkähler quotient branches (`style="dashed"`). Both [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) expose `.plot(...)`, `.plot_theory_gallery(...)`, `.plot_spines(...)`, and [`mqtools.interactive_spine_plot`](../reference/diagrams.md#mqtools.interactive_spine_plot) for side-by-side comparison of KP trunks and quotient cascades:
+Passing `quotients=...` to [`mqtools.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) augments Kraft–Procesi stratifications of a fixed theory with dashed hyperkähler quotient branches (`style="dashed"`). Both [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) expose `.plot(...)`, `.plot_theory_gallery(...)`, `.plot_spines(...)` ([`mqtools.interactive_spine_plot`](../reference/diagrams.md#mqtools.interactive_spine_plot)), and `.to_tikz(...)` ([`mqtools.to_tikz`](../reference/core.md#mqtools.to_tikz)) for side-by-side comparison of KP trunks, quotient cascades, and LaTeX TikZ export:
 
 ```python
 hd_e6_q = mqtools.hasse_diagram(
@@ -92,6 +92,17 @@ for u, v, edata in hd_e6_q.edges:
     slices = ", ".join(edata["types"])
     st = edata["style"]
     print(f"  Q{u} -> Q{v}: slices={slices} ({st})")
+
+# Plot DAG, spine comparison, and theory gallery (suppressing GUI window with show=False)
+hd_e6_q.plot(layout="dimension", draw_quivers=True, show=False)
+hd_e6_q.plot_spines(spine_choice="all", side_by_side=True, show=False)
+hd_e6_q.plot_theory_gallery(cols=2, show=False)
+
+# Export standalone TikZ code for the Hasse diagram
+tikz_lines = hd_e6_q.to_tikz(layout="dimension").splitlines()
+print(tikz_lines[0])
+print(tikz_lines[1])
+print(tikz_lines[5])
 ```
 
 ```text
@@ -100,4 +111,11 @@ E6^(1) + SU(2) quotient HasseDiagram: theories=4, edges=4
   Q0 -> Q2: slices=SU(2) (dashed)
   Q2 -> Q3: slices=A3^(1) (solid)
   Q3 -> Q1: slices=A5^(1) (solid)
+
+Extracting spine: Main KP Branch
+
+Extracting spine: Quotient Jump: SU(2) (Q0 -> Q2)
+\begin{tikzpicture}[baseline=0,font=\footnotesize]
+    \node[draw=black, thick, rounded corners=3pt, fill=cyan!10, inner sep=3pt] (Q0) at (0.0, 4.5) {$Q_{0}\; (d=11)$};
+    \draw[->, >=stealth, thick, bend right=35] (Q0) to node[midway, left] {$\scriptstyle E_{6}^{(1)}$} (Q1);
 ```

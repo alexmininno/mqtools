@@ -552,31 +552,33 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
     # Orthosymplectic (SO_even, USp, SO_odd, USp_prime)
     from .generation.search import get_partitions
     from .generation.t_rho_sigma import (
-        t_so_even_ranks,
-        t_so_odd_ranks,
-        t_usp_prime_ranks,
-        t_usp_ranks,
+        _t_so_even_ranks,
+        _t_so_odd_ranks,
+        _t_usp_prime_ranks,
+        _t_usp_ranks,
     )
 
     forward_map: dict[tuple[tuple[str, int], ...], list[list[int]]] = {}
     if center_alg == "SO" and center_eps == 0:
         for p in get_partitions(center_dim, algebra="D"):
             seq = tuple(
-                (g[0], g[1]) for (g, _f) in reversed(t_so_even_ranks(p))
+                (g[0], g[1]) for (g, _f) in reversed(_t_so_even_ranks(p))
             )
             forward_map.setdefault(seq, []).append(p)
     elif center_alg == "USp":
         for p in get_partitions(center_dim + 1, algebra="B"):
-            seq = tuple((g[0], g[1]) for (g, _f) in reversed(t_usp_ranks(p)))
+            seq = tuple((g[0], g[1]) for (g, _f) in reversed(_t_usp_ranks(p)))
             forward_map.setdefault(seq, []).append(p)
         for p in get_partitions(center_dim, algebra="C"):
             seq = tuple(
-                (g[0], g[1]) for (g, _f) in reversed(t_usp_prime_ranks(p))
+                (g[0], g[1]) for (g, _f) in reversed(_t_usp_prime_ranks(p))
             )
             forward_map.setdefault(seq, []).append(p)
     elif center_alg == "SO" and center_eps == 1:
         for p in get_partitions(center_dim - 1, algebra="C"):
-            seq = tuple((g[0], g[1]) for (g, _f) in reversed(t_so_odd_ranks(p)))
+            seq = tuple(
+                (g[0], g[1]) for (g, _f) in reversed(_t_so_odd_ranks(p))
+            )
             forward_map.setdefault(seq, []).append(p)
     else:
         # Fallback to rank differences

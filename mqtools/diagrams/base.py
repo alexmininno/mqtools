@@ -6,6 +6,7 @@ utilities for hierarchical moduli space directed graphs.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
@@ -20,11 +21,49 @@ from ..utils import (
     _is_numeric_color_seq,
     _parse_color_spec,
     sort_algebra_labels,
+    tikz_preamble,
 )
 
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
+
+
+def _format_diagram_edge_label_latex(label: str) -> str:
+    """Format a diagram transition label for LaTeX math mode inside TikZ.
+
+    Args:
+        label (str): Raw transition slice or deformation label (e.g. `"A3"`,
+            `"A1^(1)"`, `"SU(2)"`, `"a_1"`, `"h_{2,2}"`, `"A1_KP"`).
+
+    Returns:
+        str: LaTeX math-mode token with properly braced subscripts/superscripts.
+    """
+    m_aff = re.match(r"^([A-Za-z]+)_?(\d+)\^\((\d+)\)$", label)
+    if m_aff:
+        return (
+            f"{m_aff.group(1)}_{{{m_aff.group(2)}}}"
+            f"^{{({m_aff.group(3)})}}"
+        )
+    m_cartan = re.match(r"^([A-Za-z]+)(\d+)$", label)
+    if m_cartan:
+        return f"{m_cartan.group(1)}_{{{m_cartan.group(2)}}}"
+    m_grp = re.match(r"^([A-Za-z]+)\((\d+)\)$", label)
+    if m_grp:
+        return f"\\mathrm{{{m_grp.group(1)}}}({m_grp.group(2)})"
+    if "_" not in label or "_{" in label:
+        return label
+    base, sub = label.split("_", 1)
+    if (
+        len(base) >= 2
+        and base[0].isalpha()
+        and base[1:].isdigit()
+        and not sub.isdigit()
+    ):
+        return f"{base[0]}_{{{base[1:]}}}^{{\\text{{{sub}}}}}"
+    if sub.isdigit() or len(sub) == 1:
+        return f"{base}_{{{sub}}}"
+    return f"{base}_{{\\text{{{sub}}}}}"
 
 
 def _normalize_diagram_key(key: int | str) -> int | str:
@@ -810,6 +849,237 @@ class BaseDiagram:
         if return_fig:
             return fig
         return None
+
+    def _compute_tikz_layout(
+        self, layout: str, scale: float
+    ) -> dict[int, tuple[float, float]]:
+        """Compute 2D coordinates in centimeters for TikZ diagram export.
+
+        Args:
+            layout (str): Layout algorithm (`"dimension"`, `"dim_cb"`,
+                `"dim_hb"`, `"hierarchical"`, `"circular"`, or `"spring"`).
+            scale (float): Layer spacing scale in centimeters.
+
+        Returns:
+            dict[int, tuple[float, float]]: Mapping from node ID to `(x, y)`
+            TikZ coordinates.
+
+        Raises:
+            ValueError: If `layout` is not a recognized layout mode.
+        """
+        active_nodes = [
+            i for i in sorted(self.graph.nodes()) if i in self.theory_store
+        ]
+        if not active_nodes:
+            return {}
+
+        layers: list[list[int]] = []
+        if layout == "hierarchical":
+            levels = self._get_levels()
+            for lvl in sorted({levels[n] for n in active_nodes}):
+                layers.append(
+                    sorted(n for n in active_nodes if levels[n] == lvl)
+                )
+        elif layout in ("dimension", "dim_cb", "dim_hb"):
+            branch = "hb" if layout == "dim_hb" else "cb"
+            dims: dict[int, int] = {}
+            for nid in active_nodes:
+                if branch == "cb":
+                    dims[nid] = int(self.theory_store[nid].dim_cb())
+                else:
+                    hb_v = _dim_hb(self.theory_store[nid], warn=False)
+                    dims[nid] = 0 if hb_v is None else int(hb_v)
+            for d_val in sorted(set(dims.values()), reverse=True):
+                layers.append(
+                    sorted(n for n in active_nodes if dims[n] == d_val)
+                )
+        elif layout in ("circular", "spring"):
+            raw = (
+                nx.circular_layout(self.graph)
+                if layout == "circular"
+                else nx.spring_layout(self.graph, seed=42)
+            )
+            return {
+                nid: (
+                    round(float(raw[nid][0]) * scale * 2.0, 3),
+                    round(float(raw[nid][1]) * scale * 2.0, 3),
+                )
+                for nid in active_nodes
+            }
+        else:
+            raise ValueError(
+                f"Unsupported diagram layout {layout!r}. Expected "
+                "'hierarchical', 'dimension', 'dim_cb', 'dim_hb', 'circular', "
+                "or 'spring'."
+            )
+
+        pos: dict[int, tuple[float, float]] = {}
+        levels = self._get_levels()
+        level_groups: dict[int, list[int]] = {}
+        for n in active_nodes:
+            level_groups.setdefault(levels.get(n, 0), []).append(n)
+        for grp in level_groups.values():
+            grp.sort()
+
+        num_layers = len(layers)
+        for r_idx, row_nodes in enumerate(layers):
+            y_val = round((num_layers - 1 - r_idx) * scale, 3)
+            if abs(y_val) < 1e-9:
+                y_val = 0.0
+            w = len(row_nodes)
+            for c_idx, nid in enumerate(row_nodes):
+                if w == 1 and layout in ("dimension", "dim_cb", "dim_hb"):
+                    lvl_nodes = level_groups.get(levels.get(nid, 0), [nid])
+                    lw = len(lvl_nodes)
+                    lc_idx = lvl_nodes.index(nid)
+                    x_val = round((lc_idx - (lw - 1) / 2.0) * scale * 1.4, 3)
+                else:
+                    x_val = round((c_idx - (w - 1) / 2.0) * scale * 1.4, 3)
+                if abs(x_val) < 1e-9:
+                    x_val = 0.0
+                pos[nid] = (x_val, y_val)
+        return pos
+
+    def to_tikz(
+        self,
+        layout: str = "dimension",
+        include_preamble: bool = False,
+        baseline: str = "0",
+        font: str = r"\footnotesize",
+        scale: float = 1.5,
+        show_dim: bool = True,
+        filename: str | None = None,
+        node_color: Any = None,
+    ) -> str:
+        r"""Export the transition diagram to a LaTeX TikZ `tikzpicture` block.
+
+        Args:
+            layout (str, optional): Diagram layout mode (`"dimension"`,
+                `"dim_cb"`, `"dim_hb"`, `"hierarchical"`, `"circular"`, or
+                `"spring"`). Defaults to `"dimension"`.
+            include_preamble (bool, optional): If `True`, prepend the standard
+                LaTeX package and `\tikzset` definitions. Defaults to `False`.
+            baseline (str, optional): TikZ baseline option. Defaults to `"0"`.
+            font (str, optional): TikZ font size macro. Defaults to
+                `r"\footnotesize"`.
+            scale (float, optional): Vertical layer spacing in centimeters.
+                Defaults to `1.5`.
+            show_dim (bool, optional): If `True`, include the branch dimension
+                `(d=...)` inside each theory node label. Defaults to `True`.
+            filename (str | None, optional): Output `.tex` file path. Defaults
+                to `None`.
+            node_color (Any, optional): Fill color specification for diagram
+                theory boxes (`xcolor` name/mix, HTML hex, or RGB tuple).
+                Defaults to `None` (`"cyan!10"`).
+
+        Returns:
+            str: Complete TikZ `tikzpicture` source string.
+        """
+        self._ensure_built()
+        pos = self._compute_tikz_layout(layout=layout, scale=scale)
+        header = rf"\begin{{tikzpicture}}[baseline={baseline},font={font}]"
+        definecolor_lines: list[str] = []
+        fill_token = "cyan!10"
+        if node_color is not None:
+            rgba_ov, tikz_direct = _parse_color_spec(node_color)
+            if tikz_direct is not None:
+                fill_token = tikz_direct
+            else:
+                hex_code = (
+                    f"{round(rgba_ov[0] * 255):02X}"
+                    f"{round(rgba_ov[1] * 255):02X}"
+                    f"{round(rgba_ov[2] * 255):02X}"
+                )
+                fill_token = "mqdiagcol"
+                definecolor_lines.append(
+                    f"    \\definecolor{{{fill_token}}}{{HTML}}{{{hex_code}}}"
+                )
+
+        lines: list[str] = [header, *definecolor_lines]
+        for nid in sorted(self.theory_store.keys()):
+            if nid not in pos:
+                continue
+            x, y = pos[nid]
+            q = self.theory_store[nid]
+            if show_dim:
+                if layout == "dim_hb":
+                    hb_v = _dim_hb(q, warn=False)
+                    d_str = "N/A" if hb_v is None else str(hb_v)
+                else:
+                    d_str = str(q.dim_cb())
+                lbl = f"$Q_{{{nid}}}\\; (d={d_str})$"
+            else:
+                lbl = f"$Q_{{{nid}}}$"
+            lines.append(
+                "    \\node[draw=black, thick, rounded corners=3pt, "
+                f"fill={fill_token}, inner sep=3pt] "
+                f"(Q{nid}) at ({x}, {y}) {{{lbl}}};"
+            )
+
+        for u, v, d in self.graph.edges(data=True):
+            if u not in pos or v not in pos:
+                continue
+            style_str = (
+                "->, >=stealth, thick, dashed"
+                if d.get("style", "solid") == "dashed"
+                else "->, >=stealth, thick"
+            )
+            raw_types = sort_algebra_labels(d.get("types", []))
+            lbl_tex = ", ".join(
+                _format_diagram_edge_label_latex(t) for t in raw_types
+            )
+            xu, yu = pos[u]
+            xv, yv = pos[v]
+            collinear_skip = abs(xu - xv) < 1e-6 and any(
+                w not in (u, v)
+                and abs(pos[w][0] - xu) < 1e-6
+                and min(yu, yv) + 1e-6 < pos[w][1] < max(yu, yv) - 1e-6
+                for w in pos
+            )
+            if collinear_skip:
+                style_str = f"{style_str}, bend right=35"
+                side = "left"
+            elif abs(yu - yv) < 1e-6:
+                side = "above"
+            elif xv < xu - 1e-6:
+                side = "left"
+            else:
+                side = "right"
+            if lbl_tex:
+                conn = "to" if collinear_skip else "--"
+                lines.append(
+                    f"    \\draw[{style_str}] (Q{u}) {conn} "
+                    f"node[midway, {side}] "
+                    f"{{$\\\\scriptstyle {lbl_tex}$}} (Q{v});".replace(
+                        "\\\\", "\\"
+                    )
+                )
+            else:
+                lines.append(
+                    f"    \\draw[{style_str}] (Q{u}) to (Q{v});"
+                    if collinear_skip
+                    else f"    \\draw[{style_str}] (Q{u}) -- (Q{v});"
+                )
+
+        lines.append(r"\end{tikzpicture}")
+        tikz_code = "\n".join(lines)
+        if include_preamble:
+            tikz_code = tikz_preamble() + "\n\n" + tikz_code
+        if filename is not None:
+            with open(filename, "w", encoding="utf-8") as fh:
+                fh.write(tikz_code + "\n")
+        return tikz_code
+
+    def to_latex(self, **kwargs: Any) -> str:
+        """Alias for `to_tikz()`.
+
+        Args:
+            **kwargs (Any): Keyword arguments forwarded to `to_tikz()`.
+
+        Returns:
+            str: Complete TikZ `tikzpicture` source string.
+        """
+        return self.to_tikz(**kwargs)
 
     def _spine_summary_info(self) -> tuple[int, int] | None:
         """Return `(num_spines, max_spine_len)` if supported by subclass.

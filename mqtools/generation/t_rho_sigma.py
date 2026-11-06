@@ -5,6 +5,7 @@ symplectic gauge groups parametrized by pairs of dual partitions.
 """
 
 import re
+import warnings
 
 from ..quiver import Quiver, QuiverNode
 from ..utils import dual_partition
@@ -783,24 +784,14 @@ def _t_orthosymplectic_full_chain(
     return cleaned
 
 
-def t_su_ranks(
+def _t_su_ranks(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[int, int]]:
-    """Computes the gauge and flavor ranks for `T_rho^sigma[SU(N)]`.
-
-    In `T_rho^sigma[SU(N)]`, both `rho` and `sigma` are A-partitions of `N`.
-    With `sigma_hat = sigma^T`, the flavor ranks are `M_j = sigma_hat_j
-    - sigma_hat_{j+1}` and the unitary gauge ranks are
-    `N_j = sum_{k=j+1..l'} rho_k - sum_{i=j+1..l_hat} sigma_hat_i`. When
-    `sigma^T` does not dominate `rho`, the theory is empty and `[]` is
-    returned.
-
-    Supports calling as `t_su_ranks(rho, sigma)`, `t_su_ranks(rho)`,
-    `t_su_ranks(N)`, or `t_su_ranks(N, rho, sigma)`.
+    """Compute the internal gauge and flavor ranks for `T_rho^sigma[SU(N)]`.
 
     Args:
         rho (list[int] | tuple[int, ...] | int): A-partition `rho` of `N`, or
@@ -824,20 +815,14 @@ def t_su_ranks(
     return [(g_n, f_n) for g_n, f_n in chain if g_n > 0]
 
 
-def t_so_even_ranks(
+def _t_so_even_ranks(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
-    """Computes gauge and flavor ranks for `T_rho^sigma[SO(2N)]`.
-
-    Following Section 2.2 of arXiv:1410.1548, both `rho` and `sigma` are
-    D-partitions of `2N` (even parts occur with even multiplicity). The quiver
-    alternates between `USp(N_{2k-1})` and `SO(N_{2k})` gauge nodes with
-    `SO(M_{2k-1})` and `USp(M_{2k})` flavor nodes where
-    `M_j = sigma_hat_j - sigma_hat_{j+1}`.
+    """Compute internal gauge and flavor ranks for `T_rho^sigma[SO(2N)]`.
 
     Args:
         rho (list[int] | tuple[int, ...] | int): D-partition `rho` of `2N`, or
@@ -862,22 +847,14 @@ def t_so_even_ranks(
     return [item for item in chain if item[0][1] > 0]
 
 
-def t_usp_ranks(
+def _t_usp_ranks(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
-    """Computes gauge and flavor ranks for `T_rho^sigma[USp(2N)]`.
-
-    Following Section 2.4 of arXiv:1410.1548, `rho` is a B-partition of
-    `2N+1` (parametrizing the Langlands dual `SO(2N+1)`) and `sigma` is a
-    C-partition of `2N` (parametrizing `USp(2N)`). Because odd parts of `sigma`
-    appear with even multiplicity, its transpose `sigma_hat = sigma^T`
-    satisfies `M_{2k-1} = sigma_hat_{2k-1} - sigma_hat_{2k} == 0 (mod 2)`,
-    ensuring well-defined `USp(M_{2k-1})` flavor nodes on the odd
-    `SO(N_{2k-1})` gauge nodes.
+    """Compute internal gauge and flavor ranks for `T_rho^sigma[USp(2N)]`.
 
     Args:
         rho (list[int] | tuple[int, ...] | int): B-partition `rho` of `2N+1`,
@@ -902,22 +879,14 @@ def t_usp_ranks(
     return [item for item in chain if item[0][1] > 0]
 
 
-def t_so_odd_ranks(
+def _t_so_odd_ranks(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
-    """Computes gauge and flavor ranks for `T_rho^sigma[SO(2N+1)]`.
-
-    Following Section 2.3 of arXiv:1410.1548, `rho` is a C-partition of `2N`
-    (parametrizing the Langlands dual `USp(2N)`) and `sigma` is a B-partition
-    of `2N+1` (parametrizing `SO(2N+1)`). Because even parts of `sigma` appear
-    with even multiplicity, its transpose `sigma_hat = sigma^T` satisfies
-    `M_{2k} = sigma_hat_{2k} - sigma_hat_{2k+1} == 0 (mod 2)`,
-    ensuring well-defined `USp(M_{2k})` flavor nodes on the even `SO(N_{2k})`
-    gauge nodes.
+    """Compute internal gauge and flavor ranks for `T_rho^sigma[SO(2N+1)]`.
 
     Args:
         rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N`, or
@@ -944,20 +913,14 @@ def t_so_odd_ranks(
     return [item for item in chain if item[0][1] > 0]
 
 
-def t_usp_prime_ranks(
+def _t_usp_prime_ranks(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
 ) -> list[tuple[tuple[str, int], tuple[str, int]]]:
-    """Computes gauge and flavor ranks for `T_rho^sigma[USp'(2N)]`.
-
-    Following Section 2.5 and Appendix E of arXiv:1410.1548, both `rho` and
-    `sigma` are C-partitions of `2N` (odd parts appear with even multiplicity).
-    The quiver has length `L = l' - 1` for even `l'` and `L = l'` for
-    odd `l'` (where `l' = len(rho)`), alternating between
-    `SO(N_{2k-1})` and `USp(N_{2k})` gauge nodes.
+    """Compute internal gauge and flavor ranks for `T_rho^sigma[USp'(2N)]`.
 
     Args:
         rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N`, or
@@ -981,6 +944,160 @@ def t_usp_prime_ranks(
     )
     chain = _t_orthosymplectic_full_chain("USp_prime", res_rho, res_sigma)
     return [item for item in chain if item[0][1] > 0]
+
+
+def t_su_ranks(
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
+    *,
+    n: int | None = None,
+) -> list[tuple[int, int]]:
+    """Deprecated wrapper for `_t_su_ranks`; use `t_su(...)` instead.
+
+    Args:
+        rho (list[int] | tuple[int, ...] | int): A-partition `rho` of `N`, or
+            integer `N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): A-partition
+            `sigma` of `N`. Defaults to `[1]^N`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma`.
+        n (int | None, optional): Optional explicit `N` validation parameter.
+
+    Returns:
+        list[tuple[int, int]]: Ordered pairs `(gauge_rank, flavor_rank)`.
+    """
+    warnings.warn(
+        "t_su_ranks is deprecated for external use; construct the Quiver via "
+        "t_su(...) instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return _t_su_ranks(rho, sigma, _sigma, n=n)
+
+
+def t_so_even_ranks(
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
+    *,
+    n: int | None = None,
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
+    """Deprecated wrapper for `_t_so_even_ranks`; use `t_so_even(...)` instead.
+
+    Args:
+        rho (list[int] | tuple[int, ...] | int): D-partition `rho` of `2N`, or
+            even integer `2N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): D-partition
+            `sigma` of `2N`. Defaults to `[1]^(2N)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma`.
+        n (int | None, optional): Optional explicit `2N` validation parameter.
+
+    Returns:
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))` from tail to head.
+    """
+    warnings.warn(
+        "t_so_even_ranks is deprecated for external use; construct the Quiver "
+        "via t_so_even(...) instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return _t_so_even_ranks(rho, sigma, _sigma, n=n)
+
+
+def t_usp_ranks(
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
+    *,
+    n: int | None = None,
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
+    """Deprecated wrapper for `_t_usp_ranks`; use `t_usp(...)` instead.
+
+    Args:
+        rho (list[int] | tuple[int, ...] | int): B-partition `rho` of `2N+1`,
+            or integer `2N` (or `2N+1`).
+        sigma (list[int] | tuple[int, ...] | None, optional): C-partition
+            `sigma` of `2N`. Defaults to `[1]^(2N)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma`.
+        n (int | None, optional): Optional explicit rank validation parameter.
+
+    Returns:
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))` from tail to head.
+    """
+    warnings.warn(
+        "t_usp_ranks is deprecated for external use; construct the Quiver via "
+        "t_usp(...) instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return _t_usp_ranks(rho, sigma, _sigma, n=n)
+
+
+def t_so_odd_ranks(
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
+    *,
+    n: int | None = None,
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
+    """Deprecated wrapper for `_t_so_odd_ranks`; use `t_so_odd(...)` instead.
+
+    Args:
+        rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N`, or
+            integer `2N+1` (or `2N`).
+        sigma (list[int] | tuple[int, ...] | None, optional): B-partition
+            `sigma` of `2N+1`. Defaults to `[1]^(2N+1)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma`.
+        n (int | None, optional): Optional explicit rank validation parameter.
+
+    Returns:
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))` from tail to head.
+    """
+    warnings.warn(
+        "t_so_odd_ranks is deprecated for external use; construct the Quiver "
+        "via t_so_odd(...) instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return _t_so_odd_ranks(rho, sigma, _sigma, n=n)
+
+
+def t_usp_prime_ranks(
+    rho: list[int] | tuple[int, ...] | int,
+    sigma: list[int] | tuple[int, ...] | None = None,
+    _sigma: list[int] | tuple[int, ...] | None = None,
+    *,
+    n: int | None = None,
+) -> list[tuple[tuple[str, int], tuple[str, int]]]:
+    """Deprecated wrapper for `_t_usp_prime_ranks`; use `t_usp_prime(...)`.
+
+    Args:
+        rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N`, or
+            even integer `2N`.
+        sigma (list[int] | tuple[int, ...] | None, optional): C-partition
+            `sigma` of `2N`. Defaults to `[1]^(2N)`.
+        _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
+            positional argument for `sigma`.
+        n (int | None, optional): Optional explicit `2N` validation parameter.
+
+    Returns:
+        list[tuple[tuple[str, int], tuple[str, int]]]: List of
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))` from tail to head.
+    """
+    warnings.warn(
+        "t_usp_prime_ranks is deprecated for external use; construct the "
+        "Quiver via t_usp_prime(...) instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return _t_usp_prime_ranks(rho, sigma, _sigma, n=n)
 
 
 def _build_orthosymplectic_quiver(

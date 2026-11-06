@@ -71,7 +71,7 @@ Classical nilpotent orbits of $\mathfrak{sl}(N)$, $\mathfrak{so}(N)$, and $\math
 - **Type $B_n$ / $D_n$ ($\mathfrak{so}(N)$)**: Even parts must occur with even multiplicity.
 - **Type $C_n$ ($\mathfrak{usp}(2n)$)**: Odd parts must occur with even multiplicity.
 
-[`mqtools.get_partitions`](../reference/nilpotent_orbits.md#mqtools.get_partitions) enumerates admissible partitions, [`mqtools.collapse_partition`](../reference/nilpotent_orbits.md#mqtools.collapse_partition) projects arbitrary partitions onto the largest dominated $B/C/D$-partition, and [`mqtools.spaltenstein_dual`](../reference/nilpotent_orbits.md#mqtools.spaltenstein_dual) maps an orbit partition in $\mathfrak{g}$ to its Barbasch–Vogan–Spaltenstein dual in the Langlands dual algebra $\mathfrak{g}^\vee$ ($A_n \leftrightarrow A_n$, $B_n \leftrightarrow C_n$, $D_n \leftrightarrow D_n$).
+[`mqtools.get_partitions`](../reference/nilpotent_orbits.md#mqtools.get_partitions) enumerates admissible partitions, [`mqtools.collapse_partition`](../reference/nilpotent_orbits.md#mqtools.collapse_partition) projects an arbitrary integer partition onto the largest dominated $B/C/D$-partition `list[int]`, [`mqtools.dominates_partition`](../reference/nilpotent_orbits.md#mqtools.dominates_partition) tests the dominance partial order $\lambda \ge \mu$ (`bool`), and [`mqtools.spaltenstein_dual`](../reference/nilpotent_orbits.md#mqtools.spaltenstein_dual) maps an admissible partition `sigma` of $\mathfrak{g}$ to its Barbasch–Vogan–Spaltenstein dual partition `list[int]` in the Langlands dual algebra $\mathfrak{g}^\vee$ ($A_n \leftrightarrow A_n$, $B_n \leftrightarrow C_n$, $D_n \leftrightarrow D_n$). Calling `.spaltenstein_dual()` on a [`NilpotentOrbit`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbit) instance returns the dual `NilpotentOrbit` object in $\mathfrak{g}^\vee$ directly.
 
 ```python
 p_b3 = mqtools.get_partitions(7, algebra="B")
@@ -79,14 +79,15 @@ print(f"Valid B3 partitions of 7: {p_b3}")
 raw_p = [4, 2, 1]
 collapsed_b = mqtools.collapse_partition(raw_p, algebra="B")
 dual_b = mqtools.spaltenstein_dual(collapsed_b, algebra="B")
-print(f"B-collapse of {raw_p}: {collapsed_b}, Spaltenstein dual in C3: {dual_b}")
+orb_dual = mqtools.get_nilpotent_orbit("B3", collapsed_b).spaltenstein_dual()
+print(f"B-collapse of {raw_p}: {collapsed_b}, Spaltenstein dual in C3: {dual_b} ({orb_dual.algebra} {orb_dual.label})")
 print(f"[3, 2, 2] dominates [3, 1, 1, 1, 1]? {mqtools.dominates_partition([3, 2, 2], [3, 1, 1, 1, 1])}")
 print(f"dim_su([3, 1]) = {mqtools.dim_su([3, 1])}, dim_so([3, 2, 2]) = {mqtools.dim_so([3, 2, 2])}, dim_usp([4, 2]) = {mqtools.dim_usp([4, 2])}")
 ```
 
 ```text
 Valid B3 partitions of 7: [[1, 1, 1, 1, 1, 1, 1], [3, 1, 1, 1, 1], [2, 2, 1, 1, 1], [5, 1, 1], [3, 3, 1], [3, 2, 2], [7]]
-B-collapse of [4, 2, 1]: [3, 3, 1], Spaltenstein dual in C3: [2, 2, 2]
+B-collapse of [4, 2, 1]: [3, 3, 1], Spaltenstein dual in C3: [2, 2, 2] (C3 [2, 2, 2])
 [3, 2, 2] dominates [3, 1, 1, 1, 1]? True
 dim_su([3, 1]) = 10, dim_so([3, 2, 2]) = 12, dim_usp([4, 2]) = 16
 ```
@@ -101,7 +102,7 @@ $$
 \mathcal{M}_C\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\rho \cap \overline{\mathcal{O}}_{\sigma^\vee} \subset \mathfrak{g}^\vee, \qquad \mathcal{M}_H\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\sigma \cap \overline{\mathcal{O}}_{\rho^\vee} \subset \mathfrak{g}.
 $$
 
-[`mqtools.t_su`](../reference/nilpotent_orbits.md#mqtools.t_su), [`mqtools.t_so_even`](../reference/nilpotent_orbits.md#mqtools.t_so_even), [`mqtools.t_so_odd`](../reference/nilpotent_orbits.md#mqtools.t_so_odd), [`mqtools.t_usp`](../reference/nilpotent_orbits.md#mqtools.t_usp), [`mqtools.t_usp_prime`](../reference/nilpotent_orbits.md#mqtools.t_usp_prime), and the unified dispatcher [`mqtools.t_rho_sigma`](../reference/nilpotent_orbits.md#mqtools.t_rho_sigma) build these quivers directly:
+[`mqtools.t_su`](../reference/nilpotent_orbits.md#mqtools.t_su), [`mqtools.t_so_even`](../reference/nilpotent_orbits.md#mqtools.t_so_even), [`mqtools.t_so_odd`](../reference/nilpotent_orbits.md#mqtools.t_so_odd), [`mqtools.t_usp`](../reference/nilpotent_orbits.md#mqtools.t_usp), [`mqtools.t_usp_prime`](../reference/nilpotent_orbits.md#mqtools.t_usp_prime), and the unified dispatcher [`mqtools.t_rho_sigma`](../reference/nilpotent_orbits.md#mqtools.t_rho_sigma) build these quivers directly (displaying only positive-rank gauge and flavor nodes in compact inline chain notation):
 
 ```python
 q_orig = mqtools.t_su(rho=[1, 1, 1, 1], sigma=[2, 2])
@@ -114,20 +115,18 @@ print(q_mirr)
 q_b3 = mqtools.t_so_odd(rho=[1, 1, 1, 1, 1, 1], sigma=[3, 2, 2])
 print("--- T_rho^sigma[SO(7)] ---")
 print(q_b3)
-print("ranks:", mqtools.t_so_odd_ranks([1, 1, 1, 1, 1, 1], [3, 2, 2]))
 ```
 
 ```text
 === T_rho^sigma[SU(4)] ===
-0:U(1) - 1:U(2), 1:U(2) - 2:[U(2)], 1:U(2) - 3:U(1)
+(1) - (2)([U(2)]) - (1)
 dim_CB = 4 | dim_HB = 2 | balance = Good (excess: {0:0, 1:0, 3:0})
 ---
 (2) - [U(4)]
 dim_CB = 2 | dim_HB = 4 | balance = Good (excess: {0:0})
 --- T_rho^sigma[SO(7)] ---
-0:SO(1) - 1:USp(2), 1:USp(2) - 2:SO(3), 2:SO(3) - 3:USp(4), 3:USp(4) - 4:[SO(1)], 3:USp(4) - 5:SO(4), 5:SO(4) - 6:[USp(2)], 5:SO(4) - 7:USp(2)
+(SO(1)) - (USp(2)) - (SO(3)) - (USp(4))([SO(1)]) - (SO(4))([USp(2)]) - (USp(2))
 dim_CB = 7 | dim_HB = 3 | balance = Bad (excess: {0:1, 1:-1, 2:1, 3:-1, 5:1, 7:-1})
-ranks: [(('SO', 1), ('USp', 0)), (('USp', 2), ('SO', 0)), (('SO', 3), ('USp', 0)), (('USp', 4), ('SO', 1)), (('SO', 4), ('USp', 2)), (('USp', 2), ('SO', 0))]
 ```
 
 ![3d Mirror Pair of T_rho^sigma[SU(4)] Quivers](../assets/images/t_rho_sigma_mirror_quivers.png)

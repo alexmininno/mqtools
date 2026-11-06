@@ -416,8 +416,9 @@ assert len(hd_e8_os) == 3
 # >   affine Dynkin template subtractions $m \cdot T$ rebalanced with
 # >   $\mathrm{U}(m)$ that conserve the naive Higgs branch dimension `dim_hb`
 # >   (`check_hb=True`). It does not automatically execute the 3- and 4-node
-# >   multi-step frozen-rebalancing FI cascades of `deform_fi(..., fi_nodes=[...])`,
-# >   whose intermediate steps temporarily shift `dim_hb`.
+# >   multi-step frozen-rebalancing FI cascades of
+# >   `deform_fi(..., fi_nodes=[...])`, whose intermediate steps temporarily
+# >   shift `dim_hb`.
 # > - **Diagnostic warnings (`MqtoolsWarning`)**: `HasseDiagram` and
 # >   `DeformerDiagram` mute warnings internally (`with mute_warnings():` /
 # >   `warn=False`) when probing candidate subtractions (where non-divisible
@@ -425,8 +426,8 @@ assert len(hd_e8_os) == 3
 # >   discrepancy: ..."` and unframed subquivers with $n_H - n_V < 0$ emit a
 # >   `dim_hb` warning). When inspecting `.dim_hb` / `.higgs_dim` or calling
 # >   `deform_quiver` / `quotient_subtract` directly in custom scripts, pass
-# >   `mqtools.dim_hb(q, warn=False)`, `warn=False` on deformation calls, or wrap
-# >   blocks in `with mqtools.mute_warnings():` to suppress `stderr` warnings.
+# >   `mqtools.dim_hb(q, warn=False)` or `warn=False` on deformation calls, or
+# >   wrap blocks in `with mqtools.mute_warnings():` to suppress warnings.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
@@ -578,3 +579,10 @@ mqtools.interactive_spine_plot(
     title="Longest E8^(1) + USp(4) Spine: USp(4) -> D4^(1) -> D4^(1) -> D6^(1)",
     figsize=(7, 8),
 )
+
+# Export standalone LaTeX TikZ code for HasseDiagram and DeformerDiagram
+tikz_hd_t4 = hd_t4.to_tikz(layout="dimension")
+tikz_dd_e6 = dd_e6.to_tikz(layout="dimension")
+print("TikZ export for Sicilian T_4 HasseDiagram:\n" + tikz_hd_t4)
+assert r"\begin{tikzpicture}" in tikz_hd_t4
+assert tikz_dd_e6 == mqtools.to_tikz(dd_e6)

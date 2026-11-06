@@ -2,7 +2,7 @@
 
 `mqtools` is a Python library for analyzing $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories, magnetic quivers, and their Coulomb and Higgs branch moduli spaces. It implements exact evaluators for unrefined, refined, and wreathed Hilbert series, plethystic calculus, Highest Weight Generating (HWG) functions, semisimple Lie algebra representation theory, finite-order Kac automorphisms, global Lie groups and discrete 't Hooft anomaly obstructions, branching rules, nilpotent orbit classifications, $T^\sigma_\rho[G]$ constructions, and Hasse diagram subtraction algorithms.
 
-All 48 public classes and 178 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
+All 48 public classes and 173 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
 
 ---
 

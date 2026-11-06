@@ -151,19 +151,14 @@ mqtools.r_usp(a: int) -> int
 
 ---
 
-## 3. $T_\rho^\sigma[G]$ Linear Quiver Builders & Rank Calculators
+## 3. $T_\rho^\sigma[G]$ Linear Quiver Builders
 
 <a id="mqtools.t_rho_sigma"></a>
 <a id="mqtools.t_su"></a>
-<a id="mqtools.t_su_ranks"></a>
 <a id="mqtools.t_so_even"></a>
-<a id="mqtools.t_so_even_ranks"></a>
 <a id="mqtools.t_so_odd"></a>
-<a id="mqtools.t_so_odd_ranks"></a>
 <a id="mqtools.t_usp"></a>
-<a id="mqtools.t_usp_ranks"></a>
 <a id="mqtools.t_usp_prime"></a>
-<a id="mqtools.t_usp_prime_ranks"></a>
 
 ```python
 mqtools.t_rho_sigma(
@@ -182,14 +177,6 @@ mqtools.t_su(
     n: int | None = None,
 ) -> Quiver
 
-mqtools.t_su_ranks(
-    rho: list[int] | tuple[int, ...] | int,
-    sigma: list[int] | tuple[int, ...] | None = None,
-    _sigma: list[int] | tuple[int, ...] | None = None,
-    *,
-    n: int | None = None,
-) -> list[tuple[int, int]]
-
 mqtools.t_so_even(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
@@ -197,14 +184,6 @@ mqtools.t_so_even(
     *,
     n: int | None = None,
 ) -> Quiver
-
-mqtools.t_so_even_ranks(
-    rho: list[int] | tuple[int, ...] | int,
-    sigma: list[int] | tuple[int, ...] | None = None,
-    _sigma: list[int] | tuple[int, ...] | None = None,
-    *,
-    n: int | None = None,
-) -> list[tuple[tuple[str, int], tuple[str, int]]]
 
 mqtools.t_so_odd(
     rho: list[int] | tuple[int, ...] | int,
@@ -214,14 +193,6 @@ mqtools.t_so_odd(
     n: int | None = None,
 ) -> Quiver
 
-mqtools.t_so_odd_ranks(
-    rho: list[int] | tuple[int, ...] | int,
-    sigma: list[int] | tuple[int, ...] | None = None,
-    _sigma: list[int] | tuple[int, ...] | None = None,
-    *,
-    n: int | None = None,
-) -> list[tuple[tuple[str, int], tuple[str, int]]]
-
 mqtools.t_usp(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
@@ -230,14 +201,6 @@ mqtools.t_usp(
     n: int | None = None,
 ) -> Quiver
 
-mqtools.t_usp_ranks(
-    rho: list[int] | tuple[int, ...] | int,
-    sigma: list[int] | tuple[int, ...] | None = None,
-    _sigma: list[int] | tuple[int, ...] | None = None,
-    *,
-    n: int | None = None,
-) -> list[tuple[tuple[str, int], tuple[str, int]]]
-
 mqtools.t_usp_prime(
     rho: list[int] | tuple[int, ...] | int,
     sigma: list[int] | tuple[int, ...] | None = None,
@@ -245,12 +208,4 @@ mqtools.t_usp_prime(
     *,
     n: int | None = None,
 ) -> Quiver
-
-mqtools.t_usp_prime_ranks(
-    rho: list[int] | tuple[int, ...] | int,
-    sigma: list[int] | tuple[int, ...] | None = None,
-    _sigma: list[int] | tuple[int, ...] | None = None,
-    *,
-    n: int | None = None,
-) -> list[tuple[tuple[str, int], tuple[str, int]]]
 ```

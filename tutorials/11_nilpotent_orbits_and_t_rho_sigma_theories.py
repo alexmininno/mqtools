@@ -313,9 +313,9 @@ assert sum(1 for o in orbs_e6 if o.is_special) == 18  # 18 of 21 E6 orbits
 # $3\text{d}\ \mathcal{N}=4$ SCFT if and only if the Hanany--Witten $s$-rule
 # $\sigma^T > \rho$ holds (or a trivial $0$-dimensional theory when
 # $\sigma^T = \rho$). Indexing intervals $j = 1, \dots, \ell' - 1$ from the
-# flavor (head) end toward the tail (returned in reversed tail-to-head order by
-# `t_su_ranks`), its linear unitary quiver has gauge ranks $N_j$ and
-# fundamental flavor multiplicities $M_j$:
+# flavor (head) end toward the tail (ordered tail-to-head in the resulting
+# `Quiver` object returned by `t_su`), its linear unitary quiver has gauge ranks
+# $N_j$ and fundamental flavor multiplicities $M_j$:
 #
 # $$\begin{equation}
 # N_j = \sum_{k=j+1}^{\ell'} \rho_k
@@ -344,14 +344,12 @@ assert sum(1 for o in orbs_e6 if o.is_special) == 18  # 18 of 21 E6 orbits
 # \end{equation}$$
 
 # %%
-# 1. Rank profiles, Slodowy slice dimensions, and boundary-zero s-rule cases
-ranks_asym = mqtools.t_su_ranks([2, 1, 1], [1, 1, 1, 1])
+# 1. Quiver structures, Slodowy slice dimensions, and boundary-zero s-rule cases
 q_su_e = mqtools.t_su([2, 1, 1], [1, 1, 1, 1])
 q_su_m = mqtools.Quiver.t_rho_sigma([1, 1, 1, 1], [2, 1, 1], algebra="SU(4)")
 
-print("T_[2,1,1]^[1^4][SU(4)] (gauge, flavor) ranks:", ranks_asym)
-print("Electric quiver T_[2,1,1]^[1^4][SU(4)]:\n", q_su_e)
-print("Mirror   quiver T_[1^4]^[2,1,1][SU(4)]:\n", q_su_m)
+print("Electric quiver T_[2,1,1]^[1^4][SU(4)]:\n", q_su_e.summary())
+print("Mirror   quiver T_[1^4]^[2,1,1][SU(4)]:\n", q_su_m.summary())
 
 expected_cb = (mqtools.dim_su([4]) - mqtools.dim_su([2, 1, 1])) // 2
 expected_hb = (mqtools.dim_su([3, 1]) - mqtools.dim_su([1, 1, 1, 1])) // 2
@@ -367,16 +365,16 @@ assert (
 )
 
 # Non-dominant pairs violate the s-rule and return an empty quiver
-assert mqtools.t_su_ranks([3, 3], [3, 1, 1, 1]) == []
+assert len(mqtools.t_su([3, 3], [3, 1, 1, 1]).nodes) == 0
 
 # Leading N_1 = 0 boundary case: T_[2,1,1]^[2,2][SU(4)] ~= SQED_2 ~= mirror
 q_sqed_a = mqtools.t_su([2, 1, 1], [2, 2])
 q_sqed_b = mqtools.t_su([2, 2], [2, 1, 1])
 print(
     "Boundary-zero mirror pair T_[2,1,1]^[2,2] vs T_[2,2]^[2,1,1]:",
-    mqtools.t_su_ranks([2, 1, 1], [2, 2]),
+    str(q_sqed_a),
     "<->",
-    mqtools.t_su_ranks([2, 2], [2, 1, 1]),
+    str(q_sqed_b),
 )
 assert q_sqed_a.is_isomorphic(q_sqed_b)
 assert q_sqed_a.coulomb_hs(order=6) == q_sqed_b.higgs_hs(order=6)
@@ -466,20 +464,20 @@ assert hs_cb_mir == hs_hb_e
 # > `SeriesResult` / `None` entries with zero `stderr` output.
 
 # %%
-# 1. Parity-rounding operators and the four orthosymplectic rank constructors
+# 1. Parity-rounding operators and the four orthosymplectic quiver constructors
 assert [mqtools.r_o_even(x) for x in (2, 3, 4)] == [2, 4, 4]
 assert [mqtools.r_o_odd(x) for x in (2, 3, 4)] == [3, 3, 5]
 assert [mqtools.r_usp(x) for x in (2, 3, 4)] == [2, 2, 4]
-
-print("T[SO(6)]   ranks:", mqtools.t_so_even_ranks(6))
-print("T[SO(5)]   ranks:", mqtools.t_so_odd_ranks(5))
-print("T[USp(4)]  ranks:", mqtools.t_usp_ranks(4))
-print("T[USp'(4)] ranks:", mqtools.t_usp_prime_ranks(4))
 
 q_t_so6 = mqtools.t_so_even(6)
 q_t_so5 = mqtools.t_so_odd(5)
 q_t_usp4 = mqtools.t_usp(4)
 q_t_uspp4 = mqtools.t_usp_prime(4)
+
+print("T[SO(6)]   quiver:", q_t_so6)
+print("T[SO(5)]   quiver:", q_t_so5)
+print("T[USp(4)]  quiver:", q_t_usp4)
+print("T[USp'(4)] quiver:", q_t_uspp4)
 
 for name, q in [
     ("T[SO(6)]", q_t_so6),

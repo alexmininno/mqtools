@@ -5,6 +5,8 @@ constructing T^sigma_rho(G) theories, and searching through configuration
 spaces of star-shaped quivers for valid theories.
 """
 
+from typing import Any
+
 from .dynkin import (
     AffineDynkinQuivers,
     DynkinDiagram,
@@ -34,16 +36,40 @@ from .t_rho_sigma import (
     spaltenstein_dual,
     t_rho_sigma,
     t_so_even,
-    t_so_even_ranks,
     t_so_odd,
-    t_so_odd_ranks,
     t_su,
-    t_su_ranks,
     t_usp,
     t_usp_prime,
-    t_usp_prime_ranks,
-    t_usp_ranks,
 )
+
+
+_DEPRECATED_RANK_HELPERS = (
+    "t_su_ranks",
+    "t_so_even_ranks",
+    "t_so_odd_ranks",
+    "t_usp_ranks",
+    "t_usp_prime_ranks",
+)
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve deprecated `t_*_ranks` helpers dynamically.
+
+    Args:
+        name (str): Requested module attribute name.
+
+    Returns:
+        Any: Deprecated rank helper function.
+
+    Raises:
+        AttributeError: If `name` is not a recognized attribute.
+    """
+    if name in _DEPRECATED_RANK_HELPERS:
+        import importlib
+
+        _trs = importlib.import_module(".t_rho_sigma", __name__)
+        return getattr(_trs, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [
@@ -74,13 +100,8 @@ __all__ = [
     "star_quiver_database",
     "t_rho_sigma",
     "t_so_even",
-    "t_so_even_ranks",
     "t_so_odd",
-    "t_so_odd_ranks",
     "t_su",
-    "t_su_ranks",
     "t_usp",
     "t_usp_prime",
-    "t_usp_prime_ranks",
-    "t_usp_ranks",
 ]

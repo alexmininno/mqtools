@@ -79,14 +79,12 @@ class LiftingObstruction:
             True on a cyclic morphism, else `None`.
         lifts_to_simply_connected (bool): True if `lands_in_group` holds and
             `obstruction_class` vanishes identically.
-        is_anomaly_free (bool): Alias equal to `lifts_to_simply_connected`,
-            indicating that the morphism both closes inside `G = G_sc / Z_quot`
-            (`lands_in_group == True`) and has a vanishing generalized
-            Stiefel--Whitney lifting obstruction (`obstruction_class == 0`).
-            Note: when `lands_in_group` is `False` (for example on a simply
-            connected cover `G = G_sc` where the lifted element has order
-            `> N`), `is_anomaly_free` evaluates to `False` due to non-closure
-            in `G`, whereas `has_cohomological_obstruction` is `False`.
+        is_anomaly_free (bool | None): `True` if `lands_in_group` holds and
+            `obstruction_class` vanishes; `False` if `lands_in_group` holds and
+            `obstruction_class` is non-zero; or `None` when `lands_in_group` is
+            `False` (i.e. the order-`N` morphism does not close to the identity
+            inside `G`, such as an order-2 adjoint involution that lifts to an
+            order-4 element in `Spin(2n)`).
         inner_subgroup_order (int): Order of `H_inn = H cap Omega(g)` (equals
             `order` on cyclic Kac morphisms).
         outer_quotient_order (int): Index `[H : H_inn]` when `morphism` is a
@@ -104,7 +102,7 @@ class LiftingObstruction:
     cohomology_group_name: str
     obstruction_class: tuple[int, ...] | None
     lifts_to_simply_connected: bool
-    is_anomaly_free: bool
+    is_anomaly_free: bool | None
     inner_subgroup_order: int = 1
     outer_quotient_order: int = 1
     cyclic_obstructions: tuple[LiftingObstruction, ...] = ()
@@ -126,12 +124,15 @@ class LiftingObstruction:
         return bool(self.lands_in_group and not self.lifts_to_simply_connected)
 
     @property
-    def is_anomalous(self) -> bool:
-        """Check whether the morphism fails to lift anomaly-free to `G_sc`.
+    def is_anomalous(self) -> bool | None:
+        """Check whether the morphism has a non-zero `H^2` obstruction in `G`.
 
         Returns:
-            bool: `not self.is_anomaly_free`.
+            bool | None: `not self.is_anomaly_free` when `lands_in_group` is
+            True, or `None` when `lands_in_group` is False.
         """
+        if self.is_anomaly_free is None:
+            return None
         return not self.is_anomaly_free
 
     @property
@@ -298,7 +299,7 @@ def _evaluate_coweight_obstruction(
             cohomology_group_name=coh_name,
             obstruction_class=None,
             lifts_to_simply_connected=False,
-            is_anomaly_free=False,
+            is_anomaly_free=None,
             inner_subgroup_order=n_ord,
             outer_quotient_order=1,
         )
@@ -537,17 +538,20 @@ def _obstruction_for_diagram_subgroup(
     gen_matches = [obs for obs in cyc_obs_list if obs.order == h_inn_ord]
     if gen_matches:
         gen = gen_matches[0]
-        all_ok = all(obs.is_anomaly_free for obs in cyc_obs_list)
+        lands_all = all(obs.lands_in_group for obs in cyc_obs_list)
+        all_ok = lands_all and all(
+            obs.lifts_to_simply_connected for obs in cyc_obs_list
+        )
         return LiftingObstruction(
             global_group=grp,
             order=h_inn_ord,
             raw_center_element=gen.raw_center_element,
-            lands_in_group=all(obs.lands_in_group for obs in cyc_obs_list),
+            lands_in_group=lands_all,
             cohomology_group_factors=gen.cohomology_group_factors,
             cohomology_group_name=gen.cohomology_group_name,
-            obstruction_class=gen.obstruction_class,
+            obstruction_class=gen.obstruction_class if lands_all else None,
             lifts_to_simply_connected=all_ok,
-            is_anomaly_free=all_ok,
+            is_anomaly_free=all_ok if lands_all else None,
             inner_subgroup_order=h_inn_ord,
             outer_quotient_order=outer_idx,
             cyclic_obstructions=tuple(cyc_obs_list),
@@ -583,7 +587,7 @@ def _obstruction_for_diagram_subgroup(
         cohomology_group_name=coh_name,
         obstruction_class=None,
         lifts_to_simply_connected=lifts_all,
-        is_anomaly_free=lifts_all,
+        is_anomaly_free=lifts_all if lands_all else None,
         inner_subgroup_order=h_inn_ord,
         outer_quotient_order=outer_idx,
         cyclic_obstructions=tuple(cyc_obs_list),

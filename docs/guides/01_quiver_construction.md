@@ -10,7 +10,7 @@ This guide covers every pathway for instantiating, mutating, visualizing, and ex
 
 ## 1. Node Metadata (`QuiverNode`)
 
-Individual vertices are represented by `QuiverNode` instances. Each node stores its canonical Lie algebra family (`algebra`), Cartan rank (`rank`), defining representation dimension (`N`), flavor framing flag (`is_flavor`), global group form (`global_form`), and odd-orthogonal parity (`epsilon`).
+Individual vertices are represented by `QuiverNode` instances. Each node stores its canonical Lie algebra family (`algebra`), Cartan rank (`rank`, denoted $r_v$), defining representation dimension (`N`, denoted $N_v$, so that $N_v = r_v$ for $\mathrm{U}(N_v)$, $N_v = r_v + 1$ for $\mathrm{SU}(N_v)$, $N_v = 2r_v + \epsilon_v$ for $\mathrm{SO}(N_v)$ with $\epsilon_v \in \{0, 1\}$, and $N_v = 2r_v$ for $\mathrm{USp}(N_v) = \mathrm{USp}(2r_v)$), flavor framing flag (`is_flavor`), global group form (`global_form`), and odd-orthogonal parity (`epsilon`).
 
 You can construct a `QuiverNode` either directly via keyword arguments or from a compact string token via `QuiverNode.from_str`:
 
@@ -179,7 +179,7 @@ Trifundamental hyperedges: [{'nodes': (0, 1, 2), 'multiplicity': 1, 'charges': (
 
 ## 6. Framing, Unframing & Zero-Rank Pruning
 
-By Crawley-Boevey's theorem (*Compositio Math.* **126**, 2001), any framed unitary quiver $Q$ with flavor ranks $\{f_i\}$ is isomorphic on both its Coulomb and Higgs branches to an **unframed** quiver $Q_{\text{unframed}}$ in which all flavor nodes are replaced by a single gauge node $\mathrm{U}(1)_{\text{CB}}$ connected to each gauge node $\mathrm{U}(k_i)$ by $w_i f_i$ edges, after decoupling the overall diagonal $\mathrm{U}(1)$.
+By Crawley-Boevey's theorem (*Compositio Math.* **126**, 2001), the hyperkähler quotient of a framed unitary quiver $Q$ with gauge group $\prod_i \mathrm{U}(k_i)$ and flavor framing $\prod_i \mathrm{U}(f_i)$ is isomorphic to that of an **unframed** unitary quiver $Q_{\text{unframed}}$ in which all flavor nodes are replaced by a single gauge node $\mathrm{U}(1)_{\text{CB}}$ connected to each gauge node $\mathrm{U}(k_i)$ by $w_i f_i$ edges, because the overall diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \mathrm{U}(1)_{\text{CB}} \times \prod_i \mathrm{U}(k_i)$ acts trivially on all bifundamental hypermultiplets. In $3\text{d}\ \mathcal{N}=4$ SCFTs, this identity applies directly to the Higgs branch $\mathcal{M}_H(Q) = \mathcal{M}_H(Q_{\text{unframed}})$ and—once the decoupled $\mathrm{U}(1)_{\text{diag}}$ vector multiplet is ungauged at $\mathrm{U}(1)_{\text{CB}}$—extends to the Coulomb branch $\mathcal{M}_C(Q) = \mathcal{M}_C(Q_{\text{unframed}} / \mathrm{U}(1)_{\text{diag}})$, allowing both the monopole formula and Kraft--Procesi quiver subtraction to treat framed and unframed unitary quivers uniformly.
 
 `Quiver` provides three structural transformation methods:
 

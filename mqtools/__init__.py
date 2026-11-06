@@ -102,15 +102,10 @@ from .generation import (
     star_quiver_database,
     t_rho_sigma,
     t_so_even,
-    t_so_even_ranks,
     t_so_odd,
-    t_so_odd_ranks,
     t_su,
-    t_su_ranks,
     t_usp,
     t_usp_prime,
-    t_usp_prime_ranks,
-    t_usp_ranks,
 )
 from .generation_worker import (
     DatabaseGraph,
@@ -514,15 +509,10 @@ __all__ = [
     "symbols",
     "t_rho_sigma",
     "t_so_even",
-    "t_so_even_ranks",
     "t_so_odd",
-    "t_so_odd_ranks",
     "t_su",
-    "t_su_ranks",
     "t_usp",
     "t_usp_prime",
-    "t_usp_prime_ranks",
-    "t_usp_ranks",
     "tensor_products",
     "tikz_preamble",
     "to_latex",
@@ -535,3 +525,32 @@ __all__ = [
     "var",
     "weyl_dimension",
 ]
+
+
+_DEPRECATED_RANK_HELPERS = (
+    "t_su_ranks",
+    "t_so_even_ranks",
+    "t_so_odd_ranks",
+    "t_usp_ranks",
+    "t_usp_prime_ranks",
+)
+
+
+def __getattr__(name: str):
+    """Resolve deprecated `t_*_ranks` helpers dynamically on `mqtools`.
+
+    Args:
+        name (str): Requested module attribute name.
+
+    Returns:
+        object: Deprecated rank helper function.
+
+    Raises:
+        AttributeError: If `name` is not a recognized attribute.
+    """
+    if name in _DEPRECATED_RANK_HELPERS:
+        import importlib
+
+        _trs = importlib.import_module(".generation.t_rho_sigma", __name__)
+        return getattr(_trs, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

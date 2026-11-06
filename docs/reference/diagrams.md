@@ -75,7 +75,8 @@ mqtools.interactive_spine_plot(
   - `.get_spines()`: Returns a dictionary mapping branch names (`"Main KP Branch"`, quotient branches) to maximal transition label sequences.
   - `.identify_nilpotent_orbit(algebra)`: Matches the root Coulomb branch dimension against nilpotent orbits of `algebra`.
   - `.summary()`: Prints a formatted summary of nodes, transitions, and spines.
-- **Visualization**:
+- **Visualization & LaTeX TikZ Export**:
   - `.plot(layout="dimension" | "hierarchical", draw_quivers=False, quiver_size=0.22, quiver_node_size=280, quiver_font_size=7, figsize=..., save_to=..., show=...)`
   - `.plot_theory_gallery(cols=3, label="id", node_size=400, save_to=..., show=...)`
   - `.plot_spines(spine_choice="all", side_by_side=True, save_to=..., show=...)`
+  - `.to_tikz(layout="dimension" | "hierarchical", include_preamble=False, baseline="0", font=r"\footnotesize", scale=1.5, show_dim=True, filename=None, node_color=None)` (also accessible via `.to_latex(...)` and `mq.to_tikz(diagram)`)

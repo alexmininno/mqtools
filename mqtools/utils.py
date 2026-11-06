@@ -423,6 +423,101 @@ def _format_quiver_repr(quiver: Any) -> str:
         return f"Quiver(nodes=[{node_str}], edges=[{edges_str}])"
 
 
+def _try_format_framed_gauge_path(
+    quiver: Any,
+    simple_g: Any,
+    node_ids: list[int],
+    self_loops: dict[int, Any],
+) -> str | None:
+    """Format a framed linear gauge chain with inline `([Flavor])` tokens.
+
+    Args:
+        quiver (Any): `Quiver` instance.
+        simple_g (Any): Loop-free copy of `quiver.graph`.
+        node_ids (list[int]): Sorted node identifiers.
+        self_loops (dict[int, Any]): Mapping from node ID to self-loop weight.
+
+    Returns:
+        str | None: Compact inline chain string if `quiver` is a linear gauge
+        chain with degree-1 unit-weight flavor attachments, else `None`.
+    """
+    if getattr(quiver, "hyperedges", None):
+        return None
+    gauge_ids = [
+        n for n in node_ids if not quiver.graph.nodes[n]["data"].is_flavor
+    ]
+    flavor_ids = [
+        n for n in node_ids if quiver.graph.nodes[n]["data"].is_flavor
+    ]
+    if not gauge_ids or not flavor_ids:
+        return None
+
+    gauge_set = set(gauge_ids)
+    flavor_by_gauge: dict[int, int] = {}
+    for fid in flavor_ids:
+        if fid in self_loops or simple_g.degree(fid) != 1:
+            return None
+        g_nbr = next(iter(simple_g.neighbors(fid)))
+        if g_nbr not in gauge_set or g_nbr in flavor_by_gauge:
+            return None
+        w_fg = simple_g.edges[fid, g_nbr].get("weight", 1)
+        if w_fg not in (1, (1, 1, 1)):
+            return None
+        flavor_by_gauge[g_nbr] = fid
+
+    gauge_g = simple_g.subgraph(gauge_ids)
+    gauge_degs = dict(gauge_g.degree())
+    is_gauge_path = len(gauge_ids) == 1 or (
+        gauge_g.number_of_edges() == len(gauge_ids) - 1
+        and all(d <= 2 for d in gauge_degs.values())
+        and sum(1 for d in gauge_degs.values() if d == 1) == 2
+    )
+    if not is_gauge_path:
+        return None
+
+    if len(gauge_ids) == 1:
+        order = gauge_ids
+    else:
+        endpoints = [n for n in gauge_ids if gauge_degs[n] == 1]
+        curr = endpoints[0]
+        order = [curr]
+        prev = None
+        while len(order) < len(gauge_ids):
+            nbrs = [
+                nb for nb in sorted(gauge_g.neighbors(curr)) if nb != prev
+            ]
+            if not nbrs:
+                break
+            prev, curr = curr, nbrs[0]
+            order.append(curr)
+
+    from .physics import _unpack_edge_weight
+
+    parts: list[str] = []
+    for idx, nid in enumerate(order):
+        nd = quiver.graph.nodes[nid]["data"]
+        base_str = _format_node_ascii(nd, 0)
+        nd_str = base_str
+        if nid in flavor_by_gauge:
+            flav_nd = quiver.graph.nodes[flavor_by_gauge[nid]]["data"]
+            nd_str = f"{nd_str}({flav_nd.label})"
+        loop_val = self_loops.get(nid, 0)
+        if loop_val:
+            full_str = _format_node_ascii(nd, loop_val)
+            nd_str = f"{nd_str}{full_str[len(base_str) :]}"
+        parts.append(nd_str)
+        if idx + 1 < len(order):
+            nxt = order[idx + 1]
+            w = gauge_g.edges[nid, nxt].get("weight", 1)
+            if isinstance(w, tuple) and len(w) == 3:
+                nd_nxt = quiver.graph.nodes[nxt]["data"]
+                w = _unpack_edge_weight(
+                    w, nid, nxt, nd.is_flavor, nd_nxt.is_flavor
+                )
+            parts.append(_format_edge_ascii(w))
+    return "".join(parts)
+
+
 def _format_quiver_str(quiver: Any) -> str:
     """Build a multi-line human-readable summary of a Quiver.
 
@@ -488,6 +583,12 @@ def _format_quiver_str(quiver: Any) -> str:
                     )
                 parts.append(_format_edge_ascii(w))
         diagram_line = "".join(parts)
+    elif (
+        framed_line := _try_format_framed_gauge_path(
+            quiver, simple_g, node_ids, self_loops
+        )
+    ) is not None:
+        diagram_line = framed_line
     else:
         from .physics import _unpack_edge_weight
 
@@ -1521,10 +1622,11 @@ def to_tikz(
     filename: str | None = None,
     node_color: Any = None,
 ) -> str:
-    r"""Export a Quiver object to a LaTeX TikZ `tikzpicture` code block.
+    r"""Export a Quiver or diagram to a LaTeX TikZ `tikzpicture` code block.
 
     Args:
-        quiver (Quiver | str): The quiver (or linear quiver string) to export.
+        quiver (Quiver | BaseDiagram | str): The quiver (or linear quiver
+            string, `HasseDiagram`, or `DeformerDiagram`) to export.
         include_preamble (bool): If True, prepend the standard LaTeX package
             and `\tikzset` definitions. Defaults to False.
         baseline (str): TikZ baseline option. Defaults to `"0"`.
@@ -1550,6 +1652,17 @@ def to_tikz(
     Returns:
         str: Complete TikZ `tikzpicture` source string.
     """
+    from .diagrams.base import BaseDiagram as _BaseDiagram
+
+    if isinstance(quiver, _BaseDiagram):
+        return quiver.to_tikz(
+            include_preamble=include_preamble,
+            baseline=baseline,
+            font=font,
+            scale=scale,
+            filename=filename,
+            node_color=node_color,
+        )
     return _export_quiver_tikz(
         quiver,
         include_preamble=include_preamble,

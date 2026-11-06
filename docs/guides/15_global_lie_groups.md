@@ -139,14 +139,14 @@ for g_name in ["Spin(10)", "SO(10)", "PSO(10)"]:
 ```
 
 ```text
-Spin(10) | lands_in_G=False | H^2=1    | class=None | anomaly_free=False
+Spin(10) | lands_in_G=False | H^2=1    | class=None | anomaly_free=None
 SO(10)   | lands_in_G=True  | H^2=Z2   | class=(1,) | anomaly_free=False
 PSO(10)  | lands_in_G=True  | H^2=Z2   | class=(0,) | anomaly_free=True
 ```
 
 Here, the involution has raw center element $z_{\text{obs}} = (2,) \in \mathbb{Z}_4 = Z(\mathrm{Spin}(10))$:
-- In $\mathrm{Spin}(10)$ ($\pi_1 = 1$, $H^2 = 1$), $z_{\text{obs}} \neq 0$, so the involution lifts to an element of order $4$ rather than $2$ (`lands_in_group=False`). Notice that `is_anomaly_free=False` (alias for `lifts_to_simply_connected`) here reflects non-closure at order $2$ in $\mathrm{Spin}(10)$ rather than a Stiefel--Whitney class (`obs.has_cohomological_obstruction` is `False`).
-- In $\mathrm{SO}(10) = \mathrm{Spin}(10)/\mathbb{Z}_2$, the involution closes at order $2$ (`lands_in_group=True`) and $z_{\text{obs}}$ is the generator of $\pi_1(\mathrm{SO}(10)) \cong \mathbb{Z}_2$, producing a genuine Stiefel--Whitney lifting obstruction $[w_2] = (1,) \in H^2(B\mathbb{Z}_2, \mathbb{Z}_2)$ (`obs.has_cohomological_obstruction` is `True`).
+- In $\mathrm{Spin}(10)$ ($\pi_1 = 1$, $H^2 = 1$), $z_{\text{obs}} \neq 0$, so the order-$2$ adjoint involution lifts to an element of order $4$ rather than $2$ (`lands_in_group=False`, `lifts_to_simply_connected=False`). Because no order-$2$ subgroup of $\mathrm{Spin}(10)$ is defined by this lift, both `obstruction_class` and `is_anomaly_free` evaluate to `None` (`obs.has_cohomological_obstruction` is `False`).
+- In $\mathrm{SO}(10) = \mathrm{Spin}(10)/\mathbb{Z}_2$, the involution closes at order $2$ (`lands_in_group=True`) and $z_{\text{obs}}$ is the generator of $\pi_1(\mathrm{SO}(10)) \cong \mathbb{Z}_2$, producing a genuine Stiefel--Whitney lifting obstruction $[w_2] = (1,) \in H^2(B\mathbb{Z}_2, \mathbb{Z}_2)$ (`obs.has_cohomological_obstruction` is `True`, `is_anomaly_free=False`).
 - Passing to the adjoint group $\mathrm{PSO}(10) = \mathrm{Spin}(10)/\mathbb{Z}_4$, $z_{\text{obs}} = (2,) \in 2\mathbb{Z}_4$ becomes a coboundary, trivializing the obstruction (`class=(0,)`, `anomaly_free=True`)!
 
 > **Scope & Physical Interpretation (`arXiv:1412.5148`, `arXiv:1712.09542`, `arXiv:2105.08724`, `arXiv:2305.08185`, `arXiv:2609.20917`)**:

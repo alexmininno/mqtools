@@ -572,7 +572,7 @@ Render a multi-panel subplot grid of `Quiver` instances (or linear quiver string
 
 ```python
 mqtools.to_tikz(
-    quiver: Quiver | str,
+    quiver: Quiver | BaseDiagram | str,
     include_preamble: bool = False,
     baseline: str = "0",
     font: str = r"\footnotesize",
@@ -586,7 +586,7 @@ mqtools.to_tikz(
 mqtools.tikz_preamble() -> str
 ```
 
-Export `quiver` as a LaTeX `\begin{tikzpicture}...\end{tikzpicture}` block (`style` in `{"hanany-witten", "minimal", "colored"}`). Calling `tikz_preamble()` (or passing `include_preamble=True` to `to_tikz`) emits the required `\usepackage{tikz}` and `\tikzset` definitions.
+Export `quiver` (or a `HasseDiagram` / `DeformerDiagram` instance) as a LaTeX `\begin{tikzpicture}...\end{tikzpicture}` block (`style` in `{"hanany-witten", "minimal", "colored"}`). Calling `tikz_preamble()` (or passing `include_preamble=True` to `to_tikz`) emits the required `\usepackage{tikz}` and `\tikzset` definitions.
 
 ---
 

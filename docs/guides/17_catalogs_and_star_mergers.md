@@ -55,22 +55,47 @@ E7QuiverDatabase(N=4, max_cb=20): 1 quivers
 
 ---
 
-## 3. Out-of-Core Disk Queues & Parallel BFS Deformation Pipelines
+## 3. Out-of-Core Disk Queues, Non-Star Tunneling & Parallel BFS Pipelines
 
-When exploring large deformation landscapes across many seed quivers, [`DiskQueue`](../reference/generation.md#mqtools.DiskQueue) ([`mqtools.disk_queue`](../reference/generation.md#mqtools.disk_queue)) spills frontier batches to disk while [`mqtools.run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline) orchestrates parallel breadth-first deformation expansion across worker processes, returning a persistent [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) that can be saved and reloaded via [`mqtools.save_database_graph`](../reference/generation.md#mqtools.save_database_graph) and [`mqtools.load_database_graph`](../reference/generation.md#mqtools.load_database_graph):
+When exploring large deformation landscapes across star-shaped seed quivers, a single-step mass or FI deformation $Q_{\text{star}} \xrightarrow{m_1 T_1} Q_1$ often produces an intermediate quiver $Q_1$ that is *not* star-shaped (for instance, having two branching nodes or a closed cycle from rebalancing), before a subsequent deformation $Q_1 \xrightarrow{m_2 T_2} Q'_{\text{star}}$ returns to the star-shaped class (`is_star_shaped(Q') == True`).
+
+In [`mqtools.run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline), the parameter `max_tunnel_depth` ($d_{\max}$, default `1`) controls **non-star tunneling**:
+- With `max_tunnel_depth=0`, non-star daughters are immediately discarded, recording only direct $1$-step star-to-star transitions $Q_{\text{star}} \xrightarrow{T_1} Q'_{\text{star}}$.
+- With `max_tunnel_depth=d_max >= 1`, each worker continues deforming non-star intermediates up to $d_{\max}$ steps without inserting those non-star intermediates as vertices of the output [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph). Whenever a descendant $Q'_{\text{star}}$ re-enters the star-shaped class within $k \le d_{\max} + 1$ steps, the pipeline records $Q'_{\text{star}}$ in the [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) and adds a composite transition edge labeled `"T_1->...->T_k"` (such as `"A3->A2"`).
+
+While [`DiskQueue`](../reference/generation.md#mqtools.DiskQueue) ([`mqtools.disk_queue`](../reference/generation.md#mqtools.disk_queue)) spills frontier batches to disk, [`mqtools.run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline) orchestrates parallel breadth-first expansion across worker processes and returns a persistent [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) (inspectable via `.summary()` and serializable via [`mqtools.save_database_graph`](../reference/generation.md#mqtools.save_database_graph) / [`mqtools.load_database_graph`](../reference/generation.md#mqtools.load_database_graph)):
 
 ```python
 with tempfile.TemporaryDirectory() as tmpdir:
     seeds = [mqtools.affine_dynkin_quiver("E6", k=2)]
-    db_graph = mqtools.run_bfs_pipeline(
-        seeds,
-        workers=1,
-        directory=tmpdir,
-        rank_limit=4,
+    db_0 = mqtools.run_bfs_pipeline(
+        seeds, workers=1, directory=tmpdir, rank_limit=4, max_tunnel_depth=0
     )
-    print(f"DatabaseGraph nodes: {len(db_graph.nodes)}, edges: {len(db_graph.edges)}")
+    db_1 = mqtools.run_bfs_pipeline(
+        seeds, workers=1, directory=tmpdir, rank_limit=4, max_tunnel_depth=1
+    )
+    print(f"max_tunnel_depth=0 -> stars={len(db_0.nodes)}, star-to-star edges={len(db_0.edges)}")
+    print(f"max_tunnel_depth=1 -> stars={len(db_1.nodes)}, star-to-star edges={len(db_1.edges)}")
+    print(db_1.summary())
 ```
 
 ```text
-DatabaseGraph nodes: 6, edges: 6
+max_tunnel_depth=0 -> stars=2, star-to-star edges=1
+max_tunnel_depth=1 -> stars=6, star-to-star edges=6
+DatabaseGraph(quivers=6, transitions=6)
+ID           Nodes dim_CB dim_HB  Out  Gauge Nodes
+----------------------------------------------------------------------
+2d5d52dbb3       7     23      1    2  [U(2), U(4), U(6), U(4), U(2), U(4), U(2)]
+7483a84b7a       7     11      1    1  [U(2), U(1), U(1), U(2), U(1), U(2), U(3)]
+f4ec856d93       5     11      1    1  [U(2), U(2), U(2), U(2), U(4)]
+e7ea136b4e       5      5      1    1  [U(1), U(1), U(1), U(1), U(2)]
+d3d1c2b902       2      3      1    1  [U(2), U(2)]
+566dee3118       2      1      1    0  [U(1), U(1)]
+----------------------------------------------------------------------
+  2d5d52dbb3 -> 7483a84b7a : D4 (x3)
+  2d5d52dbb3 -> f4ec856d93 : A3->A2
+  7483a84b7a -> e7ea136b4e : A3->A2
+  f4ec856d93 -> d3d1c2b902 : D4 (x2)
+  d3d1c2b902 -> 566dee3118 : C2
+  e7ea136b4e -> 566dee3118 : D4
 ```
