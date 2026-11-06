@@ -39,6 +39,10 @@ def _format_diagram_edge_label_latex(label: str) -> str:
     Returns:
         str: LaTeX math-mode token with properly braced subscripts/superscripts.
     """
+    m_mult = re.match(r"^(.*?)\s*\(x(\d+)\)$", label)
+    if m_mult:
+        base_tex = _format_diagram_edge_label_latex(m_mult.group(1))
+        return f"{base_tex}\\; (\\times {m_mult.group(2)})"
     m_aff = re.match(r"^([A-Za-z]+)_?(\d+)\^\((\d+)\)$", label)
     if m_aff:
         return (
