@@ -12,6 +12,7 @@ logarithm.
 
 import argparse
 import contextlib
+import gc
 import itertools
 import json
 import os
@@ -19,9 +20,11 @@ import signal
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from typing import Any
 
+import sympy as sp
 from tqdm import tqdm
 
 from mqtools import get_partitions, omega_z2_replace, star_quiver
+from mqtools.hilbert_series.branches.coulomb.utils import _clear_coulomb_caches
 
 
 def init_worker() -> None:
@@ -128,6 +131,10 @@ def process_wreathing(
                 f"{len(subgroup_cycles)}: {e}"
             )
         }
+    finally:
+        _clear_coulomb_caches()
+        sp.core.cache.clear_cache()
+        gc.collect()
 
 
 def main() -> None:
@@ -229,7 +236,9 @@ def main() -> None:
     os.makedirs(args.out_dir, exist_ok=True)
 
     executor = ProcessPoolExecutor(
-        max_workers=args.workers, initializer=init_worker
+        max_workers=args.workers,
+        initializer=init_worker,
+        max_tasks_per_child=50,
     )
 
     interrupted = False
@@ -327,6 +336,7 @@ def main() -> None:
                     total=len(tasks_to_run),
                     desc="Computing HS",
                 ):
+                    future_to_task.pop(future, None)
                     res = future.result()
                     if "secretly_bad" in res:
                         print(f"Warning: {res['error']}", flush=True)

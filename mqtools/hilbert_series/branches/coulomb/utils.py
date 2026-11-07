@@ -448,7 +448,7 @@ def _flux_int_sum(
     return s // 2
 
 
-@functools.cache
+@functools.lru_cache(maxsize=4096)
 def _prefactor_cached(
     m_vec: tuple[int, ...],
     grading_var: sp.Symbol,
@@ -1157,7 +1157,7 @@ def mixing_dim_2x(m_u, m_v, edge_weight=1):
     return total_mix
 
 
-@functools.lru_cache(maxsize=32768)
+@functools.lru_cache(maxsize=4096)
 def _cached_prefactor_series_2x(
     degrees_tuple: tuple[int, ...],
     order_2x: int,
@@ -1185,6 +1185,12 @@ def _cached_prefactor_series_2x(
                 new_res[t2_exp + k * d] += c
         res = new_res
     return tuple(sorted(res.items()))
+
+
+def _clear_coulomb_caches() -> None:
+    """Clear internal LRU caches for Casimir prefactor evaluations."""
+    _prefactor_cached.cache_clear()
+    _cached_prefactor_series_2x.cache_clear()
 
 
 def prefactor_series_2x(
