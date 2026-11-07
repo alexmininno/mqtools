@@ -218,12 +218,7 @@ def main() -> None:
 
     os.makedirs(args.out_dir, exist_ok=True)
 
-    executor = ProcessPoolExecutor(
-        max_workers=args.workers,
-        initializer=init_worker,
-        max_tasks_per_child=50,
-    )
-
+    executor: ProcessPoolExecutor | None = None
     interrupted = False
     try:
         for n in args.N:
@@ -301,24 +296,36 @@ def main() -> None:
 
                 print(f"Computing HS for N={n}, T={t_tails}...", flush=True)
                 results = []
-                future_to_task = {
-                    executor.submit(process_wreathing, task): task
-                    for task in tasks_to_run
-                }
+                executor = ProcessPoolExecutor(
+                    max_workers=args.workers,
+                    initializer=init_worker,
+                )
+                try:
+                    future_to_task = {
+                        executor.submit(process_wreathing, task): task
+                        for task in tasks_to_run
+                    }
 
-                for future in tqdm(
-                    as_completed(future_to_task),
-                    total=len(tasks_to_run),
-                    desc="Computing HS",
-                ):
-                    future_to_task.pop(future, None)
-                    res = future.result()
-                    if "secretly_bad" in res:
-                        print(f"Warning: {res['error']}", flush=True)
-                    elif "error" in res:
-                        print(f"Error in worker: {res['error']}", flush=True)
-                    else:
-                        results.append(res)
+                    for future in tqdm(
+                        as_completed(future_to_task),
+                        total=len(tasks_to_run),
+                        desc="Computing HS",
+                    ):
+                        future_to_task.pop(future, None)
+                        res = future.result()
+                        if "secretly_bad" in res:
+                            print(f"Warning: {res['error']}", flush=True)
+                        elif "error" in res:
+                            print(
+                                f"Error in worker: {res['error']}",
+                                flush=True,
+                            )
+                        else:
+                            results.append(res)
+                finally:
+                    if not interrupted and executor is not None:
+                        executor.shutdown(wait=True)
+                        executor = None
 
                 print(f"Sorting database for N={n}, T={t_tails}...", flush=True)
                 results.sort(
@@ -353,12 +360,13 @@ def main() -> None:
                 with contextlib.suppress(OSError):
                     if p.pid is not None:
                         os.kill(p.pid, signal.SIGKILL)
-            with contextlib.suppress(Exception):
-                executor.shutdown(wait=False, cancel_futures=True)
+            if executor is not None:
+                with contextlib.suppress(Exception):
+                    executor.shutdown(wait=False, cancel_futures=True)
         finally:
             os._exit(130)
     finally:
-        if not interrupted:
+        if not interrupted and executor is not None:
             executor.shutdown(wait=True)
 
 

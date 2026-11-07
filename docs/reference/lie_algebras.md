@@ -560,7 +560,7 @@ mqtools.character_decomposition(
     expr: Any,
     fugacities: Any = None,
     algebra: Any = "A",
-    max_iter: int = 30,
+    max_iter: int | None = None,
     slansky: bool = False,
 ) -> RepSum
 

@@ -814,7 +814,11 @@ def _composite_weight_system(
 
 
 def character_decomposition(
-    expr, fugacities=None, algebra="A", max_iter=30, slansky: bool = False
+    expr,
+    fugacities=None,
+    algebra="A",
+    max_iter: int | None = None,
+    slansky: bool = False,
 ):
     """Decompose polynomial into a sum of irreducible characters.
 
@@ -831,7 +835,9 @@ def character_decomposition(
             `expr`.
         algebra (str | RootSpace, optional): Target Lie algebra. Defaults to
             "A".
-        max_iter (int, optional): Maximum peeling iterations. Defaults to 30.
+        max_iter (int | None, optional): Maximum peeling iterations. When
+            `None`, peels until the polynomial is exhausted or fails Weyl-orbit
+            consistency. Defaults to `None`.
         slansky (bool, optional): If True, uses the Slansky convention.
             Defaults to False.
 
@@ -996,7 +1002,7 @@ def character_decomposition(
     chars: dict[tuple[int, ...], Any] = {}
 
     iteration = 0
-    while poly_dict and iteration < max_iter:
+    while poly_dict and (max_iter is None or iteration < max_iter):
         dom_ws = [
             w
             for w in poly_dict
@@ -1040,6 +1046,26 @@ def character_decomposition(
         coef = poly_dict.get(highest_w, 0)
 
         if coef == 0:
+            break
+
+        weyl_valid = True
+        for i in range(rs.rank):
+            if rs.cartan_matrix[i, i] > 0 and highest_w[i] > 0:
+                refl_w = tuple(
+                    highest_w[j] - highest_w[i] * int(rs.cartan_matrix[i, j])
+                    for j in range(rs.rank)
+                )
+                refl_c = poly_dict.get(refl_w, 0)
+                if isinstance(
+                    coef, (int, float, sp.Integer, sp.Rational)
+                ) and isinstance(refl_c, (int, float, sp.Integer, sp.Rational)):
+                    if refl_c != coef:
+                        weyl_valid = False
+                        break
+                elif sp.simplify(refl_c - coef) != 0:
+                    weyl_valid = False
+                    break
+        if not weyl_valid:
             break
 
         w_tuple = tuple(highest_w)

@@ -68,7 +68,7 @@ def canonical_automorphism_lift(algebra: 'str | RootSpace', *, allow_factor_perm
 def canonicalize_algebra(algebra: str | typing.Any) -> str: Normalizes Lie algebra or physics group identifiers to Cartan strings.
 def casimir_invariant(root_space: mqtools.liealgebras.root_space.RootSpace | str | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.representations.HighestWeight, highest_weight: tuple | list | str | int | None = None, slansky: bool = False) -> sympy.core.numbers.Rational: Computes quadratic Casimir `C_2(lambda)` for a representation.
 def center_of(algebra: 'str | RootSpace', *, slansky: 'bool | None' = None) -> 'LieGroupCenter': Return the center `Z(G_sc) ~= P^v / Q^v` for `algebra`.
-def character_decomposition(expr, fugacities=None, algebra='A', max_iter=30, slansky: bool = False): Decompose polynomial into a sum of irreducible characters.
+def character_decomposition(expr, fugacities=None, algebra='A', max_iter: int | None = None, slansky: bool = False): Decompose polynomial into a sum of irreducible characters.
 def classical_partition_to_weighted_dynkin(algebra: str, partition: list[int] | tuple[int, ...], slansky: bool = False, spinor: str | int = 'I') -> list[int]: Constructs the weighted Dynkin diagram for a classical nilpotent orbit.
 def classify_quiver(quiver: 'Quiver') -> 'str': Classify quiver balance from gauge node excesses and minimal monopoles.
 def collapse_partition(partition: list[int], algebra: str = 'A') -> list[int]: Computes the maximal B-, C-, or D-partition dominated by `partition`.
