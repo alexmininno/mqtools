@@ -6,6 +6,7 @@ isomorphisms, and topological invariants of quiver gauge theories.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -651,63 +652,486 @@ def _element_order(cycles: list[tuple[int, ...]]) -> int:
     return order
 
 
-def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
-    """Identify the isomorphism class of a small finite permutation group.
+def _prime_factorization(n: int) -> dict[int, int]:
+    """Return the prime-power factorization of a positive integer `n`.
+
+    Args:
+        n (int): Positive integer to factorize.
+
+    Returns:
+        dict[int, int]: Mapping from prime divisor `p` to exponent `a`.
+    """
+    factors: dict[int, int] = {}
+    d = 2
+    while d * d <= n:
+        while n % d == 0:
+            factors[d] = factors.get(d, 0) + 1
+            n //= d
+        d += 1 if d == 2 else 2
+    if n > 1:
+        factors[n] = factors.get(n, 0) + 1
+    return factors
+
+
+def _is_abelian_perm_group(
+    elements: list[list[tuple[int, ...]]], moved: list[int]
+) -> bool:
+    """Check whether a permutation group in disjoint cycle form is abelian.
+
+    Args:
+        elements (list[list[tuple[int, ...]]]): Group elements in disjoint
+            cycle notation.
+        moved (list[int]): Sorted list of node indices moved by the group.
+
+    Returns:
+        bool: True if all permutations commute pairwise, False otherwise.
+    """
+    d = len(moved)
+    if d <= 2:
+        return True
+    idx_map = {u: i for i, u in enumerate(moved)}
+    id_perm = tuple(range(d))
+    perms: list[tuple[int, ...]] = []
+    for g in elements:
+        if not g:
+            perms.append(id_perm)
+            continue
+        arr = list(range(d))
+        for c in g:
+            if len(c) > 1:
+                for idx in range(len(c)):
+                    arr[idx_map[c[idx]]] = idx_map[c[(idx + 1) % len(c)]]
+        perms.append(tuple(arr))
+
+    gens: list[tuple[int, ...]] = []
+    generated: set[tuple[int, ...]] = {id_perm}
+    for p in perms:
+        if p in generated:
+            continue
+        for g in gens:
+            if tuple(p[g[i]] for i in range(d)) != tuple(
+                g[p[i]] for i in range(d)
+            ):
+                return False
+        gens.append(p)
+        queue = [p]
+        generated.add(p)
+        while queue:
+            curr = queue.pop()
+            for g in gens:
+                nxt = tuple(g[curr[i]] for i in range(d))
+                if nxt not in generated:
+                    generated.add(nxt)
+                    queue.append(nxt)
+
+    for p in perms:
+        for g in gens:
+            if tuple(p[g[i]] for i in range(d)) != tuple(
+                g[p[i]] for i in range(d)
+            ):
+                return False
+    return True
+
+
+def _format_factor_tokens(tokens: list[str]) -> str:
+    """Format ordered group factor tokens with exponent grouping for 3+ copies.
+
+    Args:
+        tokens (list[str]): Ordered list of factor labels (e.g. `["Z2", "Z2"]`).
+
+    Returns:
+        str: Formatted product string (e.g. `"Z2 x Z2"` or `"Z2^3"`).
+    """
+    if not tokens:
+        return "1"
+    parts: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        cnt = 1
+        while idx + cnt < len(tokens) and tokens[idx + cnt] == tok:
+            cnt += 1
+        if cnt >= 3:
+            parts.append(f"{tok}^{cnt}")
+        elif cnt == 2:
+            parts.append(f"{tok} x {tok}")
+        else:
+            parts.append(tok)
+        idx += cnt
+    return " x ".join(parts)
+
+
+def _identify_abelian_group(order: int, elem_orders: list[int]) -> str:
+    """Identify a finite abelian group from its element order distribution.
+
+    Uses the Fundamental Theorem of Finite Abelian Groups to recover the exact
+    prime-power invariant factors from the counts of elements whose order
+    divides `p^k` for each prime factor `p` of `order`.
+
+    Args:
+        order (int): Order of the finite abelian group.
+        elem_orders (list[int]): Sorted list of element orders.
+
+    Returns:
+        str: Canonical invariant-factor isomorphism label (e.g. `"Z4 x Z2"`).
+    """
+    if order <= 1:
+        return "1"
+    if elem_orders[-1] == order:
+        return f"Z{order}"
+
+    prime_powers = _prime_factorization(order)
+    p_factors: dict[int, list[int]] = {}
+    for p, a in prime_powers.items():
+        l_vals = [0]
+        for k in range(1, a + 1):
+            pk = p**k
+            c_k = sum(1 for o in elem_orders if pk % o == 0)
+            exp_k = 0
+            val = 1
+            while val < c_k:
+                val *= p
+                exp_k += 1
+            if val != c_k:
+                return f"G(|G|={order})"
+            l_vals.append(exp_k)
+        m_vals = [l_vals[k] - l_vals[k - 1] for k in range(1, a + 1)]
+        r_len = m_vals[0]
+        exps = [
+            sum(1 for k in range(a) if m_vals[k] >= i)
+            for i in range(1, r_len + 1)
+        ]
+        if sum(exps) != a:
+            return f"G(|G|={order})"
+        p_factors[p] = [p**e for e in exps]
+
+    max_r = max(len(fl) for fl in p_factors.values())
+    inv_factors: list[int] = []
+    for i in range(max_r):
+        d_i = 1
+        for fl in p_factors.values():
+            if i < len(fl):
+                d_i *= fl[i]
+        inv_factors.append(d_i)
+
+    if math.prod(inv_factors) != order:
+        return f"G(|G|={order})"
+    return _format_factor_tokens([f"Z{d}" for d in inv_factors])
+
+
+def _moved_orbits(
+    elements: list[list[tuple[int, ...]]],
+) -> list[tuple[int, ...]]:
+    """Compute sorted non-trivial node orbits of a cycle-notation group.
 
     Args:
         elements (list[list[tuple[int, ...]]]): Group elements in disjoint
             cycle notation.
 
     Returns:
-        str: Isomorphism class label (e.g. `"1"`, `"Z2"`, `"S3"`, `"D4"`).
+        list[tuple[int, ...]]: Sorted tuples of node indices forming each
+        non-trivial orbit.
+    """
+    orbit_graph = nx.Graph()
+    for g in elements:
+        for c in g:
+            if len(c) > 1:
+                for idx in range(len(c)):
+                    orbit_graph.add_edge(c[idx], c[(idx + 1) % len(c)])
+    orbits = [
+        tuple(sorted(comp))
+        for comp in nx.connected_components(orbit_graph)
+        if len(comp) > 1
+    ]
+    orbits.sort(key=lambda o: (len(o), o))
+    return orbits
+
+
+def _decompose_direct_product_orbits(
+    elements: list[list[tuple[int, ...]]],
+    orbits: list[tuple[int, ...]],
+) -> list[list[list[tuple[int, ...]]]] | None:
+    """Decompose a permutation group into independent orbit direct factors.
+
+    Args:
+        elements (list[list[tuple[int, ...]]]): Group elements in disjoint
+            cycle notation.
+        orbits (list[tuple[int, ...]]): Non-trivial node orbits.
+
+    Returns:
+        list[list[list[tuple[int, ...]]]] | None: List of projected factor
+        groups `G_1, ..., G_r` (`r >= 2`) when `G` is isomorphic to their
+        direct product `G_1 x ... x G_r`, or None if indecomposable across
+        orbits.
+    """
+    order = len(elements)
+    if len(orbits) < 2:
+        return None
+
+    candidates: list[
+        tuple[int, int, tuple[tuple[tuple[int, ...], ...], ...]]
+    ] = []
+    seen_kernels: set[frozenset[int]] = set()
+    for orb in orbits:
+        orb_set = set(orb)
+        seq = tuple(
+            tuple(c for c in g if len(c) > 1 and c[0] in orb_set)
+            for g in elements
+        )
+        img_size = len(set(seq))
+        if img_size <= 1 or img_size >= order:
+            continue
+        ker = frozenset(idx for idx, g_o in enumerate(seq) if not g_o)
+        if ker not in seen_kernels:
+            seen_kernels.add(ker)
+            candidates.append((img_size, len(orb), seq))
+
+    if len(candidates) < 2:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]))
+
+    for start_idx in range(len(candidates)):
+        chosen_seqs = [candidates[start_idx][2]]
+        prod_ord = candidates[start_idx][0]
+        for idx in range(len(candidates)):
+            if idx == start_idx:
+                continue
+            cand_ord, _, cand_seq = candidates[idx]
+            if order % (prod_ord * cand_ord) != 0:
+                continue
+            trial_seqs = [*chosen_seqs, cand_seq]
+            distinct = len(
+                {
+                    tuple(s[e_idx] for s in trial_seqs)
+                    for e_idx in range(order)
+                }
+            )
+            if distinct == prod_ord * cand_ord:
+                chosen_seqs.append(cand_seq)
+                prod_ord *= cand_ord
+                if prod_ord == order:
+                    return [
+                        [list(g_o) for g_o in sorted(set(s))]
+                        for s in chosen_seqs
+                    ]
+    return None
+
+
+def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
+    """Identify the isomorphism class of a finite permutation group.
+
+    Recognizes arbitrary cyclic (`Z_n`), finite abelian (`Z_{d_1} x ...`),
+    symmetric (`S_n`), alternating (`A_n`), dihedral (`D_n`), generalized
+    quaternion (`Q_{2^k}`), dicyclic (`Dic_m`), prime-degree affine Frobenius
+    (`F_{pm}`), wreath product (`Z2 wr S_n`, `S_a wr S_b`), and multi-orbit
+    direct product (`G_1 x ... x G_r`) permutation groups.
+
+    Args:
+        elements (list[list[tuple[int, ...]]]): Group elements in disjoint
+            cycle notation.
+
+    Returns:
+        str: Isomorphism class label (e.g. `"1"`, `"Z2"`, `"S3"`, `"D4"`,
+        `"S5"`, `"S3 x Z2"`).
     """
     order = len(elements)
     if order == 0:
         return "∅"
     if order == 1:
         return "1"
-    if order == 2:
-        return "Z2"
-    if order == 3:
-        return "Z3"
-    if order == 5:
-        return "Z5"
-    if order == 7:
-        return "Z7"
 
     elem_orders = sorted(_element_order(g) for g in elements)
     max_ord = elem_orders[-1]
+    if max_ord == 1:
+        return "1"
+    if max_ord == order:
+        return f"Z{order}"
 
-    if order == 4:
-        return "Z4" if max_ord == 4 else "Z2 x Z2"
+    moved = sorted({u for g in elements for c in g for u in c if len(c) > 1})
+    if _is_abelian_perm_group(elements, moved):
+        return _identify_abelian_group(order, elem_orders)
+
+    orbits = _moved_orbits(elements)
+    faithful_orbits: list[tuple[int, set[tuple[tuple[int, ...], ...]]]] = []
+    for orb in orbits:
+        orb_set = set(orb)
+        img = {
+            tuple(c for c in g if len(c) > 1 and c[0] in orb_set)
+            for g in elements
+        }
+        if len(img) == order:
+            faithful_orbits.append((len(orb), img))
+
+    for deg, img in faithful_orbits:
+        if deg >= 3:
+            fact = math.factorial(deg)
+            if order == fact:
+                return f"S{deg}"
+            if order * 2 == fact and all(
+                sum(len(c) - 1 for c in g_o) % 2 == 0 for g_o in img
+            ):
+                return f"A{deg}"
+
+    if order % 2 == 0 and max_ord == order // 2:
+        n_half = order // 2
+        num_inv = elem_orders.count(2)
+        if num_inv == n_half + (1 if n_half % 2 == 0 else 0):
+            return "S3" if n_half == 3 else f"D{n_half}"
+        if (
+            n_half % 2 == 0
+            and num_inv == 1
+            and elem_orders.count(4) == n_half + 2
+        ):
+            if order & (order - 1) == 0:
+                return f"Q{order}"
+            return f"Dic{n_half // 2}"
+
     if order == 6:
-        return "Z6" if max_ord == 6 else "S3"
+        return "S3"
     if order == 8:
-        if max_ord == 8:
-            return "Z8"
-        if elem_orders.count(2) == 7:
-            return "Z2^3"
-        if elem_orders.count(4) == 2 and elem_orders.count(2) == 5:
-            return "D4"
-        if elem_orders.count(4) == 6:
-            return "Q8"
-        return "Z4 x Z2"
-    if order == 9:
-        return "Z9" if max_ord == 9 else "Z3 x Z3"
+        return "D4" if elem_orders.count(2) == 5 else "Q8"
     if order == 10:
-        return "Z10" if max_ord == 10 else "D5"
+        return "D5"
     if order == 12:
-        if max_ord == 12:
-            return "Z12"
         if elem_orders.count(3) == 8:
             return "A4"
-        if elem_orders.count(6) == 6:
-            return "Z6 x Z2"
         if elem_orders.count(2) == 7:
             return "D6"
         return "Dic3"
-    if order == 24 and max_ord == 4 and elem_orders.count(4) == 6:
-        return "S4"
+    if order == 20 and elem_orders.count(5) == 4 and elem_orders.count(4) == 10:
+        return "F20"
+    if order == 24:
+        if (
+            max_ord == 4
+            and elem_orders.count(4) == 6
+            and elem_orders.count(3) == 8
+        ):
+            return "S4"
+        if (
+            max_ord == 6
+            and elem_orders.count(6) == 8
+            and elem_orders.count(3) == 8
+            and elem_orders.count(2) == 7
+        ):
+            return "A4 x Z2"
+    if (
+        order == 60
+        and elem_orders.count(5) == 24
+        and elem_orders.count(3) == 20
+        and elem_orders.count(2) == 15
+    ):
+        return "A5"
+    if (
+        order == 120
+        and elem_orders.count(5) == 24
+        and elem_orders.count(6) == 20
+        and elem_orders.count(4) == 30
+    ):
+        return "S5"
+    if (
+        order == 168
+        and elem_orders.count(7) == 48
+        and elem_orders.count(4) == 42
+        and elem_orders.count(3) == 56
+    ):
+        return "PSL(2,7)"
+    if (
+        order == 360
+        and elem_orders.count(5) == 144
+        and elem_orders.count(4) == 90
+    ):
+        return "A6"
+    if (
+        order == 720
+        and elem_orders.count(6) == 240
+        and elem_orders.count(5) == 144
+    ):
+        return "S6"
+
+    for p, exp_p in _prime_factorization(order).items():
+        if p >= 5 and exp_p == 1:
+            m_quot = order // p
+            if (
+                m_quot > 2
+                and (p - 1) % m_quot == 0
+                and elem_orders.count(p) == p - 1
+                and elem_orders.count(m_quot) >= p
+                and all(o == p or m_quot % o == 0 for o in elem_orders)
+            ):
+                return f"F{order}"
+
+    factors = _decompose_direct_product_orbits(elements, orbits)
+    if factors is not None:
+        non_abelian_items: list[tuple[int, str]] = []
+        abelian_orders: list[int] = [1]
+        for fac in factors:
+            fac_moved = sorted(
+                {u for g in fac for c in g for u in c if len(c) > 1}
+            )
+            fac_ords = sorted(_element_order(g) for g in fac)
+            if _is_abelian_perm_group(fac, fac_moved):
+                abelian_orders = sorted(
+                    int(np.lcm(a, b)) for a in abelian_orders for b in fac_ords
+                )
+            else:
+                fac_name = _identify_finite_group(fac)
+                non_abelian_items.append((len(fac), fac_name))
+        non_abelian_items.sort(key=lambda item: (-item[0], item[1]))
+        tokens = [name for _, name in non_abelian_items]
+        non_ab_str = _format_factor_tokens(tokens) if tokens else ""
+        if len(abelian_orders) > 1:
+            ab_str = _identify_abelian_group(
+                len(abelian_orders), abelian_orders
+            )
+            return f"{non_ab_str} x {ab_str}" if non_ab_str else ab_str
+        if non_ab_str:
+            return non_ab_str
+
+    if order == 18:
+        if elem_orders.count(2) == 3 and elem_orders.count(6) == 6:
+            return "S3 x Z3"
+        if elem_orders.count(2) == 9 and elem_orders.count(3) == 8:
+            return "Z3^2 : Z2"
+    if order == 36:
+        if (
+            elem_orders.count(2) == 15
+            and elem_orders.count(3) == 8
+            and elem_orders.count(6) == 12
+        ):
+            return "S3 x S3"
+        if (
+            elem_orders.count(4) == 18
+            and elem_orders.count(2) == 9
+            and elem_orders.count(3) == 8
+        ):
+            return "Z3^2 : Z4"
+    if (
+        order == 48
+        and elem_orders.count(2) == 19
+        and elem_orders.count(3) == 8
+        and elem_orders.count(4) == 12
+        and elem_orders.count(6) == 8
+    ):
+        return "S4 x Z2"
+
+    if faithful_orbits:
+        min_deg = faithful_orbits[0][0]
+        if order == 72 and min_deg == 6 and max_ord == 6:
+            return "S3 wr Z2"
+        if min_deg % 2 == 0:
+            n_wr = min_deg // 2
+            if n_wr >= 4 and order == (2**n_wr) * math.factorial(n_wr):
+                return f"Z2 wr S{n_wr}"
+        for b_wr in range(2, min_deg // 3 + 1):
+            if min_deg % b_wr == 0:
+                a_wr = min_deg // b_wr
+                if (
+                    a_wr >= 3
+                    and order
+                    == (math.factorial(a_wr) ** b_wr) * math.factorial(b_wr)
+                ):
+                    return f"S{a_wr} wr S{b_wr}"
+
     return f"G(|G|={order})"
 
 
