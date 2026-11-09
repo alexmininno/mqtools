@@ -99,7 +99,8 @@ def process_wreathing(
         with contextlib.suppress(
             ValueError, TypeError, KeyError, ArithmeticError
         ):
-            match = hs.identify_algebra(
+            target_hs = hs_ref if hs_ref is not None else hs
+            match = target_hs.identify_algebra(
                 nodes=q, orthosymplectic=True, use_pl=True, power=2
             )
             if isinstance(match, dict):
