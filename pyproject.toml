@@ -6,6 +6,11 @@ build-backend = "setuptools.build_meta"
 name = "mqtools"
 version = "0.8.0"
 description = "Magnetic Quiver Tools"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+authors = [
+    { name = "Alessandro Mininno" }
+]
 requires-python = ">=3.13"
 dependencies = [
     "ipykernel",
@@ -44,6 +49,11 @@ dev = [
     {include-group = "lint"},
     {include-group = "debug"},
 ]
+
+[project.urls]
+Homepage = "https://amininno.com/mqtools/"
+Documentation = "https://amininno.com/mqtools/"
+Repository = "https://github.com/alexmininno/mqtools.git"
 
 [tool.setuptools.packages.find]
 include = ["mqtools*"]

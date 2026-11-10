@@ -1,5 +1,9 @@
 # mqtools: Magnetic Quiver Tools
 
+[![Interactive Documentation](https://img.shields.io/badge/docs-amininno.com%2Fmqtools-indigo?style=flat&logo=materialformkdocs)](https://amininno.com/mqtools/)
+
+> 💡 **Interactive Documentation**: For full-text search, persistent sidebar navigation, and interactive dark/light display, visit the live documentation portal at **[amininno.com/mqtools](https://amininno.com/mqtools/)**.
+
 `mqtools` is a Python library for constructing, deforming, and computing the algebraic invariants of $3\text{d}\ \mathcal{N}=4$ quiver gauge theories and magnetic quivers. Given a framed or unframed quiver graph $Q$, the package evaluates the Coulomb branch $\mathcal{M}_C(Q)$ and Higgs branch $\mathcal{M}_H(Q)$ as hyperkähler cones, computes their unrefined, refined, and discrete-wreathed Hilbert series, decomposes chiral ring generators into irreducible representations of the global symmetry algebra $\mathfrak{g}_F$, and constructs the symplectic leaf stratification via quiver subtraction and Hasse diagram algorithms.
 
 Every public class and function is hoisted to the top-level `mqtools` namespace (`221` exported symbols across `48` classes and `173` functions in `v0.8.0`), allowing interactive notebooks and batch scripts to operate from a single `import mqtools as mq` entry point.

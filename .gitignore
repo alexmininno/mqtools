@@ -103,6 +103,9 @@ ENV/
 /ml
 /Handoff
 /scratch
+/scripts
+/databases
+/databases_unrefined
 /docs_old
 /references
 
