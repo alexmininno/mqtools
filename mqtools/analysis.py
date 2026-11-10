@@ -1337,6 +1337,28 @@ class SymmetryGroup(list):
             f"</thead><tbody>{rows}</tbody></table></div>"
         )
 
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this `SymmetryGroup` to disk in `.mqdb`, `.json`, or `.pkl`.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from .io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
+
 
 class SubgroupList(list):
     """List of `SymmetryGroup` subgroups ordered by group size."""
@@ -1551,6 +1573,28 @@ class SubgroupList(list):
             "<th style='padding:2px 8px;text-align:left;'>Elements</th></tr>"
             f"</thead><tbody>{rows}</tbody></table></div>"
         )
+
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this `SubgroupList` to disk in `.mqdb`, `.json`, or `.pkl`.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from .io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
 
 
 def get_symmetries(quiver: Quiver) -> SymmetryGroup:

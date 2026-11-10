@@ -252,6 +252,28 @@ class LiftingObstruction:
             "</table></div>"
         )
 
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this `LiftingObstruction` to disk (`.mqdb`, `.json`, or `.pkl`).
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
+
 
 def _evaluate_coweight_obstruction(
     global_group: GlobalLieGroup,

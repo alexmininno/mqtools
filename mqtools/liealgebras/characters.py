@@ -1851,6 +1851,28 @@ class AlgebraMatch(dict):
             "</div>"
         )
 
+    def save(
+        self,
+        path: object,
+        format: str | None = None,
+        **kwargs: object,
+    ) -> object:
+        """Save this `AlgebraMatch` to disk in `.mqdb`, `.json`, or `.pkl`.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (object): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
+
 
 def _cartan_constant_term(
     poly_expr: sp.Expr, fugacities: list[sp.Symbol] | None = None

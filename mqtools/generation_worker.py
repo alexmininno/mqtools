@@ -12,6 +12,7 @@ import json
 import os
 import sys
 from collections import deque
+from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from typing import Any
 
@@ -181,16 +182,66 @@ class DatabaseGraph(nx.DiGraph):
             for u, v, data in self.edges(data=True)
         ]
 
-    def save(self, filename: str) -> str:
-        """Atomically serialize this `DatabaseGraph` to `filename`.
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this `DatabaseGraph` to a JSON-compatible node-link dict.
+
+        Returns:
+            dict[str, Any]: NetworkX node-link dictionary representation.
+        """
+        return dict(nx.node_link_data(self))
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> DatabaseGraph:
+        """Reconstruct a `DatabaseGraph` from a node-link dictionary.
 
         Args:
-            filename (str): Destination JSON path on disk.
+            data (Mapping[str, Any]): NetworkX node-link dictionary (with
+                `"links"` or `"edges"`).
+
+        Returns:
+            DatabaseGraph: Reconstructed directed transition graph.
+        """
+        raw = dict(data)
+        raw.pop("__mqtools_type__", None)
+        if "links" in raw and "edges" not in raw:
+            nx_g = nx.node_link_graph(raw, edges="links")
+        else:
+            nx_g = nx.node_link_graph(raw)
+        db_g = cls()
+        db_g.graph.update(nx_g.graph)
+        db_g.add_nodes_from(nx_g.nodes(data=True))
+        db_g.add_edges_from(nx_g.edges(data=True))
+        return db_g
+
+    def save(
+        self,
+        filename: str | os.PathLike[str],
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> str:
+        """Serialize this `DatabaseGraph` to `filename`.
+
+        Args:
+            filename (str | os.PathLike[str]): Destination path on disk.
+            format (str | None, optional): Explicit serialization format
+                (`"json"`, `"mqdb"`, or `"pickle"`). When `None`, inferred
+                from `filename` extension (defaults to atomic JSON node-link
+                format when extension is `.json`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save` for `.mqdb` or `.pkl` exports.
 
         Returns:
             str: Saved filesystem path `filename`.
         """
-        return save_database_graph(self, filename)
+        fname_str = os.fspath(filename)
+        fmt = (format or "").strip().lower()
+        if fmt in ("mqdb", "pickle", "pkl") or (
+            not fmt and fname_str.lower().endswith((".mqdb", ".pkl", ".pickle"))
+        ):
+            from mqtools.io import save as _save_mq
+
+            return str(_save_mq(self, fname_str, format=format, **kwargs))
+        return save_database_graph(self, fname_str)
 
     def summary(self) -> str:
         """Return a plain-text summary of stored quivers and transitions.
@@ -338,29 +389,38 @@ def save_database_graph(graph: nx.DiGraph, filename: str) -> str:
     return filename
 
 
-def load_database_graph(filename: str | None = None) -> DatabaseGraph:
-    """Deserialize a `DatabaseGraph` from a JSON node-link file.
+def load_database_graph(
+    filename: str | os.PathLike[str] | None = None,
+) -> DatabaseGraph:
+    """Deserialize a `DatabaseGraph` from a `.json`, `.mqdb`, or `.pkl` file.
 
     Args:
-        filename (str | None, optional): Path to the JSON graph file on disk.
-            When `None` or not yet created on disk, returns an empty
-            `DatabaseGraph`. Defaults to `None`.
+        filename (str | os.PathLike[str] | None, optional): Path to the graph
+            file on disk. When `None` or not yet created on disk, returns an
+            empty `DatabaseGraph`. Defaults to `None`.
 
     Returns:
         DatabaseGraph: Reconstructed directed transition graph.
     """
     if filename is not None and os.path.exists(filename):
-        with open(filename) as f:
+        fname_str = os.fspath(filename)
+        if fname_str.lower().endswith((".mqdb", ".pkl", ".pickle")):
+            from mqtools.io import load as _load_mq
+
+            obj = _load_mq(fname_str)
+            if isinstance(obj, DatabaseGraph):
+                return obj
+            if isinstance(obj, Mapping):
+                return DatabaseGraph.from_dict(obj)
+        with open(fname_str) as f:
             raw = json.load(f)
-        if "links" in raw and "edges" not in raw:
-            nx_g = nx.node_link_graph(raw, edges="links")
-        else:
-            nx_g = nx.node_link_graph(raw)
-        db_g = DatabaseGraph()
-        db_g.graph.update(nx_g.graph)
-        db_g.add_nodes_from(nx_g.nodes(data=True))
-        db_g.add_edges_from(nx_g.edges(data=True))
-        return db_g
+        if isinstance(raw, Mapping) and "payload" in raw and "format" in raw:
+            from mqtools.io import load as _load_mq
+
+            obj = _load_mq(fname_str)
+            if isinstance(obj, DatabaseGraph):
+                return obj
+        return DatabaseGraph.from_dict(raw)
     return DatabaseGraph()
 
 

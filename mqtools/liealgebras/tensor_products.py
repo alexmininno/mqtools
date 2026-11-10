@@ -759,6 +759,28 @@ class RepSum(dict):
             "Multiplication requires an integer scalar or a representation."
         )
 
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this `RepSum` to disk in `.mqdb`, `.json`, or `.pkl` format.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
+
 
 def _repsum_to_slansky(irrep_sum: RepSum) -> RepSum:
     """Maps keys of a RepSum from Bourbaki to Slansky convention.

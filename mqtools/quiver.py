@@ -92,23 +92,24 @@ class Quiver(CoreQuiver):
 
     def __init__(
         self,
-        node_list: list[QuiverNode | int | str | dict] | str,
+        node_list: list[QuiverNode | int | str | dict] | dict[str, Any] | str,
         edges_list: list[tuple[int, int] | tuple[int, int, int | tuple] | Any]
         | None = None,
         strict: bool = False,
         graph_type: str = "A",
         hyperedges: Sequence[Any] | None = None,
+        hs_kwargs: dict[str, Any] | None = None,
     ) -> None:
         """Initializes the Quiver, computing node excesses and connectivity.
 
         Args:
-            node_list (list[QuiverNode | int | str | dict] | str): Node
+            node_list (list[QuiverNode | int | str | dict] | dict | str): Node
                 specifications defining gauge algebras, ranks, and flavor
-                types, or a linear quiver string (e.g. `"[3]-(2)-(1)"`) when
-                `edges_list` is omitted.
+                types, a serialized quiver dictionary, or a linear quiver
+                string (e.g. `"[3]-(2)-(1)"`) when `edges_list` is omitted.
             edges_list (list[tuple | Any] | None): Edge connections and
                 associated hypermultiplet multiplicities. Optional when
-                `node_list` is a string.
+                `node_list` is a string or dictionary.
             strict (bool): If True, raises on underbalanced gauge
                 nodes. Defaults to False.
             graph_type (str): Dynkin classification or family identifier
@@ -117,6 +118,14 @@ class Quiver(CoreQuiver):
                 multi-node hyperedge specifications (e.g. trifundamental or
                 p-fundamental hypermultiplets or half-hypermultiplets).
                 Defaults to None.
+            hs_kwargs (dict[str, Any] | None, optional): Default keyword
+                arguments forwarded to Hilbert series evaluation across Coulomb,
+                Higgs, and wreathed branches (e.g. `branch`, `wreathed`,
+                `group`, `subgroup`, `generators`, `refined`,
+                `unrefine_nodes`, `fugacities`, `decoupling_node`,
+                `double_charge`, `half_integer`, `ungauge_mode`,
+                `lattice_constraints`, `discrete_gauging`, `max_flux`,
+                `slansky`). Defaults to None.
         """
         if isinstance(node_list, str) and edges_list is None:
             parsed_nodes, parsed_edges = utils._parse_quiver_string(node_list)
@@ -130,6 +139,7 @@ class Quiver(CoreQuiver):
             edges_list,
             graph_type=graph_type,
             hyperedges=hyperedges,
+            hs_kwargs=hs_kwargs,
         )
         self.compute_excess()
         self.compute_connection()
@@ -1309,7 +1319,7 @@ class Quiver(CoreQuiver):
         self,
         branch: str = "coulomb",
         order: int | float = 10,
-        refined: bool = False,
+        refined: bool | Sequence[int] | set[int] | None = None,
         *,
         warn: bool = True,
         **kwargs: Any,
@@ -1321,8 +1331,9 @@ class Quiver(CoreQuiver):
                 `"higgs"`, `"wreathed_coulomb"`, `"wreathed_higgs"`, or
                 `"both"`). Defaults to `"coulomb"`.
             order (int | float): Maximum degree in t. Defaults to 10.
-            refined (bool): If True, retain global symmetry fugacities.
-                Defaults to False.
+            refined (bool | Sequence[int] | set[int] | None): If True, retain
+                global symmetry fugacities. When `None`, inherits from
+                `self.hs_kwargs.get("refined", False)`. Defaults to None.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
             **kwargs (Any): Additional keyword arguments forwarded to
@@ -1346,7 +1357,7 @@ class Quiver(CoreQuiver):
     def coulomb_hs(
         self,
         order: int | float = 10,
-        refined: bool = False,
+        refined: bool | Sequence[int] | set[int] | None = None,
         *,
         warn: bool = True,
         **kwargs: Any,
@@ -1355,8 +1366,9 @@ class Quiver(CoreQuiver):
 
         Args:
             order (int | float): Maximum degree in t. Defaults to 10.
-            refined (bool): If True, retain topological fugacities. Defaults to
-                False.
+            refined (bool | Sequence[int] | set[int] | None): If True, retain
+                topological fugacities. When `None`, inherits from
+                `self.hs_kwargs.get("refined", False)`. Defaults to None.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices on mixed
                 orthosymplectic-unitary refinement. Defaults to `True`.
@@ -1391,7 +1403,7 @@ class Quiver(CoreQuiver):
     def higgs_hs(
         self,
         order: int = 10,
-        refined: bool = False,
+        refined: bool | Sequence[int] | set[int] | None = None,
         *,
         warn: bool = True,
         **kwargs: Any,
@@ -1400,8 +1412,9 @@ class Quiver(CoreQuiver):
 
         Args:
             order (int): Maximum degree in t. Defaults to 10.
-            refined (bool): If True, retain flavor fugacities. Defaults to
-                False.
+            refined (bool | Sequence[int] | set[int] | None): If True, retain
+                flavor fugacities. When `None`, inherits from
+                `self.hs_kwargs.get("refined", False)`. Defaults to None.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices when returning `None`.
                 Defaults to `True`.
@@ -1436,7 +1449,7 @@ class Quiver(CoreQuiver):
         self,
         group: Any = None,
         order: int | float = 10,
-        refined: bool = False,
+        refined: bool | Sequence[int] | set[int] | None = None,
         branch: str = "coulomb",
         subgroup: Any = None,
         *,
@@ -2420,6 +2433,77 @@ class Quiver(CoreQuiver):
             str: HTML table markup of the quiver properties.
         """
         return utils._format_quiver_html(self)
+
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this quiver to `.mqdb`, `.json`, or `.pkl` on disk.
+
+        Args:
+            path (str | Path): Destination file path.
+            format (str | None, optional): Explicit format selector
+                (`"mqdb"`, `"json"`, or `"pickle"`). Inferred from `path`
+                extension when `None`. Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.save`.
+
+        Returns:
+            Path: Resolved output path written to disk.
+        """
+        from .io import save as _save
+
+        return _save(self, path, format=format, **kwargs)
+
+    def to_json(
+        self,
+        path: Any = None,
+        *,
+        compact: bool = True,
+        indent: int = 2,
+    ) -> str:
+        """Export this quiver to a JSON string or file.
+
+        Args:
+            path (str | Path | None, optional): Output JSON file path. When
+                `None`, returns the serialized JSON string without writing to
+                disk. Defaults to `None`.
+            compact (bool, optional): If `True`, serializes standard nodes as
+                concise label strings (e.g. `"U(2)"`). Defaults to `True`.
+            indent (int, optional): JSON indentation width. Defaults to `2`.
+
+        Returns:
+            str: Serialized JSON string (or saved file path string when `path`
+            is provided).
+        """
+        import json
+        from pathlib import Path
+
+        payload = self.to_dict(compact=compact)
+        text = json.dumps(payload, indent=indent)
+        if path is not None:
+            out_p = Path(path)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(text + "\n", encoding="utf-8")
+            return str(out_p)
+        return text
+
+    def to_pickle(self, path: Any, *, compress: bool = False) -> Any:
+        """Serialize this quiver to a Python pickle file.
+
+        Args:
+            path (str | Path): Destination `.pkl` or `.pkl.gz` file path.
+            compress (bool, optional): If `True`, compresses the pickle stream
+                with `gzip`. Defaults to `False`.
+
+        Returns:
+            Path: Resolved output file path.
+        """
+        from .io import to_pickle as _to_pickle
+
+        return _to_pickle(self, path, compress=compress)
 
 
 def add_matter(

@@ -1243,3 +1243,26 @@ class BaseDiagram:
             f"</tr></thead><tbody>{''.join(rows)}</tbody></table>"
         )
         return f"<div>{header}{table}</div>"
+
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this diagram to disk in `.mqdb`, `.json`, or `.pkl` format.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Inferred from `path` extension when
+                `None`. Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from ..io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)

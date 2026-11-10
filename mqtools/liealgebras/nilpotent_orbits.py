@@ -1004,6 +1004,28 @@ class NilpotentOrbit:
             f"<td><code>{self.centralizer}</code></td></tr></tbody></table>"
         )
 
+    def save(
+        self,
+        path: object,
+        format: str | None = None,
+        **kwargs: object,
+    ) -> object:
+        """Save this `NilpotentOrbit` to disk in `.mqdb`, `.json`, or `.pkl`.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (object): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
+
 
 class NilpotentOrbitList(list):
     """List subclass holding `NilpotentOrbit` instances with tabular display."""
@@ -1250,6 +1272,28 @@ class NilpotentOrbitList(list):
             + " ".join(rows)
             + r" \end{array}"
         )
+
+    def save(
+        self,
+        path: object,
+        format: str | None = None,
+        **kwargs: object,
+    ) -> object:
+        """Save this `NilpotentOrbitList` to disk (`.mqdb`, `.json`, or `.pkl`).
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (object): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
 
 
 def dim_su(

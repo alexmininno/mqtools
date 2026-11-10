@@ -218,13 +218,26 @@ def _postprocess_coulomb_result(
 
     if isinstance(res, list):
         if sub_dict:
-            return [
+            res = [
                 sp.expand(sp.sympify(item).subs(sub_dict))
                 if isinstance(item, sp.Basic)
                 else item
                 for item in res
             ]
-        return res
+        if as_list:
+            return res
+        t_sym = sp.Symbol("t", positive=True)
+        res = sp.Add(
+            *(
+                sp.sympify(c)
+                * (
+                    t_sym
+                    ** (sp.Integer(k) if double_charge else sp.Rational(k, 2))
+                )
+                for k, c in enumerate(res)
+                if c != 0
+            )
+        )
 
     sr = SeriesResult(
         res,
@@ -593,7 +606,7 @@ def _average_over_cc_subsets(
 def hilbert_series_coulomb_branch(
     quiver: Quiver,
     order: int | float | None = 10,
-    refined: bool | Sequence[int] | set[int] = False,
+    refined: bool | Sequence[int] | set[int] | None = None,
     as_list: bool = False,
     max_flux: int | dict[int, int] | None = None,
     decoupling_node: int | bool | None = None,
@@ -704,6 +717,43 @@ def hilbert_series_coulomb_branch(
     Returns:
         list | SeriesResult: The evaluated Coulomb branch Hilbert series.
     """
+    q_hs_kwargs = getattr(quiver, "hs_kwargs", None) or (
+        quiver.graph.graph.get("hs_kwargs")
+        if hasattr(quiver, "graph") and hasattr(quiver.graph, "graph")
+        else None
+    )
+    if q_hs_kwargs:
+        if refined is None and q_hs_kwargs.get("refined") is not None:
+            refined = q_hs_kwargs["refined"]
+        if unrefine_nodes is None and "unrefine_nodes" in q_hs_kwargs:
+            unrefine_nodes = q_hs_kwargs["unrefine_nodes"]
+        if fugacities is None and "fugacities" in q_hs_kwargs:
+            fugacities = q_hs_kwargs["fugacities"]
+        if max_flux is None and "max_flux" in q_hs_kwargs:
+            max_flux = q_hs_kwargs["max_flux"]
+        if decoupling_node is None and "decoupling_node" in q_hs_kwargs:
+            decoupling_node = q_hs_kwargs["decoupling_node"]
+        if not double_charge and q_hs_kwargs.get("double_charge"):
+            double_charge = bool(q_hs_kwargs["double_charge"])
+        if half_integer is None and "half_integer" in q_hs_kwargs:
+            half_integer = q_hs_kwargs["half_integer"]
+        if group is None and "group" in q_hs_kwargs:
+            group = q_hs_kwargs["group"]
+        if subgroup is None and "subgroup" in q_hs_kwargs:
+            subgroup = q_hs_kwargs["subgroup"]
+        if generators is None and "generators" in q_hs_kwargs:
+            generators = q_hs_kwargs["generators"]
+        if wreathed is False and q_hs_kwargs.get("wreathed") is not None:
+            wreathed = q_hs_kwargs["wreathed"]
+        if ungauge_mode == "standard" and "ungauge_mode" in q_hs_kwargs:
+            ungauge_mode = q_hs_kwargs["ungauge_mode"]
+        if lattice_constraints is None and "lattice_constraints" in q_hs_kwargs:
+            lattice_constraints = q_hs_kwargs["lattice_constraints"]
+        if discrete_gauging is None and "discrete_gauging" in q_hs_kwargs:
+            discrete_gauging = q_hs_kwargs["discrete_gauging"]
+    if refined is None:
+        refined = False
+
     if subgroup is not None and group is None:
         group = subgroup
     if wreathed not in (False, None) and group is None:
@@ -771,6 +821,168 @@ def hilbert_series_coulomb_branch(
     eff_half_int = False if (half_integer is None and has_dg) else half_integer
     shift_mask = _resolve_half_integer_coset(quiver, eff_half_int)
     use_half_integer = len(shift_mask) > 0
+
+    if not norm_constraints and not has_dg:
+        conn_g = quiver.graph.copy()
+        for he in _get_quiver_hyperedges(quiver):
+            he_ns = list(he.get("nodes", ()))
+            for idx_a in range(len(he_ns)):
+                for idx_b in range(idx_a + 1, len(he_ns)):
+                    if he_ns[idx_a] != he_ns[idx_b]:
+                        conn_g.add_edge(he_ns[idx_a], he_ns[idx_b])
+        raw_comps = [sorted(c) for c in nx.connected_components(conn_g)]
+        gauge_comps = [
+            c
+            for c in raw_comps
+            if any(not quiver.graph.nodes[u]["data"].is_flavor for u in c)
+        ]
+        if len(gauge_comps) == 0:
+            order_2x = (
+                2 * order if isinstance(order, int) else int(round(2 * order))
+            )
+            return _postprocess_coulomb_result(
+                quiver=quiver,
+                res=[1] + [0] * max(0, order_2x),
+                order=order,
+                as_list=as_list,
+                eff_refined=False,
+                unrefine_nodes=unrefine_nodes,
+                fugacities=fugacities,
+                double_charge=double_charge,
+                branch="coulomb",
+                has_ortho=has_ortho,
+            )
+        if (
+            len(gauge_comps) > 1
+            and not bool(eff_refined)
+            and fugacities is None
+        ):
+            import copy
+
+            from ....quiver import Quiver as _QuiverCls
+
+            order_2x = (
+                2 * order if isinstance(order, int) else int(round(2 * order))
+            )
+            acc_ints: list[int] | None = None
+            for comp_idx, comp_nodes in enumerate(gauge_comps):
+                orig_to_local = {
+                    u: idx_l for idx_l, u in enumerate(comp_nodes)
+                }
+                comp_node_objs = [
+                    copy.copy(quiver.graph.nodes[u]["data"])
+                    for u in comp_nodes
+                ]
+                comp_edges: list[Any] = []
+                for u, v, edata in quiver.graph.edges(data=True):
+                    if u in orig_to_local and v in orig_to_local:
+                        comp_edges.append(
+                            (
+                                orig_to_local[u],
+                                orig_to_local[v],
+                                edata.get("weight", 1),
+                            )
+                        )
+                for he in _get_quiver_hyperedges(quiver):
+                    he_ns = he.get("nodes", ())
+                    if he_ns and all(u in orig_to_local for u in he_ns):
+                        comp_edges.append(
+                            (
+                                tuple(orig_to_local[u] for u in he_ns),
+                                he.get("multiplicity", 1),
+                                he.get("charges"),
+                                he.get("matter", "full"),
+                                he.get("reps"),
+                            )
+                        )
+                comp_q = _QuiverCls(
+                    comp_node_objs,
+                    comp_edges,
+                    graph_type=getattr(quiver, "graph_type", "A"),
+                )
+                if isinstance(decoupling_node, bool) or decoupling_node is None:
+                    comp_dec: Any = decoupling_node
+                elif isinstance(decoupling_node, (int, np.integer)):
+                    comp_dec = orig_to_local.get(int(decoupling_node), False)
+                elif isinstance(decoupling_node, (list, tuple, set, frozenset)):
+                    m_decs = [
+                        orig_to_local[int(u)]
+                        for u in decoupling_node
+                        if int(u) in orig_to_local
+                    ]
+                    comp_dec = (
+                        m_decs[0]
+                        if len(m_decs) == 1
+                        else (m_decs if m_decs else False)
+                    )
+                else:
+                    comp_dec = False
+
+                if isinstance(eff_half_int, bool) or eff_half_int is None:
+                    comp_hi: Any = eff_half_int
+                else:
+                    m_hi = [
+                        orig_to_local[u] for u in comp_nodes if u in shift_mask
+                    ]
+                    comp_hi = m_hi if m_hi else False
+
+                comp_mf = (
+                    {
+                        orig_to_local[u]: v
+                        for u, v in max_flux.items()
+                        if u in orig_to_local
+                    }
+                    if isinstance(max_flux, dict)
+                    else max_flux
+                )
+                comp_raw = hilbert_series_coulomb_branch(
+                    comp_q,
+                    order=order,
+                    refined=False,
+                    as_list=True,
+                    max_flux=comp_mf,
+                    decoupling_node=comp_dec,
+                    double_charge=double_charge,
+                    max_mem_gb=max_mem_gb,
+                    dp_width_threshold=dp_width_threshold,
+                    dp_state_threshold=dp_state_threshold,
+                    num_cpus=num_cpus,
+                    force_dfs=force_dfs,
+                    half_integer=comp_hi,
+                    ungauge_mode=ungauge_mode,
+                    warn=(warn and comp_idx == 0),
+                )
+                comp_ints = [int(x) for x in comp_raw[: order_2x + 1]]
+                if len(comp_ints) < order_2x + 1:
+                    comp_ints.extend([0] * (order_2x + 1 - len(comp_ints)))
+                if acc_ints is None:
+                    acc_ints = comp_ints
+                else:
+                    new_acc = [0] * (order_2x + 1)
+                    for i_a, val_a in enumerate(acc_ints):
+                        if val_a == 0:
+                            continue
+                        lim_b = order_2x + 1 - i_a
+                        for i_b in range(lim_b):
+                            new_acc[i_a + i_b] += val_a * comp_ints[i_b]
+                    acc_ints = new_acc
+
+            assert acc_ints is not None
+            return _postprocess_coulomb_result(
+                quiver=quiver,
+                res=acc_ints,
+                order=order,
+                as_list=as_list,
+                eff_refined=False,
+                unrefine_nodes=unrefine_nodes,
+                fugacities=fugacities,
+                double_charge=double_charge,
+                branch="coulomb",
+                has_ortho=has_ortho,
+            )
+        if isinstance(decoupling_node, (list, tuple, set, frozenset)):
+            dec_list = [int(u) for u in decoupling_node]
+            decoupling_node = dec_list[0] if len(dec_list) == 1 else False
 
     if has_ortho and has_unitary and bool(eff_refined):
         _emit_user_warning(
@@ -881,7 +1093,7 @@ def hilbert_series_coulomb_branch(
 def hilbert_series_coulomb_branch_wreathed(
     quiver: Quiver,
     order: int | float | None = 10,
-    refined: bool | Sequence[int] | set[int] = False,
+    refined: bool | Sequence[int] | set[int] | None = None,
     as_list: bool = False,
     group: str | list | None = None,
     subgroup: str | list | None = None,
@@ -978,6 +1190,41 @@ def hilbert_series_coulomb_branch_wreathed(
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
     """
     from mqtools.analysis import _resolve_wreathing_group
+
+    q_hs_kwargs = getattr(quiver, "hs_kwargs", None) or (
+        quiver.graph.graph.get("hs_kwargs")
+        if hasattr(quiver, "graph") and hasattr(quiver.graph, "graph")
+        else None
+    )
+    if q_hs_kwargs:
+        if refined is None and q_hs_kwargs.get("refined") is not None:
+            refined = q_hs_kwargs["refined"]
+        if unrefine_nodes is None and "unrefine_nodes" in q_hs_kwargs:
+            unrefine_nodes = q_hs_kwargs["unrefine_nodes"]
+        if fugacities is None and "fugacities" in q_hs_kwargs:
+            fugacities = q_hs_kwargs["fugacities"]
+        if group is None and "group" in q_hs_kwargs:
+            group = q_hs_kwargs["group"]
+        if subgroup is None and "subgroup" in q_hs_kwargs:
+            subgroup = q_hs_kwargs["subgroup"]
+        if generators is None and "generators" in q_hs_kwargs:
+            generators = q_hs_kwargs["generators"]
+        if max_flux is None and "max_flux" in q_hs_kwargs:
+            max_flux = q_hs_kwargs["max_flux"]
+        if decoupling_node is None and "decoupling_node" in q_hs_kwargs:
+            decoupling_node = q_hs_kwargs["decoupling_node"]
+        if not double_charge and q_hs_kwargs.get("double_charge"):
+            double_charge = bool(q_hs_kwargs["double_charge"])
+        if half_integer is None and "half_integer" in q_hs_kwargs:
+            half_integer = q_hs_kwargs["half_integer"]
+        if ungauge_mode == "standard" and "ungauge_mode" in q_hs_kwargs:
+            ungauge_mode = q_hs_kwargs["ungauge_mode"]
+        if lattice_constraints is None and "lattice_constraints" in q_hs_kwargs:
+            lattice_constraints = q_hs_kwargs["lattice_constraints"]
+        if discrete_gauging is None and "discrete_gauging" in q_hs_kwargs:
+            discrete_gauging = q_hs_kwargs["discrete_gauging"]
+    if refined is None:
+        refined = False
 
     if subgroup is not None and group is None:
         group = subgroup

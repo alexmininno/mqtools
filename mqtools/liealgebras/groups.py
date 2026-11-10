@@ -1760,6 +1760,28 @@ class GlobalLieGroup:
             f"pi1={self.fundamental_group_name!r}, center={self.center_name!r})"
         )
 
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this `GlobalLieGroup` to disk in `.mqdb`, `.json`, or `.pkl`.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
+
 
 def lie_group(
     algebra_or_name: str | RootSpace | GlobalLieGroup,

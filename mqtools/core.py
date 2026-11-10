@@ -966,6 +966,7 @@ class CoreQuiver:
         ) = None,
         graph_type: str = "A",
         hyperedges: Sequence[Any] | None = None,
+        hs_kwargs: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the CoreQuiver.
 
@@ -985,6 +986,14 @@ class CoreQuiver:
                 multi-node hyperedge specifications (e.g. trifundamental or
                 p-fundamental hypermultiplets or half-hypermultiplets).
                 Defaults to None.
+            hs_kwargs (dict[str, Any] | None, optional): Default keyword
+                arguments forwarded to Hilbert series evaluation across Coulomb,
+                Higgs, and wreathed branches (e.g. `branch`, `wreathed`,
+                `group`, `subgroup`, `generators`, `refined`,
+                `unrefine_nodes`, `fugacities`, `decoupling_node`,
+                `double_charge`, `half_integer`, `ungauge_mode`,
+                `lattice_constraints`, `discrete_gauging`, `max_flux`,
+                `slansky`). Defaults to None.
 
         Raises:
             TypeError: If an element of `node_list` cannot be coerced into a
@@ -999,6 +1008,12 @@ class CoreQuiver:
                 hyperedges = list(node_list["hyperedges"])
             if graph_type == "A" and "graph_type" in node_list:
                 graph_type = str(node_list["graph_type"])
+            if hs_kwargs is None:
+                raw_kw = node_list.get(
+                    "hs_kwargs", node_list.get("coulomb_hs_kwargs")
+                )
+                if isinstance(raw_kw, dict):
+                    hs_kwargs = dict(raw_kw)
             node_list = list(node_list.get("nodes", []))
         if edges_list is None:
             edges_list = []
@@ -1006,6 +1021,7 @@ class CoreQuiver:
         self.graph_type = graph_type
         self.graph = nx.Graph()
         self.graph.graph["hyperedges"] = []
+        self.graph.graph["hs_kwargs"] = dict(hs_kwargs) if hs_kwargs else {}
 
         for i, node in enumerate(node_list):
             if isinstance(node, QuiverNode):
@@ -1506,13 +1522,42 @@ class CoreQuiver:
             )
         return EdgeList(items)
 
-    def to_dict(self) -> dict[str, Any]:
+    @property
+    def hs_kwargs(self) -> dict[str, Any]:
+        """Return default Hilbert series evaluation options for this quiver.
+
+        Returns:
+            dict[str, Any]: Dictionary of default keyword arguments inherited by
+            `hilbert_series`, `hilbert_series_coulomb_branch`,
+            `hilbert_series_coulomb_branch_wreathed`,
+            `hilbert_series_higgs_branch`, and
+            `hilbert_series_higgs_branch_wreathed`.
+        """
+        raw = self.graph.graph.get("hs_kwargs")
+        return dict(raw) if isinstance(raw, dict) else {}
+
+    @hs_kwargs.setter
+    def hs_kwargs(self, value: dict[str, Any] | None) -> None:
+        """Set default Hilbert series evaluation options for this quiver.
+
+        Args:
+            value (dict[str, Any] | None): Dictionary of evaluation keyword
+                arguments or `None` to clear.
+        """
+        self.graph.graph["hs_kwargs"] = dict(value) if value else {}
+
+    def to_dict(self, compact: bool = False) -> dict[str, Any]:
         """Serialize this quiver into a JSON-compatible dictionary.
 
         Both standard 2-node edges `[u, v, weight]` and multi-node hyperedges
         `[[u_1, ..., u_p], multiplicity, charges, matter, reps]` are included in
         the `"edges"` list so `Quiver(d["nodes"], d["edges"])` or `Quiver(d)`
         reconstructs the quiver directly.
+
+        Args:
+            compact (bool, optional): If `True`, serializes standard nodes as
+                concise label strings (e.g. `"U(2)"`, `"[SO(4)]"`) instead of
+                expanded attribute dictionaries. Defaults to `False`.
 
         Returns:
             dict[str, Any]: JSON-serializable quiver dictionary.
@@ -1527,13 +1572,29 @@ class CoreQuiver:
             Returns:
                 Any: JSON-compatible list or primitive value.
             """
-            if isinstance(v, (tuple, list)):
+            if isinstance(v, (tuple, list, set, frozenset)):
                 return [_json_val(x) for x in v]
             if isinstance(v, np.integer):
                 return int(v)
+            if isinstance(v, dict):
+                return {k: _json_val(val) for k, val in v.items()}
             return v
 
-        nodes_out = [nd.to_dict() for nd in self.nodes]
+        if compact:
+            nodes_out: list[Any] = [
+                nd.to_dict()
+                if (
+                    nd.is_rebalancing
+                    or (
+                        nd.discrete_theta is not None
+                        and nd.global_form is None
+                    )
+                )
+                else nd.label
+                for nd in self.nodes
+            ]
+        else:
+            nodes_out = [nd.to_dict() for nd in self.nodes]
         edges_out = [_json_val(e) for e in self.edges]
         out: dict[str, Any] = {
             "nodes": nodes_out,
@@ -1541,6 +1602,8 @@ class CoreQuiver:
         }
         if self.graph_type != "A":
             out["graph_type"] = self.graph_type
+        if self.hs_kwargs:
+            out["hs_kwargs"] = _json_val(self.hs_kwargs)
         return out
 
     @classmethod

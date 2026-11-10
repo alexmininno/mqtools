@@ -669,6 +669,53 @@ class SeriesResult:
         asc_cache_from_list: list[tuple[int | sp.Rational, sp.Expr]] | None = (
             None
         )
+        if isinstance(expr, dict):
+            if grading_var is None:
+                grading_var = sp.Symbol(
+                    str(expr.get("grading_var", "t")), positive=True
+                )
+            if fugacities is None and "fugacities" in expr:
+                fugacities = expr["fugacities"]
+            if order is None and "order" in expr:
+                order = expr["order"]
+            if branch is None and "branch" in expr:
+                branch = expr["branch"]
+            if node_fugacities is None and "node_fugacities" in expr:
+                node_fugacities = {
+                    int(k): tuple(
+                        sp.Symbol(str(s), positive=True) for s in v
+                    )
+                    for k, v in expr["node_fugacities"].items()
+                }
+            if not double_charge and "double_charge" in expr:
+                double_charge = bool(expr["double_charge"])
+            if algebra is None and "algebra" in expr:
+                algebra = expr["algebra"]
+            if "coefficients" in expr and expr["coefficients"] is not None:
+                expr = list(expr["coefficients"])
+            elif "hilbert_series" in expr and isinstance(
+                expr["hilbert_series"], (list, tuple)
+            ):
+                expr = list(expr["hilbert_series"])
+            elif "srepr" in expr and expr["srepr"] is not None:
+                expr = sp.sympify(expr["srepr"])
+            elif "expr" in expr:
+                if isinstance(expr["expr"], sp.Basic):
+                    expr = expr["expr"]
+                else:
+                    raw_str = str(expr["expr"])
+                    loc_syms: dict[str, sp.Symbol] = {}
+                    g_name = (
+                        str(grading_var) if grading_var is not None else "t"
+                    )
+                    loc_syms[g_name] = sp.Symbol(g_name, positive=True)
+                    if isinstance(fugacities, (list, tuple)):
+                        for f_s in fugacities:
+                            loc_syms[str(f_s)] = sp.Symbol(
+                                str(f_s), positive=True
+                            )
+                    expr = sp.sympify(raw_str, locals=loc_syms)
+
         if isinstance(expr, SeriesResult):
             if grading_var is None:
                 grading_var = expr.grading_var
@@ -842,7 +889,15 @@ class SeriesResult:
 
         Returns:
             Any: Attribute value or wrapped callable delegating to `self.expr`.
+
+        Raises:
+            AttributeError: If `name` is a dunder attribute, `expr` is not yet
+                initialized, or `name` does not exist on `self.expr`.
         """
+        if (
+            name.startswith("__") and name.endswith("__")
+        ) or "expr" not in self.__dict__:
+            raise AttributeError(name)
         attr = getattr(self.expr, name)
         if callable(attr):
 
@@ -2543,6 +2598,160 @@ class SeriesResult:
             str: Math-mode LaTeX representation.
         """
         return f"${self.to_latex()}$"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this `SeriesResult` into a JSON-compatible dictionary.
+
+        Unrefined polynomial series with non-negative integer or half-integer
+        exponents are stored as integer coefficient lists under
+        `"coefficients"`, whereas refined multivariate character series and
+        rational functions store their symbolic expression string under
+        `"expr"` alongside fugacity metadata.
+
+        Returns:
+            dict[str, Any]: Dictionary representation of the series.
+        """
+        out: dict[str, Any] = {}
+        terms = _extract_ascending_terms(self.expr, self.grading_var)
+        can_use_int_coeffs = False
+        coeffs_int: list[int] = []
+        if terms is not None and not self.fugacities:
+            can_use_int_coeffs = True
+            step_half = not self.double_charge
+            max_idx = 0
+            idx_map: dict[int, int] = {}
+            for deg, c_val in terms:
+                if deg < 0 or not c_val.is_Integer:
+                    can_use_int_coeffs = False
+                    break
+                if step_half:
+                    two_deg = sp.sympify(2 * deg)
+                    if not two_deg.is_Integer:
+                        can_use_int_coeffs = False
+                        break
+                    k_idx = int(two_deg)
+                else:
+                    deg_sym = sp.sympify(deg)
+                    if not deg_sym.is_Integer:
+                        can_use_int_coeffs = False
+                        break
+                    k_idx = int(deg_sym)
+                idx_map[k_idx] = int(c_val)
+                if k_idx > max_idx:
+                    max_idx = k_idx
+            if can_use_int_coeffs:
+                if self.order is not None:
+                    ord_idx = (
+                        int(round(2 * float(self.order)))
+                        if step_half
+                        else int(round(float(self.order)))
+                    )
+                    max_idx = max(max_idx, ord_idx)
+                coeffs_int = [idx_map.get(i, 0) for i in range(max_idx + 1)]
+
+        if can_use_int_coeffs:
+            out["coefficients"] = coeffs_int
+        else:
+            out["expr"] = str(self.expr)
+        if self.order is not None:
+            out["order"] = (
+                int(self.order)
+                if isinstance(self.order, float) and self.order.is_integer()
+                else self.order
+            )
+        if str(self.grading_var) != "t":
+            out["grading_var"] = str(self.grading_var)
+        if self.fugacities:
+            out["fugacities"] = [str(s) for s in self.fugacities]
+        if self.node_fugacities:
+            out["node_fugacities"] = {
+                str(k): [str(s) for s in v]
+                for k, v in self.node_fugacities.items()
+            }
+        if self.branch is not None:
+            out["branch"] = self.branch
+        if self.double_charge:
+            out["double_charge"] = True
+        if self.algebra is not None:
+            out["algebra"] = self.algebra
+        return out
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], **kwargs: Any) -> SeriesResult:
+        """Construct a `SeriesResult` from a serialized dictionary.
+
+        Args:
+            data (dict[str, Any]): Dictionary produced by `SeriesResult.to_dict`
+                or containing `"coefficients"` / `"expr"`.
+            **kwargs (Any): Additional keyword overrides forwarded to
+                `SeriesResult`.
+
+        Returns:
+            SeriesResult: Reconstructed `SeriesResult` instance.
+        """
+        return cls(data, **kwargs)
+
+    def save(
+        self,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Save this `SeriesResult` to `.mqdb`, `.json`, or `.pkl` on disk.
+
+        Args:
+            path (str | Path): Destination file path.
+            format (str | None, optional): Explicit format selector
+                (`"mqdb"`, `"json"`, or `"pickle"`). Inferred from `path`
+                extension when `None`. Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.save`.
+
+        Returns:
+            Path: Resolved output path written to disk.
+        """
+        from ..io import save as _save
+
+        return _save(self, path, format=format, **kwargs)
+
+    def to_json(self, path: Any = None, *, indent: int = 2) -> str:
+        """Export this `SeriesResult` to a JSON string or file.
+
+        Args:
+            path (str | Path | None, optional): Output JSON file path. When
+                `None`, returns the serialized JSON string without writing to
+                disk. Defaults to `None`.
+            indent (int, optional): JSON indentation width. Defaults to `2`.
+
+        Returns:
+            str: Serialized JSON string (or saved file path string when `path`
+            is provided).
+        """
+        import json
+        from pathlib import Path
+
+        text = json.dumps(self.to_dict(), indent=indent)
+        if path is not None:
+            out_p = Path(path)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(text + "\n", encoding="utf-8")
+            return str(out_p)
+        return text
+
+    def to_pickle(self, path: Any, *, compress: bool = False) -> Any:
+        """Serialize this `SeriesResult` to a Python pickle file.
+
+        Args:
+            path (str | Path): Destination `.pkl` or `.pkl.gz` file path.
+            compress (bool, optional): If `True`, compresses the pickle stream
+                with `gzip`. Defaults to `False`.
+
+        Returns:
+            Path: Resolved output file path.
+        """
+        from ..io import to_pickle as _to_pickle
+
+        return _to_pickle(self, path, compress=compress)
 
 
 def unrefine(

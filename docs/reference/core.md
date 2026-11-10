@@ -96,6 +96,7 @@ class mqtools.CoreQuiver(
     edges_list: list[tuple[int, int] | tuple[int, int, Any] | Any],
     graph_type: str = "A",
     hyperedges: Sequence[Any] | None = None,
+    hs_kwargs: dict[str, Any] | None = None,
 )
 ```
 
@@ -130,6 +131,7 @@ class mqtools.Quiver(
     strict: bool = False,
     graph_type: str = "A",
     hyperedges: Sequence[Any] | None = None,
+    hs_kwargs: dict[str, Any] | None = None,
 )
 ```
 
@@ -144,6 +146,7 @@ Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver
 - **`strict`** (`bool`, default `False`): If `True`, raises a `ValueError` during initialization if any gauge node is underbalanced ($e_v < 0$).
 - **`graph_type`** (`str`, default `"A"`): Family tag (`"A"` for unitary/special-unitary, `"OS"` for orthosymplectic). Automatically promoted to `"OS"` when any node has `algebra in ("SO", "USp")`.
 - **`hyperedges`** (`Sequence[Any] | None`, default `None`): Optional sequence of multi-node hyperedge specifications.
+- **`hs_kwargs`** (`dict[str, Any] | None`, default `None`): Optional default keyword configuration inherited across all Hilbert series evaluations (`hilbert_series`, `hilbert_series_coulomb_branch`, `hilbert_series_coulomb_branch_wreathed`, `hilbert_series_higgs_branch`, `hilbert_series_higgs_branch_wreathed`, `q.hilbert_series()`, `q.coulomb_hs()`, `q.higgs_hs()`, `q.wreathed_hs()`, and `rec.compute_hs()`). Explicit arguments passed to any Hilbert series call override `q.hs_kwargs`.
 
 #### Factory Classmethods
 
@@ -625,3 +628,127 @@ mqtools.set_warnings(enabled: bool = True) -> bool
 - **`MqtoolsWarning`**: Subclass of `UserWarning` emitted by `mqtools` when a physical diagnostic condition is encountered (e.g., undefined Higgs branch on a non-Lagrangian or incompletely Higgsed quiver, or `'Ugly'`/`'Bad'` Coulomb branch balance).
 - **`mute_warnings(*, permanent=False)`**: Context manager (`with mq.mute_warnings():`) that suppresses `MqtoolsWarning` emissions within a `with` block and restores the prior state on exit. If `permanent=True`, also disables warnings session-wide.
 - **`set_warnings(enabled=True)`**: Toggle session-wide `MqtoolsWarning` emission (`False` to silence, `True` to restore) and return the updated boolean state.
+
+---
+
+## 8. Universal `.mqdb` Serialization & `QuiverDatabase` I/O
+
+For complete examples of universal `.mqdb` object serialization, multi-branch `QuiverRecord` hydration, and `QuiverDatabase` workflows, see [Guide 19: Universal `.mqdb` Serialization & `QuiverDatabase` Workflows](../guides/19_database_io_and_serialization.md).
+
+### `QuiverRecord`
+
+```python
+class mqtools.QuiverRecord(
+    id: str | None = None,
+    quiver: Quiver | Mapping[str, Any] | None = None,
+    hilbert_series: SeriesResult | Mapping[str, Any] | Sequence[int] | str | None = None,
+    *,
+    case_id: str | None = None,
+    label: str = "",
+    order: int | float | None = None,
+    hs_kwargs: Mapping[str, Any] | None = None,
+    coulomb_hs: Any = None,
+    higgs_hs: Any = None,
+    wreathed_hs: Any = None,
+    hs_refined: Any = None,
+    pl: Any = None,
+    pl_refined: Any = None,
+    hwg: Any = None,
+    pl_hwg: Any = None,
+    hasse_diagram: Any = None,
+    algebra: str | None = None,
+    manifest_algebra: str | None = None,
+    paper: Mapping[str, Any] | None = None,
+    arxiv: str | None = None,
+    parameters: Mapping[str, Any] | None = None,
+    category: str = "",
+    database_category: str = "",
+    status: str = "OK",
+    elapsed_seconds: float | None = None,
+    notes: Sequence[str] | None = None,
+    metadata: Mapping[str, Any] | None = None,
+)
+```
+
+Single theory entry in a `QuiverDatabase` pairing a `Quiver` (with universal Hilbert series options bound in `quiver.hs_kwargs`) with its evaluated `SeriesResult` instances across any combination of branches (`hilbert_series` / `hs`, `coulomb_hs`, `higgs_hs`, `wreathed_hs`, `hs_refined`, `pl`, `pl_refined`, `hwg`, `pl_hwg`), Hasse or deformation diagrams (`hasse_diagram`), global symmetry descriptors (`algebra`, `manifest_algebra`), literature metadata (`paper`, `arxiv`, `parameters`, `category`, `order`, `status`, `elapsed_seconds`), and arbitrary `mqtools` objects in `extra_fields` / `metadata`. Calling `rec.compute_hs(order=..., branch="coulomb" | "higgs" | "wreathed_coulomb" | "wreathed_higgs" | "both", **kwargs)` evaluates and updates the corresponding branch series on the record using `rec.quiver.hs_kwargs` as defaults.
+
+---
+
+### `QuiverDatabase`
+
+```python
+class mqtools.QuiverDatabase(
+    records: Iterable[QuiverRecord | Mapping[str, Any] | Quiver] | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    *,
+    keep_benchmark_info: bool = False,
+)
+```
+
+Indexed collection of `QuiverRecord` entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:10]`, `db["2013-01__n_1"]`), interactive filtering (`db.filter(arxiv=..., algebra=..., category=...)`), topology deduplication (`db.unique(by="quiver")`), and one-line export (`db.save(...)`, `db.to_mqdb(...)`, `db.to_json(...)`, `db.to_csv(...)`, `db.to_pickle(...)`, `db.to_dataframe()`). Directly ingests both native `mqtools` schemas and external catalog formats (such as the `scripts/generate_*_db.py` star, wreathed, and $E_6/E_7/E_8$ JSON schemas).
+
+---
+
+### `save` & `load`
+
+```python
+mqtools.save(
+    obj: Any,
+    path: str | Path,
+    format: str | None = None,
+    *,
+    compact: bool = True,
+    indent: int | None = 2,
+    compress: bool = False,
+) -> Path
+
+mqtools.load(
+    path: str | Path,
+    format: str | None = None,
+    *,
+    keep_benchmark_info: bool = False,
+) -> Any
+```
+
+Serialize and hydrate **any** `mqtools` object (`QuiverDatabase`, `QuiverRecord`, `Quiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly`, `SymmetryGroup`, `SubgroupList`, `RootSpace`, `HighestWeight`, `Representation`, `RepSum`, `BranchingEngine`, `AlgebraMatch`, `KacAutomorphism`, `AffineDiagramHomomorphism`, `LieGroupCenter`, `GlobalLieGroup`, `LiftingObstruction`, `NilpotentOrbit`, `NilpotentOrbitList`, `SubQuiver`, `SubtractionMatch`, `SubtractionMatchList`, `QuiverSubtraction`, `QuiverDeformer`, `UnitaryQuotientSubtraction`, `ClassicalQuotientSubtraction`, `OrthosymplecticQuotientSubtraction`, `BaseDiagram`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`), SymPy expressions, NumPy arrays, or arbitrary nested Python containers (`dict`, `list`, `tuple`, `set`) across `.mqdb` (compressed native binary container with `b"MQDB\x01\n"` magic header), `.json`, `.csv`, and `.pkl` formats.
+
+---
+
+### `read_mqdb`, `read_json`, `read_csv`, `read_pickle`, `to_pickle` & `convert_database`
+
+```python
+mqtools.read_mqdb(
+    path: str | Path,
+    *,
+    keep_benchmark_info: bool = False,
+) -> Any
+
+mqtools.read_json(
+    path: str | Path,
+    *,
+    keep_benchmark_info: bool = False,
+) -> Any
+
+mqtools.read_csv(path: str | Path) -> QuiverDatabase
+
+mqtools.read_pickle(path: str | Path) -> Any
+
+mqtools.to_pickle(
+    obj: Any,
+    path: str | Path,
+    *,
+    compress: bool = False,
+) -> Path
+
+mqtools.convert_database(
+    source_path: str | Path,
+    target_path: str | Path,
+    format: str | None = None,
+    *,
+    compact: bool = True,
+    keep_benchmark_info: bool = False,
+    **kwargs: Any,
+) -> Path
+```
+
+Format-specific readers, writers, and one-line database converter between `.mqdb`, `.json`, `.csv`, and `.pkl`.
