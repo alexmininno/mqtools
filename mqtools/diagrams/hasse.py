@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..deformation.subtraction import QuiverSubtraction
+from ..physics import _unpack_edge_channels
 from ..quiver import Quiver
 from .base import BaseDiagram
 
@@ -116,7 +117,7 @@ class HasseDiagram(BaseDiagram):
 
     def build(
         self,
-        rank_limit: int | None = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         max_depth: int | None = None,
         quotient_templates: Any = None,
@@ -137,7 +138,7 @@ class HasseDiagram(BaseDiagram):
         Args:
             rank_limit (int | None, optional): Maximum Cartan rank of affine
                 Dynkin templates to consider. If `None`, scales automatically
-                with the active quiver size. Defaults to `10`.
+                with the active quiver size. Defaults to `None`.
             algebra (str | list[str] | None, optional): Optional Cartan series
                 or slice filter for Kraft--Procesi transitions (e.g.
                 `["A", "D", "E"]`). Defaults to `None`.
@@ -165,24 +166,83 @@ class HasseDiagram(BaseDiagram):
             include_kleinian (bool | None, optional): Whether to include
                 two-node multi-edge Kleinian surface singularity slices
                 `A_{k-1}` (`U(1) =k= U(1)` for `k >= 3`). When `None`,
-                automatically enables Kleinian slices (with simply-laced ADE
-                affine slices unless `algebra` is specified) on framed unitary
-                `graph_type == "A"` quivers such as `T_rho^sigma[SU(N)]`.
-                Defaults to `None`.
+                automatically enables Kleinian slices on framed or multi-edge
+                unitary `graph_type == "A"` quivers while preserving
+                non-simply-laced affine templates whenever non-simply-laced
+                edges are present. Defaults to `None`.
 
         Returns:
             HasseDiagram: The populated Hasse diagram instance (`self`).
         """
+        if self._build_kwargs:
+            if rank_limit is None and "rank_limit" in self._build_kwargs:
+                rank_limit = self._build_kwargs["rank_limit"]
+            if algebra is None and "algebra" in self._build_kwargs:
+                algebra = self._build_kwargs["algebra"]
+            if max_depth is None and "max_depth" in self._build_kwargs:
+                max_depth = self._build_kwargs["max_depth"]
+            if (
+                quotient_templates is None
+                and "quotient_templates" in self._build_kwargs
+            ):
+                quotient_templates = self._build_kwargs["quotient_templates"]
+            if (
+                quotient_depth_limit == 0
+                and "quotient_depth_limit" in self._build_kwargs
+            ):
+                quotient_depth_limit = self._build_kwargs[
+                    "quotient_depth_limit"
+                ]
+            if (
+                allowed_transitions is None
+                and "allowed_transitions" in self._build_kwargs
+            ):
+                allowed_transitions = self._build_kwargs["allowed_transitions"]
+            if quotients is None and "quotients" in self._build_kwargs:
+                quotients = self._build_kwargs["quotients"]
+            if (
+                max_quotient_jumps == 1
+                and "max_quotient_jumps" in self._build_kwargs
+            ):
+                max_quotient_jumps = self._build_kwargs["max_quotient_jumps"]
+            if (
+                include_kleinian is None
+                and "include_kleinian" in self._build_kwargs
+            ):
+                include_kleinian = self._build_kwargs["include_kleinian"]
+
         q_spec = quotients if quotients is not None else quotient_templates
         root_is_os = self.quiver.graph_type == "OS" or any(
             n.algebra in ("SO", "USp") for n in self.quiver.nodes
+        )
+        root_quiver = self.quiver._prepare_for_deformation()
+        has_nsl = any(
+            u != v
+            and any(
+                abs(qu) != 1 or abs(qv) != 1
+                for _, qu, qv in _unpack_edge_channels(
+                    d.get("weight", 1),
+                    u,
+                    v,
+                    root_quiver.graph.nodes[u]["data"].is_flavor,
+                    root_quiver.graph.nodes[v]["data"].is_flavor,
+                )
+            )
+            for u, v, d in root_quiver.graph.edges(data=True)
+        )
+        has_int_multiedge = any(
+            u != v
+            and isinstance(d.get("weight", 1), int)
+            and not isinstance(d.get("weight", 1), bool)
+            and d.get("weight", 1) >= 3
+            for u, v, d in root_quiver.graph.edges(data=True)
         )
 
         if include_kleinian is None:
             use_kleinian = (
                 not root_is_os
                 and self.quiver.graph_type == "A"
-                and bool(self.quiver.flavor_nodes)
+                and (bool(self.quiver.flavor_nodes) or has_int_multiedge)
             )
         else:
             use_kleinian = bool(include_kleinian)
@@ -192,6 +252,7 @@ class HasseDiagram(BaseDiagram):
             and use_kleinian
             and not root_is_os
             and self.quiver.graph_type == "A"
+            and not has_nsl
         ):
             eff_kp_algebra: str | list[str] | None = ["A", "D", "E"]
         else:
@@ -220,7 +281,6 @@ class HasseDiagram(BaseDiagram):
         default_q_rank = min(rank_limit, 4) if rank_limit is not None else 4
 
         self._reset_state()
-        root_quiver = self.quiver._prepare_for_deformation()
         root_id = self._add_quiver_node(root_quiver)
         queue: list[tuple[int, int, int]] = [(root_id, 0, 0)]
         kp_processed: set[int] = set()
@@ -251,14 +311,23 @@ class HasseDiagram(BaseDiagram):
 
                     if not self.graph.has_edge(current_id, result_id):
                         self.graph.add_edge(
-                            current_id, result_id, types=[name], style="solid"
+                            current_id,
+                            result_id,
+                            types=[name],
+                            kp_types=[name],
+                            style="solid",
                         )
                     else:
                         edge_data = self.graph.get_edge_data(
                             current_id, result_id
                         )
+                        kp_list = edge_data.setdefault("kp_types", [])
+                        if name not in kp_list:
+                            kp_list.append(name)
                         if name not in edge_data["types"]:
                             edge_data["types"].append(name)
+                        if edge_data.get("style") == "dashed":
+                            edge_data["style"] = "both"
 
                     queue.append((result_id, depth + 1, q_jumps))
 
@@ -289,24 +358,32 @@ class HasseDiagram(BaseDiagram):
                     )
                     for m in q_matches:
                         sub_name = m.name
-                        result_quiver = m.apply()
-                        result_id = self._add_quiver_node(result_quiver)
+                        for result_quiver in m.branches():
+                            result_id = self._add_quiver_node(result_quiver)
 
-                        if not self.graph.has_edge(current_id, result_id):
-                            self.graph.add_edge(
-                                current_id,
-                                result_id,
-                                types=[sub_name],
-                                style="dashed",
-                            )
-                        else:
-                            edge_data = self.graph.get_edge_data(
-                                current_id, result_id
-                            )
-                            if sub_name not in edge_data["types"]:
-                                edge_data["types"].append(sub_name)
+                            if not self.graph.has_edge(current_id, result_id):
+                                self.graph.add_edge(
+                                    current_id,
+                                    result_id,
+                                    types=[sub_name],
+                                    quotient_types=[sub_name],
+                                    style="dashed",
+                                )
+                            else:
+                                edge_data = self.graph.get_edge_data(
+                                    current_id, result_id
+                                )
+                                q_list = edge_data.setdefault(
+                                    "quotient_types", []
+                                )
+                                if sub_name not in q_list:
+                                    q_list.append(sub_name)
+                                if sub_name not in edge_data["types"]:
+                                    edge_data["types"].append(sub_name)
+                                if edge_data.get("style", "solid") == "solid":
+                                    edge_data["style"] = "both"
 
-                        queue.append((result_id, depth + 1, q_jumps + 1))
+                            queue.append((result_id, depth + 1, q_jumps + 1))
 
         self._built = True
         return self
@@ -372,46 +449,213 @@ class HasseDiagram(BaseDiagram):
             **kwargs,
         )
 
+    def _kp_transitive_reduction(
+        self, target_dim: int
+    ) -> tuple[Any, int] | None:
+        """Build the dimension-graded transitive reduction of the KP sub-DAG.
+
+        Args:
+            target_dim (int): Complex Coulomb-branch dimension `2 * dim_cb()`
+                of the UV root theory.
+
+        Returns:
+            tuple[nx.DiGraph, int] | None: Pair `(kp_tr, min_rel_dim)` where
+            `kp_tr` has node attribute `rel_dim` and sorted `kp_sig` edge
+            labels, or `None` if no root node exists.
+        """
+        import networkx as nx
+
+        from ..utils import sort_algebra_labels
+
+        roots = [n for n, d in self.graph.in_degree() if d == 0]
+        if not roots:
+            return None
+        root_id = roots[0]
+        kp_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") in ("solid", "both")
+        ]
+        kp_sub = nx.DiGraph()
+        kp_sub.add_node(root_id)
+        kp_sub.add_edges_from(kp_edges)
+        if root_id not in kp_sub:
+            return None
+        reachable = nx.descendants(kp_sub, root_id) | {root_id}
+        kp_dag = kp_sub.subgraph(reachable).copy()
+        if not nx.is_directed_acyclic_graph(kp_dag):
+            return None
+
+        tr_raw = nx.transitive_reduction(kp_dag)
+        root_cb = float(self.theory_store[root_id].dim_cb())
+        kp_tr = nx.DiGraph()
+        rel_dims: list[int] = []
+        for nid in kp_dag.nodes():
+            cur_cb = float(self.theory_store[nid].dim_cb())
+            rel_d = int(round(target_dim - 2.0 * (root_cb - cur_cb)))
+            kp_tr.add_node(nid, rel_dim=rel_d)
+            rel_dims.append(rel_d)
+        for u, v in tr_raw.edges():
+            ed = self.graph.get_edge_data(u, v) or {}
+            raw_lbls = ed.get("kp_types") or ed.get("types") or []
+            sig = tuple(sort_algebra_labels([str(x) for x in raw_lbls]))
+            kp_tr.add_edge(u, v, kp_sig=sig)
+        return kp_tr, (min(rel_dims) if rel_dims else target_dim)
+
     def identify_nilpotent_orbit(
         self,
         algebra: str,
         *,
+        check_poset: bool = True,
         warn: bool = True,
     ) -> NilpotentOrbitList:
-        """Identify nilpotent orbits matching the root Coulomb branch dimension.
+        """Identify nilpotent orbits matching the root Coulomb branch and poset.
 
         Evaluates the complex dimension `dim_C = 2 * dim_cb()` of the root
-        magnetic quiver's Coulomb branch and queries `NilpotentOrbitCatalog`
-        for orbits of `algebra` with matching complex dimension. Note that this
-        lookup compares only the total Coulomb branch dimension and does not
-        verify Hasse diagram graph isomorphism or elementary slice transitions;
-        when multiple equidimensional orbits match `dim_C`, an `MqtoolsWarning`
-        is emitted if `warn=True`.
+        magnetic quiver's Coulomb branch, queries `NilpotentOrbitCatalog` for
+        orbits of `algebra` with matching complex dimension, and when
+        `check_poset=True` and multiple equidimensional candidates exist,
+        disambiguates them by testing directed graph isomorphism of the
+        Kraft--Procesi Hasse diagram against candidate orbit closure posets
+        (including elementary slice labels for `A_r` closures).
 
         Args:
-            algebra (str): Target Lie algebra or group name (e.g. `"A3"`,
-                `"SU(4)"`, `"SO(8)"`, `"E6"`, `"F4"`).
-            warn (bool, optional): Emit `MqtoolsWarning` when multiple
-                equidimensional orbits match `dim_C`. Defaults to `True`.
+            algebra (str): Target Lie algebra or group name (e.g. `"A5"`,
+                `"SU(6)"`, `"SO(8)"`, `"E6"`, `"F4"`).
+            check_poset (bool, optional): Disambiguate equidimensional
+                candidate orbits using Hasse-poset and slice-label isomorphism.
+                Defaults to `True`.
+            warn (bool, optional): Emit `MqtoolsWarning` when ambiguity remains
+                or when the computed Hasse diagram is incomplete relative to
+                the candidate closure posets. Defaults to `True`.
 
         Returns:
             NilpotentOrbitList: Matching `NilpotentOrbit` entries for
             `algebra`.
         """
-        from ..liealgebras.nilpotent_orbits import NilpotentOrbitCatalog
-        from ..utils import _emit_user_warning
+        import networkx as nx
+
+        from ..generation.t_rho_sigma import t_su
+        from ..liealgebras.nilpotent_orbits import (
+            NilpotentOrbit,
+            NilpotentOrbitCatalog,
+            NilpotentOrbitList,
+        )
+        from ..liealgebras.properties import rank_of
+        from ..utils import _emit_user_warning, dual_partition
 
         self._ensure_built()
-        target_dim = int(2 * self.quiver.dim_cb())
+        target_dim = int(round(2 * float(self.quiver.dim_cb())))
         orbits = NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
-        if len(orbits) > 1:
+        if len(orbits) <= 1:
+            return orbits
+
+        if not check_poset:
+            labels = [o.label for o in orbits]
+            _emit_user_warning(
+                f"HasseDiagram.identify_nilpotent_orbit({algebra!r}, "
+                f"check_poset=False) matched {len(orbits)} equidimensional "
+                f"nilpotent orbits at dim_C = {target_dim} ({labels}).",
+                warn=warn,
+                stacklevel=2,
+            )
+            return orbits
+
+        kp_info = self._kp_transitive_reduction(target_dim)
+        if kp_info is None or kp_info[0].number_of_nodes() <= 1:
             labels = [o.label for o in orbits]
             _emit_user_warning(
                 f"HasseDiagram.identify_nilpotent_orbit({algebra!r}) matched "
                 f"{len(orbits)} equidimensional nilpotent orbits at "
-                f"dim_C = {target_dim} ({labels}); matching compares only "
-                "total Coulomb branch dimension and does not check Hasse "
-                "diagram topology or slice labels.",
+                f"dim_C = {target_dim} ({labels}); the computed KP Hasse "
+                "diagram has no non-trivial transitions to disambiguate them.",
+                warn=warn,
+                stacklevel=2,
+            )
+            return orbits
+
+        kp_tr, min_rel_dim = kp_info
+        candidates: list[NilpotentOrbit] = list(orbits)
+        poset_mismatch = False
+
+        # Stage 1: Exact T_rho(SU(N)) KP + slice-label DAG match for A_r
+        if orbits.algebra.startswith("A") and rank_of(orbits.algebra) <= 9:
+            a_matches: list[NilpotentOrbit] = []
+            for cand in candidates:
+                if cand.partition is None:
+                    continue
+                n_su = sum(cand.partition)
+                ref_q = t_su([1] * n_su, dual_partition(cand.partition))
+                ref_hd = HasseDiagram(ref_q)
+                ref_hd._ensure_built()
+                ref_info = ref_hd._kp_transitive_reduction(cand.dim)
+                if ref_info is None:
+                    continue
+                ref_tr, _ = ref_info
+                matcher = nx.isomorphism.DiGraphMatcher(
+                    kp_tr,
+                    ref_tr,
+                    node_match=lambda a, b: a["rel_dim"] == b["rel_dim"],
+                    edge_match=lambda a, b: a["kp_sig"] == b["kp_sig"],
+                )
+                if matcher.is_isomorphic():
+                    a_matches.append(cand)
+            if a_matches:
+                candidates = a_matches
+
+        # Stage 2: General dim-graded closure poset isomorphism (A..D, G2..E8)
+        if not poset_mismatch and len(candidates) > 1:
+            b_matches: list[NilpotentOrbit] = []
+            for cand in candidates:
+                cand_tr = NilpotentOrbitCatalog.closure_hasse_diagram(
+                    orbits.algebra,
+                    root_orbit=cand,
+                    min_dim=min_rel_dim,
+                )
+                matcher = nx.isomorphism.DiGraphMatcher(
+                    kp_tr,
+                    cand_tr,
+                    node_match=lambda a, b: a["rel_dim"] == b["dim"],
+                )
+                if matcher.is_isomorphic():
+                    b_matches.append(cand)
+            if b_matches:
+                candidates = b_matches
+            else:
+                poset_mismatch = True
+
+        if not poset_mismatch and len(candidates) == 1:
+            return NilpotentOrbitList(candidates, algebra=orbits.algebra)
+
+        if not poset_mismatch and 1 < len(candidates) < len(orbits):
+            narrowed = NilpotentOrbitList(candidates, algebra=orbits.algebra)
+            labels = [o.label for o in narrowed]
+            _emit_user_warning(
+                f"HasseDiagram.identify_nilpotent_orbit({algebra!r}) "
+                f"narrowed equidimensional candidates at dim_C = {target_dim} "
+                f"to {len(narrowed)} orbits with isomorphic closure posets "
+                f"({labels}).",
+                warn=warn,
+                stacklevel=2,
+            )
+            return narrowed
+
+        labels = [o.label for o in orbits]
+        if poset_mismatch:
+            _emit_user_warning(
+                f"HasseDiagram.identify_nilpotent_orbit({algebra!r}) matched "
+                f"{len(orbits)} equidimensional nilpotent orbits at "
+                f"dim_C = {target_dim} ({labels}), and the computed KP Hasse "
+                "diagram did not match a complete candidate closure poset.",
+                warn=warn,
+                stacklevel=2,
+            )
+        else:
+            _emit_user_warning(
+                f"HasseDiagram.identify_nilpotent_orbit({algebra!r}) matched "
+                f"{len(orbits)} equidimensional nilpotent orbits at "
+                f"dim_C = {target_dim} ({labels}) sharing isomorphic closure "
+                "posets.",
                 warn=warn,
                 stacklevel=2,
             )
@@ -451,11 +695,11 @@ class HasseDiagram(BaseDiagram):
 
         spines: dict[str, list[str]] = {}
 
-        # 1. Main KP Branch (solid edges only)
+        # 1. Main KP Branch (solid or dual-mode edges)
         solid_edges = [
             (u, v)
             for u, v, d in self.graph.edges(data=True)
-            if d.get("style", "solid") == "solid"
+            if d.get("style", "solid") in ("solid", "both")
         ]
         trunk_dag = self.graph.edge_subgraph(solid_edges)
 
@@ -469,20 +713,27 @@ class HasseDiagram(BaseDiagram):
                     edge_data = self.graph.get_edge_data(
                         longest_trunk[i], longest_trunk[i + 1]
                     )
-                    path_labels.append(edge_data.get("types", [""])[0])
+                    kp_lbls = edge_data.get("kp_types") or edge_data.get(
+                        "types", [""]
+                    )
+                    path_labels.append(kp_lbls[0])
                 if path_labels:
                     spines["Main KP Branch"] = path_labels
             except nx.NetworkXUnfeasible:
                 pass
 
-        # 2. Paths for each Quotient branch (dashed edges)
+        # 2. Paths for each Quotient branch (dashed or dual-mode edges)
         dashed_edges = [
             (u, v, d)
             for u, v, d in self.graph.edges(data=True)
-            if d.get("style") == "dashed"
+            if d.get("style") in ("dashed", "both")
         ]
         for u, v, d in dashed_edges:
-            branch_types = d.get("types", ["Unknown"]) or ["Unknown"]
+            branch_types = (
+                d.get("quotient_types")
+                or d.get("types", ["Unknown"])
+                or ["Unknown"]
+            )
             branch_reachable = nx.descendants(self.graph, v) | {v}
             branch_dag = self.graph.subgraph(branch_reachable)
 
@@ -494,7 +745,10 @@ class HasseDiagram(BaseDiagram):
                         e_data = self.graph.get_edge_data(
                             path_to_u[i], path_to_u[i + 1]
                         )
-                        root_to_u_labels.append(e_data.get("types", [""])[0])
+                        kp_lbls = e_data.get("kp_types") or e_data.get(
+                            "types", [""]
+                        )
+                        root_to_u_labels.append(kp_lbls[0])
                 except (nx.NetworkXNoPath, nx.NodeNotFound):
                     root_to_u_labels = []
 
@@ -504,7 +758,8 @@ class HasseDiagram(BaseDiagram):
                     e_data = self.graph.get_edge_data(
                         longest_path[i], longest_path[i + 1]
                     )
-                    tail_labels.append(e_data.get("types", [""])[0])
+                    t_lbls = e_data.get("kp_types") or e_data.get("types", [""])
+                    tail_labels.append(t_lbls[0])
 
                 for branch_name in branch_types:
                     key = f"Quotient Jump: {branch_name} (Q{u} -> Q{v})"

@@ -50,7 +50,7 @@ class mqtools.SubtractionMatchList(iterable=())
 ### Key Attributes & Methods
 
 - **`SubQuiver`**: `.quiver`, `.node_indices`, `.mapping`, `.get_quiver(ranks=None)`.
-- **`SubtractionMatch`**: `.transition` (slice or template name), `.multiplicity`, `.delta_cb`, `.delta_hb`, `.subquivers`, `.quiver`, `.apply()`.
+- **`SubtractionMatch`**: `.transition` (slice or template name), `.multiplicity`, `.delta_cb`, `.delta_hb`, `.subquivers`, `.quiver`, `.apply()`, `.branches()`.
 - **`SubtractionMatchList`**: `.transitions`, `.quivers`, `.delta_cb`, `.delta_hb`, `.filter(...)`, `.summary()`.
 
 ---
@@ -129,7 +129,7 @@ class mqtools.OrthosymplecticQuotientSubtraction(
 ```python
 mqtools.available_subtractions(
     quiver: Quiver | str,
-    rank_limit: int | None = 10,
+    rank_limit: int | None = None,
     algebra: str | list[str] | None = None,
     keep_connected: bool = False,
     *,
@@ -140,7 +140,7 @@ mqtools.available_subtractions(
 mqtools.subtract_quiver(
     quiver: Quiver | str,
     target: Any = None,
-    rank_limit: int | None = 10,
+    rank_limit: int | None = None,
     algebra: str | list[str] | None = None,
     keep_connected: bool = False,
     *,
@@ -163,6 +163,8 @@ mqtools.available_deformations(
     templates: Any = None,
     fi_only: bool = False,
     freeze_rebalancing: bool = False,
+    allow_bad_quivers: bool = False,
+    allow_bad_leaves: bool = False,
 ) -> SubtractionMatchList
 
 mqtools.deform_quiver(
@@ -178,11 +180,12 @@ mqtools.deform_quiver(
     template: Quiver | None = None,
     mapping: dict[int, int] | None = None,
     templates: Any = None,
-    fi_nodes: Sequence[int] | None = None,
+    fi_nodes: Sequence[int] | Mapping[int, int] | None = None,
     fi_only: bool = False,
     freeze_rebalancing: bool = False,
+    return_all: bool = False,
     warn: bool = True,
-) -> Quiver | None | list[tuple[str, int, Quiver]]
+) -> Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]
 
 mqtools.available_quotients(
     quiver: Quiver | str,

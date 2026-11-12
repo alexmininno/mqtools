@@ -6,9 +6,12 @@ space dimensions, balance vectors, unframing operations, and visual rendering.
 
 from __future__ import annotations
 
+import copy
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
+
+import networkx as nx
 
 # Re-export QuiverNode and CoreQuiver functionality
 from .core import CoreQuiver, QuiverNode
@@ -459,6 +462,7 @@ class Quiver(CoreQuiver):
         k: int = 1,
         *,
         n: int | None = None,
+        unit_ranks: bool = False,
     ) -> Quiver:
         """Construct a quiver from a finite or affine Dynkin diagram.
 
@@ -466,18 +470,24 @@ class Quiver(CoreQuiver):
             algebra (str): Lie algebra or group label such as `"A3"`,
                 `"D4"`, `"E6"`, or `"SU(4)"`.
             affine (bool): If True, construct the affine Dynkin quiver; if
-                False, construct the finite Dynkin quiver with unit ranks.
+                False, construct the finite Dynkin quiver (with dual Kac
+                comarks by default, or unit ranks when `unit_ranks=True`).
                 Defaults to True.
             k (int): Rank scaling factor. Defaults to 1.
             n (int | None): Optional Cartan rank when `algebra` is a series
                 letter. Defaults to None.
+            unit_ranks (bool): If True (with `affine=False`), assign unit rank
+                `1` (scaled by `k`) to every node of the finite Dynkin quiver.
+                Defaults to False.
 
         Returns:
             Quiver: The resulting Dynkin quiver.
         """
         from .generation.dynkin import dynkin_quiver
 
-        return dynkin_quiver(algebra, n=n, affine=affine, k=k)
+        return dynkin_quiver(
+            algebra, n=n, affine=affine, k=k, unit_ranks=unit_ranks
+        )
 
     @classmethod
     def from_adjacency(
@@ -899,6 +909,67 @@ class Quiver(CoreQuiver):
         self.ncc = analysis.compute_connection(self)
         return self.ncc
 
+    def connected_components(self) -> list[Quiver]:
+        """Split the quiver into independent `Quiver` connected components.
+
+        Extracts each connected component of `self.graph` (further merging
+        components linked by multi-node `hyperedges`) as a standalone `Quiver`
+        with re-indexed `0..k-1` vertices, preserving node metadata, edges, and
+        hyperedges.
+
+        Returns:
+            list[Quiver]: Connected component `Quiver` instances ordered by
+            their smallest original vertex index.
+        """
+        if self.n == 0:
+            return []
+
+        aux_g = nx.Graph()
+        aux_g.add_nodes_from(self.graph.nodes())
+        aux_g.add_edges_from(self.graph.edges())
+        raw_hes = self.graph.graph.get("hyperedges", [])
+        for he in raw_hes:
+            he_nodes = list(he.get("nodes", ()))
+            for i_pos in range(len(he_nodes) - 1):
+                aux_g.add_edge(he_nodes[i_pos], he_nodes[i_pos + 1])
+
+        comps = sorted(
+            (sorted(comp) for comp in nx.connected_components(aux_g)),
+            key=lambda c: c[0],
+        )
+        if len(comps) == 1:
+            return [self.copy()]
+
+        out: list[Quiver] = []
+        for comp in comps:
+            loc_map = {orig_id: loc_i for loc_i, orig_id in enumerate(comp)}
+            c_nodes = [
+                copy.deepcopy(self.graph.nodes[orig_id]["data"])
+                for orig_id in comp
+            ]
+            c_edges = [
+                (loc_map[u], loc_map[v], d.get("weight", 1))
+                for u, v, d in self.graph.edges(data=True)
+                if u in loc_map and v in loc_map
+            ]
+            c_hes = []
+            for he in raw_hes:
+                if all(n_id in loc_map for n_id in he.get("nodes", ())):
+                    he_cp = copy.deepcopy(he)
+                    he_cp["nodes"] = tuple(
+                        loc_map[n_id] for n_id in he["nodes"]
+                    )
+                    c_hes.append(he_cp)
+            out.append(
+                Quiver(
+                    c_nodes,
+                    c_edges,
+                    graph_type=self.graph_type,
+                    hyperedges=c_hes or None,
+                )
+            )
+        return out
+
     def drop_zeros(self, inplace: bool = True) -> Quiver:
         """Remove nodes with rank 0 and re-index the graph.
 
@@ -943,13 +1014,13 @@ class Quiver(CoreQuiver):
         return target
 
     def unframe(self, decouple_node: int | None = None) -> Quiver:
-        """Map a framed quiver Q to its unframed form.
+        """Map a framed unitary quiver Q to its unframed form.
 
         If `decouple_node` is None and flavor nodes are present, replaces all
-        flavor nodes with a single gauge U(1) node connected with
-        rescaled edge multiplicities w r_f. If `decouple_node` is an
-        explicit node index, converts that flavor node into a gauge node in a
-        new copy of the quiver.
+        flavor nodes with a single long-root gauge U(1) node connected with
+        root-length-preserving edge multiplicities and charges. If
+        `decouple_node` is an explicit node index, converts that flavor node
+        into a gauge node in a new copy of the quiver.
 
         Args:
             decouple_node (int | None): Optional specific flavor node index to
@@ -960,8 +1031,11 @@ class Quiver(CoreQuiver):
 
         Raises:
             KeyError: If `decouple_node` is not found in the quiver graph.
+            ValueError: If `decouple_node` is None on an orthosymplectic or
+                non-unitary framed quiver.
         """
         import copy
+        from fractions import Fraction
 
         if decouple_node is not None:
             if decouple_node not in self.graph:
@@ -975,7 +1049,7 @@ class Quiver(CoreQuiver):
             return q_copy
 
         new_nodes = []
-        gauge_mapping = {}
+        gauge_mapping: dict[int, int] = {}
 
         for i, node in enumerate(self.nodes):
             if not node.is_flavor:
@@ -985,30 +1059,108 @@ class Quiver(CoreQuiver):
         if len(new_nodes) == len(self.nodes):
             return copy.deepcopy(self)
 
+        if self.graph_type == "OS" or any(
+            n.algebra in ("SO", "USp") for n in new_nodes
+        ):
+            raise ValueError(
+                "Quiver.unframe() without decouple_node applies only to "
+                "unitary quivers; orthosymplectic flavor framing cannot be "
+                "absorbed into a U(1) gauge node."
+            )
+        if not any(n.algebra == "U" for n in new_nodes):
+            raise ValueError(
+                "Quiver.unframe() without decouple_node requires at least "
+                "one unitary U(N) gauge node."
+            )
+
+        gauge_ratios, _, comps = physics._compute_gauge_lacing_ratios(self)
+        consistent = all(c_ok for _, c_ok in comps)
+
         u1_node = QuiverNode(rank=1, is_flavor=False, algebra="U")
         u1_idx = len(new_nodes)
         new_nodes.append(u1_node)
 
-        new_edges = []
-        u1_weights: dict[int, int] = {}
+        new_edges: list[tuple[int, int, Any]] = []
+        u1_channels: dict[int, dict[tuple[int, int], int]] = {}
         for u, v, data in self.graph.edges(data=True):
             w = data.get("weight", 1)
             u_node = self.nodes[u]
             v_node = self.nodes[v]
 
             if not u_node.is_flavor and not v_node.is_flavor:
-                new_edges.append((gauge_mapping[u], gauge_mapping[v], w))
-            elif u_node.is_flavor and not v_node.is_flavor:
-                g_idx = gauge_mapping[v]
-                u1_weights[g_idx] = u1_weights.get(g_idx, 0) + w * u_node.N
-            elif v_node.is_flavor and not u_node.is_flavor:
-                g_idx = gauge_mapping[u]
-                u1_weights[g_idx] = u1_weights.get(g_idx, 0) + w * v_node.N
+                g_u = gauge_mapping[u]
+                g_v = gauge_mapping[v]
+                if (u < v) == (g_u < g_v):
+                    new_edges.append((g_u, g_v, w))
+                else:
+                    chans = physics._unpack_edge_channels(w, u, v, False, False)
+                    if len(chans) == 1:
+                        m_e, q_u, q_v = chans[0]
+                        new_edges.append(
+                            (
+                                g_u,
+                                g_v,
+                                m_e
+                                if (q_u == 1 and q_v == 1)
+                                else (m_e, q_u, q_v),
+                            )
+                        )
+                    else:
+                        new_edges.append((g_u, g_v, tuple(chans)))
+            elif u_node.is_flavor != v_node.is_flavor:
+                g_old, fl_old, fl_node = (
+                    (v, u, u_node) if u_node.is_flavor else (u, v, v_node)
+                )
+                g_idx = gauge_mapping[g_old]
+                r_g = (
+                    gauge_ratios.get(g_old, Fraction(1, 1))
+                    if consistent
+                    else Fraction(1, 1)
+                )
+                k_g = int(r_g) if r_g.denominator == 1 and r_g > 0 else 1
+                chans = physics._unpack_edge_channels(
+                    w, g_old, fl_old, False, True
+                )
+                bucket = u1_channels.setdefault(g_idx, {})
+                for mult_e, q_g, _q_fl in chans:
+                    qg_abs = abs(int(q_g))
+                    qu1_abs = qg_abs * k_g
+                    key = (qg_abs, qu1_abs)
+                    bucket[key] = bucket.get(key, 0) + int(mult_e) * int(
+                        fl_node.N
+                    )
 
-        for g_idx, total_w in u1_weights.items():
-            new_edges.append((g_idx, u1_idx, total_w))
+        for g_idx, bucket in u1_channels.items():
+            items = list(bucket.items())
+            if len(items) == 1:
+                (qg_abs, qu1_abs), total_w = items[0]
+                edge_w: Any = (
+                    total_w
+                    if (qg_abs == 1 and qu1_abs == 1)
+                    else (total_w, qg_abs, qu1_abs)
+                )
+                new_edges.append((g_idx, u1_idx, edge_w))
+            else:
+                multi_w = tuple(
+                    (total_w, qg_abs, qu1_abs)
+                    for (qg_abs, qu1_abs), total_w in items
+                )
+                new_edges.append((g_idx, u1_idx, multi_w))
 
-        return self.__class__(new_nodes, new_edges, graph_type=self.graph_type)
+        remapped_hyperedges: list[dict[str, Any]] = []
+        for he in physics._get_quiver_hyperedges(self):
+            he_nodes = tuple(he.get("nodes", ()))
+            if all(nid in gauge_mapping for nid in he_nodes):
+                he_copy = dict(he)
+                he_copy["nodes"] = tuple(gauge_mapping[nid] for nid in he_nodes)
+                remapped_hyperedges.append(he_copy)
+
+        return self.__class__(
+            new_nodes,
+            new_edges,
+            graph_type=self.graph_type,
+            hyperedges=remapped_hyperedges or None,
+        )
 
     def find_center_node(self) -> int | None:
         """Identifies the central node of a star-shaped quiver.
@@ -1613,23 +1765,124 @@ class Quiver(CoreQuiver):
         """
         return self.deformer_diagram(build=build, **kwargs)
 
+    def _prepare_for_deformation_with_map(
+        self,
+    ) -> tuple[Quiver, dict[int, int]]:
+        """Prepare a deformation copy and return the gauge-node index map.
+
+        Unitary framed quivers with at least one `U(N)` gauge node are mapped
+        to their unframed form via `unframe()`, whereas orthosymplectic,
+        pure-`SU`, and exceptional quivers retain their framing intact.
+
+        Returns:
+            tuple[Quiver, dict[int, int]]: `(prepared_quiver, index_map)`
+            mapping non-flavor node indices of `self` to `prepared_quiver`.
+        """
+        import copy
+
+        if (
+            self.graph_type == "OS"
+            or any(n.algebra in ("SO", "USp") for n in self.nodes)
+            or not any(not n.is_flavor and n.algebra == "U" for n in self.nodes)
+        ):
+            idx_map = {
+                i: i for i, n in enumerate(self.nodes) if not n.is_flavor
+            }
+            return copy.deepcopy(self), idx_map
+
+        idx_map = {}
+        g_cnt = 0
+        for i, n in enumerate(self.nodes):
+            if not n.is_flavor:
+                idx_map[i] = g_cnt
+                g_cnt += 1
+        return self.unframe(), idx_map
+
+    def _remap_deformation_indices(
+        self,
+        idx_map: dict[int, int],
+        *,
+        mapping: dict[int, int] | None = None,
+        fi_nodes: Any = None,
+        target: Any = None,
+    ) -> tuple[dict[int, int] | None, list[int] | None, Any]:
+        """Remap user node indices after flavor stripping in `unframe()`.
+
+        Args:
+            idx_map (dict[int, int]): Mapping from original non-flavor node
+                indices to prepared quiver node indices.
+            mapping (dict[int, int] | None): Optional parent-to-template map.
+            fi_nodes (Sequence[int] | None): Optional active FI node indices.
+            target (Any): Optional subtraction/deformation target.
+
+        Returns:
+            tuple[dict[int, int] | None, list[int] | None, Any]: Remapped
+            `(mapping, fi_nodes, target)`.
+
+        Raises:
+            ValueError: If any supplied index is out of range or refers to a
+                flavor node.
+        """
+
+        def _tr(q_idx: int) -> int:
+            """Translate a parent gauge node index into its unframed index.
+
+            Args:
+                q_idx (int): Node index on the pre-unframe parent quiver.
+
+            Returns:
+                int: Corresponding gauge node index on the unframed quiver.
+
+            Raises:
+                ValueError: If `q_idx` is non-integer, out of bounds, or
+                    refers to a flavor node.
+            """
+            if not isinstance(q_idx, int) or isinstance(q_idx, bool):
+                raise ValueError(
+                    f"Invalid gauge node index {q_idx!r}; expected integer."
+                )
+            if q_idx not in idx_map:
+                if 0 <= q_idx < self.n and self.nodes[q_idx].is_flavor:
+                    raise ValueError(
+                        f"Node index {q_idx} is a flavor node and cannot "
+                        "participate in gauge subtraction or FI deformation."
+                    )
+                raise ValueError(
+                    f"Node index {q_idx} is out of range for quiver with "
+                    f"{self.n} nodes."
+                )
+            return idx_map[q_idx]
+
+        new_mapping = (
+            {_tr(k): v for k, v in mapping.items()}
+            if mapping is not None
+            else None
+        )
+        new_fi: list[int] | dict[int, int] | None
+        if fi_nodes is None:
+            new_fi = None
+        elif isinstance(fi_nodes, Mapping):
+            new_fi = {_tr(int(k)): int(v) for k, v in fi_nodes.items()}
+        else:
+            new_fi = [_tr(idx) for idx in fi_nodes]
+        new_target = (
+            {_tr(k): v for k, v in target.items()}
+            if isinstance(target, dict)
+            else target
+        )
+        return new_mapping, new_fi, new_target
+
     def _prepare_for_deformation(self) -> Quiver:
         """Prepare a copy of the quiver for subtraction or quotient engines.
 
-        Unitary framed quivers are mapped to their unframed form via
-        `unframe()`, whereas orthosymplectic quivers (`SO`/`USp` nodes) retain
-        their orthosymplectic framing intact.
+        Unitary framed quivers with `U(N)` gauge nodes are mapped to their
+        unframed form via `unframe()`, whereas orthosymplectic and pure-`SU`
+        or exceptional quivers retain their framing intact.
 
         Returns:
             Quiver: Prepared quiver copy ready for deformation matching.
         """
-        import copy
-
-        if self.graph_type == "OS" or any(
-            n.algebra in ("SO", "USp") for n in self.nodes
-        ):
-            return copy.deepcopy(self)
-        return self.unframe()
+        return self._prepare_for_deformation_with_map()[0]
 
     def reset_rebalancing(self, inplace: bool = False) -> Quiver:
         """Clear `is_rebalancing` flags on all nodes of the quiver.
@@ -1655,7 +1908,7 @@ class Quiver(CoreQuiver):
 
     def available_subtractions(
         self,
-        rank_limit: int | None = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
         *,
@@ -1667,7 +1920,7 @@ class Quiver(CoreQuiver):
         Args:
             rank_limit (int | None): Maximum rank of affine templates to
                 consider. If `None`, scales to `max(10, self.n)`. Defaults to
-                10.
+                None.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
                 to None.
             keep_connected (bool): If True, retain only subtractions that leave
@@ -1704,6 +1957,8 @@ class Quiver(CoreQuiver):
         templates: Any = None,
         fi_only: bool = False,
         freeze_rebalancing: bool = False,
+        allow_bad_quivers: bool = False,
+        allow_bad_leaves: bool = False,
     ) -> Any:
         """Return a `SubtractionMatchList` of valid quiver deformations.
 
@@ -1728,6 +1983,11 @@ class Quiver(CoreQuiver):
             freeze_rebalancing (bool): If True, freeze prior rebalancing nodes
                 (`is_rebalancing=True`) during matching and `U(m)` excess
                 restoration. Defaults to False.
+            allow_bad_quivers (bool): When `check_hb=True`, if False, return an
+                empty list when the parent quiver is `"Bad"`. Defaults to
+                False.
+            allow_bad_leaves (bool): When `check_hb=True`, if False, discard
+                candidate results classified as `"Bad"`. Defaults to False.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
@@ -1745,6 +2005,8 @@ class Quiver(CoreQuiver):
             templates=templates,
             fi_only=fi_only,
             freeze_rebalancing=freeze_rebalancing,
+            allow_bad_quivers=allow_bad_quivers,
+            allow_bad_leaves=allow_bad_leaves,
         )
 
     @staticmethod
@@ -1986,7 +2248,7 @@ class Quiver(CoreQuiver):
     def subtract(
         self,
         target: Any = None,
-        rank_limit: int | None = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
         *,
@@ -2004,7 +2266,8 @@ class Quiver(CoreQuiver):
                 template `Quiver`, mapping `dict`, or `SubtractionMatch`. If
                 None, returns all valid `(slice_name, child_quiver)` pairs.
             rank_limit (int | None): Maximum rank of affine templates to
-                consider. Defaults to 10.
+                consider. If `None`, scales to `max(10, self.n)`. Defaults to
+                None.
             algebra (str | list[str] | None): Optional algebra filter. Defaults
                 to None.
             keep_connected (bool): If True, retain only subtractions that leave
@@ -2033,14 +2296,19 @@ class Quiver(CoreQuiver):
 
         ctx = nullcontext() if warn else utils.mute_warnings()
         with ctx:
-            engine = QuiverSubtraction(
-                self._prepare_for_deformation(), warn=warn
+            prepared, idx_map = self._prepare_for_deformation_with_map()
+            remapped_map, _, remapped_target = self._remap_deformation_indices(
+                idx_map, mapping=mapping, target=target
             )
-            if target is not None:
+            engine = QuiverSubtraction(prepared, warn=warn)
+            eff_target = (
+                remapped_target if remapped_target is not None else template
+            )
+            if eff_target is not None:
                 return engine.apply_subtraction(
-                    target,
-                    template=template,
-                    mapping=mapping,
+                    eff_target,
+                    template=template if remapped_target is not None else None,
+                    mapping=remapped_map,
                     rank_limit=rank_limit,
                     keep_connected=keep_connected,
                     include_kleinian=include_kleinian,
@@ -2072,6 +2340,7 @@ class Quiver(CoreQuiver):
         fi_nodes: Any = None,
         fi_only: bool = False,
         freeze_rebalancing: bool = False,
+        return_all: bool = False,
         warn: bool = True,
     ) -> Any:
         """Apply a quiver deformation or FI flow, or return all deformations.
@@ -2107,36 +2376,54 @@ class Quiver(CoreQuiver):
                 to None.
             templates (Any): Optional custom template catalog when `target` is
                 None. Defaults to None.
-            fi_nodes (Sequence[int] | None): Sequence of 2, 3, or 4 active
-                unitary gauge node indices carrying non-zero FI parameters.
+            fi_nodes (Sequence[int] | Mapping[int, int] | None): Sequence of
+                `>= 2` active unitary gauge node indices, or mapping
+                `{node_idx: zeta_i}` satisfying `sum_i N_i * zeta_i == 0`.
                 Defaults to None.
             fi_only (bool): If True, restrict built-in searches strictly to
                 finite (non-good) FI templates. Defaults to False.
             freeze_rebalancing (bool): If True, freeze prior rebalancing nodes
                 (`is_rebalancing=True`) during matching and `U(m)` excess
                 restoration. Defaults to False.
+            return_all (bool): When `fi_nodes` is provided, if True, return
+                `list[Quiver]` containing all non-isomorphic extremal FI
+                branches instead of packing multiple branches into a disjoint
+                union. Defaults to False.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices when `U(m)`
-                rebalancing encounters non-divisible excess differences.
-                Defaults to `True`.
+                rebalancing encounters non-divisible excess differences or a
+                quotient group token is passed to `deform()`. Defaults to
+                `True`.
 
         Returns:
-            Quiver | None | list[tuple[str, int, Quiver]]: Deformed `Quiver`
-            when `target` or `fi_nodes` is provided, or list of
+            Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]:
+            Deformed `Quiver` (or `list[Quiver]` when `return_all=True`) when
+            `target` or `fi_nodes` is provided, or list of
             `(algebra_name, multiplicity, deformed_quiver)` triples otherwise.
         """
         from .deformation.deformer import QuiverDeformer
 
-        engine = QuiverDeformer(self._prepare_for_deformation(), warn=warn)
-        if fi_nodes is not None:
-            return engine.deform_fi(fi_nodes, check_hb=check_hb)
-        if target is not None:
+        prepared, idx_map = self._prepare_for_deformation_with_map()
+        remapped_map, remapped_fi, remapped_target = (
+            self._remap_deformation_indices(
+                idx_map, mapping=mapping, fi_nodes=fi_nodes, target=target
+            )
+        )
+        engine = QuiverDeformer(prepared, warn=warn)
+        if remapped_fi is not None:
+            return engine.deform_fi(
+                remapped_fi, check_hb=check_hb, return_all=return_all
+            )
+        eff_target = (
+            remapped_target if remapped_target is not None else template
+        )
+        if eff_target is not None:
             return engine.apply_subtraction(
-                target,
-                template=template,
+                eff_target,
+                template=template if remapped_target is not None else None,
                 multiplicity=multiplicity,
                 check_hb=check_hb,
-                mapping=mapping,
+                mapping=remapped_map,
                 fi_only=fi_only,
                 freeze_rebalancing=freeze_rebalancing,
                 rank_limit=rank_limit,
@@ -2240,7 +2527,10 @@ class Quiver(CoreQuiver):
             UnitaryQuotientSubtraction,
         )
 
-        prepared = self._prepare_for_deformation()
+        prepared, idx_map = self._prepare_for_deformation_with_map()
+        remapped_map, _, _ = self._remap_deformation_indices(
+            idx_map, mapping=mapping
+        )
         is_os = prepared.graph_type == "OS" or any(
             n.algebra in ("SO", "USp") for n in prepared.nodes
         )
@@ -2297,7 +2587,7 @@ class Quiver(CoreQuiver):
                 engine = UnitaryQuotientSubtraction(prepared)
             return engine.apply_subtraction(
                 single_target,
-                mapping=mapping,
+                mapping=remapped_map,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
             )

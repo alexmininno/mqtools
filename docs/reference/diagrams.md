@@ -69,11 +69,11 @@ mqtools.interactive_spine_plot(
   - `len(hd)`: Number of distinct theories in the stratification DAG.
   - `hd[i]` / `hd["Qi"]`: Retrieves the $i$-th [`Quiver`](core.md#mqtools.Quiver) node.
   - `.theories`: Dictionary `{node_id: Quiver}` mapping integer node IDs to `Quiver` objects.
-  - `.edges`: List of `(u, v, edge_data)` tuples where `edge_data["types"]` lists slice/deformation labels and `edge_data["style"]` is `"solid"` (KP/deformation) or `"dashed"` (hyper-Kähler quotient).
+  - `.edges`: List of `(u, v, edge_data)` tuples where `edge_data["types"]` lists slice/deformation labels, `edge_data["style"]` is `"solid"` (KP/deformation), `"dashed"` (hyper-Kähler quotient), or `"both"` (parallel KP and quotient transitions between the same `(u, v)` pair), with `edge_data["kp_types"]` and `edge_data["quotient_types"]` tracking each channel separately.
   - `.get_minimal_theories()`: Returns sink theories with no outgoing transitions.
 - **Spines & Nilpotent Orbit Identification**:
   - `.get_spines()`: Returns a dictionary mapping branch names (`"Main KP Branch"`, quotient branches) to maximal transition label sequences.
-  - `.identify_nilpotent_orbit(algebra)`: Matches the root Coulomb branch dimension against nilpotent orbits of `algebra`.
+  - `.identify_nilpotent_orbit(algebra, *, check_poset=True, warn=True)`: Matches the root Coulomb branch dimension against nilpotent orbits of `algebra` and disambiguates equidimensional orbits via dimension-graded KP closure poset (and $A_r$ slice-label) isomorphism when `check_poset=True`.
   - `.summary()`: Prints a formatted summary of nodes, transitions, and spines.
 - **Visualization & LaTeX TikZ Export**:
   - `.plot(layout="dimension" | "hierarchical", draw_quivers=False, quiver_size=0.22, quiver_node_size=280, quiver_font_size=7, figsize=..., save_to=..., show=...)`

@@ -89,6 +89,9 @@ mqtools.dim_usp(
   - `.weighted_dynkin_diagram(slansky=False)`: Returns the weighted Dynkin diagram in Bourbaki or Slansky ordering.
   - `.sl2_projection_matrix()`, `.branch_sl2_irrep(w)`, `.branch_sl2_adjoint()`, `.dim_from_branching(slansky=False)`: Jacobson–Morozov $\mathfrak{sl}(2)$-triple embedding and branching.
   - `.spaltenstein_dual()`: Returns the Spaltenstein dual `NilpotentOrbit` in $\mathfrak{g}^\vee$.
+  - `.dominates(other: NilpotentOrbit) -> bool`: Returns `True` if $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$ in the nilpotent orbit closure order (including $D_{2m}$ very-even spinor parity and exceptional $G_2, F_4, E_6, E_7, E_8$ Lawther–Spaltenstein closure posets).
+- **`NilpotentOrbitCatalog`**:
+  - `.closure_hasse_diagram(algebra, *, root_orbit=None, min_dim=0) -> nx.DiGraph`: Constructs the transitive-reduced nilpotent orbit closure Hasse diagram for `algebra` (optionally restricted to $[\text{min\_dim}, \overline{\mathcal{O}}_{\text{root}}]$).
 - **`NilpotentOrbitList`**:
   - `.labels`, `.zero`, `.minimal`, `.subregular`, `.principal`, indexing by integer, Bala–Carter label (`orbs["2A2"]`), or partition (`orbs[[2, 1, 1]]`).
 - **`EXCEPTIONAL_ORBITS`**:

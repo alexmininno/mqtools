@@ -342,7 +342,8 @@ class QuiverNode:
     * U(N): rank = N, N = rank.
     * SU(N): rank = N - 1, N = rank + 1.
     * SO(N) / Spin(N) / O(N) / O+(N) / O-(N) / Pin+(N) / Pin-(N):
-      rank = floor(N / 2), epsilon = N mod 2, N = 2*rank + epsilon.
+      rank = floor(N / 2), epsilon = N mod 2, N = 2*rank + epsilon (in
+      particular, SO(1) / O(1) has rank = 0, epsilon = 1, N = 1).
     * USp(2r): rank = r = N / 2, epsilon = 0, N = 2r (following the convention
       USp(2) ~= SU(2)).
     * G2: rank = 2, N = 7, epsilon = 1.
@@ -1682,7 +1683,7 @@ class CoreQuiver:
             (with directed hypermultiplet charge weights `mult * q_u` at
             `[u, v]` and `mult * q_v` at `[v, u]` for non-simply-laced bonds).
         """
-        from .physics import _unpack_edge_weight
+        from .physics import _unpack_edge_channels
 
         node_ids = sorted(self.graph.nodes())
         idx_map = {nid: pos for pos, nid in enumerate(node_ids)}
@@ -1694,12 +1695,12 @@ class CoreQuiver:
             w = data.get("weight", 1)
             nu = self.graph.nodes[u]["data"]
             nv = self.graph.nodes[v]["data"]
-            mult, q_u, q_v = _unpack_edge_weight(
+            channels = _unpack_edge_channels(
                 w, u, v, nu.is_flavor, nv.is_flavor
             )
             iu, iv = idx_map[u], idx_map[v]
-            adj[iu, iv] = float(mult * q_u)
-            adj[iv, iu] = float(mult * q_v)
+            adj[iu, iv] = float(sum(m * q_u for m, q_u, _ in channels))
+            adj[iv, iu] = float(sum(m * q_v for m, _, q_v in channels))
         return adj
 
     def get_adj_matrix(self) -> list[list[float]]:
@@ -1708,7 +1709,7 @@ class CoreQuiver:
         Returns:
             list[list[float]]: 2D list representing the adjacency matrix.
         """
-        from .physics import _unpack_edge_weight
+        from .physics import _unpack_edge_channels
 
         n = self.n
         adj = np.full((n, n), np.inf)
@@ -1718,11 +1719,11 @@ class CoreQuiver:
             w = data.get("weight", 1)
             nu = self.graph.nodes[u]["data"]
             nv = self.graph.nodes[v]["data"]
-            mult, q_u, q_v = _unpack_edge_weight(
+            channels = _unpack_edge_channels(
                 w, u, v, nu.is_flavor, nv.is_flavor
             )
-            adj[u][v] = float(mult * q_u)
-            adj[v][u] = float(mult * q_v)
+            adj[u][v] = float(sum(m * q_u for m, q_u, _ in channels))
+            adj[v][u] = float(sum(m * q_v for m, _, q_v in channels))
         return adj.tolist()
 
     def copy(self) -> CoreQuiver:

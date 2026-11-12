@@ -149,12 +149,12 @@ mqtools.plot_quivers(
 # $\mathrm{U}(1)$ flavor-absorption rule prior to matching. Note that
 # `QuiverSubtraction` implements single-node $\mathrm{U}(1)$ (or
 # $\mathrm{USp}(2)$) rebalancing without node decorations (`arXiv:1803.11205`,
-# `arXiv:1908.04245`); decorated quiver subtraction (`arXiv:1909.00667`) and the
-# decay and fission algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`) are not
-# yet included. Two-node multi-edge Kleinian slices $A_{k-1}$ are enabled by
-# default in `QuiverSubtraction` (`include_kleinian=True`), whereas
-# `HasseDiagram.build(..., include_kleinian=None)` auto-enables them only when
-# the input unitary quiver is framed (`flavor_nodes` non-empty).
+# `arXiv:1908.04245`); decorated quiver subtraction (`arXiv:2202.01218`,
+# `arXiv:2209.15016`) and the decay and fission algorithm (`arXiv:2312.05304`,
+# `arXiv:2401.08757`) are not yet included. Two-node multi-edge Kleinian slices
+# $A_{k-1}$ are enabled by default in `QuiverSubtraction`
+# (`include_kleinian=True`), and `HasseDiagram.build` (`include_kleinian=None`)
+# auto-enables them on framed or multi-edge unitary quivers.
 
 # %%
 e8_aff = mqtools.affine_dynkin_quiver("E8")
@@ -252,24 +252,25 @@ mqtools.plot_quivers(
 # > - **Single-step template search**: `available_deformations` and
 # >   `DeformerDiagram` search only *single-step* scaled finite and affine
 # >   template subtractions $m \cdot T$; they do not automatically execute the
-# >   3- and 4-node multi-step frozen-rebalancing cascades of `deform_fi`
-# >   (Section 4), whose intermediate quivers temporarily alter $\dim_{\mathbb{H}}\mathcal{M}_H$.
+# >   multi-step frozen-rebalancing cascades of `deform_fi` (Section 4), whose
+# >   intermediate quivers temporarily alter $\dim_{\mathbb{H}}\mathcal{M}_H$.
 # > - **Non-divisible rebalancing excess warning**: If a single-step
 # >   subtraction (`QuiverDeformer.apply_subtraction`, `deform_quiver`,
 # >   `q.deform`) encounters an excess deficit
 # >   $\Delta e_i = e_i(Q) - e_i(Q \setminus m T)$ not divisible by $m$, it
 # >   emits an `mqtools.MqtoolsWarning` (`"Rebalancing edge weight discrepancy:
 # >   diff ... is not divisible by multiplier ..."`) and uses floor division
-# >   `diff // eff_mult`, relying on `check_hb=True` ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$)
-# >   to discard unphysical remainders. Keep warnings enabled (`warn=True`) when
-# >   calling `deform_quiver(..., check_hb=False)`, or pass `warn=False` /
+# >   `diff // eff_mult`, relying on `check_hb=True`
+# >   ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$) to discard unphysical
+# >   remainders (`strict_divisibility=True` rejects indivisible steps upfront).
+# >   Keep warnings enabled (`warn=True`) when calling
+# >   `deform_quiver(..., check_hb=False)`, or pass `warn=False` /
 # >   `with mqtools.mute_warnings():` to silence rebalancing diagnostics in
 # >   automated batch pipelines.
 # > - **Naive Higgs branch dimension filter (`check_hb=True`)**: Conservation of
-# >   $\dim_{\mathbb{H}}\mathcal{M}_H$ is evaluated via the naive complete-Higgsing
-# >   formula `dim_hb`, which is a fast combinatorial filter rather than an
-# >   algebraic proof that the F- and D-term equations admit a completely
-# >   Higgsed vacuum.
+# >   $\dim_{\mathbb{H}}\mathcal{M}_H$ uses the naive complete-Higgsing formula
+# >   `dim_hb`, which is a fast combinatorial filter rather than an algebraic
+# >   proof that the F- and D-term equations admit a completely Higgsed vacuum.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
@@ -325,17 +326,21 @@ mqtools.plot_quivers(
 # chains $(1 - 1 - \dots - 1)$ and finite $D_\ell$ trees
 # $(1 - 2 - \dots - 2(-1) - 1)$.
 #
-# When $|\mathcal{A}| = 2$, a single non-good template subtraction rebalanced by
-# $\mathrm{U}(m)$ suffices:
-# - Two equal-rank nodes $(m, m)$: subtract $m \cdot A_\ell$ along a connecting
-#   chain of nodes of rank $\ge m$.
-# - Two adjacent $(m, 2m)$ nodes: walk along a spine of nodes of rank $\ge 2m$
-#   to a fork with two neighbors of rank $\ge m$ and subtract $m \cdot D_\ell$.
+# When $|\mathcal{A}| = 2$, `deform_fi` solves the general extremal FI-meson
+# problem $\min_{\mathbf{s}} \mathcal{S}(\mathbf{s})$ with
+# $m = \gcd(N_u, N_v)$ and attaches $h_{\text{loops}} = 1 - \mathcal{S}$
+# neutral adjoint loops to $\mathrm{U}(m)$:
+# - Equal-rank nodes $(m, m)$: subtracts $m \cdot A_\ell$ across all chordless
+#   connecting paths of rank $\ge m$ (including cyclic graphs).
+# - Rank-$(m, 2m)$ nodes: subtracts $m \cdot D_\ell$ along a rank-$\ge 2m$
+#   spine terminating at a fork (adjacent or non-adjacent).
+# - Arbitrary 2-node ranks $(N_u, N_v)$: solves $E$-type and multi-edge moves
+#   directly (such as $(2, 3)$ on $E_8^{(1)} \to A_7^{(1)}$).
 #
-# When $|\mathcal{A}| \in \{3, 4\}$, the FI deformation decomposes into two or
-# three sequential non-good subtractions in which intermediate rebalancing
-# nodes are frozen (`freeze_rebalancing=True`) so subsequent rebalancing steps
-# do not couple to earlier $\mathrm{U}(m_k)$ nodes:
+# When $|\mathcal{A}| \ge 3$, the FI deformation decomposes into sequential
+# non-good subtractions in which intermediate rebalancing nodes are frozen
+# (`freeze_rebalancing=True`) so subsequent rebalancing steps do not couple to
+# earlier $\mathrm{U}(m_k)$ nodes:
 #
 # $$\begin{equation}
 # \begin{aligned}
@@ -351,14 +356,13 @@ mqtools.plot_quivers(
 #
 # `q.deform(...)` / `mqtools.deform_quiver(q, ...)` support all three FI
 # interfaces:
-# 1. `fi_nodes=[...]` for automatic 2-, 3-, and 4-node FI rules from Eq. (5)
-#    (where every intermediate step strictly requires
-#    $(e_i(Q) - e_i(Q \setminus m T)) \bmod m = 0$, `_find_fi_a_path` selects
-#    a single shortest BFS path connecting the active endpoints — exact on
-#    trees/star quivers, non-exhaustive on loopy graphs — and $|\mathcal{A}| \in \{2, 3, 4\}$
-#    unitary gauge nodes are supported);
-# 2. `fi_only=True` or finite slice names (`"D6"`, `"D5"`, `"A7"`) or arbitrary
-#    custom non-good `Quiver` templates;
+# 1. `fi_nodes=[...]` or explicit `{node_idx: zeta_i}` dictionaries (with
+#    `return_all=True` for multi-branch lists, or disjoint-union packing
+#    inspected via `q.connected_components()`) for 2-, 3-, 4-, and
+#    $|\mathcal{A}| \ge 5$ unitary gauge node flows;
+# 2. `fi_only=True`, finite slice names (`"D6"`, `"D5"`, `"A7"`), unit-rank
+#    finite Dynkin templates (`mqtools.dynkin_quiver(..., unit_ranks=True)`),
+#    or arbitrary custom non-good `Quiver` templates;
 # 3. Manual step-by-step intermediate inspection with `check_hb=False`,
 #    `freeze_rebalancing=True`, and `q.reset_rebalancing()`.
 
@@ -420,6 +424,13 @@ assert fig3_res.is_isomorphic(e7_aff)
 # Central U(8) (node 0) surrounded by U(7), U(4), U(5) at nodes [7, 8, 10]
 q_fig4_parent = mqtools.star_quiver([[1] * 8, [4, 4], [3, 3, 2]])
 fig4_res = q_fig4_parent.deform(fi_nodes=[0, 7, 8, 10])
+assert e8_aff.deform(fi_nodes=[7, 8]).is_isomorphic(
+    mqtools.affine_dynkin_quiver("A7")
+)
+assert e7_aff.deform(fi_nodes={7: 2, 3: -1}).is_isomorphic(d6_aff)
+assert [
+    n.N for n in mqtools.dynkin_quiver("E6", unit_ranks=True).nodes
+] == [1] * 6
 print(
     f"Sec. 3.4 Fig. 3 (3,4,5) -> E7^(1) (CB={int(fig3_res.dim_cb)}); "
     f"Fig. 4 (7,8,5,4) 4-node FI: CB {int(q_fig4_parent.dim_cb)} -> "
@@ -605,18 +616,19 @@ mqtools.plot_quivers(
 #   $2n$-node monotonic chain $(1 - 2 - \dots - 2n)$ from an external leg and
 #   splits the adjacent surviving junction $\mathrm{U}(j)$ into
 #   $\mathrm{U}(\lceil j/2 \rceil) \times \mathrm{U}(\lfloor j/2 \rfloor)$
-#   inheriting all incident edges (`graph_type == "C"`).
+#   inheriting all incident edges (`graph_type == "D"`).
 # - Orthogonal quotient $Q \mathbin{///} \mathrm{SO}(m)$: subtracts
-#   $(1 - 2 - \dots - (m - 1))$ and doubles the multiplicity of edges incident
-#   to the surviving junction node (`graph_type == "B"`).
+#   $(1 - 2 - \dots - (m - 1))$ and doubles the non-simply-laced root-length
+#   charge on edges from the surviving long junction node to its live neighbors
+#   (`graph_type == "C"`).
 #
 # Passing `"USp(...)"`, `"SO(...)"`, or `algebra=["SU", "USp", "SO"]` to
 # `q.available_quotients()` / `q.quotient()` dispatches each template family to
 # its corresponding rebalancing engine automatically. Note that in
 # `ClassicalQuotientSubtraction`, node splitting ($\mathrm{USp}$) and incident
-# edge-weight doubling ($\mathrm{SO}$) act on the first surviving gauge node
-# whose excess drops after rank subtraction, which assumes that the subtracted
-# leg attaches to the surviving subgraph at a single junction vertex.
+# non-simply-laced lace doubling ($\mathrm{SO}$) act on the first surviving
+# gauge node whose excess drops after rank subtraction, which assumes that the
+# subtracted leg attaches to the surviving subgraph at a single junction vertex.
 
 # %%
 e8_usp4 = e8_aff.quotient("USp(4)")
@@ -640,15 +652,17 @@ print(
 )
 
 # dim USp(4) = 10 -> dim_CB drops from 29 to 19, splitting U(5) into U(3) x U(2)
-assert e8_usp4.graph_type == "C" and int(e8_usp4.dim_cb) == 19
-assert e6_so3.graph_type == "B"
-assert any(w == 2 for _, _, w in e6_so3.edges)
+assert e8_usp4.graph_type == "D" and int(e8_usp4.dim_cb) == 19
+assert e6_so3.graph_type == "C" and e6_so3.status == "Good"
+assert any(
+    isinstance(w, tuple) and sorted(w[1:]) == [1, 2] for _, _, w in e6_so3.edges
+)
 assert {"SU(2)", "USp(4)", "SO(5)"}.issubset(set(mixed_catalog.transitions))
 
 mqtools.plot_quivers(
     {
         "E8^(1) /// USp(4) (Split U(3)xU(2))": e8_usp4,
-        "E6^(1) /// SO(3) (Folded Mult-2)": e6_so3,
+        "E6^(1) /// SO(3) (NSL Folded)": e6_so3,
     },
     node_size=330,
     title="Section 6: Classical USp(4) Splitting & SO(3) Folding Quotients",
@@ -713,14 +727,27 @@ assert any(n.is_flavor and n.algebra == "SO" for n in t_so8_su2.nodes)
 assert int(t_so8.dim_cb - t_so8_su2.dim_cb) == 3
 
 # 3. Orthosymplectic Kraft--Procesi subtraction rebalanced by C_1 ~= USp(2)
-d5_os_star = mqtools.star_quiver([[3, 3]] * 5, "SO_even")
-d5_os_after_kp = mqtools.subtract_quiver(d5_os_star, "D4^(1)")
-reb_os_node = d5_os_after_kp.nodes[-1]
+os_d3 = mqtools.Quiver(
+    [mqtools.QuiverNode(rank=1, algebra="USp")]
+    + [mqtools.QuiverNode(rank=1, algebra="SO") for _ in range(3)],
+    [(0, 1, 1), (0, 2, 1), (0, 3, 1)],
+    graph_type="OS",
+)
+q_usp4_star = mqtools.Quiver(
+    [mqtools.QuiverNode(rank=2, algebra="USp")]
+    + [mqtools.QuiverNode(rank=1, algebra="SO") for _ in range(6)],
+    [(0, i, 1) for i in range(1, 7)],
+    graph_type="OS",
+)
+os_after_kp = mqtools.subtract_quiver(q_usp4_star, os_d3)
+reb_os_node = os_after_kp.nodes[-1]
 print(
-    f"5-leg OS star (CB={int(d5_os_star.dim_cb)}, status={d5_os_star.status!r})"
-    f" - D4^(1) -> nodes={[str(n) for n in d5_os_after_kp.nodes]}, "
+    f"OS USp(4)-SO(2)^6 star (CB={int(q_usp4_star.dim_cb)}, "
+    f"status={q_usp4_star.status!r}) - d3_OS -> "
+    f"CB={int(os_after_kp.dim_cb)}, status={os_after_kp.status!r}, "
     f"rebalancing={reb_os_node}"
 )
+assert os_after_kp.status == "Good"
 assert reb_os_node.algebra == "USp" and reb_os_node.is_rebalancing
 
 mqtools.plot_quivers(
@@ -729,8 +756,8 @@ mqtools.plot_quivers(
         "OS E8 /// SU(2) (CB=26)": e8_os_su2,
         "OS E8 /// G2 (ncc=2)": e8_os_g2,
         "Framed T[SO(8)] /// SU(2)": t_so8_su2,
-        "5-Leg OS Star": d5_os_star,
-        "After -D4^(1) (+USp(2)_reb)": d5_os_after_kp,
+        "OS USp(4)-SO(2)^6 Star": q_usp4_star,
+        "After -d3_OS (+USp(2)_reb)": os_after_kp,
     },
     node_size=230,
     font_size=7,

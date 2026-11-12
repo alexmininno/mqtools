@@ -4,6 +4,7 @@ Constructs simply laced and non-simply laced affine Dynkin diagrams across
 infinite families (A, B, C, D) and exceptional algebras (E6, E7, E8, F4, G2).
 """
 
+import copy
 import html
 import re
 from collections.abc import Generator
@@ -809,6 +810,7 @@ class DynkinDiagram:
         unique: bool = True,
         *,
         rank_algebra: int | None = None,
+        unit_ranks: bool = False,
     ):
         """Initialize the finite Dynkin quiver catalog.
 
@@ -828,6 +830,9 @@ class DynkinDiagram:
             unique (bool, optional): If `True`, filters out isomorphic quivers.
                 Defaults to `True`.
             rank_algebra (int | None, optional): Alias for `rank_limit`.
+            unit_ranks (bool, optional): If `True`, assigns rank `1` (`U(1)`)
+                to every node of each finite Dynkin quiver instead of dual Kac
+                comarks. Defaults to `False`.
         """
         if isinstance(min_hb, (str, list)) and algebra is None:
             algebra = min_hb
@@ -841,6 +846,7 @@ class DynkinDiagram:
         self.max_cb = max_cb
         self.algebra = algebra
         self.unique = unique
+        self.unit_ranks = bool(unit_ranks)
 
     @property
     def rank_algebra(self) -> int:
@@ -852,7 +858,12 @@ class DynkinDiagram:
         return self.rank_limit
 
     @staticmethod
-    def _remove_affine_node(quiver: Quiver | None, node_idx: int = 0) -> Quiver:
+    def _remove_affine_node(
+        quiver: Quiver | None,
+        node_idx: int = 0,
+        *,
+        unit_ranks: bool = False,
+    ) -> Quiver:
         """Helper to remove a node and return a new Quiver.
 
         Args:
@@ -860,6 +871,8 @@ class DynkinDiagram:
                 the affine node.
             node_idx (int, optional): Index of the affine extension node to
                 remove. Defaults to 0.
+            unit_ranks (bool, optional): If `True`, sets all surviving finite
+                node ranks to `1`. Defaults to `False`.
 
         Returns:
             Quiver: Resulting finite Dynkin quiver (or None if `quiver` is
@@ -875,7 +888,10 @@ class DynkinDiagram:
 
         nodes = []
         for i in range(len(new_g)):
-            nodes.append(new_g.nodes[i]["data"])
+            nd_copy = copy.deepcopy(new_g.nodes[i]["data"])
+            if unit_ranks:
+                nd_copy.rank = 1
+            nodes.append(nd_copy)
 
         edges = []
         for u, v, data in new_g.edges(data=True):
@@ -884,125 +900,161 @@ class DynkinDiagram:
         return Quiver(nodes, edges)
 
     @staticmethod
-    def get_an(n: int) -> Quiver:
+    def get_an(n: int, *, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type A.
 
         Args:
             n (int): The rank of the algebra.
+            unit_ranks (bool, optional): Compatibility flag; type `A_n` nodes
+                always have unit comark `1`. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to A_n.
         """
+        _ = unit_ranks
         # Finite A_n is a line of n nodes, ranks all 1
         nodes = [QuiverNode(rank=1) for _ in range(n)]
         edges = [(i, i + 1, 1) for i in range(n - 1)]
         return Quiver(nodes, edges)
 
     @staticmethod
-    def get_bn(n: int) -> Quiver:
+    def get_bn(n: int, *, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type B.
 
         Args:
             n (int): The rank of the algebra.
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to B_n.
         """
         # B_n finite. Affine B_n has n+1 nodes.
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_bn(n), node_idx=0
+            AffineDynkinQuivers.get_bn(n), node_idx=0, unit_ranks=unit_ranks
         )
 
     @staticmethod
-    def get_cn(n: int) -> Quiver:
+    def get_cn(n: int, *, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type C.
 
         Args:
             n (int): The rank of the algebra.
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to C_n.
         """
         # C_n finite.
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_cn(n), node_idx=0
+            AffineDynkinQuivers.get_cn(n), node_idx=0, unit_ranks=unit_ranks
         )
 
     @staticmethod
-    def get_dn(n: int) -> Quiver:
+    def get_dn(n: int, *, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type D.
 
         Args:
             n (int): The rank of the algebra.
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to D_n.
         """
         # D_n finite.
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_dn(n), node_idx=0
+            AffineDynkinQuivers.get_dn(n), node_idx=0, unit_ranks=unit_ranks
         )
 
     @staticmethod
-    def get_e6() -> Quiver:
+    def get_e6(*, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type E6.
+
+        Args:
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to E_6.
         """
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_e6(), node_idx=0
+            AffineDynkinQuivers.get_e6(), node_idx=0, unit_ranks=unit_ranks
         )
 
     @staticmethod
-    def get_e7() -> Quiver:
+    def get_e7(*, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type E7.
+
+        Args:
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to E_7.
         """
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_e7(), node_idx=0
+            AffineDynkinQuivers.get_e7(), node_idx=0, unit_ranks=unit_ranks
         )
 
     @staticmethod
-    def get_e8() -> Quiver:
+    def get_e8(*, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type E8.
+
+        Args:
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to E_8.
         """
         # Affine node is index 0 (rank 1)
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_e8(), node_idx=0
+            AffineDynkinQuivers.get_e8(), node_idx=0, unit_ranks=unit_ranks
         )
 
     @staticmethod
-    def get_f4() -> Quiver:
+    def get_f4(*, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type F4.
+
+        Args:
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to F_4.
         """
         # Affine Node in F4^(1) is the first U(1) (index 0)
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_f4(), node_idx=0
+            AffineDynkinQuivers.get_f4(), node_idx=0, unit_ranks=unit_ranks
         )
 
     @staticmethod
-    def get_g2() -> Quiver:
+    def get_g2(*, unit_ranks: bool = False) -> Quiver:
         """Generate the finite Dynkin quiver of type G2.
+
+        Args:
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes instead of dual Kac comarks. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to G_2.
         """
         # Affine Node in G2^(1) is the U(1) with single weight (index 0)
         return DynkinDiagram._remove_affine_node(
-            AffineDynkinQuivers.get_g2(), node_idx=0
+            AffineDynkinQuivers.get_g2(), node_idx=0, unit_ranks=unit_ranks
         )
 
     @classmethod
-    def get(cls, algebra: str, n: int | None = None, *, k: int = 1) -> Quiver:
+    def get(
+        cls,
+        algebra: str,
+        n: int | None = None,
+        *,
+        k: int = 1,
+        unit_ranks: bool = False,
+    ) -> Quiver:
         """Construct the finite Dynkin quiver `g` for `algebra`.
 
         Supports both Cartan identifiers (`"A3"`, `"D4"`, `"E6"`, or
@@ -1018,6 +1070,9 @@ class DynkinDiagram:
                 `algebra` is a group prefix). Defaults to `None`.
             k (int, optional): Multiplicative rank scaling factor applied to all
                 node ranks. Defaults to `1`.
+            unit_ranks (bool, optional): If `True`, assigns unit rank `1`
+                (scaled by `k`) to every node instead of dual Kac comarks.
+                Defaults to `False`.
 
         Returns:
             Quiver: The corresponding finite Dynkin quiver.
@@ -1028,9 +1083,11 @@ class DynkinDiagram:
         """
         series, rk, scale = _resolve_dynkin_spec(algebra, n=n, k=k)
         if series in ("A", "B", "C", "D"):
-            q = getattr(cls, f"get_{series.lower()}n")(rk)
+            q = getattr(cls, f"get_{series.lower()}n")(
+                rk, unit_ranks=unit_ranks
+            )
         else:
-            q = getattr(cls, f"get_{series.lower()}{rk}")()
+            q = getattr(cls, f"get_{series.lower()}{rk}")(unit_ranks=unit_ranks)
         if q is None:
             raise ValueError(
                 f"Invalid finite Dynkin rank for algebra={algebra!r} (n={n})."
@@ -1043,7 +1100,11 @@ class DynkinDiagram:
 
     @classmethod
     def get_templates(
-        cls, rank_limit: int = 8, algebra: str | list[str] | None = None
+        cls,
+        rank_limit: int = 8,
+        algebra: str | list[str] | None = None,
+        *,
+        unit_ranks: bool = False,
     ) -> Generator[tuple[str, Quiver]]:
         """Yields (name, quiver) for finite Dynkin templates.
 
@@ -1052,6 +1113,9 @@ class DynkinDiagram:
                 Defaults to 8.
             algebra (str | list[str] | None, optional): Optional algebra family
                 or Cartan label filter. Defaults to None.
+            unit_ranks (bool, optional): If `True`, assigns rank `1` to all
+                nodes of each finite template instead of dual Kac comarks.
+                Defaults to `False`.
 
         Yields:
             tuple[str, Quiver]: Pair `(name, quiver)` for each matching
@@ -1084,38 +1148,38 @@ class DynkinDiagram:
         # 1. A
         for r in range(1, rank_limit + 1):
             if matches(f"A{r}", algebra):
-                yield f"A{r}", cls.get_an(r)
+                yield f"A{r}", cls.get_an(r, unit_ranks=unit_ranks)
 
         # 2. D
         for r in range(4, rank_limit + 1):
             if matches(f"D{r}", algebra):
-                yield f"D{r}", cls.get_dn(r)
+                yield f"D{r}", cls.get_dn(r, unit_ranks=unit_ranks)
 
         # 3. E
         if rank_limit >= 6 and matches("E6", algebra):
-            yield "E6", cls.get_e6()
+            yield "E6", cls.get_e6(unit_ranks=unit_ranks)
         if rank_limit >= 7 and matches("E7", algebra):
-            yield "E7", cls.get_e7()
+            yield "E7", cls.get_e7(unit_ranks=unit_ranks)
         if rank_limit >= 8 and matches("E8", algebra):
-            yield "E8", cls.get_e8()
+            yield "E8", cls.get_e8(unit_ranks=unit_ranks)
 
         # 4. C
         for r in range(2, rank_limit + 1):
             if matches(f"C{r}", algebra):
-                yield f"C{r}", cls.get_cn(r)
+                yield f"C{r}", cls.get_cn(r, unit_ranks=unit_ranks)
 
         # 5. B
         for r in range(3, rank_limit + 1):
             if matches(f"B{r}", algebra):
-                yield f"B{r}", cls.get_bn(r)
+                yield f"B{r}", cls.get_bn(r, unit_ranks=unit_ranks)
 
         # 6. F
         if rank_limit >= 4 and matches("F4", algebra):
-            yield "F4", cls.get_f4()
+            yield "F4", cls.get_f4(unit_ranks=unit_ranks)
 
         # 7. G
         if rank_limit >= 2 and matches("G2", algebra):
-            yield "G2", cls.get_g2()
+            yield "G2", cls.get_g2(unit_ranks=unit_ranks)
 
     def _iter_named(self) -> Generator[tuple[str, Quiver]]:
         """Yield `(name, quiver)` pairs matching all configured filters.
@@ -1127,7 +1191,9 @@ class DynkinDiagram:
         need_hb = self.min_hb is not None or self.max_hb is not None
         need_cb = self.min_cb is not None or self.max_cb is not None
         for name, q in self.get_templates(
-            rank_limit=self.rank_limit, algebra=self.algebra
+            rank_limit=self.rank_limit,
+            algebra=self.algebra,
+            unit_ranks=self.unit_ranks,
         ):
             if need_hb:
                 hb = _dim_hb(q, warn=False)
@@ -1257,9 +1323,10 @@ class DynkinDiagram:
         Returns:
             str: String representation of `DynkinDiagram`.
         """
+        ur_str = f", unit_ranks={self.unit_ranks}" if self.unit_ranks else ""
         return (
             f"DynkinDiagram(rank_limit={self.rank_limit}, "
-            f"algebra={self.algebra!r}, unique={self.unique})"
+            f"algebra={self.algebra!r}, unique={self.unique}{ur_str})"
         )
 
 
@@ -1269,6 +1336,7 @@ def dynkin_quiver(
     *,
     affine: bool = False,
     k: int = 1,
+    unit_ranks: bool = False,
 ) -> Quiver:
     """Construct a finite or affine Dynkin quiver by algebra name.
 
@@ -1287,13 +1355,24 @@ def dynkin_quiver(
             finite Dynkin quiver `g`. Defaults to `False`.
         k (int, optional): Multiplicative rank scaling factor applied to all
             node ranks. Defaults to `1`.
+        unit_ranks (bool, optional): If `True` (with `affine=False`), assigns
+            unit rank `1` (scaled by `k`) to every node of the finite Dynkin
+            quiver instead of dual Kac comarks. Defaults to `False`.
 
     Returns:
         Quiver: The constructed finite or affine Dynkin quiver.
+
+    Raises:
+        ValueError: If `unit_ranks=True` is passed with `affine=True`.
     """
     if affine:
+        if unit_ranks:
+            raise ValueError(
+                "unit_ranks=True is only supported for finite Dynkin quivers "
+                "(affine=False)."
+            )
         return AffineDynkinQuivers.get(algebra, n=n, k=k)
-    return DynkinDiagram.get(algebra, n=n, k=k)
+    return DynkinDiagram.get(algebra, n=n, k=k, unit_ranks=unit_ranks)
 
 
 def affine_dynkin_quiver(
@@ -1326,6 +1405,7 @@ def dynkin_quivers(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    unit_ranks: bool = False,
 ) -> DynkinDiagram:
     """Create a filterable, sliceable catalog of finite Dynkin quivers.
 
@@ -1345,6 +1425,9 @@ def dynkin_quivers(
         unique (bool, optional): If `True`, deduplicates isomorphic quivers.
             Defaults to `True`.
         rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
+        unit_ranks (bool, optional): If `True`, assigns rank `1` to every node
+            of each finite Dynkin quiver instead of dual Kac comarks. Defaults
+            to `False`.
 
     Returns:
         DynkinDiagram: Iterable and sliceable catalog of finite Dynkin quivers.
@@ -1358,6 +1441,7 @@ def dynkin_quivers(
         algebra=algebra,
         unique=unique,
         rank_algebra=rank_algebra,
+        unit_ranks=unit_ranks,
     )
 
 

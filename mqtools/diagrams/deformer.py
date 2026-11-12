@@ -86,6 +86,23 @@ class DeformerDiagram(BaseDiagram):
         Returns:
             DeformerDiagram: The populated diagram instance (`self`).
         """
+        if self._build_kwargs:
+            if rank_limit is None and "rank_limit" in self._build_kwargs:
+                rank_limit = self._build_kwargs["rank_limit"]
+            if algebra is None and "algebra" in self._build_kwargs:
+                algebra = self._build_kwargs["algebra"]
+            if max_depth is None and "max_depth" in self._build_kwargs:
+                max_depth = self._build_kwargs["max_depth"]
+            if (
+                include_affine is True
+                and "include_affine" in self._build_kwargs
+            ):
+                include_affine = self._build_kwargs["include_affine"]
+            if fi_only is False and "fi_only" in self._build_kwargs:
+                fi_only = self._build_kwargs["fi_only"]
+            if check_hb is True and "check_hb" in self._build_kwargs:
+                check_hb = self._build_kwargs["check_hb"]
+
         self._reset_state()
         root_id = self._add_quiver_node(self.quiver)
         target_hb = _dim_hb(self.quiver, warn=False)

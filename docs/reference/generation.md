@@ -26,6 +26,7 @@ class mqtools.DynkinDiagram(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    unit_ranks: bool = False,
 )
 
 mqtools.dynkin_quivers(
@@ -38,6 +39,7 @@ mqtools.dynkin_quivers(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    unit_ranks: bool = False,
 ) -> DynkinDiagram
 
 class mqtools.AffineDynkinQuivers(

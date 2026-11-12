@@ -3035,7 +3035,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             ],
         }
     if isinstance(obj, (DynkinDiagram, AffineDynkinQuivers)):
-        return {
+        payload_dyn: dict[str, Any] = {
             "__mqtools_type__": type(obj).__name__,
             "rank_limit": obj.rank_limit,
             "min_hb": obj.min_hb,
@@ -3045,6 +3045,9 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "algebra": obj.algebra,
             "unique": bool(obj.unique),
         }
+        if isinstance(obj, DynkinDiagram):
+            payload_dyn["unit_ranks"] = bool(obj.unit_ranks)
+        return payload_dyn
     if isinstance(obj, QuotientQuivers):
         return {
             "__mqtools_type__": "QuotientQuivers",
@@ -3634,12 +3637,18 @@ def _decode_mqtools_value(
             ),
         )
     if mtype in ("DynkinDiagram", "AffineDynkinQuivers"):
-        dyn_cls = (
-            DynkinDiagram
-            if mtype == "DynkinDiagram"
-            else AffineDynkinQuivers
-        )
-        return dyn_cls(
+        if mtype == "DynkinDiagram":
+            return DynkinDiagram(
+                rank_limit=data.get("rank_limit"),
+                min_hb=data.get("min_hb"),
+                max_hb=data.get("max_hb"),
+                min_cb=data.get("min_cb"),
+                max_cb=data.get("max_cb"),
+                algebra=data.get("algebra"),
+                unique=bool(data.get("unique", True)),
+                unit_ranks=bool(data.get("unit_ranks", False)),
+            )
+        return AffineDynkinQuivers(
             rank_limit=data.get("rank_limit"),
             min_hb=data.get("min_hb"),
             max_hb=data.get("max_hb"),

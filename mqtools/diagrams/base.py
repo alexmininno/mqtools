@@ -45,10 +45,7 @@ def _format_diagram_edge_label_latex(label: str) -> str:
         return f"{base_tex}\\; (\\times {m_mult.group(2)})"
     m_aff = re.match(r"^([A-Za-z]+)_?(\d+)\^\((\d+)\)$", label)
     if m_aff:
-        return (
-            f"{m_aff.group(1)}_{{{m_aff.group(2)}}}"
-            f"^{{({m_aff.group(3)})}}"
-        )
+        return f"{m_aff.group(1)}_{{{m_aff.group(2)}}}^{{({m_aff.group(3)})}}"
     m_cartan = re.match(r"^([A-Za-z]+)(\d+)$", label)
     if m_cartan:
         return f"{m_cartan.group(1)}_{{{m_cartan.group(2)}}}"
@@ -288,16 +285,19 @@ class BaseDiagram:
     def _get_quiver_hash(self, quiver: Quiver) -> str:
         """Generate a Weisfeiler--Lehman graph hash for a quiver.
 
+        Ignores `is_rebalancing` history flags so physically identical magnetic
+        quivers reached along different subtraction paths deduplicate cleanly.
+
         Args:
             quiver (Quiver): Quiver theory to hash.
 
         Returns:
             str: Hexadecimal Weisfeiler--Lehman graph hash.
         """
-        return quiver.get_wl_hash(include_rebalancing=True)
+        return quiver.get_wl_hash(include_rebalancing=False)
 
     def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
-        """Check whether two quivers are isomorphic.
+        """Check whether two quivers are isomorphic ignoring `is_rebalancing`.
 
         Args:
             quiver1 (Quiver): First quiver theory.
@@ -306,7 +306,7 @@ class BaseDiagram:
         Returns:
             bool: True if the two quivers are topologically isomorphic.
         """
-        return quiver1.is_isomorphic(quiver2, include_rebalancing=True)
+        return quiver1.is_isomorphic(quiver2, include_rebalancing=False)
 
     def _find_existing_node(self, quiver: Quiver) -> int | None:
         """Searches for an existing node ID isomorphic to `quiver`.
@@ -625,6 +625,11 @@ class BaseDiagram:
             for u, v, d in self.graph.edges(data=True)
             if d.get("style", "solid") == "dashed"
         ]
+        both_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") == "both"
+        ]
 
         if solid_edges:
             nx.draw_networkx_edges(
@@ -646,13 +651,72 @@ class BaseDiagram:
                 style="dashed",
                 ax=ax,
             )
+        if both_edges:
+            nx.draw_networkx_edges(
+                self.graph,
+                pos,
+                edgelist=both_edges,
+                arrowstyle="->",
+                arrowsize=20,
+                style="solid",
+                connectionstyle="arc3,rad=0.14",
+                ax=ax,
+            )
+            nx.draw_networkx_edges(
+                self.graph,
+                pos,
+                edgelist=both_edges,
+                arrowstyle="->",
+                arrowsize=20,
+                style="dashed",
+                connectionstyle="arc3,rad=-0.14",
+                ax=ax,
+            )
         edge_labels = {
             (u, v): ", ".join(sort_algebra_labels(d.get("types", [])))
             for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") != "both"
         }
-        nx.draw_networkx_edge_labels(
-            self.graph, pos, edge_labels=edge_labels, ax=ax
-        )
+        if edge_labels:
+            nx.draw_networkx_edge_labels(
+                self.graph, pos, edge_labels=edge_labels, ax=ax
+            )
+        for u, v in both_edges:
+            d = self.graph.get_edge_data(u, v) or {}
+            kp_raw = d.get("kp_types") or d.get("types", [])
+            q_raw = d.get("quotient_types") or d.get("types", [])
+            kp_lbl = ", ".join(sort_algebra_labels(kp_raw))
+            q_lbl = ", ".join(sort_algebra_labels(q_raw))
+            xu, yu = pos[u]
+            xv, yv = pos[v]
+            dx, dy = xv - xu, yv - yu
+            mx, my = 0.5 * (xu + xv), 0.5 * (yu + yv)
+            lbl_bbox = {
+                "boxstyle": "round,pad=0.15",
+                "fc": "white",
+                "ec": "none",
+                "alpha": 0.85,
+            }
+            if kp_lbl:
+                ax.text(
+                    mx + 0.07 * dy,
+                    my - 0.07 * dx,
+                    kp_lbl,
+                    ha="center",
+                    va="center",
+                    fontsize=10,
+                    bbox=lbl_bbox,
+                )
+            if q_lbl:
+                ax.text(
+                    mx - 0.07 * dy,
+                    my + 0.07 * dx,
+                    q_lbl,
+                    ha="center",
+                    va="center",
+                    fontsize=10,
+                    bbox=lbl_bbox,
+                )
 
         if draw_quivers:
             for node_id, p in pos.items():
@@ -1023,9 +1087,46 @@ class BaseDiagram:
         for u, v, d in self.graph.edges(data=True):
             if u not in pos or v not in pos:
                 continue
+            edge_style = d.get("style", "solid")
+            if edge_style == "both":
+                kp_raw = sort_algebra_labels(
+                    d.get("kp_types") or d.get("types", [])
+                )
+                q_raw = sort_algebra_labels(
+                    d.get("quotient_types") or d.get("types", [])
+                )
+                kp_tex = ", ".join(
+                    _format_diagram_edge_label_latex(t) for t in kp_raw
+                )
+                q_tex = ", ".join(
+                    _format_diagram_edge_label_latex(t) for t in q_raw
+                )
+                kp_style = "->, >=stealth, thick, bend left=18"
+                q_style = "->, >=stealth, thick, dashed, bend right=18"
+                if kp_tex:
+                    lines.append(
+                        f"    \\draw[{kp_style}] (Q{u}) to "
+                        "node[midway, left] "
+                        f"{{$\\\\scriptstyle {kp_tex}$}} (Q{v});".replace(
+                            "\\\\", "\\"
+                        )
+                    )
+                else:
+                    lines.append(f"    \\draw[{kp_style}] (Q{u}) to (Q{v});")
+                if q_tex:
+                    lines.append(
+                        f"    \\draw[{q_style}] (Q{u}) to "
+                        "node[midway, right] "
+                        f"{{$\\\\scriptstyle {q_tex}$}} (Q{v});".replace(
+                            "\\\\", "\\"
+                        )
+                    )
+                else:
+                    lines.append(f"    \\draw[{q_style}] (Q{u}) to (Q{v});")
+                continue
             style_str = (
                 "->, >=stealth, thick, dashed"
-                if d.get("style", "solid") == "dashed"
+                if edge_style == "dashed"
                 else "->, >=stealth, thick"
             )
             raw_types = sort_algebra_labels(d.get("types", []))

@@ -519,7 +519,9 @@ class QuotientQuivers:
             algebra=eff_alg,
             orthosymplectic=self.orthosymplectic,
         )
-        seen_hashes: set[str] | None = set() if self.unique else None
+        seen_hashes: set[tuple[str, str]] | None = (
+            set() if self.unique else None
+        )
         need_hb = self.min_hb is not None or self.max_hb is not None
         need_cb = self.min_cb is not None or self.max_cb is not None
         for name, q in raw_items:
@@ -538,7 +540,12 @@ class QuotientQuivers:
                 if self.max_cb is not None and cb > self.max_cb:
                     continue
             if seen_hashes is not None:
-                h = q.get_wl_hash(include_rebalancing=True)
+                fam_key = (
+                    "OS"
+                    if self.orthosymplectic
+                    else Quiver._classify_quotient_token(name)
+                )
+                h = (fam_key, q.get_wl_hash(include_rebalancing=True))
                 if h in seen_hashes:
                     continue
                 seen_hashes.add(h)

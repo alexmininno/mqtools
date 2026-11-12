@@ -8,7 +8,7 @@ classical, and orthosymplectic hyper-Kahler quotient subtractions.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..quiver import Quiver
@@ -67,7 +67,7 @@ def subquivers(
 
 def available_subtractions(
     quiver: Quiver | str,
-    rank_limit: int | None = 10,
+    rank_limit: int | None = None,
     algebra: str | list[str] | None = None,
     keep_connected: bool = False,
     *,
@@ -79,7 +79,8 @@ def available_subtractions(
     Args:
         quiver (Quiver | str): Parent magnetic quiver or linear quiver string.
         rank_limit (int | None): Maximum Cartan rank of affine templates to
-            consider. If `None`, scales to `max(10, quiver.n)`. Defaults to 10.
+            consider. If `None`, scales to `max(10, quiver.n)`. Defaults to
+            `None`.
         algebra (str | list[str] | None): Optional algebra family or slice
             filter (e.g. `"E"`, `"D6^(1)"`). Defaults to `None`.
         keep_connected (bool): If `True`, retain only subtractions that keep
@@ -106,7 +107,7 @@ def available_subtractions(
 def subtract_quiver(
     quiver: Quiver | str,
     target: Any = None,
-    rank_limit: int | None = 10,
+    rank_limit: int | None = None,
     algebra: str | list[str] | None = None,
     keep_connected: bool = False,
     *,
@@ -127,8 +128,8 @@ def subtract_quiver(
             slice name (e.g. `"e8"`, `"D6^(1)"`), match index, template
             `Quiver`, mapping `dict`, or `SubtractionMatch`. If `None`, returns
             all `(slice_name, child_quiver)` pairs.
-        rank_limit (int | None): Maximum rank of affine templates. Defaults to
-            10.
+        rank_limit (int | None): Maximum rank of affine templates. If `None`,
+            scales to `max(10, quiver.n)`. Defaults to `None`.
         algebra (str | list[str] | None): Optional algebra filter when `target`
             is `None`. Defaults to `None`.
         keep_connected (bool): If `True`, retain only connected results.
@@ -176,6 +177,8 @@ def available_deformations(
     templates: Any = None,
     fi_only: bool = False,
     freeze_rebalancing: bool = False,
+    allow_bad_quivers: bool = False,
+    allow_bad_leaves: bool = False,
 ) -> SubtractionMatchList:
     """Return all valid Higgs-branch-preserving deformations on `quiver`.
 
@@ -201,6 +204,10 @@ def available_deformations(
         freeze_rebalancing (bool): If `True`, freeze prior rebalancing nodes
             (`is_rebalancing=True`) during matching and `U(m)` excess
             restoration. Defaults to `False`.
+        allow_bad_quivers (bool): When `check_hb=True`, if `False`, return an
+            empty list when `quiver` is `"Bad"`. Defaults to `False`.
+        allow_bad_leaves (bool): When `check_hb=True`, if `False`, discard
+            candidate results classified as `"Bad"`. Defaults to `False`.
 
     Returns:
         SubtractionMatchList: List of valid 5-tuple `SubtractionMatch` items.
@@ -216,6 +223,8 @@ def available_deformations(
         templates=templates,
         fi_only=fi_only,
         freeze_rebalancing=freeze_rebalancing,
+        allow_bad_quivers=allow_bad_quivers,
+        allow_bad_leaves=allow_bad_leaves,
     )
 
 
@@ -232,16 +241,17 @@ def deform_quiver(
     template: Quiver | None = None,
     mapping: dict[int, int] | None = None,
     templates: Any = None,
-    fi_nodes: Sequence[int] | None = None,
+    fi_nodes: Sequence[int] | Mapping[int, int] | None = None,
     fi_only: bool = False,
     freeze_rebalancing: bool = False,
+    return_all: bool = False,
     warn: bool = True,
-) -> Quiver | None | list[tuple[str, int, Quiver]]:
+) -> Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]:
     """Apply a scaled quiver deformation or multi-node FI flow to `quiver`.
 
     Supports finite and affine Dynkin transitions, arbitrary user-supplied
     (non-necessarily-good) template subtractions rebalanced by `U(m)`, and
-    2-, 3-, or 4-node Fayet--Iliopoulos (FI) deformations via `fi_nodes`.
+    multi-node Fayet--Iliopoulos (FI) deformations via `fi_nodes`.
 
     Args:
         quiver (Quiver | str): Parent magnetic quiver or linear quiver string.
@@ -268,21 +278,26 @@ def deform_quiver(
             when `target` is a template `Quiver`. Defaults to `None`.
         templates (Any): Optional custom template catalog when `target` is
             `None`. Defaults to `None`.
-        fi_nodes (Sequence[int] | None): Sequence of 2, 3, or 4 active unitary
-            gauge node indices carrying non-zero FI parameters. Defaults to
-            `None`.
+        fi_nodes (Sequence[int] | Mapping[int, int] | None): Sequence of `>= 2`
+            active unitary gauge node indices, or `{node_idx: zeta_i}` mapping
+            with `sum_i N_i * zeta_i == 0`. Defaults to `None`.
         fi_only (bool): If `True`, restrict built-in searches strictly to
             finite (non-good) FI templates. Defaults to `False`.
         freeze_rebalancing (bool): If `True`, freeze prior rebalancing nodes
             (`is_rebalancing=True`) during matching and `U(m)` excess
             restoration. Defaults to `False`.
+        return_all (bool): When `fi_nodes` is provided, if `True`, return
+            `list[Quiver]` containing all non-isomorphic extremal FI branches.
+            Defaults to `False`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
             (`UserWarning`) notices when `U(m)` rebalancing encounters
-            non-divisible excess differences. Defaults to `True`.
+            non-divisible excess differences or a quotient group token is
+            passed to `deform_quiver`. Defaults to `True`.
 
     Returns:
-        Quiver | None | list[tuple[str, int, Quiver]]: Deformed `Quiver` when
-        `target` or `fi_nodes` is provided, or list of
+        Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]: Deformed
+        `Quiver` (or `list[Quiver]` when `return_all=True`) when `target` or
+        `fi_nodes` is provided, or list of
         `(algebra_name, multiplicity, deformed_quiver)` triples otherwise.
     """
     q = _coerce_quiver(quiver)
@@ -300,6 +315,7 @@ def deform_quiver(
         fi_nodes=fi_nodes,
         fi_only=fi_only,
         freeze_rebalancing=freeze_rebalancing,
+        return_all=return_all,
         warn=warn,
     )
 

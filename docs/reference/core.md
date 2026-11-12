@@ -151,6 +151,7 @@ Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver
 #### Factory Classmethods
 
 - **`Quiver.from_string(quiver_str: str, *, strict: bool = False) -> Quiver`** (alias: `Quiver.from_str`)
+- **`Quiver.from_dynkin(algebra: str | tuple[str, int], n: int | None = None, *, affine: bool = True, k: int = 1, unit_ranks: bool = False) -> Quiver`**
 - **`Quiver.from_adjacency(adj_matrix: Sequence[Sequence[Any]], nodes: Sequence[Any], *, strict: bool = False, graph_type: str = "A") -> Quiver`**
 - **`Quiver.t_rho_sigma(rho=None, sigma=None, algebra="SU", n=None, framed=True) -> Quiver`**
 - **`Quiver.t_su(rho, sigma=None, *, n=None) -> Quiver`**
@@ -173,6 +174,7 @@ Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver
 - **`q.unframe(decouple_node: int | None = None) -> Quiver`**: Map a framed unitary quiver to its unframed Crawley-Boevey form by absorbing all flavor nodes into a single $\mathrm{U}(1)$ gauge node with edge weights $w f_i$ (or convert a single flavor node `decouple_node` into a gauge node).
 - **`q.reset_rebalancing(inplace: bool = False) -> Quiver`**: Clear `is_rebalancing` flags on all nodes.
 - **`q.compute_connection() -> int`**: Assign component cluster IDs and return the number of connected components `q.ncc`.
+- **`q.connected_components() -> list[Quiver]`**: Decompose `q` into a list of standalone connected-component `Quiver` instances (preserving node metadata, edges, and induced hyperedges).
 - **`q.is_star_shaped() -> bool`**, **`q.find_center_node() -> int | None`**, **`q.get_legs_lengths() -> list[int]`**, **`q.is_e_shaped(algebra: str) -> bool`**, **`q.is_scaled_affine() -> bool`**, **`q.get_generating_partitions() -> list[list[int]]`** (`q.generating_partitions`).
 - **`q.get_wl_hash(include_rebalancing: bool = True) -> str`**, **`q.is_isomorphic(other: Quiver, include_rebalancing: bool = True) -> bool`**, **`q.equals(other: Quiver, up_to_isomorphism: bool = True) -> bool`**.
 - **`q.get_symmetries()`** (`q.symmetries`) $\to$ `SymmetryGroup`, **`q.get_subgroups()`** / **`q.find_all_subgroups()`** (`q.subgroups`) $\to$ `SubgroupList`.
@@ -212,10 +214,11 @@ mqtools.dynkin_quiver(
     *,
     affine: bool = False,
     k: int = 1,
+    unit_ranks: bool = False,
 ) -> Quiver
 ```
 
-Construct a finite (`affine=False`) or untwisted affine (`affine=True`) Dynkin quiver for `algebra`. Accepts Cartan strings (`"A3"`, `"B3"`, `"C3"`, `"D4"`, `"E6"`, `"E7"`, `"E8"`, `"F4"`, `"G2"`), `(series, rank)` tuples, or physics group labels (`"SU(4)"`, `"SO(8)"`, `"SO(7)"`, `"USp(6)"`). Node ranks are multiplied by the integer scaling factor $k \ge 1$.
+Construct a finite (`affine=False`) or untwisted affine (`affine=True`) Dynkin quiver for `algebra`. Accepts Cartan strings (`"A3"`, `"B3"`, `"C3"`, `"D4"`, `"E6"`, `"E7"`, `"E8"`, `"F4"`, `"G2"`), `(series, rank)` tuples, or physics group labels (`"SU(4)"`, `"SO(8)"`, `"SO(7)"`, `"USp(6)"`). Node ranks are multiplied by the integer scaling factor $k \ge 1$ (and set to uniform $1 \cdot k$ across all finite Dynkin nodes when `unit_ranks=True`).
 
 ---
 

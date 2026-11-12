@@ -1110,7 +1110,7 @@ def plot_quiver(
     for txt in lbl_artists.values():
         txt.set_zorder(4)
 
-    from .physics import _unpack_edge_channels, _unpack_edge_weight
+    from .physics import _unpack_edge_channels
 
     edge_labels: dict[tuple[int, int], Any] = {}
     for u, v, d in quiver.graph.edges(data=True):
@@ -1129,9 +1129,7 @@ def plot_quiver(
                     for m, qu, qv in channels
                 )
             else:
-                mult, q_u, q_v = _unpack_edge_weight(
-                    w, u, v, nu.is_flavor, nv.is_flavor
-                )
+                mult, q_u, q_v = channels[0] if channels else (0, 1, 1)
                 if (q_u, q_v) != (1, 1):
                     if len(w) == 2 and q_v == 1:
                         edge_labels[(u, v)] = str(q_u)

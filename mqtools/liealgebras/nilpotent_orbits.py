@@ -7,7 +7,9 @@ decompositions.
 """
 
 import re
+from collections.abc import Sequence
 
+import networkx as nx
 import numpy as np
 
 from ..utils import dual_partition
@@ -463,6 +465,269 @@ EXCEPTIONAL_ORBITS: dict[str, dict[str, dict[str, object]]] = {
 }
 
 
+# Covering relations (u, v) from higher-dimensional orbit u to covered orbit v
+# in the Bala--Carter closure Hasse diagrams of G2, F4, E6, E7, and E8
+# (Spaltenstein, Lecture Notes in Math. 946, pp. 247--255).
+_EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
+    "G2": (
+        ("G2", "G2(a1)"),
+        ("G2(a1)", "~A1"),
+        ("~A1", "A1"),
+        ("A1", "0"),
+    ),
+    "F4": (
+        ("F4", "F4(a1)"),
+        ("F4(a1)", "F4(a2)"),
+        ("F4(a2)", "B3"),
+        ("F4(a2)", "C3"),
+        ("B3", "F4(a3)"),
+        ("C3", "F4(a3)"),
+        ("F4(a3)", "C3(a1)"),
+        ("C3(a1)", "B2"),
+        ("C3(a1)", "~A2+A1"),
+        ("B2", "A2+~A1"),
+        ("~A2+A1", "A2+~A1"),
+        ("~A2+A1", "~A2"),
+        ("A2+~A1", "A2"),
+        ("A2", "A1+~A1"),
+        ("~A2", "A1+~A1"),
+        ("A1+~A1", "~A1"),
+        ("~A1", "A1"),
+        ("A1", "0"),
+    ),
+    "E6": (
+        ("E6", "E6(a1)"),
+        ("E6(a1)", "D5"),
+        ("D5", "E6(a3)"),
+        ("E6(a3)", "A5"),
+        ("E6(a3)", "D5(a1)"),
+        ("A5", "A4+A1"),
+        ("D5(a1)", "A4+A1"),
+        ("D5(a1)", "D4"),
+        ("A4+A1", "A4"),
+        ("A4", "D4(a1)"),
+        ("D4", "D4(a1)"),
+        ("D4(a1)", "A3+A1"),
+        ("A3+A1", "2A2+A1"),
+        ("A3+A1", "A3"),
+        ("2A2+A1", "2A2"),
+        ("2A2+A1", "A2+2A1"),
+        ("A3", "A2+2A1"),
+        ("A2+2A1", "A2+A1"),
+        ("2A2", "A2+A1"),
+        ("A2+A1", "A2"),
+        ("A2", "3A1"),
+        ("3A1", "2A1"),
+        ("2A1", "A1"),
+        ("A1", "0"),
+    ),
+    "E7": (
+        ("E7", "E7(a1)"),
+        ("E7(a1)", "E7(a2)"),
+        ("E7(a2)", "E6"),
+        ("E7(a2)", "E7(a3)"),
+        ("E6", "E6(a1)"),
+        ("E7(a3)", "D6"),
+        ("E7(a3)", "E6(a1)"),
+        ("D6", "E7(a4)"),
+        ("E6(a1)", "E7(a4)"),
+        ("E7(a4)", "A6"),
+        ("E7(a4)", "D5+A1"),
+        ("E7(a4)", "D6(a1)"),
+        ("A6", "E7(a5)"),
+        ("D5+A1", "D5"),
+        ("D5+A1", "E7(a5)"),
+        ("D6(a1)", "D5"),
+        ("D6(a1)", "E7(a5)"),
+        ("D5", "E6(a3)"),
+        ("E7(a5)", "D6(a2)"),
+        ("E7(a5)", "E6(a3)"),
+        ("D6(a2)", "(A5)'"),
+        ("D6(a2)", "A5+A1"),
+        ("D6(a2)", "D5(a1)+A1"),
+        ("E6(a3)", "(A5)'"),
+        ("E6(a3)", "D5(a1)+A1"),
+        ("(A5)'", "A4+A2"),
+        ("A5+A1", "(A5)''"),
+        ("A5+A1", "A4+A2"),
+        ("D5(a1)+A1", "A4+A2"),
+        ("D5(a1)+A1", "D5(a1)"),
+        ("A4+A2", "A4+A1"),
+        ("D5(a1)", "A4+A1"),
+        ("D5(a1)", "D4+A1"),
+        ("A4+A1", "A3+A2+A1"),
+        ("A4+A1", "A4"),
+        ("(A5)''", "A4"),
+        ("D4+A1", "A3+A2+A1"),
+        ("D4+A1", "D4"),
+        ("A3+A2+A1", "A3+A2"),
+        ("A4", "A3+A2"),
+        ("A3+A2", "D4(a1)+A1"),
+        ("D4", "D4(a1)"),
+        ("D4(a1)+A1", "A3+2A1"),
+        ("D4(a1)+A1", "D4(a1)"),
+        ("A3+2A1", "(A3+A1)'"),
+        ("A3+2A1", "(A3+A1)''"),
+        ("D4(a1)", "(A3+A1)'"),
+        ("(A3+A1)'", "2A2+A1"),
+        ("(A3+A1)'", "A3"),
+        ("2A2+A1", "2A2"),
+        ("2A2+A1", "A2+3A1"),
+        ("(A3+A1)''", "2A2"),
+        ("(A3+A1)''", "A3"),
+        ("2A2", "A2+2A1"),
+        ("A2+3A1", "A2+2A1"),
+        ("A3", "A2+2A1"),
+        ("A2+2A1", "A2+A1"),
+        ("A2+A1", "4A1"),
+        ("A2+A1", "A2"),
+        ("4A1", "(3A1)'"),
+        ("4A1", "(3A1)''"),
+        ("A2", "(3A1)'"),
+        ("(3A1)'", "2A1"),
+        ("(3A1)''", "2A1"),
+        ("2A1", "A1"),
+        ("A1", "0"),
+    ),
+    "E8": (
+        ("E8", "E8(a1)"),
+        ("E8(a1)", "E8(a2)"),
+        ("E8(a2)", "E8(a3)"),
+        ("E8(a3)", "E7"),
+        ("E8(a3)", "E8(a4)"),
+        ("E7", "E8(b4)"),
+        ("E8(a4)", "E8(b4)"),
+        ("E8(b4)", "E7(a1)"),
+        ("E8(b4)", "E8(a5)"),
+        ("E7(a1)", "D7"),
+        ("E7(a1)", "E8(b5)"),
+        ("E8(a5)", "D7"),
+        ("E8(a5)", "E8(b5)"),
+        ("D7", "E7(a2)"),
+        ("D7", "E8(a6)"),
+        ("E8(b5)", "E7(a2)"),
+        ("E8(b5)", "E8(a6)"),
+        ("E7(a2)", "D7(a1)"),
+        ("E7(a2)", "E6+A1"),
+        ("E8(a6)", "D7(a1)"),
+        ("D7(a1)", "E7(a3)"),
+        ("D7(a1)", "E8(b6)"),
+        ("E6+A1", "E6"),
+        ("E6+A1", "E7(a3)"),
+        ("E6+A1", "E8(b6)"),
+        ("E7(a3)", "A7"),
+        ("E7(a3)", "D6"),
+        ("E7(a3)", "E6(a1)+A1"),
+        ("E8(b6)", "A7"),
+        ("E8(b6)", "E6(a1)+A1"),
+        ("A7", "D7(a2)"),
+        ("E6(a1)+A1", "D7(a2)"),
+        ("E6(a1)+A1", "E6(a1)"),
+        ("D6", "D5+A2"),
+        ("D7(a2)", "D5+A2"),
+        ("E6", "E6(a1)"),
+        ("D5+A2", "A6+A1"),
+        ("D5+A2", "E7(a4)"),
+        ("E6(a1)", "A6+A1"),
+        ("E6(a1)", "E7(a4)"),
+        ("A6+A1", "A6"),
+        ("E7(a4)", "A6"),
+        ("E7(a4)", "D6(a1)"),
+        ("A6", "E8(a7)"),
+        ("D6(a1)", "D5+A1"),
+        ("D6(a1)", "E8(a7)"),
+        ("D5+A1", "D5"),
+        ("D5+A1", "E7(a5)"),
+        ("E8(a7)", "E7(a5)"),
+        ("E7(a5)", "D6(a2)"),
+        ("E7(a5)", "E6(a3)+A1"),
+        ("D6(a2)", "A5+A1"),
+        ("D6(a2)", "D5(a1)+A2"),
+        ("D6(a2)", "E6(a3)"),
+        ("E6(a3)+A1", "A5+A1"),
+        ("E6(a3)+A1", "D5(a1)+A2"),
+        ("E6(a3)+A1", "E6(a3)"),
+        ("A5+A1", "A4+A3"),
+        ("A5+A1", "A5"),
+        ("A5+A1", "D4+A2"),
+        ("D5(a1)+A2", "A4+A3"),
+        ("D5(a1)+A2", "D4+A2"),
+        ("A4+A3", "A4+A2+A1"),
+        ("D5", "E6(a3)"),
+        ("D4+A2", "A4+A2+A1"),
+        ("D4+A2", "D5(a1)+A1"),
+        ("E6(a3)", "A4+A2+A1"),
+        ("E6(a3)", "A5"),
+        ("E6(a3)", "D5(a1)+A1"),
+        ("A4+A2+A1", "A4+A2"),
+        ("A5", "A4+A2"),
+        ("D5(a1)+A1", "A4+A2"),
+        ("D5(a1)+A1", "D5(a1)"),
+        ("A4+A2", "A4+2A1"),
+        ("A4+2A1", "2A3"),
+        ("A4+2A1", "A4+A1"),
+        ("D5(a1)", "2A3"),
+        ("D5(a1)", "A4+A1"),
+        ("D5(a1)", "D4+A1"),
+        ("2A3", "D4(a1)+A2"),
+        ("A4+A1", "A4"),
+        ("A4+A1", "D4(a1)+A2"),
+        ("D4(a1)+A2", "A3+A2+A1"),
+        ("D4+A1", "A3+A2+A1"),
+        ("D4+A1", "D4"),
+        ("A3+A2+A1", "A3+A2"),
+        ("A4", "A3+A2"),
+        ("A3+A2", "D4(a1)+A1"),
+        ("D4(a1)+A1", "A3+2A1"),
+        ("D4(a1)+A1", "D4(a1)"),
+        ("A3+2A1", "2A2+2A1"),
+        ("A3+2A1", "A3+A1"),
+        ("2A2+2A1", "2A2+A1"),
+        ("D4", "D4(a1)"),
+        ("D4(a1)", "A3+A1"),
+        ("A3+A1", "2A2+A1"),
+        ("A3+A1", "A3"),
+        ("2A2+A1", "2A2"),
+        ("2A2", "A2+3A1"),
+        ("A2+3A1", "A2+2A1"),
+        ("A3", "A2+2A1"),
+        ("A2+2A1", "A2+A1"),
+        ("A2+A1", "4A1"),
+        ("A2+A1", "A2"),
+        ("4A1", "3A1"),
+        ("A2", "3A1"),
+        ("3A1", "2A1"),
+        ("2A1", "A1"),
+        ("A1", "0"),
+    ),
+}
+
+_EXCEPTIONAL_CLOSURE_GRAPHS: dict[str, nx.DiGraph] = {}
+
+
+def _get_exceptional_closure_graph(canon_algebra: str) -> nx.DiGraph:
+    """Return cached transitive-reduction closure Hasse diagram for G2..E8.
+
+    Args:
+        canon_algebra (str): Canonical exceptional Lie algebra label (`"G2"`,
+            `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
+
+    Returns:
+        nx.DiGraph: Directed closure Hasse diagram with edges `(u, v)` from
+        higher-dimensional orbit `u` to covered orbit `v`.
+    """
+    cached = _EXCEPTIONAL_CLOSURE_GRAPHS.get(canon_algebra)
+    if cached is not None:
+        return cached
+
+    g = nx.DiGraph()
+    for orb in NilpotentOrbitCatalog.get_orbits(canon_algebra):
+        g.add_node(orb.label, dim=orb.dim, orbit=orb)
+    g.add_edges_from(_EXCEPTIONAL_CLOSURE_COVERS.get(canon_algebra, ()))
+    _EXCEPTIONAL_CLOSURE_GRAPHS[canon_algebra] = g
+    return g
+
+
 def _parse_classical_orbit_spec(
     label_or_partition: str | list[int] | tuple[int, ...],
     spinor: str | int | None = None,
@@ -790,6 +1055,49 @@ class NilpotentOrbit:
                 dual_alg, dual_part, spinor=dual_sp
             )
         return NilpotentOrbitCatalog.get_orbit(dual_alg, dual_part)
+
+    def dominates(self, other: "NilpotentOrbit") -> bool:
+        """Return True if the Zariski closure of `self` contains `other`.
+
+        For classical Lie algebras (`A_r`, `B_r`, `C_r`, `D_r`), evaluates the
+        Gerstenhaber--Hesselink partition dominance partial order (Collingwood
+        and McGovern, Theorem 6.2.5), requiring matching spinor branch labels
+        (`"I"` vs `"II"`) when comparing equal very-even `D_{2k}` partitions.
+        For exceptional Lie algebras (`G2`, `F4`, `E6`, `E7`, `E8`), checks
+        reachability in Spaltenstein's Bala--Carter closure Hasse diagram.
+
+        Args:
+            other (NilpotentOrbit): Candidate nilpotent orbit in the same Lie
+                algebra.
+
+        Returns:
+            bool: True when `other` lies in the Zariski closure of `self`.
+
+        Raises:
+            TypeError: If `other` is not a `NilpotentOrbit` instance.
+            ValueError: If `self.algebra` and `other.algebra` differ.
+        """
+        if not isinstance(other, NilpotentOrbit):
+            raise TypeError(
+                f"Expected NilpotentOrbit instance, got {type(other).__name__}."
+            )
+        if self.algebra != other.algebra:
+            raise ValueError(
+                f"Cannot compare nilpotent orbits from different algebras: "
+                f"{self.algebra!r} vs {other.algebra!r}."
+            )
+        if self == other:
+            return True
+        if self.dim <= other.dim:
+            return False
+        if self.partition is not None and other.partition is not None:
+            from ..generation.t_rho_sigma import dominates_partition
+
+            return dominates_partition(self.partition, other.partition)
+        cls_graph = _get_exceptional_closure_graph(self.algebra)
+        if self.label not in cls_graph or other.label not in cls_graph:
+            return False
+        return bool(nx.has_path(cls_graph, self.label, other.label))
 
     def weighted_dynkin_diagram(self, slansky: bool = False) -> list[int]:
         """Returns weighted Dynkin diagram in Bourbaki or Slansky basis.
@@ -1769,6 +2077,78 @@ class NilpotentOrbitCatalog:
         """
         orb = cls.get_orbit(algebra, label_or_partition, spinor=spinor)
         return orb.branch_sl2_irrep(highest_weight, slansky=slansky)
+
+    @classmethod
+    def closure_hasse_diagram(
+        cls,
+        algebra: str | RootSpace,
+        *,
+        root_orbit: str | Sequence[int] | NilpotentOrbit | None = None,
+        min_dim: int = 0,
+    ) -> nx.DiGraph:
+        """Build the transitive-reduction closure Hasse diagram of `algebra`.
+
+        Vertices are keyed by `NilpotentOrbit.label` with node attributes
+        `dim` (complex orbit dimension) and `orbit` (`NilpotentOrbit`), and
+        directed edges `(u, v)` run from higher-dimensional orbit `u` to each
+        immediately covered orbit `v` in its Zariski closure.
+
+        Args:
+            algebra (str | RootSpace): Classical or exceptional Lie algebra
+                identifier.
+            root_orbit (str | Sequence[int] | NilpotentOrbit | None, optional):
+                Optional upper-bound nilpotent orbit restricting the diagram
+                to the closure `{O' : O' <= root_orbit}`. Defaults to `None`
+                (full nilpotent cone).
+            min_dim (int, optional): Minimum complex orbit dimension retained
+                in the diagram (useful for truncated Slodowy slices). Defaults
+                to `0`.
+
+        Returns:
+            nx.DiGraph: Directed acyclic covering graph of nilpotent orbit
+            closures.
+        """
+        canon = _canonicalize_orbit_algebra(algebra)
+        root = (
+            cls.get_orbit(canon, root_orbit) if root_orbit is not None else None
+        )
+        min_d = int(min_dim)
+        fam = canon[0].upper()
+
+        if fam in ("G", "F", "E"):
+            base_g = _get_exceptional_closure_graph(canon)
+            if root is None and min_d <= 0:
+                return base_g.copy()
+            kept = [
+                lbl
+                for lbl, data in base_g.nodes(data=True)
+                if data["dim"] >= min_d
+                and (root is None or root.dominates(data["orbit"]))
+            ]
+            return base_g.subgraph(kept).copy()
+
+        orbs = [
+            orb
+            for orb in cls.get_orbits(canon)
+            if orb.dim >= min_d and (root is None or root.dominates(orb))
+        ]
+        raw = nx.DiGraph()
+        for orb in orbs:
+            raw.add_node(orb.label, dim=orb.dim, orbit=orb)
+        for o1 in orbs:
+            for o2 in orbs:
+                if o1.dim > o2.dim and o1.dominates(o2):
+                    raw.add_edge(o1.label, o2.label)
+        tr = nx.transitive_reduction(raw)
+        out = nx.DiGraph()
+        for lbl in raw.nodes():
+            out.add_node(
+                lbl,
+                dim=raw.nodes[lbl]["dim"],
+                orbit=raw.nodes[lbl]["orbit"],
+            )
+        out.add_edges_from(tr.edges())
+        return out
 
 
 def nilpotent_orbits(algebra: str | RootSpace) -> NilpotentOrbitList:

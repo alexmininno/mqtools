@@ -76,6 +76,8 @@ class SubQuiver(Quiver):
                     is_rebalancing=parent_node_data.is_rebalancing,
                     algebra=parent_node_data.algebra,
                     epsilon=parent_node_data.epsilon,
+                    global_form=parent_node_data.global_form,
+                    discrete_theta=parent_node_data.discrete_theta,
                 )
             )
 
@@ -88,12 +90,25 @@ class SubQuiver(Quiver):
                 )
 
         super().__init__(new_nodes, new_edges, graph_type=quiver.graph_type)
+        induced_hes = [
+            {
+                **he,
+                "nodes": tuple(
+                    self.parent_to_local[u] for u in he["nodes"]
+                ),
+            }
+            for he in quiver.hyperedges
+            if all(u in self.parent_to_local for u in he["nodes"])
+        ]
+        if induced_hes:
+            self.graph.graph["hyperedges"] = induced_hes
+            self.compute_excess()
 
     def get_quiver(self, ranks: int | list[int] | None = None) -> Quiver:
         """Convert the subgraph into a standalone `Quiver`.
 
-        By default, preserves the node ranks, algebras, parities, and flavor
-        flags from the parent quiver.
+        By default, preserves the node ranks, algebras, parities, flavor
+        flags, and induced multi-node hyperedges from the parent quiver.
 
         Args:
             ranks (int | list[int] | None, optional): New ranks to assign to
@@ -135,6 +150,8 @@ class SubQuiver(Quiver):
                 is_rebalancing=parent_node_data.is_rebalancing,
                 algebra=parent_node_data.algebra,
                 epsilon=parent_node_data.epsilon,
+                global_form=parent_node_data.global_form,
+                discrete_theta=parent_node_data.discrete_theta,
             )
             new_nodes.append(new_node)
 
@@ -143,7 +160,19 @@ class SubQuiver(Quiver):
             if u in mapping and v in mapping:
                 weight = data.get("weight", 1)
                 new_edges.append((mapping[u], mapping[v], weight))
-        return Quiver(new_nodes, new_edges, graph_type=self.quiver.graph_type)
+        out = Quiver(new_nodes, new_edges, graph_type=self.quiver.graph_type)
+        induced_hes = [
+            {
+                **he,
+                "nodes": tuple(mapping[u] for u in he["nodes"]),
+            }
+            for he in self.quiver.hyperedges
+            if all(u in mapping for u in he["nodes"])
+        ]
+        if induced_hes:
+            out.graph.graph["hyperedges"] = induced_hes
+            out.compute_excess()
+        return out
 
     def __repr__(self) -> str:
         """Return a concise summary string of the subquiver.

@@ -252,6 +252,9 @@ def _unpack_edge_channels(
     Returns:
         list[tuple[int, int, int]]: List of unpacked `(multiplicity, q_u, q_v)`
         tuples aligned with endpoints `u` and `v`.
+
+    Raises:
+        ValueError: If `w` is a scalar tuple whose length is neither 2 nor 3.
     """
     if u == v:
         return [
@@ -271,7 +274,12 @@ def _unpack_edge_channels(
         return out
     if not isinstance(w, (tuple, list)):
         return [(int(w), 1, 1)]
-    if len(w) >= 3:
+    if len(w) > 3 or len(w) < 2:
+        raise ValueError(
+            f"Malformed edge weight tuple {w!r} of length {len(w)}; "
+            "expected length 2 or 3, or nested channel tuples."
+        )
+    if len(w) == 3:
         mult, q0, q1 = int(w[0]), int(w[1]), int(w[2])
         if u > v:
             q0, q1 = q1, q0
@@ -316,12 +324,24 @@ def _unpack_edge_weight(
     Returns:
         tuple[int, int, int]: Unpacked `(multiplicity, q_u, q_v)` tuple
         aligned with endpoints `u` and `v`.
+
+    Raises:
+        ValueError: If `w` contains multiple hypermultiplet channels with
+            distinct `(q_u, q_v)` charge pairs that cannot be collapsed into a
+            single `(multiplicity, q_u, q_v)` tuple.
     """
     channels = _unpack_edge_channels(w, u, v, is_u_flavor, is_v_flavor)
     if not channels:
         return 0, 1, 1
     if len(channels) == 1:
         return channels[0]
+    charge_pairs = {(c[1], c[2]) for c in channels}
+    if len(charge_pairs) > 1:
+        raise ValueError(
+            f"Edge ({u}, {v}) carries multiple channels with distinct "
+            f"charges {sorted(charge_pairs)}; use _unpack_edge_channels() "
+            "instead of _unpack_edge_weight()."
+        )
     return sum(c[0] for c in channels), channels[0][1], channels[0][2]
 
 

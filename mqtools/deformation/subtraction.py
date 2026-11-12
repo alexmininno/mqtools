@@ -6,10 +6,13 @@ gauge balance via node rebalancing rules on spectator nodes.
 
 import copy
 from collections.abc import Generator
+from fractions import Fraction
+from typing import Any
 
 import networkx as nx
 
 from ..liealgebras.properties import canonicalize_algebra
+from ..physics import _compute_gauge_lacing_ratios
 from ..quiver import Quiver, QuiverNode
 from ..utils import sort_algebra_labels
 from .base import (
@@ -62,7 +65,7 @@ class QuiverSubtraction(BaseDeformer):
 
     def _iter_subtractions(
         self,
-        rank_limit: int | None = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
         *,
@@ -81,7 +84,7 @@ class QuiverSubtraction(BaseDeformer):
         Args:
             rank_limit (int | None, optional): Maximum algebra rank considered
                 when generating affine Dynkin templates. If `None`, scales to
-                `max(10, self.quiver.n)`. Defaults to 10.
+                `max(10, self.quiver.n)`. Defaults to `None`.
             algebra (str | list[str] | None, optional): Specific algebra label
                 or list of labels to restrict the template search. Defaults to
                 `None`.
@@ -190,8 +193,12 @@ class QuiverSubtraction(BaseDeformer):
         while size <= max_t_n and current_layer:
             next_layer: list[frozenset[int]] = []
             for nodes_subset in current_layer:
-                if size >= min_t_n and any(
-                    not g.nodes[i]["data"].is_rebalancing for i in nodes_subset
+                if size >= min_t_n and (
+                    size >= 2
+                    or any(
+                        not g.nodes[i]["data"].is_rebalancing
+                        for i in nodes_subset
+                    )
                 ):
                     sub_view = g.subgraph(nodes_subset)
                     sub_sig = (
@@ -214,9 +221,11 @@ class QuiverSubtraction(BaseDeformer):
                                 for q_idx, t_idx in mapping.items():
                                     q_data = g.nodes[q_idx]["data"]
                                     t_data = template.graph.nodes[t_idx]["data"]
+                                    if q_data.algebra != t_data.algebra:
+                                        valid_ranks = False
+                                        break
                                     if t_is_os and (
-                                        q_data.algebra != t_data.algebra
-                                        or q_data.N < t_data.N
+                                        q_data.N < t_data.N
                                         or (q_data.N - t_data.N) % 2 != 0
                                     ):
                                         valid_ranks = False
@@ -276,7 +285,7 @@ class QuiverSubtraction(BaseDeformer):
 
     def find_subtractions(
         self,
-        rank_limit: int | None = 10,
+        rank_limit: int | None = None,
         algebra: str | list[str] | None = None,
         keep_connected: bool = False,
         *,
@@ -302,7 +311,7 @@ class QuiverSubtraction(BaseDeformer):
         Args:
             rank_limit (int | None): The maximum rank size of templates to
                 consider. If `None`, scales to `max(10, self.quiver.n)`.
-                Defaults to 10.
+                Defaults to `None`.
             algebra (str | list[str] | None, optional): Specific algebra
                 families or slice names to search for.
             keep_connected (bool): If True, only retain subtractions that do
@@ -328,7 +337,12 @@ class QuiverSubtraction(BaseDeformer):
         )
 
     def _rebalance(
-        self, quiver: Quiver, remaining_nodes: list[int], original_excess: dict
+        self,
+        quiver: Quiver,
+        remaining_nodes: list[int],
+        original_excess: dict,
+        *,
+        pre_ratios: dict[int, Fraction] | None = None,
     ) -> None:
         """Restores the excess invariants of the nodes surviving subtraction.
 
@@ -337,13 +351,11 @@ class QuiverSubtraction(BaseDeformer):
         remaining nodes. A new rebalancing gauge node is introduced to strictly
         restore this original excess configuration.
 
-        The chosen gauge algebra depends on the overarching structure of the
-        parent quiver. For standard unitary graphs, the algorithm attaches a
-        U(1) gauge node. For orthosymplectic (OS) quivers undergoing standard
-        Kraft--Procesi transitions, preserving the OS algebra mandates the
-        insertion of a C_1 ~= USp(2) gauge node. The method computes the
-        rank-depleted excess and links weighted edges from the surviving nodes
-        to the rebalancing node such that Delta e_i = 0.
+        For unitary graphs, attaches a long-root U(1) gauge node with directed
+        non-simply-laced charges `(diff, 1, k_i)` toward shorter surviving
+        nodes (`k_i > 1`). For orthosymplectic (OS) quivers, inserts a
+        `C_1 ~= USp(2)` gauge node (`weight = 2 * diff` on surviving `USp`
+        nodes and `weight = diff` on surviving `SO` nodes).
 
         Args:
             quiver (Quiver): The active quiver undergoing subtraction.
@@ -351,36 +363,61 @@ class QuiverSubtraction(BaseDeformer):
                 the subtraction.
             original_excess (dict): A mapping of node indices to their
                 pre-subtraction excess values.
+            pre_ratios (dict[int, Fraction] | None, optional): Pre-subtraction
+                root-length ratios from `_compute_gauge_lacing_ratios`.
+                Defaults to `None`.
         """
-        rebalance_idx = quiver.n
         gauge_nodes = [n for n in self.quiver.nodes if not n.is_flavor]
         is_os = self.quiver.graph_type == "OS" or (
             bool(gauge_nodes)
             and all(n.algebra in ("SO", "USp") for n in gauge_nodes)
         )
-        if is_os:
-            quiver.graph_type = "OS"
-            rebalance_node = QuiverNode(
-                rank=1, algebra="USp", is_rebalancing=True
-            )
-        else:
-            rebalance_node = QuiverNode(
-                rank=1, algebra="U", is_rebalancing=True
-            )
-
-        quiver.graph.add_node(rebalance_idx, data=rebalance_node)
+        live_remaining = [
+            i for i in remaining_nodes if quiver.graph.nodes[i]["data"].rank > 0
+        ]
 
         # Compute current excess after rank subtraction
         quiver.compute_excess()
+        diffs = {
+            i: int(
+                original_excess[i] - quiver.graph.nodes[i]["data"].excess_number
+            )
+            for i in live_remaining
+        }
+        has_positive_diff = any(d > 0 for d in diffs.values())
 
-        # Connect rebalancing node to restore excess
-        for i in remaining_nodes:
-            target = original_excess[i]
-            current = quiver.graph.nodes[i]["data"].excess_number
-            diff = target - current
+        if is_os:
+            quiver.graph_type = "OS"
+            if not has_positive_diff:
+                return
+            rebalance_idx = quiver.n
+            rebalance_node = QuiverNode(
+                rank=1, algebra="USp", is_rebalancing=True
+            )
+            quiver.graph.add_node(rebalance_idx, data=rebalance_node)
+            for i in live_remaining:
+                diff = diffs[i]
+                if diff > 0:
+                    i_alg = quiver.graph.nodes[i]["data"].algebra
+                    edge_w = 2 * diff if i_alg == "USp" else diff
+                    quiver.add_edge(i, rebalance_idx, edge_w)
+            return
 
+        rebalance_idx = quiver.n
+        rebalance_node = QuiverNode(rank=1, algebra="U", is_rebalancing=True)
+        quiver.graph.add_node(rebalance_idx, data=rebalance_node)
+
+        for i in live_remaining:
+            diff = diffs[i]
             if diff > 0:
-                quiver.graph.add_edge(i, rebalance_idx, weight=diff)
+                r_i = (
+                    pre_ratios.get(i, Fraction(1, 1))
+                    if pre_ratios is not None
+                    else Fraction(1, 1)
+                )
+                k_i = int(r_i) if r_i.denominator == 1 and r_i > 1 else 1
+                edge_w_u: Any = diff if k_i == 1 else (diff, 1, k_i)
+                quiver.add_edge(i, rebalance_idx, edge_w_u)
 
     def apply_subtraction(
         self,
@@ -390,7 +427,7 @@ class QuiverSubtraction(BaseDeformer):
         template: Quiver | None = None,
         *,
         mapping: dict[int, int] | None = None,
-        rank_limit: int | None = 10,
+        rank_limit: int | None = None,
         keep_connected: bool = False,
         include_kleinian: bool = False,
     ) -> Quiver:
@@ -422,7 +459,7 @@ class QuiverSubtraction(BaseDeformer):
                 `{q_idx: t_idx}` when `subquiver` is a standalone `Quiver`
                 template. Defaults to `None`.
             rank_limit (int | None): Maximum rank when resolving `subquiver`
-                by `str` or `int`. Defaults to 10.
+                by `str` or `int`. Defaults to `None`.
             keep_connected (bool): Connectivity filter when resolving
                 `subquiver` by `str` or `int`. Defaults to False.
             include_kleinian (bool): If True, include Kleinian `A_{k-1}`
@@ -498,6 +535,8 @@ class QuiverSubtraction(BaseDeformer):
         else:
             raise ValueError(f"Unsupported subtraction target {subquiver!r}.")
 
+        pre_ratios, _, pre_comps = _compute_gauge_lacing_ratios(self.quiver)
+        eff_ratios = pre_ratios if all(c_ok for _, c_ok in pre_comps) else None
         result = copy.deepcopy(self.quiver)
 
         # 1. Rank Subtraction
@@ -521,8 +560,13 @@ class QuiverSubtraction(BaseDeformer):
             for i in remaining_nodes
         }
 
-        # 4. Connect U(1) to restore excess
-        self._rebalance(result, remaining_nodes, original_excess)
+        # 4. Connect rebalancing node to restore excess
+        self._rebalance(
+            result,
+            remaining_nodes,
+            original_excess,
+            pre_ratios=eff_ratios,
+        )
 
         # Cleanup
         result.compute_excess()

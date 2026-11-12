@@ -348,7 +348,8 @@ class SubtractionMatch(tuple):
     def delta_cb(self) -> int | float | None:
         """Return the Coulomb branch dimension drop across this transition.
 
-        Evaluates `parent.dim_cb() - result.dim_cb()`.
+        Evaluates `parent.dim_cb() - branch.dim_cb()` (using the first cone
+        branch for multi-cone quotient unions).
 
         Returns:
             int | float | None: Quaternionic Coulomb branch dimension drop, or
@@ -356,7 +357,11 @@ class SubtractionMatch(tuple):
         """
         if self._deformer is None:
             return None
-        res = self.result
+        if self.mode == "quotient" and len(self.subquivers) > 1:
+            brs = self.branches()
+            res = brs[0] if brs else self.result
+        else:
+            res = self.result
         if res is None:
             return None
         diff = self._deformer.quiver.dim_cb() - res.dim_cb()
@@ -366,7 +371,8 @@ class SubtractionMatch(tuple):
     def delta_hb(self) -> int | float | None:
         """Return the Higgs branch dimension drop across this transition.
 
-        Evaluates `parent.dim_hb() - result.dim_hb()`.
+        Evaluates `parent.dim_hb() - branch.dim_hb()` (using the first cone
+        branch for multi-cone quotient unions).
 
         Returns:
             int | float | None: Quaternionic Higgs branch dimension drop, or
@@ -374,7 +380,11 @@ class SubtractionMatch(tuple):
         """
         if self._deformer is None:
             return None
-        res = self.result
+        if self.mode == "quotient" and len(self.subquivers) > 1:
+            brs = self.branches()
+            res = brs[0] if brs else self.result
+        else:
+            res = self.result
         if res is None:
             return None
         p_hb = _dim_hb(self._deformer.quiver, warn=False)
@@ -431,6 +441,30 @@ class SubtractionMatch(tuple):
         if not kwargs:
             self._result = res
         return res
+
+    def branches(self, **kwargs: Any) -> list[Quiver]:
+        """Return individual cone quivers produced by this subtraction match.
+
+        For multi-cone hyper-Kahler quotient unions, returns one connected
+        `Quiver` per branch instead of packing them into a disjoint union. For
+        single-cone transitions, returns a 1-element list `[result]`.
+
+        Args:
+            **kwargs (Any): Optional keyword arguments forwarded to the parent
+                deformer.
+
+        Returns:
+            list[Quiver]: Evaluated child quiver cones.
+
+        Raises:
+            RuntimeError: If no parent deformer or precomputed result exists.
+        """
+        if self._deformer is not None and hasattr(
+            self._deformer, "apply_branches"
+        ):
+            return list(self._deformer.apply_branches(self, **kwargs))
+        res = self.apply(**kwargs)
+        return [res] if res is not None else []
 
     def __repr__(self) -> str:
         """Return a concise readable summary of the subtraction match.
@@ -828,14 +862,22 @@ class BaseDeformer:
         """
         from ..analysis import _to_directed_charge_graph
 
-        sub_g = _to_directed_charge_graph(
-            getattr(subquiver, "subgraph", subquiver.graph)
-        )
+        raw_sub_g = getattr(subquiver, "subgraph", subquiver.graph)
+        sub_g = _to_directed_charge_graph(raw_sub_g)
         template_g = _to_directed_charge_graph(template.graph)
+        for u in sub_g.nodes():
+            sub_g.nodes[u]["algebra"] = raw_sub_g.nodes[u]["data"].algebra
+        for v in template_g.nodes():
+            template_g.nodes[v]["algebra"] = template.graph.nodes[v][
+                "data"
+            ].algebra
 
         matcher = nx.isomorphism.DiGraphMatcher(
             sub_g,
             template_g,
+            node_match=lambda n1, n2: (
+                n1.get("algebra", "U") == n2.get("algebra", "U")
+            ),
             edge_match=lambda e1, e2: (
                 e1.get("weight", 1) == e2.get("weight", 1)
             ),
@@ -845,18 +887,20 @@ class BaseDeformer:
             yield from matcher.isomorphisms_iter()
 
     def _is_physically_valid(self, subquiver: SubQuiver) -> bool:
-        """Check whether the subquiver contains only gauge nodes and >=1 core.
+        """Check whether the subquiver contains only gauge nodes.
 
         Rejects any subquiver that includes a flavor node (`is_flavor == True`)
-        or consists exclusively of rebalancing gauge nodes
-        (`is_rebalancing == True`) inserted by prior subtractions.
+        or consists of a single isolated rebalancing gauge node
+        (`is_rebalancing == True` with `len == 1`). Multi-node slices spanning
+        rebalancing nodes (such as Kleinian slices between two rebalancing
+        `U(1)` nodes) remain valid.
 
         Args:
             subquiver (SubQuiver): The candidate subquiver to check.
 
         Returns:
-            bool: `True` if every node is a gauge node and at least one node is
-                not a rebalancing node; `False` otherwise.
+            bool: `True` if every node is a gauge node and not a single
+                rebalancing artifact; `False` otherwise.
         """
         has_non_rebalancing = False
         for q_idx in subquiver.node_indices:
@@ -865,7 +909,7 @@ class BaseDeformer:
                 return False
             if not q_node.is_rebalancing:
                 has_non_rebalancing = True
-        return has_non_rebalancing
+        return has_non_rebalancing or len(subquiver.node_indices) >= 2
 
     def _find_external_legs(self) -> list[list[int]]:
         """Trace the gauge subgraph to extract all external gauge legs.

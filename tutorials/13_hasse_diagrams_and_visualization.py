@@ -246,7 +246,9 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 #   (`U(1) =k= U(1)`, $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$).
 # - **Dashed directed edges** ($Q_u \dashrightarrow Q_v$) represent hyper-Kähler
 #   quotient jumps $Q_u /// H$ ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim H$)
-#   activated via `quotients=...`.
+#   activated via `quotients=...` (or `style="both"` with parallel curved
+#   solid + dashed arrows when both KP and quotient transitions connect the
+#   same `(u, v)` pair).
 #
 # For $T[\mathrm{SU}(6)]$, $\mathcal{M}_C$ is the regular nilpotent orbit
 # closure $\overline{\mathcal{O}}_{[6]} \subset \mathfrak{sl}_6$ of quaternionic
@@ -257,23 +259,24 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 #
 # > **Scope, Heuristics & Warnings (`HasseDiagram`)**:
 # >
-# > - **Undecorated single-node rebalancing**: `HasseDiagram` uses
-# >   `QuiverSubtraction` (`arXiv:1803.11205`, `arXiv:1908.04245`); it does not
-# >   yet include decorated quiver subtraction (`arXiv:1909.00667`) or the
-# >   convex-polytope decay and fission algorithm (`arXiv:2312.05304`,
+# > - **Undecorated rebalancing**: `HasseDiagram` uses `QuiverSubtraction`
+# >   (`arXiv:1803.11205`, `arXiv:1908.04245`); it does not yet include
+# >   decorated quiver subtraction (`arXiv:2202.01218`, `arXiv:2209.15016`) or
+# >   the convex-polytope decay and fission algorithm (`arXiv:2312.05304`,
 # >   `arXiv:2401.08757`).
 # > - **Auto-detection of two-node Kleinian slices (`include_kleinian`)**:
 # >   Leaving `include_kleinian=None` in `HasseDiagram.build` auto-enables
-# >   two-node multi-edge $A_{k-1}$ slices only when the input unitary quiver is
-# >   framed (`graph_type == "A"` and non-empty `flavor_nodes`); pass
-# >   `include_kleinian=True` explicitly when starting from an already-unframed
-# >   multi-edge quiver.
-# > - **Dimension-only nilpotent orbit matching (`MqtoolsWarning`)**:
-# >   `hd.identify_nilpotent_orbit(algebra)` matches only the top-leaf complex
-# >   dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ against
-# >   `NilpotentOrbitCatalog` without checking Hasse poset isomorphism or edge
-# >   slice labels, emitting an `MqtoolsWarning` (suppressible via `warn=False`
-# >   or `mute_warnings()`) whenever multiple equidimensional orbits match.
+# >   two-node multi-edge $A_{k-1}$ slices whenever the input unitary quiver is
+# >   framed or already contains integer multi-edges ($w \ge 2$), while
+# >   retaining non-simply-laced slices ($B_n^{(1)}, C_n^{(1)}, F_4^{(1)},
+# >   G_2^{(1)}$) whenever non-simply-laced bonds are present.
+# > - **Poset-aware nilpotent orbit matching (`check_poset=True`)**:
+# >   `hd.identify_nilpotent_orbit(algebra, check_poset=True)` matches the
+# >   top-leaf complex dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ against
+# >   `NilpotentOrbitCatalog` and disambiguates equidimensional orbits via
+# >   dimension-graded KP closure poset (and $A_r$ slice-label) isomorphism,
+# >   emitting an `MqtoolsWarning` only when `check_poset=False` or when
+# >   multiple equidimensional orbits genuinely share isomorphic closure posets.
 
 # %%
 t_su6 = mqtools.t_su(6)
@@ -309,6 +312,12 @@ for nid, q_leaf in hd_su6.theories.items():
     cb_strata.setdefault(int(q_leaf.dim_cb), []).append(f"Q{nid}")
 print("sl(6) theories grouped by dim_CB:", cb_strata)
 assert len(cb_strata[12]) == 2 and len(cb_strata[9]) == 2
+
+# Disambiguate equidimensional sl(8) orbits [4,2,1,1] vs [3,3,2] (dim_C = 42)
+q_4211 = mqtools.t_su([1] * 8, mqtools.dual_partition([4, 2, 1, 1]))
+orbits_4211 = mqtools.hasse_diagram(q_4211).identify_nilpotent_orbit("SU(8)")
+print("Disambiguated SU(8) dim_C=42 orbit:", [o.label for o in orbits_4211])
+assert [o.label for o in orbits_4211] == ["[4, 2, 1, 1]"]
 
 # %% [markdown]
 # ### 2.2 Reconverging Sicilian Star Hasse Diagrams & Quotient Jumps
@@ -362,7 +371,7 @@ print(
     "E6^(1) nilpotent orbit:",
     [(o.label, o.dim) for o in hd_e6_q.identify_nilpotent_orbit("E6")],
 )
-assert len(hd_e6_q) == 4 and len(hd_e8_usp) == 6
+assert len(hd_e6_q) == 4 and len(hd_e8_usp) == 5
 assert [o.label for o in hd_e6_q.identify_nilpotent_orbit("E6")] == ["A1"]
 
 # 3. Orthosymplectic framing preservation & OS quotient jumps on E8_OS star
@@ -379,7 +388,7 @@ print(
     f"20-node E8_OS quotient branches (max_depth=1): {len(hd_e8_os)} theories, "
     f"edges = {[(u, v, d['types'], d['style']) for u, v, d in hd_e8_os.edges]}"
 )
-assert len(hd_e8_os) == 3
+assert len(hd_e8_os) == 4
 
 # %% [markdown]
 # ### 2.3 Higgs-Branch-Preserving Deformation POSets (`DeformerDiagram`)

@@ -509,7 +509,11 @@ def _try_format_framed_gauge_path(
         if idx + 1 < len(order):
             nxt = order[idx + 1]
             w = gauge_g.edges[nid, nxt].get("weight", 1)
-            if isinstance(w, tuple) and len(w) == 3:
+            if (
+                isinstance(w, tuple)
+                and len(w) == 3
+                and not isinstance(w[0], (tuple, list, dict))
+            ):
                 nd_nxt = quiver.graph.nodes[nxt]["data"]
                 w = _unpack_edge_weight(
                     w, nid, nxt, nd.is_flavor, nd_nxt.is_flavor
@@ -576,7 +580,11 @@ def _format_quiver_str(quiver: Any) -> str:
             if idx + 1 < len(order):
                 nxt = order[idx + 1]
                 w = simple_g.edges[nid, nxt].get("weight", 1)
-                if isinstance(w, tuple) and len(w) == 3:
+                if (
+                    isinstance(w, tuple)
+                    and len(w) == 3
+                    and not isinstance(w[0], (tuple, list, dict))
+                ):
                     nd_nxt = quiver.graph.nodes[nxt]["data"]
                     w = _unpack_edge_weight(
                         w, nid, nxt, nd.is_flavor, nd_nxt.is_flavor
@@ -609,7 +617,11 @@ def _format_quiver_str(quiver: Any) -> str:
             nv = nd_v.label
             w_disp = (
                 _unpack_edge_weight(w, u, v, nd_u.is_flavor, nd_v.is_flavor)
-                if isinstance(w, tuple) and len(w) == 3
+                if (
+                    isinstance(w, tuple)
+                    and len(w) == 3
+                    and not isinstance(w[0], (tuple, list, dict))
+                )
                 else w
             )
             conn = _format_edge_ascii(w_disp).strip()
