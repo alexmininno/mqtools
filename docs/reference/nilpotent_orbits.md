@@ -91,7 +91,7 @@ mqtools.dim_usp(
   - `.spaltenstein_dual()`: Returns the Spaltenstein dual `NilpotentOrbit` in $\mathfrak{g}^\vee$.
   - `.dominates(other: NilpotentOrbit) -> bool`: Returns `True` if $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$ in the nilpotent orbit closure order (including $D_{2m}$ very-even spinor parity and exceptional $G_2, F_4, E_6, E_7, E_8$ Lawther–Spaltenstein closure posets).
 - **`NilpotentOrbitCatalog`**:
-  - `.closure_hasse_diagram(algebra, *, root_orbit=None, min_dim=0) -> nx.DiGraph`: Constructs the transitive-reduced nilpotent orbit closure Hasse diagram for `algebra` (optionally restricted to $[\text{min\_dim}, \overline{\mathcal{O}}_{\text{root}}]$).
+  - `.closure_hasse_diagram(algebra, *, root_orbit=None, min_dim=0) -> nx.DiGraph`: Constructs the transitive-reduced nilpotent orbit closure Hasse diagram for `algebra` (optionally restricted to $[\text{min\_dim}, \overline{\mathcal{O}}_{\text{root}}]$, and annotating every $A_r$ covering edge with its exact Kraft–Procesi `slice` label).
 - **`NilpotentOrbitList`**:
   - `.labels`, `.zero`, `.minimal`, `.subregular`, `.principal`, indexing by integer, Bala–Carter label (`orbs["2A2"]`), or partition (`orbs[[2, 1, 1]]`).
 - **`EXCEPTIONAL_ORBITS`**:

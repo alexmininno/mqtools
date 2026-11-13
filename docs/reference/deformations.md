@@ -135,6 +135,7 @@ mqtools.available_subtractions(
     *,
     templates: Any = None,
     include_kleinian: bool = False,
+    allow_bad_quivers: bool = False,
 ) -> SubtractionMatchList
 
 mqtools.subtract_quiver(
@@ -148,6 +149,7 @@ mqtools.subtract_quiver(
     mapping: dict[int, int] | None = None,
     templates: Any = None,
     include_kleinian: bool = False,
+    allow_bad_quivers: bool = False,
     warn: bool = True,
 ) -> Quiver | list[tuple[str, Quiver]]
 
@@ -165,6 +167,7 @@ mqtools.available_deformations(
     freeze_rebalancing: bool = False,
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
+    unit_ranks: bool | str = False,
 ) -> SubtractionMatchList
 
 mqtools.deform_quiver(
@@ -183,6 +186,9 @@ mqtools.deform_quiver(
     fi_nodes: Sequence[int] | Mapping[int, int] | None = None,
     fi_only: bool = False,
     freeze_rebalancing: bool = False,
+    allow_bad_quivers: bool = False,
+    allow_bad_leaves: bool = False,
+    unit_ranks: bool | str = False,
     return_all: bool = False,
     warn: bool = True,
 ) -> Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]
@@ -205,6 +211,7 @@ mqtools.quotient_subtract(
     target: Any = None,
     algebra: str | list[str] | None = None,
     mapping: dict[int, int] | None = None,
+    return_all: bool = False,
     warn: bool = True,
-) -> Quiver | list[tuple[str, Quiver]]
+) -> Quiver | list[Quiver] | list[tuple[str, Quiver]]
 ```

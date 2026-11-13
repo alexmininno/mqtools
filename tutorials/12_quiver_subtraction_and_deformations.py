@@ -149,11 +149,13 @@ mqtools.plot_quivers(
 # $\mathrm{U}(1)$ flavor-absorption rule prior to matching. Note that
 # `QuiverSubtraction` implements single-node $\mathrm{U}(1)$ (or
 # $\mathrm{USp}(2)$) rebalancing without node decorations (`arXiv:1803.11205`,
-# `arXiv:1908.04245`); decorated quiver subtraction (`arXiv:2202.01218`,
+# `arXiv:1908.04245`), rejecting `"Bad"` parents/leaves by default
+# (`allow_bad_quivers=False`) and returning `Quiver([])` when no positive
+# rebalancing deficit remains; decorated quiver subtraction (`arXiv:2202.01218`,
 # `arXiv:2209.15016`) and the decay and fission algorithm (`arXiv:2312.05304`,
 # `arXiv:2401.08757`) are not yet included. Two-node multi-edge Kleinian slices
-# $A_{k-1}$ are enabled by default in `QuiverSubtraction`
-# (`include_kleinian=True`), and `HasseDiagram.build` (`include_kleinian=None`)
+# $A_{k-1}$ default to `include_kleinian=False` in `available_subtractions` /
+# `subtract_quiver`, while `HasseDiagram.build` (`include_kleinian=None`)
 # auto-enables them on framed or multi-edge unitary quivers.
 
 # %%
@@ -181,7 +183,7 @@ print(
 )
 assert leaf_a1.is_isomorphic(a1_aff, include_rebalancing=False)
 assert leaf_a1.reset_rebalancing().is_isomorphic(a1_aff)
-assert int(leaf_top.dim_cb) == 0
+assert leaf_top.n == 0 and int(leaf_top.dim_cb) == 0 and leaf_top.status == "Good"
 
 # Framed unitary chains unframe automatically; non-simply-laced KP slices work
 framed_a2 = mqtools.Quiver("[1]-(2)-(2)-[1]")
@@ -328,12 +330,15 @@ mqtools.plot_quivers(
 #
 # When $|\mathcal{A}| = 2$, `deform_fi` solves the general extremal FI-meson
 # problem $\min_{\mathbf{s}} \mathcal{S}(\mathbf{s})$ with
-# $m = \gcd(N_u, N_v)$ and attaches $h_{\text{loops}} = 1 - \mathcal{S}$
-# neutral adjoint loops to $\mathrm{U}(m)$:
+# $m = \gcd(N_u, N_v)$ and accounts for $h_{\text{loops}} = 1 - \mathcal{S}$
+# neutral mesons (`h_loops` adjoint loops on $\mathrm{U}(m)$ for $m \ge 2$, or
+# `free_hypers` decoupled singlets for abelian $m = 1$, returning
+# `Quiver([], free_hypers=h)` on complete Higgsing):
 # - Equal-rank nodes $(m, m)$: subtracts $m \cdot A_\ell$ across all chordless
-#   connecting paths of rank $\ge m$ (including cyclic graphs).
+#   connecting paths of rank $\ge m$ (including cyclic graphs and multi-edges).
 # - Rank-$(m, 2m)$ nodes: subtracts $m \cdot D_\ell$ along a rank-$\ge 2m$
-#   spine terminating at a fork (adjacent or non-adjacent).
+#   spine terminating at a fork (adjacent or non-adjacent, or via
+#   `unit_ranks=True` for unit-rank finite $D_\ell/E_\ell$ templates).
 # - Arbitrary 2-node ranks $(N_u, N_v)$: solves $E$-type and multi-edge moves
 #   directly (such as $(2, 3)$ on $E_8^{(1)} \to A_7^{(1)}$).
 #
@@ -437,6 +442,17 @@ print(
     f"{int(fig4_res.dim_cb)}, HB={int(fig4_res.dim_hb)}"
 )
 assert fig4_res.is_isomorphic(q_so16_su2)
+
+# Multi-edge FI free hypermultiplets & unit_ranks=True finite templates:
+tsu4_fi = mqtools.t_su(4).deform("A2")
+assert tsu4_fi.free_hypers == 3 and int(tsu4_fi.dim_hb) == 6
+assert tsu4_fi.interacting_quiver().free_hypers == 0
+klein_fi = mqtools.Quiver("(1)===(1)").deform(fi_nodes=[0, 1])
+assert klein_fi.n == 0 and klein_fi.free_hypers == 2 and int(klein_fi.dim_hb) == 2
+d4_unit_fi = mqtools.affine_dynkin_quiver("D4").deform("D4", unit_ranks=True)
+assert d4_unit_fi.is_isomorphic(
+    mqtools.affine_dynkin_quiver("A2"), include_rebalancing=False
+)
 
 mqtools.plot_quivers(
     {
@@ -574,14 +590,20 @@ mqtools.plot_quivers(
 d4_aff = mqtools.affine_dynkin_quiver("D4")
 d4_quots = mqtools.available_quotients(d4_aff, rank_limit=3)
 d4_su2_union = mqtools.quotient_subtract(d4_aff, "SU(2)")
+d4_su2_cones = d4_aff.quotient("SU(2)", return_all=True)
 
 # In D4^(1), subtracting SU(2) = (1-2-1) from a leaf crosses the 4-valent U(2)
 # hub into 3 distinct branches -> 3 connected components in the disjoint union
 print(
     f"D4^(1) /// SU(2): branches={len(d4_quots[0].subquivers)}, "
-    f"connected components (ncc)={d4_su2_union.ncc}"
+    f"connected components (ncc)={d4_su2_union.ncc}, "
+    f"return_all={len(d4_su2_cones)}"
 )
-assert len(d4_quots[0].subquivers) == 3 and d4_su2_union.ncc == 3
+assert (
+    len(d4_quots[0].subquivers) == 3
+    and d4_su2_union.ncc == 3
+    and len(d4_su2_cones) == 3
+)
 
 # On E8^(1), SU(4) = (1-2-3-4-3-2-1) crosses the U(6) junction into 2 branches
 e8_quots = e8_aff.available_quotients(rank_limit=5)

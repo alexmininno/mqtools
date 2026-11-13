@@ -263,6 +263,7 @@ def _normalize_quiver_dict(
             "edges": q_dict.get("edges", []),
             "foldings": q_dict.get("foldings", []),
             "graph_type": q_dict.get("graph_type", "A"),
+            "free_hypers": q_dict.get("free_hypers", 0),
         },
         hs_kwargs=hs_kwargs,
     )

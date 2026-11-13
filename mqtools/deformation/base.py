@@ -7,8 +7,9 @@ transitions.
 
 from __future__ import annotations
 
+import copy
 import re
-from collections.abc import Generator, Iterable
+from collections.abc import Generator, Iterable, Sequence
 from typing import Any
 
 import networkx as nx
@@ -19,6 +20,60 @@ from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
 from ..utils import sort_algebra_labels
 from .subquiver import SubQuiver
+
+
+def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
+    """Pack multiple branch quivers into a single disjoint-union `Quiver`.
+
+    Preserves multi-node `hyperedges`, total `free_hypers`, and per-component
+    `_component_free_hypers` metadata so `Quiver.connected_components()`
+    recovers each branch with its exact `free_hypers` count.
+
+    Args:
+        branches (Sequence[Quiver]): Non-empty sequence of branch `Quiver`
+            instances.
+
+    Returns:
+        Quiver: Single `Quiver` when `len(branches) == 1`, or disjoint union of
+        all branches when `len(branches) > 1`.
+    """
+    if len(branches) == 1:
+        return branches[0]
+    nodes: list[Any] = []
+    edges: list[tuple[int, int, Any]] = []
+    hyperedges: list[dict[str, Any]] = []
+    comp_fh_map: dict[int, int] = {}
+    total_free_hypers = 0
+    offset = 0
+    for br in branches:
+        br_fh = int(getattr(br, "free_hypers", 0))
+        total_free_hypers += br_fh
+        if br.n > 0:
+            sub_map = br.graph.graph.get("_component_free_hypers")
+            if isinstance(sub_map, dict):
+                for orig_root, fh_val in sub_map.items():
+                    comp_fh_map[offset + int(orig_root)] = int(fh_val)
+            else:
+                comp_fh_map[offset] = br_fh
+        for idx in range(br.n):
+            nodes.append(copy.deepcopy(br.graph.nodes[idx]["data"]))
+        for u, v, d in br.graph.edges(data=True):
+            edges.append((u + offset, v + offset, d.get("weight", 1)))
+        for he in br.graph.graph.get("hyperedges", []):
+            he_cp = copy.deepcopy(he)
+            he_cp["nodes"] = tuple(n_id + offset for n_id in he["nodes"])
+            hyperedges.append(he_cp)
+        offset += br.n
+    packed = branches[0].__class__(
+        nodes,
+        edges,
+        graph_type=branches[0].graph_type,
+        hyperedges=hyperedges or None,
+        free_hypers=total_free_hypers,
+    )
+    if comp_fh_map:
+        packed.graph.graph["_component_free_hypers"] = comp_fh_map
+    return packed
 
 
 def _normalize_slice_token(label: str) -> str:
@@ -757,6 +812,8 @@ class BaseDeformer:
             | list[str]
             | None
         ) = None,
+        *,
+        unit_ranks: bool | str = False,
     ) -> list[tuple[str, Quiver]]:
         """Retrieves and sorts Dynkin or custom quiver templates.
 
@@ -779,10 +836,27 @@ class BaseDeformer:
             templates (Quiver | list | str | None, optional): Optional custom
                 template quiver(s), `(name, Quiver)` pairs, or slice label(s).
                 Defaults to `None`.
+            unit_ranks (bool | str, optional): Controls node ranks of finite
+                non-A Dynkin templates (`False` for dual Kac comarks, `True`
+                for all-unit ranks, or `"both"` for their deduplicated union).
+                Defaults to `False`.
 
         Returns:
             list[tuple[str, Quiver]]: A sorted list of `(name, Quiver)` pairs.
+
+        Raises:
+            ValueError: If `unit_ranks` is a string other than `"both"`.
         """
+        if isinstance(unit_ranks, str):
+            if unit_ranks.strip().lower() != "both":
+                raise ValueError(
+                    "unit_ranks must be a bool or 'both', got "
+                    f"{unit_ranks!r}."
+                )
+            unit_mode = "both"
+        else:
+            unit_mode = "unit" if bool(unit_ranks) else "kac"
+
         if templates is not None:
             if isinstance(templates, Quiver):
                 return [("custom", templates)]
@@ -800,6 +874,42 @@ class BaseDeformer:
                     ]
                 else:
                     return list(templates)  # type: ignore[arg-type]
+
+        def _fetch_finite(
+            limit_val: int, alg_filter: str | list[str] | None
+        ) -> list[tuple[str, Quiver]]:
+            """Fetch finite Dynkin templates honoring `unit_mode`.
+
+            Args:
+                limit_val (int): Maximum Dynkin rank.
+                alg_filter (str | list[str] | None): Optional algebra filter.
+
+            Returns:
+                list[tuple[str, Quiver]]: Resolved `(name, template)` pairs.
+            """
+            if unit_mode == "kac":
+                return list(
+                    DynkinDiagram.get_templates(
+                        limit_val, alg_filter, unit_ranks=False
+                    )
+                )
+            if unit_mode == "unit":
+                return list(
+                    DynkinDiagram.get_templates(
+                        limit_val, alg_filter, unit_ranks=True
+                    )
+                )
+            seen_fin: set[tuple[str, tuple[int, ...]]] = set()
+            merged: list[tuple[str, Quiver]] = []
+            for ur_flag in (False, True):
+                for nm, tq in DynkinDiagram.get_templates(
+                    limit_val, alg_filter, unit_ranks=ur_flag
+                ):
+                    key = (nm, tuple(nd.rank for nd in tq.nodes))
+                    if key not in seen_fin:
+                        seen_fin.add(key)
+                        merged.append((nm, tq))
+            return merged
 
         eff_limit = rank_limit
         if algebra is not None:
@@ -824,18 +934,14 @@ class BaseDeformer:
                     fin_algs.append(s)
                     aff_algs.append(s)
             if fin_algs:
-                resolved.extend(
-                    list(DynkinDiagram.get_templates(eff_limit, fin_algs))
-                )
+                resolved.extend(_fetch_finite(eff_limit, fin_algs))
             if aff_algs:
                 resolved.extend(
                     list(AffineDynkinQuivers.get_templates(eff_limit, aff_algs))
                 )
         else:
             if include_finite:
-                resolved.extend(
-                    list(DynkinDiagram.get_templates(eff_limit, algebra))
-                )
+                resolved.extend(_fetch_finite(eff_limit, algebra))
             if include_affine:
                 resolved.extend(
                     list(AffineDynkinQuivers.get_templates(eff_limit, algebra))

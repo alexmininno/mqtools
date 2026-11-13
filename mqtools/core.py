@@ -968,6 +968,7 @@ class CoreQuiver:
         graph_type: str = "A",
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
+        free_hypers: int = 0,
     ) -> None:
         """Initialize the CoreQuiver.
 
@@ -995,10 +996,16 @@ class CoreQuiver:
                 `double_charge`, `half_integer`, `ungauge_mode`,
                 `lattice_constraints`, `discrete_gauging`, `max_flux`,
                 `slansky`). Defaults to None.
+            free_hypers (int, optional): Number of decoupled gauge-singlet free
+                hypermultiplets (`>= 0`) accompanying the quiver. Contributes
+                `+free_hypers` to `dim_hb` and `(1 - t^(1/2))^(-2*free_hypers)`
+                to `higgs_hs`, while leaving `dim_cb` and `coulomb_hs`
+                unchanged. Defaults to 0.
 
         Raises:
             TypeError: If an element of `node_list` cannot be coerced into a
                 `QuiverNode`.
+            ValueError: If `free_hypers` is negative.
         """
         if isinstance(node_list, dict):
             if "quiver" in node_list and isinstance(node_list["quiver"], dict):
@@ -1009,6 +1016,8 @@ class CoreQuiver:
                 hyperedges = list(node_list["hyperedges"])
             if graph_type == "A" and "graph_type" in node_list:
                 graph_type = str(node_list["graph_type"])
+            if free_hypers == 0 and "free_hypers" in node_list:
+                free_hypers = int(node_list["free_hypers"])
             if hs_kwargs is None:
                 raw_kw = node_list.get(
                     "hs_kwargs", node_list.get("coulomb_hs_kwargs")
@@ -1019,10 +1028,17 @@ class CoreQuiver:
         if edges_list is None:
             edges_list = []
 
+        fh_int = int(free_hypers)
+        if fh_int < 0:
+            raise ValueError(
+                f"free_hypers must be non-negative, got {free_hypers}"
+            )
+
         self.graph_type = graph_type
         self.graph = nx.Graph()
         self.graph.graph["hyperedges"] = []
         self.graph.graph["hs_kwargs"] = dict(hs_kwargs) if hs_kwargs else {}
+        self.graph.graph["free_hypers"] = fh_int
 
         for i, node in enumerate(node_list):
             if isinstance(node, QuiverNode):
@@ -1547,6 +1563,30 @@ class CoreQuiver:
         """
         self.graph.graph["hs_kwargs"] = dict(value) if value else {}
 
+    @property
+    def free_hypers(self) -> int:
+        """Return the number of decoupled gauge-singlet free hypermultiplets.
+
+        Returns:
+            int: Count of decoupled free hypermultiplets (`>= 0`).
+        """
+        return int(self.graph.graph.get("free_hypers", 0))
+
+    @free_hypers.setter
+    def free_hypers(self, value: int) -> None:
+        """Set the number of decoupled gauge-singlet free hypermultiplets.
+
+        Args:
+            value (int): Non-negative count of free hypermultiplets.
+
+        Raises:
+            ValueError: If `value < 0`.
+        """
+        fh_int = int(value)
+        if fh_int < 0:
+            raise ValueError(f"free_hypers must be non-negative, got {value}")
+        self.graph.graph["free_hypers"] = fh_int
+
     def to_dict(self, compact: bool = False) -> dict[str, Any]:
         """Serialize this quiver into a JSON-compatible dictionary.
 
@@ -1603,6 +1643,8 @@ class CoreQuiver:
         }
         if self.graph_type != "A":
             out["graph_type"] = self.graph_type
+        if self.free_hypers > 0:
+            out["free_hypers"] = int(self.free_hypers)
         if self.hs_kwargs:
             out["hs_kwargs"] = _json_val(self.hs_kwargs)
         return out

@@ -32,6 +32,7 @@ from .base import (
     SubtractionMatch,
     SubtractionMatchList,
     _find_match_by_name,
+    pack_disjoint_quivers,
 )
 from .subquiver import SubQuiver, SubQuiverIterator
 
@@ -44,6 +45,136 @@ class QuiverDeformer(BaseDeformer):
     templates with `U(m)` rebalancing, as well as multi-step Fayet--Iliopoulos
     (FI) deformations specified by active gauge node subsets `fi_nodes`.
     """
+
+    @staticmethod
+    def _non_loop_signature(
+        quiver_obj: Quiver,
+    ) -> tuple[int, int, tuple[int, ...]]:
+        """Compute `(n, non_loop_edges, sorted_non_loop_degrees)` signature.
+
+        Args:
+            quiver_obj (Quiver): Quiver or subquiver to summarize.
+
+        Returns:
+            tuple[int, int, tuple[int, ...]]: Node count, non-self-loop edge
+            count, and sorted simple non-loop vertex degrees.
+        """
+        g_loc = quiver_obj.graph
+        deg = dict.fromkeys(g_loc.nodes(), 0)
+        n_edges = 0
+        for u, v in g_loc.edges():
+            if u != v:
+                n_edges += 1
+                deg[u] += 1
+                deg[v] += 1
+        return (quiver_obj.n, n_edges, tuple(sorted(deg.values())))
+
+    def _is_unit_charge_unitary_template(self, template: Quiver) -> bool:
+        """Check if `template` has only `U(N)` nodes and unit-charge edges.
+
+        Args:
+            template (Quiver): Candidate template quiver.
+
+        Returns:
+            bool: `True` if all nodes have `algebra == "U"` and all non-loop
+            edges have unit charges `(1, 1)`.
+        """
+        if any(nd.algebra != "U" for nd in template.nodes):
+            return False
+        for u, v in template.graph.edges():
+            if u == v:
+                continue
+            if self._unit_edge_multiplicity(template, u, v) is None:
+                return False
+        return True
+
+    def _match_deform_subgraph(
+        self,
+        subquiver: SubQuiver,
+        template: Quiver,
+        *,
+        allow_multiedge_excess: bool = True,
+        skip_exact_a1_affine: bool = False,
+    ) -> Generator[dict[int, int]]:
+        """Yield node mappings `{parent_idx: template_idx}` for deformations.
+
+        For affine or non-simply-laced templates (`allow_multiedge_excess`
+        disabled or non-unit charges present), requires exact edge-multiplicity
+        isomorphism via `_match_subgraph`. For finite unit-charge unitary
+        templates, permits parent multi-edges `w_sub >= w_template >= 1` and
+        parent adjoint self-loops `ell_sub >= ell_template` so multi-edge FI
+        transitions generating free hypermultiplets or `U(m)` adjoints are
+        matched automatically.
+
+        Args:
+            subquiver (SubQuiver): Candidate induced subquiver.
+            template (Quiver): Candidate deformation template.
+            allow_multiedge_excess (bool): Allow `w_sub >= w_template` and
+                `ell_sub >= ell_template` on unit-charge unitary templates.
+                Defaults to `True`.
+            skip_exact_a1_affine (bool): When `True` and `template` is 2-node
+                `A2` (`(1)-(1)`), skip pure `w_sub == 2` matches without
+                self-loops because `"A1^(1)"` already covers them. Defaults to
+                `False`.
+
+        Yields:
+            dict[int, int]: Node mapping `{parent_node_idx: template_node_idx}`.
+        """
+        if (
+            not allow_multiedge_excess
+            or not self._is_unit_charge_unitary_template(template)
+        ):
+            yield from self._match_subgraph(subquiver, template)
+            return
+
+        raw_sub_g = getattr(subquiver, "subgraph", subquiver.graph)
+        if any(
+            raw_sub_g.nodes[u]["data"].algebra != "U" for u in raw_sub_g.nodes()
+        ):
+            return
+
+        sub_simple = nx.Graph()
+        for u in raw_sub_g.nodes():
+            sub_simple.add_node(
+                u, ell=self._count_unit_adjoint_loops(self.quiver, u)
+            )
+        for u, v in raw_sub_g.edges():
+            if u == v:
+                continue
+            w_uv = self._unit_edge_multiplicity(self.quiver, u, v)
+            if w_uv is None:
+                return
+            sub_simple.add_edge(u, v, mult=w_uv)
+
+        tmpl_simple = nx.Graph()
+        for tu in template.graph.nodes():
+            tmpl_simple.add_node(
+                tu, ell=self._count_unit_adjoint_loops(template, tu)
+            )
+        for tu, tv in template.graph.edges():
+            if tu == tv:
+                continue
+            w_t = self._unit_edge_multiplicity(template, tu, tv)
+            if w_t is None:
+                return
+            tmpl_simple.add_edge(tu, tv, mult=w_t)
+
+        matcher = nx.isomorphism.GraphMatcher(
+            sub_simple,
+            tmpl_simple,
+            node_match=lambda n1, n2: n1["ell"] >= n2["ell"],
+            edge_match=lambda e1, e2: e1["mult"] >= e2["mult"],
+        )
+        for mp in matcher.isomorphisms_iter():
+            if skip_exact_a1_affine and template.n == 2:
+                u0, u1 = list(mp.keys())
+                if (
+                    sub_simple[u0][u1]["mult"] == 2
+                    and sub_simple.nodes[u0]["ell"] == 0
+                    and sub_simple.nodes[u1]["ell"] == 0
+                ):
+                    continue
+            yield mp
 
     def _iter_subtractions(
         self,
@@ -66,6 +197,7 @@ class QuiverDeformer(BaseDeformer):
         freeze_rebalancing: bool = False,
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
+        unit_ranks: bool | str = False,
     ) -> Generator[SubtractionMatch]:
         """Yield valid quiver deformations as 5-element SubtractionMatch items.
 
@@ -104,6 +236,10 @@ class QuiverDeformer(BaseDeformer):
             allow_bad_leaves (bool, optional): When `check_hb=True`, if
                 `False`, discards candidate results classified as `"Bad"`.
                 Defaults to `False`.
+            unit_ranks (bool | str, optional): Controls finite non-A Dynkin
+                template node ranks (`False` for dual Kac comarks, `True` for
+                all-unit ranks, or `"both"` for their deduplicated union).
+                Defaults to `False`.
 
         Yields:
             SubtractionMatch: Validated 5-tuple deformation match.
@@ -124,6 +260,7 @@ class QuiverDeformer(BaseDeformer):
             include_affine=eff_affine,
             include_finite=True,
             templates=templates,
+            unit_ranks=unit_ranks,
         )
         if (
             templates is None
@@ -147,6 +284,8 @@ class QuiverDeformer(BaseDeformer):
             ]
         if not resolved_templates:
             return
+
+        has_a1_affine = any(nm == "A1^(1)" for nm, _ in resolved_templates)
 
         min_sub_nodes = max(
             1, min((t.n for _, t in resolved_templates), default=2)
@@ -175,11 +314,7 @@ class QuiverDeformer(BaseDeformer):
             tuple[int, int, tuple[int, ...]], list[tuple[str, Quiver]]
         ] = {}
         for name, template in resolved_templates:
-            t_sig = (
-                template.n,
-                template.graph.number_of_edges(),
-                tuple(sorted(d for _, d in template.graph.degree())),
-            )
+            t_sig = self._non_loop_signature(template)
             templates_by_sig.setdefault(t_sig, []).append((name, template))
 
         seen_subtractions = set()
@@ -193,17 +328,19 @@ class QuiverDeformer(BaseDeformer):
             ):
                 continue
 
-            sub_sig = (
-                sub.n,
-                sub.graph.number_of_edges(),
-                tuple(sorted(d for _, d in sub.graph.degree())),
-            )
+            sub_sig = self._non_loop_signature(sub)
             cand_templates = templates_by_sig.get(sub_sig)
             if not cand_templates:
                 continue
 
             for name, template in cand_templates:
-                for mapping in self._match_subgraph(sub, template):
+                allow_excess = not name.endswith("^(1)") and name != "C2"
+                for mapping in self._match_deform_subgraph(
+                    sub,
+                    template,
+                    allow_multiedge_excess=allow_excess,
+                    skip_exact_a1_affine=(has_a1_affine and name == "A2"),
+                ):
                     for multiplier in multipliers:
                         valid_ranks = True
                         signature = []
@@ -248,8 +385,15 @@ class QuiverDeformer(BaseDeformer):
                                 check_hb,
                                 freeze_rebalancing=freeze_rebalancing,
                                 strict_divisibility=True,
+                                allow_bad_quivers=allow_bad_quivers,
+                                allow_bad_leaves=allow_bad_leaves,
                             )
                             if result is not None:
+                                if keep_connected and (
+                                    result.n > 0
+                                    and not nx.is_connected(result.graph)
+                                ):
+                                    continue
                                 if (
                                     check_hb
                                     and not allow_bad_leaves
@@ -291,6 +435,7 @@ class QuiverDeformer(BaseDeformer):
         freeze_rebalancing: bool = False,
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
+        unit_ranks: bool | str = False,
     ) -> SubtractionMatchList:
         """Return all valid quiver deformations (transitions and FI moves).
 
@@ -331,6 +476,9 @@ class QuiverDeformer(BaseDeformer):
                 `False`.
             allow_bad_leaves (bool): When `check_hb=True`, if `False`, discards
                 candidate results classified as `"Bad"`. Defaults to `False`.
+            unit_ranks (bool | str): Controls finite non-A Dynkin template node
+                ranks (`False` for dual Kac comarks, `True` for all-unit ranks,
+                or `"both"` for their deduplicated union). Defaults to `False`.
 
         Returns:
             SubtractionMatchList: List of valid `SubtractionMatch` instances.
@@ -348,6 +496,7 @@ class QuiverDeformer(BaseDeformer):
                 freeze_rebalancing=freeze_rebalancing,
                 allow_bad_quivers=allow_bad_quivers,
                 allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
             )
         )
 
@@ -441,6 +590,183 @@ class QuiverDeformer(BaseDeformer):
         diag_term = sum(s_vec[u] ** 2 for u in supp)
         return 1 + edge_term + loop_term - diag_term
 
+    @staticmethod
+    def _strip_u1_neutral_loops_to_free_hypers(
+        quiver: Quiver, node_idx: int
+    ) -> None:
+        """Convert neutral adjoint loops on a `U(1)` node into `free_hypers`.
+
+        When a unitary gauge node shrinks from `U(N >= 2)` to `U(1)`, any
+        unit-charge non-traceless adjoint self-loop becomes uncharged under
+        `U(1)` and decouples as a free hypermultiplet (`quiver.free_hypers +=
+        mult`), while zero-dimensional traceless-adjoint or antisymmetric
+        `U(1)` self-loops vanish. Genuinely charged `U(1)` self-loops (such as
+        charge-2 rank-2 symmetric matter) are retained on `node_idx`.
+
+        Args:
+            quiver (Quiver): Mutable quiver being rebalanced.
+            node_idx (int): Gauge node identifier in `quiver.graph`.
+        """
+        if not quiver.graph.has_edge(node_idx, node_idx):
+            return
+        nd = quiver.graph.nodes[node_idx]["data"]
+        if nd.is_flavor or nd.algebra != "U" or nd.N != 1:
+            return
+        w = quiver.graph[node_idx][node_idx].get("weight", 1)
+        if isinstance(w, int) and not isinstance(w, bool):
+            quiver.graph.remove_edge(node_idx, node_idx)
+            if w > 0:
+                quiver.free_hypers += int(w)
+            return
+
+        if (
+            isinstance(w, (tuple, list))
+            and len(w) > 0
+            and all(isinstance(item, (tuple, list, dict)) for item in w)
+        ):
+            raw_items = list(w)
+        else:
+            raw_items = [w]
+
+        kept_items: list[Any] = []
+        for item in raw_items:
+            keep_this = False
+            for mult_s, q_s, rep_s, tr_s in _unpack_self_loop_channels(
+                item, "U"
+            ):
+                if mult_s <= 0:
+                    continue
+                if rep_s in (None, "adjoint") and abs(q_s) == 1:
+                    if not tr_s:
+                        quiver.free_hypers += mult_s
+                elif rep_s == "antisymmetric":
+                    continue
+                else:
+                    keep_this = True
+            if keep_this:
+                kept_items.append(item)
+
+        if not kept_items:
+            quiver.graph.remove_edge(node_idx, node_idx)
+        elif len(kept_items) == 1:
+            quiver.graph[node_idx][node_idx]["weight"] = kept_items[0]
+        else:
+            quiver.graph[node_idx][node_idx]["weight"] = tuple(kept_items)
+
+    @classmethod
+    def _finalize_unitary_rebalancing(
+        cls,
+        orig_quiver: Quiver,
+        res: Quiver,
+        s_vec: Mapping[int, int],
+        um_idx: int,
+        eff_mult: int,
+        *,
+        attach_fi_loops: bool,
+        strict_hb: bool,
+    ) -> bool:
+        """Finalize `U(1)` self-loops, FI `h_loops`, and isolated `U(m)`.
+
+        Args:
+            orig_quiver (Quiver): Parent unitary quiver prior to rank reduction.
+            res (Quiver): Mutable quiver after rank reduction and `um_idx`
+                rebalancing edge attachment.
+            s_vec (Mapping[int, int]): Unscaled positive integer template ranks
+                keyed by parent node index.
+            um_idx (int): Node index of the newly added `U(eff_mult)`
+                rebalancing node in `res.graph`.
+            eff_mult (int): Rebalancing gauge rank `m >= 1`.
+            attach_fi_loops (bool): Whether to account for `h_loops(s)` free
+                hypermultiplets (`m == 1`) or `U(m)` adjoint self-loops
+                (`m >= 2`).
+            strict_hb (bool): Whether negative `h_loops` / `free_hypers`
+                deficits should immediately invalidate the step.
+
+        Returns:
+            bool: `True` if rebalancing succeeded, or `False` if rejected by
+                negative loop/hypermultiplet accounting.
+        """
+        for i in list(res.graph.nodes()):
+            if i == um_idx:
+                continue
+            nd_res = res.graph.nodes[i]["data"]
+            if nd_res.is_flavor or nd_res.N != 1:
+                continue
+            if orig_quiver.graph.nodes[i]["data"].N >= 2:
+                cls._strip_u1_neutral_loops_to_free_hypers(res, i)
+
+        if not attach_fi_loops:
+            return True
+
+        h_calc = cls._compute_fi_loop_count(orig_quiver, s_vec)
+        has_rebal_edges = res.graph.degree(um_idx) > 0
+
+        if h_calc is None:
+            return True
+
+        if has_rebal_edges:
+            if h_calc < 0:
+                if strict_hb:
+                    return False
+                h_calc = 0
+            if eff_mult == 1:
+                res.free_hypers += h_calc
+            elif h_calc > 0:
+                res.add_edge(um_idx, um_idx, h_calc)
+            return True
+
+        # Zero rebalancing edges (`um_idx` is isolated from surviving nodes):
+        g_orig = nx.Graph()
+        for idx, d in orig_quiver.graph.nodes(data=True):
+            if not d["data"].is_flavor and d["data"].N > 0:
+                g_orig.add_node(idx)
+        for u, v in orig_quiver.graph.edges():
+            if u != v and u in g_orig and v in g_orig:
+                g_orig.add_edge(u, v)
+
+        supp = {idx for idx, val in s_vec.items() if val > 0 and idx in g_orig}
+        comp_nodes: set[int] = set()
+        k_before = 0
+        for comp in nx.connected_components(g_orig):
+            if comp & supp:
+                comp_nodes.update(comp)
+                k_before += 1
+
+        surv_comp = [
+            idx for idx in comp_nodes if res.graph.nodes[idx]["data"].N > 0
+        ]
+        k_after = (
+            nx.number_connected_components(g_orig.subgraph(surv_comp))
+            if surv_comp
+            else 0
+        )
+        delta_k = k_before - k_after
+
+        if k_after == 0:
+            if eff_mult == 1:
+                eff_h = delta_k + h_calc - 1
+                if eff_h < 0:
+                    if strict_hb:
+                        return False
+                    eff_h = 0
+                res.free_hypers += eff_h
+                res.graph.remove_node(um_idx)
+            else:
+                if h_calc > 0:
+                    res.add_edge(um_idx, um_idx, h_calc)
+                elif strict_hb:
+                    return False
+            return True
+
+        eff_h = delta_k + (eff_mult**2) * (h_calc - 1)
+        if eff_h < 0:
+            if strict_hb:
+                return False
+            eff_h = 0
+        res.free_hypers += eff_h
+        res.graph.remove_node(um_idx)
+        return True
+
     @classmethod
     def _apply_raw_step_with_map(
         cls,
@@ -462,10 +788,11 @@ class QuiverDeformer(BaseDeformer):
             freeze_rebalancing (bool): If `True`, do not connect the new `U(m)`
                 rebalancing node to prior rebalancing nodes. Defaults to
                 `True`.
-            attach_fi_loops (bool): If `True`, attach `h_loops(s)` adjoint
-                self-loops to the `U(m)` rebalancing node so multi-edge and
-                adjoint-loop FI moves conserve `n_H - n_V`. Defaults to
-                `False`.
+            attach_fi_loops (bool): If `True`, convert abelian `h_loops(s)` into
+                `free_hypers` (or attach `h_loops(s)` adjoint self-loops to
+                `U(m)` for `m >= 2`) and drop decoupled abelian rebalancing
+                `U(1)` nodes on complete Higgsing so `dim_hb` is conserved.
+                Defaults to `False`.
 
         Returns:
             tuple[Quiver, dict[int, int]] | None: Pair `(result, index_map)`
@@ -479,12 +806,10 @@ class QuiverDeformer(BaseDeformer):
             if t_rank > 0:
                 s_vec[q_idx] = t_rank
 
-        h_loops = 0
         if attach_fi_loops:
             h_calc = cls._compute_fi_loop_count(quiver, s_vec)
             if h_calc is None or h_calc < 0:
                 return None
-            h_loops = h_calc
 
         quiver.compute_excess()
         pre_ratios, _, _ = _compute_gauge_lacing_ratios(quiver)
@@ -509,8 +834,6 @@ class QuiverDeformer(BaseDeformer):
         um_idx = res.n
         um_node = QuiverNode(rank=multiplicity, is_rebalancing=True)
         res.graph.add_node(um_idx, data=um_node)
-        if attach_fi_loops and h_loops > 0:
-            res.add_edge(um_idx, um_idx, h_loops)
         res.compute_excess()
 
         orig_excess = {
@@ -537,6 +860,17 @@ class QuiverDeformer(BaseDeformer):
                     k_i = int(r_i) if r_i.denominator == 1 and r_i > 1 else 1
                     edge_w: Any = weight if k_i == 1 else (weight, 1, k_i)
                     res.add_edge(i, um_idx, edge_w)
+
+        if not cls._finalize_unitary_rebalancing(
+            quiver,
+            res,
+            s_vec,
+            um_idx,
+            multiplicity,
+            attach_fi_loops=attach_fi_loops,
+            strict_hb=True,
+        ):
+            return None
 
         surviving = sorted(
             idx for idx, d in res.graph.nodes(data=True) if d["data"].N > 0
@@ -1066,33 +1400,101 @@ class QuiverDeformer(BaseDeformer):
         return m, minimal, exhausted
 
     @classmethod
+    def _iter_chains_through_pivot(
+        cls,
+        quiver: Quiver,
+        left_id: int,
+        pivot_id: int,
+        right_id: int,
+        min_rank: int,
+        *,
+        freeze_rebalancing: bool = True,
+        forbidden: set[int] | None = None,
+    ) -> list[list[int]]:
+        """Enumerate simple unit-charge chains traversing `pivot_id`.
+
+        Args:
+            quiver (Quiver): Active unitary quiver graph.
+            left_id (int): First endpoint gauge node index.
+            pivot_id (int): Intermediate pivot gauge node index.
+            right_id (int): Second endpoint gauge node index.
+            min_rank (int): Minimum required gauge rank along both segments.
+            freeze_rebalancing (bool): Whether to exclude nodes with
+                `is_rebalancing=True`. Defaults to `True`.
+            forbidden (set[int] | None): Optional excluded node set. Defaults
+                to `None`.
+
+        Returns:
+            list[list[int]]: Simple gauge paths traversing `pivot_id`.
+        """
+        base_forbid = set(forbidden or ())
+        p_left = cls._iter_fi_a_paths(
+            quiver,
+            left_id,
+            pivot_id,
+            min_rank,
+            freeze_rebalancing=freeze_rebalancing,
+            forbidden=base_forbid | {right_id},
+        )
+        if not p_left:
+            return []
+        p_right = cls._iter_fi_a_paths(
+            quiver,
+            pivot_id,
+            right_id,
+            min_rank,
+            freeze_rebalancing=freeze_rebalancing,
+            forbidden=base_forbid | {left_id},
+        )
+        if not p_right:
+            return []
+
+        chains: list[list[int]] = []
+        seen: set[tuple[int, ...]] = set()
+        for pl in p_left:
+            left_prefix = set(pl[:-1])
+            for pr in p_right:
+                if left_prefix & set(pr[1:]):
+                    continue
+                comb = [*pl[:-1], *pr]
+                tup = tuple(comb)
+                if tup not in seen:
+                    seen.add(tup)
+                    chains.append(comb)
+        chains.sort(key=len)
+        return chains
+
+    @classmethod
     def _iter_weighted_fi_cascades(
         cls,
         quiver: Quiver,
         zeta_map: dict[int, int],
         *,
-        max_states: int = 96,
+        max_states: int = 256,
     ) -> list[Quiver]:
-        """Execute frozen multi-step FI cascades for weighted FI vectors.
+        """Execute multi-step FI cascades for weighted FI vectors.
 
         Given an active unitary gauge map `{node_idx: zeta_i}` satisfying
-        `sum_i N_i * zeta_i == 0`, iteratively pairs a positive-FI node and a
-        negative-FI node of minimum `N_i * |zeta_i|` weight (or minimum rank
-        along a valid path), applies a frozen `U(m)` FI subtraction, and
-        updates residual FI weights until all active weights vanish.
+        `sum_i N_i * zeta_i == 0`, iteratively pairs positive-FI and
+        negative-FI nodes, applies frozen `U(m)` FI subtractions (falling back
+        to unfrozen traversal across prior rebalancing bridges only when no
+        frozen move exists), and memoizes intermediate `(WL_hash, active_zeta)`
+        states until all active FI weights vanish.
 
         Args:
             quiver (Quiver): Starting unitary quiver.
             zeta_map (dict[int, int]): Non-zero integer FI weights keyed by
                 gauge node index (`sum_i N_i * zeta_i == 0`).
-            max_states (int): Upper bound on intermediate branch states.
-                Defaults to 96.
+            max_states (int): Upper bound on distinct intermediate states.
+                Defaults to 256.
 
         Returns:
             list[Quiver]: Candidate terminal quivers after exhausting FI flow.
         """
         results: list[Quiver] = []
-        visited_states = 0
+        seen_states: set[tuple[str, tuple[tuple[int, int, bool, int], ...]]] = (
+            set()
+        )
 
         def _rec(cur_q: Quiver, cur_z: dict[int, int]) -> None:
             """Recursively reduce active positive/negative FI node pairs.
@@ -1101,10 +1503,8 @@ class QuiverDeformer(BaseDeformer):
                 cur_q (Quiver): Current intermediate quiver.
                 cur_z (dict[int, int]): Active `{node_idx: zeta_i}` map.
             """
-            nonlocal visited_states
-            if visited_states >= max_states:
+            if len(seen_states) >= max_states:
                 return
-            visited_states += 1
 
             active = {
                 idx: z
@@ -1114,6 +1514,24 @@ class QuiverDeformer(BaseDeformer):
             if not active:
                 results.append(cur_q)
                 return
+
+            state_sig = (
+                cur_q.get_wl_hash(include_rebalancing=True),
+                tuple(
+                    sorted(
+                        (
+                            idx,
+                            cur_q[idx].rank,
+                            bool(cur_q[idx].is_rebalancing),
+                            z,
+                        )
+                        for idx, z in active.items()
+                    )
+                ),
+            )
+            if state_sig in seen_states:
+                return
+            seen_states.add(state_sig)
 
             pos_nodes = sorted(
                 (i for i, z in active.items() if z > 0),
@@ -1128,116 +1546,128 @@ class QuiverDeformer(BaseDeformer):
 
             if len(pos_nodes) == 1 and len(neg_nodes) == 1:
                 u_p, v_n = pos_nodes[0], neg_nodes[0]
-                m_val, vecs, _ = cls._solve_2node_fi_extremal(
-                    cur_q, u_p, v_n, freeze_rebalancing=True
-                )
-                for s_vec in vecs:
-                    tmpl, mp = cls._build_template_from_s_vec(cur_q, s_vec)
-                    step = cls._apply_raw_step_with_map(
-                        cur_q,
-                        tmpl,
-                        mp,
-                        m_val,
-                        freeze_rebalancing=True,
-                        attach_fi_loops=True,
+                for freeze_flag in (True, False):
+                    produced = False
+                    m_val, vecs, _ = cls._solve_2node_fi_extremal(
+                        cur_q, u_p, v_n, freeze_rebalancing=freeze_flag
                     )
-                    if step is not None:
-                        results.append(step[0])
+                    for s_vec in vecs:
+                        tmpl, mp = cls._build_template_from_s_vec(cur_q, s_vec)
+                        step = cls._apply_raw_step_with_map(
+                            cur_q,
+                            tmpl,
+                            mp,
+                            m_val,
+                            freeze_rebalancing=freeze_flag,
+                            attach_fi_loops=True,
+                        )
+                        if step is not None:
+                            results.append(step[0])
+                            produced = True
+                    if produced:
+                        break
                 return
 
-            # Pair smallest-flux node against compatible opposite-sign targets
             choose_pos = (
                 cur_q[pos_nodes[0]].rank * active[pos_nodes[0]]
                 <= cur_q[neg_nodes[0]].rank * (-active[neg_nodes[0]])
             )
-            src_list = pos_nodes[:2] if choose_pos else neg_nodes[:2]
+            src_list = pos_nodes if choose_pos else neg_nodes
             dst_list = neg_nodes if choose_pos else pos_nodes
 
-            for src in src_list:
-                z_src = abs(active[src])
-                r_src = cur_q[src].rank
-                for dst in dst_list:
-                    z_dst = abs(active[dst])
-                    r_dst = cur_q[dst].rank
-                    if z_src == z_dst and r_src <= r_dst:
-                        m_step = r_src
-                        other_active = set(active) - {src, dst}
-                        forbid = {
-                            x
-                            for x in other_active
-                            if cur_q[x].rank < m_step + 1
-                        }
-                        paths = cls._iter_fi_a_paths(
-                            cur_q,
-                            src,
-                            dst,
-                            m_step,
-                            freeze_rebalancing=True,
-                            forbidden=forbid,
-                        )
-                        for path in paths[:4]:
-                            t_an = DynkinDiagram.get_an(len(path))
-                            mp_an = {
-                                nid: pos_i for pos_i, nid in enumerate(path)
+            next_branches: list[tuple[Quiver, dict[int, int]]] = []
+            for freeze_flag in (True, False):
+                for src in src_list:
+                    z_src = abs(active[src])
+                    r_src = cur_q[src].rank
+                    for dst in dst_list:
+                        z_dst = abs(active[dst])
+                        r_dst = cur_q[dst].rank
+                        if z_src == z_dst and r_src <= r_dst:
+                            m_step = r_src
+                            other_active = set(active) - {src, dst}
+                            forbid = {
+                                x
+                                for x in other_active
+                                if cur_q[x].rank < m_step + 1
                             }
-                            step = cls._apply_raw_step_with_map(
+                            paths = cls._iter_fi_a_paths(
                                 cur_q,
-                                t_an,
-                                mp_an,
+                                src,
+                                dst,
                                 m_step,
-                                freeze_rebalancing=True,
-                                attach_fi_loops=True,
+                                freeze_rebalancing=freeze_flag,
+                                forbidden=forbid,
                             )
-                            if step is None:
+                            for path in paths:
+                                t_an = DynkinDiagram.get_an(len(path))
+                                mp_an = {
+                                    nid: pos_i for pos_i, nid in enumerate(path)
+                                }
+                                step = cls._apply_raw_step_with_map(
+                                    cur_q,
+                                    t_an,
+                                    mp_an,
+                                    m_step,
+                                    freeze_rebalancing=freeze_flag,
+                                    attach_fi_loops=True,
+                                )
+                                if step is None:
+                                    continue
+                                nxt_q, idx_map = step
+                                nxt_z: dict[int, int] = {}
+                                for old_i, z_val in active.items():
+                                    if old_i == src:
+                                        continue
+                                    if old_i == dst and r_dst == m_step:
+                                        continue
+                                    if old_i in idx_map:
+                                        nxt_z[idx_map[old_i]] = z_val
+                                next_branches.append((nxt_q, nxt_z))
+                        elif r_src * z_src <= r_dst * z_dst and (
+                            (r_src * z_src) % z_dst == 0
+                        ):
+                            d_rank_sub = (r_src * z_src) // z_dst
+                            m_gcd = math.gcd(r_src, d_rank_sub)
+                            if r_src == d_rank_sub:
                                 continue
-                            nxt_q, idx_map = step
-                            nxt_z: dict[int, int] = {}
-                            for old_i, z_val in active.items():
-                                if old_i == src:
-                                    continue
-                                if old_i == dst and r_dst == m_step:
-                                    continue
-                                if old_i in idx_map:
-                                    nxt_z[idx_map[old_i]] = z_val
-                            _rec(nxt_q, nxt_z)
-                    elif r_src * z_src <= r_dst * z_dst and (
-                        (r_src * z_src) % z_dst == 0
-                    ):
-                        d_rank_sub = (r_src * z_src) // z_dst
-                        m_gcd = math.gcd(r_src, d_rank_sub)
-                        if r_src == d_rank_sub:
-                            continue
-                        # Build a virtual subproblem where `dst` is capped at
-                        # `d_rank_sub` by temporarily adjusting its rank copy.
-                        virt_q = copy.deepcopy(cur_q)
-                        virt_q.graph.nodes[dst]["data"].rank = d_rank_sub
-                        _, vecs, _ = cls._solve_2node_fi_extremal(
-                            virt_q, src, dst, freeze_rebalancing=True
-                        )
-                        for s_vec in vecs[:4]:
-                            tmpl, mp = cls._build_template_from_s_vec(
-                                cur_q, s_vec
+                            virt_q = copy.deepcopy(cur_q)
+                            virt_q.graph.nodes[dst]["data"].rank = d_rank_sub
+                            _, vecs, _ = cls._solve_2node_fi_extremal(
+                                virt_q,
+                                src,
+                                dst,
+                                freeze_rebalancing=freeze_flag,
                             )
-                            step = cls._apply_raw_step_with_map(
-                                cur_q,
-                                tmpl,
-                                mp,
-                                m_gcd,
-                                freeze_rebalancing=True,
-                                attach_fi_loops=True,
-                            )
-                            if step is None:
-                                continue
-                            nxt_q, idx_map = step
-                            nxt_z = {}
-                            for old_i, z_val in active.items():
-                                if old_i == src:
+                            for s_vec in vecs:
+                                tmpl, mp = cls._build_template_from_s_vec(
+                                    cur_q, s_vec
+                                )
+                                step = cls._apply_raw_step_with_map(
+                                    cur_q,
+                                    tmpl,
+                                    mp,
+                                    m_gcd,
+                                    freeze_rebalancing=freeze_flag,
+                                    attach_fi_loops=True,
+                                )
+                                if step is None:
                                     continue
-                                if old_i == dst and r_dst == d_rank_sub:
-                                    continue
-                                if old_i in idx_map:
-                                    nxt_z[idx_map[old_i]] = z_val
-                            _rec(nxt_q, nxt_z)
+                                nxt_q, idx_map = step
+                                nxt_z = {}
+                                for old_i, z_val in active.items():
+                                    if old_i == src:
+                                        continue
+                                    if old_i == dst and r_dst == d_rank_sub:
+                                        continue
+                                    if old_i in idx_map:
+                                        nxt_z[idx_map[old_i]] = z_val
+                                next_branches.append((nxt_q, nxt_z))
+                if next_branches:
+                    break
+
+            for nxt_q, nxt_z in next_branches:
+                _rec(nxt_q, nxt_z)
 
         _rec(quiver, zeta_map)
         return results
@@ -1251,34 +1681,10 @@ class QuiverDeformer(BaseDeformer):
 
         Returns:
             Quiver: Single branch when `len(branches) == 1`, or disjoint union
-                preserving node metadata, edges, and hyperedges otherwise.
+                preserving node metadata, edges, hyperedges, and `free_hypers`
+                otherwise.
         """
-        if len(branches) == 1:
-            return branches[0]
-
-        nodes: list[QuiverNode] = []
-        edges: list[tuple[int, int, Any]] = []
-        hyperedges: list[dict[str, Any]] = []
-        offset = 0
-        for br in branches:
-            idx_remap: dict[int, int] = {}
-            for loc_i, orig_id in enumerate(sorted(br.graph.nodes())):
-                idx_remap[orig_id] = offset + loc_i
-                nodes.append(copy.deepcopy(br.graph.nodes[orig_id]["data"]))
-            for u, v, d in br.graph.edges(data=True):
-                edges.append((idx_remap[u], idx_remap[v], d.get("weight", 1)))
-            for he in br.graph.graph.get("hyperedges", []):
-                he_copy = copy.deepcopy(he)
-                he_copy["nodes"] = tuple(idx_remap[n] for n in he["nodes"])
-                hyperedges.append(he_copy)
-            offset += len(idx_remap)
-
-        return Quiver(
-            nodes,
-            edges,
-            graph_type=branches[0].graph_type,
-            hyperedges=hyperedges or None,
-        )
+        return pack_disjoint_quivers(branches)
 
     def deform_fi_branches(
         self,
@@ -1286,6 +1692,8 @@ class QuiverDeformer(BaseDeformer):
         *,
         check_hb: bool = True,
         reset_flags: bool = True,
+        allow_bad_quivers: bool = False,
+        allow_bad_leaves: bool = False,
     ) -> list[Quiver]:
         """Compute all non-isomorphic extremal IR branches of an FI deformation.
 
@@ -1294,10 +1702,10 @@ class QuiverDeformer(BaseDeformer):
           `(r_u, r_v)` via the exact extremal FI-meson solver (`min S`),
           including non-adjacent `(m, 2m)` D-type flows, general `(a_u, a_v)`
           multi-branch E-type flows, and multi-edge/adjoint-loop free
-          hypermultiplet production.
-        - 3-node balanced-tail (`2 * N_b = N_u + N_w`) and additive
-          (`N_u + N_v = N_w`) flows.
-        - 4-node balanced central trivalent junctions
+          hypermultiplet (`free_hypers`) production.
+        - 3-node adjacent or non-adjacent balanced-tail (`2 * N_b = N_u + N_w`)
+          and additive (`N_u + N_v = N_w`) flows.
+        - 4-node adjacent or non-adjacent balanced central junctions
           (`2 * N_b = N_a + N_c + N_d`).
         - General `k`-node (`k >= 3`, including `k >= 5`) additive/partition
           flows (`sum_{i in A} N_i = sum_{j in B} N_j`) and explicit weighted
@@ -1313,6 +1721,10 @@ class QuiverDeformer(BaseDeformer):
                 to `True`.
             reset_flags (bool): If `True`, clears `is_rebalancing` flags on all
                 returned branch quivers. Defaults to `True`.
+            allow_bad_quivers (bool): If `False`, raises `ValueError` when the
+                parent quiver is classified as `"Bad"`. Defaults to `False`.
+            allow_bad_leaves (bool): If `False`, filters out candidate leaves
+                classified as `"Bad"`. Defaults to `False`.
 
         Returns:
             list[Quiver]: Non-empty list of non-isomorphic deformed `Quiver`
@@ -1320,10 +1732,20 @@ class QuiverDeformer(BaseDeformer):
 
         Raises:
             ValueError: If `fi_nodes` has fewer than 2 active nodes, contains
-                duplicates or non-unitary/flavor nodes, violates FI neutrality
+                duplicates or non-unitary/flavor nodes, starts from a `"Bad"`
+                parent when `allow_bad_quivers=False`, violates FI neutrality
                 or rank rules, or admits no `dim_hb`-preserving deformation.
         """
-        q0 = self.quiver
+        q0 = copy.deepcopy(self.quiver)
+        for nd_init in q0.nodes:
+            nd_init.is_rebalancing = False
+        parent_is_bad = q0.classify_quiver() == "Bad"
+        if parent_is_bad and not allow_bad_quivers:
+            raise ValueError(
+                "Parent quiver is classified as 'Bad'; pass "
+                "allow_bad_quivers=True to run FI deformations on bad quivers."
+            )
+
         explicit_zeta: dict[int, int] | None = None
         if isinstance(fi_nodes, Mapping):
             explicit_zeta = {
@@ -1357,31 +1779,24 @@ class QuiverDeformer(BaseDeformer):
                 )
 
         orig_hb = _dim_hb(q0, warn=False)
-        parent_is_bad = q0.classify_quiver() == "Bad"
         branches: list[Quiver] = []
 
         def _hb_ok(cand_q: Quiver) -> bool:
-            """Check Higgs branch conservation and non-badness when `check_hb`.
+            """Check Higgs branch conservation and non-badness.
 
             Args:
                 cand_q (Quiver): Candidate deformed quiver.
 
             Returns:
-                bool: `True` when `not check_hb` or `cand_q` matches `orig_hb`.
+                bool: `True` when `cand_q` passes badness and `dim_hb` checks.
             """
             if not check_hb:
-                return True
-            is_decoupled_u1 = (
-                cand_q.n == 1
-                and not cand_q.nodes[0].is_flavor
-                and cand_q.nodes[0].algebra == "U"
-                and cand_q.nodes[0].N == 1
-            )
-            if (
-                not parent_is_bad
-                and not is_decoupled_u1
-                and cand_q.classify_quiver() == "Bad"
-            ):
+                return not (
+                    not allow_bad_leaves
+                    and not parent_is_bad
+                    and cand_q.classify_quiver() == "Bad"
+                )
+            if not allow_bad_leaves and cand_q.classify_quiver() == "Bad":
                 return False
             cand_hb = _dim_hb(cand_q, warn=False)
             return orig_hb is not None and cand_hb == orig_hb
@@ -1454,33 +1869,35 @@ class QuiverDeformer(BaseDeformer):
             u, b, w = sorted(nodes_seq, key=lambda idx: q0[idx].rank)
             r_u, r_b, r_w = q0[u].rank, q0[b].rank, q0[w].rank
 
-            # Rule 3: Balanced tail node (u - b - w with 2 * r_b == r_u + r_w)
-            w_ub = self._unit_edge_multiplicity(q0, u, b)
-            w_bw = self._unit_edge_multiplicity(q0, b, w)
-            is_adj_chain = (
-                r_u < r_b < r_w
-                and 2 * r_b == r_u + r_w
-                and w_ub == 1
-                and w_bw == 1
-            )
-            if is_adj_chain:
-                a3 = DynkinDiagram.get_an(3)
-                step1 = self._apply_raw_step_with_map(
-                    q0,
-                    a3,
-                    {u: 0, b: 1, w: 2},
-                    r_u,
-                    freeze_rebalancing=True,
-                    attach_fi_loops=True,
+            # Rule 3: Balanced pivot (u - ... - b - ... - w, 2*r_b == r_u + r_w)
+            is_bal_3 = r_u < r_b < r_w and 2 * r_b == r_u + r_w
+            if is_bal_3:
+                chains_ubw = self._iter_chains_through_pivot(
+                    q0, u, b, w, r_u, freeze_rebalancing=True
                 )
-                if step1 is not None:
+                for chain in chains_ubw:
+                    t_c = DynkinDiagram.get_an(len(chain))
+                    mp_c = {nid: pos_i for pos_i, nid in enumerate(chain)}
+                    step1 = self._apply_raw_step_with_map(
+                        q0,
+                        t_c,
+                        mp_c,
+                        r_u,
+                        freeze_rebalancing=True,
+                        attach_fi_loops=True,
+                    )
+                    if step1 is None:
+                        continue
                     mid, map1 = step1
                     b_mid = map1.get(b)
                     w_mid = map1.get(w)
                     m2 = r_b - r_u
-                    if b_mid is not None and w_mid is not None:
-                        m_d, vecs_d, _ = self._solve_2node_fi_extremal(
-                            mid, b_mid, w_mid, freeze_rebalancing=True
+                    if b_mid is None or w_mid is None:
+                        continue
+                    for freeze_flag in (True, False):
+                        before_cnt = len(branches)
+                        m_d, vecs_d, comp_d = self._solve_2node_fi_extremal(
+                            mid, b_mid, w_mid, freeze_rebalancing=freeze_flag
                         )
                         for s_vec in vecs_d:
                             d_tmpl, d_map = self._build_template_from_s_vec(
@@ -1491,25 +1908,31 @@ class QuiverDeformer(BaseDeformer):
                                 d_tmpl,
                                 d_map,
                                 m_d,
-                                freeze_rebalancing=True,
+                                freeze_rebalancing=freeze_flag,
                                 attach_fi_loops=True,
                             )
                             if step2 is not None:
                                 _record(step2[0])
-                        if not branches:
+                        if not comp_d and len(branches) == before_cnt:
                             for d_tmpl, d_map in self._iter_fi_d_mappings(
-                                mid, b_mid, w_mid, m2, freeze_rebalancing=True
+                                mid,
+                                b_mid,
+                                w_mid,
+                                m2,
+                                freeze_rebalancing=freeze_flag,
                             ):
                                 step2 = self._apply_raw_step_with_map(
                                     mid,
                                     d_tmpl,
                                     d_map,
                                     m2,
-                                    freeze_rebalancing=True,
+                                    freeze_rebalancing=freeze_flag,
                                     attach_fi_loops=True,
                                 )
                                 if step2 is not None:
                                     _record(step2[0])
+                        if len(branches) > before_cnt:
+                            break
 
             # Rule 4: Additive 3-node FI (r_u + r_b == r_w)
             if r_u + r_b == r_w:
@@ -1541,101 +1964,163 @@ class QuiverDeformer(BaseDeformer):
                         if n2 not in idx_map or w not in idx_map:
                             continue
                         n2_mid, w_mid = idx_map[n2], idx_map[w]
-                        paths2 = self._iter_fi_a_paths(
-                            mid, n2_mid, w_mid, m2, freeze_rebalancing=True
-                        )
-                        for path2 in paths2:
-                            t2 = DynkinDiagram.get_an(len(path2))
-                            map_p2 = {
-                                nid: pos for pos, nid in enumerate(path2)
-                            }
-                            step2 = self._apply_raw_step_with_map(
+                        for freeze_flag in (True, False):
+                            before_cnt = len(branches)
+                            paths2 = self._iter_fi_a_paths(
                                 mid,
-                                t2,
-                                map_p2,
+                                n2_mid,
+                                w_mid,
                                 m2,
-                                freeze_rebalancing=True,
-                                attach_fi_loops=True,
+                                freeze_rebalancing=freeze_flag,
                             )
-                            if step2 is not None:
-                                _record(step2[0])
+                            for path2 in paths2:
+                                t2 = DynkinDiagram.get_an(len(path2))
+                                map_p2 = {
+                                    nid: pos for pos, nid in enumerate(path2)
+                                }
+                                step2 = self._apply_raw_step_with_map(
+                                    mid,
+                                    t2,
+                                    map_p2,
+                                    m2,
+                                    freeze_rebalancing=freeze_flag,
+                                    attach_fi_loops=True,
+                                )
+                                if step2 is not None:
+                                    _record(step2[0])
+                            if len(branches) > before_cnt:
+                                break
 
-            if not branches and not is_adj_chain and r_u + r_b != r_w:
+            if not branches and not is_bal_3 and r_u + r_b != r_w:
                 raise ValueError(
                     f"Unsupported 3-node FI ranks ({r_u}, {r_b}, {r_w}); "
-                    "expected N_1 + N_2 = N_3, adjacent 2*N_2 = N_1 + N_3, "
+                    "expected N_1 + N_2 = N_3, 2*N_2 = N_1 + N_3, "
                     "or explicit {node: zeta} dictionary."
                 )
 
         else:
-            # Rule 5: 4-node balanced central trivalent node
+            is_bal_4 = False
+            # Rule 5: 4-node balanced central junction (adjacent / non-adjacent)
             if len(nodes_seq) == 4:
-                center_b: int | None = None
-                for cand_b in nodes_seq:
-                    others = [x for x in nodes_seq if x != cand_b]
-                    if all(
-                        self._unit_edge_multiplicity(q0, cand_b, x) == 1
-                        for x in others
-                    ):
-                        center_b = cand_b
-                        break
-                if center_b is not None:
-                    neighbors = sorted(
-                        [x for x in nodes_seq if x != center_b],
-                        key=lambda idx: q0[idx].rank,
-                        reverse=True,
-                    )
-                    a_id, c_id, d_id = neighbors
-                    r_a, r_b, r_c, r_d = (
-                        q0[a_id].rank,
-                        q0[center_b].rank,
-                        q0[c_id].rank,
-                        q0[d_id].rank,
-                    )
-                    if 2 * r_b == r_a + r_c + r_d and r_b > r_a:
-                        m1 = r_a + r_c - r_b
-                        m2 = r_b - r_a
-                        m3 = r_b - r_c
-                        if m1 > 0 and m2 > 0 and m3 > 0:
-                            a3 = DynkinDiagram.get_an(3)
+                by_desc = sorted(
+                    nodes_seq, key=lambda idx: q0[idx].rank, reverse=True
+                )
+                center_b = by_desc[0]
+                a_id, c_id, d_id = by_desc[1], by_desc[2], by_desc[3]
+                r_b, r_a, r_c, r_d = (
+                    q0[center_b].rank,
+                    q0[a_id].rank,
+                    q0[c_id].rank,
+                    q0[d_id].rank,
+                )
+                if 2 * r_b == r_a + r_c + r_d and r_b > r_a:
+                    m1 = r_a + r_c - r_b
+                    m2 = r_b - r_a
+                    m3 = r_b - r_c
+                    if m1 > 0 and m2 > 0 and m3 > 0:
+                        is_bal_4 = True
+                        forb1 = {d_id} if r_d < m1 + m2 + m3 else set()
+                        chains1 = self._iter_chains_through_pivot(
+                            q0,
+                            a_id,
+                            center_b,
+                            c_id,
+                            m1,
+                            freeze_rebalancing=True,
+                            forbidden=forb1,
+                        )
+                        for ch1 in chains1:
+                            t1 = DynkinDiagram.get_an(len(ch1))
+                            mp1 = {nid: pos for pos, nid in enumerate(ch1)}
                             s1 = self._apply_raw_step_with_map(
                                 q0,
-                                a3,
-                                {a_id: 0, center_b: 1, c_id: 2},
+                                t1,
+                                mp1,
                                 m1,
                                 freeze_rebalancing=True,
                                 attach_fi_loops=True,
                             )
-                            if s1 is not None:
-                                q1, map1 = s1
+                            if s1 is None:
+                                continue
+                            q1, map1 = s1
+                            if (
+                                d_id not in map1
+                                or center_b not in map1
+                                or c_id not in map1
+                                or a_id not in map1
+                            ):
+                                continue
+                            d1, b1, c1, a1 = (
+                                map1[d_id],
+                                map1[center_b],
+                                map1[c_id],
+                                map1[a_id],
+                            )
+                            forb2 = {a1} if q1[a1].rank < m2 + m3 else set()
+                            chains2 = self._iter_chains_through_pivot(
+                                q1,
+                                d1,
+                                b1,
+                                c1,
+                                m2,
+                                freeze_rebalancing=True,
+                                forbidden=forb2,
+                            )
+                            for ch2 in chains2:
+                                t2 = DynkinDiagram.get_an(len(ch2))
+                                mp2 = {nid: pos for pos, nid in enumerate(ch2)}
                                 s2 = self._apply_raw_step_with_map(
                                     q1,
-                                    a3,
-                                    {
-                                        map1[d_id]: 0,
-                                        map1[center_b]: 1,
-                                        map1[c_id]: 2,
-                                    },
+                                    t2,
+                                    mp2,
                                     m2,
                                     freeze_rebalancing=True,
                                     attach_fi_loops=True,
                                 )
-                                if s2 is not None:
-                                    q2, map2 = s2
-                                    s3 = self._apply_raw_step_with_map(
+                                if s2 is None:
+                                    continue
+                                q2, map2 = s2
+                                if (
+                                    a1 not in map2
+                                    or b1 not in map2
+                                    or d1 not in map2
+                                ):
+                                    continue
+                                a2, b2, d2 = map2[a1], map2[b1], map2[d1]
+                                for freeze_flag in (True, False):
+                                    before_cnt = len(branches)
+                                    chains3 = self._iter_chains_through_pivot(
                                         q2,
-                                        a3,
-                                        {
-                                            map2[map1[a_id]]: 0,
-                                            map2[map1[center_b]]: 1,
-                                            map2[map1[d_id]]: 2,
-                                        },
+                                        a2,
+                                        b2,
+                                        d2,
                                         m3,
-                                        freeze_rebalancing=True,
-                                        attach_fi_loops=True,
+                                        freeze_rebalancing=freeze_flag,
                                     )
-                                    if s3 is not None:
-                                        _record(s3[0])
+                                    for ch3 in chains3:
+                                        t3 = DynkinDiagram.get_an(len(ch3))
+                                        mp3 = {
+                                            nid: pos
+                                            for pos, nid in enumerate(ch3)
+                                        }
+                                        s3 = self._apply_raw_step_with_map(
+                                            q2,
+                                            t3,
+                                            mp3,
+                                            m3,
+                                            freeze_rebalancing=freeze_flag,
+                                            attach_fi_loops=True,
+                                        )
+                                        if s3 is not None:
+                                            _record(s3[0])
+                                    if len(branches) > before_cnt:
+                                        break
+                        if not branches:
+                            for cand in self._iter_weighted_fi_cascades(
+                                q0,
+                                {center_b: -2, a_id: 1, c_id: 1, d_id: 1},
+                            ):
+                                _record(cand)
 
             # General k-node (k >= 4, including k >= 5) +/-1 partition cascades
             if not branches:
@@ -1655,19 +2140,19 @@ class QuiverDeformer(BaseDeformer):
                                     for i in nodes_seq
                                 }
                                 valid_partitions.append(z_cand)
-                    if not valid_partitions:
+                    if not valid_partitions and not is_bal_4:
                         raise ValueError(
                             f"Unsupported {len(nodes_seq)}-node FI ranks "
                             f"{[q0[i].rank for i in nodes_seq]}; pass an "
                             "explicit {node: zeta} dictionary with "
                             "sum_i N_i * zeta_i == 0."
                         )
-                    for z_cand in valid_partitions[:6]:
+                    for z_cand in valid_partitions:
                         for cand in self._iter_weighted_fi_cascades(
                             q0, z_cand
                         ):
                             _record(cand)
-                else:
+                elif not is_bal_4:
                     raise ValueError(
                         f"Unsupported {len(nodes_seq)}-node FI ranks "
                         f"{[q0[i].rank for i in nodes_seq]}; pass an explicit "
@@ -1689,6 +2174,8 @@ class QuiverDeformer(BaseDeformer):
         check_hb: bool = True,
         reset_flags: bool = True,
         return_all: bool = False,
+        allow_bad_quivers: bool = False,
+        allow_bad_leaves: bool = False,
     ) -> Quiver | list[Quiver]:
         """Execute a Fayet--Iliopoulos (FI) deformation on active gauge nodes.
 
@@ -1712,6 +2199,10 @@ class QuiverDeformer(BaseDeformer):
                 `True`.
             return_all (bool): If `True`, return `list[Quiver]` containing all
                 non-isomorphic extremal branches. Defaults to `False`.
+            allow_bad_quivers (bool): If `False`, raises `ValueError` when the
+                parent quiver is classified as `"Bad"`. Defaults to `False`.
+            allow_bad_leaves (bool): If `False`, filters out candidate leaves
+                classified as `"Bad"`. Defaults to `False`.
 
         Returns:
             Quiver | list[Quiver]: Deformed magnetic quiver (or list of
@@ -1719,11 +2210,16 @@ class QuiverDeformer(BaseDeformer):
 
         Raises:
             ValueError: If `fi_nodes` has invalid cardinality, references
-                non-unitary or flavor nodes, violates FI rank/neutrality rules,
+                non-unitary or flavor nodes, starts from a `"Bad"` parent when
+                `allow_bad_quivers=False`, violates FI rank/neutrality rules,
                 or changes the Higgs branch dimension when `check_hb=True`.
         """
         branches = self.deform_fi_branches(
-            fi_nodes, check_hb=check_hb, reset_flags=reset_flags
+            fi_nodes,
+            check_hb=check_hb,
+            reset_flags=reset_flags,
+            allow_bad_quivers=allow_bad_quivers,
+            allow_bad_leaves=allow_bad_leaves,
         )
         if return_all:
             return branches
@@ -1754,6 +2250,9 @@ class QuiverDeformer(BaseDeformer):
         include_affine: bool = True,
         strict_divisibility: bool = False,
         return_all: bool = False,
+        allow_bad_quivers: bool = False,
+        allow_bad_leaves: bool = False,
+        unit_ranks: bool | str = False,
         warn: bool | None = None,
     ) -> Quiver | list[Quiver] | None:
         """Perform a scaled template subtraction or multi-node FI deformation.
@@ -1762,8 +2261,11 @@ class QuiverDeformer(BaseDeformer):
         long-root `U(multiplicity)` rebalancing node connected to surviving
         non-flavor (and, when `freeze_rebalancing=True`, non-rebalancing) nodes
         with edge multiplicity `(target_excess - current_excess) //
-        multiplicity`. When `fi_nodes` is supplied, delegates directly to
-        `deform_fi`.
+        multiplicity`. For finite (non-good) FI templates, accounts for
+        `h_loops(s)` free hypermultiplets (`multiplicity == 1`) or `U(m)`
+        adjoint self-loops (`multiplicity >= 2`) and drops decoupled `U(1)`
+        rebalancing nodes upon complete Higgsing. When `fi_nodes` is supplied,
+        delegates directly to `deform_fi`.
 
         Args:
             subquiver (Any): Target deformation specification:
@@ -1813,6 +2315,13 @@ class QuiverDeformer(BaseDeformer):
                 returning `None` without warning. Defaults to `False`.
             return_all (bool): Forwarded to `deform_fi` when `fi_nodes` is
                 provided. Defaults to `False`.
+            allow_bad_quivers (bool): Whether to permit deformations starting
+                from `"Bad"` parent quivers. Defaults to `False`.
+            allow_bad_leaves (bool): Whether to retain candidate leaves
+                classified as `"Bad"`. Defaults to `False`.
+            unit_ranks (bool | str): Finite Dynkin template rank convention
+                (`False` for Kac / highest-root marks, `True` for all-`U(1)`
+                templates, or `"both"`). Defaults to `False`.
             warn (bool | None, optional): Per-call override for diagnostic
                 rebalancing `MqtoolsWarning` (`UserWarning`) notices. When
                 `None`, inherits `self.warn`. Defaults to `None`.
@@ -1831,7 +2340,11 @@ class QuiverDeformer(BaseDeformer):
         eff_warn = self.warn if warn is None else warn
         if fi_nodes is not None:
             return self.deform_fi(
-                fi_nodes, check_hb=check_hb, return_all=return_all
+                fi_nodes,
+                check_hb=check_hb,
+                return_all=return_all,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
             )
 
         if subquiver is None:
@@ -1852,11 +2365,17 @@ class QuiverDeformer(BaseDeformer):
                 check_hb=check_hb,
                 fi_only=fi_only,
                 freeze_rebalancing=freeze_rebalancing,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
             )
             return self.apply_subtraction(
                 matches[subquiver],
                 check_hb=check_hb,
                 freeze_rebalancing=freeze_rebalancing,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
                 warn=warn,
             )
         elif isinstance(subquiver, str):
@@ -1881,6 +2400,9 @@ class QuiverDeformer(BaseDeformer):
                 check_hb=check_hb,
                 fi_only=fi_only,
                 freeze_rebalancing=freeze_rebalancing,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
             )
             if not matches:
                 matches = self.find_subtractions(
@@ -1891,12 +2413,18 @@ class QuiverDeformer(BaseDeformer):
                     check_hb=check_hb,
                     fi_only=fi_only,
                     freeze_rebalancing=freeze_rebalancing,
+                    allow_bad_quivers=allow_bad_quivers,
+                    allow_bad_leaves=allow_bad_leaves,
+                    unit_ranks=unit_ranks,
                 )
             matched = _find_match_by_name(matches, subquiver)
             return self.apply_subtraction(
                 matched,
                 check_hb=check_hb,
                 freeze_rebalancing=freeze_rebalancing,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
                 warn=warn,
             )
         elif isinstance(subquiver, dict):
@@ -1931,6 +2459,9 @@ class QuiverDeformer(BaseDeformer):
                     check_hb=check_hb,
                     templates=subquiver,
                     freeze_rebalancing=freeze_rebalancing,
+                    allow_bad_quivers=allow_bad_quivers,
+                    allow_bad_leaves=allow_bad_leaves,
+                    unit_ranks=unit_ranks,
                 )
                 if not matches:
                     raise ValueError(
@@ -1941,14 +2472,19 @@ class QuiverDeformer(BaseDeformer):
                     matches[0],
                     check_hb=check_hb,
                     freeze_rebalancing=freeze_rebalancing,
+                    allow_bad_quivers=allow_bad_quivers,
+                    allow_bad_leaves=allow_bad_leaves,
+                    unit_ranks=unit_ranks,
                     warn=warn,
                 )
         else:
             raise ValueError(f"Unsupported deformation target {subquiver!r}.")
 
+        self.quiver.compute_excess()
         pre_ratios, _, _ = _compute_gauge_lacing_ratios(self.quiver)
         result = copy.deepcopy(self.quiver)
         dim_hb_orig = _dim_hb(self.quiver, warn=False)
+        s_vec: dict[int, int] = {}
 
         # 1. Rank Subtraction (scaled by eff_mult)
         for q_idx, t_idx in node_map.items():
@@ -1964,6 +2500,8 @@ class QuiverDeformer(BaseDeformer):
                     "QuiverDeformer supports unitary gauge nodes only; got "
                     f"{q_node.algebra!r} on node {q_idx}."
                 )
+            if t_node.rank > 0:
+                s_vec[q_idx] = t_node.rank
             q_node.rank -= eff_mult * t_node.rank
             if q_node.rank < 0:
                 raise ValueError(
@@ -2029,14 +2567,30 @@ class QuiverDeformer(BaseDeformer):
                     edge_w: Any = weight if k_i == 1 else (weight, 1, k_i)
                     result.add_edge(i, um_idx, edge_w)
 
+        is_fi_template = template.classify_quiver() != "Good"
+        if not self._finalize_unitary_rebalancing(
+            self.quiver,
+            result,
+            s_vec,
+            um_idx,
+            eff_mult,
+            attach_fi_loops=is_fi_template,
+            strict_hb=check_hb,
+        ):
+            return None
+
         # Cleanup zero-rank nodes before evaluating Higgs branch conservation
         result.drop_zeros()
         result.compute_excess()
         result.compute_connection()
 
-        if check_hb and (
-            dim_hb_orig is None or _dim_hb(result, warn=False) != dim_hb_orig
-        ):
-            return None
+        if check_hb:
+            if not allow_bad_leaves and result.classify_quiver() == "Bad":
+                return None
+            if (
+                dim_hb_orig is None
+                or _dim_hb(result, warn=False) != dim_hb_orig
+            ):
+                return None
 
         return result

@@ -5,6 +5,7 @@ compact gauge group using Haar measures and plethystic exponentials.
 """
 
 import itertools
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -26,6 +27,44 @@ _DISCONNECTED_ORTHO_FORMS = frozenset({"O", "O+", "O-", "Pin+", "Pin-"})
 _EXCEPTIONAL_ALGEBRAS = frozenset({"G2", "F4", "E6", "E7", "E8"})
 _ORTHOSYMP_SELF_DUAL_ALGS = frozenset({"SO", "USp", "G2", "F4", "E7", "E8"})
 _W_ORTHO_SIGN = sp.Symbol("_w_ortho_sign")
+
+
+def _convolve_free_hypers(
+    res_orders: list[ResPoly | None],
+    k_free: int,
+    fugacities: Sequence[Any],
+) -> list[ResPoly | None]:
+    """Convolve half-integer graded `res_orders` with `k_free` free hypers.
+
+    Multiplies the series by `(1 - t^(1/2))^(-2 * k_free)`, whose `m`-th
+    half-integer R-charge coefficient is `comb(2 * k_free + m - 1, m)`.
+
+    Args:
+        res_orders (list[ResPoly | None]): Half-integer R-charge coefficients
+            `[c_0, c_1, ..., c_{2*order}]`.
+        k_free (int): Number of decoupled free hypermultiplets (`>= 0`).
+        fugacities (Sequence[Any]): Active flavor fugacities carried by
+            `ResPoly` entries.
+
+    Returns:
+        list[ResPoly | None]: Convolved half-integer R-charge coefficients.
+    """
+    if k_free <= 0:
+        return res_orders
+    n_steps = len(res_orders)
+    f_coeffs = [math.comb(2 * k_free + m - 1, m) for m in range(n_steps)]
+    convolved: list[ResPoly | None] = []
+    for s in range(n_steps):
+        acc: dict[tuple[int, ...], Any] = {}
+        for i in range(s + 1):
+            p_i = res_orders[i]
+            if not p_i:
+                continue
+            fm = f_coeffs[s - i]
+            for exp_tup, val in p_i.data_dict.items():
+                acc[exp_tup] = acc.get(exp_tup, 0) + val * fm
+        convolved.append(ResPoly(acc, fugacities) if acc else None)
+    return convolved
 
 
 def _get_cartan_fam(algebra: str, epsilon: int) -> str:
@@ -1662,6 +1701,10 @@ def _evaluate_hs_higgs(
                     stacklevel=3,
                 )
                 return None
+
+    k_free = int(getattr(quiver, "free_hypers", 0))
+    if k_free > 0:
+        res_orders = _convolve_free_hypers(res_orders, k_free, actual_vars)
 
     if as_list:
         out_list = []
@@ -3303,6 +3346,12 @@ def _average_twisted_hs_higgs(
                     stacklevel=3,
                 )
                 return None
+
+    k_free = int(getattr(quiver, "free_hypers", 0))
+    if k_free > 0:
+        res_orders = _convolve_free_hypers(
+            res_orders, k_free, flavor_vars if any_refined else []
+        )
 
     def _to_exact_scalar(val: float | complex) -> int | sp.Expr:
         """Convert a numerical constant term to an exact integer or rational.

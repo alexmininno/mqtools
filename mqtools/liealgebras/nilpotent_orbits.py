@@ -2147,8 +2147,60 @@ class NilpotentOrbitCatalog:
                 dim=raw.nodes[lbl]["dim"],
                 orbit=raw.nodes[lbl]["orbit"],
             )
-        out.add_edges_from(tr.edges())
+        for u_lbl, v_lbl in tr.edges():
+            if fam == "A":
+                p_top = out.nodes[u_lbl]["orbit"].partition
+                p_bot = out.nodes[v_lbl]["orbit"].partition
+                sl = (
+                    _sl_cover_slice(p_top, p_bot)
+                    if p_top is not None and p_bot is not None
+                    else None
+                )
+                out.add_edge(u_lbl, v_lbl, slice=sl)
+            else:
+                out.add_edge(u_lbl, v_lbl)
         return out
+
+
+def _sl_cover_slice(
+    p_top: Sequence[int], p_bot: Sequence[int]
+) -> str | None:
+    """Compute the Kraft--Procesi slice label for a `sl_N` covering relation.
+
+    By the Brylawski / Kraft--Procesi minimal degeneration theorem, a covering
+    edge `p_top > p_bot` in the dominance poset of partitions of `N` differs in
+    exactly two zero-padded positions `i < j` with `p_bot[i] = p_top[i] - 1`
+    and `p_bot[j] = p_top[j] + 1`:
+    - When `j - i == 1`, the transverse slice is the Kleinian surface
+      singularity `A_{p_top[i] - p_top[j] - 1}` (rendered as `"A1^(1)"` when
+      `gap == 1` and `f"A{gap}"` for `gap >= 2`).
+    - When `j - i >= 2`, the transverse slice is the minimal nilpotent orbit
+      closure `"A{j - i}^(1)"` of `sl_{j - i + 1}`.
+
+    Args:
+        p_top (Sequence[int]): Non-increasing partition of the upper orbit.
+        p_bot (Sequence[int]): Non-increasing partition of the covered orbit.
+
+    Returns:
+        str | None: Canonical `mqtools` slice label (`"A1^(1)"`, `"Ak"`, or
+            `"Ak^(1)"`), or `None` if `(p_top, p_bot)` is not an elementary
+            covering move.
+    """
+    m = max(len(p_top), len(p_bot))
+    a = [*p_top, *([0] * (m - len(p_top)))]
+    b = [*p_bot, *([0] * (m - len(p_bot)))]
+    diffs = [idx for idx in range(m) if a[idx] != b[idx]]
+    if len(diffs) != 2:
+        return None
+    i, j = diffs
+    if b[i] != a[i] - 1 or b[j] != a[j] + 1:
+        return None
+    if j - i == 1:
+        gap = a[i] - a[j] - 1
+        if gap <= 0:
+            return None
+        return "A1^(1)" if gap == 1 else f"A{gap}"
+    return f"A{j - i}^(1)"
 
 
 def nilpotent_orbits(algebra: str | RootSpace) -> NilpotentOrbitList:

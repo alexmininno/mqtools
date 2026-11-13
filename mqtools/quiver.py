@@ -102,6 +102,7 @@ class Quiver(CoreQuiver):
         graph_type: str = "A",
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
+        free_hypers: int = 0,
     ) -> None:
         """Initializes the Quiver, computing node excesses and connectivity.
 
@@ -129,6 +130,11 @@ class Quiver(CoreQuiver):
                 `double_charge`, `half_integer`, `ungauge_mode`,
                 `lattice_constraints`, `discrete_gauging`, `max_flux`,
                 `slansky`). Defaults to None.
+            free_hypers (int, optional): Number of decoupled gauge-singlet free
+                hypermultiplets (`>= 0`) accompanying the quiver. Contributes
+                `+free_hypers` to `dim_hb` and `(1 - t^(1/2))^(-2*free_hypers)`
+                to `higgs_hs`, while leaving `dim_cb` and `coulomb_hs`
+                unchanged. Defaults to 0.
         """
         if isinstance(node_list, str) and edges_list is None:
             parsed_nodes, parsed_edges = utils._parse_quiver_string(node_list)
@@ -143,11 +149,24 @@ class Quiver(CoreQuiver):
             graph_type=graph_type,
             hyperedges=hyperedges,
             hs_kwargs=hs_kwargs,
+            free_hypers=free_hypers,
         )
         self.compute_excess()
         self.compute_connection()
 
         self.validate_excess(strict=strict)
+
+    def interacting_quiver(self) -> Quiver:
+        """Return a deep copy of the quiver with decoupled `free_hypers` zeroed.
+
+        Returns:
+            Quiver: Deep copy of `self` with `free_hypers == 0`.
+        """
+        q_int = self.copy()
+        assert isinstance(q_int, Quiver)
+        q_int.free_hypers = 0
+        q_int.graph.graph.pop("_component_free_hypers", None)
+        return q_int
 
     def add_edge(
         self,
@@ -940,8 +959,10 @@ class Quiver(CoreQuiver):
         if len(comps) == 1:
             return [self.copy()]
 
+        comp_fh_map = self.graph.graph.get("_component_free_hypers")
+        has_comp_fh = isinstance(comp_fh_map, dict)
         out: list[Quiver] = []
-        for comp in comps:
+        for comp_idx, comp in enumerate(comps):
             loc_map = {orig_id: loc_i for loc_i, orig_id in enumerate(comp)}
             c_nodes = [
                 copy.deepcopy(self.graph.nodes[orig_id]["data"])
@@ -960,12 +981,17 @@ class Quiver(CoreQuiver):
                         loc_map[n_id] for n_id in he["nodes"]
                     )
                     c_hes.append(he_cp)
+            if has_comp_fh:
+                c_fh = int(comp_fh_map.get(comp[0], 0))
+            else:
+                c_fh = int(self.free_hypers) if comp_idx == 0 else 0
             out.append(
                 Quiver(
                     c_nodes,
                     c_edges,
                     graph_type=self.graph_type,
                     hyperedges=c_hes or None,
+                    free_hypers=c_fh,
                 )
             )
         return out
@@ -1059,13 +1085,15 @@ class Quiver(CoreQuiver):
         if len(new_nodes) == len(self.nodes):
             return copy.deepcopy(self)
 
-        if self.graph_type == "OS" or any(
-            n.algebra in ("SO", "USp") for n in new_nodes
+        if (
+            self.graph_type == "OS"
+            or any(n.algebra in ("SO", "USp") for n in self.nodes)
+            or any(n.is_flavor and n.algebra != "U" for n in self.nodes)
         ):
             raise ValueError(
                 "Quiver.unframe() without decouple_node applies only to "
-                "unitary quivers; orthosymplectic flavor framing cannot be "
-                "absorbed into a U(1) gauge node."
+                "unitary quivers with U(N) flavor nodes; non-unitary "
+                "flavor framing cannot be absorbed into a U(1) gauge node."
             )
         if not any(n.algebra == "U" for n in new_nodes):
             raise ValueError(
@@ -1160,6 +1188,8 @@ class Quiver(CoreQuiver):
             new_edges,
             graph_type=self.graph_type,
             hyperedges=remapped_hyperedges or None,
+            hs_kwargs=self.hs_kwargs or None,
+            free_hypers=self.free_hypers,
         )
 
     def find_center_node(self) -> int | None:
@@ -1405,22 +1435,33 @@ class Quiver(CoreQuiver):
         """
         return self.get_symmetries()
 
-    def get_wl_hash(self, include_rebalancing: bool = True) -> str:
+    def get_wl_hash(
+        self,
+        include_rebalancing: bool = True,
+        include_free_hypers: bool = True,
+    ) -> str:
         """Computes the Weisfeiler--Lehman graph hash of the quiver.
 
         Args:
             include_rebalancing (bool, optional): Whether to include
                 `is_rebalancing` in node labels. Defaults to True.
+            include_free_hypers (bool, optional): Whether to include non-zero
+                `self.free_hypers` in the graph hash. Defaults to True.
 
         Returns:
             str: Hexadecimal Weisfeiler--Lehman graph hash string.
         """
         return analysis.get_wl_hash(
-            self, include_rebalancing=include_rebalancing
+            self,
+            include_rebalancing=include_rebalancing,
+            include_free_hypers=include_free_hypers,
         )
 
     def is_isomorphic(
-        self, other: Quiver, include_rebalancing: bool = True
+        self,
+        other: Quiver,
+        include_rebalancing: bool = True,
+        include_free_hypers: bool = True,
     ) -> bool:
         """Checks whether this quiver is graph-isomorphic to `other`.
 
@@ -1428,12 +1469,17 @@ class Quiver(CoreQuiver):
             other (Quiver): The quiver to compare against.
             include_rebalancing (bool, optional): Whether nodes must also match
                 on `is_rebalancing`. Defaults to True.
+            include_free_hypers (bool, optional): Whether the two quivers must
+                also match on `free_hypers`. Defaults to True.
 
         Returns:
             bool: True if the quivers are isomorphic, False otherwise.
         """
         return analysis.are_isomorphic(
-            self, other, include_rebalancing=include_rebalancing
+            self,
+            other,
+            include_rebalancing=include_rebalancing,
+            include_free_hypers=include_free_hypers,
         )
 
     def equals(self, other: Quiver, up_to_isomorphism: bool = True) -> bool:
@@ -1449,6 +1495,8 @@ class Quiver(CoreQuiver):
         """
         if up_to_isomorphism:
             return self.is_isomorphic(other)
+        if self.free_hypers != other.free_hypers:
+            return False
         if list(self.graph.nodes()) != list(other.graph.nodes()):
             return False
         for i in self.graph.nodes():
@@ -1783,6 +1831,7 @@ class Quiver(CoreQuiver):
         if (
             self.graph_type == "OS"
             or any(n.algebra in ("SO", "USp") for n in self.nodes)
+            or any(n.is_flavor and n.algebra != "U" for n in self.nodes)
             or not any(not n.is_flavor and n.algebra == "U" for n in self.nodes)
         ):
             idx_map = {
@@ -1914,6 +1963,7 @@ class Quiver(CoreQuiver):
         *,
         templates: Any = None,
         include_kleinian: bool = False,
+        allow_bad_quivers: bool = False,
     ) -> Any:
         """Return a `SubtractionMatchList` of valid affine subtractions.
 
@@ -1930,6 +1980,9 @@ class Quiver(CoreQuiver):
             include_kleinian (bool): If True, include two-node multi-edge
                 Kleinian surface singularity slices `A_{k-1}`
                 (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
+            allow_bad_quivers (bool): If False, exclude subtractions when the
+                parent or resulting child quiver is classified as `"Bad"`.
+                Defaults to False.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
@@ -1943,6 +1996,7 @@ class Quiver(CoreQuiver):
             keep_connected=keep_connected,
             templates=templates,
             include_kleinian=include_kleinian,
+            allow_bad_quivers=allow_bad_quivers,
         )
 
     def available_deformations(
@@ -1959,6 +2013,7 @@ class Quiver(CoreQuiver):
         freeze_rebalancing: bool = False,
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
+        unit_ranks: bool | str = False,
     ) -> Any:
         """Return a `SubtractionMatchList` of valid quiver deformations.
 
@@ -1988,6 +2043,9 @@ class Quiver(CoreQuiver):
                 False.
             allow_bad_leaves (bool): When `check_hb=True`, if False, discard
                 candidate results classified as `"Bad"`. Defaults to False.
+            unit_ranks (bool | str): Controls finite non-A Dynkin template node
+                ranks (`False` for dual Kac comarks, `True` for all-unit ranks,
+                or `"both"` for their deduplicated union). Defaults to False.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
@@ -2007,6 +2065,7 @@ class Quiver(CoreQuiver):
             freeze_rebalancing=freeze_rebalancing,
             allow_bad_quivers=allow_bad_quivers,
             allow_bad_leaves=allow_bad_leaves,
+            unit_ranks=unit_ranks,
         )
 
     @staticmethod
@@ -2256,6 +2315,7 @@ class Quiver(CoreQuiver):
         mapping: dict[int, int] | None = None,
         templates: Any = None,
         include_kleinian: bool = False,
+        allow_bad_quivers: bool = False,
         warn: bool = True,
     ) -> Any:
         """Apply a single affine subtraction or return all valid subtractions.
@@ -2282,6 +2342,9 @@ class Quiver(CoreQuiver):
             include_kleinian (bool): If True, include two-node multi-edge
                 Kleinian surface singularity slices `A_{k-1}`
                 (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
+            allow_bad_quivers (bool): If False, reject subtractions when the
+                parent or resulting child quiver is classified as `"Bad"`.
+                Defaults to False.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
 
@@ -2312,6 +2375,7 @@ class Quiver(CoreQuiver):
                     rank_limit=rank_limit,
                     keep_connected=keep_connected,
                     include_kleinian=include_kleinian,
+                    allow_bad_quivers=allow_bad_quivers,
                 )
             return [
                 (m.name, m.apply())
@@ -2321,6 +2385,7 @@ class Quiver(CoreQuiver):
                     keep_connected=keep_connected,
                     templates=templates,
                     include_kleinian=include_kleinian,
+                    allow_bad_quivers=allow_bad_quivers,
                 )
             ]
 
@@ -2340,6 +2405,9 @@ class Quiver(CoreQuiver):
         fi_nodes: Any = None,
         fi_only: bool = False,
         freeze_rebalancing: bool = False,
+        allow_bad_quivers: bool = False,
+        allow_bad_leaves: bool = False,
+        unit_ranks: bool | str = False,
         return_all: bool = False,
         warn: bool = True,
     ) -> Any:
@@ -2385,6 +2453,13 @@ class Quiver(CoreQuiver):
             freeze_rebalancing (bool): If True, freeze prior rebalancing nodes
                 (`is_rebalancing=True`) during matching and `U(m)` excess
                 restoration. Defaults to False.
+            allow_bad_quivers (bool): When `check_hb=True`, if False, reject
+                `"Bad"` parent quivers. Defaults to False.
+            allow_bad_leaves (bool): When `check_hb=True`, if False, discard
+                `"Bad"` candidate results. Defaults to False.
+            unit_ranks (bool | str): Controls finite non-A Dynkin template node
+                ranks (`False` for dual Kac comarks, `True` for all-unit ranks,
+                or `"both"` for their deduplicated union). Defaults to False.
             return_all (bool): When `fi_nodes` is provided, if True, return
                 `list[Quiver]` containing all non-isomorphic extremal FI
                 branches instead of packing multiple branches into a disjoint
@@ -2412,7 +2487,11 @@ class Quiver(CoreQuiver):
         engine = QuiverDeformer(prepared, warn=warn)
         if remapped_fi is not None:
             return engine.deform_fi(
-                remapped_fi, check_hb=check_hb, return_all=return_all
+                remapped_fi,
+                check_hb=check_hb,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                return_all=return_all,
             )
         eff_target = (
             remapped_target if remapped_target is not None else template
@@ -2426,6 +2505,9 @@ class Quiver(CoreQuiver):
                 mapping=remapped_map,
                 fi_only=fi_only,
                 freeze_rebalancing=freeze_rebalancing,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
                 include_affine=include_affine,
@@ -2443,6 +2525,9 @@ class Quiver(CoreQuiver):
                 templates=templates,
                 fi_only=fi_only,
                 freeze_rebalancing=freeze_rebalancing,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
             )
         ]
 
@@ -2455,6 +2540,7 @@ class Quiver(CoreQuiver):
         target: Any = None,
         algebra: str | list[str] | None = None,
         mapping: dict[int, int] | None = None,
+        return_all: bool = False,
         warn: bool = True,
     ) -> Any:
         """Apply a single quotient subtraction or return all valid quotients.
@@ -2475,14 +2561,18 @@ class Quiver(CoreQuiver):
                 (e.g. `"USp"`, `"SO"`, `"SU"`). Defaults to None.
             mapping (dict[int, int] | None): Explicit node mapping when
                 subtracting a standalone template `Quiver`. Defaults to None.
+            return_all (bool): When a single `str` or `Quiver` target yields
+                multiple non-isomorphic branches, if True, return
+                `list[Quiver]` of individual cones instead of packing them into
+                a disjoint union. Defaults to False.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
-            Quiver | list[tuple[str, Quiver]]: Quotiented `Quiver` when a
-            single target (`str`, `int`, `Quiver`, or `SubtractionMatch`) is
-            supplied, or list of `(quotient_name, child_quiver)` pairs
-            otherwise.
+            Quiver | list[Quiver] | list[tuple[str, Quiver]]: Quotiented
+            `Quiver` (or `list[Quiver]` when `return_all=True`) when a single
+            target (`str`, `int`, `Quiver`, or `SubtractionMatch`) is supplied,
+            or list of `(quotient_name, child_quiver)` pairs otherwise.
         """
         from contextlib import nullcontext
 
@@ -2495,6 +2585,7 @@ class Quiver(CoreQuiver):
                 target=target,
                 algebra=algebra,
                 mapping=mapping,
+                return_all=return_all,
             )
 
     def _quotient_impl(
@@ -2506,6 +2597,7 @@ class Quiver(CoreQuiver):
         target: Any,
         algebra: str | list[str] | None,
         mapping: dict[int, int] | None,
+        return_all: bool = False,
     ) -> Any:
         """Internal implementation helper for `Quiver.quotient`.
 
@@ -2516,9 +2608,12 @@ class Quiver(CoreQuiver):
             target (Any): Explicit single-step target selector.
             algebra (str | list[str] | None): Algebra family filter.
             mapping (dict[int, int] | None): Explicit node mapping.
+            return_all (bool): Whether to return all branches as a list when a
+                single target yields multiple cones. Defaults to False.
 
         Returns:
-            Any: Quotiented `Quiver` or list of `(name, Quiver)` pairs.
+            Any: Quotiented `Quiver`, `list[Quiver]`, or list of `(name,
+            Quiver)` pairs.
         """
         from .deformation.base import SubtractionMatch
         from .deformation.quotient import (
@@ -2546,6 +2641,8 @@ class Quiver(CoreQuiver):
         )
         if single_target is not None:
             if isinstance(single_target, SubtractionMatch):
+                if return_all:
+                    return single_target.branches()
                 res = single_target.apply()
                 if res is not None:
                     return res
@@ -2555,7 +2652,11 @@ class Quiver(CoreQuiver):
                     keep_connected=keep_connected,
                     algebra=algebra,
                 )
-                return matches[single_target].apply()
+                return (
+                    matches[single_target].branches()
+                    if return_all
+                    else matches[single_target].apply()
+                )
             if is_os:
                 engine: Any = OrthosymplecticQuotientSubtraction(prepared)
             elif isinstance(single_target, str):
@@ -2590,6 +2691,7 @@ class Quiver(CoreQuiver):
                 mapping=remapped_map,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
+                return_all=return_all,
             )
 
         matches = self.available_quotients(

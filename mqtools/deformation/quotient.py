@@ -19,6 +19,7 @@ from .base import (
     SubtractionMatch,
     SubtractionMatchList,
     _find_match_by_name,
+    pack_disjoint_quivers,
 )
 from .subquiver import SubQuiver
 
@@ -545,9 +546,18 @@ class BaseQuotientSubtraction(BaseDeformer):
             pre_ratios=eff_ratios,
         )
 
+        result.drop_zeros()
+        if (
+            result.n == 1
+            and result.graph.number_of_edges() == 0
+            and not result.hyperedges
+            and not result.nodes[0].is_flavor
+            and result.nodes[0].algebra == "U"
+            and result.nodes[0].N == 1
+        ):
+            result.graph.remove_node(next(iter(result.graph.nodes())))
         result.compute_excess()
         result.compute_connection()
-        result.drop_zeros()
         return result
 
     def apply_branches(
@@ -682,12 +692,14 @@ class BaseQuotientSubtraction(BaseDeformer):
         mapping: dict[int, int] | None = None,
         rank_limit: int = 10,
         keep_connected: bool = False,
-    ) -> Quiver:
+        return_all: bool = False,
+    ) -> Quiver | list[Quiver]:
         """Apply subtraction to all subquivers in the union.
 
         Returns the disjoint union of the resulting quivers, representing the
-        union of the moduli spaces (use `apply_branches` or `match.branches()`
-        to obtain the individual cones separately).
+        union of the moduli spaces (or `list[Quiver]` of individual cones when
+        `return_all=True`; `apply_branches` or `match.branches()` also return
+        the individual cones).
 
         Args:
             subquiver (list[SubQuiver] | SubQuiver | Quiver | SubtractionMatch):
@@ -714,9 +726,13 @@ class BaseQuotientSubtraction(BaseDeformer):
                 by `str` or `int`. Defaults to 10.
             keep_connected (bool): Connectivity filter when resolving
                 `subquiver` by `str` or `int`. Defaults to False.
+            return_all (bool): If `True`, return `list[Quiver]` of individual
+                cone quivers instead of packing multiple cones into a disjoint
+                union. Defaults to False.
 
         Returns:
-            Quiver: Disjoint union of the subtracted quivers.
+            Quiver | list[Quiver]: Disjoint union of the subtracted quivers, or
+            `list[Quiver]` when `return_all=True`.
 
         Raises:
             ValueError: If `template` is omitted when applying a raw mapping
@@ -731,29 +747,9 @@ class BaseQuotientSubtraction(BaseDeformer):
             keep_connected=keep_connected,
         )
 
-        # Combine all result quivers into a single disjoint union Quiver
-        if len(result_quivers) == 1:
-            return result_quivers[0]
-
-        combined_graph = result_quivers[0].graph.copy()
-        for i in range(1, len(result_quivers)):
-            combined_graph = nx.disjoint_union(
-                combined_graph, result_quivers[i].graph
-            )
-
-        # Rebuild nodes and edges from the combined networkx graph
-        nodes = []
-        edges = []
-        for _n, data in combined_graph.nodes(data=True):
-            nodes.append(copy.deepcopy(data["data"]))
-
-        for u, v, data in combined_graph.edges(data=True):
-            edges.append((u, v, data.get("weight", 1)))
-
-        final_quiver = self.quiver.__class__(
-            nodes, edges, graph_type=result_quivers[0].graph_type
-        )
-        return final_quiver
+        if return_all:
+            return list(result_quivers)
+        return pack_disjoint_quivers(result_quivers)
 
 
 class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
@@ -795,16 +791,22 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
         live_remaining = [
             i for i in remaining_nodes if quiver.graph.nodes[i]["data"].rank > 0
         ]
+        quiver.compute_excess()
+        diffs = {
+            i: int(
+                original_excess[i] - quiver.graph.nodes[i]["data"].excess_number
+            )
+            for i in live_remaining
+        }
+        if not any(d > 0 for d in diffs.values()):
+            return
+
         u1_idx = quiver.n
         u1_node = QuiverNode(rank=1, is_rebalancing=True)
         quiver.graph.add_node(u1_idx, data=u1_node)
 
-        quiver.compute_excess()
-
         for i in live_remaining:
-            target = original_excess[i]
-            current = quiver.graph.nodes[i]["data"].excess_number
-            diff = int(target - current)
+            diff = diffs[i]
             if diff > 0:
                 r_i = (
                     pre_ratios.get(i, Fraction(1, 1))
@@ -963,12 +965,19 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
                 chans = _unpack_edge_channels(
                     weight, j_node_idx, neighbor, j_is_fl, nb_data.is_flavor
                 )
-                doubled = [
-                    (m_e, 2 * abs(q_j), abs(q_nb)) for m_e, q_j, q_nb in chans
-                ]
-                new_w_so: Any = (
-                    doubled[0] if len(doubled) == 1 else tuple(doubled)
-                )
+                doubled = []
+                for m_e, q_j, q_nb in chans:
+                    raw_qj = 2 * abs(q_j)
+                    raw_qnb = abs(q_nb)
+                    g_ch = math.gcd(raw_qj, raw_qnb)
+                    doubled.append((m_e, raw_qj // g_ch, raw_qnb // g_ch))
+                if len(doubled) == 1:
+                    m0, qj0, qnb0 = doubled[0]
+                    new_w_so: Any = (
+                        m0 if (qj0 == 1 and qnb0 == 1) else (m0, qj0, qnb0)
+                    )
+                else:
+                    new_w_so = tuple(doubled)
                 quiver.graph.remove_edge(j_node_idx, neighbor)
                 quiver.add_edge(j_node_idx, neighbor, new_w_so)
 

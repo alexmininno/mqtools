@@ -925,7 +925,7 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             half-hypermultiplets.
     """
     if quiver.n == 0:
-        return 0, None
+        return int(getattr(quiver, "free_hypers", 0)), None
 
     for u, v, data in quiver.graph.edges(data=True):
         w = data.get("weight", 1)
@@ -1131,6 +1131,7 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             "vector subtraction or Molien--Weyl integration."
         )
 
+    val += int(getattr(quiver, "free_hypers", 0))
     return val, None
 
 

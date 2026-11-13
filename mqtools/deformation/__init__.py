@@ -73,6 +73,7 @@ def available_subtractions(
     *,
     templates: Any = None,
     include_kleinian: bool = False,
+    allow_bad_quivers: bool = False,
 ) -> SubtractionMatchList:
     """Return all valid affine Kraft--Procesi subtractions on `quiver`.
 
@@ -90,6 +91,9 @@ def available_subtractions(
         include_kleinian (bool): If `True`, include two-node multi-edge
             Kleinian surface singularity slices `A_{k-1}`
             (`U(1) =k= U(1)` for `k >= 3`). Defaults to `False`.
+        allow_bad_quivers (bool): If `False`, exclude subtractions when the
+            parent or resulting child quiver is classified as `"Bad"`. Defaults
+            to `False`.
 
     Returns:
         SubtractionMatchList: List of valid `SubtractionMatch` transitions.
@@ -101,6 +105,7 @@ def available_subtractions(
         keep_connected=keep_connected,
         templates=templates,
         include_kleinian=include_kleinian,
+        allow_bad_quivers=allow_bad_quivers,
     )
 
 
@@ -115,6 +120,7 @@ def subtract_quiver(
     mapping: dict[int, int] | None = None,
     templates: Any = None,
     include_kleinian: bool = False,
+    allow_bad_quivers: bool = False,
     warn: bool = True,
 ) -> Quiver | list[tuple[str, Quiver]]:
     """Apply an affine Kraft--Procesi subtraction to `quiver`.
@@ -143,6 +149,9 @@ def subtract_quiver(
         include_kleinian (bool): If `True`, include two-node multi-edge
             Kleinian surface singularity slices `A_{k-1}`
             (`U(1) =k= U(1)` for `k >= 3`). Defaults to `False`.
+        allow_bad_quivers (bool): If `False`, reject subtractions when the
+            parent or resulting child quiver is classified as `"Bad"`. Defaults
+            to `False`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
             (`UserWarning`) notices during subtraction rebalancing. Defaults
             to `True`.
@@ -161,6 +170,7 @@ def subtract_quiver(
         mapping=mapping,
         templates=templates,
         include_kleinian=include_kleinian,
+        allow_bad_quivers=allow_bad_quivers,
         warn=warn,
     )
 
@@ -179,6 +189,7 @@ def available_deformations(
     freeze_rebalancing: bool = False,
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
+    unit_ranks: bool | str = False,
 ) -> SubtractionMatchList:
     """Return all valid Higgs-branch-preserving deformations on `quiver`.
 
@@ -208,6 +219,9 @@ def available_deformations(
             empty list when `quiver` is `"Bad"`. Defaults to `False`.
         allow_bad_leaves (bool): When `check_hb=True`, if `False`, discard
             candidate results classified as `"Bad"`. Defaults to `False`.
+        unit_ranks (bool | str): Controls finite non-A Dynkin template node
+            ranks (`False` for dual Kac comarks, `True` for all-unit ranks, or
+            `"both"` for their deduplicated union). Defaults to `False`.
 
     Returns:
         SubtractionMatchList: List of valid 5-tuple `SubtractionMatch` items.
@@ -225,6 +239,7 @@ def available_deformations(
         freeze_rebalancing=freeze_rebalancing,
         allow_bad_quivers=allow_bad_quivers,
         allow_bad_leaves=allow_bad_leaves,
+        unit_ranks=unit_ranks,
     )
 
 
@@ -244,6 +259,9 @@ def deform_quiver(
     fi_nodes: Sequence[int] | Mapping[int, int] | None = None,
     fi_only: bool = False,
     freeze_rebalancing: bool = False,
+    allow_bad_quivers: bool = False,
+    allow_bad_leaves: bool = False,
+    unit_ranks: bool | str = False,
     return_all: bool = False,
     warn: bool = True,
 ) -> Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]:
@@ -286,6 +304,13 @@ def deform_quiver(
         freeze_rebalancing (bool): If `True`, freeze prior rebalancing nodes
             (`is_rebalancing=True`) during matching and `U(m)` excess
             restoration. Defaults to `False`.
+        allow_bad_quivers (bool): When `check_hb=True`, if `False`, reject
+            `"Bad"` parent quivers. Defaults to `False`.
+        allow_bad_leaves (bool): When `check_hb=True`, if `False`, discard
+            `"Bad"` candidate results. Defaults to `False`.
+        unit_ranks (bool | str): Controls finite non-A Dynkin template node
+            ranks (`False` for dual Kac comarks, `True` for all-unit ranks, or
+            `"both"` for their deduplicated union). Defaults to `False`.
         return_all (bool): When `fi_nodes` is provided, if `True`, return
             `list[Quiver]` containing all non-isomorphic extremal FI branches.
             Defaults to `False`.
@@ -315,6 +340,9 @@ def deform_quiver(
         fi_nodes=fi_nodes,
         fi_only=fi_only,
         freeze_rebalancing=freeze_rebalancing,
+        allow_bad_quivers=allow_bad_quivers,
+        allow_bad_leaves=allow_bad_leaves,
+        unit_ranks=unit_ranks,
         return_all=return_all,
         warn=warn,
     )
@@ -369,13 +397,15 @@ def quotient_subtract(
     target: Any = None,
     algebra: str | list[str] | None = None,
     mapping: dict[int, int] | None = None,
+    return_all: bool = False,
     warn: bool = True,
-) -> Quiver | list[tuple[str, Quiver]]:
+) -> Quiver | list[Quiver] | list[tuple[str, Quiver]]:
     """Apply a hyper-Kahler quotient quiver subtraction to `quiver`.
 
     Enforces the External Leg, Junction, and Union Rules, returning the
     disjoint union of branch quivers when a quotient crosses a trivalent
-    junction with multiple valid alignments.
+    junction with multiple valid alignments (or `list[Quiver]` of individual
+    cones when `return_all=True`).
 
     Args:
         quiver (Quiver | str): Parent magnetic quiver or linear quiver string.
@@ -392,14 +422,17 @@ def quotient_subtract(
             `"USp"`, `"SO"`, `"SU"`). Defaults to `None`.
         mapping (dict[int, int] | None): Explicit node mapping when subtracting
             a standalone template `Quiver`. Defaults to `None`.
+        return_all (bool): When a single target is supplied, if `True`, return
+            `list[Quiver]` of individual cones instead of packing multiple
+            cones into a disjoint union. Defaults to `False`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
             (`UserWarning`) notices during quotient subtraction. Defaults to
             `True`.
 
     Returns:
-        Quiver | list[tuple[str, Quiver]]: Quotiented `Quiver` when a single
-        target is supplied, or list of `(quotient_name, child_quiver)` pairs
-        otherwise.
+        Quiver | list[Quiver] | list[tuple[str, Quiver]]: Quotiented `Quiver`
+        (or `list[Quiver]` when `return_all=True`) when a single target is
+        supplied, or list of `(quotient_name, child_quiver)` pairs otherwise.
     """
     q = _coerce_quiver(quiver)
     return q.quotient(
@@ -409,6 +442,7 @@ def quotient_subtract(
         target=target,
         algebra=algebra,
         mapping=mapping,
+        return_all=return_all,
         warn=warn,
     )
 

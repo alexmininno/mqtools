@@ -59,6 +59,7 @@ class DeformerDiagram(BaseDiagram):
         include_affine: bool = True,
         fi_only: bool = False,
         check_hb: bool = True,
+        unit_ranks: bool | str = False,
     ) -> DeformerDiagram:
         """Recursively build the deformation diagram via `QuiverDeformer`.
 
@@ -82,6 +83,9 @@ class DeformerDiagram(BaseDiagram):
                 (non-good) Fayet--Iliopoulos templates. Defaults to `False`.
             check_hb (bool): If `True`, retain only transitions that conserve
                 `dim_hb()`. Defaults to `True`.
+            unit_ranks (bool | str): Finite Dynkin template rank convention
+                (`False` for Kac / highest-root marks, `True` for all-`U(1)`
+                templates, or `"both"`). Defaults to `False`.
 
         Returns:
             DeformerDiagram: The populated diagram instance (`self`).
@@ -102,6 +106,8 @@ class DeformerDiagram(BaseDiagram):
                 fi_only = self._build_kwargs["fi_only"]
             if check_hb is True and "check_hb" in self._build_kwargs:
                 check_hb = self._build_kwargs["check_hb"]
+            if unit_ranks is False and "unit_ranks" in self._build_kwargs:
+                unit_ranks = self._build_kwargs["unit_ranks"]
 
         self._reset_state()
         root_id = self._add_quiver_node(self.quiver)
@@ -120,7 +126,7 @@ class DeformerDiagram(BaseDiagram):
                 continue
 
             current_quiver = self.theory_store[current_id]
-            # Additional stopping condition: single node
+            # Additional stopping condition: single node or empty quiver
             if current_quiver.n <= 1:
                 processed.add(current_id)
                 continue
@@ -141,9 +147,12 @@ class DeformerDiagram(BaseDiagram):
                 algebra=algebra,
                 include_affine=include_affine,
                 fi_only=fi_only,
+                unit_ranks=unit_ranks,
             ):
-                # 1. Connected
-                if not nx.is_connected(result_quiver.graph):
+                # 1. Non-empty and connected
+                if result_quiver.n == 0 or not nx.is_connected(
+                    result_quiver.graph
+                ):
                     continue
 
                 # 2. Good

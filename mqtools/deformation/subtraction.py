@@ -78,6 +78,7 @@ class QuiverSubtraction(BaseDeformer):
             | None
         ) = None,
         include_kleinian: bool = False,
+        allow_bad_quivers: bool = False,
     ) -> Generator[SubtractionMatch]:
         """Yield valid affine quiver subtractions as SubtractionMatch items.
 
@@ -99,11 +100,17 @@ class QuiverSubtraction(BaseDeformer):
                 (`U(1) =k= U(1)` for `k >= 3`) representing `C^2 / Z_k`
                 elementary slices on simply-laced unitary quivers. Defaults to
                 `False`.
+            allow_bad_quivers (bool, optional): If `False`, return no matches
+                when the parent quiver is `"Bad"` and discard candidate
+                subtractions whose resulting quiver is `"Bad"`. Defaults to
+                `False`.
 
         Yields:
             SubtractionMatch: Valid affine or custom quiver subtraction match.
         """
         if self.quiver.n < 1:
+            return
+        if not allow_bad_quivers and self.quiver.classify_quiver() == "Bad":
             return
         int_weights = sorted(
             {
@@ -262,10 +269,21 @@ class QuiverSubtraction(BaseDeformer):
                                         ):
                                             continue
 
+                                    res_cand: Quiver | None = None
+                                    if not allow_bad_quivers:
+                                        res_cand = self.apply_subtraction(
+                                            sub_with_mapping,
+                                            template,
+                                            allow_bad_quivers=True,
+                                        )
+                                        if res_cand.classify_quiver() == "Bad":
+                                            continue
+
                                     yield SubtractionMatch(
                                         (name, sub_with_mapping, template),
                                         mode="subtract",
                                         deformer=self,
+                                        result=res_cand,
                                     )
 
                 if size < max_t_n:
@@ -298,6 +316,7 @@ class QuiverSubtraction(BaseDeformer):
             | None
         ) = None,
         include_kleinian: bool = False,
+        allow_bad_quivers: bool = False,
     ) -> SubtractionMatchList:
         """Return all valid affine quiver subtractions on the parent quiver.
 
@@ -322,6 +341,9 @@ class QuiverSubtraction(BaseDeformer):
             include_kleinian (bool): If True, include two-node multi-edge
                 Kleinian surface singularity slices `A_{k-1}`
                 (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
+            allow_bad_quivers (bool): If False, exclude subtractions when the
+                parent or resulting child quiver is classified as `"Bad"`.
+                Defaults to False.
 
         Returns:
             SubtractionMatchList: List of valid `SubtractionMatch` instances.
@@ -333,6 +355,7 @@ class QuiverSubtraction(BaseDeformer):
                 keep_connected=keep_connected,
                 templates=templates,
                 include_kleinian=include_kleinian,
+                allow_bad_quivers=allow_bad_quivers,
             )
         )
 
@@ -348,8 +371,11 @@ class QuiverSubtraction(BaseDeformer):
 
         An affine Dynkin subtraction reduces the ranks of selected gauge
         nodes, inherently altering the topological excess e_i of the adjacent
-        remaining nodes. A new rebalancing gauge node is introduced to strictly
-        restore this original excess configuration.
+        remaining nodes. When at least one surviving gauge node suffers a
+        positive excess deficit (`diff > 0`), a new rebalancing gauge node is
+        introduced to restore the original excess configuration; when no
+        surviving node requires rebalancing (including complete subtraction to
+        the trivial `Quiver([])` theory), no isolated node is added.
 
         For unitary graphs, attaches a long-root U(1) gauge node with directed
         non-simply-laced charges `(diff, 1, k_i)` toward shorter surviving
@@ -388,8 +414,10 @@ class QuiverSubtraction(BaseDeformer):
 
         if is_os:
             quiver.graph_type = "OS"
-            if not has_positive_diff:
-                return
+        if not has_positive_diff:
+            return
+
+        if is_os:
             rebalance_idx = quiver.n
             rebalance_node = QuiverNode(
                 rank=1, algebra="USp", is_rebalancing=True
@@ -430,12 +458,13 @@ class QuiverSubtraction(BaseDeformer):
         rank_limit: int | None = None,
         keep_connected: bool = False,
         include_kleinian: bool = False,
+        allow_bad_quivers: bool = False,
     ) -> Quiver:
         """Performs the subtraction operation and rebalances the quiver.
 
-        The ranks of the target nodes are reduced by the template ranks. A
-        new rebalancing node is introduced and connected to the remaining
-        nodes to ensure their excess numbers remain unchanged.
+        The ranks of the target nodes are reduced by the template ranks. When
+        surviving gauge nodes suffer an excess deficit, a new rebalancing node
+        is connected to restore their original excess numbers.
 
         Args:
             subquiver (Any): Target subtraction specification
@@ -465,17 +494,36 @@ class QuiverSubtraction(BaseDeformer):
             include_kleinian (bool): If True, include Kleinian `A_{k-1}`
                 (`U(1) =k= U(1)` for `k >= 3`) slices when resolving
                 `subquiver` by `str` or `int`. Defaults to False.
+            allow_bad_quivers (bool): If False, raise `ValueError` if either
+                the parent quiver or the resulting child quiver is `"Bad"`.
+                Defaults to False.
 
         Returns:
             Quiver: A new `Quiver` instance representing the state after
             subtraction.
 
         Raises:
-            ValueError: If no matching subtraction is found or required mapping
-                or template information is missing.
+            ValueError: If no matching subtraction is found, required mapping
+                or template information is missing, or `allow_bad_quivers=False`
+                and the parent or resulting quiver is classified as `"Bad"`.
             IndexError: If an integer index is out of range.
         """
+        if not allow_bad_quivers and self.quiver.classify_quiver() == "Bad":
+            raise ValueError(
+                "Parent quiver is classified as 'Bad'; pass "
+                "allow_bad_quivers=True to perform Kraft--Procesi subtraction "
+                "on bad quivers."
+            )
         if isinstance(subquiver, SubtractionMatch):
+            if (
+                subquiver._result is not None
+                and subquiver._deformer is self
+                and (
+                    allow_bad_quivers
+                    or subquiver._result.classify_quiver() != "Bad"
+                )
+            ):
+                return subquiver._result
             template = subquiver.template
             node_map = subquiver.mapping
         elif isinstance(subquiver, int) and not isinstance(subquiver, bool):
@@ -483,23 +531,30 @@ class QuiverSubtraction(BaseDeformer):
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
                 include_kleinian=include_kleinian,
+                allow_bad_quivers=allow_bad_quivers,
             )
-            return self.apply_subtraction(matches[subquiver])
+            return self.apply_subtraction(
+                matches[subquiver], allow_bad_quivers=allow_bad_quivers
+            )
         elif isinstance(subquiver, str):
             matches = self.find_subtractions(
                 rank_limit=rank_limit,
                 algebra=subquiver,
                 keep_connected=keep_connected,
                 include_kleinian=include_kleinian,
+                allow_bad_quivers=allow_bad_quivers,
             )
             if not matches:
                 matches = self.find_subtractions(
                     rank_limit=rank_limit,
                     keep_connected=keep_connected,
                     include_kleinian=include_kleinian,
+                    allow_bad_quivers=allow_bad_quivers,
                 )
             matched = _find_match_by_name(matches, subquiver)
-            return self.apply_subtraction(matched)
+            return self.apply_subtraction(
+                matched, allow_bad_quivers=allow_bad_quivers
+            )
         elif isinstance(subquiver, dict):
             if template is None:
                 raise ValueError(
@@ -524,14 +579,18 @@ class QuiverSubtraction(BaseDeformer):
                 node_map = mapping
             else:
                 matches = self.find_subtractions(
-                    templates=subquiver, keep_connected=keep_connected
+                    templates=subquiver,
+                    keep_connected=keep_connected,
+                    allow_bad_quivers=allow_bad_quivers,
                 )
                 if not matches:
                     raise ValueError(
                         "No valid subtraction found for the provided "
                         "template Quiver."
                     )
-                return self.apply_subtraction(matches[0])
+                return self.apply_subtraction(
+                    matches[0], allow_bad_quivers=allow_bad_quivers
+                )
         else:
             raise ValueError(f"Unsupported subtraction target {subquiver!r}.")
 
@@ -572,5 +631,12 @@ class QuiverSubtraction(BaseDeformer):
         result.compute_excess()
         result.compute_connection()
         result.drop_zeros()
+
+        if not allow_bad_quivers and result.classify_quiver() == "Bad":
+            raise ValueError(
+                "Resulting quiver after subtraction is classified as 'Bad'; "
+                "pass allow_bad_quivers=True to retain bad subtraction "
+                "results."
+            )
 
         return result

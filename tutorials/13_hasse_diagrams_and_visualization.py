@@ -319,6 +319,12 @@ orbits_4211 = mqtools.hasse_diagram(q_4211).identify_nilpotent_orbit("SU(8)")
 print("Disambiguated SU(8) dim_C=42 orbit:", [o.label for o in orbits_4211])
 assert [o.label for o in orbits_4211] == ["[4, 2, 1, 1]"]
 
+# High-rank analytic sl(11) slice matching: [5,2,2,1,1] vs [4,3,3,1] (dim_C=94)
+q_52211 = mqtools.t_su([1] * 11, mqtools.dual_partition([5, 2, 2, 1, 1]))
+orbits_52211 = mqtools.hasse_diagram(q_52211).identify_nilpotent_orbit("SU(11)")
+print("Disambiguated SU(11) dim_C=94 orbit:", [o.label for o in orbits_52211])
+assert [o.label for o in orbits_52211] == ["[5, 2, 2, 1, 1]"]
+
 # %% [markdown]
 # ### 2.2 Reconverging Sicilian Star Hasse Diagrams & Quotient Jumps
 #

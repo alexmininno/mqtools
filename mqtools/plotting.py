@@ -884,6 +884,7 @@ def plot_quiver(
     )
 
     created_fig = ax is None
+    fh_count = int(getattr(quiver, "free_hypers", 0))
     if quiver.n == 0:
         if created_fig:
             fig, ax = plt.subplots(figsize=figsize or (8, 6))
@@ -891,6 +892,21 @@ def plot_quiver(
             fig = ax.figure
         ax.set_xticks([])
         ax.set_yticks([])
+        if fh_count > 0:
+            noun = (
+                "free hypermultiplet"
+                if fh_count == 1
+                else "free hypermultiplets"
+            )
+            ax.text(
+                0.5,
+                0.5,
+                f"{fh_count} {noun}",
+                transform=ax.transAxes,
+                ha="center",
+                va="center",
+                fontsize=font_size + 1,
+            )
         if title is not None:
             ax.set_title(title)
         if filename is not None:
@@ -1169,6 +1185,18 @@ def plot_quiver(
             family_specs=family_specs,
         )
         ax.legend(handles=handles, loc="best", fontsize=max(font_size - 1, 8))
+
+    if fh_count > 0:
+        noun = "free hyper" if fh_count == 1 else "free hypers"
+        ax.text(
+            0.98,
+            0.02,
+            f"+ {fh_count} {noun}",
+            transform=ax.transAxes,
+            ha="right",
+            va="bottom",
+            fontsize=max(font_size - 1, 8),
+        )
 
     if title is not None:
         ax.set_title(title)

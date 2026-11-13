@@ -76,15 +76,17 @@ class DatabaseGraph(nx.DiGraph):
         qid = quiver_id if quiver_id is not None else get_quiver_id(clean_q)
         if qid not in self:
             hb_val = _dim_hb(clean_q, warn=False) if dim_hb is None else dim_hb
-            self.add_node(
-                qid,
-                adj=clean_q.get_adj_matrix(),
-                ranks=[n.rank for n in clean_q.nodes],
-                node_labels=[str(n) for n in clean_q.nodes],
-                graph_type=clean_q.graph_type,
-                dimHB=hb_val,
-                dimCB=clean_q.dim_cb(),
-            )
+            node_attrs: dict[str, Any] = {
+                "adj": clean_q.get_adj_matrix(),
+                "ranks": [n.rank for n in clean_q.nodes],
+                "node_labels": [str(n) for n in clean_q.nodes],
+                "graph_type": clean_q.graph_type,
+                "dimHB": hb_val,
+                "dimCB": clean_q.dim_cb(),
+            }
+            if clean_q.free_hypers > 0:
+                node_attrs["free_hypers"] = int(clean_q.free_hypers)
+            self.add_node(qid, **node_attrs)
         return qid
 
     def add_transition(
@@ -135,6 +137,8 @@ class DatabaseGraph(nx.DiGraph):
         q = Quiver.from_adjacency(adj, nodes_spec)
         if "graph_type" in attrs and attrs["graph_type"]:
             q.graph_type = attrs["graph_type"]
+        if "free_hypers" in attrs and attrs["free_hypers"]:
+            q.free_hypers = int(attrs["free_hypers"])
         return q
 
     def quivers(self) -> dict[str, Quiver]:
@@ -459,15 +463,20 @@ def load_visited_ids(filename: str) -> set[str]:
 
 
 def _is_valid_connected_quiver(quiver: Quiver) -> bool:
-    """Check whether `quiver` is non-empty and connected.
+    """Check if `quiver` is non-empty and connected without decoupled hypers.
 
     Args:
         quiver (Quiver): Candidate deformed quiver.
 
     Returns:
-        bool: `True` if `quiver` has at least one node and a connected graph.
+        bool: `True` if `quiver` has at least one node, `free_hypers == 0`,
+        and a connected graph.
     """
-    return quiver.n > 0 and nx.is_connected(quiver.graph)
+    return (
+        quiver.n > 0
+        and int(getattr(quiver, "free_hypers", 0)) == 0
+        and nx.is_connected(quiver.graph)
+    )
 
 
 def process_hb_seeds(

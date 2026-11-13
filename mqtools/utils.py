@@ -409,6 +409,8 @@ def _format_quiver_repr(quiver: Any) -> str:
             u, v, w = edge
             edge_tokens.append(f"{u}-{v}" if w == 1 else f"{u}-{v}({w})")
     edges_str = ", ".join(edge_tokens)
+    fh = int(getattr(quiver, "free_hypers", 0))
+    fh_part = f"free_hypers={fh}, " if fh > 0 else ""
     try:
         from . import physics
 
@@ -416,11 +418,12 @@ def _format_quiver_repr(quiver: Any) -> str:
         dim_h = physics.dim_hb(quiver, warn=False)
         balance = quiver.classify_quiver()
         return (
-            f"Quiver(nodes=[{node_str}], edges=[{edges_str}], "
+            f"Quiver(nodes=[{node_str}], edges=[{edges_str}], {fh_part}"
             f"dim_cb={dim_c}, dim_hb={dim_h}, balance={balance!r})"
         )
     except (ValueError, TypeError, AttributeError):
-        return f"Quiver(nodes=[{node_str}], edges=[{edges_str}])"
+        fh_tail = f", free_hypers={fh}" if fh > 0 else ""
+        return f"Quiver(nodes=[{node_str}], edges=[{edges_str}]{fh_tail})"
 
 
 def _try_format_framed_gauge_path(
@@ -531,8 +534,15 @@ def _format_quiver_str(quiver: Any) -> str:
     Returns:
         str: Multi-line ASCII summary string.
     """
+    fh = int(getattr(quiver, "free_hypers", 0))
     if quiver.n == 0:
-        return "Quiver(empty)"
+        if fh > 0:
+            noun = "free hyper" if fh == 1 else "free hypers"
+            return (
+                f"{fh} {noun}\n"
+                f"dim_CB = 0 | dim_HB = {fh} | balance = Good (excess: {{}})"
+            )
+        return "Empty Quiver"
 
     node_ids = sorted(quiver.graph.nodes())
     self_loops = {
@@ -634,6 +644,10 @@ def _format_quiver_str(quiver: Any) -> str:
             )
         )
 
+    if fh > 0:
+        noun = "free hyper" if fh == 1 else "free hypers"
+        diagram_line = f"{diagram_line} + {fh} {noun}"
+
     exc_str = ", ".join(f"{i}:{e}" for i, e in quiver.excess.items())
     try:
         from . import physics
@@ -692,6 +706,10 @@ def _format_quiver_html(quiver: Any) -> str:
             f"<td style='padding:2px 8px;'>{exc}</td>"
             f"<td style='padding:2px 8px;'>{nbrs}</td></tr>"
         )
+    fh = int(getattr(quiver, "free_hypers", 0))
+    fh_html = (
+        f", + {fh} free hyper{'s' if fh != 1 else ''}" if fh > 0 else ""
+    )
     try:
         from . import physics
 
@@ -701,7 +719,7 @@ def _format_quiver_html(quiver: Any) -> str:
         bal = quiver.classify_quiver()
         header = (
             f"<div><strong>Quiver</strong> ({quiver.n} nodes, "
-            f"{len(quiver.edges)} edges) &mdash; "
+            f"{len(quiver.edges)} edges{fh_html}) &mdash; "
             f"<code>dim_CB = {dim_c}</code>, "
             f"<code>dim_HB = {dim_h_str}</code>, "
             f"balance: <strong>{bal}</strong></div>"
@@ -709,7 +727,7 @@ def _format_quiver_html(quiver: Any) -> str:
     except (ValueError, TypeError, AttributeError):
         header = (
             f"<div><strong>Quiver</strong> ({quiver.n} nodes, "
-            f"{len(quiver.edges)} edges)</div>"
+            f"{len(quiver.edges)} edges{fh_html})</div>"
         )
 
     table = (
@@ -1609,6 +1627,20 @@ def _export_quiver_tikz(
         else:
             lines.append(
                 f"    \\draw (n{u}) -- node[midway, above] {{${w}$}} (n{v});"
+            )
+
+    fh = int(getattr(quiver, "free_hypers", 0))
+    if fh > 0:
+        noun = "free hyper" if fh == 1 else "free hypers"
+        if pos:
+            max_x = max(coords[0] for coords in pos.values())
+            lines.append(
+                f"    \\node[right] at ({round(max_x + 0.6 * scale, 3)}, 0.0) "
+                f"{{$+\\,{fh}\\text{{ {noun}}}$}};"
+            )
+        else:
+            lines.append(
+                f"    \\node at (0.0, 0.0) {{${fh}\\text{{ {noun}}}$}};"
             )
 
     lines.append(r"\end{tikzpicture}")

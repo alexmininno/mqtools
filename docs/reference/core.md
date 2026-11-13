@@ -92,11 +92,12 @@ Subclass of `list[tuple[int, int, Any]]` returned by `Quiver.edges`. Stores cano
 
 ```python
 class mqtools.CoreQuiver(
-    node_list: list[QuiverNode | int | str | dict[str, Any]],
-    edges_list: list[tuple[int, int] | tuple[int, int, Any] | Any],
+    node_list: list[QuiverNode | int | str | dict[str, Any]] | dict[str, Any],
+    edges_list: list[tuple[int, int] | tuple[int, int, Any] | Any] | None = None,
     graph_type: str = "A",
     hyperedges: Sequence[Any] | None = None,
     hs_kwargs: dict[str, Any] | None = None,
+    free_hypers: int = 0,
 )
 ```
 
@@ -126,12 +127,13 @@ Base graph-theoretic quiver container backed by a `networkx.Graph` (`self.graph`
 
 ```python
 class mqtools.Quiver(
-    node_list: list[QuiverNode | int | str | dict] | str,
+    node_list: list[QuiverNode | int | str | dict] | dict[str, Any] | str,
     edges_list: list[tuple[int, int] | tuple[int, int, int | tuple] | Any] | None = None,
     strict: bool = False,
     graph_type: str = "A",
     hyperedges: Sequence[Any] | None = None,
     hs_kwargs: dict[str, Any] | None = None,
+    free_hypers: int = 0,
 )
 ```
 
@@ -147,6 +149,7 @@ Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver
 - **`graph_type`** (`str`, default `"A"`): Family tag (`"A"` for unitary/special-unitary, `"OS"` for orthosymplectic). Automatically promoted to `"OS"` when any node has `algebra in ("SO", "USp")`.
 - **`hyperedges`** (`Sequence[Any] | None`, default `None`): Optional sequence of multi-node hyperedge specifications.
 - **`hs_kwargs`** (`dict[str, Any] | None`, default `None`): Optional default keyword configuration inherited across all Hilbert series evaluations (`hilbert_series`, `hilbert_series_coulomb_branch`, `hilbert_series_coulomb_branch_wreathed`, `hilbert_series_higgs_branch`, `hilbert_series_higgs_branch_wreathed`, `q.hilbert_series()`, `q.coulomb_hs()`, `q.higgs_hs()`, `q.wreathed_hs()`, and `rec.compute_hs()`). Explicit arguments passed to any Hilbert series call override `q.hs_kwargs`.
+- **`free_hypers`** (`int`, default `0`): Count of decoupled gauge-singlet free hypermultiplets accompanying the quiver (contributes `+free_hypers` to `dim_hb` and $(1 - t^{1/2})^{-2\,\text{free\_hypers}}$ to `higgs_hs`).
 
 #### Factory Classmethods
 
@@ -170,13 +173,14 @@ Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver
 - **`q.validate_excess(strict: bool = False)`** $\to$ `bool`: `True` if all gauge nodes satisfy $e_i \ge 0$.
 - **`q.dim_cb`** / **`q.coulomb_dim`** $\to$ `int`: Quaternionic Coulomb branch dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ (`q.dim_cb` is an `int` subclass that can also be called as `q.dim_cb()`).
 - **`q.dim_hb`** / **`q.higgs_dim`** $\to$ `int | None`: Quaternionic Higgs branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$, or `None` (with an `MqtoolsWarning`) when undefined.
+- **`q.free_hypers`** (`int`): Number of decoupled gauge-singlet free hypermultiplets attached to `q`; **`q.interacting_quiver() -> Quiver`** returns an independent deep copy with `free_hypers = 0`.
 - **`q.frame(node_ids: int | list[int], inplace: bool = False) -> Quiver`**: Convert gauge node(s) into flavor node(s).
-- **`q.unframe(decouple_node: int | None = None) -> Quiver`**: Map a framed unitary quiver to its unframed Crawley-Boevey form by absorbing all flavor nodes into a single $\mathrm{U}(1)$ gauge node with edge weights $w f_i$ (or convert a single flavor node `decouple_node` into a gauge node).
+- **`q.unframe(decouple_node: int | None = None) -> Quiver`**: Map a framed unitary quiver with $\mathrm{U}(N)$ flavor nodes to its unframed Crawley-Boevey form by absorbing all flavor nodes into a single $\mathrm{U}(1)$ gauge node with edge weights $w f_i$ (or convert a single flavor node `decouple_node` into a gauge node).
 - **`q.reset_rebalancing(inplace: bool = False) -> Quiver`**: Clear `is_rebalancing` flags on all nodes.
 - **`q.compute_connection() -> int`**: Assign component cluster IDs and return the number of connected components `q.ncc`.
-- **`q.connected_components() -> list[Quiver]`**: Decompose `q` into a list of standalone connected-component `Quiver` instances (preserving node metadata, edges, and induced hyperedges).
+- **`q.connected_components() -> list[Quiver]`**: Decompose `q` into a list of standalone connected-component `Quiver` instances (preserving node metadata, edges, induced hyperedges, and per-branch `free_hypers`).
 - **`q.is_star_shaped() -> bool`**, **`q.find_center_node() -> int | None`**, **`q.get_legs_lengths() -> list[int]`**, **`q.is_e_shaped(algebra: str) -> bool`**, **`q.is_scaled_affine() -> bool`**, **`q.get_generating_partitions() -> list[list[int]]`** (`q.generating_partitions`).
-- **`q.get_wl_hash(include_rebalancing: bool = True) -> str`**, **`q.is_isomorphic(other: Quiver, include_rebalancing: bool = True) -> bool`**, **`q.equals(other: Quiver, up_to_isomorphism: bool = True) -> bool`**.
+- **`q.get_wl_hash(include_rebalancing: bool = True, include_free_hypers: bool = True) -> str`**, **`q.is_isomorphic(other: Quiver, include_rebalancing: bool = True, include_free_hypers: bool = True) -> bool`**, **`q.equals(other: Quiver, up_to_isomorphism: bool = True) -> bool`**.
 - **`q.get_symmetries()`** (`q.symmetries`) $\to$ `SymmetryGroup`, **`q.get_subgroups()`** / **`q.find_all_subgroups()`** (`q.subgroups`) $\to$ `SubgroupList`.
 - **`q.hilbert_series(...)`**, **`q.coulomb_hs(...)`**, **`q.higgs_hs(...)`**, **`q.wreathed_hs(...)`**: Bound Hilbert series evaluators.
 - **`q.available_subtractions(...)`**, **`q.subtract(...)`**, **`q.available_deformations(...)`**, **`q.deform(...)`**, **`q.available_quotients(...)`**, **`q.quotient(...)`**, **`q.subquivers(...)`**, **`q.hasse_diagram(...)`**, **`q.deformer_diagram(...)`**.
@@ -393,10 +397,14 @@ Invert the leg rank sequences of a star-shaped unitary or orthosymplectic quiver
 ### `get_wl_hash`
 
 ```python
-mqtools.get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str
+mqtools.get_wl_hash(
+    quiver: Quiver,
+    include_rebalancing: bool = True,
+    include_free_hypers: bool = True,
+) -> str
 ```
 
-Compute a relabeling-invariant hexadecimal Weisfeiler--Lehman graph hash encoding node algebras, global forms, dimensions $N_v$, ranks $r_v$, flavor flags, rebalancing flags (when `include_rebalancing=True`), edge multiplicities, directed non-simply-laced charges, and hyperedges.
+Compute a relabeling-invariant hexadecimal Weisfeiler--Lehman graph hash encoding node algebras, global forms, dimensions $N_v$, ranks $r_v$, flavor flags, rebalancing flags (when `include_rebalancing=True`), decoupled `free_hypers` count (when `include_free_hypers=True`), edge multiplicities, directed non-simply-laced charges, and hyperedges.
 
 ---
 
@@ -417,6 +425,7 @@ mqtools.are_isomorphic(
     quiver1: Quiver,
     quiver2: Quiver,
     include_rebalancing: bool = True,
+    include_free_hypers: bool = True,
 ) -> bool
 ```
 

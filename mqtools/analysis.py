@@ -107,6 +107,9 @@ def is_star_shaped(quiver: Quiver) -> bool:
     Returns:
         bool: True if the quiver is star-shaped, False otherwise.
     """
+    if int(getattr(quiver, "free_hypers", 0)) > 0:
+        return False
+
     # 1. Check for Tree structure (Connected + Acyclic)
     if quiver.n > 0 and not nx.is_tree(quiver.graph):
         return False
@@ -215,18 +218,24 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
     return dg
 
 
-def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
+def get_wl_hash(
+    quiver: Quiver,
+    include_rebalancing: bool = True,
+    include_free_hypers: bool = True,
+) -> str:
     """Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
 
     Encodes node algebras, global forms, dimensions, ranks, flavor flags, and
-    optionally rebalancing flags into node labels, and edge multiplicities and
-    directed non-simply-laced charges into relabeling-invariant edge
-    attributes.
+    optionally rebalancing flags and decoupled `free_hypers` counts into node
+    labels, and edge multiplicities and directed non-simply-laced charges into
+    relabeling-invariant edge attributes.
 
     Args:
         quiver (Quiver): The quiver object to hash.
         include_rebalancing (bool, optional): Whether to include
             `is_rebalancing` in the node label. Defaults to True.
+        include_free_hypers (bool, optional): Whether to include non-zero
+            `quiver.free_hypers` in the graph hash. Defaults to True.
 
     Returns:
         str: Hexadecimal Weisfeiler--Lehman graph hash string.
@@ -308,6 +317,13 @@ def get_wl_hash(quiver: Quiver, include_rebalancing: bool = True) -> str:
                 weight=f"he_{he['charges'][a]}_{he['reps'][a]}",
             )
 
+    fh_count = int(getattr(quiver, "free_hypers", 0))
+    if include_free_hypers and fh_count > 0:
+        g_hash.add_node(
+            "__free_hypers__",
+            label=f"__free_hypers_{fh_count}__",
+        )
+
     return nx.weisfeiler_lehman_graph_hash(
         g_hash, node_attr="label", edge_attr="weight"
     )
@@ -349,24 +365,33 @@ def _match_quiver_or_hyperedge_node(
 
 
 def are_isomorphic(
-    quiver1: Quiver, quiver2: Quiver, include_rebalancing: bool = True
+    quiver1: Quiver,
+    quiver2: Quiver,
+    include_rebalancing: bool = True,
+    include_free_hypers: bool = True,
 ) -> bool:
     """Checks whether two magnetic quivers are graph-isomorphic.
 
     Compares underlying graph topologies, edge multiplicities and directed
     hypermultiplet charges, node algebras, global forms, dimensions, ranks,
-    flavor flags, and optionally rebalancing flags via the VF2 isomorphism
-    algorithm.
+    flavor flags, and optionally rebalancing flags and `free_hypers` counts via
+    the VF2 isomorphism algorithm.
 
     Args:
         quiver1 (Quiver): First quiver to compare.
         quiver2 (Quiver): Second quiver to compare.
         include_rebalancing (bool, optional): Whether nodes must also match on
             `is_rebalancing`. Defaults to True.
+        include_free_hypers (bool, optional): Whether the two quivers must also
+            match on `free_hypers`. Defaults to True.
 
     Returns:
         bool: True if `quiver1` and `quiver2` are isomorphic, False otherwise.
     """
+    if include_free_hypers and int(getattr(quiver1, "free_hypers", 0)) != int(
+        getattr(quiver2, "free_hypers", 0)
+    ):
+        return False
     if quiver1.n != quiver2.n:
         return False
     dg1 = _to_directed_charge_graph(quiver1.graph)
@@ -407,6 +432,10 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     # Import locally to avoid circular import:
     # analysis -> dynkin -> quiver -> analysis
     from .generation.dynkin import AffineDynkinQuivers
+    from .physics import _unpack_self_loop_channels
+
+    if int(getattr(quiver, "free_hypers", 0)) > 0:
+        return False
 
     ranks = [node.N for node in quiver.nodes]
     if not ranks:
@@ -418,6 +447,29 @@ def is_scaled_affine(quiver: Quiver) -> bool:
         common_factor = int(np.gcd(common_factor, int(r)))
 
     if common_factor <= 1:
+        return False
+
+    if quiver.n == 1:
+        nd0 = quiver.nodes[0]
+        if (
+            not nd0.is_flavor
+            and nd0.algebra == "U"
+            and not quiver.hyperedges
+            and quiver.graph.number_of_edges() == 1
+        ):
+            u0 = next(iter(quiver.graph.nodes()))
+            if quiver.graph.has_edge(u0, u0):
+                ch = _unpack_self_loop_channels(
+                    quiver.graph.edges[u0, u0].get("weight", 1), "U"
+                )
+                if (
+                    len(ch) == 1
+                    and ch[0][0] == 1
+                    and ch[0][1] == 1
+                    and ch[0][2] in (None, "adjoint")
+                    and not ch[0][3]
+                ):
+                    return True
         return False
 
     # Step 2 – build the rank-normalised quiver for hashing

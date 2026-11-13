@@ -127,6 +127,7 @@ class HasseDiagram(BaseDiagram):
         quotients: Any = None,
         max_quotient_jumps: int | None = 1,
         include_kleinian: bool | None = None,
+        allow_bad_quivers: bool = False,
     ) -> HasseDiagram:
         """Recursively build the Hasse diagram via quiver subtraction.
 
@@ -170,9 +171,17 @@ class HasseDiagram(BaseDiagram):
                 unitary `graph_type == "A"` quivers while preserving
                 non-simply-laced affine templates whenever non-simply-laced
                 edges are present. Defaults to `None`.
+            allow_bad_quivers (bool): If `False`, raises `ValueError` when the
+                root quiver is classified as `"Bad"` and filters out any
+                intermediate or leaf quivers classified as `"Bad"`. Defaults
+                to `False`.
 
         Returns:
             HasseDiagram: The populated Hasse diagram instance (`self`).
+
+        Raises:
+            ValueError: If `allow_bad_quivers=False` and the root quiver is
+                classified as `"Bad"`.
         """
         if self._build_kwargs:
             if rank_limit is None and "rank_limit" in self._build_kwargs:
@@ -210,12 +219,23 @@ class HasseDiagram(BaseDiagram):
                 and "include_kleinian" in self._build_kwargs
             ):
                 include_kleinian = self._build_kwargs["include_kleinian"]
+            if (
+                allow_bad_quivers is False
+                and "allow_bad_quivers" in self._build_kwargs
+            ):
+                allow_bad_quivers = self._build_kwargs["allow_bad_quivers"]
 
         q_spec = quotients if quotients is not None else quotient_templates
         root_is_os = self.quiver.graph_type == "OS" or any(
             n.algebra in ("SO", "USp") for n in self.quiver.nodes
         )
         root_quiver = self.quiver._prepare_for_deformation()
+        if not allow_bad_quivers and root_quiver.classify_quiver() == "Bad":
+            raise ValueError(
+                "Root quiver is classified as 'Bad'; pass "
+                "allow_bad_quivers=True to build a Hasse diagram from a bad "
+                "quiver."
+            )
         has_nsl = any(
             u != v
             and any(
@@ -293,6 +313,8 @@ class HasseDiagram(BaseDiagram):
                 continue
 
             current_quiver = self.theory_store[current_id]
+            if current_quiver.n == 0:
+                continue
 
             # 1. Standard Kraft--Procesi Subtraction (solid edges)
             if (
@@ -305,8 +327,13 @@ class HasseDiagram(BaseDiagram):
                     rank_limit=rank_limit,
                     algebra=eff_kp_algebra,
                     include_kleinian=use_kleinian,
+                    allow_bad_quivers=allow_bad_quivers,
                 ):
-                    result_quiver = sub_tool.apply_subtraction(sub, template)
+                    result_quiver = sub_tool.apply_subtraction(
+                        sub,
+                        template,
+                        allow_bad_quivers=allow_bad_quivers,
+                    )
                     result_id = self._add_quiver_node(result_quiver)
 
                     if not self.graph.has_edge(current_id, result_id):
@@ -535,14 +562,12 @@ class HasseDiagram(BaseDiagram):
         """
         import networkx as nx
 
-        from ..generation.t_rho_sigma import t_su
         from ..liealgebras.nilpotent_orbits import (
             NilpotentOrbit,
             NilpotentOrbitCatalog,
             NilpotentOrbitList,
         )
-        from ..liealgebras.properties import rank_of
-        from ..utils import _emit_user_warning, dual_partition
+        from ..utils import _emit_user_warning
 
         self._ensure_built()
         target_dim = int(round(2 * float(self.quiver.dim_cb())))
@@ -578,25 +603,23 @@ class HasseDiagram(BaseDiagram):
         candidates: list[NilpotentOrbit] = list(orbits)
         poset_mismatch = False
 
-        # Stage 1: Exact T_rho(SU(N)) KP + slice-label DAG match for A_r
-        if orbits.algebra.startswith("A") and rank_of(orbits.algebra) <= 9:
+        # Stage 1: Exact analytic Brylawski/KP slice-labeled DAG match for A_r
+        if orbits.algebra.startswith("A"):
             a_matches: list[NilpotentOrbit] = []
             for cand in candidates:
-                if cand.partition is None:
-                    continue
-                n_su = sum(cand.partition)
-                ref_q = t_su([1] * n_su, dual_partition(cand.partition))
-                ref_hd = HasseDiagram(ref_q)
-                ref_hd._ensure_built()
-                ref_info = ref_hd._kp_transitive_reduction(cand.dim)
-                if ref_info is None:
-                    continue
-                ref_tr, _ = ref_info
+                cand_tr = NilpotentOrbitCatalog.closure_hasse_diagram(
+                    orbits.algebra,
+                    root_orbit=cand,
+                    min_dim=min_rel_dim,
+                )
                 matcher = nx.isomorphism.DiGraphMatcher(
                     kp_tr,
-                    ref_tr,
-                    node_match=lambda a, b: a["rel_dim"] == b["rel_dim"],
-                    edge_match=lambda a, b: a["kp_sig"] == b["kp_sig"],
+                    cand_tr,
+                    node_match=lambda a, b: a["rel_dim"] == b["dim"],
+                    edge_match=lambda a, b: (
+                        b.get("slice") is not None
+                        and a["kp_sig"] == (b["slice"],)
+                    ),
                 )
                 if matcher.is_isomorphic():
                     a_matches.append(cand)
