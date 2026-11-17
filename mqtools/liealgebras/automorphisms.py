@@ -2085,7 +2085,7 @@ class AffineDiagramHomomorphism:
                 f"{len(self.nodes)} for extended {self.algebra!r}."
             )
 
-        from ..physics import _unpack_edge_weight
+        from ..physics import _unpack_edge_channels
 
         g_quiv = nx.DiGraph()
         for u in q_nodes:
@@ -2102,7 +2102,18 @@ class AffineDiagramHomomorphism:
                 c_u, c_v = abs(int(q_pair[0])), abs(int(q_pair[1]))
                 oriented = c_u != c_v
             else:
-                w_mult, q_u, q_v = _unpack_edge_weight(w_raw, u_i, v_i)
+                chans = _unpack_edge_channels(w_raw, u_i, v_i)
+                charge_pairs = {(c[1], c[2]) for c in chans if c[0] > 0}
+                if len(charge_pairs) > 1:
+                    raise ValueError(
+                        f"Extended Dynkin diagram edge ({u_i}, {v_i}) cannot "
+                        f"carry heterogeneous charge channels "
+                        f"{sorted(charge_pairs)}."
+                    )
+                w_mult = sum(c[0] for c in chans if c[0] > 0)
+                q_u, q_v = (
+                    (chans[0][1], chans[0][2]) if chans else (1, 1)
+                )
                 c_u = w_mult * abs(q_u)
                 c_v = w_mult * abs(q_v)
                 oriented = abs(q_u) != abs(q_v)

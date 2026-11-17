@@ -6,9 +6,14 @@ Hilbert series via plethystic exponentials and Molien--Weyl integrals.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from mqtools.analysis import _resolve_wreathing_group
+from mqtools.hilbert_series.branches.coulomb.evaluation import (
+    _expand_z2_generators,
+    _normalize_discrete_gauging,
+)
 from mqtools.hilbert_series.result import SeriesResult
 from mqtools.physics import _diagnose_higgs_branch
 from mqtools.utils import _emit_user_warning
@@ -41,6 +46,7 @@ def hilbert_series_higgs_branch(
     lattice_constraints: (
         list[dict[str, Any]] | tuple[dict[str, Any], ...] | None
     ) = None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult | None:
@@ -97,6 +103,9 @@ def hilbert_series_higgs_branch(
         lattice_constraints (Sequence[dict[str, Any]] | None, optional):
             Linear determinant constraints on `U(N)` gauge factors. Defaults
             to `None`.
+        discrete_gauging (dict | Sequence[dict] | None, optional): Discrete
+            outer-automorphism (`Z_2` charge conjugation or `O(1)` parity)
+            gauging specification(s). Defaults to `None`.
         warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
             (`UserWarning`) explaining why the Higgs branch Hilbert series is
             undefined when returning `None`. Defaults to `True`.
@@ -135,6 +144,8 @@ def hilbert_series_higgs_branch(
             ungauge_mode = str(q_hs_kwargs["ungauge_mode"])
         if lattice_constraints is None and "lattice_constraints" in q_hs_kwargs:
             lattice_constraints = q_hs_kwargs["lattice_constraints"]
+        if discrete_gauging is None and "discrete_gauging" in q_hs_kwargs:
+            discrete_gauging = q_hs_kwargs["discrete_gauging"]
     if refined is None:
         refined = False
 
@@ -170,11 +181,17 @@ def hilbert_series_higgs_branch(
             slansky=slansky,
             ungauge_mode=ungauge_mode,
             lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
             warn=warn,
         )
 
+    work_q, cc_gens, _flavor_refs, _has_dg = _normalize_discrete_gauging(
+        quiver, discrete_gauging
+    )
+    cc_subsets = _expand_z2_generators(cc_gens)
+
     return _evaluate_hs_higgs(
-        quiver=quiver,
+        quiver=work_q,
         order=order,
         max_mem_gb=max_mem_gb,
         max_terms=max_terms,
@@ -188,6 +205,7 @@ def hilbert_series_higgs_branch(
         double_charge=double_charge,
         ungauge_mode=ungauge_mode,
         lattice_constraints=lattice_constraints,
+        cc_subsets=cc_subsets,
         warn=warn,
     )
 
@@ -212,6 +230,7 @@ def hilbert_series_higgs_branch_wreathed(
     lattice_constraints: (
         list[dict[str, Any]] | tuple[dict[str, Any], ...] | None
     ) = None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult | None:
@@ -273,6 +292,9 @@ def hilbert_series_higgs_branch_wreathed(
         lattice_constraints (Sequence[dict[str, Any]] | None, optional):
             Linear determinant constraints on `U(N)` gauge factors. Defaults
             to `None`.
+        discrete_gauging (dict | Sequence[dict] | None, optional): Discrete
+            outer-automorphism (`Z_2` charge conjugation or `O(1)` parity)
+            gauging specification(s). Defaults to `None`.
         warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
             (`UserWarning`) explaining why the wreathed Higgs branch Hilbert
             series is undefined when returning `None`. Defaults to `True`.
@@ -309,6 +331,8 @@ def hilbert_series_higgs_branch_wreathed(
             ungauge_mode = str(q_hs_kwargs["ungauge_mode"])
         if lattice_constraints is None and "lattice_constraints" in q_hs_kwargs:
             lattice_constraints = q_hs_kwargs["lattice_constraints"]
+        if discrete_gauging is None and "discrete_gauging" in q_hs_kwargs:
+            discrete_gauging = q_hs_kwargs["discrete_gauging"]
     if refined is None:
         refined = False
 
@@ -318,13 +342,18 @@ def hilbert_series_higgs_branch_wreathed(
             _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
         return None
 
+    work_q, cc_gens, _flavor_refs, _has_dg = _normalize_discrete_gauging(
+        quiver, discrete_gauging
+    )
+    cc_subsets = _expand_z2_generators(cc_gens)
+
     if subgroup is not None and group is None:
         group = subgroup
     group_elements = _resolve_wreathing_group(
-        quiver, group=group, generators=generators
+        work_q, group=group, generators=generators
     )
     return _average_twisted_hs_higgs(
-        quiver=quiver,
+        quiver=work_q,
         group=group_elements,
         order=order,
         max_mem_gb=max_mem_gb,
@@ -339,5 +368,6 @@ def hilbert_series_higgs_branch_wreathed(
         double_charge=double_charge,
         ungauge_mode=ungauge_mode,
         lattice_constraints=lattice_constraints,
+        cc_subsets=cc_subsets,
         warn=warn,
     )

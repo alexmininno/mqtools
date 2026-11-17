@@ -306,6 +306,11 @@ def _format_edge_ascii(weight: Any) -> str:
         str: ASCII edge connector string.
     """
     if isinstance(weight, tuple):
+        if len(weight) > 0 and all(
+            isinstance(ch, (tuple, list)) for ch in weight
+        ):
+            inner = ",".join(str(tuple(ch)) for ch in weight)
+            return f" =({inner})= "
         if len(weight) == 3:
             mult, q0, q1 = weight
             if (q0, q1) == (1, 1):
@@ -494,7 +499,7 @@ def _try_format_framed_gauge_path(
             prev, curr = curr, nbrs[0]
             order.append(curr)
 
-    from .physics import _unpack_edge_weight
+    from .physics import _unpack_edge_channels
 
     parts: list[str] = []
     for idx, nid in enumerate(order):
@@ -512,15 +517,12 @@ def _try_format_framed_gauge_path(
         if idx + 1 < len(order):
             nxt = order[idx + 1]
             w = gauge_g.edges[nid, nxt].get("weight", 1)
-            if (
-                isinstance(w, tuple)
-                and len(w) == 3
-                and not isinstance(w[0], (tuple, list, dict))
-            ):
+            if isinstance(w, tuple):
                 nd_nxt = quiver.graph.nodes[nxt]["data"]
-                w = _unpack_edge_weight(
+                chans = _unpack_edge_channels(
                     w, nid, nxt, nd.is_flavor, nd_nxt.is_flavor
                 )
+                w = chans[0] if len(chans) == 1 else tuple(chans)
             parts.append(_format_edge_ascii(w))
     return "".join(parts)
 
@@ -581,7 +583,7 @@ def _format_quiver_str(quiver: Any) -> str:
                     break
                 prev, curr = curr, nbrs[0]
                 order.append(curr)
-        from .physics import _unpack_edge_weight
+        from .physics import _unpack_edge_channels
 
         parts = []
         for idx, nid in enumerate(order):
@@ -590,15 +592,12 @@ def _format_quiver_str(quiver: Any) -> str:
             if idx + 1 < len(order):
                 nxt = order[idx + 1]
                 w = simple_g.edges[nid, nxt].get("weight", 1)
-                if (
-                    isinstance(w, tuple)
-                    and len(w) == 3
-                    and not isinstance(w[0], (tuple, list, dict))
-                ):
+                if isinstance(w, tuple):
                     nd_nxt = quiver.graph.nodes[nxt]["data"]
-                    w = _unpack_edge_weight(
+                    chans = _unpack_edge_channels(
                         w, nid, nxt, nd.is_flavor, nd_nxt.is_flavor
                     )
+                    w = chans[0] if len(chans) == 1 else tuple(chans)
                 parts.append(_format_edge_ascii(w))
         diagram_line = "".join(parts)
     elif (
@@ -608,7 +607,7 @@ def _format_quiver_str(quiver: Any) -> str:
     ) is not None:
         diagram_line = framed_line
     else:
-        from .physics import _unpack_edge_weight
+        from .physics import _unpack_edge_channels
 
         edge_parts = []
         for edge in quiver.edges:
@@ -625,15 +624,13 @@ def _format_quiver_str(quiver: Any) -> str:
             nd_v = quiver.graph.nodes[v]["data"]
             nu = nd_u.label
             nv = nd_v.label
-            w_disp = (
-                _unpack_edge_weight(w, u, v, nd_u.is_flavor, nd_v.is_flavor)
-                if (
-                    isinstance(w, tuple)
-                    and len(w) == 3
-                    and not isinstance(w[0], (tuple, list, dict))
+            if isinstance(w, tuple):
+                chans = _unpack_edge_channels(
+                    w, u, v, nd_u.is_flavor, nd_v.is_flavor
                 )
-                else w
-            )
+                w_disp: Any = chans[0] if len(chans) == 1 else tuple(chans)
+            else:
+                w_disp = w
             conn = _format_edge_ascii(w_disp).strip()
             edge_parts.append(f"{u}:{nu} {conn} {v}:{nv}")
         diagram_line = (

@@ -1747,6 +1747,7 @@ class Quiver(CoreQuiver):
                 max_mem_gb=max_mem_gb,
                 ungauge_mode=kwargs.get("ungauge_mode", "standard"),
                 lattice_constraints=kwargs.get("lattice_constraints"),
+                discrete_gauging=kwargs.get("discrete_gauging"),
                 warn=warn,
             )
             return (hs_cb, hs_hb)

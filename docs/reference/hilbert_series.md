@@ -258,7 +258,7 @@ Evaluates the wreathed Coulomb branch Hilbert series $\mathrm{HS}_{\mathcal{C}}(
 mqtools.hilbert_series_higgs_branch(
     quiver: Quiver,
     order: int = 10,
-    refined: bool | list[int] | set[int] | tuple[int, ...] = False,
+    refined: bool | list[int] | set[int] | tuple[int, ...] | None = None,
     unrefine_nodes: list[int] | set[int] | tuple[int, ...] | None = None,
     fugacities: Any = None,
     as_list: bool = False,
@@ -274,12 +274,13 @@ mqtools.hilbert_series_higgs_branch(
     slansky: bool = False,
     ungauge_mode: str = "standard",
     lattice_constraints: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult | None
 ```
 
-Evaluates the $3\mathrm{d}\ \mathcal{N}=4$ Higgs branch Hilbert series via the Molien--Weyl plethystic contour integral over all gauge nodes.
+Evaluates the $3\mathrm{d}\ \mathcal{N}=4$ Higgs branch Hilbert series via the Molien--Weyl plethystic contour integral over all gauge nodes, including optional discrete $\mathbb{Z}_2$ charge-conjugation or $\mathrm{O}(1)$ parity gauging (`discrete_gauging`).
 
 ---
 
@@ -289,7 +290,7 @@ Evaluates the $3\mathrm{d}\ \mathcal{N}=4$ Higgs branch Hilbert series via the M
 mqtools.hilbert_series_higgs_branch_wreathed(
     quiver: Quiver,
     order: int = 10,
-    refined: bool | list[int] | set[int] | tuple[int, ...] = False,
+    refined: bool | list[int] | set[int] | tuple[int, ...] | None = None,
     unrefine_nodes: list[int] | set[int] | tuple[int, ...] | None = None,
     fugacities: Any = None,
     as_list: bool = False,
@@ -304,12 +305,13 @@ mqtools.hilbert_series_higgs_branch_wreathed(
     slansky: bool = False,
     ungauge_mode: str = "standard",
     lattice_constraints: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None = None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
     *,
     warn: bool = True,
 ) -> list | SeriesResult | None
 ```
 
-Evaluates the wreathed Higgs branch Hilbert series $\mathrm{HS}_{\mathcal{H}}(Q \rtimes \Gamma; t, \mathbf{x})$ by folding gauge and hypermultiplet cycle orbits for each automorphism $\gamma \in \Gamma$ and averaging the twisted Weyl integrals.
+Evaluates the wreathed Higgs branch Hilbert series $\mathrm{HS}_{\mathcal{H}}(Q \rtimes \Gamma; t, \mathbf{x})$ by folding gauge and hypermultiplet cycle orbits for each automorphism $\gamma \in \Gamma$ (and optional `discrete_gauging` $\mathbb{Z}_2$ outer-automorphism sectors) and averaging the twisted Weyl integrals.
 
 ---
 

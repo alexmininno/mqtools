@@ -355,6 +355,7 @@ def hilbert_series(
             fugacities=fugacities,
             ungauge_mode=ungauge_mode,
             lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
             warn=warn,
             **hb_kwargs,
         )
@@ -374,6 +375,7 @@ def hilbert_series(
             fugacities=fugacities,
             ungauge_mode=ungauge_mode,
             lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
             warn=warn,
             **hb_kwargs,
         )
