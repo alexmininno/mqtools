@@ -478,9 +478,9 @@ class mqtools.AlgebraMatch(
 )
 ```
 
-Dictionary-like result object returned by [`identify_algebra`](#mqtools.identify_algebra) and [`SeriesResult.identify_algebra`](hilbert_series.md#mqtools.SeriesResult). Supports both attribute access (`match.algebra`, `match.fugacity_map`) and key access (`match["algebra"]`), and binds downstream character workflows directly to the parent series:
+Dictionary-like result object returned by [`identify_algebra`](#mqtools.identify_algebra) and [`SeriesResult.identify_algebra`](hilbert_series.md#mqtools.SeriesResult). Supports both attribute access (`match.algebra`, `match.fugacity_map`) and key access (`match["algebra"]`), and binds downstream character workflows to the parent series:
 
-- **`match.algebra`** (`str`): Identified global symmetry Lie algebra (e.g. `"A2"`, `"A2 + A2 + U1"`).
+- **`match.algebra`** (`str`): Identified global symmetry Lie algebra (e.g., `"A2"`, `"A2 + A2 + U1"`).
 - **`match.fugacity_map`** (`dict[sp.Symbol, sp.Expr]`): Monomial mapping from quiver fugacities $z_i$ to fundamental weight fugacities $x_j$.
 - **`match.rewrite(series=None)`** $\to$ [`SeriesResult`](hilbert_series.md#mqtools.SeriesResult): Substitute `match.fugacity_map` into the parent refined Hilbert series.
 - **`match.decompose(series=None, **kwargs)`** $\to$ [`SeriesResult`](hilbert_series.md#mqtools.SeriesResult): Rewrite and decompose each $t^k$ coefficient into irreducible representations of `match.algebra`.

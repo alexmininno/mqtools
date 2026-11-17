@@ -100,10 +100,10 @@ mq.center_of("E6")
 # \tag{2}
 # \end{equation}$$
 #
-# admitting precisely those representations $V(\Lambda)$ whose central phase
-# Eq. (1) vanishes on all $z \in Z_{\text{quot}}$. Moreover, inner torsion
-# homomorphisms $\varphi: \mathbb{Z}_N \to G$ correspond to untwisted Kac
-# tuples $\mathbf{s} = (s_0, s_1, \dots, s_r)$ whose coweight
+# admitting those representations $V(\Lambda)$ whose central phase (1) vanishes
+# on all $z \in Z_{\text{quot}}$. Inner torsion homomorphisms
+# $\varphi: \mathbb{Z}_N \to G$ correspond to untwisted Kac tuples
+# $\mathbf{s} = (s_0, s_1, \dots, s_r)$ whose coweight
 # $c(\mathbf{s}) = \sum_{i=1}^r s_i \omega_i^\vee$ projects into
 # $Z_{\text{quot}} \le P^\vee / Q^\vee$, modulo the alcove action of
 # $\Omega_G = \{\omega \in \Omega(\mathfrak{g}) : z_\omega \in
@@ -207,26 +207,27 @@ mq.lie_group("(SU(6) x SU(4))/Z2")
 # > **Scope & Physical Interpretation (`arXiv:1412.5148`, `arXiv:1712.09542`,
 # > `arXiv:2105.08724`, `arXiv:2305.08185`, `arXiv:2609.20917`)**:
 # > 1. **Closure vs. Cohomology (`lands_in_group` vs.
-# >    `has_cohomological_obstruction`)**: When `lands_in_group=False` (e.g. an
-# >    adjoint involution lifted to simply-connected `Spin(10)`, where
+# >    `has_cohomological_obstruction`)**: When `lands_in_group=False` (e.g.,
+# >    an adjoint involution lifted to simply-connected `Spin(10)`, where
 # >    $\pi_1 = 1$ and $H^2 = 1$), `is_anomaly_free` evaluates to `False`
 # >    because the lift has order $4 > 2$ in `Spin(10)`, whereas
 # >    `has_cohomological_obstruction` is `False`.
-# > 2. **Central-Extension Obstruction vs. QFT Anomalies**: Eq. (4) is a
-# >    group-extension lifting obstruction rather than a standalone spin-bordism
-# >    invariant in $\mathrm{Hom}(\Omega_{d+1}^{\mathrm{Spin}}(BH),
+# > 2. **Central-Extension Obstruction vs. QFT Anomalies**: The class in (4) is
+# >    a group-extension lifting obstruction rather than a standalone
+# >    spin-bordism invariant in $\mathrm{Hom}(\Omega_{d+1}^{\mathrm{Spin}}(BH),
 # >    \mathrm{U}(1))$ (and `lifting_obstruction` does not inspect 3d quiver
-# >    matter). Physically, $\varphi^*\widetilde{w}_2 \neq 0$ diagnoses a
-# >    projective representation phase on matter charged under $Z_{\text{quot}}$,
-# >    a mixed 0-form/1-form anomaly when $G$ is gauged, or a 5d mixed anomaly
-# >    $\int_{M_6} w_2(G)\,(c_2(R) \bmod n)$ with $\mathrm{SU}(2)_R$
-# >    (`arXiv:2305.08185`, `arXiv:2609.20917`).
+# >    matter). In physical terms, $\varphi^*\widetilde{w}_2 \neq 0$ diagnoses
+# >    a projective representation phase on matter charged under
+# >    $Z_{\text{quot}}$, a mixed 0-form/1-form anomaly when $G$ is gauged, or
+# >    a 5d mixed anomaly $\int_{M_6} w_2(G)\,(c_2(R) \bmod n)$ with
+# >    $\mathrm{SU}(2)_R$ (`arXiv:2305.08185`, `arXiv:2609.20917`).
 # > 3. **Outer Automorphisms & Non-Cyclic Diagram Subgroups**: Passing a
-# >    diagram symmetry subgroup $H \subseteq \mathrm{Aut}(\hat{D}_{\mathfrak{g}})$
-# >    restricts to the inner subgroup $H_{\text{inn}} = H \cap
-# >    \Omega(\mathfrak{g})$ (ignoring the outer quotient $H/H_{\text{inn}}$)
-# >    and checks cyclic element pullbacks individually when $H_{\text{inn}}$ is
-# >    non-cyclic, emitting an `MqtoolsWarning` in both cases (suppressible via
+# >    diagram symmetry subgroup
+# >    $H \subseteq \mathrm{Aut}(\hat{D}_{\mathfrak{g}})$ restricts to the
+# >    inner subgroup $H_{\text{inn}} = H \cap \Omega(\mathfrak{g})$ (ignoring
+# >    the outer quotient $H/H_{\text{inn}}$) and checks cyclic element
+# >    pullbacks element by element when $H_{\text{inn}}$ is non-cyclic,
+# >    emitting an `MqtoolsWarning` in both cases (suppressible via
 # >    `warn=False` or `with mq.mute_warnings():`).
 
 # %%
@@ -250,7 +251,7 @@ assert obs_psu3_frac1.is_anomalous and obs_psu3_frac1.obstruction_order == 3
 assert obs_psu3_frac1.obstruction_class != obs_psu3_frac2.obstruction_class
 
 # Coprime order N=2 on PSU(3): H^2(BZ2, Z3) = Z3 / 2*Z3 = 1 (trivial), whereas
-# the same Kac tuple s=(1,1,0) does not even close inside SU(3)!
+# the same Kac tuple s=(1,1,0) does not even close inside SU(3).
 obs_z2_psu3 = mq.stiefel_whitney_obstruction((1, 1, 0), "PSU(3)")
 obs_z2_su3 = mq.lifting_obstruction((1, 1, 0), "SU(3)")
 assert obs_z2_psu3.cohomology_group_name == "1" and obs_z2_psu3.is_anomaly_free
@@ -270,7 +271,7 @@ assert obs_e6_frac.is_anomalous and obs_e6_frac.obstruction_order == 3
 # %% [markdown]
 # ### 2.2 Orthogonal Trivialization, Chirality Duality, and Diagonal Quotients
 #
-# Three subtler gauge-theoretic phenomena follow directly from Eq. (4):
+# Three subtler gauge-theoretic phenomena follow from (4):
 #
 # 1. **Anomaly Trivialization Under Further Quotienting ($\mathrm{SO}(10) \to
 #    \mathrm{PSO}(10)$)**: On $D_5^{(1)}$, the inner $\mathbb{Z}_2$ diagram
@@ -281,7 +282,7 @@ assert obs_e6_frac.is_anomalous and obs_e6_frac.obstruction_order == 3
 #    $\mathbb{Z}_2$ anomaly. Passing to $\mathrm{PSO}(10)$ enlarges
 #    $Z_{\text{quot}}$ to $\mathbb{Z}_4$, where
 #    $2 \cdot \mathbb{Z}_4 = \{0, 2\}$
-#    absorbs $[c] = (2,)$ via a spinor center shift! By contrast, the order-$4$
+#    absorbs $[c] = (2,)$ via a spinor center shift. By contrast, the order-$4$
 #    inner $\mathbb{Z}_4$ diagram generator (`A1^4 + U1`,
 #    $\mathbf{s} = (1, 1, 0, 0, 1, 1)$) also has $[c] = (2,) \notin
 #    4 \cdot \mathbb{Z}_4 = \{0\}$ and remains obstructed even in

@@ -19,7 +19,7 @@
 # [`uv`](https://docs.astral.sh/uv/) and standard `venv` + `pip` workflows:
 # - **Core & Tutorial Dependencies (`[project].dependencies`)**: `matplotlib`,
 #   `networkx`, `numba`, `numpy`, `psutil`, `scipy`, `sympy`, `tqdm`,
-#   `ipykernel`, and `ipywidgets`—installed automatically via `uv sync`,
+#   `ipykernel`, and `ipywidgets`, installed via `uv sync`,
 #   `pip install -e .`, `uv add git+...`, or `pip install git+...`.
 # - **Development, Maintenance & Debugging (`[dependency-groups]` / `.[dev]`)**:
 #   `pytest`, `ruff`, `debugpy`, and `py-spy` (installed by `uv sync` or
@@ -28,10 +28,10 @@
 #
 # ### Setting Up `.venv/` (`uv` vs. Standard `venv` + `pip`)
 # ```bash
-# # Option A — With uv:
+# # Option A -- With uv:
 # uv sync
 #
-# # Option B — Without uv (standard venv + pip):
+# # Option B -- Without uv (standard venv + pip):
 # python3 -m venv .venv
 # source .venv/bin/activate
 # pip install -e .          # or: pip install -e ".[dev]"
@@ -42,7 +42,7 @@
 # the notebook kernel to `.venv/bin/python`. Any of the three workflows below
 # establishes this connection:
 #
-# ### Method 1 — Register `.venv` as a Named Jupyter Kernel (Recommended)
+# ### Method 1: Register `.venv` as a Named Jupyter Kernel (Recommended)
 # Run once from the repository root:
 # ```bash
 # # With uv:
@@ -58,7 +58,7 @@
 # VS Code, Cursor, Antigravity, PyCharm, and Zed bind to `.venv/bin/python` upon
 # opening the file.
 #
-# ### Method 2 — Launch JupyterLab or Jupyter Notebook
+# ### Method 2: Launch JupyterLab or Jupyter Notebook
 # ```bash
 # # With uv:
 # uv run --with jupyterlab jupyter lab
@@ -69,7 +69,7 @@
 # pip install jupyterlab && jupyter lab
 # ```
 #
-# ### Method 3 — Select `.venv/bin/python` in an IDE or Execute the `.py` Script
+# ### Method 3: Select `.venv/bin/python` in an IDE or Execute the `.py` Script
 # - **In VS Code / Cursor / Antigravity / PyCharm**: Click **Select Kernel** in
 #   the top-right corner of the notebook editor and choose `./.venv/bin/python`
 #   (or **Python 3 (mqtools)**).
@@ -108,7 +108,7 @@ print(f"Repository root  : {repo_root}")
 #
 # ### 1.1 Root Namespace Hoisting in `mqtools/__init__.py`
 #
-# `mqtools/__init__.py` hoists every public class and function directly to the
+# `mqtools/__init__.py` hoists every public class and function to the
 # root package namespace. Users never need to import from internal submodule
 # paths such as `mqtools.hilbert_series.branches.coulomb` or
 # `mqtools.liealgebras.branching_rules`, nor do they need to import `sympy`,
@@ -231,7 +231,7 @@ print(f"Sample exported functions   : {exported_functions[:8]}")
 # Refined Hilbert series, Weyl characters, and Highest Weight Generating (HWG)
 # functions depend on a grading parameter $t$ and torus fugacities
 # $\vec{z} = (z_1, \dots, z_r)$ or $\vec{x} = (x_1, \dots, x_f)$. When a Weyl
-# root isomorphism or center-of-mass $\text{U}(1)$ decoupling relation
+# root isomorphism or center-of-mass $\mathfrak{u}(1)$ decoupling relation
 # $z_{u_0} = \prod_{v \neq u_0} z_v^{-N_v / N_{u_0}}$ introduces rational
 # exponents $p / q \in \mathbb{Q}$, multivariate power distribution
 # $$
@@ -282,7 +282,7 @@ print(f"Substitute via keyword z0=1, z1=1: {hs_tsu3_ref.subs(z0=1, z1=1)}")
 # Core `mqtools` objects implement dual display representations tailored to
 # both terminal scripts and interactive Jupyter notebooks:
 # - **`QuiverNode`**: `str(nd)` returns `"SO(5)"`; `repr(nd)` prints the full
-#   specification; `_repr_latex_()` renders $\text{SO}(5)$.
+#   specification; `_repr_latex_()` renders $\mathrm{SO}(5)$.
 # - **`Quiver`**: `repr(q)` prints a one-line summary; `str(q)` and
 #   `q.summary()` output the ASCII topology and balance table; `_repr_html_()`
 #   renders an HTML diagnostic table in Jupyter.
@@ -358,8 +358,8 @@ prod_3_3bar  # noqa: B018
 # ### 2.4 Controlling Diagnostic `MqtoolsWarning`s in Batch & Database Runs
 #
 # Non-fatal physical diagnostics in `mqtools` emit `mq.MqtoolsWarning` (a
-# subclass of Python's `UserWarning`) via Python's `warnings` module—never via
-# `print(...)` to `stdout`. Return values remain structured Python objects
+# subclass of Python's `UserWarning`) via Python's `warnings` module rather than
+# printing to `stdout`. Return values remain structured Python objects
 # (`None` $\to$ JSON `null` when a Higgs branch quantity is undefined, or
 # `SeriesResult` / `Quiver` instances), so diagnostic text is never embedded in
 # returned data:

@@ -20,7 +20,8 @@
 # In the Cartan--Weyl basis of a semisimple Lie algebra $\mathfrak{g}$ of rank
 # $r$, the geometry of simple roots $\{\alpha_1, \dots, \alpha_r\}$ and
 # fundamental weights $\{\omega_1, \dots, \omega_r\}$ is encoded by the Cartan
-# matrix $A$, its inverse $A^{-1}$, and the symmetric quadratic form matrix $G$:
+# matrix $A$, its inverse $A^{-1}$, and the symmetric quadratic form matrix $G$
+# according to
 #
 # $$\begin{equation}
 # A_{ij} = \frac{2(\alpha_i, \alpha_j)}{(\alpha_j, \alpha_j)}, \qquad
@@ -103,7 +104,7 @@ assert mqtools.dynkin_slansky_to_bourbaki("E6 + A1 + U1", w_comp_s) == w_comp_b
 # $\alpha_0 = -\theta$ with $a_0 = a_0^\vee = 1$ produces the $(r + 1) \times
 # (r + 1)$ untwisted affine Cartan matrix $\tilde{A}$ of $\mathfrak{g}^{(1)}$,
 # whose left and right integer nullvectors are the Kac marks $a_i$ and dual Kac
-# comarks $a_i^\vee$:
+# comarks $a_i^\vee$, satisfying
 #
 # $$\begin{equation}
 # \theta = \sum_{i=1}^r a_i\,\alpha_i, \qquad
@@ -216,11 +217,12 @@ mqtools.plot_roots(
 # ## 3. Irreducible Representations, Weyl Dimension, Casimir, and Reality
 #
 # Each finite-dimensional irreducible representation $R_\Lambda$ of
-# $\mathfrak{g}$ is uniquely specified by a dominant integral highest weight
+# $\mathfrak{g}$ is specified by a dominant integral highest weight
 # $\Lambda = (\lambda_1, \dots, \lambda_r)$ with non-negative integer Dynkin
 # labels $\lambda_i \in \mathbb{Z}_{\ge 0}$. Its dimension $\dim R_\Lambda$,
 # quadratic Casimir eigenvalue $C_2(\Lambda)$, and Dynkin index $I(\Lambda)$
-# follow from the Weyl vector $\rho = \sum_{i=1}^r \omega_i = (1, 1, \dots, 1)$:
+# follow from the Weyl vector $\rho = \sum_{i=1}^r \omega_i = (1, 1, \dots, 1)$
+# via
 #
 # $$\begin{equation}
 # \dim R_\Lambda = \prod_{\alpha \in \Delta^+}
@@ -231,9 +233,9 @@ mqtools.plot_roots(
 # \end{equation}$$
 #
 # Representations can be constructed from Dynkin weight tuples, physics
-# dimension strings (`"27"`, `"27bar"`, `"10"`), or directly from a `RootSpace`
-# or bound `HighestWeight`, and rendered as decorated Dynkin diagrams placing
-# the Dynkin labels $\lambda_i$ outside the numbered nodes.
+# dimension strings (`"27"`, `"27bar"`, `"10"`), or a `RootSpace` or bound
+# `HighestWeight`, and rendered as decorated Dynkin diagrams placing the Dynkin
+# labels $\lambda_i$ outside the numbered nodes.
 
 # %%
 # Constructing representations via irrep(), Representation(), and RootSpace
@@ -274,7 +276,7 @@ assert rep_27.conjugate_weight == mqtools.get_conjugate_weight(
     "E6", rep_27.highest_weight
 )
 
-# Bound HighestWeight objects carry representation invariants directly
+# Bound HighestWeight objects carry representation invariants:
 hw_56 = mqtools.find_highest_weights_by_dimension("E7", 56)[0]
 assert isinstance(hw_56, mqtools.HighestWeight)
 hw_56_name = mqtools.find_name_by_highest_weights("E7", hw_56)
@@ -311,8 +313,7 @@ mqtools.plot_dynkins(
 # partitions the weight system $\Pi(\Lambda)$ of an irreducible representation
 # $R_\Lambda$ into disjoint Weyl orbits $W \cdot \mu$. Within the dominant Weyl
 # chamber, the multiplicity $m_\Lambda(\mu)$ of an interior weight $\mu$ is
-# determined recursively from $m_\Lambda(\Lambda) = 1$ via Freudenthal's
-# formula:
+# determined from $m_\Lambda(\Lambda) = 1$ by Freudenthal's recursion
 #
 # $$\begin{equation}
 # \bigl((\Lambda + \rho, \Lambda + \rho) - (\mu + \rho, \mu + \rho)\bigr)\,
@@ -370,11 +371,11 @@ g2_adj.plot_weights(show_chamber=True)
 # \end{equation}$$
 #
 # where terms stabilizing the boundary of the shifted Weyl chamber
-# ($\mu + \Lambda' + \rho$ orthogonal to a root) vanish identically. In
-# `mqtools`, tensor products can be evaluated with `decompose_product` or the
-# multiplication operator `*` on `Representation`, `HighestWeight`, and `RepSum`
-# objects—including multi-factor tensor chains and composite direct-sum algebras
-# with $\mathfrak{u}(1)$ charges.
+# ($\mu + \Lambda' + \rho$ orthogonal to a root) vanish. In `mqtools`, tensor
+# products can be evaluated with `decompose_product` or the multiplication
+# operator `*` on `Representation`, `HighestWeight`, and `RepSum` objects,
+# including multi-factor tensor chains and composite direct-sum algebras with
+# $\mathfrak{u}(1)$ charges.
 
 # %%
 # SU(3) tensor products: 3 x 3bar = 1 + 8, and 3 x 3 x 3 = 1 + 8 + 8 + 10

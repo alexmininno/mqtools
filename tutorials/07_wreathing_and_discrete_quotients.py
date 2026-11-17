@@ -14,7 +14,7 @@
 # > uv run python tutorials/07_wreathing_and_discrete_quotients.py
 # > ```
 #
-# When a $3\text{d}$ $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$ admits a
+# When a 3d $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$ admits a
 # non-trivial graph automorphism group $\operatorname{Aut}(\mathcal{Q})$, one
 # can gauge a discrete subgroup
 # $\Gamma \subseteq \operatorname{Aut}(\mathcal{Q})$
@@ -22,7 +22,7 @@
 # connected gauge group $G = \prod_{v} G_v$ by the disconnected semidirect
 # product
 #
-# $$G_{\text{wreathed}} = \left(\prod_{v} G_v\right) \rtimes \Gamma$$
+# $$G_{\text{wreathed}} = \left(\prod_{v} G_v\right) \rtimes \Gamma\,,$$
 #
 # defines a **wreathed quiver gauge theory** (Bourget, Hanany, Miketa,
 # [arXiv:2005.05273](https://arxiv.org/abs/2005.05273);
@@ -31,11 +31,12 @@
 # branch $\mathcal{C}(\mathcal{Q})$ and the Higgs branch
 # $\mathcal{H}(\mathcal{Q})$,
 # wreathing by $\Gamma$ projects the chiral ring onto $\Gamma$-invariant
-# operators via a discrete Molien average over the elements $\gamma \in \Gamma$:
+# operators via a discrete Molien average over the elements $\gamma \in \Gamma$,
+# namely
 #
 # $$\operatorname{HS}\!\left[\mathcal{M}(\mathcal{Q}) / \Gamma\right](t)
 # = \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
-# \operatorname{HS}^{(\gamma)}\!\left[\mathcal{M}(\mathcal{Q})\right](t).$$
+# \operatorname{HS}^{(\gamma)}\!\left[\mathcal{M}(\mathcal{Q})\right](t)\,.$$
 #
 # This tutorial is organized into three blocks:
 #
@@ -49,19 +50,18 @@
 #    `hilbert_series_coulomb_branch_wreathed` /
 #    `hilbert_series_higgs_branch_wreathed`).
 # 2. **Block 2 (Wreathed Coulomb Branch: Monopole Folding vs. Orbifolding)**:
-#    Evaluating twisted monopole sector averages on affine $\hat{E}_6$
-#    ($\Gamma \subseteq S_3$) and affine $\hat{D}_4$ ($\Gamma \subseteq S_4$),
+#    Evaluating twisted monopole sector averages on affine $E_6^{(1)}$
+#    ($\Gamma \subseteq S_3$) and affine $D_4^{(1)}$ ($\Gamma \subseteq S_4$),
 #    contrasting non-conjugate subgroups of identical order (`"S2"` vs.
 #    `"double_transposition"`, `"Z4"` vs. `"normal_klein"` vs.
 #    `"non_normal_klein"`), tracking orbit-folded topological fugacities
-#    (`refined=True`) with automatic Lie algebra recognition
-#    (`D_4 \to B_3 \to G_2`), and wreathing framed unitary and pure
-#    orthosymplectic star quivers.
+#    (`refined=True`) with Lie algebra recognition ($D_4 \to B_3 \to G_2$),
+#    and wreathing framed unitary and pure orthosymplectic star quivers.
 # 3. **Block 3 (Wreathed Higgs Branch: Twisted Molien--Weyl Integration)**:
 #    Computing $\Gamma$-orbifolded Higgs branch Hilbert series via
-#    cycle-holonomy Molien--Weyl integrals on affine $\hat{E}_6$
-#    ($\mathbb{C}^2 / \text{BT} \to \mathbb{C}^2 / \text{BO}$) and affine
-#    $\hat{D}_4$ ($\mathbb{C}^2 / \text{BD}_2$ under $\Gamma \subseteq S_4$),
+#    cycle-holonomy Molien--Weyl integrals on affine $E_6^{(1)}$
+#    ($\mathbb{C}^2 / \mathrm{BT} \to \mathbb{C}^2 / \mathrm{BO}$) and affine
+#    $D_4^{(1)}$ ($\mathbb{C}^2 / \mathrm{BD}_2$ under $\Gamma \subseteq S_4$),
 #    and tracking flavor fugacity orbit identification (`refined=True`) on
 #    symmetric framed quivers.
 
@@ -88,7 +88,7 @@ from mqtools import (
 #
 # ### 1.1 Discovering $\operatorname{Aut}(\mathcal{Q})$ and Its Subgroup Lattice
 #
-# Consider the unframed affine $\hat{E}_6$ quiver:
+# Consider the unframed affine $E_6^{(1)}$ quiver:
 #
 # $$\mathcal{Q}_{\hat{E}_6}: \qquad
 # \begin{array}{ccccccccc}
@@ -97,9 +97,9 @@ from mqtools import (
 # & & & & 2_3 & & & & \\
 # & & & & \vert & & & & \\
 # 1_0 & - & 2_1 & - & 3_2 & - & 2_4 & - & 1_6
-# \end{array}$$
+# \end{array}\,.$$
 #
-# The central $\text{U}(3)$ node (index `2`) is fixed by every graph
+# The central $\mathfrak{u}(3)$ node (index `2`) is fixed by every graph
 # automorphism, while the three identical legs $(1, 0)$, $(3, 5)$, and $(4, 6)$
 # are permuted by the symmetric group $S_3$ of order $6$. Calling
 # `q_e6.symmetries` (or `get_symmetries(q_e6)`) returns a `SymmetryGroup`
@@ -138,8 +138,8 @@ q_e6.plot(
 # $S_1$ (`"1"`, order 1), three conjugate $\mathbb{Z}_2$ leg-transposition
 # subgroups (`"Z2"` / `"S2"`, order 2), one normal cyclic subgroup
 # $\mathbb{Z}_3$ (`"Z3"`, order 3), and the full symmetric group $S_3$ (`"S3"`,
-# order 6). Individual subgroups can also be closed directly from cycle
-# generators or node-permutation dictionaries via `generate_subgroup`.
+# order 6). Individual subgroups can also be closed from cycle generators or
+# node-permutation dictionaries via `generate_subgroup`.
 
 # %%
 sgs_e6 = q_e6.get_subgroups()
@@ -195,7 +195,7 @@ assert z3_from_cycles == sgs_e6[4]
 # > moved by $\Gamma$ and falls back to the pivotal fixed cut-vertex, (2) the
 # > Coulomb quiver is `'Ugly'` or `'Bad'`, (3) a mixed orthosymplectic-unitary
 # > Coulomb evaluation uses `refined=True`, or (4) the Higgs branch is
-# > non-Lagrangian or incompletely Higgsed (returning `None`). Pass `warn=False`
+# > non-Lagrangian or not Higgsed in full (returning `None`). Pass `warn=False`
 # > to any of the four entry points or wrap loops in `with mute_warnings():` so
 # > batch subgroup tables and database exports never print or capture warnings.
 
@@ -261,7 +261,7 @@ q_a3.plot(
 # %% [markdown]
 # ## Block 2: Wreathed Coulomb Branch (Monopole Folding vs. Orbifolding)
 #
-# ### 2.1 Twisted Monopole Summation and the $\hat{E}_6$ Subgroup Hierarchy
+# ### 2.1 Twisted Monopole Summation and the $E_6^{(1)}$ Subgroup Hierarchy
 #
 # On the Coulomb branch, each element $\gamma \in \Gamma$ decomposes the gauge
 # nodes of $\mathcal{Q}$ into disjoint cycles $c = (v_1, v_2, \dots, v_{L_c})$
@@ -271,18 +271,18 @@ q_a3.plot(
 #
 # $$\gamma(\mathbf{m}) = \mathbf{m} \quad \Longleftrightarrow \quad
 # \mathbf{m}_{v_1} = \mathbf{m}_{v_2} = \dots = \mathbf{m}_{v_{L_c}}
-# \equiv \mathbf{m}_c \quad \forall\, c \in \mathcal{O}_V(\gamma).$$
+# \equiv \mathbf{m}_c \quad \forall\, c \in \mathcal{O}_V(\gamma)\,.$$
 #
 # On this invariant sublattice $\Gamma_{\text{GNO}}^\gamma$, a gauge cycle $c$
 # of length $L_c$ contributes its residual Casimir prefactor with grading
-# variable rescaled as $t \mapsto t^{L_c}$:
+# variable rescaled as $t \mapsto t^{L_c}$, so that
 #
 # $$P_{\text{U}(N_c)}^{(\gamma)}(\mathbf{m}_c; t)
-# = \prod_{\ell} \prod_{j=1}^{\lambda_\ell} \frac{1}{1 - t^{L_c\, j}},$$
+# = \prod_{\ell} \prod_{j=1}^{\lambda_\ell} \frac{1}{1 - t^{L_c\, j}}\,,$$
 #
 # and the conformal dimension $\Delta(\mathbf{m})$ is evaluated on the full
 # quiver $\mathcal{Q}$ at the $\gamma$-invariant flux assignment. Averaging over
-# $\gamma \in \Gamma$ yields the wreathed Coulomb branch Hilbert series:
+# $\gamma \in \Gamma$ yields the wreathed Coulomb branch Hilbert series
 #
 # $$\operatorname{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right]
 # (t, \mathbf{z})
@@ -291,17 +291,17 @@ q_a3.plot(
 # t^{\Delta(\mathbf{m})}
 # \prod_{c \in \mathcal{O}_V(\gamma)}
 # z_{\min(c)}^{L_c \sum_a m_{c, a}}\,
-# P_{G_c}^{(\gamma)}(\mathbf{m}_c; t).$$
+# P_{G_c}^{(\gamma)}(\mathbf{m}_c; t)\,.$$
 #
-# For the affine $\hat{E}_6$ quiver, the unwreathed Coulomb branch (`"1"`) is
+# For the affine $E_6^{(1)}$ quiver, the unwreathed Coulomb branch (`"1"`) is
 # the minimal nilpotent orbit closure $\overline{\mathcal{O}_{\min}}(E_6)$ of
 # dimension $\dim_{\mathbb{C}} = 22$ with $\dim \mathfrak{e}_6 = 78$ weight-$1$
 # moment-map generators. Wreathing by `"S2"` ($\mathbb{Z}_2$ exchanging two
 # legs) projects the adjoint representation $\mathbf{78} \to \mathbf{52}$ of
 # $\mathfrak{f}_4$, whereas wreathing by `"Z3"` and `"S3"` projects the spin-$1$
-# generators to dimensions $30$ and $28 = \dim \mathfrak{so}(8)$ respectively
+# generators to dimensions $30$ and $28 = \dim \mathfrak{so}(8)$, respectively
 # (producing higher-spin singlets at $t^2$ that distinguish the $\mathbb{Z}_3$
-# and $S_3$ discrete quotients from pure non-simply-laced quiver folding; see
+# and $S_3$ discrete quotients from non-simply-laced quiver folding; see
 # Table 1 of [arXiv:2005.05273](https://arxiv.org/abs/2005.05273)).
 
 # %%
@@ -331,12 +331,12 @@ assert z2_series[0] == z2_series[1] == z2_series[2] == [1, 52, 1377, 23205]
 
 
 # %% [markdown]
-# ### 2.2 Affine $\hat{D}_4$ ($S_4$) and Non-Conjugate Subgroups of Equal Order
+# ### 2.2 Affine $D_4^{(1)}$ ($S_4$) and Non-Conjugate Subgroups of Equal Order
 #
-# The affine $\hat{D}_4$ quiver has a central $\text{U}(2)$ node (index `2`)
-# connected to four outer $\text{U}(1)$ legs (`0`, `1`, `3`, `4`), giving
+# The affine $D_4^{(1)}$ quiver has a central $\mathfrak{u}(2)$ node (index `2`)
+# connected to four outer $\mathfrak{u}(1)$ legs (`0`, `1`, `3`, `4`), giving
 # $\operatorname{Aut}(\mathcal{Q}_{\hat{D}_4}) \cong S_4$ of order $24$ with
-# $30$ closed subgroups partitioned into $11$ conjugacy classes. Crucially,
+# $30$ closed subgroups partitioned into $11$ conjugacy classes. In particular,
 # $S_4$ contains non-conjugate subgroups of identical abstract order whose
 # cycle actions on the four legs differ:
 #
@@ -347,7 +347,7 @@ assert z2_series[0] == z2_series[1] == z2_series[2] == [1, 52, 1377, 23205]
 # - **Order $4$ ($\mathbb{Z}_2 \times \mathbb{Z}_2$ and $\mathbb{Z}_4$)**:
 #   `"Z4"` (generated by a $4$-cycle $(0, 1, 3, 4)$), `"normal_klein"` (the
 #   normal Klein four-group $\{e, (0,1)(3,4), (0,3)(1,4), (0,4)(1,3)\}$
-#   consisting purely of double transpositions), and `"non_normal_klein"`
+#   consisting only of double transpositions), and `"non_normal_klein"`
 #   (generated by two disjoint single transpositions $\{e, (0,1), (3,4),
 #   (0,1)(3,4)\}$).
 #
@@ -398,17 +398,17 @@ q_d4.plot(
 #
 # When `refined=True`, `_average_twisted_hs` retains the topological fugacities
 # $z_v$ during each $\gamma$-twisted sector evaluation and then identifies
-# fugacities along the global $\Gamma$-orbits of $\mathcal{Q}$:
+# fugacities along the global $\Gamma$-orbits of $\mathcal{Q}$ via
 #
 # $$z_u \longmapsto z_{\min(\mathcal{O}_\Gamma(u))}
-# \qquad \forall\, u \in V(\mathcal{Q}),$$
+# \qquad \forall\, u \in V(\mathcal{Q})\,,$$
 #
-# while enforcing the residual overall $\text{U}(1)$ decoupling constraint
+# while enforcing the residual overall $\mathfrak{u}(1)$ decoupling constraint
 # $\prod_{\mathcal{O}} z_{\mathcal{O}}^{R_{\mathcal{O}}} = 1$, where
 # $R_{\mathcal{O}} = \sum_{u \in \mathcal{O}} r_u$ is the total rank of orbit
-# $\mathcal{O}$. On affine $\hat{D}_4$, the spin-$1$ coefficient of the refined
-# wreathed Coulomb branch series is the exact character of the folded global
-# symmetry algebra:
+# $\mathcal{O}$. On affine $D_4^{(1)}$, the spin-$1$ coefficient of the refined
+# wreathed Coulomb branch series is the character of the folded global symmetry
+# algebra:
 #
 # - $\Gamma = \text{"1"}$ ($4$ independent outer fugacities):
 #   $\mathfrak{so}(8) = D_4$ ($\dim = 28$),
@@ -418,7 +418,7 @@ q_d4.plot(
 #   orbit): $\mathfrak{g}_2 = G_2$ ($\dim = 14$).
 #
 # Calling `.identify_algebra()` on the refined `SeriesResult` recovers this
-# folding chain $D_4 \to B_3 \to G_2$ automatically.
+# folding chain $D_4 \to B_3 \to G_2$.
 
 # %%
 d4_folding_chain = [
@@ -446,24 +446,25 @@ for grp_name, expected_alg, expected_dim in d4_folding_chain:
 # %% [markdown]
 # ### 2.4 Wreathing Framed Unitary and Orthosymplectic Quivers
 #
-# Wreathing applies equally to **framed** unitary quivers (where no overall
-# $\text{U}(1)$ gauge factor is decoupled) and to **orthosymplectic**
-# ($\text{SO}/\text{USp}$) quivers (where integer and half-integer GNO magnetic
-# flux sectors are averaged separately over $\gamma \in \Gamma$):
+# Wreathing applies to both **framed** unitary quivers (where no overall
+# $\mathfrak{u}(1)$ gauge factor decouples) and **orthosymplectic**
+# ($\mathfrak{so}/\mathfrak{usp}$) quivers (where integer and half-integer GNO
+# magnetic flux sectors are averaged over $\gamma \in \Gamma$):
 #
 # 1. **Framed $A_3$ quiver** $\mathcal{Q}_{\text{framed}} =
-#    \text{U}(1)_0 - \text{U}(2)_1([2]_3) - \text{U}(1)_2$: the unwreathed
-#    Coulomb branch has global symmetry $\mathfrak{su}(4) = A_3$ ($\dim = 15$).
-#    Wreathing by the $\mathbb{Z}_2$ reflection swapping the two outer
-#    $\text{U}(1)$ gauge nodes $(0, 2)$ folds the global symmetry to
+#    \mathfrak{u}(1)_0 - \mathfrak{u}(2)_1([2]_3) - \mathfrak{u}(1)_2$: the
+#    unwreathed Coulomb branch has global symmetry $\mathfrak{su}(4) = A_3$
+#    ($\dim = 15$). Wreathing by the $\mathbb{Z}_2$ reflection swapping the two
+#    outer $\mathfrak{u}(1)$ gauge nodes $(0, 2)$ folds the global symmetry to
 #    $\mathfrak{usp}(4) \cong \mathfrak{so}(5) = B_2$ ($\dim = 10$).
 # 2. **Orthosymplectic $E_6$ magnetic quiver**: the star quiver with central
-#    node $\text{USp}(4)$ and legs
-#    $[\text{SO}(4) - \text{USp}(2) - \text{SO}(2)]^2$ plus $[\text{SO}(2)]$
-#    has unwreathed Coulomb branch $\overline{\mathcal{O}_{\min}}(E_6)$
-#    ($1 + 78 t + 2430 t^2 + \dots$). Wreathing by the $\mathbb{Z}_2$ exchange
-#    of the two long orthosymplectic legs projects the weight-$1$ generators
-#    from $78 \to 46$ ($1 + 46 t + 1278 t^2 + \dots$).
+#    node $\mathfrak{usp}(4)$ and legs
+#    $[\mathfrak{so}(4) - \mathfrak{usp}(2) - \mathfrak{so}(2)]^2$ plus
+#    $[\mathfrak{so}(2)]$ has unwreathed Coulomb branch
+#    $\overline{\mathcal{O}_{\min}}(E_6)$ ($1 + 78 t + 2430 t^2 + \dots$).
+#    Wreathing by the $\mathbb{Z}_2$ exchange of the two long orthosymplectic
+#    legs projects the weight-$1$ generators from $78 \to 46$
+#    ($1 + 46 t + 1278 t^2 + \dots$).
 
 # %%
 # 1. Framed A3 quiver under Z2 reflection
@@ -528,11 +529,11 @@ plot_quivers(
 # %% [markdown]
 # ## Block 3: Wreathed Higgs Branch (Twisted Molien--Weyl Integration)
 #
-# ### 3.1 Cycle-Holonomy Molien--Weyl Integration on Affine $\hat{E}_6$
+# ### 3.1 Cycle-Holonomy Molien--Weyl Integration on Affine $E_6^{(1)}$
 #
 # On the Higgs branch, wreathing by $\Gamma$ replaces the connected Molien--Weyl
 # integral with an average over the $\gamma$-twisted sectors of the
-# hypermultiplet and $\mathcal{N}=2$ adjoint F-term representations:
+# hypermultiplet and $\mathcal{N}=2$ adjoint F-term representations, yielding
 #
 # $$\operatorname{HS}\!\left[\mathcal{H}(\mathcal{Q}) / \Gamma\right]
 # (t; \mathbf{f})
@@ -541,7 +542,8 @@ plot_quivers(
 # \frac{\det_{\mathfrak{g}_{\mathbb{C}}}\!\left(
 # 1 - t\, P(\gamma)\,\rho_{\text{adj}}(\mathbf{x})\right)}
 # {\det_{\mathcal{R}_{\text{hyper}}}\!\left(
-# 1 - t^{1/2}\, P(\gamma)\,\rho_{\text{hyper}}(\mathbf{x}, \mathbf{f})\right)}.$$
+# 1 - t^{1/2}\, P(\gamma)\,
+# \rho_{\text{hyper}}(\mathbf{x}, \mathbf{f})\right)}\,.$$
 #
 # Under a permutation $\gamma \in \Gamma$:
 #
@@ -552,28 +554,29 @@ plot_quivers(
 #   $L_{\mathcal{O}}$ whose cycle composition returns to $u_0$ with net winding
 #   $k$ contributes a character factor at $t^{L_{\mathcal{O}}/2}$.
 #
-# For the unframed affine $\hat{E}_6$ quiver, the unwreathed Higgs branch is the
+# For the unframed affine $E_6^{(1)}$ quiver, the unwreathed Higgs branch is the
 # Klein surface singularity $\mathcal{H}(\mathcal{Q}_{\hat{E}_6}) =
-# \mathbb{C}^2 / \text{BT}$ (where $\text{BT} = \hat{E}_6 \subset \text{SU}(2)$
-# is the binary tetrahedral group of order $24$), generated at degrees
-# $3, 4, 6$ with a single syzygy at degree $12$ ($t^6$ in $R$-charge grading):
+# \mathbb{C}^2 / \text{BT}$ (where $\text{BT} = \hat{E}_6 \subset
+# \mathrm{SU}(2)$ is the binary tetrahedral group of order $24$), generated at
+# degrees $3, 4, 6$ with a single syzygy at degree $12$ ($t^6$ in $R$-charge
+# grading), with
 #
 # $$\operatorname{HS}\!\left[\mathbb{C}^2 / \text{BT}\right](t)
 # = \frac{1 - t^{12}}{(1 - t^3)(1 - t^4)(1 - t^6)}
-# = 1 + t^3 + t^4 + 2 t^6 + \mathcal{O}(t^7).$$
+# = 1 + t^3 + t^4 + 2 t^6 + \mathcal{O}(t^7)\,.$$
 #
 # Because the cyclic permutation $\mathbb{Z}_3$ of the three legs lies in the
 # inner automorphism image of the binary tetrahedral construction, wreathing
-# $\mathcal{H}(\mathcal{Q}_{\hat{E}_6})$ by `"Z3"` acts **trivially** on the
-# Higgs branch chiral ring ($\operatorname{HS}_{\mathbb{Z}_3} =
+# $\mathcal{H}(\mathcal{Q}_{\hat{E}_6})$ by `"Z3"` leaves the Higgs branch
+# chiral ring invariant ($\operatorname{HS}_{\mathbb{Z}_3} =
 # \operatorname{HS}_{\{1\}}$), whereas any odd permutation (`"Z2"` or `"S3"`)
 # quotients $\mathbb{C}^2 / \text{BT}$ by $\mathbb{Z}_2$ to produce the binary
 # octahedral singularity $\mathbb{C}^2 / \text{BO} = \mathbb{C}^2 / \hat{E}_7$
-# generated at degrees $4, 6, 9$ with a syzygy at degree $18$:
+# generated at degrees $4, 6, 9$ with a syzygy at degree $18$, so that
 #
 # $$\operatorname{HS}\!\left[\mathbb{C}^2 / \text{BO}\right](t)
 # = \frac{1 - t^{18}}{(1 - t^4)(1 - t^6)(1 - t^9)}
-# = 1 + t^4 + t^6 + \mathcal{O}(t^7).$$
+# = 1 + t^4 + t^6 + \mathcal{O}(t^7)\,.$$
 
 # %%
 e6_hb_expected = {
@@ -593,18 +596,18 @@ for grp_name, (exp_coeffs, exp_pl) in e6_hb_expected.items():
 
 
 # %% [markdown]
-# ### 3.2 Affine $\hat{D}_4$ Higgs Branch Under Subgroups of $S_4$
+# ### 3.2 Affine $D_4^{(1)}$ Higgs Branch Under Subgroups of $S_4$
 #
-# For the unframed affine $\hat{D}_4$ quiver, the unwreathed Higgs branch is the
+# For the unframed affine $D_4^{(1)}$ quiver, the unwreathed Higgs branch is the
 # $D_4$ Kleinian singularity $\mathcal{H}(\mathcal{Q}_{\hat{D}_4}) =
 # \mathbb{C}^2 / \text{BD}_2$ (where $\text{BD}_2 \cong Q_8 \subset
-# \text{SU}(2)$ is the quaternion group of order $8$), with two generators at
-# $t^2$, one generator at $t^3$, and a single syzygy at $t^6$:
+# \mathrm{SU}(2)$ is the quaternion group of order $8$), with two generators at
+# $t^2$, one generator at $t^3$, and a single syzygy at $t^6$, giving
 #
 # $$\operatorname{HS}\!\left[\mathbb{C}^2 / \text{BD}_2\right](t)
 # = \frac{1 - t^6}{(1 - t^2)^2 (1 - t^3)}
 # = 1 + 2 t^2 + t^3 + 3 t^4 + \mathcal{O}(t^5), \qquad
-# \operatorname{PL} = 2 t^2 + t^3 - t^6.$$
+# \operatorname{PL} = 2 t^2 + t^3 - t^6\,.$$
 #
 # Because the outer automorphism group of $Q_8$ is
 # $\operatorname{Out}(Q_8) \cong S_3 \cong S_4 / V_4$, the normal Klein
@@ -648,15 +651,15 @@ for grp_name, (exp_coeffs, exp_pl) in d4_hb_benchmarks.items():
 # Consider the symmetric framed linear quiver
 #
 # $$\mathcal{Q}_{\text{sym}}: \qquad
-# [2]_0 - \text{U}(1)_1 - \text{U}(2)_2([2]_5) - \text{U}(1)_3 - [2]_4$$
+# [2]_0 - \mathfrak{u}(1)_1 - \mathfrak{u}(2)_2([2]_5) - \mathfrak{u}(1)_3
+# - [2]_4\,,$$
 #
 # whose $\mathbb{Z}_2$ reflection swaps the outer gauge nodes $(1, 3)$ and
-# simultaneously swaps the outer $\text{U}(2)$ flavor nodes $(0, 4)$ while
-# fixing the central gauge node $2$ and central flavor node $5$. Under
-# `refined=True`:
+# swaps the outer $\mathrm{U}(2)$ flavor nodes $(0, 4)$ while fixing the central
+# gauge node $2$ and central flavor node $5$. Under `refined=True`:
 #
 # - For $\Gamma = \text{"1"}$, all three flavor nodes (`0`, `4`, `5`) carry
-#   independent $\text{SU}(2) \times \text{U}(1)$ fugacities
+#   independent $\mathrm{SU}(2) \times \mathrm{U}(1)$ fugacities
 #   `['yf0_1', 'xf0', 'yf4_1', 'xf4', 'yf5_1', 'xf5']`.
 # - For $\Gamma = \text{"Z2"}$, the outer flavor nodes $(0, 4)$ collapse onto
 #   the single orbit representative (`'yf0_1'`, `'xf0'`) alongside the fixed

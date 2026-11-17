@@ -1,6 +1,6 @@
 # API Reference: Nilpotent Orbits & $T_\rho^\sigma[G]$
 
-Exact API signatures and mathematical specifications for classical and Bala–Carter exceptional nilpotent orbits, partition combinatorics, Spaltenstein duality, and $T_\rho^\sigma[G]$ linear quiver gauge theories. See [Guide 11: Nilpotent Orbits & $T_\rho^\sigma[G]$ Theories](../guides/11_nilpotent_orbits.md) for worked examples.
+Exact API signatures and mathematical specifications for classical and Bala--Carter exceptional nilpotent orbits, partition combinatorics, Spaltenstein duality, and $T_\rho^\sigma[G]$ linear quiver gauge theories. See [Guide 11: Nilpotent Orbits & $T_\rho^\sigma[G]$ Theories](../guides/11_nilpotent_orbits.md) for worked examples.
 
 ---
 
@@ -87,15 +87,15 @@ mqtools.dim_usp(
 - **`NilpotentOrbit`**:
   - `.algebra`, `.label`, `.dim` ($\dim_{\mathbb{C}}\mathcal{O}$), `.quaternionic_dim` ($\dim_{\mathbb{H}}\overline{\mathcal{O}} = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{O}$), `.weighted_dynkin`, `.centralizer`, `.centralizer_dim`, `.partition`, `.spinor`, `.is_even`, `.is_special`.
   - `.weighted_dynkin_diagram(slansky=False)`: Returns the weighted Dynkin diagram in Bourbaki or Slansky ordering.
-  - `.sl2_projection_matrix()`, `.branch_sl2_irrep(w)`, `.branch_sl2_adjoint()`, `.dim_from_branching(slansky=False)`: Jacobson–Morozov $\mathfrak{sl}(2)$-triple embedding and branching.
+  - `.sl2_projection_matrix()`, `.branch_sl2_irrep(w)`, `.branch_sl2_adjoint()`, `.dim_from_branching(slansky=False)`: Jacobson--Morozov $\mathfrak{sl}(2)$-triple embedding and branching.
   - `.spaltenstein_dual()`: Returns the Spaltenstein dual `NilpotentOrbit` in $\mathfrak{g}^\vee$.
-  - `.dominates(other: NilpotentOrbit) -> bool`: Returns `True` if $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$ in the nilpotent orbit closure order (including $D_{2m}$ very-even spinor parity and exceptional $G_2, F_4, E_6, E_7, E_8$ Lawther–Spaltenstein closure posets).
+  - `.dominates(other: NilpotentOrbit) -> bool`: Returns `True` if $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$ in the nilpotent orbit closure order (including $D_{2m}$ very-even spinor parity and exceptional $G_2, F_4, E_6, E_7, E_8$ Lawther--Spaltenstein closure posets).
 - **`NilpotentOrbitCatalog`**:
-  - `.closure_hasse_diagram(algebra, *, root_orbit=None, min_dim=0) -> nx.DiGraph`: Constructs the transitive-reduced nilpotent orbit closure Hasse diagram for `algebra` (optionally restricted to $[\text{min\_dim}, \overline{\mathcal{O}}_{\text{root}}]$, and annotating every $A_r$ covering edge with its exact Kraft–Procesi `slice` label).
+  - `.closure_hasse_diagram(algebra, *, root_orbit=None, min_dim=0) -> nx.DiGraph`: Constructs the transitive-reduced nilpotent orbit closure Hasse diagram for `algebra` (optionally restricted to $[\text{min\_dim}, \overline{\mathcal{O}}_{\text{root}}]$, and annotating every $A_r$ covering edge with its exact Kraft--Procesi `slice` label).
 - **`NilpotentOrbitList`**:
-  - `.labels`, `.zero`, `.minimal`, `.subregular`, `.principal`, indexing by integer, Bala–Carter label (`orbs["2A2"]`), or partition (`orbs[[2, 1, 1]]`).
+  - `.labels`, `.zero`, `.minimal`, `.subregular`, `.principal`, indexing by integer, Bala--Carter label (`orbs["2A2"]`), or partition (`orbs[[2, 1, 1]]`).
 - **`EXCEPTIONAL_ORBITS`**:
-  - Dictionary mapping `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"` to their complete Bala–Carter nilpotent orbit tables.
+  - Dictionary mapping `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"` to their complete Bala--Carter nilpotent orbit tables.
 
 ---
 
@@ -149,7 +149,7 @@ mqtools.r_usp(a: int) -> int
 
 - `get_partitions(n, algebra)` enumerates all valid partitions of `n` (or algebra string such as `"B3"`) obeying the $A/B/C/D$ parity multiplicity constraints.
 - `collapse_partition(partition, algebra)` performs the $B/C/D$-collapse to the largest dominated admissible partition.
-- `spaltenstein_dual(partition, algebra)` computes the Barbasch–Vogan–Spaltenstein dual partition in the Langlands dual algebra.
+- `spaltenstein_dual(partition, algebra)` computes the Barbasch--Vogan--Spaltenstein dual partition in the Langlands dual algebra.
 - `r_o_even`, `r_o_odd`, and `r_usp` implement the exact floor/ceiling rank-rounding maps for orthosymplectic $T_\rho^\sigma[G]$ nodes.
 
 ---

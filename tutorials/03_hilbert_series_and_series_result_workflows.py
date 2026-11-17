@@ -14,20 +14,19 @@
 # > uv run python tutorials/03_hilbert_series_and_series_result_workflows.py
 # > ```
 #
-# For a $3\text{d}\;\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the
+# For a 3d $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the
 # chiral rings of the Coulomb branch $\mathcal{M}_{\mathcal{C}}(\mathcal{Q})$
 # and Higgs branch $\mathcal{M}_{\mathcal{H}}(\mathcal{Q})$ are graded by the
-# Cartan subalgebra $\text{U}(1)_C \times \text{U}(1)_H \subset \text{SU}(2)_C
-# \times \text{SU}(2)_H$ of the R-symmetry group and refined by topological or
-# flavor global symmetry fugacities.
+# Cartan subalgebra $\mathrm{U}(1)_C \times \mathrm{U}(1)_H \subset
+# \mathrm{SU}(2)_C \times \mathrm{SU}(2)_H$ of the R-symmetry group and refined
+# by topological or flavor global symmetry fugacities.
 #
 # In `mqtools`, both moduli space branches are evaluated through three
 # equivalent interfaces:
 #
 # 1. **Unified top-level dispatcher**:
 #    `hilbert_series(q, branch="coulomb" | "cb" | "higgs" | "hb" | "both" |
-#    "all", ...)` (also directly callable on the module via
-#    `mq.hilbert_series(q, ...)`),
+#    "all", ...)` (also callable on the module via `mq.hilbert_series(q, ...)`),
 # 2. **Explicit top-level branch functions**:
 #    `hilbert_series_coulomb_branch(q, ...)` and
 #    `hilbert_series_higgs_branch(q, ...)`, and
@@ -35,7 +34,7 @@
 #    and `q.higgs_hs(...)`.
 #
 # When `as_list=False` (the default), every evaluator returns a `SeriesResult`
-# object—a SymPy-interoperable power series container that formats expansions
+# object, a SymPy-interoperable power series container that formats expansions
 # in ascending powers of the grading variable $t$ and provides methods for
 # degree indexing, fugacity substitution, progressive unrefinement, and LaTeX
 # or Mathematica export (with plethystic calculus and rational resummation
@@ -70,7 +69,7 @@ from mqtools import (
 # $\mathcal{Q}$ with gauge group $G = \prod_{i \in V_G} G_i$, the
 # Cremonesi--Hanany--Zaffaroni monopole formula sums dressed 't Hooft monopole
 # operators over the GNO magnetic weight lattice modulo the Weyl group
-# $\Gamma_{G^\vee} / \mathcal{W}_G$:
+# $\Gamma_{G^\vee} / \mathcal{W}_G$, i.e.,
 # $$
 # \text{HS}_{\mathcal{C}}(t; \mathbf{z}) =
 # \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G}
@@ -82,8 +81,8 @@ from mqtools import (
 # the Casimir dressing factor of the residual gauge group $G(\mathbf{m})
 # \subset G$ preserved by the magnetic flux $\mathbf{m}$,
 # $\mathbf{z}^{\mathbf{J}(\mathbf{m})} = \prod_{i} z_i^{\sum_a m_{i,a}}$
-# weights unitary gauge nodes by their topological $\text{U}(1)_{J_i}$ charges,
-# and twice the conformal dimension $2\Delta(\mathbf{m})$ is
+# weights unitary gauge nodes by their topological $\mathfrak{u}(1)_{J_i}$
+# charges, and twice the conformal dimension $2\Delta(\mathbf{m})$ is
 # $$
 # 2\Delta(\mathbf{m}) =
 # \sum_{e \in E(\mathcal{Q})} \sum_{\rho_e} |\rho_e(\mathbf{m})|
@@ -92,7 +91,7 @@ from mqtools import (
 # $$
 # By default (`double_charge=False`), `mqtools` grades the series so that
 # $\Delta = 1$ sits at $t^1$ (matching the standard nilpotent-orbit grading
-# where spin-$1$ $\text{SU}(2)_R$ generators carry degree $t^1$); passing
+# where spin-$1$ $\mathrm{SU}(2)_R$ generators carry degree $t^1$); passing
 # `double_charge=True` rescales $t^{1/2} \mapsto t$ so half-integer monopole
 # dimensions $\Delta \in \mathbb{Z} + \frac{1}{2}$ map to odd integer powers
 # of $t$.
@@ -100,7 +99,7 @@ from mqtools import (
 # On the Higgs branch $\mathcal{M}_{\mathcal{H}}(\mathcal{Q}) =
 # \mu_{\mathbb{C}}^{-1}(0) // G_{\mathbb{C}}$, the Hilbert series is given by
 # the Molien--Weyl plethystic contour integral over the maximal torus
-# $T_G \subset G$:
+# $T_G \subset G$, namely
 # $$
 # \text{HS}_{\mathcal{H}}(t; \mathbf{x}) =
 # \oint_{T_G} d\mu_G(\mathbf{y})\,
@@ -116,13 +115,13 @@ from mqtools import (
 # $-\chi_{\text{adj}(G)}(\mathbf{y})\, t$ subtracts the complex moment map
 # ($\mathcal{N}=2$ F-term) constraints.
 #
-# ### 1.2 Benchmark Verification on Self-Mirror $T(\text{SU}(3))$
+# ### 1.2 Benchmark Verification on Self-Mirror $T[\mathrm{SU}(3)]$
 #
-# The linear quiver $T(\text{SU}(3)) = \text{U}(1) - \text{U}(2) -
-# [\text{SU}(3)]$ is self-dual under $3\text{d}$ mirror symmetry: both
-# $\mathcal{M}_{\mathcal{C}}(T(\text{SU}(3)))$ and
-# $\mathcal{M}_{\mathcal{H}}(T(\text{SU}(3)))$ coincide with the closure of the
-# regular nilpotent orbit $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ of
+# The linear quiver $T[\mathrm{SU}(3)] = \mathfrak{u}(1) - \mathfrak{u}(2) -
+# [\mathrm{SU}(3)]$ is self-dual under 3d mirror symmetry: both
+# $\mathcal{M}_{\mathcal{C}}(T[\mathrm{SU}(3)])$ and
+# $\mathcal{M}_{\mathcal{H}}(T[\mathrm{SU}(3)])$ coincide with the closure of
+# the regular nilpotent orbit $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ of
 # quaternionic dimension $\dim_{\mathbb{H}} = 3$, with unrefined Hilbert series
 # $(1 + 2t + 2t^2 + t^3)/(1 - t)^6 = 1 + 8t + 35t^2 + 111t^3 + 286t^4 + \cdots$.
 
@@ -311,13 +310,13 @@ print(f"  fugacities={{0: u1, 1: 1}} (partial)  : {hs_c_custom_part}")
 # ### 2.2 Higgs Branch Refinement (`refined`, `unrefine_nodes`, `fugacities`)
 #
 # On the Higgs branch, each flavor node $f \in V_F$ of fundamental dimension
-# $N_f$ introduces $\text{SU}(N_f)$ Cartan fugacities
-# `yf{f}_1, ..., yf{f}_{N_f-1}` together with a baryonic $\text{U}(1)$ fugacity
-# `xf{f}` (for $\text{U}(N_f)$ flavor nodes). When a quiver has multiple flavor
-# nodes—such as $\text{U}(1)$ SQED with $N_f = 2 + 2 = 4$ flavors split into
-# `[2]_0 - 1_1 - [2]_2`—passing `refined=[0]`, `unrefine_nodes=[2]`, or
-# `fugacities={0: ("a", "b"), 2: 1}` refines only the selected flavor sector
-# prior to gauge integration.
+# $N_f$ introduces $\mathfrak{su}(N_f)$ Cartan fugacities
+# `yf{f}_1, ..., yf{f}_{N_f-1}` together with a baryonic $\mathfrak{u}(1)$
+# fugacity `xf{f}` (for $\mathrm{U}(N_f)$ flavor nodes). When a quiver has
+# multiple flavor nodes---such as $\mathfrak{u}(1)$ SQED with $N_f = 2 + 2 = 4$
+# flavors split into `[2]_0 - 1_1 - [2]_2`---passing `refined=[0]`,
+# `unrefine_nodes=[2]`, or `fugacities={0: ("a", "b"), 2: 1}` refines only the
+# selected flavor sector prior to gauge integration.
 
 # %%
 # Two-flavor-node quiver: node 0 = [2], node 1 = U(1), node 2 = [2] (N_f = 4)
@@ -361,15 +360,15 @@ q_sqed4.plot(
 
 
 # %% [markdown]
-# ### 2.3 Overall $\text{U}(1)$ Decoupling (`decoupling_node`)
+# ### 2.3 Overall $\mathfrak{u}(1)$ Decoupling (`decoupling_node`)
 #
-# In an unframed quiver composed exclusively of unitary gauge nodes
-# $\prod_i \text{U}(N_i)$ with cycle-consistent charge ratios
+# In an unframed quiver composed only of unitary gauge nodes
+# $\prod_i \mathrm{U}(N_i)$ with cycle-consistent charge ratios
 # $q_{ij} L_i = q_{ji} L_j$, the weighted abelian subgroup
-# $(\mathrm{e}^{\mathrm{i} L_i \theta})$ acts trivially on all hypermultiplets
+# $(\mathrm{e}^{\mathrm{i} L_i \theta})$ leaves all hypermultiplets invariant
 # and shifts magnetic fluxes by $m_{i,a} \mapsto m_{i,a} + k L_i$. By default
 # (`decoupling_node=None` or `decoupling_node=True`), `mqtools` restricts
-# automatic gauge fixing to **long** $\text{U}(N)$ nodes ($|L_i| = 1$),
+# automatic gauge fixing to **long** $\mathfrak{u}(N)$ nodes ($|L_i| = 1$),
 # preferring `get_best_cut_vertex(q)` when it is long and choosing maximal rank
 # otherwise so the slice $m_{i,-1} = 0$ meets each integer shift orbit once and
 # preserves isomorphic-leg caching on star quivers. Refined topological
@@ -432,14 +431,14 @@ q_a2_aff.plot(
 # %% [markdown]
 # ### 2.4 Grading (`double_charge`, `half_integer`) & `omega_z2_replace`
 #
-# When a gauge node is coupled to an odd number of fundamental flavors—such as
-# $\text{U}(1)$ with $N_f = 3$ (`Quiver("1 - [3]")`, whose Coulomb branch is
-# $\mathbb{C}^2 / \mathbb{Z}_3$)—monopole operators of odd magnetic charge
+# When a gauge node is coupled to an odd number of fundamental flavors---such
+# as $\mathfrak{u}(1)$ with $N_f = 3$ (`Quiver("1 - [3]")`, whose Coulomb branch
+# is $\mathbb{C}^2 / \mathbb{Z}_3$)---monopole operators of odd magnetic charge
 # $m \in 2\mathbb{Z} + 1$ carry half-integer conformal dimensions
 # $\Delta(m) = \frac{3}{2}|m|$. Setting `double_charge=True` rescales
 # $t^{1/2} \mapsto t$ so that all exponents become integers.
 #
-# For orthosymplectic quivers without $\text{SO}(2r+1)$ gauge nodes, the
+# For orthosymplectic quivers without $\mathrm{SO}(2r+1)$ gauge nodes, the
 # monopole sum splits into an integer flux sector $m \in \mathbb{Z}^r$ and a
 # Dirac-admissible half-integer coset $m_u \in \mathbb{Z} + \frac{s_u}{2}$
 # ($s_u \in \{0, 1\}$) satisfying $q_u s_u \equiv q_v s_v \pmod 2$ across every
@@ -508,7 +507,7 @@ plot_quivers(
 
 
 # %% [markdown]
-# ### 2.5 Per-Node Flux Cutoffs (`max_flux`: Lacing, $\text{SU}(N)$ & Dicts)
+# ### 2.5 Per-Node Flux Cutoffs (`max_flux`: Lacing, $\mathrm{SU}(N)$ & Dicts)
 #
 # When `max_flux=None` (the default), `coulomb_hs` assigns an automatic
 # per-node flux bound `max_flux_map[u]` tailored to the quiver geometry:
@@ -516,12 +515,12 @@ plot_quivers(
 # 1. **`Ugly` theories**: Doubles the base cutoff `base_flux = 2 * order` to
 #    capture $\Delta = \frac{1}{2}$ free twisted hypermultiplets.
 # 2. **Non-simply-laced lacing ratios**: Scales each gauge node by its
-#    normalized root-length ratio $r_u \ge 1$ (`ceil(r_u * node_base)`), giving
-#    e.g. `{0: 2, 1: 2, 2: 6}` on $G_2^{(1)}$ at `order=2` without inflating
+#    normalized root-length ratio $r_u \ge 1$ (`ceil(r_u * node_base)`), giving,
+#    e.g., `{0: 2, 1: 2, 2: 6}` on $G_2^{(1)}$ at `order=2` without inflating
 #    long-root nodes.
-# 3. **$\text{SU}(N \ge 3)$ traceless Weyl chambers**: Enforces the floor
+# 3. **$\mathrm{SU}(N \ge 3)$ traceless Weyl chambers**: Enforces the floor
 #    $\lfloor 2\,\text{base\_flux}\,(N - 1)/N \rfloor$ across unframed
-#    $\text{SU}(N \ge 3)$ components so asymmetric traceless fluxes such as
+#    $\mathrm{SU}(N \ge 3)$ components so asymmetric traceless fluxes such as
 #    $m = (2, 2, -4)$ ($|m_a| = 4 > 3$ at $\Delta = 3$) are retained.
 # 4. **Manual overrides**: Passing an `int` enforces a uniform bound on all
 #    gauge nodes, whereas passing a `dict[int, int]` overrides specific nodes
@@ -608,7 +607,7 @@ print(f"  hs_half_grade.to_list() (1/2 step)= {hs_half_grade.to_list()}")
 #
 # `hs.unrefine(...)` and top-level `unrefine(hs, ...)` specialize all or
 # selected fugacities to $1$ by quiver node index (`int`), fugacity name or
-# prefix (`str`), or `Symbol`, pruning `hs.node_fugacities` automatically.
+# prefix (`str`), or `Symbol`, pruning `hs.node_fugacities` in place.
 
 # %%
 # 1. All four calling forms of hs.subs(...):

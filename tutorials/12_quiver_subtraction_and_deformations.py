@@ -15,24 +15,24 @@
 # > ```
 #
 # Graph-theoretic rank subtractions on a magnetic quiver $Q$ encode two
-# physically and geometrically distinct families of operations:
+# distinct families of physical operations:
 #
-# - **Class I — Moduli-Space Stratification & Quotients of a Fixed Theory**
+# - **Class I: Moduli-Space Stratification & Quotients of a Fixed Theory**
 #   (Sections 2, 5, 6, and 7): Kraft--Procesi affine quiver subtraction
 #   (`QuiverSubtraction`, `subtract_quiver`, `available_subtractions`) and
-#   hyper-Kähler quotient quiver subtraction (`UnitaryQuotientSubtraction`,
+#   hyperkähler quotient quiver subtraction (`UnitaryQuotientSubtraction`,
 #   `ClassicalQuotientSubtraction`, `OrthosymplecticQuotientSubtraction`,
 #   `quotient_subtract`, `available_quotients`) operate on the Coulomb branch
 #   $\mathcal{M}_C(Q)$ of a *fixed* theory at fixed Lagrangian couplings,
 #   stratifying its symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q)$ or
 #   taking quotients $\mathcal{M}_C(Q) \mathbin{///} G_F$ without conserving
 #   $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$.
-# - **Class II — Relevant Operator (Mass / FI) Deformations Between Distinct
+# - **Class II: Relevant Operator (Mass / FI) Deformations Between Distinct
 #   SCFTs** (Sections 3 and 4): Fayet--Iliopoulos and mass deformations
 #   (`QuiverDeformer`, `deform_quiver`, `available_deformations`) turn on
 #   relevant magnetic FI parameters $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$
-#   (dual under $3\text{d}$ mirror symmetry to electric mass or Coulomb-branch
-#   deformations) to partially Higgs $\mathcal{M}_H(Q)$ and trigger an RG flow
+#   (dual under 3d mirror symmetry to electric mass or Coulomb-branch
+#   deformations) to Higgs $\mathcal{M}_H(Q)$ and trigger an RG flow
 #   $Q \to Q_{\text{IR}}$ between *distinct* SCFTs while conserving
 #   $\Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0$.
 #
@@ -42,11 +42,11 @@
 # $Q_{\text{sub}} \subseteq Q$ formed by selecting a non-empty vertex subset
 # $V_{\text{sub}} \subseteq V$ together with all incident edges inside
 # $V_{\text{sub}}$. Identifying embedded affine Dynkin diagrams, finite Dynkin
-# chains, or singular hyper-Kähler quotient tails begins by enumerating these
+# chains, or singular hyperkähler quotient tails begins by enumerating these
 # induced subgraphs.
 #
 # Both `q.subquivers(...)` and `mqtools.subquivers(q, ...)` return `SubQuiver`
-# instances. Every `SubQuiver` inherits from `Quiver`:
+# instances. Every `SubQuiver` inherits from `Quiver`, with
 #
 # $$\begin{equation}
 # \dim_{\mathbb{H}}\mathcal{M}_C(Q_{\text{sub}})
@@ -56,15 +56,14 @@
 # \tag{1}
 # \end{equation}$$
 #
-# Consequently, `.dim_cb`, `.dim_hb`, `.status`, `.excess`, and
-# `.hilbert_series()` evaluate directly on any induced subgraph, while
-# `.node_indices` records its parent vertex embedding and
-# `.get_quiver(ranks=...)` detaches an independent `Quiver`. Because unframed
-# induced subquivers often satisfy $n_H - n_V < 0$ (or carry `'Bad'`/`'Ugly'`
-# nodes), calling `.dim_hb`, `mqtools.dim_hb(sq)`, or `.hilbert_series()` emits
-# an `mqtools.MqtoolsWarning` (`UserWarning`); pass `warn=False` or wrap
-# subgraph scans in `with mqtools.mute_warnings():` to suppress `stderr`
-# warnings during automated searches and database exports.
+# Thus `.dim_cb`, `.dim_hb`, `.status`, `.excess`, and `.hilbert_series()`
+# evaluate on any induced subgraph, while `.node_indices` records its parent
+# vertex embedding and `.get_quiver(ranks=...)` detaches an independent
+# `Quiver`. Because unframed induced subquivers often satisfy $n_H - n_V < 0$
+# (or carry `'Bad'`/`'Ugly'` nodes), calling `.dim_hb`, `mqtools.dim_hb(sq)`, or
+# `.hilbert_series()` emits an `mqtools.MqtoolsWarning` (`UserWarning`); pass
+# `warn=False` or wrap subgraph scans in `with mqtools.mute_warnings():` to
+# suppress `stderr` warnings during automated searches and database exports.
 
 # %%
 import mqtools
@@ -119,18 +118,18 @@ mqtools.plot_quivers(
 )
 
 # %% [markdown]
-# ## 2. Kraft--Procesi Affine Quiver Subtractions & $\mathrm{U}(1)$ Rebalancing
+# ## 2. Kraft--Procesi Affine Subtractions & $\mathfrak{u}(1)$ Rebalancing
 #
 # Elementary transverse slices between symplectic leaves of the Coulomb branch
-# $\mathcal{M}_C(Q)$ of a $3\text{d}\ \mathcal{N}=4$ unitary magnetic quiver are
+# $\mathcal{M}_C(Q)$ of a 3d $\mathcal{N}=4$ unitary magnetic quiver are
 # realized combinatorially by Kraft--Procesi (KP) quiver subtraction
 # (Cabrera--Hanany, `arXiv:1803.11205`). Given an embedded extended affine
 # Dynkin diagram $\widehat{\mathfrak{g}} = \mathfrak{g}^{(1)} \subseteq Q$ whose
 # dual Coxeter marks $a_i^\vee$ satisfy $N_i \ge a_i^\vee$ on the matched
 # vertices, rank subtraction reduces $N_i \mapsto N_i - a_i^\vee$ and attaches a
-# single rebalancing node $\mathrm{U}(1)_{\text{reb}}$ to all surviving gauge
+# single rebalancing node $\mathfrak{u}(1)_{\text{reb}}$ to all surviving gauge
 # vertices so that their pre-subtraction excesses $e_i = N_{f,i} - 2 N_i$ are
-# preserved:
+# preserved, with
 #
 # $$\begin{equation}
 # N_i' = N_i - a_i^\vee\,, \qquad
@@ -145,25 +144,25 @@ mqtools.plot_quivers(
 # all admissible affine slices as a `SubtractionMatchList`, while `q.subtract()`
 # / `mqtools.subtract_quiver(q, target)` accept slice names (`"E7^(1)"`),
 # integer indices, `SubtractionMatch` objects, or an explicit template `Quiver`.
-# Framed unitary quivers are automatically unframed via Crawley-Boevey's
-# $\mathrm{U}(1)$ flavor-absorption rule prior to matching. Note that
-# `QuiverSubtraction` implements single-node $\mathrm{U}(1)$ (or
-# $\mathrm{USp}(2)$) rebalancing without node decorations (`arXiv:1803.11205`,
-# `arXiv:1908.04245`), rejecting `"Bad"` parents/leaves by default
-# (`allow_bad_quivers=False`) and returning `Quiver([])` when no positive
-# rebalancing deficit remains; decorated quiver subtraction (`arXiv:2202.01218`,
-# `arXiv:2209.15016`) and the decay and fission algorithm (`arXiv:2312.05304`,
-# `arXiv:2401.08757`) are not yet included. Two-node multi-edge Kleinian slices
-# $A_{k-1}$ default to `include_kleinian=False` in `available_subtractions` /
-# `subtract_quiver`, while `HasseDiagram.build` (`include_kleinian=None`)
-# auto-enables them on framed or multi-edge unitary quivers.
+# Framed unitary quivers are unframed via Crawley--Boevey's $\mathrm{U}(1)$
+# flavor-absorption rule prior to matching. Note that `QuiverSubtraction`
+# implements single-node $\mathfrak{u}(1)$ (or $\mathfrak{usp}(2)$) rebalancing
+# without node decorations (`arXiv:1803.11205`, `arXiv:1908.04245`), rejecting
+# `"Bad"` parents/leaves by default (`allow_bad_quivers=False`) and returning
+# `Quiver([])` when no positive rebalancing deficit remains; decorated quiver
+# subtraction (`arXiv:2202.01218`, `arXiv:2209.15016`) and the decay and
+# fission algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`) are not yet
+# included. Two-node multi-edge Kleinian slices $A_{k-1}$ default to
+# `include_kleinian=False` in `available_subtractions` / `subtract_quiver`,
+# while `HasseDiagram.build` (`include_kleinian=None`) auto-enables them on
+# framed or multi-edge unitary quivers.
 
 # %%
 e8_aff = mqtools.affine_dynkin_quiver("E8")
 e7_aff = mqtools.affine_dynkin_quiver("E7")
 a1_aff = mqtools.affine_dynkin_quiver("A1")
 
-# Minimal nilpotent orbit of E8 sits directly above the trivial leaf
+# Minimal nilpotent orbit of E8 sits one step above the trivial leaf
 e8_kp = mqtools.available_subtractions(e8_aff)
 print("E8^(1) minimal KP slice:", e8_kp.transitions)
 assert e8_kp.transitions == ["E8^(1)"]
@@ -183,7 +182,9 @@ print(
 )
 assert leaf_a1.is_isomorphic(a1_aff, include_rebalancing=False)
 assert leaf_a1.reset_rebalancing().is_isomorphic(a1_aff)
-assert leaf_top.n == 0 and int(leaf_top.dim_cb) == 0 and leaf_top.status == "Good"
+assert (
+    leaf_top.n == 0 and int(leaf_top.dim_cb) == 0 and leaf_top.status == "Good"
+)
 
 # Framed unitary chains unframe automatically; non-simply-laced KP slices work
 framed_a2 = mqtools.Quiver("[1]-(2)-(2)-[1]")
@@ -224,20 +225,20 @@ mqtools.plot_quivers(
 # ## 3. Scaled Dynkin Deformations & Match Container Ergonomics
 #
 # Kraft--Procesi affine subtractions stratify symplectic leaves of
-# $\mathcal{M}_C(Q)$ and generally alter $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$.
-# Mass and Fayet--Iliopoulos deformations of the electric theory instead trigger
+# $\mathcal{M}_C(Q)$ and alter $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$. Mass and
+# Fayet--Iliopoulos deformations of the electric theory instead trigger
 # renormalization-group flows that mutate the magnetic quiver while conserving
-# its quaternionic Higgs branch dimension (equivalently, the electric Coulomb
-# branch dimension under $3\text{d}$ mirror symmetry, or the $6\text{d}$
-# tensor/vector multiplet rank after $T^2$ compactification).
+# its quaternionic Higgs branch dimension (matching the electric Coulomb branch
+# dimension under 3d mirror symmetry, or the 6d tensor/vector multiplet rank
+# after $T^2$ compactification).
 #
 # Subtracting a template $T$ scaled by an integer multiplicity $m \ge 1$ and
-# rebalancing with a $\mathrm{U}(m)$ gauge node restores surviving node excesses
-# whenever $m$ divides each deficit $\Delta e_i$:
+# rebalancing with a $\mathfrak{u}(m)$ gauge node restores surviving node
+# excesses whenever $m$ divides each deficit $\Delta e_i$, according to
 #
 # $$\begin{equation}
 # N_i' = N_i - m\, t_i\,, \quad
-# w_{i,\mathrm{U}(m)} = \frac{e_i(Q) - e_i(Q \setminus m T)}{m}
+# w_{i,\mathfrak{u}(m)} = \frac{e_i(Q) - e_i(Q \setminus m T)}{m}
 # \in \mathbb{Z}_{\ge 0}\,, \quad
 # \Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0\,.
 # \tag{3}
@@ -253,9 +254,9 @@ mqtools.plot_quivers(
 # >
 # > - **Single-step template search**: `available_deformations` and
 # >   `DeformerDiagram` search only *single-step* scaled finite and affine
-# >   template subtractions $m \cdot T$; they do not automatically execute the
-# >   multi-step frozen-rebalancing cascades of `deform_fi` (Section 4), whose
-# >   intermediate quivers temporarily alter $\dim_{\mathbb{H}}\mathcal{M}_H$.
+# >   template subtractions $m \cdot T$; they do not execute the multi-step
+# >   frozen-rebalancing cascades of `deform_fi` (Section 4), whose
+# >   intermediate quivers shift $\dim_{\mathbb{H}}\mathcal{M}_H$.
 # > - **Non-divisible rebalancing excess warning**: If a single-step
 # >   subtraction (`QuiverDeformer.apply_subtraction`, `deform_quiver`,
 # >   `q.deform`) encounters an excess deficit
@@ -270,9 +271,9 @@ mqtools.plot_quivers(
 # >   `with mqtools.mute_warnings():` to silence rebalancing diagnostics in
 # >   automated batch pipelines.
 # > - **Naive Higgs branch dimension filter (`check_hb=True`)**: Conservation of
-# >   $\dim_{\mathbb{H}}\mathcal{M}_H$ uses the naive complete-Higgsing formula
-# >   `dim_hb`, which is a fast combinatorial filter rather than an algebraic
-# >   proof that the F- and D-term equations admit a completely Higgsed vacuum.
+# >   $\dim_{\mathbb{H}}\mathcal{M}_H$ uses the complete-Higgsing formula
+# >   `dim_hb`, which serves as a combinatorial filter rather than an algebraic
+# >   proof that the F- and D-term equations admit a vacuum Higgsed in full.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
@@ -315,7 +316,7 @@ mqtools.plot_quivers(
 # to
 #
 # $$\begin{equation}
-# \sum_{i \in \mathcal{A}} N_i\, \xi_i = 0
+# \sum_{i \in \mathcal{A}} N_i\, \xi_i = 0\,,
 # \tag{4}
 # \end{equation}$$
 #
@@ -323,15 +324,15 @@ mqtools.plot_quivers(
 # parent magnetic quiver $Q$ to the infrared magnetic quiver $Q_{\text{FI}}$
 # around the induced Higgs VEV (Giacomelli--Gledhill--Sabag,
 # `arXiv:2411.03425`). Unlike Kraft--Procesi slices, the subtracted subquiver
-# $Q_{\text{sub}}$ encoding the hypermultiplet VEVs need not be a good quiver.
-# Its endpoint nodes carry negative excess ($e_i = -1$), as in finite $A_\ell$
-# chains $(1 - 1 - \dots - 1)$ and finite $D_\ell$ trees
+# $Q_{\text{sub}}$ encoding the hypermultiplet VEVs need not be a `"Good"`
+# quiver: its endpoint nodes carry negative excess ($e_i = -1$), as in finite
+# $A_\ell$ chains $(1 - 1 - \dots - 1)$ and finite $D_\ell$ trees
 # $(1 - 2 - \dots - 2(-1) - 1)$.
 #
 # When $|\mathcal{A}| = 2$, `deform_fi` solves the general extremal FI-meson
 # problem $\min_{\mathbf{s}} \mathcal{S}(\mathbf{s})$ with
 # $m = \gcd(N_u, N_v)$ and accounts for $h_{\text{loops}} = 1 - \mathcal{S}$
-# neutral mesons (`h_loops` adjoint loops on $\mathrm{U}(m)$ for $m \ge 2$, or
+# neutral mesons (`h_loops` adjoint loops on $\mathfrak{u}(m)$ for $m \ge 2$, or
 # `free_hypers` decoupled singlets for abelian $m = 1$, returning
 # `Quiver([], free_hypers=h)` on complete Higgsing):
 # - Equal-rank nodes $(m, m)$: subtracts $m \cdot A_\ell$ across all chordless
@@ -340,19 +341,20 @@ mqtools.plot_quivers(
 #   spine terminating at a fork (adjacent or non-adjacent, or via
 #   `unit_ranks=True` for unit-rank finite $D_\ell/E_\ell$ templates).
 # - Arbitrary 2-node ranks $(N_u, N_v)$: solves $E$-type and multi-edge moves
-#   directly (such as $(2, 3)$ on $E_8^{(1)} \to A_7^{(1)}$).
+#   via branch-and-bound tree search (such as $(2, 3)$ on
+#   $E_8^{(1)} \to A_7^{(1)}$).
 #
 # When $|\mathcal{A}| \ge 3$, the FI deformation decomposes into sequential
 # non-good subtractions in which intermediate rebalancing nodes are frozen
 # (`freeze_rebalancing=True`) so subsequent rebalancing steps do not couple to
-# earlier $\mathrm{U}(m_k)$ nodes:
+# earlier $\mathfrak{u}(m_k)$ nodes:
 #
 # $$\begin{equation}
 # \begin{aligned}
 # (k,\, n,\, n+k)\ &: \quad -n\, A_{\ell_1}
-# \;\xrightarrow{\text{freeze }\mathrm{U}(n)}\; -k\, A_{\ell_2}\,, \\
+# \;\xrightarrow{\text{freeze }\mathfrak{u}(n)}\; -k\, A_{\ell_2}\,, \\
 # (N_u,\, N_b,\, N_w),\; 2 N_b = N_u + N_w\ &: \quad -N_u\, A_3
-# \;\xrightarrow{\text{freeze }\mathrm{U}(N_u)}\; -(N_b - N_u)\, D_\ell\,, \\
+# \;\xrightarrow{\text{freeze }\mathfrak{u}(N_u)}\; -(N_b - N_u)\, D_\ell\,, \\
 # (A,\, B,\, C,\, D),\; 2 B = A + C + D\ &: \quad -(A{+}C{-}B)\, A_3
 # \;\to\; -(B{-}A)\, A_3 \;\to\; -(B{-}C)\, A_3\,.
 # \end{aligned}
@@ -448,7 +450,9 @@ tsu4_fi = mqtools.t_su(4).deform("A2")
 assert tsu4_fi.free_hypers == 3 and int(tsu4_fi.dim_hb) == 6
 assert tsu4_fi.interacting_quiver().free_hypers == 0
 klein_fi = mqtools.Quiver("(1)===(1)").deform(fi_nodes=[0, 1])
-assert klein_fi.n == 0 and klein_fi.free_hypers == 2 and int(klein_fi.dim_hb) == 2
+assert (
+    klein_fi.n == 0 and klein_fi.free_hypers == 2 and int(klein_fi.dim_hb) == 2
+)
 d4_unit_fi = mqtools.affine_dynkin_quiver("D4").deform("D4", unit_ranks=True)
 assert d4_unit_fi.is_isomorphic(
     mqtools.affine_dynkin_quiver("A2"), include_rebalancing=False
@@ -555,10 +559,10 @@ mqtools.plot_quivers(
 )
 
 # %% [markdown]
-# ## 5. Unitary Hyper-Kähler Quotient Subtractions & the Junction Union Rule
+# ## 5. Unitary Hyperkähler Quotient Subtractions & the Junction Union Rule
 #
 # Gauging a flavor subgroup $G \subseteq G_F$ on the Coulomb branch
-# $\mathcal{M}_C(Q)$ implements a hyper-Kähler quotient
+# $\mathcal{M}_C(Q)$ implements a hyperkähler quotient
 # $\mathcal{M}_C(Q) \mathbin{///} G$ of quaternionic dimension
 # $\dim_{\mathbb{H}}\mathcal{M}_C(Q) - \dim G$ (Hanany--Kalveks--Kumaran,
 # `arXiv:2308.05853`). For $G = \mathrm{SU}(n)$, the quotient quiver template
@@ -631,26 +635,26 @@ mqtools.plot_quivers(
 # %% [markdown]
 # ## 6. Classical $\mathrm{USp}(2n)$ & $\mathrm{SO}(m)$ Quotient Subtractions
 #
-# Hyper-Kähler quotients of a unitary magnetic quiver by symplectic or
-# orthogonal subgroups replace $\mathrm{U}(1)$ rebalancing with graph
+# Hyperkähler quotients of a unitary magnetic quiver by symplectic or
+# orthogonal subgroups replace $\mathfrak{u}(1)$ rebalancing with graph
 # splitting or non-simply-laced folding at the surviving junction node $v_J$:
 # - Symplectic quotient $Q \mathbin{///} \mathrm{USp}(2n)$: subtracts the
 #   $2n$-node monotonic chain $(1 - 2 - \dots - 2n)$ from an external leg and
-#   splits the adjacent surviving junction $\mathrm{U}(j)$ into
-#   $\mathrm{U}(\lceil j/2 \rceil) \times \mathrm{U}(\lfloor j/2 \rfloor)$
+#   splits the adjacent surviving junction $\mathfrak{u}(j)$ into
+#   $\mathfrak{u}(\lceil j/2 \rceil) \oplus \mathfrak{u}(\lfloor j/2 \rfloor)$
 #   inheriting all incident edges (`graph_type == "D"`).
 # - Orthogonal quotient $Q \mathbin{///} \mathrm{SO}(m)$: subtracts
-#   $(1 - 2 - \dots - (m - 1))$ and doubles the non-simply-laced root-length
-#   charge on edges from the surviving long junction node to its live neighbors
-#   (`graph_type == "C"`).
+#   $(1 - 2 - \dots - (m - 1))$ and folds the surviving junction onto the
+#   short-root side of a GCD-normalized directed non-simply-laced bond toward
+#   its unsubtracted neighbors (`graph_type == "C"`).
 #
 # Passing `"USp(...)"`, `"SO(...)"`, or `algebra=["SU", "USp", "SO"]` to
 # `q.available_quotients()` / `q.quotient()` dispatches each template family to
-# its corresponding rebalancing engine automatically. Note that in
+# its corresponding rebalancing engine. Note that in
 # `ClassicalQuotientSubtraction`, node splitting ($\mathrm{USp}$) and incident
-# non-simply-laced lace doubling ($\mathrm{SO}$) act on the first surviving
-# gauge node whose excess drops after rank subtraction, which assumes that the
-# subtracted leg attaches to the surviving subgraph at a single junction vertex.
+# non-simply-laced folding ($\mathrm{SO}$) act on the first surviving gauge node
+# whose excess drops after rank subtraction, which assumes that the subtracted
+# leg attaches to the surviving subgraph at a single junction vertex.
 
 # %%
 e8_usp4 = e8_aff.quotient("USp(4)")
@@ -694,17 +698,17 @@ mqtools.plot_quivers(
 # ## 7. Orthosymplectic Quotient & Kraft--Procesi Subtractions
 #
 # For orthosymplectic magnetic quivers ($Q$ built from alternating
-# $\mathrm{SO}(N)$ and $\mathrm{USp}(2r)$ nodes with half-hypermultiplet
-# bifundamentals), both Kraft--Procesi affine subtractions and hyper-Kähler
+# $\mathfrak{so}(N)$ and $\mathfrak{usp}(2r)$ nodes with half-hypermultiplet
+# bifundamentals), both Kraft--Procesi affine subtractions and hyperkähler
 # quotient subtractions preserve the alternating orthosymplectic structure.
-# Rebalancing uses a $C_1 \simeq \mathrm{USp}(2)$ gauge node rather than
-# $\mathrm{U}(1)$, and `[SO(...)]` or `[USp(...)]` flavor nodes remain framed
-# rather than absorbed into unitary gauge nodes:
+# Rebalancing uses a $C_1 \simeq \mathfrak{usp}(2)$ gauge node rather than
+# $\mathfrak{u}(1)$, and `[SO(...)]` or `[USp(...)]` flavor nodes remain framed
+# rather than absorbed into unitary gauge nodes, with
 #
 # $$\begin{equation}
-# e_{\mathrm{SO}(N)} = N_f - N + 1\,, \qquad
-# e_{\mathrm{USp}(2r)} = N_f - 2r - 1\,, \qquad
-# G_{\text{reb}}^{\text{OS}} = \mathrm{USp}(2)\,.
+# e_{\mathfrak{so}(N)} = N_f - N + 1\,, \qquad
+# e_{\mathfrak{usp}(2r)} = N_f - 2r - 1\,, \qquad
+# \mathfrak{g}_{\text{reb}}^{\text{OS}} = \mathfrak{usp}(2)\,.
 # \tag{7}
 # \end{equation}$$
 #

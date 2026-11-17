@@ -6,18 +6,18 @@ Before evaluating a Hilbert series or constructing a Hasse diagram, a magnetic q
 
 ## 1. Node Excess & Balance Across Gauge Algebras
 
-For each gauge node $v \in V_{\text{gauge}}(Q)$, `compute_excess(q)` (also accessible via the `q.excess` and `q.balances` properties) evaluates the excess number $e_v$ by summing the effective fundamental hypermultiplet index contributed by all incident bifundamental edges, self-loops `@`, and multi-node hyperedges:
+For each gauge node $v \in V_{\text{gauge}}(Q)$, `compute_excess(q)` (also accessible via the `q.excess` and `q.balances` properties) evaluates the excess number $e_v$ by summing the effective fundamental hypermultiplet index contributed by all incident bifundamental edges, self-loops `@`, and multi-node hyperedges according to
 
 $$
 e_v = \begin{cases}
-N_{f,v}^{\text{eff}} - 2N_v & \text{if } G_v = \mathrm{U}(N_v), \\
-N_{f,v}^{\text{eff}} - 2N_v + 1 & \text{if } G_v = \mathrm{SU}(N_v), \\
-N_{f,v}^{\text{eff}} - N_v + 1 & \text{if } G_v = \mathrm{SO}(N_v), \\
-N_{f,v}^{\text{eff}} - 2r_v - 1 & \text{if } G_v = \mathrm{USp}(2r_v),
+N_{f,v}^{\text{eff}} - 2N_v & \text{if } \mathfrak{g}_v = \mathfrak{u}(N_v), \\
+N_{f,v}^{\text{eff}} - 2N_v + 1 & \text{if } \mathfrak{g}_v = \mathfrak{su}(N_v), \\
+N_{f,v}^{\text{eff}} - N_v + 1 & \text{if } \mathfrak{g}_v = \mathfrak{so}(N_v), \\
+N_{f,v}^{\text{eff}} - 2r_v - 1 & \text{if } \mathfrak{g}_v = \mathfrak{usp}(2r_v),
 \end{cases} \tag{1}
 $$
 
-where $N_{f,v}^{\text{eff}} = \frac{1}{2}N_{\text{half},v}^{\text{eff}}$ for real/pseudoreal algebras ($\mathrm{SO}, \mathrm{USp}$). Higher-rank self-loops on a unitary node $\mathrm{U}(N)$ contribute $2N$ (adjoint), $N - 1$ (antisymmetric $\Lambda^2$), $N + 1$ (symmetric $\mathrm{Sym}^2$), or $1$ (determinant) to $N_{f,v}^{\text{eff}}$, except for a neutral adjoint self-loop on $\mathrm{U}(1)$, which contributes $0$.
+where $N_{f,v}^{\text{eff}} = \frac{1}{2}N_{\text{half},v}^{\text{eff}}$ for real or pseudo-real algebras ($\mathfrak{so}, \mathfrak{usp}$). Higher-rank self-loops on a unitary node $\mathfrak{u}(N)$ contribute $2N$ (adjoint), $N - 1$ (antisymmetric $\Lambda^2$), $N + 1$ (symmetric $\mathrm{Sym}^2$), or $1$ (determinant) to $N_{f,v}^{\text{eff}}$, except for a neutral adjoint self-loop on $\mathfrak{u}(1)$, which contributes $0$.
 
 ![Node Excess and Balance](../assets/images/node_excess_balance.png)
 
@@ -48,7 +48,7 @@ U(2)@ - [2]    -> excess = {0: 2}, status = 'Good'
 `classify_quiver(q)` (exposed on `Quiver` as `q.status`, `q.classification`, `q.is_good`, `q.is_ugly`, and `q.is_bad`) combines local node excess checks with a collective block-monopole probe:
 
 - **`'Good'`**: Every gauge node satisfies $e_v \ge 0$, and no collective center-of-mass or adjoint-unitary block monopole has $2\Delta(\vec{m}) = 1$.
-- **`'Ugly'`**: No gauge node is bad, and either (i) at least one unitary node has $e_v = -1$ (or an orthosymplectic node has $e_v = -1/2$), or (ii) all local excesses satisfy $e_v \ge 0$ but a collective block monopole (such as the $k$-instanton center-of-mass mode on an unframed $\mathrm{U}(1)$-leaf affine Dynkin quiver) sits at $2\Delta = 1$ ($\Delta = 1/2$).
+- **`'Ugly'`**: No gauge node is bad, and either (i) at least one unitary node has $e_v = -1$ (or an orthosymplectic node has $e_v = -1/2$), or (ii) all local excesses satisfy $e_v \ge 0$ but a collective block monopole (such as the $k$-instanton center-of-mass mode on an unframed $\mathfrak{u}(1)$-leaf affine Dynkin quiver) sits at $2\Delta = 1$ ($\Delta = 1/2$).
 - **`'Bad'`**: At least one unitary node has $e_v < -1$ or at least one orthosymplectic node has $e_v \le -1$.
 
 ![Good, Ugly, and Bad Transitions](../assets/images/good_ugly_bad_transition.png)
@@ -89,22 +89,22 @@ To enforce non-negative node excesses as a hard invariant (raising a `ValueError
 ## 3. Quaternionic Moduli Space Dimensions (`dim_cb` and `dim_hb`)
 
 ### Coulomb Branch Dimension
-`mq.dim_cb(q)` (and `q.coulomb_dim` / `q.dim_cb()`) evaluates the exact quaternionic dimension of the Coulomb branch:
+`mq.dim_cb(q)` (and `q.coulomb_dim` / `q.dim_cb()`) evaluates the quaternionic dimension of the Coulomb branch via
 
 $$
-\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(G_v) - \delta_{\text{decouple}}, \tag{2}
+\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - \delta_{\text{decouple}}, \tag{2}
 $$
 
-where $\delta_{\text{decouple}} = 1$ if and only if $Q$ is unframed, every gauge node is unitary ($\mathrm{U}(N_v)$), and at least one connected gauge component has cycle-consistent gauge-gauge charge ratios $r_v / r_u = q_u / q_v$ with no charged self-loop, so that a $1\text{d}$ abelian subgroup $\mathrm{U}(1)_{\text{diag}}$ acts trivially on all hypermultiplets.
+where $\delta_{\text{decouple}} = 1$ if and only if $Q$ is unframed, every gauge node has unitary algebra $\mathfrak{u}(N_v)$, and at least one connected gauge component has cycle-consistent gauge--gauge charge ratios $r_v / r_u = q_u / q_v$ with no charged self-loop, so that a $1\text{d}$ abelian subgroup $\mathrm{U}(1)_{\text{diag}}$ acts trivially on all hypermultiplets.
 
 ### Higgs Branch Dimension
-`mq.dim_hb(q, warn=True)` (and `q.higgs_dim` / `q.dim_hb()`) evaluates the quaternionic dimension of the Higgs branch under complete Higgsing:
+`mq.dim_hb(q, warn=True)` (and `q.higgs_dim` / `q.dim_hb()`) evaluates the quaternionic dimension of the Higgs branch under full Higgsing according to
 
 $$
-\dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V = \sum_{e \in E} n_{H}(e) + \sum_{h \in H} n_{H}(h) + \sum_{v \in V_{\text{gauge}}} \left(n_{H,\text{self}}(v) - \dim G_v\right) + \delta_{\text{decouple}}. \tag{3}
+\dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V + \delta_{\text{decouple}} + h_{\text{free}} = \sum_{e \in E} n_{H}(e) + \sum_{h \in H} n_{H}(h) + \sum_{v \in V_{\text{gauge}}} \left(n_{H,\text{self}}(v) - \dim \mathfrak{g}_v\right) + \delta_{\text{decouple}} + h_{\text{free}}. \tag{3}
 $$
 
-If $Q$ contains a non-Lagrangian bond (attaching non-unit hypermultiplet charge $|q| \neq 1$ to a non-abelian node) or is not completely Higgsed ($n_H - n_V < 0$), `dim_hb` emits an `MqtoolsWarning` (unless `warn=False` or `mute_warnings()` is active) and returns `None`.
+If $Q$ contains a non-Lagrangian bond (attaching non-unit hypermultiplet charge $|q| \neq 1$ to a non-abelian node) or fails the full-Higgsing bound ($n_H - n_V + \delta_{\text{decouple}} < 0$), `dim_hb` emits an `MqtoolsWarning` (unless `warn=False` or `mute_warnings()` is active) and returns `None`.
 
 ---
 
@@ -178,7 +178,7 @@ Exact equality: False
 
 The structural automorphism group $\mathrm{Aut}(Q)$ consists of all permutations $\sigma$ of $V(Q)$ that preserve node types $(G_v, N_v, r_v, \text{is\_flavor})$ and edge weights $w_{uv}$. In `mqtools`:
 
-- `get_symmetries(q)` (and `q.symmetries`) computes the full automorphism group as a `SymmetryGroup` instance, automatically identifying its finite group isomorphism class (`"1"`, `"Z2"`, `"Z3"`, `"Z4"`, `"Z2 x Z2"`, `"S3"`, `"D4"`, `"A4"`, `"S4"`, etc.) and listing elements in disjoint cycle notation.
+- `get_symmetries(q)` (and `q.symmetries`) computes the full automorphism group as a `SymmetryGroup` instance, identifying its finite group isomorphism class (`"1"`, `"Z2"`, `"Z3"`, `"Z4"`, `"Z2 x Z2"`, `"S3"`, `"D4"`, `"A4"`, `"S4"`, etc.) and listing elements in disjoint cycle notation.
 - `find_all_subgroups(q)` (and `q.subgroups`) enumerates all closed subgroups $H \subseteq \mathrm{Aut}(Q)$ in a `SubgroupList` sorted by subgroup order $|H|$.
 - `SubgroupList` supports dictionary grouping via `.by_order` and `.by_name`, isomorphism class deduplication via `.representatives()`, and direct indexing by wreathing alias (`"Z2"`, `"S2"`, `"double_transposition"`, `"normal_klein"`, `"non_normal_klein"`, `"S3"`, `"D4"`, `"A4"`, `"S4"`, `"full"`).
 - `generate_subgroup(generators, nodes=q)` computes the subgroup closure $\langle g_1, \dots, g_k \rangle \subseteq \mathrm{Aut}(Q)$ from explicit cycle tuples or permutation dictionaries.
@@ -226,4 +226,4 @@ Normal Klein V_4: SymmetryGroup(Z2 x Z2, order=4: [id, (0 1)(3 4), (0 3)(1 4), (
 Generated Z_2:    SymmetryGroup(Z2, order=2: [id, (0 1)(3 4)])
 ```
 
-Every `SymmetryGroup` returned by `get_symmetries`, `find_all_subgroups`, or `generate_subgroup` can be passed directly as the `group=` argument to `hilbert_series_coulomb_branch_wreathed`, `hilbert_series_higgs_branch_wreathed`, or `q.wreathed_hs(group=...)`.
+Every `SymmetryGroup` returned by `get_symmetries`, `find_all_subgroups`, or `generate_subgroup` can be passed as the `group=` argument to `hilbert_series_coulomb_branch_wreathed`, `hilbert_series_higgs_branch_wreathed`, or `q.wreathed_hs(group=...)`.

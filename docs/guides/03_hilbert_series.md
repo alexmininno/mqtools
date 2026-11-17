@@ -6,9 +6,9 @@ The Hilbert series of a $3\mathrm{d}\ \mathcal{N}=4$ gauge theory counts chiral 
 
 ## 1. Entry Points for Coulomb & Higgs Branches
 
-You can evaluate Hilbert series either through top-level functions ([`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_higgs_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch)) or directly as methods on a [`Quiver`](../reference/core.md#quiver) instance (`q.coulomb_hs()`, `q.higgs_hs()`, `q.hs()`).
+You can evaluate Hilbert series either through top-level functions ([`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_higgs_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch)) or as methods on a [`Quiver`](../reference/core.md#quiver) instance (`q.coulomb_hs()`, `q.higgs_hs()`, `q.hs()`).
 
-For the self-mirror linear quiver $T(\mathrm{SU}(3)): \mathrm{U}(1) - \mathrm{U}(2) - [3]$, the Coulomb and Higgs branches are both isomorphic to the maximal nilpotent orbit closure $\overline{\mathcal{O}}_{[3]} \subset \mathfrak{sl}_3$:
+For the self-mirror linear quiver $T[\mathrm{SU}(3)]: \mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, the Coulomb and Higgs branches are both isomorphic to the maximal nilpotent orbit closure $\overline{\mathcal{O}}_{[3]} \subset \mathfrak{sl}_3^*$:
 
 ```python
 import mqtools as mq
@@ -89,7 +89,7 @@ node_fugacities: {0: (z0,), 1: (z1,)}
 
 ### Coulomb Branch Topological Fugacities
 
-On the Coulomb branch, each unitary gauge node $\mathrm{U}(N_i)$ carries a $\mathrm{U}(1)_J$ topological symmetry with fugacity $z_i^{m_i}$, where $m_i = \sum_{a=1}^{N_i} m_{i,a}$ is the total magnetic flux on node $i$:
+On the Coulomb branch, each unitary gauge node $\mathfrak{u}(N_i)$ carries a $\mathfrak{u}(1)_J$ topological symmetry with fugacity $z_i^{m_i}$, where $m_i = \sum_{a=1}^{N_i} m_{i,a}$ is the total magnetic flux on node $i$, so the refined series takes the form
 
 $$
 \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) = \sum_{\mathbf{m} \in \Lambda_w / \mathcal{W}} P_{\mathrm{G}}(\mathbf{m}; t)\, t^{\Delta(\mathbf{m})} \prod_{i \in V_{\text{gauge}}} z_i^{\sum_a m_{i,a}}.
@@ -139,8 +139,8 @@ print("Split-flavor node_fugacities:", hs_h_split.node_fugacities)
 
 In an unframed unitary quiver (where every node is a gauge node), the overall diagonal $\mathrm{U}(1)_{\text{diag}} \subset \prod_i \mathrm{U}(N_i)$ acts trivially on all bifundamental hypermultiplets and must be decoupled so the monopole sum converges.
 
-- By default (`decoupling_node=None`), `mqtools` automatically selects a gauge node of minimal rank (typically $\mathrm{U}(1)$) and fixes its magnetic flux to $m_1 = 0$.
-- For non-simply-laced quivers such as the affine $C_2^{(1)}$ quiver $\mathrm{U}(1)_0 \Rightarrow \mathrm{U}(2)_1 \Leftarrow \mathrm{U}(1)_2$, the choice of which node is ungauged changes the global form of the Coulomb branch (ungauging a short $\mathrm{U}(1)$ node yields $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sp}_2)$, whereas ungauging the middle $\mathrm{U}(2)$ node fixes one of its two fluxes to zero):
+- By default (`decoupling_node=None`), `mqtools` selects a gauge node of minimal rank (such as $\mathfrak{u}(1)$) and fixes its magnetic flux to $m_1 = 0$.
+- For non-simply-laced quivers such as the affine $C_2^{(1)}$ quiver $\mathfrak{u}(1)_0 \Rightarrow \mathfrak{u}(2)_1 \Leftarrow \mathfrak{u}(1)_2$, the choice of which node is ungauged changes the global form of the Coulomb branch (ungauging a short $\mathfrak{u}(1)$ node yields $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}_4)$, whereas ungauging the middle $\mathfrak{u}(2)$ node fixes one of its two fluxes to zero):
 
 ```python
 q_c2 = mq.affine_dynkin_quiver("C2", k=1)
@@ -218,7 +218,7 @@ print("Custom per-node max_flux:", hs_custom_flux)
 
 ### Disconnected Quivers
 
-When a quiver consists of $k$ disconnected components $Q = Q_1 \sqcup \dots \sqcup Q_k$, its moduli space is the Cartesian product $\mathcal{M}(Q) = \prod_{r=1}^k \mathcal{M}(Q_r)$, and `mqtools` automatically evaluates and multiplies the component Hilbert series (with independent $\mathrm{U}(1)$ decoupling per unframed component):
+When a quiver consists of $k$ disconnected components $Q = Q_1 \sqcup \dots \sqcup Q_k$, its moduli space is the Cartesian product $\mathcal{M}(Q) = \prod_{r=1}^k \mathcal{M}(Q_r)$, and `mqtools` evaluates and multiplies the component Hilbert series (with independent $\mathfrak{u}(1)$ decoupling per unframed component):
 
 ![Single SQED(2) vs Disconnected Product](../assets/images/disconnected_product_quivers.png)
 
@@ -265,19 +265,19 @@ print("Slice hs_ref[0:3]: ", hs_ref.unrefine()[0:3])
 - `hs.unrefine()` sets all topological/flavor fugacities to $1$.
 - `hs.unrefine(0)` or `hs.unrefine("z0")` sets only node `0` (or `z0`) to $1$, keeping remaining fugacities active.
 - `hs.subs({z0: z1})` performs arbitrary SymPy substitutions while preserving `SeriesResult` metadata.
-- Standard arithmetic (`hs1 + hs2`, `hs1 - hs2`, `hs1 * hs2`, `hs1 ** 2`, `hs.truncate(order)`) operates seamlessly on `SeriesResult` instances.
+- Standard arithmetic (`hs1 + hs2`, `hs1 - hs2`, `hs1 * hs2`, `hs1 ** 2`, `hs.truncate(order)`) operates on `SeriesResult` instances while preserving their grading metadata.
 
 ```python
 # Unrefine only node 0
 hs_no_z0 = hs_ref.unrefine(0)
-# Unrefine completely
+# Unrefine all fugacities
 hs_unref = hs_ref.unrefine()
 print("Fully unrefined:", hs_unref)
 ```
 
 ### Collecting by $t$ & Exporting to LaTeX / Mathematica
 
-Use `hs.collect()` (or [`collect_expansion`](../reference/hilbert_series.md#mqtools.collect_expansion)) to group refined Laurent polynomials cleanly by powers of $t$, and export directly to LaTeX (`hs.to_latex()` / [`to_latex`](../reference/hilbert_series.md#mqtools.to_latex)) or Wolfram Mathematica (`hs.to_mathematica()` / [`to_mathematica`](../reference/hilbert_series.md#mqtools.to_mathematica)):
+Use `hs.collect()` (or [`collect_expansion`](../reference/hilbert_series.md#mqtools.collect_expansion)) to group refined Laurent polynomials by powers of $t$, and export to LaTeX (`hs.to_latex()` / [`to_latex`](../reference/hilbert_series.md#mqtools.to_latex)) or Wolfram Mathematica (`hs.to_mathematica()` / [`to_mathematica`](../reference/hilbert_series.md#mqtools.to_mathematica)):
 
 ```python
 hs_small = mq.Quiver("1-[2]").coulomb_hs(order=2, refined=True)

@@ -10,9 +10,9 @@ This guide covers every pathway for instantiating, mutating, visualizing, and ex
 
 ## 1. Node Metadata (`QuiverNode`)
 
-Individual vertices are represented by `QuiverNode` instances. Each node stores its canonical Lie algebra family (`algebra`), Cartan rank (`rank`, denoted $r_v$), defining representation dimension (`N`, denoted $N_v$, so that $N_v = r_v$ for $\mathrm{U}(N_v)$, $N_v = r_v + 1$ for $\mathrm{SU}(N_v)$, $N_v = 2r_v + \epsilon_v$ for $\mathrm{SO}(N_v)$ with $\epsilon_v \in \{0, 1\}$, and $N_v = 2r_v$ for $\mathrm{USp}(N_v) = \mathrm{USp}(2r_v)$), flavor framing flag (`is_flavor`), global group form (`global_form`), and odd-orthogonal parity (`epsilon`).
+Individual vertices are represented by `QuiverNode` instances. Each node stores its canonical Lie algebra family (`algebra`), Cartan rank (`rank`, denoted $r_v$), defining representation dimension (`N`, denoted $N_v$, so that $N_v = r_v$ for $\mathfrak{u}(N_v)$, $N_v = r_v + 1$ for $\mathfrak{su}(N_v)$, $N_v = 2r_v + \epsilon_v$ for $\mathfrak{so}(N_v)$ with $\epsilon_v \in \{0, 1\}$, and $N_v = 2r_v$ for $\mathfrak{usp}(2r_v)$), flavor framing flag (`is_flavor`), global group form (`global_form`), and odd-orthogonal parity (`epsilon`).
 
-You can construct a `QuiverNode` either directly via keyword arguments or from a compact string token via `QuiverNode.from_str`:
+You can construct a `QuiverNode` either via keyword arguments or from a compact string token via `QuiverNode.from_str`:
 
 - Unbracketed tokens (`"3"`, `"U(3)"`, `"SU(3)"`, `"SO(8)"`, `"USp(4)"`, `"G2"`) create **gauge nodes** (`is_flavor=False`).
 - Square-bracketed tokens (`"[4]"`, `"[SU(3)]"`, `"[SO(6)]"`, `"[USp(4)]"`) create **flavor nodes** (`is_flavor=True`).
@@ -49,8 +49,8 @@ For chain topologies (including inline flavor framing and self-loops), `Quiver` 
 | :--- | :--- | :--- |
 | Gauge node | `(2)`, `(U(2))`, `(SU(3))`, `(SO(8))`, `(USp(4))` | Gauge group factor $G_v$ |
 | Flavor node | `[4]`, `[SU(3)]`, `[SO(8)]`, `[USp(2)]` | Background flavor node $F_f$ |
-| Inline flavor | `(2)([3])` | Gauge node $\mathrm{U}(2)$ attached to an inline flavor node $[\mathrm{U}(3)]$ |
-| Single / multi-edge | `-`, `=`, `===`, `=4=` | $1, 2, 3,$ or $4$ bifundamental hypermultiplets (half-hypers on $\mathrm{SO}$--$\mathrm{USp}$) |
+| Inline flavor | `(2)([3])` | Gauge node $\mathfrak{u}(2)$ attached to an inline flavor node $[\mathfrak{u}(3)]$ |
+| Single / multi-edge | `-`, `=`, `===`, `=4=` | $1, 2, 3,$ or $4$ bifundamental hypermultiplets (half-hypers on $\mathfrak{so}$--$\mathfrak{usp}$) |
 | Non-simply-laced bond | `~2~`, `~3~` | Directed charge tuple $(2, 1)$ or $(3, 1)$ from long root to short root |
 | Self-loop `@` | `(2)@`, `(2)@2`, `(2)@asym`, `(2)@sym`, `(2)@det` | Adjoint, rank-2 antisymmetric $\Lambda^2$, symmetric $\mathrm{Sym}^2$, or $\det$ matter on node $v$ |
 
@@ -82,7 +82,7 @@ Adjacency matrix:
 
 Non-linear topologies (stars, cycles, and multi-loop graphs) are constructed by passing explicit `nodes` and `edges` collections to `Quiver(nodes, edges)`, or by passing a symmetric adjacency matrix to `Quiver.from_adjacency(adj_matrix, nodes)`.
 
-Each entry in `nodes` may be a `QuiverNode`, an integer rank $N$ (interpreted as a gauge $\mathrm{U}(N)$ node), or a string token (`"SO(4)"`, `"[3]"`). Each tuple in `edges` has the form `(u, v)` (unit weight) or `(u, v, weight)`, where `weight` is an integer multiplicity $w \ge 1$ or a directed charge tuple `(mult, q_u, q_v)`.
+Each entry in `nodes` may be a `QuiverNode`, an integer rank $N$ (interpreted as a gauge $\mathfrak{u}(N)$ node), or a string token (`"SO(4)"`, `"[3]"`). Each tuple in `edges` has the form `(u, v)` (unit weight) or `(u, v, weight)`, where `weight` is an integer multiplicity $w \ge 1$ or a directed charge tuple `(mult, q_u, q_v)`.
 
 ```python
 import mqtools as mq
@@ -108,7 +108,7 @@ Isomorphic: True
 
 ## 4. Parametric Quiver Factories ($T_\rho^\sigma[G]$, Dynkin & Star Mergers)
 
-Standard families of $3\text{d}\ \mathcal{N}=4$ theories can be instantiated directly via top-level factory functions (also available as classmethods on `Quiver`):
+Standard families of $3\text{d}\ \mathcal{N}=4$ theories can be instantiated via top-level factory functions (also available as classmethods on `Quiver`):
 
 1. **Gaiotto--Witten $T_\rho^\sigma[G]$ Theories**:
    - `t_rho_sigma(rho, sigma, algebra="SU", framed=True)`
@@ -147,9 +147,9 @@ Star U(4) merger:   Quiver(nodes=[0:U(4), 1:U(1), 2:U(2), 3:U(1), 4:U(2), 5:U(1)
 
 ## 5. Attaching Tensor Matter & Multi-Node Hyperedges
 
-Beyond standard bifundamental edges, `Quiver.add_matter` (and the functional wrapper `mq.add_matter`) attaches hypermultiplets in higher representations (`"adjoint"`, `"antisymmetric"`, `"symmetric"`, `"determinant"`, `"fundamental"`, or `"antifundamental"`) to any gauge node, automatically updating node excess numbers.
+Beyond standard bifundamental edges, `Quiver.add_matter` (and the functional wrapper `mq.add_matter`) attaches hypermultiplets in higher representations (`"adjoint"`, `"antisymmetric"`, `"symmetric"`, `"determinant"`, `"fundamental"`, or `"antifundamental"`) to any gauge node, updating node excess numbers in place.
 
-For matter transforming simultaneously under three or more nodes $\bigotimes_{a=1}^k R_a(G_{v_a})$ (such as trifundamental half-hypermultiplets in $4\text{d}\ \mathcal{N}=2$ Sicilian / Tinkertoys fixtures), use `Quiver.add_hyperedge`:
+For matter transforming under three or more nodes $\bigotimes_{a=1}^k R_a(G_{v_a})$ (such as trifundamental half-hypermultiplets in $4\text{d}\ \mathcal{N}=2$ Sicilian or Tinkertoys fixtures), use `Quiver.add_hyperedge`:
 
 ```python
 import mqtools as mq
@@ -179,13 +179,13 @@ Trifundamental hyperedges: [{'nodes': (0, 1, 2), 'multiplicity': 1, 'charges': (
 
 ## 6. Framing, Unframing & Zero-Rank Pruning
 
-By Crawley-Boevey's theorem (*Compositio Math.* **126**, 2001), the hyperkähler quotient of a framed unitary quiver $Q$ with gauge group $\prod_i \mathrm{U}(k_i)$ and flavor framing $\prod_i \mathrm{U}(f_i)$ is isomorphic to that of an **unframed** unitary quiver $Q_{\text{unframed}}$ in which all flavor nodes are replaced by a single gauge node $\mathrm{U}(1)_{\text{CB}}$ connected to each gauge node $\mathrm{U}(k_i)$ by $w_i f_i$ edges, because the overall diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \mathrm{U}(1)_{\text{CB}} \times \prod_i \mathrm{U}(k_i)$ acts trivially on all bifundamental hypermultiplets. In $3\text{d}\ \mathcal{N}=4$ SCFTs, this identity applies directly to the Higgs branch $\mathcal{M}_H(Q) = \mathcal{M}_H(Q_{\text{unframed}})$ and—once the decoupled $\mathrm{U}(1)_{\text{diag}}$ vector multiplet is ungauged at $\mathrm{U}(1)_{\text{CB}}$—extends to the Coulomb branch $\mathcal{M}_C(Q) = \mathcal{M}_C(Q_{\text{unframed}} / \mathrm{U}(1)_{\text{diag}})$, allowing both the monopole formula and Kraft--Procesi quiver subtraction to treat framed and unframed unitary quivers uniformly.
+By Crawley--Boevey's theorem (*Compositio Math.* **126**, 2001), the hyperkähler quotient of a framed unitary quiver $Q$ with gauge group $\prod_i \mathrm{U}(k_i)$ and flavor framing $\prod_i \mathrm{U}(f_i)$ is isomorphic to that of an **unframed** unitary quiver $Q_{\text{unframed}}$ in which all flavor nodes are replaced by a single gauge node $\mathrm{U}(1)_{\text{CB}}$ connected to each gauge node $\mathrm{U}(k_i)$ by $w_i f_i$ edges, since the overall diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \mathrm{U}(1)_{\text{CB}} \times \prod_i \mathrm{U}(k_i)$ acts trivially on all bifundamental hypermultiplets. In $3\text{d}\ \mathcal{N}=4$ SCFTs, this equivalence holds on the Higgs branch $\mathcal{M}_H(Q) = \mathcal{M}_H(Q_{\text{unframed}})$ and---once the decoupled $\mathrm{U}(1)_{\text{diag}}$ vector multiplet is ungauged at $\mathrm{U}(1)_{\text{CB}}$---extends to the Coulomb branch $\mathcal{M}_C(Q) = \mathcal{M}_C(Q_{\text{unframed}} / \mathrm{U}(1)_{\text{diag}})$, placing framed and unframed unitary quivers on equal footing for both the monopole formula and Kraft--Procesi quiver subtraction.
 
 `Quiver` provides three structural transformation methods:
 
-- `q.unframe(decouple_node=None)`: Replaces all unitary flavor nodes with a single gauge $\mathrm{U}(1)$ node carrying rescaled edge multiplicities $w f_i$ (or converts a specific flavor node `decouple_node` into a gauge node).
+- `q.unframe(decouple_node=None)`: Replaces all unitary flavor nodes with a single gauge $\mathfrak{u}(1)$ node carrying rescaled edge multiplicities $w f_i$ (or converts a specific flavor node `decouple_node` into a gauge node).
 - `q.frame(node_ids, inplace=False)`: Marks one or more gauge nodes as flavor nodes (`is_flavor=True`).
-- `q.drop_zeros(inplace=True)`: Removes nodes with rank $0$ and re-indexes the remaining vertices contiguously from $0$ to $n-1$.
+- `q.drop_zeros(inplace=True)`: Removes nodes with rank $0$ and re-indexes the remaining vertices from $0$ to $n-1$.
 
 ![Framing, Unframing, and Pruning](../assets/images/framing_unframing_pruning.png)
 

@@ -23,7 +23,7 @@
 # quiver $Q(\mathfrak{g}^{(1)})$ weights the simple roots and lowest root
 # $\alpha_0 = -\theta$ by the dual Coxeter marks $a_i^\vee$ (while the finite
 # subtraction template $Q(\mathfrak{g})$ deletes $\alpha_0$, leaving
-# $\dim_{\mathbb{H}}\mathcal{M}_C = h^\vee(\mathfrak{g}) - 2$):
+# $\dim_{\mathbb{H}}\mathcal{M}_C = h^\vee(\mathfrak{g}) - 2$), so that
 #
 # $$
 # \sum_{j=0}^{r} A_{ij}^{\text{aff}}\, a_j^\vee = 0, \qquad a_0^\vee = 1,
@@ -33,7 +33,7 @@
 #
 # Across all seven Cartan--Killing families (simply-laced $A_r, D_r, E_{6,7,8}$
 # and non-simply-laced $B_r, C_r, F_4, G_2$), `AffineDynkinQuivers` assigns the
-# dual Kac comarks $a_i^\vee$ as $\mathrm{U}(a_i^\vee)$ node ranks (in
+# dual Kac comarks $a_i^\vee$ as $\mathfrak{u}(a_i^\vee)$ node ranks (in
 # particular $[1, 1, \dots, 1]$ on $C_r^{(1)}$) and encodes directed
 # non-simply-laced bonds via 3-tuples `(1, q_u, q_v)` with
 # $q_{\text{long}} \in \{2, 3\}$ and $q_{\text{short}} = 1$. Every gauge node
@@ -42,7 +42,7 @@
 # \overline{\mathcal{O}}_{\min}(\mathfrak{g})$ with $t^1$ coefficient
 # $\dim(\mathfrak{g})$.
 # Along external quiver legs, Kraft--Procesi degenerations also require
-# hyper-Kähler quotient templates $Q_{\text{quot}}(G)$ describing
+# hyperkähler quotient templates $Q_{\text{quot}}(G)$ describing
 # $G / \mathrm{U}(1)$ slices, whose unitary $\mathrm{SU}(n)$ chain takes the
 # palindromic form
 #
@@ -133,9 +133,9 @@ print(q_quot_so7_os.summary())
 #
 # > **Warning-Free Catalog & Database Pipelines**: Built-in catalog and BFS
 # > engines (`DynkinDiagram`, `AffineDynkinQuivers`, `StarQuiverDatabase`,
-# > `DatabaseGraph`, and `run_bfs_pipeline`) pass `warn=False` internally when
-# > probing `dim_hb`, recording Python `None` (JSON `null`) rather than warning
-# > strings whenever a non-Lagrangian NSL or incompletely Higgsed quiver has no
+# > `DatabaseGraph`, and `run_bfs_pipeline`) pass `warn=False` when probing
+# > `dim_hb`, recording Python `None` (JSON `null`) rather than warning strings
+# > whenever a non-Lagrangian NSL or partially Higgsed quiver has no
 # > quiver-computable Higgs branch. When iterating over catalog entries in your
 # > own database-export loops (`dim_hb`, `coulomb_hs`, `higgs_hs`), pass
 # > `warn=False`, wrap the loop in `with mq.mute_warnings():`, or call
@@ -216,7 +216,7 @@ mq.affine_dynkin_quivers(
 # sphere $\mathbb{P}^1 \setminus \{p_1, \dots, p_k\}$ yields a $4\text{d}\
 # \mathcal{N}=2$ class-$\mathcal{S}$ SCFT whose $3\text{d}$ mirror magnetic
 # quiver glues $k$ Gaiotto--Witten legs $T_{\rho_a}[G^\vee]$ across a common
-# central gauge group $G_{\text{hub}}$:
+# central gauge group $G_{\text{hub}}$,
 #
 # $$
 # Q_{\text{star}}\!\left(\rho_1, \dots, \rho_k;\, G_{\text{hub}}\right)
@@ -227,9 +227,9 @@ mq.affine_dynkin_quivers(
 # $$
 #
 # Interior leg balance is not automatic for orthosymplectic B/C/D partitions.
-# Every leg vertex and the central hub must independently satisfy $e_v \ge 0$
-# (`"Good"`), where coupling $n_{\text{half}}^{(a)}$ fundamental
-# half-hypermultiplets from leg $a$ imposes the central balance condition
+# Every leg vertex and the central hub must satisfy $e_v \ge 0$ (`"Good"`),
+# where coupling $n_{\text{half}}^{(a)}$ fundamental half-hypermultiplets from
+# leg $a$ imposes the central balance condition
 #
 # $$
 # e_{\text{hub}} = \begin{cases}
@@ -368,8 +368,8 @@ mq.e7_quiver_database(N=6, min_hb=1, max_hb=6)
 # slice subtraction. Subtracting a subquiver from a star theory $Q_0 \in
 # \mathcal{S}_h$ at fixed $\dim_{\mathbb{H}}\mathcal{M}_H = h$ can split the
 # central vertex into a two-junction tree or cyclic intermediate quiver
-# $Q_1 \notin \mathcal{S}_h$, which subsequently deforms back into a genuine
-# star-shaped theory $Q_d \in \mathcal{S}_h$:
+# $Q_1 \notin \mathcal{S}_h$, which then deforms back into a star-shaped theory
+# $Q_d \in \mathcal{S}_h$ along a multi-step chain
 #
 # $$
 # Q_0 \in \mathcal{S}_h \;\xrightarrow{\;\delta_1\;}\; Q_1 \notin \mathcal{S}_h

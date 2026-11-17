@@ -37,7 +37,7 @@ Metadata container for a single gauge or flavor vertex $v \in V(Q)$ in a $3\text
 - **`cluster`** (`str | None`, default `None`): Connected component cluster identifier assigned by `compute_connection`.
 - **`algebra`** (`str`, default `"U"`): Canonical Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
 - **`epsilon`** (`int`, default `0`): Parity bit $\epsilon \in \{0, 1\}$ distinguishing even orthogonal $\mathfrak{so}(2r)$ ($\epsilon = 0$) from odd orthogonal $\mathfrak{so}(2r+1)$ ($\epsilon = 1$) when `algebra == "SO"`.
-- **`N`** (`int | None`, default `None`): Explicit defining representation dimension $N_v$. When `None`, derived from `(algebra, rank, epsilon)`:
+- **`N`** (`int | None`, default `None`): Explicit defining representation dimension $N_v$. When `None`, derived from `(algebra, rank, epsilon)` as follows:
 
 $$
 N_v = \begin{cases}
@@ -49,14 +49,14 @@ r_v + 1 & \text{if } \text{algebra} = \text{"SU"}, \\
 \end{cases}
 $$
 
-- **`is_rebalancing`** (`bool`, default `False`): Flag marking $\mathrm{U}(m)$ nodes introduced to restore gauge balance during Fayet--Iliopoulos (FI) or Kraft--Procesi quiver subtractions.
+- **`is_rebalancing`** (`bool`, default `False`): Flag marking $\mathfrak{u}(m)$ nodes introduced to restore gauge balance during Fayet--Iliopoulos (FI) or Kraft--Procesi quiver subtractions.
 - **`global_form`** (`str | None`, default `None`): Optional global Lie group form (`"O"`, `"O+"`, `"O-"`, `"Spin"`, `"Pin+"`, `"Pin-"`).
-- **`discrete_theta`** (`str | int | bool | None`, default `None`): Optional discrete theta angle or parity sign (`"+"`/`0` vs `"-"`/`1`).
+- **`discrete_theta`** (`str | int | bool | None`, default `None`): Optional discrete theta angle or parity sign (`"+"`/`0` vs. `"-"`/`1`).
 - **`label`** (`str | None`, default `None`): Optional string node specification used when deserializing a JSON node dictionary `{"label": "..."}`.
 
 #### Attributes & Properties
 
-- **`N`** (`int`): Defining representation dimension $N_v$ (writable; mutating `node.N` updates `node.rank` and `node.epsilon` consistently).
+- **`N`** (`int`): Defining representation dimension $N_v$ (writable; mutating `node.N` updates `node.rank` and `node.epsilon` in tandem).
 - **`label`** (`str`): Canonical ASCII label (`"U(3)"`, `"[U(4)]"`, `"SO(8)"`, `"Spin(7)"`, etc.).
 - **`latex`** (`str`): LaTeX math string (`r"\mathrm{U}(3)"`, `r"[\mathrm{SO}(8)]"`, etc.).
 - **`to_dict() -> dict[str, Any]`**: Serialize the node into a JSON-compatible dictionary executable via `QuiverNode(**d)`.
@@ -89,6 +89,8 @@ Subclass of `list[tuple[int, int, Any]]` returned by `Quiver.edges`. Stores cano
 ---
 
 ### `CoreQuiver`
+
+<a id="CoreQuiver"></a><a id="mqtools.CoreQuiver"></a><a id="mqtools.QuiverCollection"></a>
 
 ```python
 class mqtools.CoreQuiver(
@@ -137,16 +139,16 @@ class mqtools.Quiver(
 )
 ```
 
-Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver`. Automatically evaluates node excesses $e_v$ and connected components upon initialization, and binds physical diagnostics, Hilbert series evaluators, deformation engines, Hasse diagram constructors, Matplotlib plotting, and LaTeX TikZ export directly as instance methods and properties.
+Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver`. Evaluates node excesses $e_v$ and connected components upon initialization, and binds physical diagnostics, Hilbert series evaluators, deformation engines, Hasse diagram constructors, Matplotlib plotting, and LaTeX TikZ export as instance methods and properties.
 
 #### Parameters
 
 - **`node_list`** (`list[QuiverNode | int | str | dict] | str`):
-  - If a `str` (e.g. `"(1)-(2)-(3)-[4]"` or `"[SO(8)]-(USp(4))-(SO(4))-(USp(2))"`), parsed via the linear quiver String DSL.
-  - If a sequence, each element is converted to a `QuiverNode` (integers $N$ become gauge $\mathrm{U}(N)$ nodes; strings are parsed via `QuiverNode.from_str`).
+  - If a `str` (e.g., `"(1)-(2)-(3)-[4]"` or `"[SO(8)]-(USp(4))-(SO(4))-(USp(2))"`), parsed via the linear quiver String DSL.
+  - If a sequence, each element is converted to a `QuiverNode` (integers $N$ become gauge $\mathfrak{u}(N)$ nodes; strings are parsed via `QuiverNode.from_str`).
 - **`edges_list`** (`list[tuple] | None`, default `None`): Sequence of `(u, v)` or `(u, v, weight)` tuples.
 - **`strict`** (`bool`, default `False`): If `True`, raises a `ValueError` during initialization if any gauge node is underbalanced ($e_v < 0$).
-- **`graph_type`** (`str`, default `"A"`): Family tag (`"A"` for unitary/special-unitary, `"OS"` for orthosymplectic). Automatically promoted to `"OS"` when any node has `algebra in ("SO", "USp")`.
+- **`graph_type`** (`str`, default `"A"`): Family tag (`"A"` for unitary/special-unitary, `"OS"` for orthosymplectic). Promoted to `"OS"` when any node has `algebra in ("SO", "USp")`.
 - **`hyperedges`** (`Sequence[Any] | None`, default `None`): Optional sequence of multi-node hyperedge specifications.
 - **`hs_kwargs`** (`dict[str, Any] | None`, default `None`): Optional default keyword configuration inherited across all Hilbert series evaluations (`hilbert_series`, `hilbert_series_coulomb_branch`, `hilbert_series_coulomb_branch_wreathed`, `hilbert_series_higgs_branch`, `hilbert_series_higgs_branch_wreathed`, `q.hilbert_series()`, `q.coulomb_hs()`, `q.higgs_hs()`, `q.wreathed_hs()`, and `rec.compute_hs()`). Explicit arguments passed to any Hilbert series call override `q.hs_kwargs`.
 - **`free_hypers`** (`int`, default `0`): Count of decoupled gauge-singlet free hypermultiplets accompanying the quiver (contributes `+free_hypers` to `dim_hb` and $(1 - t^{1/2})^{-2\,\text{free\_hypers}}$ to `higgs_hs`).
@@ -175,7 +177,7 @@ Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver
 - **`q.dim_hb`** / **`q.higgs_dim`** $\to$ `int | None`: Quaternionic Higgs branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$, or `None` (with an `MqtoolsWarning`) when undefined.
 - **`q.free_hypers`** (`int`): Number of decoupled gauge-singlet free hypermultiplets attached to `q`; **`q.interacting_quiver() -> Quiver`** returns an independent deep copy with `free_hypers = 0`.
 - **`q.frame(node_ids: int | list[int], inplace: bool = False) -> Quiver`**: Convert gauge node(s) into flavor node(s).
-- **`q.unframe(decouple_node: int | None = None) -> Quiver`**: Map a framed unitary quiver with $\mathrm{U}(N)$ flavor nodes to its unframed Crawley-Boevey form by absorbing all flavor nodes into a single $\mathrm{U}(1)$ gauge node with edge weights $w f_i$ (or convert a single flavor node `decouple_node` into a gauge node).
+- **`q.unframe(decouple_node: int | None = None) -> Quiver`**: Map a framed unitary quiver with $\mathrm{U}(N)$ flavor nodes to its unframed Crawley--Boevey form by absorbing all flavor nodes into a single $\mathrm{U}(1)$ gauge node with edge weights $w f_i$ (or convert a single flavor node `decouple_node` into a gauge node).
 - **`q.reset_rebalancing(inplace: bool = False) -> Quiver`**: Clear `is_rebalancing` flags on all nodes.
 - **`q.compute_connection() -> int`**: Assign component cluster IDs and return the number of connected components `q.ncc`.
 - **`q.connected_components() -> list[Quiver]`**: Decompose `q` into a list of standalone connected-component `Quiver` instances (preserving node metadata, edges, induced hyperedges, and per-branch `free_hypers`).
@@ -300,13 +302,13 @@ Return `True` if every gauge node in `quiver` satisfies $e_v \ge 0$, and `False`
 mqtools.dim_cb(quiver: Quiver) -> int
 ```
 
-Compute the quaternionic dimension of the Coulomb branch:
+Compute the quaternionic dimension of the Coulomb branch via
 
 $$
-\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(G_v) - \delta_{\text{decouple}},
+\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - \delta_{\text{decouple}},
 $$
 
-where $\delta_{\text{decouple}} = 1$ if `quiver` is an unframed all-$\mathrm{U}(N)$ quiver with a cycle-consistent $1\text{d}$ decoupled abelian subgroup, and $0$ otherwise.
+where $\delta_{\text{decouple}} = 1$ if `quiver` is an unframed all-$\mathfrak{u}(N)$ quiver with a cycle-consistent $1\text{d}$ decoupled abelian subgroup, and $0$ otherwise.
 
 ---
 
@@ -316,7 +318,7 @@ where $\delta_{\text{decouple}} = 1$ if `quiver` is an unframed all-$\mathrm{U}(
 mqtools.dim_hb(quiver: Quiver, *, warn: bool = True) -> int | None
 ```
 
-Compute the quaternionic dimension of the Higgs branch under complete Higgsing, $\dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V$. If `quiver` contains a non-Lagrangian non-simply-laced edge on a non-abelian node or satisfies $n_H - n_V < 0$, emits an `MqtoolsWarning` (when `warn=True`) and returns `None`. Raises a `ValueError` if an orthosymplectic quiver contains an odd number of half-hypermultiplets (Witten parity anomaly).
+Compute the quaternionic dimension of the Higgs branch under full Higgsing, $\dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V + \delta_{\text{decouple}} + h_{\text{free}}$. If `quiver` contains a non-Lagrangian non-simply-laced edge on a non-abelian node or satisfies $n_H - n_V + \delta_{\text{decouple}} < 0$, emits an `MqtoolsWarning` (when `warn=True`) and returns `None`. Raises a `ValueError` if an orthosymplectic quiver contains an odd number of half-hypermultiplets (Witten parity anomaly).
 
 ---
 
@@ -450,7 +452,7 @@ Subclass of `list[list[tuple[int, ...]]]` representing a finite group of quiver 
 - **`name`** (`str`): Identified isomorphism class label (`"1"`, `"Z2"`, `"Z3"`, `"Z4"`, `"Z2 x Z2"`, `"S3"`, `"D4"`, `"A4"`, `"S4"`, etc.).
 - **`is_trivial`** (`bool`): `True` if $|G| \le 1$.
 - **`nodes`** (`list[int]`): Ordered list of vertex indices acted upon by the group.
-- **`cycle_strings() -> list[str]`**: Human-readable cycle strings (e.g. `['id', '(0 1)', '(0 1)(3 4)']`).
+- **`cycle_strings() -> list[str]`**: Human-readable cycle strings (e.g., `['id', '(0 1)', '(0 1)(3 4)']`).
 - **`to_dicts() -> list[dict[int, int]]`**: Convert each group element into a full vertex-to-vertex bijection `{u: sigma(u)}`.
 
 ---
@@ -493,7 +495,7 @@ mqtools.find_all_subgroups(
 ) -> SubgroupList
 ```
 
-Enumerate all closed subgroups $H \subseteq G$ of a `SymmetryGroup` (or directly of $\mathrm{Aut}(Q)$ when a `Quiver` is passed) by computing closures of cyclic subgroup combinations.
+Enumerate all closed subgroups $H \subseteq G$ of a `SymmetryGroup` (or of $\mathrm{Aut}(Q)$ when a `Quiver` is passed) by computing closures of cyclic subgroup combinations.
 
 ---
 
@@ -585,6 +587,8 @@ Render a multi-panel subplot grid of `Quiver` instances (or linear quiver string
 
 ### `to_tikz` & `tikz_preamble`
 
+<a id="mqtools.to_tikz"></a><a id="mqtools.tikz_preamble"></a>
+
 ```python
 mqtools.to_tikz(
     quiver: Quiver | BaseDiagram | str,
@@ -629,6 +633,8 @@ Instantiate SymPy symbolic variables with `positive=True` by default for grading
 
 ### `MqtoolsWarning`, `mute_warnings` & `set_warnings`
 
+<a id="mqtools.MqtoolsWarning"></a><a id="mqtools.mute_warnings"></a><a id="mqtools.set_warnings"></a>
+
 ```python
 class mqtools.MqtoolsWarning(UserWarning)
 
@@ -637,7 +643,7 @@ mqtools.mute_warnings(*, permanent: bool = False) -> _MuteWarningsContext
 mqtools.set_warnings(enabled: bool = True) -> bool
 ```
 
-- **`MqtoolsWarning`**: Subclass of `UserWarning` emitted by `mqtools` when a physical diagnostic condition is encountered (e.g., undefined Higgs branch on a non-Lagrangian or incompletely Higgsed quiver, or `'Ugly'`/`'Bad'` Coulomb branch balance).
+- **`MqtoolsWarning`**: Subclass of `UserWarning` emitted by `mqtools` when a physical diagnostic condition is encountered (e.g., undefined Higgs branch on a non-Lagrangian quiver or one with $n_H - n_V < 0$, or `'Ugly'`/`'Bad'` Coulomb branch balance).
 - **`mute_warnings(*, permanent=False)`**: Context manager (`with mq.mute_warnings():`) that suppresses `MqtoolsWarning` emissions within a `with` block and restores the prior state on exit. If `permanent=True`, also disables warnings session-wide.
 - **`set_warnings(enabled=True)`**: Toggle session-wide `MqtoolsWarning` emission (`False` to silence, `True` to restore) and return the updated boolean state.
 
@@ -648,6 +654,8 @@ mqtools.set_warnings(enabled: bool = True) -> bool
 For complete examples of universal `.mqdb` object serialization, multi-branch `QuiverRecord` hydration, and `QuiverDatabase` workflows, see [Guide 19: Universal `.mqdb` Serialization & `QuiverDatabase` Workflows](../guides/19_database_io_and_serialization.md).
 
 ### `QuiverRecord`
+
+<a id="QuiverRecord"></a><a id="mqtools.QuiverRecord"></a>
 
 ```python
 class mqtools.QuiverRecord(
@@ -688,6 +696,8 @@ Single theory entry in a `QuiverDatabase` pairing a `Quiver` (with universal Hil
 
 ### `QuiverDatabase`
 
+<a id="QuiverDatabase"></a><a id="mqtools.QuiverDatabase"></a>
+
 ```python
 class mqtools.QuiverDatabase(
     records: Iterable[QuiverRecord | Mapping[str, Any] | Quiver] | None = None,
@@ -697,11 +707,13 @@ class mqtools.QuiverDatabase(
 )
 ```
 
-Indexed collection of `QuiverRecord` entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:10]`, `db["2013-01__n_1"]`), interactive filtering (`db.filter(arxiv=..., algebra=..., category=...)`), topology deduplication (`db.unique(by="quiver")`), and one-line export (`db.save(...)`, `db.to_mqdb(...)`, `db.to_json(...)`, `db.to_csv(...)`, `db.to_pickle(...)`, `db.to_dataframe()`). Directly ingests both native `mqtools` schemas and external catalog formats (such as the `scripts/generate_*_db.py` star, wreathed, and $E_6/E_7/E_8$ JSON schemas).
+Indexed collection of `QuiverRecord` entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:10]`, `db["2013-01__n_1"]`), interactive filtering (`db.filter(arxiv=..., algebra=..., category=...)`), topology deduplication (`db.unique(by="quiver")`), and one-line export (`db.save(...)`, `db.to_mqdb(...)`, `db.to_json(...)`, `db.to_csv(...)`, `db.to_pickle(...)`, `db.to_dataframe()`). Ingests both native `mqtools` schemas and external catalog formats (such as the `scripts/generate_*_db.py` star, wreathed, and $E_6/E_7/E_8$ JSON schemas).
 
 ---
 
 ### `save` & `load`
+
+<a id="save--load"></a><a id="mqtools.save"></a><a id="mqtools.load"></a>
 
 ```python
 mqtools.save(

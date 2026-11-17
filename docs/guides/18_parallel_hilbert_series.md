@@ -15,14 +15,14 @@ When `num_cpus > 1` is passed to [`hilbert_series`](../reference/hilbert_series.
 2. **Parallel Depth-First Search (`compute_dfs_parallel_*`)**:
    - **3-Level Flux Task Decomposition**: When the top two nodes have fewer than $\max(16, 8 \times \text{num\_cpus})$ flux pairs (such as when node $0$ is gauge-fixed to a single zero-flux state $|\Gamma_0| = 1$), tasks decompose across three levels $(f_0, f_1, f_2)$ so all worker threads remain saturated.
    - **Worker-Bucketed Reduction**: Threads accumulate into $\min(N_{\text{tasks}}, 4 \times \text{num\_cpus})$ pre-allocated thread buckets with reusable per-worker `depth_series` buffers across `compute_dfs_parallel_numba`, `compute_dfs_parallel_numba_branch`, `compute_dfs_parallel_refined_numba`, and `compute_dfs_parallel_refined_numba_branch`.
-3. **Global Root-Level $\mathrm{U}(1)$ Decoupling Invariant**:
-   - Cut-vertex branches (`is_branch_eval=True`) never decouple or shift topological fugacities locally; intermediate branch dictionaries operate on integer $2\Delta$ degree keys, and the single global `decoupling_node` lacing-weight substitution $z_{\text{dec}} \mapsto \prod_{u \neq \text{dec}} z_u^{-r_u / r_{\text{dec}}}$ is applied once at the root level after all branches are recombined.
+3. **Global Root-Level $\mathfrak{u}(1)$ Decoupling Invariant**:
+   - Cut-vertex branches (`is_branch_eval=True`) never decouple or shift topological fugacities on individual branches; intermediate branch dictionaries operate on integer $2\Delta$ degree keys, and the single global `decoupling_node` lacing-weight substitution $z_{\text{dec}} \mapsto \prod_{u \neq \text{dec}} z_u^{-r_u / r_{\text{dec}}}$ is applied once at the root level after all branches are recombined.
 
 ---
 
 ## 2. Parallel DP vs. Parallel DFS on Cut-Vertex & Star Quivers
 
-On star-shaped and affine Dynkin quivers with cut vertices (such as $\hat{D}_4^{(1)}$), `num_cpus > 1` accelerates both the default cut-vertex DP solver (`force_dfs=False`) and the cut-vertex DFS solver (`force_dfs=True`), yielding identical results for any choice of `decoupling_node`:
+On star-shaped and affine Dynkin quivers with cut vertices (such as $D_4^{(1)}$), `num_cpus > 1` accelerates both the default cut-vertex DP solver (`force_dfs=False`) and the cut-vertex DFS solver (`force_dfs=True`), yielding identical results for any choice of `decoupling_node`:
 
 ```python
 import mqtools as mq

@@ -21,7 +21,7 @@
 # symmetries as square framing boxes, bifundamental hypermultiplets as weighted
 # edges, and higher-representation or adjoint matter via charge tuples
 # $(q_u, q_v)$ and self-loops. Both `q.plot(...)` and `mqtools.plot_quiver(...)`
-# render these structures directly from a `Quiver` object or linear quiver
+# render these structures from a `Quiver` object or linear quiver
 # string, coloring unitary/special-unitary nodes in cyan (`U`, `SU`), orthogonal
 # nodes in red (`SO`), and symplectic nodes in blue (`USp`).
 #
@@ -29,7 +29,7 @@
 # vertex placement:
 #
 # - `"auto"`: detects star-shaped quivers (placing the central hub at the origin
-#   and radiating legs symmetrically), linear chains, and general topologies;
+#   and radiating legs around it), linear chains, and general topologies;
 # - `"linear"`, `"circular"`, `"kamada_kawai"`, `"spring"`, and `"spectral"`:
 #   standard geometric and force/Laplacian embeddings;
 # - `{node_idx: (x, y)}`: exact user-specified planar coordinates.
@@ -41,11 +41,11 @@
 # edges. Both `q.plot(...)` and `mqtools.plot_quiver(...)` expose full
 # marker-dimension and shape controls:
 #
-# - `node_size`: uniform marker area in $\text{pt}^2$ (e.g. `200..450` for dense
-#   quivers), or a per-node sequence / `{node_idx: area}` dictionary to size
-#   individual vertices (for example scaling proportionally to rank);
+# - `node_size`: uniform marker area in $\text{pt}^2$ (e.g., `200..450` for
+#   dense quivers), or a per-node sequence / `{node_idx: area}` dictionary to
+#   size individual vertices (for example scaling with rank);
 # - `flavor_node_size`: optional independent marker area for framing boxes;
-# - `gauge_shape` (default `"o"`) and `flavor_shape` (default `"s"`, e.g. `"D"`
+# - `gauge_shape` (default `"o"`) and `flavor_shape` (default `"s"`, e.g., `"D"`
 #   diamond or `"h"` hexagon): Matplotlib marker styles for gauge and flavor
 #   vertices, alongside `font_size` and `edge_width`.
 
@@ -130,15 +130,15 @@ mqtools.plot_quiver(
 # %% [markdown]
 # ### Node Label Modes: Vector Dimension $N$ vs. Cartan Rank $r$ & Balance $e_i$
 #
-# On unitary nodes $\mathrm{U}(N)$, the defining representation dimension $N$
+# On unitary nodes $\mathfrak{u}(N)$, the defining representation dimension $N$
 # coincides with the Lie algebra rank $r = N$. For special-unitary and
-# orthosymplectic nodes, the two integers diverge:
+# orthosymplectic nodes, the two integers differ according to
 #
 # $$\begin{equation}
-# r(\mathrm{SU}(N)) = N - 1\,, \qquad
-# r(\mathrm{SO}(2r)) = r\,, \qquad
-# r(\mathrm{SO}(2r+1)) = r\,, \qquad
-# r(\mathrm{USp}(2r)) = r\,.
+# r(\mathfrak{su}(N)) = N - 1\,, \qquad
+# r(\mathfrak{so}(2r)) = r\,, \qquad
+# r(\mathfrak{so}(2r+1)) = r\,, \qquad
+# r(\mathfrak{usp}(2r)) = r\,.
 # \tag{1}
 # \end{equation}$$
 #
@@ -147,8 +147,8 @@ mqtools.plot_quiver(
 # $\dim_{\mathbb{H}}\mathcal{M}_C = \sum_{i \in V_{\text{gauge}}} r_i$. The
 # remaining label modes inspect full algebra tags (`"algebra"`), graph indices
 # (`"index"`, `"count"`), node balance (`"excess"`, `"excess_number"`), and
-# connected-component cluster tags (`"cluster"`, e.g. after a junction-splitting
-# quotient). For manuscripts, `mqtools.to_tikz(q, ...)` and
+# connected-component cluster tags (`"cluster"`, e.g., after a
+# junction-splitting quotient). For manuscripts, `mqtools.to_tikz(q, ...)` and
 # `mqtools.tikz_preamble()` emit standalone LaTeX `tikzpicture` source.
 
 # %%
@@ -215,14 +215,14 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 # %% [markdown]
 # ## 2. Building & Querying `HasseDiagram` and `DeformerDiagram`
 #
-# `mqtools` builds two physically distinct directed acyclic graphs (DAGs) from
+# `mqtools` builds two distinct directed acyclic graphs (DAGs) from
 # a root magnetic quiver $Q_0$:
 #
 # - **`HasseDiagram` (Moduli-Space Stratification of a Fixed Theory, Sections
-#   2.1–2.2)**: Stratifies the symplectic leaves $\mathcal{L} \subset
+#   2.1--2.2)**: Stratifies the symplectic leaves $\mathcal{L} \subset
 #   \mathcal{M}_C(Q_0)$ of a *single* Coulomb branch at fixed Lagrangian
 #   couplings via Kraft--Procesi affine quiver subtraction (`QuiverSubtraction`,
-#   solid edges) and optional hyper-Kähler quotient leg subtractions
+#   solid edges) and optional hyperkähler quotient leg subtractions
 #   (`quotients=...`, dashed edges), reducing $\dim_{\mathbb{H}}\mathcal{M}_C$
 #   without conserving $\dim_{\mathbb{H}}\mathcal{M}_H$.
 # - **`DeformerDiagram` (Relevant Mass / FI RG Flow DAG Between Distinct
@@ -244,7 +244,7 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 #   and, on unframed unitary $T_\rho^\sigma[\mathrm{SU}(N)]$ theories, two-node
 #   multi-edge Kleinian surface slices $A_{k-1} = \mathbb{C}^2/\mathbb{Z}_k$
 #   (`U(1) =k= U(1)`, $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$).
-# - **Dashed directed edges** ($Q_u \dashrightarrow Q_v$) represent hyper-Kähler
+# - **Dashed directed edges** ($Q_u \dashrightarrow Q_v$) represent hyperkähler
 #   quotient jumps $Q_u /// H$ ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim H$)
 #   activated via `quotients=...` (or `style="both"` with parallel curved
 #   solid + dashed arrows when both KP and quotient transitions connect the
@@ -276,7 +276,7 @@ assert r"\begin{tikzpicture}" in tikz_src and r"\tikzset" in preamble_src
 # >   `NilpotentOrbitCatalog` and disambiguates equidimensional orbits via
 # >   dimension-graded KP closure poset (and $A_r$ slice-label) isomorphism,
 # >   emitting an `MqtoolsWarning` only when `check_poset=False` or when
-# >   multiple equidimensional orbits genuinely share isomorphic closure posets.
+# >   multiple equidimensional orbits share isomorphic closure posets.
 
 # %%
 t_su6 = mqtools.t_su(6)
@@ -328,15 +328,15 @@ assert [o.label for o in orbits_52211] == ["[5, 2, 2, 1, 1]"]
 # %% [markdown]
 # ### 2.2 Reconverging Sicilian Star Hasse Diagrams & Quotient Jumps
 #
-# Gluing three copies of $T[\mathrm{SU}(4)]$ along their $\mathrm{SU}(4)$ flavor
-# nodes yields the $3\text{d}$ mirror of the $A_3$ class-$\mathcal{S}$ fixture
-# on a thrice-punctured sphere ($T_4$ theory, $\dim_{\mathbb{H}}\mathcal{M}_C =
-# 21$). Its Coulomb branch admits **two distinct maximal Kraft--Procesi
-# subtractions** from the UV root $Q_0$ — an $E_6^{(1)}$ slice
-# ($\Delta\dim_{\mathbb{H}} = 11$) and an $E_7^{(1)}$ slice
-# ($\Delta\dim_{\mathbb{H}} = 17$) — which reconverge at $\dim_{\mathbb{H}} = 3$
+# Gluing three copies of $T[\mathrm{SU}(4)]$ along their $\mathfrak{su}(4)$
+# flavor nodes yields the $3\text{d}$ mirror of the $A_3$ class-$\mathcal{S}$
+# fixture on a thrice-punctured sphere ($T_4$ theory,
+# $\dim_{\mathbb{H}}\mathcal{M}_C = 21$). Its Coulomb branch admits **two
+# distinct maximal Kraft--Procesi subtractions** from the UV root $Q_0$---an
+# $E_6^{(1)}$ slice ($\Delta\dim_{\mathbb{H}} = 11$) and an $E_7^{(1)}$ slice
+# ($\Delta\dim_{\mathbb{H}} = 17$)---which reconverge at $\dim_{\mathbb{H}} = 3$
 # via $A_7^{(1)}$ ($\Delta\dim_{\mathbb{H}} = 7$) and $A_1^{(1)}$
-# ($\Delta\dim_{\mathbb{H}} = 1$):
+# ($\Delta\dim_{\mathbb{H}} = 1$), namely
 #
 # $$\begin{equation}
 # 21 \xrightarrow{\;E_6^{(1)}\;} 10 \xrightarrow{\;A_7^{(1)}\;} 3
@@ -348,7 +348,7 @@ assert [o.label for o in orbits_52211] == ["[5, 2, 2, 1, 1]"]
 # \end{equation}$$
 #
 # Passing `quotients=...` enriches any unitary or orthosymplectic Hasse diagram
-# with dashed hyper-Kähler quotient branches:
+# with dashed hyperkähler quotient branches:
 #
 # - $E_6^{(1)}$ ($\overline{\mathcal{O}}_{\min}(E_6)$, $\dim_{\mathbb{H}} = 11$)
 #   with `quotients="SU(2)"` jumps by $\Delta\dim_{\mathbb{H}} = 3$ to
@@ -405,7 +405,8 @@ assert len(hd_e8_os) == 4
 # strict DAG (`DeformerDiagram`) of mass/Fayet--Iliopoulos (FI) deformations
 # governed by `QuiverDeformer`. Every retained daughter theory $Q'$ is
 # connected, `"Good"`, non-scaled-affine, and (by default, `check_hb=True`)
-# strictly conserves the Higgs branch dimension:
+# conserves the Higgs branch dimension while lowering the Coulomb branch
+# dimension,
 #
 # $$\begin{equation}
 # \dim_{\mathbb{H}}\mathcal{M}_H(Q') = \dim_{\mathbb{H}}\mathcal{M}_H(Q_0)\,,
@@ -418,31 +419,33 @@ assert len(hd_e8_os) == 4
 # ($\dim_{\mathbb{H}}\mathcal{M}_C = 23$, $\dim_{\mathbb{H}}\mathcal{M}_H = 1$,
 # dual to two $\mathbb{C}^2/\widehat{E}_6$ instantons), `deformation_diagram`
 # uncovers a $16$-theory DAG with $40$ transitions converging onto the unique
-# minimal leaf $\mathrm{U}(1) = \mathrm{U}(1)$ ($\dim_{\mathbb{H}}\mathcal{M}_C
-# = \dim_{\mathbb{H}}\mathcal{M}_H = 1$). When `check_hb=False` is passed to
-# inspect all `"Good"` connected deformations regardless of
-# $\Delta\dim_{\mathbb{H}}\mathcal{M}_H$, `fi_only=True` filters out affine KP
-# transitions and retains only finite-Dynkin FI moves.
+# minimal leaf $\mathfrak{u}(1) = \mathfrak{u}(1)$
+# ($\dim_{\mathbb{H}}\mathcal{M}_C = \dim_{\mathbb{H}}\mathcal{M}_H = 1$).
+# When `check_hb=False` is passed to inspect all `"Good"` connected
+# deformations regardless of $\Delta\dim_{\mathbb{H}}\mathcal{M}_H$,
+# `fi_only=True` filters out affine KP transitions and retains only
+# finite-Dynkin FI moves.
 #
 # > **Heuristics & Muting `MqtoolsWarning`s (`DeformerDiagram`)**:
 # >
 # > - **Single-step template search**: `DeformerDiagram` (and
 # >   `mqtools.run_bfs_pipeline`) explores *single-step* scaled finite and
 # >   affine Dynkin template subtractions $m \cdot T$ rebalanced with
-# >   $\mathrm{U}(m)$ that conserve the naive Higgs branch dimension `dim_hb`
-# >   (`check_hb=True`). It does not automatically execute the 3- and 4-node
+# >   $\mathfrak{u}(m)$ that conserve the naive Higgs branch dimension `dim_hb`
+# >   (`check_hb=True`). It does not execute the 3- and 4-node
 # >   multi-step frozen-rebalancing FI cascades of
-# >   `deform_fi(..., fi_nodes=[...])`, whose intermediate steps temporarily
+# >   `deform_fi(..., fi_nodes=[...])`, whose intermediate steps
 # >   shift `dim_hb`.
 # > - **Diagnostic warnings (`MqtoolsWarning`)**: `HasseDiagram` and
-# >   `DeformerDiagram` mute warnings internally (`with mute_warnings():` /
-# >   `warn=False`) when probing candidate subtractions (where non-divisible
-# >   excesses $\Delta e_i \bmod m \neq 0$ emit `"Rebalancing edge weight
-# >   discrepancy: ..."` and unframed subquivers with $n_H - n_V < 0$ emit a
-# >   `dim_hb` warning). When inspecting `.dim_hb` / `.higgs_dim` or calling
-# >   `deform_quiver` / `quotient_subtract` directly in custom scripts, pass
-# >   `mqtools.dim_hb(q, warn=False)` or `warn=False` on deformation calls, or
-# >   wrap blocks in `with mqtools.mute_warnings():` to suppress warnings.
+# >   `DeformerDiagram` mute warnings within their search loops
+# >   (`with mute_warnings():` / `warn=False`) when probing candidate
+# >   subtractions (where non-divisible excesses $\Delta e_i \bmod m \neq 0$
+# >   emit `"Rebalancing edge weight discrepancy: ..."` and unframed subquivers
+# >   with $n_H - n_V < 0$ emit a `dim_hb` warning). When inspecting `.dim_hb`
+# >   / `.higgs_dim` or calling `deform_quiver` / `quotient_subtract` in custom
+# >   scripts, pass `mqtools.dim_hb(q, warn=False)` or `warn=False` on
+# >   deformation calls, or wrap blocks in `with mqtools.mute_warnings():` to
+# >   suppress warnings.
 
 # %%
 e6_k2 = mqtools.affine_dynkin_quiver("E6", k=2)
@@ -492,17 +495,17 @@ assert len(dd_t4_fi) < len(dd_t4_all)
 # Both `HasseDiagram.plot(...)` and `DeformerDiagram.plot(...)` support two
 # complementary vertical ordering geometries:
 #
-# 1. `layout="hierarchical"`: spaces layers uniformly by topological DAG depth
-#    from the UV root $Q_0$;
+# 1. `layout="hierarchical"`: spaces layers at equal intervals by topological
+#    DAG depth from the UV root $Q_0$;
 # 2. `layout="dimension"` (or `"dim_cb"`, plus `"dim_hb"`): places every theory
 #    at vertical height $y \propto \dim_{\mathbb{H}}\mathcal{M}_C(Q_k)$, so the
-#    vertical drop along each edge visually measures
-#    $\Delta\dim_{\mathbb{H}}\mathcal{M}_C$ (making e.g. the $\Delta = 17$
+#    vertical drop along each edge is proportional to
+#    $\Delta\dim_{\mathbb{H}}\mathcal{M}_C$ (making, e.g., the $\Delta = 17$
 #    $E_7^{(1)}$ drop vs. $\Delta = 11$ $E_6^{(1)}$ drop on $T_4$, or the $10$
 #    distinct $\dim_{\mathbb{H}}\mathcal{M}_C$ strata of $2\cdot E_6^{(1)}$,
-#    immediately legible).
+#    clear on inspection).
 #
-# Passing `draw_quivers=True` embeds miniature quiver thumbnails directly inside
+# Passing `draw_quivers=True` embeds miniature quiver thumbnails inside
 # each node of the diagram; `node_size` tunes the diagram vertices while
 # `quiver_node_size` and `quiver_font_size` (auto-scaled by node count when
 # omitted) shrink inset quiver markers so dense star edges stay legible.
@@ -559,7 +562,7 @@ dd_e6.plot(
 # `Quiver.plot` so edges remain visible across multi-legged subplots).
 #
 # Finally, `hd.plot_spines(...)` and `mqtools.interactive_spine_plot(hd, ...)`
-# isolate individual maximal root-to-leaf decay chains — either a specific spine
+# isolate individual maximal root-to-leaf decay chains---either a specific spine
 # (`spine_choice="longest"`, `spine_choice=1`, or an exact spine key) or every
 # KP and quotient spine side-by-side (`spine_choice="all", side_by_side=True`).
 

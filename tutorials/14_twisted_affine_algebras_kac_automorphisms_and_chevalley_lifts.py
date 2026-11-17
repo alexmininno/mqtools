@@ -60,7 +60,7 @@ import mqtools as mq
 # generalized Cartan matrix $\widetilde{A}^{(\ell)}$ has corank $1$, with unique
 # coprime positive integer left and right nullvectors given by the **Kac marks**
 # $\mathbf{a} = (a_0, \dots, a_m)$ and **dual Kac comarks**
-# $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$:
+# $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$, satisfying
 #
 # $$\begin{equation}
 # \sum_{i=0}^m a_i\,\widetilde{A}_{ij}^{(\ell)} = 0, \qquad
@@ -153,9 +153,9 @@ mq.plot_dynkins(
 # \tag{2}
 # \end{equation}$$
 #
-# where the normal inner subgroup $\Omega(\mathfrak{g})$ acts simply
-# transitively on the minuscule affine nodes $\{i \in \{0, \dots, r\} :
-# a_i = 1\}$, while $\mathrm{Out}(\mathfrak{g})$ is the stabilizer of the
+# where the normal inner subgroup $\Omega(\mathfrak{g})$ acts transitively with
+# trivial point stabilizers on the minuscule affine nodes $\{i \in \{0, \dots,
+# r\} : a_i = 1\}$, while $\mathrm{Out}(\mathfrak{g})$ is the stabilizer of the
 # affine node $0$. On semisimple direct sums $\bigoplus_p \mathfrak{g}_p$,
 # `allow_factor_permutations=True` includes wreath-product permutations of
 # isomorphic simple ideals.
@@ -273,7 +273,7 @@ mq.plot_dynkins(
 # conjugate inside the connected adjoint group $\mathrm{Inn}(\mathfrak{g}) =
 # G_{\text{ad}}$ if and only if $\mathbf{s}' = \omega(\mathbf{s})$ for an
 # **inner** diagram automorphism $\omega \in \Omega(\mathfrak{g})$, whereas
-# $\mathrm{Aut}(\mathfrak{g})$-conjugacy additionally identifies orbits under
+# $\mathrm{Aut}(\mathfrak{g})$-conjugacy also identifies orbits under
 # $\mathrm{Out}(\mathfrak{g})$. On $\mathfrak{so}(8)$ ($D_4$), $S_3$ triality
 # fuses distinct $\mathrm{Inn}(D_4)$ classes while introducing genuine order-$3$
 # outer automorphisms on $D_4^{(3)}$ with fixed subalgebras $G_2$ and $A_2$.
@@ -403,7 +403,7 @@ mq.canonical_automorphism_lift("E6")
 # $\chi_{\mathrm{adj}}^{\mathfrak{g}}$.
 # Wreathing $\mathsf{Q}(\mathfrak{g}^{(1)})$ by a diagram symmetry subgroup
 # $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$ projects the $t^1$ monopole
-# and Casimir operators onto the invariant subalgebra:
+# and Casimir operators onto the invariant subalgebra, i.e.,
 #
 # $$\begin{equation}
 # \bigl[t^1\bigr]\,\mathrm{HS}_{\mathcal{C}}\!\left(
@@ -413,9 +413,9 @@ mq.canonical_automorphism_lift("E6")
 # \end{equation}$$
 #
 # Passing `quiver=q` aligns the quiver's vertex numbering to extended Cartan
-# indices automatically, allowing direct comparison between Chevalley
-# projection Eq. (4) and the wreathed monopole formula Eq. (5) across every
-# subgroup conjugacy class of $E_6^{(1)}$ (`S3`) and $D_5^{(1)}$ (`D4`).
+# indices, allowing comparison between the Chevalley projection (4) and the
+# wreathed monopole formula (5) across every subgroup conjugacy class of
+# $E_6^{(1)}$ (`S3`) and $D_5^{(1)}$ (`D4`).
 
 # %%
 # 2. Exact 1-to-1 physical match between Chevalley lift & wreathed Coulomb HS

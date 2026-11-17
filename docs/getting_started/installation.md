@@ -12,7 +12,7 @@ The repository is configured as a `uv`-managed project via `pyproject.toml` and 
 uv sync --all-extras
 ```
 
-To execute any script or test suite inside the managed environment without manually activating the virtual environment:
+To execute any script or test suite inside the managed environment without activating `.venv/` by hand, run:
 
 ```bash
 uv run python -c "import mqtools as mq; print(mq.t_su(3))"

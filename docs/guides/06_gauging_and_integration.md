@@ -6,7 +6,7 @@ Gauging a continuous or discrete symmetry projects a refined Hilbert series onto
 
 ## 1. Reduced Weyl Haar Measures (`haar_measure`)
 
-For a compact reductive Lie group $G$ of rank $r$, the Weyl integration formula reduces integration over the group manifold $G$ to a multi-contour integral over the maximal torus $T = \mathrm{U}(1)^r$. Using the Weyl symmetry of the integrand, `mqtools` employs the **reduced (positive-root) Haar measure**:
+For a compact reductive Lie group $G$ of rank $r$, the Weyl integration formula reduces integration over the group manifold $G$ to a multi-contour integral over the maximal torus $T = \mathrm{U}(1)^r$. Using the Weyl symmetry of the integrand, `mqtools` employs the **reduced (positive-root) Haar measure**
 
 $$
 \oint_{T} \prod_{i=1}^{r} \frac{\mathrm{d}z_i}{2\pi \mathrm{i} z_i} \, \Delta_+(z)\, f(z) = \mathrm{CT}_{\mathbf{z}}\!\Big[ \Delta_+(z)\, f(z) \Big], \qquad \Delta_+(z) = \prod_{\alpha \in \Phi^+(G)} \left(1 - z^{\alpha}\right),
@@ -42,7 +42,7 @@ To construct matter and adjoint integrands, `mqtools` provides:
 - [`get_dynkin(algebra, rank=None, irrep="fundamental", slansky=False)`](../reference/hilbert_series.md#mqtools.get_dynkin): Returns the highest-weight Dynkin label list `[a_1, ..., a_r]` for `"fundamental"`, `"antifundamental"`, or `"adjoint"` representations.
 - [`higgs_bifundamental_character(u_algebra, u_highest_weight="fundamental", v_algebra=None, v_highest_weight=None, u_fugacities=None, v_fugacities=None, slansky=False)`](../reference/hilbert_series.md#mqtools.higgs_bifundamental_character): Evaluates the full hypermultiplet character $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus (\bar{R}_U \otimes R_V)$, supporting both 4-argument shorthand `(u_alg, v_alg, u_fugs, v_fugs)` and 6-argument explicit representation forms.
 
-You can verify **Schur character orthogonality** $\langle \chi_\lambda, \chi_\mu \rangle_G = \delta_{\lambda\mu}$ directly via [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series):
+You can verify **Schur character orthogonality** $\langle \chi_\lambda, \chi_\mu \rangle_G = \delta_{\lambda\mu}$ via [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series):
 
 ```python
 haar_su3, y_su3 = mq.haar_measure("SU(3)", fugacity_prefix="y")
@@ -78,7 +78,7 @@ $$
 \mathrm{HS}_{\mathcal{H}}(t, \mathbf{x}) = \oint_{T_G} \mathrm{d}\mu_G(\mathbf{z}) \, \mathrm{PE}\!\Big[\chi_{\mathcal{R}_H}(\mathbf{z}, \mathbf{x})\, t - \chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^2\Big].
 $$
 
-Setting `vector_factor=True` in [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series) (or `hs.integrate(..., vector_factor=True)`) automatically supplies the $F$-term subtraction factor $\mathrm{PE}[-\chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^{p_{\text{vec}}}]$.
+Setting `vector_factor=True` in [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series) (or `hs.integrate(..., vector_factor=True)`) supplies the $F$-term subtraction factor $\mathrm{PE}[-\chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^{p_{\text{vec}}}]$.
 
 Let us assemble the Higgs branch of $\mathrm{SU}(2) - [4]$ from scratch using `higgs_bifundamental_character`, `pe`, and `.integrate(..., vector_factor=True)`, and compare it with `q.higgs_hs()`:
 
@@ -116,7 +116,7 @@ Exact agreement:        True
 
 ### Coulomb Branch Unframing (`q.unframe`)
 
-On the Coulomb branch, converting a flavor node $[N]$ into a unitary gauge node $\mathrm{U}(N)$ via `q.unframe(decouple_node=node_id)` promotes the background flavor mass parameters into dynamical magnetic fluxes:
+On the Coulomb branch, converting a flavor node $[N]$ into a unitary gauge node $\mathfrak{u}(N)$ via `q.unframe(decouple_node=node_id)` promotes the background flavor mass parameters into dynamical magnetic fluxes:
 
 ```python
 q_framed = mq.Quiver("[1]-2-[3]")
@@ -133,7 +133,7 @@ Unframed 1-2-[3] Coulomb HS:   1 + 8*t + 35*t**2 + 111*t**3
 
 ### Higgs Branch Flavor Gauging via `hs.integrate(..., vector_factor=True)`
 
-Conversely, on the Higgs branch, starting from a theory with a flavor node $[N]$ and gauging that flavor symmetry into a dynamical $\mathrm{U}(N)$ or $\mathrm{SU}(N)$ gauge node is achieved directly on the refined Higgs branch Hilbert series by calling `hs.integrate("U(N)", fugacities=node_id, vector_factor=True)`:
+On the other hand, on the Higgs branch, starting from a theory with a flavor node $[N]$ and gauging that flavor symmetry into a dynamical $\mathrm{U}(N)$ or $\mathrm{SU}(N)$ gauge group is performed on the refined Higgs branch Hilbert series by calling `hs.integrate("U(N)", fugacities=node_id, vector_factor=True)`:
 
 ```python
 q_flav = mq.Quiver("[2]-2-[4]")
@@ -162,7 +162,7 @@ Integrated SU(2) == q_su2.higgs_hs(): True
 
 ## 5. Discrete Gauging & McKay ADE Kleinian Singularities $\mathbb{C}^2/\Gamma$
 
-Given a finite group $\Gamma$ acting on a polynomial ring via matrices $\{g(\gamma)\}_{\gamma \in \Gamma}$, the Molien formula computes the invariant Hilbert series by averaging over the conjugacy classes $C \subset \Gamma$:
+Given a finite group $\Gamma$ acting on a polynomial ring via matrices $\{g(\gamma)\}_{\gamma \in \Gamma}$, the Molien formula computes the invariant Hilbert series by averaging over the conjugacy classes $C \subset \Gamma$ via
 
 $$
 \mathrm{HS}^{\Gamma}(t) = \frac{1}{|\Gamma|} \sum_{C \subset \Gamma} |C|\, \overline{\chi_{\rho}(C)}\, \mathrm{HS}\big(g(C)\cdot \mathbf{z};\, t\big).

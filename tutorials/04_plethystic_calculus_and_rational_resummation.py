@@ -58,10 +58,10 @@ hs_c2 = q_tsu3.coulomb_hs(order=2, refined=True)
 # Given a multi-graded series $f(t; \mathbf{z}) = \sum_{n \ge 1} c_n(\mathbf{z})
 # t^n$ with vanishing constant term, the bosonic **Plethystic Exponential**
 # $\text{PE}[f]$ generates the character of the symmetric algebra
-# $\text{Sym}^\bullet(V)$, while its inverse—the **Plethystic Logarithm**
+# $\text{Sym}^\bullet(V)$, while its inverse---the **Plethystic Logarithm**
 # $\text{PL}[g]$ defined via Möbius inversion on $g(t; \mathbf{z}) = 1 +
-# \sum_{n \ge 1} a_n(\mathbf{z})\, t^n$—isolates single-trace chiral ring
-# generators and their syzygy relations:
+# \sum_{n \ge 1} a_n(\mathbf{z})\, t^n$---isolates single-trace chiral ring
+# generators and their syzygy relations via
 # $$
 # \text{PE}\!\left[f(t; \mathbf{z})\right] =
 # \exp\!\left(\sum_{k=1}^{\infty} \frac{f(t^k; \mathbf{z}^k)}{k}\right)\,,
@@ -176,7 +176,7 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 # For grassmannian (anticommuting) generators, the **fermionic Plethystic
 # Exponential** $\text{PEF}[f]$ and its inverse $\text{PLF}[g]$ weight the
 # $k$-th Adams operation by $(-1)^{k+1}$, generating the exterior algebra
-# $\Lambda^\bullet(V)$:
+# $\Lambda^\bullet(V)$ according to
 # $$
 # \text{PEF}\!\left[f(t; \mathbf{z})\right] =
 # \exp\!\left(
@@ -194,13 +194,13 @@ print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
 # \sum_{k=0}^N \chi_{\Lambda^k V}\, t^k$ terminates at degree $t^N$.
 #
 # All four plethystic operators (`pe`, `pl`, `pef`, `plf`) accept symbolic
-# expressions, strings, coefficient lists, or existing series directly without
-# requiring any manual container imports, routing integer-coefficient Laurent
-# polynomials through the fast sparse `PolySeries` engine automatically. When
-# `pl` or `plf` receives a series whose constant term is $c_0 \neq 1$, it
-# divides the series by $c_0$ and emits an `MqtoolsWarning`; pass `warn=False`
-# (e.g. `pl(expr, t, order=4, warn=False)` or `hs.pl(warn=False)`) or use
-# `with mq.mute_warnings():` to silence that normalization notice.
+# expressions, strings, coefficient lists, or `SeriesResult` objects without
+# manual container imports, dispatching integer-coefficient Laurent polynomials
+# to the sparse `PolySeries` engine. When `pl` or `plf` receives a series whose
+# constant term is $c_0 \neq 1$, it divides the series by $c_0$ and emits an
+# `MqtoolsWarning`; pass `warn=False` (e.g., `pl(expr, t, order=4, warn=False)`
+# or `hs.pl(warn=False)`) or use `with mq.mute_warnings():` to silence that
+# normalization notice.
 
 # %%
 # 1. Fermionic SU(3) triplet at degree t^1: chi_3(y1, y2) = y1 + y2/y1 + 1/y2
@@ -305,7 +305,7 @@ for label, q_bench, ord_k, dbl in resum_benchmarks:
     rat_meth = hs_trunc.resum(order=eff_ord)
     rat_func = resum_hilbert_series(hs_trunc, order=eff_ord)
     assert rat_meth is not None and rat_meth == rat_func
-    # Directly Taylor-expand rat_meth via .expand(order=eff_ord) & .to_list():
+    # Taylor-expand rat_meth via .expand(order=eff_ord) & .to_list():
     reexpanded = rat_meth.expand(order=eff_ord)
     assert reexpanded == hs_trunc
     assert rat_meth.to_list(order=eff_ord) == hs_trunc.to_list(order=eff_ord)

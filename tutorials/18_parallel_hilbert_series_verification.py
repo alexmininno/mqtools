@@ -28,7 +28,7 @@
 # 1. **Parallel Dynamic Programming (`_dp_core_engine_parallel_numba`)**:
 #    - **Phase 1 (Leaf-Peeling Transfer Matrices)**: For each peeled degree-$1$
 #      leaf node $u$ attached to parent $v$, the parent magnetic flux lattice
-#      $\Gamma_v$ is partitioned cyclically across `prange` worker threads with
+#      $\Gamma_v$ is partitioned across `prange` worker threads with
 #      thread-local accumulation buffers `m_buf_2d` and `new_su_2d`.
 #    - **Phase 2 (Active-Frontier State Elimination)**: For cyclic cores and
 #      multi-branch hubs, the transition space
@@ -53,9 +53,9 @@
 #      `compute_dfs_parallel_refined_numba_branch`).
 # 3. **Global Root-Level $\mathrm{U}(1)$ Decoupling Invariant**:
 #    - Cut-vertex branches (`is_branch_eval=True`) never decouple or shift
-#      topological fugacities locally; intermediate branch dictionaries operate
-#      on integer $2\Delta$ degree keys, and the single global
-#      `decoupling_node` lacing-weight substitution
+#      topological fugacities on individual subtrees; intermediate branch
+#      dictionaries operate on integer $2\Delta$ degree keys, and the single
+#      global `decoupling_node` lacing-weight substitution
 #      $z_{\text{dec}} \mapsto \prod_{u \neq \text{dec}}
 #      z_u^{-r_u / r_{\text{dec}}}$
 #      is applied once at the root level after all branches are recombined.
@@ -337,7 +337,7 @@ print(
 # - `04_plethystic_calculus_and_rational_resummation.py` (including the rational
 #   resummation benchmark family $\mathrm{SQED}(2)$, $\mathrm{SQED}(3)$,
 #   $A_2^{(1)}$, $T(\mathrm{SU}(3))$, and $D_4^{(1)}$).
-# - `05_monopole_building_blocks_and_cut_vertex_decomposition.py`, explicitly
+# - `05_monopole_building_blocks_and_cut_vertex_decomposition.py`,
 #   testing both **parallel DP** (`force_dfs=False`) and **parallel DFS**
 #   (`force_dfs=True`) on the $D_4^{(1)}$ star quiver (both unrefined and
 #   refined across different `decoupling_node` positions) and $D_6^{(1)}$.
@@ -623,8 +623,8 @@ print(
 #
 # Next we verify all refined and unrefined Hilbert series from:
 # - `10_global_symmetry_identification_and_characters.py`: $D_4^{(1)}$,
-#   composite/ugly quivers, multi-$\mathrm{U}(1)$ flavor quivers, wreathed
-#   $E_6^{(1)}$, $D_5^{(1)}$, and orthosymplectic $E_7$ star quivers.
+#   composite/`"Ugly"` quivers, multi-$\mathfrak{u}(1)$ flavor quivers,
+#   wreathed $E_6^{(1)}$, $D_5^{(1)}$, and orthosymplectic $E_7$ star quivers.
 # - `11_nilpotent_orbits_and_t_rho_sigma_theories.py`: $T_\rho^\sigma[G]$
 #   linear quivers across $\mathrm{SU}(N)$, $\mathrm{SO}(6)$, $\mathrm{SO}(5)$,
 #   and $\mathrm{USp}(4)$ nilpotent orbits and Slodowy slices.
@@ -798,7 +798,7 @@ print(
 # ---
 # ## 6. Tutorials 15, 16 & 17: Global Forms, Exotic Matter & Star Mergers
 #
-# Finally, we verify all Hilbert series evaluations from:
+# We conclude by verifying all Hilbert series evaluations from:
 # - `15_global_lie_groups_centers_and_discrete_anomalies.py`: $C_4$ Coulomb
 #   quivers with integer vs. per-node half-integer magnetic coset shifts.
 # - `16_exotic_gauge_groups_global_forms_and_generalized_matter.py`:
@@ -1002,7 +1002,7 @@ print(
 
 # %% [markdown]
 # ---
-# ## 7. Summary of Verified Parallel Evaluations Across Tutorials 00–17
+# ## 7. Summary of Verified Parallel Evaluations Across Tutorials 00--17
 
 # %%
 total_verified = sum(section_counts.values())
@@ -1026,7 +1026,7 @@ ax.invert_yaxis()
 ax.set_xlabel("Verified Hilbert Series Evaluations (num_cpus=1 == num_cpus=4)")
 ax.set_title(
     f"Tutorial 18: {total_verified} Parallel Hilbert Series "
-    "Coincidence Checks Across Tutorials 00–17"
+    "Coincidence Checks Across Tutorials 00--17"
 )
 ax.set_xlim(0, max(counts) * 1.18)
 for bar, cnt in zip(bars, counts, strict=True):

@@ -48,7 +48,7 @@ E6 -> G2                | type = S
 
 A Lie algebra embedding $\iota : \mathfrak{h} \hookrightarrow \mathfrak{g}$ induces a linear restriction map $P : \mathfrak{t}_{\mathfrak{g}}^* \to \mathfrak{t}_{\mathfrak{h}}^*$ on weight spaces. In terms of Dynkin labels, if $w \in \mathbb{Z}^r$ is a weight of $\mathfrak{g}$, its restriction to $\mathfrak{h}$ (including any $\mathfrak{u}(1)$ charge columns) is $w_{\mathfrak{h}} = P w$.
 
-[`projection_matrix`](../reference/lie_algebras.md#mqtools.projection_matrix) retrieves the exact integer or rational projection matrix $P$. When multiple inequivalent embeddings exist for the same $(\mathfrak{g}, \mathfrak{h})$ pair—such as the three $\mathfrak{b}_3 \subset \mathfrak{d}_4$ embeddings permuted by $\mathfrak{so}(8)$ outer triality—passing `return_all=True` returns every distinct projection matrix:
+[`projection_matrix`](../reference/lie_algebras.md#mqtools.projection_matrix) retrieves the exact integer or rational projection matrix $P$. When multiple inequivalent embeddings exist for the same $(\mathfrak{g}, \mathfrak{h})$ pair---such as the three $\mathfrak{b}_3 \subset \mathfrak{d}_4$ embeddings permuted by $\mathfrak{so}(8)$ outer triality---passing `return_all=True` returns every distinct projection matrix:
 
 ```python
 p_matrices = mq.projection_matrix("D4", "B3", return_all=True)
@@ -73,9 +73,9 @@ Under each of the three $\mathfrak{so}(7) \subset \mathfrak{so}(8)$ embeddings, 
 
 ## 3. Single-Step & Multi-Step Branching Chains
 
-Calling [`.branch_to()`](../reference/lie_algebras.md#mqtools.Representation.branch_to) on a [`Representation`](../reference/lie_algebras.md#mqtools.Representation) or [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) (or calling [`decompose_irrep`](../reference/lie_algebras.md#mqtools.decompose_irrep)) projects the full weight system of $V(\Lambda)$ via $P$ and greedily strips dominant weights of $\mathfrak{h}$ from top to bottom.
+Calling [`.branch_to()`](../reference/lie_algebras.md#mqtools.Representation.branch_to) on a [`Representation`](../reference/lie_algebras.md#mqtools.Representation) or [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) (or calling [`decompose_irrep`](../reference/lie_algebras.md#mqtools.decompose_irrep)) projects the full weight system of $V(\Lambda)$ via $P$ and strips dominant weights of $\mathfrak{h}$ from top to bottom.
 
-Because [`.branch_to()`](../reference/lie_algebras.md#mqtools.RepSum.branch_to) returns a [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) that also implements `.branch_to()`, you can chain symmetry-breaking cascades directly—such as the classic Grand Unified Theory (GUT) chain $E_6 \to \mathrm{SO}(10) \times \mathrm{U}(1) \to \mathrm{SU}(5) \times \mathrm{U}(1)^2 \to \mathrm{SU}(3)_C \times \mathrm{SU}(2)_L \times \mathrm{U}(1)^3$:
+Because [`.branch_to()`](../reference/lie_algebras.md#mqtools.RepSum.branch_to) returns a [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) that also implements `.branch_to()`, you can chain symmetry-breaking cascades in sequence---such as the classic Grand Unified Theory (GUT) chain $\mathfrak{e}_6 \to \mathfrak{so}(10) \oplus \mathfrak{u}(1) \to \mathfrak{su}(5) \oplus \mathfrak{u}(1)^{\oplus 2} \to \mathfrak{su}(3)_C \oplus \mathfrak{su}(2)_L \oplus \mathfrak{u}(1)^{\oplus 3}$:
 
 ```python
 rep_27 = mq.irrep("E6", "27")

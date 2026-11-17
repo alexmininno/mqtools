@@ -10,13 +10,13 @@ Let $f(t, z_1, \dots, z_r) = \sum_{n=1}^\infty \sum_{\mathbf{m} \in \mathbb{Z}^r
 
 ### Bosonic Plethystic Exponential (`pe`) & Logarithm (`pl`)
 
-The **bosonic Plethystic Exponential** generates all symmetric tensor powers $\bigoplus_{k=0}^\infty \mathrm{Sym}^k(V)$:
+The **bosonic Plethystic Exponential** generates all symmetric tensor powers $\bigoplus_{k=0}^\infty \mathrm{Sym}^k(V)$ as follows:
 
 $$
 \mathrm{PE}\big[f(t, \mathbf{z})\big] = \exp\!\left( \sum_{k=1}^{\infty} \frac{f(t^k, \mathbf{z}^k)}{k} \right) = \prod_{n=1}^{\infty} \prod_{\mathbf{m} \in \mathbb{Z}^r} \frac{1}{\left(1 - t^n \mathbf{z}^{\mathbf{m}}\right)^{a_{n,\mathbf{m}}}}.
 $$
 
-Its inverse, the **bosonic Plethystic Logarithm**, uses the number-theoretic Möbius function $\mu(k)$ to isolate single-trace generators ($+a_{n,\mathbf{m}}$), first-order relations ($-b_{n,\mathbf{m}}$), and higher syzygies:
+Its inverse, the **bosonic Plethystic Logarithm**, uses the number-theoretic Möbius function $\mu(k)$ to isolate single-trace generators ($+a_{n,\mathbf{m}}$), first-order relations ($-b_{n,\mathbf{m}}$), and higher syzygies according to
 
 $$
 \mathrm{PL}\big[g(t, \mathbf{z})\big] = \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log g(t^k, \mathbf{z}^k).
@@ -24,13 +24,13 @@ $$
 
 ### Fermionic Plethystic Exponential (`pef`) & Logarithm (`plf`)
 
-The **fermionic Plethystic Exponential** generates all exterior powers $\bigoplus_{k=0}^\infty \Lambda^k(V)$:
+The **fermionic Plethystic Exponential** generates all exterior powers $\bigoplus_{k=0}^\infty \Lambda^k(V)$ according to
 
 $$
 \mathrm{PEF}\big[f(t, \mathbf{z})\big] = \exp\!\left( \sum_{k=1}^{\infty} \frac{(-1)^{k-1}\, f(t^k, \mathbf{z}^k)}{k} \right) = \prod_{n=1}^{\infty} \prod_{\mathbf{m} \in \mathbb{Z}^r} \left(1 + t^n \mathbf{z}^{\mathbf{m}}\right)^{a_{n,\mathbf{m}}},
 $$
 
-and its inverse $\mathrm{PLF}$ satisfies $\mathrm{PLF}[\mathrm{PEF}[f]] = f$ via the signed Möbius kernel:
+and its inverse $\mathrm{PLF}$ satisfies $\mathrm{PLF}[\mathrm{PEF}[f]] = f$ via the signed Möbius kernel
 
 $$
 \mathrm{PLF}\big[g(t, \mathbf{z})\big] = \sum_{k=1}^{\infty} \frac{(-1)^{k-1}\mu(k)}{k} \log g(t^k, \mathbf{z}^k).
@@ -70,8 +70,8 @@ Fermionic PLF[PEF[f]]:   3*t + 2*t**2
 
 The behavior of $\mathrm{PL}[\mathrm{HS}(t)]$ classifies the algebraic geometry of the vacuum moduli space $\mathcal{M}$:
 
-1. **Free Space ($\mathbb{C}^{2n}$)**: $\mathrm{PL}[\mathrm{HS}(t)]$ consists solely of positive terms (generators with no relations).
-2. **Complete Intersection**: $\mathrm{PL}[\mathrm{HS}(t)]$ is a **finite polynomial** — positive coefficients count generators and negative coefficients count independent defining equations, with no higher syzygies.
+1. **Free Space ($\mathbb{C}^{2n}$)**: $\mathrm{PL}[\mathrm{HS}(t)]$ consists only of positive terms (generators with no relations).
+2. **Complete Intersection**: $\mathrm{PL}[\mathrm{HS}(t)]$ is a **finite polynomial**---positive coefficients count generators and negative coefficients count independent defining equations, with no higher syzygies.
 3. **Non-Complete Intersection**: $\mathrm{PL}[\mathrm{HS}(t)]$ is an **infinite alternating series**, reflecting an infinite Koszul/syzygy resolution among the relations.
 
 ```python
@@ -109,7 +109,7 @@ PL[Affine A2^(1)] (min A2): 8*t - 9*t**2 + 16*t**3 - 45*t**4 + 144*t**5 - 456*t*
 
 ## 3. Multi-Fugacity Plethystics
 
-Both [`pe`](../reference/hilbert_series.md#mqtools.pe) / [`pl`](../reference/hilbert_series.md#mqtools.pl) and the `SeriesResult` methods `hs.pe()` / `hs.pl()` automatically apply the Adams operations $z_i \mapsto z_i^k$ to all Laurent fugacities:
+Both [`pe`](../reference/hilbert_series.md#mqtools.pe) / [`pl`](../reference/hilbert_series.md#mqtools.pl) and the `SeriesResult` methods `hs.pe()` / `hs.pl()` apply the Adams operations $z_i \mapsto z_i^k$ to all Laurent fugacities:
 
 ```python
 hs_tsu3_ref = q_tsu3.coulomb_hs(order=4, refined=True)
@@ -126,16 +126,16 @@ Refined PL at O(t^2) [Casimir C_2]:   -1
 Refined PL at O(t^3) [Casimir C_3]:   -1
 ```
 
-This immediately reveals that the two relations at $\mathcal{O}(t^2)$ and $\mathcal{O}(t^3)$ are $\mathrm{SU}(3)$ singlets ($-1$), confirming that $\overline{\mathcal{O}}_{[3]}$ is defined by setting the quadratic and cubic Casimir invariants to zero.
+This shows that the two relations at $\mathcal{O}(t^2)$ and $\mathcal{O}(t^3)$ are $\mathfrak{su}_3$ singlets ($-1$), confirming that $\overline{\mathcal{O}}_{[3]}$ is defined by setting the quadratic and cubic Casimir invariants to zero.
 
 > [!TIP]
-> When evaluating `pe()` on a multi-fugacity Laurent polynomial that lacks an explicit grading variable $t$ (purely flavor fugacities), pass `degree=k` to truncate by total Laurent degree, or pass `as_list=True` on univariate series to get dense integer coefficients directly.
+> When evaluating `pe()` on a multi-fugacity Laurent polynomial without an explicit grading variable $t$ (only flavor fugacities), pass `degree=k` to truncate by total Laurent degree, or pass `as_list=True` on univariate series to obtain dense integer coefficients.
 
 ---
 
 ## 4. Palindromic Rational Resummation
 
-Because $3\mathrm{d}\ \mathcal{N}=4$ Coulomb and Higgs branches are symplectic singularities (and therefore Gorenstein and Calabi--Yau), their unrefined Hilbert series satisfy the **Stanley palindromic theorem**:
+Because $3\mathrm{d}\ \mathcal{N}=4$ Coulomb and Higgs branches are symplectic singularities (and therefore Gorenstein and Calabi--Yau), their unrefined Hilbert series satisfy the **Stanley palindromic theorem**,
 
 $$
 \mathrm{HS}(t) = \frac{P(t)}{\prod_{a} (1 - t^{d_a})}, \qquad t^{\deg P} P(t^{-1}) = P(t),

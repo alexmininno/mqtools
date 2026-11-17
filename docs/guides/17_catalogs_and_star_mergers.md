@@ -1,6 +1,6 @@
 # 17. Catalogs, Star Mergers & Parallel Pipelines
 
-Large-scale classification of $3\text{d}\ \mathcal{N}=4$ magnetic quivers—such as enumerating balanced Dynkin and affine Dynkin families, gluing $T_\rho[\mathrm{SU}(N)]$ puncture legs onto a central node to form star-shaped Class $\mathcal{S}$ quivers, or expanding multi-thousand-node deformation networks—is handled by `mqtools.generation` and `mqtools.generation_worker`.
+Large-scale classification of $3\text{d}\ \mathcal{N}=4$ magnetic quivers---such as enumerating balanced Dynkin and affine Dynkin families, gluing $T_\rho[\mathrm{SU}(N)]$ puncture legs onto a central node to form star-shaped Class $\mathcal{S}$ quivers, or expanding multi-thousand-node deformation networks---is handled by `mqtools.generation` and `mqtools.generation_worker`.
 
 ---
 
@@ -10,7 +10,7 @@ Large-scale classification of $3\text{d}\ \mathcal{N}=4$ magnetic quivers—such
 
 - [`DynkinDiagram`](../reference/generation.md#mqtools.DynkinDiagram) / [`mqtools.dynkin_quivers`](../reference/generation.md#mqtools.dynkin_quivers): Balanced finite Dynkin quivers ($A_n \dots G_2$) filtered by `rank_limit`, `min_cb`/`max_cb`, `min_hb`/`max_hb`, and `algebra`.
 - [`AffineDynkinQuivers`](../reference/generation.md#mqtools.AffineDynkinQuivers) / [`mqtools.affine_dynkin_quivers`](../reference/generation.md#mqtools.affine_dynkin_quivers): Minimal and higher-multiplicity affine Dynkin quivers ($A_n^{(1)} \dots G_2^{(1)}$).
-- [`QuotientQuivers`](../reference/generation.md#mqtools.QuotientQuivers) / [`mqtools.quotient_quivers`](../reference/generation.md#mqtools.quotient_quivers) and [`mqtools.quotient_quiver`](../reference/generation.md#mqtools.quotient_quiver): Unitary, classical, and orthosymplectic hyper-Kähler quotient leg templates.
+- [`QuotientQuivers`](../reference/generation.md#mqtools.QuotientQuivers) / [`mqtools.quotient_quivers`](../reference/generation.md#mqtools.quotient_quivers) and [`mqtools.quotient_quiver`](../reference/generation.md#mqtools.quotient_quiver): Unitary, classical, and orthosymplectic hyperkähler quotient leg templates.
 
 ```python
 import tempfile
@@ -60,7 +60,7 @@ E7QuiverDatabase(N=4, max_cb=20): 1 quivers
 When exploring large deformation landscapes across star-shaped seed quivers, a single-step mass or FI deformation $Q_{\text{star}} \xrightarrow{m_1 T_1} Q_1$ often produces an intermediate quiver $Q_1$ that is *not* star-shaped (for instance, having two branching nodes or a closed cycle from rebalancing), before a subsequent deformation $Q_1 \xrightarrow{m_2 T_2} Q'_{\text{star}}$ returns to the star-shaped class (`is_star_shaped(Q') == True`).
 
 In [`mqtools.run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline), the parameter `max_tunnel_depth` ($d_{\max}$, default `1`) controls **non-star tunneling**:
-- With `max_tunnel_depth=0`, non-star daughters are immediately discarded, recording only direct $1$-step star-to-star transitions $Q_{\text{star}} \xrightarrow{T_1} Q'_{\text{star}}$.
+- With `max_tunnel_depth=0`, non-star daughters are discarded, recording only $1$-step star-to-star transitions $Q_{\text{star}} \xrightarrow{T_1} Q'_{\text{star}}$.
 - With `max_tunnel_depth=d_max >= 1`, each worker continues deforming non-star intermediates up to $d_{\max}$ steps without inserting those non-star intermediates as vertices of the output [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph). Whenever a descendant $Q'_{\text{star}}$ re-enters the star-shaped class within $k \le d_{\max} + 1$ steps, the pipeline records $Q'_{\text{star}}$ in the [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) and adds a composite transition edge labeled `"T_1->...->T_k"` (such as `"A3->A2"`).
 
 While [`DiskQueue`](../reference/generation.md#mqtools.DiskQueue) ([`mqtools.disk_queue`](../reference/generation.md#mqtools.disk_queue)) spills frontier batches to disk, [`mqtools.run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline) orchestrates parallel breadth-first expansion across worker processes and returns a persistent [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) (inspectable via `.summary()` and serializable via [`mqtools.save_database_graph`](../reference/generation.md#mqtools.save_database_graph) / [`mqtools.load_database_graph`](../reference/generation.md#mqtools.load_database_graph)):

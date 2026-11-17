@@ -16,17 +16,17 @@
 #
 # ## 1. Weyl Characters, Star Products, and Weight-Space Extraction
 #
-# Operators parametrizing the Coulomb and Higgs branches of $3\text{d}\
-# \mathcal{N}=4$ quiver gauge theories assemble into irreducible representations
-# of the infrared global symmetry algebra $\mathfrak{g}_F$. When a Hilbert
-# series is refined by topological fugacities $\mathbf{z} = (z_1, \dots, z_r)$
-# on the Coulomb branch or flavor fugacities on the Higgs branch, each graded
-# coefficient at $R$-charge $t^k$ is a Laurent polynomial over the maximal
-# torus $T \subset G_F$. Weyl's character formula fixes each polynomial. In the
-# canonical simple-root fugacity basis $y_i = e^{\alpha_i}$, the character
-# $\chi_\Lambda(\mathbf{y})$ of an irreducible representation $R_\Lambda$ with
-# highest weight $\Lambda = (\lambda_1, \dots, \lambda_r)$ and the adjoint
-# character $\chi_{\text{adj}}(\mathbf{y})$ take the form:
+# Operators parametrizing the Coulomb and Higgs branches of 3d
+# $\mathcal{N}=4$ quiver gauge theories assemble into irreducible
+# representations of the infrared global symmetry algebra $\mathfrak{g}_F$. When
+# a Hilbert series is refined by topological fugacities
+# $\mathbf{z} = (z_1, \dots, z_r)$ on the Coulomb branch or flavor fugacities on
+# the Higgs branch, each graded coefficient at $R$-charge $t^k$ is a Laurent
+# polynomial over the maximal torus $T \subset G_F$ fixed by Weyl's character
+# formula. In the canonical simple-root fugacity basis $y_i = e^{\alpha_i}$, the
+# character $\chi_\Lambda(\mathbf{y})$ of an irreducible representation
+# $R_\Lambda$ with highest weight $\Lambda = (\lambda_1, \dots, \lambda_r)$ and
+# the adjoint character $\chi_{\text{adj}}(\mathbf{y})$ take the form
 #
 # $$\begin{equation}
 # \chi_\Lambda(\mathbf{y}) = \sum_{\mu \in \Omega(\Lambda)}
@@ -43,7 +43,7 @@
 # weight or root vectors $M = \{\mathbf{m}^{(a)}\}_{a=1}^d \subset \mathbb{Z}^r$
 # and a fugacity tuple $\mathbf{y} = (y_1, \dots, y_r)$, the row-wise Laurent
 # monomial map---computed by `star_product`---evaluates each weight vector to
-# its torus monomial:
+# its torus monomial
 #
 # $$\begin{equation}
 # (M \star \mathbf{y})_a = \prod_{i=1}^r y_i^{m_i^{(a)}}, \qquad
@@ -91,7 +91,7 @@ print(
 )
 assert len(root_monomials) == 3 and hw_coeff == 1 and zero_wt_coeff == 2
 
-# Extract highest-weight tuples directly from a multi-representation polynomial
+# Extract highest-weight tuples from a multi-representation polynomial
 poly_e6 = mqtools.irrep_character(
     "E6", "78", "y"
 ) + 2 * mqtools.irrep_character("E6", "27", "y")
@@ -104,13 +104,12 @@ assert (1, 0, 0, 0, 0, 0) in extracted_hws
 # ## 2. Automated Global Symmetry Identification Across Depths 1--4
 #
 # Extracting the infrared flavor symmetry $\mathfrak{g}_F$ from a refined
-# Hilbert series traditionally requires isolating the spin-$1$ coefficient
-# ($t^1$ for `double_charge=False` or $t^2$ for `double_charge=True`), testing
-# candidate semisimple and $\mathfrak{u}(1)$ combinations whose adjoint
-# dimensions match the zero-weight constant term, and solving a nonlinear
-# monomial change of variables between topological and root-space fugacities.
-# `mqtools` automates this workflow via `identify_algebra` across a four-depth
-# hierarchy:
+# Hilbert series requires isolating the spin-$1$ coefficient ($t^1$ for
+# `double_charge=False` or $t^2$ for `double_charge=True`), testing candidate
+# semisimple and $\mathfrak{u}(1)$ combinations whose adjoint dimensions match
+# the zero-weight constant term, and solving a nonlinear monomial change of
+# variables between topological and root-space fugacities. `mqtools` automates
+# this workflow via `identify_algebra` across a four-depth hierarchy matching
 #
 # $$\begin{equation}
 # \left.\mathcal{H}(t; \mathbf{z})\right|_{\text{spin } 1} =
@@ -128,20 +127,20 @@ assert (1, 0, 0, 0, 0, 0) in extracted_hws
 # 5$) of maximal regular and special subalgebra embeddings; and Depth 4 searches
 # Lie algebras compatible with the rank and adjoint dimension, including
 # heuristic spin-$1$ partial fugacity unrefinements (`unrefinement=True`,
-# pre-filtered numerically at prime evaluations without higher-order $t^k$
-# character validation, which emits an `MqtoolsWarning`).
+# pre-filtered at prime evaluations without higher-order $t^k$ character
+# validation, which emits an `MqtoolsWarning`).
 #
-# When a quiver is *ugly* in the Gaiotto--Witten classification (minimum node
+# When a quiver is `"Ugly"` in the Gaiotto--Witten classification (minimum node
 # balance $e_i = -1$), monopole operators of conformal dimension $\Delta = 1/2$
 # decouple as $N_{\text{free}}/2$ free twisted hypermultiplets at $t^{1/2}$
 # when `double_charge=False` (or $t^1$ when `double_charge=True`). In the
 # ultraviolet topological fugacity basis $\mathbf{z}$, the free
 # half-hypermultiplet character $\chi_{\text{free}}(\mathbf{z})$ shares
-# fugacities with the interacting sector while carrying charge under the ugly
-# node's $\text{U}(1)_J$ fugacity, and its symmetric powers
-# $\operatorname{Sym}^k(\chi_{\text{free}})$ contaminate every higher order.
-# Calling `identify_algebra` on a full `SeriesResult` factors out the free
-# hypermultiplets first:
+# fugacities with the interacting sector while carrying charge under the
+# `"Ugly"` node's $\mathfrak{u}(1)_J$ fugacity, and its symmetric powers
+# $\operatorname{Sym}^k(\chi_{\text{free}})$ enter every higher order. Calling
+# `identify_algebra` on a full `SeriesResult` factors out the free
+# hypermultiplets first, so that
 #
 # $$\begin{equation}
 # \mathcal{H}_{\text{ugly}}(t; \mathbf{z}) =
@@ -163,8 +162,8 @@ assert (1, 0, 0, 0, 0, 0) in extracted_hws
 #
 # > **Muting `'Ugly'` / `'Bad'` & Wreathed `MqtoolsWarning`s**: Evaluating
 # > `coulomb_hs`, `higgs_hs`, `wreathed_hs`, or `pl` on `'Ugly'`/`'Bad'`
-# > quivers, mixed orthosymplectic-unitary refinements, incompletely Higgsed
-# > quivers, or non-unit-constant series emits `mqtools.MqtoolsWarning`
+# > quivers, mixed orthosymplectic-unitary refinements, quivers not Higgsed in
+# > full, or non-unit-constant series emits `mqtools.MqtoolsWarning`
 # > (`UserWarning`). Pass `warn=False` to the Hilbert series call or wrap batch
 # > symmetry-identification loops in `with mqtools.mute_warnings():` (or call
 # > `mqtools.set_warnings(False)`) so warning text never prints or leaks into
@@ -218,7 +217,7 @@ mqtools.plot_quivers(
 sub_cands = mqtools.get_subalgebras("D4")
 print("Maximal subalgebras of D4:", sub_cands)
 
-# Blind Depth 4 search directly on the spin-1 character polynomial (nodes=None)
+# Blind Depth 4 search on the spin-1 character polynomial (nodes=None)
 blind_matches = mqtools.identify_algebra(hs_comp[1], depth=4, return_all=True)
 print(
     "Depth 4 blind matches on spin-1 polynomial:",
@@ -307,7 +306,7 @@ mqtools.plot_quivers(
 # canonical root-space basis. Each $t^k$ coefficient then decomposes into
 # irreducible characters $\chi_\Lambda^{\mathfrak{g}_F}(\mathbf{y})$, which
 # repackage into a Highest Weight Generating (HWG) function over highest-weight
-# fugacities $\boldsymbol{\mu} = (\mu_1, \dots, \mu_r)$:
+# fugacities $\boldsymbol{\mu} = (\mu_1, \dots, \mu_r)$ via
 #
 # $$\begin{equation}
 # \mathcal{H}(t; \mathbf{y}) = \sum_{k \ge 0} \left(
@@ -325,8 +324,8 @@ mqtools.plot_quivers(
 # (1 - \mu_2 t)^{-1}$ in Bourbaki numbering ($\Lambda_{\text{adj}} = \omega_2$).
 # For composite symmetries with abelian factors such as
 # $\mathfrak{a}_2 \oplus \mathfrak{u}(1)$ or $\mathfrak{a}_1 \oplus
-# \mathfrak{u}(1)^2$, the weight tuples simultaneously track non-abelian Dynkin
-# labels and integer $\mathfrak{u}(1)$ charges.
+# \mathfrak{u}(1)^2$, the weight tuples track both non-abelian Dynkin labels
+# and integer $\mathfrak{u}(1)$ charges.
 
 # %%
 # 1. Single simple algebra (D4): rewrite, decompose, HWG, and LaTeX/Mathematica
@@ -524,7 +523,7 @@ mqtools.plot_quivers(
 # $\mathfrak{g}_F = \mathfrak{g}_+ \oplus \mathfrak{g}_-$. For the
 # orthosymplectic magnetic quiver of $\overline{\mathcal{O}}_{\text{min}}(E_7)$
 # and its $\mathbb{Z}_2$ leg-exchange wreathing, the spin-$1$ coefficients
-# decompose as:
+# decompose as
 #
 # $$\begin{equation}
 # E_7^{\text{OS}}:\ \begin{cases}

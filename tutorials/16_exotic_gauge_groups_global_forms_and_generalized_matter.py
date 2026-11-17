@@ -15,18 +15,19 @@
 # >   tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py
 # > ```
 #
-# Beyond standard unitary $\text{U}(N)$, special unitary $\text{SU}(N)$, and
-# connected classical $\text{SO}(N)$ / $\text{USp}(2r)$ quivers with
+# Beyond unitary $\mathrm{U}(N)$, special unitary $\mathrm{SU}(N)$, and
+# connected classical $\mathrm{SO}(N)$ / $\mathrm{USp}(2r)$ quivers with
 # fundamental or bifundamental edges, `mqtools` supports four classes of
 # non-standard $3\text{d}\;\mathcal{N}=4$ quiver theories across topology
 # construction, excess diagnostics, and Coulomb/Higgs/wreathed Hilbert series:
 #
 # 1. **Block 1 (Exotic Gauge Groups & Disconnected Global Forms)**:
-#    Simply-connected $\text{Spin}(N)$, disconnected orthogonal and Pin global
-#    forms ($\text{O}(N)$, $\text{O}^+(N)$, $\text{O}^-(N)$, $\text{Pin}^+(N)$,
-#    $\text{Pin}^-(N)$, and rank-$0$ $\text{O}^\pm(1) \cong \mathbb{Z}_2$), and
-#    all five exceptional simple Lie algebras ($\text{G}_2, \text{F}_4,
-#    \text{E}_6, \text{E}_7, \text{E}_8$).
+#    Simply-connected $\mathrm{Spin}(N)$, disconnected orthogonal and Pin
+#    global forms ($\mathrm{O}(N)$, $\mathrm{O}^+(N)$, $\mathrm{O}^-(N)$,
+#    $\mathrm{Pin}^+(N)$, $\mathrm{Pin}^-(N)$, and rank-$0$
+#    $\mathrm{O}^\pm(1) \cong \mathbb{Z}_2$), and all five exceptional simple
+#    Lie algebras ($\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6,
+#    \mathfrak{e}_7, \mathfrak{e}_8$).
 # 2. **Block 2 (Generalized Matter, `add_matter`, Signed Edges & Hyperedges)**:
 #    Attaching rank-2 tensor (`"adjoint"`, `"antisymmetric"`, `"symmetric"`),
 #    abelian (`"determinant"`), and fundamental hypermultiplets via
@@ -34,9 +35,10 @@
 #    `@det` string tokens (including `traceless=True` and chained `@asym@det`),
 #    parallel opposite-sign unitary edges, and $k$-leg `hyperedges`.
 # 3. **Block 3 (Hilbert Series of Exotic & Disconnected Gauge Nodes)**:
-#    Evaluating Coulomb- and Higgs-branch Hilbert series for $\text{Spin}(N)$,
-#    $\text{O}^\pm(N)$, $\text{Pin}^\pm(N)$, $\text{O}^\pm(1)$, and exceptional
-#    $\text{G}_2, \text{F}_4, \text{E}_{6,7,8}$ gauge nodes.
+#    Evaluating Coulomb- and Higgs-branch Hilbert series for
+#    $\mathrm{Spin}(N)$, $\mathrm{O}^\pm(N)$, $\mathrm{Pin}^\pm(N)$,
+#    $\mathrm{O}^\pm(1)$, and exceptional $\mathfrak{g}_2, \mathfrak{f}_4,
+#    \mathfrak{e}_{6,7,8}$ gauge nodes.
 # 4. **Block 4 (Fixed-Charge Ungauging, Lattice Constraints, Wreathing &
 #    `discrete_gauging`)**:
 #    Evaluating `ungauge_mode="fixed-charge"`, linear magnetic trace
@@ -51,7 +53,7 @@ from mqtools import Quiver, add_matter, plot_quivers
 # %% [markdown]
 # ## Block 1: Exotic Gauge Groups & Disconnected Global Forms
 #
-# `QuiverNode` and `Quiver` natively represent:
+# `QuiverNode` and `Quiver` represent:
 # - **`Spin(N)` global form**: Specifying `algebra="Spin"` or parsing
 #   `"Spin(N)"` creates an orthogonal node with `algebra="SO"` and
 #   `global_form="Spin"`, restricting the Coulomb-branch coweight lattice to the
@@ -59,7 +61,7 @@ from mqtools import Quiver, add_matter, plot_quivers
 #   sectors $\mathbb{Z} + \tfrac{1}{2}$).
 # - **Disconnected orthogonal and Pin global forms (`O(N)`, `O+(N)`, `O-(N)`,
 #   `Pin+(N)`, `Pin-(N)`, and rank-$0$ `O(1)`)**:
-#   Parsed directly from string tokens (such as `"O-(3)-[USp(6)]"`,
+#   Parsed from string tokens (such as `"O-(3)-[USp(6)]"`,
 #   `"Pin+(4)-USp(2)-[SO(4)]"`, or `"O+(1)-USp(2)-[SO(6)]"`) or via
 #   `global_form` and `discrete_theta` (`"+"` or `"-"`). Rank-$0$ nodes
 #   `O(1)`, `O+(1)`, `O-(1)`, `Pin+(1)`, and `Pin-(1)` represent pure
@@ -133,7 +135,7 @@ plot_quivers(
 #    `"antisymmetric"`, `"symmetric"`, `"determinant"`, `"fundamental"`, or
 #    `"antifundamental"`) to `node`, merging single-node channels into the
 #    self-loop on `(node, node)` or appending a flavor node `[U(count)]` when
-#    `rep="fundamental"` (and refreshing node excess numbers automatically).
+#    `rep="fundamental"` (and refreshing node excess numbers).
 #    In string notation, self-loops also accept `@adj`, `@asym`, `@sym`, `@det`,
 #    and chained qualifiers such as `"(2)@asym@det-[4]"`.
 # 2. **Parallel signed unitary edges**:
@@ -143,7 +145,7 @@ plot_quivers(
 # 3. **Multi-node hyperedges (`hyperedges=[...]` and `q.add_hyperedge(...)`)**:
 #    Represent $k$-leg hypermultiplet tensor products
 #    $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$ coupling any collection of
-#    gauge and flavor nodes (`arXiv:2610.37766` Sec. 3.3), with excess
+#    gauge and flavor nodes (`arXiv:2610.37766`, Section 3.3), with excess
 #    contribution $\Delta e_u = m_{\text{eff}}\, T(\mathcal{R}_u)\,
 #    \prod_{b \neq u} \dim(\mathcal{R}_b)$.
 
@@ -313,18 +315,18 @@ print(f"  HB HS ([U(2)]-G2, refined,   order=2) = {hs_hb_g2_ref}")
 # ## Block 4: Fixed-Charge Ungauging, Constraints & `discrete_gauging`
 #
 # Both `coulomb_hs` and `higgs_hs` (including `wreathed=True` and
-# `refined=True`) support four advanced moduli-space operations
-# (`arXiv:2610.37766` Sec. 3.3, `arXiv:2505.03875`):
+# `refined=True`) support four moduli-space operations
+# (`arXiv:2610.37766`, Section 3.3; `arXiv:2505.03875`):
 #
-# 1. **Fixed-charge $\text{U}(1)$ ungauging (`ungauge_mode="fixed-charge"`)**:
+# 1. **Fixed-charge $\mathrm{U}(1)$ ungauging (`ungauge_mode="fixed-charge"`)**:
 #    Keeps all $r_{u_0}$ Cartan fluxes on the decoupling node $u_0$ free in the
-#    Weyl chamber, restores the full $\text{U}(r_{u_0})$ Casimir factor
+#    Weyl chamber, restores the full $\mathrm{U}(r_{u_0})$ Casimir factor
 #    multiplied by $(1 - t^2)$, and enforces $\sum_{a=1}^{r_{u_0}} m_{u_0,a}=0$.
 # 2. **Linear determinant / magnetic trace constraints
 #    (`lattice_constraints`)**:
 #    Enforces $\sum_k c_k \sum_a m_{u_k, a} = 0$ on the magnetic flux lattice
-#    (and drops one constrained baryonic $\text{U}(1)$ torus integration on the
-#    Higgs branch).
+#    (and drops one constrained baryonic $\mathrm{U}(1)$ torus integration on
+#    the Higgs branch).
 # 3. **Wreathed exceptional, disconnected orthogonal, and hyperedge quivers**:
 #    Evaluates Pólya-augmented Coulomb and cycle-index Molien--Weyl Higgs
 #    series on symmetric `G2`, `F4`, `O+(N)`, and multi-node `hyperedges`

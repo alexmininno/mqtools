@@ -17,13 +17,12 @@
 #
 # The high-level Coulomb branch evaluator `q.coulomb_hs(...)` (and
 # `hilbert_series_coulomb_branch(q, ...)`) assembles its graded expansion from
-# modular algebraic and graph-theoretic building blocks that are exported
-# directly at the root `mqtools` namespace. Calling these primitives directly
-# exposes the individual contributions of GNO magnetic fluxes, Casimir
-# prefactors, and cut-vertex leg factorizations, and allows users or AI agents
-# to construct custom lattice sums, complexity filters, or partial branch
-# factorizations without re-implementing the underlying root-space or
-# graph-traversal machinery.
+# modular algebraic and graph-theoretic building blocks exported at the root
+# `mqtools` namespace. Calling these primitives exposes the individual
+# contributions of GNO magnetic fluxes, Casimir prefactors, and cut-vertex leg
+# factorizations, allowing users or automated workflows to construct custom
+# lattice sums, complexity filters, or partial branch factorizations without
+# re-implementing the underlying root-space or graph-traversal machinery.
 #
 # This tutorial is organized into two blocks:
 #
@@ -35,7 +34,7 @@
 #    $2\,\text{delta\_contribution}(\mathcal{Q}, \mathbf{m})$, evaluating
 #    residual gauge group Casimir factors via `prefactor` and
 #    `prefactor_series_2x`, and assembling the refined Coulomb branch Hilbert
-#    series of $T(\text{SU}(3))$ from scratch.
+#    series of $T[\mathrm{SU}(3)]$ from scratch.
 # 2. **Block 2 (Cut-Vertex Decomposition, Branch Isomorphism Grouping & Solver
 #    Routing)**: Predicting Dynamic Programming (DP) versus parallel
 #    Depth-First Search (DFS) execution via `estimate_hs_complexity`, locating
@@ -43,8 +42,8 @@
 #    `get_best_cut_vertex`, splitting star-shaped quivers into leg subquivers
 #    via `decompose_branches`, deduplicating identical legs into isomorphism
 #    classes via `group_isomorphic_branches`, and reconstructing the refined
-#    Coulomb branch Hilbert series of $T_{[2,1,1]}(\text{SU}(4))$ from a single
-#    representative leg.
+#    Coulomb branch Hilbert series of $T_{[2,1,1]}[\mathrm{SU}(4)]$ from a
+#    single representative leg.
 
 # %%
 # Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
@@ -73,14 +72,14 @@ from mqtools import (
 #
 # ### 1.1 Weyl-Ordered GNO Magnetic Lattices (`generate_fluxes`)
 #
-# For a unitary gauge group $\text{U}(N)$ of rank $r = N$, the
+# For a unitary gauge group $\mathrm{U}(N)$ of rank $r = N$, the
 # Goddard--Nuyts--Olive (GNO) magnetic weight lattice
-# $\Gamma_{\text{U}(N)^\vee} \cong \mathbb{Z}^N$ is permuted by the Weyl group
-# $\mathcal{W}_{\text{U}(N)} \cong S_N$. Because both the conformal dimension
+# $\Gamma_{\mathrm{U}(N)^\vee} \cong \mathbb{Z}^N$ is permuted by the Weyl group
+# $\mathcal{W}_{\mathrm{U}(N)} \cong S_N$. Because both the conformal dimension
 # $\Delta(\mathbf{m})$ and the topological fugacity weight
 # $z^{\sum_{a=1}^N m_a}$ are symmetric under $S_N$, the monopole sum restricts
 # to a single dominant Weyl chamber truncated at $|m_a| \le M =
-# \text{max\_flux}$:
+# \text{max\_flux}$, namely
 # $$
 # \Gamma_{\text{U}(N)^\vee} / S_N =
 # \left\{
@@ -94,10 +93,10 @@ from mqtools import (
 # points, `generate_fluxes(rank=r, max_flux=M)` yields only the
 # $\binom{2M + r}{r}$ Weyl-ordered tuples. For non-unitary gauge groups,
 # additional Weyl chamber constraints filter this sequence:
-# - $\text{SU}(N)$: tracelessness $\sum_{a=1}^N m_a = 0$,
-# - $\text{USp}(2r)$ and $\text{SO}(2r+1)$ ($\mathcal{W} = S_r \ltimes
+# - $\mathrm{SU}(N)$: tracelessness $\sum_{a=1}^N m_a = 0$,
+# - $\mathrm{USp}(2r)$ and $\mathrm{SO}(2r+1)$ ($\mathcal{W} = S_r \ltimes
 #   \mathbb{Z}_2^r$): $m_r \ge 0$, and
-# - $\text{SO}(2r)$ ($r \ge 2$, $\mathcal{W} = S_r \ltimes
+# - $\mathrm{SO}(2r)$ ($r \ge 2$, $\mathcal{W} = S_r \ltimes
 #   \mathbb{Z}_2^{r-1}$): $m_{r-1} \ge |m_r|$.
 
 # %%
@@ -139,7 +138,7 @@ print(f"  SO(4) (m_1 >= |m_2|, M=1)               : {fluxes_so4_m1}")
 # In the Cremonesi--Hanany--Zaffaroni monopole formula, twice the conformal
 # dimension $2\Delta(\mathbf{m})$ of a magnetic flux configuration
 # $\mathbf{m} = \{\mathbf{m}_u\}_{u \in V_G}$ splits into node-local
-# contributions and pairwise gauge-gauge edge interactions:
+# contributions and pairwise gauge-gauge edge interactions according to
 # $$
 # 2\Delta(\mathbf{m}) =
 # \sum_{u \in V_G} 2\Delta_{\text{local}}(u, \mathbf{m}_u)
@@ -148,7 +147,7 @@ print(f"  SO(4) (m_1 >= |m_2|, M=1)               : {fluxes_so4_m1}")
 # \tag{2}
 # $$
 # - `local_monopole_dim_2x(quiver, node_idx, m_vec)` evaluates the node-local
-#   contribution at gauge node $u \in V_G$:
+#   contribution at gauge node $u \in V_G$, given by
 #   $$
 #   2\Delta_{\text{local}}(u, \mathbf{m}_u) =
 #   \sum_{f \in V_F,\, f \sim u} w_{uf}\, N_f
@@ -161,7 +160,7 @@ print(f"  SO(4) (m_1 >= |m_2|, M=1)               : {fluxes_so4_m1}")
 #   hypermultiplets, and the negative vector multiplet root sum.
 # - `mixing_dim_2x(m_u, m_v, edge_weight=1)` evaluates the interaction along a
 #   gauge-gauge link $(u, v) \in E_G$ with multiplicity $w$ and directed
-#   abelian/non-simply-laced charges $(q_u, q_v)$:
+#   abelian/non-simply-laced charges $(q_u, q_v)$ via
 #   $$
 #   2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) =
 #   w \sum_{a=1}^{r_u} \sum_{b=1}^{r_v} |q_u m_{u,a} - q_v m_{v,b}|\,.
@@ -171,11 +170,10 @@ print(f"  SO(4) (m_1 >= |m_2|, M=1)               : {fluxes_so4_m1}")
 #   evaluates the total conformal dimension $\Delta(\mathbf{m})$ as an exact
 #   `int` or `sp.Rational` (default), a numeric `int`/`float`
 #   (`as_exponent=True`), or the symbolic monomial `SeriesResult(t**Delta(m))`
-#   (`grading_var="t"`). Missing nodes in `m_map` automatically default to zero
-#   flux.
+#   (`grading_var="t"`). Missing nodes in `m_map` default to zero flux.
 
 # %%
-# 1. Verify Eq. (2) on T(SU(3)) = U(1)_0 - U(2)_1 - [3]_2:
+# 1. Verify (2) on T[SU(3)] = U(1)_0 - U(2)_1 - [3]_2:
 q_tsu3 = Quiver("1 - 2 - [3]")
 sample_fluxes = [
     {0: (0,), 1: (0, 0)},
@@ -285,24 +283,24 @@ plot_quivers(
 # A magnetic flux $\mathbf{m}_u$ breaks the gauge group $G_u$ to its
 # centralizer subgroup $G_u(\mathbf{m}_u) \subset G_u$, dressing the monopole
 # operator by the generating function of $\mathcal{W}_{G_u(\mathbf{m}_u)}$-
-# invariant Casimir operators:
+# invariant Casimir operators,
 # $$
 # P_{G_u}(t; \mathbf{m}_u) =
 # \prod_{k=1}^{\operatorname{rank}(G_u)} \frac{1}{1 - t^{d_k(\mathbf{m}_u)}}\,.
 # \tag{5}
 # $$
-# - For $G_u = \text{U}(N)$, grouping identical entries of $\mathbf{m}_u$ into
-#   multiplicities $(n_1, \dots, n_s)$ breaks $\text{U}(N) \to \prod_{i=1}^s
-#   \text{U}(n_i)$, contributing Casimir degrees $d \in \bigcup_{i=1}^s \{1, 2,
-#   \dots, n_i\}$ (with one overall $1/(1-t)$ factor omitted for
-#   $G_u = \text{SU}(N)$).
-# - For $G_u = \text{USp}(2r)$ or $\text{SO}(N)$, $f_0$ vanishing components
-#   leave an unbroken $\text{USp}(2f_0)$ or $\text{SO}(2f_0 + \epsilon)$
+# - For $G_u = \mathrm{U}(N)$, grouping identical entries of $\mathbf{m}_u$ into
+#   multiplicities $(n_1, \dots, n_s)$ breaks $\mathrm{U}(N) \to \prod_{i=1}^s
+#   \mathrm{U}(n_i)$, contributing Casimir degrees $d \in \bigcup_{i=1}^s \{1,
+#   2, \dots, n_i\}$ (with one overall $1/(1-t)$ factor omitted for
+#   $G_u = \mathrm{SU}(N)$).
+# - For $G_u = \mathrm{USp}(2r)$ or $\mathrm{SO}(N)$, $f_0$ vanishing components
+#   leave an unbroken $\mathrm{USp}(2f_0)$ or $\mathrm{SO}(2f_0 + \varepsilon)$
 #   subgroup with Casimir degrees $\{2, 4, \dots, 2f_0\}$ (or $\{2, 4, \dots,
-#   2f_0 - 2\} \cup \{f_0\}$ for even $\text{SO}(2f_0)$), while equal non-zero
-#   magnitudes $|m_a| > 0$ contribute $\text{U}(n_i)$ factors.
+#   2f_0 - 2\} \cup \{f_0\}$ for even $\mathrm{SO}(2f_0)$), while equal non-zero
+#   magnitudes $|m_a| > 0$ contribute $\mathrm{U}(n_i)$ factors.
 #
-# `prefactor(m_vec, grading_var="t", algebra=..., N=...)` returns Eq. (5) as a
+# `prefactor(m_vec, grading_var="t", algebra=..., N=...)` returns (5) as a
 # rational `SeriesResult`, while `prefactor_series_2x(m_vec, order_2x,
 # algebra=..., N=...)` returns the truncated Taylor dictionary `{2*k: c_k}` in
 # exponents of $t^{1/2}$ ($e_2 = 2k$).
@@ -346,8 +344,9 @@ for label, m_vec, alg, n_val in casimir_cases:
 #
 # We now combine `generate_fluxes`, `local_monopole_dim_2x`, `mixing_dim_2x`,
 # `delta_contribution`, and `prefactor` to evaluate the refined and unrefined
-# Coulomb branch Hilbert series of $T(\text{SU}(3)) = \text{U}(1)_0 -
-# \text{U}(2)_1 - [3]_2$ up to `order=2` directly from the monopole formula
+# Coulomb branch Hilbert series of $T[\mathrm{SU}(3)] = \mathfrak{u}(1)_0 -
+# \mathfrak{u}(2)_1 - [\mathfrak{u}(3)]_2$ up to `order=2` from the monopole
+# formula
 # $$
 # \text{HS}_{\mathcal{C}}(t; z_0, z_1) =
 # \sum_{m_0 \in \mathbb{Z}}
@@ -356,16 +355,16 @@ for label, m_vec, alg, n_val in casimir_cases:
 # z_0^{m_0}\, z_1^{m_{1,1} + m_{1,2}}\,
 # P_{\text{U}(1)}(t; m_0)\, P_{\text{U}(2)}(t; \mathbf{m}_1)\,,
 # $$
-# and verify that the result coincides identically with
+# and verify that the result coincides with
 # `q_tsu3.coulomb_hs(order=2, refined=True)`.
 #
 # > **Muting Coulomb Balance & Refinement `MqtoolsWarning`s**: While the
 # > low-level monopole building blocks (`generate_fluxes`,
 # > `local_monopole_dim_2x`, `mixing_dim_2x`, `delta_contribution`, `prefactor`)
 # > never emit warnings, calling `q.coulomb_hs(...)` (or
-# > `hilbert_series_coulomb_branch`) on an `'Ugly'` or `'Bad'` quiver—or with
-# > `refined=True` on a mixed orthosymplectic-unitary quiver—emits an
-# > `MqtoolsWarning` (`UserWarning`). Pass `warn=False` (e.g.
+# > `hilbert_series_coulomb_branch`) on an `'Ugly'` or `'Bad'` quiver, or with
+# > `refined=True` on a mixed orthosymplectic-unitary quiver, emits an
+# > `MqtoolsWarning` (`UserWarning`). Pass `warn=False` (e.g.,
 # > `q.coulomb_hs(order=2, warn=False)`), wrap loops in
 # > `with mute_warnings():`, or call `set_warnings(False)` to prevent `stderr`
 # > diagnostic output during automated evaluations or database population.
@@ -430,7 +429,7 @@ assert q_ugly_2inst.coulomb_hs(order=2, warn=False)[1] == 6
 # %% [markdown]
 # ## Block 2: Cut-Vertex Decomposition, Branch Grouping & Solver Routing
 #
-# ### 2.1 Solver Routing (`estimate_hs_complexity` — DP vs. Parallel DFS)
+# ### 2.1 Solver Routing (`estimate_hs_complexity`: DP vs. Parallel DFS)
 #
 # Before evaluating the monopole sum, `mqtools` orders gauge nodes via bottom-up
 # degree-1 leaf-peeling (`_order_nodes_for_dp`), enumerates exact Weyl-chamber
@@ -595,10 +594,10 @@ plot_quivers(
 
 
 # %% [markdown]
-# ### 2.3 Manual Cut-Vertex Factorized Evaluation on $T_{[2,1,1]}(\text{SU}(4))$
+# ### 2.3 Manual Cut-Vertex Factorization on $T_{[2,1,1]}[\mathrm{SU}(4)]$
 #
 # Conditioning on the magnetic flux $\mathbf{m}_c$ at the cut-vertex $c$
-# decouples the $B$ branches $\mathcal{B}_1, \dots, \mathcal{B}_B$:
+# decouples the $B$ branches $\mathcal{B}_1, \dots, \mathcal{B}_B$, yielding
 # $$
 # \text{HS}_{\mathcal{C}}(\mathcal{Q}; t, \mathbf{z}) =
 # \sum_{\mathbf{m}_c \in \Gamma_{G_c^\vee} / \mathcal{W}_{G_c}}
@@ -609,15 +608,15 @@ plot_quivers(
 # Z_{\mathcal{B}_\ell}(t, \mathbf{z}_{\mathcal{B}_\ell} \mid \mathbf{m}_c)\,.
 # \tag{6}
 # $$
-# On the framed star quiver $T_{[2,1,1]}(\text{SU}(4)) = \text{U}(1)_0 -
-# \text{U}(2)_1([\text{U}(2)]_3) - \text{U}(1)_2$ (`Quiver("1 - 2([2]) - 1")`),
-# `get_best_cut_vertex` selects the central $\text{U}(2)_1$ node, and
-# `group_isomorphic_branches` groups the two legs `{0, 1}` and `{1, 2}` into a
-# **single** isomorphism class of multiplicity $2$. For each central flux
-# $\mathbf{m}_1 = (m_{1,1}, m_{1,2})$, we evaluate the leg partition function
-# $Z_{\text{leg}}(t, z_0 \mid \mathbf{m}_1)$ on the representative leg `{0, 1}`
-# once and obtain the second leg `{1, 2}` via the isomorphism mapping
-# `{2: 0, 1: 1}`.
+# On the framed star quiver $T_{[2,1,1]}[\mathrm{SU}(4)] = \mathfrak{u}(1)_0 -
+# \mathfrak{u}(2)_1([\mathfrak{u}(2)]_3) - \mathfrak{u}(1)_2$
+# (`Quiver("1 - 2([2]) - 1")`), `get_best_cut_vertex` selects the central
+# $\mathfrak{u}(2)_1$ node, and `group_isomorphic_branches` groups the two legs
+# `{0, 1}` and `{1, 2}` into a **single** isomorphism class of multiplicity $2$.
+# For each central flux $\mathbf{m}_1 = (m_{1,1}, m_{1,2})$, we evaluate the leg
+# partition function $Z_{\text{leg}}(t, z_0 \mid \mathbf{m}_1)$ on the
+# representative leg `{0, 1}` once and obtain the second leg `{1, 2}` via the
+# isomorphism mapping `{2: 0, 1: 1}`.
 
 # %%
 q_star = Quiver("1 - 2([2]) - 1")
@@ -705,15 +704,14 @@ q_star.plot(
 # %% [markdown]
 # ### 2.4 High-Rank Cut-Vertex & Leaf-Peeling DP (`total_bits > 64`)
 #
-# On high-rank tree and star quivers (such as affine $\hat{D}_6$ or multi-node
+# On high-rank tree and star quivers (such as affine $D_6^{(1)}$ or multi-node
 # legs where the cumulative bit-width $\sum_u \lceil \log_2(|\Gamma_u| + 1)
 # \rceil$ exceeds $64$ bits), `mqtools` combines cut-vertex branch decomposition
 # with bottom-up degree-1 leaf-peeling transfer matrices and active-frontier
 # 64-bit key packing (`max_frontier_bits <= 62`). Because each degree-1 leaf is
-# contracted directly into its parent's series table before advancing up the
-# branch, the active DP frontier never accumulates more than the currently open
-# boundary nodes, evaluating high-rank branches in milliseconds without falling
-# back to exponential DFS.
+# contracted into its parent's series table before advancing up the branch, the
+# active DP frontier retains only the open boundary nodes, evaluating high-rank
+# branches in milliseconds without falling back to exponential DFS.
 
 # %%
 q_d6_aff = affine_dynkin_quiver("D6")

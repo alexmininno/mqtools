@@ -15,8 +15,8 @@
 # > ```
 #
 # This tutorial covers the continuous Molien--Weyl contour integration and
-# discrete finite-group projection functions in `mqtools`—without requiring
-# users to import or instantiate any internal container classes:
+# discrete finite-group projection functions in `mqtools` without requiring
+# users to import or instantiate internal container classes:
 #
 # - **Reduced Weyl Haar Measures**: `haar_measure` across abelian, classical,
 #   exceptional, and reductive Lie groups in Bourbaki and Slansky root bases.
@@ -36,7 +36,7 @@
 #
 # Given a graded matter series $\mathcal{I}(\vec{z}; t)$ refined by maximal-
 # torus fugacities $\vec{z} = (z_1, \dots, z_r)$ of a continuous gauge group
-# $G$, projecting onto $G$-invariant operators extracts the unit-torus residue:
+# $G$, projecting onto $G$-invariant operators extracts the unit-torus residue
 # $$
 # \mathrm{HS}_G(t) =
 # \oint_{|z_i|=1} \prod_{i=1}^r \frac{\mathrm{d}z_i}{2\pi i z_i}\,
@@ -48,11 +48,11 @@
 # \prod_{\alpha \in \Phi^+(G)} \left(1 - \vec{z}^{\,\alpha}\right)\,.
 # \tag{1}
 # $$
-# For a finite subgroup $\Gamma \subset \text{U}(N)$ partitioned into conjugacy
-# classes $C \subset \Gamma$ with eigenvalues
+# For a finite subgroup $\Gamma \subset \mathrm{U}(N)$ partitioned into
+# conjugacy classes $C \subset \Gamma$ with eigenvalues
 # $(\lambda_1(g_C), \dots, \lambda_N(g_C))$, projecting onto the
 # $\Gamma$-isotypic component with character $\chi_{\text{irrep}}$ evaluates
-# the finite Molien average:
+# the finite Molien average
 # $$
 # \mathrm{HS}_{\Gamma, \text{irrep}}(t) =
 # \frac{1}{|\Gamma|} \sum_{C \subset \Gamma}
@@ -93,15 +93,15 @@ from mqtools import (
 # weight (Dynkin) coordinates $z_i = e^{\omega_i}$:
 # - **Single-string invocation**: Accepts Cartan labels (`"A2"`, `"B2"`,
 #   `"C2"`, `"D2"`, `"G2"`, `"E6"`) or physics group names (`"U(1)"`,
-#   `"SU(3)"`, `"U(3)"`, `"SO(4)"`, `"SO(5)"`, `"USp(4)"`). For `"U(N)"`,
+#   `"SU(3)"`, `"U(3)"`, `"SO(4)"`, `"SO(5)"`, `"USp(4)"`); for `"U(N)"`,
 #   `variables_list` has length $N$ (`[z_1, ..., z_{N-1}, z_N]` where $z_N$ is
-#   the central $\text{U}(1)$ fugacity) while `measure_series` depends on the
-#   $N-1$ $\text{SU}(N)$ Cartan fugacities.
-# - **Two-argument family invocation**: Accepts
+#   the central $\mathrm{U}(1)$ fugacity) while `measure_series` depends on the
+#   $N-1$ $\mathrm{SU}(N)$ Cartan fugacities.
+# - **Two-argument family & basis options**: Accepts
 #   `haar_measure("SO", rank, epsilon=0 | 1)` where `epsilon=0` selects
-#   $\text{SO}(2r) = D_r$ and `epsilon=1` selects $\text{SO}(2r+1) = B_r$.
-# - **Basis convention**: `slansky=True` permutes the Dynkin coordinates from
-#   Bourbaki to Slansky root numbering.
+#   $\mathrm{SO}(2r) = D_r$ and `epsilon=1` selects $\mathrm{SO}(2r+1) = B_r$,
+#   with `slansky=True` permuting the Dynkin coordinates from Bourbaki to
+#   Slansky root numbering.
 
 # %%
 print("=== 1A. Single-string calls across Cartan and physics notations ===")
@@ -146,10 +146,10 @@ print(f"SU(3) Haar LaTeX            : {haar_measure('SU(3)')[0].to_latex()}")
 # %% [markdown]
 # ### 1.2 Highest-Weight Lookups & Bifundamental Characters (`get_dynkin`)
 #
-# In $3\text{d}\ \mathcal{N}=4$ quiver gauge theories, an edge connecting nodes
+# In 3d $\mathcal{N}=4$ quiver gauge theories, an edge connecting nodes
 # $U$ and $V$ carries a full hypermultiplet
 # $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus (\bar{R}_U \otimes R_V)$
-# with character:
+# with character
 # $$
 # \chi_{\text{hyp}}^{U \times V}(\vec{u}, \vec{v}) =
 # \chi_{R_U}(\vec{u})\, \chi_{\bar{R}_V}(\vec{v})
@@ -161,7 +161,7 @@ print(f"SU(3) Haar LaTeX            : {haar_measure('SU(3)')[0].to_latex()}")
 #   returns the highest-weight Dynkin label list `[a_1, ..., a_r]` for
 #   `"fundamental"`, `"antifundamental"`, or `"adjoint"` representations across
 #   all classical and exceptional families.
-# - `higgs_bifundamental_character` evaluates Eq. (3), supporting both the
+# - `higgs_bifundamental_character` evaluates (3), supporting both the
 #   concise 4-argument shorthand
 #   `higgs_bifundamental_character(u_alg, v_alg, u_fugs, v_fugs)` (where both
 #   endpoints default to `"fundamental"`) and the 6-argument form with explicit
@@ -237,7 +237,7 @@ print("U(3) x U(2) unrefined dimension       :", bif_u3_u2.unrefine())
 # By Schur orthogonality, the multiplicity of the gauge-singlet representation
 # in a tensor product $R_1 \otimes \dots \otimes R_k$ equals the constant term
 # $[\vec{z}^{\,0}]$ of
-# $\Delta_{\text{Haar}}^+(\vec{z}) \prod_{a=1}^k \chi_{R_a}(\vec{z})$:
+# $\Delta_{\text{Haar}}^+(\vec{z}) \prod_{a=1}^k \chi_{R_a}(\vec{z})$, i.e.,
 # $$
 # \dim\!\left(R_1 \otimes \dots \otimes R_k\right)^G =
 # \oint_{|z_i|=1} \prod_{i=1}^r \frac{\mathrm{d}z_i}{2\pi i z_i}\,
@@ -304,12 +304,12 @@ for label, char_prod, meaning in products:
 #   `q.higgs_hs()`), $t_{\text{meson}} = t_{\text{half}}^2$, so bilinear mesons
 #   sit at $t^1$ and $\mathcal{F}$-terms sit at $t^1$ (`vector_power=1`).
 #
-# Because `pe(...)` automatically routes integer-coefficient Laurent
-# polynomials through the fast sparse `PolySeries` engine and returns a
-# `SeriesResult`, we can assemble the complete Molien--Weyl integral using
-# standard `pe(...)` and `.integrate(...)` calls—both for non-abelian SQCD
-# ($\text{SU}(2)$ with $N_f = 4$ and $\text{SU}(3)$ with $N_f = 5$) and for a
-# multi-edge refined quiver (`[1] - 1 - [2]`).
+# Because `pe(...)` routes integer-coefficient Laurent polynomials through the
+# sparse `PolySeries` engine and returns a `SeriesResult`, we can assemble the
+# complete Molien--Weyl integral using standard `pe(...)` and `.integrate(...)`
+# calls, both for non-abelian SQCD ($\mathrm{SU}(2)$ with $N_f = 4$ and
+# $\mathrm{SU}(3)$ with $N_f = 5$) and for a multi-edge refined quiver
+# (`[1] - 1 - [2]`).
 #
 # > **Muting Higgs Branch & Plethystic `MqtoolsWarning`s**: Calling
 # > `q.higgs_hs(...)` (or `hilbert_series_higgs_branch`) on a quiver with a
@@ -317,9 +317,10 @@ for label, char_prod, meaning in products:
 # > Higgsing ($n_H - n_V < 0$), or negative unrefined Taylor coefficients from
 # > subquiver $\mathcal{F}$-term syzygies emits an `MqtoolsWarning`
 # > (`UserWarning`) and returns `None` (while `.pl()` emits an `MqtoolsWarning`
-# > if $c_0 \neq 1$). Pass `warn=False` (e.g. `q.higgs_hs(order=3, warn=False)`)
-# > or wrap batch evaluations in `with mute_warnings():` so database runs record
-# > clean `None` (`null`) values without printing warning lines.
+# > if $c_0 \neq 1$). Pass `warn=False` (e.g.,
+# > `q.higgs_hs(order=3, warn=False)`) or wrap batch evaluations in
+# > `with mute_warnings():` so database runs record clean `None` (`null`)
+# > values without printing warning lines.
 
 # %%
 # 1. Non-abelian SQCD benchmarks: SU(2)-[4] (min. so_8 orbit) and SU(3)-[5]
@@ -379,8 +380,8 @@ print(
     hs_sqed3_manual == hs_sqed3_kernel,
 )
 
-# Incompletely Higgsed quivers (such as SU(3) - [2], n_H - n_V = -2 < 0) return
-# None; warn=False or mute_warnings() silences the diagnostic warning cleanly:
+# Quivers not Higgsed in full (such as SU(3) - [2], n_H - n_V = -2 < 0) return
+# None; warn=False or mute_warnings() silences the diagnostic warning:
 assert Quiver("SU(3) - [2]").higgs_hs(order=2, warn=False) is None
 with mute_warnings():
     assert Quiver("SU(3) - [2]").higgs_hs(order=2) is None
@@ -407,19 +408,16 @@ plot_quivers(
 # the flavor node's torus fugacities in `hs.node_fugacities[node_id]`.
 #
 # Calling `hs.integrate(group, fugacities=node_id, vector_factor=True)` gauges
-# that flavor node directly on the series, multiplying by
+# that flavor node on the series, multiplying by
 # $\mathrm{PE}[-\chi_{\text{adj}}^G\, t^{p_{\text{vec}}}]\,
 # \Delta_{\text{Haar}}^+$
-# and integrating out the node's fugacities. Physically, this coincides with
-# converting the flavor node into a gauge node via
-# `q.unframe(decouple_node=node_id)` (the inverse of `q.frame(node_id)`).
-#
-# Both `hs.integrate` and `integrate_series` accept flexible `fugacities`
-# specifications:
-# - An integer node index `fugacities=0` (or list `[0, 2]`), looked up in
-#   `hs.node_fugacities`.
-# - A comma/space-separated string `"xf0"` or `"yf0_1, xf0"`.
-# - A symbol or list of symbols `[xf0]`.
+# and integrating out the node's fugacities. In quiver terms, this operation
+# coincides with promoting the flavor node into a gauge node via
+# `q.unframe(decouple_node=node_id)` (the inverse of `q.frame(node_id)`). Both
+# `hs.integrate` and `integrate_series` accept `fugacities` as an integer node
+# index `0` (or list `[0, 2]` looked up in `hs.node_fugacities`), a
+# comma/space-separated string `"xf0"` or `"yf0_1, xf0"`, or a list of symbols
+# `[xf0]`.
 
 # %%
 print("=== 3.1A. Gauging U(1) Flavor Node: [1] - 2 - [3] -> 1 - 2 - [3] ===")
@@ -491,51 +489,44 @@ plot_quivers(
 # > **Important Distinction: Three Types of Discrete Gauging in `mqtools`**
 # >
 # > Before projecting series over finite groups $\Gamma$, note how `mqtools`
-# > distinguishes three physically different discrete quotient operations:
+# > distinguishes three physically distinct discrete quotient operations:
 # > 1. **Flavor / Higgs-Branch Molien Projection (`hs.integrate(group, ...)` /
 # >    `integrate_series(...)`, Sections 3.2--3.3 below)**: Acts on a refined
 # >    Hilbert or character series $\mathcal{I}(\vec{z}; t)$ by substituting the
-# >    eigenvalues $(\lambda_1(g), \dots, \lambda_N(g))$ of $g \in \Gamma$
-# >    $\subset G_F$ into the flavor fugacities $\vec{z}$ and averaging via
-# >    Eq. (2).
+# >    eigenvalues $(\lambda_1(g), \dots, \lambda_N(g))$ of $g \in \Gamma
+# >    \subset G_F$ into the flavor fugacities $\vec{z}$ and averaging via (2).
 # > 2. **Coulomb-Branch Charge-Conjugation `discrete_gauging`
-# >    (`q.coulomb_hs(..., discrete_gauging=...)`, Tutorial 06 Block 4.3)**:
+# >    (`q.coulomb_hs(..., discrete_gauging=...)`, Tutorial 16)**:
 # >    Acts inside the Coulomb-branch monopole formula by gauging a simultaneous
 # >    $\mathbb{Z}_2$ charge conjugation $m_u \mapsto -m_u$ on specified unitary
 # >    gauge nodes (folding their magnetic chambers to $m_{u,a} \ge 0$ with
-# >    $B/C/BC$ Casimir factors) and reflection on an attached flavor node.
+# >    $B/C/BC$ Casimir factors).
 # > 3. **Quiver Automorphism Wreathing (`q.wreathed_hs(subgroup, ...)`,
-# >    Tutorial 06 Blocks 1--4)**: Gauges a graph permutation group
+# >    Tutorial 07)**: Gauges a graph permutation group
 # >    $\Gamma \le \operatorname{Aut}(\mathcal{Q})$ permuting identical quiver
 # >    nodes and edges on either the Coulomb or Higgs branch.
 #
 # Under the McKay correspondence, quotienting a free hypermultiplet
 # $\mathbb{C}^2$ with coordinate ring $\mathrm{PE}[(z_1 + z_2)\, t]$ by a
-# finite subgroup $\Gamma \subset \text{SU}(2)$ produces an ADE du Val Klein
+# finite subgroup $\Gamma \subset \mathrm{SU}(2)$ produces an ADE du Val Klein
 # surface singularity $\mathbb{C}^2 / \Gamma$:
 # - **Abelian cyclic groups** (`"Zn"`, `"Z_n"`, or direct products
-#   `"Z2 x Z2"`):
-#   - With `representation="torus"` on a single $\text{SU}(2)$ Cartan fugacity
-#     $z_1$ in $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$, $g_k \in \mathbb{Z}_n$ acts
-#     by $z_1 \mapsto e^{2\pi i k / n} z_1$, projecting onto
-#     $\mathbb{C}^2 / \mathbb{Z}_n$ ($A_{n-1}$ singularity $u v = w^n$).
-#   - With `representation="fundamental"` on $k$ fugacities for
-#     `"Zn_1 x ... x Zn_k"`, each factor averages over its $n_j$-th roots of
-#     unity independently.
-# - **Non-abelian binary polyhedral subgroups of $\text{SU}(2)$**:
-#   - `"BDn"` / `"Dic_n"` (binary dihedral group of order $4n$, $D_{n+2}$
-#     singularity; e.g., `"BD2"` $= Q_8$ for $D_4$ and `"BD4"` for $D_6$).
-#   - `"BT"` / `"2T"` (binary tetrahedral group of order 24, $E_6$
-#     singularity).
-#   - `"BO"` / `"2O"` (binary octahedral group of order 48, $E_7$ singularity).
-#   - `"BI"` / `"2I"` (binary icosahedral group of order 120, $E_8$
-#     singularity).
-#   - When 2 fugacities `[z_1, z_2]` are passed to
-#     $\mathrm{PE}[(z_1 + z_2)\, t]$, `integrate_series` substitutes the
-#     fundamental $\mathbf{2}$ eigenvalues $(\lambda_1, \lambda_2)$ directly;
-#     when 1 Cartan fugacity `[z_1]` is passed to
-#     $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$, `representation="fundamental"`
-#     substitutes $z_1 \mapsto \lambda_1$.
+#   `"Z2 x Z2"`): With `representation="torus"` on a single $\mathrm{SU}(2)$
+#   Cartan fugacity $z_1$ in $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$,
+#   $g_k \in \mathbb{Z}_n$ acts by $z_1 \mapsto e^{2\pi i k / n} z_1$ to project
+#   onto $\mathbb{C}^2 / \mathbb{Z}_n$ ($A_{n-1}$ singularity $u v = w^n$),
+#   whereas `representation="fundamental"` on $k$ fugacities for
+#   `"Zn_1 x ... x Zn_k"` averages each factor over its $n_j$-th roots of unity.
+# - **Non-abelian binary polyhedral subgroups of $\mathrm{SU}(2)$**: Built-in
+#   aliases cover `"BDn"` / `"Dic_n"` (binary dihedral of order $4n$, $D_{n+2}$
+#   singularity; e.g., `"BD2"` $= Q_8$ for $D_4$ and `"BD4"` for $D_6$), `"BT"`
+#   / `"2T"` (binary tetrahedral of order $24$, $E_6$), `"BO"` / `"2O"` (binary
+#   octahedral of order $48$, $E_7$), and `"BI"` / `"2I"` (binary icosahedral of
+#   order $120$, $E_8$). Passing two fugacities `[z_1, z_2]` to
+#   $\mathrm{PE}[(z_1 + z_2)\, t]$ substitutes the fundamental $\mathbf{2}$
+#   eigenvalues $(\lambda_1, \lambda_2)$, whereas passing one Cartan fugacity
+#   `[z_1]` to $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$ with
+#   `representation="fundamental"` substitutes $z_1 \mapsto \lambda_1$.
 
 # %%
 c2_fund = pe("(z_1 + z_2) * t", order=12)
@@ -579,20 +570,20 @@ print("C^2 / (Z2 x Z2) HS:", hs_z2xz2, "| PL:", hs_z2xz2.pl())
 # %% [markdown]
 # ### 3.3 Permutation Gauging ($S_n, \text{Alt}_n$) & Isotypic Projections
 #
-# Beyond $\text{SU}(2)$ subgroups, `integrate_series` and `hs.integrate`
+# Beyond $\mathrm{SU}(2)$ subgroups, `integrate_series` and `hs.integrate`
 # support:
 # 1. **Built-in permutation groups** `"Sn"` / `"Sym(n)"` and alternating groups
 #    `"Alt_n"` / `"Alt(n)"` acting on $n$ variables $(z_1, \dots, z_n)$ via
 #    cycle-type eigenvalue partitions (ordered from identity $[1^n]$ to
 #    $n$-cycle $[n]$).
 # 2. **Custom `conjugacy_classes`**: Any finite matrix group
-#    $\Gamma \subset \text{GL}(N, \mathbb{C})$ specified as a list of
+#    $\Gamma \subset \mathrm{GL}(N, \mathbb{C})$ specified as a list of
 #    `(class_size, [eig_1, ..., eig_N])` tuples.
 # 3. **Non-trivial isotypic projection (`irrep_chi`)**: Passing the character
 #    values `irrep_chi=[chi(g_1), ..., chi(g_k)]` projects onto the
-#    $\Gamma$-isotypic component $\mathcal{H}_{\text{irrep}}$ via Eq. (2). By
+#    $\Gamma$-isotypic component $\mathcal{H}_{\text{irrep}}$ via (2). By
 #    completeness of irreducible characters, weighting each isotypic series by
-#    $\dim(\text{irrep})$ recovers the unprojected parent series:
+#    $\dim(\text{irrep})$ recovers the unprojected parent series,
 #    $$
 #    \sum_{\rho \in \widehat{\Gamma}}
 #    \dim(\rho)\, \mathrm{HS}_{\Gamma, \rho}(t)

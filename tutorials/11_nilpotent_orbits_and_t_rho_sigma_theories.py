@@ -18,14 +18,14 @@
 #
 # Nilpotent orbits $\mathcal{O}_e = G_{\mathbb{C}} \cdot e \subset \mathfrak{g}$
 # of a complex semisimple Lie algebra $\mathfrak{g}$ govern both the algebraic
-# stratification of Higgs and Coulomb branches in $3\text{d}\ \mathcal{N}=4$
+# stratification of Higgs and Coulomb branches in 3d $\mathcal{N}=4$
 # gauge theories and the classification of half-BPS Gaiotto--Witten boundary
-# conditions of $4\text{d}\ \mathcal{N}=4$ super Yang--Mills theory. Every
+# conditions of 4d $\mathcal{N}=4$ super Yang--Mills theory. Every
 # orbit $\mathcal{O}_e$ is a holomorphic symplectic manifold equipped with the
 # Kostant--Kirillov--Souriau form, so its complex dimension
 # $$\dim_{\mathbb{C}}\mathcal{O}_e = \dim \mathfrak{g}
-# - \dim \mathfrak{c}_{\mathfrak{g}}(e)$$
-# is even and its hyper-Kähler (quaternionic) dimension is
+# - \dim \mathfrak{c}_{\mathfrak{g}}(e)\,,$$
+# is even and its hyperkähler (quaternionic) dimension is
 # $$\dim_{\mathbb{H}}\mathcal{O}_e
 # = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{O}_e\,.$$
 #
@@ -34,7 +34,7 @@
 # $\lambda = [\lambda_1, \dots, \lambda_k]$
 # of the defining vector dimension $N$ subject to bilinear-form parity rules,
 # with closed-form complex dimensions expressed through the conjugate partition
-# $\lambda^T$:
+# $\lambda^T$ as
 #
 # $$\begin{equation}
 # \begin{aligned}
@@ -51,9 +51,9 @@
 # \end{equation}$$
 #
 # In $\mathfrak{so}_{4k}$ ($D_{2k}$), any *very-even* partition (all parts
-# $\lambda_j$ even, each necessarily appearing with even multiplicity) splits
-# under $\mathrm{SO}(4k)$ into two distinct chiral spinor orbits $\lambda^I$
-# and $\lambda^{II}$ fused only by the disconnected reflection in
+# $\lambda_j$ even, each appearing with even multiplicity) splits under
+# $\mathrm{SO}(4k)$ into two distinct chiral spinor orbits $\lambda^I$ and
+# $\lambda^{II}$ fused only by the disconnected reflection in
 # $\mathrm{O}(4k) \setminus \mathrm{SO}(4k)$. For exceptional Lie algebras
 # ($G_2, F_4, E_6, E_7, E_8$), orbits are indexed by Bala--Carter labels
 # specifying the minimal Levi subalgebra in which $e$ is distinguished.
@@ -132,7 +132,7 @@ assert mqtools.identify_nilpotent_orbit("E6", 0)[0].label == "0"
 # \mathfrak{g}$ and the resulting orbit dimension from branching
 # $\operatorname{adj}(\mathfrak{g}) \big|_{\mathfrak{sl}_2} \simeq
 # \bigoplus_{a=1}^m V_{j_a}$ (where $V_j$ has $\mathfrak{sl}_2$ highest weight
-# $j \in \mathbb{Z}_{\ge 0}$ and dimension $j + 1$) satisfy:
+# $j \in \mathbb{Z}_{\ge 0}$ and dimension $j + 1$) satisfy
 #
 # $$\begin{equation}
 # P_{\mathfrak{sl}_2} = (\mathbf{A}^{-1}\mathbf{d})^T, \qquad
@@ -143,10 +143,10 @@ assert mqtools.identify_nilpotent_orbit("E6", 0)[0].label == "0"
 # \end{equation}$$
 #
 # Every $\mathfrak{sl}_2$ multiplet $V_{j_a}$ inside
-# $\operatorname{adj}(\mathfrak{g})$
-# contributes precisely one highest-weight vector to $\ker(\operatorname{ad}_e)
-# = \mathfrak{c}_{\mathfrak{g}}(e)$, providing an independent representation-
-# theoretic cross-check of Eq. (1) and the Bala--Carter dimension tables.
+# $\operatorname{adj}(\mathfrak{g})$ contributes one highest-weight vector to
+# $\ker(\operatorname{ad}_e) = \mathfrak{c}_{\mathfrak{g}}(e)$, providing an
+# independent representation-theoretic cross-check of (1) and the Bala--Carter
+# dimension tables.
 
 # %%
 # 1. Weighted Dynkin diagrams: classical spinor branches and Bourbaki vs Slansky
@@ -204,7 +204,7 @@ assert orb_e6_a2.dim_from_branching(slansky=True) == 42
 # Closure inclusions $\overline{\mathcal{O}}_\mu \subset
 # \overline{\mathcal{O}}_\lambda$ among classical nilpotent orbits follow the
 # dominance partial order $\lambda \ge \mu$, defined by comparing all prefix
-# sums:
+# sums,
 #
 # $$\begin{equation}
 # \lambda \ge \mu \quad \Longleftrightarrow \quad
@@ -224,7 +224,7 @@ assert orb_e6_a2.dim_from_branching(slansky=True) == 42
 # \mathcal{P}(\mathfrak{g}^\vee)$ maps orbits of $\mathfrak{g}$ to *special*
 # orbits of the Langlands dual algebra $\mathfrak{g}^\vee$ (plus the self-dual
 # orientifold variant $\mathrm{USp}'(2n)$ of Cremonesi, Ferlito, Hanany, and
-# Zaffaroni):
+# Zaffaroni) via
 #
 # $$\begin{equation}
 # \begin{aligned}
@@ -309,13 +309,13 @@ assert sum(1 for o in orbs_e6 if o.is_special) == 18  # 18 of 21 E6 orbits
 # $\rho = [\rho_1, \dots, \rho_{\ell'}]$) and D5-branes (linking pattern
 # $\sigma = [\sigma_1, \dots, \sigma_\ell]$, with transpose $\hat{\sigma} =
 # \sigma^T = [\hat{\sigma}_1, \dots, \hat{\sigma}_{\hat{\ell}}]$), the theory
-# $T_\rho^\sigma[\mathrm{SU}(N)]$ flows in the infrared to a non-empty
-# $3\text{d}\ \mathcal{N}=4$ SCFT if and only if the Hanany--Witten $s$-rule
+# $T_\rho^\sigma[\mathrm{SU}(N)]$ flows in the infrared to a non-empty 3d
+# $\mathcal{N}=4$ SCFT if and only if the Hanany--Witten $s$-rule
 # $\sigma^T > \rho$ holds (or a trivial $0$-dimensional theory when
 # $\sigma^T = \rho$). Indexing intervals $j = 1, \dots, \ell' - 1$ from the
 # flavor (head) end toward the tail (ordered tail-to-head in the resulting
 # `Quiver` object returned by `t_su`), its linear unitary quiver has gauge ranks
-# $N_j$ and fundamental flavor multiplicities $M_j$:
+# $N_j$ and fundamental flavor multiplicities $M_j$ given by
 #
 # $$\begin{equation}
 # N_j = \sum_{k=j+1}^{\ell'} \rho_k
@@ -326,11 +326,11 @@ assert sum(1 for o in orbs_e6 if o.is_special) == 18  # 18 of 21 E6 orbits
 # \tag{5}
 # \end{equation}$$
 #
-# Every non-empty $T_\rho^\sigma[\mathrm{SU}(N)]$ quiver is *good* in the
+# Every non-empty $T_\rho^\sigma[\mathrm{SU}(N)]$ quiver is `"Good"` in the
 # Gaiotto--Witten sense ($e_j = N_{j-1} + N_{j+1} + M_j - 2N_j =
 # \rho_j - \rho_{j+1} \ge 0$). Its Coulomb and Higgs branches are transverse
 # Slodowy slices inside nilpotent orbit closures of $\mathfrak{sl}_N$,
-# exchanged under $3\text{d}$ mirror symmetry $\rho \leftrightarrow \sigma$:
+# exchanged under 3d mirror symmetry $\rho \leftrightarrow \sigma$, namely
 #
 # $$\begin{equation}
 # \mathcal{M}_{\mathcal{C}}\!\left(T_\rho^\sigma[\mathrm{SU}(N)]\right)
@@ -421,7 +421,7 @@ assert hs_cb_mir == hs_hb_e
 # $B$-partition of $2n+1$ and $\rho$ is a $C$-partition of $2n$, and vice versa
 # for $G = \mathrm{USp}(2n)$). Let $[x]_+$, $[x]_{\tilde{+}}$, and $[x]_-$
 # denote the three integer parity-rounding maps implemented by `r_o_even`,
-# `r_o_odd`, and `r_usp`:
+# `r_o_odd`, and `r_usp`, defined by
 #
 # $$\begin{equation}
 # [x]_+ = \min\{2m \in 2\mathbb{Z} : 2m \ge x\}, \quad
@@ -433,7 +433,7 @@ assert hs_cb_mir == hs_hb_e
 # Writing $\hat{\sigma} = \sigma^T$ and indexing intervals $j \ge 1$ from the
 # flavor end toward the tail, the alternating gauge ranks $N_j$ and
 # opposite-type flavor ranks $M_j = \hat{\sigma}_j - \hat{\sigma}_{j+1}$ take a
-# unified form across all four orthosymplectic families:
+# unified form across all four orthosymplectic families,
 #
 # $$\begin{equation}
 # N_j = \left[\delta_j + \sum_{k=j+1}^{\ell'} \rho_k\right]_{\epsilon_j}
@@ -442,23 +442,23 @@ assert hs_cb_mir == hs_hb_e
 # \end{equation}$$
 #
 # where $(\delta_j, \epsilon_j)$ alternates between odd and even $j$: $(0, -)$
-# on odd $\mathrm{USp}$ slots and $(0, +)$ on even $\mathrm{SO}$ slots for
-# $\mathrm{SO}(2n)$; $(+1, -)$ on odd $\mathrm{USp}$ slots and
-# $(+1, \tilde{+})$ on even $\mathrm{SO}$ slots for $\mathrm{SO}(2n+1)$;
-# $(0, +)$ on odd $\mathrm{SO}$ slots and $(0, -)$ on even $\mathrm{USp}$ slots
-# for $\mathrm{USp}(2n)$; and $((1 \text{ if } \ell' \text{ even else } 0),
-# \tilde{+})$ on odd $\mathrm{SO}$ slots and $(0, -/+)$ on even $\mathrm{USp}$
-# slots for $\mathrm{USp}'(2n)$. Unlike the
-# unitary family, generic $T^\sigma[\mathrm{SO}(2n+1)]$ and
-# $T_\rho^\sigma[\mathrm{USp}'(2n)]$ quivers contain underbalanced (*bad*)
-# orthogonal nodes ($e_{\mathrm{SO}(k)} = N_f - k + 1 < 0$).
+# on odd $\mathfrak{usp}$ slots and $(0, +)$ on even $\mathfrak{so}$ slots for
+# $\mathrm{SO}(2n)$; $(+1, -)$ on odd $\mathfrak{usp}$ slots and
+# $(+1, \tilde{+})$ on even $\mathfrak{so}$ slots for $\mathrm{SO}(2n+1)$;
+# $(0, +)$ on odd $\mathfrak{so}$ slots and $(0, -)$ on even $\mathfrak{usp}$
+# slots for $\mathrm{USp}(2n)$; and $((1 \text{ if } \ell' \text{ even else }
+# 0), \tilde{+})$ on odd $\mathfrak{so}$ slots and $(0, -/+)$ on even
+# $\mathfrak{usp}$ slots for $\mathrm{USp}'(2n)$. Unlike the unitary family,
+# generic $T^\sigma[\mathrm{SO}(2n+1)]$ and
+# $T_\rho^\sigma[\mathrm{USp}'(2n)]$ quivers contain underbalanced (`"Bad"`)
+# orthogonal nodes ($e_{\mathfrak{so}(k)} = N_f - k + 1 < 0$).
 #
 # > **Muting `'Bad'` / `'Ugly'` & Incomplete-Higgsing `MqtoolsWarning`s**:
-# > Evaluating `coulomb_hs` on bad/ugly $T_\rho^\sigma[G]$ quivers (such as
-# > $T[\mathrm{SO}(5)]$ or $T[\mathrm{USp}'(4)]$) or calling `dim_hb` /
-# > `higgs_hs` on incompletely Higgsed partition pairs ($n_H - n_V < 0$, which
+# > Evaluating `coulomb_hs` on `"Bad"`/`"Ugly"` $T_\rho^\sigma[G]$ quivers (such
+# > as $T[\mathrm{SO}(5)]$ or $T[\mathrm{USp}'(4)]$) or calling `dim_hb` /
+# > `higgs_hs` on partition pairs not Higgsed in full ($n_H - n_V < 0$, which
 # > returns `None`) emits `mqtools.MqtoolsWarning` (`UserWarning`). Pass
-# > `warn=False` (e.g. `q.coulomb_hs(order=2, warn=False)`,
+# > `warn=False` (e.g., `q.coulomb_hs(order=2, warn=False)`,
 # > `mqtools.dim_hb(q, warn=False)`) or wrap partition sweeps in
 # > `with mqtools.mute_warnings():` so batch catalog builders record clean
 # > `SeriesResult` / `None` entries with zero `stderr` output.
@@ -523,9 +523,9 @@ mqtools.plot_quivers(
 # %% [markdown]
 # ## 6. Orthosymplectic 3d Mirror Symmetry, Magnetic Lattices & $\mathrm{USp}'$
 #
-# Under S-duality of Type IIB orientifold brane configurations, $3\text{d}$
+# Under S-duality of Type IIB orientifold brane configurations, 3d
 # mirror symmetry exchanges $\rho \leftrightarrow \sigma$ while mapping $G$ to
-# its Langlands dual $G^\vee$:
+# its Langlands dual $G^\vee$, i.e.,
 #
 # $$\begin{equation}
 # T_\rho^\sigma[\mathrm{SO}(2n)] \longleftrightarrow
@@ -549,7 +549,7 @@ mqtools.plot_quivers(
 # the Higgs branch of $T_\rho^\sigma[\mathrm{USp}'(2n)]$ with $\mathrm{O}(N_j)$
 # orthogonal gauge factors coincides with that of
 # $T_{\tilde{\rho}}^\sigma[\mathrm{USp}(2n)]$, where $\tilde{\rho} =
-# (\rho \sqcup \{1\})_B$ is a $B$-partition of $2n + 1$:
+# (\rho \sqcup \{1\})_B$ is a $B$-partition of $2n + 1$, so that
 #
 # $$\begin{equation}
 # \mathcal{M}_{\mathcal{H}}\!\left(
@@ -566,10 +566,10 @@ mqtools.plot_quivers(
 #
 # Because $\mathrm{O}(2m+1) \cong \mathrm{SO}(2m+1) \times \mathbb{Z}_2$ where
 # $-I_{2m+1}$ acts by $-1$ on vector half-hypermultiplets ($t^{1/2} \mapsto
-# -t^{1/2}$) and trivially on $\mathfrak{so}_{2m+1}$, projecting the
+# -t^{1/2}$) and leaves $\mathfrak{so}_{2m+1}$ invariant, projecting the
 # $\mathrm{SO}(2m+1)$ Higgs series onto integer powers of $t$ isolates the
-# exact $\mathrm{O}(2m+1)$-invariant coordinate ring while the half-integer
-# terms expose the $\mathbb{Z}_2$-odd $\epsilon$-baryon multiplets.
+# $\mathrm{O}(2m+1)$-invariant coordinate ring while the half-integer terms
+# expose the $\mathbb{Z}_2$-odd $\varepsilon$-baryon multiplets.
 
 # %%
 # 1. Self-dual SO(6) mirror pair & SO vs Spin magnetic lattices

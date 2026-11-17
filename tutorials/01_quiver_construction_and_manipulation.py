@@ -15,10 +15,10 @@
 # > ```
 #
 # Every public class and function in `mqtools` is hoisted to the root namespace
-# `mqtools/__init__.py`. You never need to memorize internal submodule paths.
-# A single top-level preamble—`import mqtools as mq` together with
-# `from mqtools import Quiver, QuiverNode, ...`—suffices across scripts and
-# notebooks, much like standard workflows in NumPy or SymPy.
+# `mqtools/__init__.py`, so internal submodule paths are unnecessary. A single
+# top-level preamble (`import mqtools as mq` together with `from mqtools import
+# Quiver, QuiverNode, ...`) suffices across scripts and notebooks, much like
+# standard workflows in NumPy or SymPy.
 
 # %%
 # Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
@@ -41,18 +41,19 @@ from mqtools import (
 #
 # ### 1.1 `QuiverNode` Algebras, Cartan Ranks $r$, and Defining Dimensions $N$
 #
-# In $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories, each vertex carries a
-# gauge or flavor group belonging to one of four classical families:
-# $\text{U}(N)$, $\text{SU}(N)$, $\text{SO}(N)$, or $\text{USp}(2r)$. Within
-# `QuiverNode`, the Cartan rank $r$ (`node.rank`) and the defining
-# representation dimension $N$ (`node.N`) obey
+# In 3d $\mathcal{N}=4$ quiver gauge theories, each vertex carries a Lie
+# algebra $\mathfrak{g}_v$ together with a global group form
+# (`node.global_form`, such as $\mathrm{U}(N)$, $\mathrm{SU}(N)$,
+# $\mathrm{SO}(N)$, or $\mathrm{USp}(2r)$). Within `QuiverNode`, the Cartan
+# rank $r$ (`node.rank`) and the defining representation dimension $N$
+# (`node.N`) obey
 # $$
 # N = \begin{cases}
-# r, & \mathfrak{g} = \text{U}(r), \\
-# r + 1, & \mathfrak{g} = \text{SU}(r+1), \\
-# 2r + \epsilon, & \mathfrak{g} = \text{SO}(2r+\epsilon),
-#   \quad \epsilon \in \{0, 1\}, \\
-# 2r, & \mathfrak{g} = \text{USp}(2r).
+# r\,, & \mathfrak{g} = \mathfrak{u}(r)\,, \\
+# r + 1\,, & \mathfrak{g} = \mathfrak{su}(r+1)\,, \\
+# 2r + \varepsilon\,, & \mathfrak{g} = \mathfrak{so}(2r+\varepsilon)\,,
+#   \quad \varepsilon \in \{0, 1\}\,, \\
+# 2r\,, & \mathfrak{g} = \mathfrak{usp}(2r)\,.
 # \end{cases}
 # \tag{1}
 # $$
@@ -103,32 +104,33 @@ print(
 # ### 1.2 Star, Non-Star, and Looped Quivers via `Quiver(node_list, edges_list)`
 #
 # The constructor `Quiver(node_list, edges_list)` accepts heterogeneous node
-# lists mixing integers (cast to gauge $\text{U}(N)$ nodes), string tokens
+# lists mixing integers (cast to gauge $\mathfrak{u}(N)$ nodes), string tokens
 # (`"SO(4)"`, `"USp(2)"`, `"[3]"`), dictionaries, and `QuiverNode` objects.
 # Edges are specified as unweighted pairs `(u, v)`, multiplicity-weighted
 # triples `(u, v, w)`, self-loops `(u, u, w)` for adjoint or antisymmetric
 # hypermultiplets, or directed charge pairs `(u, v, (q_u, q_v))`.
 #
 # We construct four benchmark families here:
-# 1. **Unitary Affine $E_6$ ($\hat{E}_6$)**: The $3\text{d}$ mirror of the
-#    rank-$1$ $E_6$ Minahan--Nemeschansky SCFT, with
+# 1. **Unitary Affine $E_6$ ($E_6^{(1)}$)**: The 3d mirror of the rank-$1$
+#    $E_6$ Minahan--Nemeschansky SCFT, with
 #    $\dim_{\mathbb{H}}\mathcal{M}_C = \dim_{\mathbb{H}}\mathcal{M}_H = 11$ and
 #    $\mathcal{M}_C = \overline{\mathcal{O}}_{\min}^{\mathfrak{e}_6}$.
 # 2. **Pure Orthosymplectic $E_6$**: The $8$-node star-shaped orthosymplectic
-#    quiver with a central $\text{USp}(4)$ node, two
-#    $\text{SO}(4)-\text{USp}(2)-\text{SO}(2)$ legs, and one $\text{SO}(2)$ leg.
+#    quiver with a central $\mathfrak{usp}(4)$ node, two
+#    $\mathfrak{so}(4)-\mathfrak{usp}(2)-\mathfrak{so}(2)$ legs, and one
+#    $\mathfrak{so}(2)$ leg.
 # 3. **Mixed Unitary--Orthosymplectic $E_6$**: Both the $8$-node star
-#    realization (replacing the $\text{SO}(2)$ leg on $\text{USp}(4)$ by
-#    $\text{U}(1)$) and the $4$-node folded realization
-#    $$\text{SO}(2) - \text{USp}(2) - \text{USp}(4)\text{@}
-#    \stackrel{(2,1)}{\sim} \text{U}(1)$$
-#    featuring an antisymmetric loop on $\text{USp}(4)$ and a charge-$(2,1)$
-#    hypermultiplet to $\text{U}(1)$.
-# 4. **Unitary Affine $D_5$ ($\hat{D}_5$) and the ADHM Quiver**: The $6$-node
-#    non-star-shaped $\hat{D}_5$ quiver with two trivalent $\text{U}(2)$
+#    realization (replacing the $\mathfrak{so}(2)$ leg on $\mathfrak{usp}(4)$ by
+#    $\mathfrak{u}(1)$) and the $4$-node folded realization
+#    $$\mathfrak{so}(2) - \mathfrak{usp}(2) - \mathfrak{usp}(4)\text{@}
+#    \stackrel{(2,1)}{\sim} \mathfrak{u}(1)\,,$$
+#    featuring an antisymmetric loop on $\mathfrak{usp}(4)$ and a charge-$(2,1)$
+#    hypermultiplet to $\mathfrak{u}(1)$.
+# 4. **Unitary Affine $D_5$ ($D_5^{(1)}$) and the ADHM Quiver**: The $6$-node
+#    non-star-shaped $D_5^{(1)}$ quiver with two trivalent $\mathfrak{u}(2)$
 #    junctions ($\dim_{\mathbb{H}}\mathcal{M}_C = 7$,
 #    $\mathcal{M}_C = \overline{\mathcal{O}}_{\min}^{\mathfrak{so}(10)}$),
-#    paired with the $\text{U}(k)$ ADHM instanton quiver carrying an adjoint
+#    paired with the $\mathfrak{u}(k)$ ADHM instanton quiver carrying an adjoint
 #    loop `(0, 0, 1)`.
 
 # %%
@@ -217,10 +219,10 @@ plot_quivers(
 )
 
 # %% [markdown]
-# > **Exotic Gauge Groups and Generalized Matter**: For $\text{Spin}(N)$,
-# > disconnected $\text{O}^{\pm}(N)$ and $\text{Pin}^{\pm}(N)$ global forms,
-# > exceptional $\text{G}_2, \text{F}_4, \text{E}_{6,7,8}$ gauge nodes,
-# > higher-representation matter (`add_matter`, `@asym`, `@sym`, `@det`),
+# > **Exotic Gauge Groups and Generalized Matter**: For $\mathrm{Spin}(N)$,
+# > disconnected $\mathrm{O}^{\pm}(N)$ and $\mathrm{Pin}^{\pm}(N)$ global forms,
+# > exceptional $\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_{6,7,8}$ gauge
+# > nodes, higher-representation matter (`add_matter`, `@asym`, `@sym`, `@det`),
 # > parallel signed edges, and $k$-leg `hyperedges`, see **Tutorial 16**.
 #
 # ## Block 2: Adjacency Matrix Construction and Round-Trip Mutation
@@ -307,8 +309,8 @@ plot_quivers(
 #   `=m=` (multiplicity $m$), and `~q~` (charge-$(q,1)$ hypermultiplet).
 # - Self-loops: `@` (single loop), `@m` ($m$ loops), or explicit representation
 #   qualifiers `@adj`, `@asym`, `@sym`, `@det` (with optional multiplicity
-#   `@2adj` or `@adj2`, distinguishing $\mathrm{Sym}^2(\mathbf{2r})$ adjoint vs
-#   $\Lambda^2(\mathbf{2r})$ antisymmetric matter on $\mathrm{USp}(2r)$).
+#   `@2adj` or `@adj2`, distinguishing $\mathrm{Sym}^2(\mathbf{2r})$ adjoint
+#   from $\Lambda^2(\mathbf{2r})$ antisymmetric matter on $\mathfrak{usp}(2r)$).
 # - Inline flavor attachments: `node([flavor])` attaches a square flavor node
 #   to `node` along the spine.
 
@@ -384,8 +386,8 @@ plot_quivers(
 #   central node and outward leg lists.
 # - `Quiver.star_quiver(partitions, central_node_type=...)` and
 #   `mq.star_quiver(...)`: Star-shaped quivers formed by gauging
-#   $T_{\rho^{(i)}}[G]$ tails at a central $\text{U}$, $\text{SO}$, or
-#   $\text{USp}$ node.
+#   $T_{\rho^{(i)}}[G]$ tails at a central $G_{\text{hub}} \in
+#   \{\mathrm{U}(N), \mathrm{SO}(N), \mathrm{USp}(2n)\}$ hub.
 # - `Quiver.affine(...)` / `mq.affine_dynkin_quiver(...)` and
 #   `Quiver.from_dynkin(...)` / `mq.dynkin_quiver(...)`: Finite and affine
 #   Dynkin quivers with optional rank scaling $k$.
@@ -547,11 +549,12 @@ print("Node labels via iter:", [nd.label for nd in q_str_e6_os_framed])
 # - `q.unframe(decouple_node=None)` supports two physical operations:
 #   1. Passing an explicit flavor index `decouple_node=idx` promotes that
 #      individual flavor node into a gauge node.
-#   2. Calling `q.unframe()` with `decouple_node=None` collapses all flavor
-#      nodes $f \in V_F$ into a single decoupled center-of-mass $\text{U}(1)$
-#      gauge node with rescaled edge weights
+#   2. Calling `q.unframe()` with `decouple_node=None` collapses all unitary
+#      flavor nodes $f \in V_F$ via Crawley--Boevey's rule into a single
+#      decoupled center-of-mass $\mathrm{U}(1)$ gauge node with rescaled edge
+#      weights
 #      $$
-#      w_{\text{U}(1), g} = \sum_{f \in V_F} w_{f, g}\, N_f.
+#      w_{\text{U}(1), g} = \sum_{f \in V_F} w_{f, g}\, N_f\,.
 #      \tag{2}
 #      $$
 # - `q.drop_zeros(inplace=True/False)` removes nodes with $N = 0$ (or

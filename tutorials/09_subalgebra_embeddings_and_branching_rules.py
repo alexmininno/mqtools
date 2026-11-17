@@ -38,7 +38,7 @@
 #
 # In both cases, an $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer
 # projection matrix $P$ maps every weight vector $\mu_{\mathfrak{g}}$ of
-# $\mathfrak{g}$ to a weight vector of $\mathfrak{h}$:
+# $\mathfrak{g}$ to a weight vector of $\mathfrak{h}$ via
 #
 # $$\begin{equation}
 # \mu_{\mathfrak{h}} = P\,\mu_{\mathfrak{g}}, \qquad
@@ -140,13 +140,13 @@ assert b_15_fund.dimension == 15 and b_15_adj.dimension == 224
 # %% [markdown]
 # ## 2. Non-Maximal Chains, Diagonal Contractions, and Branching Trees
 #
-# Physical symmetry-breaking patterns frequently traverse several intermediate
+# Symmetry-breaking patterns in physics often traverse several intermediate
 # subalgebras, drop abelian $\mathfrak{u}(1)$ factors, or lock identical
 # gauge/flavor factors into a diagonal subgroup
 # $\mathfrak{h}_{\text{diag}} \subset \mathfrak{h} \oplus \mathfrak{h}$. When
 # `target_algebra` is not a single-step maximal subalgebra of `source_algebra`,
 # `projection_matrix` and `decompose_irrep` perform a breadth-first search over
-# the subalgebra lattice, composing step-wise projection matrices:
+# the subalgebra lattice, composing step-wise projection matrices according to
 #
 # $$\begin{equation}
 # P_{\mathfrak{g} \to \mathfrak{h}_k} =
@@ -155,14 +155,14 @@ assert b_15_fund.dimension == 15 and b_15_adj.dimension == 224
 # \tag{2}
 # \end{equation}$$
 #
-# Multi-step decompositions can also be rendered directly as layered genealogy
+# Multi-step decompositions can also be rendered as layered genealogy
 # trees via `plot_branching` (or `rep.plot_branching([...])`), tracking how each
 # intermediate irreducible representation splits at subsequent symmetry-breaking
 # stages.
 
 # %%
 # 1. Grand unified chain E6 -> SO(10)+U(1) -> SU(5)+U(1)^2 -> SU(3)+SU(2)+U(1)^3
-# Chained directly on RepSum objects or jumped in a single non-maximal call:
+# Chained on RepSum objects or jumped in a single non-maximal call:
 chain_step1 = rep_27.branch_to("D5 + U1")
 chain_step2 = chain_step1.branch_to("A4 + U1 + U1")
 chain_step3 = chain_step2.branch_to("A2 + A1 + U1 + U1 + U1")

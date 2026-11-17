@@ -8,7 +8,7 @@ Rather than treating the Cremonesi--Hanany--Zaffaroni monopole formula as an opa
 
 ![Monopole Benchmark Quivers](../assets/images/monopole_benchmark_quivers.png)
 
-Across unitary, adjoint-loop, and orthosymplectic quivers, the Coulomb branch Hilbert series sums over GNO magnetic fluxes $\mathbf{m} = (\mathbf{m}_1, \dots, \mathbf{m}_V)$ in the dominant Weyl chamber $\Lambda_w^{\vee}(G) / \mathcal{W}_G$:
+Across unitary, adjoint-loop, and orthosymplectic quivers, the Coulomb branch Hilbert series sums over GNO magnetic fluxes $\mathbf{m} = (\mathbf{m}_1, \dots, \mathbf{m}_V)$ in the dominant Weyl chamber $\Lambda_w^{\vee}(G) / \mathcal{W}_G$ according to
 
 $$
 \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) = \sum_{\mathbf{m} \in \Lambda_w^\vee / \mathcal{W}_G} P_G(t; \mathbf{m})\, t^{\Delta(\mathbf{m})} \prod_{i} z_i^{\sum_a m_{i,a}}.
@@ -50,14 +50,14 @@ SO(4) chamber (m_1 >= |m_2|, M=1): [(1, 1), (1, 0), (1, -1), (0, 0)]
 
 ## 3. Additive Decomposition of $2\Delta(\mathbf{m})$
 
-To avoid floating-point arithmetic during lattice enumeration, `mqtools` computes the **doubled conformal dimension** $2\Delta(\mathbf{m}) \in \mathbb{Z}$ as a sum of local node contributions and edge mixing contributions:
+To avoid floating-point arithmetic during lattice enumeration, `mqtools` computes the **doubled conformal dimension** $2\Delta(\mathbf{m}) \in \mathbb{Z}$ as a sum of local node contributions and edge mixing contributions,
 
 $$
 2\Delta(\mathbf{m}) = \sum_{u \in V_{\text{gauge}}} 2\Delta_{\text{local}}(u, \mathbf{m}_u) + \sum_{(u, v, w) \in E_{\text{gauge--gauge}}} 2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) = 2\,\mathrm{delta\_contribution}(Q, \mathbf{m}).
 $$
 
 - [`local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None)`](../reference/hilbert_series.md#mqtools.local_monopole_dim_2x): Evaluates the node-local contribution at gauge node $u \in V_{\text{gauge}}$, combining attached flavor hypermultiplets, self-loop matter, and the negative vector multiplet root sum $-2 \sum_{\alpha \in \Phi^+_u} |\alpha(\mathbf{m}_u)|$.
-- [`mixing_dim_2x(m_u, m_v, edge_weight=1)`](../reference/hilbert_series.md#mqtools.mixing_dim_2x): Evaluates the bifundamental hypermultiplet interaction along an edge with multiplicity $w$ or directed charge tuple $(q_u, q_v)$:
+- [`mixing_dim_2x(m_u, m_v, edge_weight=1)`](../reference/hilbert_series.md#mqtools.mixing_dim_2x): Evaluates the bifundamental hypermultiplet interaction along an edge with multiplicity $w$ or directed charge tuple $(q_u, q_v)$ via
 
 $$
 2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) = w \sum_{a, b} |q_u m_{u,a} - q_v m_{v,b}|.
@@ -157,7 +157,7 @@ Exact refined match:  True
 
 ## 5. Cut-Vertex Decomposition & Branch Factorization
 
-For a tree or star-shaped quiver, the naive Cartesian product of all gauge-node flux lattices scales exponentially with the number of nodes. However, if a gauge node $c \in V_{\text{gauge}}$ is a **cut-vertex** (removing $c$ splits the gauge subgraph into $B \ge 2$ disconnected branches $\mathcal{B}_1, \dots, \mathcal{B}_B$), then for each fixed flux $\mathbf{m}_c$ on the hub node $c$, the monopole sum **factors into a product of independent branch partition functions**:
+For a tree or star-shaped quiver, the naive Cartesian product of all gauge-node flux lattices scales exponentially with the number of nodes. However, if a gauge node $c \in V_{\text{gauge}}$ is a **cut-vertex** (removing $c$ splits the gauge subgraph into $B \ge 2$ disconnected branches $\mathcal{B}_1, \dots, \mathcal{B}_B$), then for each fixed flux $\mathbf{m}_c$ on the hub node $c$, the monopole sum **factors into a product of independent branch partition functions**,
 
 $$
 \mathrm{HS}_{\mathcal{C}}(Q; t, \mathbf{z}) = \sum_{\mathbf{m}_c} P_{G_c}(t; \mathbf{m}_c)\, t^{\Delta_{\text{local}}(c, \mathbf{m}_c)} z_c^{\sum m_c} \prod_{\ell=1}^{B} Z_{\mathcal{B}_\ell}\big(t, \mathbf{z}_{\mathcal{B}_\ell} \mid \mathbf{m}_c\big).
@@ -202,4 +202,4 @@ Isomorphism class 0: rep=[0, 1, 2, 3], multiplicity=2
 Isomorphism class 1: rep=[3, 7], multiplicity=1
 ```
 
-On $\hat{E}_7^{(1)}$, cut-vertex decomposition at the central $\mathrm{U}(4)$ node `3` splits the quiver into three branches (`[0, 1, 2, 3]`, `[3, 4, 5, 6]`, `[3, 7]`), detects that the two long legs are isomorphic (`multiplicity=2`), and routes the calculation through leaf-peeling DP (`uses_dfs = False`).
+On $E_7^{(1)}$, cut-vertex decomposition at the central $\mathfrak{u}(4)$ node `3` splits the quiver into three branches (`[0, 1, 2, 3]`, `[3, 4, 5, 6]`, `[3, 7]`), detects that the two long legs are isomorphic (`multiplicity=2`), and routes the calculation through leaf-peeling DP (`uses_dfs = False`).

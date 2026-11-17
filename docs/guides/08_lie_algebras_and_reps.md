@@ -66,7 +66,7 @@ Round-trip check:       (0, 1, 0, 0, 0, 0)
 
 ### Affine Kac Marks & Dynkin Diagrams
 
-For an untwisted or twisted affine Kac--Moody algebra $\mathfrak{g}^{(\ell)}$, [`kac_marks`](../reference/lie_algebras.md#mqtools.kac_marks) returns the Kac labels $(a_0, a_1, \dots, a_r)$ satisfying $\sum_{i=0}^r a_i A_{ij}^{(\ell)} = 0$, while `dual=True` returns the dual Kac marks $(a_0^\vee, a_1^\vee, \dots, a_r^\vee)$:
+For an untwisted or twisted affine Kac--Moody algebra $\mathfrak{g}^{(\ell)}$, [`kac_marks`](../reference/lie_algebras.md#mqtools.kac_marks) returns the Kac labels $(a_0, a_1, \dots, a_r)$ satisfying $\sum_{i=0}^r a_i A_{ij}^{(\ell)} = 0$, while `dual=True` returns the dual Kac marks $(a_0^\vee, a_1^\vee, \dots, a_r^\vee)$, with Coxeter and dual Coxeter numbers given by
 
 $$
 h = \sum_{i=0}^r a_i, \qquad h^\vee = \sum_{i=0}^r a_i^\vee.
@@ -125,7 +125,7 @@ $$
 
 ## 4. Weyl Orbits & Freudenthal Weight Multiplicities
 
-Given a dominant highest weight $\Lambda$, the full weight system $\Pi(\Lambda)$ decomposes into disjoint Weyl orbits of dominant weights $\mu \preceq \Lambda$. The multiplicity $m_\Lambda(\mu) = \dim V(\Lambda)_\mu$ of each dominant weight is evaluated recursively via **Freudenthal's multiplicity formula**:
+Given a dominant highest weight $\Lambda$, the full weight system $\Pi(\Lambda)$ decomposes into disjoint Weyl orbits of dominant weights $\mu \preceq \Lambda$. The multiplicity $m_\Lambda(\mu) = \dim V(\Lambda)_\mu$ of each dominant weight is evaluated via **Freudenthal's multiplicity formula**,
 
 $$
 \bigl((\Lambda + \rho, \Lambda + \rho) - (\mu + \rho, \mu + \rho)\bigr) m_\Lambda(\mu) = 2 \sum_{\alpha \in \Phi^+} \sum_{k \ge 1} (\mu + k\alpha, \alpha)\, m_\Lambda(\mu + k\alpha).

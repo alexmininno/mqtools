@@ -12,7 +12,7 @@ This guide covers universal object serialization (`.mqdb`, `.json`, `.csv`, `.pk
    - Begins with the 6-byte magic header `b"MQDB\x01\n"` followed by a gzip-compressed (level 6) UTF-8 JSON envelope recording `"format_version": "2.0"` and `"mqtools_version"`.
    - Achieves $5\times\text{--}12\times$ smaller file sizes than pretty-printed JSON while avoiding arbitrary code execution risks associated with Python `pickle` files.
 2. **Universal `hs_kwargs` Inheritance Across Moduli Space Branches**:
-   - Every [`Quiver`](../reference/core.md#mqtools.Quiver) (and [`CoreQuiver`](../reference/core.md#CoreQuiver)) carries a persistent `hs_kwargs` dictionary (`dict[str, Any]`) that is automatically inherited by [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed), [`hilbert_series_higgs_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch), [`hilbert_series_higgs_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch_wreathed), `q.hilbert_series()`, `q.coulomb_hs()`, `q.higgs_hs()`, and `q.wreathed_hs()`.
+   - Every [`Quiver`](../reference/core.md#mqtools.Quiver) (and [`CoreQuiver`](../reference/core.md#CoreQuiver)) carries a persistent `hs_kwargs` dictionary (`dict[str, Any]`) inherited by [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed), [`hilbert_series_higgs_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch), [`hilbert_series_higgs_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch_wreathed), `q.hilbert_series()`, `q.coulomb_hs()`, `q.higgs_hs()`, and `q.wreathed_hs()`.
    - Supported keys span all branches: `branch`, `refined`, `unrefine_nodes`, `fugacities`, `group`, `subgroup`, `generators`, `wreathed`, `max_flux`, `decoupling_node`, `double_charge`, `half_integer`, `ungauge_mode`, `lattice_constraints`, `discrete_gauging`, and `slansky`.
    - Explicit keyword arguments passed at call time (such as `refined=False`) override `quiver.hs_kwargs`.
 
@@ -61,7 +61,7 @@ Wreathed Higgs HS:  1 + t + 3*t**2 + 3*t**3
 
 ## 2. Exporting and Importing Arbitrary `mqtools` Objects
 
-[`mqtools.save`](../reference/core.md#save--load) and [`mqtools.load`](../reference/core.md#save--load) (as well as `.save(path)` on primary result classes) recursively encode and hydrate all `32` `mqtools` object classes (`Quiver`, `CoreQuiver`, `SubQuiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`, `SymmetryGroup`, `SubgroupList`, `RootSpace`, `HighestWeight`, `Representation`, `RepresentationList`, `RepSum`, `AlgebraMatch`, `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`, `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction`, `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `QuiverRecord`, and `QuiverDatabase`), along with `sympy.Matrix`, `sympy.Symbol`, `sympy.Expr`, `numpy.ndarray`, `tuple`, `set`, `frozenset`, and non-string-keyed dictionaries:
+[`mqtools.save`](../reference/core.md#save--load) and [`mqtools.load`](../reference/core.md#save--load) (as well as `.save(path)` on primary result classes) encode and hydrate all `32` `mqtools` object classes (`Quiver`, `CoreQuiver`, `SubQuiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`, `SymmetryGroup`, `SubgroupList`, `RootSpace`, `HighestWeight`, `Representation`, `RepresentationList`, `RepSum`, `AlgebraMatch`, `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`, `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction`, `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `QuiverRecord`, and `QuiverDatabase`), along with `sympy.Matrix`, `sympy.Symbol`, `sympy.Expr`, `numpy.ndarray`, `tuple`, `set`, `frozenset`, and non-string-keyed dictionaries:
 
 ```python
 import numpy as np
@@ -204,7 +204,7 @@ Orthosymplectic filter count: 1
 
 ## 4. Ingesting Batch Pipeline Schemas (`scripts/generate_*_db.py`)
 
-`QuiverDatabase.from_dict` and `mqtools.load` automatically recognize and hydrate record collections produced by batch generation pipelines (`scripts/generate_quiver_db.py`, `scripts/generate_{A,B,C,D}_star_wreathed_db.py`, and `scripts/generate_star_db.py`):
+`QuiverDatabase.from_dict` and `mqtools.load` recognize and hydrate record collections produced by batch generation pipelines (`scripts/generate_quiver_db.py`, `scripts/generate_{A,B,C,D}_star_wreathed_db.py`, and `scripts/generate_star_db.py`):
 
 ```python
 raw_quiver_db_list = [

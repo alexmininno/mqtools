@@ -30,6 +30,9 @@ markdown_extensions:
   - admonition
   - attr_list
   - md_in_html
+  - smarty:
+      smart_quotes: false
+      smart_ellipses: false
   - tables
   - toc:
       permalink: true

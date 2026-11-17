@@ -15,7 +15,7 @@ import mqtools as mq
 from mqtools import Quiver, RootSpace, hilbert_series_coulomb_branch, t_su
 ```
 
-All `221` exported symbols (`48` classes and `173` functions) are cataloged with their exact call signatures in [`docs/llms.txt`](../llms.txt).
+All `232` exported symbols (`50` classes and `182` functions) are cataloged with their exact call signatures in [`docs/llms.txt`](../llms.txt).
 
 ---
 
@@ -42,7 +42,7 @@ Range slice: (x0, x1, x2)
 ```
 
 > [!NOTE]
-> Unlike `sympy.var`, `mqtools.var` is a pure function alias for `mqtools.symbols`: it returns the created `sympy.Symbol` (or tuple of symbols) directly without mutating `globals()`. Pass `positive=False` if unconstrained complex variables are required.
+> Unlike `sympy.var`, `mqtools.var` is a pure function alias for `mqtools.symbols`: it returns the created `sympy.Symbol` (or tuple of symbols) without mutating `globals()`. Pass `positive=False` if unconstrained complex variables are required.
 
 ---
 
@@ -81,7 +81,7 @@ dim_CB = 3 | dim_HB = 3 | balance = Good (excess: {0:0, 1:0})
 
 Plotting functions such as `mq.plot_quiver`, `mq.plot_quivers`, `RootSpace.plot_roots`, `Representation.plot`, and `HasseDiagram.plot` accept three output-control parameters:
 
-- `show` (`bool`, default `True`): Calls `plt.show()` when a standalone figure is created (`ax=None`). When running under a non-interactive file backend (`MPLBACKEND=Agg`, `pdf`, `svg`), `mqtools` automatically suppresses Matplotlib's non-interactive backend warning and closes the figure handle to prevent memory leaks during batch generation.
+- `show` (`bool`, default `True`): Calls `plt.show()` when a standalone figure is created (`ax=None`). Under a non-interactive file backend (`MPLBACKEND=Agg`, `pdf`, `svg`), `mqtools` suppresses Matplotlib's non-interactive backend warning and closes the figure handle to prevent memory leaks during batch generation.
 - `filename` / `save_to` (`str | None`, default `None`): Saves the rendered figure to disk (supporting `.png`, `.pdf`, and `.svg`) with `bbox_inches="tight"` at resolution `dpi` (default `300`).
 - `return_fig` (`bool`, default `False`): Returns the `matplotlib.figure.Figure` object for further customization.
 
@@ -124,7 +124,7 @@ dim_hb with warn=False: None
 ```
 
 ### Level 2: Scoped Context Manager `mute_warnings()`
-Use `with mq.mute_warnings():` to silence all `MqtoolsWarning` diagnostics inside a `with` block and automatically restore the previous state upon exit:
+Use `with mq.mute_warnings():` to silence all `MqtoolsWarning` diagnostics inside a `with` block and restore the previous state upon exit:
 
 ```python
 import mqtools as mq

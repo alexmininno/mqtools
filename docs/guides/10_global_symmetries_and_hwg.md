@@ -6,7 +6,7 @@ This guide covers Weyl character polynomials, global symmetry discovery from Cou
 
 ## 1. Weyl Character Polynomials & the Star Product
 
-Given an irreducible representation $V(\Lambda)$ of a Lie algebra $\mathfrak{g}$ of rank $r$ with fundamental weight fugacities $\mathbf{x} = (x_1, \dots, x_r)$, its formal character is the Laurent polynomial summing over all weights $\mu \in \Pi(\Lambda)$:
+Given an irreducible representation $V(\Lambda)$ of a Lie algebra $\mathfrak{g}$ of rank $r$ with fundamental weight fugacities $\mathbf{x} = (x_1, \dots, x_r)$, its formal character is the Laurent polynomial summing over all weights $\mu \in \Pi(\Lambda)$ according to
 
 $$
 \chi_\Lambda(\mathbf{x}) = \sum_{\mu \in \Pi(\Lambda)} m_\Lambda(\mu) \prod_{i=1}^r x_i^{\mu_i}.
@@ -73,7 +73,7 @@ Inverse map y->z: {y1: 1/(z0**(2/3)*z1**(1/3)), y2: z1**(1/3)/z0**(1/3)}
 
 ### Automatic Free-Hypermultiplet Stripping on "Ugly" Quivers
 
-In the Gaiotto--Witten classification, an **ugly** quiver contains monopole operators of conformal dimension $\Delta = 1/2$, which generate decoupled free hypermultiplets $\mathbb{H}_{\text{free}}$ with $\mathrm{HS}_{\text{free}}(t) = \mathrm{PE}[\chi_{\text{free}}\, t^{1/2}]$. Calling `hs.identify_algebra()` on the full [`SeriesResult`](../reference/hilbert_series.md#mqtools.SeriesResult) automatically strips out the free-hypermultiplet PE factor before identifying the interacting $t^1$ adjoint character:
+In the Gaiotto--Witten classification, an **ugly** quiver contains monopole operators of conformal dimension $\Delta = 1/2$, which generate decoupled free hypermultiplets $\mathbb{H}_{\text{free}}$ with $\mathrm{HS}_{\text{free}}(t) = \mathrm{PE}[\chi_{\text{free}}\, t^{1/2}]$. Calling `hs.identify_algebra()` on the full [`SeriesResult`](../reference/hilbert_series.md#mqtools.SeriesResult) strips out the free-hypermultiplet PE factor before identifying the interacting $t^1$ adjoint character:
 
 ```python
 q_ugly = mq.Quiver("1 - 1 - 2([4])")
@@ -122,7 +122,7 @@ HWG(t, m) =                1 + m1_1*m1_2*t + (m1_1**2*m1_2**2 + m1_1*m1_2)*t**2
 PL[HWG]   =                m1_1*m1_2*t + m1_1*m1_2*t**2
 ```
 
-Conversely, [`hwg_to_hs`](../reference/hilbert_series.md#mqtools.hwg_to_hs) (or `hwg.to_hs(...)`) expands any HWG back into a refined character Hilbert series:
+On the other hand, [`hwg_to_hs`](../reference/hilbert_series.md#mqtools.hwg_to_hs) (or `hwg.to_hs(...)`) expands any HWG back into a refined character Hilbert series:
 
 ```python
 hs_reconstructed = hwg.to_hs(fugacities=hs_y.fugacities, order=2)
@@ -139,7 +139,7 @@ Round-trip HWG -> HS exact match: True
 
 Combining `wreathed_hs` or orthosymplectic `coulomb_hs` with `identify_algebra` exposes non-trivial global symmetry phenomena:
 
-1. **Symmetry Folding on Wreathed Quivers**: Wreathing the three symmetric legs of the affine $\hat{E}_6^{(1)}$ quiver under $\mathbb{Z}_2$ (`"S2"`) folds the Coulomb global symmetry from $E_6 \to F_4$:
+1. **Symmetry Folding on Wreathed Quivers**: Wreathing the three symmetric legs of the affine $E_6^{(1)}$ quiver under $\mathbb{Z}_2$ (`"S2"`) folds the Coulomb global symmetry from $E_6 \to F_4$:
 
 ```python
 q_e6 = mq.affine_dynkin_quiver("E6", k=1)

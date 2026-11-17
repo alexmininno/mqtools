@@ -64,16 +64,16 @@ E8  | |Out(g)| =  1 | |Aut(g^(1))| =  1
 
 ## 3. Kac Classification of Finite-Order Automorphisms
 
-By **Kac's Theorem** (Helgason Ch. X, Kac Ch. 8), every conjugacy class of finite-order automorphisms $\sigma \in \mathrm{Aut}(\mathfrak{g})$ of order $m$ is uniquely parameterized by:
+By **Kac's Theorem** (Helgason Ch. X, Kac Ch. 8), every conjugacy class of finite-order automorphisms $\sigma \in \mathrm{Aut}(\mathfrak{g})$ of order $m$ is parameterized up to conjugation by:
 
 1. A twist order $\ell \in \{1, 2, 3\}$ corresponding to the outer projection of $\sigma$, and
-2. A tuple of non-negative coprime integers $\mathbf{s} = (s_0, s_1, \dots, s_p)$ on the nodes of the twisted affine diagram $\mathfrak{g}^{(\ell)}$ such that:
+2. A tuple of non-negative coprime integers $\mathbf{s} = (s_0, s_1, \dots, s_p)$ on the nodes of the twisted affine diagram $\mathfrak{g}^{(\ell)}$ such that
 
 $$
 m = \ell \sum_{i=0}^p a_i s_i, \qquad \gcd(s_0, s_1, \dots, s_p) = 1.
 $$
 
-The fixed-point subalgebra $\mathfrak{g}^\sigma = \{x \in \mathfrak{g} \mid \sigma(x) = x\}$ is read directly from the **zero nodes** $\{i \mid s_i = 0\}$: its semisimple part $\mathfrak{g}_{\text{ss}}^\sigma$ has the Dynkin diagram formed by all nodes with $s_i = 0$, while its central $\mathfrak{u}(1)^k$ factor has rank $k = |\{i \mid s_i > 0\}| - 1$. Furthermore, the eigenspace decomposition $\mathfrak{g} = \bigoplus_{k=0}^{m-1} \mathfrak{g}_k$ ($\sigma|_{\mathfrak{g}_k} = e^{2\pi i k / m}$) has dimensions `.grading_dimensions`.
+The fixed-point subalgebra $\mathfrak{g}^\sigma = \{x \in \mathfrak{g} \mid \sigma(x) = x\}$ is read off from the **zero nodes** $\{i \mid s_i = 0\}$: its semisimple part $\mathfrak{g}_{\text{ss}}^\sigma$ has the Dynkin diagram formed by all nodes with $s_i = 0$, while its central $\mathfrak{u}(1)^k$ factor has rank $k = |\{i \mid s_i > 0\}| - 1$. Furthermore, the eigenspace decomposition $\mathfrak{g} = \bigoplus_{k=0}^{m-1} \mathfrak{g}_k$ ($\sigma|_{\mathfrak{g}_k} = e^{2\pi i k / m}$) has dimensions `.grading_dimensions`.
 
 Use [`kac_automorphisms`](../reference/lie_algebras.md#mqtools.kac_automorphisms) to enumerate all conjugacy classes of order $m$, or [`kac_automorphism`](../reference/lie_algebras.md#mqtools.kac_automorphism) to construct a specific class:
 
@@ -92,7 +92,7 @@ twist=2, s=(1, 0, 0, 0, 0) | fixed=F4     | grading=(52, 26)
 twist=2, s=(0, 0, 0, 0, 1) | fixed=C4     | grading=(36, 42)
 ```
 
-Here we immediately recover the four classic involutions of $\mathfrak{e}_6$: the two inner involutions ($\ell=1$) fixing $\mathfrak{so}(10) \oplus \mathfrak{u}(1)$ ($\dim = 46$) and $\mathfrak{su}(6) \oplus \mathfrak{su}(2)$ ($\dim = 38$), and the two outer involutions ($\ell=2$) fixing $\mathfrak{usp}(8)$ ($\dim = 36$) and $\mathfrak{f}_4$ ($\dim = 52$).
+Here we recover the four classic involutions of $\mathfrak{e}_6$: the two inner involutions ($\ell=1$) fixing $\mathfrak{so}(10) \oplus \mathfrak{u}(1)$ ($\dim = 46$) and $\mathfrak{su}(6) \oplus \mathfrak{su}(2)$ ($\dim = 38$), and the two outer involutions ($\ell=2$) fixing $\mathfrak{usp}(8)$ ($\dim = 36$) and $\mathfrak{f}_4$ ($\dim = 52$).
 
 ![Twisted Affine and Kac Automorphism Diagrams](../assets/images/twisted_affine_and_kac_diagrams.png)
 
@@ -103,15 +103,15 @@ Here we immediately recover the four classic involutions of $\mathfrak{e}_6$: th
 
 ## 4. Carter's Canonical Chevalley Lift & Wreathed Coulomb Branches
 
-How does a physical permutation of nodes on an untwisted affine Dynkin quiver $\mathfrak{g}^{(1)}$ act on the Lie algebra $\mathfrak{g}$? Given a subgroup $\Gamma \subset \mathrm{Aut}(\mathfrak{g}^{(1)})$, **Carter's canonical Chevalley lift** ([`canonical_automorphism_lift`](../reference/lie_algebras.md#mqtools.canonical_automorphism_lift) / [`AffineDiagramHomomorphism`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism)) constructs an explicit representation $\rho : \mathrm{Aut}(\mathfrak{g}^{(1)}) \to \mathrm{GL}(\mathfrak{g})$ on the Chevalley basis $\{H_i, E_\alpha\}$ of $\mathfrak{g}$.
+To connect node permutations on an untwisted affine Dynkin quiver $\mathfrak{g}^{(1)}$ with Lie algebra automorphisms of $\mathfrak{g}$, **Carter's canonical Chevalley lift** ([`canonical_automorphism_lift`](../reference/lie_algebras.md#mqtools.canonical_automorphism_lift) / [`AffineDiagramHomomorphism`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism)) constructs an explicit representation $\rho : \mathrm{Aut}(\mathfrak{g}^{(1)}) \to \mathrm{GL}(\mathfrak{g})$ on the Chevalley basis $\{H_i, E_\alpha\}$ of $\mathfrak{g}$ for any subgroup $\Gamma \subset \mathrm{Aut}(\mathfrak{g}^{(1)})$.
 
-For any subgroup $\Gamma \subset \mathrm{Aut}(\mathfrak{g}^{(1)})$, the projector
+For any subgroup $\Gamma \subset \mathrm{Aut}(\mathfrak{g}^{(1)})$, the Reynolds operator
 
 $$
-P_\Gamma = \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma} \rho(\gamma)
+P_\Gamma = \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma} \rho(\gamma),
 $$
 
-projects $\mathfrak{g}$ onto the fixed-point subalgebra $\mathfrak{g}^\Gamma = \mathrm{im}\, P_\Gamma$. Physically, when an affine Dynkin quiver $\mathfrak{g}^{(1)}$ is wreathed by a subgroup $\Gamma$ of quiver automorphisms, the $\mathcal{O}(t^1)$ Coulomb branch global symmetry currents match $\mathfrak{g}^\Gamma$ (further adjusted if repeated legs carry non-trivial rank weights $k_i$):
+projects $\mathfrak{g}$ onto the fixed-point subalgebra $\mathfrak{g}^\Gamma = \mathrm{im}\, P_\Gamma$. When an affine Dynkin quiver $\mathfrak{g}^{(1)}$ is wreathed by a subgroup $\Gamma$ of quiver automorphisms, the $\mathcal{O}(t^1)$ Coulomb branch global symmetry currents match $\mathfrak{g}^\Gamma$ (further adjusted if repeated legs carry non-trivial rank weights $k_i$):
 
 ```python
 hom_d4 = mq.canonical_automorphism_lift("D4")
@@ -136,4 +136,4 @@ order=12 | is_inner=False | fixed_dim= 8 | fixed_alg=A2
 order=24 | is_inner=False | fixed_dim= 8 | fixed_alg=A2
 ```
 
-Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) automatically aligns the quiver node indices with the affine diagram and accounts for rank-$k$ symmetric product modes on permuted legs.
+Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) aligns the quiver node indices with the affine diagram and accounts for rank-$k$ symmetric product modes on permuted legs.

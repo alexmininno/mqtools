@@ -56,8 +56,8 @@ Rich symbolic container wrapping a SymPy Hilbert series, Plethystic Logarithm, o
 | `expand` | `expand(order: int \| None = None, **kwargs) -> SeriesResult` | Expands rational or factored expressions into a Taylor polynomial up to `order` |
 | `truncate` | `truncate(order: int \| None = None) -> SeriesResult` | Truncates terms above $t^{\text{order}}$ |
 | `subs` | `subs(*args, **kwargs) -> SeriesResult` | Applies SymPy `.subs(...)` while preserving `SeriesResult` metadata |
-| `unrefine` | `unrefine(*nodes_or_fugacities: int \| str \| Symbol, **subs: Any) -> SeriesResult` | Sets all fugacities to $1$ when called with no arguments, or selectively unrefines specified quiver node IDs / fugacity symbols |
-| `collect` | `collect(grading_var: Symbol \| str \| None = None) -> SeriesResult` | Groups Laurent coefficients cleanly by powers of `grading_var` |
+| `unrefine` | `unrefine(*nodes_or_fugacities: int \| str \| Symbol, **subs: Any) -> SeriesResult` | Sets all fugacities to $1$ when called with no arguments, or unrefines specified quiver node IDs / fugacity symbols |
+| `collect` | `collect(grading_var: Symbol \| str \| None = None) -> SeriesResult` | Groups Laurent coefficients by powers of `grading_var` |
 
 #### Plethystic & Rational Resummation Methods
 
@@ -654,7 +654,7 @@ mqtools.collect_expansion(
 ) -> Expr
 ```
 
-Collects a multi-variable polynomial or Laurent series cleanly by powers of `grading_var`.
+Collects a multi-variable polynomial or Laurent series by powers of `grading_var`.
 
 ---
 

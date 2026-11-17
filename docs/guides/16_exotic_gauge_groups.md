@@ -12,13 +12,13 @@ In 3d $\mathcal{N}=4$ orthosymplectic gauge theories, a node with Lie algebra $\
    - $\mathrm{SO}(N)$ has coweight lattice $P^\vee(\mathrm{SO}(N)) = \mathbb{Z}^r$ (or half-integer spinor fluxes when `half_integer=True`), allowing non-trivial second Stiefel--Whitney class $w_2$.
    - $\mathrm{Spin}(N)$ restricts the magnetic flux lattice to the coroot sublattice $Q^\vee(\mathfrak{so}(N)) \subset \mathbb{Z}^r$ where $\sum_{a=1}^r m_a \in 2\mathbb{Z}$.
 2. **Charge conjugation $\mathbb{Z}_2^C$ & discrete theta angle $\theta \in \{0, \pi\}$ ($\mathrm{O}^\pm(N), \mathrm{Pin}^\pm(N)$)**:
-   - Gauging the outer/inner charge conjugation $\mathbb{Z}_2^C$ projects the Casimir dressing factor onto $\mathbb{Z}_2^C$-invariant invariants (folding the root system where applicable) and weights monopole sectors with odd magnetic flux $\sum_a m_a \equiv 1 \pmod 2$ by a sign $\eta = \pm 1$:
+   - Gauging the outer/inner charge conjugation $\mathbb{Z}_2^C$ projects the Casimir dressing factor onto $\mathbb{Z}_2^C$-invariant polynomials (folding the root system where applicable) and weights monopole sectors with odd magnetic flux $\sum_a m_a \equiv 1 \pmod 2$ by a sign $\eta = \pm 1$ according to
 
 $$
 \mathrm{HS}_{\mathcal{C}}\bigl(\mathrm{O}^\pm(N)\bigr) = \frac{1}{2}\Bigl(\mathrm{HS}_{\mathcal{C}}^{+}\bigl(\mathrm{SO}(N), \eta=\pm 1\bigr) + \mathrm{HS}_{\mathcal{C}}^{-}\bigl(\mathrm{SO}(N)\bigr)\Bigr).
 $$
 
-`mqtools` parses `"SO(N)"`, `"Spin(N)"`, `"O(N)"`, `"O+(N)"`, `"O-(N)"`, `"Pin+(N)"`, and `"Pin-(N)"` directly in quiver strings:
+`mqtools` parses `"SO(N)"`, `"Spin(N)"`, `"O(N)"`, `"O+(N)"`, `"O-(N)"`, `"Pin+(N)"`, and `"Pin-(N)"` in quiver strings:
 
 ```python
 import mqtools as mq
@@ -73,7 +73,7 @@ Beyond standard bifundamental hypermultiplets, a gauge node $u$ can carry hyperm
 - **`@adj` (`rep="adjoint"`)**: Adjoint hypermultiplet; contributes $\frac{1}{2}\sum_{\alpha \in \Phi} |\langle \alpha, m \rangle|$ to $\Delta(m)$.
 - **`@asym` (`rep="antisymmetric"`)**: Rank-2 antisymmetric tensor $\Lambda^2 V$; contributes $\frac{1}{2}\sum_{a < b} |m_a + m_b|$ to $\Delta(m)$.
 - **`@sym` (`rep="symmetric"`)**: Rank-2 symmetric tensor $\mathrm{Sym}^2 V$ (with optional `traceless=True`); contributes $\frac{1}{2}\sum_{a \le b} |m_a + m_b|$ to $\Delta(m)$.
-- **`@det` (`rep="determinant"`)**: Determinant representation $\det(V)^q$ of $U(N)$; contributes $\frac{1}{2}|q \sum_{a=1}^N m_a|$ to $\Delta(m)$.
+- **`@det` (`rep="determinant"`)**: Determinant representation $\det(V)^q$ of $\mathrm{U}(N)$; contributes $\frac{1}{2}|q \sum_{a=1}^N m_a|$ to $\Delta(m)$.
 
 ![Exotic Gauge and Generalized Matter Quivers](../assets/images/exotic_gauge_and_matter_quivers.png)
 
@@ -101,7 +101,7 @@ HB HS (order=4): 1 + 19*t + 24*t**(3/2) + 173*t**2 + 328*t**(5/2) + 1162*t**3 + 
 ## 4. Parallel Signed Unitary Edges & Multi-Node Hyperedges
 
 ### Parallel Signed Unitary Edges
-A standard bifundamental edge between $U(N_1)$ and $U(N_2)$ transforms in $(\mathbf{N}_1, \overline{\mathbf{N}}_2)$ with charges $(q_1, q_2) = (+1, -1)$ and monopole dimension $\frac{1}{2}\sum_{a,b} |m_{1,a} - m_{2,b}|$. Passing `[(u, v, (mult, q_u, q_v))]` attaches generalized signed edges of charge $(q_u, q_v)$, which merge into a multi-channel tuple when parallel edges are added between the same pair of nodes. For instance, combining a $(+1, +1)$ and a $(+1, -1)$ edge between two $U(1)$ nodes reproduces the $\mathrm{SO}(2) - \mathrm{SO}(2)$ orthosymplectic bifundamental:
+A standard bifundamental edge between $\mathfrak{u}(N_1)$ and $\mathfrak{u}(N_2)$ transforms in $(\mathbf{N}_1, \overline{\mathbf{N}}_2)$ with charges $(q_1, q_2) = (+1, -1)$ and monopole dimension $\frac{1}{2}\sum_{a,b} |m_{1,a} - m_{2,b}|$. Passing `[(u, v, (mult, q_u, q_v))]` attaches generalized signed edges of charge $(q_u, q_v)$, which merge into a multi-channel tuple when parallel edges are added between the same pair of nodes. For instance, combining a $(+1, +1)$ and a $(+1, -1)$ edge between two $\mathfrak{u}(1)$ nodes reproduces the $\mathrm{SO}(2) - \mathrm{SO}(2)$ orthosymplectic bifundamental:
 
 ```python
 q_par_signed = mq.Quiver(
@@ -133,7 +133,7 @@ SU(2)xSU(2)x[USp(4)] half-trifund excess: [1, 1]
 ```
 
 ### Multi-Node Hyperedges (`add_hyperedge`)
-In 3d $\mathcal{N}=4$ theories (such as Sicilian / class $\mathcal{S}$ fixtures), a single hypermultiplet or half-hypermultiplet can transform simultaneously in the tensor product $\bigotimes_{k=1}^p R_k$ of $p \ge 3$ gauge/flavor groups. Use [`Quiver.add_hyperedge`](../reference/core.md#mqtools.Quiver.add_hyperedge) (or `hyperedges=[...]`) to attach $p$-uniform hyperedges; on the Coulomb branch, a hyperedge contributes
+In 3d $\mathcal{N}=4$ theories (such as Sicilian or Class $\mathcal{S}$ fixtures), a single hypermultiplet or half-hypermultiplet can transform in the tensor product $\bigotimes_{k=1}^p R_k$ of $p \ge 3$ gauge or flavor groups. Use [`Quiver.add_hyperedge`](../reference/core.md#mqtools.Quiver.add_hyperedge) (or `hyperedges=[...]`) to attach $p$-uniform hyperedges; on the Coulomb branch, a hyperedge contributes
 
 $$
 \Delta_{\text{hyper}}(m) = \frac{m_{\text{eff}}}{2} \sum_{w_1 \in \Omega(R_1)} \cdots \sum_{w_p \in \Omega(R_p)} \left| \sum_{k=1}^p q_k \langle w_k, m^{(k)} \rangle \right|,

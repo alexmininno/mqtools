@@ -1,6 +1,6 @@
 # API Reference: Quiver Subtractions, Deformations & Quotients
 
-Exact API signatures and specifications for connected subquiver enumeration, Kraft–Procesi affine quiver subtraction, mass/Fayet–Iliopoulos (FI) deformations, and unitary, classical, and orthosymplectic hyper-Kähler quotient subtractions. See [Guide 12: Quiver Subtractions, FI Deformations & Quotients](../guides/12_quiver_subtractions.md) for usage patterns.
+Exact API signatures and specifications for connected subquiver enumeration, Kraft--Procesi affine quiver subtraction, mass/Fayet--Iliopoulos (FI) deformations, and unitary, classical, and orthosymplectic hyperkähler quotient subtractions. See [Guide 12: Quiver Subtractions, FI Deformations & Quotients](../guides/12_quiver_subtractions.md) for usage patterns.
 
 ---
 
