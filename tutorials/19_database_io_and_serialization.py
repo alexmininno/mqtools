@@ -33,8 +33,9 @@
 #   `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`,
 #   `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction`,
 #   `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`,
-#   `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`,
-#   `QuiverRecord`, and `QuiverDatabase`), together with SymPy expressions,
+#   `ConnectedQuiverDatabase`, `StarQuiverDatabase`, `E7QuiverDatabase`,
+#   `E8QuiverDatabase`, `QuiverRecord`, and `QuiverDatabase`), together with
+#   SymPy expressions,
 #   matrices, NumPy arrays, tuples, sets, and non-string-keyed dictionaries,
 #   is tagged on export (`mqtools.save`) and reconstructed into live Python
 #   instances on import (`mqtools.load`).
@@ -94,7 +95,8 @@ print("Wreathed Higgs HS: ", q_wr_loaded.wreathed_hs(branch="higgs", order=3))
 # classes (`Quiver`, `SeriesResult`, `HasseDiagram`, `DeformerDiagram`,
 # `DatabaseGraph`, `SymmetryGroup`, `SubgroupList`, `RepSum`, `AlgebraMatch`,
 # `NilpotentOrbit`, `NilpotentOrbitList`, `GlobalLieGroup`,
-# `LiftingObstruction`, `QuiverRecord`, and `QuiverDatabase`) serialize single
+# `LiftingObstruction`, `ConnectedQuiverDatabase`, `QuiverRecord`, and
+# `QuiverDatabase`) serialize single
 # objects or nested composite dictionaries to `.mqdb`, `.json`, or `.pkl`.
 
 # %%
@@ -110,6 +112,9 @@ orbits_a2 = mq.nilpotent_orbits("A2")
 glg_psu3 = mq.lie_group("PSU(3)")
 kac_a2 = mq.kac_automorphism("A2", [1, 1, 1])
 obst_psu3 = mq.lifting_obstruction(kac_a2, glg_psu3)
+conn_db = mq.connected_quiver_database(
+    4, 2, 1, with_flavors=True, canonical_flavors=True
+)
 
 research_bundle = {
     "quiver": q_tsu3,
@@ -121,6 +126,7 @@ research_bundle = {
     "global_group": glg_psu3,
     "kac_automorphism": kac_a2,
     "lifting_obstruction": obst_psu3,
+    "connected_db": conn_db,
     "cartan_matrix": sp.Matrix(mq.RootSpace("A2").cartan_matrix.tolist()),
     "weights_array": np.array([[1, 0], [-1, 1], [0, -1]]),
 }
@@ -137,6 +143,7 @@ for key, val in loaded_bundle.items():
 assert loaded_bundle["hs_decomposed"].decompositions is not None
 assert isinstance(loaded_bundle["hasse_diagram"], mq.HasseDiagram)
 assert isinstance(loaded_bundle["lifting_obstruction"], mq.LiftingObstruction)
+assert isinstance(loaded_bundle["connected_db"], mq.ConnectedQuiverDatabase)
 
 # %% [markdown]
 # ---
@@ -246,9 +253,15 @@ assert db_reloaded["d4_aff_s3"].quiver.hs_kwargs["group"] == "S3"
 # `QuiverDatabase.from_dict` and `mqtools.load` detect and hydrate the JSON
 # schemas produced by the batch generation scripts in `scripts/`:
 #
-# 1. `scripts/generate_quiver_db.py`: Records with `"ranks"`,
-#    `"adjacency_matrix"`, `"HS_coulomb"`, `"HS_higgs"`, `"PL_coulomb"`, and
-#    `"PL_higgs"`.
+# 1. `scripts/generate_quiver_db.py`: Connected unitary quivers enumerated via
+#    `mq.connected_quiver_database` for general vertex count $n \ge 1$
+#    (`--nodes`, `--max_rank`, `--max_edges`, `--flavors`, `--unrefined_order`,
+#    `--refined_order`), storing `"ranks"`, `"adjacency_matrix"`,
+#    `"HS_coulomb"`, `"HS_higgs"`, `"PL_coulomb"`, `"PL_higgs"`, and (under
+#    `--refine` or `--refined_order`) `"algebra"`, `"manifest_algebra"`,
+#    `"hs_refined"`, `"pl_refined"`, `"hwg"`, `"pl_hwg"`, plus Higgs symmetry
+#    fields (`"algebra_higgs"`, `"hs_higgs_refined"`, `"hwg_higgs"`) when
+#    `--higgs` is active.
 # 2. `scripts/generate_{A,B,C,D}_star_wreathed_db.py`: Records with
 #    `"partitions"`, `"wreathing_group"`, `"hs"`, `"hs_refined"`, `"pl"`,
 #    `"hwg"`, and `"pl_hwg"` (reconstructing the star-shaped `Quiver` and
@@ -256,24 +269,48 @@ assert db_reloaded["d4_aff_s3"].quiver.hs_kwargs["group"] == "S3"
 # 3. `scripts/generate_star_db.py`: `DatabaseGraph` node-link JSON files.
 
 # %%
-# 1. Schema from scripts/generate_quiver_db.py
+# 1. Schema from scripts/generate_quiver_db.py (--refine --higgs)
 raw_quiver_db_list = [
     {
-        "ranks": [[1, False], [2, True]],
+        "ranks": [[1, False], [3, True]],
         "adjacency_matrix": [[0, 1], [1, 0]],
         "classification": "Good",
         "dimCB": 1,
-        "dimHB": 1,
-        "HS_coulomb": [1, 0, 3, 0, 5],
-        "HS_higgs": [1, 0, 3, 0, 5],
-        "PL_coulomb": [0, 0, 3, 0, -1],
-        "PL_higgs": [0, 0, 3, 0, -1],
+        "dimHB": 2,
+        "HS_coulomb": [1, 0, 1, 2, 1],
+        "HS_higgs": [1, 0, 8, 0, 27],
+        "PL_coulomb": [0, 0, 1, 2, 0],
+        "PL_higgs": [0, 0, 8, 0, -9],
+        "algebra": "U1",
+        "manifest_algebra": "U1",
+        "hs_refined": "1 + t**2 + (z0 + 1/z0)*t**3 + t**4",
+        "pl_refined": "t**2 + (z0 + 1/z0)*t**3",
+        "hwg": "1 + t**2 + (q1 + 1/q1)*t**3 + t**4",
+        "pl_hwg": "t**2 + (q1 + 1/q1)*t**3",
+        "algebra_higgs": "A2",
+        "manifest_algebra_higgs": "A2",
+        "hwg_higgs": "1 + m1_1*m1_2*t**2 + m1_1**2*m1_2**2*t**4",
     }
 ]
 db_gen1 = mq.QuiverDatabase.from_dict(raw_quiver_db_list)
-print("Ingested generate_quiver_db entry:", db_gen1[0].quiver)
-print("  Coulomb HS:", db_gen1[0].coulomb_hs)
-print("  Higgs HS:  ", db_gen1[0].higgs_hs)
+rec_qdb = db_gen1[0]
+print("Ingested generate_quiver_db entry:", rec_qdb.quiver)
+print(
+    "  Coulomb HS:",
+    rec_qdb.coulomb_hs,
+    "| CB algebra:",
+    rec_qdb.algebra,
+    "| CB HWG:",
+    rec_qdb.hwg,
+)
+print(
+    "  Higgs HS:  ",
+    rec_qdb.higgs_hs,
+    "| HB algebra:",
+    rec_qdb.metadata["algebra_higgs"],
+    "| HB HWG:",
+    rec_qdb.metadata["hwg_higgs"],
+)
 
 # 2. Schema from scripts/generate_A_star_wreathed_db.py
 raw_star_wreathed_list = [

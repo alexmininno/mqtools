@@ -105,9 +105,12 @@ mqtools.sort_algebra_labels(labels: list[str]) -> list[str]
 
 ---
 
-## 2. Star-Shaped Quiver Mergers & Class $\mathcal{S}$ Databases
+## 2. Star-Shaped Quiver Mergers, Connected Multigraphs & Class $\mathcal{S}$ Databases
 
 <a id="mqtools.TRhoSigmaMerger"></a>
+<a id="mqtools.ConnectedQuiverDatabase"></a>
+<a id="mqtools.connected_quiver_database"></a>
+<a id="mqtools.generate_connected_multigraphs"></a>
 <a id="mqtools.StarQuiverDatabase"></a>
 <a id="mqtools.star_quiver_database"></a>
 <a id="mqtools.E7QuiverDatabase"></a>
@@ -117,6 +120,51 @@ mqtools.sort_algebra_labels(labels: list[str]) -> list[str]
 
 ```python
 class mqtools.TRhoSigmaMerger()
+
+mqtools.generate_connected_multigraphs(
+    n_nodes: int,
+    max_edges: int = 1,
+    *,
+    max_loops: int | None = None,
+    max_total_edges: int | None = None,
+    as_networkx: bool = False,
+) -> list[np.ndarray] | list[nx.Graph]
+
+class mqtools.ConnectedQuiverDatabase(
+    n_nodes: int,
+    max_rank: int,
+    max_edges: int = 1,
+    *,
+    with_flavors: bool = False,
+    canonical_flavors: bool = False,
+    include_ugly: bool = False,
+    exclude_scaled_affine: bool = True,
+    max_loops: int | None = None,
+    max_total_edges: int | None = None,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    as_quivers: bool = True,
+)
+
+mqtools.connected_quiver_database(
+    n_nodes: int,
+    max_rank: int,
+    max_edges: int = 1,
+    *,
+    with_flavors: bool = False,
+    canonical_flavors: bool = False,
+    include_ugly: bool = False,
+    exclude_scaled_affine: bool = True,
+    max_loops: int | None = None,
+    max_total_edges: int | None = None,
+    min_hb: int | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    as_quivers: bool = True,
+) -> ConnectedQuiverDatabase
 
 class mqtools.StarQuiverDatabase(
     N: int,

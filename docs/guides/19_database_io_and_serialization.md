@@ -61,7 +61,7 @@ Wreathed Higgs HS:  1 + t + 3*t**2 + 3*t**3
 
 ## 2. Exporting and Importing Arbitrary `mqtools` Objects
 
-[`mqtools.save`](../reference/core.md#save--load) and [`mqtools.load`](../reference/core.md#save--load) (as well as `.save(path)` on primary result classes) encode and hydrate all `32` `mqtools` object classes (`Quiver`, `CoreQuiver`, `SubQuiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`, `SymmetryGroup`, `SubgroupList`, `RootSpace`, `HighestWeight`, `Representation`, `RepresentationList`, `RepSum`, `AlgebraMatch`, `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`, `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction`, `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `QuiverRecord`, and `QuiverDatabase`), along with `sympy.Matrix`, `sympy.Symbol`, `sympy.Expr`, `numpy.ndarray`, `tuple`, `set`, `frozenset`, and non-string-keyed dictionaries:
+[`mqtools.save`](../reference/core.md#save--load) and [`mqtools.load`](../reference/core.md#save--load) (as well as `.save(path)` on primary result classes) encode and hydrate all `37` serializable `mqtools` object classes (`Quiver`, `CoreQuiver`, `SubQuiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`, `SymmetryGroup`, `SubgroupList`, `RootSpace`, `HighestWeight`, `Representation`, `RepresentationList`, `RepSum`, `AlgebraMatch`, `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`, `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction`, `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`, `ConnectedQuiverDatabase`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `QuiverRecord`, and `QuiverDatabase`), along with `sympy.Matrix`, `sympy.Symbol`, `sympy.Expr`, `numpy.ndarray`, `tuple`, `set`, `frozenset`, and non-string-keyed dictionaries:
 
 ```python
 import numpy as np
@@ -82,6 +82,9 @@ with tempfile.TemporaryDirectory() as tmp:
     glg_psu3 = mq.lie_group("PSU(3)")
     kac_a2 = mq.kac_automorphism("A2", [1, 1, 1])
     obst_psu3 = mq.lifting_obstruction(kac_a2, glg_psu3)
+    conn_db = mq.connected_quiver_database(
+        4, 2, 1, with_flavors=True, canonical_flavors=True
+    )
 
     bundle = {
         "quiver": q_tsu3,
@@ -93,6 +96,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "global_group": glg_psu3,
         "kac_automorphism": kac_a2,
         "lifting_obstruction": obst_psu3,
+        "connected_db": conn_db,
         "cartan_matrix": sp.Matrix(mq.RootSpace("A2").cartan_matrix.tolist()),
         "weights_array": np.array([[1, 0], [-1, 1], [0, -1]]),
     }
@@ -113,6 +117,7 @@ nilpotent_orbits     -> NilpotentOrbitList
 global_group         -> GlobalLieGroup
 kac_automorphism     -> KacAutomorphism
 lifting_obstruction  -> LiftingObstruction
+connected_db         -> ConnectedQuiverDatabase
 cartan_matrix        -> MutableDenseMatrix
 weights_array        -> ndarray
 ```
@@ -204,26 +209,36 @@ Orthosymplectic filter count: 1
 
 ## 4. Ingesting Batch Pipeline Schemas (`scripts/generate_*_db.py`)
 
-`QuiverDatabase.from_dict` and `mqtools.load` recognize and hydrate record collections produced by batch generation pipelines (`scripts/generate_quiver_db.py`, `scripts/generate_{A,B,C,D}_star_wreathed_db.py`, and `scripts/generate_star_db.py`):
+`QuiverDatabase.from_dict` and `mqtools.load` recognize and hydrate record collections produced by batch generation pipelines (`scripts/generate_quiver_db.py`, `scripts/generate_{A,B,C,D}_star_wreathed_db.py`, and `scripts/generate_star_db.py`). When `scripts/generate_quiver_db.py` is run with `--refine` or `--refined_order` (allowing distinct `--unrefined_order` and `--refined_order` truncations alongside optional `--higgs` and `--flavors`), `QuiverRecord` hydrates both the Coulomb branch fields (`algebra`, `manifest_algebra`, `hs_refined`, `pl_refined`, `hwg`, `pl_hwg`) and the Higgs branch fields (`algebra_higgs`, `manifest_algebra_higgs`, `hs_higgs_refined`, `pl_higgs_refined`, `hwg_higgs`, `pl_hwg_higgs` in `record.metadata`):
 
 ```python
 raw_quiver_db_list = [
     {
-        "ranks": [[1, False], [2, True]],
+        "ranks": [[1, False], [3, True]],
         "adjacency_matrix": [[0, 1], [1, 0]],
         "classification": "Good",
         "dimCB": 1,
-        "dimHB": 1,
-        "HS_coulomb": [1, 0, 3, 0, 5],
-        "HS_higgs": [1, 0, 3, 0, 5],
-        "PL_coulomb": [0, 0, 3, 0, -1],
-        "PL_higgs": [0, 0, 3, 0, -1],
+        "dimHB": 2,
+        "HS_coulomb": [1, 0, 1, 2, 1],
+        "HS_higgs": [1, 0, 8, 0, 27],
+        "PL_coulomb": [0, 0, 1, 2, 0],
+        "PL_higgs": [0, 0, 8, 0, -9],
+        "algebra": "U1",
+        "manifest_algebra": "U1",
+        "hs_refined": "1 + t**2 + (z0 + 1/z0)*t**3 + t**4",
+        "pl_refined": "t**2 + (z0 + 1/z0)*t**3",
+        "hwg": "1 + t**2 + (q1 + 1/q1)*t**3 + t**4",
+        "pl_hwg": "t**2 + (q1 + 1/q1)*t**3",
+        "algebra_higgs": "A2",
+        "manifest_algebra_higgs": "A2",
+        "hwg_higgs": "1 + m1_1*m1_2*t**2 + m1_1**2*m1_2**2*t**4",
     }
 ]
 db_gen1 = mq.QuiverDatabase.from_dict(raw_quiver_db_list)
-print("Ingested generate_quiver_db entry:", db_gen1[0].quiver)
-print("  Coulomb HS:", db_gen1[0].coulomb_hs)
-print("  Higgs HS:  ", db_gen1[0].higgs_hs)
+rec0 = db_gen1[0]
+print("Ingested generate_quiver_db entry:", rec0.quiver)
+print("  Coulomb HS:", rec0.coulomb_hs, "| CB algebra:", rec0.algebra, "| CB HWG:", rec0.hwg)
+print("  Higgs HS:  ", rec0.higgs_hs, "| HB algebra:", rec0.metadata["algebra_higgs"], "| HB HWG:", rec0.metadata["hwg_higgs"])
 
 raw_star_wreathed_list = [
     {
@@ -243,10 +258,10 @@ print("  Bound hs_kwargs:", db_gen2[0].quiver.hs_kwargs)
 ```
 
 ```text
-Ingested generate_quiver_db entry: (1) - [U(2)]
-dim_CB = 1 | dim_HB = 1 | balance = Good (excess: {0:0})
-  Coulomb HS: 1 + 3*t + 5*t**2
-  Higgs HS:   1 + 3*t + 5*t**2
+Ingested generate_quiver_db entry: (1) - [U(3)]
+dim_CB = 1 | dim_HB = 2 | balance = Good (excess: {0:1})
+  Coulomb HS: 1 + t + 2*t**(3/2) + t**2 | CB algebra: U1 | CB HWG: 1 + t**2 + (q1 + 1/q1)*t**3 + t**4
+  Higgs HS:   1 + 8*t + 27*t**2 | HB algebra: A2 | HB HWG: 1 + m1_1*m1_2*t**2 + m1_1**2*m1_2**2*t**4
 Ingested star wreathed entry: 0:U(2) - 1:U(1), 0:U(2) - 2:U(1), 0:U(2) - 3:U(1)
 dim_CB = 4 | dim_HB = 0 | balance = Ugly (excess: {0:-1, 1:0, 2:0, 3:0})
   Bound hs_kwargs: {'branch': 'wreathed_coulomb', 'wreathed': True, 'group': [[[1, 2]]], 'double_charge': True}

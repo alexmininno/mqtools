@@ -4,11 +4,11 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 
-> 📖 **Interactive Documentation & API Reference**: For the complete searchable documentation with interactive navigation, Lie algebra conventions, 18 domain guides, and full API reference, visit the official site at **[amininno.com/mqtools](https://amininno.com/mqtools/)**.
+> 📖 **Interactive Documentation & API Reference**: For the complete searchable documentation with interactive navigation, Lie algebra conventions, 19 domain guides, and full API reference, visit the official site at **[amininno.com/mqtools](https://amininno.com/mqtools/)**.
 
 `mqtools` is a Python library for analyzing $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories, magnetic quivers, and their Coulomb and Higgs branch moduli spaces. It implements exact evaluators for unrefined, refined, and wreathed Hilbert series, plethystic calculus, Highest Weight Generating (HWG) functions, semisimple Lie algebra representation theory, finite-order Kac automorphisms, global Lie groups and discrete 't Hooft anomaly obstructions, branching rules, nilpotent orbit classifications, $T^\sigma_\rho[G]$ constructions, and Hasse diagram subtraction algorithms.
 
-All 48 public classes and 173 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
+All 51 public classes and 185 public functions are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py). Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
 
 ---
 
@@ -59,6 +59,8 @@ uv run python tutorials/14_twisted_affine_algebras_kac_automorphisms_and_chevall
 uv run python tutorials/15_global_lie_groups_centers_and_discrete_anomalies.py
 uv run python tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py
 uv run python tutorials/17_quiver_catalogs_star_mergers_and_parallel_pipelines.py
+uv run python tutorials/18_parallel_hilbert_series_verification.py
+uv run python tutorials/19_database_io_and_serialization.py
 ```
 
 #### Option B: Without `uv` (Standard `venv` + `pip`)

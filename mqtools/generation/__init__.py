@@ -7,6 +7,11 @@ spaces of star-shaped quivers for valid theories.
 
 from typing import Any
 
+from .connected import (
+    ConnectedQuiverDatabase,
+    connected_quiver_database,
+    generate_connected_multigraphs,
+)
 from .dynkin import (
     AffineDynkinQuivers,
     DynkinDiagram,
@@ -74,6 +79,7 @@ def __getattr__(name: str) -> Any:
 
 __all__ = [
     "AffineDynkinQuivers",
+    "ConnectedQuiverDatabase",
     "DynkinDiagram",
     "E7QuiverDatabase",
     "E8QuiverDatabase",
@@ -83,11 +89,13 @@ __all__ = [
     "affine_dynkin_quiver",
     "affine_dynkin_quivers",
     "collapse_partition",
+    "connected_quiver_database",
     "dominates_partition",
     "dynkin_quiver",
     "dynkin_quivers",
     "e7_quiver_database",
     "e8_quiver_database",
+    "generate_connected_multigraphs",
     "get_partitions",
     "is_partition",
     "quotient_quiver",

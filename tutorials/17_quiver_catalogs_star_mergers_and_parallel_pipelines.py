@@ -362,6 +362,37 @@ print(
 mq.e7_quiver_database(N=6, min_hb=1, max_hb=6)
 
 # %% [markdown]
+# ### General-$n$ Connected Quivers: `ConnectedQuiverDatabase` & Multigraphs
+#
+# Beyond star-shaped topologies, `mq.generate_connected_multigraphs` and
+# `mq.connected_quiver_database` (`mq.ConnectedQuiverDatabase`) enumerate
+# non-isomorphic connected multigraphs and Gaiotto--Witten admissible
+# $3\text{d}\ \mathcal{N}=4$ unitary quivers for arbitrary vertex count
+# $n \ge 1$ via McKay canonical vertex augmentation and $\mathrm{Aut}(G)$
+# orbit pruning, without NetworkX graph-atlas ceilings ($n \le 7$). Optional
+# parameters restrict cycle rank (`max_loops=0` for trees), edge multiplicity
+# (`max_edges`, `max_total_edges`), flavor framing (`with_flavors`,
+# `canonical_flavors`), and quaternionic moduli-space dimensions.
+
+# %%
+trees_n8 = list(mq.generate_connected_multigraphs(8, max_edges=1, max_loops=0))
+conn_n8 = mq.connected_quiver_database(
+    8, max_rank=3, max_edges=1, max_loops=0
+)
+conn_framed = mq.connected_quiver_database(
+    4, max_rank=2, max_edges=2, with_flavors=True, canonical_flavors=True
+)
+assert len(trees_n8) == 23 and len(conn_n8) == 16 and len(conn_framed) == 406
+print(
+    f"n=8 unlabeled trees: {len(trees_n8)} topologies -> "
+    f"{len(conn_n8)} good unitary quivers"
+)
+print(
+    f"n=4 canonical framed (r<=2, w<=2): "
+    f"{len(conn_framed)} good unitary quivers"
+)
+
+# %% [markdown]
 # ## 3. Out-of-Core `DiskQueue` & Parallel BFS Worker Pipelines
 #
 # Star-shaped magnetic quivers are not closed under Fayet--Iliopoulos or affine

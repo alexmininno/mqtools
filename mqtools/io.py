@@ -1304,9 +1304,11 @@ class QuiverRecord:
             ranks_raw = data["ranks"]
             nodes_list: list[Any] = []
             for item in ranks_raw:
-                if isinstance(item, Sequence) and not isinstance(
-                    item, (str, bytes)
-                ) and len(item) >= 2:
+                if (
+                    isinstance(item, Sequence)
+                    and not isinstance(item, (str, bytes))
+                    and len(item) >= 2
+                ):
                     nodes_list.append(
                         QuiverNode(rank=int(item[0]), is_flavor=bool(item[1]))
                     )
@@ -1318,17 +1320,54 @@ class QuiverRecord:
             for k_extra in ("classification", "dimCB", "dimHB"):
                 if k_extra in data:
                     meta_qdb[k_extra] = data[k_extra]
-            if data.get("PL_higgs") not in (None, ""):
+            for k_hb_alg in ("algebra_higgs", "manifest_algebra_higgs"):
+                if data.get(k_hb_alg) not in (None, ""):
+                    meta_qdb[k_hb_alg] = str(data[k_hb_alg])
+            if data.get("PL_higgs") not in (None, "", []):
                 meta_qdb["pl_higgs"] = _coerce_series_field(
                     data["PL_higgs"], default_branch="higgs"
                 )
+            for k_hb_series in (
+                "hs_higgs_refined",
+                "pl_higgs_refined",
+                "hwg_higgs",
+                "pl_hwg_higgs",
+            ):
+                if data.get(k_hb_series) not in (None, ""):
+                    meta_qdb[k_hb_series] = _coerce_series_field(
+                        data[k_hb_series],
+                        default_branch="higgs",
+                        double_charge=True,
+                    )
             return cls(
                 id=rec_id,
                 quiver=q_obj,
                 hilbert_series=data.get("HS_coulomb"),
                 coulomb_hs=data.get("HS_coulomb"),
                 higgs_hs=data.get("HS_higgs"),
+                hs_refined=_coerce_series_field(
+                    data.get("hs_refined"),
+                    default_branch="coulomb",
+                    double_charge=True,
+                ),
                 pl=data.get("PL_coulomb"),
+                pl_refined=_coerce_series_field(
+                    data.get("pl_refined"),
+                    default_branch="coulomb",
+                    double_charge=True,
+                ),
+                hwg=_coerce_series_field(
+                    data.get("hwg"),
+                    default_branch="coulomb",
+                    double_charge=True,
+                ),
+                pl_hwg=_coerce_series_field(
+                    data.get("pl_hwg"),
+                    default_branch="coulomb",
+                    double_charge=True,
+                ),
+                algebra=data.get("algebra"),
+                manifest_algebra=data.get("manifest_algebra"),
                 category=str(data.get("classification") or ""),
                 metadata=meta_qdb if meta_qdb else None,
             )
@@ -2703,6 +2742,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     from .deformation.base import SubtractionMatch, SubtractionMatchList
     from .deformation.subquiver import SubQuiver
     from .diagrams.base import BaseDiagram
+    from .generation.connected import ConnectedQuiverDatabase
     from .generation.dynkin import AffineDynkinQuivers, DynkinDiagram
     from .generation.quotients import QuotientQuivers
     from .generation.search import StarQuiverDatabase
@@ -3063,6 +3103,24 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "orthosymplectic": bool(obj.orthosymplectic),
             "unique": bool(obj.unique),
         }
+    if isinstance(obj, ConnectedQuiverDatabase):
+        return {
+            "__mqtools_type__": "ConnectedQuiverDatabase",
+            "n_nodes": int(obj.n_nodes),
+            "max_rank": int(obj.max_rank),
+            "max_edges": int(obj.max_edges),
+            "with_flavors": bool(obj.with_flavors),
+            "canonical_flavors": bool(obj.canonical_flavors),
+            "include_ugly": bool(obj.include_ugly),
+            "exclude_scaled_affine": bool(obj.exclude_scaled_affine),
+            "max_loops": obj.max_loops,
+            "max_total_edges": obj.max_total_edges,
+            "min_hb": obj.min_hb,
+            "max_hb": obj.max_hb,
+            "min_cb": obj.min_cb,
+            "max_cb": obj.max_cb,
+            "as_quivers": bool(obj.as_quivers),
+        }
     if isinstance(obj, StarQuiverDatabase):
         return {
             "__mqtools_type__": type(obj).__name__,
@@ -3163,6 +3221,7 @@ def _decode_mqtools_value(
     from .deformation.subquiver import SubQuiver
     from .diagrams.deformer import DeformerDiagram
     from .diagrams.hasse import HasseDiagram
+    from .generation.connected import ConnectedQuiverDatabase
     from .generation.dynkin import AffineDynkinQuivers, DynkinDiagram
     from .generation.quotients import QuotientQuivers
     from .generation.search import (
@@ -3680,6 +3739,23 @@ def _decode_mqtools_value(
             algebra=data.get("algebra"),
             orthosymplectic=bool(data.get("orthosymplectic", False)),
             unique=bool(data.get("unique", True)),
+        )
+    if mtype == "ConnectedQuiverDatabase":
+        return ConnectedQuiverDatabase(
+            n_nodes=int(data["n_nodes"]),
+            max_rank=int(data["max_rank"]),
+            max_edges=int(data.get("max_edges", 1)),
+            with_flavors=bool(data.get("with_flavors", False)),
+            canonical_flavors=bool(data.get("canonical_flavors", False)),
+            include_ugly=bool(data.get("include_ugly", False)),
+            exclude_scaled_affine=bool(data.get("exclude_scaled_affine", True)),
+            max_loops=data.get("max_loops"),
+            max_total_edges=data.get("max_total_edges"),
+            min_hb=data.get("min_hb"),
+            max_hb=data.get("max_hb"),
+            min_cb=data.get("min_cb"),
+            max_cb=data.get("max_cb"),
+            as_quivers=bool(data.get("as_quivers", True)),
         )
     if mtype in ("StarQuiverDatabase", "E7QuiverDatabase", "E8QuiverDatabase"):
         if mtype == "StarQuiverDatabase":

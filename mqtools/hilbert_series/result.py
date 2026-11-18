@@ -2323,16 +2323,32 @@ class SeriesResult:
         )
         series_for_orth = self
 
-        if self.expr.has(self.grading_var):
+        is_graded_series = self.expr.has(self.grading_var) or (
+            self.order is not None and self.order > 0 and self.expr == 1
+        )
+        if is_graded_series:
             if power is None and not self.double_charge:
                 c_deg = self[deg]
+                is_scalar_c = (
+                    not is_osp
+                    and isinstance(c_deg, (int, float))
+                    and not hasattr(c_deg, "free_symbols")
+                )
+                n_series_fugs = (
+                    len(self.fugacities)
+                    if self.fugacities
+                    else len(
+                        _resolve_symbol_list(self.expr, None, self.grading_var)
+                    )
+                )
+                can_be_abelian_u1 = (
+                    is_scalar_c
+                    and int(c_deg) == c_deg
+                    and 0 < int(c_deg) <= n_series_fugs
+                )
                 if (
                     c_deg == 0
-                    or (
-                        not is_osp
-                        and isinstance(c_deg, (int, float))
-                        and not hasattr(c_deg, "free_symbols")
-                    )
+                    or (is_scalar_c and not can_be_abelian_u1)
                     or _cartan_constant_term(c_deg) <= 0
                 ):
                     alt_deg = 1 if deg == 2 else 2
@@ -2406,7 +2422,7 @@ class SeriesResult:
 
         full_tuple = (
             (series_for_orth.expr, self.grading_var, deg)
-            if self.expr.has(self.grading_var)
+            if is_graded_series
             else None
         )
         res = identify_algebra(

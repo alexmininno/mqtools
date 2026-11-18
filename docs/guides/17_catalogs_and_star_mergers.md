@@ -53,6 +53,23 @@ E7QuiverDatabase(N=4, max_cb=20): 1 quivers
 
 ![StarQuiverDatabase and Minimal E6^(1) Quivers](../assets/images/star_catalogs_and_bfs_pipeline.png)
 
+For general connected topologies beyond star graphs, [`mqtools.generate_connected_multigraphs`](../reference/generation.md#mqtools.generate_connected_multigraphs) and [`ConnectedQuiverDatabase`](../reference/generation.md#mqtools.ConnectedQuiverDatabase) ([`mqtools.connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database)) enumerate non-isomorphic connected edge-weighted multigraphs and Gaiotto--Witten admissible $3\text{d}\ \mathcal{N}=4$ unitary quivers for arbitrary vertex count $n \ge 1$ via McKay canonical vertex augmentation and $\mathrm{Aut}(G)$-orbit pruning, removing the $n \le 7$ NetworkX graph-atlas ceiling:
+
+```python
+trees_n8 = list(mqtools.generate_connected_multigraphs(8, max_edges=1, max_loops=0))
+conn_n8 = mqtools.connected_quiver_database(8, max_rank=3, max_edges=1, max_loops=0)
+conn_framed = mqtools.connected_quiver_database(
+    4, max_rank=2, max_edges=2, with_flavors=True, canonical_flavors=True
+)
+print(f"n=8 unlabeled trees: {len(trees_n8)} topologies -> {len(conn_n8)} good unitary quivers")
+print(f"n=4 canonical framed (r<=2, w<=2): {len(conn_framed)} good unitary quivers")
+```
+
+```text
+n=8 unlabeled trees: 23 topologies -> 16 good unitary quivers
+n=4 canonical framed (r<=2, w<=2): 406 good unitary quivers
+```
+
 ---
 
 ## 3. Out-of-Core Disk Queues, Non-Star Tunneling & Parallel BFS Pipelines

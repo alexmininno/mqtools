@@ -15,7 +15,7 @@ import mqtools as mq
 from mqtools import Quiver, RootSpace, hilbert_series_coulomb_branch, t_su
 ```
 
-All `232` exported symbols (`50` classes and `182` functions) are cataloged with their exact call signatures in [`docs/llms.txt`](../llms.txt).
+All `236` exported symbols (`51` classes and `185` functions) are cataloged with their exact call signatures in [`docs/llms.txt`](../llms.txt).
 
 ---
 
