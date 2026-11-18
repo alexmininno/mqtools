@@ -27,7 +27,10 @@ from .evaluation import (
     _project_and_dress_lattice_constraints,
     _resolve_refined_set,
 )
-from .utils import _resolve_half_integer_coset
+from .utils import (
+    _resolve_half_integer_coset,
+    _validate_exceptional_ad_dirac_quantization,
+)
 
 
 if TYPE_CHECKING:
@@ -790,6 +793,7 @@ def hilbert_series_coulomb_branch(
     quiver, cc_gens, _flavor_refs, has_dg = _normalize_discrete_gauging(
         quiver, discrete_gauging
     )
+    _validate_exceptional_ad_dirac_quantization(quiver)
     cc_subsets = _expand_z2_generators(cc_gens)
     norm_constraints = _normalize_lattice_constraints(
         quiver, lattice_constraints
@@ -876,10 +880,11 @@ def hilbert_series_coulomb_branch(
                 comp_edges: list[Any] = []
                 for u, v, edata in quiver.graph.edges(data=True):
                     if u in orig_to_local and v in orig_to_local:
+                        u_lo, u_hi = (u, v) if u <= v else (v, u)
                         comp_edges.append(
                             (
-                                orig_to_local[u],
-                                orig_to_local[v],
+                                orig_to_local[u_lo],
+                                orig_to_local[u_hi],
                                 edata.get("weight", 1),
                             )
                         )
@@ -1232,6 +1237,7 @@ def hilbert_series_coulomb_branch_wreathed(
     quiver, cc_gens, _flavor_refs, has_dg = _normalize_discrete_gauging(
         quiver, discrete_gauging
     )
+    _validate_exceptional_ad_dirac_quantization(quiver)
     cc_subsets = _expand_z2_generators(cc_gens)
     norm_constraints = _normalize_lattice_constraints(
         quiver, lattice_constraints

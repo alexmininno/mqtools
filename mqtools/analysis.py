@@ -109,12 +109,25 @@ def is_star_shaped(quiver: Quiver) -> bool:
     """
     if int(getattr(quiver, "free_hypers", 0)) > 0:
         return False
-
-    # 1. Check for Tree structure (Connected + Acyclic)
-    if quiver.n > 0 and not nx.is_tree(quiver.graph):
+    if quiver.hyperedges:
         return False
 
-    # 2. Check for single center
+    # 1. Check for Tree structure (Connected + Acyclic)
+    if quiver.n == 0 or not nx.is_tree(quiver.graph):
+        return False
+
+    # 2. Check that every edge is a single simply-laced (1, 1, 1) channel
+    from .physics import _unpack_edge_channels
+
+    for u, v, d in quiver.graph.edges(data=True):
+        is_u_fl = quiver.graph.nodes[u]["data"].is_flavor
+        is_v_fl = quiver.graph.nodes[v]["data"].is_flavor
+        if _unpack_edge_channels(
+            d.get("weight", 1), u, v, is_u_fl, is_v_fl
+        ) != [(1, 1, 1)]:
+            return False
+
+    # 3. Check for single center
     center = find_center_node(quiver)
     return center is not None
 
@@ -211,8 +224,13 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
             data=None,
             hyperedge_spec=(int(he["multiplicity"]), str(he["matter"])),
         )
+        legs_by_node: dict[int, list[tuple[int, str]]] = {}
         for a, u_a in enumerate(he_nodes):
-            leg_w = ("__he_leg__", int(he["charges"][a]), str(he["reps"][a]))
+            legs_by_node.setdefault(u_a, []).append(
+                (int(he["charges"][a]), str(he["reps"][a]))
+            )
+        for u_a, legs in legs_by_node.items():
+            leg_w = ("__he_legs__", tuple(sorted(legs)))
             dg.add_edge(u_a, he_hub, weight=leg_w)
             dg.add_edge(he_hub, u_a, weight=leg_w)
     return dg
@@ -310,12 +328,15 @@ def get_wl_hash(
             he_hub,
             label=f"__he_{he['multiplicity']}_{he['matter']}__",
         )
+        legs_by_node: dict[int, list[tuple[int, str]]] = {}
         for a, u_a in enumerate(he_nodes):
-            g_hash.add_edge(
-                u_a,
-                he_hub,
-                weight=f"he_{he['charges'][a]}_{he['reps'][a]}",
+            legs_by_node.setdefault(u_a, []).append(
+                (int(he["charges"][a]), str(he["reps"][a]))
             )
+        for u_a, legs in legs_by_node.items():
+            legs_tuple = tuple(sorted(legs))
+            w_he = "he_" + "|".join(f"{q}_{r}" for q, r in legs_tuple)
+            g_hash.add_edge(u_a, he_hub, weight=w_he)
 
     fh_count = int(getattr(quiver, "free_hypers", 0))
     if include_free_hypers and fh_count > 0:

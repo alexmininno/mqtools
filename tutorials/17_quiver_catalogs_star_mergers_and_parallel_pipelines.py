@@ -443,15 +443,15 @@ with mq.DiskQueue(N=5, hb=2) as workspace_dq:
     visited_set = mq.load_visited_ids(hb2_json)
     loaded_db = mq.load_database_graph(hb2_json)
 
-    assert len(visited_set) == loaded_db.number_of_nodes() == 7
-    assert loaded_db.number_of_edges() == 12
+    assert len(visited_set) == loaded_db.number_of_nodes() == 4
+    assert loaded_db.number_of_edges() == 4
 
     # Atomic round-trip save/load into a secondary snapshot file
     snapshot_json = workspace_dq.path_for("snapshot_hb2.json")
     mq.save_database_graph(loaded_db, snapshot_json)
     reloaded_db = mq.database_graph(snapshot_json)
     assert set(reloaded_db.nodes()) == visited_set
-    assert len(reloaded_db.transitions()) == 12
+    assert len(reloaded_db.transitions()) == 4
 
 print(reloaded_db.summary())
 reloaded_db.copy()
@@ -504,10 +504,10 @@ parallel_tunnel_db = mq.run_bfs_pipeline(
     [seed_e7_n5], max_tunnel_depth=1, batch_size=4, workers=2
 )
 
-assert direct_only_db.number_of_nodes() == 3
-assert direct_only_db.number_of_edges() == 2
-assert manual_db.number_of_nodes() == parallel_tunnel_db.number_of_nodes() == 7
-assert manual_db.number_of_edges() == parallel_tunnel_db.number_of_edges() == 12
+assert direct_only_db.number_of_nodes() == 2
+assert direct_only_db.number_of_edges() == 1
+assert manual_db.number_of_nodes() == parallel_tunnel_db.number_of_nodes() == 4
+assert manual_db.number_of_edges() == parallel_tunnel_db.number_of_edges() == 4
 
 tunnel_moves = [
     deform

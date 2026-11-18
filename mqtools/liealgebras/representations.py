@@ -13,8 +13,8 @@ Note:
 
 import ast
 import collections
+import math
 import re
-from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -38,6 +38,7 @@ __all__ = [
     "casimir_invariant",
     "find_highest_weights_by_dimension",
     "find_name_by_highest_weights",
+    "frobenius_schur_indicator",
     "get_conjugate_irrep",
     "get_conjugate_weight",
     "index_of",
@@ -263,6 +264,19 @@ class HighestWeight(tuple):
         """
         alg = self._require_algebra()
         return is_complex_irrep(alg, tuple(self), slansky=self._slansky)
+
+    @property
+    def frobenius_schur(self) -> int:
+        """Return the Frobenius--Schur indicator (`-1`, `0`, or `+1`).
+
+        Returns:
+            int: `+1` if strictly real (orthogonal), `-1` if pseudoreal
+                (symplectic), or `0` if complex.
+        """
+        alg = self._require_algebra()
+        return frobenius_schur_indicator(
+            alg, tuple(self), slansky=self._slansky
+        )
 
     @property
     def conjugate_weight(self) -> "HighestWeight":
@@ -651,30 +665,19 @@ def _get_metric_matrices(root_space: RootSpace) -> tuple[sp.Matrix, np.ndarray]:
     if hasattr(root_space, "_G_sp") and hasattr(root_space, "_G_float"):
         return root_space._G_sp, root_space._G_float
 
-    cartan = root_space.cartan_matrix
     n = root_space.rank
-    d_diag = [Fraction(1, 1)] * n
-    unvisited = set(range(n))
+    if n == 0:
+        g_sp = sp.zeros(0, 0)
+        g_float = np.zeros((0, 0), dtype=float)
+        root_space._G_sp = g_sp
+        root_space._G_float = g_float
+        return g_sp, g_float
 
-    while unvisited:
-        start = unvisited.pop()
-        queue = [start]
-
-        while queue:
-            i = queue.pop(0)
-            for j in range(n):
-                if cartan[i, j] != 0 and j in unvisited:
-                    d_diag[j] = d_diag[i] * Fraction(
-                        int(cartan[j, i]), int(cartan[i, j])
-                    )
-                    unvisited.remove(j)
-                    queue.append(j)
-
-    lcm = np.lcm.reduce([x.denominator for x in d_diag]) if d_diag else 1
-    d_diag_int = [int(x * lcm) for x in d_diag]
+    cartan = root_space.cartan_matrix
+    d_diag_int = root_space.D_int.tolist()
 
     a_sp = sp.Matrix(cartan.tolist())
-    d_sp = sp.diag(*d_diag_int) if d_diag_int else sp.Matrix([])
+    d_sp = sp.diag(*d_diag_int)
 
     try:
         g_sp = a_sp.inv() * d_sp
@@ -727,7 +730,7 @@ class Representation:
             and any(isinstance(x, str) for x in highest_weight)
         ):
             hw_obj = resolve_representation(
-                self.root_space, highest_weight, slansky=slansky
+                root_space, highest_weight, slansky=slansky
             )
             hw_tuple = tuple(hw_obj)
             resolved_name = hw_obj._name
@@ -773,6 +776,8 @@ class Representation:
             Returns:
                 int: Sum of simple root coefficients in `lambda - mu`.
             """
+            if self.root_space.rank == 0:
+                return 0
             diff_dynkin = np.array(self.highest_weight) - np.array(weight)
             c = np.dot(diff_dynkin, self.root_space.cartan_matrix_inv)
             return round(sum(c))
@@ -870,6 +875,20 @@ class Representation:
             bool: True if the representation is complex.
         """
         return is_complex_irrep(
+            self.root_space.algebra,
+            tuple(self.highest_weight),
+            slansky=self.root_space.slansky,
+        )
+
+    @property
+    def frobenius_schur(self) -> int:
+        """Returns the Frobenius--Schur indicator (`-1`, `0`, or `+1`).
+
+        Returns:
+            int: `+1` if strictly real (orthogonal), `-1` if pseudoreal
+                (symplectic), or `0` if complex.
+        """
+        return frobenius_schur_indicator(
             self.root_space.algebra,
             tuple(self.highest_weight),
             slansky=self.root_space.slansky,
@@ -1585,7 +1604,9 @@ def _coerce_rs_and_weight(
         and " + " in rs.algebra
         and any(isinstance(x, str) for x in highest_weight)
     ):
-        hw = tuple(resolve_representation(rs, highest_weight, slansky=slansky))
+        hw = tuple(
+            resolve_representation(root_space, highest_weight, slansky=slansky)
+        )
     else:
         hw = _flatten_weight_if_nested(highest_weight)
     return rs, hw, slansky
@@ -1678,6 +1699,8 @@ def casimir_invariant(
             highest_weight = dynkin_bourbaki_to_slansky(
                 root_space.algebra, highest_weight
             )
+    if root_space.rank == 0:
+        return sp.Rational(0)
     g_sp, _ = _get_metric_matrices(root_space)
     rho = tuple(
         1 if root_space.cartan_matrix[i, i] > 0 else 0
@@ -1692,14 +1715,40 @@ def casimir_invariant(
     return sp.Rational(val, 2)
 
 
+def _simple_long_root_index(algebra: str, hw_bourbaki: tuple[int, ...]) -> int:
+    """Compute exact long-root-normalized Dynkin index `l(R) = 2*T(R)` on `g`.
+
+    Args:
+        algebra (str): Simple Cartan--Killing identifier (`"A1"`, `"G2"`, ...).
+        hw_bourbaki (tuple[int, ...]): Dominant highest weight in Bourbaki
+            ordering.
+
+    Returns:
+        int: Non-negative integer Dynkin index normalized so `l(adj) = 2*h^v`.
+    """
+    rs = RootSpace(algebra, slansky=False)
+    dim = weyl_dimension(rs, hw_bourbaki, slansky=False)
+    c2_short = casimir_invariant(rs, hw_bourbaki, slansky=False)
+    max_d = int(np.max(rs.D_int)) if len(rs.D_int) > 0 else 1
+    return int((dim * c2_short * 2) / (max_d * dim_of(algebra)))
+
+
 def index_of(
     root_space: RootSpace | str | Representation | HighestWeight,
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
-) -> int:
-    """Computes the Dynkin index of an irreducible representation.
+    *,
+    per_factor: bool = False,
+) -> int | tuple[int, ...]:
+    """Computes the long-root-normalized integer Dynkin index `l(lambda)`.
 
-    Evaluates `I = (dim(lambda) / dim(G)) * 2 * C_2(lambda)`.
+    For a simple Lie algebra `g` with `(alpha_long, alpha_long) = 2`, evaluates
+    `l(lambda) = 2 * T(lambda) = (2 * dim(lambda) * C_2_short(lambda)) /
+    (max(D_int) * dim(g))`, satisfying `l(adj) = 2 * h^v(g)` across all nine
+    Cartan series. For composite or reductive direct-sum algebras `g = +_a g_a`
+    (including `D_2 ~= A_1 + A_1` and `U(N) ~= A_{N-1} + U(1)`), evaluates each
+    simple ideal's exact index `l_{g_a}(V_a) * prod_{b != a} dim(V_b)` and
+    returns their sum (or the per-ideal tuple when `per_factor=True`).
 
     Args:
         root_space (RootSpace | str | Representation | HighestWeight): Lie
@@ -1708,9 +1757,12 @@ def index_of(
         highest_weight (tuple | list | str | int | None): Highest weight Dynkin
             coefficients or representation spec.
         slansky (bool): If True, interprets labels in Slansky convention.
+        per_factor (bool, optional): If True, returns a tuple of per-ideal
+            Dynkin indices instead of their scalar sum. Defaults to False.
 
     Returns:
-        int: Dynkin index of the representation.
+        int | tuple[int, ...]: Integer Dynkin index (or per-ideal tuple when
+            `per_factor=True`).
     """
     root_space, highest_weight, slansky = _coerce_rs_and_weight(
         root_space, highest_weight, slansky=slansky
@@ -1724,14 +1776,66 @@ def index_of(
             highest_weight = dynkin_bourbaki_to_slansky(
                 root_space.algebra, highest_weight
             )
-    dim = weyl_dimension(root_space, highest_weight, slansky=root_space.slansky)
-    casimir = casimir_invariant(
-        root_space, highest_weight, slansky=root_space.slansky
-    )
-    dim_adj = dim_of(root_space.algebra)
 
-    idx = (dim * casimir * 2) / dim_adj
-    return int(idx)
+    alg = root_space.algebra
+    if alg == "A0" or root_space.rank == 0:
+        return () if per_factor else 0
+    if alg == "U1":
+        return (0,) if per_factor else 0
+
+    hw_bourbaki = (
+        dynkin_slansky_to_bourbaki(alg, highest_weight)
+        if root_space.slansky
+        else tuple(int(x) for x in highest_weight)
+    )
+
+    if alg == "D2" or " + " in alg:
+        raw_comps = (
+            ["D2"]
+            if alg == "D2"
+            else [c.strip() for c in alg.split("+") if c.strip()]
+        )
+        ideals: list[str] = []
+        for comp in raw_comps:
+            if comp == "D2":
+                ideals.extend(["A1", "A1"])
+            elif comp != "A0":
+                ideals.append(comp)
+        if not ideals:
+            return () if per_factor else 0
+
+        sub_hws: list[tuple[int, ...]] = []
+        dims: list[int] = []
+        offset = 0
+        for ideal in ideals:
+            rk_i = rank_of(ideal)
+            sub_w = hw_bourbaki[offset : offset + rk_i]
+            offset += rk_i
+            sub_hws.append(sub_w)
+            dims.append(
+                1
+                if ideal in ("U1", "A0")
+                else weyl_dimension(ideal, sub_w, slansky=False)
+            )
+
+        factor_indices: list[int] = []
+        for idx_a, (ideal, sub_w) in enumerate(
+            zip(ideals, sub_hws, strict=True)
+        ):
+            if ideal in ("U1", "A0"):
+                factor_indices.append(0)
+            else:
+                l_a = _simple_long_root_index(ideal, sub_w)
+                spec_dim = math.prod(
+                    dims[idx_b]
+                    for idx_b in range(len(ideals))
+                    if idx_b != idx_a
+                )
+                factor_indices.append(int(l_a * spec_dim))
+        return tuple(factor_indices) if per_factor else int(sum(factor_indices))
+
+    val = _simple_long_root_index(alg, hw_bourbaki)
+    return (val,) if per_factor else val
 
 
 # ===========================================================================
@@ -1792,10 +1896,12 @@ def get_conjugate_weight(
             resolve_representation(algebra, highest_weight, slansky=slansky)
         )
 
-    if slansky and algebra != "U1":
+    if slansky and algebra not in ("U1", "A0"):
         highest_weight = dynkin_slansky_to_bourbaki(algebra, highest_weight)
 
-    if algebra == "U1":
+    if algebra == "A0":
+        res: tuple[int, ...] = ()
+    elif algebra == "U1":
         res = tuple(-x for x in highest_weight)
     else:
         fam = algebra[0]
@@ -1822,7 +1928,7 @@ def get_conjugate_weight(
             # B, C, F, G, E7, E8, and even-n D are self-conjugate
             res = tuple(highest_weight)
 
-    if slansky and algebra != "U1":
+    if slansky and algebra not in ("U1", "A0"):
         res = dynkin_bourbaki_to_slansky(algebra, res)
     return res
 
@@ -1945,6 +2051,116 @@ def is_complex_irrep(
     return not is_real_irrep(algebra, highest_weight, slansky=slansky)
 
 
+def frobenius_schur_indicator(
+    algebra: str | RootSpace | Representation | HighestWeight,
+    highest_weight: Any = None,
+    slansky: bool = False,
+) -> int:
+    """Compute the Frobenius--Schur indicator (`-1`, `0`, or `+1`) of an irrep.
+
+    For an irreducible representation `V(lambda)` of a compact simple,
+    semisimple, or reductive Lie algebra:
+      - Returns `0` if `bar(lambda) != lambda` (complex representation,
+        including any non-zero `U(1)` charge `q != 0`).
+      - Returns `(-1)^(<lambda, 2*rho^v>)` in `{+1, -1}` when
+        `bar(lambda) == lambda` and all `U(1)` charges vanish, where
+        `2*rho^v = A_ss^(-1) * (2, ..., 2)^T` in Bourbaki coordinates (`+1` for
+        real / orthogonal representations and `-1` for pseudoreal /
+        symplectic representations). On composite algebras `g = +_a g_a`, the
+        indicator multiplies across tensor factors `prod_a FS(V_a)`.
+
+    Args:
+        algebra (str | RootSpace | Representation | HighestWeight): Lie algebra
+            identifier, `RootSpace`, `Representation`, or bound `HighestWeight`.
+        highest_weight (tuple | list | str | int | None, optional): Highest
+            weight Dynkin coefficients or representation spec when `algebra` is
+            not a `Representation` or bound `HighestWeight`. Defaults to None.
+        slansky (bool, optional): If True, interprets Dynkin labels in Slansky
+            numbering. Defaults to False.
+
+    Returns:
+        int: `+1` (real), `-1` (pseudoreal), or `0` (complex).
+
+    Raises:
+        ValueError: If `highest_weight` is omitted when `algebra` is a string
+            or `RootSpace`.
+    """
+    if isinstance(algebra, Representation) and highest_weight is None:
+        raw_alg: str | RootSpace = algebra.root_space
+        hw = tuple(algebra.highest_weight)
+        eff_slansky = algebra.root_space.slansky
+    elif (
+        isinstance(algebra, HighestWeight)
+        and highest_weight is None
+        and algebra.algebra
+    ):
+        raw_alg = algebra.algebra
+        hw = _flatten_weight_if_nested(algebra)
+        eff_slansky = algebra._slansky
+    else:
+        if highest_weight is None:
+            raise ValueError("highest_weight specification must be provided.")
+        raw_alg = algebra
+        eff_slansky = (
+            algebra.slansky if isinstance(algebra, RootSpace) else slansky
+        )
+        alg_tmp = canonicalize_algebra(raw_alg)
+        if isinstance(highest_weight, (str, int, Representation)) or (
+            isinstance(highest_weight, (tuple, list))
+            and " + " in alg_tmp
+            and any(isinstance(x, str) for x in highest_weight)
+        ):
+            hw = tuple(
+                resolve_representation(raw_alg, highest_weight, slansky=slansky)
+            )
+            eff_slansky = slansky
+        else:
+            hw = _flatten_weight_if_nested(highest_weight)
+            eff_slansky = slansky
+
+    alg = canonicalize_algebra(raw_alg)
+    if alg == "A0":
+        return 1
+    if alg == "U1":
+        q = int(hw[0]) if hw else 0
+        return 1 if q == 0 else 0
+
+    hw_b = (
+        dynkin_slansky_to_bourbaki(alg, hw)
+        if eff_slansky
+        else tuple(int(x) for x in hw)
+    )
+    if hw_b != get_conjugate_weight(alg, hw_b, slansky=False):
+        return 0
+
+    if alg == "D2":
+        return frobenius_schur_indicator(
+            "A1", (hw_b[0],), slansky=False
+        ) * frobenius_schur_indicator("A1", (hw_b[1],), slansky=False)
+
+    if " + " in alg:
+        comps = [c.strip() for c in alg.split("+") if c.strip()]
+        prod_fs = 1
+        offset = 0
+        for comp in comps:
+            rk_c = rank_of(comp)
+            sub_w = hw_b[offset : offset + rk_c]
+            offset += rk_c
+            fs_c = frobenius_schur_indicator(comp, sub_w, slansky=False)
+            if fs_c == 0:
+                return 0
+            prod_fs *= fs_c
+        return prod_fs
+
+    rs = RootSpace(alg, slansky=False)
+    if rs.rank == 0:
+        return 1
+    a_sp = sp.Matrix(rs.cartan_matrix.tolist())
+    two_rho_vee = a_sp.inv() * (2 * sp.ones(rs.rank, 1))
+    pairing = sum(int(hw_b[i]) * int(two_rho_vee[i, 0]) for i in range(rs.rank))
+    return -1 if (pairing % 2 != 0) else 1
+
+
 def adjoint_highest_weight(
     algebra: str | RootSpace, slansky: bool = False
 ) -> tuple:
@@ -1968,6 +2184,8 @@ def adjoint_highest_weight(
             out.extend(adjoint_highest_weight(c, slansky=slansky))
         return tuple(out)
 
+    if algebra == "A0":
+        return ()
     if algebra == "U1":
         return (0,)
     fam = algebra[0]
@@ -2012,6 +2230,57 @@ def adjoint_highest_weight(
     return res
 
 
+def _is_so3_b1_alias(algebra: Any) -> bool:
+    """Return True if raw string `algebra` denotes `SO(3)` / `Spin(3)` / `B_1`.
+
+    Args:
+        algebra (Any): Raw algebra argument before Cartan canonicalization.
+
+    Returns:
+        bool: True when `algebra` is an orthogonal `B_1` / `SO(3)` alias.
+    """
+    if not isinstance(algebra, str):
+        return False
+    s = algebra.strip()
+    return bool(
+        re.match(r"^(?:SO|Spin|O)\s*\(\s*3\s*\)$", s, re.IGNORECASE)
+        or re.match(r"^B_?1$", s, re.IGNORECASE)
+    )
+
+
+def _split_raw_algebra_components(algebra: Any) -> list[str]:
+    """Split `algebra` into component tokens while preserving raw `SO(3)`/`B1`.
+
+    Args:
+        algebra (Any): Raw algebra string or `RootSpace` instance.
+
+    Returns:
+        list[str]: Component list aligned 1-to-1 with `canonicalize_algebra`
+        direct-sum factors, retaining raw `"SO(3)"`/`"B1"` tokens.
+    """
+    if not isinstance(algebra, str):
+        alg_c = canonicalize_algebra(algebra)
+        return [c.strip() for c in alg_c.split("+") if c.strip()]
+    s = algebra.replace("\\oplus", "+").replace("⊕", "+")
+    s = re.sub(r"(?i)(?<=\))\s*x\s*(?=[A-Za-z])", " + ", s)
+    s = s.replace("\\times", "+").replace("×", "+")
+    out: list[str] = []
+    for raw_part in s.split("+"):
+        tok = raw_part.strip()
+        if not tok:
+            continue
+        c_tok = canonicalize_algebra(tok)
+        if c_tok == "A0":
+            continue
+        if " + " in c_tok:
+            out.extend(p.strip() for p in c_tok.split("+") if p.strip())
+        elif _is_so3_b1_alias(tok):
+            out.append(tok)
+        else:
+            out.append(c_tok)
+    return out if out else ["A0"]
+
+
 def _fundamental_highest_weight(
     algebra: str | RootSpace, slansky: bool = False
 ) -> tuple[int, ...]:
@@ -2024,15 +2293,22 @@ def _fundamental_highest_weight(
     Returns:
         tuple[int, ...]: Highest weight Dynkin labels of the fundamental irrep.
     """
+    is_b1 = _is_so3_b1_alias(algebra)
+    raw_comps = _split_raw_algebra_components(algebra)
     algebra = canonicalize_algebra(algebra)
     if " + " in algebra:
-        comps = [c.strip() for c in algebra.split("+") if c.strip()]
         out: list[int] = []
-        for c in comps:
+        for c in raw_comps:
             out.extend(_fundamental_highest_weight(c, slansky=slansky))
         return tuple(out)
+    if algebra == "A0":
+        return ()
     if algebra == "U1":
         return (1,)
+    if is_b1:
+        return (2,)
+    if algebra == "D2":
+        return (1, 1)
     fam = algebra[0]
     n = rank_of(algebra)
     hw = [0] * n
@@ -2130,7 +2406,43 @@ def resolve_representation(
         ValueError: If `spec` cannot be resolved or is an ambiguous integer
             dimension.
     """
+    is_b1_raw = _is_so3_b1_alias(algebra)
     alg = canonicalize_algebra(algebra)
+    if alg == "A0":
+        if isinstance(spec, (tuple, list)) and len(spec) == 0:
+            return HighestWeight(
+                (), name="1", dim=1, algebra="A0", slansky=slansky
+            )
+        if (
+            isinstance(spec, int)
+            and not isinstance(spec, bool)
+            and spec in (0, 1)
+        ):
+            return HighestWeight(
+                (), name="1", dim=1, algebra="A0", slansky=slansky
+            )
+        if isinstance(spec, str) and spec.strip().lower() in (
+            "trivial",
+            "singlet",
+            "fundamental",
+            "fund",
+            "vector",
+            "vec",
+            "antifundamental",
+            "antifund",
+            "anti-fundamental",
+            "adjoint",
+            "adj",
+            "1",
+            "()",
+            "[]",
+        ):
+            return HighestWeight(
+                (), name="1", dim=1, algebra="A0", slansky=slansky
+            )
+        raise ValueError(
+            f"Cannot resolve representation specification {spec!r} for 'A0'."
+        )
     if alg == "U1":
         if isinstance(spec, int):
             return HighestWeight((spec,), name=str(spec), dim=1, algebra="U1")
@@ -2172,7 +2484,7 @@ def resolve_representation(
         )
 
     if " + " in alg and isinstance(spec, (tuple, list)):
-        comps = [c.strip() for c in alg.split("+") if c.strip()]
+        comps = _split_raw_algebra_components(algebra)
         if len(spec) == len(comps) and (
             any(isinstance(x, (tuple, list, str)) for x in spec)
             or rk != len(comps)
@@ -2203,6 +2515,23 @@ def resolve_representation(
                 f"got {len(spec)}: {spec!r}."
             )
         hw = tuple(int(x) for x in spec)
+        if " + " in alg:
+            off_chk = 0
+            for c_chk in (c.strip() for c in alg.split("+") if c.strip()):
+                rk_chk = rank_of(c_chk)
+                if c_chk != "U1" and any(
+                    v < 0 for v in hw[off_chk : off_chk + rk_chk]
+                ):
+                    raise ValueError(
+                        "Semisimple Dynkin labels must be non-negative "
+                        f"integers, got {spec!r} for {root_space.algebra}."
+                    )
+                off_chk += rk_chk
+        elif any(v < 0 for v in hw):
+            raise ValueError(
+                "Dominant Dynkin labels must be non-negative integers, "
+                f"got {spec!r} for {root_space.algebra}."
+            )
         if (
             isinstance(spec, HighestWeight)
             and spec.algebra == root_space.algebra
@@ -2273,8 +2602,10 @@ def resolve_representation(
             hw = adjoint_highest_weight(root_space.algebra, slansky=slansky)
             return resolve_representation(root_space, hw, slansky=slansky)
         if s_low in ("fundamental", "fund", "vector", "vec"):
-            hw = _fundamental_highest_weight(
-                root_space.algebra, slansky=slansky
+            hw = (
+                (2,)
+                if is_b1_raw
+                else _fundamental_highest_weight(algebra, slansky=slansky)
             )
             return resolve_representation(root_space, hw, slansky=slansky)
         if s_low in (
@@ -2283,14 +2614,18 @@ def resolve_representation(
             "anti-fundamental",
             "bar_fundamental",
         ):
-            hw = _fundamental_highest_weight(
-                root_space.algebra, slansky=slansky
+            hw = (
+                (2,)
+                if is_b1_raw
+                else _fundamental_highest_weight(algebra, slansky=slansky)
             )
             cw = get_conjugate_weight(root_space.algebra, hw, slansky=slansky)
             return resolve_representation(root_space, cw, slansky=slansky)
         if s_low in ("spinor", "spin"):
             fam = root_space.algebra[0]
-            if fam == "B":
+            if is_b1_raw:
+                hw = (1,)
+            elif fam == "B":
                 hw = tuple([0] * (rk - 1) + [1])
             elif fam == "D":
                 hw = tuple([0] * (rk - 2) + [1, 0])
@@ -2304,7 +2639,9 @@ def resolve_representation(
             return resolve_representation(root_space, hw, slansky=slansky)
         if s_low in ("cospinor", "cospin", "conjugate_spinor"):
             fam = root_space.algebra[0]
-            if fam in ("D", "B"):
+            if is_b1_raw:
+                hw = (1,)
+            elif fam in ("D", "B"):
                 hw = tuple([0] * (rk - 1) + [1])
             else:
                 raise ValueError(
@@ -2387,9 +2724,15 @@ def _assign_rep_names(
     else:
         weights_bourbaki = list(weights)
 
+    if algebra == "A0":
+        return ["1" for _ in weights]
     alg_fam = algebra[0]
     n = root_space.rank
-    if alg_fam in ["B", "D"]:
+    if algebra == "D2":
+        hw_v: tuple[int, ...] | None = (1, 1)
+        hw_s: tuple[int, ...] | None = (1, 0)
+        hw_c: tuple[int, ...] | None = (0, 1)
+    elif alg_fam in ["B", "D"] and n >= 1:
         hw_v = tuple([1] + [0] * (n - 1))
         hw_s = (
             tuple([0] * (n - 2) + [1, 0])
@@ -2612,6 +2955,8 @@ def find_name_by_highest_weights(
     else:
         root_space = algebra
 
+    if root_space.algebra == "A0":
+        return "1"
     if root_space.algebra == "U1":
         hw_flat = _flatten_weight_if_nested(highest_weight)
         return str(hw_flat[0]) if hw_flat else "0"

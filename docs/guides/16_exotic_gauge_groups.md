@@ -50,7 +50,7 @@ Pin-(3)-[USp(6)] | form=Pin-  theta=-    | CB HS = 1 + t**2 + 2*t**4 + t**5 + 2*
 - On the **Higgs branch**, the Molien--Weyl integrand uses the exact positive-root Haar measure and fundamental representation weights (such as the $7$-dimensional representation of $G_2$, the $26$-dimensional representation of $F_4$, and the $27$-dimensional representation of $E_6$):
 
 ```python
-for q_str, ord_k in [("G2-[SO(7)]", 4), ("G2-[USp(8)]", 5), ("F4-[U(3)]", 4), ("E6-[U(4)]", 4)]:
+for q_str, ord_k in [("G2-[USp(8)]", 5), ("G2-[USp(10)]", 4), ("F4-[U(3)]", 4), ("E6-[U(4)]", 4), ("E7-[SO(6)]", 4)]:
     q = mq.Quiver(q_str)
     nd0 = q.nodes[0]
     hs = q.coulomb_hs(order=ord_k, warn=False)
@@ -58,10 +58,11 @@ for q_str, ord_k in [("G2-[SO(7)]", 4), ("G2-[USp(8)]", 5), ("F4-[U(3)]", 4), ("
 ```
 
 ```text
-G2-[SO(7)]   | r=2, excess=-0.5 (Ugly) | CB HS = 1 + t + 3*t**2 + 4*t**3 + 8*t**4
 G2-[USp(8)]  | r=2, excess=+0 (Good) | CB HS = 1 + 2*t**2 + t**3 + 4*t**4 + 3*t**5
+G2-[USp(10)] | r=2, excess=+1 (Good) | CB HS = 1 + t**2 + 2*t**4
 F4-[U(3)]    | r=4, excess=+0 (Good) | CB HS = 1 + 2*t**2 + t**3 + 4*t**4
 E6-[U(4)]    | r=6, excess=+0 (Good) | CB HS = 1 + 2*t**2 + t**3 + 4*t**4
+E7-[SO(6)]   | r=7, excess=+0 (Good) | CB HS = 1 + 2*t**2 + t**3 + 4*t**4
 ```
 
 ---

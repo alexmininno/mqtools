@@ -13,11 +13,12 @@ e_v = \begin{cases}
 N_{f,v}^{\text{eff}} - 2N_v & \text{if } \mathfrak{g}_v = \mathfrak{u}(N_v), \\
 N_{f,v}^{\text{eff}} - 2N_v + 1 & \text{if } \mathfrak{g}_v = \mathfrak{su}(N_v), \\
 N_{f,v}^{\text{eff}} - N_v + 1 & \text{if } \mathfrak{g}_v = \mathfrak{so}(N_v), \\
-N_{f,v}^{\text{eff}} - 2r_v - 1 & \text{if } \mathfrak{g}_v = \mathfrak{usp}(2r_v),
+N_{f,v}^{\text{eff}} - 2r_v - 1 & \text{if } \mathfrak{g}_v = \mathfrak{usp}(2r_v), \\
+N_{f,v}^{\text{eff}} - s(\mathfrak{g}_v) & \text{if } \mathfrak{g}_v \in \{\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8\},
 \end{cases} \tag{1}
 $$
 
-where $N_{f,v}^{\text{eff}} = \frac{1}{2}N_{\text{half},v}^{\text{eff}}$ for real or pseudo-real algebras ($\mathfrak{so}, \mathfrak{usp}$). Higher-rank self-loops on a unitary node $\mathfrak{u}(N)$ contribute $2N$ (adjoint), $N - 1$ (antisymmetric $\Lambda^2$), $N + 1$ (symmetric $\mathrm{Sym}^2$), or $1$ (determinant) to $N_{f,v}^{\text{eff}}$, except for a neutral adjoint self-loop on $\mathfrak{u}(1)$, which contributes $0$.
+where $s(\mathfrak{g}_2) = 4$, $s(\mathfrak{f}_4) = 3$, $s(\mathfrak{e}_6) = 4$, $s(\mathfrak{e}_7) = 3$, and $s(\mathfrak{e}_8) = 2$, and where $N_{f,v}^{\text{eff}} = \frac{1}{2}N_{\text{half},v}^{\text{eff}}$ for self-conjugate fundamentals ($\mathfrak{so}, \mathfrak{usp}, \mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_7, \mathfrak{e}_8$). Higher-rank self-loops on a unitary node $\mathfrak{u}(N)$ contribute $2N$ (adjoint), $N - 1$ (antisymmetric $\Lambda^2$), $N + 1$ (symmetric $\mathrm{Sym}^2$), or $1$ (determinant) to $N_{f,v}^{\text{eff}}$, except for a neutral adjoint self-loop on $\mathfrak{u}(1)$, which contributes $0$.
 
 ![Node Excess and Balance](../assets/images/node_excess_balance.png)
 
@@ -48,8 +49,8 @@ U(2)@ - [2]    -> excess = {0: 2}, status = 'Good'
 `classify_quiver(q)` (exposed on `Quiver` as `q.status`, `q.classification`, `q.is_good`, `q.is_ugly`, and `q.is_bad`) combines local node excess checks with a collective block-monopole probe:
 
 - **`'Good'`**: Every gauge node satisfies $e_v \ge 0$, and no collective center-of-mass or adjoint-unitary block monopole has $2\Delta(\vec{m}) = 1$.
-- **`'Ugly'`**: No gauge node is bad, and either (i) at least one unitary node has $e_v = -1$ (or an orthosymplectic node has $e_v = -1/2$), or (ii) all local excesses satisfy $e_v \ge 0$ but a collective block monopole (such as the $k$-instanton center-of-mass mode on an unframed $\mathfrak{u}(1)$-leaf affine Dynkin quiver) sits at $2\Delta = 1$ ($\Delta = 1/2$).
-- **`'Bad'`**: At least one unitary node has $e_v < -1$ or at least one orthosymplectic node has $e_v \le -1$.
+- **`'Ugly'`**: No gauge node is bad, and either (i) at least one $\mathfrak{u}(N)$ node has $e_v = -1$ (or an $\mathfrak{su}(N)$, $\mathfrak{so}(N)$, or $\mathfrak{usp}(2r)$ node has $-1 < e_v < 0$, such as $e_v = -1/2$), or (ii) all local excesses satisfy $e_v \ge 0$ but a collective block monopole (such as the $k$-instanton center-of-mass mode on an unframed $\mathfrak{u}(1)$-leaf affine Dynkin quiver) sits at $2\Delta = 1$ ($\Delta = 1/2$).
+- **`'Bad'`**: At least one $\mathfrak{u}(N)$ node has $e_v < -1$, at least one $\mathfrak{su}(N)$, $\mathfrak{so}(N)$, or $\mathfrak{usp}(2r)$ node has $e_v \le -1$, or at least one exceptional node ($\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8$) has $e_v < 0$.
 
 ![Good, Ugly, and Bad Transitions](../assets/images/good_ugly_bad_transition.png)
 

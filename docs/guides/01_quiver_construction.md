@@ -161,8 +161,8 @@ q_mat.add_matter(0, rep="fundamental", count=2)
 print("U(2) with adjoint + 2 fundamentals:")
 print(q_mat)
 
-# Attach a trifundamental half-hypermultiplet across three U(2) nodes
-q_tri = mq.Quiver([2, 2, 2], [])
+# Attach a trifundamental half-hypermultiplet across three SU(2) nodes
+q_tri = mq.Quiver(["SU(2)", "SU(2)", "SU(2)"], [])
 q_tri.add_hyperedge((0, 1, 2), matter="half")
 print("\nTrifundamental hyperedges:", q_tri.hyperedges)
 ```

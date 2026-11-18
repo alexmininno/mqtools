@@ -21,20 +21,34 @@ if TYPE_CHECKING:
 _SELF_LOOP_REP_ALIASES: dict[str, str] = {
     "fund": "fundamental",
     "fundamental": "fundamental",
+    "vector": "fundamental",
+    "vec": "fundamental",
+    "defining": "fundamental",
+    "def": "fundamental",
     "antifund": "antifundamental",
     "antifundamental": "antifundamental",
+    "anti_fundamental": "antifundamental",
+    "conj": "antifundamental",
+    "conjugate": "antifundamental",
+    "bar": "antifundamental",
     "adj": "adjoint",
     "adjoint": "adjoint",
     "asym": "antisymmetric",
     "antisym": "antisymmetric",
     "antisymmetric": "antisymmetric",
+    "anti_symmetric": "antisymmetric",
     "lambda2": "antisymmetric",
     "exterior2": "antisymmetric",
+    "wedge2": "antisymmetric",
+    "rank2_antisymmetric": "antisymmetric",
     "sym": "symmetric",
     "symmetric": "symmetric",
     "sym2": "symmetric",
+    "rank2_symmetric": "symmetric",
     "det": "determinant",
     "determinant": "determinant",
+    "ab": "determinant",
+    "abelian": "determinant",
 }
 
 _EXCEPTIONAL_DIM_G: dict[str, int] = {
@@ -51,6 +65,14 @@ _EXCEPTIONAL_EXCESS_SHIFT: dict[str, int] = {
     "E6": 4,
     "E7": 3,
     "E8": 2,
+}
+
+_EXCEPTIONAL_ADJ_INDEX: dict[str, int] = {
+    "G2": 4,
+    "F4": 3,
+    "E6": 4,
+    "E7": 3,
+    "E8": 1,
 }
 
 _REAL_OR_PSEUDOREAL_ALGEBRAS = ("SO", "USp", "G2", "F4", "E7", "E8")
@@ -73,7 +95,7 @@ def _normalize_self_loop_rep(rep: str | None) -> str | None:
     """
     if rep is None:
         return None
-    key = str(rep).strip().lower()
+    key = str(rep).strip().lower().replace("-", "_").replace(" ", "_")
     if not key:
         return None
     if key not in _SELF_LOOP_REP_ALIASES:
@@ -386,11 +408,21 @@ def _node_rep_dim_and_index(
 
     Returns:
         tuple[int, int | float, int]: Triple `(dim_R, index_1x, abelian_shift)`.
+
+    Raises:
+        ValueError: If `rep` is not a supported representation identifier.
     """
+    if rep is None:
+        r_clean = "fundamental"
+    else:
+        key = str(rep).strip().lower().replace("-", "_").replace(" ", "_")
+        if key not in _SELF_LOOP_REP_ALIASES:
+            raise ValueError(f"Unsupported representation {rep!r}.")
+        r_clean = _SELF_LOOP_REP_ALIASES[key]
+
     alg = node_data.algebra
     n_val = int(node_data.N)
     abs_q = abs(int(q))
-    r_clean = "fundamental" if rep is None else str(rep).strip().lower()
 
     if n_val <= 0:
         return 0, 0, 0
@@ -410,14 +442,14 @@ def _node_rep_dim_and_index(
     if r_clean == "adjoint":
         if alg in _EXCEPTIONAL_DIM_G:
             dim_g = _EXCEPTIONAL_DIM_G[alg]
-            idx_g: int | float = abs_q * _EXCEPTIONAL_EXCESS_SHIFT[alg]
+            idx_g: int | float = abs_q * _EXCEPTIONAL_ADJ_INDEX[alg]
         elif alg == "U":
             dim_g = n_val * n_val
             idx_g = 0 if (n_val == 1 and abs_q == 1) else abs_q * 2 * n_val
         elif alg == "SU":
             dim_g = max(0, n_val * n_val - 1)
             idx_g = abs_q * 2 * n_val
-        elif alg == "SO":
+        elif alg in ("SO", "O"):
             dim_g = n_val * (n_val - 1) // 2
             idx_g = abs_q * max(0, n_val - 2)
         elif alg == "USp":
@@ -429,19 +461,24 @@ def _node_rep_dim_and_index(
         return dim_g, idx_g, 0
 
     if r_clean == "antisymmetric":
+        if n_val < 2:
+            return 0, 0, 0
         dim_a = n_val * (n_val - 1) // 2
         ab_s = 2 * int(q) if (alg == "U" and not node_data.is_flavor) else 0
-        idx_a = abs_q * max(0, n_val - 2)
+        idx_a = (
+            abs_q * (n_val - 1)
+            if alg == "U"
+            else abs_q * max(0, n_val - 2)
+        )
         return dim_a, idx_a, ab_s
 
     if r_clean == "symmetric":
         dim_s = n_val * (n_val + 1) // 2
         ab_s = 2 * int(q) if (alg == "U" and not node_data.is_flavor) else 0
-        idx_s = abs_q * (n_val + 2)
+        idx_s = abs_q * (n_val + 1) if alg == "U" else abs_q * (n_val + 2)
         return dim_s, idx_s, ab_s
 
-    ab_s = int(q) if (alg == "U" and not node_data.is_flavor) else 0
-    return n_val, abs_q, ab_s
+    raise ValueError(f"Unsupported representation {rep!r}.")
 
 
 def _has_non_unit_charges(quiver: Quiver) -> bool:
@@ -693,12 +730,15 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
     * SU(N): e_i = N_f - 2N + 1
     * SO(N): e_i = N_f - N + 1
     * USp(2r): e_i = N_f - 2r - 1
+    * G2, E6: e_i = N_f - 4
+    * F4, E7: e_i = N_f - 3
+    * E8: e_i = N_f - 2
 
     where N_f is the number of full hypermultiplets transforming in the
-    fundamental representation of node i (for SO/USp nodes, N_f = n_half / 2
-    where n_half is the number of fundamental half-hypermultiplets). A
-    standard adjoint self-loop on `U(1)` is gauge-neutral and contributes 0
-    to `n_half`.
+    fundamental representation of node i (for self-conjugate fundamentals on
+    SO, USp, G2, F4, E7, and E8, N_f = n_half / 2 where n_half is the number
+    of fundamental half-hypermultiplets). A standard adjoint self-loop on
+    `U(1)` is gauge-neutral and contributes 0 to `n_half`.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -750,7 +790,7 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
                         n_half += (
                             scale_f
                             * mult
-                            * _EXCEPTIONAL_EXCESS_SHIFT[node_data.algebra]
+                            * _EXCEPTIONAL_ADJ_INDEX[node_data.algebra]
                         )
                 elif rep == "antisymmetric":
                     n_half += mult * max(0, node_data.N - 1)
@@ -903,6 +943,56 @@ def _is_u1_or_trivial_node(node: Any) -> bool:
     return bool(node.N <= 0 or (node.algebra == "U" and node.N == 1))
 
 
+def _self_dual_node_fs(node_data: Any) -> tuple[int, bool]:
+    """Return `(fs_indicator, is_reducible_pair)` for a defining 2-node leg.
+
+    Args:
+        node_data (Any): `QuiverNode` metadata object.
+
+    Returns:
+        tuple[int, bool]: Pair `(fs_indicator, is_reducible_pair)` where
+        `fs_indicator` is `+1` (real), `-1` (pseudoreal), or `0` (complex),
+        and `is_reducible_pair` is `True` for trivial (`N <= 0`) or connected
+        abelian `SO(2)` / `Spin(2)` nodes whose vector representation splits
+        into a conjugate `(+1) + (-1)` pair.
+    """
+    if node_data.N <= 0:
+        return 1, True
+    if node_data.algebra in ("SO", "O"):
+        if node_data.N == 2 and getattr(node_data, "global_form", None) not in (
+            "O",
+            "O+",
+            "O-",
+            "Pin+",
+            "Pin-",
+        ):
+            return 1, True
+        return 1, False
+    if node_data.algebra in ("G2", "F4", "E8"):
+        return 1, False
+    if node_data.algebra in ("USp", "E7"):
+        return -1, False
+    return 0, False
+
+
+def _hyperedge_leg_fs_indicator(
+    node_data: Any, rep: str | None, q: int
+) -> int:
+    """Return the Frobenius--Schur indicator (`-1`, `0`, `+1`) of a leg.
+
+    Args:
+        node_data (Any): `QuiverNode` metadata object.
+        rep (str | None): Leg representation name.
+        q (int): Integer charge on the leg.
+
+    Returns:
+        int: `+1` (real), `-1` (pseudoreal), or `0` (complex).
+    """
+    from .core import _leg_frobenius_schur
+
+    return _leg_frobenius_schur(node_data, rep, q)
+
+
 def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
     """Evaluate Lagrangian Higgs branch dimension or return a failure reason.
 
@@ -991,16 +1081,28 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             w = data.get("weight", 1)
             node_u = quiver.graph.nodes[u]["data"]
             node_v = quiver.graph.nodes[v]["data"]
-            mult = sum(
-                m
-                for m, _, _ in _unpack_edge_channels(
-                    w, u, v, node_u.is_flavor, node_v.is_flavor
-                )
+            channels_uv = _unpack_edge_channels(
+                w, u, v, node_u.is_flavor, node_v.is_flavor
             )
+            mult = sum(m for m, _, _ in channels_uv)
             if (
                 node_u.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
                 and node_v.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
             ):
+                fs_u, red_u = _self_dual_node_fs(node_u)
+                fs_v, red_v = _self_dual_node_fs(node_v)
+                if not red_u and not red_v and (fs_u * fs_v == 1):
+                    for m_c, _, _ in channels_uv:
+                        if m_c > 0 and m_c % 2 != 0:
+                            return None, (
+                                "Higgs branch is not computable from the "
+                                f"quiver: edge ({u}, {v}) between "
+                                f"{node_u.label} and {node_v.label} has "
+                                "Frobenius--Schur indicator +1 (orthogonal) "
+                                "and odd half-hypermultiplet multiplicity "
+                                f"{m_c}, which has no 3d N=4 hypermultiplet "
+                                "pairing."
+                            )
                 dim_h += 0.5 * mult * node_u.N * node_v.N
             else:
                 dim_h += float(mult * node_u.N * node_v.N)
@@ -1027,6 +1129,20 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                     "Higgs branch is not computable from the quiver: "
                     f"hyperedge {he_nodes} attaches non-unit charge q={q_a} "
                     f"to non-abelian node {u_a} ({nd_a.label})."
+                )
+        if he["matter"] == "half":
+            prod_fs = 1
+            for a, u_a in enumerate(he_nodes):
+                nd_a = quiver.graph.nodes[u_a]["data"]
+                prod_fs *= _hyperedge_leg_fs_indicator(
+                    nd_a, he_reps[a], he_charges[a]
+                )
+            if prod_fs != -1:
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"half-hypermultiplet hyperedge {he_nodes} has "
+                    f"Frobenius--Schur indicator {prod_fs} (expected -1 for "
+                    "pseudoreal pairing)."
                 )
         prod_dim = 1
         for a, u_a in enumerate(he_nodes):
@@ -1372,12 +1488,15 @@ def classify_quiver(quiver: Quiver) -> str:
     Classes:
         - `'Good'`: All gauge nodes satisfy e_i >= 0 and no collective or
           adjoint-unitary center-of-mass monopole hits 2*Delta == 1.
-        - `'Ugly'`: No gauge node is bad, and either at least one unitary
-          gauge node has e_i == -1, at least one orthosymplectic gauge node
-          has e_i == -1/2, or a center-of-mass unitary monopole operator has
-          2*Delta == 1 (Delta == 1/2 free hypermultiplet).
-        - `'Bad'`: At least one unitary gauge node has e_i < -1 or at least
-          one orthosymplectic gauge node has e_i <= -1.
+        - `'Ugly'`: No gauge node is bad, and either at least one `U(N)`
+          gauge node has e_i == -1, at least one `SU(N)`, `SO(N)`, or
+          `USp(2r)` gauge node has -1 < e_i < 0 (such as e_i == -1/2), or a
+          center-of-mass unitary monopole operator has 2*Delta == 1
+          (Delta == 1/2 free hypermultiplet).
+        - `'Bad'`: At least one `U(N)` gauge node has e_i < -1, at least one
+          `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, or at
+          least one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`)
+          has e_i < 0.
 
     Args:
         quiver (Quiver): The quiver object to classify.
@@ -1391,7 +1510,10 @@ def classify_quiver(quiver: Quiver) -> str:
         node_data = node["data"]
         exc = node_data.excess_number
         if exc is not None and not node_data.is_flavor:
-            if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS:
+            if node_data.algebra in _EXCEPTIONAL_EXCESS_SHIFT:
+                if exc < 0:
+                    return "Bad"
+            elif node_data.algebra in ("SU", "SO", "USp"):
                 if exc <= -1:
                     return "Bad"
                 if exc < 0:

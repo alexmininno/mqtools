@@ -257,16 +257,16 @@ def _normalize_quiver_dict(
     else:
         hs_kwargs = _clean_hs_kwargs(raw_hs_kwargs)
 
-    q_obj = Quiver(
-        {
-            "nodes": q_dict.get("nodes", []),
-            "edges": q_dict.get("edges", []),
-            "foldings": q_dict.get("foldings", []),
-            "graph_type": q_dict.get("graph_type", "A"),
-            "free_hypers": q_dict.get("free_hypers", 0),
-        },
-        hs_kwargs=hs_kwargs,
-    )
+    q_init: dict[str, Any] = {
+        "nodes": q_dict.get("nodes", []),
+        "edges": q_dict.get("edges", []),
+        "foldings": q_dict.get("foldings", []),
+        "graph_type": q_dict.get("graph_type", "A"),
+        "free_hypers": q_dict.get("free_hypers", 0),
+    }
+    if "hyperedges" in q_dict and q_dict["hyperedges"] is not None:
+        q_init["hyperedges"] = q_dict.get("hyperedges")
+    q_obj = Quiver(q_init, hs_kwargs=hs_kwargs)
     return q_obj.to_dict(compact=compact)
 
 
@@ -2761,12 +2761,14 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "__mqtools_type__": "QuiverNode",
             "label": obj.label,
             "rank": int(obj.rank),
+            "N": int(obj.N),
             "is_flavor": bool(obj.is_flavor),
             "is_rebalancing": bool(obj.is_rebalancing),
             "algebra": str(obj.algebra),
             "global_form": obj.global_form,
+            "discrete_theta": obj.discrete_theta,
             "epsilon": (
-                float(obj.epsilon) if obj.epsilon is not None else None
+                int(obj.epsilon) if obj.epsilon is not None else None
             ),
         }
     if isinstance(obj, EdgeList):
@@ -3291,13 +3293,7 @@ def _decode_mqtools_value(
         )
     if mtype == "CoreQuiver":
         q_norm = _normalize_quiver_dict(data, compact=True)
-        q_tmp = Quiver(q_norm)
-        return CoreQuiver(
-            q_tmp.nodes,
-            q_tmp.edges,
-            graph_type=q_tmp.graph_type,
-            hs_kwargs=q_tmp.hs_kwargs,
-        )
+        return CoreQuiver(q_norm)
     if mtype == "DatabaseGraph" or (
         "nodes" in data
         and ("links" in data or "edges" in data)
@@ -3307,7 +3303,13 @@ def _decode_mqtools_value(
             or (
                 data["nodes"]
                 and isinstance(data["nodes"][0], dict)
-                and "adj" in data["nodes"][0]
+                and (
+                    "adj" in data["nodes"][0]
+                    or (
+                        "quiver" in data["nodes"][0]
+                        and "id" in data["nodes"][0]
+                    )
+                )
             )
         )
     ):
@@ -3327,15 +3329,39 @@ def _decode_mqtools_value(
     if mtype == "QuiverNode":
         if "label" in data:
             nd = QuiverNode.from_str(data["label"])
-            nd.is_rebalancing = bool(data.get("is_rebalancing", False))
+            if (
+                data.get("discrete_theta") is not None
+                and nd.discrete_theta is None
+            ):
+                nd = QuiverNode(
+                    rank=nd.rank,
+                    N=nd.N,
+                    is_flavor=nd.is_flavor,
+                    is_rebalancing=bool(data.get("is_rebalancing", False)),
+                    algebra=nd.algebra,
+                    epsilon=nd.epsilon,
+                    global_form=nd.global_form,
+                    discrete_theta=data["discrete_theta"],
+                )
+            else:
+                nd.is_rebalancing = bool(data.get("is_rebalancing", False))
             return nd
+        raw_n = data.get("N")
+        raw_rank = data.get("rank")
+        raw_eps = data.get("epsilon")
         return QuiverNode(
-            rank=int(data.get("rank", 1)),
+            rank=(
+                int(raw_rank)
+                if raw_rank is not None
+                else (None if raw_n is not None else 1)
+            ),
+            N=int(raw_n) if raw_n is not None else None,
             is_flavor=bool(data.get("is_flavor", False)),
             is_rebalancing=bool(data.get("is_rebalancing", False)),
             algebra=str(data.get("algebra", "U")),
             global_form=data.get("global_form"),
-            epsilon=data.get("epsilon"),
+            discrete_theta=data.get("discrete_theta"),
+            epsilon=int(raw_eps) if raw_eps is not None else None,
         )
     if mtype == "EdgeList":
         return EdgeList(
@@ -3435,20 +3461,6 @@ def _decode_mqtools_value(
             for h, ids in data.get("hash_map", {}).items()
         }
         return diag
-    if mtype == "DatabaseGraph" or (
-        "nodes" in data
-        and ("links" in data or "edges" in data)
-        and isinstance(data["nodes"], list)
-        and (
-            data.get("directed") is True
-            or (
-                data["nodes"]
-                and isinstance(data["nodes"][0], dict)
-                and "adj" in data["nodes"][0]
-            )
-        )
-    ):
-        return DatabaseGraph.from_dict(data)
     if mtype == "SubtractionMatch":
         items = [
             _decode_mqtools_value(x, keep_benchmark_info=keep_benchmark_info)

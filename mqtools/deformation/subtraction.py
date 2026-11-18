@@ -200,6 +200,8 @@ class QuiverSubtraction(BaseDeformer):
         while size <= max_t_n and current_layer:
             next_layer: list[frozenset[int]] = []
             for nodes_subset in current_layer:
+                if self._nodes_touch_hyperedge(self.quiver, nodes_subset):
+                    continue
                 if size >= min_t_n and (
                     size >= 2
                     or any(
@@ -439,8 +441,8 @@ class QuiverSubtraction(BaseDeformer):
             diff = diffs[i]
             if diff > 0:
                 r_i = (
-                    pre_ratios.get(i, Fraction(1, 1))
-                    if pre_ratios is not None
+                    pre_ratios[i]
+                    if (pre_ratios is not None and i in pre_ratios)
                     else Fraction(1, 1)
                 )
                 k_i = int(r_i) if r_i.denominator == 1 and r_i > 1 else 1
@@ -518,6 +520,9 @@ class QuiverSubtraction(BaseDeformer):
             if (
                 subquiver._result is not None
                 and subquiver._deformer is self
+                and not self._nodes_touch_hyperedge(
+                    self.quiver, subquiver.mapping.keys()
+                )
                 and (
                     allow_bad_quivers
                     or subquiver._result.classify_quiver() != "Bad"
@@ -594,8 +599,19 @@ class QuiverSubtraction(BaseDeformer):
         else:
             raise ValueError(f"Unsupported subtraction target {subquiver!r}.")
 
+        if self._nodes_touch_hyperedge(self.quiver, node_map.keys()):
+            raise ValueError(
+                "Kraft--Procesi subtraction cannot act on nodes incident to "
+                "an active multi-node hyperedge."
+            )
+
         pre_ratios, _, pre_comps = _compute_gauge_lacing_ratios(self.quiver)
-        eff_ratios = pre_ratios if all(c_ok for _, c_ok in pre_comps) else None
+        eff_ratios = {
+            u: pre_ratios[u]
+            for comp_nodes, c_ok in pre_comps
+            if c_ok
+            for u in comp_nodes
+        } or None
         result = copy.deepcopy(self.quiver)
 
         # 1. Rank Subtraction

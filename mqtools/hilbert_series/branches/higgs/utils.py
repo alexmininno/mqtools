@@ -8,15 +8,17 @@ from __future__ import annotations
 
 import contextlib
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
+import numpy as np
 import sympy as sp
 
 from mqtools.liealgebras import (
     adjoint_highest_weight,
     canonicalize_algebra,
     dynkin_bourbaki_to_slansky,
+    dynkin_slansky_to_bourbaki,
     get_conjugate_weight,
 )
 from mqtools.liealgebras.characters import irrep_character
@@ -85,6 +87,25 @@ def _clean_scalar_coeff(val: Any, tol: float = 1e-9) -> Any:
     return val
 
 
+def _is_b1_ortho_spec(alg_clean: str) -> bool:
+    """Return True if `alg_clean` denotes `SO(3)`, `Spin(3)`, `O(3)`, or `B_1`.
+
+    Args:
+        alg_clean (str): Stripped algebra or group identifier string.
+
+    Returns:
+        bool: `True` when `alg_clean` matches `SO(3)`, `Spin(3)`, `O(3)`,
+        `B1`, or `B_1`.
+    """
+    return bool(
+        re.match(
+            r"^(?:(?:SO|Spin|O)\s*\(\s*3\s*\)|B_?1)$",
+            alg_clean,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _resolve_algebra_family_and_rank(
     algebra: str,
     rank: int | str | None,
@@ -98,7 +119,7 @@ def _resolve_algebra_family_and_rank(
         rank (int | str | None): Rank integer, or `irrep` string when
             `algebra` already encodes the rank.
         irrep (str): Representation selector (`"fundamental"`,
-            `"antifundamental"`, or `"adjoint"`).
+            `"antifundamental"`, `"adjoint"`, or `"trivial"`).
 
     Returns:
         tuple[str, int, str]: Normalized `(family, rank_int, irrep_str)`.
@@ -111,8 +132,12 @@ def _resolve_algebra_family_and_rank(
 
     alg_clean = algebra.strip()
     if eff_rank is None:
+        if _is_b1_ortho_spec(alg_clean):
+            return "B", 1, eff_irrep
         can = canonicalize_algebra(alg_clean)
-        if can in ("U1", "A0"):
+        if can == "A0":
+            return "A", 0, eff_irrep
+        if can == "U1":
             return "U", 0, eff_irrep
         if " + " in can:
             non_u1 = [p.strip() for p in can.split(" + ") if p.strip() != "U1"]
@@ -122,18 +147,29 @@ def _resolve_algebra_family_and_rank(
         return can[0], int(can[1:]), eff_irrep
 
     rk_int = int(eff_rank)
-    if alg_clean.upper() == "U":
+    alg_up = alg_clean.upper()
+    if alg_up == "U":
         if rk_int <= 1:
             return "U", 0, eff_irrep
         return "A", rk_int - 1, eff_irrep
     if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
         return alg_clean, rk_int, eff_irrep
+    if rk_int == 1 and _is_b1_ortho_spec(alg_clean):
+        return "B", 1, eff_irrep
+    if alg_up == "SU":
+        return ("A", 0, eff_irrep) if rk_int <= 0 else ("A", rk_int, eff_irrep)
+    if alg_up in ("USP", "SP"):
+        return ("A", 0, eff_irrep) if rk_int <= 0 else ("C", rk_int, eff_irrep)
+    if alg_up in ("SO", "SPIN", "O"):
+        return ("A", 0, eff_irrep) if rk_int <= 0 else ("D", rk_int, eff_irrep)
 
     can = canonicalize_algebra(alg_clean)
     if " + " in can:
         non_u1 = [p.strip() for p in can.split(" + ") if p.strip() != "U1"]
         can = non_u1[0] if non_u1 else "U1"
-    if can in ("U1", "A0"):
+    if can == "A0":
+        return "A", 0, eff_irrep
+    if can == "U1":
         return "U", 0, eff_irrep
     return can[0], rk_int, eff_irrep
 
@@ -160,14 +196,32 @@ def get_dynkin(
 
     Returns:
         list[int]: The Dynkin labels.
+
+    Raises:
+        ValueError: If `irrep` or `(algebra, rank)` is unsupported.
     """
     fam, rk, eff_irrep = _resolve_algebra_family_and_rank(algebra, rank, irrep)
+    ir_clean = str(eff_irrep).strip().lower()
+    if ir_clean in ("trivial", "singlet"):
+        return [0] * rk
+    if ir_clean in ("adjoint", "adj"):
+        is_adj = True
+        is_anti = False
+    elif ir_clean in ("fundamental", "fund", "vector", "defining"):
+        is_adj = False
+        is_anti = False
+    elif ir_clean in ("antifundamental", "antifund", "conjugate", "bar"):
+        is_adj = False
+        is_anti = True
+    else:
+        raise ValueError(f"Unsupported representation {eff_irrep!r}.")
+
     if rk == 0:
         return []
 
     alg_str = f"{fam}{rk}"
 
-    if eff_irrep == "adjoint":
+    if is_adj:
         return list(adjoint_highest_weight(alg_str, slansky=slansky))
 
     # Build fundamental (defining vector) representation in Bourbaki
@@ -200,7 +254,7 @@ def get_dynkin(
         dynkin[0] = 1
 
     # Dynamically conjugate if antifundamental is requested
-    if eff_irrep == "antifundamental":
+    if is_anti:
         dynkin = list(
             get_conjugate_weight(alg_str, tuple(dynkin), slansky=False)
         )
@@ -450,7 +504,7 @@ class ResPoly:
 
 def _eval_bifund_leg(
     algebra: str,
-    highest_weight: Sequence[int] | str,
+    highest_weight: Sequence[int] | Mapping[str, Any] | int | str,
     fugacities: Any,
     slansky: bool,
     default_prefix: str = "z",
@@ -459,10 +513,12 @@ def _eval_bifund_leg(
 
     Args:
         algebra (str): Family letter (`"A"`..`"G"`), Cartan string (`"A2"`),
-            or group string (`"SU(3)"`, `"U(3)"`, `"U(1)"`).
-        highest_weight (Sequence[int] | str): Dynkin weight vector or
+            or group string (`"SU(3)"`, `"U(3)"`, `"U(1)"`, `"SU(1)"`).
+        highest_weight (Sequence[int] | Mapping[str, Any] | int | str): Dynkin
+            weight vector (including explicit `U(1)` charge `q` for `U(N)`),
+            `{"dynkin": [...], "q": q}` mapping, integer `U(1)` charge, or
             representation name (`"fundamental"`, `"antifundamental"`,
-            `"adjoint"`).
+            `"adjoint"`, `"trivial"`).
         fugacities (Any): Fugacity variables, string prefix, or `1` (unrefined)
             for this endpoint.
         slansky (bool): Whether `highest_weight` is in Slansky numbering.
@@ -471,22 +527,85 @@ def _eval_bifund_leg(
 
     Returns:
         tuple[Any, Any, list[sp.Symbol]]: `(char, char_bar, sym_list)`.
+
+    Raises:
+        ValueError: If `highest_weight` has invalid length, omits the `U(1)`
+            charge on `U(N)`, or violates `Z_N` `N`-ality congruence.
     """
     from mqtools.hilbert_series.result import SeriesResult
 
     alg_clean = algebra.strip()
+    is_b1 = _is_b1_ortho_spec(alg_clean)
     if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
         raw_fugs = _normalize_fugacity_list(fugacities)
-        rk = (
-            len(raw_fugs)
-            if isinstance(highest_weight, str)
-            else len(highest_weight)
-        )
-        alg_str = f"{alg_clean}{rk}"
+        if isinstance(highest_weight, str):
+            rk = len(raw_fugs)
+        elif isinstance(highest_weight, Mapping):
+            raw_d = highest_weight.get("dynkin", highest_weight.get("hw", ()))
+            rk = len(raw_d)
+        elif isinstance(highest_weight, (int, np.integer)):
+            rk = 1
+        else:
+            rk = len(highest_weight)
+        if alg_clean == "B" and rk == 1:
+            is_b1 = True
+        alg_str = "A0" if rk == 0 else canonicalize_algebra(f"{alg_clean}{rk}")
     else:
         alg_str = canonicalize_algebra(alg_clean)
 
-    if alg_str in ("U1", "A0"):
+    # Trivial A0 endpoint (SU(1), SO(1))
+    if alg_str == "A0":
+        if isinstance(highest_weight, bool):
+            raise ValueError(
+                f"Unsupported representation {highest_weight!r} for "
+                f"{algebra!r}."
+            )
+        if isinstance(highest_weight, str):
+            hw_low = highest_weight.strip().lower()
+            if hw_low not in (
+                "fundamental",
+                "fund",
+                "vector",
+                "defining",
+                "antifundamental",
+                "antifund",
+                "conjugate",
+                "bar",
+                "adjoint",
+                "adj",
+                "trivial",
+                "singlet",
+                "0",
+                "1",
+            ):
+                raise ValueError(
+                    f"Unsupported representation {highest_weight!r} for "
+                    f"{algebra!r}."
+                )
+        elif isinstance(highest_weight, int):
+            if highest_weight not in (0, 1):
+                raise ValueError(
+                    f"Unsupported dimension/charge {highest_weight!r} for "
+                    f"trivial algebra {algebra!r}."
+                )
+        elif isinstance(highest_weight, Sequence):
+            if len(highest_weight) != 0:
+                raise ValueError(
+                    f"Trivial algebra {algebra!r} expects 0 Dynkin labels, "
+                    f"got {len(highest_weight)}."
+                )
+        elif highest_weight is not None:
+            raise ValueError(
+                f"Unsupported representation {highest_weight!r} for "
+                f"{algebra!r}."
+            )
+        return (
+            SeriesResult(sp.Integer(1), fugacities=[]),
+            SeriesResult(sp.Integer(1), fugacities=[]),
+            [],
+        )
+
+    if alg_str == "U1":
         expected_len = 1
     elif " + " in alg_str:
         non_u1 = [p.strip() for p in alg_str.split(" + ") if p.strip() != "U1"]
@@ -520,14 +639,45 @@ def _eval_bifund_leg(
     sym_list = [s for s in fugs if isinstance(s, sp.Symbol)]
 
     # Abelian U(1) endpoint
-    if alg_str in ("U1", "A0"):
-        x_var = fugs[0] if fugs else sp.Integer(1)
-        if highest_weight == "antifundamental":
-            c_expr, cb_expr = x_var ** (-1), x_var
-        elif highest_weight == "adjoint":
-            c_expr, cb_expr = sp.Integer(1), sp.Integer(1)
+    if alg_str == "U1":
+        if isinstance(highest_weight, str):
+            hw_low = highest_weight.strip().lower()
+            if hw_low in ("antifundamental", "antifund", "conjugate", "bar"):
+                q = -1
+            elif hw_low in ("adjoint", "adj", "trivial", "singlet"):
+                q = 0
+            elif hw_low in ("fundamental", "fund", "vector", "defining"):
+                q = 1
+            else:
+                q = int(highest_weight)
+        elif isinstance(highest_weight, Mapping):
+            if "q" in highest_weight:
+                q = int(highest_weight["q"])
+            elif "charge" in highest_weight:
+                q = int(highest_weight["charge"])
+            else:
+                raise ValueError(
+                    "Mapping highest_weight for U(1) requires key 'q' or "
+                    "'charge'."
+                )
+        elif isinstance(highest_weight, (int, np.integer)) and not isinstance(
+            highest_weight, bool
+        ):
+            q = int(highest_weight)
+        elif isinstance(highest_weight, Sequence):
+            if len(highest_weight) != 1:
+                raise ValueError(
+                    "Sequence highest_weight for U(1) must have length 1, "
+                    f"got {len(highest_weight)}."
+                )
+            q = int(highest_weight[0])
         else:
-            c_expr, cb_expr = x_var, x_var ** (-1)
+            raise ValueError(
+                f"Unsupported highest_weight {highest_weight!r} for U(1)."
+            )
+        x_var = fugs[0] if fugs else sp.Integer(1)
+        c_expr = x_var**q
+        cb_expr = x_var ** (-q)
         return (
             SeriesResult(c_expr, fugacities=sym_list),
             SeriesResult(cb_expr, fugacities=sym_list),
@@ -535,46 +685,161 @@ def _eval_bifund_leg(
         )
 
     # Reductive U(N) = A_{N-1} + U1 endpoint
-    u1_var = sp.Integer(1)
     if " + " in alg_str:
         non_u1 = [p.strip() for p in alg_str.split(" + ") if p.strip() != "U1"]
-        alg_str = non_u1[0]
-        semi_rk = int(alg_str[1:])
+        alg_semi = non_u1[0]
+        semi_rk = int(alg_semi[1:])
+        n_u = semi_rk + 1
+        u1_var = sp.Integer(1)
+        fugs_semi = fugs
         if len(fugs) == semi_rk + 1:
             u1_var = fugs[-1]
-            fugs = fugs[:semi_rk]
+            fugs_semi = fugs[:semi_rk]
 
+        if isinstance(highest_weight, str):
+            hw_low = highest_weight.strip().lower()
+            if hw_low in ("fundamental", "fund", "vector", "defining"):
+                hw_list = get_dynkin(
+                    alg_semi, irrep="fundamental", slansky=slansky
+                )
+                q_u1 = 1
+            elif hw_low in ("antifundamental", "antifund", "conjugate", "bar"):
+                hw_list = get_dynkin(
+                    alg_semi, irrep="antifundamental", slansky=slansky
+                )
+                q_u1 = -1
+            elif hw_low in ("adjoint", "adj"):
+                adj_hw = get_dynkin(alg_semi, irrep="adjoint", slansky=slansky)
+                c_adj = irrep_character(
+                    alg_semi, adj_hw, fugs_semi, slansky=slansky
+                )
+                full_adj = sp.expand(c_adj.expr + 1)
+                return (
+                    SeriesResult(full_adj, fugacities=sym_list),
+                    SeriesResult(full_adj, fugacities=sym_list),
+                    sym_list,
+                )
+            elif hw_low in ("trivial", "singlet"):
+                hw_list = [0] * semi_rk
+                q_u1 = 0
+            else:
+                raise ValueError(
+                    f"Unsupported representation {highest_weight!r} for "
+                    f"{algebra!r}."
+                )
+        elif isinstance(highest_weight, Mapping):
+            raw_dyn = highest_weight.get("dynkin", highest_weight.get("hw"))
+            raw_q = highest_weight.get("q", highest_weight.get("charge"))
+            if raw_dyn is None or raw_q is None:
+                raise ValueError(
+                    f"Mapping highest_weight for U({n_u}) requires both "
+                    "'dynkin' (or 'hw') and 'q' (or 'charge')."
+                )
+            if len(raw_dyn) != semi_rk:
+                raise ValueError(
+                    f"Dynkin weights for U({n_u}) must have length "
+                    f"{semi_rk}, got {len(raw_dyn)}."
+                )
+            hw_list = [int(x) for x in raw_dyn]
+            q_u1 = int(raw_q)
+        elif isinstance(highest_weight, Sequence):
+            if len(highest_weight) == semi_rk + 1:
+                hw_list = [int(x) for x in highest_weight[:semi_rk]]
+                q_u1 = int(highest_weight[semi_rk])
+            else:
+                raise ValueError(
+                    f"Specifying Dynkin weights on U({n_u}) requires an "
+                    f"explicit (w_1, ..., w_{semi_rk}, q) tuple of length "
+                    f"{n_u} or {{'dynkin': [...], 'q': q}} with U(1) charge "
+                    f"q; got length {len(highest_weight)}."
+                )
+        else:
+            raise ValueError(
+                f"Unsupported highest_weight {highest_weight!r} for U({n_u})."
+            )
+
+        if not isinstance(highest_weight, str):
+            if any(w < 0 for w in hw_list):
+                raise ValueError(
+                    f"Dynkin labels must be non-negative, got {hw_list}."
+                )
+            hw_b = (
+                dynkin_slansky_to_bourbaki(alg_semi, tuple(hw_list))
+                if slansky
+                else tuple(hw_list)
+            )
+            n_ality = sum((j + 1) * int(hw_b[j]) for j in range(semi_rk))
+            if (q_u1 - n_ality) % n_u != 0:
+                raise ValueError(
+                    f"Invalid U({n_u}) representation (dynkin={hw_list}, "
+                    f"q={q_u1}): Z_{n_u} center congruence requires "
+                    f"q == {n_ality} (mod {n_u})."
+                )
+
+        char_semi = irrep_character(
+            alg_semi, hw_list, fugs_semi, slansky=slansky
+        )
+        bar_dynkin = get_conjugate_weight(alg_semi, hw_list, slansky=slansky)
+        char_semi_bar = irrep_character(
+            alg_semi, bar_dynkin, fugs_semi, slansky=slansky
+        )
+        u1_f = u1_var**q_u1 if u1_var != 1 else sp.Integer(1)
+        u1_fb = u1_var ** (-q_u1) if u1_var != 1 else sp.Integer(1)
+        return (
+            SeriesResult(sp.expand(char_semi.expr * u1_f), fugacities=sym_list),
+            SeriesResult(
+                sp.expand(char_semi_bar.expr * u1_fb), fugacities=sym_list
+            ),
+            sym_list,
+        )
+
+    # Semisimple endpoint
     if isinstance(highest_weight, str):
-        hw_list = get_dynkin(alg_str, irrep=highest_weight, slansky=slansky)
+        alg_for_dyn = "B1" if is_b1 else alg_str
+        hw_list = get_dynkin(alg_for_dyn, irrep=highest_weight, slansky=slansky)
+    elif isinstance(highest_weight, Mapping):
+        raw_dyn = highest_weight.get("dynkin", highest_weight.get("hw"))
+        if raw_dyn is None:
+            raise ValueError(
+                f"Mapping highest_weight for {algebra!r} requires 'dynkin' "
+                "or 'hw'."
+            )
+        hw_list = [int(x) for x in raw_dyn]
+    elif isinstance(highest_weight, (int, np.integer)) and not isinstance(
+        highest_weight, bool
+    ):
+        if expected_len != 1:
+            raise ValueError(
+                f"Expected {expected_len} Dynkin labels for {algebra!r}, "
+                "got scalar integer."
+            )
+        hw_list = [int(highest_weight)]
     else:
         hw_list = [int(x) for x in highest_weight]
+
+    if len(hw_list) != expected_len:
+        raise ValueError(
+            f"Expected {expected_len} Dynkin labels for {algebra!r}, "
+            f"got {len(hw_list)}."
+        )
+    if any(w < 0 for w in hw_list):
+        raise ValueError(f"Dynkin labels must be non-negative, got {hw_list}.")
 
     char_semi = irrep_character(alg_str, hw_list, fugs, slansky=slansky)
     bar_dynkin = get_conjugate_weight(alg_str, hw_list, slansky=slansky)
     char_semi_bar = irrep_character(alg_str, bar_dynkin, fugs, slansky=slansky)
-
-    if u1_var != 1:
-        if highest_weight == "antifundamental":
-            u1_f, u1_fb = u1_var ** (-1), u1_var
-        elif highest_weight == "adjoint":
-            u1_f, u1_fb = sp.Integer(1), sp.Integer(1)
-        else:
-            u1_f, u1_fb = u1_var, u1_var ** (-1)
-        char_semi = SeriesResult(
-            sp.expand(char_semi.expr * u1_f), fugacities=sym_list
-        )
-        char_semi_bar = SeriesResult(
-            sp.expand(char_semi_bar.expr * u1_fb), fugacities=sym_list
-        )
-
     return char_semi, char_semi_bar, sym_list
 
 
 def higgs_bifundamental_character(
     u_algebra: str,
-    u_highest_weight: Sequence[int] | str = "fundamental",
+    u_highest_weight: (
+        Sequence[int] | Mapping[str, Any] | int | str
+    ) = "fundamental",
     v_algebra: str | Any = None,
-    v_highest_weight: Sequence[int] | str | Any = None,
+    v_highest_weight: (
+        Sequence[int] | Mapping[str, Any] | int | str | Any
+    ) = None,
     u_fugacities: Sequence[Any] | str | Any = None,
     v_fugacities: Sequence[Any] | str | Any = None,
     slansky: bool = False,
@@ -592,17 +857,19 @@ def higgs_bifundamental_character(
     Args:
         u_algebra (str): Lie algebra identifier `g_u` of node `u` (e.g.,
             `"A2"`, `"SU(3)"`, `"U(3)"`, or family letter `"A"`).
-        u_highest_weight (Sequence[int] | str, optional): Dominant highest
-            weight `lambda_u`, representation selector (`"fundamental"`,
-            `"antifundamental"`, `"adjoint"`), or `v_algebra` in the 4-argument
-            shorthand. Defaults to `"fundamental"`.
+        u_highest_weight (Sequence[int] | Mapping | int | str, optional):
+            Dominant highest weight `lambda_u`, `{"dynkin": [...], "q": q}`
+            mapping, integer `U(1)` charge, representation selector
+            (`"fundamental"`, `"antifundamental"`, `"adjoint"`, `"trivial"`),
+            or `v_algebra` in the 4-argument shorthand. Defaults to
+            `"fundamental"`.
         v_algebra (str | Any, optional): Lie algebra identifier `g_v` of node
             `v`, or `u_fugacities` in the 4-argument shorthand. Defaults to
             `None`.
-        v_highest_weight (Sequence[int] | str | Any, optional): Dominant
-            highest weight `lambda_v`, representation selector, or
-            `v_fugacities` in the 4-argument shorthand. Defaults to
-            `None` (resolved to `"fundamental"`).
+        v_highest_weight (Sequence[int] | Mapping | int | str | Any, optional):
+            Dominant highest weight `lambda_v`, mapping, representation
+            selector, or `v_fugacities` in the 4-argument shorthand. Defaults
+            to `None` (resolved to `"fundamental"`).
         u_fugacities (Sequence[sp.Expr | sp.Symbol] | str | Any, optional):
             Fugacity variables, prefix string, or `1` (unrefined) for node `u`.
             Defaults to `None`.
@@ -626,16 +893,19 @@ def higgs_bifundamental_character(
         "bar",
         "adjoint",
         "adj",
+        "trivial",
+        "singlet",
     }
     if (
         isinstance(u_highest_weight, str)
         and u_highest_weight.strip().lower() not in _irrep_keywords
+        and not re.match(r"^[+-]?\d+$", u_highest_weight.strip())
     ):
         # 2- or 4-argument shorthand: (u_algebra, v_algebra, [u_fugs, v_fugs])
         eff_u_alg = u_algebra
-        eff_u_hw: Sequence[int] | str = "fundamental"
+        eff_u_hw: Sequence[int] | Mapping[str, Any] | int | str = "fundamental"
         eff_v_alg = u_highest_weight
-        eff_v_hw: Sequence[int] | str = "fundamental"
+        eff_v_hw: Sequence[int] | Mapping[str, Any] | int | str = "fundamental"
         eff_u_fugs = u_fugacities if u_fugacities is not None else v_algebra
         eff_v_fugs = (
             v_fugacities if v_fugacities is not None else v_highest_weight

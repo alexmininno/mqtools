@@ -21,6 +21,7 @@ import networkx as nx
 from ..generation.dynkin import DynkinDiagram
 from ..physics import (
     _compute_gauge_lacing_ratios,
+    _get_quiver_hyperedges,
     _unpack_edge_channels,
     _unpack_self_loop_channels,
 )
@@ -81,6 +82,11 @@ class QuiverDeformer(BaseDeformer):
         """
         if any(nd.algebra != "U" for nd in template.nodes):
             return False
+        if _get_quiver_hyperedges(template) or any(
+            self._has_non_unit_adjoint_matter(template, tu)
+            for tu in template.graph.nodes()
+        ):
+            return False
         for u, v in template.graph.edges():
             if u == v:
                 continue
@@ -129,7 +135,9 @@ class QuiverDeformer(BaseDeformer):
 
         raw_sub_g = getattr(subquiver, "subgraph", subquiver.graph)
         if any(
-            raw_sub_g.nodes[u]["data"].algebra != "U" for u in raw_sub_g.nodes()
+            raw_sub_g.nodes[u]["data"].algebra != "U"
+            or self._has_non_unit_adjoint_matter(self.quiver, u)
+            for u in raw_sub_g.nodes()
         ):
             return
 
@@ -351,6 +359,12 @@ class QuiverDeformer(BaseDeformer):
                             if (
                                 q_data.algebra != t_data.algebra
                                 or q_data.rank < multiplier * t_data.rank
+                                or (
+                                    t_data.rank > 0
+                                    and self._has_non_unit_adjoint_matter(
+                                        self.quiver, q_idx
+                                    )
+                                )
                             ):
                                 valid_ranks = False
                                 break
@@ -500,6 +514,38 @@ class QuiverDeformer(BaseDeformer):
             )
         )
 
+    @classmethod
+    def _has_non_unit_adjoint_matter(
+        cls, quiver: Quiver, node_idx: int
+    ) -> bool:
+        """Check if `node_idx` carries non-unit-adjoint matter or hyperedges.
+
+        Args:
+            quiver (Quiver): Active quiver graph.
+            node_idx (int): Vertex identifier in `quiver.graph`.
+
+        Returns:
+            bool: `True` if `node_idx` participates in an active multi-node
+                hyperedge or carries any positive-multiplicity self-loop
+                channel other than a non-traceless unit-charge (`|q| == 1`)
+                adjoint hypermultiplet; `False` otherwise.
+        """
+        if any(
+            node_idx in he["nodes"] for he in _get_quiver_hyperedges(quiver)
+        ):
+            return True
+        if quiver.graph.has_edge(node_idx, node_idx):
+            w = quiver.graph[node_idx][node_idx].get("weight", 1)
+            alg = quiver.graph.nodes[node_idx]["data"].algebra
+            for mult_s, q_s, rep_s, tr_s in _unpack_self_loop_channels(w, alg):
+                if mult_s <= 0:
+                    continue
+                if not (
+                    rep_s in (None, "adjoint") and abs(q_s) == 1 and not tr_s
+                ):
+                    return True
+        return False
+
     @staticmethod
     def _count_unit_adjoint_loops(quiver: Quiver, node_idx: int) -> int:
         """Count charge-1 adjoint self-loops attached to `node_idx`.
@@ -636,9 +682,10 @@ class QuiverDeformer(BaseDeformer):
             ):
                 if mult_s <= 0:
                     continue
-                if rep_s in (None, "adjoint") and abs(q_s) == 1:
-                    if not tr_s:
-                        quiver.free_hypers += mult_s
+                if rep_s in (None, "adjoint") and tr_s:
+                    continue
+                elif rep_s in (None, "adjoint") and abs(q_s) == 1:
+                    quiver.free_hypers += mult_s
                 elif rep_s == "antisymmetric":
                     continue
                 else:
@@ -804,6 +851,8 @@ class QuiverDeformer(BaseDeformer):
         for q_idx, t_idx in mapping.items():
             t_rank = template.graph.nodes[t_idx]["data"].rank
             if t_rank > 0:
+                if cls._has_non_unit_adjoint_matter(quiver, q_idx):
+                    return None
                 s_vec[q_idx] = t_rank
 
         if attach_fi_loops:
@@ -812,7 +861,13 @@ class QuiverDeformer(BaseDeformer):
                 return None
 
         quiver.compute_excess()
-        pre_ratios, _, _ = _compute_gauge_lacing_ratios(quiver)
+        pre_ratios, _, pre_comps = _compute_gauge_lacing_ratios(quiver)
+        eff_ratios = {
+            u: pre_ratios[u]
+            for comp_nodes, c_ok in pre_comps
+            if c_ok
+            for u in comp_nodes
+        }
         res = copy.deepcopy(quiver)
         for q_idx, t_rank in s_vec.items():
             new_rank = res.graph.nodes[q_idx]["data"].rank - (
@@ -856,7 +911,7 @@ class QuiverDeformer(BaseDeformer):
                     return None
                 weight = diff // multiplicity
                 if weight > 0:
-                    r_i = pre_ratios.get(i, Fraction(1, 1))
+                    r_i = eff_ratios.get(i, Fraction(1, 1))
                     k_i = int(r_i) if r_i.denominator == 1 and r_i > 1 else 1
                     edge_w: Any = weight if k_i == 1 else (weight, 1, k_i)
                     res.add_edge(i, um_idx, edge_w)
@@ -920,6 +975,8 @@ class QuiverDeformer(BaseDeformer):
             if nd.is_flavor or nd.algebra != "U" or nd.rank < min_rank:
                 continue
             if freeze_rebalancing and nd.is_rebalancing:
+                continue
+            if cls._has_non_unit_adjoint_matter(quiver, idx):
                 continue
             valid_nodes.add(idx)
 
@@ -1015,7 +1072,10 @@ class QuiverDeformer(BaseDeformer):
         t_edges: list[tuple[int, int, Any]] = []
         for u, v, d in quiver.graph.edges(data=True):
             if u in mapping and v in mapping:
-                t_edges.append((mapping[u], mapping[v], d.get("weight", 1)))
+                u_lo, u_hi = (u, v) if u <= v else (v, u)
+                t_edges.append(
+                    (mapping[u_lo], mapping[u_hi], d.get("weight", 1))
+                )
         return Quiver(t_nodes, t_edges), mapping
 
     @classmethod
@@ -1067,6 +1127,10 @@ class QuiverDeformer(BaseDeformer):
             return
         if u_data.rank < multiplicity or v_data.rank < 2 * multiplicity:
             return
+        if cls._has_non_unit_adjoint_matter(
+            quiver, u_small
+        ) or cls._has_non_unit_adjoint_matter(quiver, v_large):
+            return
 
         tail_paths = cls._iter_fi_a_paths(
             quiver,
@@ -1102,6 +1166,8 @@ class QuiverDeformer(BaseDeformer):
                     ):
                         continue
                     if freeze_rebalancing and nb_data.is_rebalancing:
+                        continue
+                    if cls._has_non_unit_adjoint_matter(quiver, nb):
                         continue
                     fork_candidates.append(nb)
 
@@ -1176,6 +1242,7 @@ class QuiverDeformer(BaseDeformer):
                 and quiver.graph.nodes[i]["data"].is_rebalancing
             )
             and quiver.graph.nodes[i]["data"].rank >= m
+            and not cls._has_non_unit_adjoint_matter(quiver, i)
         ]
         if u not in avail or v not in avail:
             return m, [], True
@@ -2481,7 +2548,13 @@ class QuiverDeformer(BaseDeformer):
             raise ValueError(f"Unsupported deformation target {subquiver!r}.")
 
         self.quiver.compute_excess()
-        pre_ratios, _, _ = _compute_gauge_lacing_ratios(self.quiver)
+        pre_ratios, _, pre_comps = _compute_gauge_lacing_ratios(self.quiver)
+        eff_ratios = {
+            u: pre_ratios[u]
+            for comp_nodes, c_ok in pre_comps
+            if c_ok
+            for u in comp_nodes
+        }
         result = copy.deepcopy(self.quiver)
         dim_hb_orig = _dim_hb(self.quiver, warn=False)
         s_vec: dict[int, int] = {}
@@ -2501,6 +2574,12 @@ class QuiverDeformer(BaseDeformer):
                     f"{q_node.algebra!r} on node {q_idx}."
                 )
             if t_node.rank > 0:
+                if self._has_non_unit_adjoint_matter(self.quiver, q_idx):
+                    raise ValueError(
+                        f"Cannot deform node {q_idx} carrying non-unit/"
+                        "non-adjoint tensor matter or incident to an "
+                        "active hyperedge."
+                    )
                 s_vec[q_idx] = t_node.rank
             q_node.rank -= eff_mult * t_node.rank
             if q_node.rank < 0:
@@ -2562,7 +2641,7 @@ class QuiverDeformer(BaseDeformer):
 
                 weight = diff // eff_mult
                 if weight > 0:
-                    r_i = pre_ratios.get(i, Fraction(1, 1))
+                    r_i = eff_ratios.get(i, Fraction(1, 1))
                     k_i = int(r_i) if r_i.denominator == 1 and r_i > 1 else 1
                     edge_w: Any = weight if k_i == 1 else (weight, 1, k_i)
                     result.add_edge(i, um_idx, edge_w)

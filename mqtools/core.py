@@ -784,7 +784,14 @@ def _canonicalize_hyperedge_rep(rep: str | None) -> str:
     clean = str(rep).strip().lower().replace("-", "_").replace(" ", "_")
     if clean in ("fund", "fundamental", "vector", "vec", "def", "defining"):
         return "fundamental"
-    if clean in ("antifund", "antifundamental", "anti_fundamental", " conj"):
+    if clean in (
+        "antifund",
+        "antifundamental",
+        "anti_fundamental",
+        "conj",
+        "conjugate",
+        "bar",
+    ):
         return "antifundamental"
     if clean in ("adj", "adjoint"):
         return "adjoint"
@@ -794,6 +801,8 @@ def _canonicalize_hyperedge_rep(rep: str | None) -> str:
         "anti_symmetric",
         "asym",
         "wedge2",
+        "lambda2",
+        "exterior2",
         "rank2_antisymmetric",
     ):
         return "antisymmetric"
@@ -947,6 +956,105 @@ def _normalize_hyperedge_spec(
         "matter": matter_str,
         "reps": sorted_reps,
     }
+
+
+def _leg_frobenius_schur(
+    node_data: QuiverNode, rep: str | None, charge: int
+) -> int:
+    """Return the Frobenius--Schur indicator (`-1`, `0`, or `+1`) of a leg.
+
+    Evaluates the Frobenius--Schur indicator `FS(R)` in `{-1, 0, +1}` of a
+    single hyperedge leg representation `rep` with charge `charge` on
+    `node_data`: `+1` for real (orthogonal) representations, `-1` for
+    pseudoreal (symplectic / quaternionic) representations, and `0` for
+    complex representations.
+
+    Args:
+        node_data (QuiverNode): Target gauge or flavor node metadata.
+        rep (str | None): Hyperedge representation label (`"fundamental"`,
+            `"antifundamental"`, `"adjoint"`, `"antisymmetric"`,
+            `"symmetric"`, `"determinant"`, or alias).
+        charge (int): Integer hyperedge leg charge `q`.
+
+    Returns:
+        int: Frobenius--Schur indicator in `{-1, 0, 1}`.
+
+    Raises:
+        ValueError: If `rep == "determinant"` on an algebra without a
+            non-trivial determinant character, or if `rep` is unsupported
+            for `node_data.algebra`.
+    """
+    rep_norm = _canonicalize_hyperedge_rep(rep)
+    n_val = int(getattr(node_data, "N", 0))
+    if n_val <= 0:
+        return 1
+    alg = getattr(node_data, "algebra", "U")
+    q = int(charge)
+
+    if rep_norm == "determinant":
+        if alg in ("SO", "O", "SU"):
+            return 1
+        if alg == "U":
+            return 1 if q == 0 else 0
+        raise ValueError(
+            f"Representation 'determinant' is not supported for algebra "
+            f"{alg!r} (only U(N), SU(N), and O(N) carry a determinant "
+            "character)."
+        )
+
+    if alg == "U":
+        if rep_norm == "adjoint":
+            return 1
+        return 0
+
+    if alg == "SU":
+        if rep_norm == "adjoint" or n_val == 1:
+            return 1
+        if rep_norm in ("fundamental", "antifundamental"):
+            return -1 if n_val == 2 else 0
+        if rep_norm == "antisymmetric":
+            return 1 if n_val in (2, 4) else 0
+        if rep_norm == "symmetric":
+            return 1 if n_val == 2 else 0
+
+    if alg == "USp":
+        if rep_norm in ("fundamental", "antifundamental"):
+            return -1
+        if rep_norm in ("adjoint", "symmetric", "antisymmetric"):
+            return 1
+
+    if alg in ("SO", "O") and rep_norm in (
+        "fundamental",
+        "antifundamental",
+        "adjoint",
+        "antisymmetric",
+        "symmetric",
+    ):
+        return 1
+
+    if alg in ("G2", "F4", "E8"):
+        return 1
+
+    if alg == "E6":
+        if rep_norm == "adjoint":
+            return 1
+        if rep_norm in (
+            "fundamental",
+            "antifundamental",
+            "symmetric",
+            "antisymmetric",
+        ):
+            return 0
+
+    if alg == "E7":
+        if rep_norm in ("fundamental", "antifundamental"):
+            return -1
+        if rep_norm in ("adjoint", "symmetric", "antisymmetric"):
+            return 1
+
+    raise ValueError(
+        f"Unsupported representation {rep!r} on algebra {alg!r}."
+    )
 
 
 class CoreQuiver:
@@ -1206,13 +1314,119 @@ class CoreQuiver:
             TypeError: If `u_or_spec` is not a supported edge or hyperedge
                 specification.
         """
-        if isinstance(u_or_spec, (int, np.integer)):
+        if isinstance(u_or_spec, (int, np.integer)) and not isinstance(
+            u_or_spec, bool
+        ):
             if v_or_mult is None:
                 raise ValueError(
                     "Second endpoint node index v is required when u is an int."
                 )
-            self._add_single_edge_or_hyperedge(
-                (int(u_or_spec), int(v_or_mult), weight)
+            if charges is None and matter is None and reps is None:
+                self._add_single_edge_or_hyperedge(
+                    (int(u_or_spec), int(v_or_mult), weight)
+                )
+                return self
+            if not isinstance(weight, (int, np.integer)) or isinstance(
+                weight, bool
+            ):
+                raise ValueError(
+                    "Edge weight must be an integer multiplicity when "
+                    "charges, matter, or reps keyword arguments are supplied, "
+                    f"got {weight!r}."
+                )
+            m = int(weight)
+            u, v = int(u_or_spec), int(v_or_mult)
+            if matter is not None and (
+                (not isinstance(matter, bool) and isinstance(matter, int))
+                or matter
+                not in (
+                    "full",
+                    "half",
+                    "half-hyper",
+                    "half_hyper",
+                    "1/2",
+                    0.5,
+                    True,
+                    False,
+                )
+            ):
+                raise ValueError(
+                    f"Unsupported matter specification {matter!r}; "
+                    "expected 'full' or 'half'."
+                )
+            is_half = matter is True or (
+                not isinstance(matter, bool)
+                and matter in ("half", "half-hyper", "half_hyper", "1/2", 0.5)
+            )
+            if (
+                u == v
+                and not is_half
+                and (charges is None or len(charges) == 1)
+                and (reps is None or len(reps) == 1)
+            ):
+                q_val = 1 if charges is None else int(charges[0])
+                r_val = (
+                    None
+                    if reps is None
+                    else _canonicalize_hyperedge_rep(reps[0])
+                )
+                if r_val in ("fundamental", "antifundamental"):
+                    q_loop = (
+                        -abs(q_val) if r_val == "antifundamental" else q_val
+                    )
+                    self._add_or_merge_self_loop(
+                        u, {"mult": m, "q": q_loop, "rep": r_val}
+                    )
+                else:
+                    self._add_or_merge_self_loop(
+                        u, {"mult": m, "q": q_val, "rep": r_val}
+                    )
+                return self
+            both_self_dual = (
+                u != v
+                and u in self.graph
+                and v in self.graph
+                and self.graph.nodes[u]["data"].algebra
+                in ("SO", "O", "USp", "G2", "F4", "E7", "E8")
+                and self.graph.nodes[v]["data"].algebra
+                in ("SO", "O", "USp", "G2", "F4", "E7", "E8")
+            )
+            if (
+                u != v
+                and not is_half
+                and reps is None
+                and not (matter is not None and both_self_dual)
+            ):
+                if charges is None:
+                    self._add_single_edge_or_hyperedge((u, v, m))
+                    return self
+                if len(charges) != 2:
+                    raise ValueError(
+                        "2-node edge charges must have length 2, "
+                        f"got {len(charges)}."
+                    )
+                q_u, q_v = int(charges[0]), int(charges[1])
+                if u < v:
+                    self._add_single_edge_or_hyperedge((u, v, (m, q_u, q_v)))
+                else:
+                    self._add_single_edge_or_hyperedge((v, u, (m, q_v, q_u)))
+                return self
+            if charges is not None and len(charges) != 2:
+                raise ValueError(
+                    "2-node hyperedge charges must have length 2, "
+                    f"got {len(charges)}."
+                )
+            if reps is not None and len(reps) != 2:
+                raise ValueError(
+                    "2-node hyperedge reps must have length 2, "
+                    f"got {len(reps)}."
+                )
+            self._append_hyperedge_spec(
+                [u, v],
+                multiplicity=m,
+                charges=charges,
+                matter=("half" if is_half else "full"),
+                reps=reps,
             )
             return self
         if isinstance(u_or_spec, dict):
@@ -1276,6 +1490,9 @@ class CoreQuiver:
         Raises:
             KeyError: If any referenced node index does not exist in
                 `self.graph`.
+            ValueError: If `matter == "half"` and the tensor-product
+                representation across legs is not pseudoreal
+                (`prod_a FS(R_a) != -1`).
         """
         norm = _normalize_hyperedge_spec(
             spec,
@@ -1289,6 +1506,36 @@ class CoreQuiver:
         for u in norm["nodes"]:
             if u not in self.graph:
                 raise KeyError(f"Hyperedge references unknown node index {u}.")
+        if norm["matter"] == "half":
+            prod_fs = 1
+            has_complex = False
+            leg_summary: list[str] = []
+            for u_a, q_a, r_a in zip(
+                norm["nodes"], norm["charges"], norm["reps"], strict=True
+            ):
+                nd_a = self.graph.nodes[u_a]["data"]
+                fs_a = _leg_frobenius_schur(nd_a, r_a, q_a)
+                leg_summary.append(
+                    f"node {u_a} ({nd_a.label}, rep={r_a!r}, q={q_a}: "
+                    f"FS={fs_a})"
+                )
+                if fs_a == 0:
+                    has_complex = True
+                prod_fs *= fs_a
+            if has_complex or prod_fs != -1:
+                total_fs = 0 if has_complex else prod_fs
+                kind_desc = (
+                    "0 (complex)"
+                    if total_fs == 0
+                    else "+1 (strictly real / orthogonal)"
+                )
+                raise ValueError(
+                    "Half-hypermultiplet hyperedge (matter='half') requires "
+                    "a pseudoreal tensor-product representation "
+                    "(prod_a FS(R_a) == -1), whereas the supplied legs "
+                    f"[{', '.join(leg_summary)}] have total Frobenius-Schur "
+                    f"indicator {kind_desc}."
+                )
         he_list: list[dict[str, Any]] = self.graph.graph.setdefault(
             "hyperedges", []
         )
@@ -1524,8 +1771,11 @@ class CoreQuiver:
             `((u_1, ..., u_p), multiplicity, charges, matter, reps)`.
         """
         items: list[Any] = [
-            (u, v, data.get("weight", 1))
-            for u, v, data in self.graph.edges(data=True)
+            (min(u, v), max(u, v), data.get("weight", 1))
+            for u, v, data in sorted(
+                self.graph.edges(data=True),
+                key=lambda e: (min(e[0], e[1]), max(e[0], e[1])),
+            )
         ]
         for he in self.hyperedges:
             items.append(

@@ -111,11 +111,15 @@ from mqtools import (
 # - **Good** (`q.is_good == True`): $e_i \ge 0$ for every gauge node $i$ (with
 #   $e_i = 0$ called **balanced** and $e_i > 0$ **overbalanced**),
 # - **Ugly** (`q.is_ugly == True`): no gauge node is bad, and at least one
-#   unitary node has $e_i = -1$ or at least one orthosymplectic node has
-#   $e_i = -1/2$, where the IR SCFT decouples free twisted hypermultiplets, and
-# - **Bad** (`q.is_bad == True`): at least one unitary node has $e_i \le -2$ or
-#   at least one orthosymplectic node has $e_i \le -1$, where UV monopole
-#   operators violate the unitarity bound $\Delta \ge \frac{1}{2}$.
+#   $\mathfrak{u}(N_i)$ node has $e_i = -1$, at least one $\mathfrak{su}(N_i)$,
+#   $\mathfrak{so}(N_i)$, or $\mathfrak{usp}(2r_i)$ node has $e_i = -1/2$, or a
+#   collective block monopole hits $2\Delta = 1$, decoupling free twisted
+#   hypermultiplets in the IR, and
+# - **Bad** (`q.is_bad == True`): at least one $\mathfrak{u}(N_i)$ node has
+#   $e_i \le -2$, at least one $\mathfrak{su}(N_i)$, $\mathfrak{so}(N_i)$, or
+#   $\mathfrak{usp}(2r_i)$ node has $e_i \le -1$, or at least one exceptional
+#   node ($\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7,
+#   \mathfrak{e}_8$) has $e_i < 0$, violating $\Delta \ge \frac{1}{2}$.
 
 # %%
 # Construct five benchmark quivers across U(N), SU(N), SO/USp, and mixed types:
@@ -358,13 +362,14 @@ with mq.mute_warnings():
     muted_dims = [q.higgs_dim for q in (q_e6_folded_mixed, q_incomplete)]
 assert muted_dims == [None, None]
 
-# If an orthosymplectic quiver has an odd total number of half-hypermultiplets,
-# dim_hb raises a ValueError flagging the global anomaly:
+# If an orthosymplectic edge has Frobenius--Schur indicator +1 and an odd
+# half-hypermultiplet multiplicity, dim_hb emits an MqtoolsWarning and returns
+# None because no 3d N=4 hypermultiplet pairing exists:
 q_anomalous = Quiver("SO(3) - [SO(3)]")
-try:
-    dim_hb(q_anomalous)
-except ValueError as err:
-    print(f"Odd half-hypermultiplet guard triggered: {err}")
+with warnings.catch_warnings(record=True) as caught_fs:
+    warnings.simplefilter("always")
+    assert dim_hb(q_anomalous) is None
+print(f"Frobenius--Schur half-hyper guard triggered: {caught_fs[0].message}")
 
 plot_quivers(
     {
@@ -382,8 +387,9 @@ plot_quivers(
 #
 # ### 3.1 Star-Shaped Quivers, Leg Lengths, and $E_{6,7,8}$ Topology Checks
 #
-# A connected tree quiver $\mathcal{Q}$ is **star-shaped**
-# (`q.is_star_shaped()` or `is_star_shaped(q)`) if and only if at most one node
+# A connected, simply-laced unit-weight tree quiver $\mathcal{Q}$ without
+# multi-node hyperedges is **star-shaped** (`q.is_star_shaped()` or
+# `is_star_shaped(q)`) if and only if at most one node
 # has graph degree $\deg(v) \ge 3$. When $\mathcal{Q}$ is star-shaped,
 # `q.find_center_node()` / `find_center_node(q)` returns the central node index
 # (selecting the node of highest dimension $N$ when $\mathcal{Q}$ is a linear

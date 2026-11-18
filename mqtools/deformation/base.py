@@ -16,6 +16,7 @@ import networkx as nx
 
 from ..generation.dynkin import AffineDynkinQuivers, DynkinDiagram
 from ..liealgebras.properties import canonicalize_algebra
+from ..physics import _get_quiver_hyperedges
 from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
 from ..utils import sort_algebra_labels
@@ -58,7 +59,8 @@ def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
         for idx in range(br.n):
             nodes.append(copy.deepcopy(br.graph.nodes[idx]["data"]))
         for u, v, d in br.graph.edges(data=True):
-            edges.append((u + offset, v + offset, d.get("weight", 1)))
+            u_lo, u_hi = (u, v) if u <= v else (v, u)
+            edges.append((u_lo + offset, u_hi + offset, d.get("weight", 1)))
         for he in br.graph.graph.get("hyperedges", []):
             he_cp = copy.deepcopy(he)
             he_cp["nodes"] = tuple(n_id + offset for n_id in he["nodes"])
@@ -950,13 +952,34 @@ class BaseDeformer:
         resolved.sort(key=lambda t: sort_algebra_labels([t[0]])[0])
         return resolved
 
+    @staticmethod
+    def _nodes_touch_hyperedge(quiver: Quiver, nodes: Iterable[int]) -> bool:
+        """Check whether any active hyperedge on `quiver` touches `nodes`.
+
+        Args:
+            quiver (Quiver): Quiver whose active hyperedges are inspected.
+            nodes (Iterable[int]): Candidate vertex indices in `quiver.graph`.
+
+        Returns:
+            bool: `True` if any active hyperedge contains at least one vertex
+                in `nodes`, `False` otherwise.
+        """
+        node_set = set(nodes)
+        if not node_set:
+            return False
+        return any(
+            bool(set(he["nodes"]) & node_set)
+            for he in _get_quiver_hyperedges(quiver)
+        )
+
     def _match_subgraph(
         self, subquiver: SubQuiver, template: Quiver
     ) -> Generator[dict]:
         """Yields isomorphic mappings from subquiver nodes to template nodes.
 
-        Matches graph connectivity, edge multiplicities, and directed
-        non-simply-laced hypermultiplet charges.
+        Matches graph connectivity, edge multiplicities, directed
+        non-simply-laced hypermultiplet charges, and induced multi-node
+        hyperedges while rejecting partial hyperedge overlaps.
 
         Args:
             subquiver (SubQuiver): The subquiver to match.
@@ -968,12 +991,30 @@ class BaseDeformer:
         """
         from ..analysis import _to_directed_charge_graph
 
+        parent_hes = _get_quiver_hyperedges(self.quiver)
+        if parent_hes:
+            sub_set = set(subquiver.node_indices)
+            has_contained_he = False
+            for he in parent_hes:
+                he_set = set(he["nodes"])
+                overlap = len(he_set & sub_set)
+                if 0 < overlap < len(he_set):
+                    return
+                if overlap == len(he_set):
+                    has_contained_he = True
+            if has_contained_he and not _get_quiver_hyperedges(template):
+                return
+
         raw_sub_g = getattr(subquiver, "subgraph", subquiver.graph)
         sub_g = _to_directed_charge_graph(raw_sub_g)
         template_g = _to_directed_charge_graph(template.graph)
         for u in sub_g.nodes():
+            if isinstance(u, tuple) and len(u) > 0 and u[0] == "__hyperedge__":
+                continue
             sub_g.nodes[u]["algebra"] = raw_sub_g.nodes[u]["data"].algebra
         for v in template_g.nodes():
+            if isinstance(v, tuple) and len(v) > 0 and v[0] == "__hyperedge__":
+                continue
             template_g.nodes[v]["algebra"] = template.graph.nodes[v][
                 "data"
             ].algebra
@@ -982,7 +1023,9 @@ class BaseDeformer:
             sub_g,
             template_g,
             node_match=lambda n1, n2: (
-                n1.get("algebra", "U") == n2.get("algebra", "U")
+                n1.get("hyperedge_spec") == n2.get("hyperedge_spec")
+                if ("hyperedge_spec" in n1 or "hyperedge_spec" in n2)
+                else (n1.get("algebra", "U") == n2.get("algebra", "U"))
             ),
             edge_match=lambda e1, e2: (
                 e1.get("weight", 1) == e2.get("weight", 1)
@@ -990,7 +1033,21 @@ class BaseDeformer:
         )
 
         if matcher.is_isomorphic():
-            yield from matcher.isomorphisms_iter()
+            seen_maps: set[tuple[tuple[int, int], ...]] = set()
+            for raw_mp in matcher.isomorphisms_iter():
+                clean_mp = {
+                    k: val
+                    for k, val in raw_mp.items()
+                    if not (
+                        isinstance(k, tuple)
+                        and len(k) > 0
+                        and k[0] == "__hyperedge__"
+                    )
+                }
+                sig = tuple(sorted(clean_mp.items()))
+                if sig not in seen_maps:
+                    seen_maps.add(sig)
+                    yield clean_mp
 
     def _is_physically_valid(self, subquiver: SubQuiver) -> bool:
         """Check whether the subquiver contains only gauge nodes.
@@ -1046,7 +1103,11 @@ class BaseDeformer:
             Returns:
                 int: Number of adjacent gauge vertices.
             """
-            return sum(1 for nb in g.neighbors(node_id) if nb in gauge_nodes)
+            return sum(
+                1
+                for nb in g.neighbors(node_id)
+                if nb != node_id and nb in gauge_nodes
+            )
 
         leaf_nodes = [
             n
@@ -1067,7 +1128,7 @@ class BaseDeformer:
                 neighbors = [
                     n
                     for n in g.neighbors(current)
-                    if n in gauge_nodes and n not in visited
+                    if n != current and n in gauge_nodes and n not in visited
                 ]
                 if not neighbors:
                     break

@@ -244,9 +244,10 @@ Full irreducible representation $V(\Lambda)$ of a simple or semisimple Lie algeb
 - **`highest_weight`** (`tuple[int, ...]`) / **`hw`**: Dominant Dynkin labels $(\lambda_1, \dots, \lambda_r)$.
 - **`dimension`** / **`dim`** (`int`): Weyl dimension $\dim V(\Lambda)$.
 - **`name`** (`str`): Physics dimension label (`"27"`, `"27*"`, `"78"`, `"8_v"`, `"8_s"`, `"8_c"`).
-- **`index`** (`int`): Dynkin index $I_2(\Lambda)$.
-- **`casimir`** (`sympy.Rational`): Quadratic Casimir eigenvalue $C_2(\Lambda)$.
+- **`index`** (`int`): Long-root-normalized Dynkin index $l(\Lambda) = 2T(\Lambda)$.
+- **`casimir`** (`sympy.Rational`): Quadratic Casimir eigenvalue $C_2(\Lambda)$ in short-root normalization.
 - **`reality`** (`str`): `"real"`, `"pseudoreal"`, or `"complex"`.
+- **`frobenius_schur`** (`int`): Frobenius--Schur indicator in `{-1, 0, +1}`.
 - **`dominant_weights`** (`dict[tuple[int, ...], int]`): Dominant weights $\mu \in P^+$ and their Freudenthal multiplicities $m_\Lambda(\mu)$.
 - **`weights`** (`dict[tuple[int, ...], int]`): Full weight system $\Omega(\Lambda)$ with multiplicities across all Weyl chambers.
 - **`conjugate()`** $\to$ `Representation`: Conjugate irreducible representation $V(\Lambda)^*$.
@@ -310,7 +311,9 @@ mqtools.index_of(
     root_space: RootSpace | str | Representation | HighestWeight,
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool = False,
-) -> int
+    *,
+    per_factor: bool = False,
+) -> int | tuple[int, ...]
 
 mqtools.casimir_invariant(
     root_space: RootSpace | str | Representation | HighestWeight,
@@ -319,7 +322,7 @@ mqtools.casimir_invariant(
 ) -> sympy.Rational
 ```
 
-Computes the exact Weyl dimension $\dim V(\Lambda)$, Dynkin index $I_2(\Lambda)$, or quadratic Casimir invariant $C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho)$.
+Computes the exact Weyl dimension $\dim V(\Lambda)$, the long-root-normalized integer Dynkin index $l(\Lambda) = 2T(\Lambda)$ satisfying $l(\text{adj}) = 2h^\vee(\mathfrak{g})$ (returning the per-ideal tuple on composite algebras when `per_factor=True`), or the short-root-normalized quadratic Casimir invariant $C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho)$.
 
 ---
 
@@ -350,7 +353,9 @@ Lookup utilities for the adjoint highest weight, all dominant highest weights of
 
 ---
 
-### `get_conjugate_irrep`, `get_conjugate_weight`, `is_real_irrep` & `is_complex_irrep` {: #mqtools.get_conjugate_irrep }
+### `get_conjugate_irrep`, `get_conjugate_weight`, `is_real_irrep`, `is_complex_irrep` & `frobenius_schur_indicator` {: #mqtools.get_conjugate_irrep }
+
+<a id="mqtools.get_conjugate_weight"></a><a id="mqtools.is_real_irrep"></a><a id="mqtools.is_complex_irrep"></a><a id="mqtools.frobenius_schur_indicator"></a>
 
 ```python
 mqtools.get_conjugate_irrep(
@@ -376,9 +381,15 @@ mqtools.is_complex_irrep(
     highest_weight: Any = None,
     slansky: bool = False,
 ) -> bool
+
+mqtools.frobenius_schur_indicator(
+    algebra: str | RootSpace | Representation | HighestWeight,
+    highest_weight: Any = None,
+    slansky: bool = False,
+) -> int
 ```
 
-Evaluates charge conjugation $\Lambda \mapsto \Lambda^* = -w_0(\Lambda)$ and tests whether $V(\Lambda)$ is self-conjugate (`is_real_irrep`, covering orthogonal and symplectic representations) or complex (`is_complex_irrep`, where $\Lambda^* \neq \Lambda$).
+Evaluates charge conjugation $\Lambda \mapsto \Lambda^* = -w_0(\Lambda)$, tests whether $V(\Lambda)$ is self-conjugate (`is_real_irrep`, covering orthogonal and symplectic representations) or complex (`is_complex_irrep`, where $\Lambda^* \neq \Lambda$), and computes the Frobenius--Schur indicator $\mathrm{FS}(\Lambda) \in \{-1, 0, +1\}$ via $(-1)^{\langle \Lambda, 2\rho^\vee \rangle}$ when $\Lambda^* = \Lambda$.
 
 ---
 

@@ -81,21 +81,16 @@ with tempfile.TemporaryDirectory() as tmpdir:
 
 ```text
 max_tunnel_depth=0 -> stars=2, star-to-star edges=1
-max_tunnel_depth=1 -> stars=6, star-to-star edges=6
-DatabaseGraph(quivers=6, transitions=6)
+max_tunnel_depth=1 -> stars=4, star-to-star edges=3
+DatabaseGraph(quivers=4, transitions=3)
 ID           Nodes dim_CB dim_HB  Out  Gauge Nodes
 ----------------------------------------------------------------------
 2d5d52dbb3       7     23      1    2  [U(2), U(4), U(6), U(4), U(2), U(4), U(2)]
 7483a84b7a       7     11      1    1  [U(2), U(1), U(1), U(2), U(1), U(2), U(3)]
-f4ec856d93       5     11      1    1  [U(2), U(2), U(2), U(2), U(4)]
-e7ea136b4e       5      5      1    1  [U(1), U(1), U(1), U(1), U(2)]
-d3d1c2b902       2      3      1    1  [U(2), U(2)]
-566dee3118       2      1      1    0  [U(1), U(1)]
+f4ec856d93       5     11      1    0  [U(2), U(2), U(2), U(2), U(4)]
+e7ea136b4e       5      5      1    0  [U(1), U(1), U(1), U(1), U(2)]
 ----------------------------------------------------------------------
   2d5d52dbb3 -> 7483a84b7a : D4 (x3)
   2d5d52dbb3 -> f4ec856d93 : A3->A2
   7483a84b7a -> e7ea136b4e : A3->A2
-  f4ec856d93 -> d3d1c2b902 : D4 (x2)
-  d3d1c2b902 -> 566dee3118 : C2
-  e7ea136b4e -> 566dee3118 : D4
 ```

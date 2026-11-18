@@ -228,10 +228,14 @@ mqtools.plot_roots(
 # \dim R_\Lambda = \prod_{\alpha \in \Delta^+}
 # \frac{(\Lambda + \rho, \alpha)}{(\rho, \alpha)}, \qquad
 # C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho), \qquad
-# I(\Lambda) = \frac{2\dim R_\Lambda}{\dim \mathfrak{g}}\,C_2(\Lambda).
+# l(\Lambda) = \frac{2\dim R_\Lambda}{r_{\mathfrak{g}}\,\dim \mathfrak{g}}
+# \,C_2(\Lambda),
 # \tag{3}
 # \end{equation}$$
 #
+# where $r_{\mathfrak{g}} = \max_i (D_{\text{int}})_i \in \{1, 2, 3\}$ is the
+# lacing ratio of $\mathfrak{g}$ so that $l(\text{adj}) = 2h^\vee(\mathfrak{g})$
+# in the long-root normalization.
 # Representations can be constructed from Dynkin weight tuples, physics
 # dimension strings (`"27"`, `"27bar"`, `"10"`), or a `RootSpace` or bound
 # `HighestWeight`, and rendered as decorated Dynkin diagrams placing the Dynkin
@@ -282,7 +286,8 @@ assert isinstance(hw_56, mqtools.HighestWeight)
 hw_56_name = mqtools.find_name_by_highest_weights("E7", hw_56)
 print(
     f"E7 56-plet HighestWeight: {hw_56}, name={hw_56_name}, "
-    f"dim={hw_56.dimension}, index={hw_56.index}, real={hw_56.is_real}"
+    f"dim={hw_56.dimension}, index={hw_56.index}, real={hw_56.is_real}, "
+    f"FS={hw_56.frobenius_schur}"
 )
 assert hw_56.dimension == 56 and hw_56.is_real is True
 

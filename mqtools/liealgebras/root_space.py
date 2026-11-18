@@ -104,7 +104,10 @@ class RootSpace:
         else:
             fam = self.algebra[0]
 
-            if self.algebra == "U1":
+            if self.algebra == "A0":
+                self.rank = 0
+                self.cartan_matrix = np.zeros((0, 0), dtype=int)
+            elif self.algebra == "U1":
                 self.rank = 1
                 self.cartan_matrix = np.array([[0]], dtype=int)
             elif self.algebra == "D2":
@@ -187,11 +190,14 @@ class RootSpace:
 
                 self.cartan_matrix = cartan
 
-        # Special handling for U1 factors (singular Cartan matrix)
-        try:
-            self.cartan_matrix_inv = np.linalg.inv(self.cartan_matrix)
-        except np.linalg.LinAlgError:
-            self.cartan_matrix_inv = np.linalg.pinv(self.cartan_matrix)
+        # Special handling for rank-0 and U1 factors (singular Cartan matrix)
+        if self.rank == 0:
+            self.cartan_matrix_inv = np.zeros((0, 0), dtype=float)
+        else:
+            try:
+                self.cartan_matrix_inv = np.linalg.inv(self.cartan_matrix)
+            except np.linalg.LinAlgError:
+                self.cartan_matrix_inv = np.linalg.pinv(self.cartan_matrix)
         self._positive_roots_simple = None
         self._positive_roots_dynkin = None
         self.D_int = self._compute_diagonal_metric()
@@ -199,8 +205,8 @@ class RootSpace:
     def _compute_diagonal_metric(self) -> np.ndarray:
         """Evaluates diagonal scaling matrix `D` for symmetrized metric `G`.
 
-        Maps `G = A^(-1) D` to ensure exact rational arithmetic for
-        non-simply laced root lengths.
+        Maps `G = A^(-1) D` independently on each connected simple component so
+        short roots satisfy `(alpha_short, alpha_short) = 2` on every ideal.
 
         Returns:
             np.ndarray: Integer diagonal entries of the symmetrizing matrix
@@ -210,23 +216,30 @@ class RootSpace:
         cartan = self.cartan_matrix
         if n == 0:
             return np.array([], dtype=int)
-        d_diag = [Fraction(1, 1)] * n
+        d_int = np.ones(n, dtype=int)
         unvisited = set(range(n))
         while unvisited:
-            start = unvisited.pop()
+            start = min(unvisited)
+            unvisited.remove(start)
+            comp_nodes = [start]
+            d_comp: dict[int, Fraction] = {start: Fraction(1, 1)}
             queue = [start]
             while queue:
                 i = queue.pop(0)
                 for j in range(n):
                     if cartan[i, j] != 0 and j in unvisited:
-                        d_diag[j] = d_diag[i] * Fraction(
+                        d_comp[j] = d_comp[i] * Fraction(
                             int(cartan[j, i]), int(cartan[i, j])
                         )
                         unvisited.remove(j)
+                        comp_nodes.append(j)
                         queue.append(j)
-
-        lcm = np.lcm.reduce([x.denominator for x in d_diag])
-        return np.array([int(x * lcm) for x in d_diag], dtype=int)
+            comp_lcm = int(
+                np.lcm.reduce([d_comp[idx].denominator for idx in comp_nodes])
+            )
+            for idx in comp_nodes:
+                d_int[idx] = int(d_comp[idx] * comp_lcm)
+        return d_int
 
     def get_positive_roots_simple(self) -> list[tuple[int, ...]]:
         """Constructs positive roots expressed in the basis of simple roots.

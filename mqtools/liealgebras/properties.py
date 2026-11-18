@@ -36,7 +36,7 @@ def canonicalize_algebra(algebra: str | Any) -> str:
     `"a2"` or `"e_6"`), physics group strings (`"SU(N)"`, `"SL(N)"`,
     `"U(1)"`, `"U(N)"`, `"SO(M)"`, `"USp(2N)"`, `"Sp(2N)"`), or a
     `RootSpace` instance. Semisimple and reductive direct sums separated by
-    `"+"` or `"\\oplus"` are canonicalized component-wise.
+    `"+"` or `"\oplus"` are canonicalized component-wise.
 
     Args:
         algebra (str | Any): Algebra identifier string or `RootSpace` object.
@@ -65,7 +65,8 @@ def canonicalize_algebra(algebra: str | Any) -> str:
                 res.extend([x.strip() for x in canon.split("+") if x.strip()])
             else:
                 res.append(canon)
-        return " + ".join(res)
+        non_triv = [x for x in res if x != "A0"]
+        return " + ".join(non_triv) if non_triv else "A0"
 
     c = normalized.strip()
     if not c:
@@ -77,7 +78,7 @@ def canonicalize_algebra(algebra: str | Any) -> str:
         if n < 1:
             raise ValueError(f"Invalid group rank in {algebra!r}.")
         if n == 1:
-            return "U1"
+            return "A0"
         return f"A{n - 1}"
 
     m_u = re.match(r"^U\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
@@ -89,13 +90,15 @@ def canonicalize_algebra(algebra: str | Any) -> str:
             return "U1"
         return f"A{n - 1} + U1"
 
-    m_so = re.match(r"^(?:SO|Spin)\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
+    m_so = re.match(r"^(?:SO|Spin|O)\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
     if m_so:
         m_val = int(m_so.group(1))
-        if m_val < 2:
+        if m_val < 1:
             raise ValueError(
-                f"Orthogonal/Spin group {algebra!r} requires dimension >= 2."
+                f"Orthogonal/Spin group {algebra!r} requires dimension >= 1."
             )
+        if m_val == 1:
+            return "A0"
         if m_val == 2:
             return "U1"
         if m_val % 2 == 1:
@@ -117,6 +120,8 @@ def canonicalize_algebra(algebra: str | Any) -> str:
         rk = int(m_cartan.group(2))
         if fam == "U" and rk == 1:
             return "U1"
+        if fam in ("A", "B", "C", "D") and rk == 0:
+            return "A0"
         c = f"{fam}{rk}"
 
     if c in ["B1", "C1"]:
@@ -144,6 +149,8 @@ def dim_of(algebra: str | Any) -> int:
     if " + " in algebra:
         return sum(dim_of(c) for c in algebra.split(" + "))
 
+    if algebra == "A0":
+        return 0
     if algebra == "U1":
         return 1
     fam = algebra[0]
@@ -200,6 +207,8 @@ def rank_of(algebra: str | Any) -> int:
     if " + " in algebra:
         return sum(rank_of(a) for a in algebra.split(" + "))
 
+    if algebra == "A0":
+        return 0
     if algebra == "U1":
         return 1
     if algebra in ["G2", "F4", "E6", "E7", "E8"]:
@@ -677,7 +686,7 @@ def _normalize_simple_for_marks(
         else (suffix_twist if suffix_twist is not None else 1)
     )
     alg = canonicalize_algebra(raw)
-    if " + " in alg or alg in ("U1", "D2"):
+    if " + " in alg or alg in ("A0", "U1", "D2"):
         raise ValueError(
             "Kac marks and Coxeter numbers require a simple Lie algebra, "
             f"got {alg!r}."
@@ -732,7 +741,7 @@ def valid_affine_twists(algebra: str | Any) -> tuple[int, ...]:
         else algebra
     )
     alg = canonicalize_algebra(raw)
-    if " + " in alg or alg in ("U1", "D2"):
+    if " + " in alg or alg in ("A0", "U1", "D2"):
         raise ValueError(
             f"Affine twists require a simple Lie algebra, got {alg!r}."
         )

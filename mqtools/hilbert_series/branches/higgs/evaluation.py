@@ -89,6 +89,60 @@ def _get_cartan_fam(algebra: str, epsilon: int) -> str:
     return "A"
 
 
+def _self_dual_endpoint_fs(
+    node_data: Any, is_o_minus: bool = False
+) -> tuple[int, bool]:
+    """Return `(fs_indicator, is_reducible_pair)` for a 2-node edge endpoint.
+
+    Args:
+        node_data (Any): `QuiverNode` metadata object.
+        is_o_minus (bool, optional): Whether the node is evaluated in its
+            disconnected `O_-(N)` component. Defaults to `False`.
+
+    Returns:
+        tuple[int, bool]: Pair `(fs_indicator, is_reducible_pair)` where
+        `fs_indicator` is `+1` (real), `-1` (pseudoreal), or `0` (complex),
+        and `is_reducible_pair` is `True` when `node_data.N <= 0` or the node
+        is connected `SO(2)` / `Spin(2)`.
+    """
+    n_val = int(getattr(node_data, "N", 0))
+    if n_val <= 0:
+        return 1, True
+    alg = getattr(node_data, "algebra", "U")
+    if alg in ("SO", "O"):
+        gf = getattr(node_data, "global_form", None)
+        if (
+            n_val == 2
+            and gf not in _DISCONNECTED_ORTHO_FORMS
+            and not is_o_minus
+        ):
+            return 1, True
+        return 1, False
+    if alg in ("G2", "F4", "E8"):
+        return 1, False
+    if alg in ("USp", "E7"):
+        return -1, False
+    return 0, False
+
+
+def _hyperedge_leg_fs_indicator(
+    node_data: Any, rep_kind: str | None, q_leg: int
+) -> int:
+    """Return the Frobenius--Schur indicator (`-1`, `0`, `+1`) of a leg.
+
+    Args:
+        node_data (Any): `QuiverNode` metadata object.
+        rep_kind (str | None): Hyperedge leg representation label.
+        q_leg (int): Integer charge multiplier on the leg.
+
+    Returns:
+        int: `+1` (real), `-1` (pseudoreal), or `0` (complex).
+    """
+    from mqtools.core import _leg_frobenius_schur
+
+    return _leg_frobenius_schur(node_data, rep_kind, q_leg)
+
+
 def _pe_with_ortho_sign(
     expr: sp.Expr,
     actual_vars: list[sp.Symbol],
@@ -2020,6 +2074,21 @@ def _evaluate_hs_higgs(
                                 * _scale_char(c_b, na_b_syms, 2 * qb_a)
                             )
                     elif is_both_orthosymp:
+                        fs_u, red_u = _self_dual_endpoint_fs(data_u, is_om_u)
+                        fs_v, red_v = _self_dual_endpoint_fs(data_v, is_om_v)
+                        if (
+                            not red_u
+                            and not red_v
+                            and (fs_u * fs_v == 1)
+                            and (mult_e % 2 != 0)
+                        ):
+                            raise ValueError(
+                                f"Edge ({u}, {v}) between {data_u.label} and "
+                                f"{data_v.label} has Frobenius--Schur "
+                                "indicator +1 (orthogonal) and odd "
+                                f"half-hypermultiplet multiplicity {mult_e}, "
+                                "which does not exist in 3d N=4."
+                            )
                         term = (
                             (x_u**q_u)
                             * (x_v**q_v)
@@ -2150,6 +2219,21 @@ def _evaluate_hs_higgs(
             charges_he = he.get("charges", (1,) * len(nodes_he))
             reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
             matter_he = he.get("matter", "full")
+            if matter_he == "half":
+                prod_fs = 1
+                for u_a, q_a, rep_a in zip(
+                    nodes_he, charges_he, reps_he, strict=False
+                ):
+                    if u_a in quiver.graph:
+                        prod_fs *= _hyperedge_leg_fs_indicator(
+                            quiver.graph.nodes[u_a]["data"], rep_a, int(q_a)
+                        )
+                if prod_fs != -1:
+                    raise ValueError(
+                        f"Half-hypermultiplet hyperedge {nodes_he} has "
+                        f"Frobenius--Schur indicator {prod_fs} (expected -1 "
+                        "for pseudoreal pairing in 3d N=4)."
+                    )
 
             if any(u_a in cc_u_set for u_a in nodes_he):
                 he_t2 = sp.Integer(1)
@@ -3570,6 +3654,21 @@ def _evaluate_hs_higgs_twisted_element(
                                 (c_p1**2 - c_2p1 + c_p2**2 - c_2p2) / 2
                             )
                 elif is_both_orthosymp:
+                    fs_u, red_u = _self_dual_endpoint_fs(data_u, is_om_u)
+                    fs_v, red_v = _self_dual_endpoint_fs(data_v, is_om_v)
+                    if (
+                        not red_u
+                        and not red_v
+                        and (fs_u * fs_v == 1)
+                        and (mult_e % 2 != 0)
+                    ):
+                        raise ValueError(
+                            f"Edge ({u}, {v}) between {data_u.label} and "
+                            f"{data_v.label} has Frobenius--Schur indicator "
+                            "+1 (orthogonal) and odd half-hypermultiplet "
+                            f"multiplicity {mult_e}, which does not exist in "
+                            "3d N=4."
+                        )
                     c_u = _node_fund_character(
                         alg_u,
                         fam_u,
@@ -3698,17 +3797,36 @@ def _evaluate_hs_higgs_twisted_element(
         m_he = int(he.get("multiplicity", 1))
         if m_he <= 0:
             continue
+        he_nodes_raw = he.get("nodes", ())
+        he_charges_raw = he.get("charges", (1,) * len(he_nodes_raw))
+        he_reps_raw = he.get("reps", ("fundamental",) * len(he_nodes_raw))
+        he_matter_raw = str(he.get("matter", "full"))
+        if he_matter_raw == "half":
+            prod_fs = 1
+            for u_a, q_a, rep_a in zip(
+                he_nodes_raw, he_charges_raw, he_reps_raw, strict=False
+            ):
+                if u_a in quiver.graph:
+                    prod_fs *= _hyperedge_leg_fs_indicator(
+                        quiver.graph.nodes[u_a]["data"], rep_a, int(q_a)
+                    )
+            if prod_fs != -1:
+                raise ValueError(
+                    f"Half-hypermultiplet hyperedge {he_nodes_raw} has "
+                    f"Frobenius--Schur indicator {prod_fs} (expected -1 for "
+                    "pseudoreal pairing in 3d N=4)."
+                )
         legs_t = tuple(
             sorted(
                 zip(
-                    he.get("nodes", ()),
-                    he.get("charges", (1,) * len(he.get("nodes", ()))),
-                    he.get("reps", ("fundamental",) * len(he.get("nodes", ()))),
+                    he_nodes_raw,
+                    he_charges_raw,
+                    he_reps_raw,
                     strict=False,
                 )
             )
         )
-        he_lookup[(legs_t, str(he.get("matter", "full")))] += m_he
+        he_lookup[(legs_t, he_matter_raw)] += m_he
 
     visited_he: set[tuple[tuple[tuple[int, int, str], ...], str]] = set()
     for he_key in sorted(he_lookup.keys()):

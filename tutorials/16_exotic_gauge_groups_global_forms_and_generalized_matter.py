@@ -94,7 +94,7 @@ exc_quivers = {
     "G2-[USp(8)]": Quiver("G2-[USp(8)]"),
     "F4-[U(3)]": Quiver("F4-[U(3)]"),
     "E6-[U(4)]": Quiver("E6-[U(4)]"),
-    "E7-[USp(6)]": Quiver("E7-[USp(6)]"),
+    "E7-[SO(6)]": Quiver("E7-[SO(6)]"),
     "E8-[U(2)]": Quiver("E8-[U(2)]"),
     "G2-[USp(10)]-G2": Quiver("G2-[USp(10)]-G2"),
 }
@@ -291,11 +291,11 @@ print(f"  HB HS (O(2)-[USp(4)])  = {hs_hb_o2_usp4}")
 
 # 3. Exceptional Gauge Groups (G2, F4, E6, E7, E8) on Coulomb and Higgs branches
 exc_cb_benchmarks = [
-    ("G2-[SO(7)]", 4),
     ("G2-[USp(8)]", 5),
+    ("G2-[USp(10)]", 4),
     ("F4-[U(3)]", 4),
     ("E6-[U(4)]", 4),
-    ("E7-[USp(6)]", 4),
+    ("E7-[SO(6)]", 4),
     ("E8-[U(2)]", 4),
 ]
 print("\n3. Exceptional Gauge Groups on the Coulomb Branch (G2..E8):")

@@ -181,7 +181,7 @@ def _exceptional_pos_roots(
 
 
 def _exceptional_numba_flux_row(
-    algebra: str, m_vec: Sequence[int]
+    algebra: str, m_vec: Sequence[int], *, scaled: bool = False
 ) -> tuple[int, ...]:
     """Return the fundamental weight vector stored in `flux_arr` for `m_vec`.
 
@@ -195,6 +195,10 @@ def _exceptional_numba_flux_row(
         algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
             or `"E8"`).
         m_vec (Sequence[int]): Flux vector `m`.
+        scaled (bool, optional): If True, omits division by `det(A)` on `"E6"`
+            (`3`) and `"E7"` (`2`) so `P^v` coweight pairings remain exact
+            integers when paired with `det(A)`-divisible edge charges.
+            Defaults to False.
 
     Returns:
         tuple[int, ...]: Weight row for `mixing_dim_2x_numba`.
@@ -232,6 +236,10 @@ def _exceptional_numba_flux_row(
         if not m_vec:
             return (0,) * 27
         _, det_a, w_scaled, _ = _exceptional_e_data("E6")
+        if scaled:
+            return tuple(
+                sum(c[k] * int(m_vec[k]) for k in range(6)) for c in w_scaled
+            )
         return tuple(
             sum(c[k] * int(m_vec[k]) for k in range(6)) // det_a
             for c in w_scaled
@@ -240,6 +248,10 @@ def _exceptional_numba_flux_row(
         if not m_vec:
             return (0,) * 28
         _, det_a, w_scaled, _ = _exceptional_e_data("E7")
+        if scaled:
+            return tuple(
+                sum(c[k] * int(m_vec[k]) for k in range(7)) for c in w_scaled
+            )
         return tuple(
             sum(c[k] * int(m_vec[k]) for k in range(7)) // det_a
             for c in w_scaled
@@ -285,6 +297,282 @@ def _exceptional_full_fund_weights(
         pos = row[:120]
         return (*pos, 0, 0, 0, 0, 0, 0, 0, 0, *(-x for x in pos))
     return row
+
+
+def _exceptional_full_fund_weights_scaled(
+    algebra: str, m_vec: Sequence[int | sp.Expr]
+) -> tuple[tuple[int | sp.Expr, ...], int]:
+    """Return `(scaled_full_weights, scale_denom)` without floor truncation.
+
+    Evaluates `scale_denom * mu(m)` across all `N` weights `mu` of the
+    fundamental representation (`scale_denom = 3` for `E6`, `2` for `E7`, and
+    `1` for `G2`, `F4`, `E8`), preserving exactness on fractional coweights in
+    `P^v` outside `Q^v` for `Ad(E6)` and `Ad(E7)`.
+
+    Args:
+        algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            or `"E8"`).
+        m_vec (Sequence[int | sp.Expr]): Flux vector `m` in Cartan coordinates.
+
+    Returns:
+        tuple[tuple[int | sp.Expr, ...], int]: Pair
+        `(scaled_full_weights, scale_denom)`.
+    """
+    m_clean = [
+        int(x) if isinstance(x, (int, np.integer)) else x for x in m_vec
+    ]
+    if algebra == "E6":
+        if not m_clean:
+            return (0,) * 27, 3
+        _, det_a, w_scaled, _ = _exceptional_e_data("E6")
+        return (
+            tuple(
+                sum(c[k] * m_clean[k] for k in range(6)) for c in w_scaled
+            ),
+            det_a,
+        )
+    if algebra == "E7":
+        if not m_clean:
+            return (0,) * 56, 2
+        _, det_a, pos_scaled, _ = _exceptional_e_data("E7")
+        pos_vals = tuple(
+            sum(c[k] * m_clean[k] for k in range(7)) for c in pos_scaled
+        )
+        return (*pos_vals, *(-x for x in pos_vals)), det_a
+    if all(isinstance(x, int) for x in m_clean):
+        return _exceptional_full_fund_weights(algebra, m_clean), 1
+    if algebra == "G2":
+        m1, m2 = m_clean[0], m_clean[1]
+        row_g = (m1, m2, m1 + m2)
+        return (*row_g, 0, *(-x for x in row_g)), 1
+    if algebra == "F4":
+        m1, m2, m3, m4 = m_clean[0], m_clean[1], m_clean[2], m_clean[3]
+        half = sp.Rational(1, 2)
+        pos_f = (
+            m1,
+            m2,
+            m3,
+            m4,
+            half * (m1 + m2 + m3 + m4),
+            half * (m1 + m2 + m3 - m4),
+            half * (m1 + m2 - m3 + m4),
+            half * (m1 + m2 - m3 - m4),
+            half * (m1 - m2 + m3 + m4),
+            half * (m1 - m2 + m3 - m4),
+            half * (m1 - m2 - m3 + m4),
+            half * (m1 - m2 - m3 - m4),
+        )
+        return (*pos_f, 0, 0, *(-x for x in pos_f)), 1
+    if algebra == "E8":
+        pos_roots, _, _, _ = _exceptional_e_data("E8")
+        pos_e8 = tuple(
+            sum(rt[k] * m_clean[k] for k in range(8)) for rt in pos_roots
+        )
+        return (*pos_e8, 0, 0, 0, 0, 0, 0, 0, 0, *(-x for x in pos_e8)), 1
+    return tuple(m_clean), 1
+
+
+def _exceptional_flux_row_exact(
+    algebra: str, m_vec: Sequence[int | sp.Expr]
+) -> tuple[int | sp.Expr, ...]:
+    """Return exact rational/integer weight row for `delta_contribution`.
+
+    Args:
+        algebra (str): Exceptional algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            or `"E8"`).
+        m_vec (Sequence[int | sp.Expr]): Flux vector `m`.
+
+    Returns:
+        tuple[int | sp.Expr, ...]: Exact half-weight or full-weight row
+        matching `_exceptional_numba_flux_row` without integer floor truncation
+        on fractional coweights.
+    """
+    if algebra in ("E6", "E7"):
+        r_len = 27 if algebra == "E6" else 28
+        if not m_vec:
+            return (0,) * r_len
+        _, det_a, w_scaled, _ = _exceptional_e_data(algebra)
+        rk = 6 if algebra == "E6" else 7
+        out: list[int | sp.Expr] = []
+        for c in w_scaled:
+            num = sum(c[k] * m_vec[k] for k in range(rk))
+            if isinstance(num, (int, np.integer)):
+                n_int = int(num)
+                out.append(
+                    n_int // det_a
+                    if n_int % det_a == 0
+                    else sp.Rational(n_int, det_a)
+                )
+            else:
+                out.append(sp.nsimplify(num) / sp.Integer(det_a))
+        return tuple(out)
+    if all(isinstance(x, (int, np.integer)) for x in m_vec):
+        return _exceptional_numba_flux_row(algebra, [int(x) for x in m_vec])
+    w_sc, _ = _exceptional_full_fund_weights_scaled(algebra, m_vec)
+    if algebra == "G2":
+        return w_sc[:3]
+    if algebra == "F4":
+        return (*w_sc[:12], 0)
+    if algebra == "E8":
+        return (*w_sc[:120], 0, 0, 0, 0)
+    return w_sc
+
+
+def _validate_node_ad_dirac_quantization(quiver: Any, u: int) -> None:
+    """Validate Dirac quantization for an `Ad(E6)` or `Ad(E7)` gauge node.
+
+    Args:
+        quiver (Any): `Quiver` object containing `u`.
+        u (int): Node index in `quiver.graph`.
+
+    Raises:
+        ValueError: If `u` is a gauge node with `global_form == "Ad"` on `E6`
+            or `E7` coupled to matter carrying non-trivial center charge.
+    """
+    nd_u = quiver.graph.nodes[u]["data"]
+    if getattr(nd_u, "is_flavor", False):
+        return
+    alg_u = getattr(nd_u, "algebra", "U")
+    gf_u = getattr(nd_u, "global_form", None)
+    if gf_u != "Ad" or alg_u not in ("E6", "E7"):
+        return
+
+    from mqtools.core import _canonicalize_hyperedge_rep
+    from mqtools.physics import (
+        _get_quiver_hyperedges,
+        _unpack_edge_channels,
+        _unpack_self_loop_channels,
+    )
+
+    if alg_u == "E6":
+        for n1, n2, data in quiver.graph.edges(u, data=True):
+            w = data.get("weight", 1)
+            if n1 == u and n2 == u:
+                for mult, q_self, rep, _ in _unpack_self_loop_channels(
+                    w, alg_u
+                ):
+                    if (
+                        mult > 0
+                        and rep
+                        in (
+                            "fundamental",
+                            "antifundamental",
+                            "symmetric",
+                            "antisymmetric",
+                        )
+                        and int(q_self) % 3 != 0
+                    ):
+                        raise ValueError(
+                            f"Dirac quantization violated on Ad(E6) = E6/Z_3 "
+                            f"gauge node {u}: self-loop representation "
+                            f"{rep!r} carries non-zero Z_3 center charge so "
+                            "<mu, m> is not an integer on P^v(E6)."
+                        )
+            else:
+                v = n2 if n1 == u else n1
+                nd_v = quiver.graph.nodes[v]["data"]
+                if getattr(nd_v, "N", 0) <= 0:
+                    continue
+                for mult, q_u, _ in _unpack_edge_channels(
+                    w, u, v, False, getattr(nd_v, "is_flavor", False)
+                ):
+                    if mult > 0 and int(q_u) % 3 != 0:
+                        raise ValueError(
+                            f"Dirac quantization violated on Ad(E6) = E6/Z_3 "
+                            f"gauge node {u}: edge ({u}, {v}) carries "
+                            "fundamental 27 matter with non-zero Z_3 center "
+                            "charge so <mu, m> is not an integer on P^v(E6)."
+                        )
+        for he in _get_quiver_hyperedges(quiver):
+            if int(he.get("multiplicity", 1)) <= 0:
+                continue
+            nodes_he = he.get("nodes", ())
+            charges_he = he.get("charges", (1,) * len(nodes_he))
+            reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+            for u_a, q_a, rep_a in zip(
+                nodes_he, charges_he, reps_he, strict=False
+            ):
+                if u_a == u:
+                    r_norm = _canonicalize_hyperedge_rep(rep_a)
+                    if r_norm != "adjoint" and int(q_a) % 3 != 0:
+                        raise ValueError(
+                            f"Dirac quantization violated on Ad(E6) = E6/Z_3 "
+                            f"gauge node {u}: hyperedge {nodes_he} leg "
+                            f"{r_norm!r} carries non-zero Z_3 center charge "
+                            "so <mu, m> is not an integer on P^v(E6)."
+                        )
+        return
+
+    # alg_u == "E7"
+    for n1, n2, data in quiver.graph.edges(u, data=True):
+        w = data.get("weight", 1)
+        if n1 == u and n2 == u:
+            for mult, q_self, rep, _ in _unpack_self_loop_channels(w, alg_u):
+                if (
+                    mult > 0
+                    and rep in ("fundamental", "antifundamental")
+                    and int(q_self) % 2 != 0
+                ):
+                    raise ValueError(
+                        f"Dirac quantization violated on Ad(E7) = E7/Z_2 "
+                        f"gauge node {u}: self-loop representation {rep!r} "
+                        "carries non-zero Z_2 center charge so <mu, m> is "
+                        "not an integer on P^v(E7)."
+                    )
+        else:
+            v = n2 if n1 == u else n1
+            nd_v = quiver.graph.nodes[v]["data"]
+            if getattr(nd_v, "N", 0) <= 0:
+                continue
+            for mult, q_u, _ in _unpack_edge_channels(
+                w, u, v, False, getattr(nd_v, "is_flavor", False)
+            ):
+                if mult > 0 and int(q_u) % 2 != 0:
+                    raise ValueError(
+                        f"Dirac quantization violated on Ad(E7) = E7/Z_2 "
+                        f"gauge node {u}: edge ({u}, {v}) carries "
+                        "fundamental 56 matter with non-zero Z_2 center "
+                        "charge so <mu, m> is not an integer on P^v(E7)."
+                    )
+    for he in _get_quiver_hyperedges(quiver):
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
+        nodes_he = he.get("nodes", ())
+        charges_he = he.get("charges", (1,) * len(nodes_he))
+        reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+        z2_charge = 0
+        for u_a, q_a, rep_a in zip(
+            nodes_he, charges_he, reps_he, strict=False
+        ):
+            if u_a == u and _canonicalize_hyperedge_rep(rep_a) in (
+                "fundamental",
+                "antifundamental",
+            ):
+                z2_charge += abs(int(q_a))
+        if z2_charge % 2 != 0:
+            raise ValueError(
+                f"Dirac quantization violated on Ad(E7) = E7/Z_2 gauge node "
+                f"{u}: hyperedge {nodes_he} attaches an odd Z_2 fundamental "
+                "56 charge to the node so <mu, m> is not an integer on "
+                "P^v(E7)."
+            )
+
+
+def _validate_exceptional_ad_dirac_quantization(quiver: Any) -> None:
+    """Validate Dirac quantization across all `Ad(E6)` / `Ad(E7)` gauge nodes.
+
+    Args:
+        quiver (Any): `Quiver` object whose gauge nodes and matter are checked.
+
+    Raises:
+        ValueError: If any `Ad(E6)` or `Ad(E7)` gauge node couples to matter
+            carrying non-trivial center charge.
+    """
+    graph = getattr(quiver, "graph", None)
+    if graph is None:
+        return
+    for u in sorted(graph.nodes()):
+        _validate_node_ad_dirac_quantization(quiver, u)
 
 
 @functools.cache
@@ -626,11 +914,6 @@ def _get_node_rep_weights_2x(
         return (0,) * max(1, int(dim_r))
 
     if eff_alg in _EXCEPTIONAL_ALGEBRAS:
-        w_fund = _exceptional_full_fund_weights(eff_alg, m_2x)
-        if rep_norm == "fundamental":
-            return tuple(q * x for x in w_fund)
-        if rep_norm == "antifundamental":
-            return tuple(-q * x for x in w_fund)
         if rep_norm == "adjoint":
             pos_roots = _exceptional_pos_roots(eff_alg, m_2x)
             return tuple(
@@ -638,17 +921,43 @@ def _get_node_rep_weights_2x(
                 + [-q * x for x in pos_roots]
                 + [0] * rank
             )
+        w_sc, sc_den = _exceptional_full_fund_weights_scaled(eff_alg, m_2x)
+
+        def _div_sc(val: int | sp.Expr) -> int | sp.Expr:
+            """Divide `val` by `sc_den` preserving exact integers or rationals.
+
+            Args:
+                val (int | sp.Expr): Numerator value.
+
+            Returns:
+                int | sp.Expr: Exact quotient `val / sc_den`.
+            """
+            if sc_den == 1:
+                return val
+            if isinstance(val, (int, np.integer)):
+                v_i = int(val)
+                return (
+                    v_i // sc_den
+                    if v_i % sc_den == 0
+                    else sp.Rational(v_i, sc_den)
+                )
+            return sp.nsimplify(val) / sp.Integer(sc_den)
+
+        if rep_norm == "fundamental":
+            return tuple(_div_sc(q * x) for x in w_sc)
+        if rep_norm == "antifundamental":
+            return tuple(_div_sc(-q * x) for x in w_sc)
         if rep_norm == "antisymmetric":
             return tuple(
-                q * (w_fund[a] + w_fund[b])
-                for a in range(len(w_fund))
-                for b in range(a + 1, len(w_fund))
+                _div_sc(q * (w_sc[a] + w_sc[b]))
+                for a in range(len(w_sc))
+                for b in range(a + 1, len(w_sc))
             )
         if rep_norm == "symmetric":
             return tuple(
-                q * (w_fund[a] + w_fund[b])
-                for a in range(len(w_fund))
-                for b in range(a, len(w_fund))
+                _div_sc(q * (w_sc[a] + w_sc[b]))
+                for a in range(len(w_sc))
+                for b in range(a, len(w_sc))
             )
         return (0,)
 
@@ -749,6 +1058,9 @@ def _hyperedge_d2_contribution_2x(
 
     Returns:
         int: Integer `2 * Delta_e(m)` contribution of the hyperedge.
+
+    Raises:
+        ValueError: If an `Ad(E6)` or `Ad(E7)` leg violates Dirac quantization.
     """
     from mqtools.physics import _node_rep_dim_and_index
 
@@ -778,6 +1090,12 @@ def _hyperedge_d2_contribution_2x(
             w_a = _get_node_rep_weights_2x(
                 fluxes_2x_by_node[u_a], nd_a, rep_a, int(q_a)
             )
+            if any(not isinstance(x, (int, np.integer)) for x in w_a):
+                raise ValueError(
+                    f"Dirac quantization violated on gauge node {u_a} "
+                    f"({nd_a.label}): hyperedge {nodes} has fractional "
+                    "weight pairing <mu, m>."
+                )
             w_lists.append(tuple(int(x) for x in w_a))
 
     if not w_lists:
@@ -883,12 +1201,12 @@ def delta_contribution(
 
         if u != v:
             w_u = (
-                _exceptional_numba_flux_row(alg_u, m_u)
+                _exceptional_flux_row_exact(alg_u, m_u)
                 if alg_u in _EXCEPTIONAL_ALGEBRAS
                 else m_u
             )
             w_v = (
-                _exceptional_numba_flux_row(alg_v, m_v)
+                _exceptional_flux_row_exact(alg_v, m_v)
                 if alg_v in _EXCEPTIONAL_ALGEBRAS
                 else m_v
             )
@@ -928,28 +1246,43 @@ def delta_contribution(
                 if rep == "determinant":
                     total += sp.Rational(1, 2) * w * abs(q_self * sum(m_u))
                 elif alg_u in _EXCEPTIONAL_ALGEBRAS:
-                    if rep == "adjoint":
-                        total += w * sum(
-                            abs(x) for x in _exceptional_pos_roots(alg_u, m_u)
+                    q_abs_s = max(1, abs(q_self))
+                    if rep in (None, "adjoint"):
+                        total += (
+                            w
+                            * q_abs_s
+                            * sum(
+                                abs(x)
+                                for x in _exceptional_pos_roots(alg_u, m_u)
+                            )
                         )
                     elif rep in ("fundamental", "antifundamental"):
-                        w_full = _exceptional_full_fund_weights(alg_u, m_u)
+                        w_sc, sc_den = _exceptional_full_fund_weights_scaled(
+                            alg_u, m_u
+                        )
                         total += (
-                            sp.Rational(1, 2)
+                            sp.Rational(1, 2 * sc_den)
                             * w
-                            * abs(q_self)
-                            * sum(abs(x) for x in w_full)
+                            * q_abs_s
+                            * sum(abs(x) for x in w_sc)
                         )
                     elif rep in ("antisymmetric", "symmetric"):
-                        w_full = _exceptional_full_fund_weights(alg_u, m_u)
+                        w_sc, sc_den = _exceptional_full_fund_weights_scaled(
+                            alg_u, m_u
+                        )
                         self_sum = sum(
-                            abs(w_full[a] + w_full[b])
-                            for a in range(len(w_full))
-                            for b in range(a + 1, len(w_full))
+                            abs(w_sc[a] + w_sc[b])
+                            for a in range(len(w_sc))
+                            for b in range(a + 1, len(w_sc))
                         )
                         if rep == "symmetric":
-                            self_sum += sum(abs(2 * x) for x in w_full)
-                        total += sp.Rational(1, 2) * w * self_sum
+                            self_sum += sum(abs(2 * x) for x in w_sc)
+                        total += (
+                            sp.Rational(1, 2 * sc_den)
+                            * w
+                            * q_abs_s
+                            * self_sum
+                        )
                 elif abs(q_self) > 1 or rep in (
                     "fundamental",
                     "antifundamental",
@@ -1395,7 +1728,7 @@ def _generate_weyl_chamber_fluxes(
             ]
             return _filter_any_z(res_ex)
         if algebra == "E6":
-            lim = 3 * b_eff
+            lim = 4 * b_eff if global_form == "Ad" else 3 * b_eff
             res_e6: list[tuple[int, ...]] = []
             for a3 in range(lim // 6, -1, -1):
                 r3_1 = lim - 6 * a3
@@ -1413,7 +1746,10 @@ def _generate_weyl_chamber_fluxes(
                                 if fix_last_zero
                                 else range(min(r0_1 // 2, r0_2 // 4), -1, -1)
                             ):
-                                if (a0 - a2 + a4 - a5) % 3 != 0:
+                                if (
+                                    global_form != "Ad"
+                                    and (a0 - a2 + a4 - a5) % 3 != 0
+                                ):
                                     continue
                                 r5 = min(r0_1 - 2 * a5, r0_2 - 4 * a5)
                                 for a1 in range(r5 // 3, -1, -1):
@@ -1429,7 +1765,7 @@ def _generate_weyl_chamber_fluxes(
                                     )
             return _filter_any_z(res_e6)
         if algebra == "E7":
-            lim = 2 * b_eff
+            lim = 3 * b_eff if global_form == "Ad" else 2 * b_eff
             res_e7: list[tuple[int, ...]] = []
             c_e7 = (2, 3, 4, 6, 5, 4, 3)
             buf7 = [0] * 7
@@ -1442,7 +1778,10 @@ def _generate_weyl_chamber_fluxes(
                     rem_b (int): Remaining fundamental height budget.
                 """
                 if idx == 7:
-                    if (buf7[1] + buf7[4] + buf7[6]) % 2 == 0:
+                    if (
+                        global_form == "Ad"
+                        or (buf7[1] + buf7[4] + buf7[6]) % 2 == 0
+                    ):
                         res_e7.append(tuple(scale * x for x in buf7))
                     return
                 hi_i = 0 if (fix_last_zero and idx == 6) else rem_b // c_e7[idx]
@@ -1764,6 +2103,10 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
 
     Returns:
         Integer representing the 2x rescaled local monopole dimension.
+
+    Raises:
+        ValueError: If an `Ad(E6)` or `Ad(E7)` node carries matter violating
+            Dirac quantization, or if a rank-2 tensor weight sum is odd.
     """
     from mqtools.physics import (
         _unpack_edge_channels,
@@ -1785,11 +2128,11 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
 
     mixed_2x = 0
     if alg in _EXCEPTIONAL_ALGEBRAS:
+        _validate_node_ad_dirac_quantization(quiver, node_idx)
         pos_roots = _exceptional_pos_roots(alg, m_vec)
         term2_2x = 2 * sum(abs(x) for x in pos_roots)
         mixed_2x = term2_2x
-        w_fund = _exceptional_full_fund_weights(alg, m_vec)
-        fund_abs_sum = sum(abs(x) for x in w_fund)
+        w_sc, sc_den = _exceptional_full_fund_weights_scaled(alg, m_vec)
     else:
         for a in range(len(m_vec)):
             for b in range(a + 1, len(m_vec)):
@@ -1806,8 +2149,8 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
         term2_2x = mixed_2x
         if alg == "USp":
             term2_2x += 2 * sum(abs(2 * x) for x in m_vec)
-        w_fund = ()
-        fund_abs_sum = 0
+        w_sc = ()
+        sc_den = 1
 
     self_dual_algs = ("SO", "USp", "G2", "F4", "E7", "E8")
     term1_l_2x = 0
@@ -1815,24 +2158,50 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
         w = data.get("weight", 1)
         if n1 == node_idx and n2 == node_idx:
             for mult, q_self, rep, _ in _unpack_self_loop_channels(w, alg):
+                if mult <= 0:
+                    continue
                 if alg in _EXCEPTIONAL_ALGEBRAS:
                     q_abs = max(1, abs(q_self))
                     if rep in ("fundamental", "antifundamental"):
-                        term1_l_2x += 2 * mult * q_abs * fund_abs_sum
+                        if any((q_abs * int(x)) % sc_den != 0 for x in w_sc):
+                            raise ValueError(
+                                f"Dirac quantization violated on node "
+                                f"{node_idx} ({node_data.label}): flux "
+                                f"{m_vec} has fractional fundamental pairing "
+                                "<mu, m>."
+                            )
+                        fund_sum = sum(
+                            abs(q_abs * int(x)) // sc_den for x in w_sc
+                        )
+                        term1_l_2x += 2 * mult * fund_sum
                     elif rep == "symmetric":
-                        sym_sum = sum(
-                            abs(w_fund[a] + w_fund[b])
-                            for a in range(len(w_fund))
-                            for b in range(a, len(w_fund))
-                        )
-                        term1_l_2x += 2 * mult * q_abs * sym_sum
+                        sym_sum = 0
+                        for a in range(len(w_sc)):
+                            for b in range(a, len(w_sc)):
+                                s_ab = q_abs * (int(w_sc[a]) + int(w_sc[b]))
+                                if s_ab % sc_den != 0:
+                                    raise ValueError(
+                                        f"Dirac quantization violated on node "
+                                        f"{node_idx} ({node_data.label}): "
+                                        f"flux {m_vec} has fractional Sym^2 "
+                                        "pairing <mu, m>."
+                                    )
+                                sym_sum += abs(s_ab) // sc_den
+                        term1_l_2x += 2 * mult * sym_sum
                     elif rep == "antisymmetric":
-                        asym_sum = sum(
-                            abs(w_fund[a] + w_fund[b])
-                            for a in range(len(w_fund))
-                            for b in range(a + 1, len(w_fund))
-                        )
-                        term1_l_2x += 2 * mult * q_abs * asym_sum
+                        asym_sum = 0
+                        for a in range(len(w_sc)):
+                            for b in range(a + 1, len(w_sc)):
+                                s_ab = q_abs * (int(w_sc[a]) + int(w_sc[b]))
+                                if s_ab % sc_den != 0:
+                                    raise ValueError(
+                                        f"Dirac quantization violated on node "
+                                        f"{node_idx} ({node_data.label}): "
+                                        f"flux {m_vec} has fractional "
+                                        "Lambda^2 pairing <mu, m>."
+                                    )
+                                asym_sum += abs(s_ab) // sc_den
+                        term1_l_2x += 2 * mult * asym_sum
                     else:
                         term1_l_2x += mult * 2 * q_abs * term2_2x
                 elif rep == "determinant":
@@ -1871,6 +2240,7 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                 else:
                     term1_l_2x += mult * 2 * mixed_2x
         else:
+            other_n = n2 if n1 == node_idx else n1
             flavor_n = (
                 n2 if n2 in flavor_map else (n1 if n1 in flavor_map else None)
             )
@@ -1885,9 +2255,20 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                     for mult, q_node, _ in _unpack_edge_channels(
                         w, node_idx, flavor_n, node_data.is_flavor, True
                     ):
-                        term1_l_2x += (
-                            sd_scale * mult * abs(q_node) * f_n * fund_abs_sum
+                        if mult <= 0 or f_n <= 0:
+                            continue
+                        q_abs = abs(q_node)
+                        if any((q_abs * int(x)) % sc_den != 0 for x in w_sc):
+                            raise ValueError(
+                                f"Dirac quantization violated on node "
+                                f"{node_idx} ({node_data.label}): flux "
+                                f"{m_vec} has fractional fundamental pairing "
+                                "<mu, m>."
+                            )
+                        fund_sum = sum(
+                            abs(q_abs * int(x)) // sc_den for x in w_sc
                         )
+                        term1_l_2x += sd_scale * mult * f_n * fund_sum
                 else:
                     eff_f_n = (
                         2 * f_n
@@ -1904,6 +2285,25 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                             * eff_f_n
                             * sum(abs(x) for x in m_vec)
                         )
+            elif alg in _EXCEPTIONAL_ALGEBRAS and sc_den > 1:
+                nb_node = quiver.graph.nodes[other_n]["data"]
+                if getattr(nb_node, "N", 0) > 0:
+                    for mult, q_node, _ in _unpack_edge_channels(
+                        w,
+                        node_idx,
+                        other_n,
+                        node_data.is_flavor,
+                        getattr(nb_node, "is_flavor", False),
+                    ):
+                        if mult > 0 and any(
+                            (abs(q_node) * int(x)) % sc_den != 0 for x in w_sc
+                        ):
+                            raise ValueError(
+                                f"Dirac quantization violated on node "
+                                f"{node_idx} ({node_data.label}): flux "
+                                f"{m_vec} has fractional fundamental pairing "
+                                f"<mu, m> on edge ({node_idx}, {other_n})."
+                            )
 
     from mqtools.physics import _get_quiver_hyperedges
 

@@ -968,11 +968,13 @@ class Quiver(CoreQuiver):
                 copy.deepcopy(self.graph.nodes[orig_id]["data"])
                 for orig_id in comp
             ]
-            c_edges = [
-                (loc_map[u], loc_map[v], d.get("weight", 1))
-                for u, v, d in self.graph.edges(data=True)
-                if u in loc_map and v in loc_map
-            ]
+            c_edges = []
+            for u, v, d in self.graph.edges(data=True):
+                if u in loc_map and v in loc_map:
+                    u_lo, u_hi = (u, v) if u <= v else (v, u)
+                    c_edges.append(
+                        (loc_map[u_lo], loc_map[u_hi], d.get("weight", 1))
+                    )
             c_hes = []
             for he in raw_hes:
                 if all(n_id in loc_map for n_id in he.get("nodes", ())):
@@ -1058,7 +1060,8 @@ class Quiver(CoreQuiver):
         Raises:
             KeyError: If `decouple_node` is not found in the quiver graph.
             ValueError: If `decouple_node` is None on an orthosymplectic or
-                non-unitary framed quiver.
+                non-unitary framed quiver, or if a multi-node hyperedge is
+                incident to a flavor node.
         """
         import copy
         from fractions import Fraction
@@ -1102,7 +1105,9 @@ class Quiver(CoreQuiver):
             )
 
         gauge_ratios, _, comps = physics._compute_gauge_lacing_ratios(self)
-        consistent = all(c_ok for _, c_ok in comps)
+        node_consistent = {
+            u: c_ok for comp_nodes, c_ok in comps for u in comp_nodes
+        }
 
         u1_node = QuiverNode(rank=1, is_flavor=False, algebra="U")
         u1_idx = len(new_nodes)
@@ -1116,25 +1121,10 @@ class Quiver(CoreQuiver):
             v_node = self.nodes[v]
 
             if not u_node.is_flavor and not v_node.is_flavor:
-                g_u = gauge_mapping[u]
-                g_v = gauge_mapping[v]
-                if (u < v) == (g_u < g_v):
-                    new_edges.append((g_u, g_v, w))
-                else:
-                    chans = physics._unpack_edge_channels(w, u, v, False, False)
-                    if len(chans) == 1:
-                        m_e, q_u, q_v = chans[0]
-                        new_edges.append(
-                            (
-                                g_u,
-                                g_v,
-                                m_e
-                                if (q_u == 1 and q_v == 1)
-                                else (m_e, q_u, q_v),
-                            )
-                        )
-                    else:
-                        new_edges.append((g_u, g_v, tuple(chans)))
+                u_lo, u_hi = (u, v) if u <= v else (v, u)
+                new_edges.append(
+                    (gauge_mapping[u_lo], gauge_mapping[u_hi], w)
+                )
             elif u_node.is_flavor != v_node.is_flavor:
                 g_old, fl_old, fl_node = (
                     (v, u, u_node) if u_node.is_flavor else (u, v, v_node)
@@ -1142,7 +1132,7 @@ class Quiver(CoreQuiver):
                 g_idx = gauge_mapping[g_old]
                 r_g = (
                     gauge_ratios.get(g_old, Fraction(1, 1))
-                    if consistent
+                    if node_consistent.get(g_old, False)
                     else Fraction(1, 1)
                 )
                 k_g = int(r_g) if r_g.denominator == 1 and r_g > 0 else 1
@@ -1178,10 +1168,20 @@ class Quiver(CoreQuiver):
         remapped_hyperedges: list[dict[str, Any]] = []
         for he in physics._get_quiver_hyperedges(self):
             he_nodes = tuple(he.get("nodes", ()))
-            if all(nid in gauge_mapping for nid in he_nodes):
-                he_copy = dict(he)
-                he_copy["nodes"] = tuple(gauge_mapping[nid] for nid in he_nodes)
-                remapped_hyperedges.append(he_copy)
+            if any(nid not in gauge_mapping for nid in he_nodes):
+                fl_ids = sorted(
+                    {nid for nid in he_nodes if nid not in gauge_mapping}
+                )
+                raise ValueError(
+                    "Quiver.unframe() without decouple_node cannot absorb "
+                    f"multi-node hyperedges incident to flavor nodes {fl_ids} "
+                    "into a single center-of-mass U(1) gauge node without "
+                    "breaking overall U(1) decoupling; use "
+                    f"unframe(decouple_node={fl_ids[0]}) instead."
+                )
+            he_copy = dict(he)
+            he_copy["nodes"] = tuple(gauge_mapping[nid] for nid in he_nodes)
+            remapped_hyperedges.append(he_copy)
 
         return self.__class__(
             new_nodes,

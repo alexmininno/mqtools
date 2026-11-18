@@ -4,6 +4,7 @@ Encapsulates matched subquiver instances and provides generators to iterate
 over valid topological embeddings of Dynkin diagrams inside parent quivers.
 """
 
+import copy
 from collections.abc import Generator
 
 import networkx as nx
@@ -84,22 +85,25 @@ class SubQuiver(Quiver):
         new_edges: list[tuple[int, int, int | tuple]] = []
         for u, v, data in self.subgraph.edges(data=True):
             if u in self.parent_to_local and v in self.parent_to_local:
+                u_lo, u_hi = (u, v) if u <= v else (v, u)
                 weight = data.get("weight", 1)
                 new_edges.append(
-                    (self.parent_to_local[u], self.parent_to_local[v], weight)
+                    (
+                        self.parent_to_local[u_lo],
+                        self.parent_to_local[u_hi],
+                        weight,
+                    )
                 )
 
         super().__init__(new_nodes, new_edges, graph_type=quiver.graph_type)
-        induced_hes = [
-            {
-                **he,
-                "nodes": tuple(
+        induced_hes = []
+        for he in quiver.hyperedges:
+            if all(u in self.parent_to_local for u in he["nodes"]):
+                he_cp = copy.deepcopy(he)
+                he_cp["nodes"] = tuple(
                     self.parent_to_local[u] for u in he["nodes"]
-                ),
-            }
-            for he in quiver.hyperedges
-            if all(u in self.parent_to_local for u in he["nodes"])
-        ]
+                )
+                induced_hes.append(he_cp)
         if induced_hes:
             self.graph.graph["hyperedges"] = induced_hes
             self.compute_excess()
@@ -158,17 +162,16 @@ class SubQuiver(Quiver):
         new_edges = []
         for u, v, data in self.subgraph.edges(data=True):
             if u in mapping and v in mapping:
+                u_lo, u_hi = (u, v) if u <= v else (v, u)
                 weight = data.get("weight", 1)
-                new_edges.append((mapping[u], mapping[v], weight))
+                new_edges.append((mapping[u_lo], mapping[u_hi], weight))
         out = Quiver(new_nodes, new_edges, graph_type=self.quiver.graph_type)
-        induced_hes = [
-            {
-                **he,
-                "nodes": tuple(mapping[u] for u in he["nodes"]),
-            }
-            for he in self.quiver.hyperedges
-            if all(u in mapping for u in he["nodes"])
-        ]
+        induced_hes = []
+        for he in self.quiver.hyperedges:
+            if all(u in mapping for u in he["nodes"]):
+                he_cp = copy.deepcopy(he)
+                he_cp["nodes"] = tuple(mapping[u] for u in he["nodes"])
+                induced_hes.append(he_cp)
         if induced_hes:
             out.graph.graph["hyperedges"] = induced_hes
             out.compute_excess()
@@ -253,6 +256,8 @@ class SubQuiverIterator:
             current_layer.append(subset)
             visited.add(subset)
 
+        active_hes = self.quiver.hyperedges
+
         # Process layers by size
         size = 1
         while size <= self.max_nodes and current_layer:
@@ -274,12 +279,18 @@ class SubQuiverIterator:
                 if size < self.max_nodes:
                     # Find all neighbors of the current subset
                     # A neighbor is a node not in subset that is connected to
-                    # at least one node in subset
+                    # at least one node in subset via an edge or hyperedge
                     potential_expansions = set()
                     for node in nodes_subset:
                         for neighbor in self.quiver.graph.neighbors(node):
                             if neighbor not in nodes_subset:
                                 potential_expansions.add(neighbor)
+                    for he in active_hes:
+                        he_nodes = he["nodes"]
+                        if any(u in nodes_subset for u in he_nodes):
+                            for v in he_nodes:
+                                if v not in nodes_subset:
+                                    potential_expansions.add(v)
 
                     # Create new connected subsets
                     for neighbor in potential_expansions:

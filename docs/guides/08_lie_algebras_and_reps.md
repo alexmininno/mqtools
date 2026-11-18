@@ -115,11 +115,20 @@ C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho),
 $$
 
 where the Cartan metric $G = A^{-1} D_{\text{int}}$ is normalized so that short roots satisfy $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$.
-- **Dynkin Index** ([`index_of`](../reference/lie_algebras.md#mqtools.index_of)):
+- **Dynkin Index** ([`index_of`](../reference/lie_algebras.md#mqtools.index_of)) in the standard long-root normalization $(\alpha_{\text{long}}, \alpha_{\text{long}}) = 2$, which satisfies $l(\text{adj}) = 2h^\vee(\mathfrak{g})$ across all nine Cartan series and is given by
 
 $$
-I(\Lambda) = \frac{2\dim V(\Lambda)}{\dim \mathfrak{g}} C_2(\Lambda) = \frac{\dim V(\Lambda)}{\dim \mathfrak{g}}(\Lambda, \Lambda + 2\rho) \in \mathbb{Z}_{\ge 0}.
+l(\Lambda) = 2T(\Lambda) = \frac{2\dim V(\Lambda)}{r_{\mathfrak{g}}\,\dim \mathfrak{g}} C_2(\Lambda) \in \mathbb{Z}_{\ge 0},
 $$
+
+where $r_{\mathfrak{g}} = \max_i (D_{\text{int}})_i \in \{1, 2, 3\}$ is the lacing ratio of $\mathfrak{g}$ (and on composite or reductive algebras $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a$, `index_of` sums $l_{\mathfrak{g}_a}(V_a)\prod_{b \neq a}\dim V_b$ across simple ideals, or returns the per-ideal tuple when `per_factor=True`).
+- **Frobenius--Schur Indicator** ([`frobenius_schur_indicator`](../reference/lie_algebras.md#mqtools.frobenius_schur_indicator)), which distinguishes orthogonal ($\mathrm{FS} = +1$), symplectic ($\mathrm{FS} = -1$), and complex ($\mathrm{FS} = 0$) representations via
+
+$$
+\mathrm{FS}(\Lambda) = \begin{cases} 0, & \overline{\Lambda} \neq \Lambda, \\ (-1)^{\langle \Lambda, 2\rho^\vee \rangle}, & \overline{\Lambda} = \Lambda, \end{cases},
+$$
+
+with $2\rho^\vee = A^{-1}\mathbf{2}$ in Bourbaki coordinates.
 
 ---
 

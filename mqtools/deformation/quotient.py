@@ -12,7 +12,11 @@ from typing import Any
 
 import networkx as nx
 
-from ..physics import _compute_gauge_lacing_ratios, _unpack_edge_channels
+from ..physics import (
+    _compute_gauge_lacing_ratios,
+    _get_quiver_hyperedges,
+    _unpack_edge_channels,
+)
 from ..quiver import Quiver, QuiverNode
 from .base import (
     BaseDeformer,
@@ -95,7 +99,14 @@ class BaseQuotientSubtraction(BaseDeformer):
         enforce_os = t_is_os or q_is_os
 
         abs_ratios, _, comps = _compute_gauge_lacing_ratios(self.quiver)
-        consistent_lacing = all(c_ok for _, c_ok in comps)
+        consistent_nodes = {
+            u for comp_nodes, c_ok in comps if c_ok for u in comp_nodes
+        }
+        hyperedge_nodes = {
+            u
+            for he in _get_quiver_hyperedges(self.quiver)
+            for u in he["nodes"]
+        }
 
         t_ranks = [t_g.nodes[tn]["data"].rank for tn in t_path]
         is_classical_staircase = isinstance(
@@ -171,7 +182,7 @@ class BaseQuotientSubtraction(BaseDeformer):
             else:
                 if q_data.algebra != "U":
                     return
-                if consistent_lacing and abs_ratios.get(
+                if quiver in consistent_nodes and abs_ratios.get(
                     quiver, Fraction(1, 1)
                 ) != Fraction(1, 1):
                     return
@@ -191,7 +202,7 @@ class BaseQuotientSubtraction(BaseDeformer):
                     if gauge_deg > 2 and path_idx < len(t_path) - 2:
                         return
 
-            if q_data.rank == t_data.rank and q_g.has_edge(quiver, quiver):
+            if q_g.has_edge(quiver, quiver) or quiver in hyperedge_nodes:
                 return
 
             next_mapping = current_mapping.copy()
@@ -207,7 +218,14 @@ class BaseQuotientSubtraction(BaseDeformer):
                 if (
                     neighbor not in next_visited
                     and not q_g.nodes[neighbor]["data"].is_flavor
-                    and q_g[quiver][neighbor].get("weight", 1) == 1
+                    and _unpack_edge_channels(
+                        q_g[quiver][neighbor].get("weight", 1),
+                        quiver,
+                        neighbor,
+                        False,
+                        False,
+                    )
+                    == [(1, 1, 1)]
                 ):
                     yield from find_paths(
                         neighbor,
@@ -502,6 +520,22 @@ class BaseQuotientSubtraction(BaseDeformer):
             )
 
         sub_map = dict(sub.mapping)
+        for q_idx in sub_map:
+            if q_idx not in self.quiver.graph:
+                raise ValueError(
+                    f"Node index {q_idx} not found in parent quiver."
+                )
+            if self.quiver.graph.has_edge(q_idx, q_idx):
+                raise ValueError(
+                    f"Quotient subtraction cannot act on node {q_idx} "
+                    "carrying a self-loop."
+                )
+        if self._nodes_touch_hyperedge(self.quiver, sub_map.keys()):
+            raise ValueError(
+                "Quotient subtraction cannot act on nodes incident to an "
+                "active multi-node hyperedge."
+            )
+
         if is_os:
             result = copy.deepcopy(self.quiver)
         elif any(n.is_flavor for n in self.quiver.nodes):
@@ -517,7 +551,12 @@ class BaseQuotientSubtraction(BaseDeformer):
             result = copy.deepcopy(self.quiver)
 
         pre_ratios, _, pre_comps = _compute_gauge_lacing_ratios(result)
-        eff_ratios = pre_ratios if all(c_ok for _, c_ok in pre_comps) else None
+        eff_ratios = {
+            u: pre_ratios[u]
+            for comp_nodes, c_ok in pre_comps
+            if c_ok
+            for u in comp_nodes
+        } or None
 
         # Rank Subtraction
         for q_idx, t_idx in sub_map.items():
@@ -809,8 +848,8 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
             diff = diffs[i]
             if diff > 0:
                 r_i = (
-                    pre_ratios.get(i, Fraction(1, 1))
-                    if pre_ratios is not None
+                    pre_ratios[i]
+                    if (pre_ratios is not None and i in pre_ratios)
                     else Fraction(1, 1)
                 )
                 k_i = int(r_i) if r_i.denominator == 1 and r_i > 1 else 1

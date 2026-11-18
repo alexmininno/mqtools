@@ -327,14 +327,18 @@ def _warn_quiver_quality(
                 node_data = node["data"]
                 exc = node_data.excess_number
                 if exc is not None and not node_data.is_flavor:
-                    is_ortho = node_data.algebra in ("SO", "USp")
-                    if (is_ortho and exc <= -1) or (not is_ortho and exc < -1):
-                        if len(bad_nodes) < max_report:
+                    alg = node_data.algebra
+                    if alg in ("G2", "F4", "E6", "E7", "E8"):
+                        if exc < 0 and len(bad_nodes) < max_report:
                             bad_nodes.append((i, exc))
-                    elif (
-                        (is_ortho and -1 < exc < 0)
-                        or (not is_ortho and exc == -1)
-                    ) and len(ugly_nodes) < max_report:
+                    elif alg in ("SU", "SO", "USp"):
+                        if exc <= -1 and len(bad_nodes) < max_report:
+                            bad_nodes.append((i, exc))
+                        elif -1 < exc < 0 and len(ugly_nodes) < max_report:
+                            ugly_nodes.append((i, exc))
+                    elif exc < -1 and len(bad_nodes) < max_report:
+                        bad_nodes.append((i, exc))
+                    elif exc == -1 and len(ugly_nodes) < max_report:
                         ugly_nodes.append((i, exc))
 
             if quality == "Bad":
@@ -1419,15 +1423,23 @@ def _evaluate_hs_coulomb(
     )
     dim2_arr = np.full((num_nodes, max_fluxes_per_node), 999999, dtype=np.int32)
 
+    node_ad_scale: dict[int, int] = {}
     for i, u in enumerate(gauge_nodes):
         node_u = quiver.graph.nodes[u]["data"]
         alg_u = getattr(node_u, "algebra", "U")
+        gf_u_row = getattr(node_u, "global_form", None)
+        use_scaled_row = gf_u_row == "Ad" and alg_u in ("E6", "E7")
+        node_ad_scale[u] = (
+            3
+            if (use_scaled_row and alg_u == "E6")
+            else (2 if use_scaled_row else 1)
+        )
         fl = flux_lists[i]
         d2_i = d2_lists[i]
         num_fluxes[i] = len(fl)
         for f_idx, m in enumerate(fl):
             w_row = (
-                _exceptional_numba_flux_row(alg_u, m)
+                _exceptional_numba_flux_row(alg_u, m, scaled=use_scaled_row)
                 if alg_u in _EXCEPTIONAL_ALGEBRAS
                 else m
             )
@@ -1479,8 +1491,8 @@ def _evaluate_hs_coulomb(
                         if w_mult <= 0:
                             continue
                         q_hi, q_lo = (q_u, q_v) if idx_u > idx_v else (q_v, q_u)
-                        q_hi_abs = abs(q_hi)
-                        q_lo_abs = abs(q_lo)
+                        q_hi_abs = abs(q_hi) // node_ad_scale.get(hi_u, 1)
+                        q_lo_abs = abs(q_lo) // node_ad_scale.get(lo_v, 1)
                         sign_bit = (1 << 28) if (q_hi * q_lo < 0) else 0
                         if q_hi_abs != 1 or q_lo_abs != 1 or sign_bit != 0:
                             is_ortho_edge = (
@@ -3561,9 +3573,16 @@ def _evaluate_hs_twisted_element(
             }.issubset(set(cyc))
         ]
 
+        gf_rep_row = getattr(node_rep, "global_form", None)
+        use_scaled_rep = gf_rep_row == "Ad" and alg_rep in ("E6", "E7")
+        det_rep = (
+            3
+            if (use_scaled_rep and alg_rep == "E6")
+            else (2 if use_scaled_rep else 1)
+        )
         for f_idx, m in enumerate(fl):
             w_row = (
-                _exceptional_numba_flux_row(alg_rep, m)
+                _exceptional_numba_flux_row(alg_rep, m, scaled=use_scaled_rep)
                 if alg_rep in _EXCEPTIONAL_ALGEBRAS
                 else m
             )
@@ -3584,18 +3603,20 @@ def _evaluate_hs_twisted_element(
                 if internal_edges:
                     rank_rep = len(w_row)
                     for m_w, q_u, q_v in internal_edges:
+                        q_u_eff = q_u // det_rep
+                        q_v_eff = q_v // det_rep
                         edge_dim = 0
                         for a in range(rank_rep):
                             for b in range(rank_rep):
-                                v1 = q_u * w_row[a] - q_v * w_row[b]
+                                v1 = q_u_eff * w_row[a] - q_v_eff * w_row[b]
                                 edge_dim += abs(v1)
                                 if edge_t_val == 1:
-                                    v2 = q_u * w_row[a] + q_v * w_row[b]
+                                    v2 = q_u_eff * w_row[a] + q_v_eff * w_row[b]
                                     edge_dim += abs(v2)
                         if edge_t_val == 1 and eps_rep == 1:
                             for a in range(rank_rep):
-                                edge_dim += abs(q_u * w_row[a]) + abs(
-                                    q_v * w_row[a]
+                                edge_dim += abs(q_u_eff * w_row[a]) + abs(
+                                    q_v_eff * w_row[a]
                                 )
                         int_edge_dim += m_w * edge_dim
                 for he_int in internal_hyperedges:
@@ -3618,7 +3639,25 @@ def _evaluate_hs_twisted_element(
             if i < j:
                 ch_weights: dict[tuple[int, int, int], int] = {}
                 for u in cyc_i:
+                    nd_u_c = quiver.graph.nodes[u]["data"]
+                    alg_u_c = getattr(nd_u_c, "algebra", "U")
+                    gf_u_c = getattr(nd_u_c, "global_form", None)
+                    det_u_c = (
+                        3
+                        if (gf_u_c == "Ad" and alg_u_c == "E6")
+                        else (2 if (gf_u_c == "Ad" and alg_u_c == "E7") else 1)
+                    )
                     for v in cyc_j:
+                        nd_v_c = quiver.graph.nodes[v]["data"]
+                        alg_v_c = getattr(nd_v_c, "algebra", "U")
+                        gf_v_c = getattr(nd_v_c, "global_form", None)
+                        det_v_c = (
+                            3
+                            if (gf_v_c == "Ad" and alg_v_c == "E6")
+                            else (
+                                2 if (gf_v_c == "Ad" and alg_v_c == "E7") else 1
+                            )
+                        )
                         if quiver.graph.has_edge(u, v):
                             raw_w = quiver.graph.edges[u, v].get("weight", 1)
                             for m_w, q_u, q_v in _unpack_edge_channels(
@@ -3626,8 +3665,8 @@ def _evaluate_hs_twisted_element(
                             ):
                                 if m_w <= 0:
                                     continue
-                                q_hi_abs = abs(q_v)
-                                q_lo_abs = abs(q_u)
+                                q_hi_abs = abs(q_v) // det_v_c
+                                q_lo_abs = abs(q_u) // det_u_c
                                 s_flag = 1 if (q_u * q_v < 0) else 0
                                 ch_key = (q_hi_abs, q_lo_abs, s_flag)
                                 ch_weights[ch_key] = (

@@ -77,7 +77,8 @@ class DatabaseGraph(nx.DiGraph):
         if qid not in self:
             hb_val = _dim_hb(clean_q, warn=False) if dim_hb is None else dim_hb
             node_attrs: dict[str, Any] = {
-                "adj": clean_q.get_adj_matrix(),
+                "quiver": clean_q.to_dict(compact=True),
+                "adj": clean_q.adjacency_matrix(absent_value=0.0).tolist(),
                 "ranks": [n.rank for n in clean_q.nodes],
                 "node_labels": [str(n) for n in clean_q.nodes],
                 "graph_type": clean_q.graph_type,
@@ -132,6 +133,22 @@ class DatabaseGraph(nx.DiGraph):
                 f"Quiver ID {node_id!r} is not present in DatabaseGraph."
             )
         attrs = self.nodes[node_id]
+        if "quiver" in attrs and isinstance(attrs["quiver"], Mapping):
+            q_dict = dict(attrs["quiver"])
+            q = Quiver.from_dict(q_dict)
+            if (
+                "graph_type" not in q_dict
+                and "graph_type" in attrs
+                and attrs["graph_type"]
+            ):
+                q.graph_type = attrs["graph_type"]
+            if (
+                "free_hypers" not in q_dict
+                and "free_hypers" in attrs
+                and attrs["free_hypers"]
+            ):
+                q.free_hypers = int(attrs["free_hypers"])
+            return q  # type: ignore[return-value]
         adj = attrs["adj"]
         nodes_spec = attrs.get("node_labels") or attrs["ranks"]
         q = Quiver.from_adjacency(adj, nodes_spec)
