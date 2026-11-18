@@ -125,7 +125,7 @@ where $r_{\mathfrak{g}} = \max_i (D_{\text{int}})_i \in \{1, 2, 3\}$ is the laci
 - **Frobenius--Schur Indicator** ([`frobenius_schur_indicator`](../reference/lie_algebras.md#mqtools.frobenius_schur_indicator)), which distinguishes orthogonal ($\mathrm{FS} = +1$), symplectic ($\mathrm{FS} = -1$), and complex ($\mathrm{FS} = 0$) representations via
 
 $$
-\mathrm{FS}(\Lambda) = \begin{cases} 0, & \overline{\Lambda} \neq \Lambda, \\ (-1)^{\langle \Lambda, 2\rho^\vee \rangle}, & \overline{\Lambda} = \Lambda, \end{cases},
+\mathrm{FS}(\Lambda) = \begin{cases} 0, & \overline{\Lambda} \neq \Lambda, \\ (-1)^{\langle \Lambda, 2\rho^\vee \rangle}, & \overline{\Lambda} = \Lambda \end{cases},
 $$
 
 with $2\rho^\vee = A^{-1}\mathbf{2}$ in Bourbaki coordinates.
