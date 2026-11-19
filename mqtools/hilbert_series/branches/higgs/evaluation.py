@@ -238,6 +238,7 @@ def _node_fund_character(
     rep_kind: str,
     slansky: bool,
     is_o_minus: bool = False,
+    q_leg: int = 1,
 ) -> sp.Expr:
     """Return fundamental or antifundamental character for a quiver node.
 
@@ -251,6 +252,9 @@ def _node_fund_character(
         slansky (bool): Whether to use Slansky Dynkin label ordering.
         is_o_minus (bool, optional): Whether the node is evaluated in its
             disconnected `O_-(N)` component. Defaults to `False`.
+        q_leg (int, optional): Integer charge weight on the leg (used for
+            rank-1 abelian orthogonal `D_1` / `SO(2)` nodes, scaling the 2D
+            vector character to `z**|q_leg| + z**(-|q_leg|)`). Defaults to `1`.
 
     Returns:
         sp.Expr: Symbolic character polynomial.
@@ -282,6 +286,14 @@ def _node_fund_character(
         )
     if rk <= 0:
         return sp.Integer(1)
+    if fam == "D" and rk == 1:
+        q_d1 = abs(int(q_leg)) if int(q_leg) != 0 else 1
+        return irrep_character(
+            "D1",
+            [q_d1],
+            na_vars,
+            slansky=slansky,
+        ).expr
     return irrep_character(
         f"{fam}{rk}",
         get_dynkin(fam, rk, rep_kind, slansky=slansky),
@@ -476,7 +488,7 @@ def _node_rep_character(
         r_sub = "fundamental" if q_eff >= 0 else "antifundamental"
         u1_fac = x_var ** (-q_eff) if alg == "U" else sp.Integer(1)
         return u1_fac * _node_fund_character(
-            alg, fam, rk, eps, na_vars, r_sub, slansky, is_o_minus
+            alg, fam, rk, eps, na_vars, r_sub, slansky, is_o_minus, q_leg=q_eff
         )
 
     if rep_norm == "adjoint":
@@ -1743,7 +1755,7 @@ def _evaluate_hs_higgs(
                         eigs_u = _unitary_cc_eigs(dim_u, na_u)
                         if rep_s == "determinant":
                             edge_expr_t2 += mult_s * _W_ORTHO_SIGN
-                        elif q_eff > 1 or rep_s in (
+                        elif (rep_s is None and q_eff > 1) or rep_s in (
                             "fundamental",
                             "antifundamental",
                         ):
@@ -1797,7 +1809,7 @@ def _evaluate_hs_higgs(
                             edge_expr += (
                                 mult_s * 2 * (_W_ORTHO_SIGN if is_om_u else 1)
                             )
-                    elif q_eff > 1 or rep_s in (
+                    elif (rep_s is None and q_eff > 1) or rep_s in (
                         "fundamental",
                         "antifundamental",
                     ):
@@ -1811,6 +1823,7 @@ def _evaluate_hs_higgs(
                             "fundamental",
                             slansky,
                             is_om_u,
+                            q_leg=q_f,
                         )
                         term2 = (x_u**q_f) * _node_fund_character(
                             alg_u,
@@ -1821,6 +1834,7 @@ def _evaluate_hs_higgs(
                             "antifundamental",
                             slansky,
                             is_om_u,
+                            q_leg=q_f,
                         )
                         edge_expr += mult_s * (term1 + term2)
                     elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
@@ -2101,6 +2115,7 @@ def _evaluate_hs_higgs(
                                 "fundamental",
                                 slansky,
                                 is_om_u,
+                                q_leg=q_u,
                             )
                             * _node_fund_character(
                                 alg_v,
@@ -2111,6 +2126,7 @@ def _evaluate_hs_higgs(
                                 "fundamental",
                                 slansky,
                                 is_om_v,
+                                q_leg=q_v,
                             )
                         )
                         edge_expr += mult_e * term
@@ -2143,6 +2159,7 @@ def _evaluate_hs_higgs(
                                 "fundamental",
                                 slansky,
                                 is_om_u,
+                                q_leg=qa,
                             )
                             c_u_neg = _node_fund_character(
                                 alg_u,
@@ -2153,6 +2170,7 @@ def _evaluate_hs_higgs(
                                 "antifundamental",
                                 slansky,
                                 is_om_u,
+                                q_leg=qa,
                             )
                         if v in folded_flavor_set:
                             c_v_pos = _folded_so_fund_character(
@@ -2169,6 +2187,7 @@ def _evaluate_hs_higgs(
                                 rep_v1,
                                 slansky,
                                 is_om_v,
+                                q_leg=qb,
                             )
                             c_v_neg = _node_fund_character(
                                 alg_v,
@@ -2179,6 +2198,7 @@ def _evaluate_hs_higgs(
                                 rep_v2,
                                 slansky,
                                 is_om_v,
+                                q_leg=qb,
                             )
                         term1 *= c_u_pos * c_v_pos
                         term2 *= c_u_neg * c_v_neg
@@ -3235,7 +3255,7 @@ def _evaluate_hs_higgs_twisted_element(
                     eigs_u = _unitary_cc_eigs(dim_u, na_u)
                     if rep_s == "determinant":
                         edge_expr_t2 += mult_s * _W_ORTHO_SIGN
-                    elif q_eff > 1 or rep_s in (
+                    elif (rep_s is None and q_eff > 1) or rep_s in (
                         "fundamental",
                         "antifundamental",
                     ):
@@ -3295,7 +3315,10 @@ def _evaluate_hs_higgs_twisted_element(
                                 d_u,
                             )
                         )
-                elif q_eff > 1 or rep_s in ("fundamental", "antifundamental"):
+                elif (rep_s is None and q_eff > 1) or rep_s in (
+                    "fundamental",
+                    "antifundamental",
+                ):
                     q_f = q_eff if q_eff > 0 else 1
                     c_u1 = _node_fund_character(
                         alg_u,
@@ -3306,6 +3329,7 @@ def _evaluate_hs_higgs_twisted_element(
                         "fundamental",
                         slansky,
                         is_om_u,
+                        q_leg=q_f,
                     )
                     c_u2 = _node_fund_character(
                         alg_u,
@@ -3316,6 +3340,7 @@ def _evaluate_hs_higgs_twisted_element(
                         "antifundamental",
                         slansky,
                         is_om_u,
+                        q_leg=q_f,
                     )
                     term1 = (x_u_s ** (-q_f)) * _scale_char(c_u1, na_u, d_u)
                     term2 = (x_u_s**q_f) * _scale_char(c_u2, na_u, d_u)
@@ -3678,6 +3703,7 @@ def _evaluate_hs_higgs_twisted_element(
                         "fundamental",
                         slansky,
                         is_om_u,
+                        q_leg=q_u,
                     )
                     c_v = _node_fund_character(
                         alg_v,
@@ -3688,6 +3714,7 @@ def _evaluate_hs_higgs_twisted_element(
                         "fundamental",
                         slansky,
                         is_om_v,
+                        q_leg=q_v,
                     )
                     term = (
                         (x_u_s**q_u)
@@ -3723,6 +3750,7 @@ def _evaluate_hs_higgs_twisted_element(
                             "fundamental",
                             slansky,
                             is_om_u,
+                            q_leg=qa,
                         )
                         c_u2 = _node_fund_character(
                             alg_u,
@@ -3733,6 +3761,7 @@ def _evaluate_hs_higgs_twisted_element(
                             "antifundamental",
                             slansky,
                             is_om_u,
+                            q_leg=qa,
                         )
                     if fold_v:
                         c_v1 = _folded_so_fund_character(dim_v, na_v, slansky)
@@ -3747,6 +3776,7 @@ def _evaluate_hs_higgs_twisted_element(
                             rep_v1,
                             slansky,
                             is_om_v,
+                            q_leg=qb,
                         )
                         c_v2 = _node_fund_character(
                             alg_v,
@@ -3757,6 +3787,7 @@ def _evaluate_hs_higgs_twisted_element(
                             rep_v2,
                             slansky,
                             is_om_v,
+                            q_leg=qb,
                         )
                     term1 *= _scale_char(c_u1, na_u, d_u) * _scale_char(
                         c_v1, na_v, d_v

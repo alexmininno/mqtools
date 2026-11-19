@@ -764,11 +764,13 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
                         n_half += 2 * mult * abs(q_self)
                     else:
                         n_half += mult * abs(q_self)
-                elif abs(q_self) > 1:
+                elif rep is None and abs(q_self) > 1:
                     n_half += mult * abs(q_self) * node_data.N
                 elif node_data.algebra == "SO":
                     if rep == "symmetric":
                         n_half += 2 * mult * (node_data.N + 1)
+                    elif node_data.N == 2:
+                        n_half += 0
                     else:
                         n_half += 2 * mult * max(0, node_data.N - 1)
                 elif node_data.algebra == "USp":
@@ -931,16 +933,21 @@ def dim_cb(quiver: Quiver) -> int:
 
 
 def _is_u1_or_trivial_node(node: Any) -> bool:
-    """Return True if `node` is an abelian `U(1)` or trivial (`N <= 0`) node.
+    """Return True if `node` is abelian (`U(1)`, `SO(2)`, `O(2)`) or trivial.
 
     Args:
         node (Any): `QuiverNode` metadata object to inspect.
 
     Returns:
-        bool: `True` when `node.N <= 0` or `(node.algebra == "U" and
-        node.N == 1)`, `False` otherwise.
+        bool: `True` when `node.N <= 0`, `(node.algebra == "U" and
+        node.N == 1)`, or `(node.algebra in ("SO", "O") and node.N == 2)`,
+        `False` otherwise.
     """
-    return bool(node.N <= 0 or (node.algebra == "U" and node.N == 1))
+    return bool(
+        node.N <= 0
+        or (node.algebra == "U" and node.N == 1)
+        or (node.algebra in ("SO", "O") and node.N == 2)
+    )
 
 
 def _self_dual_node_fs(node_data: Any) -> tuple[int, bool]:
@@ -997,10 +1004,11 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
     """Evaluate Lagrangian Higgs branch dimension or return a failure reason.
 
     Checks that every non-unit hypermultiplet charge sits exclusively on an
-    abelian `U(1)` endpoint (so the quiver admits a 3d N=4 Lagrangian
-    hypermultiplet representation) and that complete Higgsing yields a
-    non-negative quaternionic dimension `n_H - n_V >= 0` (including overall
-    `U(1)` decoupling when applicable).
+    abelian (`U(1)`, `SO(2)`, or `O(2)`) endpoint (so the quiver admits a
+    3d N=4 Lagrangian hypermultiplet representation), that every non-decoupled
+    rank-1 abelian gauge node couples to at least one charged hypermultiplet,
+    and that complete Higgsing yields a non-negative quaternionic dimension
+    `n_H - n_V >= 0` (including overall `U(1)` decoupling when applicable).
 
     Args:
         quiver (Quiver): The quiver object to diagnose.
@@ -1017,6 +1025,16 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
     if quiver.n == 0:
         return int(getattr(quiver, "free_hypers", 0)), None
 
+    abelian_gauge_nodes: set[int] = set()
+    for idx_g in sorted(quiver.graph.nodes()):
+        nd_g = quiver.graph.nodes[idx_g]["data"]
+        if not nd_g.is_flavor and (
+            (nd_g.algebra == "U" and nd_g.N == 1)
+            or (nd_g.algebra in ("SO", "O") and nd_g.N == 2)
+        ):
+            abelian_gauge_nodes.add(idx_g)
+    abelian_charged: set[int] = set()
+
     for u, v, data in quiver.graph.edges(data=True):
         w = data.get("weight", 1)
         node_u = quiver.graph.nodes[u]["data"]
@@ -1027,6 +1045,16 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             ):
                 if mult <= 0:
                     continue
+                if u in abelian_gauge_nodes and (
+                    rep_u in ("fundamental", "antifundamental", "symmetric")
+                    or (rep_u is None and abs(q_u) > 1)
+                    or (
+                        node_u.algebra == "U"
+                        and rep_u == "determinant"
+                        and q_u != 0
+                    )
+                ):
+                    abelian_charged.add(u)
                 if node_u.N > 0 and isinstance(w, tuple):
                     if rep_u == "determinant":
                         if q_u == 0:
@@ -1057,6 +1085,10 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                         f"({u}, {v}) carries zero hypermultiplet charge "
                         f"({q_u}, {q_v})."
                     )
+                if u in abelian_gauge_nodes:
+                    abelian_charged.add(u)
+                if v in abelian_gauge_nodes:
+                    abelian_charged.add(v)
                 if abs(q_u) != 1 and not _is_u1_or_trivial_node(node_u):
                     return None, (
                         "Higgs branch is not computable from the quiver: "
@@ -1074,7 +1106,8 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                         "3d N=4 Lagrangian hypermultiplet representation."
                     )
 
-    dim_h = 1.0 if _has_decoupled_u1(quiver) else 0.0
+    has_dec_u1 = _has_decoupled_u1(quiver)
+    dim_h = 1.0 if has_dec_u1 else 0.0
 
     for u, v, data in quiver.graph.edges(data=True):
         if u != v:
@@ -1149,6 +1182,17 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             nd_a = quiver.graph.nodes[u_a]["data"]
             d_a, _, _ = _node_rep_dim_and_index(nd_a, he_reps[a], he_charges[a])
             prod_dim *= d_a
+        if int(he["multiplicity"]) > 0 and prod_dim > 0:
+            for a, u_a in enumerate(he_nodes):
+                if u_a in abelian_gauge_nodes:
+                    nd_a = quiver.graph.nodes[u_a]["data"]
+                    rep_a = he_reps[a]
+                    q_a = he_charges[a]
+                    if q_a != 0 and (
+                        rep_a in ("fundamental", "antifundamental", "symmetric")
+                        or (nd_a.algebra == "U" and rep_a == "determinant")
+                    ):
+                        abelian_charged.add(u_a)
         factor_he = 0.5 if he["matter"] == "half" else 1.0
         dim_h += factor_he * float(he["multiplicity"]) * float(prod_dim)
 
@@ -1175,9 +1219,8 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                 ):
                     if rep == "determinant":
                         nh_self += float(mult * (1 if node.N > 0 else 0))
-                    elif (
-                        rep in ("fundamental", "antifundamental")
-                        or abs(q_self) > 1
+                    elif rep in ("fundamental", "antifundamental") or (
+                        rep is None and abs(q_self) > 1
                     ):
                         nh_self += float(mult * node.N)
                     elif node.algebra in ("USp", "E7"):
@@ -1246,6 +1289,33 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
             "Higgsed, so the Higgs branch cannot be evaluated via naive "
             "vector subtraction or Molien--Weyl integration."
         )
+
+    uncharged_ab = abelian_gauge_nodes - abelian_charged
+    if uncharged_ab:
+        decoupled_ab: set[int] = set()
+        if has_dec_u1:
+            from .hilbert_series.branches.coulomb.utils import (
+                _select_auto_decoupling_node,
+            )
+
+            auto_dec = _select_auto_decoupling_node(quiver)
+            if (
+                isinstance(auto_dec, int)
+                and not isinstance(auto_dec, bool)
+                and auto_dec in uncharged_ab
+                and quiver.graph.nodes[auto_dec]["data"].algebra == "U"
+            ):
+                decoupled_ab.add(auto_dec)
+        rem_uncharged = sorted(uncharged_ab - decoupled_ab)
+        if rem_uncharged:
+            u_un = rem_uncharged[0]
+            nd_un = quiver.graph.nodes[u_un]["data"]
+            return None, (
+                "Higgs branch is not computable from the quiver: abelian "
+                f"gauge node {u_un} ({nd_un.label}) carries no charged "
+                "hypermultiplets, so the gauge group is not completely "
+                "Higgsed."
+            )
 
     val += int(getattr(quiver, "free_hypers", 0))
     return val, None

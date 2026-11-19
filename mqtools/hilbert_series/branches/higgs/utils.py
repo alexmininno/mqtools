@@ -106,6 +106,25 @@ def _is_b1_ortho_spec(alg_clean: str) -> bool:
     )
 
 
+def _is_d1_ortho_spec(alg_clean: str) -> bool:
+    """Return True if `alg_clean` denotes `SO(2)`, `Spin(2)`, `O(2)`, or `D_1`.
+
+    Args:
+        alg_clean (str): Stripped algebra or group identifier string.
+
+    Returns:
+        bool: `True` when `alg_clean` matches `SO(2)`, `Spin(2)`, `O(2)`,
+        `D1`, or `D_1`.
+    """
+    return bool(
+        re.match(
+            r"^(?:(?:SO|Spin|O)\s*\(\s*2\s*\)|D_?1)$",
+            alg_clean,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _resolve_algebra_family_and_rank(
     algebra: str,
     rank: int | str | None,
@@ -134,6 +153,8 @@ def _resolve_algebra_family_and_rank(
     if eff_rank is None:
         if _is_b1_ortho_spec(alg_clean):
             return "B", 1, eff_irrep
+        if _is_d1_ortho_spec(alg_clean):
+            return "D", 1, eff_irrep
         can = canonicalize_algebra(alg_clean)
         if can == "A0":
             return "A", 0, eff_irrep
@@ -220,6 +241,9 @@ def get_dynkin(
         return []
 
     alg_str = f"{fam}{rk}"
+
+    if alg_str == "D1":
+        return [0] if is_adj else [1]
 
     if is_adj:
         return list(adjoint_highest_weight(alg_str, slansky=slansky))
@@ -536,6 +560,7 @@ def _eval_bifund_leg(
 
     alg_clean = algebra.strip()
     is_b1 = _is_b1_ortho_spec(alg_clean)
+    is_d1 = _is_d1_ortho_spec(alg_clean)
     if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
         raw_fugs = _normalize_fugacity_list(fugacities)
         if isinstance(highest_weight, str):
@@ -549,6 +574,8 @@ def _eval_bifund_leg(
             rk = len(highest_weight)
         if alg_clean == "B" and rk == 1:
             is_b1 = True
+        if alg_clean == "D" and rk == 1:
+            is_d1 = True
         alg_str = "A0" if rk == 0 else canonicalize_algebra(f"{alg_clean}{rk}")
     else:
         alg_str = canonicalize_algebra(alg_clean)
@@ -638,7 +665,7 @@ def _eval_bifund_leg(
 
     sym_list = [s for s in fugs if isinstance(s, sp.Symbol)]
 
-    # Abelian U(1) endpoint
+    # Abelian U(1) or D_1 / SO(2) endpoint
     if alg_str == "U1":
         if isinstance(highest_weight, str):
             hw_low = highest_weight.strip().lower()
@@ -655,6 +682,16 @@ def _eval_bifund_leg(
                 q = int(highest_weight["q"])
             elif "charge" in highest_weight:
                 q = int(highest_weight["charge"])
+            elif is_d1 and (
+                "dynkin" in highest_weight or "hw" in highest_weight
+            ):
+                raw_d1 = highest_weight.get("dynkin", highest_weight.get("hw"))
+                if len(raw_d1) != 1:
+                    raise ValueError(
+                        "Sequence highest_weight for SO(2)/D1 must have "
+                        f"length 1, got {len(raw_d1)}."
+                    )
+                q = int(raw_d1[0])
             else:
                 raise ValueError(
                     "Mapping highest_weight for U(1) requires key 'q' or "
@@ -676,8 +713,17 @@ def _eval_bifund_leg(
                 f"Unsupported highest_weight {highest_weight!r} for U(1)."
             )
         x_var = fugs[0] if fugs else sp.Integer(1)
-        c_expr = x_var**q
-        cb_expr = x_var ** (-q)
+        if is_d1:
+            abs_q = abs(q)
+            c_expr = (
+                (x_var**abs_q + x_var ** (-abs_q))
+                if abs_q != 0
+                else sp.Integer(1)
+            )
+            cb_expr = c_expr
+        else:
+            c_expr = x_var**q
+            cb_expr = x_var ** (-q)
         return (
             SeriesResult(c_expr, fugacities=sym_list),
             SeriesResult(cb_expr, fugacities=sym_list),
