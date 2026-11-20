@@ -247,6 +247,8 @@ mqtools.e8_quiver_database(
 ) -> E8QuiverDatabase
 ```
 
+- **`TRhoSigmaMerger.merge(partitions, central_node_type="U", *, algebra=None, ortho_global_form=None, flavor_global_form=None, central_global_form=None, central_discrete_theta=None) -> Quiver`**: Gauge the common flavor node across a sequence of $T_\rho[G]$ partitions or pre-constructed tail `Quiver` objects, preserving all `QuiverNode` attributes, edge charge channels, self-loop matter, `hyperedges`, and `free_hypers`.
+
 ---
 
 ## 3. Out-of-Core Disk Queue & Parallel BFS Deformation Pipeline

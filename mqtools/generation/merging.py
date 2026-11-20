@@ -4,10 +4,20 @@ Glues multiple 3d N=4 boundary theories into star-shaped quivers by identifying
 common gauge and flavor nodes across shared junctions.
 """
 
+import copy
 import re
+from collections.abc import Sequence
+from typing import Any
 
 from ..quiver import Quiver, QuiverNode
-from .t_rho_sigma import t_so_even, t_so_odd, t_su, t_usp, t_usp_prime
+from .t_rho_sigma import (
+    OrthoGlobalFormSpec,
+    t_so_even,
+    t_so_odd,
+    t_su,
+    t_usp,
+    t_usp_prime,
+)
 
 
 def _normalize_central_node_type(central_node_type: str) -> str:
@@ -16,7 +26,7 @@ def _normalize_central_node_type(central_node_type: str) -> str:
     Args:
         central_node_type (str): Raw central gauge group type string (e.g.,
             `'u'`, `'su'`, `'so_even'`, `'so_odd'`, `'usp'`,
-            `'usp_prime'`).
+            `'usp_prime'`, `'O+(5)'`, `'Spin(8)'`).
 
     Returns:
         str: Canonical central node type key (`'U'`, `'SO_even'`,
@@ -35,8 +45,34 @@ def _normalize_central_node_type(central_node_type: str) -> str:
         or re.match(r"^(?:U|SU|SL)\(\d+\)$", compact)
     ):
         return "U"
-    if compact in ("SO_EVEN", "SO", "D", "SO(2N)") or re.match(
-        r"^D_?\d+$", compact
+    if (
+        compact
+        in (
+            "SO_EVEN",
+            "SO",
+            "D",
+            "SO(2N)",
+            "O",
+            "O+",
+            "O-",
+            "SPIN",
+            "PIN",
+            "PIN+",
+            "PIN-",
+            "O_EVEN",
+            "O+_EVEN",
+            "O-_EVEN",
+            "SPIN_EVEN",
+            "PIN+_EVEN",
+            "PIN-_EVEN",
+            "O(2N)",
+            "O+(2N)",
+            "O-(2N)",
+            "SPIN(2N)",
+            "PIN+(2N)",
+            "PIN-(2N)",
+        )
+        or re.match(r"^D_?\d+$", compact)
     ):
         return "SO_even"
     if compact in ("USP_PRIME", "C_PRIME", "USP'", "SP'") or re.match(
@@ -49,12 +85,92 @@ def _normalize_central_node_type(central_node_type: str) -> str:
         or re.match(r"^(?:USP|SP)\(\d+\)$", compact)
     ):
         return "USp"
-    if compact in ("SO_ODD", "B", "SO(2N+1)") or re.match(r"^B_?\d+$", compact):
+    if (
+        compact
+        in (
+            "SO_ODD",
+            "B",
+            "SO(2N+1)",
+            "O_ODD",
+            "O+_ODD",
+            "O-_ODD",
+            "SPIN_ODD",
+            "PIN+_ODD",
+            "PIN-_ODD",
+            "O(2N+1)",
+            "O+(2N+1)",
+            "O-(2N+1)",
+            "SPIN(2N+1)",
+            "PIN+(2N+1)",
+            "PIN-(2N+1)",
+        )
+        or re.match(r"^B_?\d+$", compact)
+    ):
         return "SO_odd"
-    m_so = re.match(r"^SO\((\d+)\)$", compact)
-    if m_so:
-        return "SO_odd" if int(m_so.group(1)) % 2 == 1 else "SO_even"
+    m_ortho = re.match(r"^(?:SO|SPIN|O[+-]?|PIN[+-]?)\((\d+)\)$", compact)
+    if m_ortho:
+        return "SO_odd" if int(m_ortho.group(1)) % 2 == 1 else "SO_even"
     raise ValueError(f"Unknown central_node_type: {central_node_type}")
+
+
+def _parse_central_node_metadata(
+    raw_type: str,
+) -> tuple[str | None, int | None]:
+    """Extract optional global form and defining dimension from `raw_type`.
+
+    Args:
+        raw_type (str): Raw central gauge group string prior to canonical
+            normalization.
+
+    Returns:
+        tuple[str | None, int | None]: `(inferred_global_form, explicit_N)`
+        where either entry is `None` when not encoded in `raw_type`.
+    """
+    compact = re.sub(r"\s+", "", raw_type.strip().upper())
+    gf_map = {
+        "O": "O",
+        "O+": "O+",
+        "O-": "O-",
+        "SPIN": "Spin",
+        "PIN": "Pin",
+        "PIN+": "Pin+",
+        "PIN-": "Pin-",
+    }
+    inferred_gf: str | None = None
+    for prefix, canon_gf in sorted(
+        gf_map.items(), key=lambda kv: -len(kv[0])
+    ):
+        if (
+            compact == prefix
+            or compact.startswith(prefix + "(")
+            or compact.startswith(prefix + "_")
+        ):
+            inferred_gf = canon_gf
+            break
+
+    explicit_n: int | None = None
+    m_paren = re.match(
+        r"^(?:U|SU|SL|SO|SPIN|O[+-]?|PIN[+-]?|USP_PRIME|C_PRIME|"
+        r"USP'|SP'|USP|SP)\((\d+)\)$",
+        compact,
+    )
+    if m_paren:
+        explicit_n = int(m_paren.group(1))
+    else:
+        m_a = re.match(r"^A_?(\d+)$", compact)
+        m_b = re.match(r"^B_?(\d+)$", compact)
+        m_c = re.match(r"^C_?(\d+)$", compact)
+        m_d = re.match(r"^D_?(\d+)$", compact)
+        if m_a:
+            explicit_n = int(m_a.group(1)) + 1
+        elif m_b:
+            explicit_n = 2 * int(m_b.group(1)) + 1
+        elif m_c:
+            explicit_n = 2 * int(m_c.group(1))
+        elif m_d:
+            explicit_n = 2 * int(m_d.group(1))
+
+    return inferred_gf, explicit_n
 
 
 class TRhoSigmaMerger:
@@ -62,35 +178,58 @@ class TRhoSigmaMerger:
 
     @staticmethod
     def merge(
-        partitions: list[list[int]] | Quiver,
+        partitions: Sequence[Sequence[int] | Quiver] | Quiver,
         central_node_type: str = "U",
         *,
         algebra: str | None = None,
+        ortho_global_form: OrthoGlobalFormSpec = None,
+        flavor_global_form: OrthoGlobalFormSpec = None,
+        central_global_form: str | None = None,
+        central_discrete_theta: str | int | bool | None = None,
     ) -> Quiver:
-        """Merges partitions `rho` into a star Quiver by gauging flavor nodes.
+        """Merges `T_rho[G]` partitions or tail quivers into a star Quiver.
+
+        Preserves all `QuiverNode` attributes (`global_form`, `discrete_theta`,
+        `is_rebalancing`, `cluster`), 2-node edge charge channels, single-node
+        self-loop matter, multi-node or half-hypermultiplet `hyperedges`, and
+        `free_hypers` across every merged leg.
 
         Args:
-            partitions (list[list[int]] | Quiver): List of integer partitions,
-                where each partition corresponds to a `T_rho[G]` tail:
+            partitions (Sequence[Sequence[int] | Quiver] | Quiver): Sequence of
+                integer partitions `rho` (or pre-constructed tail `Quiver`
+                instances carrying a matching flavor node):
                 - `"U"`: A-partitions of `N` for `T_rho[SU(N)]`.
                 - `"SO_even"`: D-partitions of `2N` for `T_rho[SO(2N)]`.
                 - `"USp"`: B-partitions of `2N+1` for `T_rho[USp(2N)]`.
                 - `"SO_odd"`: C-partitions of `2N` for `T_rho[SO(2N+1)]`.
                 - `"USp_prime"`: C-partitions of `2N` for `T_rho[USp'(2N)]`.
-                If a `Quiver` instance is passed, a copy is returned directly.
+                If a single `Quiver` instance is passed, a copy is returned.
             central_node_type (str, optional): Type of the central node.
                 Accepts `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"`
-                (`"C"`), `"SO_odd"` (`"B"`), or `"USp_prime"`. Defaults to
-                `"U"`.
+                (`"C"`), `"SO_odd"` (`"B"`), `"USp_prime"`, or explicit group
+                tokens such as `"O+(5)"` or `"Spin(8)"`. Defaults to `"U"`.
             algebra (str | None, optional): Alias for `central_node_type`.
+            ortho_global_form (OrthoGlobalFormSpec, optional): Global group
+                form forwarded to orthogonal gauge nodes of partition-generated
+                tails (`None` / `"SO"` default, `"O+"`, `"O-"`, `"Spin"`,
+                `"Pin+"`, `"Pin-"`, `"odd_O+"`, or a per-node sequence/dict).
+                Defaults to `None`.
+            flavor_global_form (OrthoGlobalFormSpec, optional): Global group
+                form forwarded to orthogonal flavor nodes of
+                partition-generated tails. Defaults to `None`.
+            central_global_form (str | None, optional): Global group form for
+                the central gauge node (overrides any form inferred from
+                `central_node_type`). Defaults to `None`.
+            central_discrete_theta (str | int | bool | None, optional):
+                Discrete theta angle (`"+"`, `"-"`, or `None`) for the central
+                gauge node. Defaults to `None`.
 
         Returns:
             Quiver: A merged `Quiver` representing the star-shaped theory.
 
         Raises:
-            ValueError: If `partitions` is empty, if not all partitions sum
-                to the same value, or if any partition is invalid for the
-                specified `central_node_type`.
+            ValueError: If `partitions` is empty, if partition sums disagree,
+                or if any leg lacks a matching flavor node to gauge.
         """
         if isinstance(partitions, Quiver):
             q_copy = partitions.copy()
@@ -103,143 +242,281 @@ class TRhoSigmaMerger:
         if not partitions:
             raise ValueError("partitions cannot be empty")
 
-        if algebra is not None:
-            central_node_type = algebra
-        central_node_type = _normalize_central_node_type(central_node_type)
+        raw_central = algebra if algebra is not None else central_node_type
+        central_key = _normalize_central_node_type(raw_central)
+        inferred_central_gf, explicit_flavor_n = _parse_central_node_metadata(
+            raw_central
+        )
+        eff_central_gf = (
+            central_global_form
+            if central_global_form is not None
+            else inferred_central_gf
+        )
 
-        # Determine N
-        n_val = sum(partitions[0])
-        for i, rho in enumerate(partitions):
-            if sum(rho) != n_val:
-                raise ValueError(
-                    f"All partitions must sum to the same N={n_val}. "
-                    f"partitions[{i}] sums to {sum(rho)}."
-                )
+        flavor_alg_map = {
+            "U": "U",
+            "SO_even": "SO",
+            "USp": "USp",
+            "SO_odd": "SO",
+            "USp_prime": "USp",
+        }
+        tail_func_map = {
+            "U": t_su,
+            "SO_even": t_so_even,
+            "USp": t_usp,
+            "SO_odd": t_so_odd,
+            "USp_prime": t_usp_prime,
+        }
+        flavor_alg = flavor_alg_map[central_key]
+        tail_func = tail_func_map[central_key]
 
-        if central_node_type == "U":
-            central_node = QuiverNode(rank=n_val, is_flavor=False, algebra="U")
-            flavor_n_val = n_val
-            flavor_alg = "U"
-            tail_func = t_su
-        elif central_node_type == "SO_even":
-            central_node = QuiverNode(
-                rank=n_val // 2, is_flavor=False, algebra="SO", epsilon=0
-            )
-            flavor_n_val = n_val
-            flavor_alg = "SO"
-            tail_func = t_so_even
-        elif central_node_type == "USp":
-            flavor_n_val = n_val - 1
-            central_node = QuiverNode(
-                rank=flavor_n_val // 2, is_flavor=False, algebra="USp"
-            )
-            flavor_alg = "USp"
-            tail_func = t_usp
-        elif central_node_type == "SO_odd":
-            flavor_n_val = n_val + 1
-            central_node = QuiverNode(
-                rank=flavor_n_val // 2, is_flavor=False, algebra="SO", epsilon=1
-            )
-            flavor_alg = "SO"
-            tail_func = t_so_odd
-        elif central_node_type == "USp_prime":
-            flavor_n_val = n_val
-            central_node = QuiverNode(
-                rank=flavor_n_val // 2, is_flavor=False, algebra="USp"
-            )
-            flavor_alg = "USp"
-            tail_func = t_usp_prime
+        part_items: list[tuple[int, Sequence[int]]] = [
+            (idx, item)
+            for idx, item in enumerate(partitions)
+            if not isinstance(item, Quiver)
+        ]
+        quiver_items: list[Quiver] = [
+            item for item in partitions if isinstance(item, Quiver)
+        ]
+
+        if part_items:
+            n_val = sum(part_items[0][1])
+            for idx, rho in part_items:
+                if sum(rho) != n_val:
+                    raise ValueError(
+                        f"All partitions must sum to the same N={n_val}. "
+                        f"partitions[{idx}] sums to {sum(rho)}."
+                    )
+            if central_key == "USp":
+                flavor_n_val = n_val - 1
+            elif central_key == "SO_odd":
+                flavor_n_val = n_val + 1
+            else:
+                flavor_n_val = n_val
+        elif explicit_flavor_n is not None:
+            flavor_n_val = explicit_flavor_n
         else:
-            raise ValueError(f"Unknown central_node_type: {central_node_type}")
+            common_dims: set[int] | None = None
+            req_parity = 1 if central_key == "SO_odd" else 0
+            for sub_q in quiver_items:
+                dims_q = {
+                    nd.N
+                    for nd in sub_q.nodes
+                    if nd.is_flavor
+                    and nd.algebra == flavor_alg
+                    and (
+                        central_key not in ("SO_even", "SO_odd")
+                        or int(nd.N) % 2 == req_parity
+                    )
+                }
+                common_dims = (
+                    dims_q if common_dims is None else (common_dims & dims_q)
+                )
+            if not common_dims:
+                raise ValueError(
+                    "No common flavor node found across supplied Quiver "
+                    f"tails for alg={flavor_alg}. Cannot gauge."
+                )
+            flavor_n_val = max(common_dims)
+
+        if central_key == "U":
+            if (
+                ortho_global_form is not None
+                or flavor_global_form is not None
+            ) and part_items:
+                raise ValueError(
+                    "ortho_global_form and flavor_global_form are only "
+                    "supported for orthosymplectic star quivers, not 'U'."
+                )
+            central_node = QuiverNode(
+                rank=flavor_n_val,
+                is_flavor=False,
+                algebra="U",
+                global_form=eff_central_gf,
+                discrete_theta=central_discrete_theta,
+            )
+        elif central_key == "SO_even":
+            central_node = QuiverNode(
+                rank=flavor_n_val // 2,
+                is_flavor=False,
+                algebra="SO",
+                epsilon=0,
+                global_form=eff_central_gf,
+                discrete_theta=central_discrete_theta,
+            )
+        elif central_key == "SO_odd":
+            central_node = QuiverNode(
+                rank=flavor_n_val // 2,
+                is_flavor=False,
+                algebra="SO",
+                epsilon=1,
+                global_form=eff_central_gf,
+                discrete_theta=central_discrete_theta,
+            )
+        else:
+            central_node = QuiverNode(
+                rank=flavor_n_val // 2,
+                is_flavor=False,
+                algebra="USp",
+                global_form=eff_central_gf,
+                discrete_theta=central_discrete_theta,
+            )
 
         merged_nodes = [central_node]
-        merged_edges = []
+        merged_edges: list[Any] = []
+        merged_hyperedges: list[dict[str, Any]] = []
+        merged_free_hypers = 0
+        extra_edge_attrs: list[tuple[tuple[int, int], dict[str, Any]]] = []
+        has_os_subquiver = False
         central_idx = 0
 
-        for rho in partitions:
-            # Generate sub-quiver
-            sub_q = tail_func(rho)
+        for item in partitions:
+            if isinstance(item, Quiver):
+                sub_q = item
+            elif central_key == "U":
+                sub_q = t_su(item)
+            else:
+                sub_q = tail_func(
+                    item,
+                    ortho_global_form=ortho_global_form,
+                    flavor_global_form=flavor_global_form,
+                )
 
-            # Find the flavor node(s)
-            flavor_nodes_indices = [
-                i
-                for i, n in enumerate(sub_q.nodes)
-                if n.is_flavor
-                and getattr(n, "N", n.rank) == flavor_n_val
-                and n.algebra == flavor_alg
+            if getattr(sub_q, "graph_type", "A") == "OS":
+                has_os_subquiver = True
+
+            sub_node_ids = sorted(sub_q.graph.nodes())
+            flavor_node_ids = [
+                nid
+                for nid in sub_node_ids
+                if sub_q.graph.nodes[nid]["data"].is_flavor
+                and int(sub_q.graph.nodes[nid]["data"].N) == flavor_n_val
+                and sub_q.graph.nodes[nid]["data"].algebra == flavor_alg
             ]
 
-            if not flavor_nodes_indices:
+            if not flavor_node_ids:
+                tail_desc = (
+                    "Quiver tail"
+                    if isinstance(item, Quiver)
+                    else f"{tail_func.__name__}({item})"
+                )
                 raise ValueError(
-                    f"No flavor nodes found in {tail_func.__name__}({rho}) "
+                    f"No flavor nodes found in {tail_desc} "
                     f"with N={flavor_n_val} and alg={flavor_alg}. "
                     "Cannot gauge."
                 )
 
-            flavor_idx = flavor_nodes_indices[0]
+            flavor_idx = flavor_node_ids[-1]
 
-            # Map old indices to new indices
-            mapping = {}
-
-            for i, node in enumerate(sub_q.nodes):
-                if i == flavor_idx:
-                    continue  # Skip adding this node
-
-                new_node = QuiverNode(
-                    rank=node.rank,
-                    is_flavor=node.is_flavor,
-                    algebra=node.algebra,
-                    epsilon=getattr(node, "epsilon", 0),
-                )
-
+            mapping: dict[int, int] = {}
+            for nid in sub_node_ids:
+                if nid == flavor_idx:
+                    continue
+                new_node = copy.deepcopy(sub_q.graph.nodes[nid]["data"])
+                new_node.excess_number = None
                 merged_nodes.append(new_node)
-                mapping[i] = len(merged_nodes) - 1
+                mapping[nid] = len(merged_nodes) - 1
 
-            # Add edges
+            full_map: dict[int, int] = {**mapping, flavor_idx: central_idx}
+
             for u, v, data in sub_q.graph.edges(data=True):
-                w = data.get("weight", 1)
-
-                if u == flavor_idx:
-                    if v in mapping:
-                        merged_edges.append((central_idx, mapping[v], w))
-                elif v == flavor_idx:
-                    if u in mapping:
-                        merged_edges.append((mapping[u], central_idx, w))
+                if u not in full_map or v not in full_map:
+                    continue
+                w = copy.deepcopy(data.get("weight", 1))
+                extra = {
+                    k: copy.deepcopy(val)
+                    for k, val in data.items()
+                    if k != "weight"
+                }
+                if u == v:
+                    nu = full_map[u]
+                    merged_edges.append((nu, nu, w))
+                    if extra:
+                        extra_edge_attrs.append(((nu, nu), extra))
                 else:
-                    if u in mapping and v in mapping:
-                        merged_edges.append((mapping[u], mapping[v], w))
+                    u_lo, u_hi = (u, v) if u < v else (v, u)
+                    nu, nv = full_map[u_lo], full_map[u_hi]
+                    merged_edges.append((nu, nv, w))
+                    if extra:
+                        e_key = (nu, nv) if nu <= nv else (nv, nu)
+                        extra_edge_attrs.append((e_key, extra))
+
+            for he in sub_q.hyperedges:
+                if all(u_h in full_map for u_h in he["nodes"]):
+                    remapped_he = copy.deepcopy(he)
+                    remapped_he["nodes"] = tuple(
+                        full_map[u_h] for u_h in he["nodes"]
+                    )
+                    merged_hyperedges.append(remapped_he)
+
+            merged_free_hypers += sub_q.free_hypers
 
         g_type = (
             "OS"
-            if any(n.algebra in ("SO", "USp") for n in merged_nodes)
+            if has_os_subquiver
+            or any(n.algebra in ("SO", "USp") for n in merged_nodes)
             else "A"
         )
-        q = Quiver(merged_nodes, merged_edges, strict=False, graph_type=g_type)
-        q.generating_partitions = [list(p) for p in partitions]
+        q = Quiver(
+            merged_nodes,
+            merged_edges,
+            strict=False,
+            graph_type=g_type,
+            hyperedges=merged_hyperedges or None,
+            free_hypers=merged_free_hypers,
+        )
+        for (eu, ev), extra in extra_edge_attrs:
+            if q.graph.has_edge(eu, ev):
+                q.graph.edges[eu, ev].update(extra)
+        if not quiver_items:
+            q.generating_partitions = [list(p) for _, p in part_items]
         return q
 
 
 def star_quiver(
-    partitions: list[list[int]] | Quiver,
+    partitions: Sequence[Sequence[int] | Quiver] | Quiver,
     central_node_type: str = "U",
     *,
     algebra: str | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> Quiver:
     """Construct a star-shaped quiver by gauging `T_rho[G]` tail flavors.
 
     Convenience wrapper around `TRhoSigmaMerger.merge`.
 
     Args:
-        partitions (list[list[int]] | Quiver): List of integer partitions
+        partitions (Sequence[Sequence[int] | Quiver] | Quiver): Sequence of
+            integer partitions (or pre-constructed tail `Quiver` objects)
             defining the `T_rho[G]` legs attached to the central gauge node.
-        central_node_type (str, optional): Lie algebra type of the central
-            gauge node (`"U"`/`"SU"`, `"SO_even"`/`"D"`, `"USp"`/`"C"`,
-            `"SO_odd"`/`"B"`, or `"USp_prime"`). Defaults to `"U"`.
+        central_node_type (str, optional): Lie algebra or group type of the
+            central gauge node (`"U"`/`"SU"`, `"SO_even"`/`"D"`, `"USp"`/`"C"`,
+            `"SO_odd"`/`"B"`, `"USp_prime"`, or explicit group tokens such as
+            `"O+(5)"` or `"Spin(8)"`). Defaults to `"U"`.
         algebra (str | None, optional): Alias for `central_node_type`.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            forwarded to orthogonal gauge nodes of partition-generated tails.
+            Defaults to `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
+            forwarded to orthogonal flavor nodes of partition-generated tails.
+            Defaults to `None`.
+        central_global_form (str | None, optional): Global group form for the
+            central gauge node. Defaults to `None`.
+        central_discrete_theta (str | int | bool | None, optional): Discrete
+            theta angle (`"+"`, `"-"`, or `None`) for the central gauge node.
+            Defaults to `None`.
 
     Returns:
         Quiver: The merged star-shaped `Quiver`.
     """
     return TRhoSigmaMerger.merge(
-        partitions, central_node_type=central_node_type, algebra=algebra
+        partitions,
+        central_node_type=central_node_type,
+        algebra=algebra,
+        ortho_global_form=ortho_global_form,
+        flavor_global_form=flavor_global_form,
+        central_global_form=central_global_form,
+        central_discrete_theta=central_discrete_theta,
     )

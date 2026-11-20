@@ -170,6 +170,9 @@ mqtools.t_rho_sigma(
     algebra: str = "SU",
     n: int | None = None,
     framed: bool = True,
+    *,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver
 
 mqtools.t_su(
@@ -186,6 +189,8 @@ mqtools.t_so_even(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver
 
 mqtools.t_so_odd(
@@ -194,6 +199,8 @@ mqtools.t_so_odd(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver
 
 mqtools.t_usp(
@@ -202,6 +209,8 @@ mqtools.t_usp(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver
 
 mqtools.t_usp_prime(
@@ -210,5 +219,9 @@ mqtools.t_usp_prime(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver
 ```
+
+For orthosymplectic families ($\mathrm{SO}(2N)$, $\mathrm{SO}(2N+1)$, $\mathrm{USp}(2N)$, and $\mathrm{USp}'(2N)$), `ortho_global_form` selects the global Lie group form on emitted orthogonal gauge nodes (`None` or `"SO"` by default for Variant (II); `"O+"` for Variant (I) whose Higgs branch realizes $\overline{\mathcal{O}}_{\rho^\vee} \cap \mathcal{S}_\sigma$; parity filters `"odd_O+"` / `"even_O+"`; or a tail-to-head sequence/mapping over orthogonal gauge nodes), while `flavor_global_form` configures orthogonal flavor nodes.

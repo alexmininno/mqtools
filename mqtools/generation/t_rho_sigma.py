@@ -6,9 +6,15 @@ symplectic gauge groups parametrized by pairs of dual partitions.
 
 import re
 import warnings
+from collections.abc import Mapping, Sequence
 
 from ..quiver import Quiver, QuiverNode
 from ..utils import dual_partition
+
+
+OrthoGlobalFormSpec = (
+    str | Sequence[str | None] | Mapping[int, str | None] | None
+)
 
 
 def r_o_even(a: int) -> int:
@@ -1100,8 +1106,104 @@ def t_usp_prime_ranks(
     return _t_usp_prime_ranks(rho, sigma, _sigma, n=n)
 
 
+def _resolve_single_ortho_gf(raw: str | None, dim_n: int) -> str | None:
+    """Resolve a single orthogonal global-form token for dimension `dim_n`.
+
+    Args:
+        raw (str | None): Raw orthogonal global-form token (`None`, `"SO"`,
+            `"O"`, `"O+"`, `"O-"`, `"Spin"`, `"Pin"`, `"Pin+"`, `"Pin-"`, or
+            parity-filtered shorthands `"odd_O+"`, `"odd_O-"`, `"even_O+"`,
+            `"even_O-"`).
+        dim_n (int): Defining orthogonal vector dimension `N`.
+
+    Returns:
+        str | None: Resolved `global_form` string for `QuiverNode`, or `None`
+            for connected `SO(N)`.
+
+    Raises:
+        TypeError: If `raw` is neither `str` nor `None`.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise TypeError(
+            f"Expected str or None for orthogonal global form, got {raw!r}."
+        )
+    s = raw.strip()
+    su = s.upper()
+    if su in ("", "NONE", "SO"):
+        return None
+    if su in ("ODD_O+", "ODD_O"):
+        return "O+" if dim_n % 2 == 1 else None
+    if su == "ODD_O-":
+        return "O-" if dim_n % 2 == 1 else None
+    if su in ("EVEN_O+", "EVEN_O"):
+        return "O+" if dim_n % 2 == 0 else None
+    if su == "EVEN_O-":
+        return "O-" if dim_n % 2 == 0 else None
+    return s
+
+
+def _expand_ortho_gf_schedule(
+    spec: OrthoGlobalFormSpec,
+    ortho_dims: list[int],
+    param_name: str,
+) -> list[str | None]:
+    """Expand an orthogonal global-form specification across emitted nodes.
+
+    Args:
+        spec (OrthoGlobalFormSpec): Uniform token, tail-to-head sequence, or
+            index-to-token mapping over emitted orthogonal nodes.
+        ortho_dims (list[int]): Defining dimensions `N` of the emitted
+            orthogonal nodes ordered from tail to head.
+        param_name (str): Parameter name used in diagnostic messages.
+
+    Returns:
+        list[str | None]: Per-node `global_form` values aligned with
+            `ortho_dims`.
+
+    Raises:
+        TypeError: If `spec` has an unsupported container or element type.
+        ValueError: If a sequence length or mapping index does not match
+            `len(ortho_dims)`.
+    """
+    total = len(ortho_dims)
+    if spec is None or isinstance(spec, str):
+        return [_resolve_single_ortho_gf(spec, d) for d in ortho_dims]
+    if isinstance(spec, Mapping):
+        for k in spec:
+            if (
+                not isinstance(k, int)
+                or isinstance(k, bool)
+                or k < 0
+                or k >= total
+            ):
+                raise ValueError(
+                    f"{param_name} index {k!r} is out of range for "
+                    f"{total} orthogonal node(s)."
+                )
+        return [
+            _resolve_single_ortho_gf(spec.get(idx), d)
+            for idx, d in enumerate(ortho_dims)
+        ]
+    if isinstance(spec, Sequence) and not isinstance(spec, (str, bytes)):
+        if len(spec) != total:
+            raise ValueError(
+                f"{param_name} length ({len(spec)}) must match the number of "
+                f"orthogonal nodes ({total})."
+            )
+        return [
+            _resolve_single_ortho_gf(val, d)
+            for val, d in zip(spec, ortho_dims, strict=True)
+        ]
+    raise TypeError(f"Unsupported {param_name} specification: {spec!r}.")
+
+
 def _build_orthosymplectic_quiver(
     ranks: list[tuple[tuple[str, int], tuple[str, int]]],
+    *,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver:
     """Build linear quiver with alternating orthogonal and symplectic nodes.
 
@@ -1112,14 +1214,39 @@ def _build_orthosymplectic_quiver(
         ranks (list[tuple[tuple[str, int], tuple[str, int]]]): Sequence of
             `((gauge_alg, gauge_N), (flavor_alg, flavor_N))` pairs ordered from
             tail to head.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            applied to emitted orthogonal gauge nodes (`None` / `"SO"` for
+            Variant (II) default, `"O+"` for Variant (I), `"O-"`, `"Spin"`,
+            `"Pin+"`, `"Pin-"`, parity shorthands `"odd_O+"` / `"even_O+"`, or
+            a tail-to-head sequence/mapping over orthogonal gauge nodes).
+            Defaults to `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
+            applied to emitted orthogonal flavor nodes. Defaults to `None`.
 
     Returns:
-        Quiver: Linear orthosymplectic quiver with alternating `SO` and `USp`
-            gauge nodes.
+        Quiver: Linear orthosymplectic quiver with alternating orthogonal and
+            symplectic gauge nodes.
     """
+    ortho_g_dims = [
+        g_n for (g_alg, g_n), _ in ranks if g_n > 0 and g_alg == "SO"
+    ]
+    ortho_f_dims = [
+        f_n
+        for (_, g_n), (f_alg, f_n) in ranks
+        if g_n > 0 and f_n > 0 and f_alg == "SO"
+    ]
+    g_gf_schedule = _expand_ortho_gf_schedule(
+        ortho_global_form, ortho_g_dims, "ortho_global_form"
+    )
+    f_gf_schedule = _expand_ortho_gf_schedule(
+        flavor_global_form, ortho_f_dims, "flavor_global_form"
+    )
+
     quiver_nodes = []
     quiver_edges = []
     prev_g_idx: int | None = None
+    ortho_g_cursor = 0
+    ortho_f_cursor = 0
 
     for (g_alg, g_n), (f_alg, f_n) in ranks:
         if g_n <= 0:
@@ -1128,7 +1255,13 @@ def _build_orthosymplectic_quiver(
 
         g_rank = g_n // 2 if g_alg in ["SO", "USp"] else g_n
         g_eps = g_n % 2 if g_alg == "SO" else 0
-        node = QuiverNode(rank=g_rank, algebra=g_alg, epsilon=g_eps)
+        g_gf: str | None = None
+        if g_alg == "SO":
+            g_gf = g_gf_schedule[ortho_g_cursor]
+            ortho_g_cursor += 1
+        node = QuiverNode(
+            rank=g_rank, algebra=g_alg, epsilon=g_eps, global_form=g_gf
+        )
         quiver_nodes.append(node)
         g_idx = len(quiver_nodes) - 1
 
@@ -1139,8 +1272,16 @@ def _build_orthosymplectic_quiver(
         if f_n > 0:
             f_rank = f_n // 2 if f_alg in ["SO", "USp"] else f_n
             f_eps = f_n % 2 if f_alg == "SO" else 0
+            f_gf: str | None = None
+            if f_alg == "SO":
+                f_gf = f_gf_schedule[ortho_f_cursor]
+                ortho_f_cursor += 1
             fnode = QuiverNode(
-                rank=f_rank, is_flavor=True, algebra=f_alg, epsilon=f_eps
+                rank=f_rank,
+                is_flavor=True,
+                algebra=f_alg,
+                epsilon=f_eps,
+                global_form=f_gf,
             )
             quiver_nodes.append(fnode)
             f_idx = len(quiver_nodes) - 1
@@ -1212,6 +1353,8 @@ def t_so_even(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[SO(2N)]` theory.
 
@@ -1223,18 +1366,28 @@ def t_so_even(
         _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
             positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit `2N` validation parameter.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal gauge nodes (`None` / `"SO"` default, `"O+"` for
+            Variant (I), or a per-node sequence/mapping). Defaults to `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal flavor nodes. Defaults to `None`.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
 
     Raises:
-        ValueError: If `rho` or `sigma` is not a valid D-partition of `2N`.
+        ValueError: If `rho` or `sigma` is not a valid D-partition of `2N`, or
+            if `ortho_global_form` / `flavor_global_form` is invalid.
     """
     res_rho, res_sigma = _resolve_t_partitions(
         rho, sigma, _sigma, "SO_even", n=n
     )
     chain = _t_orthosymplectic_full_chain("SO_even", res_rho, res_sigma)
-    return _build_orthosymplectic_quiver(chain)
+    return _build_orthosymplectic_quiver(
+        chain,
+        ortho_global_form=ortho_global_form,
+        flavor_global_form=flavor_global_form,
+    )
 
 
 def t_usp(
@@ -1243,6 +1396,8 @@ def t_usp(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[USp(2N)]` theory.
 
@@ -1255,17 +1410,27 @@ def t_usp(
         _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
             positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit rank validation parameter.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal gauge nodes (`None` / `"SO"` default, `"O+"` for
+            Variant (I), or a per-node sequence/mapping). Defaults to `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal flavor nodes. Defaults to `None`.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
 
     Raises:
-        ValueError: If `rho` is not a valid B-partition of `2N+1` or `sigma` is
-            not a valid C-partition of `2N`.
+        ValueError: If `rho` is not a valid B-partition of `2N+1`, `sigma` is
+            not a valid C-partition of `2N`, or `ortho_global_form` /
+            `flavor_global_form` is invalid.
     """
     res_rho, res_sigma = _resolve_t_partitions(rho, sigma, _sigma, "USp", n=n)
     chain = _t_orthosymplectic_full_chain("USp", res_rho, res_sigma)
-    return _build_orthosymplectic_quiver(chain)
+    return _build_orthosymplectic_quiver(
+        chain,
+        ortho_global_form=ortho_global_form,
+        flavor_global_form=flavor_global_form,
+    )
 
 
 def t_so_odd(
@@ -1274,6 +1439,8 @@ def t_so_odd(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[SO(2N+1)]` theory.
 
@@ -1286,19 +1453,30 @@ def t_so_odd(
         _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
             positional argument for `sigma` when the first argument is `2N+1`.
         n (int | None, optional): Optional explicit rank validation parameter.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal gauge nodes (`None` / `"SO"` default, `"O+"` for
+            Variant (I) required by 3d mirror symmetry, or a per-node
+            sequence/mapping). Defaults to `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal flavor nodes. Defaults to `None`.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
 
     Raises:
-        ValueError: If `rho` is not a valid C-partition of `2N` or `sigma` is
-            not a valid B-partition of `2N+1`.
+        ValueError: If `rho` is not a valid C-partition of `2N`, `sigma` is
+            not a valid B-partition of `2N+1`, or `ortho_global_form` /
+            `flavor_global_form` is invalid.
     """
     res_rho, res_sigma = _resolve_t_partitions(
         rho, sigma, _sigma, "SO_odd", n=n
     )
     chain = _t_orthosymplectic_full_chain("SO_odd", res_rho, res_sigma)
-    return _build_orthosymplectic_quiver(chain)
+    return _build_orthosymplectic_quiver(
+        chain,
+        ortho_global_form=ortho_global_form,
+        flavor_global_form=flavor_global_form,
+    )
 
 
 def t_usp_prime(
@@ -1307,6 +1485,8 @@ def t_usp_prime(
     _sigma: list[int] | tuple[int, ...] | None = None,
     *,
     n: int | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[USp'(2N)]` theory.
 
@@ -1319,18 +1499,28 @@ def t_usp_prime(
         _sigma (list[int] | tuple[int, ...] | None, optional): Legacy third
             positional argument for `sigma` when the first argument is `2N`.
         n (int | None, optional): Optional explicit `2N` validation parameter.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal gauge nodes (`None` / `"SO"` default, `"O+"` for
+            Variant (I), or a per-node sequence/mapping). Defaults to `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal flavor nodes. Defaults to `None`.
 
     Returns:
         Quiver: The constructed orthosymplectic linear quiver.
 
     Raises:
-        ValueError: If `rho` or `sigma` is not a valid C-partition of `2N`.
+        ValueError: If `rho` or `sigma` is not a valid C-partition of `2N`, or
+            if `ortho_global_form` / `flavor_global_form` is invalid.
     """
     res_rho, res_sigma = _resolve_t_partitions(
         rho, sigma, _sigma, "USp_prime", n=n
     )
     chain = _t_orthosymplectic_full_chain("USp_prime", res_rho, res_sigma)
-    return _build_orthosymplectic_quiver(chain)
+    return _build_orthosymplectic_quiver(
+        chain,
+        ortho_global_form=ortho_global_form,
+        flavor_global_form=flavor_global_form,
+    )
 
 
 def _resolve_t_rho_sigma_algebra(
@@ -1437,6 +1627,9 @@ def t_rho_sigma(
     algebra: str = "SU",
     n: int | None = None,
     framed: bool = True,
+    *,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver:
     """Construct the `T_rho^sigma[G]` magnetic quiver for classical `G`.
 
@@ -1463,23 +1656,43 @@ def t_rho_sigma(
         framed (bool, optional): If `True`, retains flavor framing nodes; if
             `False`, returns the unframed quiver via `Quiver.unframe`.
             Defaults to `True`.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal gauge nodes on orthosymplectic families (`None` /
+            `"SO"` default, `"O+"` for Variant (I), or a per-node
+            sequence/mapping). Defaults to `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
+            for orthogonal flavor nodes on orthosymplectic families. Defaults
+            to `None`.
 
     Returns:
         Quiver: The constructed `T_rho^sigma[G]` quiver.
 
     Raises:
-        ValueError: If `algebra`, `rho`, or `sigma` is invalid.
+        ValueError: If `algebra`, `rho`, `sigma`, `ortho_global_form`, or
+            `flavor_global_form` is invalid.
     """
     family, eff_n = _resolve_t_rho_sigma_algebra(algebra, rho, sigma, n)
     arg_rho = eff_n if rho is None else rho
-    dispatch = {
-        "SU": t_su,
-        "SO_even": t_so_even,
-        "USp": t_usp,
-        "SO_odd": t_so_odd,
-        "USp_prime": t_usp_prime,
-    }
-    q = dispatch[family](
-        arg_rho, sigma, n=eff_n if not isinstance(arg_rho, int) else None
-    )
+    eff_kw_n = eff_n if not isinstance(arg_rho, int) else None
+    if family == "SU":
+        if ortho_global_form is not None or flavor_global_form is not None:
+            raise ValueError(
+                "ortho_global_form and flavor_global_form are only supported "
+                "for orthosymplectic T_rho^sigma families, not 'SU'."
+            )
+        q = t_su(arg_rho, sigma, n=eff_kw_n)
+    else:
+        dispatch = {
+            "SO_even": t_so_even,
+            "USp": t_usp,
+            "SO_odd": t_so_odd,
+            "USp_prime": t_usp_prime,
+        }
+        q = dispatch[family](
+            arg_rho,
+            sigma,
+            n=eff_kw_n,
+            ortho_global_form=ortho_global_form,
+            flavor_global_form=flavor_global_form,
+        )
     return q if framed else q.unframe()

@@ -158,13 +158,13 @@ Primary $3\text{d}\ \mathcal{N}=4$ magnetic quiver class subclassing `CoreQuiver
 - **`Quiver.from_string(quiver_str: str, *, strict: bool = False) -> Quiver`** (alias: `Quiver.from_str`)
 - **`Quiver.from_dynkin(algebra: str | tuple[str, int], n: int | None = None, *, affine: bool = True, k: int = 1, unit_ranks: bool = False) -> Quiver`**
 - **`Quiver.from_adjacency(adj_matrix: Sequence[Sequence[Any]], nodes: Sequence[Any], *, strict: bool = False, graph_type: str = "A") -> Quiver`**
-- **`Quiver.t_rho_sigma(rho=None, sigma=None, algebra="SU", n=None, framed=True) -> Quiver`**
+- **`Quiver.t_rho_sigma(rho=None, sigma=None, algebra="SU", n=None, framed=True, *, ortho_global_form=None, flavor_global_form=None) -> Quiver`**
 - **`Quiver.t_su(rho, sigma=None, *, n=None) -> Quiver`**
-- **`Quiver.t_so_even(rho, sigma=None, *, n=None) -> Quiver`**
-- **`Quiver.t_usp(rho, sigma=None, *, n=None) -> Quiver`**
-- **`Quiver.t_so_odd(rho, sigma=None, *, n=None) -> Quiver`**
-- **`Quiver.t_usp_prime(rho, sigma=None, *, n=None) -> Quiver`**
-- **`Quiver.star_quiver(partitions, central_node_type="U", *, algebra=None) -> Quiver`**
+- **`Quiver.t_so_even(rho, sigma=None, *, n=None, ortho_global_form=None, flavor_global_form=None) -> Quiver`**
+- **`Quiver.t_usp(rho, sigma=None, *, n=None, ortho_global_form=None, flavor_global_form=None) -> Quiver`**
+- **`Quiver.t_so_odd(rho, sigma=None, *, n=None, ortho_global_form=None, flavor_global_form=None) -> Quiver`**
+- **`Quiver.t_usp_prime(rho, sigma=None, *, n=None, ortho_global_form=None, flavor_global_form=None) -> Quiver`**
+- **`Quiver.star_quiver(partitions, central_node_type="U", *, algebra=None, ortho_global_form=None, flavor_global_form=None, central_global_form=None, central_discrete_theta=None) -> Quiver`**
 
 #### Physical & Topological Properties and Methods
 
@@ -249,14 +249,18 @@ Construct the untwisted affine Dynkin quiver $k \cdot \mathfrak{g}^{(1)}$ whose 
 
 ```python
 mqtools.star_quiver(
-    partitions: list[list[int]] | Quiver,
+    partitions: Sequence[Sequence[int] | Quiver] | Quiver,
     central_node_type: str = "U",
     *,
     algebra: str | None = None,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> Quiver
 ```
 
-Construct a star-shaped magnetic quiver by gauging the common flavor node of a collection of $T_{\rho^{(a)}}[G]$ tails specified by `partitions`. Supported `central_node_type` (or `algebra`) values are `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"` (`"C"`), `"SO_odd"` (`"B"`), and `"USp_prime"`.
+Construct a star-shaped magnetic quiver by gauging the common flavor node across a sequence of $T_{\rho^{(a)}}[G]$ partitions or pre-constructed tail `Quiver` objects in `partitions`, preserving all `QuiverNode` metadata (`global_form`, `discrete_theta`, `is_rebalancing`), edge charge channels, single-node self-loop matter, `hyperedges`, and `free_hypers`. Supported `central_node_type` (or `algebra`) values include `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"` (`"C"`), `"SO_odd"` (`"B"`), `"USp_prime"`, and explicit group tokens such as `"O+(5)"` or `"Spin(8)"`.
 
 ---
 

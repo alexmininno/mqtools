@@ -563,6 +563,13 @@ class Quiver(CoreQuiver):
         algebra: str = "SU",
         n: int | None = None,
         framed: bool = True,
+        *,
+        ortho_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
+        flavor_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
     ) -> Quiver:
         """Construct a T_rho^sigma[G] magnetic quiver for classical G.
 
@@ -578,17 +585,29 @@ class Quiver(CoreQuiver):
             n (int | None): Optional group parameter N (or 2N / 2N+1).
             framed (bool): If True, retains flavor nodes; if False, unframes
                 the resulting quiver. Defaults to True.
+            ortho_global_form: Global group form for orthogonal gauge nodes on
+                orthosymplectic families (`None` / `"SO"` default, `"O+"` for
+                Variant (I), or a per-node sequence/mapping). Defaults to
+                `None`.
+            flavor_global_form: Global group form for orthogonal flavor nodes
+                on orthosymplectic families. Defaults to `None`.
 
         Returns:
             Quiver: The T_rho^sigma[G] magnetic quiver.
 
         Raises:
-            ValueError: If `algebra` is not recognized.
+            ValueError: If `algebra` or global-form arguments are invalid.
         """
         from .generation.t_rho_sigma import t_rho_sigma as _t_rho_sigma
 
         return _t_rho_sigma(
-            rho=rho, sigma=sigma, algebra=algebra, n=n, framed=framed
+            rho=rho,
+            sigma=sigma,
+            algebra=algebra,
+            n=n,
+            framed=framed,
+            ortho_global_form=ortho_global_form,
+            flavor_global_form=flavor_global_form,
         )
 
     @classmethod
@@ -625,6 +644,12 @@ class Quiver(CoreQuiver):
         _sigma: list[int] | None = None,
         *,
         n: int | None = None,
+        ortho_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
+        flavor_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
     ) -> Quiver:
         """Construct the T_rho^sigma[SO(2n)] magnetic quiver.
 
@@ -636,13 +661,24 @@ class Quiver(CoreQuiver):
             _sigma (list[int] | None): Positional alias for `sigma` when
                 `rho` is a legacy algebra label.
             n (int | None): Optional explicit 2n validation parameter.
+            ortho_global_form: Global group form for orthogonal gauge nodes.
+                Defaults to `None`.
+            flavor_global_form: Global group form for orthogonal flavor nodes.
+                Defaults to `None`.
 
         Returns:
             Quiver: The T_rho^sigma[SO(2n)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_so_even as _t_so_even
 
-        return _t_so_even(rho, sigma, _sigma, n=n)
+        return _t_so_even(
+            rho,
+            sigma,
+            _sigma,
+            n=n,
+            ortho_global_form=ortho_global_form,
+            flavor_global_form=flavor_global_form,
+        )
 
     @classmethod
     def t_usp(
@@ -652,6 +688,12 @@ class Quiver(CoreQuiver):
         _sigma: list[int] | None = None,
         *,
         n: int | None = None,
+        ortho_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
+        flavor_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
     ) -> Quiver:
         """Construct the T_rho^sigma[USp(2n)] magnetic quiver.
 
@@ -663,13 +705,24 @@ class Quiver(CoreQuiver):
             _sigma (list[int] | None): Positional alias for `sigma` when
                 `rho` is a legacy algebra label.
             n (int | None): Optional explicit rank validation parameter.
+            ortho_global_form: Global group form for orthogonal gauge nodes.
+                Defaults to `None`.
+            flavor_global_form: Global group form for orthogonal flavor nodes.
+                Defaults to `None`.
 
         Returns:
             Quiver: The T_rho^sigma[USp(2n)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_usp as _t_usp
 
-        return _t_usp(rho, sigma, _sigma, n=n)
+        return _t_usp(
+            rho,
+            sigma,
+            _sigma,
+            n=n,
+            ortho_global_form=ortho_global_form,
+            flavor_global_form=flavor_global_form,
+        )
 
     @classmethod
     def t_so_odd(
@@ -679,6 +732,12 @@ class Quiver(CoreQuiver):
         _sigma: list[int] | None = None,
         *,
         n: int | None = None,
+        ortho_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
+        flavor_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
     ) -> Quiver:
         """Construct the T_rho^sigma[SO(2n+1)] magnetic quiver.
 
@@ -690,13 +749,24 @@ class Quiver(CoreQuiver):
             _sigma (list[int] | None): Positional alias for `sigma` when
                 `rho` is a legacy algebra label.
             n (int | None): Optional explicit rank validation parameter.
+            ortho_global_form: Global group form for orthogonal gauge nodes.
+                Defaults to `None`.
+            flavor_global_form: Global group form for orthogonal flavor nodes.
+                Defaults to `None`.
 
         Returns:
             Quiver: The T_rho^sigma[SO(2n+1)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_so_odd as _t_so_odd
 
-        return _t_so_odd(rho, sigma, _sigma, n=n)
+        return _t_so_odd(
+            rho,
+            sigma,
+            _sigma,
+            n=n,
+            ortho_global_form=ortho_global_form,
+            flavor_global_form=flavor_global_form,
+        )
 
     @classmethod
     def t_usp_prime(
@@ -706,6 +776,12 @@ class Quiver(CoreQuiver):
         _sigma: list[int] | None = None,
         *,
         n: int | None = None,
+        ortho_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
+        flavor_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
     ) -> Quiver:
         """Construct the T_rho^sigma[USp'(2n)] magnetic quiver.
 
@@ -717,30 +793,58 @@ class Quiver(CoreQuiver):
             _sigma (list[int] | None): Positional alias for `sigma` when
                 `rho` is a legacy algebra label.
             n (int | None): Optional explicit 2n validation parameter.
+            ortho_global_form: Global group form for orthogonal gauge nodes.
+                Defaults to `None`.
+            flavor_global_form: Global group form for orthogonal flavor nodes.
+                Defaults to `None`.
 
         Returns:
             Quiver: The T_rho^sigma[USp'(2n)] magnetic quiver.
         """
         from .generation.t_rho_sigma import t_usp_prime as _t_usp_prime
 
-        return _t_usp_prime(rho, sigma, _sigma, n=n)
+        return _t_usp_prime(
+            rho,
+            sigma,
+            _sigma,
+            n=n,
+            ortho_global_form=ortho_global_form,
+            flavor_global_form=flavor_global_form,
+        )
 
     @classmethod
     def star_quiver(
         cls,
-        partitions: list[list[int]] | Quiver,
+        partitions: Sequence[Sequence[int] | Quiver] | Quiver,
         central_node_type: str = "U",
         *,
         algebra: str | None = None,
+        ortho_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
+        flavor_global_form: (
+            str | Sequence[str | None] | Mapping[int, str | None] | None
+        ) = None,
+        central_global_form: str | None = None,
+        central_discrete_theta: str | int | bool | None = None,
     ) -> Quiver:
         """Construct a star-shaped quiver by gauging T_rho[G] tails.
 
         Args:
-            partitions (list[list[int]] | Quiver): List of partitions defining
+            partitions (Sequence[Sequence[int] | Quiver] | Quiver): Sequence of
+                partitions (or pre-constructed tail `Quiver` objects) defining
                 the T_rho[G] legs attached to the central gauge node.
-            central_node_type (str): Lie algebra type of the central gauge
-                node. Defaults to `"U"`.
+            central_node_type (str): Lie algebra or group type of the central
+                gauge node. Defaults to `"U"`.
             algebra (str | None): Alias for `central_node_type`.
+            ortho_global_form: Global group form forwarded to orthogonal gauge
+                nodes of partition-generated tails. Defaults to `None`.
+            flavor_global_form: Global group form forwarded to orthogonal
+                flavor nodes of partition-generated tails. Defaults to `None`.
+            central_global_form (str | None): Global group form for the central
+                gauge node. Defaults to `None`.
+            central_discrete_theta (str | int | bool | None): Discrete theta
+                angle for the central gauge node. Defaults to `None`.
 
         Returns:
             Quiver: The merged star-shaped magnetic quiver.
@@ -748,7 +852,13 @@ class Quiver(CoreQuiver):
         from .generation.merging import star_quiver as _star_quiver
 
         return _star_quiver(
-            partitions, central_node_type=central_node_type, algebra=algebra
+            partitions,
+            central_node_type=central_node_type,
+            algebra=algebra,
+            ortho_global_form=ortho_global_form,
+            flavor_global_form=flavor_global_form,
+            central_global_form=central_global_form,
+            central_discrete_theta=central_discrete_theta,
         )
 
     def validate_excess(self, strict: bool = False) -> bool:
