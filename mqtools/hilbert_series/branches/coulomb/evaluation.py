@@ -54,7 +54,6 @@ from .utils import (
     _resolve_per_node_max_flux,
     _select_auto_decoupling_node,
     _u1_decoupling_lacing_weights,
-    estimate_hs_complexity,
     get_best_cut_vertex,
     local_monopole_dim_2x,
     prefactor_series_2x,
@@ -159,6 +158,139 @@ def _compute_dp_bits_and_frontier(
             max_frontier_bits = step_bits
 
     return bits_arr, max_frontier_bits
+
+
+def _should_use_dfs_from_active(
+    num_nodes: int,
+    num_peeled: int,
+    peel_parent: np.ndarray,
+    num_fluxes: np.ndarray,
+    active_nf: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    max_frontier_bits: int,
+    force_dfs: bool,
+    dp_width_threshold: int,
+    dp_state_threshold: int,
+    keep_node_flux: int = -1,
+    is_branch: bool = False,
+) -> bool:
+    """Decide DP vs. DFS routing from conformal-dimension-pruned flux counts.
+
+    Routes to DFS whenever `force_dfs` is True, packed frontier keys exceed
+    62 bits, any peeled parent's dense transfer table exceeds
+    `dp_state_threshold`, active core cutwidth exceeds `dp_width_threshold`,
+    or the product of pruned active flux counts across the frontier exceeds
+    `dp_state_threshold`.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver or branch.
+        num_peeled (int): Number of degree-1 peeled prefix nodes.
+        peel_parent (np.ndarray): Parent indices of peeled nodes.
+        num_fluxes (np.ndarray): Raw Weyl-chamber flux counts per node.
+        active_nf (np.ndarray): Pruned flux counts (`min_tot <= order_2x`).
+        edge_u (np.ndarray): Source gauge node indices for each edge.
+        edge_v (np.ndarray): Target gauge node indices for each edge.
+        max_frontier_bits (int): Peak bit width of packed DP frontier keys.
+        force_dfs (bool): Whether DFS is explicitly forced.
+        dp_width_threshold (int): Maximum frontier cutwidth before DFS.
+        dp_state_threshold (int): Maximum DP state count before DFS.
+        keep_node_flux (int, optional): Retained cut-vertex index in branch
+            mode. Defaults to `-1`.
+        is_branch (bool, optional): Whether evaluating a cut-vertex branch.
+            Defaults to `False`.
+
+    Returns:
+        bool: `True` to dispatch to DFS, `False` to dispatch to DP.
+    """
+    if force_dfs or max_frontier_bits > 62:
+        return True
+    if num_nodes <= 1:
+        return False
+
+    for v in range(num_peeled):
+        p = int(peel_parent[v])
+        if p >= 0 and int(num_fluxes[p]) > dp_state_threshold:
+            return True
+    if (
+        is_branch
+        and keep_node_flux >= 0
+        and int(num_fluxes[keep_node_flux]) > dp_state_threshold
+    ):
+        return True
+
+    num_edges = len(edge_u)
+    max_width = 1 if (num_peeled > 0 and num_nodes > 1) else 0
+    max_active_states = 0
+    est_dp_trans = 0
+    prod_core = 1
+    for i in range(num_peeled, num_nodes):
+        ai = max(1, int(active_nf[i]))
+        prev_states = max(1, max_active_states) if i > num_peeled else 1
+        est_dp_trans += prev_states * ai
+        prod_core *= ai
+        width = 0
+        step_states = 1
+        for j in range(num_peeled, i + 1):
+            keep_j = is_branch and j == keep_node_flux
+            if not keep_j:
+                for e_idx in range(num_edges):
+                    u_e = int(edge_u[e_idx])
+                    v_e = int(edge_v[e_idx])
+                    if (u_e == j and v_e > i) or (v_e == j and u_e > i):
+                        keep_j = True
+                        break
+            if keep_j:
+                width += 1
+                step_states *= max(1, int(active_nf[j]))
+        if width > max_width:
+            max_width = width
+        if width > 0 and step_states > max_active_states:
+            max_active_states = step_states
+
+    if max_width > dp_width_threshold:
+        return True
+
+    if num_peeled < num_nodes - 1:
+        eff_cyclic_limit = (
+            min(dp_state_threshold, 32768)
+            if dp_state_threshold == 1000000
+            else dp_state_threshold
+        )
+        if max_active_states > eff_cyclic_limit:
+            return True
+        if num_nodes - num_peeled >= 3 and prod_core <= 4 * est_dp_trans:
+            return True
+
+    return max_active_states > dp_state_threshold
+
+
+def _select_effective_cpus(num_cpus: int, active_nf: np.ndarray) -> int:
+    """Select thread count avoiding multi-thread buffer overhead on tiny sums.
+
+    Falls back to single-threaded execution (`1`) when the total active
+    monopole product across all nodes is `< 512` and every node has `< 32`
+    active fluxes, avoiding OpenMP barrier and thread-local buffer overhead.
+
+    Args:
+        num_cpus (int): Requested parallel CPU thread count.
+        active_nf (np.ndarray): Pruned active flux counts per node.
+
+    Returns:
+        int: Effective `num_cpus` (`1` or `num_cpus`).
+    """
+    if num_cpus <= 1:
+        return 1
+    prod_active = 1
+    max_a = 0
+    for c in active_nf:
+        ci = int(c)
+        if ci > max_a:
+            max_a = ci
+        prod_active *= max(1, ci)
+        if prod_active >= 512 or max_a >= 32:
+            return int(num_cpus)
+    return 1
 
 
 def _resolve_refined_set(
@@ -1514,15 +1646,6 @@ def _evaluate_hs_coulomb(
     edge_w = np.array(edge_w, dtype=np.int32)
     edge_t = np.array(edge_t, dtype=np.int32)
 
-    use_dfs = estimate_hs_complexity(
-        quiver,
-        max_flux_map,
-        force_dfs,
-        decoupling_node,
-        dp_width_threshold,
-        dp_state_threshold,
-    )
-
     if isinstance(refined, set) and is_branch_eval:
         refined_set = refined & set(gauge_nodes)
         is_refined = True
@@ -2198,15 +2321,25 @@ def _evaluate_hs_coulomb(
     )
 
     max_req_e2 = 0
+    active_nf = np.zeros(num_nodes, dtype=np.int32)
     for i, u in enumerate(gauge_nodes):
         if is_branch_eval and u == cut_vertex:
+            cnt_cv = 0
+            for f_idx in range(num_fluxes[i]):
+                if int(min_tot[i, f_idx]) <= order_2x:
+                    cnt_cv += 1
+            active_nf[i] = cnt_cv
             continue
+        cnt_i = 0
         for f_idx in range(num_fluxes[i]):
             mt = int(min_tot[i, f_idx])
             if mt <= order_2x:
+                cnt_i += 1
                 req_e2 = min(eff_order_2x, order_2x - mt)
                 if req_e2 > max_req_e2:
                     max_req_e2 = req_e2
+        active_nf[i] = cnt_i
+    eff_cpus = _select_effective_cpus(num_cpus, active_nf)
     coeff_size = (eff_order_2x + 1) if multi_hyperedges else (max_req_e2 + 1)
     coeff_arr = np.zeros(
         (num_nodes, max_fluxes_per_node, coeff_size), dtype=np.int64
@@ -2287,9 +2420,25 @@ def _evaluate_hs_coulomb(
             keep_node_flux=keep_node_flux,
             is_branch=True,
         )
-        if max_frontier_bits > 62 or use_dfs:
-            if num_cpus > 1:
-                numba.set_num_threads(num_cpus)
+        use_dfs = _should_use_dfs_from_active(
+            num_nodes=num_nodes,
+            num_peeled=int(_num_peeled),
+            peel_parent=_peel_parent,
+            num_fluxes=num_fluxes,
+            active_nf=active_nf,
+            edge_u=edge_u,
+            edge_v=edge_v,
+            max_frontier_bits=max_frontier_bits,
+            force_dfs=force_dfs,
+            dp_width_threshold=dp_width_threshold,
+            dp_state_threshold=dp_state_threshold,
+            keep_node_flux=keep_node_flux,
+            is_branch=True,
+        )
+        if use_dfs:
+            if eff_cpus > 1:
+                if numba.get_num_threads() != eff_cpus:
+                    numba.set_num_threads(eff_cpus)
                 return compute_dfs_parallel_numba_branch(
                     num_nodes,
                     order_2x,
@@ -2306,7 +2455,7 @@ def _evaluate_hs_coulomb(
                     is_doubled,
                     keep_node_flux=keep_node_flux,
                     max_cv_shift=max_cv_shift,
-                    num_cpus=num_cpus,
+                    num_cpus=eff_cpus,
                     cv_shifts=cv_shifts,
                 )
             return compute_dfs_numba_branch(
@@ -2346,7 +2495,7 @@ def _evaluate_hs_coulomb(
                 bits_arr,
                 keep_node_flux=keep_node_flux,
                 max_cv_shift=max_cv_shift,
-                num_cpus=num_cpus,
+                num_cpus=eff_cpus,
                 cv_shifts=cv_shifts,
             )
 
@@ -2373,41 +2522,6 @@ def _evaluate_hs_coulomb(
                 is_branch_eval=False,
                 is_refined=False,
             )
-        elif use_dfs:
-            if num_cpus > 1:
-                numba.set_num_threads(num_cpus)
-                total_res = compute_dfs_parallel_numba(
-                    num_nodes,
-                    order_2x,
-                    ranks,
-                    num_fluxes,
-                    flux_arr,
-                    dim2_arr,
-                    coeff_arr,
-                    edge_u,
-                    edge_v,
-                    edge_w,
-                    edge_t,
-                    offset,
-                    is_doubled,
-                    num_cpus=num_cpus,
-                )
-            else:
-                total_res = compute_dfs_numba(
-                    num_nodes,
-                    order_2x,
-                    ranks,
-                    num_fluxes,
-                    flux_arr,
-                    dim2_arr,
-                    coeff_arr,
-                    edge_u,
-                    edge_v,
-                    edge_w,
-                    edge_t,
-                    offset,
-                    is_doubled,
-                )
         else:
             bits_arr, max_frontier_bits = _compute_dp_bits_and_frontier(
                 num_nodes,
@@ -2417,10 +2531,25 @@ def _evaluate_hs_coulomb(
                 keep_node_flux=-1,
                 is_branch=False,
             )
-
-            if max_frontier_bits > 62:
-                if num_cpus > 1:
-                    numba.set_num_threads(num_cpus)
+            use_dfs = _should_use_dfs_from_active(
+                num_nodes=num_nodes,
+                num_peeled=int(_num_peeled),
+                peel_parent=_peel_parent,
+                num_fluxes=num_fluxes,
+                active_nf=active_nf,
+                edge_u=edge_u,
+                edge_v=edge_v,
+                max_frontier_bits=max_frontier_bits,
+                force_dfs=force_dfs,
+                dp_width_threshold=dp_width_threshold,
+                dp_state_threshold=dp_state_threshold,
+                keep_node_flux=-1,
+                is_branch=False,
+            )
+            if use_dfs:
+                if eff_cpus > 1:
+                    if numba.get_num_threads() != eff_cpus:
+                        numba.set_num_threads(eff_cpus)
                     total_res = compute_dfs_parallel_numba(
                         num_nodes,
                         order_2x,
@@ -2435,7 +2564,7 @@ def _evaluate_hs_coulomb(
                         edge_t,
                         offset,
                         is_doubled,
-                        num_cpus=num_cpus,
+                        num_cpus=eff_cpus,
                     )
                 else:
                     total_res = compute_dfs_numba(
@@ -2470,7 +2599,7 @@ def _evaluate_hs_coulomb(
                     is_doubled,
                     max_mem_gb,
                     bits_arr,
-                    num_cpus=num_cpus,
+                    num_cpus=eff_cpus,
                 )
 
     if is_refined:
@@ -2523,8 +2652,9 @@ def _evaluate_hs_coulomb(
                 weight_offsets=weight_offsets,
             )
         elif is_branch_eval:
-            if num_cpus > 1:
-                numba.set_num_threads(num_cpus)
+            if eff_cpus > 1:
+                if numba.get_num_threads() != eff_cpus:
+                    numba.set_num_threads(eff_cpus)
                 res_dict = compute_dfs_parallel_refined_numba_branch(
                     num_nodes,
                     order_2x,
@@ -2543,7 +2673,7 @@ def _evaluate_hs_coulomb(
                     is_doubled,
                     keep_node_flux,
                     max_cv_shift,
-                    num_cpus=num_cpus,
+                    num_cpus=eff_cpus,
                     cv_shifts=cv_shifts,
                 )
             else:
@@ -2568,8 +2698,9 @@ def _evaluate_hs_coulomb(
                     cv_shifts=cv_shifts,
                 )
         else:
-            if num_cpus > 1:
-                numba.set_num_threads(num_cpus)
+            if eff_cpus > 1:
+                if numba.get_num_threads() != eff_cpus:
+                    numba.set_num_threads(eff_cpus)
                 res_dict = compute_dfs_parallel_refined_numba(
                     num_nodes,
                     order_2x,
@@ -2586,7 +2717,7 @@ def _evaluate_hs_coulomb(
                     weight_shifts[:-1],
                     weight_offsets,
                     is_doubled,
-                    num_cpus=num_cpus,
+                    num_cpus=eff_cpus,
                 )
             else:
                 res_dict = compute_dfs_refined_numba(
@@ -4148,9 +4279,9 @@ def _evaluate_hs_twisted_element(
                                             )
                                         )
                                         if ri_total != 0:
-                                            dec_rhs_exps[
-                                                min(cycles[i_c])
-                                            ] = sp.Rational(-ri_total, r0_total)
+                                            dec_rhs_exps[min(cycles[i_c])] = (
+                                                sp.Rational(-ri_total, r0_total)
+                                            )
 
                         cv_rep_min = min(cycles[best_cv_idx])
                         n_ref_cv = sum(
@@ -4195,9 +4326,7 @@ def _evaluate_hs_twisted_element(
                                     req_cv_ord // cyc_len,
                                     cv_alg,
                                     cv_n,
-                                    parity_eta=_node_parity_eta(
-                                        cv_rep_node, m
-                                    ),
+                                    parity_eta=_node_parity_eta(cv_rep_node, m),
                                 )
                             else:
                                 p_dict = prefactor_series_2x(
@@ -4206,9 +4335,7 @@ def _evaluate_hs_twisted_element(
                                     cv_alg,
                                     cv_n,
                                     global_form=cv_gf,
-                                    parity_eta=_node_parity_eta(
-                                        cv_rep_node, m
-                                    ),
+                                    parity_eta=_node_parity_eta(cv_rep_node, m),
                                 )
                             p_scaled = {
                                 e_pow * cyc_len: c_coeff
@@ -4234,9 +4361,7 @@ def _evaluate_hs_twisted_element(
                                     c_pref_int = int(c_pref)
                                     if c_pref_int == 0:
                                         continue
-                                    tot_deg_2x = (
-                                        int(deg_p_2x) + int(e2) + delta
-                                    )
+                                    tot_deg_2x = int(deg_p_2x) + int(e2) + delta
                                     if 0 <= tot_deg_2x <= max_power_2x:
                                         bucket = deg_buckets.setdefault(
                                             tot_deg_2x, {}
@@ -4273,9 +4398,7 @@ def _evaluate_hs_twisted_element(
                             fixed_buckets: dict[
                                 int, dict[tuple[tuple[int, int], ...], int]
                             ] = {
-                                d: dict(b)
-                                for d, b in deg_buckets.items()
-                                if b
+                                d: dict(b) for d, b in deg_buckets.items() if b
                             }
                             for d, b in deg_buckets.items():
                                 if not b:
@@ -4446,9 +4569,7 @@ def _evaluate_hs_twisted_element(
                         for e in range(order_2x + 1):
                             if final_res[e] != 0:
                                 power = (
-                                    e
-                                    if double_charge
-                                    else sp.Rational(e, 2)
+                                    e if double_charge else sp.Rational(e, 2)
                                 )
                                 ans += sp.Rational(
                                     int(final_res[e]), pin_div
@@ -5108,9 +5229,7 @@ def _evaluate_hs_twisted_element(
                 if c != 0:
                     power = e if double_charge else sp.Rational(e, 2)
                     terms_to_add.append(
-                        sp.Rational(int(c), pin_div)
-                        * term_z
-                        * (t_sym**power)
+                        sp.Rational(int(c), pin_div) * term_z * (t_sym**power)
                     )
 
         res_dict.clear()

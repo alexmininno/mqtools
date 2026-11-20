@@ -508,7 +508,7 @@ mqtools.estimate_hs_complexity(
 ) -> bool
 ```
 
-Estimates and prints the lattice state-space complexity of a Coulomb branch calculation (identifying the optimal solver among cut-vertex factorization, treewidth dynamic programming, and brute-force DFS) and returns `True` if the estimated complexity is within the DP state threshold.
+Evaluates the active-frontier cutwidth, unpruned Weyl-chamber state count, and 64-bit packed key width after bottom-up degree-1 leaf peeling, returning `True` when the solver routes to Depth-First Search (DFS) and `False` when it routes to Dynamic Programming (DP). Both the DP and DFS Numba kernels support multi-threaded execution via `num_cpus > 1`.
 
 ---
 

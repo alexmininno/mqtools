@@ -2740,7 +2740,8 @@ def compute_dp_numba_branch(
     if num_cpus > 1:
         import numba
 
-        numba.set_num_threads(num_cpus)
+        if numba.get_num_threads() != num_cpus:
+            numba.set_num_threads(num_cpus)
         out_keys, out_vals, is_multi = _dp_core_engine_parallel_numba(
             num_nodes,
             order_2x,
@@ -2853,7 +2854,8 @@ def compute_dp_numba(
     if num_cpus > 1:
         import numba
 
-        numba.set_num_threads(num_cpus)
+        if numba.get_num_threads() != num_cpus:
+            numba.set_num_threads(num_cpus)
         _, res_2d, is_multi = _dp_core_engine_parallel_numba(
             num_nodes,
             order_2x,

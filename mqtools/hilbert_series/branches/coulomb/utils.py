@@ -318,17 +318,13 @@ def _exceptional_full_fund_weights_scaled(
         tuple[tuple[int | sp.Expr, ...], int]: Pair
         `(scaled_full_weights, scale_denom)`.
     """
-    m_clean = [
-        int(x) if isinstance(x, (int, np.integer)) else x for x in m_vec
-    ]
+    m_clean = [int(x) if isinstance(x, (int, np.integer)) else x for x in m_vec]
     if algebra == "E6":
         if not m_clean:
             return (0,) * 27, 3
         _, det_a, w_scaled, _ = _exceptional_e_data("E6")
         return (
-            tuple(
-                sum(c[k] * m_clean[k] for k in range(6)) for c in w_scaled
-            ),
+            tuple(sum(c[k] * m_clean[k] for k in range(6)) for c in w_scaled),
             det_a,
         )
     if algebra == "E7":
@@ -541,9 +537,7 @@ def _validate_node_ad_dirac_quantization(quiver: Any, u: int) -> None:
         charges_he = he.get("charges", (1,) * len(nodes_he))
         reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
         z2_charge = 0
-        for u_a, q_a, rep_a in zip(
-            nodes_he, charges_he, reps_he, strict=False
-        ):
+        for u_a, q_a, rep_a in zip(nodes_he, charges_he, reps_he, strict=False):
             if u_a == u and _canonicalize_hyperedge_rep(rep_a) in (
                 "fundamental",
                 "antifundamental",
@@ -1278,10 +1272,7 @@ def delta_contribution(
                         if rep == "symmetric":
                             self_sum += sum(abs(2 * x) for x in w_sc)
                         total += (
-                            sp.Rational(1, 2 * sc_den)
-                            * w
-                            * q_abs_s
-                            * self_sum
+                            sp.Rational(1, 2 * sc_den) * w * q_abs_s * self_sum
                         )
                 elif abs(q_self) > 1 or rep in (
                     "fundamental",
@@ -2574,6 +2565,112 @@ def _u1_decoupling_lacing_weights(quiver, target_node: int) -> dict[int, int]:
     return {}
 
 
+def _count_weyl_chamber_fluxes(
+    algebra: str,
+    flux_len: int,
+    mf_u: int,
+    half_integer: bool = False,
+    n_val: int | None = None,
+    fix_last_zero: bool = False,
+    doubled_even: bool = False,
+    global_form: str | None = None,
+    fix_any_zero: bool = False,
+) -> int:
+    """Count dominant Weyl-chamber magnetic flux tuples without allocation.
+
+    Uses closed-form binomial formulas for standard classical and `G_2`
+    lattices when `half_integer=False` and `fix_any_zero=False`, falling back
+    to `len(_generate_weyl_chamber_fluxes(...))` for constrained or
+    exceptional lattices.
+
+    Args:
+        algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, `"SO"`,
+            `"O"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
+        flux_len (int): Number of flux components (`N` for `"SU"`, Cartan
+            rank otherwise).
+        mf_u (int): Non-negative integer magnetic flux bound per coordinate.
+        half_integer (bool, optional): Whether fluxes lie in doubled
+            coordinates (`2 * m_a`). Defaults to `False`.
+        n_val (int | None, optional): Fundamental dimension `N` for `"SO"`
+            nodes. Defaults to `None`.
+        fix_last_zero (bool, optional): Whether `m[-1] == 0` is enforced.
+            Defaults to `False`.
+        doubled_even (bool, optional): Whether `half_integer=True` enumerates
+            doubled even integers. Defaults to `False`.
+        global_form (str | None, optional): Global group form (`"Spin"`,
+            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, or `None`).
+            Defaults to `None`.
+        fix_any_zero (bool, optional): Whether `0 in m` is enforced. Defaults
+            to `False`.
+
+    Returns:
+        int: Exact cardinality of `_generate_weyl_chamber_fluxes(...)`.
+    """
+    if flux_len <= 0:
+        return 0 if (half_integer and not doubled_even) else 1
+    if mf_u < 0:
+        return 0
+
+    if not half_integer and not fix_any_zero:
+        if algebra == "U":
+            if fix_last_zero:
+                return (
+                    1
+                    if flux_len == 1
+                    else math.comb(mf_u + flux_len - 1, flux_len - 1)
+                )
+            return math.comb(2 * mf_u + flux_len, flux_len)
+
+        is_disc_ortho = algebra in _DISCONNECTED_ORTHO_FORMS or (
+            algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS
+        )
+        eff_alg = "SO" if algebra in _DISCONNECTED_ORTHO_FORMS else algebra
+        if eff_alg in ("USp", "SO") and global_form not in (
+            "Spin",
+            "Pin+",
+            "Pin-",
+        ):
+            if (
+                eff_alg == "USp"
+                or is_disc_ortho
+                or (n_val is not None and n_val % 2 == 1)
+            ):
+                if fix_last_zero:
+                    return (
+                        1
+                        if flux_len == 1
+                        else math.comb(mf_u + flux_len - 1, flux_len - 1)
+                    )
+                return math.comb(mf_u + flux_len, flux_len)
+            if flux_len == 1:
+                return 1 if fix_last_zero else 2 * mf_u + 1
+            if fix_last_zero:
+                return math.comb(mf_u + flux_len - 1, flux_len - 1)
+            return sum(
+                (2 * k + 1) * math.comb(mf_u - k + flux_len - 2, flux_len - 2)
+                for k in range(mf_u + 1)
+            )
+
+        if algebra == "G2":
+            return (
+                (mf_u + 1) if fix_last_zero else ((mf_u + 1) * (mf_u + 2)) // 2
+            )
+
+    return len(
+        _generate_weyl_chamber_fluxes(
+            algebra=algebra,
+            flux_len=flux_len,
+            mf_u=mf_u,
+            half_integer=half_integer,
+            n_val=n_val,
+            fix_last_zero=fix_last_zero,
+            doubled_even=doubled_even,
+            global_form=global_form,
+            fix_any_zero=fix_any_zero,
+        )
+    )
+
+
 def estimate_hs_complexity(
     quiver,
     max_flux: int | dict[int, int] | None = 10,
@@ -2582,9 +2679,12 @@ def estimate_hs_complexity(
     dp_width_threshold: int = 5,
     dp_state_threshold: int = 1000000,
 ) -> bool:
-    """Estimates whether Coulomb Branch HS computation will use DFS or DP.
+    """Estimate whether unpruned Coulomb-branch routing selects DFS over DP.
 
-    DFS is parallelizable, whereas DP is non-parallelizable.
+    Evaluates the active-frontier cutwidth, unpruned Weyl-box state estimate,
+    and 64-bit packed key width after bottom-up degree-1 leaf peeling. Both
+    the DP and DFS Numba kernels support multi-threaded execution via
+    `num_cpus > 1`.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -2593,14 +2693,14 @@ def estimate_hs_complexity(
         force_dfs (bool): If True, forces depth-first search summation.
             Defaults to False.
         decoupling_node (int | bool | None): Gauge node index or flag for
-            decoupling the overall U(1) factor. Defaults to None.
+            decoupling the overall `U(1)` factor. Defaults to None.
         dp_width_threshold (int): Maximum cutwidth before switching to DFS.
             Defaults to 5.
         dp_state_threshold (int): Maximum state count before switching to DFS.
             Defaults to 1000000.
 
     Returns:
-        bool: True if it will use DFS, False if it will use DP.
+        bool: `True` if routing selects DFS, `False` if routing selects DP.
     """
     if force_dfs:
         return True
@@ -2669,7 +2769,7 @@ def estimate_hs_complexity(
         flux_len = node_u.N if algebra == "SU" else rank
         mf_u = flux_bound_map.get(u, 10)
         n_val = getattr(node_u, "N", 2 * rank) if algebra == "SO" else None
-        f_list = _generate_weyl_chamber_fluxes(
+        nf = _count_weyl_chamber_fluxes(
             algebra=algebra,
             flux_len=flux_len,
             mf_u=mf_u,
@@ -2678,7 +2778,6 @@ def estimate_hs_complexity(
             fix_last_zero=(node_to_fix != -1 and i == node_to_fix),
             global_form=getattr(node_u, "global_form", None),
         )
-        nf = len(f_list)
         num_fluxes.append(nf)
         bits_arr.append(int(np.ceil(np.log2(max(nf + 1, 2)))))
 
