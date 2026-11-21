@@ -33,8 +33,9 @@
 #    - **Phase 2 (Active-Frontier State Elimination)**: For cyclic cores and
 #      multi-branch hubs, the transition space
 #      $|\mathcal{S}_{i-1}| \times |\Gamma_i|$ is partitioned across worker
-#      threads, each accumulating into a thread-local state dictionary before
-#      deterministic 4-limb base-$2^{26}$ carry-propagated reduction.
+#      threads, each accumulating into a thread-local contiguous flat slab
+#      before deterministic 1-limb or 4-limb base-$2^{26}$ carry-propagated
+#      reduction.
 #    - Applies both to **full-quiver DP** (`compute_dp_numba`) and **cut-vertex
 #      branch DP** (`compute_dp_numba_branch`).
 # 2. **Parallel Depth-First Search (`compute_dfs_parallel_*`)**:

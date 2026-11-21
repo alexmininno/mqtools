@@ -10,7 +10,7 @@ When `num_cpus > 1` is passed to [`hilbert_series`](../reference/hilbert_series.
 
 1. **Parallel Dynamic Programming (`_dp_core_engine_parallel_numba`)**:
    - **Phase 1 (Leaf-Peeling Transfer Matrices)**: For each degree-$1$ leaf node $u$ peeled into its parent $v$, the parent magnetic flux lattice $\Gamma_v$ is partitioned cyclically across `numba.prange` worker threads using thread-local accumulation buffers.
-   - **Phase 2 (Active-Frontier State Elimination)**: For cyclic cores and multi-branch hubs, the state transition space $|\mathcal{S}_{i-1}| \times |\Gamma_i|$ is partitioned across worker threads, each accumulating into a thread-local state dictionary before exact 4-limb base-$2^{26}$ carry-propagated reduction.
+   - **Phase 2 (Active-Frontier State Elimination)**: For cyclic cores and multi-branch hubs, the state transition space $|\mathcal{S}_{i-1}| \times |\Gamma_i|$ is partitioned across worker threads, each accumulating into a thread-local contiguous flat slab before exact 1-limb or 4-limb base-$2^{26}$ carry-propagated reduction.
    - Applies to both **full-quiver DP** (`compute_dp_numba`) and **cut-vertex branch DP** (`compute_dp_numba_branch`).
 2. **Parallel Depth-First Search (`compute_dfs_parallel_*`)**:
    - **3-Level Flux Task Decomposition**: When the top two nodes have fewer than $\max(16, 8 \times \text{num\_cpus})$ flux pairs (such as when node $0$ is gauge-fixed to a single zero-flux state $|\Gamma_0| = 1$), tasks decompose across three levels $(f_0, f_1, f_2)$ so all worker threads remain saturated.
