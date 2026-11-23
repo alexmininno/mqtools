@@ -1,21 +1,31 @@
 # Configuration, Symbolic Variables & Display Protocols
 
-This guide covers the global conventions used across `mqtools`: root namespace hoisting, positive SymPy fugacity instantiation (`symbols` and `var`), dual plain-text and rich Jupyter display protocols (`__repr__`, `__str__`, `_repr_html_`, `_repr_latex_`), and the three-tier diagnostic warning system (`MqtoolsWarning`, `mute_warnings`, and `set_warnings`).
+This guide covers the global conventions used across `mqtools`: root namespace hoisting, positive SymPy fugacity instantiation (`symbols` and `var`), dual plain-text and rich Jupyter display protocols (`__repr__`, `__str__`, `_repr_html_`, `_repr_latex_`), headless Matplotlib output controls, and the three-tier diagnostic warning system (`MqtoolsWarning`, `mute_warnings`, and `set_warnings`).
 
 ---
 
 ## 1. Root Namespace Hoisting
 
-Every public class and function in `mqtools` is hoisted to `mqtools/__init__.py`. You do not need to memorize internal submodule paths (`mqtools.hilbert_series.branches.coulomb`, `mqtools.liealgebras.branching`, etc.); a single top-level import exposes the entire API:
+Every public class, function, warning, and constant in `mqtools` is hoisted to `mqtools/__init__.py`. You do not need to memorize internal submodule paths (`mqtools.hilbert_series.branches.coulomb`, `mqtools.liealgebras.branching_rules`, etc.); a single top-level import exposes the entire API:
 
 ```python
 import mqtools as mq
+from mqtools import RootSpace, t_su
 
-# Or import specific constructors and evaluators directly:
-from mqtools import Quiver, RootSpace, hilbert_series_coulomb_branch, t_su
+
+print(
+    "T[SU(2)] dim_CB:",
+    t_su(2).dim_cb,
+    "| E6 rank:",
+    mq.rank_of(RootSpace("E6")),
+)
 ```
 
-All `236` exported symbols (`51` classes and `185` functions) are cataloged with their exact call signatures in [`docs/llms.txt`](../llms.txt).
+```text
+T[SU(2)] dim_CB: 1 | E6 rank: 6
+```
+
+All `237` public Python symbols (`51` classes, `185` functions, and `EXCEPTIONAL_ORBITS`) together with all public methods and properties of the `50` domain classes are cataloged in [`docs/llms.txt`](../llms.txt).
 
 ---
 
@@ -28,11 +38,17 @@ To enforce consistent branch-cut simplifications on the positive real torus $(\m
 ```python
 import mqtools as mq
 
+
 t = mq.symbols("t")
 z1, z2 = mq.symbols("z1 z2")
 x0, x1, x2 = mq.var("x0:3")
 
-print("Symbols:", (t, z1, z2), "positive:", (t.is_positive, z1.is_positive, z2.is_positive))
+print(
+    "Symbols:",
+    (t, z1, z2),
+    "positive:",
+    (t.is_positive, z1.is_positive, z2.is_positive),
+)
 print("Range slice:", (x0, x1, x2))
 ```
 
@@ -52,14 +68,15 @@ Core `mqtools` domain objects implement complementary display methods so that te
 
 | Class | `repr(obj)` | `str(obj)` / `print(obj)` | Jupyter Rich Display |
 | :--- | :--- | :--- | :--- |
-| `Quiver` | Single-line node/edge/dimension summary | Two-line ASCII quiver chain + moduli dimensions and node excesses | `_repr_html_()`: HTML table of node IDs, labels, roles, Cartan ranks $r_i$, dimensions $N_i$, excesses $e_i$, and incident edges |
-| `SeriesResult` | `SeriesResult(expr=..., order=...)` | Plain-text polynomial / rational expression | `_repr_latex_()`: MathJax-typeset polynomial in ascending powers of $t$ (or rational Padé fraction) |
+| [`Quiver`](../reference/quiver.md) | Single-line node/edge/dimension summary | Two-line ASCII quiver chain + moduli dimensions and node excesses | `_repr_html_()`: HTML table of node IDs, labels, roles, Cartan ranks $r_i$, dimensions $N_i$, excesses $e_i$, and incident edges |
+| [`SeriesResult`](../reference/series_result.md) | `SeriesResult(expr=..., order=...)` | Plain-text polynomial / rational expression | `_repr_latex_()`: MathJax-typeset polynomial in ascending powers of $t$ (or rational Padé fraction) |
 | `Representation` / `RepSum` | Dynkin label / direct-sum string | Dynkin label string `[a_1, ..., a_r] (dim)` | `_repr_latex_()`: Typeset highest-weight and dimension decomposition $\bigoplus_i m_i [a_1,\dots,a_r]_{(\dim)}$ |
 | `SymmetryGroup` / `SubgroupList` | Group isomorphism name, order, and disjoint cycles | Multi-line summary via `.summary()` | `_repr_html_()`: HTML table of permutation cycle elements and orders |
 | `SubtractionMatchList` | List of `SubtractionMatch` summaries | Multi-line table of slice names, mappings, and target dimensions | `_repr_html_()`: HTML table of available quiver subtractions or deformations |
 
 ```python
 import mqtools as mq
+
 
 q = mq.t_su(3)
 print("repr(q):", repr(q))
@@ -86,7 +103,9 @@ Plotting functions such as `mq.plot_quiver`, `mq.plot_quivers`, `RootSpace.plot_
 - `return_fig` (`bool`, default `False`): Returns the `matplotlib.figure.Figure` object for further customization.
 
 ```python
+import matplotlib.pyplot as plt
 import mqtools as mq
+
 
 q = mq.affine_dynkin_quiver("E6")
 fig = mq.plot_quiver(
@@ -96,6 +115,12 @@ fig = mq.plot_quiver(
     show=False,
     return_fig=True,
 )
+print("Figure:", type(fig).__name__, "| axes:", len(fig.axes))
+plt.close(fig)
+```
+
+```text
+Figure: Figure | axes: 1
 ```
 
 ---
@@ -109,11 +134,13 @@ Physical evaluators in `mqtools` validate whether a requested quantity is well-d
 
 `MqtoolsWarning` is a subclass of Python's built-in `UserWarning` and can be controlled at three granularity levels without affecting return values (`None`, `SeriesResult`, etc.) or masking warnings from external libraries:
 
-### Level 1: Per-Call `warn=False` Keyword
+### 5.1 Per-Call `warn=False` Keyword
+
 Every moduli-space dimension, Hilbert series, plethystic, and deformation function accepts `warn=False`:
 
 ```python
 import mqtools as mq
+
 
 q_g2 = mq.affine_dynkin_quiver("G2")
 print("dim_hb with warn=False:", mq.dim_hb(q_g2, warn=False))
@@ -123,11 +150,13 @@ print("dim_hb with warn=False:", mq.dim_hb(q_g2, warn=False))
 dim_hb with warn=False: None
 ```
 
-### Level 2: Scoped Context Manager `mute_warnings()`
+### 5.2 Scoped Context Manager `mute_warnings()`
+
 Use `with mq.mute_warnings():` to silence all `MqtoolsWarning` diagnostics inside a `with` block and restore the previous state upon exit:
 
 ```python
 import mqtools as mq
+
 
 q_g2 = mq.affine_dynkin_quiver("G2")
 with mq.mute_warnings():
@@ -140,16 +169,26 @@ print("Scoped results:", d_hb, hs_hb)
 Scoped results: None None
 ```
 
-### Level 3: Session-Wide Toggle `set_warnings(enabled)`
+### 5.3 Session-Wide Toggle `set_warnings(enabled)`
+
 In large-scale catalog scans or automated test pipelines, disable diagnostic warnings across the entire Python session via `mq.set_warnings(False)` (or `mq.mute_warnings(permanent=True)`), and re-enable them with `mq.set_warnings(True)`:
 
 ```python
+import warnings
 import mqtools as mq
 
-mq.set_warnings(False)
-# All MqtoolsWarning emissions are suppressed session-wide
-_ = mq.affine_dynkin_quiver("F4").higgs_dim
 
-# Restore default warning emission
-mq.set_warnings(True)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    mq.set_warnings(False)
+    _ = mq.affine_dynkin_quiver("F4").higgs_dim
+    suppressed = len(caught)
+    mq.set_warnings(True)
+    _ = mq.affine_dynkin_quiver("F4").higgs_dim
+    restored_cls = caught[0].category.__name__
+print("Suppressed count:", suppressed, "| Restored warning:", restored_cls)
+```
+
+```text
+Suppressed count: 0 | Restored warning: MqtoolsWarning
 ```

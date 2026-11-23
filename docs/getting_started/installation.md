@@ -1,6 +1,6 @@
 # Installation
 
-`mqtools` requires **Python 3.13 or newer** and relies on `sympy`, `numpy`, `scipy`, `networkx`, and `matplotlib` for symbolic series manipulation, root-lattice linear algebra, graph isomorphism testing, and quiver visualization.
+`mqtools` requires **Python 3.13 or newer** and relies on `numba`, `sympy`, `numpy`, `scipy`, `networkx`, `matplotlib`, `psutil`, and `tqdm` for JIT-compiled monopole evaluation, symbolic series manipulation, root-lattice linear algebra, graph isomorphism testing, and quiver visualization.
 
 ---
 
@@ -54,20 +54,23 @@ When opening any notebook in JupyterLab, VS Code, or Antigravity, select the **P
 
 Runtime and development dependencies declared in `pyproject.toml`:
 
-| Package | Version Constraint | Role in `mqtools` |
+| Package | Group | Role in `mqtools` |
 | :--- | :--- | :--- |
-| `sympy` | `>= 1.14.0` | Symbolic Laurent polynomials, plethystic operators ($\mathrm{PE}$, $\mathrm{PL}$), rational Padé resummation, and Weyl residue integration. |
-| `numpy` | `>= 2.4.1` | Cartan matrices, root/weight lattice transformations, and fast integer polynomial convolution. |
-| `scipy` | `>= 1.17.0` | Sparse linear algebra and combinatorial optimization in high-rank weight spaces. |
-| `networkx` | `>= 3.6.1` | Underlying multigraph storage, Weisfeiler--Lehman hashing, VF2 subgraph/automorphism matching, and cut-vertex decomposition. |
-| `matplotlib` | `>= 3.10.8` | Rendering quiver topologies, root/weight space projections, and Hasse diagrams. |
-| `tqdm` | `>= 4.67.3` | Progress bars for multi-worker star quiver and deformation database pipelines. |
-| `plotly` / `ipywidgets` | `>= 6.5.2` / `>= 8.1.8` | Interactive Hasse diagram and spine inspection widgets in Jupyter notebooks. |
-| `mkdocs-material` | `>= 9.7.6` (dev) | Building and serving the MathJax-enabled HTML documentation suite. |
+| `numba` | Runtime | Multi-threaded `@njit` kernels for leaf-peeling transfer matrices, flat-slab dynamic programming, depth-first monopole search, and McKay canonical multigraph enumeration. |
+| `sympy` | Runtime | Symbolic Laurent polynomials, plethystic operators ($\mathrm{PE}$, $\mathrm{PL}$), rational Padé resummation, and Weyl residue integration. |
+| `numpy` | Runtime | Cartan matrices, root/weight lattice transformations, and integer polynomial convolution. |
+| `scipy` | Runtime | Linear algebra and combinatorial optimization in high-rank weight spaces. |
+| `networkx` | Runtime | Underlying multigraph storage, Weisfeiler--Lehman hashing, VF2 subgraph/automorphism matching, and cut-vertex decomposition. |
+| `matplotlib` | Runtime | Rendering quiver topologies, root/weight space projections, and Hasse diagrams. |
+| `psutil` | Runtime | Available-memory inspection for soft-ceiling dynamic programming fallbacks and `PolySeries` safety guards. |
+| `tqdm` | Runtime | Progress bars for multi-worker star quiver, connected quiver, and deformation database pipelines. |
+| `ipykernel` / `ipywidgets` | Runtime | Named Jupyter kernel support and interactive spine inspection in notebooks. |
+| `pytest` / `ruff` / `debugpy` / `py-spy` | `dev` | Automated unit test suite, Google-style linting and code-block formatting, debugging, and sampling profilers. |
+| `mkdocs-material` | Docs | Building and serving the MathJax-enabled HTML documentation suite. |
 
 ---
 
-## Building the Documentation Locally
+## Building & Verifying the Documentation Locally
 
 To preview the documentation site with live reloading at `http://127.0.0.1:8000`:
 
@@ -75,8 +78,9 @@ To preview the documentation site with live reloading at `http://127.0.0.1:8000`
 uv run mkdocs serve
 ```
 
-To run a strict build check that verifies all internal Markdown links and navigation targets:
+To execute all standalone documentation code blocks in isolated fresh namespaces, validate `100%` of API signatures against `docs/llms.txt`, and run a strict MkDocs link check:
 
 ```bash
+MPLBACKEND=Agg uv run python scratch/verify_docs.py
 uv run mkdocs build --strict
 ```

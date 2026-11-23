@@ -38,7 +38,6 @@ from .automorphisms import (
 )
 from .branching_rules import (
     BranchingEngine,
-    _ParametrizedSpecialEmbeddings,
     decompose_irrep,
     decompose_irrep_by_projection,
     get_subalgebras,
@@ -129,7 +128,6 @@ from .root_space import (
 )
 from .tensor_products import (
     RepSum,
-    _repsum_to_slansky,
     decompose_product,
 )
 
@@ -191,7 +189,6 @@ __all__ = [
     "nilpotent_orbits",
     # Branching Rules
     "BranchingEngine",
-    "_ParametrizedSpecialEmbeddings",
     "decompose_irrep",
     "decompose_irrep_by_projection",
     "get_subalgebras",
@@ -253,6 +250,5 @@ __all__ = [
     "parse_algebra",
     # Tensor Products
     "RepSum",
-    "_repsum_to_slansky",
     "decompose_product",
 ]
