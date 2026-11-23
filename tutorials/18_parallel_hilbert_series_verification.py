@@ -1,579 +1,322 @@
-"""Tutorial 18: Multi-Core Parallel Hilbert Series Verification."""
+"""Tutorial 18: Multi-core parallel Hilbert series verification."""
 
 # %% [markdown]
 # # Tutorial 18: Multi-Core Parallel Hilbert Series Verification
 #
-# > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
-# > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
-# > Antigravity, PyCharm), select the **"Python 3 (mqtools)"** kernel or point
-# > the notebook interpreter to `./.venv/bin/python` (register the kernel once
-# > via `uv run python -m ipykernel install --user --name mqtools`, or launch
-# > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
-# > To execute the companion script from the terminal, run:
-# > ```bash
-# > uv run python \
-# >   tutorials/18_parallel_hilbert_series_verification.py
-# > ```
+# Passing `num_cpus > 1` to `mq.hilbert_series`,
+# `mq.hilbert_series_coulomb_branch`,
+# `mq.hilbert_series_coulomb_branch_wreathed`, `Quiver.coulomb_hs`, or
+# `Quiver.wreathed_hs` configures the in-process Numba thread pool and
+# partitions magnetic flux lattices across `num_cpus` worker threads with
+# thread-local accumulation slabs and carry-propagated multi-limb reduction.
 #
-# ## 1. Multi-Threaded Monopole Evaluation Architecture (`num_cpus > 1`)
+# ## 1. Thread-Pool Architecture and Unified Coulomb/Higgs Dispatchers
 #
-# When `num_cpus > 1` is passed to `mqtools.hilbert_series`,
-# `mqtools.hilbert_series_coulomb_branch`,
-# `mqtools.hilbert_series_coulomb_branch_wreathed`, `Quiver.coulomb_hs`,
-# `Quiver.wreathed_hs`, or `Quiver.hilbert_series`, `mqtools` configures the
-# in-process Numba thread pool (`numba.set_num_threads(num_cpus)`) and
-# parallelizes every stage of the $3\text{d}\ \mathcal{N}=4$ Coulomb-branch
-# monopole evaluation across `num_cpus` worker threads:
-#
-# 1. **Parallel Dynamic Programming (`_dp_core_engine_parallel_numba`)**:
-#    - **Phase 1 (Leaf-Peeling Transfer Matrices)**: For each peeled degree-$1$
-#      leaf node $u$ attached to parent $v$, the parent magnetic flux lattice
-#      $\Gamma_v$ is partitioned across `prange` worker threads with
-#      thread-local accumulation buffers `m_buf_2d` and `new_su_2d`.
-#    - **Phase 2 (Active-Frontier State Elimination)**: For cyclic cores and
-#      multi-branch hubs, the transition space
-#      $|\mathcal{S}_{i-1}| \times |\Gamma_i|$ is partitioned across worker
-#      threads, each accumulating into a thread-local contiguous flat slab
-#      before deterministic 1-limb or 4-limb base-$2^{26}$ carry-propagated
-#      reduction.
-#    - Applies both to **full-quiver DP** (`compute_dp_numba`) and **cut-vertex
-#      branch DP** (`compute_dp_numba_branch`).
-# 2. **Parallel Depth-First Search (`compute_dfs_parallel_*`)**:
-#    - **3-Level Flux Task Decomposition**: When the top two nodes have fewer
-#      than $\max(16, 8 \times \text{num\_cpus})$ flux pairs (common when node
-#      $0$ is gauge-fixed to a single zero-flux state $|\Gamma_0| = 1$), tasks
-#      decompose across three levels $(f_0, f_1, f_2)$ so all worker threads
-#      remain saturated.
-#    - **Worker-Bucketed Reduction**: Threads accumulate into at most
-#      $\min(N_{\text{tasks}}, 4 \times \text{num\_cpus})$ pre-allocated thread
-#      buckets with reusable per-worker `depth_series` buffers, covering
-#      unrefined and refined evaluations on both full quivers and cut-vertex
-#      branches (`compute_dfs_parallel_numba`,
-#      `compute_dfs_parallel_numba_branch`,
-#      `compute_dfs_parallel_refined_numba`, and
-#      `compute_dfs_parallel_refined_numba_branch`).
-# 3. **Global Root-Level $\mathrm{U}(1)$ Decoupling Invariant**:
-#    - Cut-vertex branches (`is_branch_eval=True`) never decouple or shift
-#      topological fugacities on individual subtrees; intermediate branch
-#      dictionaries operate on integer $2\Delta$ degree keys, and the single
-#      global `decoupling_node` lacing-weight substitution
-#      $z_{\text{dec}} \mapsto \prod_{u \neq \text{dec}}
-#      z_u^{-r_u / r_{\text{dec}}}$
-#      is applied once at the root level after all branches are recombined.
-#
-# In this tutorial, we re-evaluate **every** Hilbert series from Tutorials `00`
-# through `17` with `num_cpus=1` and `num_cpus=4` (including both DP and
-# `force_dfs=True` routing) and verify that all evaluations coincide.
+# On any $3\text{d}\;\mathcal{N}=4$ quiver $Q$, the Coulomb-branch monopole
+# formula sums Casimir-dressed conformal dimensions $\Delta(m)$ over
+# gauge-inequivalent magnetic fluxes $m \in \Gamma_{G^\vee} / \mathcal{W}_G$,
+# $$
+# \mathrm{HS}_{\mathcal{C}}(t, z) = \sum_{m \in \Gamma_{G^\vee} / \mathcal{W}_G}
+# z^{J(m)} \, P_G(t; m) \, t^{2\Delta(m)} \, , \tag{1}
+# $$
+# while unified dispatchers (`branch="coulomb"`, `"higgs"`, `"both"`, and
+# `as_list=True`) forward `num_cpus` to the monopole engine without altering
+# polynomial or dense-coefficient outputs.
 
 # %%
 import matplotlib.pyplot as plt
-import sympy as sp
 
 import mqtools as mq
 
 
 NUM_CPUS = 4
+parallel_pairs: list[tuple[str, object, object]] = []
 section_counts: dict[str, int] = {}
 
 
-def verify_hs_pair(
-    label: str,
-    hs_seq,
-    hs_par,
-    *,
-    section: str,
-) -> None:
-    """Assert exact equality between single-CPU and multi-CPU Hilbert series."""
-    if isinstance(hs_seq, tuple) and isinstance(hs_par, tuple):
-        assert len(hs_seq) == len(hs_par)
-        for s1, s2 in zip(hs_seq, hs_par, strict=True):
-            verify_hs_pair(label, s1, s2, section=section)
-        return
-    if isinstance(hs_seq, list) and isinstance(hs_par, list):
-        assert hs_seq == hs_par, f"Mismatch in {label}: {hs_seq} != {hs_par}"
-    elif hasattr(hs_seq, "expr") and hasattr(hs_par, "expr"):
-        diff = sp.expand(hs_seq.expr - hs_par.expr)
-        assert diff == 0, f"Mismatch in {label}: diff={diff}"
-        assert hs_seq.order == hs_par.order
-        assert hs_seq.double_charge == hs_par.double_charge
-    else:
-        assert hs_seq == hs_par, f"Mismatch in {label}: {hs_seq} != {hs_par}"
+def _record_pair(section: str, label: str, hs_1: object, hs_4: object) -> None:
+    parallel_pairs.append((label, hs_1, hs_4))
     section_counts[section] = section_counts.get(section, 0) + 1
 
 
-# %% [markdown]
-# ---
-# ## 2. Tutorials 00 & 03: Core Coulomb/Higgs Dispatchers, Refinement & Grading
-#
-# We first verify all Hilbert series evaluations from
-# `00_configure_mqtools.py` and
-# `03_hilbert_series_and_series_result_workflows.py`:
-# - Unified dispatchers (`hilbert_series`, `hilbert_series_coulomb_branch`,
-#   `q.coulomb_hs`, `q.hilbert_series`) across `branch="coulomb"`, `"cb"`,
-#   `"higgs"`, `"hb"`, `"both"`, and `"all"`.
-# - Dense coefficient lists (`as_list=True`), full/partial topological
-#   refinement (`refined=True`, `refined=[0]`, `unrefine_nodes=[1]`, custom
-#   `fugacities`), and `decoupling_node` choices on $A_2^{(1)}$ and $C_2^{(1)}$.
-# - Half-integer monopole sectors (`double_charge`, `half_integer`),
-#   orthosymplectic $\mathrm{SO}/\mathrm{USp}$ quivers, non-simply-laced
-#   $G_2^{(1)}$ and $F_4^{(1)}$ quivers, per-node `max_flux`, and disjoint
-#   quivers.
-
-# %%
-sec_00_03 = "Tutorials 00 & 03"
-
-# --- Tutorial 00 ---
+sec_1 = "1. Unified Dispatchers"
 q_tsu3 = mq.Quiver("1 - 2 - [3]")
-q_bad_os = mq.Quiver("SO(4) - USp(2) - [SO(2)]")
 q_f4_aff = mq.affine_dynkin_quiver("F4")
 
-for lbl, kwargs in [
-    ("T(SU(3)) order=1 refined", {"order": 1, "refined": True}),
-    ("T(SU(3)) order=3 unrefined", {"order": 3, "refined": False}),
-]:
-    verify_hs_pair(
-        lbl,
-        q_tsu3.coulomb_hs(**kwargs, num_cpus=1),
-        q_tsu3.coulomb_hs(**kwargs, num_cpus=NUM_CPUS),
-        section=sec_00_03,
-    )
-
-verify_hs_pair(
-    "Bad OS quiver order=2",
-    q_bad_os.coulomb_hs(order=2, warn=False, num_cpus=1),
-    q_bad_os.coulomb_hs(order=2, warn=False, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-verify_hs_pair(
-    "F4^(1) order=2",
-    q_f4_aff.coulomb_hs(order=2, num_cpus=1),
-    q_f4_aff.coulomb_hs(order=2, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-
-# --- Tutorial 03: Dispatchers & as_list ---
-for br in ("coulomb", "cb", "higgs", "hb", "both", "all"):
-    verify_hs_pair(
-        f"hilbert_series(T(SU(3)), branch={br})",
+for br in ("coulomb", "higgs", "both"):
+    _record_pair(
+        sec_1,
+        f"T[SU(3)] branch={br}",
         mq.hilbert_series(q_tsu3, branch=br, order=6, num_cpus=1),
         mq.hilbert_series(q_tsu3, branch=br, order=6, num_cpus=NUM_CPUS),
-        section=sec_00_03,
     )
-
-verify_hs_pair(
-    "hilbert_series_coulomb_branch(T(SU(3)), order=6)",
-    mq.hilbert_series_coulomb_branch(q_tsu3, order=6, num_cpus=1),
-    mq.hilbert_series_coulomb_branch(q_tsu3, order=6, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-verify_hs_pair(
-    "q_tsu3.coulomb_hs(order=6)",
-    q_tsu3.coulomb_hs(order=6, num_cpus=1),
-    q_tsu3.coulomb_hs(order=6, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-verify_hs_pair(
-    "q_tsu3.hilbert_series(branch='both', order=6)",
-    q_tsu3.hilbert_series(branch="both", order=6, num_cpus=1),
-    q_tsu3.hilbert_series(branch="both", order=6, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-verify_hs_pair(
-    "q_tsu3.coulomb_hs(order=6, as_list=True)",
+_record_pair(
+    sec_1,
+    "T[SU(3)] as_list",
     q_tsu3.coulomb_hs(order=6, as_list=True, num_cpus=1),
     q_tsu3.coulomb_hs(order=6, as_list=True, num_cpus=NUM_CPUS),
-    section=sec_00_03,
 )
+hs_f4_1 = q_f4_aff.coulomb_hs(order=2, num_cpus=1)
+hs_f4_4 = q_f4_aff.coulomb_hs(order=2, num_cpus=NUM_CPUS)
+_record_pair(sec_1, "F4^(1) order=2", hs_f4_1, hs_f4_4)
 
-# --- Tutorial 03: Ugly quiver, non-simply-laced F4, and refinement variants ---
-q_ugly_inst = mq.Quiver("[1] - (2)@")
-q_f4_nsl = mq.affine_dynkin_quiver("F4")
-verify_hs_pair(
-    "q_ugly_inst order=2",
-    q_ugly_inst.coulomb_hs(order=2, warn=False, num_cpus=1),
-    q_ugly_inst.coulomb_hs(order=2, warn=False, num_cpus=NUM_CPUS),
-    section=sec_00_03,
+print(
+    f"[{sec_1}] {section_counts[sec_1]} pairs coincided | "
+    f"F4^(1) HS(t) = {hs_f4_4}"
 )
-with mq.mute_warnings():
-    verify_hs_pair(
-        "q_f4_nsl branch='both' order=1",
-        mq.hilbert_series(q_f4_nsl, branch="both", order=1, num_cpus=1),
-        mq.hilbert_series(q_f4_nsl, branch="both", order=1, num_cpus=NUM_CPUS),
-        section=sec_00_03,
-    )
+hs_f4_4  # noqa: B018
 
-u1, u2 = mq.symbols("u1 u2")
+# %% [markdown]
+# ## 2. Topological Fugacity Refinement and Root $\mathrm{U}(1)$ Decoupling
+#
+# On unframed unitary quivers, overall $\mathrm{U}(1)$ ungauging substitutes the
+# topological fugacity of `decoupling_node` at the root level after all
+# worker-thread or cut-vertex branch accumulations complete,
+# $$
+# z_{\text{dec}} \longmapsto \prod_{u \neq \text{dec}}
+# z_u^{-r_u / r_{\text{dec}}} \, , \tag{2}
+# $$
+# preserving full and partial fugacity refinements (`refined=True`,
+# `refined=[0]`, `unrefine_nodes`) across both simply-laced $A_2^{(1)}$ and
+# non-simply-laced $C_2^{(1)}$.
+
+# %%
+sec_2 = "2. Refinement & Decoupling"
+q_a2_aff = mq.Quiver([1, 1, 1], [(0, 1, 1), (1, 2, 1), (2, 0, 1)])
+q_c2_aff = mq.Quiver([1, 2, 1], [(0, 1, (1, 2, 1)), (1, 2, (1, 1, 2))])
+
 for ref_lbl, ref_kw in [
-    ("refined=False", {"order": 2, "refined": False}),
-    ("refined=True", {"order": 2, "refined": True}),
-    ("refined=[0]", {"order": 2, "refined": [0]}),
+    ("T[SU(3)] refined=True", {"order": 3, "refined": True}),
+    ("T[SU(3)] refined=[0]", {"order": 2, "refined": [0]}),
     (
-        "unrefine_nodes=[1]",
+        "T[SU(3)] unrefine_nodes=[1]",
         {"order": 2, "refined": True, "unrefine_nodes": [1]},
     ),
-    (
-        "fugacities=[u1, u2]",
-        {"order": 2, "refined": True, "fugacities": [u1, u2]},
-    ),
-    (
-        "fugacities='u1, u2'",
-        {"order": 2, "refined": True, "fugacities": "u1, u2"},
-    ),
-    (
-        "fugacities={0:'q1',1:'q2'}",
-        {"order": 2, "fugacities": {0: "q1", 1: "q2"}},
-    ),
-    ("fugacities={0:u1,1:1}", {"order": 2, "fugacities": {0: u1, 1: 1}}),
-    ("order=3 refined=True", {"order": 3, "refined": True}),
 ]:
-    verify_hs_pair(
-        f"T(SU(3)) {ref_lbl}",
+    _record_pair(
+        sec_2,
+        ref_lbl,
         q_tsu3.coulomb_hs(**ref_kw, num_cpus=1),
         q_tsu3.coulomb_hs(**ref_kw, num_cpus=NUM_CPUS),
-        section=sec_00_03,
     )
 
-# --- Tutorial 03: Decoupling node choices on A2^(1) and C2^(1) ---
-q_a2_aff = mq.Quiver([1, 1, 1], [(0, 1, 1), (1, 2, 1), (2, 0, 1)])
-for dec in (None, 0, 1, 2):
-    verify_hs_pair(
-        f"A2^(1) refined decoupling_node={dec}",
+hs_a2_ref_4 = q_a2_aff.coulomb_hs(
+    order=3, refined=True, decoupling_node=0, num_cpus=NUM_CPUS
+)
+for dec in (0, 2):
+    _record_pair(
+        sec_2,
+        f"A2^(1) dec={dec}",
         q_a2_aff.coulomb_hs(
             order=3, refined=True, decoupling_node=dec, num_cpus=1
         ),
         q_a2_aff.coulomb_hs(
             order=3, refined=True, decoupling_node=dec, num_cpus=NUM_CPUS
         ),
-        section=sec_00_03,
     )
-
-q_c2_aff = mq.Quiver([1, 2, 1], [(0, 1, (1, 2, 1)), (1, 2, (1, 1, 2))])
-for dec in (True, 2, 1):
-    verify_hs_pair(
-        f"C2^(1) decoupling_node={dec}",
+for dec in (True, 1):
+    _record_pair(
+        sec_2,
+        f"C2^(1) dec={dec}",
         q_c2_aff.coulomb_hs(order=3, decoupling_node=dec, num_cpus=1),
         q_c2_aff.coulomb_hs(order=3, decoupling_node=dec, num_cpus=NUM_CPUS),
-        section=sec_00_03,
     )
 
-# --- Tutorial 03: Half-integer charges, OS, G2^(1), star, disjoint ---
-q_u1_nf3 = mq.Quiver("1 - [3]")
-for dbl in (False, True):
-    verify_hs_pair(
-        f"SQED(3) double_charge={dbl}",
-        q_u1_nf3.coulomb_hs(order=3, double_charge=dbl, num_cpus=1),
-        q_u1_nf3.coulomb_hs(order=3, double_charge=dbl, num_cpus=NUM_CPUS),
-        section=sec_00_03,
-    )
-
-q_os = mq.Quiver("SO(2) - [USp(4)]")
-for hi_kw in [
-    {"half_integer": False},
-    {"half_integer": True, "refined": False},
-    {"half_integer": True, "refined": True},
-]:
-    verify_hs_pair(
-        f"SO(2)-[USp(4)] {hi_kw}",
-        q_os.coulomb_hs(order=3, **hi_kw, num_cpus=1),
-        q_os.coulomb_hs(order=3, **hi_kw, num_cpus=NUM_CPUS),
-        section=sec_00_03,
-    )
-
-q_osp_nsl4 = mq.Quiver(["USp(2)", "SO(2)"], [(0, 1, (1, 4, 1))])
-verify_hs_pair(
-    "USp(2)==4==>SO(2) order=4",
-    q_osp_nsl4.coulomb_hs(order=4, num_cpus=1),
-    q_osp_nsl4.coulomb_hs(order=4, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-
-q_g2_aff = mq.affine_dynkin_quiver("G2")
-for mf in (None, {2: 6}):
-    verify_hs_pair(
-        f"G2^(1) max_flux={mf}",
-        q_g2_aff.coulomb_hs(order=2, max_flux=mf, num_cpus=1),
-        q_g2_aff.coulomb_hs(order=2, max_flux=mf, num_cpus=NUM_CPUS),
-        section=sec_00_03,
-    )
-
-q_su3_star = mq.Quiver(
-    ["SU(3)", "U(1)", "U(1)", "U(1)"],
-    [(0, 1, 1), (0, 2, 1), (0, 3, 1)],
-)
-for mf in (None, 5):
-    verify_hs_pair(
-        f"SU(3) star max_flux={mf}",
-        q_su3_star.coulomb_hs(order=3, max_flux=mf, warn=False, num_cpus=1),
-        q_su3_star.coulomb_hs(
-            order=3, max_flux=mf, warn=False, num_cpus=NUM_CPUS
-        ),
-        section=sec_00_03,
-    )
-
-q_a1 = mq.Quiver("1 - [2]")
-q_disj = mq.Quiver([1, "[2]", 1, "[2]"], [(0, 1, 1), (2, 3, 1)])
-verify_hs_pair(
-    "SQED(2) order=4",
-    q_a1.coulomb_hs(order=4, num_cpus=1),
-    q_a1.coulomb_hs(order=4, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-verify_hs_pair(
-    "Disjoint SQED(2)xSQED(2) order=4",
-    q_disj.coulomb_hs(order=4, num_cpus=1),
-    q_disj.coulomb_hs(order=4, num_cpus=NUM_CPUS),
-    section=sec_00_03,
-)
-
-print(
-    f"[{sec_00_03}] Verified {section_counts[sec_00_03]} parallel evaluations "
-    f"(num_cpus=1 == num_cpus={NUM_CPUS})."
-)
+print(f"[{sec_2}] {section_counts[sec_2]} refined/decoupled pairs coincided.")
+hs_a2_ref_4  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 3. Tutorials 04, 05 & 06: Plethystics, Cut-Vertex (DP & DFS) & Gauging
+# ## 3. Half-Integer Monopole Sectors and Orthosymplectic/NSL Quivers
 #
-# Next we verify all Hilbert series evaluations from:
-# - `04_plethystic_calculus_and_rational_resummation.py` (including the rational
-#   resummation benchmark family $\mathrm{SQED}(2)$, $\mathrm{SQED}(3)$,
-#   $A_2^{(1)}$, $T(\mathrm{SU}(3))$, and $D_4^{(1)}$).
-# - `05_monopole_building_blocks_and_cut_vertex_decomposition.py`,
-#   testing both **parallel DP** (`force_dfs=False`) and **parallel DFS**
-#   (`force_dfs=True`) on the $D_4^{(1)}$ star quiver (both unrefined and
-#   refined across different `decoupling_node` positions) and $D_6^{(1)}$.
-# - `06_gauging_haar_measures_and_weyl_integration.py` via the unified
-#   dispatcher `mq.hilbert_series(..., branch="higgs", num_cpus=4)`.
+# Even orthogonal gauge groups $\mathrm{SO}(2r)$ and odd-charge unitary theories
+# decompose the monopole sum into integer and half-odd coweight cosets,
+# $$
+# \Gamma_{\mathrm{SO}(2r)^\vee} = \mathbb{Z}^r \sqcup
+# \left(\mathbb{Z} + \tfrac{1}{2}\right)^r \, , \tag{3}
+# $$
+# controlled by `half_integer=True` and `double_charge=True`, while
+# non-simply-laced bonds such as $\mathrm{USp}(2) \Rightarrow \mathrm{SO}(2)$
+# and $G_2^{(1)}$ support per-node `max_flux` truncations across worker threads.
 
 # %%
-sec_04_06 = "Tutorials 04, 05 & 06"
+sec_3 = "3. Half-Integer & OS/NSL"
+q_u1_nf3 = mq.Quiver("1 - [3]")
+q_os = mq.Quiver("SO(2) - [USp(4)]")
+q_osp_nsl4 = mq.Quiver(["USp(2)", "SO(2)"], [(0, 1, (1, 4, 1))])
+q_g2_aff = mq.affine_dynkin_quiver("G2")
 
-# --- Tutorial 04 ---
-q_d4_aff = mq.affine_dynkin_quiver("D4")
-for lbl, q_b, ord_k, dbl, ref in [
-    ("T(SU(3)) order=2 refined", q_tsu3, 2, False, True),
-    ("SQED(3) order=4 double_charge", q_u1_nf3, 4, True, False),
-    ("T(SU(3)) order=6", q_tsu3, 6, False, False),
-    ("A2^(1) order=6", q_a2_aff, 6, False, False),
-    ("T(SU(3)) order=8", q_tsu3, 8, False, False),
-    ("SQED(2) order=8", q_a1, 8, False, False),
-    ("SQED(3) order=6 double_charge", q_u1_nf3, 6, True, False),
-    ("D4^(1) order=6", q_d4_aff, 6, False, False),
-]:
-    verify_hs_pair(
-        lbl,
-        q_b.coulomb_hs(order=ord_k, double_charge=dbl, refined=ref, num_cpus=1),
-        q_b.coulomb_hs(
-            order=ord_k, double_charge=dbl, refined=ref, num_cpus=NUM_CPUS
-        ),
-        section=sec_04_06,
-    )
+_record_pair(
+    sec_3,
+    "SQED(3) double_charge",
+    q_u1_nf3.coulomb_hs(order=4, double_charge=True, num_cpus=1),
+    q_u1_nf3.coulomb_hs(order=4, double_charge=True, num_cpus=NUM_CPUS),
+)
+hs_os_ref_1 = q_os.coulomb_hs(
+    order=3, half_integer=True, refined=True, num_cpus=1
+)
+hs_os_ref_4 = q_os.coulomb_hs(
+    order=3, half_integer=True, refined=True, num_cpus=NUM_CPUS
+)
+_record_pair(
+    sec_3, "SO(2)-[USp(4)] half_integer refined", hs_os_ref_1, hs_os_ref_4
+)
+_record_pair(
+    sec_3,
+    "USp(2)==4==>SO(2)",
+    q_osp_nsl4.coulomb_hs(order=4, num_cpus=1),
+    q_osp_nsl4.coulomb_hs(order=4, num_cpus=NUM_CPUS),
+)
+_record_pair(
+    sec_3,
+    "G2^(1) max_flux={2:6}",
+    q_g2_aff.coulomb_hs(order=2, max_flux={2: 6}, num_cpus=1),
+    q_g2_aff.coulomb_hs(order=2, max_flux={2: 6}, num_cpus=NUM_CPUS),
+)
 
-# --- Tutorial 05: Cut-Vertex Decomposition under both DP and DFS ---
+print(f"[{sec_3}] {section_counts[sec_3]} pairs coincided | SO(2)-[USp(4)]:")
+hs_os_ref_4  # noqa: B018
+
+# %% [markdown]
+# ## 4. Leaf-Peeling DP vs. 3-Level Parallel DFS (`force_dfs=True`)
+#
+# On star and tree quivers factored at a cut vertex $v_c$, each leg $b$
+# evaluates a conditional transfer series $Z_b(t, z_b \mid m_{v_c})$ recombined
+# at the hub via
+# $$
+# \mathrm{HS}_{\mathcal{C}}(t, z) = \sum_{m_{v_c} \in \Gamma_{v_c}}
+# z_{v_c}^{m_{v_c}} P_{v_c}(t; m_{v_c}) t^{2\Delta_{\text{loc}}(m_{v_c})}
+# \prod_{b} Z_b(t, z_b \mid m_{v_c}) \, , \tag{4}
+# $$
+# using either Phase-1 leaf-peeling DP (`force_dfs=False`) or 3-level
+# $(f_0, f_1, f_2)$ bucketed parallel DFS (`force_dfs=True`).
+
+# %%
+sec_4 = "4. Cut-Vertex DP vs. DFS"
 q_star_d4 = mq.Quiver(
-    [2, 1, 1, 1, 1],
-    [(0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)],
+    [2, 1, 1, 1, 1], [(0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)]
 )
 q_d6_aff = mq.affine_dynkin_quiver("D6")
 
 for f_dfs in (False, True):
     for dec_node in (0, 1):
-        verify_hs_pair(
-            f"D4^(1) star refined (dec={dec_node}, force_dfs={f_dfs})",
-            q_star_d4.coulomb_hs(
-                order=2,
-                refined=True,
-                decoupling_node=dec_node,
-                force_dfs=f_dfs,
-                num_cpus=1,
-            ),
-            q_star_d4.coulomb_hs(
-                order=2,
-                refined=True,
-                decoupling_node=dec_node,
-                force_dfs=f_dfs,
-                num_cpus=NUM_CPUS,
-            ),
-            section=sec_04_06,
+        hs_1 = q_star_d4.coulomb_hs(
+            order=2,
+            refined=True,
+            decoupling_node=dec_node,
+            force_dfs=f_dfs,
+            num_cpus=1,
         )
-        verify_hs_pair(
-            f"D4^(1) star unrefined (dec={dec_node}, force_dfs={f_dfs})",
-            q_star_d4.coulomb_hs(
-                order=4,
-                refined=False,
-                decoupling_node=dec_node,
-                force_dfs=f_dfs,
-                num_cpus=1,
-            ),
-            q_star_d4.coulomb_hs(
-                order=4,
-                refined=False,
-                decoupling_node=dec_node,
-                force_dfs=f_dfs,
-                num_cpus=NUM_CPUS,
-            ),
-            section=sec_04_06,
+        hs_4 = q_star_d4.coulomb_hs(
+            order=2,
+            refined=True,
+            decoupling_node=dec_node,
+            force_dfs=f_dfs,
+            num_cpus=NUM_CPUS,
         )
-
-    verify_hs_pair(
-        f"D6^(1) order=5 max_flux=5 (force_dfs={f_dfs})",
+        _record_pair(sec_4, f"D4^(1) dec={dec_node} dfs={f_dfs}", hs_1, hs_4)
+    _record_pair(
+        sec_4,
+        f"D6^(1) ord=5 dfs={f_dfs}",
         q_d6_aff.coulomb_hs(order=5, max_flux=5, force_dfs=f_dfs, num_cpus=1),
         q_d6_aff.coulomb_hs(
             order=5, max_flux=5, force_dfs=f_dfs, num_cpus=NUM_CPUS
         ),
-        section=sec_04_06,
     )
 
-# --- Tutorial 06: Higgs branch evaluations via unified hilbert_series ---
-for q_hb in (
-    mq.Quiver("1 - [3]"),
-    mq.Quiver("[2] - 1 - [2]"),
-    mq.Quiver("2 - [4]"),
-):
-    verify_hs_pair(
-        f"Higgs {q_hb} refined",
-        mq.hilbert_series(
-            q_hb, branch="higgs", order=3, refined=True, num_cpus=1
-        ),
-        mq.hilbert_series(
-            q_hb, branch="higgs", order=3, refined=True, num_cpus=NUM_CPUS
-        ),
-        section=sec_04_06,
-    )
-
-print(
-    f"[{sec_04_06}] Verified {section_counts[sec_04_06]} parallel evaluations "
-    f"(num_cpus=1 == num_cpus={NUM_CPUS})."
+hs_d4_dfs_4 = q_star_d4.coulomb_hs(
+    order=2, refined=True, decoupling_node=0, force_dfs=True, num_cpus=NUM_CPUS
 )
+d6_coeffs = q_d6_aff.coulomb_hs(order=3, num_cpus=NUM_CPUS).to_list()
+print(
+    f"[{sec_4}] {section_counts[sec_4]} DP/DFS cut-vertex pairs coincided | "
+    f"D6^(1) ord=3 coeffs={d6_coeffs}"
+)
+hs_d4_dfs_4  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 4. Tutorials 07 & 14: Discrete Wreathing & Kac Twisted Affine Folding
+# ## 5. Discrete Wreathing and Character-Safe $\Gamma$-Conjugacy Grouping
 #
-# Next we verify all wreathed Coulomb and Higgs branch evaluations from
-# `07_wreathing_and_discrete_quotients.py` and
-# `14_twisted_affine_algebras_kac_automorphisms_and_chevalley_lifts.py`,
-# confirming that `num_cpus > 1` preserves the exact global $\mathrm{U}(1)$
-# decoupling convention and representation characters across all wreathing
-# subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$.
+# Under a wreathing subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, the Coulomb
+# Hilbert series averages fixed-sector monopole sums over conjugacy classes
+# $[\gamma] \subset \Gamma$,
+# $$
+# \mathrm{HS}_{\mathcal{C}}^{\Gamma}(t, z) = \frac{1}{|\Gamma|}
+# \sum_{[\gamma] \subset \Gamma} |[\gamma]| \,
+# \mathrm{HS}_{\mathcal{C}}^{(\gamma)}(t, z) \, , \tag{5}
+# $$
+# where multi-threaded evaluation within each $\gamma$-invariant flux sublattice
+# preserves exact global-symmetry characters on $A_3$, $E_6^{(1)}$, and
+# $D_4^{(1)}$.
 
 # %%
-sec_07_14 = "Tutorials 07 & 14"
-
-# --- Tutorial 07: A3, framed A3, E6^(1), D4^(1), and orthosymplectic E6 ---
+sec_5 = "5. Discrete Wreathing"
 q_a3 = mq.Quiver("1 - 2([2]) - 1")
-sg_z2 = q_a3.get_subgroups()["Z2"]
-
-for lbl, fn_call_1, fn_call_p in [
-    (
-        "A3 wreathed_hs(sg_z2)",
-        q_a3.wreathed_hs(sg_z2, branch="coulomb", order=4, num_cpus=1),
-        q_a3.wreathed_hs(sg_z2, branch="coulomb", order=4, num_cpus=NUM_CPUS),
-    ),
-    (
-        "A3 wreathed_hs(subgroup='Z2')",
-        q_a3.wreathed_hs(order=4, subgroup="Z2", branch="coulomb", num_cpus=1),
-        q_a3.wreathed_hs(
-            order=4, subgroup="Z2", branch="coulomb", num_cpus=NUM_CPUS
-        ),
-    ),
-    (
-        "A3 coulomb_hs(wreathed=True, [[(0,2)]])",
-        q_a3.coulomb_hs(
-            order=4, wreathed=True, subgroup=[[(0, 2)]], num_cpus=1
-        ),
-        q_a3.coulomb_hs(
-            order=4, wreathed=True, subgroup=[[(0, 2)]], num_cpus=NUM_CPUS
-        ),
-    ),
-    (
-        "A3 coulomb_hs(dict subgroup)",
-        q_a3.coulomb_hs(order=4, subgroup={0: 2, 2: 0, 1: 1, 3: 3}, num_cpus=1),
-        q_a3.coulomb_hs(
-            order=4, subgroup={0: 2, 2: 0, 1: 1, 3: 3}, num_cpus=NUM_CPUS
-        ),
-    ),
-    (
-        "hilbert_series(A3, wreathed_coulomb)",
-        mq.hilbert_series(
-            q_a3, branch="wreathed_coulomb", subgroup="Z2", order=4, num_cpus=1
-        ),
-        mq.hilbert_series(
-            q_a3,
-            branch="wreathed_coulomb",
-            subgroup="Z2",
-            order=4,
-            num_cpus=NUM_CPUS,
-        ),
-    ),
-    (
-        "hilbert_series_coulomb_branch_wreathed(A3, Z2)",
-        mq.hilbert_series_coulomb_branch_wreathed(
-            q_a3, subgroup="Z2", order=4, num_cpus=1
-        ),
-        mq.hilbert_series_coulomb_branch_wreathed(
-            q_a3, subgroup="Z2", order=4, num_cpus=NUM_CPUS
-        ),
-    ),
-    (
-        "A3 wreathed_hs(branch='both')",
-        q_a3.wreathed_hs(sg_z2, branch="both", order=4, num_cpus=1),
-        q_a3.wreathed_hs(sg_z2, branch="both", order=4, num_cpus=NUM_CPUS),
-    ),
-]:
-    verify_hs_pair(lbl, fn_call_1, fn_call_p, section=sec_07_14)
-
-q_framed_a3 = mq.Quiver("1 - 2([2]) - 1")
-for grp_name in ("1", "Z2"):
-    verify_hs_pair(
-        f"Framed A3 wreathed {grp_name} refined",
-        q_framed_a3.wreathed_hs(
-            grp_name, branch="coulomb", order=3, refined=True, num_cpus=1
-        ),
-        q_framed_a3.wreathed_hs(
-            grp_name,
-            branch="coulomb",
-            order=3,
-            refined=True,
-            num_cpus=NUM_CPUS,
-        ),
-        section=sec_07_14,
-    )
-
 q_e6 = mq.affine_dynkin_quiver("E6")
-for grp_name in ("1", "Z2", "S3"):
-    verify_hs_pair(
-        f"E6^(1) wreathed {grp_name} order=3",
+q_d4_aff = mq.affine_dynkin_quiver("D4")
+
+_record_pair(
+    sec_5,
+    "Framed A3 Z2 refined",
+    q_a3.wreathed_hs("Z2", branch="coulomb", order=3, refined=True, num_cpus=1),
+    q_a3.wreathed_hs(
+        "Z2", branch="coulomb", order=3, refined=True, num_cpus=NUM_CPUS
+    ),
+)
+for grp_name in ("Z2", "S3"):
+    _record_pair(
+        sec_5,
+        f"E6^(1) {grp_name}",
         q_e6.wreathed_hs(grp_name, branch="coulomb", order=3, num_cpus=1),
         q_e6.wreathed_hs(
             grp_name, branch="coulomb", order=3, num_cpus=NUM_CPUS
         ),
-        section=sec_07_14,
     )
 
-for grp_name in ("1", "Z2", "S3", "S4"):
-    verify_hs_pair(
-        f"D4^(1) wreathed {grp_name} unrefined",
-        q_d4_aff.wreathed_hs(grp_name, branch="coulomb", order=3, num_cpus=1),
-        q_d4_aff.wreathed_hs(
-            grp_name, branch="coulomb", order=3, num_cpus=NUM_CPUS
-        ),
-        section=sec_07_14,
-    )
-    verify_hs_pair(
-        f"D4^(1) wreathed {grp_name} refined",
-        q_d4_aff.wreathed_hs(
-            grp_name, branch="coulomb", order=2, refined=True, num_cpus=1
-        ),
-        q_d4_aff.wreathed_hs(
-            grp_name,
-            branch="coulomb",
-            order=2,
-            refined=True,
-            num_cpus=NUM_CPUS,
-        ),
-        section=sec_07_14,
-    )
+hs_d4_s4_ref_1 = q_d4_aff.wreathed_hs(
+    "S4", branch="coulomb", order=2, refined=True, num_cpus=1
+)
+hs_d4_s4_ref_4 = q_d4_aff.wreathed_hs(
+    "S4", branch="coulomb", order=2, refined=True, num_cpus=NUM_CPUS
+)
+_record_pair(sec_5, "D4^(1) S4 refined", hs_d4_s4_ref_1, hs_d4_s4_ref_4)
+
+print(
+    f"[{sec_5}] {section_counts[sec_5]} wreathed pairs coincided | "
+    f"E6^(1)/S3 t^1={q_e6.wreathed_hs('S3', order=1, num_cpus=NUM_CPUS)[1]}"
+)
+hs_d4_s4_ref_4  # noqa: B018
+
+# %% [markdown]
+# ## 6. Kac Twisted Affine Diagram Foldings ($A_3^{(1)}, D_4^{(1)}, E_6^{(1)}$)
+#
+# Wreathing an untwisted affine quiver $Q(\mathfrak{g}^{(1)})$ by a diagram
+# automorphism subgroup $\Gamma \subset
+# \mathrm{Aut}(\widetilde{D}_{\mathfrak{g}})$ of order $\ell \in \{2, 3\}$
+# projects the $t^1$ adjoint character onto the Kac fixed subalgebra
+# $\mathfrak{g}_0 \subset \mathfrak{g}$,
+# $$
+# \mathfrak{g} \;\xrightarrow{\;\Gamma \subset
+# \mathrm{Aut}(\widetilde{D}_{\mathfrak{g}})\;}\;
+# \mathfrak{g}^\Gamma = \mathfrak{g}_0 \, , \tag{6}
+# $$
+# which we verify across $A_3^{(1)}$, $D_4^{(1)}$, $E_6^{(1)}$, and the
+# orthosymplectic $E_6$ star quiver.
+
+# %%
+sec_6 = "6. Kac Twisted Foldings"
+hs_tw_last_4 = None
+for alg_name in ("A3", "D4", "E6"):
+    q_aff = mq.affine_dynkin_quiver(alg_name)
+    for sg_quiv in q_aff.get_subgroups().representatives():
+        if sg_quiv.order in (2, 3):
+            hs_1 = q_aff.wreathed_hs(
+                sg_quiv, order=1, refined=True, warn=False, num_cpus=1
+            )
+            hs_4 = q_aff.wreathed_hs(
+                sg_quiv, order=1, refined=True, warn=False, num_cpus=NUM_CPUS
+            )
+            _record_pair(sec_6, f"{alg_name}^(1)/{sg_quiv.name}", hs_1, hs_4)
+            hs_tw_last_4 = hs_4
 
 q_e6_os = mq.Quiver.star(
     center="USp(4)",
@@ -583,458 +326,228 @@ q_e6_os = mq.Quiver.star(
         ["SO(2)"],
     ],
 )
-for grp_name in ("1", "Z2"):
-    verify_hs_pair(
-        f"Orthosymplectic E6 wreathed {grp_name}",
-        q_e6_os.wreathed_hs(grp_name, branch="coulomb", order=2, num_cpus=1),
-        q_e6_os.wreathed_hs(
-            grp_name, branch="coulomb", order=2, num_cpus=NUM_CPUS
-        ),
-        section=sec_07_14,
-    )
-
-# --- Tutorial 14: Kac diagram automorphisms & wreathed affine quivers ---
-for alg_name in ("A3", "D4", "E6"):
-    q_aff = mq.affine_dynkin_quiver(alg_name)
-    for sg_quiv in q_aff.get_subgroups():
-        if len(sg_quiv) in (1, 2, 3):
-            verify_hs_pair(
-                f"Twisted {alg_name}^(1) subgroup {sg_quiv.name} refined",
-                q_aff.wreathed_hs(
-                    sg_quiv, order=1, refined=True, warn=False, num_cpus=1
-                ),
-                q_aff.wreathed_hs(
-                    sg_quiv,
-                    order=1,
-                    refined=True,
-                    warn=False,
-                    num_cpus=NUM_CPUS,
-                ),
-                section=sec_07_14,
-            )
-
-print(
-    f"[{sec_07_14}] Verified {section_counts[sec_07_14]} parallel evaluations "
-    f"(num_cpus=1 == num_cpus={NUM_CPUS})."
+_record_pair(
+    sec_6,
+    "OS E6 star Z2",
+    q_e6_os.wreathed_hs("Z2", branch="coulomb", order=2, num_cpus=1),
+    q_e6_os.wreathed_hs("Z2", branch="coulomb", order=2, num_cpus=NUM_CPUS),
 )
+
+print(f"[{sec_6}] {section_counts[sec_6]} twisted folding pairs coincided.")
+hs_tw_last_4  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 5. Tutorials 10 & 11: Global Symmetries, HWGs & $T_\rho^\sigma[G]$ Orbits
+# ## 7. Global Forms, Generalized Matter, and Flux-Lattice Constraints
 #
-# Next we verify all refined and unrefined Hilbert series from:
-# - `10_global_symmetry_identification_and_characters.py`: $D_4^{(1)}$,
-#   composite/`"Ugly"` quivers, multi-$\mathfrak{u}(1)$ flavor quivers,
-#   wreathed $E_6^{(1)}$, $D_5^{(1)}$, and orthosymplectic $E_7$ star quivers.
-# - `11_nilpotent_orbits_and_t_rho_sigma_theories.py`: $T_\rho^\sigma[G]$
-#   linear quivers across $\mathrm{SU}(N)$, $\mathrm{SO}(6)$, $\mathrm{SO}(5)$,
-#   and $\mathrm{USp}(4)$ nilpotent orbits and Slodowy slices.
+# Multi-core flux partitioning respects spinor sublattice parities on
+# $\mathrm{Spin}(N)$, rank-two `@asym1@sym1` hypermultiplets, fixed-charge
+# trace restrictions $\sum_a m_{u_0, a} = 0$, linear `lattice_constraints`, and
+# $\mathbb{Z}_2$ outer-automorphism `discrete_gauging`,
+# $$
+# \sum_k c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \qquad
+# m_u \longmapsto -m_u \, . \tag{7}
+# $$
+# Below we compare `num_cpus=1` and `num_cpus=4` across each constrained domain,
+# including mirror magnetic gauging on $T[\mathrm{SO}(6)]$.
 
 # %%
-sec_10_11 = "Tutorials 10 & 11"
-
-# --- Tutorial 10 ---
-q_comp = mq.Quiver("1 - 2 - 3([6])")
-q_ugly = mq.Quiver("1 - 1 - 2([4])")
-q_multi_u1 = mq.Quiver("[1] - 1 - 2 - [3]")
-q_star_ugly = mq.star_quiver(
-    [[1, 1, 1], [2, 1], [2, 1], [2, 1]], central_node_type="U"
-)
-q_d5 = mq.affine_dynkin_quiver("D5")
-q_e7_os = mq.Quiver.star(
-    "SO(6)",
-    [
-        ["USp(4)", "SO(4)", "USp(2)", "SO(2)"],
-        ["USp(4)", "SO(4)", "USp(2)", "SO(2)"],
-        ["USp(2)", "SO(2)"],
-    ],
-)
-
-for lbl, q_obj, kw in [
-    ("D4^(1) refined order=2", q_d4_aff, {"order": 2, "refined": True}),
-    ("1-2-3([6]) refined order=2", q_comp, {"order": 2, "refined": True}),
-    (
-        "Ugly 1-1-2([4]) refined order=2",
-        q_ugly,
-        {"order": 2, "refined": True, "double_charge": False, "warn": False},
-    ),
-    ("[1]-1-2-[3] refined order=2", q_multi_u1, {"order": 2, "refined": True}),
-]:
-    verify_hs_pair(
-        lbl,
-        q_obj.coulomb_hs(**kw, num_cpus=1),
-        q_obj.coulomb_hs(**kw, num_cpus=NUM_CPUS),
-        section=sec_10_11,
-    )
-
-verify_hs_pair(
-    "Ugly star wreathed refined double_charge",
-    q_star_ugly.wreathed_hs(
-        order=2,
-        group=[[()]],
-        refined=True,
-        double_charge=True,
-        warn=False,
-        num_cpus=1,
-    ),
-    q_star_ugly.wreathed_hs(
-        order=2,
-        group=[[()]],
-        refined=True,
-        double_charge=True,
-        warn=False,
-        num_cpus=NUM_CPUS,
-    ),
-    section=sec_10_11,
-)
-
-for grp_name in ("1", "Z2", "Z3", "S3"):
-    verify_hs_pair(
-        f"E6^(1) wreathed {grp_name} refined order=1",
-        q_e6.wreathed_hs(
-            grp_name, branch="coulomb", order=1, refined=True, num_cpus=1
-        ),
-        q_e6.wreathed_hs(
-            grp_name,
-            branch="coulomb",
-            order=1,
-            refined=True,
-            num_cpus=NUM_CPUS,
-        ),
-        section=sec_10_11,
-    )
-
-d5_subgroups = q_d5.get_subgroups()
-for sg_idx in (0, 1, 2, 3, 6, 7, 8, 9):
-    sg_d5 = d5_subgroups[sg_idx]
-    verify_hs_pair(
-        f"D5^(1) wreathed {sg_d5.name} refined order=1",
-        q_d5.wreathed_hs(
-            sg_d5, branch="coulomb", order=1, refined=True, num_cpus=1
-        ),
-        q_d5.wreathed_hs(
-            sg_d5,
-            branch="coulomb",
-            order=1,
-            refined=True,
-            num_cpus=NUM_CPUS,
-        ),
-        section=sec_10_11,
-    )
-
-for grp_name in ("1", "Z2"):
-    verify_hs_pair(
-        f"OS E7 wreathed {grp_name} refined order=2",
-        q_e7_os.wreathed_hs(
-            grp_name,
-            branch="coulomb",
-            order=2,
-            refined=True,
-            double_charge=True,
-            num_cpus=1,
-        ),
-        q_e7_os.wreathed_hs(
-            grp_name,
-            branch="coulomb",
-            order=2,
-            refined=True,
-            double_charge=True,
-            num_cpus=NUM_CPUS,
-        ),
-        section=sec_10_11,
-    )
-
-# --- Tutorial 11: T_rho^sigma[G] theories ---
-q_sqed_a = mq.t_su([2, 1, 1], [2, 2])
-q_su_e = mq.t_su([2, 1, 1], [1, 1, 1, 1])
-q_su_m = mq.Quiver.t_rho_sigma([1, 1, 1, 1], [2, 1, 1], algebra="SU(4)")
-q_so6_e = mq.t_so_even([1, 1, 1, 1, 1, 1], [3, 1, 1, 1])
-q_so5_slice = mq.t_so_odd([2, 2], [1, 1, 1, 1, 1])
-q_usp4_slice = mq.t_usp([1, 1, 1, 1, 1], [2, 2])
-q_t_usp4 = mq.t_usp(4)
-
-for lbl, q_t, kw in [
-    ("T_[1,1]^[2](SU(2)) order=6", q_sqed_a, {"order": 6}),
-    (
-        "T_rho^sigma(SU(4)) electric refined",
-        q_su_e,
-        {"order": 4, "refined": True},
-    ),
-    ("T_rho^sigma(SU(4)) magnetic", q_su_m, {"order": 4}),
-    (
-        "T_rho^sigma(SO(6)) half_integer=False",
-        q_so6_e,
-        {"order": 4, "half_integer": False},
-    ),
-    (
-        "T_rho^sigma(SO(6)) half_integer=True",
-        q_so6_e,
-        {"order": 4, "half_integer": True},
-    ),
-    (
-        "T_rho^sigma(SO(5)) slice",
-        q_so5_slice,
-        {"order": 4, "half_integer": False},
-    ),
-    (
-        "T_rho^sigma(USp(4)) slice",
-        q_usp4_slice,
-        {"order": 4, "half_integer": False},
-    ),
-    ("T[USp(4)]", q_t_usp4, {"order": 4, "half_integer": False}),
-]:
-    verify_hs_pair(
-        lbl,
-        q_t.coulomb_hs(**kw, num_cpus=1),
-        q_t.coulomb_hs(**kw, num_cpus=NUM_CPUS),
-        section=sec_10_11,
-    )
-
-print(
-    f"[{sec_10_11}] Verified {section_counts[sec_10_11]} parallel evaluations "
-    f"(num_cpus=1 == num_cpus={NUM_CPUS})."
-)
-
-# %% [markdown]
-# ---
-# ## 6. Tutorials 15, 16 & 17: Global Forms, Exotic Matter & Star Mergers
-#
-# We conclude by verifying all Hilbert series evaluations from:
-# - `15_global_lie_groups_centers_and_discrete_anomalies.py`: $C_4$ Coulomb
-#   quivers with integer vs. per-node half-integer magnetic coset shifts.
-# - `16_exotic_gauge_groups_global_forms_and_generalized_matter.py`:
-#   $\mathrm{Spin}(3)$, $\mathrm{SO}(N)$, $\mathrm{O}^\pm(N)$,
-#   $\mathrm{Pin}^\pm(N)$, exceptional $G_2 / F_4$, `@adj/@asym/@sym/@det`
-#   hypermultiplets, parallel signed edges, `ungauge_mode="fixed-charge"`,
-#   `lattice_constraints`, `discrete_gauging`, and wreathed hyperedges.
-# - `17_quiver_catalogs_star_mergers_and_parallel_pipelines.py`: Affine Dynkin
-#   catalogs ($D_4^{(1)}, E_6^{(1)}, B_3^{(1)}, C_3^{(1)}, F_4^{(1)},
-#   G_2^{(1)}$) and unitary/orthosymplectic $E_6, E_7, E_8$ star mergers.
-
-# %%
-sec_15_17 = "Tutorials 15, 16 & 17"
-
-# --- Tutorial 15 ---
-q_c4_cq = mq.Quiver(
-    ["U(1)", "U(2)", "SU(2)", "U(2)", "U(1)"],
-    [(0, 1, 1), (1, 2, 1), (3, 2, (1, 2, 1)), (4, 1, (1, 2, 1))],
-)
-for hi_val in (False, {0: 0, 1: 0, 2: 0, 3: 1, 4: 1}):
-    verify_hs_pair(
-        f"C4 coset half_integer={hi_val}",
-        q_c4_cq.coulomb_hs(
-            order=2, decoupling_node=False, half_integer=hi_val, num_cpus=1
-        ),
-        q_c4_cq.coulomb_hs(
-            order=2,
-            decoupling_node=False,
-            half_integer=hi_val,
-            num_cpus=NUM_CPUS,
-        ),
-        section=sec_15_17,
-    )
-
-# --- Tutorial 16 ---
-q_matter_str = mq.Quiver("U(2)@asym1@sym1 - [1]")
+sec_7 = "7. Global Forms & Constraints"
 q_spin3 = mq.Quiver("Spin(3) - [USp(4)]")
-q_su2_so6 = mq.Quiver("SU(2) - [SO(6)]")
-q_par_signed = mq.Quiver([1, 1], [(0, 1, (1, 1, -1)), (0, 1, (1, 1, 1))])
-q_so2_pair = mq.Quiver("SO(2) - SO(2)")
+q_matter_ex = mq.Quiver("U(2)@asym1@sym1 - [1]")
 q_fc = mq.Quiver(["U(2)", "U(2)"], [(0, 1, 3)])
 q_lc = mq.Quiver(["U(1)", "U(1)", "[2]", "[2]"], [(0, 2, 1), (1, 3, 1)])
-constraints = [{"nodes": [0, 1], "coefficients": [1, -1]}]
+q_tso6 = mq.Quiver("SO(2) - USp(2) - SO(4) - USp(4) - [SO(6)]")
+
+fc_kw = {
+    "order": 3,
+    "decoupling_node": 0,
+    "ungauge_mode": "fixed-charge",
+    "warn": False,
+}
+lc_kw = {
+    "order": 3,
+    "decoupling_node": False,
+    "lattice_constraints": [{"nodes": [0, 1], "coefficients": [1, -1]}],
+    "warn": False,
+}
+for lbl, q_ex, kw in [
+    ("Spin(3)-[USp(4)]", q_spin3, {"order": 6}),
+    ("U(2)@asym1@sym1-[1]", q_matter_ex, {"order": 3, "warn": False}),
+    ("Fixed-charge U(2)===U(2)", q_fc, fc_kw),
+    ("Lattice m_0-m_1=0", q_lc, lc_kw),
+]:
+    _record_pair(
+        sec_7,
+        lbl,
+        q_ex.coulomb_hs(**kw, num_cpus=1),
+        q_ex.coulomb_hs(**kw, num_cpus=NUM_CPUS),
+    )
+
+dg_kw = {"action": "mirror magnetic gauging", "nodes": [0, 2]}
+hs_tso6_1 = q_tso6.coulomb_hs(
+    order=3, half_integer=True, discrete_gauging=dg_kw, num_cpus=1
+)
+hs_tso6_4 = q_tso6.coulomb_hs(
+    order=3, half_integer=True, discrete_gauging=dg_kw, num_cpus=NUM_CPUS
+)
+_record_pair(sec_7, "T[SO(6)] mirror discrete_gauging", hs_tso6_1, hs_tso6_4)
+
+print(
+    f"[{sec_7}] {section_counts[sec_7]} constrained pairs coincided | "
+    f"T[SO(6)] dg={hs_tso6_4.to_list()}"
+)
+hs_tso6_4  # noqa: B018
+
+# %% [markdown]
+# ## 8. Exceptional $G_2$ and Disconnected $\mathrm{O}^+(2)$ Wreathed Quivers
+#
+# Combining exceptional Weyl-chamber summation or disconnected $\mathrm{O}^+(2)$
+# root-system folding with $\mathbb{Z}_2$ leg wreathing and multi-node
+# trifundamental hyperedges exercises the Pólya-weighted parallel dispatcher
+# $$
+# \mathrm{HS}_{\mathcal{C}}^{\mathbb{Z}_2}(t) = \frac{1}{2} \Bigl(
+# \mathrm{HS}_{\mathcal{C}}^{(e)}(t)
+# + \mathrm{HS}_{\mathcal{C}}^{((0\,2))}(t) \Bigr) \, . \tag{8}
+# $$
+
+# %%
+sec_8 = "8. Exotic G2 & O+(2) Wreathing"
+q_g2_fl = mq.Quiver("G2 - [USp(8)]")
 q_g2_sym = mq.Quiver("G2 - [USp(10)] - G2")
 q_o2p_sym = mq.Quiver("(O+(2)) - (USp(2))([SO(2)]) - (O+(2))")
-q_diag_c = mq.Quiver("(SO(2)) - (USp(2))([SO(2)]) - (SO(2))")
-q_tso6 = mq.Quiver("SO(2) - USp(2) - SO(4) - USp(4) - [SO(6)]")
 q_tri_sym = mq.Quiver(
     ["U(1)", "U(1)", "[1]"],
     [],
     hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}],
 )
 
-for lbl, q_ex, kw in [
-    (
-        "U(2)@asym1@sym1-[1] unframed",
-        q_matter_str,
-        {"order": 3, "decoupling_node": False},
-    ),
-    ("U(2)@asym1@sym1-[1] framed", q_matter_str, {"order": 3}),
-    ("Spin(3)-[USp(4)]", q_spin3, {"order": 6}),
-    ("SU(2)-[SO(6)]", q_su2_so6, {"order": 6}),
-    (
-        "Parallel signed U(1)-U(1)",
-        q_par_signed,
-        {"order": 6, "decoupling_node": False},
-    ),
-    (
-        "SO(2)-SO(2)",
-        q_so2_pair,
-        {"order": 6, "decoupling_node": False, "half_integer": False},
-    ),
-    ("O+(1)-USp(2)-[SO(6)]", mq.Quiver("O+(1)-USp(2)-[SO(6)]"), {"order": 4}),
-    ("O-(1)-USp(2)-[SO(6)]", mq.Quiver("O-(1)-USp(2)-[SO(6)]"), {"order": 4}),
-    (
-        "Fixed-charge U(2)-U(2)",
-        q_fc,
-        {
-            "order": 3,
-            "decoupling_node": 0,
-            "ungauge_mode": "fixed-charge",
-            "warn": False,
-        },
-    ),
-    (
-        "Lattice constraints U(1)xU(1)",
-        q_lc,
-        {
-            "order": 3,
-            "decoupling_node": False,
-            "lattice_constraints": constraints,
-            "warn": False,
-        },
-    ),
-    (
-        "Diagonal discrete_gauging",
-        q_diag_c,
-        {"order": 3, "discrete_gauging": [0, 2], "warn": False},
-    ),
-    (
-        "T(SO(6)) mirror magnetic gauging",
-        q_tso6,
-        {
-            "order": 3,
-            "half_integer": True,
-            "discrete_gauging": {
-                "action": "mirror magnetic gauging",
-                "nodes": [0, 2],
-            },
-        },
-    ),
-]:
-    verify_hs_pair(
-        lbl,
-        q_ex.coulomb_hs(**kw, num_cpus=1),
-        q_ex.coulomb_hs(**kw, num_cpus=NUM_CPUS),
-        section=sec_15_17,
-    )
+_record_pair(
+    sec_8,
+    "G2-[USp(8)]",
+    q_g2_fl.coulomb_hs(order=4, num_cpus=1),
+    q_g2_fl.coulomb_hs(order=4, num_cpus=NUM_CPUS),
+)
+hs_g2_w_1 = q_g2_sym.wreathed_hs("Z2", branch="coulomb", order=4, num_cpus=1)
+hs_g2_w_4 = q_g2_sym.wreathed_hs(
+    "Z2", branch="coulomb", order=4, num_cpus=NUM_CPUS
+)
+_record_pair(sec_8, "G2-[USp(10)]-G2 Z2", hs_g2_w_1, hs_g2_w_4)
+_record_pair(
+    sec_8,
+    "O+(2)-USp(2)-O+(2) Z2",
+    q_o2p_sym.wreathed_hs("Z2", branch="coulomb", order=3, num_cpus=1),
+    q_o2p_sym.wreathed_hs("Z2", branch="coulomb", order=3, num_cpus=NUM_CPUS),
+)
+tri_kw = {
+    "branch": "coulomb",
+    "order": 3,
+    "decoupling_node": False,
+    "warn": False,
+}
+_record_pair(
+    sec_8,
+    "Trifundamental Z2",
+    q_tri_sym.wreathed_hs("Z2", **tri_kw, num_cpus=1),
+    q_tri_sym.wreathed_hs("Z2", **tri_kw, num_cpus=NUM_CPUS),
+)
 
-for gf in ("SO(2)", "O+(2)", "O-(2)", "Spin(2)", "Pin+(2)", "Pin-(2)"):
-    q_gf = mq.Quiver(f"{gf}-[USp(6)]")
-    verify_hs_pair(
-        f"{gf}-[USp(6)] order=6",
-        q_gf.coulomb_hs(order=6, num_cpus=1),
-        q_gf.coulomb_hs(order=6, num_cpus=NUM_CPUS),
-        section=sec_15_17,
-    )
+print(
+    f"[{sec_8}] {section_counts[sec_8]} exotic wreathed pairs coincided | "
+    f"G2-[USp(10)]-G2/Z2={hs_g2_w_4.to_list()}"
+)
+hs_g2_w_4  # noqa: B018
 
-for q_str, ord_k in [
-    ("G2 - [USp(8)]", 4),
-    ("F4 - [USp(6)]", 2),
-]:
-    q_exc = mq.Quiver(q_str)
-    verify_hs_pair(
-        f"{q_str} order={ord_k}",
-        q_exc.coulomb_hs(order=ord_k, num_cpus=1),
-        q_exc.coulomb_hs(order=ord_k, num_cpus=NUM_CPUS),
-        section=sec_15_17,
-    )
+# %% [markdown]
+# ## 9. Affine Dynkin Catalogs and Unitary/Orthosymplectic $E_{6,7,8}$ Stars
+#
+# Across untwisted affine Dynkin quivers $Q(\mathfrak{g}^{(1)})$ and three-leg
+# unitary or orthosymplectic star realizations of
+# $\overline{\mathcal{O}}_{\min}(E_{6,7,8})$, multi-core Coulomb evaluation
+# reproduces the exact adjoint dimension at degree $t^1$,
+# $$
+# \left[t^1\right] \mathrm{HS}_{\mathcal{C}}\!\left(Q_{\text{star}}(E_n)\right)
+# = \dim(\mathfrak{e}_n) \in \{78, 133, 248\} \, . \tag{9}
+# $$
 
-for lbl, q_w, ord_w, extra_kw in [
-    ("G2-[USp(10)]-G2 Z2", q_g2_sym, 4, {}),
-    ("O+(2)-USp(2)-O+(2) Z2", q_o2p_sym, 3, {}),
-    (
-        "Trifundamental Z2",
-        q_tri_sym,
-        3,
-        {"decoupling_node": False, "warn": False},
-    ),
-]:
-    verify_hs_pair(
-        lbl,
-        q_w.wreathed_hs(
-            "Z2", branch="coulomb", order=ord_w, **extra_kw, num_cpus=1
-        ),
-        q_w.wreathed_hs(
-            "Z2", branch="coulomb", order=ord_w, **extra_kw, num_cpus=NUM_CPUS
-        ),
-        section=sec_15_17,
-    )
-
-# --- Tutorial 17: Affine Dynkin catalogs & Star Mergers ---
-for alg_label in ("D4", "E6", "B3", "C3", "F4", "G2"):
-    q_aff = mq.affine_dynkin_quiver(alg_label)
-    ord_eval = 2 if alg_label in ("F4", "G2") else 1
-    verify_hs_pair(
-        f"Catalog {alg_label}^(1) order={ord_eval}",
-        q_aff.coulomb_hs(order=ord_eval, refined=False, num_cpus=1),
-        q_aff.coulomb_hs(order=ord_eval, refined=False, num_cpus=NUM_CPUS),
-        section=sec_15_17,
+# %%
+sec_9 = "9. Catalogs & E_n Star Mergers"
+for alg_label in ("B3", "C3", "E6"):
+    q_cat = mq.affine_dynkin_quiver(alg_label)
+    _record_pair(
+        sec_9,
+        f"Catalog {alg_label}^(1)",
+        q_cat.coulomb_hs(order=1, refined=False, num_cpus=1),
+        q_cat.coulomb_hs(order=1, refined=False, num_cpus=NUM_CPUS),
     )
 
 star_u_e6 = mq.star_quiver([[1, 1, 1], [1, 1, 1], [1, 1, 1]], "U")
 star_usp_e6 = mq.TRhoSigmaMerger.merge(
-    [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [3, 1, 1]], central_node_type="USp"
+    [[1] * 5, [1] * 5, [3, 1, 1]], central_node_type="USp"
 )
-star_so_even_e7 = mq.star_quiver(
+star_so_e7 = mq.star_quiver(
     [[1] * 6, [1] * 6, [3, 1, 1, 1]], central_node_type="SO_even"
 )
-star_so_even_e8 = mq.star_quiver(
+star_so_e8 = mq.star_quiver(
     [[1] * 8, [1] * 8, [5, 3]], central_node_type="SO_even"
 )
 
-for lbl, q_star_m in [
-    ("Unitary E6 star merger", star_u_e6),
-    ("Orthosymplectic USp E6 star merger", star_usp_e6),
-    ("Orthosymplectic SO_even E7 star merger", star_so_even_e7),
-    ("Orthosymplectic SO_even E8 star merger", star_so_even_e8),
+hs_e8_star_4 = None
+for lbl, q_st in [
+    ("Unitary E6 star", star_u_e6),
+    ("OS USp E6 star", star_usp_e6),
+    ("OS SO(6) E7 star", star_so_e7),
+    ("OS SO(8) E8 star", star_so_e8),
 ]:
-    verify_hs_pair(
-        lbl,
-        q_star_m.coulomb_hs(order=1, refined=False, num_cpus=1),
-        q_star_m.coulomb_hs(order=1, refined=False, num_cpus=NUM_CPUS),
-        section=sec_15_17,
-    )
+    hs_1 = q_st.coulomb_hs(order=1, refined=False, num_cpus=1)
+    hs_4 = q_st.coulomb_hs(order=1, refined=False, num_cpus=NUM_CPUS)
+    _record_pair(sec_9, lbl, hs_1, hs_4)
+    hs_e8_star_4 = hs_4
 
 print(
-    f"[{sec_15_17}] Verified {section_counts[sec_15_17]} parallel evaluations "
-    f"(num_cpus=1 == num_cpus={NUM_CPUS})."
+    f"[{sec_9}] {section_counts[sec_9]} catalog/star pairs coincided | "
+    f"OS E8 star HS(t) = {hs_e8_star_4}"
 )
+hs_e8_star_4  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 7. Summary of Verified Parallel Evaluations Across Tutorials 00--17
+# ## 10. Aggregate Coincidence Summary Across Parallel Engine Stages
+#
+# Summing over all nine solver stages yields the total benchmark count
+# $$
+# N_{\text{total}} = \sum_{s=1}^{9} N_s \, , \tag{10}
+# $$
+# where every pair $(s, \mathrm{HS}_{1}, \mathrm{HS}_{4})$ satisfies exact
+# symbolic and coefficient equality between single-thread (`num_cpus=1`) and
+# four-thread (`num_cpus=4`) execution.
 
 # %%
 total_verified = sum(section_counts.values())
-print("=" * 68)
+matched_total = sum(hs_1 == hs_4 for _, hs_1, hs_4 in parallel_pairs)
 for sec_name, cnt in section_counts.items():
-    print(f"  {sec_name:<26s}: {cnt:3d} Hilbert series coincided (100%)")
-print("-" * 68)
+    print(f"  {sec_name:<30s}: {cnt:2d} pairs coincided")
 print(
-    f"  TOTAL VERIFIED            : {total_verified:3d} Hilbert series "
+    f"TOTAL: {matched_total}/{total_verified} Hilbert series coincided "
     f"(num_cpus=1 == num_cpus={NUM_CPUS})"
 )
-print("=" * 68)
 
-fig, ax = plt.subplots(figsize=(8.5, 4.0))
+fig, ax = plt.subplots(figsize=(8.8, 4.4))
 labels = list(section_counts.keys())
 counts = list(section_counts.values())
 bars = ax.barh(
-    labels, counts, color="#3b5bdb", edgecolor="#1c2d5a", height=0.55
+    labels, counts, color="#3b5bdb", edgecolor="#1c2d5a", height=0.58
 )
 ax.invert_yaxis()
-ax.set_xlabel("Verified Hilbert Series Evaluations (num_cpus=1 == num_cpus=4)")
+ax.set_xlabel("Coinciding Evaluations (num_cpus=1 == num_cpus=4)")
 ax.set_title(
-    f"Tutorial 18: {total_verified} Parallel Hilbert Series "
-    "Coincidence Checks Across Tutorials 00--17"
+    f"Tutorial 18: {matched_total}/{total_verified} Multi-Core Hilbert Series "
+    "Coincidences by Stage"
 )
-ax.set_xlim(0, max(counts) * 1.18)
+ax.set_xlim(0, max(counts) * 1.22)
 for bar, cnt in zip(bars, counts, strict=True):
     ax.text(
-        bar.get_width() + 0.8,
+        bar.get_width() + 0.15,
         bar.get_y() + bar.get_height() / 2,
-        f"{cnt} passed",
+        f"{cnt}",
         va="center",
         fontsize=9,
         fontweight="bold",

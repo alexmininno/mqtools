@@ -14,6 +14,9 @@ Modules and Classes:
 
 # Import modules so they are accessible as mqtools.submodule
 
+from importlib.metadata import PackageNotFoundError as _PackageNotFoundError
+from importlib.metadata import version as _pkg_version
+
 from . import (
     analysis,
     core,
@@ -290,6 +293,12 @@ from .utils import (
     to_tikz,
     var,
 )
+
+
+try:
+    __version__: str = _pkg_version("mqtools")
+except _PackageNotFoundError:
+    __version__ = "0.8.0"
 
 
 __all__ = [

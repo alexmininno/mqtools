@@ -3,111 +3,89 @@
 # %% [markdown]
 # # Tutorial 16: Exotic Gauge Groups, Global Forms, and Generalized Matter
 #
-# > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
-# > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
-# > Antigravity, PyCharm), select the **"Python 3 (mqtools)"** kernel or point
-# > the notebook interpreter to `./.venv/bin/python` (register the kernel once
-# > via `uv run python -m ipykernel install --user --name mqtools`, or launch
-# > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
-# > To execute the companion script from the terminal, run:
-# > ```bash
-# > uv run python \
-# >   tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py
-# > ```
+# Three-dimensional $\mathcal{N}=4$ quiver gauge theories extend beyond unitary
+# $\mathrm{U}(N)$, special unitary $\mathrm{SU}(N)$, and connected classical
+# $\mathrm{SO}(N)$ or $\mathrm{USp}(2r)$ nodes coupled by bifundamental edges.
+# `mqtools` supports simply connected $\mathrm{Spin}(N)$, disconnected
+# orthogonal and Pin global forms, exceptional simple gauge algebras
+# $\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_{6,7,8}$, rank-two tensor and
+# determinant matter, multi-node hyperedges, fixed-charge $\mathrm{U}(1)$
+# ungauging, linear magnetic lattice constraints, and outer-automorphism
+# discrete gauging.
 #
-# Beyond unitary $\mathrm{U}(N)$, special unitary $\mathrm{SU}(N)$, and
-# connected classical $\mathrm{SO}(N)$ / $\mathrm{USp}(2r)$ quivers with
-# fundamental or bifundamental edges, `mqtools` supports four classes of
-# non-standard $3\text{d}\;\mathcal{N}=4$ quiver theories across topology
-# construction, excess diagnostics, and Coulomb/Higgs/wreathed Hilbert series:
+# ## 1. Simply Connected `Spin(N)` and Disconnected Orthogonal/Pin Nodes
 #
-# 1. **Block 1 (Exotic Gauge Groups & Disconnected Global Forms)**:
-#    Simply-connected $\mathrm{Spin}(N)$, disconnected orthogonal and Pin
-#    global forms ($\mathrm{O}(N)$, $\mathrm{O}^+(N)$, $\mathrm{O}^-(N)$,
-#    $\mathrm{Pin}^+(N)$, $\mathrm{Pin}^-(N)$, and rank-$0$
-#    $\mathrm{O}^\pm(1) \cong \mathbb{Z}_2$), and all five exceptional simple
-#    Lie algebras ($\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6,
-#    \mathfrak{e}_7, \mathfrak{e}_8$).
-# 2. **Block 2 (Generalized Matter, `add_matter`, Signed Edges & Hyperedges)**:
-#    Attaching rank-2 tensor (`"adjoint"`, `"antisymmetric"`, `"symmetric"`),
-#    abelian (`"determinant"`), and fundamental hypermultiplets via
-#    `q.add_matter(...)`, `mq.add_matter(q, ...)`, and `@adj`/`@asym`/`@sym`/
-#    `@det` string tokens (including `traceless=True` and chained `@asym@det`),
-#    parallel opposite-sign unitary edges, and $k$-leg `hyperedges`.
-# 3. **Block 3 (Hilbert Series of Exotic & Disconnected Gauge Nodes)**:
-#    Evaluating Coulomb- and Higgs-branch Hilbert series for
-#    $\mathrm{Spin}(N)$, $\mathrm{O}^\pm(N)$, $\mathrm{Pin}^\pm(N)$,
-#    $\mathrm{O}^\pm(1)$, and exceptional $\mathfrak{g}_2, \mathfrak{f}_4,
-#    \mathfrak{e}_{6,7,8}$ gauge nodes.
-# 4. **Block 4 (Fixed-Charge Ungauging, Lattice Constraints, Wreathing &
-#    `discrete_gauging`)**:
-#    Evaluating `ungauge_mode="fixed-charge"`, linear magnetic trace
-#    `lattice_constraints`, multi-node `hyperedges`, wreathed exceptional and
-#    disconnected orthogonal quivers, and Coulomb-branch charge-conjugation /
-#    flavor-reflection `discrete_gauging`.
+# Passing `"Spin(N)"` or `global_form="Spin"` constructs an orthogonal gauge
+# node whose magnetic coweights are restricted to the spinor sublattice
+# $$
+# \Gamma_{\mathrm{Spin}(N)} = \left\{ m \in \mathbb{Z}^r \;\middle|\;
+# \sum_{a=1}^{r} m_a \in 2\mathbb{Z} \right\} \sqcup
+# \left( \mathbb{Z} + \tfrac{1}{2} \right)^r \, , \tag{1}
+# $$
+# where $r = \lfloor N / 2 \rfloor$ is the Cartan rank (with the half-integer
+# coset entering for even $N = 2r$ or when spinor matter is absent). String
+# specifications also parse disconnected orthogonal and Pin global forms
+# $\mathrm{O}(N)$, $\mathrm{O}^\pm(N)$, $\mathrm{Pin}^\pm(N)$ carrying a
+# discrete theta parameter `discrete_theta` in `{"+", "-"}`, including
+# rank-zero $\mathrm{O}^\pm(1) \cong \mathbb{Z}_2$ charge-conjugation gauge
+# nodes with $(r, N) = (0, 1)$.
 
 # %%
-from mqtools import Quiver, add_matter, plot_quivers
+import mqtools as mq
 
 
-# %% [markdown]
-# ## Block 1: Exotic Gauge Groups & Disconnected Global Forms
-#
-# `QuiverNode` and `Quiver` represent:
-# - **`Spin(N)` global form**: Specifying `algebra="Spin"` or parsing
-#   `"Spin(N)"` creates an orthogonal node with `algebra="SO"` and
-#   `global_form="Spin"`, restricting the Coulomb-branch coweight lattice to the
-#   even-sum spinor sublattice $\sum_a m_a \in 2\mathbb{Z}$ (plus half-odd
-#   sectors $\mathbb{Z} + \tfrac{1}{2}$).
-# - **Disconnected orthogonal and Pin global forms (`O(N)`, `O+(N)`, `O-(N)`,
-#   `Pin+(N)`, `Pin-(N)`, and rank-$0$ `O(1)`)**:
-#   Parsed from string tokens (such as `"O-(3)-[USp(6)]"`,
-#   `"Pin+(4)-USp(2)-[SO(4)]"`, or `"O+(1)-USp(2)-[SO(6)]"`) or via
-#   `global_form` and `discrete_theta` (`"+"` or `"-"`). Rank-$0$ nodes
-#   `O(1)`, `O+(1)`, `O-(1)`, `Pin+(1)`, and `Pin-(1)` represent pure
-#   $\mathbb{Z}_2$ charge-conjugation gauge nodes ($r = 0$, $N = 1$).
-# - **All five exceptional simple Lie algebras (`G2`, `F4`, `E6`, `E7`, `E8`)**:
-#   With Cartan ranks $r \in \{2, 4, 6, 7, 8\}$, fundamental representation
-#   dimensions $N \in \{7, 26, 27, 56, 248\}$, zero-weight multiplicities
-#   $\epsilon \in \{1, 2, 0, 0, 8\}$, and good-theory thresholds
-#   $N_f^{\text{good}} = \{4, 3, 4, 3, 2\}$. In `plot_quiver` / `plot_quivers`
-#   and `to_tikz`, exceptional nodes are styled in green.
+q_spin7 = mq.Quiver("Spin(7)-[USp(12)]")
+q_o3_minus = mq.Quiver("O-(3)-[USp(6)]")
+q_pin4_plus = mq.Quiver("Pin+(4)-USp(2)-[SO(4)]")
+q_o1_usp2 = mq.Quiver("O+(1)-USp(2)-O-(1)-[SO(6)]")
 
-# %%
-# 1. Spin(7), disconnected orthogonal/Pin, and rank-0 O(1) gauge nodes
-q_spin7 = Quiver("Spin(7)-[USp(12)]")
-q_o3_minus = Quiver("O-(3)-[USp(6)]")
-q_pin4_plus = Quiver("Pin+(4)-USp(2)-[SO(4)]")
-q_o1_usp2 = Quiver("O+(1)-USp(2)-O-(1)-[SO(6)]")
-
-print("=== Spin, Disconnected Orthogonal & Pin Quivers ===")
 for q_ortho in (q_spin7, q_o3_minus, q_pin4_plus, q_o1_usp2):
     nd0 = q_ortho.nodes[0]
     print(
-        f"{str(q_ortho):<32} | node 0: label={nd0.label:<8} "
-        f"global_form={str(nd0.global_form):<5} "
-        f"theta={nd0.discrete_theta!s:<4} latex={nd0.latex}"
+        f"{str(q_ortho):<28} | label={nd0.label:<7} "
+        f"form={str(nd0.global_form):<4} theta={nd0.discrete_theta!s:<4} "
+        f"latex={nd0.latex}"
     )
 
-# 2. All five exceptional gauge algebras (G2, F4, E6, E7, E8)
+q_pin4_plus  # noqa: B018
+
+# %% [markdown]
+# ## 2. Exceptional Simple Gauge Algebras ($G_2, F_4, E_6, E_7, E_8$)
+#
+# All five exceptional simple Lie algebras enter as first-class gauge or flavor
+# nodes with Cartan ranks $r \in \{2, 4, 6, 7, 8\}$, minimal representation
+# dimensions $N \in \{7, 26, 27, 56, 248\}$, and zero-weight multiplicities
+# $\epsilon \in \{1, 2, 0, 0, 8\}$. For a node $u$ with dual Coxeter number
+# $h^\vee(\mathfrak{g}_u)$ coupled to $N_f$ fundamental multiplets of Dynkin
+# index $T(\mathcal{R}_{\text{fund}})$, the balance excess satisfies
+# $$
+# e_u = N_f T(\mathcal{R}_{\text{fund}}) - 2 h^\vee(\mathfrak{g}_u) \ge 0 \, ,
+# \tag{2}
+# $$
+# setting the good-theory flavor thresholds $N_f^{\text{good}} = \{4, 3, 4, 3,
+# 2\}$ across $(\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7,
+# \mathfrak{e}_8)$ (with half-hypermultiplets counted for pseudo-real
+# $\mathbf{56}$ of $\mathfrak{e}_7$ and symplectic framings of
+# $\mathfrak{g}_2$).
+
+# %%
 exc_quivers = {
-    "G2-[USp(8)]": Quiver("G2-[USp(8)]"),
-    "F4-[U(3)]": Quiver("F4-[U(3)]"),
-    "E6-[U(4)]": Quiver("E6-[U(4)]"),
-    "E7-[SO(6)]": Quiver("E7-[SO(6)]"),
-    "E8-[U(2)]": Quiver("E8-[U(2)]"),
-    "G2-[USp(10)]-G2": Quiver("G2-[USp(10)]-G2"),
+    "G2-[USp(8)]": mq.Quiver("G2-[USp(8)]"),
+    "F4-[U(3)]": mq.Quiver("F4-[U(3)]"),
+    "E6-[U(4)]": mq.Quiver("E6-[U(4)]"),
+    "E7-[SO(6)]": mq.Quiver("E7-[SO(6)]"),
+    "E8-[U(2)]": mq.Quiver("E8-[U(2)]"),
+    "G2-[USp(10)]-G2": mq.Quiver("G2-[USp(10)]-G2"),
 }
-print("\n=== Exceptional Gauge Quivers (G2, F4, E6, E7, E8) ===")
 for name, q_exc in exc_quivers.items():
     nd0 = q_exc.nodes[0]
     print(
-        f"{name:<18} | r={nd0.rank}, N={nd0.N:<3}, eps={nd0.epsilon} | "
-        f"excess={nd0.excess_number:+d} ({q_exc.classification:<9}) | "
-        f"dim_cb={q_exc.dim_cb:<2}, dim_hb={q_exc.dim_hb:<3}"
+        f"{name:<16} | r={nd0.rank}, N={nd0.N:<3}, eps={nd0.epsilon} | "
+        f"excess={nd0.excess_number:+d} ({q_exc.classification}) | "
+        f"CB={q_exc.dim_cb}, HB={q_exc.dim_hb}"
     )
 
-plot_quivers(
+mq.plot_quivers(
     {
         "Spin(7)-[USp(12)]": q_spin7,
         "O-(3)-[USp(6)]": q_o3_minus,
@@ -118,178 +96,196 @@ plot_quivers(
     },
     cols=3,
     label="algebra",
-    title="Block 1: Spin(N), Disconnected Orthogonal/Pin & Exceptional Quivers",
+    title="Spin(N), Disconnected Orthogonal/Pin, and Exceptional Quivers",
     node_size=360,
 )
-
+exc_quivers["E6-[U(4)]"]  # noqa: B018
 
 # %% [markdown]
-# ## Block 2: Generalized Matter, `add_matter`, Signed Edges & Hyperedges
+# ## 3. Generalized Single-Node Matter via `add_matter` and `@` Tokens
 #
-# Matter multiplets beyond standard unit-charge bifundamental edges can be
-# attached through three complementary interfaces:
-#
-# 1. **`q.add_matter(node, rep=..., count=1, charge=1, traceless=False)` and
-#    `mq.add_matter(q, ...)`**:
-#    Attaches `count` hypermultiplets in representation `rep` (`"adjoint"`,
-#    `"antisymmetric"`, `"symmetric"`, `"determinant"`, `"fundamental"`, or
-#    `"antifundamental"`) to `node`, merging single-node channels into the
-#    self-loop on `(node, node)` or appending a flavor node `[U(count)]` when
-#    `rep="fundamental"` (and refreshing node excess numbers).
-#    In string notation, self-loops also accept `@adj`, `@asym`, `@sym`, `@det`,
-#    and chained qualifiers such as `"(2)@asym@det-[4]"`.
-# 2. **Parallel signed unitary edges**:
-#    Multiple `(u, v)` edges with distinct charge pairs `(mult, q_u, q_v)` (such
-#    as `(1, 1, 1)` and `(1, 1, -1)`) are merged into a multi-channel tuple on
-#    `(u, v)`.
-# 3. **Multi-node hyperedges (`hyperedges=[...]` and `q.add_hyperedge(...)`)**:
-#    Represent $k$-leg hypermultiplet tensor products
-#    $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$ coupling any collection of
-#    gauge and flavor nodes (`arXiv:2610.37766`, Section 3.3), with excess
-#    contribution $\Delta e_u = m_{\text{eff}}\, T(\mathcal{R}_u)\,
-#    \prod_{b \neq u} \dim(\mathcal{R}_b)$.
+# Hypermultiplets in single-node representations $\mathcal{R} \in
+# \{\text{adjoint}, \Lambda^2, \mathrm{Sym}^2, \det\}$ or fundamental flavors
+# can be attached via `q.add_matter(...)`, `mq.add_matter(q, ...)`, or chained
+# string qualifiers `@adj`, `@asym`, `@sym`, and `@det`. On a $\mathrm{U}(N)$
+# gauge node with $n_{\text{fund}}$ fundamentals, $n_{\text{asym}}$ rank-two
+# antisymmetric hypermultiplets, and $n_{\det}$ charge-$q$ determinant
+# hypermultiplets, the excess evaluates to
+# $$
+# e_{\mathrm{U}(N)} = n_{\text{fund}} + n_{\text{asym}}(N - 2) - 2N \, , \tag{3}
+# $$
+# while `traceless=True` removes the singlet trace from symmetric tensors on
+# $\mathrm{SU}(N)$ or $\mathrm{SO}(N)$ nodes.
 
 # %%
-# 1. Building a quiver with q.add_matter(...) and top-level mq.add_matter(...)
-#    and verifying exact equivalence with chained string DSL "(2)@asym@det-[4]"
-q_matter = Quiver("(2)")
+q_matter = mq.Quiver("(2)")
 q_matter.add_matter(0, rep="antisymmetric", count=1)
-add_matter(q_matter, 0, rep="determinant", count=1, charge=1)
+mq.add_matter(q_matter, 0, rep="determinant", count=1, charge=1)
 q_matter.add_matter(0, rep="fundamental", count=4)
 
-q_matter_str = Quiver.from_string("(2)@asym@det-[4]")
-assert q_matter.excess == q_matter_str.excess
-assert q_matter.coulomb_hs(order=3, decoupling_node=False) == (
-    q_matter_str.coulomb_hs(order=3, decoupling_node=False)
-)
-assert q_matter.higgs_hs(order=4, refined=False) == q_matter_str.higgs_hs(
-    order=4, refined=False
-)
+q_matter_str = mq.Quiver.from_string("(2)@asym@det-[4]")
+cb_m1 = q_matter.coulomb_hs(order=3, decoupling_node=False)
+cb_m2 = q_matter_str.coulomb_hs(order=3, decoupling_node=False)
+hb_m1 = q_matter.higgs_hs(order=4, refined=False)
+hb_m2 = q_matter_str.higgs_hs(order=4, refined=False)
 
-# Traceless symmetric matter on SU(2) and symmetric loop on SO(3)
-q_su2_tr_sym = Quiver("(SU(2))").add_matter(
+q_su2_tr = mq.Quiver("(SU(2))").add_matter(
     0, rep="symmetric", count=1, traceless=True
 )
-q_su2_tr_sym.add_matter(0, rep="fundamental", count=2)
-q_so3_sym = Quiver("(SO(3))-[USp(4)]").add_matter(0, rep="symmetric", count=1)
+q_su2_tr.add_matter(0, rep="fundamental", count=2)
+q_so3_sym = mq.Quiver("(SO(3))-[USp(4)]").add_matter(0, rep="symmetric")
 
-print("1. Generalized Single-Node Matter via add_matter & String DSL:")
-print(f"  q_matter ((2)@asym@det-[4]) edges : {q_matter.edges(data=True)}")
-print(f"  q_matter excess == q_matter_str   : {q_matter.excess}")
-print(f"  q_matter CB HS (order=3)          : {q_matter.coulomb_hs(order=3)}")
+print(f"DSL excess match : {q_matter.excess} == {q_matter_str.excess}")
+print(f"CB/HB DSL parity : CB={cb_m1 == cb_m2}, HB={hb_m1 == hb_m2}")
 print(
-    f"  SU(2) traceless sym loop weight   : "
-    f"{q_su2_tr_sym.graph.edges[0, 0]['weight']}"
+    f"SU(2) tr-sym loop: {q_su2_tr.graph.edges[0, 0]['weight']} | "
+    f"SO(3)+sym excess={q_so3_sym.nodes[0].excess_number}"
 )
-print(
-    f"  SO(3) + sym loop + [USp(4)] excess: {q_so3_sym.nodes[0].excess_number}"
-)
+q_matter  # noqa: B018
 
-# 2. Parallel opposite-charge unitary edges ((1, 1, 1) and (1, 1, -1))
-q_par_signed = Quiver(
+# %% [markdown]
+# ## 4. Parallel Signed Unitary Edges and Multi-Node Hyperedges
+#
+# Distinct charge pairs `(mult, q_u, q_v)` between two unitary nodes merge into
+# a multi-channel edge tuple on `(u, v)`. More general $k$-leg tensor-product
+# matter $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$ (`arXiv:2610.37766`,
+# Section 3.3) is encoded via `hyperedges=[...]` or `q.add_hyperedge(...)`,
+# shifting each participating gauge node's excess by
+# $$
+# \Delta e_u = m_{\text{eff}} \, T(\mathcal{R}_u)
+# \prod_{b \neq u} \dim(\mathcal{R}_b) \, , \tag{4}
+# $$
+# where $m_{\text{eff}} = m$ for full hypermultiplets (`matter="full"`) and
+# $m_{\text{eff}} = m / 2$ for pseudo-real half-hypermultiplets
+# (`matter="half"`).
+
+# %%
+q_par_signed = mq.Quiver(
     ["U(1)", "U(1)", "[U(2)]"],
     [(0, 1, (1, 1, 1)), (0, 1, (1, 1, -1)), (0, 2, 1), (1, 2, 1)],
 )
-print("\n2. Parallel Signed Unitary Edges ((1,1,1) + (1,1,-1)):")
-print("  Merged edge (0, 1):", q_par_signed.edges(data=True))
-
-# 3. Multi-node hyperedges via hyperedges=[...] and q.add_hyperedge(...)
-q_u1_trifund = Quiver(
+q_u1_trifund = mq.Quiver(
     ["U(1)", "U(1)", "U(1)"],
     [],
     hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 4, "charges": [1, 1, 1]}],
 )
-q_half_trifund = Quiver(["SU(2)", "SU(2)", "[USp(4)]"], []).add_hyperedge(
+q_half_trifund = mq.Quiver(["SU(2)", "SU(2)", "[USp(4)]"], []).add_hyperedge(
     [0, 1, 2],
     multiplicity=1,
     matter="half",
     reps=["fundamental", "fundamental", "fundamental"],
 )
-print("\n3. Multi-Node Hyperedges:")
+
+print("Parallel signed edge :", q_par_signed.edges(data=True)[0])
 print(
-    "  U(1)^3 (4 trifunds) excess:",
-    [nd.excess_number for nd in q_u1_trifund],
-    "| classification:",
-    q_u1_trifund.classification,
+    f"U(1)^3 (4 trifunds)  : excess={[nd.excess_number for nd in q_u1_trifund]}"
+    f" ({q_u1_trifund.classification})"
 )
 print(
-    "  SU(2)xSU(2)x[USp(4)] (half-trifund) excess:",
+    "Half-trifund excess  :",
     [q_half_trifund[i].excess_number for i in (0, 1)],
 )
-
+q_half_trifund  # noqa: B018
 
 # %% [markdown]
-# ## Block 3: Hilbert Series of Exotic & Disconnected Gauge Nodes
+# ## 5. `Spin(3)` Isomorphisms and Signed-Unitary vs. `SO(2)` Dualities
 #
-# `mqtools` evaluates Coulomb- and Higgs-branch Hilbert series across all
-# orthogonal/Pin global forms and exceptional simple gauge groups:
-#
-# - **`Spin(N)` and parallel signed unitary edges**:
-#   `Spin(3)-[USp(6)]` matches `SU(2)-[SO(6)]` on the Coulomb branch and
-#   `SO(3)-[USp(6)]` on the Higgs branch, while parallel signed edges
-#   `((1, 1, 1), (1, 1, -1))` on `U(1)-U(1)` match the integer-flux
-#   `SO(2)-SO(2)` orthosymplectic bifundamental.
-# - **Disconnected `O(N)`, `O+(N)`, `O-(N)`, `Pin+(N)`, `Pin-(N)`, and `O(1)`**:
-#   On the **Coulomb branch**, gauging $\mathbb{Z}_2^C$ averages the classical
-#   dressing factor over the connected and folded $C_r$/$BC_r$/$B_{r-1}$ root
-#   systems and weights each monopole flux by $(-1)^{\eta_{\text{eff}}\sum m}$
-#   (`arXiv:2505.03875`). On the **Higgs branch**, `O(N)` averages the
-#   Molien--Weyl integrand over the proper (`SO(N)`) and improper (`O_-(N)`)
-#   components.
-# - **Exceptional gauge groups (`G2`, `F4`, `E6`, `E7`, `E8`)**:
-#   Summed over dominant coweights in the fundamental Weyl chamber with exact
-#   Weyl orbit stabilizer indices $|\mathcal{W}_{\mathfrak{g}}| /
-#   |\mathcal{W}_H(m)|$ on the Coulomb branch, and integrated against the exact
-#   positive-root Haar measure and fundamental/adjoint weight systems on the
-#   Higgs branch.
+# Under the Lie group isomorphism $\mathrm{Spin}(3) \cong \mathrm{SU}(2)$, six
+# vector half-hypermultiplets of $\mathrm{Spin}(3)$ transform as three
+# fundamental hypermultiplets of $\mathrm{SU}(2)$ (`SU(2)-[SO(6)]`), while the
+# $\mathbb{Z}_2$ center acts trivially on the vector representation so the
+# Higgs branch coincides with `SO(3)-[USp(6)]`:
+# $$
+# \mathrm{HS}_{\mathcal{C}}(\mathrm{Spin}(3)-[\mathrm{USp}(6)])
+# = \mathrm{HS}_{\mathcal{C}}(\mathrm{SU}(2)-[\mathrm{SO}(6)]) \, , \quad
+# \mathrm{HS}_{\mathcal{H}}(\mathrm{Spin}(3)-[\mathrm{USp}(6)])
+# = \mathrm{HS}_{\mathcal{H}}(\mathrm{SO}(3)-[\mathrm{USp}(6)]) \, .
+# \tag{5}
+# $$
+# Likewise, opposite-charge $(1, 1) \oplus (1, -1)$ hypermultiplets on
+# $\mathrm{U}(1)-\mathrm{U}(1)$ reproduce the integer-flux
+# $\mathrm{SO}(2)-\mathrm{SO}(2)$ bifundamental on both branches.
 
 # %%
-# 1. Spin(3)-[USp(6)] vs SU(2)-[SO(6)] (Coulomb) and SO(3)-[USp(6)] (Higgs)
-q_spin3 = Quiver("Spin(3)-[USp(6)]")
-q_su2_so6 = Quiver("SU(2)-[SO(6)]")
-q_so3_usp6 = Quiver("SO(3)-[USp(6)]")
+q_spin3 = mq.Quiver("Spin(3)-[USp(6)]")
+q_su2_so6 = mq.Quiver("SU(2)-[SO(6)]")
+q_so3_usp6 = mq.Quiver("SO(3)-[USp(6)]")
 
 hs_cb_spin3 = q_spin3.coulomb_hs(order=6)
 hs_cb_su2 = q_su2_so6.coulomb_hs(order=6)
 hs_hb_spin3 = q_spin3.higgs_hs(order=4, refined=False)
 hs_hb_so3 = q_so3_usp6.higgs_hs(order=4, refined=False)
-assert hs_cb_spin3 == hs_cb_su2 and hs_hb_spin3 == hs_hb_so3
 
-# Parallel signed unitary edges vs SO(2)-SO(2)
-q_so2_pair = Quiver(
-    ["SO(2)", "SO(2)", "[USp(2)]"],
-    [(0, 1, 1), (0, 2, 1), (1, 2, 1)],
+q_so2_pair = mq.Quiver(
+    ["SO(2)", "SO(2)", "[USp(2)]"], [(0, 1, 1), (0, 2, 1), (1, 2, 1)]
 )
 hs_cb_par = q_par_signed.coulomb_hs(order=6, decoupling_node=False)
 hs_cb_so2 = q_so2_pair.coulomb_hs(
     order=6, decoupling_node=False, half_integer=False
 )
-hs_hb_par = q_par_signed.higgs_hs(order=2, refined=False, decoupling_node=False)
-hs_hb_so2 = q_so2_pair.higgs_hs(order=2, refined=False, decoupling_node=False)
-assert hs_cb_par == hs_cb_so2 and hs_hb_par == hs_hb_so2
 
-print("1. Spin(3)-[USp(6)] & Parallel Signed Unitary Edges:")
-print(f"  CB HS (Spin(3)-[USp(6)])   = {hs_cb_spin3}")
-print(f"  HB HS (Spin(3)-[USp(6)])   = {hs_hb_spin3}")
-print(f"  CB HS (parallel U(1)-U(1)) = {hs_cb_par}")
+print(
+    f"Spin(3) == SU(2) (CB): {hs_cb_spin3 == hs_cb_su2} | "
+    f"coeffs={hs_cb_spin3.to_list()}"
+)
+print(
+    f"Spin(3) == SO(3) (HB): {hs_hb_spin3 == hs_hb_so3} | "
+    f"coeffs={hs_hb_spin3.to_list()}"
+)
+print(f"Signed U(1)^2 == SO(2)^2 (CB): {hs_cb_par == hs_cb_so2}")
+hs_cb_spin3  # noqa: B018
 
-# 2. All six orthogonal/Pin global forms on [USp(6)] and rank-0 O+(1) vs O-(1)
-ortho3_forms = ["SO(3)", "Spin(3)", "O+(3)", "O-(3)", "Pin+(3)", "Pin-(3)"]
-print("\n2. Orthogonal & Pin Global Forms on [USp(6)] (Coulomb, order=6):")
+# %% [markdown]
+# ## 6. Disconnected Orthogonal/Pin Global Forms and Discrete Theta Angles
+#
+# Gauging $\mathbb{Z}_2^C$ on an orthogonal node (`arXiv:2505.03875`) folds the
+# Coulomb-branch Casimir dressing factor across connected and improper root
+# systems while weighting each monopole sector by the discrete-theta sign
+# $$
+# \varepsilon_{\eta}(m) = (-1)^{\eta_{\text{eff}} \sum_{a=1}^{r} m_a} \, ,
+# \qquad \eta_{\text{eff}} \in \{0, 1\} \, . \tag{6}
+# $$
+# On the Higgs branch, $\mathrm{O}(N)$ averages the Molien--Weyl integrand over
+# the identity component $\mathrm{SO}(N)$ and the improper $\det = -1$ coset
+# $\mathrm{O}_-(N)$.
+
+# %%
+ortho3_forms = ("SO(3)", "Spin(3)", "O+(3)", "O-(3)", "Pin+(3)", "Pin-(3)")
 for gf in ortho3_forms:
-    hs_gf = Quiver(f"{gf}-[USp(6)]").coulomb_hs(order=6)
-    print(f"  {gf:<8}-[USp(6)] : {hs_gf}")
+    hs_gf = mq.Quiver(f"{gf}-[USp(6)]").coulomb_hs(order=6)
+    print(f"{gf:<7}-[USp(6)] CB : {hs_gf.to_list()}")
 
-hs_o1_plus = Quiver("O+(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
-hs_o1_minus = Quiver("O-(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
-hs_hb_so2_usp4 = Quiver("SO(2)-[USp(4)]").higgs_hs(order=4, refined=False)
-hs_hb_o2_usp4 = Quiver("O(2)-[USp(4)]").higgs_hs(order=4, refined=False)
-print(f"  O+(1)-USp(2)-[SO(6)] : {hs_o1_plus}")
-print(f"  O-(1)-USp(2)-[SO(6)] : {hs_o1_minus}")
-print(f"  HB HS (SO(2)-[USp(4)]) = {hs_hb_so2_usp4}")
-print(f"  HB HS (O(2)-[USp(4)])  = {hs_hb_o2_usp4}")
+hs_o1_plus = mq.Quiver("O+(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
+hs_o1_minus = mq.Quiver("O-(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
+hs_hb_so2_usp4 = mq.Quiver("SO(2)-[USp(4)]").higgs_hs(order=4, refined=False)
+hs_hb_o2_usp4 = mq.Quiver("O(2)-[USp(4)]").higgs_hs(order=4, refined=False)
 
-# 3. Exceptional Gauge Groups (G2, F4, E6, E7, E8) on Coulomb and Higgs branches
+print(
+    f"O+(1) vs O-(1) CB   : {hs_o1_plus.to_list()} vs {hs_o1_minus.to_list()}"
+)
+print(
+    f"SO(2) vs O(2) HB    : {hs_hb_so2_usp4.to_list()} vs "
+    f"{hs_hb_o2_usp4.to_list()}"
+)
+hs_hb_o2_usp4  # noqa: B018
+
+# %% [markdown]
+# ## 7. Exceptional Gauge Groups on the Coulomb and Higgs Branches
+#
+# For an exceptional gauge algebra $\mathfrak{g} \in \{\mathfrak{g}_2,
+# \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8\}$, the
+# Coulomb-branch monopole sum runs over dominant coweights $m \in
+# P^\vee_+(\mathfrak{g})$ weighted by the Weyl orbit cardinality and residual
+# Casimir factors,
+# $$
+# \mathrm{HS}_{\mathcal{C}}(t) = \sum_{m \in P^\vee_+(\mathfrak{g})}
+# \frac{|\mathcal{W}_{\mathfrak{g}}|}{|\mathcal{W}_H(m)|} \,
+# P_{\mathfrak{g}}(t; m) \, t^{2\Delta(m)} \, , \tag{7}
+# $$
+# whereas `higgs_hs` integrates the fundamental weight-space plethystic
+# exponential against the positive-root Haar measure of $\mathfrak{g}$.
+
+# %%
 exc_cb_benchmarks = [
     ("G2-[USp(8)]", 5),
     ("G2-[USp(10)]", 4),
@@ -298,59 +294,40 @@ exc_cb_benchmarks = [
     ("E7-[SO(6)]", 4),
     ("E8-[U(2)]", 4),
 ]
-print("\n3. Exceptional Gauge Groups on the Coulomb Branch (G2..E8):")
 for q_str, ord_k in exc_cb_benchmarks:
-    hs_exc_cb = Quiver(q_str).coulomb_hs(order=ord_k)
-    print(f"  {q_str:<14} (order={ord_k}): {hs_exc_cb}")
+    hs_exc_cb = mq.Quiver(q_str).coulomb_hs(order=ord_k)
+    print(f"{q_str:<14} (order={ord_k}): {hs_exc_cb}")
 
-q_g2_u2 = Quiver("[U(2)]-G2")
+q_g2_u2 = mq.Quiver("[U(2)]-G2")
 hs_hb_g2_unr = q_g2_u2.higgs_hs(order=3, refined=False)
 hs_hb_g2_ref = q_g2_u2.higgs_hs(order=2, refined=True)
-assert hs_hb_g2_ref.unrefine() == q_g2_u2.higgs_hs(order=2, refined=False)
-print(f"  HB HS ([U(2)]-G2, unrefined, order=3) = {hs_hb_g2_unr}")
-print(f"  HB HS ([U(2)]-G2, refined,   order=2) = {hs_hb_g2_ref}")
-
+unr_ok = hs_hb_g2_ref.unrefine() == q_g2_u2.higgs_hs(order=2, refined=False)
+print(f"[U(2)]-G2 HB (ord=3): {hs_hb_g2_unr} | unrefine match={unr_ok}")
+hs_hb_g2_ref  # noqa: B018
 
 # %% [markdown]
-# ## Block 4: Fixed-Charge Ungauging, Constraints & `discrete_gauging`
+# ## 8. Fixed-Charge $\mathrm{U}(1)$ Ungauging and Linear Lattice Constraints
 #
-# Both `coulomb_hs` and `higgs_hs` (including `wreathed=True` and
-# `refined=True`) support four moduli-space operations
-# (`arXiv:2610.37766`, Section 3.3; `arXiv:2505.03875`):
-#
-# 1. **Fixed-charge $\mathrm{U}(1)$ ungauging (`ungauge_mode="fixed-charge"`)**:
-#    Keeps all $r_{u_0}$ Cartan fluxes on the decoupling node $u_0$ free in the
-#    Weyl chamber, restores the full $\mathrm{U}(r_{u_0})$ Casimir factor
-#    multiplied by $(1 - t^2)$, and enforces $\sum_{a=1}^{r_{u_0}} m_{u_0,a}=0$.
-# 2. **Linear determinant / magnetic trace constraints
-#    (`lattice_constraints`)**:
-#    Enforces $\sum_k c_k \sum_a m_{u_k, a} = 0$ on the magnetic flux lattice
-#    (and drops one constrained baryonic $\mathrm{U}(1)$ torus integration on
-#    the Higgs branch).
-# 3. **Wreathed exceptional, disconnected orthogonal, and hyperedge quivers**:
-#    Evaluates Pólya-augmented Coulomb and cycle-index Molien--Weyl Higgs
-#    series on symmetric `G2`, `F4`, `O+(N)`, and multi-node `hyperedges`
-#    quivers.
-# 4. **Coulomb-branch `discrete_gauging`**:
-#    Averages the monopole formula over a simultaneous $\mathbb{Z}_2$ outer
-#    automorphism acting by charge conjugation $m_u \mapsto -m_u$ on unitary
-#    gauge nodes and reflection on $k$ half-hypermultiplets at a flavor node.
+# Setting `ungauge_mode="fixed-charge"` on a decoupling node $u_0$ keeps all
+# $r_{u_0}$ Cartan fluxes free in the Weyl chamber while enforcing vanishing
+# trace and restoring the $\mathrm{U}(1)$ Casimir factor $(1 - t^2)$. More
+# general linear determinant constraints (`arXiv:2610.37766`, Section 3.3)
+# restrict the magnetic flux lattice to the hyperplane
+# $$
+# \sum_{k} c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \tag{8}
+# $$
+# passed via `lattice_constraints=[{"nodes": [...], "coefficients": [...]}]`.
 
 # %%
-# 1. Fixed-charge ungauging & linear lattice_constraints
-q_fc = Quiver(["U(2)", "U(2)"], [(0, 1, 3)])
+q_fc = mq.Quiver(["U(2)", "U(2)"], [(0, 1, 3)])
 cb_fc_unr = q_fc.coulomb_hs(
     order=3, decoupling_node=0, ungauge_mode="fixed-charge", warn=False
 )
 hb_fc_unr = q_fc.higgs_hs(
     order=3, decoupling_node=0, ungauge_mode="fixed-charge"
 )
-assert cb_fc_unr.to_list() == [1, 2, 11, 25]
 
-q_lc = Quiver(
-    ["U(2)", "U(2)"],
-    [(0, 1, ((2, 1, 1), (1, 1, -1)))],
-)
+q_lc = mq.Quiver(["U(2)", "U(2)"], [(0, 1, ((2, 1, 1), (1, 1, -1)))])
 constraints = [{"nodes": [0, 1], "coefficients": [1, -1]}]
 cb_lc_unr = q_lc.coulomb_hs(
     order=3,
@@ -358,33 +335,61 @@ cb_lc_unr = q_lc.coulomb_hs(
     lattice_constraints=constraints,
     warn=False,
 )
-assert cb_lc_unr.to_list() == [1, 1, 6, 12]
-print("1. Fixed-Charge Ungauging & Linear Lattice Constraints:")
-print(f"  CB HS (U(2)===U(2), ungauge_mode='fixed-charge') = {cb_fc_unr}")
-print(f"  HB HS (U(2)===U(2), ungauge_mode='fixed-charge') = {hb_fc_unr}")
-print(f"  CB HS (signed U(2)-U(2), m_0 - m_1 = 0)          = {cb_lc_unr}")
 
-# 2. Wreathing exceptional (G2, F4) and disconnected orthogonal (O+(2), O(2))
-q_g2_sym = Quiver("G2 - [USp(10)] - G2")
+print("Fixed-charge CB (U(2)===U(2)) :", cb_fc_unr.to_list(), "|", cb_fc_unr)
+print("Fixed-charge HB (U(2)===U(2)) :", hb_fc_unr.to_list(), "|", hb_fc_unr)
+print("Constraint m_0 - m_1 = 0 CB   :", cb_lc_unr.to_list(), "|", cb_lc_unr)
+cb_fc_unr  # noqa: B018
+
+# %% [markdown]
+# ## 9. Discrete Wreathing of Exceptional and Disconnected Orthogonal Quivers
+#
+# When a finite permutation group $\Gamma \subseteq \mathrm{Aut}(Q)$ permutes
+# identical exceptional or disconnected orthogonal legs, `q.wreathed_hs(Gamma)`
+# averages the Pólya-weighted monopole sum on the Coulomb branch and the
+# cycle-index Molien--Weyl integral on the Higgs branch:
+# $$
+# \mathrm{HS}_{\mathcal{M}}^{\Gamma}(t) = \frac{1}{|\Gamma|}
+# \sum_{\gamma \in \Gamma} \mathcal{Z}_{\mathcal{M}}^{(\gamma)}(t) \, . \tag{9}
+# $$
+# Below we evaluate $\mathbb{Z}_2$-wreathed Coulomb and Higgs series on
+# symmetric $G_2$ and $\mathrm{O}^+(2)$ two-leg quivers.
+
+# %%
+q_g2_sym = mq.Quiver("G2 - [USp(10)] - G2")
 hs_g2_z2 = q_g2_sym.wreathed_hs("Z2", branch="coulomb", order=4)
-q_g2_hb_sym = Quiver("G2 - [U(2)] - G2")
+
+q_g2_hb_sym = mq.Quiver("G2 - [U(2)] - G2")
 hb_g2_z2 = q_g2_hb_sym.wreathed_hs("Z2", branch="higgs", order=2)
-q_o2p_sym = Quiver("(O+(2)) - (USp(2))([SO(2)]) - (O+(2))")
+
+q_o2p_sym = mq.Quiver("(O+(2)) - (USp(2))([SO(2)]) - (O+(2))")
 cb_o2p_z2 = q_o2p_sym.wreathed_hs("Z2", branch="coulomb", order=3)
-assert hs_g2_z2.to_list() == [1, 0, 1, 0, 3]
-assert hb_g2_z2.to_list() == [1, 0, 10, 4, 105]
-assert cb_o2p_z2.to_list() == [1, 2, 15, 41]
-print("\n2. Wreathed Exceptional & Disconnected Orthogonal Quivers (Z2):")
-print(f"  G2 - [USp(10)] - G2 (CB, Z2, order=4)             = {hs_g2_z2}")
-print(f"  G2 - [U(2)] - G2    (HB, Z2, order=2)             = {hb_g2_z2}")
-print(f"  (O+(2))-(USp(2))([SO(2)])-(O+(2)) (CB, Z2, ord=3) = {cb_o2p_z2}")
 
-# 3. Coulomb-branch discrete_gauging & wreathed trifundamental hyperedges
-q_diag_c = Quiver("(SO(2)) - (USp(2))([SO(2)]) - (SO(2))")
+print("G2-[USp(10)]-G2 / Z2 (CB)   :", hs_g2_z2.to_list(), "|", hs_g2_z2)
+print("G2-[U(2)]-G2 / Z2    (HB)   :", hb_g2_z2.to_list(), "|", hb_g2_z2)
+print("O+(2)-USp(2)-O+(2) / Z2 (CB):", cb_o2p_z2.to_list(), "|", cb_o2p_z2)
+hb_g2_z2  # noqa: B018
+
+# %% [markdown]
+# ## 10. Outer-Automorphism `discrete_gauging` and Wreathed Hyperedges
+#
+# Passing `discrete_gauging` to `coulomb_hs` projects onto invariants of a
+# simultaneous $\mathbb{Z}_2$ outer automorphism acting by charge conjugation
+# $m_u \mapsto -m_u$ on selected unitary or $\mathrm{SO}(2)$ nodes, or by flavor
+# reflection on $2k_{\text{half}}$ half-hypermultiplets (`arXiv:2505.03875`):
+# $$
+# \mathrm{HS}_{\mathcal{C}}^{\mathbb{Z}_2}(t) = \frac{1}{2} \Bigl(
+# \mathrm{HS}_{\mathcal{C}}^{(e)}(t)
+# + \mathrm{HS}_{\mathcal{C}}^{(\sigma)}(t) \Bigr) \, . \tag{10}
+# $$
+# Multi-node `hyperedges` likewise compose with discrete $\Gamma$-wreathing on
+# both the Coulomb and Higgs branches.
+
+# %%
+q_diag_c = mq.Quiver("(SO(2)) - (USp(2))([SO(2)]) - (SO(2))")
 cb_diag_c = q_diag_c.coulomb_hs(order=3, discrete_gauging=[0, 2], warn=False)
-assert cb_diag_c.to_list() == [1, 7, 44, 148]
 
-q_tso6 = Quiver("SO(2) - USp(2) - SO(4) - USp(4) - [SO(6)]")
+q_tso6 = mq.Quiver("SO(2) - USp(2) - SO(4) - USp(4) - [SO(6)]")
 cb_tso6_spin = q_tso6.coulomb_hs(
     order=3,
     half_integer=True,
@@ -394,9 +399,8 @@ cb_tso6_spin = q_tso6.coulomb_hs(
         "half_hyper_count": 2,
     },
 )
-assert cb_tso6_spin.to_list() == [1, 0, 15, 4, 119, 56, 664]
 
-q_tri_sym = Quiver(
+q_tri_sym = mq.Quiver(
     ["U(1)", "U(1)", "[U(2)]"],
     [],
     hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}],
@@ -407,8 +411,8 @@ cb_tri_w = q_tri_sym.wreathed_hs(
 hb_tri_w = q_tri_sym.wreathed_hs(
     "Z2", branch="higgs", order=3, decoupling_node=False, warn=False
 )
-print("\n3. Coulomb discrete_gauging & Wreathed Trifundamental Hyperedges:")
-print(f"  SO(2)-USp(2)([SO(2)])-SO(2) (dg=[0, 2])      = {cb_diag_c}")
-print(f"  TSO(6) mirror k=1 Spin (flavour_node=4)      = {cb_tso6_spin}")
-print(f"  Wreathed Trifundamental CB (Z2, order=3)     = {cb_tri_w}")
-print(f"  Wreathed Trifundamental HB (Z2, order=3)     = {hb_tri_w}")
+
+print("Diagonal Z2 on SO(2)xSO(2)  :", cb_diag_c.to_list())
+print("T[SO(6)] mirror Spin gauging:", cb_tso6_spin.to_list())
+print(f"Wreathed trifund CB / HB    : {cb_tri_w} | {hb_tri_w}")
+cb_tso6_spin  # noqa: B018

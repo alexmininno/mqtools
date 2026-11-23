@@ -14,7 +14,8 @@ from mqtools import RootSpace, t_su
 
 
 print(
-    "T[SU(2)] dim_CB:",
+    f"mqtools v{mq.__version__}",
+    "| T[SU(2)] dim_CB:",
     t_su(2).dim_cb,
     "| E6 rank:",
     mq.rank_of(RootSpace("E6")),
@@ -22,7 +23,7 @@ print(
 ```
 
 ```text
-T[SU(2)] dim_CB: 1 | E6 rank: 6
+mqtools v0.8.0 | T[SU(2)] dim_CB: 1 | E6 rank: 6
 ```
 
 All `237` public Python symbols (`51` classes, `185` functions, and `EXCEPTIONAL_ORBITS`) together with all public methods and properties of the `50` domain classes are cataloged in [`docs/llms.txt`](../llms.txt).

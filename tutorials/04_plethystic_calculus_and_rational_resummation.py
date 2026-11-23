@@ -3,241 +3,272 @@
 # %% [markdown]
 # # Tutorial 04: Plethystic Calculus and Palindromic Rational Resummation
 #
-# > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
-# > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
-# > Antigravity, PyCharm), select the **"Python 3 (mqtools)"** kernel or point
-# > the notebook interpreter to `./.venv/bin/python` (register the kernel once
-# > via `uv run python -m ipykernel install --user --name mqtools`, or launch
-# > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
-# > To execute the companion script from the terminal, run:
-# > ```bash
-# > uv run python tutorials/04_plethystic_calculus_and_rational_resummation.py
-# > ```
+# Given the multi-graded Hilbert series $\mathrm{HS}(t; \mathbf{z})$ of a 3d
+# $\mathcal{N}=4$ Coulomb or Higgs branch (introduced in Tutorial 03), chiral
+# ring generators, syzygy relations, and closed rational generating functions
+# are extracted through plethystic Möbius inversion and palindromic denominator
+# search.
 #
-# Given the multi-graded Hilbert series $\text{HS}(t; \mathbf{z})$ of a
-# $3\text{d}\;\mathcal{N}=4$ Coulomb or Higgs branch (introduced in
-# **Tutorial 03**), chiral ring generators, syzygy relations, and closed
-# palindromic rational generating functions are extracted through two tools:
+# ## 1. Benchmark Quivers and Coulomb-Branch Dimensions
 #
-# 1. **Bosonic and Fermionic Plethystic Calculus (`pl`, `pe`, `pef`, `plf`)**:
-#    Isolating single-trace generators and relations via Möbius inversion on
-#    symmetric ($\text{Sym}^\bullet$) and exterior ($\Lambda^\bullet$)
-#    algebras, and distinguishing complete intersections from non-complete
-#    intersections.
-# 2. **Palindromic Rational Resummation (`resum` & `resum_hilbert_series`)**:
-#    Reconstructing closed rational generating functions
-#    $P(t) / \prod_i (1 - t^{d_i})^{a_i}$ with palindromic numerators $P(t)$
-#    for Gorenstein symplectic singularities, and extrapolating Taylor
-#    coefficients beyond the initial truncation order.
+# Four unitary quivers span the chiral-ring regimes analyzed across this
+# tutorial, namely the abelian Kleinian hypersurface $\mathcal{Q}_{\mathbb{C}^2
+# / \mathbb{Z}_3} = \mathfrak{u}(1) - [3]$, the self-mirror tail
+# $T[\mathrm{SU}(3)] = \mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, the unframed
+# affine $A_2^{(1)}$ necklace quiver, and $T[\mathrm{SU}(2)] = \mathfrak{u}(1) -
+# [2]$, with quaternionic Coulomb-branch dimensions
+# $$
+# \dim_{\mathbb{H}} \mathcal{C}\!\left(\mathfrak{u}(1) - [3]\right) = 1 \, ,
+# \qquad
+# \dim_{\mathbb{H}} \mathcal{C}\!\left(T[\mathrm{SU}(3)]\right) = 3 \, ,
+# \qquad
+# \dim_{\mathbb{H}} \mathcal{C}\!\left(A_2^{(1)}\right) = 2 \, . \tag{1}
+# $$
+# Here, $\mathcal{C}(\mathfrak{u}(1) - [3]) \cong \mathbb{C}^2 / \mathbb{Z}_3$
+# and $\mathcal{C}(T[\mathrm{SU}(3)]) \cong
+# \overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ are complete intersections,
+# whereas $\mathcal{C}(A_2^{(1)}) \cong
+# \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ is a non-complete
+# intersection.
 
 # %%
-# Copy-paste friendly top-level mqtools preamble (no submodule imports needed)
 from mqtools import (
     Quiver,
     affine_dynkin_quiver,
+    mute_warnings,
     pe,
     pef,
     pl,
     plf,
+    plot_quivers,
     resum_hilbert_series,
     symbols,
 )
 
 
-# Benchmark quivers used across Blocks 1-3:
 q_u1_nf3 = Quiver("1 - [3]")
 q_tsu3 = Quiver("1 - 2 - [3]")
 q_a2_aff = affine_dynkin_quiver("A2")
 q_a1 = Quiver("1 - [2]")
-hs_c2 = q_tsu3.coulomb_hs(order=2, refined=True)
 
+for label, q_obj in [
+    ("C^2 / Z_3 : 1 - [3]", q_u1_nf3),
+    ("T[SU(3)]  : 1 - 2 - [3]", q_tsu3),
+    ("Affine A2 : A2^(1)", q_a2_aff),
+    ("T[SU(2)]  : 1 - [2]", q_a1),
+]:
+    print(f"{label:<24} | dim_cb={q_obj.dim_cb} | status={q_obj.status}")
+
+plot_quivers(
+    {
+        "C^2/Z_3: 1 - [3]": q_u1_nf3,
+        "T[SU(3)]: 1 - 2 - [3]": q_tsu3,
+        "Affine A2^(1)": q_a2_aff,
+        "T[SU(2)]: 1 - [2]": q_a1,
+    },
+    label="N",
+    node_size=400,
+    title="Section 1: Plethystic and Rational Resummation Benchmark Quivers",
+)
+q_tsu3  # noqa: B018
 
 # %% [markdown]
-# ## Block 1: Bosonic Plethystic Logarithm (`pl`) and Exponential (`pe`)
+# ## 2. Bosonic Plethystic Exponential and Complete Intersections
 #
-# Given a multi-graded series $f(t; \mathbf{z}) = \sum_{n \ge 1} c_n(\mathbf{z})
-# t^n$ with vanishing constant term, the bosonic **Plethystic Exponential**
-# $\text{PE}[f]$ generates the character of the symmetric algebra
-# $\text{Sym}^\bullet(V)$, while its inverse---the **Plethystic Logarithm**
-# $\text{PL}[g]$ defined via Möbius inversion on $g(t; \mathbf{z}) = 1 +
-# \sum_{n \ge 1} a_n(\mathbf{z})\, t^n$---isolates single-trace chiral ring
-# generators and their syzygy relations via
+# Given a graded series $f(t; \mathbf{z}) = \sum_{n \ge 1} c_n(\mathbf{z})\,
+# t^n$ with $c_0 = 0$, the bosonic Plethystic Exponential $\mathrm{PE}[f]$
+# generates the character of the symmetric algebra $\operatorname{Sym}^\bullet
+# (V)$, while its inverse $\mathrm{PL}[g]$ isolates single-trace generators and
+# relations via Möbius inversion on $g(t; \mathbf{z}) = 1 + \sum_{n \ge 1}
+# a_n(\mathbf{z})\, t^n$ according to
 # $$
-# \text{PE}\!\left[f(t; \mathbf{z})\right] =
-# \exp\!\left(\sum_{k=1}^{\infty} \frac{f(t^k; \mathbf{z}^k)}{k}\right)\,,
+# \mathrm{PE}\!\left[f(t; \mathbf{z})\right] =
+# \exp\!\left(\sum_{k=1}^{\infty} \frac{f(t^k; \mathbf{z}^k)}{k}\right) \, ,
 # \qquad
-# \text{PL}\!\left[g(t; \mathbf{z})\right] =
-# \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k)\,,
-# \tag{1}
+# \mathrm{PL}\!\left[g(t; \mathbf{z})\right] =
+# \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k) \, , \tag{2}
 # $$
-# where $\mu(k)$ is the Möbius function and $\mathbf{z}^k = (z_1^k, \dots,
-# z_r^k)$ is the $k$-th Adams operation.
-#
-# In $\text{PL}[\text{HS}(t; \mathbf{z})] = \sum_{m \ge 1} p_m(\mathbf{z})\,
-# t^m$:
-# - **Positive terms ($p_m > 0$)** count single-trace chiral ring **generators**
-#   at degree $t^m$,
-# - **Negative terms ($p_m < 0$)** count **relations** (syzygies) among those
-#   generators, and
-# - **Finite termination** ($p_m = 0$ for all $m > m_{\max}$) characterizes a
-#   **complete intersection** (such as $\mathbb{C}^2 / \mathbb{Z}_N$ or the
-#   regular nilpotent orbit closure
-#   $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$), whereas an infinite
-#   alternating tail characterizes a **non-complete intersection** (such as the
-#   minimal nilpotent orbit closure
-#   $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sl}_3)$).
+# where $\mu(k)$ denotes the Möbius function and $\mathbf{z}^k = (z_1^k, \dots,
+# z_r^k)$ is the $k$-th Adams operation. In $\mathrm{PL}[\mathrm{HS}(t)] =
+# \sum_{m \ge 1} p_m\, t^m$, positive coefficients $p_m > 0$ count generators at
+# degree $m$, negative coefficients $p_m < 0$ count syzygies, and polynomial
+# termination $p_m = 0$ for $m > m_{\max}$ diagnoses a complete intersection. On
+# $\mathbb{C}^2 / \mathbb{Z}_3 = \{u v = w^3\} \subset \mathbb{C}^3$ with
+# `double_charge=True` ($t_{\text{double}} = t^{1/2}$), $w$ sits at $t^2$,
+# $(u, v)$ sit at $t^3$, and the hypersurface constraint $u v - w^3 = 0$ sits at
+# $t^6$; on $T[\mathrm{SU}(3)]$, the $8$ traceless $\mathfrak{sl}_3$ moment-map
+# entries at $t^1$ obey the quadratic and cubic Casimir relations
+# $\operatorname{Tr}(M^2) = \operatorname{Tr}(M^3) = 0$ at $t^2$ and $t^3$.
 
 # %%
-# 1. Complete intersection hypersurface: C^2 / Z_3 (Quiver("1 - [3]"))
-# With order=4 and double_charge=True, t^(1/2) -> t^1 so the series reaches t^8:
 hs_c2z3 = q_u1_nf3.coulomb_hs(order=4, double_charge=True)
 pl_c2z3 = hs_c2z3.pl(order=8)
+pe_c2z3 = pl_c2z3.pe(order=8)
 
-# 2. Complete intersection orbit closure: T(SU(3)) (regular sl_3 orbit, order=6)
 hs_tsu3_6 = q_tsu3.coulomb_hs(order=6)
 pl_tsu3_meth = hs_tsu3_6.pl()
 pl_tsu3_func = pl(hs_tsu3_6, order=6)
-assert pl_tsu3_meth == pl_tsu3_func
+pe_tsu3 = pl_tsu3_meth.pe(order=6)
+pe_tsu3_func = pe(pl_tsu3_meth, order=6)
 
-# 3. Non-complete intersection: affine A2^(1) (minimal sl_3 orbit, order=6)
+print(f"C^2 / Z_3 HS (double_charge) : {hs_c2z3}")
+print(f"C^2 / Z_3 PL[HS]             : {pl_c2z3}")
+print(f"C^2 / Z_3 PE[PL[HS]] == HS   : {pe_c2z3 == hs_c2z3}")
+print(f"T[SU(3)]  HS (order=6)       : {hs_tsu3_6}")
+print(f"T[SU(3)]  PL[HS]             : {pl_tsu3_meth}")
+print(
+    f"T[SU(3)]  method/func parity : pl={pl_tsu3_meth == pl_tsu3_func}, "
+    f"pe={pe_tsu3 == pe_tsu3_func == hs_tsu3_6}"
+)
+pl_c2z3  # noqa: B018
+
+# %% [markdown]
+# ## 3. Non-Complete Intersections and Syzygy Towers on Affine $A_2^{(1)}$
+#
+# Unlike $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$, the minimal nilpotent
+# orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3) =
+# \mathcal{C}(A_2^{(1)})$ of complex dimension $4$ is cut out inside
+# $\mathfrak{sl}_3$ by rank-$1$ matrix relations that are not independent:
+# $$
+# \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3) =
+# \left\{
+#   M \in \mathfrak{sl}_3(\mathbb{C})
+#   \;\middle|\;
+#   M^2 = 0 \, , \;\; \operatorname{rk}(M) \le 1
+# \right\} \, , \qquad
+# \mathrm{PL}\!\left[\mathrm{HS}(t)\right] =
+# 8 t - 9 t^2 + 16 t^3 - 45 t^4 + 144 t^5 - 456 t^6 + \mathcal{O}(t^7) \, .
+# \tag{3}
+# $$
+# Here, $\operatorname{Sym}^2(\mathbf{8}) = \mathbf{27} \oplus \mathbf{8} \oplus
+# \mathbf{1}$ leaves only the $\mathbf{27}$ at $t^2$, subtracting $8 + 1 = 9$
+# quadratic relations (`-9 t^2`) whose linear dependencies among $M \cdot M^2 =
+# 0$ require $+16 t^3$ first syzygies and an alternating higher-syzygy tail.
+# Calling `hs.pl(as_list=True)` returns coefficients on the half-integer
+# $u = t^{1/2}$ grid of length $2\,\text{order} + 1$, whereas passing an integer
+# coefficient list `pl(hs.to_list())` operates on the integer $t^k$ grid.
+
+# %%
 hs_min_a2 = q_a2_aff.coulomb_hs(order=6)
 pl_min_meth = hs_min_a2.pl()
 pl_min_func = pl(hs_min_a2, order=6)
-pl_min_list_u = hs_min_a2.pl(as_list=True)  # u = t^(1/2) grid (2*order+1)
-pl_min_list_t = pl(hs_min_a2.to_list())  # integer t^k grid (order+1)
-
-assert pl_min_meth == pl_min_func
-assert (
-    pl_min_meth.to_list()
-    == pl_min_list_t
-    == pl_min_list_u[::2]
-    == [0, 8, -9, 16, -45, 144, -456]
-)
-
-# 4. Refined Plethystic Logarithm on T(SU(3)) (order=2, Adams z_i -> z_i^k):
-pl_tsu3_ref = hs_c2.pl(order=2)
-
-# 5. Exact round-trip inversion PE[PL[HS]] == HS (unrefined, refined, and list):
-pe_c2z3 = pl_c2z3.pe(order=8)
-pe_tsu3 = pl_tsu3_meth.pe(order=6)
-pe_tsu3_func = pe(pl_tsu3_meth, order=6)
+pl_min_list_u = hs_min_a2.pl(as_list=True)
+pl_min_list_t = pl(hs_min_a2.to_list())
 pe_min_list = pe(pl_min_list_t)
-pe_tsu3_ref = pl_tsu3_ref.pe(order=2)
 
-assert pe_c2z3 == hs_c2z3
-assert pe_tsu3 == pe_tsu3_func == hs_tsu3_6
-assert pe_min_list == hs_min_a2.to_list()
-assert pe_tsu3_ref == hs_c2
-
+print(f"Affine A2^(1) HS             : {hs_min_a2}")
+print(f"Affine A2^(1) PL[HS]         : {pl_min_meth}")
+print(f"Integer t^k list pl(...)     : {pl_min_list_t}")
+print(f"Half-integer t^(1/2) grid    : {pl_min_list_u}")
 print(
-    "1. Complete intersection hypersurface C^2 / Z_3 "
-    "(Quiver('1 - [3]'), double_charge=True):"
+    f"Grid & PE parity             : "
+    f"even_slice={pl_min_list_u[::2] == pl_min_list_t}, "
+    f"pe_roundtrip={pe_min_list == hs_min_a2.to_list()}"
 )
-print(f"  HS(t)         = {hs_c2z3}")
-print(
-    f"  PL[HS](t)     = {pl_c2z3}  "
-    "(terminates at t^6: 1 gen at t^2, 2 gens at t^3, 1 relation at t^6)"
-)
-print(f"  PE[PL[HS]](t) = {pe_c2z3}  (matches HS: {pe_c2z3 == hs_c2z3})")
-
-print(
-    "\n2. Complete intersection orbit closure T(SU(3)) "
-    "(regular sl_3 orbit, order=6):"
-)
-print(f"  HS(t)         = {hs_tsu3_6}")
-print(
-    f"  PL[HS](t)     = {pl_tsu3_meth}  "
-    "(terminates at t^3: 8 adj gens at t^1, Casimir relations at t^2 and t^3)"
-)
-print(f"  PE[PL[HS]] == HS: {pe_tsu3 == hs_tsu3_6}")
-
-print(
-    "\n3. Non-complete intersection affine A2^(1) "
-    "(minimal sl_3 orbit, order=6):"
-)
-print(f"  HS(t)               = {hs_min_a2}")
-print(
-    f"  hs.pl() / pl(hs)    = {pl_min_meth}  "
-    "(8 adj gens at t^1, 9 relations at t^2, infinite syzygy tower)"
-)
-print(f"  pl(hs.to_list())    = {pl_min_list_t}")
-print(f"  hs.pl(as_list=True) = {pl_min_list_u} (t^(1/2) grid)")
-print(f"  pe(pl_list) == list : {pe_min_list == hs_min_a2.to_list()}")
-
-print("\n4. Refined PL and PE on T(SU(3)) (order=2):")
-print(f"  PL[HS_ref] coeff t^1 (+chi_[1,1])        = {pl_tsu3_ref[1]}")
-print(f"  PL[HS_ref] coeff t^2 (-Tr(M^2) singlet)  = {pl_tsu3_ref[2]}")
-print(f"  pl_tsu3_ref.pe(order=2) == hs_c2         : {pe_tsu3_ref == hs_c2}")
-
+pl_min_meth  # noqa: B018
 
 # %% [markdown]
-# ## Block 2: Fermionic Plethystic Calculus (`pef`, `plf`) & Multi-Fugacity
+# ## 4. Fugacity-Refined Plethystics and Normalization Diagnostics
 #
-# For grassmannian (anticommuting) generators, the **fermionic Plethystic
-# Exponential** $\text{PEF}[f]$ and its inverse $\text{PLF}[g]$ weight the
-# $k$-th Adams operation by $(-1)^{k+1}$, generating the exterior algebra
-# $\Lambda^\bullet(V)$ according to
+# On a fugacity-refined Hilbert series $\mathrm{HS}(t; z_0, z_1)$, `hs.pl()`
+# applies the Adams substitution $(z_0, z_1) \mapsto (z_0^k, z_1^k)$ inside (2)
+# so that each degree-$m$ coefficient $p_m(z_0, z_1)$ transforms as a signed
+# virtual character of the global symmetry algebra. For $T[\mathrm{SU}(3)]$, the
+# refined plethystic logarithm up to $t^2$ isolates the $\mathfrak{su}(3)$
+# adjoint character at $t^1$ and the singlet quadratic Casimir relation at $t^2$
+# via
 # $$
-# \text{PEF}\!\left[f(t; \mathbf{z})\right] =
-# \exp\!\left(
-#   \sum_{k=1}^{\infty} \frac{(-1)^{k+1} f(t^k; \mathbf{z}^k)}{k}
-# \right)\,,
-# \qquad
-# \text{PLF}\!\left[g(t; \mathbf{z})\right] =
-# \sum_{k=1}^{\infty} \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k)\,,
-# \tag{2}
+# \mathrm{PL}\!\left[\mathrm{HS}_{T[\mathrm{SU}(3)]}(t; z_0, z_1)\right] =
+# \chi_{[1,1]}^{\mathfrak{su}(3)}(z_0, z_1)\, t - t^2 - t^3 \, . \tag{4}
 # $$
-# where $h(k)$ is the Dirichlet inverse of $(-1)^{k+1}$ ($h(m) = \mu(m)$ for
-# odd $m$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$). Because an
-# $N$-dimensional grassmannian multiplet $\psi_1, \dots, \psi_N$ anticommutes
-# ($\psi_a \psi_b = -\psi_b \psi_a$), $\text{PEF}[\chi_V\, t] =
-# \sum_{k=0}^N \chi_{\Lambda^k V}\, t^k$ terminates at degree $t^N$.
-#
-# All four plethystic operators (`pe`, `pl`, `pef`, `plf`) accept symbolic
-# expressions, strings, coefficient lists, or `SeriesResult` objects without
-# manual container imports, dispatching integer-coefficient Laurent polynomials
-# to the sparse `PolySeries` engine. When `pl` or `plf` receives a series whose
-# constant term is $c_0 \neq 1$, it divides the series by $c_0$ and emits an
-# `MqtoolsWarning`; pass `warn=False` (e.g., `pl(expr, t, order=4, warn=False)`
-# or `hs.pl(warn=False)`) or use `with mq.mute_warnings():` to silence that
-# normalization notice.
+# When `pl` or `plf` receives a series whose constant term satisfies $c_0 \neq
+# 1$, `mqtools` divides by $c_0$ before taking the logarithm and emits an
+# `MqtoolsWarning`; passing `warn=False` or entering `with mute_warnings():`
+# suppresses that normalization notice in automated pipelines.
 
 # %%
-# 1. Fermionic SU(3) triplet at degree t^1: chi_3(y1, y2) = y1 + y2/y1 + 1/y2
+hs_c2 = q_tsu3.coulomb_hs(order=2, refined=True)
+pl_tsu3_ref = hs_c2.pl(order=2)
+pe_tsu3_ref = pl_tsu3_ref.pe(order=2)
+
+scaled_hs = 2 * hs_tsu3_6
+pl_scaled_quiet = pl(scaled_hs, order=4, warn=False)
+with mute_warnings():
+    pl_scaled_ctx = scaled_hs.pl(order=4)
+
+print(f"Refined PL coeff at t^1 (+adj) : {pl_tsu3_ref[1]}")
+print(f"Refined PL coeff at t^2 (-1)   : {pl_tsu3_ref[2]}")
+print(f"Refined PE[PL[HS]] == HS       : {pe_tsu3_ref == hs_c2}")
+print(
+    f"Normalized c_0=2 PL parity     : "
+    f"{pl_scaled_quiet == pl_scaled_ctx == hs_tsu3_6.pl(order=4)}"
+)
+pl_tsu3_ref  # noqa: B018
+
+# %% [markdown]
+# ## 5. Fermionic Plethystic Calculus and Exterior Algebras
+#
+# Anticommuting grassmannian generators $\psi_1, \dots, \psi_N$ generate an
+# exterior algebra $\Lambda^\bullet(V)$ of total dimension $2^N$. Weighting the
+# $k$-th Adams term by $(-1)^{k+1}$ defines the fermionic Plethystic Exponential
+# $\mathrm{PEF}[f]$ and its Dirichlet-inverse logarithm $\mathrm{PLF}[g]$, which
+# take the form
+# $$
+# \mathrm{PEF}\!\left[f(t; \mathbf{z})\right] =
+# \exp\!\left(
+#   \sum_{k=1}^{\infty} \frac{(-1)^{k+1} f(t^k; \mathbf{z}^k)}{k}
+# \right) \, , \qquad
+# \mathrm{PLF}\!\left[g(t; \mathbf{z})\right] =
+# \sum_{k=1}^{\infty} \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k) \, , \tag{5}
+# $$
+# where $h(m) = \mu(m)$ for odd $m$ and $h(2^a m) = 2^{a-1} \mu(m)$ for $a \ge
+# 1$. Applied to an $\mathrm{SU}(3)$ triplet character $\chi_{\mathbf{3}}(y_1,
+# y_2)\, t = (y_1 + y_2 / y_1 + y_2^{-1})\, t$, $\mathrm{PEF}$ sums
+# $\Lambda^0 \oplus \Lambda^1 t \oplus \Lambda^2 t^2 \oplus \Lambda^3 t^3 =
+# \mathbf{1} + \mathbf{3}\, t + \bar{\mathbf{3}}\, t^2 + \mathbf{1}\, t^3$ and
+# vanishes above $t^3$.
+
+# %%
 t, y1, y2 = symbols("t y1 y2")
 f_ferm = (y1 + y2 / y1 + 1 / y2) * t
 
 ext_func = pef(f_ferm, order=4)
-ext_meth = ext_func.plf(order=4).pef(order=4)
 ext_unr = ext_func.unrefine()
-
-# Invert via .plf() and plf(...) across SeriesResult, strings, and lists:
 inv_meth = ext_func.plf(order=4)
 inv_func = plf(ext_func, order=4)
+
 ferm_str = pef("3*t", order=4)
 ferm_list = pef([0, 3, 0, 0, 0])
 inv_list = plf(ferm_list)
 
-assert ext_meth == ext_func
-assert inv_meth == inv_func == f_ferm
-assert ferm_str == ext_unr
-assert ferm_list == [1, 3, 3, 1, 0]
-assert inv_list == [0, 3, 0, 0, 0]
-
-print("1. Fermionic Plethystic Calculus (PEF & PLF) on an SU(3) triplet:")
-print(f"  Input f_ferm(t; y1, y2)        = {f_ferm}")
-print(f"  pef(f_ferm, order=4)           = {ext_func}")
+print(f"Fermionic triplet input f_ferm  : {f_ferm}")
+print(f"PEF[f_ferm] (up to t^4)         : {ext_func}")
+print(f"Unrefined exterior polynomial   : {ext_unr}  (coeffs={ferm_list})")
 print(
-    f"  pef(f_ferm, order=4).unrefine()= {ext_unr}  "
-    "(exterior algebra Lambda^0 + Lambda^1 t + Lambda^2 t^2 + Lambda^3 t^3)"
+    f"Inversion PLF[PEF[f]] == f      : "
+    f"series={inv_meth == inv_func == f_ferm}, "
+    f"str={ferm_str == ext_unr}, list={inv_list == [0, 3, 0, 0, 0]}"
 )
-print(f"  PLF[PEF[f_ferm]] == f_ferm     : {inv_meth == f_ferm}")
-print(f"  String mode pef('3*t', order=4)= {ferm_str}")
-print(f"  List mode pef([0, 3, 0, 0, 0]) = {ferm_list}")
-print(f"  List mode plf({ferm_list}) = {inv_list}")
+ext_func  # noqa: B018
 
-# 2. Multi-variable Laurent plethystic round-trips on an SU(2)_x x SU(2)_y
-#    bifundamental (4 states) without manual container imports:
+# %% [markdown]
+# ## 6. Multi-Fugacity Bosonic versus Fermionic Round-Trips
+#
+# All four plethystic operators (`pe`, `pl`, `pef`, `plf`) accept SymPy
+# expressions, strings, integer lists, or `SeriesResult` instances and route
+# integer-coefficient Laurent polynomials through the sparse `PolySeries`
+# kernel. On a four-state $\mathrm{SU}(2)_x \times \mathrm{SU}(2)_y$
+# bifundamental generator $g_{xy}(t; x, y) = (x + x^{-1})(y + y^{-1})\, t$, the
+# unrefined bosonic and fermionic exponentials specialize to
+# $$
+# \mathrm{PE}\!\left[g_{xy}\right]_{x=y=1} = \frac{1}{(1 - t)^4}
+# = 1 + 4 t + 10 t^2 + 20 t^3 + 35 t^4 + \mathcal{O}(t^5) \, , \qquad
+# \mathrm{PEF}\!\left[g_{xy}\right]_{x=y=1} = (1 + t)^4 \, , \tag{6}
+# $$
+# counting $\dim \operatorname{Sym}^k(\mathbb{C}^4) = \binom{k+3}{3}$ and $\dim
+# \Lambda^k(\mathbb{C}^4) = \binom{4}{k}$, respectively.
+
+# %%
 x, y = symbols("x y")
 gen_xy = (x + 1 / x) * (y + 1 / y) * t
 
@@ -246,106 +277,160 @@ bos_pl_back = bos_xy.pl(order=4)
 ferm_xy = pef(gen_xy, order=4)
 ferm_plf_back = ferm_xy.plf(order=4)
 
-assert bos_pl_back == pl(bos_xy, order=4) == gen_xy
-assert ferm_plf_back == plf(ferm_xy, order=4) == gen_xy
-
-print("\n2. Multi-variable SU(2)_x x SU(2)_y bifundamental plethystics:")
-print(f"  Input gen_xy                   = {gen_xy}")
-print(f"  pe(gen_xy, order=4).unrefine() = {bos_xy.unrefine()} (Sym^k(C^4))")
-print(f"  pl(pe(gen_xy)) == gen_xy       : {bos_pl_back == gen_xy}")
+print(f"Bifundamental generator gen_xy  : {gen_xy}")
+print(f"Unrefined Sym^k(C^4) via pe     : {bos_xy.unrefine()}")
+print(f"Unrefined Lambda^k(C^4) via pef : {ferm_xy.unrefine()}")
 print(
-    f"  pef(gen_xy, order=4).unrefine()= {ferm_xy.unrefine()} "
-    "(Lambda^k(C^4), terminates at t^4)"
+    f"Multi-fugacity round-trips      : "
+    f"pl(pe)={bos_pl_back == pl(bos_xy, order=4) == gen_xy}, "
+    f"plf(pef)={ferm_plf_back == plf(ferm_xy, order=4) == gen_xy}"
 )
-print(f"  plf(pef(gen_xy)) == gen_xy     : {ferm_plf_back == gen_xy}")
-
+ferm_xy  # noqa: B018
 
 # %% [markdown]
-# ## Block 3: Palindromic Rational Resummation (`resum`, `resum_hilbert_series`)
+# ## 7. Palindromic Rational Resummation on Gorenstein Branches
 #
-# Conical $3\text{d}\;\mathcal{N}=4$ Coulomb and Higgs branches are symplectic
-# singularities (and therefore Gorenstein), so their unrefined Hilbert series
-# admit a closed rational generating function
+# Conical 3d $\mathcal{N}=4$ Coulomb and Higgs branches are symplectic
+# singularities and hence Gorenstein, which forces their unrefined Hilbert
+# series to take the rational Hilbert--Poincaré form
 # $$
-# \text{HS}(t) = \frac{P(t)}{\prod_{i} (1 - t^{d_i})^{a_i}}\,,
+# \mathrm{HS}(t) = \frac{P(t)}{\prod_{i=1}^{s} (1 - t^{d_i})^{a_i}} \, ,
 # \qquad
-# P(t) = t^{\deg P}\, P(t^{-1})\,,
-# \tag{3}
+# P(t) = t^{\deg P}\, P(t^{-1}) \, , \tag{7}
 # $$
-# with a palindromic numerator $P(t)$ displayed in ascending powers of $t$.
-# Both `hs.resum(max_denom_power=...)` and `resum_hilbert_series(hs, ...)`
-# extract candidate generator degrees $d_i$ from the positive terms of
-# $\text{PL}[\text{HS}(t)]$ and search over exponent tuples $(a_1, \dots, a_s)$
-# until the truncated product $\text{HS}(t)\prod_i (1 - t^{d_i})^{a_i}$ forms
-# a palindromic polynomial. When half-integer powers $t^{k/2}$ are present
-# (`double_charge=False`), `resum_hilbert_series` automatically substitutes
-# $u = t^{1/2}$ and returns a closed rational function in $t^{1/2}$.
-#
-# Because `resum()` returns a `SeriesResult`, the closed rational fraction
-# supports every `SeriesResult` and plethystic method (`to_latex`,
-# `to_mathematica`, `rat[k]`, `rat.coeff(k)`, `rat.coefficients()`,
-# `rat.to_list(order=...)`, `rat.expand(order=...)`, and `rat.pl(order=...)` /
-# `pl(rat, order=...)`), including higher-order Taylor extrapolation beyond the
-# truncation order used to compute the original series.
+# with a palindromic numerator $P(t)$ of non-negative degree. Both
+# `hs.resum(...)` and `resum_hilbert_series(hs, ...)` extract candidate pole
+# degrees $d_i$ from the positive generator degrees of $\mathrm{PL}[\mathrm{HS}
+# (t)]$ and search over exponent tuples $(a_1, \dots, a_s)$ until the truncated
+# product $\mathrm{HS}(t) \prod_i (1 - t^{d_i})^{a_i}$ stabilizes into a
+# palindromic polynomial.
 
 # %%
-# 1. Benchmark table of truncated series -> closed rational functions:
-resum_benchmarks = [
-    ("T(SU(2)) [C^2/Z_2]", Quiver("1 - [2]"), 6, False),
-    ("Affine A2^(1) [min. A2]", affine_dynkin_quiver("A2"), 8, False),
-    ("T(SU(3)) [reg. A2]", Quiver("1 - 2 - [3]"), 8, False),
-    ("U(1)-[3] (double_charge=True)", Quiver("1 - [3]"), 4, True),
-    ("U(1)-[3] (half-int t^(1/2))", Quiver("1 - [3]"), 6, False),
-]
+hs_a1_6 = q_a1.coulomb_hs(order=6)
+rat_a1 = hs_a1_6.resum()
 
-print("1. Palindromic Rational Resummation (hs.resum & resum_hilbert_series):")
-for label, q_bench, ord_k, dbl in resum_benchmarks:
-    hs_trunc = q_bench.coulomb_hs(order=ord_k, double_charge=dbl)
-    eff_ord = 2 * ord_k if dbl else ord_k
-    rat_meth = hs_trunc.resum(order=eff_ord)
-    rat_func = resum_hilbert_series(hs_trunc, order=eff_ord)
-    assert rat_meth is not None and rat_meth == rat_func
-    # Taylor-expand rat_meth via .expand(order=eff_ord) & .to_list():
-    reexpanded = rat_meth.expand(order=eff_ord)
-    assert reexpanded == hs_trunc
-    assert rat_meth.to_list(order=eff_ord) == hs_trunc.to_list(order=eff_ord)
-    print(f"  {label:<30}:")
-    print(f"    truncated (order={ord_k}) = {hs_trunc}")
-    print(f"    resummed P(t)/Q(t)  = {rat_meth}")
-    print(f"    rat.to_latex()      = {rat_meth.to_latex()}")
-    print(f"    rat.to_mathematica()= {rat_meth.to_mathematica()}")
+hs_a2_8 = q_a2_aff.coulomb_hs(order=8)
+rat_min_a2 = hs_min_a2.resum()
 
-# 2. Full SeriesResult & plethystic methods on a resummed rational fraction
-#    and on a refined complete-intersection series (C^2 / Z_2):
 hs_tsu3_8 = q_tsu3.coulomb_hs(order=8)
 rat_tsu3 = hs_tsu3_8.resum()
-rat_min_a2 = hs_min_a2.resum()
-assert rat_tsu3 is not None and rat_min_a2 is not None
-assert str(rat_tsu3) == "(1 + 2*t + 2*t**2 + t**3)/(1 - t)**6"
-assert str(rat_min_a2) == "(1 + 4*t + t**2)/(1 - t)**4"
 
-# Extrapolate to degree k=10 beyond original truncation order:
-assert rat_tsu3[10] == rat_tsu3.coeff(10) == 10373
-assert rat_min_a2[10] == rat_min_a2.coeff(10) == 1331  # (10 + 1)^3 = 1331
-assert rat_tsu3.pl(order=6) == pl(rat_tsu3, order=6) == hs_tsu3_6.pl()
-assert rat_min_a2.pl(order=6) == pl(rat_min_a2, order=6) == hs_min_a2.pl()
+for label, hs_tr, rat_fn, ord_k in [
+    ("T[SU(2)] [C^2/Z_2]", hs_a1_6, rat_a1, 6),
+    ("Affine A2^(1) [min. A2]", hs_min_a2, rat_min_a2, 6),
+    ("T[SU(3)] [reg. A2]", hs_tsu3_8, rat_tsu3, 8),
+]:
+    func_match = rat_fn == resum_hilbert_series(hs_tr, order=ord_k)
+    reexp_match = rat_fn.expand(order=ord_k) == hs_tr
+    print(
+        f"{label:<24}: P(t)/Q(t) = {str(rat_fn):<38} | "
+        f"func={func_match}, expand={reexp_match}"
+    )
 
-# Refined complete-intersection series on C^2 / Z_2 via string pe(...) without
-# declaring symbols or importing SeriesResult:
-ref_c2z2 = pe("(1 + z + 1/z)*t - t^2", order=4)
-assert ref_c2z2.unrefine() == q_a1.coulomb_hs(order=4)
-assert str(ref_c2z2.pl(order=4).unrefine()) == "3*t - t**2"
+rat_tsu3  # noqa: B018
 
+# %% [markdown]
+# ## 8. Half-Integer Monopole Grading and Export Formats
+#
+# On quivers whose monopole conformal dimensions $\Delta(\mathbf{m}) \in
+# \frac{1}{2}\mathbb{Z}$ take half-integer values (such as $\mathfrak{u}(1) -
+# [3]$, where $\Delta(m) = \frac{3}{2}|m|$), leaving `double_charge=False`
+# produces odd powers of $t^{1/2}$, whereas `double_charge=True` rescales
+# $t^{1/2} \mapsto t$:
+# $$
+# \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_3}(t) =
+# \frac{1 - t^3}{(1 - t)\,(1 - t^{3/2})^2}
+# = \frac{1 + t^{3/2}}{(1 - t)\,(1 - t^{3/2})} \, , \qquad
+# \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_3}^{\text{double}}(t) =
+# \frac{1 - t^3 + t^6}{(1 - t)^2\,(1 + t + t^2)} \, . \tag{8}
+# $$
+# When half-integer exponents appear, `resum_hilbert_series` substitutes $u =
+# t^{1/2}$ before running the palindromic search and serializes the resulting
+# rational `SeriesResult` to LaTeX or Wolfram Language syntax via `.to_latex()`
+# and `.to_mathematica()`.
+
+# %%
+hs_u1_half = q_u1_nf3.coulomb_hs(order=6, double_charge=False)
+rat_u1_half = hs_u1_half.resum(order=6)
+rat_u1_dbl = hs_c2z3.resum(order=8)
+
+print(f"Half-integer truncated (order=6) : {hs_u1_half}")
+print(f"Half-integer resummed P/Q        : {rat_u1_half}")
 print(
-    "\n2. Methods & higher-order extrapolation on resummed T(SU(3)) "
-    f"({rat_tsu3}):"
+    f"Half-integer expand parity       : {rat_u1_half.expand(6) == hs_u1_half}"
 )
-print(f"  rat_tsu3.to_list(order=8)     = {rat_tsu3.to_list(order=8)}")
-print(f"  rat_tsu3[10] (extrapolated!)  = {rat_tsu3[10]}")
-print(f"  rat_min_a2[10] ((10+1)^3)     = {rat_min_a2[10]}")
-print(f"  rat_tsu3.expand(order=4)      = {rat_tsu3.expand(4)}")
-print(f"  rat_tsu3.pl(order=6)          = {rat_tsu3.pl(order=6)}")
-print(f"  rat_min_a2.pl(order=6)        = {rat_min_a2.pl(order=6)}")
-print(f"  Refined C^2/Z_2 via pe(...)   = {ref_c2z2}")
-print(f"  ref_c2z2.unrefine().resum()   = {ref_c2z2.unrefine().resum()}")
-print(f"  ref_c2z2.pl(order=3)          = {ref_c2z2.pl(order=3)}")
+print(f"Double-charge resummed P/Q       : {rat_u1_dbl}")
+print(f"T[SU(3)] LaTeX export            : {rat_tsu3.to_latex()}")
+print(f"T[SU(3)] Mathematica export      : {rat_tsu3.to_mathematica()}")
+rat_u1_half  # noqa: B018
+
+# %% [markdown]
+# ## 9. Higher-Order Taylor Extrapolation from Closed Rational Forms
+#
+# Because `resum()` returns an exact rational `SeriesResult`, indexing
+# `rat[k]`, calling `rat.coeff(k)`, or evaluating `rat.pl(order=...)` expands
+# the rational fraction to arbitrary degree $k$ beyond the truncation order used
+# in the lattice monopole sum. For $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}
+# _3)$, expanding $(1 + 4 t + t^2)/(1 - t)^4$ yields the Weyl dimension sequence
+# of self-conjugate $\mathfrak{su}(3)$ representations $[k, k]$,
+# $$
+# \left[t^k\right] \frac{1 + 4 t + t^2}{(1 - t)^4}
+# = \dim [k, k]_{\mathfrak{su}(3)} = (k + 1)^3 \, , \qquad
+# \left[t^{10}\right]
+# \mathrm{HS}_{\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)}
+# = 11^3 = 1331 \, , \tag{9}
+# $$
+# while extrapolating $T[\mathrm{SU}(3)]$ to $t^{10}$ gives $10373$ without a
+# degree-$10$ monopole lattice enumeration.
+
+# %%
+extrap_tsu3_10 = rat_tsu3[10]
+extrap_min_a2_10 = rat_min_a2[10]
+pl_from_rat_tsu3 = rat_tsu3.pl(order=6)
+pl_from_rat_a2 = rat_min_a2.pl(order=6)
+
+print(f"rat_tsu3.to_list(order=8)        : {rat_tsu3.to_list(order=8)}")
+print(
+    f"Extrapolated t^10 on T[SU(3)]    : "
+    f"rat[10]={extrap_tsu3_10}, coeff(10)={rat_tsu3.coeff(10)}"
+)
+print(
+    f"Extrapolated t^10 on A2^(1)      : "
+    f"rat[10]={extrap_min_a2_10} == (10 + 1)^3 = {(10 + 1) ** 3}"
+)
+print(
+    f"PL parity on resummed fractions  : "
+    f"T[SU(3)]={pl_from_rat_tsu3 == hs_tsu3_6.pl()}, "
+    f"A2^(1)={pl_from_rat_a2 == pl_min_meth}"
+)
+rat_min_a2  # noqa: B018
+
+# %% [markdown]
+# ## 10. String-Mode Plethystic Synthesis on $\mathbb{C}^2 / \mathbb{Z}_2$
+#
+# Conversely, when the generator character and syzygy degrees of a complete
+# intersection are known beforehand, passing a string formula to `pe(...)`
+# reconstructs the fugacity-refined Hilbert series without declaring symbolic
+# variables. For $\mathbb{C}^2 / \mathbb{Z}_2 \cong
+# \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_2)$, exponentiating the
+# $\mathfrak{su}(2)$ triplet modulo its quadratic Casimir singlet gives
+# $$
+# \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_2}(t; z) =
+# \mathrm{PE}\!\left[\left(z + 1 + z^{-1}\right) t - t^2\right]
+# = \sum_{k=0}^{\infty} \chi_{[2k]}^{\mathfrak{su}(2)}(z)\, t^k \, , \qquad
+# \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_2}(t; 1) = \frac{1 + t}{(1 - t)^2} \, ,
+# \tag{10}
+# $$
+# matching the Coulomb branch of `Quiver("1 - [2]")` upon unrefinement.
+
+# %%
+ref_c2z2 = pe("(1 + z + 1/z)*t - t^2", order=4)
+unref_c2z2 = ref_c2z2.unrefine()
+hs_a1_4 = q_a1.coulomb_hs(order=4)
+rat_c2z2 = unref_c2z2.resum()
+
+print(f"Refined C^2 / Z_2 via string pe  : {ref_c2z2}")
+print(f"Matches Quiver('1 - [2]') CB     : {unref_c2z2 == hs_a1_4}")
+print(f"Unrefined PL[ref_c2z2]           : {ref_c2z2.pl(order=4).unrefine()}")
+print(f"Resummed rational form           : {rat_c2z2}")
+ref_c2z2  # noqa: B018

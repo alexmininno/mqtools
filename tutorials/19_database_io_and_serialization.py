@@ -1,54 +1,32 @@
-"""Tutorial 19: Universal .mqdb Serialization and QuiverDatabase Workflows."""
+"""Tutorial 19: Universal .mqdb serialization and QuiverDatabase workflows."""
 
 # %% [markdown]
-# # Tutorial 19: Universal `.mqdb` Serialization & `QuiverDatabase` Workflows
+# # Tutorial 19: Universal `.mqdb` Serialization and `QuiverDatabase` Workflows
 #
-# > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
-# > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
-# > Antigravity, PyCharm), select the **"Python 3 (mqtools)"** kernel or point
-# > the notebook interpreter to `./.venv/bin/python` (register the kernel once
-# > via `uv run python -m ipykernel install --user --name mqtools`, or launch
-# > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
-# > To execute the companion script from the terminal, run:
-# > ```bash
-# > uv run python \
-# >   tutorials/19_database_io_and_serialization.py
-# > ```
+# Persisting magnetic quivers, refined Hilbert series, Hasse diagrams, and
+# Lie-theoretic invariants across sessions requires a lossless container format.
+# `mqtools` provides a compressed binary `.mqdb` format and JSON/CSV/Pickle
+# serializers that tag and reconstruct live Python objects, preserve per-quiver
+# `hs_kwargs` evaluation defaults, and index multi-branch `QuiverDatabase`
+# catalogs.
 #
-# ## 1. The `.mqdb` Container Format and Universal `hs_kwargs`
+# ## 1. Universal `hs_kwargs` Inheritance Across Moduli Space Branches
 #
-# `mqtools` provides a native binary container format (`.mqdb`) and a
-# human-readable JSON envelope (`.json`) capable of serializing and hydrating
-# every data structure in the library without custom parsing scripts:
-#
-# - **Binary `.mqdb` Container**: Prefixed by the 6-byte magic header
-#   `b"MQDB\x01\n"` followed by a gzip-compressed (level 6) UTF-8 JSON envelope
-#   encoding `"format_version": "2.0"` and `"mqtools_version"`.
-# - **Universal Object Graph Tagging (`__mqtools_type__`)**: Every `mqtools`
-#   class (`Quiver`, `CoreQuiver`, `SubQuiver`, `QuiverNode`, `EdgeList`,
-#   `SeriesResult`, `PolySeries`, `ResPoly`, `HasseDiagram`, `DeformerDiagram`,
-#   `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`,
-#   `SymmetryGroup`, `SubgroupList`, `RootSpace`, `HighestWeight`,
-#   `Representation`, `RepresentationList`, `RepSum`, `AlgebraMatch`,
-#   `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`,
-#   `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction`,
-#   `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`,
-#   `ConnectedQuiverDatabase`, `StarQuiverDatabase`, `E7QuiverDatabase`,
-#   `E8QuiverDatabase`, `QuiverRecord`, and `QuiverDatabase`), together with
-#   SymPy expressions,
-#   matrices, NumPy arrays, tuples, sets, and non-string-keyed dictionaries,
-#   is tagged on export (`mqtools.save`) and reconstructed into live Python
-#   instances on import (`mqtools.load`).
-# - **Universal `hs_kwargs` Inheritance**: A `Quiver` instance can bind default
-#   Hilbert series evaluation options in `quiver.hs_kwargs` across **all**
-#   moduli space branches (`branch="coulomb"`, `"higgs"`, `"wreathed_coulomb"`,
-#   `"wreathed_higgs"`, or `"both"`), including `refined`, `unrefine_nodes`,
-#   `fugacities`, `group`, `subgroup`, `generators`, `wreathed`, `max_flux`,
-#   `decoupling_node`, `double_charge`, `half_integer`, `ungauge_mode`,
-#   `lattice_constraints`, `discrete_gauging`, and `slansky`. Explicit keyword
-#   arguments passed at call time override `quiver.hs_kwargs`.
+# Any `Quiver` instance can bind default Hilbert-series evaluation options in
+# `quiver.hs_kwargs` (`refined`, `group`, `subgroup`, `half_integer`,
+# `decoupling_node`, `ungauge_mode`, `lattice_constraints`, `discrete_gauging`).
+# For $\mathrm{SQED}(2)$ (`U(1)-[U(2)]`), both branches realize the Kleinian
+# surface $\mathbb{C}^2 / \mathbb{Z}_2 \cong \overline{\mathcal{O}}_{\min}(A_1)$
+# with refined Hilbert series
+# $$
+# \mathrm{HS}\!\left(\mathbb{C}^2 / \mathbb{Z}_2;\, t, z\right)
+# = \sum_{k=0}^{\infty} \chi_{[2k]}^{\mathfrak{su}(2)}(z) \, t^k \, , \tag{1}
+# $$
+# while explicit keyword arguments passed at call time override `hs_kwargs`.
 
 # %%
+import gzip
+import json
 import tempfile
 from pathlib import Path
 
@@ -58,10 +36,6 @@ import sympy as sp
 import mqtools as mq
 
 
-work_dir = tempfile.TemporaryDirectory()
-tmp_dir = Path(work_dir.name)
-
-# 1. Quiver with universal hs_kwargs for refined Coulomb and Higgs evaluation
 q_sqed = mq.Quiver(
     ["U(1)", "[U(2)]"],
     [(0, 1, 1)],
@@ -70,41 +44,69 @@ q_sqed = mq.Quiver(
 cb_ref, hb_ref = q_sqed.hilbert_series(branch="both", order=2)
 cb_unref = q_sqed.coulomb_hs(order=2, refined=False)
 
+print("Stored hs_kwargs  :", q_sqed.hs_kwargs)
 print("Refined Coulomb HS:", cb_ref)
-print("Refined Higgs HS:  ", hb_ref)
+print("Refined Higgs HS  :", hb_ref)
 print("Unrefined override:", cb_unref)
+cb_ref  # noqa: B018
 
-# 2. Quiver with wreathed hs_kwargs={"group": "S2"} on Coulomb & Higgs branches
+# %% [markdown]
+# ## 2. Binary `.mqdb` Envelope Structure and Wreathed `Quiver` Round-Trips
+#
+# Every `.mqdb` file begins with the 6-byte magic header `b"MQDB\x01\n"`
+# followed by a gzip-compressed UTF-8 JSON payload,
+# $$
+# \texttt{.mqdb} \;=\;
+# \underbrace{\texttt{MQDB\textbackslash x01\textbackslash n}}_{\text{header}}
+# \;\Vert\; \operatorname{gzip}\!\Bigl(\text{JSON}_{\text{v2.0}}\bigl(
+# \texttt{\_\_mqtools\_type\_\_}\bigr)\Bigr) \, . \tag{2}
+# $$
+# Saving a `Quiver` with `hs_kwargs={"group": "S2"}` via `q.save(...)` and
+# reloading it via `mq.load(...)` preserves its wreathing configuration across
+# subsequent `wreathed_hs` calls.
+
+# %%
 q_wr = mq.Quiver(
     ["U(1)", "[U(1)]", "[U(1)]"],
     [(0, 1, 1), (0, 2, 1)],
     hs_kwargs={"group": "S2"},
 )
-q_wr_path = tmp_dir / "q_wreathed.mqdb"
-q_wr.save(q_wr_path)
-q_wr_loaded = mq.load(q_wr_path)
+with tempfile.TemporaryDirectory() as tmp_s:
+    q_wr_path = Path(tmp_s) / "q_wreathed.mqdb"
+    q_wr.save(q_wr_path)
+    raw_bytes = q_wr_path.read_bytes()
+    magic_hdr = raw_bytes[:6]
+    envelope = json.loads(gzip.decompress(raw_bytes[6:]).decode("utf-8"))
+    q_wr_loaded = mq.load(q_wr_path)
 
-print("Loaded hs_kwargs:  ", q_wr_loaded.hs_kwargs)
-print("Wreathed Higgs HS: ", q_wr_loaded.wreathed_hs(branch="higgs", order=3))
+hs_wr_hb = q_wr_loaded.wreathed_hs(branch="higgs", order=3)
+print(
+    f"Magic header={magic_hdr!r} | format_version={envelope['format_version']} "
+    f"| loaded hs_kwargs={q_wr_loaded.hs_kwargs}"
+)
+print("Wreathed Higgs HS :", hs_wr_hb)
+q_wr_loaded  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 2. Exporting and Importing Arbitrary `mqtools` Objects
+# ## 3. Lie-Algebraic, Global-Group, and Cohomological Object Preparation
 #
-# Both `mqtools.save(obj, path)` and the `.save(path)` method on primary result
-# classes (`Quiver`, `SeriesResult`, `HasseDiagram`, `DeformerDiagram`,
-# `DatabaseGraph`, `SymmetryGroup`, `SubgroupList`, `RepSum`, `AlgebraMatch`,
-# `NilpotentOrbit`, `NilpotentOrbitList`, `GlobalLieGroup`,
-# `LiftingObstruction`, `ConnectedQuiverDatabase`, `QuiverRecord`, and
-# `QuiverDatabase`) serialize single
-# objects or nested composite dictionaries to `.mqdb`, `.json`, or `.pkl`.
+# Beyond quivers and series, the `__mqtools_type__` serializer covers
+# character-decomposed `SeriesResult` objects, `AlgebraMatch`, `RepSum` tensor
+# products, `NilpotentOrbitList` tables, `GlobalLieGroup` quotients,
+# `KacAutomorphism` descriptors, and Stiefel--Whitney `LiftingObstruction`
+# classes in
+# $$
+# H^2\!\left(B\mathbb{Z}_3,\, Z(\mathrm{SU}(3))\right)
+# \cong \mathbb{Z}_3 \, . \tag{3}
+# $$
+# Here we construct this algebraic suite on $\mathfrak{a}_2$ and
+# $\mathrm{PSU}(3) = \mathrm{SU}(3) / \mathbb{Z}_3$ before archiving it.
 
 # %%
 q_tsu3 = mq.t_su(3)
 hs_tsu3_ref = q_tsu3.coulomb_hs(order=2, refined=True)
 alg_match = mq.identify_algebra(hs_tsu3_ref)
 hs_tsu3_dec = hs_tsu3_ref.decompose("A2", max_order=2)
-hd_tsu3 = mq.hasse_diagram(q_tsu3)
 
 rep_fund = mq.Representation("A2", [1, 0])
 rep_prod = rep_fund * rep_fund.conjugate
@@ -112,10 +114,28 @@ orbits_a2 = mq.nilpotent_orbits("A2")
 glg_psu3 = mq.lie_group("PSU(3)")
 kac_a2 = mq.kac_automorphism("A2", [1, 1, 1])
 obst_psu3 = mq.lifting_obstruction(kac_a2, glg_psu3)
+
+print(
+    f"Identified algebra={alg_match.algebra} | "
+    f"3 x 3bar dim={rep_prod.total_dimension} | "
+    f"A2 orbits={len(orbits_a2)} | H^2={obst_psu3.cohomology_group_name}"
+)
+obst_psu3  # noqa: B018
+
+# %% [markdown]
+# ## 4. Round-Tripping Composite Research Bundles (`.mqdb` and `.json`)
+#
+# Arbitrary Python dictionaries combining `HasseDiagram`,
+# `ConnectedQuiverDatabase`, `SeriesResult`, Lie-group containers,
+# `sympy.Matrix`, and `numpy.ndarray` instances serialize in a single
+# `mq.save(bundle, path)` call and hydrate back to their original runtime types
+# under `mq.load(path)`.
+
+# %%
+hd_tsu3 = mq.hasse_diagram(q_tsu3)
 conn_db = mq.connected_quiver_database(
     4, 2, 1, with_flavors=True, canonical_flavors=True
 )
-
 research_bundle = {
     "quiver": q_tsu3,
     "hs_decomposed": hs_tsu3_dec,
@@ -130,38 +150,31 @@ research_bundle = {
     "cartan_matrix": sp.Matrix(mq.RootSpace("A2").cartan_matrix.tolist()),
     "weights_array": np.array([[1, 0], [-1, 1], [0, -1]]),
 }
+with tempfile.TemporaryDirectory() as tmp_b:
+    bundle_mqdb = Path(tmp_b) / "tsu3_bundle.mqdb"
+    mq.save(research_bundle, bundle_mqdb)
+    mq.save(research_bundle, Path(tmp_b) / "tsu3_bundle.json")
+    loaded_bundle = mq.load(bundle_mqdb)
 
-bundle_mqdb = tmp_dir / "tsu3_bundle.mqdb"
-bundle_json = tmp_dir / "tsu3_bundle.json"
-mq.save(research_bundle, bundle_mqdb)
-mq.save(research_bundle, bundle_json)
-
-loaded_bundle = mq.load(bundle_mqdb)
 for key, val in loaded_bundle.items():
     print(f"{key:<20s} -> {type(val).__name__}")
-
-assert loaded_bundle["hs_decomposed"].decompositions is not None
-assert isinstance(loaded_bundle["hasse_diagram"], mq.HasseDiagram)
-assert isinstance(loaded_bundle["lifting_obstruction"], mq.LiftingObstruction)
-assert isinstance(loaded_bundle["connected_db"], mq.ConnectedQuiverDatabase)
+loaded_bundle["hasse_diagram"]  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 3. Building, Querying, and Converting a Multi-Branch `QuiverDatabase`
+# ## 5. Building a Multi-Branch `QuiverDatabase` with Literature Provenance
 #
-# `QuiverRecord` and `QuiverDatabase` organize collections of quiver theories
-# alongside their multi-branch algebraic invariants (`coulomb_hs`, `higgs_hs`,
-# `wreathed_hs`, `hs_refined`, `pl`, `pl_refined`, `hwg`, `pl_hwg`,
-# `hasse_diagram`, `algebra`, `manifest_algebra`) and literature provenance
-# (`paper`, `arxiv`, `parameters`, `category`, `notes`).
-#
-# A `QuiverDatabase` supports:
-# - Integer, slice, and string `id` indexing (`db[0]`, `db[:2]`, `db["tsu3"]`).
-# - Multi-criteria filtering
-#   (`db.filter(algebra=..., category=..., predicate=...)`).
-# - Topological + `hs_kwargs` deduplication (`db.unique(by="quiver")`).
-# - Conversion between `.mqdb`, `.json`, `.csv`, `.pkl`, and `pandas.DataFrame`
-#   via `db.save(...)` or `mqtools.convert_database(src, dst)`.
+# `QuiverRecord` and `QuiverDatabase` pair each `Quiver` with multi-branch
+# series (`coulomb_hs`, `higgs_hs`, `wreathed_hs`, `pl`, `hwg`), geometric
+# `hasse_diagram` posets, symmetry labels (`algebra`, `manifest_algebra`), and
+# bibliographic metadata (`arxiv`, `category`). Below we populate a three-theory
+# reference catalog covering $T[\mathrm{SU}(3)]$, the folded $D_4^{(1)} / S_3$
+# quiver realizing $\overline{\mathcal{O}}_{\min}(\mathfrak{g}_2)$, and
+# orthosymplectic $\mathrm{SO}(4)-[\mathrm{USp}(4)]$:
+# $$
+# \mathcal{M}_C\!\left(D_4^{(1)} / S_3\right)
+# = \overline{\mathcal{O}}_{\min}(\mathfrak{g}_2) \, , \qquad
+# \left[t^1\right] \mathrm{HS}_{\mathcal{C}}^{S_3}(t) = 14 \, . \tag{4}
+# $$
 
 # %%
 db = mq.QuiverDatabase(
@@ -170,8 +183,6 @@ db = mq.QuiverDatabase(
         "description": "Multi-branch Coulomb, Higgs, and wreathed examples",
     }
 )
-
-# Entry 1: T[SU(3)] with Coulomb HS, Higgs HS, PL, and Hasse diagram
 db.add(
     q_tsu3,
     id="tsu3",
@@ -186,8 +197,6 @@ db.add(
     arxiv="1106.4030",
     category="nilpotent_orbit",
 )
-
-# Entry 2: Affine D4^(1) wreathed by S3
 q_d4 = mq.affine_dynkin_quiver("D4")
 q_d4.hs_kwargs = {"group": "S3"}
 w_d4 = q_d4.wreathed_hs(order=3)
@@ -202,74 +211,99 @@ db.add(
     arxiv="2007.0001",
     category="wreathed_affine",
 )
-
-# Entry 3: Orthosymplectic SO(4) - [USp(4)] with half-integer monopole sector
 q_os = mq.Quiver(
-    ["SO(4)", "[USp(4)]"],
-    [(0, 1, 1)],
-    hs_kwargs={"half_integer": True},
+    ["SO(4)", "[USp(4)]"], [(0, 1, 1)], hs_kwargs={"half_integer": True}
 )
 db.add(
     q_os,
     id="so4_usp4",
     label="SO(4)-[USp(4)]",
-    coulomb_hs=q_os.coulomb_hs(order=2),
+    coulomb_hs=q_os.coulomb_hs(order=2, warn=False),
     order=2,
     arxiv="1309.2657",
     category="orthosymplectic",
 )
-
 print(db.summary())
-
-# Re-evaluate any branch from a QuiverRecord
-rec_tsu3 = db["tsu3"]
-print(
-    "Recomputed T[SU(3)] Higgs HS:",
-    rec_tsu3.compute_hs(order=2, branch="higgs"),
-)
-print("Orthosymplectic filter count:", len(db.filter(algebra="SO")))
-
-# Export and convert across .mqdb, .json, .csv, and .pkl
-db_mqdb = tmp_dir / "catalog.mqdb"
-db_json = tmp_dir / "catalog.json"
-db_csv = tmp_dir / "catalog.csv"
-db_pkl = tmp_dir / "catalog.pkl"
-
-db.save(db_mqdb)
-mq.convert_database(db_mqdb, db_json)
-mq.convert_database(db_json, db_csv)
-db.to_pickle(db_pkl)
-
-db_reloaded = mq.load(db_mqdb)
-assert len(db_reloaded) == 3
-assert isinstance(db_reloaded["tsu3"].hasse_diagram, mq.HasseDiagram)
-assert isinstance(db_reloaded["tsu3"].higgs_hs, mq.SeriesResult)
-assert db_reloaded["d4_aff_s3"].quiver.hs_kwargs["group"] == "S3"
+db  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 4. Ingesting Batch Pipeline Outputs (`scripts/generate_*_db.py`)
+# ## 6. Indexing, Filtering, Deduplicating, and Re-Evaluating `QuiverRecord`s
 #
-# `QuiverDatabase.from_dict` and `mqtools.load` detect and hydrate the JSON
-# schemas produced by the batch generation scripts in `scripts/`:
-#
-# 1. `scripts/generate_quiver_db.py`: Connected unitary quivers enumerated via
-#    `mq.connected_quiver_database` for general vertex count $n \ge 1$
-#    (`--nodes`, `--max_rank`, `--max_edges`, `--flavors`, `--unrefined_order`,
-#    `--refined_order`), storing `"ranks"`, `"adjacency_matrix"`,
-#    `"HS_coulomb"`, `"HS_higgs"`, `"PL_coulomb"`, `"PL_higgs"`, and (under
-#    `--refine` or `--refined_order`) `"algebra"`, `"manifest_algebra"`,
-#    `"hs_refined"`, `"pl_refined"`, `"hwg"`, `"pl_hwg"`, plus Higgs symmetry
-#    fields (`"algebra_higgs"`, `"hs_higgs_refined"`, `"hwg_higgs"`) when
-#    `--higgs` is active.
-# 2. `scripts/generate_{A,B,C,D}_star_wreathed_db.py`: Records with
-#    `"partitions"`, `"wreathing_group"`, `"hs"`, `"hs_refined"`, `"pl"`,
-#    `"hwg"`, and `"pl_hwg"` (reconstructing the star-shaped `Quiver` and
-#    binding `"group"` in `quiver.hs_kwargs`).
-# 3. `scripts/generate_star_db.py`: `DatabaseGraph` node-link JSON files.
+# A `QuiverDatabase` supports integer, slice, and string-ID indexing
+# (`db["tsu3"]`), multi-criteria queries via `db.filter(algebra=...,
+# category=..., predicate=...)`, topological plus `hs_kwargs` deduplication via
+# `db.unique(by="quiver")`, and on-demand Hilbert-series recomputation from any
+# `QuiverRecord` via `rec.compute_hs(...)`.
 
 # %%
-# 1. Schema from scripts/generate_quiver_db.py (--refine --higgs)
+rec_tsu3 = db["tsu3"]
+hs_tsu3_hb2 = rec_tsu3.compute_hs(order=2, branch="higgs")
+orth_sub = db.filter(algebra="SO")
+wr_sub = db.filter(category="wreathed_affine")
+
+db_with_dup = mq.QuiverDatabase(list(db) + [rec_tsu3])
+db_dedup = db_with_dup.unique(by="quiver")
+
+print("Recomputed T[SU(3)] Higgs HS (ord=2):", hs_tsu3_hb2)
+print(
+    f"Filter algebra='SO': {len(orth_sub)} | "
+    f"category='wreathed_affine': {len(wr_sub)} | "
+    f"deduplicated {len(db_with_dup)} -> {len(db_dedup)}"
+)
+hs_tsu3_hb2  # noqa: B018
+
+# %% [markdown]
+# ## 7. Cross-Format Database Conversion (`.mqdb`, `.json`, `.csv`, `.pkl`)
+#
+# `mq.convert_database(source, target)` transcodes databases between compressed
+# `.mqdb`, human-readable `.json`, flat `.csv` summaries, and Python `.pkl`
+# archives, while `mq.load` and `mq.read_csv` restore `QuiverDatabase`
+# instances from any format.
+
+# %%
+with tempfile.TemporaryDirectory() as tmp_c:
+    db_mqdb = Path(tmp_c) / "catalog.mqdb"
+    db_json = Path(tmp_c) / "catalog.json"
+    db_csv = Path(tmp_c) / "catalog.csv"
+    db_pkl = Path(tmp_c) / "catalog.pkl"
+
+    db.save(db_mqdb)
+    mq.convert_database(db_mqdb, db_json)
+    mq.convert_database(db_json, db_csv)
+    db.to_pickle(db_pkl)
+
+    sizes = (
+        db_mqdb.stat().st_size,
+        db_json.stat().st_size,
+        db_csv.stat().st_size,
+    )
+    db_reloaded = mq.load(db_mqdb)
+    db_from_csv = mq.read_csv(db_csv)
+
+print(
+    f"Reloaded records={len(db_reloaded)} (CSV={len(db_from_csv)}) | "
+    f"compressed .mqdb < .json: {sizes[0] < sizes[1]}"
+)
+print(
+    "Hydrated T[SU(3)] fields:",
+    type(db_reloaded["tsu3"].hasse_diagram).__name__,
+    "and",
+    type(db_reloaded["tsu3"].higgs_hs).__name__,
+    "| D4 hs_kwargs:",
+    db_reloaded["d4_aff_s3"].quiver.hs_kwargs,
+)
+db_reloaded  # noqa: B018
+
+# %% [markdown]
+# ## 8. Hydrating Connected-Quiver Batch Pipeline Schemas
+#
+# `QuiverDatabase.from_dict` detects and hydrates JSON records emitted by
+# `scripts/generate_quiver_db.py`, reconstructing each `Quiver` from `"ranks"`
+# and `"adjacency_matrix"` together with `"HS_coulomb"`, `"HS_higgs"`, refined
+# series, Highest Weight Generating functions (`"hwg"`, `"hwg_higgs"`), and
+# identified global symmetry algebras.
+
+# %%
 raw_quiver_db_list = [
     {
         "ranks": [[1, False], [3, True]],
@@ -294,25 +328,22 @@ raw_quiver_db_list = [
 ]
 db_gen1 = mq.QuiverDatabase.from_dict(raw_quiver_db_list)
 rec_qdb = db_gen1[0]
-print("Ingested generate_quiver_db entry:", rec_qdb.quiver)
 print(
-    "  Coulomb HS:",
-    rec_qdb.coulomb_hs,
-    "| CB algebra:",
-    rec_qdb.algebra,
-    "| CB HWG:",
-    rec_qdb.hwg,
+    f"Quiver={rec_qdb.quiver} | CB alg={rec_qdb.algebra} | "
+    f"HB alg={rec_qdb.metadata['algebra_higgs']}"
 )
-print(
-    "  Higgs HS:  ",
-    rec_qdb.higgs_hs,
-    "| HB algebra:",
-    rec_qdb.metadata["algebra_higgs"],
-    "| HB HWG:",
-    rec_qdb.metadata["hwg_higgs"],
-)
+print("CB HWG:", rec_qdb.hwg, "| HB HWG:", rec_qdb.metadata["hwg_higgs"])
+db_gen1  # noqa: B018
 
-# 2. Schema from scripts/generate_A_star_wreathed_db.py
+# %% [markdown]
+# ## 9. Hydrating Star-Wreathed Batch Pipeline Schemas
+#
+# Records produced by `scripts/generate_{A,B,C,D}_star_wreathed_db.py` store
+# leg `"partitions"` and `"wreathing_group"` cycle generators;
+# `QuiverDatabase.from_dict` rebuilds the star-shaped `Quiver` and binds the
+# permutation generators into `quiver.hs_kwargs["group"]`.
+
+# %%
 raw_star_wreathed_list = [
     {
         "partitions": [[1, 1], [1, 1], [1, 1]],
@@ -326,27 +357,39 @@ raw_star_wreathed_list = [
     }
 ]
 db_gen2 = mq.QuiverDatabase.from_dict(raw_star_wreathed_list)
-print("Ingested star wreathed entry:", db_gen2[0].quiver)
-print("  Bound hs_kwargs:", db_gen2[0].quiver.hs_kwargs)
+rec_star_w = db_gen2[0]
+print("Reconstructed star quiver:", rec_star_w.quiver)
+print(
+    "Bound hs_kwargs:",
+    rec_star_w.quiver.hs_kwargs,
+    "| HS:",
+    rec_star_w.hilbert_series,
+)
+db_gen2  # noqa: B018
 
 # %% [markdown]
-# ---
-# ## 5. Exploring the Literature Benchmark Database (`mqtools_database_v1.mqdb`)
+# ## 10. Exploring the Literature Benchmark Archive (`mqtools_database_v1.mqdb`)
 #
-# When `mqtools_database_v1.mqdb` (built by `scratch/generate_mqtools_db.py`)
-# is present in the workspace root, it can be loaded in a single call via
-# `mq.load("mqtools_database_v1.mqdb")`.
+# The bundled benchmark database `mqtools_database_v1.mqdb` compiles `1,639`
+# magnetic quiver evaluations from the $3\text{d}\;\mathcal{N}=4$ literature
+# (`arXiv:2610.37766`). Resolving the archive relative to the installed package
+# directory allows `mq.load` to hydrate all `1,639` records regardless of the
+# current working directory.
 
 # %%
-prod_db_path = Path("mqtools_database_v1.mqdb")
+prod_db_path = (
+    Path(mq.__file__).resolve().parent.parent
+    / "tutorials"
+    / "mqtools_database_v1.mqdb"
+)
 if not prod_db_path.exists():
-    prod_db_path = Path("..") / "mqtools_database_v1.mqdb"
-if prod_db_path.exists():
-    prod_db = mq.load(prod_db_path)
-    print(prod_db.summary())
-    sample_rec = prod_db[0]
-    print("First record ID:   ", sample_rec.id)
-    print("First record arXiv:", sample_rec.arxiv)
-    print("First record HS:   ", sample_rec.hilbert_series)
+    prod_db_path = Path("mqtools_database_v1.mqdb")
 
-work_dir.cleanup()
+prod_db = mq.load(prod_db_path)
+sample_rec = prod_db[0]
+print(prod_db.summary())
+print(
+    f"First record: id={sample_rec.id} | arxiv={sample_rec.arxiv} | "
+    f"HS={sample_rec.hilbert_series}"
+)
+prod_db  # noqa: B018

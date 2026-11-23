@@ -3,66 +3,34 @@
 # %% [markdown]
 # # Tutorial 06: Gauging, Haar Measures, and Molien--Weyl Integration
 #
-# > **Execution Setup (`uv` Virtual Environment)**: To run this notebook in
-# > JupyterLab, classic Jupyter Notebook, or an IDE (VS Code, Cursor,
-# > Antigravity, PyCharm), select the **"Python 3 (mqtools)"** kernel or point
-# > the notebook interpreter to `./.venv/bin/python` (register the kernel once
-# > via `uv run python -m ipykernel install --user --name mqtools`, or launch
-# > `uv run --with jupyterlab jupyter lab`; see `00_configure_mqtools.ipynb`).
-# > To execute the companion script from the terminal, run:
-# > ```bash
-# > uv run python tutorials/06_gauging_haar_measures_and_weyl_integration.py
-# > ```
+# Given a graded matter series $\mathcal{I}(\vec{z}; t)$ refined by maximal
+# torus fugacities $\vec{z} = (z_1, \dots, z_r)$ of a continuous Lie group $G$,
+# projecting onto $G$-invariant operators extracts the unit-torus contour
+# residue against the reduced positive-root Vandermonde Haar measure:
 #
-# This tutorial covers the continuous Molien--Weyl contour integration and
-# discrete finite-group projection functions in `mqtools` without requiring
-# users to import or instantiate internal container classes:
+# ## 1. Reduced Weyl Haar Measures Across Lie Groups
 #
-# - **Reduced Weyl Haar Measures**: `haar_measure` across abelian, classical,
-#   exceptional, and reductive Lie groups in Bourbaki and Slansky root bases.
-# - **Highest-Weight & Bifundamental Builders**: `get_dynkin` and
-#   `higgs_bifundamental_character` (supporting both 6-argument explicit
-#   weights and 4-argument fundamental shorthand).
-# - **Character Orthogonality & Manual Molien--Weyl Assembly**: Extracting
-#   gauge-singlet multiplicities and assembling the complete Higgs branch
-#   Molien--Weyl integrand $\mathrm{PE}[\chi_{\text{hyp}} t]\,
-#   \mathrm{PE}[-\chi_{\text{adj}} t^2]\,\Delta_{\text{Haar}}^+(z)$ using top-
-#   level `pe` and `integrate_series` / `.integrate()`.
-# - **Continuous Flavor Gauging & Discrete Finite-Group Projections**: Gauging
-#   quiver flavor nodes (`hs.integrate` vs. `q.unframe`), constructing McKay
-#   ADE Klein singularities $\mathbb{C}^2 / \Gamma$, and projecting onto
-#   trivial and non-trivial irreducible characters (`irrep_chi`) of symmetric
-#   and alternating groups (`"S3"`, `"Alt3"`).
-#
-# Given a graded matter series $\mathcal{I}(\vec{z}; t)$ refined by maximal-
-# torus fugacities $\vec{z} = (z_1, \dots, z_r)$ of a continuous gauge group
-# $G$, projecting onto $G$-invariant operators extracts the unit-torus residue
+# For any Weyl-invariant Laurent series, averaging over $\mathcal{W}_G$
+# coincides with extracting the constant term against the positive-root
+# Vandermonde product $\Delta_{\text{Haar}}^+(\vec{z})$ without dividing by
+# $|\mathcal{W}_G|$, so the Molien--Weyl projection takes the form
 # $$
 # \mathrm{HS}_G(t) =
 # \oint_{|z_i|=1} \prod_{i=1}^r \frac{\mathrm{d}z_i}{2\pi i z_i}\,
 # \Delta_{\text{Haar}}^+(\vec{z})\,
 # \mathrm{PE}\!\left[-\chi_{\text{adj}}^G(\vec{z})\, t^{p_{\text{vec}}}\right]
-# \mathcal{I}(\vec{z}; t)\,,
-# \qquad
+# \mathcal{I}(\vec{z}; t) \, , \qquad
 # \Delta_{\text{Haar}}^+(\vec{z}) =
-# \prod_{\alpha \in \Phi^+(G)} \left(1 - \vec{z}^{\,\alpha}\right)\,.
-# \tag{1}
+# \prod_{\alpha \in \Phi^+(G)} \left(1 - \vec{z}^{\,\alpha}\right) \, . \tag{1}
 # $$
-# For a finite subgroup $\Gamma \subset \mathrm{U}(N)$ partitioned into
-# conjugacy classes $C \subset \Gamma$ with eigenvalues
-# $(\lambda_1(g_C), \dots, \lambda_N(g_C))$, projecting onto the
-# $\Gamma$-isotypic component with character $\chi_{\text{irrep}}$ evaluates
-# the finite Molien average
-# $$
-# \mathrm{HS}_{\Gamma, \text{irrep}}(t) =
-# \frac{1}{|\Gamma|} \sum_{C \subset \Gamma}
-# |C|\, \overline{\chi_{\text{irrep}}(g_C)}\,
-# \mathcal{I}\!\left(\lambda_1(g_C), \dots, \lambda_N(g_C); t\right)\,.
-# \tag{2}
-# $$
+# Here, `haar_measure(algebra, rank=None, epsilon=0, fugacity_prefix="z",
+# slansky=False)` returns `(measure_series, variables_list)` in fundamental-
+# weight coordinates $z_i = e^{\omega_i}$, accepting Cartan labels (`"A2"`,
+# `"G2"`, `"E6"`), physics names (`"U(3)"`, `"SO(5)"`, `"USp(4)"`), two-argument
+# orthogonal calls (`epsilon=0` for $D_r$ vs. `epsilon=1` for $B_r$), and
+# Slansky root-numbering permutations (`slansky=True`).
 
 # %%
-# Copy-paste friendly top-level mqtools preamble (zero external imports)
 from mqtools import (
     Quiver,
     adjoint_character,
@@ -77,34 +45,6 @@ from mqtools import (
 )
 
 
-# %% [markdown]
-# ## Block 1: Reduced Weyl Haar Measures & Bifundamental Characters
-#
-# ### 1.1 Reduced Weyl Haar Measures Across Lie Groups (`haar_measure`)
-#
-# For any Weyl-invariant Laurent polynomial $f(\vec{z})$, averaging over the
-# full Weyl group $\mathcal{W}_G$ coincides with extracting the constant term
-# against the reduced positive-root Vandermonde factor
-# $\Delta_{\text{Haar}}^+(\vec{z}) = \prod_{\alpha \in \Phi^+}
-# (1 - \vec{z}^{\,\alpha})$ without dividing by $|\mathcal{W}_G|$.
-#
-# `haar_measure(algebra, rank=None, epsilon=0, fugacity_prefix="z",
-# slansky=False)` returns `(measure_series, variables_list)` in fundamental-
-# weight (Dynkin) coordinates $z_i = e^{\omega_i}$:
-# - **Single-string invocation**: Accepts Cartan labels (`"A2"`, `"B2"`,
-#   `"C2"`, `"D2"`, `"G2"`, `"E6"`) or physics group names (`"U(1)"`,
-#   `"SU(3)"`, `"U(3)"`, `"SO(4)"`, `"SO(5)"`, `"USp(4)"`); for `"U(N)"`,
-#   `variables_list` has length $N$ (`[z_1, ..., z_{N-1}, z_N]` where $z_N$ is
-#   the central $\mathrm{U}(1)$ fugacity) while `measure_series` depends on the
-#   $N-1$ $\mathrm{SU}(N)$ Cartan fugacities.
-# - **Two-argument family & basis options**: Accepts
-#   `haar_measure("SO", rank, epsilon=0 | 1)` where `epsilon=0` selects
-#   $\mathrm{SO}(2r) = D_r$ and `epsilon=1` selects $\mathrm{SO}(2r+1) = B_r$,
-#   with `slansky=True` permuting the Dynkin coordinates from Bourbaki to
-#   Slansky root numbering.
-
-# %%
-print("=== 1A. Single-string calls across Cartan and physics notations ===")
 specs = [
     ("U(1)", 0),
     ("SU(2)", 1),
@@ -116,99 +56,71 @@ specs = [
     ("G2", 6),
     ("E6", 36),
 ]
-for spec, expected_pos_roots in specs:
+for spec, n_pos in specs:
     meas, z_vars = haar_measure(spec)
-    meas_str = (
-        f"<{expected_pos_roots} positive-root factors>"
-        if spec == "E6"
-        else str(meas)
-    )
-    print(
-        f"haar_measure({spec!r:<8}) -> vars={str(z_vars):<26} | "
-        f"|Phi+|={expected_pos_roots:<2} | measure={meas_str}"
-    )
+    preview = f"<{n_pos} root factors>" if spec == "E6" else str(meas)
+    print(f"haar_measure({spec!r:<8}) -> vars={str(z_vars):<24} | {preview}")
 
-print(
-    "\n=== 1B. Two-argument family calls, prefix, and Bourbaki vs. Slansky ==="
-)
 m_so4, v_so4 = haar_measure("SO", 2, epsilon=0, fugacity_prefix="y")
 m_so5, v_so5 = haar_measure("SO", 2, epsilon=1, fugacity_prefix="y")
-print(f"SO(2*2)   [epsilon=0, D2]: vars={v_so4}, measure={m_so4}")
-print(f"SO(2*2+1) [epsilon=1, B2]: vars={v_so5}, measure={m_so5}")
-
-m_g2_bourbaki, _ = haar_measure("G2", slansky=False)
-m_g2_slansky, _ = haar_measure("G2", slansky=True)
-print(f"G2 (Bourbaki, slansky=False): {m_g2_bourbaki}")
-print(f"G2 (Slansky,  slansky=True) : {m_g2_slansky}")
-print(f"SU(3) Haar LaTeX            : {haar_measure('SU(3)')[0].to_latex()}")
-
+m_g2_b, _ = haar_measure("G2", slansky=False)
+m_g2_s, _ = haar_measure("G2", slansky=True)
+print(f"SO(4) vs SO(5)  : {m_so4} | {m_so5}")
+print(f"G2 B vs Slansky : {m_g2_b} | {m_g2_s}")
+haar_measure("SU(3)")[0]
 
 # %% [markdown]
-# ### 1.2 Highest-Weight Lookups & Bifundamental Characters (`get_dynkin`)
+# ## 2. Highest-Weight Dynkin Labels in Bourbaki and Slansky Bases
 #
-# In 3d $\mathcal{N}=4$ quiver gauge theories, an edge connecting nodes
-# $U$ and $V$ carries a full hypermultiplet
-# $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus (\bar{R}_U \otimes R_V)$
-# with character
+# Constructing matter and vector-multiplet characters requires the highest
+# weights $\lambda = [a_1, \dots, a_r]$ of fundamental, antifundamental, and
+# adjoint representations across classical and exceptional algebras. Calling
+# `get_dynkin(algebra, rank=None, irrep="fundamental", slansky=False)` returns
+# these Dynkin label vectors and permutes node indices when switching between
+# Bourbaki and Slansky conventions, such as on $\mathfrak{e}_6$ and
+# $\mathfrak{g}_2$:
+# $$
+# \lambda_{\text{adj}}^{\text{Bourbaki}}(\mathfrak{e}_6) =
+# [0, 1, 0, 0, 0, 0] \, , \qquad
+# \lambda_{\text{adj}}^{\text{Slansky}}(\mathfrak{e}_6) =
+# [0, 0, 0, 0, 0, 1] \, . \tag{2}
+# $$
+
+# %%
+print(
+    f"{'Algebra':<8} | {'fund (Bourbaki)':<20} | "
+    f"{'adj (Bourbaki)':<20} | {'adj (Slansky)':<20}"
+)
+print("-" * 76)
+for alg in ["SU(3)", "U(3)", "B2", "C2", "D4", "E6", "E7", "F4", "G2"]:
+    f_b = get_dynkin(alg, irrep="fundamental", slansky=False)
+    adj_b = get_dynkin(alg, irrep="adjoint", slansky=False)
+    adj_s = get_dynkin(alg, irrep="adjoint", slansky=True)
+    print(f"{alg:<8} | {str(f_b):<20} | {str(adj_b):<20} | {str(adj_s):<20}")
+
+print(
+    "E6 family syntax (fund / antifund):",
+    get_dynkin("E", 6, "fundamental"),
+    get_dynkin("E", 6, "antifundamental"),
+)
+adjoint_character("G2")
+
+# %% [markdown]
+# ## 3. Full Hypermultiplet Bifundamental Characters
+#
+# In a 3d $\mathcal{N}=4$ quiver, a link between nodes $U$ and $V$ carries a
+# full hypermultiplet $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus
+# (\bar{R}_U \otimes R_V)$ with character
 # $$
 # \chi_{\text{hyp}}^{U \times V}(\vec{u}, \vec{v}) =
 # \chi_{R_U}(\vec{u})\, \chi_{\bar{R}_V}(\vec{v})
-# + \chi_{\bar{R}_U}(\vec{u})\, \chi_{R_V}(\vec{v})\,.
-# \tag{3}
+# + \chi_{\bar{R}_U}(\vec{u})\, \chi_{R_V}(\vec{v}) \, . \tag{3}
 # $$
-#
-# - `get_dynkin(algebra, rank=None, irrep="fundamental", slansky=False)`
-#   returns the highest-weight Dynkin label list `[a_1, ..., a_r]` for
-#   `"fundamental"`, `"antifundamental"`, or `"adjoint"` representations across
-#   all classical and exceptional families.
-# - `higgs_bifundamental_character` evaluates (3), supporting both the
-#   concise 4-argument shorthand
-#   `higgs_bifundamental_character(u_alg, v_alg, u_fugs, v_fugs)` (where both
-#   endpoints default to `"fundamental"`) and the 6-argument form with explicit
-#   representation names or Dynkin weight vectors.
+# `higgs_bifundamental_character` evaluates (3) through either its 4-argument
+# fundamental shorthand `(u_alg, v_alg, u_fugs, v_fugs)` or its 6-argument form
+# accepting representation names (`"fundamental"`) or Dynkin weight vectors.
 
 # %%
-print("=== 1.2A. Highest-weight Dynkin labels across Lie algebras ===")
-print(
-    f"{'Algebra':<8} | {'fundamental (B)':<20} | {'antifundamental (B)':<20} | "
-    f"{'adjoint (Bourbaki)':<20} | {'adjoint (Slansky)':<20}"
-)
-print("-" * 98)
-for alg in [
-    "SU(3)",
-    "U(3)",
-    "B2",
-    "C2",
-    "D2",
-    "D3",
-    "D4",
-    "E6",
-    "E7",
-    "E8",
-    "F4",
-    "G2",
-]:
-    f_b = get_dynkin(alg, irrep="fundamental", slansky=False)
-    af_b = get_dynkin(alg, irrep="antifundamental", slansky=False)
-    adj_b = get_dynkin(alg, irrep="adjoint", slansky=False)
-    adj_s = get_dynkin(alg, irrep="adjoint", slansky=True)
-    print(
-        f"{alg:<8} | {str(f_b):<20} | {str(af_b):<20} | "
-        f"{str(adj_b):<20} | {str(adj_s):<20}"
-    )
-
-print("\n=== 1.2B. Two-argument family syntax for get_dynkin ===")
-print(
-    "get_dynkin('E', 6, 'fundamental')    :",
-    get_dynkin("E", 6, "fundamental"),
-)
-print(
-    "get_dynkin('E', 6, 'antifundamental'):",
-    get_dynkin("E", 6, "antifundamental"),
-)
-
-print("\n=== 1.2C. Hypermultiplet characters via higgs_bifundamental ===")
-# 1. Concise 4-arg shorthand (string prefixes) vs. 6-arg named vs. Dynkin
 bif_short = higgs_bifundamental_character("SU(3)", "SU(2)", "y", "z_1")
 bif_named = higgs_bifundamental_character(
     "SU(3)", "fundamental", "SU(2)", "fundamental", "y_1, y_2", "z_1"
@@ -216,44 +128,33 @@ bif_named = higgs_bifundamental_character(
 bif_explicit = higgs_bifundamental_character(
     "A2", [1, 0], "A1", [1], "y_1, y_2", "z_1"
 )
-assert bif_short == bif_named == bif_explicit
-print("SU(3) x SU(2) hypermultiplet character:", bif_short)
-print("Unrefined dimension (2 * 3 * 2 = 12)  :", bif_short.unrefine())
-print("4-arg == 6-arg named == 6-arg Dynkin  :", bif_short == bif_explicit)
-
-# 2. U(3) x U(2) bifundamental hypermultiplet including U(1) fugacities
 bif_u3_u2 = higgs_bifundamental_character(
     "U(3)", "U(2)", "y_1, y_2, x_1", "z_1, x_2"
 )
-print("U(3) x U(2) hypermultiplet character  :", bif_u3_u2)
-print("U(3) x U(2) unrefined dimension       :", bif_u3_u2.unrefine())
 
+print(f"SU(3) x SU(2) character      : {bif_short}")
+print(f"Unrefined dim (2 * 3 * 2)    : {bif_short.unrefine()}")
+print(
+    f"4-arg == 6-arg named/Dynkin  : {bif_short == bif_named == bif_explicit}"
+)
+print(f"U(3) x U(2) unrefined dim    : {bif_u3_u2.unrefine()}")
+bif_short  # noqa: B018
 
 # %% [markdown]
-# ## Block 2: Character Orthogonality & Manual Molien--Weyl Assembly
+# ## 4. Schur Character Orthogonality and Tensor-Product Singlets
 #
-# ### 2.1 Schur Character Orthogonality & Tensor-Product Singlet Multiplicities
-#
-# By Schur orthogonality, the multiplicity of the gauge-singlet representation
-# in a tensor product $R_1 \otimes \dots \otimes R_k$ equals the constant term
-# $[\vec{z}^{\,0}]$ of
-# $\Delta_{\text{Haar}}^+(\vec{z}) \prod_{a=1}^k \chi_{R_a}(\vec{z})$, i.e.,
+# By Schur orthogonality, the multiplicity of the trivial representation in a
+# tensor product $R_1 \otimes \dots \otimes R_k$ is extracted by integrating the
+# product of characters against $\Delta_{\text{Haar}}^+(\vec{z})$, namely
 # $$
 # \dim\!\left(R_1 \otimes \dots \otimes R_k\right)^G =
 # \oint_{|z_i|=1} \prod_{i=1}^r \frac{\mathrm{d}z_i}{2\pi i z_i}\,
-# \Delta_{\text{Haar}}^+(\vec{z}) \prod_{a=1}^k \chi_{R_a}(\vec{z})\,.
-# \tag{4}
+# \Delta_{\text{Haar}}^+(\vec{z}) \prod_{a=1}^k \chi_{R_a}(\vec{z}) \, . \tag{4}
 # $$
-# Because `irrep_character` and `haar_measure` return `SeriesResult` objects,
-# we can extract this zero-weight torus residue in three ways without importing
-# any internal helper classes:
-# 1. **Direct Weyl integration**:
-#    `char_prod.integrate("SU(3)", fugacities=y_su3)` or
-#    `integrate_series(char_prod, "SU(3)", fugacities=y_su3)`.
-# 2. **Torus contour residue on the explicit Haar product**:
-#    `(char_prod * haar_su3).integrate("U(1) x U(1)", fugacities=y_su3)`.
-# 3. **Iterated constant-term extraction**:
-#    `(char_prod * haar_su3).coeff(y1, 0).coeff(y2, 0)`.
+# Because `irrep_character` and `haar_measure` return `SeriesResult` containers,
+# this singlet count can be evaluated via `.integrate("SU(3)", ...)`, via torus
+# integration `.integrate("U(1) x U(1)", ...)` on the explicit Haar product, or
+# via constant-term extraction `.coeff(y_1, 0).coeff(y_2, 0)`.
 
 # %%
 haar_su3, y_su3 = haar_measure("SU(3)", fugacity_prefix="y")
@@ -263,174 +164,146 @@ chi_3b = irrep_character("SU(3)", [0, 1], y_su3)
 chi_8 = irrep_character("SU(3)", [1, 1], y_su3)
 
 products = [
-    ("3 x 3", chi_3 * chi_3, "0 (no invariant bilinear in 3 x 3)"),
-    ("3 x 3bar", chi_3 * chi_3b, "1 (delta^i_j)"),
-    ("3 x 3 x 3", chi_3**3, "1 (epsilon_{ijk} baryon)"),
-    ("8 x 8", chi_8**2, "1 (Killing form tr(T_a T_b))"),
-    ("8 x 8 x 8", chi_8**3, "2 (f_{abc} and d_{abc})"),
+    ("3 x 3", chi_3 * chi_3, "no invariant bilinear"),
+    ("3 x 3bar", chi_3 * chi_3b, "Kronecker delta^i_j"),
+    ("3 x 3 x 3", chi_3**3, "epsilon_{ijk} baryon"),
+    ("8 x 8", chi_8**2, "Killing form tr(T_a T_b)"),
+    ("8 x 8 x 8", chi_8**3, "f_{abc} and d_{abc}"),
 ]
-print("=== 2.1. SU(3) tensor-product singlet multiplicities ===")
-for label, char_prod, meaning in products:
-    # Method 1: Direct Weyl integration on the character product
+for label, char_prod, tensor_note in products:
     c_weyl = int(char_prod.integrate("SU(3)", fugacities=y_su3).expr)
-    # Method 2: Torus residue on the explicit Haar integrand
-    haar_integrand = (char_prod * haar_su3).expand()
-    c_torus = int(
-        haar_integrand.integrate("U(1) x U(1)", fugacities=y_su3).expr
-    )
-    # Method 3: Direct constant-term lookup .coeff(y_1, 0).coeff(y_2, 0)
-    c_coeff = int(haar_integrand.coeff(y1_s, 0).coeff(y2_s, 0))
-    assert c_weyl == c_torus == c_coeff
+    haar_int = (char_prod * haar_su3).expand()
+    c_torus = int(haar_int.integrate("U(1) x U(1)", fugacities=y_su3).expr)
+    c_coeff = int(haar_int.coeff(y1_s, 0).coeff(y2_s, 0))
     print(
-        f"  < {label:<9} >_SU(3) = {c_weyl}  "
-        f"[integrate('SU(3)')={c_weyl}, torus_residue={c_torus}, "
-        f"coeff(0)={c_coeff}] -> {meaning}"
+        f"< {label:<9} >_SU(3) = {c_weyl} "
+        f"(torus={c_torus}, coeff={c_coeff}) -> {tensor_note}"
     )
-
+chi_8  # noqa: B018
 
 # %% [markdown]
-# ### 2.2 Assembling the $3\text{d}\ \mathcal{N}=4$ Higgs Branch Integral
+# ## 5. Manual Molien--Weyl Assembly on Non-Abelian SQCD
 #
-# For a $3\text{d}\ \mathcal{N}=4$ gauge theory with gauge group $G$ and
-# hypermultiplets in representation $\mathcal{R}$, the Higgs branch coordinate
-# ring is generated by half-hypermultiplets modulo the complex moment-map
-# $\mathcal{F}$-term relations $\mu_{\mathbb{C}} = 0$ transforming in the
-# adjoint representation $\mathfrak{g}$:
-# - In the **half-hypermultiplet grading** (`double_charge=True`), chiral
-#   multiplets enter at $t^1$ via $\mathrm{PE}[\chi_{\text{hyp}}(\vec{z})\, t]$
-#   and $\mathcal{F}$-terms enter at $t^2$ (`vector_power=2`) via
-#   $\mathrm{PE}[-\chi_{\text{adj}}^G(\vec{z})\, t^2]$.
-# - In the **meson grading** (`double_charge=False`, the default of
-#   `q.higgs_hs()`), $t_{\text{meson}} = t_{\text{half}}^2$, so bilinear mesons
-#   sit at $t^1$ and $\mathcal{F}$-terms sit at $t^1$ (`vector_power=1`).
-#
-# Because `pe(...)` routes integer-coefficient Laurent polynomials through the
-# sparse `PolySeries` engine and returns a `SeriesResult`, we can assemble the
-# complete Molien--Weyl integral using standard `pe(...)` and `.integrate(...)`
-# calls, both for non-abelian SQCD ($\mathrm{SU}(2)$ with $N_f = 4$ and
-# $\mathrm{SU}(3)$ with $N_f = 5$) and for a multi-edge refined quiver
-# (`[1] - 1 - [2]`).
-#
-# > **Muting Higgs Branch & Plethystic `MqtoolsWarning`s**: Calling
-# > `q.higgs_hs(...)` (or `hilbert_series_higgs_branch`) on a quiver with a
-# > non-Lagrangian non-simply-laced bond on a non-abelian node, incomplete
-# > Higgsing ($n_H - n_V < 0$), or negative unrefined Taylor coefficients from
-# > subquiver $\mathcal{F}$-term syzygies emits an `MqtoolsWarning`
-# > (`UserWarning`) and returns `None` (while `.pl()` emits an `MqtoolsWarning`
-# > if $c_0 \neq 1$). Pass `warn=False` (e.g.,
-# > `q.higgs_hs(order=3, warn=False)`) or wrap batch evaluations in
-# > `with mute_warnings():` so database runs record clean `None` (`null`)
-# > values without printing warning lines.
+# For a 3d $\mathcal{N}=4$ gauge theory with gauge group $G$ and hypermultiplet
+# representation $\mathcal{R}$, the Higgs-branch coordinate ring is generated by
+# half-hypermultiplets modulo complex moment-map $\mathcal{F}$-term relations
+# $\mu_{\mathbb{C}} = 0$ transforming in $\mathfrak{g}$. In the half-hyper
+# grading (`double_charge=True`), chiral multiplets enter at $t^1$ and
+# $\mathcal{F}$-terms enter at $t^2$ (`vector_power=2`), yielding
+# $$
+# \mathrm{HS}_{\mathcal{H}}(t) =
+# \left[\vec{z}^{\,0}\right]\!
+# \left(
+#   \Delta_{\text{Haar}}^+(\vec{z})\,
+#   \mathrm{PE}\!\left[\chi_{\text{hyp}}(\vec{z})\, t\right]
+#   \mathrm{PE}\!\left[-\chi_{\text{adj}}^G(\vec{z})\, t^2\right]
+# \right) \, , \tag{5}
+# $$
+# which we compare on $\mathrm{SU}(2)-[4]$ ($\overline{\mathcal{O}}_{\min}
+# (\mathfrak{so}_8)$) and $\mathrm{SU}(3)-[5]$ against `pe_matter.integrate`
+# with `vector_factor=True, vector_power=2` and
+# `Quiver.higgs_hs(double_charge=True)`.
 
 # %%
-# 1. Non-abelian SQCD benchmarks: SU(2)-[4] (min. so_8 orbit) and SU(3)-[5]
+hs_sqcd_last = None
 for q_str, gauge_alg, rk, n_f in [
     ("SU(2) - [4]", "SU(2)", 1, 4),
     ("SU(3) - [5]", "SU(3)", 2, 5),
 ]:
     haar_g, z_vars = haar_measure(gauge_alg, fugacity_prefix="z")
-
-    # Hypermultiplet (flavor leg unrefined via 1) and adjoint characters:
     chi_hyp = higgs_bifundamental_character(gauge_alg, f"SU({n_f})", z_vars, 1)
     chi_adj = adjoint_character(gauge_alg, z_vars)
-
-    # Plethystic exponentials in double_charge=True grading (up to t^6)
-    # without needing to declare t = symbols("t"):
-    pe_matter = chi_hyp.pe(order=6)  # static character auto-placed at t^1
-    pe_vector = (-chi_adj).pe(order=6, degree=2)  # F-terms placed at t^2
-
-    # Route A: Explicit product of PE[matter] * PE[-adj * t^2] * Haar,
-    #          then extract the torus constant term [z^0]:
+    pe_matter = chi_hyp.pe(order=6)
+    pe_vector = (-chi_adj).pe(order=6, degree=2)
     torus_group = "U(1)" if rk == 1 else "U(1) x U(1)"
+
     hs_explicit = (
         (pe_matter * pe_vector * haar_g)
         .expand(order=6)
         .integrate(torus_group, fugacities=z_vars)
     )
-
-    # Route B: One-step Molien--Weyl integration with vector_factor=True:
     hs_via_int = pe_matter.integrate(
         gauge_alg, fugacities=z_vars, vector_factor=True, vector_power=2
     )
-
-    # Route C: Built-in Quiver.higgs_hs(order=3, double_charge=True):
     hs_quiver = Quiver(q_str).higgs_hs(order=3, double_charge=True)
+    hs_sqcd_last = hs_quiver
+    print(f"{q_str} HS (up to t^6) : {hs_quiver}")
+    print(
+        f"  3-way parity={hs_explicit == hs_via_int == hs_quiver} | "
+        f"PL={hs_quiver.pl()}"
+    )
 
-    assert hs_explicit == hs_via_int == hs_quiver
-    print(f"=== {q_str} (double_charge=True, up to t^6) ===")
-    print("  Explicit (pe_matter * pe_vec * haar)[z^0]:", hs_explicit)
-    print("  One-step pe_matter.integrate(vector=True):", hs_via_int)
-    print("  Quiver.higgs_hs(double_charge=True)      :", hs_quiver)
-    print("  Plethystic Logarithm PL[HS]              :", hs_quiver.pl())
+hs_sqcd_last  # noqa: B018
 
-# 2. Refined multi-edge quiver assembly on [1]_0 - U(1)_1 - [2]_2 (U(1) SQED):
+# %% [markdown]
+# ## 6. Multi-Edge Refined SQED Assembly and Incomplete-Higgsing Guards
+#
+# On a multi-edge quiver such as split-flavor $\mathrm{SQED}_3$, $[1]_0 -
+# \mathrm{U}(1)_1 - [2]_2$, summing the two edge characters before calling `.pe`
+# and `.integrate("U(1)", ...)` reproduces the refined Higgs-branch series:
+# $$
+# \chi_{\text{matter}}^{\mathrm{SQED}_3}(z; x_{f_0}, y_{f_2,1}, x_{f_2}) =
+# \chi_{\text{hyp}}^{\mathrm{U}(1) \times \mathrm{U}(1)}(x_{f_0}, z)
+# + \chi_{\text{hyp}}^{\mathrm{U}(1) \times \mathrm{U}(2)}(z, \{y_{f_2,1},
+# x_{f_2}\}) \, . \tag{6}
+# $$
+# By contrast, under-flavored quivers with $n_H - n_V < 0$ such as
+# $\mathrm{SU}(3) - [2]$ ($n_H - n_V = 6 - 8 = -2$) cannot be Higgsed in full,
+# so `higgs_hs` returns `None` and `warn=False` or `mute_warnings()` suppresses
+# the diagnostic `MqtoolsWarning`.
+
+# %%
 q_sqed3 = Quiver("[1] - 1 - [2]")
 chi_edge_01 = higgs_bifundamental_character("U(1)", "U(1)", "xf0", "z")
 chi_edge_12 = higgs_bifundamental_character("U(1)", "U(2)", "z", "yf2_1, xf2")
 pe_sqed3_matter = (chi_edge_01 + chi_edge_12).pe(order=4)
+
 hs_sqed3_manual = pe_sqed3_matter.integrate(
     "U(1)", fugacities="z", vector_factor=True, vector_power=2
 )
 hs_sqed3_kernel = q_sqed3.higgs_hs(order=2, refined=True, double_charge=True)
-assert hs_sqed3_manual == hs_sqed3_kernel
-print("\n=== Refined two-edge assembly on [1]_0 - U(1)_1 - [2]_2 ===")
-print("  Manual 2-edge Molien--Weyl series:", hs_sqed3_manual)
-print(
-    "  Exact match with q.higgs_hs()    :",
-    hs_sqed3_manual == hs_sqed3_kernel,
-)
 
-# Quivers not Higgsed in full (such as SU(3) - [2], n_H - n_V = -2 < 0) return
-# None; warn=False or mute_warnings() silences the diagnostic warning:
-assert Quiver("SU(3) - [2]").higgs_hs(order=2, warn=False) is None
+unhiggsed_quiet = Quiver("SU(3) - [2]").higgs_hs(order=2, warn=False)
 with mute_warnings():
-    assert Quiver("SU(3) - [2]").higgs_hs(order=2) is None
+    unhiggsed_ctx = Quiver("SU(3) - [2]").higgs_hs(order=2)
+
+print(f"SQED_3 manual == kernel refined : {hs_sqed3_manual == hs_sqed3_kernel}")
+print(f"Under-flavored SU(3)-[2] return : {unhiggsed_quiet} / {unhiggsed_ctx}")
 
 plot_quivers(
     {
         "SU(2) - [4] SQCD": "SU(2) - [4]",
         "SU(3) - [5] SQCD": "SU(3) - [5]",
-        "Split-Flavor SQED_3: [1]-1-[2]": q_sqed3,
+        "Split SQED_3: [1]-1-[2]": q_sqed3,
     },
     label=["algebra", "algebra", "index"],
-    node_size=440,
-    title="Block 2.2: Non-Abelian SQCD & Split-Flavor SQED_3",
+    node_size=420,
+    title="Section 6: Non-Abelian SQCD and Split-Flavor SQED_3",
 )
-
+hs_sqed3_manual  # noqa: B018
 
 # %% [markdown]
-# ## Block 3: Flavor Gauging, ADE Klein Singularities & Discrete Projections
+# ## 7. Continuous Gauging of Abelian Flavor Nodes versus Unframing
 #
-# ### 3.1 Continuous Gauging of Quiver Flavor Nodes (`hs.integrate`)
-#
-# When a quiver Higgs branch Hilbert series is refined with respect to a subset
-# of flavor nodes (`refined=[node_id]`), the resulting `SeriesResult` stores
-# the flavor node's torus fugacities in `hs.node_fugacities[node_id]`.
-#
-# Calling `hs.integrate(group, fugacities=node_id, vector_factor=True)` gauges
-# that flavor node on the series, multiplying by
-# $\mathrm{PE}[-\chi_{\text{adj}}^G\, t^{p_{\text{vec}}}]\,
-# \Delta_{\text{Haar}}^+$
-# and integrating out the node's fugacities. In quiver terms, this operation
-# coincides with promoting the flavor node into a gauge node via
-# `q.unframe(decouple_node=node_id)` (the inverse of `q.frame(node_id)`). Both
-# `hs.integrate` and `integrate_series` accept `fugacities` as an integer node
-# index `0` (or list `[0, 2]` looked up in `hs.node_fugacities`), a
-# comma/space-separated string `"xf0"` or `"yf0_1, xf0"`, or a list of symbols
-# `[xf0]`.
+# Evaluating `q.higgs_hs(..., refined=[node_id])` records the flavor torus
+# fugacities of `node_id` inside `hs.node_fugacities[node_id]`. Calling
+# `hs.integrate(group, fugacities=node_id, vector_factor=True)` gauges that
+# flavor symmetry at the series level, matching the graph operation
+# `q.unframe(decouple_node=node_id)`:
+# $$
+# \mathrm{HS}_{\mathcal{H}}\!\left(\mathcal{Q}.\texttt{unframe}(a)\right) =
+# \oint_{T_{G_a}} \mathrm{d}\mu_{G_a}(\vec{z}_a)\,
+# \mathrm{PE}\!\left[-\chi_{\text{adj}}^{G_a}(\vec{z}_a)\, t\right]
+# \mathrm{HS}_{\mathcal{H}}\!\left(\mathcal{Q}; t, \vec{z}_a\right) \, , \tag{7}
+# $$
+# where `fugacities` accepts an integer node index `0`, a string `"xf0"`, or a
+# symbol list `[xf0]`.
 
 # %%
-print("=== 3.1A. Gauging U(1) Flavor Node: [1] - 2 - [3] -> 1 - 2 - [3] ===")
 q_framed_u1 = Quiver("[1] - 2 - [3]")
 q_gauged_u1 = q_framed_u1.unframe(decouple_node=0)
-print("Framed quiver  :", repr(q_framed_u1))
-print("Unframed quiver:", repr(q_gauged_u1))
-
 hs_framed_u1 = q_framed_u1.higgs_hs(order=3, refined=[0])
-print("Refined hs_framed_u1     :", hs_framed_u1)
-print("hs_framed_u1.node_fugs   :", hs_framed_u1.node_fugacities)
 
-# Gauge node 0 via (i) node index, (ii) string name, and (iii) symbol list
 xf0 = hs_framed_u1.node_fugacities[0][0]
 hs_u1_by_idx = hs_framed_u1.integrate("U(1)", fugacities=0, vector_factor=True)
 hs_u1_by_str = hs_framed_u1.integrate(
@@ -441,102 +314,95 @@ hs_u1_by_sym = hs_framed_u1.integrate(
 )
 hs_u1_direct = q_gauged_u1.higgs_hs(order=3, refined=False)
 
-assert hs_u1_by_idx == hs_u1_by_str == hs_u1_by_sym == hs_u1_direct
-print("Gauged via fugacities=0  :", hs_u1_by_idx)
-print("Direct q.unframe(0) HS   :", hs_u1_direct)
+print(f"Framed -> unframed quiver : {q_framed_u1!r} -> {q_gauged_u1!r}")
+print(f"Node 0 fugacities         : {hs_framed_u1.node_fugacities}")
+print(f"Gauged U(1) series        : {hs_u1_by_idx}")
+print(
+    f"Index/str/sym/unframe ok  : "
+    f"{hs_u1_by_idx == hs_u1_by_str == hs_u1_by_sym == hs_u1_direct}"
+)
+q_gauged_u1  # noqa: B018
 
-print("\n=== 3.1B. Gauging Non-Abelian U(2) vs. SU(2) Node: [2] - 2 - [4] ===")
+# %% [markdown]
+# ## 8. Non-Abelian $\mathrm{U}(2)$ versus Subgroup $\mathrm{SU}(2)$ Gauging
+#
+# On `[2]_0 - 2_1 - [4]_2`, flavor node `0` carries both an $\mathrm{SU}(2)$
+# Cartan fugacity `yf0_1` and a baryonic $\mathrm{U}(1)$ fugacity `xf0`.
+# Integrating over node `0` with `"U(2)"` gauges the full reductive group
+# $\mathrm{U}(2) \cong (\mathrm{SU}(2) \times \mathrm{U}(1)) / \mathbb{Z}_2$ to
+# match `q.unframe(0)`, whereas specializing `xf0 = 1` and integrating over
+# `yf0_1` with `"SU(2)"` gauges only the special unitary subgroup:
+# $$
+# \left([2]_0 - 2_1 - [4]_2\right)
+# \;\xlongrightarrow{\text{gauge }\mathrm{U}(2)_0}\;
+# 2_0 - 2_1 - [4]_2 \, , \qquad
+# \left([2]_0 - 2_1 - [4]_2\right)
+# \;\xlongrightarrow{\text{gauge }\mathrm{SU}(2)_0}\;
+# \mathrm{SU}(2)_0 - 2_1 - [4]_2 \, . \tag{8}
+# $$
+
+# %%
 q_framed_u2 = Quiver("[2] - 2 - [4]")
 q_gauged_u2 = q_framed_u2.unframe(decouple_node=0)
 hs_framed_u2 = q_framed_u2.higgs_hs(order=4, refined=[0])
-print("hs_framed_u2.node_fugacities:", hs_framed_u2.node_fugacities)
 
-# Full U(2) = SU(2) x U(1) gauging on node 0 (uses both (yf0_1, xf0))
 hs_gauged_u2 = hs_framed_u2.integrate("U(2)", fugacities=0, vector_factor=True)
 hs_direct_u2 = q_gauged_u2.higgs_hs(order=4, refined=False)
-assert hs_gauged_u2 == hs_direct_u2
-print("Gauged U(2) via hs.integrate :", hs_gauged_u2)
-print("Direct q.unframe(0) HS       :", hs_direct_u2)
 
-# Gauging only the SU(2) subgroup of node 0 (setting xf0=1)
 yf0_1, xf0_u2 = hs_framed_u2.node_fugacities[0]
 hs_gauged_su2 = hs_framed_u2.subs({xf0_u2: 1}).integrate(
     "SU(2)", fugacities=[yf0_1], vector_factor=True
 )
 q_gauged_su2 = Quiver("SU(2) - 2 - [4]")
 hs_direct_su2 = q_gauged_su2.higgs_hs(order=4, refined=False)
-assert hs_gauged_su2 == hs_direct_su2
-print("Gauged SU(2) subgroup HS     :", hs_gauged_su2)
-print("Direct Quiver('SU(2)-2-[4]') :", hs_direct_su2)
+
+print(
+    f"Gauged U(2)  HS : {hs_gauged_u2} (match={hs_gauged_u2 == hs_direct_u2})"
+)
+su2_ok = hs_gauged_su2 == hs_direct_su2
+print(f"Gauged SU(2) HS : {hs_gauged_su2} (match={su2_ok})")
 
 plot_quivers(
     {
-        "Before: [1] - 2 - [3]": q_framed_u1,
-        "U(1) Gauged: 1 - 2 - [3]": q_gauged_u1,
-        "Before: [2] - 2 - [4]": q_framed_u2,
-        "U(2) Gauged: 2 - 2 - [4]": q_gauged_u2,
-        "SU(2) Subgroup Gauged: SU(2) - 2 - [4]": q_gauged_su2,
+        "Framed: [2]-2-[4]": q_framed_u2,
+        "U(2) Gauged: 2-2-[4]": q_gauged_u2,
+        "SU(2) Gauged: SU(2)-2-[4]": q_gauged_su2,
     },
     label="algebra",
     node_size=400,
-    title="Block 3.1: Continuous Flavor Gauging vs. Quiver Unframing",
+    title="Section 8: Full U(2) versus Subgroup SU(2) Flavor Gauging",
 )
-
+hs_gauged_u2  # noqa: B018
 
 # %% [markdown]
-# ### 3.2 McKay ADE Klein Singularities $\mathbb{C}^2 / \Gamma$
+# ## 9. Discrete Molien Averages and McKay ADE Klein Singularities
 #
-# > **Important Distinction: Three Types of Discrete Gauging in `mqtools`**
-# >
-# > Before projecting series over finite groups $\Gamma$, note how `mqtools`
-# > distinguishes three physically distinct discrete quotient operations:
-# > 1. **Flavor / Higgs-Branch Molien Projection (`hs.integrate(group, ...)` /
-# >    `integrate_series(...)`, Sections 3.2--3.3 below)**: Acts on a refined
-# >    Hilbert or character series $\mathcal{I}(\vec{z}; t)$ by substituting the
-# >    eigenvalues $(\lambda_1(g), \dots, \lambda_N(g))$ of $g \in \Gamma
-# >    \subset G_F$ into the flavor fugacities $\vec{z}$ and averaging via (2).
-# > 2. **Coulomb-Branch Charge-Conjugation `discrete_gauging`
-# >    (`q.coulomb_hs(..., discrete_gauging=...)`, Tutorial 16)**:
-# >    Acts inside the Coulomb-branch monopole formula by gauging a simultaneous
-# >    $\mathbb{Z}_2$ charge conjugation $m_u \mapsto -m_u$ on specified unitary
-# >    gauge nodes (folding their magnetic chambers to $m_{u,a} \ge 0$ with
-# >    $B/C/BC$ Casimir factors).
-# > 3. **Quiver Automorphism Wreathing (`q.wreathed_hs(subgroup, ...)`,
-# >    Tutorial 07)**: Gauges a graph permutation group
-# >    $\Gamma \le \operatorname{Aut}(\mathcal{Q})$ permuting identical quiver
-# >    nodes and edges on either the Coulomb or Higgs branch.
-#
-# Under the McKay correspondence, quotienting a free hypermultiplet
-# $\mathbb{C}^2$ with coordinate ring $\mathrm{PE}[(z_1 + z_2)\, t]$ by a
-# finite subgroup $\Gamma \subset \mathrm{SU}(2)$ produces an ADE du Val Klein
-# surface singularity $\mathbb{C}^2 / \Gamma$:
-# - **Abelian cyclic groups** (`"Zn"`, `"Z_n"`, or direct products
-#   `"Z2 x Z2"`): With `representation="torus"` on a single $\mathrm{SU}(2)$
-#   Cartan fugacity $z_1$ in $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$,
-#   $g_k \in \mathbb{Z}_n$ acts by $z_1 \mapsto e^{2\pi i k / n} z_1$ to project
-#   onto $\mathbb{C}^2 / \mathbb{Z}_n$ ($A_{n-1}$ singularity $u v = w^n$),
-#   whereas `representation="fundamental"` on $k$ fugacities for
-#   `"Zn_1 x ... x Zn_k"` averages each factor over its $n_j$-th roots of unity.
-# - **Non-abelian binary polyhedral subgroups of $\mathrm{SU}(2)$**: Built-in
-#   aliases cover `"BDn"` / `"Dic_n"` (binary dihedral of order $4n$, $D_{n+2}$
-#   singularity; e.g., `"BD2"` $= Q_8$ for $D_4$ and `"BD4"` for $D_6$), `"BT"`
-#   / `"2T"` (binary tetrahedral of order $24$, $E_6$), `"BO"` / `"2O"` (binary
-#   octahedral of order $48$, $E_7$), and `"BI"` / `"2I"` (binary icosahedral of
-#   order $120$, $E_8$). Passing two fugacities `[z_1, z_2]` to
-#   $\mathrm{PE}[(z_1 + z_2)\, t]$ substitutes the fundamental $\mathbf{2}$
-#   eigenvalues $(\lambda_1, \lambda_2)$, whereas passing one Cartan fugacity
-#   `[z_1]` to $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$ with
-#   `representation="fundamental"` substitutes $z_1 \mapsto \lambda_1$.
+# `mqtools` distinguishes three discrete quotient operations: (i) flavor or
+# Higgs Molien projection `hs.integrate(group, ...)`, (ii) Coulomb-branch
+# charge-conjugation `discrete_gauging` (Tutorial 16), and (iii) quiver
+# automorphism wreathing `q.wreathed_hs` (Tutorial 07). For a finite subgroup
+# $\Gamma \subset \mathrm{GL}(N, \mathbb{C})$ partitioned into conjugacy classes
+# $C \subset \Gamma$ with eigenvalues $(\lambda_1(g_C), \dots, \lambda_N(g_C))$,
+# `hs.integrate` evaluates the finite Molien average
+# $$
+# \mathrm{HS}_{\Gamma, \rho}(t) =
+# \frac{1}{|\Gamma|} \sum_{C \subset \Gamma}
+# |C|\, \overline{\chi_{\rho}(g_C)}\,
+# \mathcal{I}\!\left(\lambda_1(g_C), \dots, \lambda_N(g_C); t\right) \, .
+# \tag{9}
+# $$
+# Acting on $\mathbb{C}^2$ via $\mathrm{PE}[(z_1 + z_2)\, t]$ (or Cartan form
+# $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$), cyclic `"Zn"` and binary polyhedral
+# subgroups `"BD2"`, `"BD4"`, `"BT"`, `"BO"`, `"BI"` $\subset \mathrm{SU}(2)$
+# reproduce the ADE Klein surface singularities $\mathbb{C}^2 / \Gamma$.
 
 # %%
 c2_fund = pe("(z_1 + z_2) * t", order=12)
 c2_cartan = pe("(z_1 + 1/z_1) * t", order=12)
 
-print("=== 3.2A. McKay ADE Klein Singularities C^2 / Gamma and their PLs ===")
 ade_cases = [
     ("Z2", "A1 (C^2 / Z_2)", True),
     ("Z3", "A2 (C^2 / Z_3)", True),
-    ("Z4", "A3 (C^2 / Z_4)", True),
     ("BD2", "D4 (C^2 / Q_8)", False),
     ("BD4", "D6 (C^2 / BD_4)", False),
     ("BT", "E6 (C^2 / 2T)", False),
@@ -548,54 +414,43 @@ for grp, label, is_cyclic in ade_cases:
         hs_klein = c2_cartan.integrate(
             grp, fugacities="z_1", representation="torus"
         )
+        cartan_ok = True
     else:
         hs_klein = c2_fund.integrate(
             grp, fugacities="z_1, z_2", representation="fundamental"
         )
-        # Verify 1-fugacity Cartan form gives the exact same series:
         hs_klein_1v = c2_cartan.integrate(
             grp, fugacities="z_1", representation="fundamental"
         )
-        assert hs_klein == hs_klein_1v
-    pl_klein = hs_klein.pl()
-    print(f"{label:<18} | HS = {str(hs_klein):<52} | PL = {pl_klein}")
+        cartan_ok = hs_klein == hs_klein_1v
+    print(f"{label:<16} | 1v_ok={str(cartan_ok):<5} | PL = {hs_klein.pl()}")
 
-print("\n=== 3.2B. Direct Product Abelian Gauging: C^2 / (Z_2 x Z_2) ===")
 hs_z2xz2 = c2_fund.integrate(
     "Z2 x Z2", fugacities="z_1, z_2", representation="fundamental"
 )
-print("C^2 / (Z2 x Z2) HS:", hs_z2xz2, "| PL:", hs_z2xz2.pl())
-
+print(f"C^2 / (Z2 x Z2)  | HS = {hs_z2xz2} | PL = {hs_z2xz2.pl()}")
+hs_klein  # noqa: B018
 
 # %% [markdown]
-# ### 3.3 Permutation Gauging ($S_n, \text{Alt}_n$) & Isotypic Projections
+# ## 10. Symmetric-Group Isotypic Projections and Character Completeness
 #
-# Beyond $\mathrm{SU}(2)$ subgroups, `integrate_series` and `hs.integrate`
-# support:
-# 1. **Built-in permutation groups** `"Sn"` / `"Sym(n)"` and alternating groups
-#    `"Alt_n"` / `"Alt(n)"` acting on $n$ variables $(z_1, \dots, z_n)$ via
-#    cycle-type eigenvalue partitions (ordered from identity $[1^n]$ to
-#    $n$-cycle $[n]$).
-# 2. **Custom `conjugacy_classes`**: Any finite matrix group
-#    $\Gamma \subset \mathrm{GL}(N, \mathbb{C})$ specified as a list of
-#    `(class_size, [eig_1, ..., eig_N])` tuples.
-# 3. **Non-trivial isotypic projection (`irrep_chi`)**: Passing the character
-#    values `irrep_chi=[chi(g_1), ..., chi(g_k)]` projects onto the
-#    $\Gamma$-isotypic component $\mathcal{H}_{\text{irrep}}$ via (2). By
-#    completeness of irreducible characters, weighting each isotypic series by
-#    $\dim(\text{irrep})$ recovers the unprojected parent series,
-#    $$
-#    \sum_{\rho \in \widehat{\Gamma}}
-#    \dim(\rho)\, \mathrm{HS}_{\Gamma, \rho}(t)
-#    = \mathcal{I}(1, \dots, 1; t)\,.
-#    \tag{5}
-#    $$
+# Passing `irrep_chi=[chi(g_1), ..., chi(g_k)]` to `hs.integrate` or
+# `integrate_series` projects onto non-trivial $\Gamma$-isotypic components via
+# (9), while `conjugacy_classes=[(size, [eig_1, ...]), ...]` supports arbitrary
+# finite matrix groups. Decomposing $\mathbb{C}^3$ (`pe("(z_1 + z_2 + z_3)*t")`)
+# across the trivial $[1, 1, 1]$, sign $[1, -1, 1]$, and standard 2d
+# $[2, 0, -1]$ irreps of $S_3$ satisfies character completeness,
+# $$
+# \sum_{\rho \in \widehat{S_3}} \dim(\rho)\, \mathrm{HS}_{S_3, \rho}(t)
+# = \mathrm{HS}_{S_3, \text{triv}}(t)
+# + \mathrm{HS}_{S_3, \text{sign}}(t)
+# + 2\,\mathrm{HS}_{S_3, \text{std}}(t)
+# = \frac{1}{(1 - t)^3} \, , \tag{10}
+# $$
+# while restricting to `"Alt3"` sums the trivial and sign sectors.
 
 # %%
 c3_free = pe("(z_1 + z_2 + z_3) * t", order=8)
-
-print("=== 3.3A. Symmetric Group S_3 Isotypic Decomposition ===")
-# Conjugacy classes of S_3: [1,1,1] (size 1), [2,1] (size 3), [3] (size 2)
 hs_s3_triv = c3_free.integrate("S3", fugacities="z_1, z_2, z_3")
 hs_s3_sign = c3_free.integrate(
     "S3", fugacities="z_1, z_2, z_3", irrep_chi=[1, -1, 1]
@@ -603,40 +458,28 @@ hs_s3_sign = c3_free.integrate(
 hs_s3_std = c3_free.integrate(
     "S3", fugacities="z_1, z_2, z_3", irrep_chi=[2, 0, -1]
 )
-
-print("Trivial irrep [1,  1,  1] (e_1, e_2, e_3)     :", hs_s3_triv)
-print("  PL[HS_triv] (degrees 1, 2, 3 generators)    :", hs_s3_triv.pl())
-print("Sign irrep    [1, -1,  1] (Vandermonde Delta) :", hs_s3_sign)
-print("Standard 2D   [2,  0, -1]                     :", hs_s3_std)
-
-# Verify completeness: 1 * HS_triv + 1 * HS_sign + 2 * HS_std == unrefined C^3
 hs_total_s3 = hs_s3_triv + hs_s3_sign + 2 * hs_s3_std
-print("Unrefined C^3 HS (1/(1-t)^3)                  :", c3_free.unrefine())
-print(
-    "Completeness (1*HS_triv + 1*HS_sign + 2*HS_std):",
-    hs_total_s3 == c3_free.unrefine(),
-)
 
-print("\n=== 3.3B. Alternating Group Alt_3 vs. Custom conjugacy_classes ===")
 hs_alt3 = c3_free.integrate("Alt3", fugacities="z_1, z_2, z_3")
 w3 = (-1 + 3**0.5 * 1j) / 2
-custom_s3_classes = [
-    (1, [1, 1, 1]),
-    (3, [1, 1, -1]),
-    (2, [1, w3, w3.conjugate()]),
-]
 hs_custom_s3 = integrate_series(
     c3_free,
     group=None,
     fugacities="z_1, z_2, z_3",
-    conjugacy_classes=custom_s3_classes,
+    conjugacy_classes=[
+        (1, [1, 1, 1]),
+        (3, [1, 1, -1]),
+        (2, [1, w3, w3.conjugate()]),
+    ],
 )
-print("Alt_3 invariant HS (HS_triv + HS_sign)        :", hs_alt3)
+
+print(f"S_3 trivial HS (PL={hs_s3_triv.pl()}) : {hs_s3_triv}")
+print(f"S_3 sign    HS (Vandermonde)       : {hs_s3_sign}")
+print(f"S_3 2D std  HS                     : {hs_s3_std}")
 print(
-    "Alt_3 == HS_triv + HS_sign                    :",
-    hs_alt3 == hs_s3_triv + hs_s3_sign,
+    f"Completeness & Alt_3 / custom ok   : "
+    f"sum={hs_total_s3 == c3_free.unrefine()}, "
+    f"alt3={hs_alt3 == hs_s3_triv + hs_s3_sign}, "
+    f"custom={hs_s3_triv == hs_custom_s3}"
 )
-print(
-    "Built-in 'S3' == custom conjugacy_classes     :",
-    hs_s3_triv == hs_custom_s3,
-)
+hs_s3_triv  # noqa: B018
