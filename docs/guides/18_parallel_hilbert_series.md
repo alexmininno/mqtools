@@ -9,7 +9,7 @@ Passing `num_cpus > 1` to [`hilbert_series`](../reference/hilbert_series.md#mqto
 For a $3\text{d}\ \mathcal{N}=4$ gauge theory on [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$, the refined Coulomb-branch monopole formula sums over dominant magnetic fluxes $\mathbf{m}$ in the Weyl chamber $\Gamma_{G^\vee} / \mathcal{W}_G$:
 
 $$
-\mathrm{HS}_{\mathcal{C}}(Q; t, \mathbf{z}) = \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G} t^{2\Delta(\mathbf{m})}\, P_G(t; \mathbf{m})\, \mathbf{z}^{\mathbf{J}(\mathbf{m})} \, . \tag{1}
+\mathrm{HS}_{\mathcal{C}}(Q; t, \mathbf{z}) = \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G} t^{\Delta(\mathbf{m})}\, P_G(t; \mathbf{m})\, \mathbf{z}^{\mathbf{J}(\mathbf{m})} \, . \tag{1}
 $$
 
 When `num_cpus > 1`, `mqtools` parallelizes `(1)` across three coordinated invariants:
@@ -89,7 +89,7 @@ D4^(1) hub & leaf decoupling match: True True
 When a gauge graph contains an articulation vertex $v_0$, `mqtools` decomposes the monopole sum over the cut-vertex flux $m_{v_0}$ into independent branch partition functions $\mathcal{Z}_b(t; m_{v_0})$ according to
 
 $$
-\mathrm{HS}_{\mathcal{C}}(Q; t) = \sum_{m_{v_0} \in \Gamma_{v_0} / \mathcal{W}_{v_0}} t^{-2 \Delta_{\text{vec}}(m_{v_0})}\, P_{G_{v_0}}(t; m_{v_0}) \prod_{b=1}^{B} \mathcal{Z}_b(t; m_{v_0}) \, . \tag{3}
+\mathrm{HS}_{\mathcal{C}}(Q; t) = \sum_{m_{v_0} \in \Gamma_{v_0} / \mathcal{W}_{v_0}} t^{-\Delta_{\text{vec}}(m_{v_0})}\, P_{G_{v_0}}(t; m_{v_0}) \prod_{b=1}^{B} \mathcal{Z}_b(t; m_{v_0}) \, . \tag{3}
 $$
 
 ### 2.1 Cut-Vertex Parity Between Parallel DP & Parallel DFS (`force_dfs`)
