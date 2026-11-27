@@ -18,7 +18,7 @@ import sympy as sp
 
 def symbols(
     names: str | Sequence[str],
-    positive: bool = True,
+    positive: bool | None = None,
     **assumptions: Any,
 ) -> Any:
     """Constructs SymPy symbolic variables for grading and fugacities.
@@ -30,9 +30,10 @@ def symbols(
     Args:
         names (str | Sequence[str]): Space- or comma-delimited symbol names,
             range specifications (e.g. `"z0:3"`), or a sequence of strings.
-        positive (bool, optional): If True, assigns `positive=True` unless
-            conflicting sign assumptions are specified in `assumptions`. If
-            False, omits the positivity constraint. Defaults to True.
+        positive (bool | None, optional): If True or None, assigns
+            `positive=True` unless conflicting sign or domain assumptions are
+            specified in `assumptions`. If False, omits the positivity
+            constraint. Defaults to None.
         assumptions (Any): Keyword assumptions forwarded to `sympy.symbols`.
 
     Returns:
@@ -40,9 +41,20 @@ def symbols(
             SymPy symbol or collection of symbols.
     """
     eff_assumptions = dict(assumptions)
-    if positive and not any(
-        eff_assumptions.get(k) is True
-        for k in ("negative", "nonpositive", "zero", "imaginary")
+    hard_conflicts = ("negative", "nonpositive", "zero", "imaginary")
+    soft_conflicts = (
+        *hard_conflicts,
+        "nonnegative",
+        "complex",
+        "real",
+        "extended_real",
+        "even",
+    )
+    if positive is None:
+        if not any(eff_assumptions.get(k) is True for k in soft_conflicts):
+            eff_assumptions.setdefault("positive", True)
+    elif positive and not any(
+        eff_assumptions.get(k) is True for k in hard_conflicts
     ):
         eff_assumptions.setdefault("positive", True)
     return sp.symbols(names, **eff_assumptions)
@@ -50,7 +62,7 @@ def symbols(
 
 def var(
     names: str | Sequence[str],
-    positive: bool = True,
+    positive: bool | None = None,
     **assumptions: Any,
 ) -> Any:
     """Constructs SymPy symbolic variables (alias for `symbols`).
@@ -61,8 +73,9 @@ def var(
     Args:
         names (str | Sequence[str]): Space- or comma-delimited symbol names,
             range specifications, or a sequence of strings.
-        positive (bool, optional): If True, assigns `positive=True` to the
-            generated symbols. Defaults to True.
+        positive (bool | None, optional): If True or None, assigns
+            `positive=True` unless conflicting domain assumptions are given.
+            Defaults to None.
         assumptions (Any): Keyword assumptions forwarded to `sympy.symbols`.
 
     Returns:
@@ -77,8 +90,9 @@ def sort_algebra_labels(labels: list[str]) -> list[str]:
 
     The series priority order is `A`, `D`, `E`, `C`, `B`, `F`, `G`, followed by
     non-Cartan group labels (such as `SU(2)` or `USp(4)`). Within each series,
-    finite labels precede affine `^(1)` labels and lower numerical ranks
-    precede higher numerical ranks (e.g. `A2^(1)` before `A10^(1)`).
+    finite labels precede untwisted affine `^(1)` and twisted affine `^(2)`,
+    `^(3)` labels, and lower numerical ranks precede higher numerical ranks
+    (e.g. `A2^(1)` before `A10^(1)`).
 
     Args:
         labels (list[str]): Algebra or transition labels to sort.
@@ -96,18 +110,21 @@ def sort_algebra_labels(labels: list[str]) -> list[str]:
 
         Returns:
             tuple[int, int, int, str]: Key
-            `(series_priority, is_affine, rank_num, label)`.
+            `(series_priority, affine_order, rank_num, label)`.
         """
         s = label.strip()
-        num_match = re.search(r"(\d+)", s)
-        rank_num = int(num_match.group(1)) if num_match else 0
-        match = re.match(r"^([A-G])(?:_?\d|\b)", s)
+        aff_match = re.search(r"\^\((\d+)\)", s)
+        aff_order = int(aff_match.group(1)) if aff_match else 0
+        prefix = s[: aff_match.start()] if aff_match else s
+        match = re.match(r"^([A-Ga-g])(?:_?(\d+)|\b)", prefix)
         if match:
-            alg = match.group(1)
-            p = priority.get(alg, 8)
-            is_affine = 1 if "^(1)" in s else 0
-            return (p, is_affine, rank_num, s)
-        return (10, 0, rank_num, s)
+            alg = match.group(1).upper()
+            p = priority[alg]
+            rank_num = int(match.group(2)) if match.group(2) else 0
+            return (p, aff_order, rank_num, s)
+        num_match = re.search(r"(\d+)", prefix)
+        rank_num = int(num_match.group(1)) if num_match else 0
+        return (10, aff_order, rank_num, s)
 
     return sorted(labels, key=get_key)
 
@@ -135,10 +152,30 @@ def dual_partition(partition: list[int]) -> list[int]:
 
 
 _EDGE_TOKEN_RE = re.compile(
-    r"(\s*(?:=\d+=|~(\d+)~|=+|(?<!\bO)(?<!\bPin)-)\s*)", re.IGNORECASE
+    r"(\s*(?:"
+    r"<=\d+="
+    r"|=\d+=>"
+    r"|=(?:\d+x)?\(\s*[+-]?\d+\s*,\s*[+-]?\d+\s*\)"
+    r"(?:\s*\+\s*(?:\d+x)?\(\s*[+-]?\d+\s*,\s*[+-]?\d+\s*\))*="
+    r"|=\((?:\(\s*\d+\s*,\s*[+-]?\d+\s*,\s*[+-]?\d+\s*\)\s*,?\s*)+\)="
+    r"|=\d+="
+    r"|~\d+~"
+    r"|(?<![qQ])=+"
+    r"|(?<!\bO)(?<!\bPin)(?<!=)(?<!\()(?<!,)-"
+    r")\s*)",
+    re.IGNORECASE,
 )
-_NODE_WITH_LOOP_RE = re.compile(
-    r"^\s*(?P<core>.*?)\s*(?P<at>@(?P<loop_m1>\d*)(?P<loop_rep>fund|fundamental|antifund|antifundamental|adj|adjoint|asym|antisym|antisymmetric|sym|symmetric|det|determinant)?(?P<loop_m2>\d*))?\s*$",
+_LOOP_REP_ALT = (
+    r"fund|fundamental|antifund|antifundamental|adj|adjoint|"
+    r"asym|antisym|antisymmetric|sym|symmetric|det|determinant"
+)
+_LOOP_SUFFIX_RE = re.compile(
+    rf"@(?P<m1>\d*)"
+    rf"(?:(?P<tr>tr|traceless_)(?P<rep_tr>{_LOOP_REP_ALT})"
+    rf"|(?P<rep>{_LOOP_REP_ALT}))?"
+    rf"(?P<m2>\d*)"
+    rf"(?:\(\s*(?:q\s*=\s*(?P<q>[+-]?\d+)"
+    rf"|(?P<qm>\d+)\s*,\s*(?P<q0>[+-]?\d+)\s*,\s*(?P<q1>[+-]?\d+))\s*\))?\s*$",
     re.IGNORECASE,
 )
 
@@ -166,25 +203,49 @@ def _parse_single_node_token(
     from .physics import _normalize_self_loop_rep
 
     loop_channels: list[Any] = []
+    inline_flavor = None
     cur = token.strip()
+    m_flav_outer = _INLINE_FLAVOR_RE.match(cur)
+    if m_flav_outer and "@" in m_flav_outer.group("main"):
+        cur = m_flav_outer.group("main").strip()
+        inline_flavor = QuiverNode.from_str(m_flav_outer.group("flav").strip())
+
     while "@" in cur:
-        m = _NODE_WITH_LOOP_RE.match(cur)
-        if not m or m.group("at") is None:
+        m = _LOOP_SUFFIX_RE.search(cur)
+        if not m:
             raise ValueError(f"Invalid node token {token!r} in quiver string.")
-        m1 = m.group("loop_m1") or ""
-        m2 = m.group("loop_m2") or ""
+        m1 = m.group("m1") or ""
+        m2 = m.group("m2") or ""
         if m1 and m2:
             raise ValueError(f"Invalid node token {token!r} in quiver string.")
         m_str = m1 or m2
         mult = int(m_str) if m_str else 1
-        rep_raw = m.group("loop_rep")
-        if rep_raw:
-            loop_channels.append(
-                (mult, 1, 1, _normalize_self_loop_rep(rep_raw))
+        tr_flag = m.group("tr") is not None
+        rep_raw = m.group("rep_tr") or m.group("rep")
+        if m.group("qm") is not None:
+            mult = int(m.group("qm"))
+            q_val = int(m.group("q0"))
+        elif m.group("q") is not None:
+            q_val = int(m.group("q"))
+        else:
+            q_val = 1
+        if q_val == 0:
+            raise ValueError(
+                "Matter channel charge cannot be 0 (use quiver.free_hypers "
+                "for gauge-neutral free hypermultiplets)."
             )
+        if rep_raw or tr_flag:
+            norm_r = _normalize_self_loop_rep(rep_raw)
+            if tr_flag:
+                loop_channels.append((mult, q_val, norm_r or "adjoint", True))
+            else:
+                loop_channels.append((mult, q_val, norm_r))
+        elif q_val != 1:
+            loop_channels.append((mult, q_val, q_val))
         else:
             loop_channels.append(mult)
-        cur = m.group("core").strip()
+        cur = cur[: m.start()].strip()
+
     loop_channels.reverse()
     core = cur
     if not loop_channels:
@@ -193,15 +254,14 @@ def _parse_single_node_token(
         loop_weight = loop_channels[0]
     else:
         loop_weight = tuple(
-            (ch, 1, "adjoint") if isinstance(ch, int) else (ch[0], ch[1], ch[3])
-            for ch in loop_channels
+            (ch, 1, 1) if isinstance(ch, int) else ch for ch in loop_channels
         )
 
-    inline_flavor = None
-    m_flav = _INLINE_FLAVOR_RE.match(core)
-    if m_flav:
-        core = m_flav.group("main").strip()
-        inline_flavor = QuiverNode.from_str(m_flav.group("flav").strip())
+    if inline_flavor is None:
+        m_flav = _INLINE_FLAVOR_RE.match(core)
+        if m_flav:
+            core = m_flav.group("main").strip()
+            inline_flavor = QuiverNode.from_str(m_flav.group("flav").strip())
 
     if core.startswith("(") and core.endswith(")"):
         inner = core[1:-1].strip()
@@ -213,14 +273,14 @@ def _parse_single_node_token(
     return node, loop_weight, inline_flavor
 
 
-def _parse_edge_connector(conn: str) -> int | tuple[int, int]:
+def _parse_edge_connector(conn: str) -> Any:
     """Parse an edge connector string into a weight or charge tuple.
 
     Args:
         conn (str): Edge connector string.
 
     Returns:
-        int | tuple[int, int]: Edge multiplicity or directed charge tuple.
+        Any: Edge multiplicity or directed charge tuple.
 
     Raises:
         ValueError: If `conn` is not a supported edge connector.
@@ -228,6 +288,46 @@ def _parse_edge_connector(conn: str) -> int | tuple[int, int]:
     c = conn.strip()
     if c == "-":
         return 1
+    m_left = re.match(r"^<=(\d+)=$", c)
+    if m_left:
+        return (1, 1, int(m_left.group(1)))
+    m_right = re.match(r"^=(\d+)=>$", c)
+    if m_right:
+        return (1, int(m_right.group(1)), 1)
+    m_pair = re.match(
+        r"^=(?:(\d+)x)?\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)=$",
+        c,
+        re.IGNORECASE,
+    )
+    if m_pair:
+        mult_e = int(m_pair.group(1)) if m_pair.group(1) else 1
+        return (mult_e, int(m_pair.group(2)), int(m_pair.group(3)))
+    m_plus = re.match(
+        r"^=((?:(?:\d+x)?\(\s*[+-]?\d+\s*,\s*[+-]?\d+\s*\)"
+        r"(?:\s*\+\s*(?:\d+x)?\(\s*[+-]?\d+\s*,\s*[+-]?\d+\s*\))+))=$",
+        c,
+        re.IGNORECASE,
+    )
+    if m_plus:
+        ch_matches = re.findall(
+            r"(?:(\d+)x)?\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)",
+            m_plus.group(1),
+            re.IGNORECASE,
+        )
+        return tuple(
+            (int(m_s) if m_s else 1, int(q0_s), int(q1_s))
+            for m_s, q0_s, q1_s in ch_matches
+        )
+    m_multi = re.match(
+        r"^=\(((?:\(\s*\d+\s*,\s*[+-]?\d+\s*,\s*[+-]?\d+\s*\)\s*,?\s*)+)\)=$",
+        c,
+    )
+    if m_multi:
+        triples = re.findall(
+            r"\(\s*(\d+)\s*,\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)",
+            m_multi.group(1),
+        )
+        return tuple((int(a), int(b), int(d)) for a, b, d in triples)
     if c.startswith("=") and c.endswith("=") and c[1:-1].isdigit():
         return int(c[1:-1])
     if c in ("=", "=="):
@@ -239,23 +339,48 @@ def _parse_edge_connector(conn: str) -> int | tuple[int, int]:
     raise ValueError(f"Unsupported edge connector {conn!r} in quiver string.")
 
 
-def _parse_quiver_string(
+def _parse_quiver_string_full(
     spec: str,
-) -> tuple[list[Any], list[tuple[int, int, Any]]]:
-    """Parse a linear quiver string into node and edge lists.
+) -> tuple[list[Any], list[tuple[int, int, Any]], int]:
+    """Parse a quiver string (including `str(q)` output) into nodes and edges.
 
     Args:
         spec (str): Quiver string specification.
 
     Returns:
-        tuple[list[Any], list[tuple[int, int, Any]]]: Parsed node list and
-            weighted edge list.
+        tuple[list[Any], list[tuple[int, int, Any]], int]: Parsed node list,
+        weighted edge list, and decoupled `free_hypers` count.
 
     Raises:
         ValueError: If `spec` contains an empty or malformed node or edge
             token.
     """
-    parts = _EDGE_TOKEN_RE.split(spec.strip())
+    raw_lines = [ln.strip() for ln in spec.strip().splitlines() if ln.strip()]
+    if not raw_lines:
+        raise ValueError(f"Empty quiver string {spec!r}.")
+    first_line = raw_lines[0]
+    for extra in raw_lines[1:]:
+        if not (extra.startswith("dim_CB") or extra.startswith("excess:")):
+            raise ValueError(
+                f"Unexpected extra line {extra!r} in quiver string {spec!r}."
+            )
+    if first_line == "Empty Quiver":
+        return [], [], 0
+    m_only_fh = re.match(
+        r"^(\d+)\s+free\s+hypers?$", first_line, re.IGNORECASE
+    )
+    if m_only_fh:
+        return [], [], int(m_only_fh.group(1))
+
+    free_hypers = 0
+    m_fh = re.search(
+        r"\s+\+\s+(\d+)\s+free\s+hypers?\s*$", first_line, re.IGNORECASE
+    )
+    if m_fh:
+        free_hypers = int(m_fh.group(1))
+        first_line = first_line[: m_fh.start()].strip()
+
+    parts = _EDGE_TOKEN_RE.split(first_line)
     nodes: list[Any] = []
     edges: list[tuple[int, int, Any]] = []
     inline_flavors: list[tuple[int, Any]] = []
@@ -283,7 +408,7 @@ def _parse_quiver_string(
             conn_tok = parts[idx + 1]
             w = _parse_edge_connector(conn_tok)
             chain_weights.append(w)
-        idx += 3
+        idx += 2
 
     for pos, w in enumerate(chain_weights):
         edges.append((chain_ids[pos], chain_ids[pos + 1], w))
@@ -293,6 +418,26 @@ def _parse_quiver_string(
         nodes.append(flav_node)
         edges.append((parent_id, flav_id, 1))
 
+    return nodes, edges, free_hypers
+
+
+def _parse_quiver_string(
+    spec: str,
+) -> tuple[list[Any], list[tuple[int, int, Any]]]:
+    """Parse a linear quiver string into node and edge lists.
+
+    Args:
+        spec (str): Quiver string specification.
+
+    Returns:
+        tuple[list[Any], list[tuple[int, int, Any]]]: Parsed node list and
+            weighted edge list.
+
+    Raises:
+        ValueError: If `spec` contains an empty or malformed node or edge
+            token.
+    """
+    nodes, edges, _ = _parse_quiver_string_full(spec)
     return nodes, edges
 
 
@@ -332,6 +477,44 @@ def _format_edge_ascii(weight: Any) -> str:
     return f" ={weight}= "
 
 
+def _format_single_loop_suffix(
+    mult: int,
+    q_s: int,
+    rep_s: str | None,
+    tr_s: bool,
+) -> str:
+    """Format a single unpacked self-loop channel as an `@` ASCII suffix.
+
+    Args:
+        mult (int): Channel multiplicity.
+        q_s (int): Integer charge of the channel.
+        rep_s (str | None): Canonical representation name or `None`.
+        tr_s (bool): Whether the channel is traceless.
+
+    Returns:
+        str: Concise `@...` suffix string (empty if `mult <= 0`).
+    """
+    if mult <= 0:
+        return ""
+    if rep_s is None and not tr_s:
+        if q_s == 1:
+            return "@" if mult == 1 else f"@{mult}"
+        return f"@(q={q_s})" if mult == 1 else f"@{mult}(q={q_s})"
+    short_rep = {
+        "fundamental": "fund",
+        "antifundamental": "antifund",
+        "adjoint": "adj",
+        "antisymmetric": "asym",
+        "symmetric": "sym",
+        "determinant": "det",
+    }.get(rep_s or "adjoint", rep_s or "adj")
+    if tr_s:
+        short_rep = f"tr{short_rep}"
+    m_prefix = str(mult) if mult > 1 else ""
+    q_suffix = f"(q={q_s})" if q_s != 1 else ""
+    return f"@{m_prefix}{short_rep}{q_suffix}"
+
+
 def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
     """Format a QuiverNode for ASCII quiver display.
 
@@ -348,45 +531,18 @@ def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
         if node.is_flavor
         else (f"({node.N})" if node.algebra == "U" else f"({node.label})")
     )
-    if isinstance(self_loop, tuple):
-        if len(self_loop) > 0 and all(
-            isinstance(ch, tuple) for ch in self_loop
-        ):
-            out = base
-            for ch in self_loop:
-                out = _format_node_ascii(node, ch)
-                base = out
-            return out
-        if (len(self_loop) >= 3 and isinstance(self_loop[2], str)) or (
-            len(self_loop) >= 4 and isinstance(self_loop[3], str)
-        ):
-            mult = self_loop[0]
-            rep = (
-                self_loop[2] if isinstance(self_loop[2], str) else self_loop[3]
-            )
-            short_rep = {
-                "fundamental": "fund",
-                "antifundamental": "antifund",
-                "adjoint": "adj",
-                "antisymmetric": "asym",
-                "symmetric": "sym",
-                "determinant": "det",
-            }.get(rep, rep)
-            return (
-                f"{base}@{mult}{short_rep}"
-                if mult > 1
-                else f"{base}@{short_rep}"
-            )
-        if len(self_loop) == 3:
-            mult, q0, q1 = self_loop
-            return f"{base}@({mult},{q0},{q1})"
-        q, mult = self_loop
-        return f"{base}@({q}x{mult})" if mult > 1 else f"{base}@(q={q})"
-    if self_loop == 1:
-        return f"{base}@"
-    if self_loop > 1:
-        return f"{base}@{self_loop}"
-    return base
+    if not self_loop:
+        return base
+    from .physics import _unpack_self_loop_channels
+
+    channels = _unpack_self_loop_channels(
+        self_loop, getattr(node, "algebra", None)
+    )
+    suffixes = "".join(
+        _format_single_loop_suffix(m_c, q_c, r_c, tr_c)
+        for m_c, q_c, r_c, tr_c in channels
+    )
+    return f"{base}{suffixes}"
 
 
 def _format_quiver_repr(quiver: Any) -> str:
@@ -672,7 +828,12 @@ def _format_quiver_html(quiver: Any) -> str:
     Returns:
         str: HTML summary table string.
     """
+    from . import physics
+
+    if hasattr(quiver, "compute_excess"):
+        quiver.compute_excess()
     node_ids = sorted(quiver.graph.nodes())
+    hyperedges = physics._get_quiver_hyperedges(quiver)
     rows = []
     for i in node_ids:
         nd = quiver.graph.nodes[i]["data"]
@@ -681,18 +842,40 @@ def _format_quiver_html(quiver: Any) -> str:
         nbr_tokens: list[str] = []
         for v in sorted(quiver.graph.neighbors(i)):
             ew = quiver.graph.edges[i, v].get("weight", 1)
-            if isinstance(ew, tuple) and len(ew) == 3:
-                mult, q0, q1 = ew
-                qi, qv = (q0, q1) if i <= v else (q1, q0)
+            if v == i:
+                self_ch = physics._unpack_self_loop_channels(ew, nd.algebra)
+                loop_lbl = "".join(
+                    _format_single_loop_suffix(m_c, q_c, r_c, tr_c)
+                    for m_c, q_c, r_c, tr_c in self_ch
+                )
+                nbr_tokens.append(
+                    f"{i}" if loop_lbl == "@" else f"{i} ({loop_lbl})"
+                )
+                continue
+            nd_v = quiver.graph.nodes[v]["data"]
+            chans = physics._unpack_edge_channels(
+                ew, i, v, nd.is_flavor, nd_v.is_flavor
+            )
+            if len(chans) == 1:
+                mult, qi, qv = chans[0]
                 if (qi, qv) == (1, 1):
-                    ew = mult
+                    nbr_tokens.append(f"{v}" if mult == 1 else f"{v} (x{mult})")
                 elif mult == 1:
                     nbr_tokens.append(f"{v} (({qi},{qv}))")
-                    continue
                 else:
                     nbr_tokens.append(f"{v} (x{mult} ({qi},{qv}))")
-                    continue
-            nbr_tokens.append(f"{v}" if ew == 1 else f"{v} (x{ew})")
+            else:
+                ch_str = "+".join(
+                    f"({qi},{qv})" if m == 1 else f"x{m}({qi},{qv})"
+                    for m, qi, qv in chans
+                )
+                nbr_tokens.append(f"{v} ({ch_str})")
+        for he in hyperedges:
+            if i in he["nodes"]:
+                others = [str(u) for u in he["nodes"] if u != i]
+                m_he = int(he["multiplicity"])
+                tag = f"x{m_he},{he['matter']}" if m_he > 1 else he["matter"]
+                nbr_tokens.append(f"[{','.join(others)}] ({tag})")
         nbrs = ", ".join(nbr_tokens)
         rows.append(
             f"<tr><td style='padding:2px 8px;'>{i}</td>"
@@ -803,7 +986,7 @@ def _compute_tikz_positions(
         for idx, gid in enumerate(g_order):
             pos[gid] = (round(idx * scale, 3), 0.0)
     else:
-        raw_pos = nx.kamada_kawai_layout(g_sub)
+        raw_pos = nx.kamada_kawai_layout(g_sub, weight=None)
         for gid, (x, y) in raw_pos.items():
             pos[gid] = (
                 round(float(x) * scale * 2, 3),
@@ -1505,6 +1688,11 @@ def _export_quiver_tikz(
 
         quiver = _Quiver(quiver)
 
+    from . import physics
+
+    if show_excess and hasattr(quiver, "compute_excess"):
+        physics.compute_excess(quiver)
+
     overrides = _resolve_node_color_overrides(quiver, node_color)
     pos = _compute_tikz_positions(quiver, scale=scale)
     node_ids = sorted(quiver.graph.nodes())
@@ -1571,60 +1759,106 @@ def _export_quiver_tikz(
 
     lines = [header, *definecolor_lines, *node_lines]
 
+    rep_tex_map = {
+        "fundamental": r"\text{fund}",
+        "antifundamental": r"\overline{\text{fund}}",
+        "adjoint": r"\text{adj}",
+        "antisymmetric": r"\Lambda^2",
+        "symmetric": r"\mathrm{Sym}^2",
+        "determinant": r"\det",
+    }
     for edge in quiver.edges:
         if isinstance(edge[0], (tuple, list)):
             continue
         u, v, w = edge
+        nd_u = quiver.graph.nodes[u]["data"]
+        nd_v = quiver.graph.nodes[v]["data"]
         if u == v:
-            snake = ", snake it" if (isinstance(w, tuple) and 2 in w) else ""
-            lines.append(
-                f"    \\draw{f'[{snake[2:]}]' if snake else ''} (n{u}) "
-                f"to[out=45, in=135, loop, min distance=5mm] (n{u});"
+            self_ch = physics._unpack_self_loop_channels(w, nd_u.algebra)
+            is_bare_q2 = (
+                len(self_ch) == 1
+                and self_ch[0][0] == 1
+                and abs(self_ch[0][1]) == 2
+                and self_ch[0][2] is None
+                and not self_ch[0][3]
             )
-        elif (
-            isinstance(w, tuple) and w and all(isinstance(c, tuple) for c in w)
-        ):
-            lbl = "+".join(
-                f"({c[1]},{c[2]})"
-                if c[0] == 1
-                else f"{c[0]}\\times({c[1]},{c[2]})"
-                for c in w
+            has_q2 = any(abs(q_c) == 2 for _, q_c, _, _ in self_ch)
+            snake_opt = "[snake it]" if has_q2 else ""
+            if self_ch == [(1, 1, None, False)] or is_bare_q2:
+                lines.append(
+                    f"    \\draw{snake_opt} (n{u}) "
+                    f"to[out=45, in=135, loop, min distance=5mm] (n{u});"
+                )
+            else:
+                loop_parts: list[str] = []
+                for m_c, q_c, r_c, tr_c in self_ch:
+                    if m_c <= 0:
+                        continue
+                    if r_c is None and not tr_c:
+                        tok = (
+                            str(m_c)
+                            if q_c == 1
+                            else (
+                                f"{m_c}\\,(q={q_c})"
+                                if m_c > 1
+                                else f"q={q_c}"
+                            )
+                        )
+                    else:
+                        rt = rep_tex_map.get(r_c or "adjoint", r_c or "adj")
+                        if tr_c:
+                            rt = rf"{rt}_{{0}}"
+                        if q_c != 1:
+                            rt = rf"{rt}(q={q_c})"
+                        tok = f"{m_c}\\,{rt}" if m_c > 1 else rt
+                    loop_parts.append(tok)
+                loop_lbl = "+".join(loop_parts)
+                lines.append(
+                    f"    \\draw{snake_opt} (n{u}) "
+                    f"to[out=45, in=135, loop, min distance=5mm] "
+                    f"node[above] {{$\\scriptstyle {loop_lbl}$}} (n{u});"
+                )
+        else:
+            chans = physics._unpack_edge_channels(
+                w, u, v, nd_u.is_flavor, nd_v.is_flavor
             )
-            lines.append(
-                f"    \\draw (n{u}) -- node[midway, above] "
-                f"{{$\\scriptstyle {lbl}$}} (n{v});"
-            )
-        elif isinstance(w, tuple) and len(w) == 3:
-            mult, q0, q1 = w
-            if (q0, q1) == (1, 1):
-                if mult == 1:
-                    lines.append(f"    \\draw (n{u}) -- (n{v});")
+            if len(chans) == 1:
+                mult, q0, q1 = chans[0]
+                if (q0, q1) == (1, 1):
+                    if mult == 1:
+                        lines.append(f"    \\draw (n{u}) -- (n{v});")
+                    else:
+                        lines.append(
+                            f"    \\draw (n{u}) -- node[midway, above] "
+                            f"{{${mult}$}} (n{v});"
+                        )
+                elif (
+                    mult == 1
+                    and q0 * q1 > 0
+                    and sorted((abs(q0), abs(q1))) == [1, 2]
+                ):
+                    lines.append(f"    \\draw[snake it] (n{u}) -- (n{v});")
                 else:
+                    lbl = (
+                        f"({q0},{q1})"
+                        if mult == 1
+                        else f"{mult}\\times({q0},{q1})"
+                    )
                     lines.append(
                         f"    \\draw (n{u}) -- node[midway, above] "
-                        f"{{${mult}$}} (n{v});"
+                        f"{{$\\scriptstyle {lbl}$}} (n{v});"
                     )
             else:
-                lbl = (
-                    f"({q0},{q1})" if mult == 1 else f"{mult}\\times({q0},{q1})"
+                lbl = "+".join(
+                    f"({c[1]},{c[2]})"
+                    if c[0] == 1
+                    else f"{c[0]}\\times({c[1]},{c[2]})"
+                    for c in chans
                 )
                 lines.append(
                     f"    \\draw (n{u}) -- node[midway, above] "
                     f"{{$\\scriptstyle {lbl}$}} (n{v});"
                 )
-        elif isinstance(w, tuple) and 2 in w:
-            lines.append(f"    \\draw[snake it] (n{u}) -- (n{v});")
-        elif isinstance(w, tuple):
-            lines.append(
-                f"    \\draw (n{u}) -- node[midway, above] "
-                f"{{$\\scriptstyle ({w[0]},{w[1]})$}} (n{v});"
-            )
-        elif w == 1:
-            lines.append(f"    \\draw (n{u}) -- (n{v});")
-        else:
-            lines.append(
-                f"    \\draw (n{u}) -- node[midway, above] {{${w}$}} (n{v});"
-            )
 
     fh = int(getattr(quiver, "free_hypers", 0))
     if fh > 0:
@@ -1784,16 +2018,6 @@ def set_warnings(enabled: bool = True) -> bool:
     """
     global _GLOBAL_WARNINGS_ENABLED
     _GLOBAL_WARNINGS_ENABLED = bool(enabled)
-    if not _GLOBAL_WARNINGS_ENABLED:
-        warnings.filterwarnings("ignore", category=MqtoolsWarning)
-    else:
-        warnings.filters[:] = [
-            flt
-            for flt in warnings.filters
-            if not (flt[0] == "ignore" and flt[2] is MqtoolsWarning)
-        ]
-        if hasattr(warnings, "_filters_mutated"):
-            warnings._filters_mutated()
     return _GLOBAL_WARNINGS_ENABLED
 
 
@@ -1809,7 +2033,6 @@ class _MuteWarningsContext:
     def __init__(self) -> None:
         """Initialize the context-manager state tokens."""
         self._token: contextvars.Token[bool] | None = None
-        self._catch_ctx: warnings.catch_warnings | None = None
 
     def __enter__(self) -> "_MuteWarningsContext":
         """Enter the muted context and suppress `MqtoolsWarning` emissions.
@@ -1818,9 +2041,6 @@ class _MuteWarningsContext:
             _MuteWarningsContext: Active warning-suppression context manager.
         """
         self._token = _WARNINGS_CTX.set(False)
-        self._catch_ctx = warnings.catch_warnings()
-        self._catch_ctx.__enter__()
-        warnings.filterwarnings("ignore", category=MqtoolsWarning)
         return self
 
     def __exit__(
@@ -1829,16 +2049,14 @@ class _MuteWarningsContext:
         exc_val: Any,
         exc_tb: Any,
     ) -> None:
-        """Restore the prior warning filter and context state on block exit.
+        """Restore the prior warning context state on block exit.
 
         Args:
             exc_type (Any): Exception class raised inside the `with` block.
             exc_val (Any): Exception instance raised inside the `with` block.
             exc_tb (Any): Traceback associated with `exc_val`.
         """
-        if self._catch_ctx is not None:
-            self._catch_ctx.__exit__(exc_type, exc_val, exc_tb)
-            self._catch_ctx = None
+        del exc_type, exc_val, exc_tb
         if self._token is not None:
             _WARNINGS_CTX.reset(self._token)
             self._token = None

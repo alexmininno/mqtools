@@ -121,6 +121,10 @@ def _unpack_self_loop_weight(
         `(multiplicity, q_self, rep, traceless)` where `rep` is `"adjoint"`,
         `"antisymmetric"`, `"symmetric"`, `"determinant"`, or `None` when
         unspecified.
+
+    Raises:
+        ValueError: If `w` is a scalar tuple whose length is outside `2..5` or
+            uses an unsupported representation for `algebra`.
     """
 
     def _check_rep(r_val: str | None) -> str | None:
@@ -170,6 +174,11 @@ def _unpack_self_loop_weight(
         return mult, q_self, rep, traceless
     if not isinstance(w, (tuple, list)):
         return int(w), 1, None, False
+    if len(w) < 2 or len(w) > 5:
+        raise ValueError(
+            f"Malformed self-loop weight tuple {w!r} of length {len(w)}; "
+            "expected length between 2 and 5, or nested channel tuples."
+        )
     if len(w) == 2:
         if isinstance(w[1], str):
             return (
@@ -437,7 +446,8 @@ def _node_rep_dim_and_index(
 
     if r_clean == "determinant":
         ab_s = int(q) * n_val if (alg == "U" and not node_data.is_flavor) else 0
-        return 1, abs_q, ab_s
+        idx_det = 0 if alg in ("SO", "O") else abs_q
+        return 1, idx_det, ab_s
 
     if r_clean == "adjoint":
         if alg in _EXCEPTIONAL_DIM_G:
@@ -445,10 +455,10 @@ def _node_rep_dim_and_index(
             idx_g: int | float = abs_q * _EXCEPTIONAL_ADJ_INDEX[alg]
         elif alg == "U":
             dim_g = n_val * n_val
-            idx_g = 0 if (n_val == 1 and abs_q == 1) else abs_q * 2 * n_val
+            idx_g = 0 if (n_val <= 1 and abs_q == 1) else abs_q * 2 * n_val
         elif alg == "SU":
             dim_g = max(0, n_val * n_val - 1)
-            idx_g = abs_q * 2 * n_val
+            idx_g = 0 if n_val <= 1 else abs_q * 2 * n_val
         elif alg in ("SO", "O"):
             dim_g = n_val * (n_val - 1) // 2
             idx_g = abs_q * max(0, n_val - 2)
@@ -523,6 +533,8 @@ def _has_non_unit_charges(quiver: Quiver) -> bool:
 
 def _compute_gauge_lacing_ratios(
     quiver: Quiver,
+    *,
+    include_hyperedges: bool = True,
 ) -> tuple[
     dict[int, Fraction],
     dict[int, int],
@@ -537,6 +549,9 @@ def _compute_gauge_lacing_ratios(
 
     Args:
         quiver (Quiver): Quiver object whose gauge subgraph is analyzed.
+        include_hyperedges (bool): If `True`, incorporate active multi-node
+            hyperedge abelian charge constraints into component connectivity
+            and kernel consistency. Defaults to `True`.
 
     Returns:
         tuple: Triple `(abs_ratios, signed_int_lacing, components)` where:
@@ -562,6 +577,7 @@ def _compute_gauge_lacing_ratios(
 
     gauge_set = set(gauge_nodes)
     adj: dict[int, list[tuple[int, int, int]]] = {u: [] for u in gauge_nodes}
+    conn_adj: dict[int, set[int]] = {u: set() for u in gauge_nodes}
     charged_self_loop: set[int] = set()
     for u, v, data in quiver.graph.edges(data=True):
         if u not in gauge_set or v not in gauge_set:
@@ -575,7 +591,13 @@ def _compute_gauge_lacing_ratios(
             ):
                 if mult_s > 0 and (
                     (isinstance(w, tuple) and abs(q_s) > 1)
-                    or rep_s in ("antisymmetric", "symmetric", "determinant")
+                    or rep_s in (
+                        "fundamental",
+                        "antifundamental",
+                        "antisymmetric",
+                        "symmetric",
+                        "determinant",
+                    )
                 ):
                     charged_self_loop.add(u)
             continue
@@ -585,89 +607,212 @@ def _compute_gauge_lacing_ratios(
             if mult_e > 0:
                 adj[u].append((v, q_u, q_v))
                 adj[v].append((u, q_v, q_u))
+                conn_adj[u].add(v)
+                conn_adj[v].add(u)
 
-    hyperedges = _get_quiver_hyperedges(quiver)
+    hyperedges = _get_quiver_hyperedges(quiver) if include_hyperedges else []
+    he_equations: list[tuple[set[int], dict[int, int], bool]] = []
     for he in hyperedges:
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
         he_nodes = he["nodes"]
         he_charges = he["charges"]
         he_reps = he["reps"]
-        gauge_legs = [
+        active_legs = [
             (he_nodes[a], he_charges[a], he_reps[a])
             for a in range(len(he_nodes))
-            if he_nodes[a] in gauge_set
+            if quiver.graph.nodes[he_nodes[a]]["data"].N > 0
         ]
-        if not gauge_legs:
+        if len(active_legs) != len(he_nodes):
             continue
-        has_flavor_or_non_u = any(
-            quiver.graph.nodes[u]["data"].is_flavor
-            or quiver.graph.nodes[u]["data"].algebra != "U"
-            for u in he_nodes
-            if quiver.graph.nodes[u]["data"].N > 0
-        )
-        if has_flavor_or_non_u:
-            for u_g, _, _ in gauge_legs:
-                charged_self_loop.add(u_g)
-        for idx_a in range(len(gauge_legs)):
-            for idx_b in range(idx_a + 1, len(gauge_legs)):
-                ua = gauge_legs[idx_a][0]
-                ub = gauge_legs[idx_b][0]
+        gauge_u_list = [u_a for u_a, _, _ in active_legs if u_a in gauge_set]
+        if not gauge_u_list:
+            continue
+        for idx_a in range(len(gauge_u_list)):
+            for idx_b in range(idx_a + 1, len(gauge_u_list)):
+                ua = gauge_u_list[idx_a]
+                ub = gauge_u_list[idx_b]
                 if ua != ub:
-                    adj[ua].append((ub, 1, 1))
-                    adj[ub].append((ua, 1, 1))
+                    conn_adj[ua].add(ub)
+                    conn_adj[ub].add(ua)
+
+        has_flavor_or_non_u = any(
+            quiver.graph.nodes[u_a]["data"].is_flavor
+            or quiver.graph.nodes[u_a]["data"].algebra != "U"
+            for u_a, _, _ in active_legs
+        )
+        shift_by_u: dict[int, int] = {}
+        for u_a, q_a, rep_a in active_legs:
+            if u_a not in gauge_set:
+                continue
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            _, _, ab_s = _node_rep_dim_and_index(nd_a, rep_a, q_a)
+            shift_by_u[u_a] = shift_by_u.get(u_a, 0) + int(ab_s)
+
+        if not has_flavor_or_non_u:
+            nz_shifts = {
+                u_a: s_a for u_a, s_a in shift_by_u.items() if s_a != 0
+            }
+            if len(nz_shifts) == 1:
+                charged_self_loop.add(next(iter(nz_shifts)))
+            elif len(nz_shifts) == 2:
+                (ua, sa), (ub, sb) = list(nz_shifts.items())
+                adj[ua].append((ub, sa, -sb))
+                adj[ub].append((ua, sb, -sa))
+            elif len(nz_shifts) >= 3:
+                he_equations.append((set(gauge_u_list), nz_shifts, False))
+        else:
+            he_equations.append((set(gauge_u_list), shift_by_u, True))
 
     abs_ratios: dict[int, Fraction] = {}
     signed_int_lacing: dict[int, int] = {}
     components: list[tuple[list[int], bool]] = []
-    visited: set[int] = set()
+    visited_comp: set[int] = set()
 
     for root in gauge_nodes:
-        if root in visited:
+        if root in visited_comp:
             continue
         comp: list[int] = []
-        raw_signed: dict[int, Fraction] = {root: Fraction(1, 1)}
-        consistent = True
-        max_edge_q = 1
-        q_bfs: deque[int] = deque([root])
-        visited.add(root)
-        while q_bfs:
-            u = q_bfs.popleft()
+        q_c: deque[int] = deque([root])
+        visited_comp.add(root)
+        while q_c:
+            u = q_c.popleft()
             comp.append(u)
-            if u in charged_self_loop:
-                consistent = False
-            for v, q_u, q_v in adj[u]:
-                max_edge_q = max(max_edge_q, abs(q_u), abs(q_v))
-                if q_u == 0 or q_v == 0:
-                    consistent = False
-                    cand = raw_signed[u]
-                else:
-                    cand = raw_signed[u] * Fraction(q_u, q_v)
-                if v not in visited:
-                    visited.add(v)
-                    raw_signed[v] = cand
-                    q_bfs.append(v)
-                elif raw_signed[v] != cand:
-                    consistent = False
-
-        if consistent and hyperedges:
-            comp_set = set(comp)
-            for he in hyperedges:
-                he_nodes = he["nodes"]
-                if not any(u in comp_set for u in he_nodes):
-                    continue
-                net_shift = Fraction(0, 1)
-                for a, u_a in enumerate(he_nodes):
-                    if u_a not in comp_set:
-                        consistent = False
-                        break
-                    nd_a = quiver.graph.nodes[u_a]["data"]
-                    _, _, ab_s = _node_rep_dim_and_index(
-                        nd_a, he["reps"][a], he["charges"][a]
-                    )
-                    net_shift += ab_s * raw_signed[u_a]
-                if net_shift != 0:
-                    consistent = False
-
+            for nb in sorted(conn_adj[u]):
+                if nb not in visited_comp:
+                    visited_comp.add(nb)
+                    q_c.append(nb)
         comp.sort()
+        comp_set = set(comp)
+
+        consistent = not any(u in charged_self_loop for u in comp)
+        max_edge_q = 1
+        raw_signed: dict[int, Fraction] = {}
+        sub_visited: set[int] = set()
+        sub_trees: list[list[int]] = []
+        for sub_root in comp:
+            if sub_root in sub_visited:
+                continue
+            sub_nodes: list[int] = []
+            raw_signed[sub_root] = Fraction(1, 1)
+            sub_visited.add(sub_root)
+            q_bfs: deque[int] = deque([sub_root])
+            while q_bfs:
+                u = q_bfs.popleft()
+                sub_nodes.append(u)
+                for v, q_u, q_v in adj[u]:
+                    max_edge_q = max(max_edge_q, abs(q_u), abs(q_v))
+                    if q_u == 0 or q_v == 0:
+                        consistent = False
+                        cand = raw_signed[u]
+                    else:
+                        cand = raw_signed[u] * Fraction(q_u, q_v)
+                    if v not in sub_visited:
+                        sub_visited.add(v)
+                        raw_signed[v] = cand
+                        q_bfs.append(v)
+                    elif raw_signed[v] != cand:
+                        consistent = False
+            sub_trees.append(sub_nodes)
+
+        comp_he_eqs = [
+            (g_set, shifts, ext_bad)
+            for g_set, shifts, ext_bad in he_equations
+            if g_set & comp_set
+        ]
+        if any(
+            ext_bad or not (g_set <= comp_set)
+            for g_set, _, ext_bad in comp_he_eqs
+        ):
+            for _, shifts, _ in comp_he_eqs:
+                for s_val in shifts.values():
+                    max_edge_q = max(max_edge_q, abs(s_val))
+        if len(sub_trees) > 1 or comp_he_eqs:
+            # Solve linear neutrality system over sub_tree scale factors
+            m_sub = len(sub_trees)
+            u_to_sub = {
+                u: s_idx
+                for s_idx, s_nodes in enumerate(sub_trees)
+                for u in s_nodes
+            }
+            rows: list[list[Fraction]] = []
+            for g_set, shifts, ext_bad in comp_he_eqs:
+                for s_val in shifts.values():
+                    max_edge_q = max(max_edge_q, abs(s_val))
+                if ext_bad or not (g_set <= comp_set):
+                    continue
+                row = [Fraction(0, 1)] * m_sub
+                for u_a, s_a in shifts.items():
+                    row[u_to_sub[u_a]] += s_a * raw_signed[u_a]
+                if any(val != 0 for val in row):
+                    rows.append(row)
+
+            # Gaussian elimination over Fraction
+            piv_cols: list[int] = []
+            r_idx = 0
+            for c_idx in range(m_sub):
+                piv = next(
+                    (
+                        i
+                        for i in range(r_idx, len(rows))
+                        if rows[i][c_idx] != 0
+                    ),
+                    None,
+                )
+                if piv is None:
+                    continue
+                rows[r_idx], rows[piv] = rows[piv], rows[r_idx]
+                pv = rows[r_idx][c_idx]
+                rows[r_idx] = [val / pv for val in rows[r_idx]]
+                for i in range(len(rows)):
+                    if i != r_idx and rows[i][c_idx] != 0:
+                        fac = rows[i][c_idx]
+                        rows[i] = [
+                            rows[i][j] - fac * rows[r_idx][j]
+                            for j in range(m_sub)
+                        ]
+                piv_cols.append(c_idx)
+                r_idx += 1
+
+            null_dim = m_sub - len(piv_cols)
+            if null_dim < 1:
+                consistent = False
+            elif consistent:
+                free_cols = [c for c in range(m_sub) if c not in piv_cols]
+                c_scales = [Fraction(0, 1)] * m_sub
+                for fc in free_cols:
+                    c_scales[fc] = Fraction(1, 1)
+                for p_row, p_col in enumerate(piv_cols):
+                    c_scales[p_col] = -sum(
+                        (rows[p_row][fc] * c_scales[fc] for fc in free_cols),
+                        Fraction(0, 1),
+                    )
+                if any(sc == 0 for sc in c_scales) and len(free_cols) > 1:
+                    base_m = 2 + sum(
+                        abs(rows[r_i][fc].numerator)
+                        + abs(rows[r_i][fc].denominator)
+                        for r_i in range(len(piv_cols))
+                        for fc in free_cols
+                    )
+                    for idx_fc, fc in enumerate(free_cols):
+                        c_scales[fc] = Fraction(base_m**idx_fc, 1)
+                    for p_row, p_col in enumerate(piv_cols):
+                        c_scales[p_col] = -sum(
+                            (
+                                rows[p_row][fc] * c_scales[fc]
+                                for fc in free_cols
+                            ),
+                            Fraction(0, 1),
+                        )
+                if any(sc == 0 for sc in c_scales):
+                    consistent = False
+                else:
+                    if c_scales[0] < 0:
+                        c_scales = [-sc for sc in c_scales]
+                    for s_idx, s_nodes in enumerate(sub_trees):
+                        for u in s_nodes:
+                            raw_signed[u] *= c_scales[s_idx]
+
         min_abs = min(abs(raw_signed[u]) for u in comp)
         if min_abs == 0:
             min_abs = Fraction(1, 1)
@@ -694,31 +839,103 @@ def _compute_gauge_lacing_ratios(
     return abs_ratios, signed_int_lacing, components
 
 
-def _has_decoupled_u1(quiver: Quiver) -> bool:
-    """Return True if the quiver possesses a decoupled overall U(1) subgroup.
+def _count_decoupled_u1(quiver: Quiver) -> tuple[int, list[list[int]]]:
+    """Count decoupled overall U(1) subgroups across connected gauge components.
 
-    An unframed all-`U(N)` quiver admits a decoupled overall `U(1)` gauge
-    subgroup `(exp(i r_v theta))` whenever at least one connected gauge
-    component has cycle-consistent gauge-gauge charge ratios `r_v / r_u =
-    q_u / q_v` and no self-loop with net abelian charge `|q| > 1`.
+    Each connected gauge component contributes one decoupled `U(1)` subgroup
+    iff all of its gauge nodes have algebra `"U"` with `N > 0`, its gauge-gauge
+    and hyperedge charge ratios admit a 1D neutral kernel (`consistent` is
+    `True`), and no active 2-node edge or hyperedge couples the component to a
+    flavor node (`N > 0`) or external gauge node (`N > 0`).
 
     Args:
         quiver (Quiver): The quiver object to inspect.
 
     Returns:
-        bool: `True` if an overall `U(1)` gauge factor decouples, `False`
+        tuple[int, list[list[int]]]: Pair `(count, decoupled_components)`
+        giving the total number of decoupled `U(1)` factors and the ordered
+        list of gauge-node index lists for each decoupled component.
+    """
+    _, _, components = _compute_gauge_lacing_ratios(quiver)
+    if not components:
+        return 0, []
+
+    active_hyperedges = [
+        he
+        for he in _get_quiver_hyperedges(quiver)
+        if int(he.get("multiplicity", 1)) > 0
+        and all(
+            quiver.graph.nodes[u_a]["data"].N > 0 for u_a in he.get("nodes", ())
+        )
+    ]
+
+    if len(components) == 1:
+        for i in quiver.graph.nodes():
+            nd_i = quiver.graph.nodes[i]["data"]
+            if (
+                nd_i.is_flavor
+                and nd_i.N > 0
+                and all(nb == i for nb in quiver.graph.neighbors(i))
+                and not any(i in he["nodes"] for he in active_hyperedges)
+            ):
+                return 0, []
+
+    dec_comps: list[list[int]] = []
+    for comp, consistent in components:
+        if not consistent or not comp:
+            continue
+        comp_set = set(comp)
+        if not all(
+            quiver.graph.nodes[u]["data"].algebra == "U"
+            and quiver.graph.nodes[u]["data"].N > 0
+            for u in comp
+        ):
+            continue
+        has_external = False
+        for u in comp:
+            for nb in quiver.graph.neighbors(u):
+                if nb == u or nb in comp_set:
+                    continue
+                nd_nb = quiver.graph.nodes[nb]["data"]
+                if nd_nb.N <= 0:
+                    continue
+                w_e = quiver.graph.edges[u, nb].get("weight", 1)
+                if any(
+                    m_e > 0
+                    for m_e, _, _ in _unpack_edge_channels(
+                        w_e, u, nb, False, nd_nb.is_flavor
+                    )
+                ):
+                    has_external = True
+                    break
+            if has_external:
+                break
+        if has_external:
+            continue
+        for he in active_hyperedges:
+            he_nodes = he["nodes"]
+            if any(u_a in comp_set for u_a in he_nodes) and any(
+                u_a not in comp_set for u_a in he_nodes
+            ):
+                has_external = True
+                break
+        if not has_external:
+            dec_comps.append(list(comp))
+
+    return len(dec_comps), dec_comps
+
+
+def _has_decoupled_u1(quiver: Quiver) -> bool:
+    """Return True if at least one gauge component has a decoupled U(1).
+
+    Args:
+        quiver (Quiver): The quiver object to inspect.
+
+    Returns:
+        bool: `True` if `_count_decoupled_u1(quiver)[0] > 0`, `False`
         otherwise.
     """
-    gauge_nodes = [node for node in quiver.nodes if not node.is_flavor]
-    if not gauge_nodes:
-        return False
-    has_flavor = any(node.is_flavor and node.N > 0 for node in quiver.nodes)
-    if has_flavor:
-        return False
-    if not all(node.algebra == "U" for node in gauge_nodes):
-        return False
-    _, _, components = _compute_gauge_lacing_ratios(quiver)
-    return any(consistent for _, consistent in components)
+    return _count_decoupled_u1(quiver)[0] > 0
 
 
 def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
@@ -754,54 +971,27 @@ def _compute_node_excess(quiver: Quiver, node_idx: int) -> int | float:
         w = quiver.graph.edges[node_idx, neighbor].get("weight", 1)
         neigh_node = quiver.graph.nodes[neighbor]["data"]
         if neighbor == node_idx:
+            scale_self = (
+                2 if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS else 1
+            )
             for mult, q_self, rep, _ in _unpack_self_loop_channels(
                 w, node_data.algebra
             ):
-                if rep == "determinant":
-                    n_half += mult * abs(q_self)
-                elif rep in ("fundamental", "antifundamental"):
-                    if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS:
-                        n_half += 2 * mult * abs(q_self)
+                if mult <= 0:
+                    continue
+                if rep is None:
+                    if abs(q_self) > 1:
+                        eff_rep = "fundamental"
+                    elif node_data.algebra == "USp":
+                        eff_rep = "antisymmetric"
                     else:
-                        n_half += mult * abs(q_self)
-                elif rep is None and abs(q_self) > 1:
-                    n_half += mult * abs(q_self) * node_data.N
-                elif node_data.algebra == "SO":
-                    if rep == "symmetric":
-                        n_half += 2 * mult * (node_data.N + 1)
-                    elif node_data.N == 2:
-                        n_half += 0
-                    else:
-                        n_half += 2 * mult * max(0, node_data.N - 1)
-                elif node_data.algebra == "USp":
-                    if rep in ("adjoint", "symmetric"):
-                        n_half += 2 * mult * (node_data.N + 2)
-                    else:
-                        n_half += 2 * mult * max(0, node_data.N - 2)
-                elif node_data.algebra in _EXCEPTIONAL_EXCESS_SHIFT:
-                    scale_f = (
-                        2
-                        if node_data.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
-                        else 1
-                    )
-                    if rep == "symmetric":
-                        n_half += scale_f * mult * (node_data.N + 2)
-                    elif rep == "antisymmetric":
-                        n_half += scale_f * mult * max(0, node_data.N - 2)
-                    else:
-                        n_half += (
-                            scale_f
-                            * mult
-                            * _EXCEPTIONAL_ADJ_INDEX[node_data.algebra]
-                        )
-                elif rep == "antisymmetric":
-                    n_half += mult * max(0, node_data.N - 1)
-                elif rep == "symmetric":
-                    n_half += mult * (node_data.N + 1)
-                elif node_data.algebra == "U" and node_data.N == 1:
-                    n_half += 0
+                        eff_rep = "adjoint"
                 else:
-                    n_half += 2 * mult * node_data.N
+                    eff_rep = rep
+                _, idx_loop, _ = _node_rep_dim_and_index(
+                    node_data, eff_rep, q_self
+                )
+                n_half += scale_self * mult * idx_loop
         else:
             neigh_eff_n = neigh_node.N
             if (
@@ -908,11 +1098,11 @@ def compute_excess(quiver: Quiver) -> dict[int, int | float]:
 def dim_cb(quiver: Quiver) -> int:
     """Compute the quaternionic dimension of the Coulomb branch.
 
-    Evaluates dim_H(C) = sum_{v in gauge} r_v - delta_decouple, where r_v is
-    the Cartan rank of gauge node v (N for U(N), N-1 for SU(N), floor(N/2) for
-    SO(N), r for USp(2r)) and delta_decouple = 1 if and only if the quiver is
-    unframed, every gauge node is U(N), and a cycle-consistent 1D abelian
-    gauge subgroup decouples.
+    Evaluates `dim_H(C) = sum_{v in gauge} r_v - n_decouple`, where `r_v` is
+    the Cartan rank of gauge node `v` (`N` for `U(N)`, `N-1` for `SU(N)`,
+    `floor(N/2)` for `SO(N)`, `r` for `USp(2r)`) and `n_decouple` counts
+    connected gauge components that are unframed, purely `U(N)`, and carry a
+    cycle-consistent 1D decoupled `U(1)` subgroup.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -927,9 +1117,9 @@ def dim_cb(quiver: Quiver) -> int:
     if not gauge_nodes:
         return 0
 
-    decouple = 1 if _has_decoupled_u1(quiver) else 0
+    n_decouple, _ = _count_decoupled_u1(quiver)
 
-    return sum(node.rank for node in gauge_nodes) - decouple
+    return sum(node.rank for node in gauge_nodes) - n_decouple
 
 
 def _is_u1_or_trivial_node(node: Any) -> bool:
@@ -1106,8 +1296,8 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                         "3d N=4 Lagrangian hypermultiplet representation."
                     )
 
-    has_dec_u1 = _has_decoupled_u1(quiver)
-    dim_h = 1.0 if has_dec_u1 else 0.0
+    n_dec_u1, dec_comps = _count_decoupled_u1(quiver)
+    dim_h = float(n_dec_u1)
 
     for u, v, data in quiver.graph.edges(data=True):
         if u != v:
@@ -1224,7 +1414,9 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                     ):
                         nh_self += float(mult * node.N)
                     elif node.algebra in ("USp", "E7"):
-                        if rep == "antisymmetric":
+                        if rep == "antisymmetric" or (
+                            rep is None and node.algebra == "USp"
+                        ):
                             nh_self += float(
                                 mult
                                 * (
@@ -1293,19 +1485,31 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
     uncharged_ab = abelian_gauge_nodes - abelian_charged
     if uncharged_ab:
         decoupled_ab: set[int] = set()
-        if has_dec_u1:
+        if dec_comps:
             from .hilbert_series.branches.coulomb.utils import (
-                _select_auto_decoupling_node,
+                _select_auto_decoupling_node_for_component,
             )
 
-            auto_dec = _select_auto_decoupling_node(quiver)
-            if (
-                isinstance(auto_dec, int)
-                and not isinstance(auto_dec, bool)
-                and auto_dec in uncharged_ab
-                and quiver.graph.nodes[auto_dec]["data"].algebra == "U"
-            ):
-                decoupled_ab.add(auto_dec)
+            for comp in dec_comps:
+                auto_dec = _select_auto_decoupling_node_for_component(
+                    quiver, comp
+                )
+                if (
+                    isinstance(auto_dec, int)
+                    and not isinstance(auto_dec, bool)
+                    and auto_dec in uncharged_ab
+                    and quiver.graph.nodes[auto_dec]["data"].algebra == "U"
+                    and (
+                        len(comp) >= 2
+                        or quiver.graph.has_edge(auto_dec, auto_dec)
+                        or any(
+                            auto_dec in he["nodes"]
+                            for he in _get_quiver_hyperedges(quiver)
+                            if int(he.get("multiplicity", 1)) > 0
+                        )
+                    )
+                ):
+                    decoupled_ab.add(auto_dec)
         rem_uncharged = sorted(uncharged_ab - decoupled_ab)
         if rem_uncharged:
             u_un = rem_uncharged[0]
@@ -1404,6 +1608,83 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
     if not components:
         return False
 
+    active_hyperedges = [
+        he
+        for he in _get_quiver_hyperedges(quiver)
+        if int(he.get("multiplicity", 1)) > 0
+        and all(
+            quiver.graph.nodes[u_a]["data"].N > 0 for u_a in he.get("nodes", ())
+        )
+    ]
+
+    def _leg_block_weights(
+        nd_leg: Any, rep_leg: str | None, q_leg: int, nu_act: int, lu_s: int
+    ) -> list[tuple[int, int]]:
+        """Return `(weight_val, multiplicity)` pairs for a hyperedge leg.
+
+        Evaluates the weight distribution of `nd_leg` in representation
+        `rep_leg` with charge `q_leg` on the block flux `(lu_s^{nu_act},
+        0^{N - nu_act})`.
+
+        Args:
+            nd_leg (Any): `QuiverNode` metadata on the hyperedge leg.
+            rep_leg (str | None): Normalized representation label.
+            q_leg (int): Integer charge on the leg.
+            nu_act (int): Number of active block entries (`0 <= nu_act <= N`).
+            lu_s (int): Signed integer lacing weight on the leg node.
+
+        Returns:
+            list[tuple[int, int]]: Non-empty `(weight_value, count)` pairs.
+        """
+        n_tot = int(nd_leg.N)
+        if n_tot <= 0:
+            return []
+        if (
+            nd_leg.is_flavor
+            or nu_act <= 0
+            or lu_s == 0
+            or nd_leg.algebra != "U"
+        ):
+            d_leg, _, _ = _node_rep_dim_and_index(nd_leg, rep_leg, q_leg)
+            return [(0, d_leg)] if d_leg > 0 else []
+        n_zero = n_tot - nu_act
+        r_key = _SELF_LOOP_REP_ALIASES.get(
+            str(rep_leg or "fundamental").strip().lower(), "fundamental"
+        )
+        if r_key in ("fundamental", "antifundamental"):
+            s_q = int(q_leg) if r_key == "fundamental" else -int(q_leg)
+            out_w = [(s_q * lu_s, nu_act)]
+            if n_zero > 0:
+                out_w.append((0, n_zero))
+            return out_w
+        if r_key == "determinant":
+            return [(int(q_leg) * nu_act * lu_s, 1)]
+        if r_key == "antisymmetric":
+            if n_tot < 2:
+                return []
+            out_w = []
+            if nu_act >= 2:
+                out_w.append(
+                    (2 * int(q_leg) * lu_s, nu_act * (nu_act - 1) // 2)
+                )
+            if nu_act >= 1 and n_zero >= 1:
+                out_w.append((int(q_leg) * lu_s, nu_act * n_zero))
+            if n_zero >= 2:
+                out_w.append((0, n_zero * (n_zero - 1) // 2))
+            return out_w
+        if r_key == "symmetric":
+            out_w = [(2 * int(q_leg) * lu_s, nu_act * (nu_act + 1) // 2)]
+            if n_zero >= 1:
+                out_w.append((int(q_leg) * lu_s, nu_act * n_zero))
+                out_w.append((0, n_zero * (n_zero + 1) // 2))
+            return out_w
+        # adjoint
+        out_w = [(0, nu_act * nu_act + n_zero * n_zero)]
+        if n_zero >= 1:
+            out_w.append((int(q_leg) * lu_s, nu_act * n_zero))
+            out_w.append((-int(q_leg) * lu_s, nu_act * n_zero))
+        return out_w
+
     def _two_delta_block(
         comp_nodes: list[int],
         comp_set: set[int],
@@ -1425,7 +1706,7 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
             int: Twice the conformal dimension `2 * Delta` of the block
             monopole configuration.
         """
-        total_2x = 0
+        total_2x: int | float = 0
         for u in comp_nodes:
             nu_val = n_tilde.get(u, 0)
             nd_u = quiver.graph.nodes[u]["data"]
@@ -1441,23 +1722,30 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
                         rep_s,
                         _,
                     ) in _unpack_self_loop_channels(w_s, nd_u.algebra):
-                        if rep_s == "determinant" or (
-                            isinstance(w_s, tuple) and abs(q_s) > 1
+                        if (
+                            rep_s
+                            in ("determinant", "fundamental", "antifundamental")
+                            or (rep_s is None and abs(q_s) > 1)
                         ):
                             total_2x += mult_s * abs(q_s) * nu_val * lu
                         elif rep_s == "antisymmetric":
-                            total_2x += mult_s * (
+                            total_2x += mult_s * abs(q_s) * (
                                 nu_val * (nu_val - 1) * lu
                                 + nu_val * (nd_u.N - nu_val) * lu
                             )
                         elif rep_s == "symmetric":
-                            total_2x += mult_s * (
+                            total_2x += mult_s * abs(q_s) * (
                                 nu_val * (nu_val + 1) * lu
                                 + nu_val * (nd_u.N - nu_val) * lu
                             )
                         else:
                             total_2x += (
-                                2 * mult_s * nu_val * (nd_u.N - nu_val) * lu
+                                2
+                                * mult_s
+                                * abs(q_s)
+                                * nu_val
+                                * (nd_u.N - nu_val)
+                                * lu
                             )
             for nb in quiver.graph.neighbors(u):
                 if nb == u:
@@ -1467,7 +1755,7 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
                 for mult_e, q_u, q_nb in _unpack_edge_channels(
                     w_e, u, nb, False, nd_nb.is_flavor
                 ):
-                    if nd_nb.is_flavor:
+                    if nd_nb.is_flavor or nb not in comp_set:
                         if nu_val > 0 and nd_nb.N > 0:
                             total_2x += (
                                 mult_e * nd_nb.N * nu_val * abs(q_u * lu_s)
@@ -1483,7 +1771,39 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
                             + nu_val * (nd_nb.N - nv_val) * abs(q_u * lu_s)
                             + (nd_u.N - nu_val) * nv_val * abs(q_nb * lv_s)
                         )
-        return total_2x
+
+        for he in active_hyperedges:
+            he_nodes = he["nodes"]
+            if not any(
+                u_a in comp_set and n_tilde.get(u_a, 0) > 0 for u_a in he_nodes
+            ):
+                continue
+            conv: dict[int, int] = {0: 1}
+            valid_he = True
+            for a, u_a in enumerate(he_nodes):
+                nd_a = quiver.graph.nodes[u_a]["data"]
+                nu_a = n_tilde.get(u_a, 0) if u_a in comp_set else 0
+                lu_a = l_map.get(u_a, 1) if u_a in comp_set else 0
+                leg_ws = _leg_block_weights(
+                    nd_a, he["reps"][a], he["charges"][a], nu_a, lu_a
+                )
+                if not leg_ws:
+                    valid_he = False
+                    break
+                nxt_conv: dict[int, int] = {}
+                for w_acc, c_acc in conv.items():
+                    for w_l, c_l in leg_ws:
+                        nxt_conv[w_acc + w_l] = (
+                            nxt_conv.get(w_acc + w_l, 0) + c_acc * c_l
+                        )
+                conv = nxt_conv
+            if not valid_he:
+                continue
+            sum_abs = sum(abs(w_tot) * cnt for w_tot, cnt in conv.items())
+            m_scale = 0.5 if he["matter"] == "half" else 1.0
+            total_2x += int(he["multiplicity"]) * m_scale * sum_abs
+
+        return int(round(total_2x))
 
     for comp, consistent in components:
         if not all(quiver.graph.nodes[u]["data"].algebra == "U" for u in comp):
@@ -1495,6 +1815,10 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
             for u in comp
             for nb in quiver.graph.neighbors(u)
             if nb != u
+        ) or any(
+            any(u_a in comp_set for u_a in he["nodes"])
+            and any(u_a not in comp_set for u_a in he["nodes"])
+            for he in active_hyperedges
         )
 
         # 1. Single-entry probe on U(N >= 2) nodes carrying a self-loop
@@ -1529,12 +1853,19 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
             for u_leaf in comp:
                 if quiver.graph.nodes[u_leaf]["data"].N != 1:
                     continue
-                gauge_deg = sum(
-                    1
+                nb_in_comp: set[int] = {
+                    nb
                     for nb in quiver.graph.neighbors(u_leaf)
                     if nb != u_leaf and nb in comp_set
-                )
-                if gauge_deg != 1:
+                }
+                for he in active_hyperedges:
+                    if u_leaf in he["nodes"]:
+                        nb_in_comp.update(
+                            u_a
+                            for u_a in he["nodes"]
+                            if u_a != u_leaf and u_a in comp_set
+                        )
+                if len(nb_in_comp) != 1:
                     continue
                 sub_h = [u for u in comp if u != u_leaf]
                 g_sub = math.gcd(
@@ -1552,17 +1883,74 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
     return False
 
 
+def _has_collective_zero_monopole(quiver: Quiver) -> bool:
+    """Detect gauge-nontrivial `2*Delta <= 0` block monopoles on balanced U(N).
+
+    Identifies unframed non-trivially scaled affine or adjoint-unitary
+    components (such as `(2)@` or `k * g^(1)` for `k >= 2`) where all local
+    node excesses satisfy `e_i >= 0` (`classify_quiver == 'Good'`), yet a
+    proper block monopole `(L_u^{N_u / g}, 0^{N_u - N_u / g})` (`g >= 2`) has
+    `2*Delta <= 0` even after decoupling the overall center-of-mass `U(1)`.
+
+    Args:
+        quiver (Quiver): Quiver object to inspect.
+
+    Returns:
+        bool: `True` if a gauge-nontrivial `2*Delta <= 0` block monopole is
+        present, `False` otherwise.
+    """
+    _, signed_int_lacing, components = _compute_gauge_lacing_ratios(quiver)
+    if not components:
+        return False
+    active_hyperedges = [
+        he
+        for he in _get_quiver_hyperedges(quiver)
+        if int(he.get("multiplicity", 1)) > 0
+        and all(
+            quiver.graph.nodes[u_a]["data"].N > 0 for u_a in he.get("nodes", ())
+        )
+    ]
+    for comp, consistent in components:
+        if not consistent or not all(
+            quiver.graph.nodes[u]["data"].algebra == "U"
+            and quiver.graph.nodes[u]["data"].N > 0
+            for u in comp
+        ):
+            continue
+        comp_set = set(comp)
+        comp_has_ext = any(
+            quiver.graph.nodes[nb]["data"].N > 0
+            for u in comp
+            for nb in quiver.graph.neighbors(u)
+            if nb != u and nb not in comp_set
+        ) or any(
+            any(u_a in comp_set for u_a in he["nodes"])
+            and any(u_a not in comp_set for u_a in he["nodes"])
+            for he in active_hyperedges
+        )
+        if comp_has_ext:
+            continue
+        g_all = math.gcd(*(quiver.graph.nodes[u]["data"].N for u in comp))
+        if g_all >= 2 and all(
+            (quiver.graph.nodes[u]["data"].excess_number or 0) == 0
+            for u in comp
+        ):
+            return True
+    return False
+
+
 def classify_quiver(quiver: Quiver) -> str:
     """Classify quiver balance from gauge node excesses and minimal monopoles.
 
     Classes:
-        - `'Good'`: All gauge nodes satisfy e_i >= 0 and no collective or
-          adjoint-unitary center-of-mass monopole hits 2*Delta == 1.
+        - `'Good'`: All gauge nodes satisfy e_i >= 0 (or e_i >= -0.5 for
+          `Spin(2)` / `Pin±(2)`) and no collective or adjoint-unitary
+          center-of-mass monopole hits 2*Delta == 1.
         - `'Ugly'`: No gauge node is bad, and either at least one `U(N)`
           gauge node has e_i == -1, at least one `SU(N)`, `SO(N)`, or
-          `USp(2r)` gauge node has -1 < e_i < 0 (such as e_i == -1/2), or a
-          center-of-mass unitary monopole operator has 2*Delta == 1
-          (Delta == 1/2 free hypermultiplet).
+          `USp(2r)` gauge node has -1 < e_i < 0 (or -1 < e_i < -0.5 for
+          `Spin(2)` / `Pin±(2)`), or a center-of-mass unitary monopole
+          operator has 2*Delta == 1 (Delta == 1/2 free hypermultiplet).
         - `'Bad'`: At least one `U(N)` gauge node has e_i < -1, at least one
           `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, or at
           least one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`)
@@ -1583,6 +1971,16 @@ def classify_quiver(quiver: Quiver) -> str:
             if node_data.algebra in _EXCEPTIONAL_EXCESS_SHIFT:
                 if exc < 0:
                     return "Bad"
+            elif (
+                node_data.algebra == "SO"
+                and node_data.N == 2
+                and getattr(node_data, "global_form", None)
+                in ("Spin", "Pin+", "Pin-")
+            ):
+                if exc <= -1:
+                    return "Bad"
+                if exc < -0.5:
+                    has_ugly = True
             elif node_data.algebra in ("SU", "SO", "USp"):
                 if exc <= -1:
                     return "Bad"

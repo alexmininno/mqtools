@@ -26,15 +26,15 @@
 # excesses read
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_C(Q_{\text{sub}})
-# = \sum_{v \in V_{\text{sub}}^{\text{gauge}}} r_v - \delta_{\text{dec}} \, ,
+# = \sum_{v \in V_{\text{sub}}^{\text{gauge}}} r_v - n_{\text{decouple}} \, ,
 # \qquad
 # e_v(Q_{\text{sub}}) = N_{f,v}(Q_{\text{sub}}) - 2 N_v \, , \tag{1}
 # $$
-# where $\delta_{\text{dec}} \in \{0, 1\}$ subtracts the overall decoupled
-# $\mathfrak{u}(1)$ on unframed unitary components. Because unframed proper
-# subquivers often satisfy $n_H - n_V < 0$, querying `.higgs_dim` emits an
-# `MqtoolsWarning` that can be suppressed via `warn=False` or
-# `with mq.mute_warnings():`.
+# where $n_{\text{decouple}} \in \mathbb{Z}_{\ge 0}$ counts the decoupled
+# overall $\mathfrak{u}(1)$ factors across unframed unitary gauge components.
+# Because unframed proper subquivers often satisfy $n_H - n_V < 0$, querying
+# `.higgs_dim` emits an `MqtoolsWarning` that can be suppressed via
+# `warn=False` or `with mq.mute_warnings():`.
 
 # %%
 import mqtools as mq

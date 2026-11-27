@@ -200,8 +200,8 @@ print("SO(3) loop:", q_so3.excess, "| CB HS:", q_so3.coulomb_hs(order=4))
 ```
 
 ```text
-SU(2) loop: (1, 1, 'symmetric', True) | excess: {0: 2}
-SO(3) loop: {0: 4} | CB HS: 1 + t**2 + 2*t**4
+SU(2) loop: (1, 1, 'symmetric', True) | excess: {0: 3}
+SO(3) loop: {0: 5} | CB HS: 1 + t**2 + 2*t**4
 ```
 
 ---

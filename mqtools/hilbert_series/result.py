@@ -645,7 +645,7 @@ class SeriesResult:
         order: int | float | None = None,
         branch: str | None = None,
         node_fugacities: dict[int, tuple[sp.Symbol, ...]] | None = None,
-        double_charge: bool = False,
+        double_charge: bool | None = None,
         decompositions: list | dict | None = None,
         algebra: str | None = None,
     ) -> None:
@@ -659,62 +659,109 @@ class SeriesResult:
             branch (str | None): Moduli space branch identifier.
             node_fugacities (dict[int, tuple[sp.Symbol, ...]] | None): Mapping
                 from quiver node indices to fugacity symbols.
-            double_charge (bool): Whether monopole R-charge exponents are
-                doubled.
+            double_charge (bool | None): Whether monopole R-charge exponents
+                are doubled.
             decompositions (list | dict | None): Precomputed character
                 decompositions per t-order.
             algebra (str | None): Canonical Lie algebra identifier associated
                 with the series.
+
+        Raises:
+            TypeError: If `expr` is an unrecognized dictionary or non-symbolic
+                container.
+            ValueError: If `expr` is an empty or unparseable symbolic string.
         """
         asc_cache_from_list: list[tuple[int | sp.Rational, sp.Expr]] | None = (
             None
         )
+        dc_explicit = double_charge is not None
+        eff_double_charge = bool(double_charge) if dc_explicit else False
+
+        if isinstance(expr, sp.Dict):
+            expr = dict(expr)
+
         if isinstance(expr, dict):
-            if grading_var is None:
-                grading_var = sp.Symbol(
-                    str(expr.get("grading_var", "t")), positive=True
-                )
-            if fugacities is None and "fugacities" in expr:
-                fugacities = expr["fugacities"]
-            if order is None and "order" in expr:
-                order = expr["order"]
-            if branch is None and "branch" in expr:
-                branch = expr["branch"]
-            if node_fugacities is None and "node_fugacities" in expr:
-                node_fugacities = {
-                    int(k): tuple(
-                        sp.Symbol(str(s), positive=True) for s in v
+            is_serialized_dict = any(
+                k in expr
+                for k in ("coefficients", "hilbert_series", "srepr", "expr")
+            )
+            if is_serialized_dict:
+                if grading_var is None:
+                    grading_var = sp.Symbol(
+                        str(expr.get("grading_var", "t")), positive=True
                     )
-                    for k, v in expr["node_fugacities"].items()
-                }
-            if not double_charge and "double_charge" in expr:
-                double_charge = bool(expr["double_charge"])
-            if algebra is None and "algebra" in expr:
-                algebra = expr["algebra"]
-            if "coefficients" in expr and expr["coefficients"] is not None:
-                expr = list(expr["coefficients"])
-            elif "hilbert_series" in expr and isinstance(
-                expr["hilbert_series"], (list, tuple)
+                if fugacities is None and "fugacities" in expr:
+                    fugacities = expr["fugacities"]
+                if order is None and "order" in expr:
+                    order = expr["order"]
+                if branch is None and "branch" in expr:
+                    branch = expr["branch"]
+                if node_fugacities is None and "node_fugacities" in expr:
+                    node_fugacities = {
+                        int(k): tuple(
+                            sp.Symbol(str(s), positive=True) for s in v
+                        )
+                        for k, v in expr["node_fugacities"].items()
+                    }
+                if not dc_explicit and "double_charge" in expr:
+                    eff_double_charge = bool(expr["double_charge"])
+                    dc_explicit = True
+                if algebra is None and "algebra" in expr:
+                    algebra = expr["algebra"]
+                if "coefficients" in expr and expr["coefficients"] is not None:
+                    expr = list(expr["coefficients"])
+                elif "hilbert_series" in expr and isinstance(
+                    expr["hilbert_series"], (list, tuple)
+                ):
+                    expr = list(expr["hilbert_series"])
+                elif "srepr" in expr and expr["srepr"] is not None:
+                    expr = sp.sympify(expr["srepr"])
+                elif "expr" in expr:
+                    if isinstance(expr["expr"], sp.Basic):
+                        expr = expr["expr"]
+                    else:
+                        raw_str = str(expr["expr"])
+                        loc_syms: dict[str, sp.Symbol] = {}
+                        g_name = (
+                            str(grading_var) if grading_var is not None else "t"
+                        )
+                        loc_syms[g_name] = sp.Symbol(g_name, positive=True)
+                        if isinstance(fugacities, (list, tuple)):
+                            for f_s in fugacities:
+                                loc_syms[str(f_s)] = sp.Symbol(
+                                    str(f_s), positive=True
+                                )
+                        expr = sp.sympify(raw_str, locals=loc_syms)
+            elif all(
+                not isinstance(k, bool)
+                and isinstance(k, (int, float, sp.Integer, sp.Rational))
+                for k in expr
             ):
-                expr = list(expr["hilbert_series"])
-            elif "srepr" in expr and expr["srepr"] is not None:
-                expr = sp.sympify(expr["srepr"])
-            elif "expr" in expr:
-                if isinstance(expr["expr"], sp.Basic):
-                    expr = expr["expr"]
+                if isinstance(grading_var, sp.Symbol):
+                    g_sym_d = grading_var
+                elif isinstance(grading_var, str):
+                    g_sym_d = sp.Symbol(grading_var, positive=True)
                 else:
-                    raw_str = str(expr["expr"])
-                    loc_syms: dict[str, sp.Symbol] = {}
-                    g_name = (
-                        str(grading_var) if grading_var is not None else "t"
+                    g_sym_d = sp.Symbol("t", positive=True)
+                dict_terms: list[sp.Expr] = []
+                for deg_k, raw_v in expr.items():
+                    c_v = (
+                        raw_v.expr if isinstance(raw_v, SeriesResult) else raw_v
                     )
-                    loc_syms[g_name] = sp.Symbol(g_name, positive=True)
-                    if isinstance(fugacities, (list, tuple)):
-                        for f_s in fugacities:
-                            loc_syms[str(f_s)] = sp.Symbol(
-                                str(f_s), positive=True
-                            )
-                    expr = sp.sympify(raw_str, locals=loc_syms)
+                    c_sym_v = sp.sympify(c_v)
+                    if c_sym_v == 0:
+                        continue
+                    d_rat = sp.nsimplify(deg_k, rational=True)
+                    dict_terms.append(
+                        c_sym_v * (g_sym_d**d_rat) if d_rat != 0 else c_sym_v
+                    )
+                expr = sp.Add(*dict_terms) if dict_terms else sp.Integer(0)
+                grading_var = g_sym_d
+            else:
+                raise TypeError(
+                    "Unrecognized dictionary passed to SeriesResult; expected "
+                    "a serialized SeriesResult dict or a {degree: coeff} map."
+                )
 
         if isinstance(expr, SeriesResult):
             if grading_var is None:
@@ -727,8 +774,9 @@ class SeriesResult:
                 branch = expr.branch
             if node_fugacities is None:
                 node_fugacities = expr.node_fugacities
-            if not double_charge:
-                double_charge = expr.double_charge
+            if not dc_explicit:
+                eff_double_charge = expr.double_charge
+                dc_explicit = getattr(expr, "_double_charge_explicit", False)
             if decompositions is None:
                 decompositions = expr._decompositions
             if algebra is None:
@@ -742,7 +790,7 @@ class SeriesResult:
                 g_sym = sp.Symbol(grading_var)
             else:
                 g_sym = sp.Symbol("t")
-            step_half = not bool(double_charge)
+            step_half = not eff_double_charge
             if (
                 step_half
                 and order is not None
@@ -781,7 +829,29 @@ class SeriesResult:
             grading_var = g_sym
             asc_cache_from_list = asc_terms or [(0, sp.Integer(0))]
 
-        self.expr: sp.Expr = sp.sympify(expr)
+        if isinstance(expr, str):
+            s_expr = expr.strip()
+            if not s_expr:
+                raise ValueError(
+                    "Empty expression string passed to SeriesResult."
+                )
+            try:
+                parsed_expr = sp.sympify(s_expr)
+            except (sp.SympifyError, TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Invalid symbolic expression passed to SeriesResult: "
+                    f"{expr!r}"
+                ) from exc
+        else:
+            parsed_expr = sp.sympify(expr)
+        if isinstance(parsed_expr, sp.Dict) or not isinstance(
+            parsed_expr, sp.Expr
+        ):
+            raise TypeError(
+                f"SeriesResult requires a symbolic expression, got "
+                f"{type(parsed_expr).__name__}."
+            )
+        self.expr: sp.Expr = parsed_expr
         self.grading_var: sp.Symbol = _resolve_grading_var(
             self.expr, grading_var
         )
@@ -804,7 +874,8 @@ class SeriesResult:
         self.node_fugacities: dict[int, tuple[sp.Symbol, ...]] = (
             dict(node_fugacities) if node_fugacities is not None else {}
         )
-        self.double_charge: bool = bool(double_charge)
+        self.double_charge: bool = eff_double_charge
+        self._double_charge_explicit: bool = dc_explicit
         self._decompositions = decompositions
         self.algebra: str | None = algebra
         self._asc_terms_cache: (
@@ -863,7 +934,11 @@ class SeriesResult:
             "order": self.order,
             "branch": self.branch,
             "node_fugacities": self.node_fugacities,
-            "double_charge": self.double_charge,
+            "double_charge": (
+                self.double_charge
+                if getattr(self, "_double_charge_explicit", False)
+                else None
+            ),
             "algebra": self.algebra,
         }
         kwargs.update(overrides)
@@ -1160,7 +1235,23 @@ class SeriesResult:
         if deg_rat == 0:
             c0 = expanded.subs(self.grading_var, 0)
             return int(c0) if c0.is_Integer else c0
-        c = expanded.coeff(self.grading_var, deg_rat)
+        if getattr(deg_rat, "is_Integer", False):
+            c = expanded.coeff(self.grading_var, int(deg_rat))
+            return int(c) if c.is_Integer else c
+        acc_terms: list[sp.Expr] = []
+        for term in sp.Add.make_args(expanded):
+            p_dict = term.as_powers_dict()
+            t_exp = sp.nsimplify(p_dict.get(self.grading_var, 0), rational=True)
+            if t_exp == deg_rat:
+                rest_factors = [
+                    b**e
+                    for b, e in p_dict.items()
+                    if b != self.grading_var
+                ]
+                acc_terms.append(
+                    sp.Mul(*rest_factors) if rest_factors else sp.Integer(1)
+                )
+        c = sp.Add(*acc_terms) if acc_terms else sp.Integer(0)
         return int(c) if c.is_Integer else c
 
     def expand(
@@ -1958,6 +2049,8 @@ class SeriesResult:
             or "config" in algebra
             or "algebra" in algebra
         ):
+            if hasattr(algebra, "_require_invertible_torus_map"):
+                algebra._require_invertible_torus_map()
             alg_str = (
                 algebra.get("manifest_algebra")
                 or algebra.get("config")
@@ -2254,7 +2347,7 @@ class SeriesResult:
         self,
         source_fugacities: Any = None,
         target_fugacities: Any = None,
-        depth: int = 2,
+        depth: int = 3,
         nodes: Any = None,
         allow_inverses: bool = False,
         return_all: bool = False,
@@ -2270,8 +2363,8 @@ class SeriesResult:
             source_fugacities (Sequence[sp.Symbol | str] | None, optional):
                 Source fugacity variables. Defaults to `None` (auto-detected).
             target_fugacities (Sequence[sp.Symbol | str] | None, optional):
-                Target simple-root fugacities. Defaults to `None`.
-            depth (int, optional): Search depth (1 to 4). Defaults to `2`.
+                Target fundamental-weight fugacities. Defaults to `None`.
+            depth (int, optional): Search depth (1 to 4). Defaults to `3`.
             nodes (int | Quiver | None, optional): Quiver or node count used to
                 bound flavor rank. Defaults to `None`.
             allow_inverses (bool, optional): Whether to include inverse
@@ -2307,6 +2400,7 @@ class SeriesResult:
         )
 
         from .utils.utils import (
+            _is_valid_free_hyper_char,
             _strip_and_count_free_hypers,
             omega_z2_replace,
         )
@@ -2327,7 +2421,8 @@ class SeriesResult:
             self.order is not None and self.order > 0 and self.expr == 1
         )
         if is_graded_series:
-            if power is None and not self.double_charge:
+            dc_explicit = getattr(self, "_double_charge_explicit", False)
+            if power is None and not self.double_charge and not dc_explicit:
                 c_deg = self[deg]
                 is_scalar_c = (
                     not is_osp
@@ -2356,18 +2451,33 @@ class SeriesResult:
                         self[alt_deg] != 0
                         and _cartan_constant_term(self[alt_deg]) > 0
                     ):
+                        from mqtools.utils import _emit_user_warning
+
+                        _emit_user_warning(
+                            "No spin-1 currents found at t^1; falling back to "
+                            "t^2 assuming doubled R-charge grading (pass "
+                            "double_charge=True or power=2 explicitly to "
+                            "silence this warning).",
+                            warn=warn,
+                            stacklevel=2,
+                        )
                         deg = alt_deg
 
+            eff_double = self.double_charge or (
+                not dc_explicit and power is None and deg == 2
+            )
+            spin1_deg = sp.Integer(2) if eff_double else sp.Integer(1)
             half_deg = (
-                sp.Integer(1)
-                if deg == 2
-                else (sp.Rational(1, 2) if deg == 1 else None)
+                (sp.Integer(1) if eff_double else sp.Rational(1, 2))
+                if deg == spin1_deg
+                else None
             )
             work_self = self
             if (
                 half_deg is not None
                 and self[0] in (0, 1)
                 and self[half_deg] != 0
+                and _is_valid_free_hyper_char(self[half_deg], self.grading_var)
             ):
                 (
                     hs_int,

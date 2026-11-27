@@ -275,12 +275,10 @@ hs_hb_o2_usp4  # noqa: B018
 # For an exceptional gauge algebra $\mathfrak{g} \in \{\mathfrak{g}_2,
 # \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8\}$, the
 # Coulomb-branch monopole sum runs over dominant coweights $m \in
-# P^\vee_+(\mathfrak{g})$ weighted by the Weyl orbit cardinality and residual
-# Casimir factors,
+# P^\vee_+(\mathfrak{g})$ dressed by the residual gauge Casimir factors,
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t) = \sum_{m \in P^\vee_+(\mathfrak{g})}
-# \frac{|\mathcal{W}_{\mathfrak{g}}|}{|\mathcal{W}_H(m)|} \,
-# P_{\mathfrak{g}}(t; m) \, t^{2\Delta(m)} \, , \tag{7}
+# P_{\mathfrak{g}}(t; m) \, t^{\Delta(m)} \, , \tag{7}
 # $$
 # whereas `higgs_hs` integrates the fundamental weight-space plethystic
 # exponential against the positive-root Haar measure of $\mathfrak{g}$.

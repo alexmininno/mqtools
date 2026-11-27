@@ -57,6 +57,45 @@ def _algebra_total_rank(algebra: Any) -> int | None:
     return None
 
 
+def _is_valid_free_hyper_char(
+    poly_expr: Any, grading_var: sp.Symbol | None = None
+) -> bool:
+    """Check whether `poly_expr` is an admissible spin-1/2 free-hyper character.
+
+    Each decoupled free hypermultiplet contributes two complex scalar
+    half-hypers, so a physical spin-1/2 character must expand to a Laurent
+    polynomial with strictly positive integer coefficients summing to an even
+    integer `>= 2`.
+
+    Args:
+        poly_expr (Any): Candidate coefficient at `t^{1/2}` (or `t^1` when
+            `double_charge=True`).
+        grading_var (sp.Symbol | None, optional): Grading variable excluded from
+            fugacity evaluation. Defaults to None.
+
+    Returns:
+        bool: True if `poly_expr` has positive integer coefficients with even
+        total dimension `>= 2`.
+    """
+    raw = poly_expr.expr if isinstance(poly_expr, SeriesResult) else poly_expr
+    poly = sp.expand(sp.sympify(raw))
+    if poly == 0:
+        return False
+    if any(
+        s.name in ("w", "omega") for s in getattr(poly, "free_symbols", set())
+    ):
+        poly = sp.expand(omega_z2_replace(poly).expr)
+    total_dim = 0
+    for term in sp.Add.make_args(poly):
+        coeff, rest = term.as_coeff_Mul()
+        if not coeff.is_Integer or int(coeff) <= 0:
+            return False
+        if grading_var is not None and rest.has(grading_var):
+            return False
+        total_dim += int(coeff)
+    return total_dim >= 2 and total_dim % 2 == 0
+
+
 def _strip_and_count_free_hypers(
     sr: SeriesResult,
     half_deg: int | sp.Rational | None = None,
@@ -284,6 +323,8 @@ def rewrite_in_fugacities(
     # Resolve fugacity_map if an identify_algebra dict or algebra name string
     actual_map: dict[Any, Any] = {}
     if isinstance(fugacity_map, dict):
+        if hasattr(fugacity_map, "_require_invertible_torus_map"):
+            fugacity_map._require_invertible_torus_map()
         if (
             "manifest_algebra" in fugacity_map
             or "config" in fugacity_map
@@ -319,7 +360,11 @@ def rewrite_in_fugacities(
                         free_half_deg = h_deg
                         is_pl_free = False
                         raw_series = sr_int.expr
-                    elif sr_in[0] in (0, 1) and sr_in[h_deg] != 0:
+                    elif (
+                        sr_in[0] in (0, 1)
+                        and sr_in[h_deg] != 0
+                        and _is_valid_free_hyper_char(sr_in[h_deg], g_var)
+                    ):
                         (
                             sr_int,
                             n_free_hypers,

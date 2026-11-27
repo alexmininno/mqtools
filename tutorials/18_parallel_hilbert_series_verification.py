@@ -17,7 +17,7 @@
 # gauge-inequivalent magnetic fluxes $m \in \Gamma_{G^\vee} / \mathcal{W}_G$,
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t, z) = \sum_{m \in \Gamma_{G^\vee} / \mathcal{W}_G}
-# z^{J(m)} \, P_G(t; m) \, t^{2\Delta(m)} \, , \tag{1}
+# z^{J(m)} \, P_G(t; m) \, t^{\Delta(m)} \, , \tag{1}
 # $$
 # while unified dispatchers (`branch="coulomb"`, `"higgs"`, `"both"`, and
 # `as_list=True`) forward `num_cpus` to the monopole engine without altering
@@ -183,8 +183,10 @@ hs_os_ref_4  # noqa: B018
 # evaluates a conditional transfer series $Z_b(t, z_b \mid m_{v_c})$ recombined
 # at the hub via
 # $$
-# \mathrm{HS}_{\mathcal{C}}(t, z) = \sum_{m_{v_c} \in \Gamma_{v_c}}
-# z_{v_c}^{m_{v_c}} P_{v_c}(t; m_{v_c}) t^{2\Delta_{\text{loc}}(m_{v_c})}
+# \mathrm{HS}_{\mathcal{C}}(t, z) =
+# \sum_{m_{v_c} \in \Gamma_{G_{v_c}^\vee} / \mathcal{W}_{G_{v_c}}}
+# z_{v_c}^{J_{v_c}(m_{v_c})} P_{G_{v_c}}(t; m_{v_c})
+# t^{\Delta_{\text{loc}}(v_c, m_{v_c})}
 # \prod_{b} Z_b(t, z_b \mid m_{v_c}) \, , \tag{4}
 # $$
 # using either Phase-1 leaf-peeling DP (`force_dfs=False`) or 3-level

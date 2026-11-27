@@ -374,6 +374,7 @@ def _draw_self_loop(
     edge_color: str = "black",
     edge_width: float = 1.5,
     font_size: int = 10,
+    algebra: str | None = None,
 ) -> tuple[float, float]:
     """Draw a compact physical-point circular self-loop hugging a node rim.
 
@@ -393,11 +394,15 @@ def _draw_self_loop(
         edge_width (float): Stroke width of the loop arc in points. Defaults to
             `1.5`.
         font_size (int): Font size for loop multiplicity text. Defaults to `10`.
+        algebra (str | None, optional): Host node algebra used to unpack and
+            format representation channels. Defaults to `None`.
 
     Returns:
         tuple[float, float]: Physical `(radial_reach_pt, half_width_pt)` from
         the node center for anti-clipping viewport padding.
     """
+    from .physics import _unpack_self_loop_channels
+
     x_u, y_u = float(pos_xy[0]), float(pos_xy[1])
     r_node = max(0.5 * math.sqrt(max(float(node_area), 16.0)), 2.0)
     r_loop = 0.62 * scale * r_node
@@ -440,48 +445,69 @@ def _draw_self_loop(
     ax.add_patch(patch)
 
     label_extra_pt = 0.0
-    if weight not in (1, (1, 1), (1, 1, 1)):
-        if isinstance(weight, tuple):
-            if weight and all(isinstance(c, tuple) for c in weight):
-                parts: list[str] = []
-                for c in weight:
-                    if len(c) >= 4 and isinstance(c[3], str):
-                        sr = {
-                            "adjoint": "adj",
-                            "antisymmetric": "asym",
-                            "symmetric": "sym",
-                            "determinant": "det",
-                        }.get(c[3], c[3])
-                        parts.append(f"{c[0]}x{sr}" if c[0] > 1 else sr)
-                    elif len(c) == 3:
-                        parts.append(
-                            f"{c[0]}x({c[1]},{c[2]})"
-                            if c[0] > 1
-                            else f"({c[1]},{c[2]})"
-                        )
+    channels = [
+        ch for ch in _unpack_self_loop_channels(weight, algebra) if ch[0] > 0
+    ]
+    w_str = ""
+    if channels:
+        short_map = {
+            "adjoint": "adj",
+            "antisymmetric": "asym",
+            "symmetric": "sym",
+            "determinant": "det",
+            "fundamental": "fund",
+            "antifundamental": "antifund",
+        }
+        default_rep = "antisymmetric" if algebra == "USp" else "adjoint"
+        if len(channels) == 1:
+            m0, q0, r0, tr0 = channels[0]
+            is_plain_default = (
+                m0 == 1
+                and abs(q0) == 1
+                and not tr0
+                and r0 is None
+            )
+            if not is_plain_default:
+                if r0 is None and abs(q0) == 1:
+                    w_str = str(m0)
+                elif r0 is None:
+                    w_str = (
+                        f"{m0}x({q0},{q0})" if m0 > 1 else f"{q0},{q0}"
+                    )
+                else:
+                    sr0 = short_map.get(r0, r0)
+                    if tr0:
+                        sr0 += "(tr)"
+                    if abs(q0) != 1:
+                        sr0 += f"(q={q0})"
+                    if m0 > 1:
+                        w_str = f"{m0}x{sr0}"
+                    elif r0 == default_rep and not tr0 and abs(q0) == 1:
+                        w_str = sr0
                     else:
-                        parts.append(str(c))
-                w_str = "+".join(parts)
-            elif len(weight) >= 4 and isinstance(weight[3], str):
-                short_rep = {
-                    "adjoint": "adj",
-                    "antisymmetric": "asym",
-                    "symmetric": "sym",
-                    "determinant": "det",
-                }.get(weight[3], weight[3])
-                w_str = (
-                    f"{weight[0]}x{short_rep}" if weight[0] > 1 else short_rep
-                )
-            elif len(weight) == 3:
-                w_str = (
-                    f"{weight[0]}x({weight[1]},{weight[2]})"
-                    if weight[0] > 1
-                    else f"{weight[1]},{weight[2]}"
-                )
-            else:
-                w_str = f"{weight[0]},{weight[1]}"
+                        w_str = sr0
         else:
-            w_str = str(weight)
+            parts: list[str] = []
+            for mc, qc, rc, trc in channels:
+                if rc is None and abs(qc) == 1:
+                    sr_c = "asym" if algebra == "USp" else "adj"
+                    if trc:
+                        sr_c += "(tr)"
+                    parts.append(f"{mc}x{sr_c}" if mc > 1 else sr_c)
+                elif rc is None:
+                    parts.append(
+                        f"{mc}x({qc},{qc})" if mc > 1 else f"({qc},{qc})"
+                    )
+                else:
+                    sr_c = short_map.get(rc, rc)
+                    if trc:
+                        sr_c += "(tr)"
+                    if abs(qc) != 1:
+                        sr_c += f"(q={qc})"
+                    parts.append(f"{mc}x{sr_c}" if mc > 1 else sr_c)
+            w_str = "+".join(parts)
+
+    if w_str:
         eff_fs = max(font_size - 1, 6)
         lbl_dist = d_center + r_loop + 0.55 * eff_fs + 2.0
         ax.annotate(
@@ -653,15 +679,40 @@ def _resolve_quiver_layout(
         )
         if is_linear_gauge:
             return _compute_tikz_positions(quiver, scale=1.0)
-        raw = nx.kamada_kawai_layout(simple_g)
+        raw = nx.kamada_kawai_layout(simple_g, weight=None)
         return {int(k): (float(v[0]), float(v[1])) for k, v in raw.items()}
 
     if mode == "kamada_kawai":
-        raw = nx.kamada_kawai_layout(simple_g)
+        raw = nx.kamada_kawai_layout(simple_g, weight=None)
     elif mode == "spring":
-        raw = nx.spring_layout(simple_g, seed=layout_seed)
+        raw = nx.spring_layout(simple_g, seed=layout_seed, weight=None)
     elif mode == "spectral":
-        raw = nx.spectral_layout(simple_g)
+        if not nx.is_connected(simple_g):
+            pos_out: dict[int, tuple[float, float]] = {}
+            x_cursor = 0.0
+            for comp in sorted(nx.connected_components(simple_g), key=min):
+                c_nodes = sorted(comp)
+                if len(c_nodes) == 1:
+                    pos_out[c_nodes[0]] = (x_cursor, 0.0)
+                    x_cursor += 1.5
+                elif len(c_nodes) == 2:
+                    pos_out[c_nodes[0]] = (x_cursor, 0.0)
+                    pos_out[c_nodes[1]] = (x_cursor + 1.0, 0.0)
+                    x_cursor += 2.5
+                else:
+                    sub_raw = nx.spectral_layout(
+                        simple_g.subgraph(c_nodes), weight=None
+                    )
+                    xs = [float(sub_raw[n][0]) for n in c_nodes]
+                    min_x, max_x = min(xs), max(xs)
+                    span = max(max_x - min_x, 1.0)
+                    for n in c_nodes:
+                        nx_x = (float(sub_raw[n][0]) - min_x) + x_cursor
+                        nx_y = float(sub_raw[n][1])
+                        pos_out[int(n)] = (nx_x, nx_y)
+                    x_cursor += span + 1.5
+            return pos_out
+        raw = nx.spectral_layout(simple_g, weight=None)
     elif mode == "circular":
         raw = nx.circular_layout(simple_g)
     else:
@@ -917,6 +968,16 @@ def plot_quiver(
             plt.close(fig)
         return fig if return_fig else None
 
+    lbl_mode = label.strip()
+    if lbl_mode in ("excess", "excess_number"):
+        from .physics import compute_excess
+
+        compute_excess(quiver)
+    elif lbl_mode == "cluster":
+        from .analysis import compute_connection
+
+        compute_connection(quiver)
+
     labels = {
         i: _format_node_plot_label(i, data["data"], label)
         for i, data in quiver.graph.nodes(data=True)
@@ -1115,6 +1176,7 @@ def plot_quiver(
                 edge_color=edge_hex,
                 edge_width=edge_width,
                 font_size=font_size,
+                algebra=quiver.graph.nodes[u]["data"].algebra,
             )
             loop_extents.append((pos[u], theta_u, reach_pt, hw_pt, r_node_pt))
 
@@ -1159,15 +1221,31 @@ def plot_quiver(
             edge_labels[(u, v)] = w
 
     if edge_labels:
-        elbl_artists = nx.draw_networkx_edge_labels(
-            quiver.graph,
-            pos,
-            edge_labels=edge_labels,
-            ax=ax,
-            font_size=font_size,
-        )
-        for txt in elbl_artists.values():
-            txt.set_zorder(4)
+        non_deg_labels: dict[tuple[int, int], Any] = {}
+        for (u_e, v_e), lbl_val in edge_labels.items():
+            pu, pv = pos[u_e], pos[v_e]
+            if math.hypot(pu[0] - pv[0], pu[1] - pv[1]) < 1e-7:
+                ax.text(
+                    pu[0],
+                    pu[1],
+                    str(lbl_val),
+                    fontsize=font_size,
+                    ha="center",
+                    va="center",
+                    zorder=4,
+                )
+            else:
+                non_deg_labels[(u_e, v_e)] = lbl_val
+        if non_deg_labels:
+            elbl_artists = nx.draw_networkx_edge_labels(
+                quiver.graph,
+                pos,
+                edge_labels=non_deg_labels,
+                ax=ax,
+                font_size=font_size,
+            )
+            for txt in elbl_artists.values():
+                txt.set_zorder(4)
 
     should_show_legend = (
         show_legend

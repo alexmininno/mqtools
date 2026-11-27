@@ -142,6 +142,10 @@ def _resolve_algebra_family_and_rank(
 
     Returns:
         tuple[str, int, str]: Normalized `(family, rank_int, irrep_str)`.
+
+    Raises:
+        ValueError: If `algebra` is a multi-factor composite direct sum without
+            a single simple Dynkin highest weight.
     """
     eff_irrep = irrep
     eff_rank = rank
@@ -161,7 +165,15 @@ def _resolve_algebra_family_and_rank(
         if can == "U1":
             return "U", 0, eff_irrep
         if " + " in can:
-            non_u1 = [p.strip() for p in can.split(" + ") if p.strip() != "U1"]
+            parts = [p.strip() for p in can.split(" + ") if p.strip()]
+            non_u1 = [p for p in parts if p != "U1"]
+            if len(non_u1) > 1 or (
+                len(non_u1) == 1 and parts != [non_u1[0], "U1"]
+            ):
+                raise ValueError(
+                    f"Composite direct-sum algebra {algebra!r} ({can!r}) does "
+                    "not have a single simple Dynkin highest weight."
+                )
             if not non_u1:
                 return "U", 0, eff_irrep
             can = non_u1[0]
@@ -186,8 +198,18 @@ def _resolve_algebra_family_and_rank(
 
     can = canonicalize_algebra(alg_clean)
     if " + " in can:
-        non_u1 = [p.strip() for p in can.split(" + ") if p.strip() != "U1"]
+        parts = [p.strip() for p in can.split(" + ") if p.strip()]
+        non_u1 = [p for p in parts if p != "U1"]
+        if len(non_u1) > 1 or (
+            len(non_u1) == 1 and parts != [non_u1[0], "U1"]
+        ):
+            raise ValueError(
+                f"Composite direct-sum algebra {algebra!r} ({can!r}) does not "
+                "have a single simple Dynkin highest weight."
+            )
         can = non_u1[0] if non_u1 else "U1"
+        if can != "U1":
+            rk_int = int(can[1:])
     if can == "A0":
         return "A", 0, eff_irrep
     if can == "U1":
@@ -246,6 +268,12 @@ def get_dynkin(
         return [0] if is_adj else [1]
 
     if is_adj:
+        if alg_str == "D2":
+            raise ValueError(
+                "The adjoint representation of D2 (SO(4) ~= SU(2) x SU(2)) is "
+                "reducible ([2, 0] + [0, 2]) and has no single Dynkin highest "
+                "weight; use adjoint_character('D2') instead."
+            )
         return list(adjoint_highest_weight(alg_str, slansky=slansky))
 
     # Build fundamental (defining vector) representation in Bourbaki
@@ -841,6 +869,14 @@ def _eval_bifund_leg(
 
     # Semisimple endpoint
     if isinstance(highest_weight, str):
+        hw_low = highest_weight.strip().lower()
+        if alg_str == "D2" and hw_low in ("adjoint", "adj"):
+            c_left = irrep_character("D2", [2, 0], fugs, slansky=slansky)
+            c_right = irrep_character("D2", [0, 2], fugs, slansky=slansky)
+            res_d2 = SeriesResult(
+                sp.expand(c_left.expr + c_right.expr), fugacities=sym_list
+            )
+            return res_d2, res_d2, sym_list
         alg_for_dyn = "B1" if is_b1 else alg_str
         hw_list = get_dynkin(alg_for_dyn, irrep=highest_weight, slansky=slansky)
     elif isinstance(highest_weight, Mapping):

@@ -8,7 +8,7 @@ This guide covers the symbolic Lie algebra and representation engine in `mqtools
 
 ### 1.1 Canonicalizing Physics Group & Algebra Identifiers
 
-Every finite-dimensional simple complex Lie algebra $\mathfrak{g}$ belongs to one of the four classical infinite families ($A_r, B_r, C_r, D_r$) or five exceptional series ($E_6, E_7, E_8, F_4, G_2$). [`canonicalize_algebra`](../reference/lie_algebras.md#mqtools.canonicalize_algebra) maps standard physics identifiers (`"SU(N)"`, `"SO(N)"`, `"USp(2N)"`, `"Sp(2N)"`) to their canonical Cartan--Killing labels while enforcing low-rank coincidences ($B_1 \cong C_1 \cong A_1$, $D_2 \cong A_1 \oplus A_1$, $C_2 \cong B_2$, $D_3 \cong A_3$).
+Every finite-dimensional simple complex Lie algebra $\mathfrak{g}$ belongs to one of the four classical infinite families ($A_r, B_r, C_r, D_r$) or five exceptional series ($E_6, E_7, E_8, F_4, G_2$). [`canonicalize_algebra`](../reference/lie_algebras.md#mqtools.canonicalize_algebra) maps standard physics identifiers (`"SU(N)"`, `"SO(N)"`, `"USp(2N)"`, `"Sp(2N)"`, and direct sums separated by `"+"` or `"x"`) to their canonical Cartan--Killing labels while normalizing rank-0/rank-1 coincidences ($B_1 \cong C_1 \cong A_1$, $D_1 \cong \mathfrak{so}(2) \to \mathrm{U}_1$, and $\mathrm{SU}(1), \mathrm{SO}(1) \to A_0$) and preserving `"C2"`, `"D2"` ($\mathfrak{so}(4)$), and `"D3"` ($\mathfrak{so}(6)$).
 
 ```python
 import mqtools as mq
@@ -53,20 +53,20 @@ print(
 )
 print(
     "Semisimple candidates for dim = 21:",
-    mq.find_lie_algebras_by_dimension(21, max_factors=2),
+    mq.find_lie_algebras_by_dimension(21, max_factors=3),
 )
 ```
 
 ```text
 Simple candidates for dim = 78:     ['B6', 'C6', 'E6']
-Semisimple candidates for dim = 21: ['B3', 'C3', 'A3 + D2', 'D2 + D3']
+Semisimple candidates for dim = 21: ['B3', 'C3', 'A1 + A1 + A3', 'A1 + A2 + B2']
 ```
 
 ---
 
 ## 2. Root Systems, Cartan Matrices & Dynkin Conventions
 
-[`RootSpace`](../reference/lie_algebras.md#mqtools.RootSpace) stores the Cartan matrix $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$, exact rational inverse $A^{-1}$, positive roots $\Phi^+$, and symmetric quadratic form $G = A^{-1} D_{\text{int}}$.
+[`RootSpace`](../reference/lie_algebras.md#mqtools.RootSpace) stores the Cartan matrix $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$, floating-point inverse `cartan_matrix_inv`, positive roots $\Phi^+$, and integer symmetrizing diagonal `D_int` defining the exact rational quadratic form $G = A^{-1} D_{\text{int}}$ on [`Representation`](../reference/lie_algebras.md#mqtools.Representation).
 
 ### 2.1 `RootSpace` Cartan Data & Bourbaki vs. Slansky Numbering
 

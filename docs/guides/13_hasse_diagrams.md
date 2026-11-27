@@ -125,8 +125,8 @@ print(
 ```
 
 ```text
-E6^(1) k=2 DeformerDiagram: theories=16, transitions=40
-Minimal IR sinks: [10] | conserved dim_HB=[1]
+E6^(1) k=2 DeformerDiagram: theories=9, transitions=20
+Minimal IR sinks: [4] | conserved dim_HB=[1]
 ```
 
 > **Heuristics & Diagnostic Warnings (`identify_nilpotent_orbit` and `DeformerDiagram`)**:

@@ -644,6 +644,16 @@ def _warn_quiver_quality(
                     if alg in ("G2", "F4", "E6", "E7", "E8"):
                         if exc < 0 and len(bad_nodes) < max_report:
                             bad_nodes.append((i, exc))
+                    elif (
+                        alg == "SO"
+                        and node_data.N == 2
+                        and getattr(node_data, "global_form", None)
+                        in ("Spin", "Pin+", "Pin-")
+                    ):
+                        if exc <= -1 and len(bad_nodes) < max_report:
+                            bad_nodes.append((i, exc))
+                        elif -1 < exc < -0.5 and len(ugly_nodes) < max_report:
+                            ugly_nodes.append((i, exc))
                     elif alg in ("SU", "SO", "USp"):
                         if exc <= -1 and len(bad_nodes) < max_report:
                             bad_nodes.append((i, exc))
@@ -677,6 +687,17 @@ def _warn_quiver_quality(
                     )
                 )
                 _emit_user_warning(msg, warn=warn, stacklevel=stacklevel)
+        elif quality == "Good" and warn:
+            from mqtools.physics import _has_collective_zero_monopole
+
+            if _has_collective_zero_monopole(quiver):
+                _emit_user_warning(
+                    "Quiver contains gauge-nontrivial Delta=0 block monopoles "
+                    "(e.g. scaled affine k >= 2 or unframed U(N>=2)@); "
+                    "monopole sum has c_0 > 1. Proceeding...",
+                    warn=warn,
+                    stacklevel=stacklevel,
+                )
     except (AttributeError, KeyError, ValueError, TypeError):
         pass
     return quality
@@ -1410,14 +1431,26 @@ def _evaluate_hs_coulomb(
     if is_branch_eval and quiver.graph.nodes[cut_vertex]["data"].is_flavor:
         raise ValueError("Cut vertex cannot be a flavor node")
 
+    auto_dec_nodes: list[int] = []
     if decoupling_node is None:
-        decoupling_node = (
-            _select_auto_decoupling_node(quiver)
-            if (is_fixed_charge or _has_decoupled_u1(quiver))
-            else False
-        )
+        if not is_fixed_charge and _has_decoupled_u1(quiver):
+            from .utils import _select_decoupling_nodes_per_component
+
+            auto_dec_nodes = _select_decoupling_nodes_per_component(quiver)
+            decoupling_node = auto_dec_nodes[0] if auto_dec_nodes else False
+        elif is_fixed_charge:
+            decoupling_node = _select_auto_decoupling_node(quiver)
+        else:
+            decoupling_node = False
     elif decoupling_node is True:
-        decoupling_node = _select_auto_decoupling_node(quiver)
+        from .utils import _select_decoupling_nodes_per_component
+
+        auto_dec_nodes = _select_decoupling_nodes_per_component(quiver)
+        decoupling_node = (
+            auto_dec_nodes[0]
+            if auto_dec_nodes
+            else _select_auto_decoupling_node(quiver)
+        )
     elif (
         not is_branch_eval
         and not is_fixed_charge
@@ -1494,13 +1527,17 @@ def _evaluate_hs_coulomb(
 
     num_nodes = len(gauge_nodes)
 
-    node_to_fix = -1
-    if (
+    fix_node_indices: set[int] = set()
+    if len(auto_dec_nodes) > 1:
+        for dn in auto_dec_nodes:
+            if dn in gauge_nodes:
+                fix_node_indices.add(gauge_nodes.index(dn))
+    elif (
         isinstance(decoupling_node, int)
         and not isinstance(decoupling_node, bool)
         and decoupling_node in gauge_nodes
     ):
-        node_to_fix = gauge_nodes.index(decoupling_node)
+        fix_node_indices.add(gauge_nodes.index(decoupling_node))
 
     if is_branch_eval and isinstance(half_integer, frozenset):
         shift_mask = set(half_integer)
@@ -1626,7 +1663,7 @@ def _evaluate_hs_coulomb(
         mf_u = max_flux_map.get(u, 0)
         n_val = getattr(node_u, "N", 2 * rank) if algebra == "SO" else None
         u_in_cc = u in cc_set
-        is_fix_node = node_to_fix != -1 and i == node_to_fix
+        is_fix_node = i in fix_node_indices
         eff_gf = (
             "O+"
             if (u_in_cc and algebra in ("SO", "O"))

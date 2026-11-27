@@ -325,7 +325,11 @@ def _resolve_dynkin_input(
             eff_twist = parsed_tw
             s = re.sub(r"\^\(\s*\d+\s*\)", "", s)
         canon = canonicalize_algebra(s)
-        use_slansky = bool(slansky) if slansky is not None else False
+        use_slansky = (
+            False
+            if (is_affine and eff_twist > 1)
+            else (bool(slansky) if slansky is not None else False)
+        )
         eff_w = tuple(int(v) for v in weights) if weights is not None else None
         return canon, is_affine, eff_twist, use_slansky, eff_w, default_tag
 
@@ -965,7 +969,15 @@ def plot_dynkin(
         slansky=slansky,
         weights=weights,
     )
-    comps = [c.strip() for c in canon_alg.split("+") if c.strip()]
+    comps = [
+        c.strip()
+        for c in canon_alg.split("+")
+        if c.strip() and c.strip() != "A0"
+    ]
+    if not comps:
+        raise ValueError(
+            "Trivial rank-0 algebra 'A0' has no Dynkin nodes to plot."
+        )
     if is_affine and eff_twist != 1 and len(comps) != 1:
         raise ValueError(
             "Twisted affine Dynkin diagrams (twist > 1) are defined only for "
@@ -1587,7 +1599,7 @@ def plot_dynkins(
             base_lbl = f"{c_alg}^({c_tw})" if c_aff else c_alg
             if tag:
                 base_lbl = f"{base_lbl} ({tag})"
-            if c_sl:
+            if c_sl and not (c_aff and c_tw > 1):
                 base_lbl = f"{base_lbl} [Slansky]"
             p_title = base_lbl
 
@@ -2547,6 +2559,10 @@ def plot_weights(
 
     Returns:
         Figure | None: Matplotlib `Figure` when `return_fig=True`, else `None`.
+
+    Raises:
+        ValueError: If the target representation has rank `0` or an empty
+            weight system.
     """
     if filename is None and save_to is not None:
         filename = save_to
@@ -2558,6 +2574,10 @@ def plot_weights(
     rs, weight_map, hw_set, dom_list, rep_tag = _coerce_weight_system_target(
         rep_or_algebra, highest_weight, slansky=slansky
     )
+    if rs.rank == 0 or not weight_map:
+        raise ValueError(
+            "plot_weights requires a non-empty representation of rank >= 1."
+        )
     b_mat, w_mat = _euclidean_root_basis(rs)
     r = rs.rank
 

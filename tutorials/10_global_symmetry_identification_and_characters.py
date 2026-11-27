@@ -13,23 +13,24 @@
 #
 # ## 1. Weyl Characters and Composite Character Builders
 #
-# In the simple-root fugacity basis $y_i = e^{\alpha_i}$, the character
+# In the fundamental-weight fugacity basis $y_i = e^{\omega_i}$, the character
 # $\chi_\Lambda(\mathbf{y})$ of an irreducible representation $R_\Lambda$ with
 # highest weight $\Lambda = (\lambda_1, \dots, \lambda_r)$ and the adjoint
 # character $\chi_{\text{adj}}(\mathbf{y})$ take the form
 # $$
 # \chi_\Lambda(\mathbf{y}) = \sum_{\mu \in \Omega(\Lambda)}
-# \operatorname{mult}_\Lambda(\mu) \prod_{i=1}^r
-# y_i^{(\mathbf{A}^{-1}\mu)_i} \, , \qquad
+# \operatorname{mult}_\Lambda(\mu) \prod_{i=1}^r y_i^{\mu_i} \, , \qquad
 # \chi_{\text{adj}}(\mathbf{y}) = r + \sum_{\alpha \in \Delta}
-# \prod_{i=1}^r y_i^{\alpha_i} \, ,
+# \prod_{i=1}^r y_i^{\langle \alpha, \alpha_i^\vee \rangle} \, ,
 # \tag{1}
 # $$
-# where $\Omega(\Lambda)$ denotes the weight system of $R_\Lambda$,
-# $\operatorname{mult}_\Lambda(\mu)$ is the Freudenthal multiplicity, and
-# $\mathbf{A}$ is the Cartan matrix of $\mathfrak{g}_F$. `irrep_character`,
-# `adjoint_character`, and `make_character` evaluate single, linear-combination,
-# and candidate-list characters as symbolic `SeriesResult` objects.
+# where $\Omega(\Lambda)$ denotes the weight system of $R_\Lambda$ in integer
+# Dynkin coordinates $\mu_i$, $\operatorname{mult}_\Lambda(\mu)$ is the
+# Freudenthal multiplicity, and $\langle \alpha, \alpha_i^\vee \rangle =
+# (\mathbf{A}\mathbf{n}_\alpha)_i$ are the Dynkin labels of each root
+# $\alpha \in \Delta$. `irrep_character`, `adjoint_character`, and
+# `make_character` evaluate single, linear-combination, and candidate-list
+# characters as symbolic `SeriesResult` objects.
 
 # %%
 import mqtools
@@ -144,7 +145,7 @@ match_comp  # noqa: B018
 #
 # When diagram folding or discrete gauging leaves fewer active fugacities than
 # $\operatorname{rank}(\mathfrak{g}_F)$, Depth 3 runs a bounded breadth-first
-# search ($\le 45$ visited subalgebra nodes, depth $\le 5$) over maximal
+# search ($\le 64$ visited subalgebra nodes, depth $\le 5$) over maximal
 # regular and special embeddings. When no quiver topology is supplied
 # (`nodes=None`), Depth 4 performs a blind scan over all reductive Lie algebras
 # matching the fugacity rank and spin-$1$ constant term (`return_all=True`).

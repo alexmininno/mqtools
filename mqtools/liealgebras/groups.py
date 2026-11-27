@@ -610,7 +610,13 @@ class LieGroupCenter:
             w_tup = tuple(int(x) for x in weight.highest_weight)
         elif isinstance(weight, HighestWeight):
             w_sl = (
-                bool(getattr(weight, "_slansky", self.slansky))
+                bool(
+                    getattr(
+                        weight,
+                        "slansky",
+                        getattr(weight, "_slansky", self.slansky),
+                    )
+                )
                 if slansky is None
                 else bool(slansky)
             )
@@ -1134,6 +1140,17 @@ def _parse_global_group_string(
         cnt = LieGroupCenter(alg_part, slansky=slansky)
         return cnt, cnt.elements, None
 
+    m_suffix = re.match(
+        r"^(.+?)_(sc|simply_connected|ad|adj|adjoint)$", s, re.IGNORECASE
+    )
+    if m_suffix:
+        alg_part = m_suffix.group(1).strip()
+        mode_part = m_suffix.group(2).lower()
+        cnt = LieGroupCenter(alg_part, slansky=slansky)
+        if mode_part in ("sc", "simply_connected"):
+            return cnt, (cnt.identity,), None
+        return cnt, cnt.elements, None
+
     # Fallback: canonical Cartan string -> simply-connected cover G_sc
     cnt = LieGroupCenter(s, slansky=slansky)
     return cnt, (cnt.identity,), None
@@ -1322,7 +1339,7 @@ class GlobalLieGroup:
 
         if isinstance(rep, RepSum):
             rs_sl = (
-                getattr(rep.root_space, "slansky", self.slansky)
+                getattr(rep.root_space, "slansky", None)
                 if slansky is None
                 else bool(slansky)
             )
@@ -1331,15 +1348,16 @@ class GlobalLieGroup:
                 for hw, mult in rep.items()
                 if mult != 0
             )
-        use_sl = self.slansky if slansky is None else bool(slansky)
         if isinstance(rep, (str, int)):
-            rep_obj = Representation(self.algebra, rep, slansky=use_sl)
-            target_w: Any = rep_obj
+            use_sl = self.slansky if slansky is None else bool(slansky)
+            target_w: Any = Representation(self.algebra, rep, slansky=use_sl)
+            phase_sl: bool | None = None
         else:
             target_w = rep
+            phase_sl = slansky
         return all(
             self.universal_cover_center.character_phase(
-                target_w, z, slansky=use_sl
+                target_w, z, slansky=phase_sl
             )
             == 0
             for z in self.quotient_subgroup

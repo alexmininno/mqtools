@@ -211,6 +211,8 @@ def highest_weight_generating_function(
         or "config" in algebra
         or "algebra" in algebra
     ):
+        if hasattr(algebra, "_require_invertible_torus_map"):
+            algebra._require_invertible_torus_map()
         algebra = (
             algebra.get("manifest_algebra")
             or algebra.get("config")
@@ -450,6 +452,8 @@ def hwg_to_hs(
         or "config" in algebra
         or "algebra" in algebra
     ):
+        if hasattr(algebra, "_require_invertible_torus_map"):
+            algebra._require_invertible_torus_map()
         algebra = (
             algebra.get("manifest_algebra")
             or algebra.get("config")

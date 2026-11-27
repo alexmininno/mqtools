@@ -25,12 +25,15 @@
 # $$
 # \sum_{i=0}^m a_i\,\widetilde{A}_{ij}^{(\ell)} = 0 \, , \qquad
 # \sum_{j=0}^m \widetilde{A}_{ij}^{(\ell)}\,a_j^\vee = 0 \, , \qquad
-# a_0 = a_0^\vee = 1 \, . \tag{1}
+# a_0 = 1 \, , \tag{1}
 # $$
-# Deleting node $0$ from $\mathfrak{g}^{(\ell)}$ recovers the outer fixed-point
-# subalgebra $\mathfrak{g}^\vartheta$: $B_k$ for $A_{2k}^{(2)}$ and
-# $D_{k+1}^{(2)}$, $C_k$ for $A_{2k-1}^{(2)}$, $F_4$ for $E_6^{(2)}$, and $G_2$
-# for $D_4^{(3)}$.
+# where $a_0^\vee = 1$ for every affine family except $A_{2k}^{(2)}$
+# ($k \ge 1$), which carries $\mathbf{a} = (1, 2, \dots, 2)$ and
+# $\mathbf{a}^\vee = (2, \dots, 2, 1)$ ($a_0^\vee = 2$). Deleting node $0$
+# from $\mathfrak{g}^{(\ell)}$ recovers the outer fixed-point subalgebra
+# $\mathfrak{g}^\vartheta$: $B_k$ for $A_{2k}^{(2)}$ and $D_{k+1}^{(2)}$,
+# $C_k$ for $A_{2k-1}^{(2)}$, $F_4$ for $E_6^{(2)}$, and $G_2$ for
+# $D_4^{(3)}$.
 
 # %%
 import mqtools as mq

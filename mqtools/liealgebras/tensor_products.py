@@ -13,14 +13,27 @@ import sympy as sp
 from .properties import (
     canonicalize_algebra,
     dynkin_bourbaki_to_slansky,
+    dynkin_slansky_to_bourbaki,
     rank_of,
 )
-from .representations import HighestWeight, Representation, weyl_dimension
+from .representations import (
+    HighestWeight,
+    Representation,
+    _validate_dominant_dynkin_tuple,
+    index_of,
+    weyl_dimension,
+)
 from .root_space import RootSpace
 
 
 if TYPE_CHECKING:
     from ..hilbert_series.result import SeriesResult
+
+
+__all__ = [
+    "RepSum",
+    "decompose_product",
+]
 
 
 class RepSum(dict):
@@ -41,11 +54,23 @@ class RepSum(dict):
             root_space (RootSpace | str | dict | None): Root space instance,
                 algebra string, or mapping dictionary `{weight: mult}`.
             *args: Positional arguments forwarded to `dict.__init__`.
-            **kwargs: Keyword arguments forwarded to `dict.__init__`.
+            **kwargs: Keyword arguments forwarded to `dict.__init__` (plus
+                optional `slansky: bool` when `root_space` is an algebra string
+                or `RootSpace`).
         """
         super().__init__()
         if isinstance(root_space, dict):
-            self.root_space = getattr(root_space, "root_space", None)
+            in_rs = getattr(root_space, "root_space", None)
+            slansky_kw = (
+                kwargs.pop("slansky", None)
+                if isinstance(kwargs.get("slansky"), bool) and in_rs is not None
+                else None
+            )
+            self.root_space = (
+                RootSpace(in_rs.algebra, slansky=bool(slansky_kw))
+                if slansky_kw is not None and in_rs is not None
+                else in_rs
+            )
             for k, v in root_space.items():
                 self[k] = v
             if args or kwargs:
@@ -53,14 +78,40 @@ class RepSum(dict):
                 for k, v in temp.items():
                     self[k] = v
         else:
+            slansky_kw = (
+                kwargs.pop("slansky", None)
+                if isinstance(kwargs.get("slansky"), bool)
+                or kwargs.get("slansky") is None
+                and "slansky" in kwargs
+                else None
+            )
             if isinstance(root_space, str):
-                self.root_space = RootSpace(root_space)
+                self.root_space = RootSpace(
+                    root_space,
+                    slansky=(
+                        bool(slansky_kw) if slansky_kw is not None else False
+                    ),
+                )
+            elif isinstance(root_space, RootSpace):
+                self.root_space = RootSpace(root_space, slansky=slansky_kw)
             else:
                 self.root_space = root_space
             if args or kwargs:
                 temp = dict(*args, **kwargs)
                 for k, v in temp.items():
                     self[k] = v
+
+    def __reduce__(self) -> tuple[Any, tuple[Any, dict[Any, int]]]:
+        """Serialize `RepSum` with `root_space` bound before key coercion.
+
+        Returns:
+            tuple[Any, tuple[Any, dict[Any, int]]]: Callable and constructor
+            arguments for `pickle`.
+        """
+        return (
+            self.__class__,
+            (getattr(self, "root_space", None), dict(self)),
+        )
 
     def _components_and_ranks(self) -> tuple[list[str], list[int]]:
         """Returns canonical component names and their ranks.
@@ -69,71 +120,165 @@ class RepSum(dict):
             tuple[list[str], list[int]]: Pair of canonical algebra component
                 strings and their integer ranks.
         """
-        if self.root_space is None:
+        rs = getattr(self, "root_space", None)
+        if rs is None:
             return [], []
-        comps = [
-            s.strip() for s in self.root_space.algebra.split("+") if s.strip()
-        ]
+        comps = [s.strip() for s in rs.algebra.split("+") if s.strip()]
         ranks = [1 if c == "U1" else rank_of(c) for c in comps]
         return comps, ranks
 
     def _coerce_key(self, key: Any) -> Any:
-        """Coerces a weight tuple key into `HighestWeight`.
+        """Coerces a weight tuple key into `HighestWeight` in `self`'s basis.
 
         Args:
-            key (Any): Raw highest weight tuple, list, or `HighestWeight`.
+            key (Any): Raw highest weight tuple, list, `HighestWeight`, or
+                `Representation`.
 
         Returns:
             Any: Coerced `HighestWeight` or nested tuple of `HighestWeight`
-                instances.
+                instances matching `self.root_space.slansky`.
+
+        Raises:
+            ValueError: If `key` has an incompatible algebra or invalid Dynkin
+                coordinates.
         """
-        if self.root_space is None:
+        rs = getattr(self, "root_space", None)
+        if rs is None:
             return tuple(key) if isinstance(key, list) else key
 
+        if isinstance(key, Representation):
+            if key.root_space.algebra != rs.algebra:
+                raise ValueError(
+                    f"Representation algebra {key.root_space.algebra!r} does "
+                    f"not match RepSum algebra {rs.algebra!r}."
+                )
+            key = key.highest_weight
+
         comps, ranks = self._components_and_ranks()
-        slansky = self.root_space.slansky
+        slansky = rs.slansky
 
         if len(comps) <= 1:
-            alg = comps[0] if comps else self.root_space.algebra
-            if isinstance(key, HighestWeight) and key.algebra == alg:
-                return key
+            alg = comps[0] if comps else rs.algebra
+            if isinstance(key, HighestWeight) and key.algebra:
+                if key.algebra != alg:
+                    raise ValueError(
+                        f"HighestWeight algebra {key.algebra!r} does not "
+                        f"match RepSum algebra {alg!r}."
+                    )
+                key_sl = bool(getattr(key, "_slansky", slansky))
+                if key_sl == slansky:
+                    return key
+                conv = (
+                    dynkin_bourbaki_to_slansky(alg, tuple(key))
+                    if slansky
+                    else dynkin_slansky_to_bourbaki(alg, tuple(key))
+                )
+                return HighestWeight(
+                    tuple(int(x) for x in conv),
+                    name=key._name,
+                    dim=key._dim,
+                    algebra=alg,
+                    slansky=slansky,
+                )
             if isinstance(key, (tuple, list)):
                 if (
-                    len(key) == 1
+                    ranks
+                    and len(key) == 1
                     and isinstance(key[0], (tuple, list))
                     and len(key[0]) == ranks[0]
                 ):
                     key = key[0]
+                clean_w = _validate_dominant_dynkin_tuple(
+                    key, rs, context="RepSum"
+                )
                 return HighestWeight(
-                    tuple(int(x) for x in key),
+                    clean_w,
                     algebra=alg,
                     slansky=slansky,
                 )
             return key
 
         # Composite algebra (len(comps) > 1)
+        if isinstance(key, HighestWeight) and key.algebra:
+            if key.algebra != rs.algebra:
+                raise ValueError(
+                    f"HighestWeight algebra {key.algebra!r} does not match "
+                    f"RepSum algebra {rs.algebra!r}."
+                )
+            key_sl = bool(getattr(key, "_slansky", slansky))
+            flat_hw = tuple(int(v) for v in key)
+            if key_sl != slansky:
+                flat_hw = tuple(
+                    int(v)
+                    for v in (
+                        dynkin_bourbaki_to_slansky(rs.algebra, flat_hw)
+                        if slansky
+                        else dynkin_slansky_to_bourbaki(rs.algebra, flat_hw)
+                    )
+                )
+            key = flat_hw
+
         if isinstance(key, (tuple, list)):
             if len(key) == len(comps) and all(
                 isinstance(x, (tuple, list)) for x in key
             ):
-                return tuple(
-                    HighestWeight(
-                        tuple(int(v) for v in chunk),
-                        algebra=comp,
-                        slansky=slansky,
-                    )
-                    for comp, chunk in zip(comps, key, strict=False)
-                )
+                nested_chunks: list[HighestWeight] = []
+                for comp, chunk in zip(comps, key, strict=True):
+                    if isinstance(chunk, HighestWeight) and chunk.algebra:
+                        if chunk.algebra != comp:
+                            raise ValueError(
+                                f"Component HighestWeight algebra "
+                                f"{chunk.algebra!r} does not match {comp!r}."
+                            )
+                        ch_sl = bool(getattr(chunk, "_slansky", slansky))
+                        ch_coords = tuple(int(v) for v in chunk)
+                        if ch_sl != slansky:
+                            ch_coords = tuple(
+                                int(v)
+                                for v in (
+                                    dynkin_bourbaki_to_slansky(comp, ch_coords)
+                                    if slansky
+                                    else dynkin_slansky_to_bourbaki(
+                                        comp, ch_coords
+                                    )
+                                )
+                            )
+                        nested_chunks.append(
+                            HighestWeight(
+                                ch_coords,
+                                name=chunk._name,
+                                dim=chunk._dim,
+                                algebra=comp,
+                                slansky=slansky,
+                            )
+                        )
+                    else:
+                        clean_chunk = _validate_dominant_dynkin_tuple(
+                            chunk, comp, context="RepSum"
+                        )
+                        nested_chunks.append(
+                            HighestWeight(
+                                clean_chunk,
+                                algebra=comp,
+                                slansky=slansky,
+                            )
+                        )
+                return tuple(nested_chunks)
             if len(key) == sum(ranks) and all(
-                isinstance(x, (int, np.integer)) for x in key
+                isinstance(x, (int, np.integer, sp.Integer))
+                and not isinstance(x, bool)
+                for x in key
             ):
+                clean_flat = _validate_dominant_dynkin_tuple(
+                    key, rs, context="RepSum"
+                )
                 chunks = []
                 curr = 0
-                for comp, r in zip(comps, ranks, strict=False):
-                    chunk = key[curr : curr + r]
+                for comp, r in zip(comps, ranks, strict=True):
+                    chunk = clean_flat[curr : curr + r]
                     chunks.append(
                         HighestWeight(
-                            tuple(int(v) for v in chunk),
+                            chunk,
                             algebra=comp,
                             slansky=slansky,
                         )
@@ -150,7 +295,7 @@ class RepSum(dict):
             value (int): Integer multiplicity of the irreducible summand.
         """
         ckey = self._coerce_key(key)
-        if ckey in self:
+        if super().__contains__(ckey):
             super().pop(ckey)
         super().__setitem__(ckey, value)
 
@@ -163,7 +308,9 @@ class RepSum(dict):
         Returns:
             int: Multiplicity of the irreducible summand.
         """
-        if super().__contains__(key):
+        if getattr(self, "root_space", None) is None and super().__contains__(
+            key
+        ):
             return super().__getitem__(key)
         ckey = self._coerce_key(key)
         return super().__getitem__(ckey)
@@ -177,12 +324,18 @@ class RepSum(dict):
         Returns:
             bool: True if `key` is present in the direct sum.
         """
-        if super().__contains__(key):
-            return True
+        if getattr(self, "root_space", None) is None:
+            try:
+                return super().__contains__(key)
+            except TypeError:
+                return False
         try:
             ckey = self._coerce_key(key)
             return super().__contains__(ckey)
-        except (TypeError, ValueError, KeyError):
+        except (TypeError, ValueError):
+            # Non-integer/malformed weight sequences raise ValueError/TypeError
+            # in _coerce_key, and unhashable objects raise TypeError in dict;
+            # both indicate that `key` is not a member of this RepSum.
             return False
 
     def get(self, key: Any, default: Any = None) -> Any:
@@ -195,14 +348,21 @@ class RepSum(dict):
         Returns:
             Any: Multiplicity of `key`, or `default`.
         """
-        if super().__contains__(key):
-            return super().__getitem__(key)
+        if getattr(self, "root_space", None) is None:
+            try:
+                if super().__contains__(key):
+                    return super().__getitem__(key)
+            except TypeError:
+                return default
+            return default
         try:
             ckey = self._coerce_key(key)
             if super().__contains__(ckey):
                 return super().__getitem__(ckey)
-        except (TypeError, ValueError, KeyError):
-            pass
+        except (TypeError, ValueError):
+            # Malformed weight tuples fail coercion and unhashable keys fail
+            # dict lookup; return `default` cleanly without propagating.
+            return default
         return default
 
     def _term_dim(self, w: Any) -> int:
@@ -302,6 +462,17 @@ class RepSum(dict):
         return self.total_dimension
 
     @property
+    def index(self) -> int:
+        """Returns the total long-root-normalized Dynkin index of `self`.
+
+        Returns:
+            int: Linearly summed Dynkin index across all summands.
+        """
+        val = index_of(self, per_factor=False)
+        assert isinstance(val, int)
+        return val
+
+    @property
     def by_name(self) -> dict[str, int]:
         """Returns a dictionary mapping Slansky names to multiplicities.
 
@@ -342,7 +513,7 @@ class RepSum(dict):
         self,
         target_algebra: str | RootSpace,
         rule_index: int = 0,
-        slansky: bool = False,
+        slansky: bool | None = None,
         *,
         embedding_type: str | None = None,
         embedding_index: int | None = None,
@@ -354,8 +525,9 @@ class RepSum(dict):
                 `RootSpace`.
             rule_index (int, optional): Legacy alias for `embedding_index`.
                 Defaults to 0.
-            slansky (bool, optional): If True, returns decomposed weights in
-                Slansky numbering. Defaults to False.
+            slansky (bool | None, optional): Numbering convention override.
+                When `None`, inherits `self.root_space.slansky`. Defaults to
+                None.
             embedding_type (str | None, optional): Optional filter (`"R"`,
                 `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
                 Defaults to None.
@@ -375,7 +547,9 @@ class RepSum(dict):
             )
         from .branching_rules import decompose_irrep
 
-        use_slansky = slansky or self.root_space.slansky
+        use_slansky = (
+            self.root_space.slansky if slansky is None else bool(slansky)
+        )
         idx = embedding_index if embedding_index is not None else rule_index
         return decompose_irrep(
             self.root_space.algebra,
@@ -386,18 +560,33 @@ class RepSum(dict):
             slansky=use_slansky,
         )
 
-    def character(self, fugacities: Any = None) -> "SeriesResult":
+    def character(
+        self,
+        fugacities: Any = None,
+        *,
+        variables: Any = None,
+    ) -> "SeriesResult":
         """Evaluates the character of the direct sum as a `SeriesResult`.
 
         Args:
-            fugacities (Any): Optional sequence of symbolic Cartan fugacities.
+            fugacities (Any, optional): Optional sequence of symbolic Cartan
+                fugacities. Defaults to None.
+            variables (Any, optional): Alias for `fugacities`. Defaults to
+                None.
 
         Returns:
             SeriesResult: Character polynomial wrapped in a `SeriesResult`.
 
         Raises:
-            ValueError: If `self.root_space` is `None`.
+            ValueError: If `self.root_space` is `None` or both `fugacities` and
+                `variables` are supplied.
         """
+        if variables is not None:
+            if fugacities is not None:
+                raise ValueError(
+                    "Specify at most one of 'fugacities' and 'variables'."
+                )
+            fugacities = variables
         if self.root_space is None:
             raise ValueError(
                 "Cannot evaluate character on a RepSum without a root_space."
@@ -530,23 +719,26 @@ class RepSum(dict):
         """Formats the representation sum according to `style`.
 
         Args:
-            style (str): One of `"weights"` (`"1*(0, 0) + 1*(1, 1)"`),
-                `"names"` (`"1*1 + 1*8"`), or `"both"`
-                (`"1*1 (0, 0) + 1*8 (1, 1)"`).
+            style (str): One of `"weights"` / `"dynkin"`
+                (`"1*(0, 0) + 1*(1, 1)"`), `"names"` (`"1*1 + 1*8"`), or
+                `"both"` (`"1*1 (0, 0) + 1*8 (1, 1)"`).
 
         Returns:
             str: Formatted string representation.
 
         Raises:
-            ValueError: If `style` is not `'weights'`, `'names'`, or `'both'`.
+            ValueError: If `style` is not `'weights'`, `'dynkin'`, `'names'`,
+                or `'both'`.
         """
         if not self:
             return "0"
         style_low = style.lower()
+        if style_low == "dynkin":
+            style_low = "weights"
         if style_low not in ("weights", "names", "both"):
             raise ValueError(
-                f"Invalid style {style!r}; expected 'weights', 'names', "
-                "or 'both'."
+                f"Invalid style {style!r}; expected 'weights', 'dynkin', "
+                "'names', or 'both'."
             )
         terms = []
         for w, m in sorted(self.items(), key=self._sort_key):
@@ -650,69 +842,253 @@ class RepSum(dict):
             terms.append(f"{m}*{w_str}")
         return " + ".join(terms)
 
-    def __add__(self, other: Any) -> "RepSum":
-        """Add two representation sums sharing the same root space.
+    def _bourbaki_dict(self) -> dict[tuple[int, ...], int]:
+        """Return nonzero `(bourbaki_flat_weight, multiplicity)` pairs.
+
+        Returns:
+            dict[tuple[int, ...], int]: Canonical Bourbaki-normalized mapping.
+        """
+        rs = getattr(self, "root_space", None)
+        out: dict[tuple[int, ...], int] = {}
+        for w, m in self.items():
+            m_int = int(m)
+            if m_int == 0:
+                continue
+            if isinstance(w, tuple) and w and all(
+                isinstance(x, tuple) for x in w
+            ):
+                flat = tuple(int(v) for chunk in w for v in chunk)
+            else:
+                flat = tuple(int(v) for v in w)
+            if rs is not None and rs.slansky and rs.algebra not in ("U1", "A0"):
+                flat = tuple(
+                    int(v)
+                    for v in dynkin_slansky_to_bourbaki(rs.algebra, flat)
+                )
+            out[flat] = out.get(flat, 0) + m_int
+        return {k: v for k, v in out.items() if v != 0}
+
+    def __eq__(self, other: object) -> bool:
+        """Compare `RepSum` instances up to Bourbaki-Slansky basis convention.
 
         Args:
-            other (Any): Right-hand `RepSum` addend.
+            other (object): Object to compare against.
+
+        Returns:
+            bool: True if both direct sums represent the same multiplicities.
+        """
+        if isinstance(other, RepSum):
+            rs_self = getattr(self, "root_space", None)
+            rs_other = getattr(other, "root_space", None)
+            if rs_self is not None and rs_other is not None:
+                if rs_self.algebra != rs_other.algebra:
+                    return False
+                return self._bourbaki_dict() == other._bourbaki_dict()
+        return super().__eq__(other)
+
+    @staticmethod
+    def _coerce_operand_to_repsum(other: Any) -> "RepSum | None":
+        """Coerce a `RepSum`, `Representation`, or bound `HighestWeight`.
+
+        Args:
+            other (Any): Candidate summand operand.
+
+        Returns:
+            RepSum | None: Equivalent `RepSum`, or `None` if unsupported.
+        """
+        if isinstance(other, RepSum):
+            return other
+        if isinstance(other, Representation):
+            tmp = RepSum(other.root_space)
+            tmp[other.highest_weight] = 1
+            return tmp
+        if isinstance(other, HighestWeight) and other.algebra:
+            rs_hw = RootSpace(
+                other.algebra, slansky=bool(getattr(other, "_slansky", False))
+            )
+            tmp = RepSum(rs_hw)
+            tmp[other] = 1
+            return tmp
+        return None
+
+    @staticmethod
+    def _convert_key_slansky(
+        w: Any, alg: str, src_slansky: bool, dst_slansky: bool
+    ) -> Any:
+        """Convert a `RepSum` key `w` between `src_slansky` and `dst_slansky`.
+
+        Args:
+            w (Any): Key stored in a `RepSum` with convention `src_slansky`.
+            alg (str): Canonical Lie algebra string.
+            src_slansky (bool): Source Slansky flag.
+            dst_slansky (bool): Destination Slansky flag.
+
+        Returns:
+            Any: Flat weight tuple expressed in `dst_slansky` numbering.
+        """
+        if isinstance(w, tuple) and w and all(isinstance(x, tuple) for x in w):
+            flat = tuple(int(v) for chunk in w for v in chunk)
+        else:
+            flat = tuple(int(v) for v in w)
+        if src_slansky == dst_slansky or alg in ("U1", "A0"):
+            return flat
+        if dst_slansky:
+            return tuple(int(v) for v in dynkin_bourbaki_to_slansky(alg, flat))
+        return tuple(int(v) for v in dynkin_slansky_to_bourbaki(alg, flat))
+
+    def __add__(self, other: Any) -> "RepSum":
+        """Add two representation sums or a `Representation` / `HighestWeight`.
+
+        Args:
+            other (Any): Right-hand `RepSum`, `Representation`, or bound
+                `HighestWeight` addend.
 
         Returns:
             RepSum: Combined direct sum with summed multiplicities.
 
         Raises:
-            TypeError: If `other` is not a `RepSum`.
+            TypeError: If `other` is not a supported representation addend.
             ValueError: If `self` and `other` have incompatible root spaces.
         """
-        if not isinstance(other, RepSum):
-            raise TypeError("Can only add RepSum to RepSum.")
+        if other == 0 and not isinstance(other, bool):
+            return 1 * self
+        other_sum = self._coerce_operand_to_repsum(other)
+        if other_sum is None:
+            raise TypeError(
+                "Can only add RepSum, Representation, or bound HighestWeight."
+            )
         if (
             self.root_space is not None
-            and other.root_space is not None
-            and self.root_space.algebra != other.root_space.algebra
+            and other_sum.root_space is not None
+            and self.root_space.algebra != other_sum.root_space.algebra
         ):
             raise ValueError("Root spaces must match.")
-        rs = self.root_space or other.root_space
+        rs = self.root_space or other_sum.root_space
         res = RepSum(rs)
         for w, m in self.items():
-            res[w] = m
-        for w, m in other.items():
-            res[w] = res.get(w, 0) + m
+            res[w] = int(m)
+        dst_sl = rs.slansky if rs is not None else False
+        src_sl = (
+            other_sum.root_space.slansky
+            if other_sum.root_space is not None
+            else dst_sl
+        )
+        alg_str = rs.algebra if rs is not None else ""
+        for w, m in other_sum.items():
+            w_conv = (
+                self._convert_key_slansky(w, alg_str, src_sl, dst_sl)
+                if rs is not None and src_sl != dst_sl
+                else w
+            )
+            res[w_conv] = res.get(w_conv, 0) + int(m)
         for w in list(res.keys()):
             if res[w] == 0:
                 del res[w]
         return res
 
-    def __sub__(self, other: Any) -> "RepSum":
-        """Subtract one representation sum from another.
+    def __radd__(self, other: Any) -> "RepSum":
+        """Support `0 + repsum` (`sum(...)`) and `rep + repsum`.
 
         Args:
-            other (Any): Subtrahend `RepSum`.
+            other (Any): Left-hand addend (`0`, `Representation`, or bound
+                `HighestWeight`).
+
+        Returns:
+            RepSum: Combined direct sum.
+
+        Raises:
+            TypeError: If `other` is not a supported representation addend.
+        """
+        if other == 0 and not isinstance(other, bool):
+            return 1 * self
+        other_sum = self._coerce_operand_to_repsum(other)
+        if other_sum is None:
+            raise TypeError(
+                "Can only add RepSum, Representation, or bound HighestWeight."
+            )
+        return other_sum + self
+
+    def __sub__(self, other: Any) -> "RepSum":
+        """Subtract a `RepSum`, `Representation`, or bound `HighestWeight`.
+
+        Args:
+            other (Any): Subtrahend `RepSum`, `Representation`, or bound
+                `HighestWeight`.
 
         Returns:
             RepSum: Difference direct sum with zero-multiplicity terms removed.
 
         Raises:
-            TypeError: If `other` is not a `RepSum`.
+            TypeError: If `other` is not a supported representation operand.
             ValueError: If `self` and `other` have incompatible root spaces.
         """
-        if not isinstance(other, RepSum):
-            raise TypeError("Can only subtract RepSum from RepSum.")
+        if other == 0 and not isinstance(other, bool):
+            return 1 * self
+        other_sum = self._coerce_operand_to_repsum(other)
+        if other_sum is None:
+            raise TypeError(
+                "Can only subtract RepSum, Representation, or bound "
+                "HighestWeight."
+            )
         if (
             self.root_space is not None
-            and other.root_space is not None
-            and self.root_space.algebra != other.root_space.algebra
+            and other_sum.root_space is not None
+            and self.root_space.algebra != other_sum.root_space.algebra
         ):
             raise ValueError("Root spaces must match.")
-        rs = self.root_space or other.root_space
+        rs = self.root_space or other_sum.root_space
         res = RepSum(rs)
         for w, m in self.items():
-            res[w] = m
-        for w, m in other.items():
-            res[w] = res.get(w, 0) - m
+            res[w] = int(m)
+        dst_sl = rs.slansky if rs is not None else False
+        src_sl = (
+            other_sum.root_space.slansky
+            if other_sum.root_space is not None
+            else dst_sl
+        )
+        alg_str = rs.algebra if rs is not None else ""
+        for w, m in other_sum.items():
+            w_conv = (
+                self._convert_key_slansky(w, alg_str, src_sl, dst_sl)
+                if rs is not None and src_sl != dst_sl
+                else w
+            )
+            res[w_conv] = res.get(w_conv, 0) - int(m)
         for w in list(res.keys()):
             if res[w] == 0:
                 del res[w]
         return res
+
+    def __rsub__(self, other: Any) -> "RepSum":
+        """Support `0 - repsum` and `rep - repsum`.
+
+        Args:
+            other (Any): Minuend (`0`, `Representation`, or bound
+                `HighestWeight`).
+
+        Returns:
+            RepSum: Difference direct sum.
+
+        Raises:
+            TypeError: If `other` is not a supported representation operand.
+        """
+        if other == 0 and not isinstance(other, bool):
+            return -1 * self
+        other_sum = self._coerce_operand_to_repsum(other)
+        if other_sum is None:
+            raise TypeError(
+                "Can only subtract RepSum from RepSum, Representation, or "
+                "bound HighestWeight."
+            )
+        return other_sum - self
+
+    def __neg__(self) -> "RepSum":
+        """Negate all summand multiplicities in `self`.
+
+        Returns:
+            RepSum: Negated direct sum `-1 * self`.
+        """
+        return -1 * self
 
     def __rmul__(self, other: Any) -> "RepSum":
         """Scale multiplicities by an integer or multiply by a representation.
@@ -726,10 +1102,15 @@ class RepSum(dict):
         Raises:
             TypeError: If `other` is not an integer or representation object.
         """
-        if isinstance(other, int) and not isinstance(other, bool):
+        if isinstance(other, (int, np.integer)) and not isinstance(other, bool):
             res = RepSum(self.root_space)
+            factor = int(other)
+            if factor == 0:
+                return res
             for w, m in self.items():
-                res[w] = m * other
+                scaled = int(m) * factor
+                if scaled != 0:
+                    res[w] = scaled
             return res
         if isinstance(other, (RepSum, Representation, HighestWeight)):
             return decompose_product(other, self)
@@ -751,7 +1132,7 @@ class RepSum(dict):
             TypeError: If `other` is not an integer or representation-like
                 object.
         """
-        if isinstance(other, int) and not isinstance(other, bool):
+        if isinstance(other, (int, np.integer)) and not isinstance(other, bool):
             return self.__rmul__(other)
         if isinstance(other, (RepSum, Representation, HighestWeight)):
             return decompose_product(self, other)
@@ -793,7 +1174,9 @@ def _repsum_to_slansky(irrep_sum: RepSum) -> RepSum:
         RepSum: Formal direct sum with keys converted to Slansky ordering.
     """
     rs = irrep_sum.root_space
-    slansky_rs = RootSpace(rs.algebra, slansky=True) if rs is not None else None
+    if rs is None:
+        return RepSum(None, dict(irrep_sum))
+    slansky_rs = RootSpace(rs.algebra, slansky=True)
     comps = [s.strip() for s in rs.algebra.split("+") if s.strip()]
     ranks = [1 if comp == "U1" else rank_of(comp) for comp in comps]
 
@@ -856,7 +1239,7 @@ def decompose_product(
     algebra_or_irrep1: Any,
     irrep2_or_spec1: Any,
     spec2_or_slansky: Any = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> RepSum:
     """Computes Clebsch--Gordan decomposition via Klimyk's formula.
 
@@ -879,8 +1262,9 @@ def decompose_product(
         spec2_or_slansky (tuple | str | int | bool | None): Second
             representation spec (in 3-arg mode) or `slansky` boolean flag
             (in 2-arg mode).
-        slansky (bool): If True, converts the resulting `RepSum` keys to the
-            Slansky convention.
+        slansky (bool | None, optional): Output numbering convention override.
+            When `None`, inherits from bound `RootSpace` or representation
+            operands, else defaults to `False`. Defaults to None.
 
     Returns:
         RepSum: Direct sum decomposition of the tensor product.
@@ -903,8 +1287,10 @@ def decompose_product(
             sl2 = sl1
         if isinstance(spec2_or_slansky, bool):
             use_slansky = spec2_or_slansky
+        elif slansky is not None:
+            use_slansky = bool(slansky)
         else:
-            use_slansky = slansky or sl1 or sl2
+            use_slansky = sl1 or sl2
         return decompose_product(
             alg1,
             algebra_or_irrep1,
@@ -919,9 +1305,12 @@ def decompose_product(
         )
 
     alg_canon = canonicalize_algebra(algebra_or_irrep1)
-    use_slansky = slansky
-    if isinstance(algebra_or_irrep1, RootSpace) and not slansky:
+    if slansky is not None:
+        use_slansky = bool(slansky)
+    elif isinstance(algebra_or_irrep1, RootSpace):
         use_slansky = algebra_or_irrep1.slansky
+    else:
+        use_slansky = False
 
     if isinstance(irrep2_or_spec1, RepSum):
         rs_out = RootSpace(alg_canon, slansky=use_slansky)
@@ -1013,10 +1402,3 @@ def decompose_product(
         result = _repsum_to_slansky(result)
 
     return result
-
-
-__all__ = [
-    "RepSum",
-    "_repsum_to_slansky",
-    "decompose_product",
-]

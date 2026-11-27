@@ -178,7 +178,7 @@ print(
 ```
 
 ```text
-nodes: ['SU(4)', '[U(4)]'] excess: {0: 3} status: Good
+nodes: ['SU(4)', '[U(4)]'] excess: {0: 1} status: Good
 ```
 
 ---
@@ -306,7 +306,7 @@ print(mq.compute_excess(q))
 mqtools.classify_quiver(quiver: Quiver) -> str
 ```
 
-Return the Gaiotto--Witten balance classification (`'Good'`, `'Ugly'`, or `'Bad'`) of `quiver` from its gauge excesses $e_v$ and minimal block-monopole conformal dimensions $2\Delta(\mathbf{m})$: `'Good'` when $e_v \ge 0$ everywhere and $2\Delta > 1$ for all monopole fluxes, `'Ugly'` when minimal monopoles hit the free-hypermultiplet bound $2\Delta = 1$ without $2\Delta \le 0$, and `'Bad'` when $2\Delta \le 0$.
+Return the Gaiotto--Witten balance classification (`'Good'`, `'Ugly'`, or `'Bad'`) of `quiver` from its gauge excesses $e_v$ and minimal block-monopole conformal dimensions $2\Delta(\mathbf{m})$: `'Good'` when $e_v \ge 0$ everywhere (or $e_v \ge -1/2$ on $\mathrm{Spin}(2)$ / $\mathrm{Pin}^{\pm}(2)$) and no center-of-mass monopole hits $2\Delta = 1$, `'Ugly'` when minimal monopoles hit the free-hypermultiplet bound $2\Delta = 1$ without a local bad node, and `'Bad'` when a gauge node violates its unitarity threshold ($e_v < -1$ for $\mathrm{U}(N)$, $e_v \le -1$ for $\mathrm{SU}(N), \mathrm{SO}(N), \mathrm{USp}(2r)$, or $e_v < 0$ for exceptional algebras). On unframed scaled affine quivers $k \cdot \mathfrak{g}^{(1)}$ ($k \ge 2$), node-level balance keeps `classify_quiver` at `'Good'` (`is_scaled_affine` returns `True`), while `coulomb_hs` emits an `MqtoolsWarning` noting the gauge-nontrivial $\Delta = 0$ block monopoles.
 
 ```python
 import mqtools as mq
@@ -359,7 +359,7 @@ True False
 mqtools.dim_cb(quiver: Quiver) -> int
 ```
 
-Compute the quaternionic Coulomb-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - \delta_{\text{decouple}}$, subtracting $\delta_{\text{decouple}} = 1$ on unframed all-$\mathrm{U}(N)$ quivers carrying a cycle-consistent overall decoupled $\mathrm{U}(1)$ factor.
+Compute the quaternionic Coulomb-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}}$, subtracting $1$ for each connected gauge component that is unframed, has $\mathrm{U}(N)$ algebra on all nodes, and carries a cycle-consistent decoupled $\mathrm{U}(1)$ factor.
 
 ```python
 import mqtools as mq
@@ -387,7 +387,7 @@ mqtools.dim_hb(
 ) -> int | None
 ```
 
-Compute the quaternionic Higgs-branch dimension under complete Higgsing, $\dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V + \delta_{\text{decouple}} + h_{\text{free}}$. Returns `None` (and emits an `MqtoolsWarning` when `warn=True`) if `quiver` contains a non-Lagrangian non-simply-laced bond on a non-abelian node or satisfies $n_H - n_V + \delta_{\text{decouple}} < 0$. Raises `ValueError` if an orthosymplectic node violates Witten's global parity condition (odd half-hypermultiplet count).
+Compute the quaternionic Higgs-branch dimension under full Higgsing, $\dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V + n_{\text{decouple}} + h_{\text{free}}$. Returns `None` (and emits an `MqtoolsWarning` when `warn=True`) if `quiver` contains a non-Lagrangian non-simply-laced bond on a non-abelian node or satisfies $n_H - n_V + n_{\text{decouple}} < 0$. Raises `ValueError` if an orthosymplectic node violates Witten's global parity condition (odd half-hypermultiplet count).
 
 ```python
 import mqtools as mq
@@ -727,7 +727,10 @@ total: 30 order 4: ['Z4', 'Z4', 'Z2 x Z2', 'Z2 x Z2', 'Z4', 'Z2 x Z2', 'Z2 x Z2'
 ### `get_symmetries`
 
 ```python
-mqtools.get_symmetries(quiver: Quiver) -> SymmetryGroup
+mqtools.get_symmetries(
+    quiver: Quiver,
+    include_rebalancing: bool = True,
+) -> SymmetryGroup
 ```
 
 Compute the full vertex automorphism group $\mathrm{Aut}(Q)$ of `quiver` preserving node algebras, global forms, dimensions, ranks, flavor flags, edge charge channels, and hyperedges.

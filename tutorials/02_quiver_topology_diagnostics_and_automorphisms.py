@@ -110,19 +110,21 @@ plot_quivers(
 q_var  # noqa: B018
 
 # %% [markdown]
-# ## 3. Neutral $\mathfrak{u}(1)$ Self-Loops and Collective Ugly Monopoles
+# ## 3. Neutral $\mathfrak{u}(1)$ Self-Loops and Collective Monopoles
 #
-# Two physical effects refine naive single-node excess counting on unitary
-# quivers:
+# Two physical effects refine single-node excess counting on unitary quivers:
 # 1. **Neutral abelian adjoints**: On an abelian $\mathfrak{u}(1)$ gauge node,
 #    an adjoint self-loop has charge $0$ and adds nothing to $N_{f,i}$, so
 #    unframed `(1)@` has $e_0 = -2$ (`Bad`) and `[1] - (1)@` has $e_1 = -1$
 #    (`Ugly`).
-# 2. **Weight-$1$ monopoles ($2\Delta = 1$)**: Even when $e_i \ge 0$ at every
-#    node, a single-node adjoint monopole on `[1] - (2)@` ($e_1 = +1$) or a
-#    collective Kac-comark monopole across the $1$-instanton $\mathrm{SU}(3)$
-#    necklace hits $2\Delta = 1$ (`Ugly`), whereas unframed scaled affine
-#    quivers $k \cdot \mathfrak{g}^{(1)}$ ($2\Delta = 0$) remain `Good`.
+# 2. **Collective block monopoles ($2\Delta = 1$ vs. $2\Delta = 0$)**: When
+#    $e_i \ge 0$ at every node, a single-entry monopole on `[1] - (2)@`
+#    ($e_1 = +1$) or a Kac-comark monopole on the $1$-instanton $\mathrm{SU}(3)$
+#    necklace hits $2\Delta = 1$ (`Ugly`). On unframed $E_6^{(1)}$ ($k = 1$),
+#    the $2\Delta = 0$ comark shift coincides with the decoupled $\mathrm{U}(1)$
+#    so $c_0 = 1$; on $k \cdot E_6^{(1)}$ ($k \ge 2$), node balance keeps
+#    `classify_quiver` at `Good` ($e_i = 0$, flagged by `is_scaled_affine`),
+#    while proper block monopoles hit $2\Delta = 0$ (`c_0 > 1` in `coulomb_hs`).
 
 # %%
 q_u1_loop_bad = Quiver("(1)@")
@@ -143,14 +145,15 @@ loop_cases = {
 }
 for name, q_chk in loop_cases.items():
     print(
-        f"{name:<16} | excess={str(q_chk.excess):<24} | status={q_chk.status}"
+        f"{name:<16} | excess={str(q_chk.excess):<24} | "
+        f"status={q_chk.status:<4} | scaled={q_chk.is_scaled_affine()}"
     )
 
 plot_quivers(
     loop_cases,
     label="excess",
     node_size=310,
-    title="Abelian Loops and Collective Weight-1 Monopoles",
+    title="Abelian Loops and Collective Block Monopoles",
 )
 q_su3_inst1  # noqa: B018
 
@@ -159,19 +162,19 @@ q_su3_inst1  # noqa: B018
 #
 # At a generic point of the Coulomb branch $\mathcal{M}_C$, the gauge group $G$
 # breaks to $\mathrm{U}(1)^{\mathrm{rank}(G)}$; subtracting
-# $\delta_{\text{decouple}} = 1$ when an overall unitary $\mathfrak{u}(1)$
-# decouples gives
+# $n_{\text{decouple}}$ (one decoupled $\mathfrak{u}(1)$ per unframed
+# cycle-consistent all-$\mathrm{U}(N)$ connected component) gives
 # $$
-# \dim_{\mathbb{H}} \mathcal{M}_C(\mathcal{Q})
+# \dim_{\mathbb{H}}\mathcal{M}_C(\mathcal{Q})
 # = \sum_{i \in V_G} \mathrm{rank}(\mathfrak{g}_i)
-# - \delta_{\text{decouple}} \,. \tag{2}
+# - n_{\text{decouple}} \,. \tag{2}
 # $$
-# Under complete Higgsing on a Lagrangian quiver, the quaternionic Higgs branch
+# Under full Higgsing on a Lagrangian quiver, the quaternionic Higgs branch
 # dimension evaluates to
 # $$
-# \dim_{\mathbb{H}} \mathcal{M}_H(\mathcal{Q})
+# \dim_{\mathbb{H}}\mathcal{M}_H(\mathcal{Q})
 # = n_H(\mathcal{Q}) - n_V(\mathcal{Q})
-# + \delta_{\text{decouple}} + h_{\text{free}} \,, \tag{3}
+# + n_{\text{decouple}} + h_{\text{free}} \,, \tag{3}
 # $$
 # where `q.dim_cb` and `q.dim_hb` behave as Python integers (`int(q.dim_cb)`)
 # while remaining callable as zero-argument methods (`q.dim_cb()`).
@@ -460,27 +463,35 @@ plot_quivers(
 sym_e6  # noqa: B018
 
 # %% [markdown]
-# ## 11. Subgroup Lattices of $S_3$ and $D_4$ (`SubgroupList`)
+# ## 11. Subgroup Lattices of $S_3$, $D_4$, and $S_4$ (`SubgroupList`)
 #
 # Discrete gauging (wreathing) of a quiver moduli space acts by any closed
 # subgroup $\Gamma \le \mathrm{Aut}(\mathcal{Q})$. `sym.subgroups()`,
 # `q.get_subgroups()`, and `find_all_subgroups(sym, sym.nodes)` return an
 # order-sorted `SubgroupList` supporting dictionary grouping (`sgs.by_name`)
-# and named selectors such as `"S2"`, `"Z3"`, `"double_transposition"`,
-# `"normal_klein"`, and `"non_normal_klein"`.
+# and named selectors. In $\mathrm{Aut}(D_5^{(1)}) \cong D_4$, both Klein
+# four-subgroups (`"klein_double"` and `"klein_fork"`) have index $2$ and are
+# normal (`is_normal_in`), whereas in $\mathrm{Aut}(D_4^{(1)}) \cong S_4$,
+# `"normal_klein"` is normal and `"non_normal_klein"` is non-normal.
 
 # %%
 sgs_e6 = mq.find_all_subgroups(sym_e6, sym_e6.nodes)
 sgs_d5 = q_d5_u.symmetries.subgroups()
+sgs_d4 = q_d4_u.symmetries.subgroups()
 
 print(f"S3 subgroup count={len(sgs_e6)} | names={sgs_e6.names}")
 print(f"  S2 rep : {sgs_e6['S2']!r}")
 print(f"  Z3     : {sgs_e6['Z3']!r}")
 print(f"\nD4 subgroup count={len(sgs_d5)} | names={sgs_d5.names}")
 print(f"  double_transposition : {sgs_d5['double_transposition']!r}")
-print(f"  normal_klein         : {sgs_d5['normal_klein']!r}")
-print(f"  non_normal_klein     : {sgs_d5['non_normal_klein']!r}")
-sgs_d5  # noqa: B018
+kd_norm = sgs_d5["klein_double"].is_normal_in(q_d5_u.symmetries)
+kf_norm = sgs_d5["klein_fork"].is_normal_in(q_d5_u.symmetries)
+print(f"  klein_double (normal={kd_norm}): {sgs_d5['klein_double']!r}")
+print(f"  klein_fork   (normal={kf_norm}): {sgs_d5['klein_fork']!r}")
+print(f"\nS4 subgroup count={len(sgs_d4)}")
+print(f"  normal_klein     : {sgs_d4['normal_klein']!r}")
+print(f"  non_normal_klein : {sgs_d4['non_normal_klein']!r}")
+sgs_d4  # noqa: B018
 
 # %% [markdown]
 # ## 12. Generating Custom Subgroups from Cycles or Node Maps

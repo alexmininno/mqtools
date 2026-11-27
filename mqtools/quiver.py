@@ -137,9 +137,13 @@ class Quiver(CoreQuiver):
                 unchanged. Defaults to 0.
         """
         if isinstance(node_list, str) and edges_list is None:
-            parsed_nodes, parsed_edges = utils._parse_quiver_string(node_list)
+            parsed_nodes, parsed_edges, parsed_fh = (
+                utils._parse_quiver_string_full(node_list)
+            )
             node_list = parsed_nodes
             edges_list = parsed_edges
+            if parsed_fh > 0:
+                free_hypers = int(free_hypers) + parsed_fh
         elif edges_list is None and not isinstance(node_list, dict):
             edges_list = []
 
@@ -321,8 +325,14 @@ class Quiver(CoreQuiver):
         Returns:
             Quiver: Constructed quiver instance.
         """
-        nodes, edges = utils._parse_quiver_string(spec)
-        return cls(nodes, edges, strict=strict, graph_type=graph_type)
+        nodes, edges, parsed_fh = utils._parse_quiver_string_full(spec)
+        return cls(
+            nodes,
+            edges,
+            strict=strict,
+            graph_type=graph_type,
+            free_hypers=parsed_fh,
+        )
 
     @classmethod
     def linear(
@@ -377,7 +387,7 @@ class Quiver(CoreQuiver):
                 specs = f_spec if isinstance(f_spec, list) else [f_spec]
                 for item in specs:
                     if isinstance(item, QuiverNode):
-                        fnode = item
+                        fnode = copy.copy(item)
                         fnode.is_flavor = True
                     elif isinstance(item, int):
                         fnode = QuiverNode(N=item, is_flavor=True)
@@ -534,26 +544,80 @@ class Quiver(CoreQuiver):
 
         Returns:
             Quiver: Constructed Quiver instance.
+
+        Raises:
+            ValueError: If `adj_matrix` is not a square `len(nodes) x
+                len(nodes)` matrix or `strict=True` fails on underbalanced
+                nodes.
         """
         import math
 
         rows = [list(row) for row in adj_matrix]
-        n = len(rows)
-        edges: list[tuple[int, int, int | tuple[int, int]]] = []
+        node_seq = list(nodes)
+        n = len(node_seq)
+        if len(rows) != n or any(len(r) != n for r in rows):
+            raise ValueError(
+                f"adj_matrix must be an {n}x{n} square matrix matching "
+                f"len(nodes)={n}."
+            )
+
+        def _scalar_weight(entry: Any) -> int:
+            """Extract a non-negative integer edge weight from a matrix entry.
+
+            Args:
+                entry (Any): Scalar matrix cell (`None`, `np.inf`, or number).
+
+            Returns:
+                int: Rounded non-negative integer weight (`0` if absent).
+
+            Raises:
+                ValueError: If `entry` is finite and negative.
+            """
+            if entry is None:
+                return 0
+            val = float(entry)
+            if math.isinf(val) or math.isnan(val):
+                return 0
+            if val < 0:
+                raise ValueError(
+                    f"Adjacency matrix entry cannot be negative, got {entry!r}."
+                )
+            return int(round(val))
+
+        edges: list[tuple[int, int, Any]] = []
         for i in range(n):
-            for j in range(i, n):
-                entry = rows[i][j]
-                if isinstance(entry, (tuple, list)) and len(entry) == 2:
-                    q_u, q_v = int(entry[0]), int(entry[1])
-                    if q_u > 0 and q_v > 0:
+            diag = rows[i][i]
+            if isinstance(diag, (tuple, list)) and len(diag) == 2:
+                q_u, q_v = int(diag[0]), int(diag[1])
+                if q_u > 0 and q_v > 0:
+                    edges.append((i, i, (1, q_u, q_v)))
+            else:
+                w_ii = _scalar_weight(diag)
+                if w_ii > 0:
+                    edges.append((i, i, w_ii))
+            for j in range(i + 1, n):
+                e_ij = rows[i][j]
+                e_ji = rows[j][i]
+                if isinstance(e_ij, (tuple, list)) and len(e_ij) == 2:
+                    q_u, q_v = int(e_ij[0]), int(e_ij[1])
+                    if q_u != 0 and q_v != 0:
                         edges.append((i, j, (q_u, q_v)))
-                elif entry is not None:
-                    val = float(entry)
-                    if not math.isinf(val) and not math.isnan(val):
-                        w = int(round(val))
-                        if w > 0:
-                            edges.append((i, j, w))
-        return cls(nodes, edges, strict=strict, graph_type=graph_type)
+                elif isinstance(e_ji, (tuple, list)) and len(e_ji) == 2:
+                    q_v, q_u = int(e_ji[0]), int(e_ji[1])
+                    if q_u != 0 and q_v != 0:
+                        edges.append((i, j, (q_u, q_v)))
+                else:
+                    w_ij = _scalar_weight(e_ij)
+                    w_ji = _scalar_weight(e_ji)
+                    if w_ij > 0 and w_ji > 0:
+                        if w_ij == w_ji:
+                            edges.append((i, j, w_ij))
+                        else:
+                            g = math.gcd(w_ij, w_ji)
+                            edges.append((i, j, (g, w_ij // g, w_ji // g)))
+                    elif w_ij > 0 or w_ji > 0:
+                        edges.append((i, j, max(w_ij, w_ji)))
+        return cls(node_seq, edges, strict=strict, graph_type=graph_type)
 
     @classmethod
     def t_rho_sigma(
@@ -1174,7 +1238,6 @@ class Quiver(CoreQuiver):
                 incident to a flavor node.
         """
         import copy
-        from fractions import Fraction
 
         if decouple_node is not None:
             if decouple_node not in self.graph:
@@ -1187,120 +1250,194 @@ class Quiver(CoreQuiver):
             q_copy.compute_connection()
             return q_copy
 
-        new_nodes = []
-        gauge_mapping: dict[int, int] = {}
-
-        for i, node in enumerate(self.nodes):
-            if not node.is_flavor:
-                gauge_mapping[i] = len(new_nodes)
-                new_nodes.append(copy.deepcopy(node))
-
-        if len(new_nodes) == len(self.nodes):
+        node_ids = sorted(self.graph.nodes())
+        if not any(self.graph.nodes[i]["data"].is_flavor for i in node_ids):
             return copy.deepcopy(self)
 
-        if (
-            self.graph_type == "OS"
-            or any(n.algebra in ("SO", "USp") for n in self.nodes)
-            or any(n.is_flavor and n.algebra != "U" for n in self.nodes)
-        ):
-            raise ValueError(
-                "Quiver.unframe() without decouple_node applies only to "
-                "unitary quivers with U(N) flavor nodes; non-unitary "
-                "flavor framing cannot be absorbed into a U(1) gauge node."
-            )
-        if not any(n.algebra == "U" for n in new_nodes):
-            raise ValueError(
-                "Quiver.unframe() without decouple_node requires at least "
-                "one unitary U(N) gauge node."
-            )
+        ok, err_reason = self._check_crawley_boevey_unframe()
+        if not ok:
+            raise ValueError(err_reason)
 
-        gauge_ratios, _, comps = physics._compute_gauge_lacing_ratios(self)
-        node_consistent = {
-            u: c_ok for comp_nodes, c_ok in comps for u in comp_nodes
-        }
+        _, signed_int_lacing, _ = physics._compute_gauge_lacing_ratios(
+            self, include_hyperedges=False
+        )
 
-        u1_node = QuiverNode(rank=1, is_flavor=False, algebra="U")
+        new_nodes: list[QuiverNode] = []
+        gauge_mapping: dict[int, int] = {}
+        for i in node_ids:
+            node = self.graph.nodes[i]["data"]
+            if not node.is_flavor:
+                gauge_mapping[i] = len(new_nodes)
+                new_nodes.append(copy.copy(node))
+
         u1_idx = len(new_nodes)
-        new_nodes.append(u1_node)
+        new_nodes.append(QuiverNode(1, is_flavor=False, algebra="U"))
 
-        new_edges: list[tuple[int, int, Any]] = []
+        new_edges: list[Any] = []
         u1_channels: dict[int, dict[tuple[int, int], int]] = {}
         for u, v, data in self.graph.edges(data=True):
             w = data.get("weight", 1)
-            u_node = self.nodes[u]
-            v_node = self.nodes[v]
-
+            u_node = self.graph.nodes[u]["data"]
+            v_node = self.graph.nodes[v]["data"]
             if not u_node.is_flavor and not v_node.is_flavor:
-                u_lo, u_hi = (u, v) if u <= v else (v, u)
-                new_edges.append(
-                    (gauge_mapping[u_lo], gauge_mapping[u_hi], w)
-                )
+                u_lo, v_hi = (u, v) if u <= v else (v, u)
+                new_edges.append((gauge_mapping[u_lo], gauge_mapping[v_hi], w))
             elif u_node.is_flavor != v_node.is_flavor:
-                g_old, fl_old, fl_node = (
-                    (v, u, u_node) if u_node.is_flavor else (u, v, v_node)
-                )
-                g_idx = gauge_mapping[g_old]
-                r_g = (
-                    gauge_ratios.get(g_old, Fraction(1, 1))
-                    if node_consistent.get(g_old, False)
-                    else Fraction(1, 1)
-                )
-                k_g = int(r_g) if r_g.denominator == 1 and r_g > 0 else 1
-                chans = physics._unpack_edge_channels(
-                    w, g_old, fl_old, False, True
-                )
-                bucket = u1_channels.setdefault(g_idx, {})
-                for mult_e, q_g, _q_fl in chans:
-                    qg_abs = abs(int(q_g))
-                    qu1_abs = qg_abs * k_g
-                    key = (qg_abs, qu1_abs)
-                    bucket[key] = bucket.get(key, 0) + int(mult_e) * int(
-                        fl_node.N
-                    )
+                g_old, f_old = (v, u) if u_node.is_flavor else (u, v)
+                f_node = self.graph.nodes[f_old]["data"]
+                if f_node.N <= 0:
+                    continue
+                g_new = gauge_mapping[g_old]
+                k_g = abs(int(signed_int_lacing.get(g_old, 1))) or 1
+                ch_map = u1_channels.setdefault(g_new, {})
+                for m_c, q_g, _ in physics._unpack_edge_channels(
+                    w, g_old, f_old, False, True
+                ):
+                    if m_c > 0:
+                        q_pair = (abs(int(q_g)), abs(int(q_g)) * k_g)
+                        ch_map[q_pair] = (
+                            ch_map.get(q_pair, 0) + int(m_c) * f_node.N
+                        )
 
-        for g_idx, bucket in u1_channels.items():
-            items = list(bucket.items())
-            if len(items) == 1:
-                (qg_abs, qu1_abs), total_w = items[0]
-                edge_w: Any = (
-                    total_w
-                    if (qg_abs == 1 and qu1_abs == 1)
-                    else (total_w, qg_abs, qu1_abs)
-                )
-                new_edges.append((g_idx, u1_idx, edge_w))
+        for g_new in sorted(u1_channels):
+            ch_map = {k: m for k, m in u1_channels[g_new].items() if m > 0}
+            if not ch_map:
+                continue
+            if len(ch_map) == 1:
+                (q_g, q_cb), total_m = next(iter(ch_map.items()))
+                if (q_g, q_cb) == (1, 1):
+                    new_edges.append((g_new, u1_idx, total_m))
+                else:
+                    new_edges.append((g_new, u1_idx, (total_m, q_g, q_cb)))
             else:
-                multi_w = tuple(
-                    (total_w, qg_abs, qu1_abs)
-                    for (qg_abs, qu1_abs), total_w in items
+                new_edges.append(
+                    (
+                        g_new,
+                        u1_idx,
+                        tuple(
+                            (m_val, q_g, q_cb)
+                            for (q_g, q_cb), m_val in sorted(ch_map.items())
+                        ),
+                    )
                 )
-                new_edges.append((g_idx, u1_idx, multi_w))
 
-        remapped_hyperedges: list[dict[str, Any]] = []
         for he in physics._get_quiver_hyperedges(self):
-            he_nodes = tuple(he.get("nodes", ()))
-            if any(nid not in gauge_mapping for nid in he_nodes):
-                fl_ids = sorted(
-                    {nid for nid in he_nodes if nid not in gauge_mapping}
+            he_nodes = tuple(gauge_mapping[u] for u in he["nodes"])
+            new_edges.append(
+                (
+                    he_nodes,
+                    int(he["multiplicity"]),
+                    tuple(he["charges"]),
+                    str(he["matter"]),
+                    tuple(he["reps"]),
                 )
-                raise ValueError(
-                    "Quiver.unframe() without decouple_node cannot absorb "
-                    f"multi-node hyperedges incident to flavor nodes {fl_ids} "
-                    "into a single center-of-mass U(1) gauge node without "
-                    "breaking overall U(1) decoupling; use "
-                    f"unframe(decouple_node={fl_ids[0]}) instead."
-                )
-            he_copy = dict(he)
-            he_copy["nodes"] = tuple(gauge_mapping[nid] for nid in he_nodes)
-            remapped_hyperedges.append(he_copy)
+            )
 
         return self.__class__(
             new_nodes,
             new_edges,
             graph_type=self.graph_type,
-            hyperedges=remapped_hyperedges or None,
-            hs_kwargs=self.hs_kwargs or None,
             free_hypers=self.free_hypers,
         )
+
+    def _check_crawley_boevey_unframe(self) -> tuple[bool, str]:
+        """Validate whether single-node Crawley--Boevey unframing is exact.
+
+        Returns:
+            tuple[bool, str]: `(is_eligible, error_reason)` where `is_eligible`
+            is `True` iff all gauge and flavor nodes are unitary `U(N)` and all
+            edges, self-loops, and hyperedges preserve diagonal `U(1)`
+            neutrality.
+        """
+        node_ids = sorted(self.graph.nodes())
+        gauge_ids = [
+            i for i in node_ids if not self.graph.nodes[i]["data"].is_flavor
+        ]
+        if not gauge_ids:
+            return (
+                False,
+                "Quiver.unframe() without decouple_node requires at least "
+                "one unitary U(N) gauge node.",
+            )
+        if self.graph_type == "OS" or any(
+            self.graph.nodes[i]["data"].algebra != "U" for i in node_ids
+        ):
+            return (
+                False,
+                "Quiver.unframe() without decouple_node applies only to "
+                "unitary quivers and requires at least one unitary U(N) "
+                "gauge node; non-unitary nodes cannot be absorbed into a "
+                "single U(1) gauge node.",
+            )
+        gauge_set = set(gauge_ids)
+        for u, v, data in self.graph.edges(data=True):
+            w = data.get("weight", 1)
+            u_node = self.graph.nodes[u]["data"]
+            v_node = self.graph.nodes[v]["data"]
+            if u == v:
+                if u_node.is_flavor:
+                    return (
+                        False,
+                        "Quiver.unframe() without decouple_node cannot "
+                        f"absorb self-loop on flavor node {u}.",
+                    )
+                for mult_s, q_s, rep_s, _ in physics._unpack_self_loop_channels(
+                    w, u_node.algebra
+                ):
+                    if mult_s > 0 and (
+                        rep_s not in (None, "adjoint") or abs(q_s) != 1
+                    ):
+                        return (
+                            False,
+                            "Quiver.unframe() without decouple_node requires "
+                            "U(1)_diag-neutral self-loops; non-adjoint or "
+                            f"non-unit-charge self-loop on node {u} carries "
+                            "non-zero overall U(1) charge.",
+                        )
+            else:
+                if u_node.is_flavor and v_node.is_flavor:
+                    return (
+                        False,
+                        "Quiver.unframe() without decouple_node cannot absorb "
+                        f"edge ({u}, {v}) connecting two flavor nodes.",
+                    )
+                for mult_e, q_u, q_v in physics._unpack_edge_channels(
+                    w, u, v, u_node.is_flavor, v_node.is_flavor
+                ):
+                    if mult_e > 0 and (q_u <= 0 or q_v <= 0):
+                        return (
+                            False,
+                            "Quiver.unframe() without decouple_node requires "
+                            "opposite-charge bifundamental edges; edge "
+                            f"({u}, {v}) carries non-neutral charges "
+                            f"({q_u}, {q_v}) under U(1)_diag.",
+                        )
+        for he in physics._get_quiver_hyperedges(self):
+            he_nodes = tuple(he.get("nodes", ()))
+            if any(nid not in gauge_set for nid in he_nodes):
+                fl_ids = sorted(
+                    {nid for nid in he_nodes if nid not in gauge_set}
+                )
+                return (
+                    False,
+                    "Quiver.unframe() without decouple_node cannot absorb "
+                    f"multi-node hyperedges incident to flavor nodes {fl_ids} "
+                    "into a single center-of-mass U(1) gauge node without "
+                    "breaking overall U(1) decoupling; use "
+                    f"unframe(decouple_node={fl_ids[0]}) instead.",
+                )
+        _, signed_int_lacing, comps = physics._compute_gauge_lacing_ratios(
+            self, include_hyperedges=False
+        )
+        if not all(c_ok for _, c_ok in comps) or any(
+            signed_int_lacing.get(u, 0) <= 0 for u in gauge_ids
+        ):
+            return (
+                False,
+                "Quiver.unframe() without decouple_node requires cycle-"
+                "consistent positive lacing ratios across all gauge nodes.",
+            )
+        return True, ""
 
     def find_center_node(self) -> int | None:
         """Identifies the central node of a star-shaped quiver.
@@ -1607,23 +1744,76 @@ class Quiver(CoreQuiver):
             return self.is_isomorphic(other)
         if self.free_hypers != other.free_hypers:
             return False
-        if list(self.graph.nodes()) != list(other.graph.nodes()):
+        self_ids = sorted(self.graph.nodes())
+        other_ids = sorted(other.graph.nodes())
+        if self_ids != other_ids:
             return False
-        for i in self.graph.nodes():
+        for i in self_ids:
             n1 = self.graph.nodes[i]["data"]
             n2 = other.graph.nodes[i]["data"]
-            if (n1.algebra, n1.N, n1.is_flavor) != (
-                n2.algebra,
-                n2.N,
-                n2.is_flavor,
+            if analysis._canonical_quiver_node_key(
+                n1, include_rebalancing=True
+            ) != analysis._canonical_quiver_node_key(
+                n2, include_rebalancing=True
             ):
                 return False
-        two_self = [e for e in self.edges if isinstance(e[0], int)]
-        two_other = [e for e in other.edges if isinstance(e[0], int)]
-        return (
-            sorted(two_self) == sorted(two_other)
-            and self.hyperedges == other.hyperedges
-        )
+
+        def _canon_edges(
+            q_obj: Quiver,
+        ) -> tuple[
+            dict[tuple[int, int], Any],
+            list[Any],
+        ]:
+            """Extract canonicalized 2-node/self-loop and hyperedge keys.
+
+            Args:
+                q_obj (Quiver): Quiver whose edges are canonicalized.
+
+            Returns:
+                tuple: Canonical `(edge_dict, sorted_hyperedges)` pair.
+            """
+            edge_map: dict[tuple[int, int], Any] = {}
+            for u, v, d in q_obj.graph.edges(data=True):
+                w = d.get("weight", 1)
+                nu = q_obj.graph.nodes[u]["data"]
+                if u == v:
+                    ch_s = analysis._canonicalize_self_loop_channels(
+                        w, nu.algebra
+                    )
+                    if ch_s:
+                        edge_map[(u, u)] = ch_s
+                else:
+                    u_lo, v_hi = (u, v) if u < v else (v, u)
+                    n_lo = q_obj.graph.nodes[u_lo]["data"]
+                    n_hi = q_obj.graph.nodes[v_hi]["data"]
+                    ch_e = analysis._canonicalize_two_node_channels(
+                        w, u_lo, v_hi, n_lo.is_flavor, n_hi.is_flavor
+                    )
+                    if ch_e:
+                        edge_map[(u_lo, v_hi)] = ch_e
+            he_list = []
+            for he in physics._get_quiver_hyperedges(q_obj):
+                m_he = int(he["multiplicity"])
+                if m_he <= 0:
+                    continue
+                legs_by_u: dict[int, list[tuple[int, str]]] = {}
+                for a, u_a in enumerate(he["nodes"]):
+                    legs_by_u.setdefault(int(u_a), []).append(
+                        (int(he["charges"][a]), str(he["reps"][a]))
+                    )
+                he_key = (
+                    m_he,
+                    str(he["matter"]),
+                    tuple(
+                        (u_a, tuple(sorted(legs)))
+                        for u_a, legs in sorted(legs_by_u.items())
+                    ),
+                )
+                he_list.append(he_key)
+            he_list.sort()
+            return edge_map, he_list
+
+        return _canon_edges(self) == _canon_edges(other)
 
     def hilbert_series(
         self,
@@ -1929,9 +2119,10 @@ class Quiver(CoreQuiver):
     ) -> tuple[Quiver, dict[int, int]]:
         """Prepare a deformation copy and return the gauge-node index map.
 
-        Unitary framed quivers with at least one `U(N)` gauge node are mapped
-        to their unframed form via `unframe()`, whereas orthosymplectic,
-        pure-`SU`, and exceptional quivers retain their framing intact.
+        Unitary framed quivers eligible for single-node Crawley--Boevey
+        unframing are mapped via `unframe()`, whereas unframed,
+        orthosymplectic, non-unitary, or non-neutral framed quivers retain
+        their nodes intact.
 
         Returns:
             tuple[Quiver, dict[int, int]]: `(prepared_quiver, index_map)`
@@ -1939,21 +2130,22 @@ class Quiver(CoreQuiver):
         """
         import copy
 
-        if (
-            self.graph_type == "OS"
-            or any(n.algebra in ("SO", "USp") for n in self.nodes)
-            or any(n.is_flavor and n.algebra != "U" for n in self.nodes)
-            or not any(not n.is_flavor and n.algebra == "U" for n in self.nodes)
-        ):
+        node_ids = sorted(self.graph.nodes())
+        has_flavor = any(
+            self.graph.nodes[i]["data"].is_flavor for i in node_ids
+        )
+        if not has_flavor or not self._check_crawley_boevey_unframe()[0]:
             idx_map = {
-                i: i for i, n in enumerate(self.nodes) if not n.is_flavor
+                i: i
+                for i in node_ids
+                if not self.graph.nodes[i]["data"].is_flavor
             }
             return copy.deepcopy(self), idx_map
 
         idx_map = {}
         g_cnt = 0
-        for i, n in enumerate(self.nodes):
-            if not n.is_flavor:
+        for i in node_ids:
+            if not self.graph.nodes[i]["data"].is_flavor:
                 idx_map[i] = g_cnt
                 g_cnt += 1
         return self.unframe(), idx_map

@@ -47,7 +47,7 @@ _NODE_SPEC_RE = re.compile(
     r"^\s*(?P<flavor>\[)?\s*"
     r"(?:"
     r"(?P<alg>[A-Za-z_]+\d*[+-]?)\s*\(\s*(?P<N>\d+)\s*\)"
-    r"|(?P<exc>(?:G_?2|F_?4|E_?[678]))"
+    r"|(?P<exc>(?:[Gg]_?2|[Ff]_?4|[Ee]_?[678]))(?:_(?P<exc_gf>[Aa][Dd]))?"
     r"|(?P<bare_N>\d+)"
     r")"
     r"\s*(?P<flavor_close>\])?\s*$"
@@ -516,7 +516,10 @@ class QuiverNode:
 
         exc_alg = match.group("exc")
         if exc_alg is not None:
-            return cls(algebra=exc_alg, is_flavor=is_flavor)
+            exc_gf = "Ad" if match.group("exc_gf") is not None else None
+            return cls(
+                algebra=exc_alg, is_flavor=is_flavor, global_form=exc_gf
+            )
 
         alg = match.group("alg")
         dim_n = int(match.group("N"))
@@ -708,13 +711,7 @@ class QuiverNode:
             return self.excess_number == other.excess_number
         return True
 
-    def __hash__(self) -> int:
-        """Return the object identity hash.
-
-        Returns:
-            int: Identity hash of this node instance.
-        """
-        return hash(id(self))
+    __hash__ = None  # type: ignore[assignment]
 
 
 class EdgeList(list):
@@ -1150,7 +1147,7 @@ class CoreQuiver:
 
         for i, node in enumerate(node_list):
             if isinstance(node, QuiverNode):
-                qnode = node
+                qnode = copy.copy(node)
             elif isinstance(node, (int, np.integer)):
                 qnode = QuiverNode(rank=int(node))
             elif isinstance(node, str):
@@ -1625,7 +1622,13 @@ class CoreQuiver:
         merged_self: dict[tuple[int, str | None, bool], int] = {}
         for m_c, q_c, rep_c, tr_c in raw_channels:
             if m_c > 0:
-                key_c = (abs(q_c) if q_c != 0 else 1, rep_c, tr_c)
+                if q_c == 0:
+                    raise ValueError(
+                        "Matter channel charge cannot be 0 (use "
+                        "quiver.free_hypers for gauge-neutral free "
+                        "hypermultiplets)."
+                    )
+                key_c = (abs(q_c), rep_c, tr_c)
                 merged_self[key_c] = merged_self.get(key_c, 0) + m_c
         if not merged_self:
             return
@@ -1638,7 +1641,8 @@ class CoreQuiver:
             elif not tr_c:
                 stored_self = (m_c, q_c, rep_c)
             else:
-                stored_self = (m_c, q_c, rep_c or "adjoint", True)
+                def_rep = "antisymmetric" if u_alg == "USp" else "adjoint"
+                stored_self = (m_c, q_c, rep_c or def_rep, True)
         else:
             stored_self = tuple(
                 (m_c, q_c, rep_c, tr_c)
@@ -1700,6 +1704,11 @@ class CoreQuiver:
             )
         norm_rep = _canonicalize_hyperedge_rep(rep)
         q_val = int(charge)
+        if q_val == 0:
+            raise ValueError(
+                "Matter channel charge cannot be 0 (use quiver.free_hypers "
+                "for gauge-neutral free hypermultiplets)."
+            )
         if norm_rep in ("fundamental", "antifundamental"):
             f_idx = max(self.graph.nodes(), default=-1) + 1
             fnode = QuiverNode(N=mult, is_flavor=True, algebra=flavor_algebra)
@@ -1975,7 +1984,7 @@ class CoreQuiver:
             (with directed hypermultiplet charge weights `mult * q_u` at
             `[u, v]` and `mult * q_v` at `[v, u]` for non-simply-laced bonds).
         """
-        from .physics import _unpack_edge_channels
+        from .physics import _unpack_edge_channels, _unpack_self_loop_channels
 
         node_ids = sorted(self.graph.nodes())
         idx_map = {nid: pos for pos, nid in enumerate(node_ids)}
@@ -1987,12 +1996,22 @@ class CoreQuiver:
             w = data.get("weight", 1)
             nu = self.graph.nodes[u]["data"]
             nv = self.graph.nodes[v]["data"]
-            channels = _unpack_edge_channels(
-                w, u, v, nu.is_flavor, nv.is_flavor
-            )
             iu, iv = idx_map[u], idx_map[v]
-            adj[iu, iv] = float(sum(m * q_u for m, q_u, _ in channels))
-            adj[iv, iu] = float(sum(m * q_v for m, _, q_v in channels))
+            if u == v:
+                self_ch = _unpack_self_loop_channels(w, nu.algebra)
+                adj[iu, iu] = float(
+                    sum(m_c for m_c, _, _, _ in self_ch if m_c > 0)
+                )
+            else:
+                channels = _unpack_edge_channels(
+                    w, u, v, nu.is_flavor, nv.is_flavor
+                )
+                adj[iu, iv] = float(
+                    sum(m * abs(q_u) for m, q_u, _ in channels if m > 0)
+                )
+                adj[iv, iu] = float(
+                    sum(m * abs(q_v) for m, _, q_v in channels if m > 0)
+                )
         return adj
 
     def get_adj_matrix(self) -> list[list[float]]:
@@ -2001,21 +2020,34 @@ class CoreQuiver:
         Returns:
             list[list[float]]: 2D list representing the adjacency matrix.
         """
-        from .physics import _unpack_edge_channels
+        from .physics import _unpack_edge_channels, _unpack_self_loop_channels
 
-        n = self.n
+        node_ids = sorted(self.graph.nodes())
+        idx_map = {nid: pos for pos, nid in enumerate(node_ids)}
+        n = len(node_ids)
         adj = np.full((n, n), np.inf)
-        np.fill_diagonal(adj, 0)
+        np.fill_diagonal(adj, 0.0)
 
         for u, v, data in self.graph.edges(data=True):
             w = data.get("weight", 1)
             nu = self.graph.nodes[u]["data"]
             nv = self.graph.nodes[v]["data"]
-            channels = _unpack_edge_channels(
-                w, u, v, nu.is_flavor, nv.is_flavor
-            )
-            adj[u][v] = float(sum(m * q_u for m, q_u, _ in channels))
-            adj[v][u] = float(sum(m * q_v for m, _, q_v in channels))
+            iu, iv = idx_map[u], idx_map[v]
+            if u == v:
+                self_ch = _unpack_self_loop_channels(w, nu.algebra)
+                adj[iu][iu] = float(
+                    sum(m_c for m_c, _, _, _ in self_ch if m_c > 0)
+                )
+            else:
+                channels = _unpack_edge_channels(
+                    w, u, v, nu.is_flavor, nv.is_flavor
+                )
+                adj[iu][iv] = float(
+                    sum(m * abs(q_u) for m, q_u, _ in channels if m > 0)
+                )
+                adj[iv][iu] = float(
+                    sum(m * abs(q_v) for m, _, q_v in channels if m > 0)
+                )
         return adj.tolist()
 
     def copy(self) -> CoreQuiver:

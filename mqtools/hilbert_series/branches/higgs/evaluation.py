@@ -1572,56 +1572,54 @@ def _evaluate_hs_higgs(
 
         any_refined = len(flavor_vars) > 0
 
-        # U(1) decoupling early (whenever a cycle-consistent 1D abelian gauge
-        # subgroup decouples on an unframed pure unitary quiver, unless
-        # explicitly disabled by decoupling_node=False)
+        # U(1) decoupling early (one decoupled U(1) per unframed consistent
+        # all-U(N) gauge component, unless disabled by decoupling_node=False)
         from mqtools.hilbert_series.branches.coulomb.utils import (
-            _select_auto_decoupling_node,
+            _select_auto_decoupling_node_for_component,
         )
-        from mqtools.physics import (
-            _compute_gauge_lacing_ratios,
-            _has_decoupled_u1,
-        )
+        from mqtools.physics import _count_decoupled_u1
 
-        x_decouple = None
-        decouple_node_idx = None
-        should_decouple = decoupling_node is not False and _has_decoupled_u1(
-            quiver
-        )
-        if should_decouple:
-            _, _, components = _compute_gauge_lacing_ratios(quiver)
-            consistent_nodes = {
-                u for comp, ok in components if ok for u in comp
-            }
-            if (
-                isinstance(decoupling_node, int)
-                and not isinstance(decoupling_node, bool)
-                and decoupling_node in node_to_vars
-                and decoupling_node in consistent_nodes
-                and quiver.graph.nodes[decoupling_node]["data"].algebra == "U"
-            ):
-                decouple_node_idx = decoupling_node
-            if decouple_node_idx is None:
-                auto_idx = _select_auto_decoupling_node(quiver)
+        x_decouple_subs: dict[sp.Symbol, int] = {}
+        decouple_node_indices: set[int] = set()
+        n_dec_u1, dec_comps = _count_decoupled_u1(quiver)
+        if decoupling_node is not False and n_dec_u1 > 0:
+            for comp in dec_comps:
+                comp_set = set(comp)
+                chosen_idx: int | None = None
                 if (
-                    auto_idx is not None
-                    and auto_idx in node_to_vars
-                    and quiver.graph.nodes[auto_idx]["data"].algebra == "U"
+                    isinstance(decoupling_node, int)
+                    and not isinstance(decoupling_node, bool)
+                    and decoupling_node in comp_set
+                    and decoupling_node in node_to_vars
+                    and quiver.graph.nodes[decoupling_node]["data"].algebra
+                    == "U"
                 ):
-                    decouple_node_idx = auto_idx
-            if decouple_node_idx is None:
-                for idx in gauge_node_indices:
+                    chosen_idx = decoupling_node
+                if chosen_idx is None:
+                    auto_idx = _select_auto_decoupling_node_for_component(
+                        quiver, comp
+                    )
                     if (
-                        idx in consistent_nodes
-                        and quiver.graph.nodes[idx]["data"].algebra == "U"
+                        isinstance(auto_idx, int)
+                        and not isinstance(auto_idx, bool)
+                        and auto_idx in node_to_vars
+                        and quiver.graph.nodes[auto_idx]["data"].algebra == "U"
                     ):
-                        decouple_node_idx = idx
-                        break
-            if decouple_node_idx is not None:
-                _na_v, u1_v = node_to_vars[decouple_node_idx]
-                if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
-                    x_decouple = u1_v
-                    gauge_vars.remove(x_decouple)
+                        chosen_idx = auto_idx
+                if chosen_idx is None:
+                    for idx in gauge_node_indices:
+                        if (
+                            idx in comp_set
+                            and quiver.graph.nodes[idx]["data"].algebra == "U"
+                        ):
+                            chosen_idx = idx
+                            break
+                if chosen_idx is not None:
+                    decouple_node_indices.add(chosen_idx)
+                    _na_v, u1_v = node_to_vars[chosen_idx]
+                    if isinstance(u1_v, sp.Symbol) and u1_v in gauge_vars:
+                        x_decouple_subs[u1_v] = 1
+                        gauge_vars.remove(u1_v)
 
         norm_constraints = _normalize_lattice_constraints(
             quiver, lattice_constraints
@@ -1682,8 +1680,8 @@ def _evaluate_hs_higgs(
                 sp.Expr: Normalized SymPy expression over `actual_vars`.
             """
             raw = expr.expr if isinstance(expr, SeriesResult) else expr
-            if x_decouple:
-                raw = raw.subs(x_decouple, 1)
+            if x_decouple_subs:
+                raw = raw.subs(x_decouple_subs)
             if constraint_subs:
                 raw = raw.subs(constraint_subs)
             if unrefined_flavor_vars:
@@ -1905,7 +1903,7 @@ def _evaluate_hs_higgs(
                             is_om_u,
                         )
                         edge_expr += mult_s * 2 * sym_u
-                    elif alg_u == "USp" and rep_s == "antisymmetric":
+                    elif alg_u == "USp" and rep_s in (None, "antisymmetric"):
                         asym_u = sp.Integer(0)
                         if rk_u >= 2:
                             dyn_asym = [0, 1] + [0] * (rk_u - 2)
@@ -2413,7 +2411,8 @@ def _evaluate_hs_higgs(
             fam = _get_cartan_fam(alg, eps)
             rk_n = dim_n - 1 if alg in ("U", "SU") else rank
             inc_u1 = (
-                idx != decouple_node_idx and idx not in constrained_u1_nodes
+                idx not in decouple_node_indices
+                and idx not in constrained_u1_nodes
             )
 
             if is_cc_idx:
@@ -2676,11 +2675,7 @@ def _evaluate_hs_higgs_twisted_element(
     from mqtools.hilbert_series.branches.coulomb.evaluation import (
         _normalize_lattice_constraints,
     )
-    from mqtools.physics import (
-        _compute_gauge_lacing_ratios,
-        _get_quiver_hyperedges,
-        _has_decoupled_u1,
-    )
+    from mqtools.physics import _get_quiver_hyperedges
 
     sorted_indices = sorted(quiver.graph.nodes())
     quiver_hyperedges = _get_quiver_hyperedges(quiver)
@@ -3025,48 +3020,76 @@ def _evaluate_hs_higgs_twisted_element(
         and quiver.graph.nodes[w]["data"].algebra in ("U", "SU")
     }
 
-    # Overall U(1) decoupling
-    x_decouple = None
-    decouple_cycle = None
-    should_decouple = decoupling_node is not False and _has_decoupled_u1(quiver)
-    if should_decouple:
-        _, _, components = _compute_gauge_lacing_ratios(quiver)
-        consistent_nodes = {u for comp, ok in components if ok for u in comp}
-        if (
-            isinstance(decoupling_node, int)
-            and not isinstance(decoupling_node, bool)
-            and decoupling_node in node_to_cycle
-            and decoupling_node in consistent_nodes
-            and quiver.graph.nodes[decoupling_node]["data"].algebra == "U"
-        ):
-            cand_cyc = node_to_cycle[decoupling_node]
-            if cand_cyc in cycle_to_vars:
-                decouple_cycle = cand_cyc
+    # Overall U(1) decoupling per perm_map-orbit of decoupled U(N) components
+    from mqtools.physics import _count_decoupled_u1
 
-        if decouple_cycle is None:
+    x_decouple_subs: dict[sp.Symbol, int] = {}
+    decouple_cycle_mult: dict[tuple[int, ...], int] = {}
+    n_dec_u1, dec_comps = _count_decoupled_u1(quiver)
+    if decoupling_node is not False and n_dec_u1 > 0:
+        node_to_dec_comp: dict[int, int] = {}
+        for c_idx, comp in enumerate(dec_comps):
+            for u_c in comp:
+                node_to_dec_comp[u_c] = c_idx
+        visited_comp_ids: set[int] = set()
+        for c_idx in range(len(dec_comps)):
+            if c_idx in visited_comp_ids:
+                continue
+            orb_comp_ids: list[int] = []
+            curr_cid: int | None = c_idx
+            while curr_cid is not None and curr_cid not in visited_comp_ids:
+                visited_comp_ids.add(curr_cid)
+                orb_comp_ids.append(curr_cid)
+                rep_u = dec_comps[curr_cid][0]
+                curr_cid = node_to_dec_comp.get(perm_map.get(rep_u, rep_u))
+            orb_nodes = {
+                u_c for cid in orb_comp_ids for u_c in dec_comps[cid]
+            }
+            m_orb = len(orb_comp_ids)
+
+            chosen_cyc: tuple[int, ...] | None = None
+            if (
+                isinstance(decoupling_node, int)
+                and not isinstance(decoupling_node, bool)
+                and decoupling_node in orb_nodes
+                and decoupling_node in node_to_cycle
+                and quiver.graph.nodes[decoupling_node]["data"].algebra == "U"
+            ):
+                cand_cyc = node_to_cycle[decoupling_node]
+                if cand_cyc in cycle_to_vars:
+                    chosen_cyc = cand_cyc
+
             sorted_cycles = sorted(gauge_cycles, key=lambda c: (len(c), c[0]))
-            for cyc in sorted_cycles:
+            cand_list = (
+                [chosen_cyc]
+                + [c for c in sorted_cycles if c != chosen_cyc]
+                if chosen_cyc is not None
+                else sorted_cycles
+            )
+            decouple_cyc_orb: tuple[int, ...] | None = None
+            for cyc in cand_list:
                 if (
-                    cyc[0] in consistent_nodes
+                    cyc[0] in orb_nodes
                     and quiver.graph.nodes[cyc[0]]["data"].algebra == "U"
                 ):
-                    decouple_cycle = cyc
+                    decouple_cyc_orb = cyc
                     break
-        if decouple_cycle is not None:
-            _na_v, u1_v = cycle_to_vars[decouple_cycle]
-            e_diag = 0
-            p_par = 0
-            for u_c in decouple_cycle:
-                e_diag += -1 if p_par else 1
-                if u_c in cc_u_nodes:
-                    p_par ^= 1
-            if (
-                e_diag != 0
-                and isinstance(u1_v, sp.Symbol)
-                and u1_v in gauge_vars
-            ):
-                x_decouple = u1_v
-                gauge_vars.remove(x_decouple)
+            if decouple_cyc_orb is not None:
+                decouple_cycle_mult[decouple_cyc_orb] = m_orb
+                _na_v, u1_v = cycle_to_vars[decouple_cyc_orb]
+                e_diag = 0
+                p_par = 0
+                for u_c in decouple_cyc_orb:
+                    e_diag += -1 if p_par else 1
+                    if u_c in cc_u_nodes:
+                        p_par ^= 1
+                if (
+                    e_diag != 0
+                    and isinstance(u1_v, sp.Symbol)
+                    and u1_v in gauge_vars
+                ):
+                    x_decouple_subs[u1_v] = 1
+                    gauge_vars.remove(u1_v)
 
     norm_constraints = _normalize_lattice_constraints(
         quiver, lattice_constraints
@@ -3130,8 +3153,8 @@ def _evaluate_hs_higgs_twisted_element(
             sp.Expr: Normalized SymPy expression over `actual_vars`.
         """
         raw = expr.expr if isinstance(expr, SeriesResult) else expr
-        if x_decouple:
-            raw = raw.subs(x_decouple, 1)
+        if x_decouple_subs:
+            raw = raw.subs(x_decouple_subs)
         if constraint_subs:
             raw = raw.subs(constraint_subs)
         if unrefined_flavor_vars:
@@ -3421,7 +3444,7 @@ def _evaluate_hs_higgs_twisted_element(
                         d_u,
                     )
                     edge_expr += mult_s * 2 * sym_u
-                elif alg_u == "USp" and rep_s == "antisymmetric":
+                elif alg_u == "USp" and rep_s in (None, "antisymmetric"):
                     asym_u = sp.Integer(0)
                     if rk_u >= 2:
                         dyn_asym = [0, 1] + [0] * (rk_u - 2)
@@ -4164,8 +4187,9 @@ def _evaluate_hs_higgs_twisted_element(
         is_cc_cyc = cyc in cyc_cc_u
         fam = _get_cartan_fam(alg, eps)
         rk_n = dim_n - 1 if alg in ("U", "SU") else rank
+        m_dec_orb = decouple_cycle_mult.get(cyc, 0)
         inc_u1 = not (
-            (cyc == decouple_cycle and k_c == 1)
+            (m_dec_orb > 0 and k_c == m_dec_orb)
             or cyc in constrained_u1_cycles
         )
 
@@ -4202,7 +4226,7 @@ def _evaluate_hs_higgs_twisted_element(
             )
             pe_node = pe_node * pe_vector
 
-        if cyc == decouple_cycle and k_c > 1:
+        if m_dec_orb > 0 and k_c > m_dec_orb:
             dec_expr = (
                 _W_ORTHO_SIGN
                 if all(u_c in cc_u_nodes for u_c in cyc)
@@ -4211,7 +4235,7 @@ def _evaluate_hs_higgs_twisted_element(
             pe_dec = _pe_with_ortho_sign(
                 dec_expr,
                 actual_vars,
-                t_power=2,
+                t_power=2 * m_dec_orb,
                 num_vars=num_vars,
                 order_2x=2 * order,
                 max_terms=max_terms,

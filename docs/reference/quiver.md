@@ -1731,7 +1731,7 @@ Instantiate (and build when `build=True`) the directed mass and FI deformation g
 ```python
 import mqtools as mq
 
-dd = mq.Quiver.affine("D4", scale=2).deformer_diagram(max_depth=1)
+dd = mq.t_su(4).unframe().deformer_diagram(max_depth=1)
 print("theories:", len(dd), "edges:", len(dd.edges))
 ```
 
@@ -1757,7 +1757,7 @@ Alias for [`Quiver.deformer_diagram`](#mqtools.Quiver.deformer_diagram).
 ```python
 import mqtools as mq
 
-dd = mq.Quiver.affine("A2", scale=2).deformation_diagram(max_depth=1)
+dd = mq.Quiver.affine("E6", scale=2).deformation_diagram(max_depth=1)
 print("theories:", len(dd), "edges:", len(dd.edges))
 ```
 

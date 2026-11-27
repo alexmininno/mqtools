@@ -2445,6 +2445,14 @@ def _resolve_per_node_max_flux(
                         node_base,
                         (2 * base_flux * (n_u - 1) + n_u - 1) // n_u,
                     )
+            elif (
+                getattr(node_d, "algebra", "U") == "SO"
+                and getattr(node_d, "global_form", None)
+                in ("Spin", "Pin+", "Pin-")
+                and node_d.excess_number is not None
+                and node_d.excess_number < 0
+            ):
+                node_base = max(node_base, 2 * base_order)
             ratio_u = abs_ratios.get(u, Fraction(1, 1))
             default_map[u] = int(math.ceil(ratio_u * node_base))
 
@@ -2467,14 +2475,102 @@ def _resolve_per_node_max_flux(
     return default_map
 
 
+def _select_auto_decoupling_node_for_component(
+    quiver,
+    comp: Sequence[int],
+    *,
+    abs_ratios: dict[int, Fraction] | None = None,
+    signed_int_lacing: dict[int, int] | None = None,
+    cv_best: int | None = None,
+) -> int | bool:
+    """Select an eligible long `U(N)` node inside a single gauge component.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        comp (Sequence[int]): Gauge node indices in the target component.
+        abs_ratios (dict[int, Fraction] | None, optional): Precomputed
+            positive lacing ratios. Defaults to `None`.
+        signed_int_lacing (dict[int, int] | None, optional): Precomputed
+            cleared-denominator integer lacing weights. Defaults to `None`.
+        cv_best (int | None, optional): Precomputed optimal cut-vertex.
+            Defaults to `None`.
+
+    Returns:
+        int | bool: Selected gauge node index in `comp`, or `False` if `comp`
+        contains no `U(N)` gauge nodes.
+    """
+    from mqtools.physics import _compute_gauge_lacing_ratios
+
+    u_pool = [
+        int(u)
+        for u in sorted(comp)
+        if not quiver.graph.nodes[u]["data"].is_flavor
+        and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+    ]
+    if not u_pool:
+        return False
+    if abs_ratios is None or signed_int_lacing is None:
+        abs_ratios, signed_int_lacing, _ = _compute_gauge_lacing_ratios(quiver)
+    prim_long = [u for u in u_pool if abs(signed_int_lacing.get(u, 1)) == 1]
+    if prim_long:
+        candidates = prim_long
+    else:
+        ratio_one = [
+            u for u in u_pool if abs_ratios.get(u, Fraction(1, 1)) == 1
+        ]
+        candidates = ratio_one if ratio_one else u_pool
+
+    if cv_best is None:
+        cv_best = get_best_cut_vertex(quiver)
+    if cv_best is not None and cv_best in candidates:
+        return int(cv_best)
+    return int(
+        max(candidates, key=lambda u: quiver.graph.nodes[u]["data"].rank)
+    )
+
+
+def _select_decoupling_nodes_per_component(quiver) -> list[int]:
+    """Select one decoupling `U(N)` node per decoupled unitary component.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+
+    Returns:
+        list[int]: Selected decoupling node indices, one per decoupled `U(N)`
+        component reported by `_count_decoupled_u1(quiver)`.
+    """
+    from mqtools.physics import (
+        _compute_gauge_lacing_ratios,
+        _count_decoupled_u1,
+    )
+
+    _, dec_comps = _count_decoupled_u1(quiver)
+    if not dec_comps:
+        return []
+    abs_ratios, signed_int_lacing, _ = _compute_gauge_lacing_ratios(quiver)
+    cv_best = get_best_cut_vertex(quiver)
+    out: list[int] = []
+    for comp in dec_comps:
+        sel = _select_auto_decoupling_node_for_component(
+            quiver,
+            comp,
+            abs_ratios=abs_ratios,
+            signed_int_lacing=signed_int_lacing,
+            cv_best=cv_best,
+        )
+        if isinstance(sel, int) and not isinstance(sel, bool):
+            out.append(sel)
+    return out
+
+
 def _select_auto_decoupling_node(quiver) -> int | bool:
     """Select an eligible `U(N)` gauge node to decouple an overall `U(1)`.
 
-    Restricts candidates to long `U(N)` nodes (`|L_u| == 1`, `r_u == 1`) so
-    the gauge slice `m_{u,-1} = 0` meets every integer shift orbit
-    `m_v -> m_v + k * L_v` once. Returns the optimal cut-vertex if it is a
-    long candidate; otherwise picks maximal rank, breaking ties by lowest
-    node index.
+    Restricts candidates strictly to unframed cycle-consistent all-`U(N)`
+    components (`_count_decoupled_u1`) whenever at least one such component
+    exists, so framed or non-unitary components are never chosen on
+    disconnected quivers. Falls back to general `U(N)` gauge nodes only when
+    invoked explicitly on a quiver with zero decoupled `U(1)` components.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -2493,6 +2589,15 @@ def _select_auto_decoupling_node(quiver) -> int | bool:
     if not gauge_nodes:
         return False
 
+    per_comp = _select_decoupling_nodes_per_component(quiver)
+    if per_comp:
+        cv_best = get_best_cut_vertex(quiver)
+        if cv_best is not None and cv_best in per_comp:
+            return int(cv_best)
+        return int(
+            max(per_comp, key=lambda u: quiver.graph.nodes[u]["data"].rank)
+        )
+
     u_nodes = [
         u
         for u in gauge_nodes
@@ -2501,28 +2606,15 @@ def _select_auto_decoupling_node(quiver) -> int | bool:
     if not u_nodes:
         return gauge_nodes[0]
 
-    abs_ratios, signed_int_lacing, components = _compute_gauge_lacing_ratios(
-        quiver
-    )
-    unframed_consistent_u = [
-        u
-        for comp, consistent in components
-        if consistent
-        and not any(
-            quiver.graph.nodes[nb]["data"].is_flavor
-            for v in comp
-            for nb in quiver.graph.neighbors(v)
-        )
-        for u in comp
-        if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
-    ]
-    pool = unframed_consistent_u if unframed_consistent_u else u_nodes
-    prim_long = [u for u in pool if abs(signed_int_lacing.get(u, 1)) == 1]
+    abs_ratios, signed_int_lacing, _ = _compute_gauge_lacing_ratios(quiver)
+    prim_long = [u for u in u_nodes if abs(signed_int_lacing.get(u, 1)) == 1]
     if prim_long:
         candidates = prim_long
     else:
-        ratio_one = [u for u in pool if abs_ratios.get(u, Fraction(1, 1)) == 1]
-        candidates = ratio_one if ratio_one else pool
+        ratio_one = [
+            u for u in u_nodes if abs_ratios.get(u, Fraction(1, 1)) == 1
+        ]
+        candidates = ratio_one if ratio_one else u_nodes
 
     cv_best = get_best_cut_vertex(quiver)
     if cv_best is not None and cv_best in candidates:

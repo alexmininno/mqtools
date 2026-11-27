@@ -82,7 +82,7 @@ across four progressive search depths:
 | :--- | :--- | :--- |
 | **`depth=1`** | Tests single simple Lie algebras $\mathfrak{g}$ matching the spin-$1$ dimension $d_1$ and Cartan rank. | **Exact**: Solves unimodular root bijection at $t^1$ and validates non-negative Weyl character decompositions at all higher orders $t^k$. |
 | **`depth=2`** | Tests direct sums of balanced quiver subgraphs plus remaining $\mathfrak{u}(1)$ factors (such as $A_2 + U_1$). | **Exact**: Solves root bijection at $t^1$ and validates higher-order $t^k$ character decompositions. |
-| **`depth=3`** | Searches maximal regular and special subalgebra branching chains of candidate parent algebras. | **Bounded BFS**: Traverses up to $45$ subalgebra nodes (branching depth $\le 5$) and validates higher-order $t^k$ characters on the manifest subalgebra. |
+| **`depth=3`** | Searches maximal regular and special subalgebra branching chains of candidate parent algebras. | **Bounded BFS**: Traverses up to $64$ subalgebra nodes (branching depth $\le 5$) and validates higher-order $t^k$ characters on the manifest subalgebra. |
 | **`depth=4`** | Performs a blind partition search across semisimple + $\mathfrak{u}(1)^k$ combinations and partial fugacity unrefinements without requiring quiver topology (`nodes=None`). | **Heuristic on partial unrefinements**: When matching a higher-rank algebra via fugacity specialization (`unrefinement=True`), candidates are pre-filtered at prime evaluations and checked at $t^1$ without higher-order $t^k$ character validation (emitting an `MqtoolsWarning`). |
 
 ![Global Symmetry Identification Benchmark Quivers](../assets/images/global_symmetry_depth_quivers.png)

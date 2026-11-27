@@ -150,7 +150,7 @@ Unlike KP affine slices, the subtracted template $T$ encoding the hypermultiplet
 
 ### 3.1 Node-Targeted Multi-Node Unitary FI Flows (`fi_nodes`)
 
-Passing `fi_nodes` to [`mq.deform_quiver`](../reference/deformations.md#mqtools.deform_quiver) triggers two-node extremal and three-node frozen-rebalancing cascades on $E_8^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 29$, $\dim_{\mathbb{H}}\mathcal{M}_H = 1$), flowing to distinct infrared SCFTs while keeping $\dim_{\mathbb{H}}\mathcal{M}_H = 1$ invariant.
+Passing `fi_nodes` to [`mq.deform_quiver`](../reference/deformations.md#mqtools.deform_quiver) triggers two-node extremal and three-node frozen-rebalancing cascades on $E_8^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 29$, $\dim_{\mathbb{H}}\mathcal{M}_H = 1$), splitting `[0, 2]` into two unframed components ($\dim_{\mathbb{H}}\mathcal{M}_H = 2$) while flowing `[0, 7, 2]` to a connected infrared SCFT ($\dim_{\mathbb{H}}\mathcal{M}_H = 1$).
 
 ```python
 import mqtools as mq
@@ -169,7 +169,7 @@ print(
 
 ```text
 E8^(1) parent        : dim_CB=29, dim_HB=1
-2-node FI [0, 2]     : dim_CB=13, dim_HB=1
+2-node FI [0, 2]     : dim_CB=12, dim_HB=2
 3-node FI [0, 7, 2]  : dim_CB=17, dim_HB=1
 ```
 

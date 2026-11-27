@@ -165,10 +165,10 @@ Caught strict check: ValueError
 `mq.dim_cb(q)` (and `q.coulomb_dim`) evaluates the quaternionic dimension of the Coulomb branch via
 
 $$
-\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - \delta_{\text{decouple}} \, , \tag{2}
+\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}} \, , \tag{2}
 $$
 
-where $\delta_{\text{decouple}} = 1$ if and only if $Q$ is unframed, every gauge node has unitary algebra $\mathfrak{u}(N_v)$, and at least one connected gauge component has cycle-consistent gauge--gauge charge ratios $r_v / r_u = q_u / q_v$ with no charged self-loop, so that a $1\text{d}$ abelian subgroup $\mathrm{U}(1)_{\text{diag}}$ acts with zero charge on all hypermultiplets.
+where $n_{\text{decouple}}$ counts connected gauge components of $Q$ that are unframed, have unitary algebra $\mathfrak{u}(N_v)$ on every gauge node, and admit cycle-consistent gauge--gauge charge ratios $r_v / r_u = q_u / q_v$ with no charged self-loop, so that one $1\text{d}$ abelian subgroup $\mathrm{U}(1)_{\text{diag}}$ decouples per eligible component.
 
 ```python
 import mqtools as mq
@@ -194,10 +194,10 @@ Unframed 2*A_2^(1)     : sum(ranks) = 6 -> dim_cb = 5
 `mq.dim_hb(q, warn=True)` (and `q.higgs_dim`) evaluates the quaternionic dimension of the Higgs branch under complete Higgsing according to
 
 $$
-\dim_{\mathbb{H}}\mathcal{M}_H(Q) = \sum_{e \in E} n_{H}(e) + \sum_{h \in H} n_{H}(h) + \sum_{v \in V_{\text{gauge}}} \left(n_{H,\text{self}}(v) - \dim \mathfrak{g}_v\right) + \delta_{\text{decouple}} + h_{\text{free}} \, . \tag{3}
+\dim_{\mathbb{H}}\mathcal{M}_H(Q) = \sum_{e \in E} n_{H}(e) + \sum_{h \in H} n_{H}(h) + \sum_{v \in V_{\text{gauge}}} \left(n_{H,\text{self}}(v) - \dim \mathfrak{g}_v\right) + n_{\text{decouple}} + h_{\text{free}} \, . \tag{3}
 $$
 
-If $Q$ contains a non-Lagrangian bond (attaching non-unit hypermultiplet charge $\lvert q \rvert \neq 1$ to a non-abelian node) or violates the complete-Higgsing bound ($n_H - n_V + \delta_{\text{decouple}} < 0$), `dim_hb` emits an `MqtoolsWarning` (unless `warn=False` or `mute_warnings()` is active) and returns `None`.
+If $Q$ contains a non-Lagrangian bond (attaching non-unit hypermultiplet charge $\lvert q \rvert \neq 1$ to a non-abelian node) or violates the full-Higgsing bound ($n_H - n_V + n_{\text{decouple}} < 0$), `dim_hb` emits an `MqtoolsWarning` (unless `warn=False` or `mute_warnings()` is active) and returns `None`.
 
 ```python
 import mqtools as mq

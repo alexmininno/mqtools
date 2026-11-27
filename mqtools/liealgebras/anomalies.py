@@ -670,6 +670,10 @@ def lifting_obstruction(
         ValueError: If `morphism` is an outer `KacAutomorphism`, has malformed
             Kac label lengths, or mismatches `global_group`.
     """
+    if isinstance(morphism, (str, bytes)):
+        raise TypeError(
+            f"morphism cannot be a string or bytes, got {morphism!r}."
+        )
     if quiver is not None:
         fb_alg = getattr(morphism, "_algebra", None)
         grp_q = _resolve_global_group(global_group, fb_alg, slansky)

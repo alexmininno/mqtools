@@ -68,11 +68,11 @@ rep_27  # noqa: B018
 # $$
 # \begin{aligned}
 # \mathbf{27}\big|_{\mathfrak{a}_2^{\oplus 3}} &=
-# (\mathbf{3}, \overline{\mathbf{3}}, \mathbf{1}) \oplus
-# (\mathbf{1}, \mathbf{3}, \overline{\mathbf{3}}) \oplus
-# (\overline{\mathbf{3}}, \mathbf{1}, \mathbf{3}) \, , \\
+# (\mathbf{1}, \overline{\mathbf{3}}, \overline{\mathbf{3}}) \oplus
+# (\overline{\mathbf{3}}, \mathbf{3}, \mathbf{1}) \oplus
+# (\mathbf{3}, \mathbf{1}, \mathbf{3}) \, , \\
 # \mathbf{27}\big|_{\mathfrak{a}_2 \oplus \mathfrak{g}_2} &=
-# (\overline{\mathbf{3}}, \mathbf{7}) \oplus (\mathbf{6}, \mathbf{1}) \, ,
+# (\mathbf{3}, \mathbf{7}) \oplus (\overline{\mathbf{6}}, \mathbf{1}) \, ,
 # \quad \mathbf{27}\big|_{\mathfrak{f}_4} = \mathbf{26} \oplus \mathbf{1} \, .
 # \end{aligned}
 # \tag{2}

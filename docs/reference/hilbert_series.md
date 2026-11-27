@@ -1137,7 +1137,7 @@ C^2 / BD_2 HS: 1 + 2*t**2 + t**3 + 3*t**4
 
 ```python
 mqtools.haar_measure(
-    algebra: str,
+    algebra: str | RootSpace,
     rank: int | None = None,
     epsilon: int = 0,
     fugacity_prefix: str = "z",
@@ -1145,7 +1145,7 @@ mqtools.haar_measure(
 ) -> tuple[SeriesResult, list[sp.Symbol]]
 ```
 
-Return `(measure_series, variables_list)` for the reduced positive-root Weyl Haar kernel $\Delta_+(\mathbf{z}) = \prod_{\alpha \in \Phi_+} (1 - \mathbf{z}^\alpha)$ of a classical or exceptional group specified either as `(algebra, rank)` (with `epsilon=1` selecting $\mathrm{SO}(2r+1)$) or as a single Cartan/physics string (`"A2"`, `"SU(3)"`, `"SO(5)"`, `"USp(4)"`, `"E6"`); raises `ValueError` on odd symplectic dimension and `NotImplementedError` on unknown families.
+Return `(measure_series, variables_list)` for the reduced positive-root Weyl Haar kernel $\Delta_+(\mathbf{z}) = \prod_{\alpha \in \Phi_+} (1 - \mathbf{z}^\alpha)$ of a classical, exceptional, or direct-sum algebra. When called with two arguments `(algebra, rank)`, `rank` denotes the defining unitary dimension $N$ for `"U"` ($N$ variables) and `"SU"` ($N - 1$ variables), half-dimension $\lfloor M/2 \rfloor$ for `"SO"` (with `epsilon=1` selecting $\mathrm{SO}(2r+1)$), symplectic rank $n$ for `"USp"` ($\mathrm{USp}(2n)$), and the Cartan rank $r$ for `"A"`..`"G"`; also accepts single Cartan/physics strings (`"A2"`, `"SU(3)"`, `"SO(5)"`, `"USp(4)"`, `"E6"`, `"A2 + U1"`) and [`RootSpace`](lie_algebras.md#mqtools.RootSpace) instances, raising `ValueError` on missing/invalid ranks or odd symplectic dimensions and `NotImplementedError` on unknown families.
 
 ```python
 import mqtools as mq
@@ -1174,7 +1174,7 @@ mqtools.get_dynkin(
 ) -> list[int]
 ```
 
-Return the highest-weight Dynkin label list `[a_1, ..., a_r]` for `irrep` (`"fundamental"`, `"antifundamental"`, or `"adjoint"`) of `(algebra, rank)` in Bourbaki (`slansky=False`) or Slansky (`slansky=True`) node numbering; raises `ValueError` for unsupported `(algebra, rank, irrep)` combinations.
+Return the highest-weight Dynkin label list `[a_1, ..., a_r]` for `irrep` (`"fundamental"`, `"antifundamental"`, or `"adjoint"`) of `(algebra, rank)` in Bourbaki (`slansky=False`) or Slansky (`slansky=True`) node numbering, where `rank` denotes the defining dimension $N$ for `"U"`, the Cartan rank $r$ for two-argument `"A"`..`"G"` / `"SU"` / `"SO"` / `"USp"` calls, or the `irrep` selector when `algebra` is a complete string (`"SU(N)"`, `"SO(M)"`, `"USp(2n)"`, `"E6"`); raises `ValueError` for unsupported `(algebra, rank, irrep)` combinations.
 
 ```python
 import mqtools as mq

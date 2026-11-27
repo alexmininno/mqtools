@@ -21,6 +21,7 @@ from .properties import (
 )
 from .representations import (
     Representation,
+    _validate_dominant_dynkin_tuple,
     adjoint_highest_weight,
 )
 from .root_space import RootSpace
@@ -52,7 +53,26 @@ def decompose_irrep_by_projection(
     Returns:
         RepSum: Formal direct sum of target subalgebra irreducible
             representations.
+
+    Raises:
+        ValueError: If `irrep.highest_weight` is non-dominant or
+            `projection_matrix` has an incompatible shape.
     """
+    _validate_dominant_dynkin_tuple(
+        irrep.highest_weight,
+        irrep.root_space,
+        context="decompose_irrep_by_projection",
+    )
+    proj_arr = np.asarray(projection_matrix)
+    expected_shape = (target_root_space.rank, irrep.root_space.rank)
+    if proj_arr.ndim != 2 or proj_arr.shape != expected_shape:
+        raise ValueError(
+            f"Expected projection_matrix of shape {expected_shape} for "
+            f"'{irrep.root_space.algebra}' -> '{target_root_space.algebra}', "
+            f"got {proj_arr.shape}."
+        )
+    projection_matrix = proj_arr
+
     mapped_hw = tuple(
         round(x) for x in np.dot(projection_matrix, irrep.highest_weight)
     )
@@ -112,7 +132,6 @@ def decompose_irrep_by_projection(
         hw = dominant_weights[0]
         mult = projected_counts[hw]
 
-        # print(f"Peeling {hw} with mult {mult}")
         result[hw] = result.get(hw, 0) + mult
 
         sub_rep = Representation(target_root_space, hw, slansky=slansky)
@@ -266,8 +285,16 @@ def decompose_irrep(
                 "highest_weight specification must be provided when "
                 "source_algebra is not a Representation."
             )
+        if isinstance(source_algebra, RootSpace) and not slansky:
+            slansky = source_algebra.slansky
         source_alg_str = canonicalize_algebra(source_algebra)
         orig_rs = RootSpace(source_alg_str, slansky=slansky)
+        if isinstance(highest_weight, (tuple, list, np.ndarray)) and not (
+            isinstance(highest_weight, HighestWeight) and highest_weight.algebra
+        ):
+            highest_weight = _validate_dominant_dynkin_tuple(
+                highest_weight, orig_rs, context="decompose_irrep"
+            )
         orig_rep = Representation(orig_rs, highest_weight, slansky=slansky)
 
     target_alg_str = canonicalize_algebra(target_algebra)
@@ -430,49 +457,6 @@ class _ParametrizedSpecialEmbeddings:
                 mat = np.array(cols).T[::-1].tolist()
                 results.append((f"A{n}", mat))
 
-            # A_{n(2n+1)-1} -> C_n (symmetric traceless / adjoint of C_n)
-            rank_c = rank
-            n_c = int((-1 + np.sqrt(1 + 8 * (rank_c + 1))) / 4)
-            if n_c >= 2 and n_c * (2 * n_c + 1) - 1 == rank_c:
-                dim_c = n_c
-                weights = []
-                v_weights = []
-                for i in range(n_c):
-                    w = np.zeros(n_c)
-                    w[i] = 1
-                    v_weights.append(w)
-                    w = np.zeros(n_c)
-                    w[i] = -1
-                    v_weights.append(w)
-
-                for i in range(len(v_weights)):
-                    for j in range(i, len(v_weights)):
-                        weights.append(v_weights[i] + v_weights[j])
-
-                delta = np.arange(dim_c, 0, -1)
-                weights.sort(
-                    key=lambda x: (np.dot(x, delta), tuple(x)), reverse=True
-                )
-
-                cols = []
-                current_sum = np.zeros(dim_c)
-                for k in range(1, rank_c + 1):
-                    current_sum += weights[k - 1]
-                    dynkin = [
-                        int(current_sum[idx] - current_sum[idx + 1])
-                        for idx in range(dim_c - 1)
-                    ]
-                    dynkin.append(int(current_sum[dim_c - 1]))
-                    cols.append(dynkin)
-
-                # C_n convention: flip rows. wait, earlier test matched
-                # perfectly without flipping rows!
-                # Wait, I matched A9->C2 perfectly except for the [0,3] vs
-                # [4,0] difference which is an outer automorphism equivalent!
-                # I will just use the columns as generated.
-                mat = np.array(cols).T.tolist()
-                results.append((f"C{n_c}", mat))
-
             # A_{2k} -> B_k (and C_2 for k=2 since B_2 = C_2, A1 for k=1
             # since B_1 = A_1)
             if rank % 2 == 0:
@@ -604,9 +588,8 @@ class _ParametrizedSpecialEmbeddings:
                     mat.append(last_row)
                     mat.extend(bottom)
                     results.append((f"B{s} + C2", mat))
-                    results.append((f"C2 + B{s}", mat[s:] + mat[:s]))
 
-            # B_{2st+s+t} -> B_s + B_t (and B_t + B_s)
+            # B_{2st+s+t} -> B_s + B_t
             for s in range(3, rank):
                 for t in range(3, s + 1):
                     if rank == 2 * s * t + s + t:
@@ -658,8 +641,6 @@ class _ParametrizedSpecialEmbeddings:
                         mat.append(last_row)
                         mat.extend(bottom)
                         results.append((f"B{s} + B{t}", mat))
-                        if s != t:
-                            results.append((f"B{t} + B{s}", mat[s:] + mat[:s]))
 
         elif family == "C":
             if rank % 2 == 0:
@@ -690,7 +671,7 @@ class _ParametrizedSpecialEmbeddings:
                     mat[k, k - 1] = 2
                     mat[k, k] = 2
                     results.append((f"A1 + B{k}", mat))
-            # C_t -> C_m + D_s (and D_s + C_m)
+            # C_t -> C_m + D_s (expanding D2 -> A1 + A1 at s=2)
             for m in range(3, rank):
                 for s in range(2, m + 1):
                     if rank == 2 * s * m:
@@ -733,14 +714,14 @@ class _ParametrizedSpecialEmbeddings:
                                 bottom[i].extend(f[i])
                                 bottom[i].append(0)
                         mat = d + mid + bottom
-                        results.append((f"C{m} + D{s}", mat))
-                        results.append((f"D{s} + C{m}", mat[m:] + mat[:m]))
+                        d_name = "A1 + A1" if s == 2 else f"D{s}"
+                        results.append((f"C{m} + {d_name}", mat))
             # C_n -> A_1 (Principal embedding)
             results.append(
                 ("A1", [[k * (2 * rank - k) for k in range(1, rank + 1)]])
             )
 
-            # C_t -> B_s + C_m (and C_m + B_s)
+            # C_t -> B_s + C_m
             for m in range(2, rank):
                 for s in range(2, rank):
                     if rank == m * (2 * s + 1):
@@ -790,13 +771,12 @@ class _ParametrizedSpecialEmbeddings:
                         mat_d.append(mid_row)
                         mat_d.extend(bottom)
                         results.append((f"B{s} + C{m}", mat_d))
-                        results.append((f"C{m} + B{s}", mat_d[s:] + mat_d[:s]))
 
         elif family == "D":
             to_dynkin_d = _ParametrizedSpecialEmbeddings._to_dynkin_d
             to_dynkin_b = _ParametrizedSpecialEmbeddings._to_dynkin_b
 
-            # D_{2st} -> D_s + D_t
+            # D_{2st} -> D_s + D_t (expanding D2 -> A1 + A1)
             for s in range(2, rank):
                 for t in range(s, rank):
                     if rank == 2 * s * t:
@@ -835,15 +815,19 @@ class _ParametrizedSpecialEmbeddings:
                         cols.append(np.concatenate([d_s_k, d_t_k]).tolist())
 
                         mat = np.array(cols).T.tolist()
-                        name_s = "A3" if s == 3 else f"D{s}"
-                        name_t = "A3" if t == 3 else f"D{t}"
+                        name_s = (
+                            "A1 + A1"
+                            if s == 2
+                            else ("A3" if s == 3 else f"D{s}")
+                        )
+                        name_t = (
+                            "A1 + A1"
+                            if t == 2
+                            else ("A3" if t == 3 else f"D{t}")
+                        )
                         results.append((f"{name_s} + {name_t}", mat))
-                        if s != t:
-                            results.append(
-                                (f"{name_t} + {name_s}", mat[s:] + mat[:s])
-                            )
 
-            # D_{t(2s+1)} -> B_s + D_t (and D_t + B_s)
+            # D_{t(2s+1)} -> B_s + D_t (expanding D2 -> A1 + A1)
             for s in range(1, rank):
                 for t in range(2, rank):
                     if rank == (2 * s + 1) * t:
@@ -893,12 +877,13 @@ class _ParametrizedSpecialEmbeddings:
 
                         mat = np.array(cols).T.tolist()
                         name_s = "A1" if s == 1 else f"B{s}"
-                        name_t = "A3" if t == 3 else f"D{t}"
+                        name_t = (
+                            "A1 + A1"
+                            if t == 2
+                            else ("A3" if t == 3 else f"D{t}")
+                        )
 
                         results.append((f"{name_s} + {name_t}", mat))
-                        results.append(
-                            (f"{name_t} + {name_s}", mat[s:] + mat[:s])
-                        )
 
             # D_{m+1} -> B_m
             m = rank - 1
@@ -1125,22 +1110,58 @@ class BranchingEngine:
         return p_targ_inv @ matrix_slansky @ p_orig
 
     @staticmethod
-    def _apply_permutation(matrix: list, cycles: list) -> list:
-        """Applies 1-indexed permutation cycles to the matrix.
+    def _canonicalize_target_blocks(
+        target_algebra: str, matrix_bourbaki: np.ndarray
+    ) -> tuple[str, np.ndarray]:
+        """Sorts composite target components and aligns projection row blocks.
+
+        Expands any non-simple `D2` component into `A1 + A1`, sorts component
+        identifiers alphabetically (breaking ties on identical components by
+        row-block entries), and permutes the corresponding row blocks of
+        `matrix_bourbaki` in lockstep.
 
         Args:
-            matrix (list): Nested list representing the projection matrix rows.
-            cycles (list): List of 1-indexed row permutation cycles.
+            target_algebra (str): Target subalgebra specification.
+            matrix_bourbaki (np.ndarray): Projection matrix in Bourbaki basis.
 
         Returns:
-            list: Row-permuted projection matrix as a nested list.
+            tuple[str, np.ndarray]: Canonicalized `(target_str, matrix)`.
         """
-        mat = np.array(matrix)
-        for cycle in cycles:
-            for i in range(len(cycle) - 1):
-                idx1, idx2 = cycle[i] - 1, cycle[i + 1] - 1
-                mat[[idx1, idx2]] = mat[[idx2, idx1]]
-        return mat.tolist()
+        raw_comps = [
+            canonicalize_algebra(c.strip())
+            for c in target_algebra.split("+")
+            if c.strip()
+        ]
+        comps: list[str] = []
+        for comp in raw_comps:
+            if comp == "D2":
+                comps.extend(["A1", "A1"])
+            elif " + " in comp:
+                for sub_c in comp.split("+"):
+                    sc = sub_c.strip()
+                    if sc == "D2":
+                        comps.extend(["A1", "A1"])
+                    elif sc:
+                        comps.append(sc)
+            else:
+                comps.append(comp)
+
+        if len(comps) <= 1:
+            return comps[0] if comps else target_algebra, matrix_bourbaki
+
+        blocks: list[tuple[str, np.ndarray]] = []
+        row_idx = 0
+        for comp in comps:
+            r_c = 1 if comp == "U1" else rank_of(comp)
+            blocks.append((comp, matrix_bourbaki[row_idx : row_idx + r_c, :]))
+            row_idx += r_c
+
+        blocks.sort(
+            key=lambda item: (item[0], tuple(map(tuple, item[1].tolist())))
+        )
+        canon_str = " + ".join(b[0] for b in blocks)
+        canon_mat = np.vstack([b[1] for b in blocks])
+        return canon_str, canon_mat
 
     @staticmethod
     def _discover_special_subalgebras(algebra: str) -> list:
@@ -1186,14 +1207,15 @@ class BranchingEngine:
         dict_specials = BranchingEngine._dict_specials_cache
         if algebra in dict_specials:
             for target_alg, matrix in dict_specials[algebra]:
-                matrix_bourbaki = np.array(matrix, dtype=int)
-                sig = (
-                    canonicalize_algebra(target_alg),
-                    tuple(map(tuple, matrix_bourbaki)),
+                canon_t, matrix_bourbaki = (
+                    BranchingEngine._canonicalize_target_blocks(
+                        target_alg, np.array(matrix, dtype=int)
+                    )
                 )
+                sig = (canon_t, tuple(map(tuple, matrix_bourbaki)))
                 if sig not in seen_specials:
                     seen_specials.add(sig)
-                    special_branchings.append((target_alg, matrix_bourbaki))
+                    special_branchings.append((canon_t, matrix_bourbaki))
 
         # Parametrized Infinite Classical Families
         for target_alg, matrix in _ParametrizedSpecialEmbeddings.generate(
@@ -1204,20 +1226,17 @@ class BranchingEngine:
                 matrix_bourbaki = BranchingEngine._slansky_to_bourbaki(
                     algebra, target_alg, matrix_slansky
                 )
-                sig = (
-                    canonicalize_algebra(target_alg),
-                    tuple(map(tuple, matrix_bourbaki)),
+                canon_t, matrix_bourbaki = (
+                    BranchingEngine._canonicalize_target_blocks(
+                        target_alg, matrix_bourbaki
+                    )
                 )
+                sig = (canon_t, tuple(map(tuple, matrix_bourbaki)))
                 if sig not in seen_specials:
                     seen_specials.add(sig)
-                    special_branchings.append((target_alg, matrix_bourbaki))
-            except (
-                ValueError,
-                KeyError,
-                IndexError,
-                TypeError,
-                AttributeError,
-            ):
+                    special_branchings.append((canon_t, matrix_bourbaki))
+            except ValueError:
+                # Skip invalid classical rank specializations
                 pass
 
         return special_branchings
@@ -1610,6 +1629,8 @@ class BranchingEngine:
         import numpy as np
 
         algebra = canonicalize_algebra(algebra)
+        if algebra == "D2":
+            return BranchingEngine.get_subalgebras_composite("A1 + A1")
         if BranchingEngine._branching_cache is None:
             cache_file = os.path.join(
                 os.path.dirname(__file__), "branching_cache.json"
@@ -1709,6 +1730,8 @@ class BranchingEngine:
         import numpy as np
 
         algebra = canonicalize_algebra(algebra)
+        if algebra == "D2":
+            return cls.get_subalgebras_composite("A1 + A1")
         comps = [s.strip() for s in algebra.split("+") if s.strip()]
         single_step_branchings = []
         seen_hashes = set()

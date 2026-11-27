@@ -50,16 +50,39 @@ def canonicalize_algebra(algebra: str | Any) -> str:
     """
     if hasattr(algebra, "algebra_id"):
         return canonicalize_algebra(algebra.algebra_id)
+    if isinstance(algebra, (list, tuple)):
+        if not algebra:
+            return "A0"
+        seq_parts: list[str] = []
+        for item in algebra:
+            canon_item = canonicalize_algebra(item)
+            if " + " in canon_item:
+                seq_parts.extend(
+                    x.strip() for x in canon_item.split("+") if x.strip()
+                )
+            elif canon_item != "A0":
+                seq_parts.append(canon_item)
+        return " + ".join(seq_parts) if seq_parts else "A0"
     if not isinstance(algebra, str):
         raise ValueError(
             f"Expected algebra string or RootSpace, got {algebra!r}"
         )
 
-    normalized = algebra.replace(r"\oplus", "+").replace("⊕", "+")
+    normalized = (
+        algebra.replace(r"\oplus", "+")
+        .replace("⊕", "+")
+        .replace(r"\times", "+")
+        .replace("×", "+")
+    )
+    normalized = re.sub(
+        r"(?i)(?<=[0-9\)])\s*x\s*(?=[A-Za-z])", " + ", normalized
+    )
     if "+" in normalized:
-        comps = [s.strip() for s in normalized.split("+") if s.strip()]
+        raw_comps = [s.strip() for s in normalized.split("+")]
+        if any(not s for s in raw_comps):
+            raise ValueError(f"Unknown Lie algebra specification: {algebra!r}.")
         res = []
-        for c in comps:
+        for c in raw_comps:
             canon = canonicalize_algebra(c)
             if " + " in canon:
                 res.extend([x.strip() for x in canon.split("+") if x.strip()])
@@ -115,20 +138,27 @@ def canonicalize_algebra(algebra: str | Any) -> str:
         return canonicalize_algebra(f"C{m_val // 2}")
 
     m_cartan = re.match(r"^([A-Za-z])_?(\d+)$", c)
-    if m_cartan:
-        fam = m_cartan.group(1).upper()
-        rk = int(m_cartan.group(2))
-        if fam == "U" and rk == 1:
-            return "U1"
-        if fam in ("A", "B", "C", "D") and rk == 0:
-            return "A0"
-        c = f"{fam}{rk}"
+    if not m_cartan:
+        raise ValueError(f"Unknown Lie algebra specification: {algebra!r}.")
 
-    if c in ["B1", "C1"]:
+    fam = m_cartan.group(1).upper()
+    rk = int(m_cartan.group(2))
+    if fam == "U" and rk == 1:
+        return "U1"
+    if fam in ("A", "B", "C", "D") and rk == 0:
+        return "A0"
+    c = f"{fam}{rk}"
+    if c in ("B1", "C1"):
         return "A1"
     if c == "D1":
         return "U1"
-    return c
+    if c in ("G2", "F4", "E6", "E7", "E8"):
+        return c
+    if fam == "A" and rk >= 1:
+        return c
+    if fam in ("B", "C", "D") and rk >= 2:
+        return c
+    raise ValueError(f"Unknown Lie algebra specification: {algebra!r}.")
 
 
 def dim_of(algebra: str | Any) -> int:
@@ -238,6 +268,9 @@ def dynkin_bourbaki_to_slansky(
 
     Returns:
         tuple: Dynkin label tuple in Slansky ordering.
+
+    Raises:
+        ValueError: If `highest_weight` does not match the rank of `algebra`.
     """
     if isinstance(highest_weight, list):
         highest_weight = tuple(highest_weight)
@@ -252,6 +285,12 @@ def dynkin_bourbaki_to_slansky(
                 dynkin_bourbaki_to_slansky(c, w)
                 for c, w in zip(comps, highest_weight, strict=True)
             )
+        expected_rk = rank_of(alg)
+        if len(highest_weight) != expected_rk:
+            raise ValueError(
+                f"Expected {expected_rk} Dynkin labels for {alg!r}, "
+                f"got {len(highest_weight)}: {highest_weight!r}."
+            )
         out: list[int] = []
         offset = 0
         for c in comps:
@@ -261,8 +300,15 @@ def dynkin_bourbaki_to_slansky(
             offset += rk
         return tuple(out)
 
+    expected_rk = rank_of(alg)
+    if len(highest_weight) != expected_rk:
+        raise ValueError(
+            f"Expected {expected_rk} Dynkin labels for {alg!r}, "
+            f"got {len(highest_weight)}: {highest_weight!r}."
+        )
+
     if alg == "E6":
-        # Bourbaki: 1-3-4-5-6 with 2 attached to 3
+        # Bourbaki: 1-3-4-5-6 with 2 attached to 4
         # Slansky: 1-2-3-4-5 with 6 attached to 3
         # Map B -> S: B1->S1, B3->S2, B4->S3, B5->S4, B6->S5, B2->S6
         # So S = (B1, B3, B4, B5, B6, B2)
@@ -275,7 +321,7 @@ def dynkin_bourbaki_to_slansky(
             highest_weight[1],
         )
     elif alg == "E7":
-        # Bourbaki: 1-3-4-5-6-7 with 2 attached to 3
+        # Bourbaki: 1-3-4-5-6-7 with 2 attached to 4
         # Slansky: 1-2-3-4-5-6 with 7 attached to 3
         return (
             highest_weight[0],
@@ -287,7 +333,7 @@ def dynkin_bourbaki_to_slansky(
             highest_weight[1],
         )
     elif alg == "E8":
-        # Bourbaki: 1-3-4-5-6-7-8 with 2 attached to 3
+        # Bourbaki: 1-3-4-5-6-7-8 with 2 attached to 4
         # Slansky: 1-2-3-4-5-6-7 with 8 attached to 3
         return (
             highest_weight[0],
@@ -321,6 +367,9 @@ def dynkin_slansky_to_bourbaki(
 
     Returns:
         tuple: Dynkin label tuple in Bourbaki ordering.
+
+    Raises:
+        ValueError: If `highest_weight` does not match the rank of `algebra`.
     """
     if isinstance(highest_weight, list):
         highest_weight = tuple(highest_weight)
@@ -335,6 +384,12 @@ def dynkin_slansky_to_bourbaki(
                 dynkin_slansky_to_bourbaki(c, w)
                 for c, w in zip(comps, highest_weight, strict=True)
             )
+        expected_rk = rank_of(alg)
+        if len(highest_weight) != expected_rk:
+            raise ValueError(
+                f"Expected {expected_rk} Dynkin labels for {alg!r}, "
+                f"got {len(highest_weight)}: {highest_weight!r}."
+            )
         out: list[int] = []
         offset = 0
         for c in comps:
@@ -343,6 +398,13 @@ def dynkin_slansky_to_bourbaki(
             out.extend(dynkin_slansky_to_bourbaki(c, sub_w))
             offset += rk
         return tuple(out)
+
+    expected_rk = rank_of(alg)
+    if len(highest_weight) != expected_rk:
+        raise ValueError(
+            f"Expected {expected_rk} Dynkin labels for {alg!r}, "
+            f"got {len(highest_weight)}: {highest_weight!r}."
+        )
 
     if alg == "E6":
         # Inverse of B -> S
@@ -436,7 +498,7 @@ def find_lie_algebras_by_dimension(
     for n in range(3, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
         if n * (2 * n + 1) <= target_dim:
             non_abelian.append(f"C{n}")
-    for n in range(2, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
+    for n in range(4, math.floor(math.sqrt(target_dim / 2) + 1) + 1):
         if n * (2 * n - 1) <= target_dim:
             non_abelian.append(f"D{n}")
     for exc in ["G2", "F4", "E6", "E7", "E8"]:

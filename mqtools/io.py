@@ -2789,8 +2789,12 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     if isinstance(obj, Quiver):
         d = obj.to_dict(compact=compact)
         d["__mqtools_type__"] = "Quiver"
-        if getattr(obj, "generating_partitions", None) is not None:
-            d["generating_partitions"] = obj.generating_partitions
+        try:
+            gp = getattr(obj, "generating_partitions", None)
+        except ValueError:
+            gp = None
+        if gp is not None:
+            d["generating_partitions"] = gp
         return d
     if isinstance(obj, CoreQuiver):
         d = obj.to_dict(compact=compact)

@@ -159,6 +159,167 @@ def get_legs_lengths(quiver: Quiver) -> list[int]:
     return sorted(lengths)
 
 
+def _canonical_node_gf_theta(node_data: Any) -> tuple[str | None, str | None]:
+    """Return canonical `(global_form, discrete_theta)` for a `QuiverNode`.
+
+    Normalizes redundant or default global-form and discrete-theta tokens so
+    equivalent node declarations (such as `"SO"` vs `None`, `"O"` vs `"O+"` on
+    even orthogonal nodes, or default `"+"`/`None` theta angles) compare equal.
+
+    Args:
+        node_data (Any): `QuiverNode` metadata object.
+
+    Returns:
+        tuple[str | None, str | None]: Canonical `(global_form, discrete_theta)`
+        pair.
+    """
+    alg = getattr(node_data, "algebra", "U")
+    gf = getattr(node_data, "global_form", None)
+    eps = int(getattr(node_data, "epsilon", 0))
+    if alg in ("SO", "O"):
+        if gf in (None, "SO"):
+            canon_gf: str | None = None
+        elif gf == "O":
+            canon_gf = "O-" if eps == 1 else "O+"
+        elif gf == "Pin":
+            canon_gf = "Pin-" if eps == 1 else "Pin+"
+        else:
+            canon_gf = str(gf)
+    else:
+        canon_gf = None if gf in (None, alg) else str(gf)
+
+    theta = getattr(node_data, "discrete_theta", None)
+    if theta in (None, "+", "0", 0, False):
+        canon_theta: str | None = None
+    elif theta in ("-", "1", "pi", 1, True):
+        canon_theta = "-"
+    else:
+        canon_theta = str(theta)
+    return canon_gf, canon_theta
+
+
+def _canonical_quiver_node_key(
+    node_data: Any, include_rebalancing: bool = True
+) -> tuple[Any, ...]:
+    """Build a canonical comparison key for a `QuiverNode`.
+
+    Args:
+        node_data (Any): `QuiverNode` metadata object.
+        include_rebalancing (bool, optional): Whether to distinguish nodes by
+            `is_rebalancing`. Defaults to `True`.
+
+    Returns:
+        tuple[Any, ...]: Canonical attribute tuple for equality, WL hashing,
+        VF2 isomorphism, and automorphism matching.
+    """
+    alg = getattr(node_data, "algebra", "U")
+    canon_gf, canon_theta = _canonical_node_gf_theta(node_data)
+    return (
+        alg,
+        int(getattr(node_data, "N", node_data.rank)),
+        int(node_data.rank),
+        int(getattr(node_data, "epsilon", 0)),
+        bool(node_data.is_flavor),
+        canon_gf,
+        canon_theta,
+        bool(node_data.is_rebalancing) if include_rebalancing else False,
+    )
+
+
+def _canonicalize_self_loop_channels(
+    w: Any, algebra: str | None
+) -> tuple[tuple[int, int, str, bool], ...]:
+    """Canonicalize and coalesce unpacked self-loop channels for graph matching.
+
+    Resolves implicit `rep=None` defaults (`"fundamental"` when `|q| > 1`,
+    `"antisymmetric"` on `"USp"`, `"adjoint"` otherwise), maps `"antisymmetric"`
+    to `"adjoint"` on `"SO"`, normalizes `traceless` to algebras where a singlet
+    trace exists, and sums multiplicities of identical channels.
+
+    Args:
+        w (Any): Raw self-loop weight attribute.
+        algebra (str | None): Host node algebra.
+
+    Returns:
+        tuple[tuple[int, int, str, bool], ...]: Sorted canonical tuples
+        `(multiplicity, abs_q, canonical_rep, traceless)`.
+    """
+    from .physics import _unpack_self_loop_channels
+
+    merged: dict[tuple[int, str, bool], int] = {}
+    for mult, q_s, rep_s, tr_s in _unpack_self_loop_channels(w, algebra):
+        if mult <= 0:
+            continue
+        abs_q = abs(int(q_s))
+        if rep_s is None:
+            if abs_q > 1:
+                c_rep = "fundamental"
+            elif algebra == "USp":
+                c_rep = "antisymmetric"
+            else:
+                c_rep = "adjoint"
+        elif rep_s in ("fundamental", "antifundamental"):
+            c_rep = "fundamental"
+        elif algebra in ("SO", "O") and rep_s == "antisymmetric":
+            c_rep = "adjoint"
+        else:
+            c_rep = str(rep_s)
+        c_tr = bool(tr_s) and (
+            (c_rep == "adjoint" and algebra == "U")
+            or (c_rep == "antisymmetric" and algebra in ("USp", "E7"))
+            or (
+                c_rep == "symmetric"
+                and algebra in ("SO", "O", "G2", "F4", "E8")
+            )
+        )
+        key = (abs_q, c_rep, c_tr)
+        merged[key] = merged.get(key, 0) + int(mult)
+
+    items = [
+        (m_tot, q_k, r_k, tr_k)
+        for (q_k, r_k, tr_k), m_tot in merged.items()
+        if m_tot > 0
+    ]
+    items.sort(key=lambda c: (c[1], c[2], c[3], c[0]))
+    return tuple(items)
+
+
+def _canonicalize_two_node_channels(
+    w: Any, u: int, v: int, is_u_fl: bool, is_v_fl: bool
+) -> tuple[tuple[int, int, int], ...]:
+    """Canonicalize and coalesce directed 2-node channels from `u` to `v`.
+
+    Args:
+        w (Any): Raw 2-node edge weight attribute.
+        u (int): Source endpoint index.
+        v (int): Target endpoint index.
+        is_u_fl (bool): Whether `u` is a flavor node.
+        is_v_fl (bool): Whether `v` is a flavor node.
+
+    Returns:
+        tuple[tuple[int, int, int], ...]: Sorted canonical `(mult, q_u, q_v)`
+        tuples with `q_u > 0` and `sign(q_v) == sign(q_u * q_v)`.
+    """
+    from .physics import _unpack_edge_channels
+
+    merged: dict[tuple[int, int], int] = {}
+    for m_c, q_u, q_v in _unpack_edge_channels(w, u, v, is_u_fl, is_v_fl):
+        if m_c <= 0:
+            continue
+        q_pair = (
+            abs(int(q_u)),
+            -abs(int(q_v)) if (q_u * q_v < 0) else abs(int(q_v)),
+        )
+        merged[q_pair] = merged.get(q_pair, 0) + int(m_c)
+    items = [
+        (m_tot, q_a, q_b)
+        for (q_a, q_b), m_tot in merged.items()
+        if m_tot > 0
+    ]
+    items.sort()
+    return tuple(items)
+
+
 def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
     """Convert an undirected quiver graph into a charge-oriented `DiGraph`.
 
@@ -174,8 +335,6 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
         nx.DiGraph: Directed graph preserving all node attributes and
         endpoint-ordered hypermultiplet charges.
     """
-    from .physics import _unpack_edge_channels, _unpack_self_loop_channels
-
     dg = nx.DiGraph()
     for n_id, n_attrs in graph.nodes(data=True):
         dg.add_node(n_id, **n_attrs)
@@ -188,33 +347,19 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
         is_v_fl = getattr(nv, "is_flavor", False) if nv is not None else False
         if u == v:
             alg_u = getattr(nu, "algebra", None) if nu is not None else None
-            self_ch = sorted(
-                _unpack_self_loop_channels(w, alg_u),
-                key=lambda c: (c[1], c[2] or "", c[3], c[0]),
-            )
-            dg.add_edge(u, u, weight=tuple(self_ch))
+            self_ch = _canonicalize_self_loop_channels(w, alg_u)
+            if self_ch:
+                dg.add_edge(u, u, weight=self_ch)
         else:
-            edge_ch = _unpack_edge_channels(w, u, v, is_u_fl, is_v_fl)
-            uv_ch = sorted(
-                (
-                    m,
-                    abs(q_u),
-                    -abs(q_v) if (q_u * q_v < 0) else abs(q_v),
-                )
-                for m, q_u, q_v in edge_ch
-            )
-            vu_ch = sorted(
-                (
-                    m,
-                    abs(q_v),
-                    -abs(q_u) if (q_u * q_v < 0) else abs(q_u),
-                )
-                for m, q_u, q_v in edge_ch
-            )
-            dg.add_edge(u, v, weight=tuple(uv_ch))
-            dg.add_edge(v, u, weight=tuple(vu_ch))
+            uv_ch = _canonicalize_two_node_channels(w, u, v, is_u_fl, is_v_fl)
+            vu_ch = _canonicalize_two_node_channels(w, v, u, is_v_fl, is_u_fl)
+            if uv_ch:
+                dg.add_edge(u, v, weight=uv_ch)
+                dg.add_edge(v, u, weight=vu_ch)
 
     for he_idx, he in enumerate(graph.graph.get("hyperedges", [])):
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
         he_nodes = he.get("nodes", ())
         if not all(u in graph for u in he_nodes):
             continue
@@ -243,9 +388,10 @@ def get_wl_hash(
 ) -> str:
     """Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
 
-    Encodes node algebras, global forms, dimensions, ranks, flavor flags, and
-    optionally rebalancing flags and decoupled `free_hypers` counts into node
-    labels, and edge multiplicities and directed non-simply-laced charges into
+    Encodes node algebras, global forms, discrete theta angles, dimensions,
+    ranks, flavor flags, and optionally rebalancing flags and decoupled
+    `free_hypers` counts into node labels, and canonicalized edge
+    multiplicities and directed non-simply-laced charges into
     relabeling-invariant edge attributes.
 
     Args:
@@ -258,47 +404,41 @@ def get_wl_hash(
     Returns:
         str: Hexadecimal Weisfeiler--Lehman graph hash string.
     """
-    from .physics import _unpack_edge_channels, _unpack_self_loop_channels
-
     g_hash = nx.Graph()
     for i, data in quiver.graph.nodes(data=True):
         node_data = data["data"]
-        alg = getattr(node_data, "algebra", "U")
-        gf = getattr(node_data, "global_form", None)
-        dim_n = getattr(node_data, "N", node_data.rank)
-        label = f"{alg}_{dim_n}_{node_data.rank}_{node_data.is_flavor}"
-        if gf:
-            label += f"_{gf}"
-        if include_rebalancing and node_data.is_rebalancing:
-            label += "_rebal"
+        key_t = _canonical_quiver_node_key(
+            node_data, include_rebalancing=include_rebalancing
+        )
+        label = "|".join(str(part) for part in key_t)
         g_hash.add_node(i, label=label)
 
     for edge_idx, (u, v, edata) in enumerate(quiver.graph.edges(data=True)):
         w = edata.get("weight", 1)
         nu = quiver.graph.nodes[u]["data"]
-        nv = quiver.graph.nodes[v]["data"]
         if u == v:
-            self_ch = sorted(
-                _unpack_self_loop_channels(w, getattr(nu, "algebra", None)),
-                key=lambda c: (c[1], c[2] or "", c[3], c[0]),
+            self_ch = _canonicalize_self_loop_channels(
+                w, getattr(nu, "algebra", None)
             )
-            if len(self_ch) == 1:
-                mult, q_u, rep_s, tr_s = self_ch[0]
-                if rep_s is not None or tr_s:
-                    w_attr: Any = f"{mult}_{q_u}_{q_u}_{rep_s}_{tr_s}"
-                else:
-                    w_attr = mult if q_u == 1 else f"{mult}_{q_u}_{q_u}"
-            else:
-                w_attr = "|".join(
-                    f"{m}_{q}_{r}_{tr}" for m, q, r, tr in self_ch
-                )
+            if not self_ch:
+                continue
+            w_attr: Any = "|".join(
+                f"{m}_{q}_{r}_{tr}" for m, q, r, tr in self_ch
+            )
             g_hash.add_edge(u, v, weight=w_attr)
         else:
-            edge_ch = _unpack_edge_channels(w, u, v, nu.is_flavor, nv.is_flavor)
+            u_lo, v_hi = (u, v) if u < v else (v, u)
+            n_lo = quiver.graph.nodes[u_lo]["data"]
+            n_hi = quiver.graph.nodes[v_hi]["data"]
+            edge_ch = _canonicalize_two_node_channels(
+                w, u_lo, v_hi, n_lo.is_flavor, n_hi.is_flavor
+            )
+            if not edge_ch:
+                continue
             if len(edge_ch) == 1 and edge_ch[0][1] == edge_ch[0][2]:
                 mult, q_u, q_v = edge_ch[0]
                 w_attr = mult if q_u == 1 else f"{mult}_{q_u}_{q_v}"
-                g_hash.add_edge(u, v, weight=w_attr)
+                g_hash.add_edge(u_lo, v_hi, weight=w_attr)
             else:
                 for ch_idx, (mult, q_u, q_v) in enumerate(
                     sorted(
@@ -316,10 +456,12 @@ def get_wl_hash(
                     g_hash.add_node(
                         sub_node, label=f"__nsl_mult_{mult}_{sign_tag}__"
                     )
-                    g_hash.add_edge(u, sub_node, weight=f"q_{abs(q_u)}")
-                    g_hash.add_edge(v, sub_node, weight=f"q_{abs(q_v)}")
+                    g_hash.add_edge(u_lo, sub_node, weight=f"q_{abs(q_u)}")
+                    g_hash.add_edge(v_hi, sub_node, weight=f"q_{abs(q_v)}")
 
     for he_idx, he in enumerate(quiver.graph.graph.get("hyperedges", [])):
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
         he_nodes = he.get("nodes", ())
         if not all(u in quiver.graph for u in he_nodes):
             continue
@@ -372,17 +514,11 @@ def _match_quiver_or_hyperedge_node(
             and nd2 is None
             and d1.get("hyperedge_spec") == d2.get("hyperedge_spec")
         )
-    base_ok = (
-        nd1.rank == nd2.rank
-        and getattr(nd1, "N", nd1.rank) == getattr(nd2, "N", nd2.rank)
-        and getattr(nd1, "algebra", "U") == getattr(nd2, "algebra", "U")
-        and getattr(nd1, "global_form", None)
-        == getattr(nd2, "global_form", None)
-        and nd1.is_flavor == nd2.is_flavor
+    return _canonical_quiver_node_key(
+        nd1, include_rebalancing=include_rebalancing
+    ) == _canonical_quiver_node_key(
+        nd2, include_rebalancing=include_rebalancing
     )
-    if include_rebalancing:
-        return base_ok and nd1.is_rebalancing == nd2.is_rebalancing
-    return base_ok
 
 
 def are_isomorphic(
@@ -450,68 +586,61 @@ def is_scaled_affine(quiver: Quiver) -> bool:
         bool: True if the quiver is a non-trivially scaled affine
             Dynkin diagram, False otherwise.
     """
-    # Import locally to avoid circular import:
-    # analysis -> dynkin -> quiver -> analysis
     from .generation.dynkin import AffineDynkinQuivers
-    from .physics import _unpack_self_loop_channels
 
-    if int(getattr(quiver, "free_hypers", 0)) > 0:
+    if int(getattr(quiver, "free_hypers", 0)) > 0 or quiver.hyperedges:
         return False
 
-    ranks = [node.N for node in quiver.nodes]
-    if not ranks:
+    if quiver.n == 0:
         return False
 
-    # Step 1 – compute GCD of all N values
-    common_factor = int(ranks[0])
-    for r in ranks[1:]:
-        common_factor = int(np.gcd(common_factor, int(r)))
+    for nd in quiver.nodes:
+        canon_gf, canon_th = _canonical_node_gf_theta(nd)
+        if (
+            nd.is_flavor
+            or nd.algebra != "U"
+            or canon_gf is not None
+            or canon_th is not None
+            or nd.N <= 0
+        ):
+            return False
 
+    ranks = [int(node.N) for node in quiver.nodes]
+    common_factor = math.gcd(*ranks)
     if common_factor <= 1:
         return False
 
     if quiver.n == 1:
-        nd0 = quiver.nodes[0]
-        if (
-            not nd0.is_flavor
-            and nd0.algebra == "U"
-            and not quiver.hyperedges
-            and quiver.graph.number_of_edges() == 1
-        ):
-            u0 = next(iter(quiver.graph.nodes()))
-            if quiver.graph.has_edge(u0, u0):
-                ch = _unpack_self_loop_channels(
-                    quiver.graph.edges[u0, u0].get("weight", 1), "U"
-                )
-                if (
-                    len(ch) == 1
-                    and ch[0][0] == 1
-                    and ch[0][1] == 1
-                    and ch[0][2] in (None, "adjoint")
-                    and not ch[0][3]
-                ):
-                    return True
-        return False
+        if quiver.graph.number_of_edges() != 1:
+            return False
+        u0 = next(iter(quiver.graph.nodes()))
+        if not quiver.graph.has_edge(u0, u0):
+            return False
+        ch = _canonicalize_self_loop_channels(
+            quiver.graph.edges[u0, u0].get("weight", 1), "U"
+        )
+        return ch == ((1, 1, "adjoint", False),)
 
-    # Step 2 – build the rank-normalised quiver for hashing
-    # We temporarily mutate ranks, hash, then restore.
-    original_ranks = [node.rank for node in quiver.nodes]
-    for node in quiver.nodes:
-        node.rank = node.rank // common_factor
-    normalised_hash = get_wl_hash(quiver)
-    # Restore
-    for node, r in zip(quiver.nodes, original_ranks, strict=False):
-        node.rank = r
+    q_norm = quiver.copy()
+    for nd in q_norm.nodes:
+        nd.N = nd.N // common_factor
+    normalised_hash = get_wl_hash(
+        q_norm, include_rebalancing=False, include_free_hypers=False
+    )
 
-    # Step 3 – compare against every affine Dynkin template with the same
-    # number of nodes.  rank_limit = n_nodes is sufficient because the
-    # largest template rank equals the node count for simply-laced types.
     n_nodes = quiver.n
-    rank_limit = max(n_nodes, 8)  # ensure E6/E7/E8 are always included
+    rank_limit = max(n_nodes, 8)
     for _, template in AffineDynkinQuivers.get_templates(rank_limit=rank_limit):
         if template.n != n_nodes:
             continue
-        if get_wl_hash(template) == normalised_hash:
+        if get_wl_hash(
+            template, include_rebalancing=False, include_free_hypers=False
+        ) == normalised_hash and are_isomorphic(
+            q_norm,
+            template,
+            include_rebalancing=False,
+            include_free_hypers=False,
+        ):
             return True
 
     return False
@@ -529,12 +658,24 @@ def is_e_shaped(quiver: Quiver, algebra: str) -> bool:
 
     Args:
         quiver (Quiver): The star-shaped quiver.
-        algebra (str): The E-series type to check against ("E6", "E7", or "E8").
+        algebra (str): The E-series type to check against (`"E6"`, `"E7"`, or
+            `"E8"`, case-insensitive and accepting `"e_6"`).
 
     Returns:
-        bool: True if leg lengths match the requested series, False otherwise.
+        bool: True if `quiver` is an unframed star-shaped quiver whose leg
+        lengths match the requested E-series, False otherwise.
     """
-    expected = _E_SERIES_LEG_LENGTHS.get(algebra)
+    if not is_star_shaped(quiver) or any(nd.is_flavor for nd in quiver.nodes):
+        return False
+    norm_alg = (
+        str(algebra)
+        .strip()
+        .upper()
+        .replace("_", "")
+        .replace("-", "")
+        .replace(" ", "")
+    )
+    expected = _E_SERIES_LEG_LENGTHS.get(norm_alg)
     if expected is None:
         return False
     return get_legs_lengths(quiver) == expected
@@ -556,8 +697,16 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
 
     Returns:
         list[list[int]]: The list of integer partitions rho, each
-            specifying a leg outward from the central node.
+        specifying a leg outward from the central node (empty if `quiver` is
+        not an unframed star-shaped quiver).
+
+    Raises:
+        ValueError: If any leg of a star-shaped quiver has non-monotonic
+            increasing gauge ranks away from the central node.
     """
+    if not is_star_shaped(quiver) or any(nd.is_flavor for nd in quiver.nodes):
+        return []
+
     center = find_center_node(quiver)
     if center is None:
         return []
@@ -616,6 +765,12 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             rho = []
             prev_r = center_dim
             for r in ranks:
+                if prev_r < r:
+                    raise ValueError(
+                        "Non-monotonic leg ranks outward from center node "
+                        f"{center} (N={center_dim}): {ranks} cannot be "
+                        "inverted to a valid T_rho[SU(N)] partition."
+                    )
                 rho.append(prev_r - r)
                 prev_r = r
             rho.append(prev_r)
@@ -662,6 +817,11 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             rho = []
             prev_r = center_rank
             for r in ranks:
+                if prev_r < r:
+                    raise ValueError(
+                        "Non-monotonic leg ranks outward from center node "
+                        f"{center} (rank={center_rank}): {ranks}."
+                    )
                 rho.append(prev_r - r)
                 prev_r = r
             rho.append(prev_r)
@@ -686,6 +846,11 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             rho = []
             prev_r = center_rank
             for r in ranks:
+                if prev_r < r:
+                    raise ValueError(
+                        "Non-monotonic leg ranks outward from center node "
+                        f"{center} (rank={center_rank}): {ranks}."
+                    )
                 rho.append(prev_r - r)
                 prev_r = r
             rho.append(prev_r)
@@ -1316,6 +1481,62 @@ class SymmetryGroup(list):
             f"  Elements:    [{cycles_str}]"
         )
 
+    def is_normal_in(self, ambient: SymmetryGroup | Sequence[Any]) -> bool:
+        """Check whether `self` is normal (`g H g^-1 == H`) inside `ambient`.
+
+        Args:
+            ambient (SymmetryGroup | Sequence[Any]): Ambient permutation group
+                containing `self`.
+
+        Returns:
+            bool: True if `self` is closed under conjugation by every element
+            of `ambient` and is a subset of `ambient`, False otherwise.
+        """
+        node_set: set[int] = set(self.nodes)
+        if isinstance(ambient, SymmetryGroup):
+            node_set.update(ambient.nodes)
+        for grp in (self, ambient):
+            for g in grp:
+                for c in g:
+                    node_set.update(int(x) for x in c)
+        domain = sorted(node_set)
+        d = len(domain)
+        if d == 0:
+            return len(self) <= len(ambient)
+        idx_map = {u: i for i, u in enumerate(domain)}
+
+        def _to_perm(elem: Sequence[Sequence[int]]) -> tuple[int, ...]:
+            """Convert disjoint cycles into a 0-indexed permutation tuple.
+
+            Args:
+                elem (Sequence[Sequence[int]]): Disjoint cycle list.
+
+            Returns:
+                tuple[int, ...]: Zero-indexed image tuple of length `d`.
+            """
+            arr = list(range(d))
+            for cyc in elem:
+                if len(cyc) > 1:
+                    for k in range(len(cyc)):
+                        arr[idx_map[int(cyc[k])]] = idx_map[
+                            int(cyc[(k + 1) % len(cyc)])
+                        ]
+            return tuple(arr)
+
+        h_set = {_to_perm(h) for h in self}
+        g_list = [_to_perm(g) for g in ambient]
+        if not h_set.issubset(set(g_list)):
+            return False
+        for g in g_list:
+            g_inv = [0] * d
+            for i_pos, img in enumerate(g):
+                g_inv[img] = i_pos
+            for h in h_set:
+                conj = tuple(g[h[g_inv[i_pos]]] for i_pos in range(d))
+                if conj not in h_set:
+                    return False
+        return True
+
     def subgroups(self, nodes: list[int] | None = None) -> SubgroupList:
         """Enumerate all closed subgroups of this symmetry group.
 
@@ -1328,13 +1549,16 @@ class SymmetryGroup(list):
             SubgroupList: List of closed `SymmetryGroup` subgroups ordered by
             size.
         """
-        target_nodes = list(nodes) if nodes is not None else list(self.nodes)
-        if not target_nodes:
+        if nodes is not None:
+            target_nodes = list(nodes)
+        elif self.nodes:
+            target_nodes = list(self.nodes)
+        else:
             node_set: set[int] = set()
             for g in self:
                 for c in g:
                     node_set.update(c)
-            target_nodes = sorted(node_set) if node_set else [0]
+            target_nodes = sorted(node_set)
         return find_all_subgroups(list(self), target_nodes)
 
     def cycle_strings(self) -> list[str]:
@@ -1433,6 +1657,145 @@ class SymmetryGroup(list):
         return _save_mqtools(self, path, format=format, **kwargs)
 
 
+def _lookup_subgroup_by_alias(
+    subgroups: Sequence[SymmetryGroup],
+    key: str,
+    ambient: SymmetryGroup | Sequence[Any] | None = None,
+) -> SymmetryGroup | None:
+    """Resolve a named subgroup or wreathing alias inside `subgroups`.
+
+    Checks mathematical normality `g H g^-1 == H` inside `ambient` (defaulting
+    to the largest-order subgroup in `subgroups`) for `"normal_klein"` and
+    `"non_normal_klein"`, and supports cycle-shape selectors `"klein_double"`
+    and `"klein_fork"`.
+
+    Args:
+        subgroups (Sequence[SymmetryGroup]): Closed subgroups ordered by size.
+        key (str): Subgroup isomorphism class name or semantic alias.
+        ambient (SymmetryGroup | Sequence[Any] | None, optional): Ambient
+            parent group used to test normality. Defaults to `None`.
+
+    Returns:
+        SymmetryGroup | None: Matching subgroup, or `None` if not found.
+    """
+    norm = key.strip().lower().replace("-", "_").replace(" ", "_")
+    if norm in ("1", "id", "trivial", "s1", "z1", "c1"):
+        for sg in subgroups:
+            if sg.order == 1:
+                return sg
+        return None
+    if norm in ("full", "aut", "all", "automorphism"):
+        if ambient is not None and isinstance(ambient, SymmetryGroup):
+            return ambient
+        return max(subgroups, key=lambda s: s.order) if subgroups else None
+    if norm in ("s2", "transposition", "single_transposition"):
+        for sg in subgroups:
+            if sg.order == 2 and any(
+                len(g) == 1 and len(g[0]) == 2 for g in sg if g
+            ):
+                return sg
+        for sg in subgroups:
+            if sg.order == 2:
+                return sg
+        return None
+    if norm in ("double_transposition", "z2_double", "double_z2"):
+        for sg in subgroups:
+            if sg.order == 2 and any(
+                len(g) == 2 and all(len(c) == 2 for c in g) for g in sg if g
+            ):
+                return sg
+        return None
+    if norm in (
+        "stem_reflection",
+        "triple_transposition",
+        "z2_triple",
+        "triple_z2",
+    ):
+        for sg in subgroups:
+            if sg.order == 2 and any(
+                len(g) >= 3 and all(len(c) == 2 for c in g) for g in sg if g
+            ):
+                return sg
+        return None
+
+    parent_grp: SymmetryGroup | Sequence[Any] = (
+        ambient
+        if ambient is not None
+        else (max(subgroups, key=lambda s: s.order) if subgroups else [])
+    )
+
+    if norm in ("klein_double", "double_klein", "v4_double"):
+        for sg in subgroups:
+            if sg.order == 4 and sg.name == "Z2 x Z2":
+                non_id = [g for g in sg if g]
+                if all(
+                    len(g) >= 2 and all(len(c) == 2 for c in g)
+                    for g in non_id
+                ):
+                    return sg
+        return None
+
+    if norm in (
+        "klein_fork",
+        "fork_klein",
+        "single_transposition_klein",
+        "v4_fork",
+    ):
+        for sg in subgroups:
+            if sg.order == 4 and sg.name == "Z2 x Z2":
+                non_id = [g for g in sg if g]
+                if any(len(g) == 1 and len(g[0]) == 2 for g in non_id):
+                    return sg
+        return None
+
+    if norm in ("normal_klein", "klein_normal", "v4_normal"):
+        norm_klein = [
+            sg
+            for sg in subgroups
+            if sg.order == 4
+            and sg.name == "Z2 x Z2"
+            and sg.is_normal_in(parent_grp)
+        ]
+        if not norm_klein:
+            return None
+        for sg in norm_klein:
+            non_id = [g for g in sg if g]
+            if all(
+                len(g) >= 2 and all(len(c) == 2 for c in g) for g in non_id
+            ):
+                return sg
+        return norm_klein[0]
+
+    if norm in ("non_normal_klein", "klein_non_normal", "v4_non_normal"):
+        for sg in subgroups:
+            if (
+                sg.order == 4
+                and sg.name == "Z2 x Z2"
+                and not sg.is_normal_in(parent_grp)
+            ):
+                return sg
+        return None
+
+    alias_map = {
+        "c2": "z2",
+        "c3": "z3",
+        "c4": "z4",
+        "c5": "z5",
+        "c6": "z6",
+        "dih4": "d4",
+        "d8": "d4",
+        "klein": "z2 x z2",
+        "v4": "z2 x z2",
+        "z2_x_z2": "z2 x z2",
+        "z2xz2": "z2 x z2",
+    }
+    target_name = alias_map.get(norm, key.strip().lower())
+    for sg in subgroups:
+        if sg.name.lower() == target_name:
+            return sg
+    return None
+
+
 class SubgroupList(list):
     """List of `SymmetryGroup` subgroups ordered by group size."""
 
@@ -1523,79 +1886,9 @@ class SubgroupList(list):
         if isinstance(key, slice):
             return SubgroupList(super().__getitem__(key))
         if isinstance(key, str):
-            norm = key.strip().lower().replace("-", "_").replace(" ", "_")
-            if norm in ("1", "id", "trivial", "s1", "z1", "c1"):
-                for sg in self:
-                    if sg.order == 1:
-                        return sg
-            if norm in ("full", "aut", "all", "automorphism") and len(self) > 0:
-                return self[-1]
-            if norm in ("s2", "transposition", "single_transposition"):
-                for sg in self:
-                    if sg.order == 2 and any(
-                        len(g) == 1 and len(g[0]) == 2 for g in sg if g
-                    ):
-                        return sg
-                for sg in self:
-                    if sg.order == 2:
-                        return sg
-            if norm in ("double_transposition", "z2_double", "double_z2"):
-                for sg in self:
-                    if sg.order == 2 and any(
-                        len(g) == 2 and all(len(c) == 2 for c in g)
-                        for g in sg
-                        if g
-                    ):
-                        return sg
-            if norm in (
-                "stem_reflection",
-                "triple_transposition",
-                "z2_triple",
-                "triple_z2",
-            ):
-                for sg in self:
-                    if sg.order == 2 and any(
-                        len(g) >= 3 and all(len(c) == 2 for c in g)
-                        for g in sg
-                        if g
-                    ):
-                        return sg
-            if norm in ("normal_klein", "klein_normal", "v4_normal"):
-                for sg in self:
-                    if sg.order == 4 and sg.name == "Z2 x Z2":
-                        non_id = [g for g in sg if g]
-                        if all(
-                            len(g) >= 2 and all(len(c) == 2 for c in g)
-                            for g in non_id
-                        ):
-                            return sg
-            if norm in (
-                "non_normal_klein",
-                "klein_non_normal",
-                "v4_non_normal",
-            ):
-                for sg in self:
-                    if sg.order == 4 and sg.name == "Z2 x Z2":
-                        non_id = [g for g in sg if g]
-                        if any(len(g) == 1 and len(g[0]) == 2 for g in non_id):
-                            return sg
-            alias_map = {
-                "c2": "z2",
-                "c3": "z3",
-                "c4": "z4",
-                "c5": "z5",
-                "c6": "z6",
-                "dih4": "d4",
-                "d8": "d4",
-                "klein": "z2 x z2",
-                "v4": "z2 x z2",
-                "z2_x_z2": "z2 x z2",
-                "z2xz2": "z2 x z2",
-            }
-            target_name = alias_map.get(norm, key.strip().lower())
-            for sg in self:
-                if sg.name.lower() == target_name:
-                    return sg
+            matched = _lookup_subgroup_by_alias(self, key)
+            if matched is not None:
+                return matched
             avail = sorted({sg.name for sg in self})
             raise KeyError(
                 f"Subgroup {key!r} not found in SubgroupList; "
@@ -1670,16 +1963,21 @@ class SubgroupList(list):
         return _save_mqtools(self, path, format=format, **kwargs)
 
 
-def get_symmetries(quiver: Quiver) -> SymmetryGroup:
+def get_symmetries(
+    quiver: Quiver, include_rebalancing: bool = True
+) -> SymmetryGroup:
     """Computes the structural automorphism group of the quiver.
 
     The group is returned as a `SymmetryGroup` (subclass of `list`), where each
     permutation is represented by its disjoint cycle tuples. Nodes are matched
-    based on rank, defining dimension `N`, algebra, and flavor status, while
-    edges are matched by weight.
+    based on canonicalized algebra, rank, defining dimension `N`, global form,
+    discrete theta angle, flavor status, and (by default) rebalancing flag,
+    while edges and self-loops are matched by canonicalized channel tuples.
 
     Args:
         quiver (Quiver): The quiver object.
+        include_rebalancing (bool, optional): Whether automorphisms must
+            preserve `is_rebalancing`. Defaults to `True`.
 
     Returns:
         SymmetryGroup: Automorphism group elements in disjoint cycle notation.
@@ -1694,23 +1992,10 @@ def get_symmetries(quiver: Quiver) -> SymmetryGroup:
             n2 (dict[str, Any]): Second node attribute dictionary.
 
         Returns:
-            bool: True if rank, dimension N, algebra, and flavor flag match.
+            bool: True if canonical node attributes match.
         """
-        d1 = n1.get("data")
-        d2 = n2.get("data")
-        if d1 is None or d2 is None:
-            return (
-                d1 is None
-                and d2 is None
-                and n1.get("hyperedge_spec") == n2.get("hyperedge_spec")
-            )
-        return (
-            d1.rank == d2.rank
-            and getattr(d1, "N", d1.rank) == getattr(d2, "N", d2.rank)
-            and getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U")
-            and getattr(d1, "global_form", None)
-            == getattr(d2, "global_form", None)
-            and d1.is_flavor == d2.is_flavor
+        return _match_quiver_or_hyperedge_node(
+            n1, n2, include_rebalancing=include_rebalancing
         )
 
     def edge_match(e1: dict[str, Any], e2: dict[str, Any]) -> bool:
@@ -1810,7 +2095,7 @@ def generate_subgroup(
     elif nodes is not None:
         node_list = [int(x) for x in nodes]
     else:
-        node_list = sorted(inferred_nodes) if inferred_nodes else [0]
+        node_list = sorted(inferred_nodes)
 
     for n_id in sorted(inferred_nodes):
         if n_id not in node_list:
@@ -1911,14 +2196,18 @@ def find_all_subgroups(
         node_list = list(nodes.graph.nodes())
     elif nodes is not None:
         node_list = [int(x) for x in nodes]
-    elif isinstance(group, SymmetryGroup) and group.nodes:
-        node_list = list(group.nodes)
+    elif isinstance(group, SymmetryGroup):
+        inferred_sg: set[int] = set(group.nodes)
+        for g in group:
+            for c in g:
+                inferred_sg.update(int(x) for x in c)
+        node_list = sorted(inferred_sg)
     else:
         inferred: set[int] = set()
         for g in group:
             for c in g:
                 inferred.update(int(x) for x in c)
-        node_list = sorted(inferred) if inferred else [0]
+        node_list = sorted(inferred)
 
     nodes = node_list
     n_nodes = len(nodes)
@@ -2082,18 +2371,12 @@ def _resolve_wreathing_group(
             return [[]]
         if isinstance(generators, dict):
             return list(generate_subgroup([generators], nodes))
-        if all(
-            isinstance(c, (tuple, list))
-            and len(c) > 0
-            and all(isinstance(x, (int, np.integer)) for x in c)
-            for c in generators
+        if isinstance(generators, (tuple, list)) and all(
+            isinstance(x, (int, np.integer)) for x in generators
         ):
-            flat = [int(x) for c in generators for x in c]
-            if len(set(flat)) == len(flat):
-                norm_gens = [_normalize_cycle_element(generators)]
-            else:
-                norm_gens = [_normalize_cycle_element([c]) for c in generators]
-            return list(generate_subgroup(norm_gens, nodes))
+            return list(
+                generate_subgroup([_normalize_cycle_element(generators)], nodes)
+            )
         return list(generate_subgroup(generators, nodes))
 
     if isinstance(group, SymmetryGroup):
@@ -2103,77 +2386,17 @@ def _resolve_wreathing_group(
         return list(generate_subgroup([group], nodes))
 
     if isinstance(group, str):
-        key = group.strip().lower().replace("-", "_").replace(" ", "_")
-        if key in ("1", "id", "trivial", "s1", "z1", "c1"):
+        key_norm = group.strip().lower().replace("-", "_").replace(" ", "_")
+        if key_norm in ("1", "id", "trivial", "s1", "z1", "c1"):
             return [[]]
-        if key in ("full", "aut", "all", "automorphism"):
+        if key_norm in ("full", "aut", "all", "automorphism"):
             return list(get_symmetries(quiver))
 
-        subgroups = quiver.get_subgroups()
-
-        if key in ("s2", "transposition", "single_transposition"):
-            for sg in subgroups:
-                if sg.order == 2 and any(
-                    len(g) == 1 and len(g[0]) == 2 for g in sg if g
-                ):
-                    return list(sg)
-            for sg in subgroups:
-                if sg.order == 2:
-                    return list(sg)
-
-        if key in ("double_transposition", "z2_double", "double_z2"):
-            for sg in subgroups:
-                if sg.order == 2 and any(
-                    len(g) == 2 and all(len(c) == 2 for c in g) for g in sg if g
-                ):
-                    return list(sg)
-
-        if key in (
-            "stem_reflection",
-            "triple_transposition",
-            "z2_triple",
-            "triple_z2",
-        ):
-            for sg in subgroups:
-                if sg.order == 2 and any(
-                    len(g) >= 3 and all(len(c) == 2 for c in g) for g in sg if g
-                ):
-                    return list(sg)
-
-        if key in ("normal_klein", "klein_normal", "v4_normal"):
-            for sg in subgroups:
-                if sg.order == 4 and sg.name == "Z2 x Z2":
-                    non_id = [g for g in sg if g]
-                    if all(
-                        len(g) == 2 and all(len(c) == 2 for c in g)
-                        for g in non_id
-                    ):
-                        return list(sg)
-
-        if key in ("non_normal_klein", "klein_non_normal", "v4_non_normal"):
-            for sg in subgroups:
-                if sg.order == 4 and sg.name == "Z2 x Z2":
-                    non_id = [g for g in sg if g]
-                    if any(len(g) == 1 and len(g[0]) == 2 for g in non_id):
-                        return list(sg)
-
-        alias_map = {
-            "c2": "z2",
-            "c3": "z3",
-            "c4": "z4",
-            "c5": "z5",
-            "c6": "z6",
-            "dih4": "d4",
-            "d8": "d4",
-            "klein": "z2 x z2",
-            "v4": "z2 x z2",
-            "z2_x_z2": "z2 x z2",
-            "z2xz2": "z2 x z2",
-        }
-        target_name = alias_map.get(key, group.strip().lower())
-        for sg in subgroups:
-            if sg.name.lower() == target_name:
-                return list(sg)
+        full_sym = get_symmetries(quiver)
+        subgroups = full_sym.subgroups(nodes)
+        matched = _lookup_subgroup_by_alias(subgroups, group, ambient=full_sym)
+        if matched is not None:
+            return list(matched) if len(matched) > 0 else [[]]
 
         avail = sorted({sg.name for sg in subgroups})
         raise ValueError(

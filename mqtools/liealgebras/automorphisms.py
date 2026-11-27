@@ -65,10 +65,20 @@ def _perm_dict_to_cycles(
 
     Returns:
         list[tuple[int, ...]]: Non-trivial disjoint cycles (`len >= 2`).
+
+    Raises:
+        ValueError: If `mapping` is not a bijection on `nodes`.
     """
+    node_list = [int(n) for n in nodes]
+    node_set = set(node_list)
+    if set(mapping.keys()) != node_set or set(mapping.values()) != node_set:
+        raise ValueError(
+            f"Permutation mapping {mapping!r} is not a bijection on nodes "
+            f"{node_list!r}."
+        )
     visited: set[int] = set()
     cycles: list[tuple[int, ...]] = []
-    for start in nodes:
+    for start in node_list:
         if start in visited or mapping[start] == start:
             visited.add(start)
             continue
@@ -100,22 +110,48 @@ def _cycles_to_perm_dict(
         dict[int, int]: Mapping `{u: sigma(u)}` over all `u in nodes`.
 
     Raises:
-        ValueError: If a cycle references a node outside `nodes`.
+        TypeError: If `cycles` or any cycle element has an invalid type.
+        ValueError: If a cycle references a node outside `nodes` or cycles
+            are not pairwise disjoint.
     """
-    node_set = set(nodes)
+    if isinstance(cycles, (str, bytes)) or not isinstance(cycles, Sequence):
+        raise TypeError(
+            f"Cycles must be a sequence of disjoint integer tuples, got "
+            f"{cycles!r}."
+        )
+    node_set = {int(n) for n in nodes}
     mapping = {int(n): int(n) for n in nodes}
+    seen_in_cycles: set[int] = set()
     for cyc in cycles:
-        if len(cyc) <= 1:
-            continue
-        for idx, u in enumerate(cyc):
+        if isinstance(cyc, (str, bytes)) or not isinstance(cyc, Sequence):
+            raise TypeError(
+                f"Each cycle must be a sequence of integer node indices, got "
+                f"{cyc!r}."
+            )
+        cyc_ints: list[int] = []
+        for u in cyc:
+            if isinstance(u, bool) or not isinstance(u, (int, np.integer)):
+                raise TypeError(
+                    f"Cycle node indices must be integers, got {u!r} in "
+                    f"{cyc!r}."
+                )
             u_int = int(u)
-            v_int = int(cyc[(idx + 1) % len(cyc)])
-            if u_int not in node_set or v_int not in node_set:
+            if u_int not in node_set:
                 raise ValueError(
                     f"Cycle {tuple(cyc)!r} references node outside domain "
                     f"{list(nodes)!r}."
                 )
-            mapping[u_int] = v_int
+            if u_int in seen_in_cycles:
+                raise ValueError(
+                    f"Cycles must be pairwise disjoint; duplicate node "
+                    f"{u_int} in {cycles!r}."
+                )
+            seen_in_cycles.add(u_int)
+            cyc_ints.append(u_int)
+        if len(cyc_ints) <= 1:
+            continue
+        for idx, u_int in enumerate(cyc_ints):
+            mapping[u_int] = cyc_ints[(idx + 1) % len(cyc_ints)]
     return mapping
 
 
@@ -1762,7 +1798,7 @@ def _identify_projected_subalgebra(
     if d_sub == dim_total:
         return " + ".join(sorted(full_components))
 
-    u_svd, _, _ = np.linalg.svd(proj)
+    u_svd, _, _ = np.linalg.svd(proj, full_matrices=False)
     q_bas = u_svd[:, :d_sub]
 
     # Fast sparse-to-subspace contraction C_sub[p, q, m]
@@ -1776,14 +1812,16 @@ def _identify_projected_subalgebra(
     c_sub = np.einsum("bm,qbp->pqm", q_bas, t_bp, optimize=True)
 
     # Abelian center z(f) = {x : ad_x == 0}
-    _, s_cent, _ = np.linalg.svd(c_sub.reshape(d_sub * d_sub, d_sub))
+    s_cent = np.linalg.svd(
+        c_sub.reshape(d_sub * d_sub, d_sub), compute_uv=False
+    )
     u1_rank = int(np.sum(s_cent < 1e-6))
     if u1_rank == d_sub:
         return " + ".join(["U1"] * u1_rank)
 
     # Derived semisimple ideal s = [f, f] = Im(K)
     k_mat = np.einsum("pqr,rmp->qm", c_sub, c_sub)
-    u_k, _, _ = np.linalg.svd(k_mat)
+    u_k, _, _ = np.linalg.svd(k_mat, full_matrices=False)
     ds = d_sub - u1_rank
     s_bas = u_k[:, :ds]
     c_ss = np.einsum(
@@ -1799,7 +1837,7 @@ def _identify_projected_subalgebra(
     for seed in range(1, 32):
         x_reg = np.sin(np.arange(1, ds + 1, dtype=float) * (seed * 1.37 + 0.41))
         ad_x = np.einsum("q,pqm->pm", x_reg, c_ss)
-        _, sx, vhx = np.linalg.svd(ad_x)
+        _, sx, vhx = np.linalg.svd(ad_x, full_matrices=False)
         r_cand = int(np.sum(sx < 1e-6))
         if r_cand == 0:
             continue
@@ -1851,7 +1889,7 @@ def _identify_projected_subalgebra(
     factors: list[str] = []
     for comp in nx.connected_components(root_graph):
         idxs = sorted(comp)
-        _, s_alpha, _ = np.linalg.svd(alphas[idxs, :])
+        s_alpha = np.linalg.svd(alphas[idxs, :], compute_uv=False)
         r_p = int(np.sum(s_alpha > 1e-5))
         sq_lens = [abs(float(gram[i, i])) for i in idxs]
         factors.append(_identify_simple_root_system(r_p, len(idxs), sq_lens))
@@ -1985,8 +2023,38 @@ class AffineDiagramHomomorphism:
         Raises:
             ValueError: If `elem` does not belong to `self.group`.
         """
+        if isinstance(elem, (str, bytes)):
+            raise TypeError(
+                f"Diagram automorphism element cannot be a string or bytes, "
+                f"got {elem!r}."
+            )
         if isinstance(elem, dict):
-            p_dict = {int(n): int(elem.get(n, n)) for n in self.nodes}
+            node_set = {int(n) for n in self.nodes}
+            norm_in: dict[int, int] = {}
+            for k_raw, v_raw in elem.items():
+                if (
+                    isinstance(k_raw, bool)
+                    or isinstance(v_raw, bool)
+                    or not isinstance(k_raw, (int, np.integer))
+                    or not isinstance(v_raw, (int, np.integer))
+                ):
+                    raise TypeError(
+                        f"Permutation dict keys and values must be integers, "
+                        f"got {elem!r}."
+                    )
+                k_int, v_int = int(k_raw), int(v_raw)
+                if k_int not in node_set or v_int not in node_set:
+                    raise ValueError(
+                        f"Permutation dict {elem!r} references node outside "
+                        f"domain {list(self.nodes)!r}."
+                    )
+                norm_in[k_int] = v_int
+            p_dict = {int(n): norm_in.get(int(n), int(n)) for n in self.nodes}
+            if set(p_dict.values()) != node_set:
+                raise ValueError(
+                    f"Permutation dict {elem!r} is not a bijection on nodes "
+                    f"{list(self.nodes)!r}."
+                )
         else:
             p_dict = _cycles_to_perm_dict(elem, self.nodes)
         cyc_key = tuple(_perm_dict_to_cycles(p_dict, self.nodes))
@@ -2016,10 +2084,21 @@ class AffineDiagramHomomorphism:
         Returns:
             list[tuple[tuple[tuple[int, ...], ...], dict[int, int]]]: Closed
             set of `(cycle_key, perm_dict)` elements.
+
+        Raises:
+            TypeError: If `subgroup` is a string or bytes.
+            ValueError: If any generator is not a valid diagram automorphism.
         """
         raw_elems: list[Any]
+        if isinstance(subgroup, (str, bytes)):
+            raise TypeError(
+                f"Diagram subgroup cannot be a string or bytes, got "
+                f"{subgroup!r}; pass a SymmetryGroup or cycle list."
+            )
         if isinstance(subgroup, SymmetryGroup):
             raw_elems = list(subgroup)
+        elif isinstance(subgroup, dict):
+            raw_elems = [subgroup]
         elif len(subgroup) == 0:
             raw_elems = [[]]
         elif all(

@@ -17,7 +17,12 @@ from .properties import (
     find_lie_algebras_by_dimension,
     rank_of,
 )
-from .representations import Representation, resolve_representation
+from .representations import (
+    HighestWeight,
+    Representation,
+    _validate_dominant_dynkin_tuple,
+    resolve_representation,
+)
 from .root_space import RootSpace
 
 
@@ -323,12 +328,32 @@ def irrep_character(
     """
     from mqtools.hilbert_series.result import SeriesResult
 
+    if isinstance(algebra, RootSpace) and not slansky:
+        slansky = algebra.slansky
+
     if isinstance(algebra, str) and algebra not in ("D1", "A0"):
         algebra = canonicalize_algebra(algebra)
 
-    if isinstance(highest_weight, (str, int, Representation)):
+    if isinstance(highest_weight, (str, int, Representation)) or (
+        isinstance(highest_weight, HighestWeight) and highest_weight.algebra
+    ):
         highest_weight = tuple(
             resolve_representation(algebra, highest_weight, slansky=slansky)
+        )
+    elif algebra == "A0":
+        highest_weight = _validate_dominant_dynkin_tuple(
+            highest_weight, 0, context="irrep_character"
+        )
+    elif algebra in ("U1", "D1"):
+        highest_weight = _validate_dominant_dynkin_tuple(
+            highest_weight,
+            1,
+            context="irrep_character",
+            allow_negative_mask=(True,),
+        )
+    else:
+        highest_weight = _validate_dominant_dynkin_tuple(
+            highest_weight, algebra, context="irrep_character"
         )
 
     rank = len(highest_weight)
@@ -451,7 +476,7 @@ def make_character(
 
 
 def haar_measure(
-    algebra: str,
+    algebra: str | RootSpace,
     rank: int | None = None,
     epsilon: int = 0,
     fugacity_prefix: str = "z",
@@ -459,33 +484,84 @@ def haar_measure(
 ):
     """Return Haar measure and variables for the specified algebra.
 
-    Implementation matches LieART positive roots mapping. Supports both
-    two-argument calls `haar_measure("SU", 3)` and single-string Cartan or
-    physics notation `haar_measure("A2")`, `haar_measure("SU(3)")`,
-    `haar_measure("SO(5)")`, `haar_measure("USp(4)")`.
+    Implementation matches LieART positive roots mapping. Supports two-argument
+    group/Cartan calls (`haar_measure("SU", 3)`, `haar_measure("U", 3)`,
+    `haar_measure("A", 2)`), `RootSpace` instances, direct sums (`"A2 + U1"`),
+    and single-string Cartan or physics notation (`haar_measure("A2")`,
+    `haar_measure("SU(3)")`, `haar_measure("SO(5)")`, `haar_measure("USp(4)")`).
 
     Args:
-        algebra: Algebra family ("U", "SU", "USp", "SO", "E", "F", "G") or
-            complete Cartan/physics string ("A2", "SU(3)", "SO(5)", "E6").
-        rank: Rank parameter (N). Optional when encoded in `algebra`.
-        epsilon: 0 for SO(2N), 1 for SO(2N+1). Ignored for other algebras.
-        fugacity_prefix: Prefix for the fugacities (default 'z').
-        slansky: If True, evaluates the Haar measure in the Slansky basis.
+        algebra (str | RootSpace): Algebra family (`"U"`, `"SU"`, `"USp"`,
+            `"SO"`, `"A"`..`"G"`), complete Cartan/physics string (`"A2"`,
+            `"SU(3)"`, `"SO(5)"`, `"E6"`), or `RootSpace` instance.
+        rank (int | None, optional): Defining dimension `N` for `"U"` / `"SU"`,
+            half-dimension `floor(M / 2)` for `"SO"`, symplectic rank `n` for
+            `"USp"` (`USp(2n)`), or Cartan rank `r` for `"A"`..`"G"`. Optional
+            when encoded in `algebra`. Defaults to None.
+        epsilon (int, optional): `0` for `SO(2r)`, `1` for `SO(2r + 1)`.
+            Ignored for other algebras. Defaults to 0.
+        fugacity_prefix (str, optional): Prefix for generated fugacity symbols.
+            Defaults to `"z"`.
+        slansky (bool, optional): If True, evaluates the Haar measure in the
+            Slansky basis. Defaults to False.
 
     Returns:
         tuple[SeriesResult, list[sp.Symbol]]: Tuple
             `(measure_series, variables_list)`.
 
     Raises:
-        ValueError: If an odd dimension is passed for a `USp`/`Sp` algebra.
+        TypeError: If `algebra` is neither a `str` nor a `RootSpace`.
+        ValueError: If `rank` is missing for a bare family name, invalid, or
+            an odd dimension is passed for a `USp`/`Sp` algebra.
         NotImplementedError: If the requested algebra family is unsupported.
     """
     import re
 
     from mqtools.hilbert_series.result import SeriesResult
 
-    if rank is None and isinstance(algebra, str):
+    if isinstance(algebra, RootSpace):
+        if rank is not None:
+            raise ValueError(
+                "Cannot specify 'rank' when 'algebra' is a RootSpace instance."
+            )
+        slansky = bool(slansky) or algebra.slansky
+        algebra = algebra.algebra
+
+    if not isinstance(algebra, str):
+        raise TypeError(
+            f"Expected algebra string or RootSpace, got {algebra!r}."
+        )
+
+    if rank is None:
         s_clean = algebra.strip()
+        if not s_clean:
+            raise ValueError("Empty algebra specification.")
+
+        if "+" in s_clean:
+            parts = [p.strip() for p in s_clean.split("+") if p.strip()]
+            if not parts:
+                raise ValueError(f"Invalid algebra specification {algebra!r}.")
+            total_measure = sp.Integer(1)
+            all_vars: list[sp.Symbol] = []
+            for part in parts:
+                sub_sr, sub_vars = haar_measure(
+                    part,
+                    rank=None,
+                    fugacity_prefix="__tmp_haar",
+                    slansky=slansky,
+                )
+                offset = len(all_vars)
+                ren_vars = [
+                    sp.Symbol(f"{fugacity_prefix}_{offset + i + 1}")
+                    for i in range(len(sub_vars))
+                ]
+                sub_map = dict(zip(sub_vars, ren_vars, strict=True))
+                total_measure *= (
+                    sub_sr.expr.subs(sub_map) if sub_map else sub_sr.expr
+                )
+                all_vars.extend(ren_vars)
+            return SeriesResult(total_measure, fugacities=all_vars), all_vars
+
         if s_clean.upper() in ("U1", "U(1)", "U_1"):
             vars_u1 = [sp.Symbol(f"{fugacity_prefix}_1")]
             return SeriesResult(1, fugacities=vars_u1), vars_u1
@@ -494,24 +570,12 @@ def haar_measure(
         if m_cartan:
             fam = m_cartan.group(1).upper()
             r_val = int(m_cartan.group(2))
-            vars_list = [
-                sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(r_val)
-            ]
-            if r_val == 0 or (fam == "D" and r_val == 1):
-                return SeriesResult(1, fugacities=vars_list), vars_list
-            alg_str = f"{fam}{r_val}"
-            rs = RootSpace(alg_str)
-            pos_roots = rs.get_positive_roots_dynkin()
-            if slansky:
-                pos_roots = [
-                    tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
-                    for r in pos_roots
-                ]
-            fugroots = star_product(pos_roots, vars_list)
-            measure = 1
-            for fr in fugroots:
-                measure *= 1 - fr
-            return SeriesResult(measure, fugacities=vars_list), vars_list
+            return haar_measure(
+                fam,
+                r_val,
+                fugacity_prefix=fugacity_prefix,
+                slansky=slansky,
+            )
 
         m_phys = re.fullmatch(
             r"(SU|U|SO|SPIN|O[+-]?|PIN[+-]?|USP|SP)\s*(?:\(\s*(\d+)\s*\)|_?(\d+))",
@@ -531,12 +595,15 @@ def haar_measure(
                 )
             if kind == "SU":
                 return haar_measure(
-                    f"A{n_val - 1}",
-                    rank=None,
+                    "SU",
+                    n_val,
+                    epsilon=0,
                     fugacity_prefix=fugacity_prefix,
                     slansky=slansky,
                 )
             if kind in ("SO", "SPIN", "O", "O+", "O-", "PIN", "PIN+", "PIN-"):
+                if n_val < 1:
+                    raise ValueError(f"{kind}({n_val}) requires N >= 1.")
                 return haar_measure(
                     "SO",
                     n_val // 2,
@@ -555,8 +622,41 @@ def haar_measure(
                     slansky=slansky,
                 )
 
-    alg_up = algebra.upper()
-    if alg_up == "USP":
+        if s_clean.upper() in (
+            "U",
+            "SU",
+            "SO",
+            "SPIN",
+            "O",
+            "O+",
+            "O-",
+            "PIN",
+            "PIN+",
+            "PIN-",
+            "USP",
+            "SP",
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F",
+            "G",
+        ):
+            raise ValueError(
+                f"Explicit integer 'rank' is required when calling "
+                f"haar_measure({algebra!r})."
+            )
+        raise NotImplementedError(
+            f"Haar measure for {algebra!r} not yet supported in this way."
+        )
+
+    if isinstance(rank, bool) or not isinstance(rank, (int, np.integer)):
+        raise ValueError(f"rank must be an integer, got {rank!r}.")
+    rank = int(rank)
+
+    alg_up = algebra.strip().upper()
+    if alg_up in ("USP", "SP"):
         algebra = "USp"
     elif alg_up in ("SPIN", "O", "O+", "O-", "PIN", "PIN+", "PIN-"):
         algebra = "SO"
@@ -566,16 +666,14 @@ def haar_measure(
     else:
         algebra = alg_up
 
-    if algebra == "U" or algebra == "SU":
-        # Create variables z_1 ... z_N
+    if algebra == "U":
+        if rank < 1:
+            raise ValueError(f"U(N) requires N >= 1, got {rank}.")
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
-        # U(N) and SU(N) both have an SU(N) factor which corresponds to A_{N-1}.
         su_rank = rank - 1
-
         if su_rank == 0:
-            # U(1) case, one variable
             return SeriesResult(1, fugacities=vars_list), vars_list
 
         alg_str = f"A{su_rank}"
@@ -586,21 +684,40 @@ def haar_measure(
                 tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
                 for r in pos_roots
             ]
-
-        # We need su_rank variables for the Haar measure
         su_vars = vars_list[:su_rank]
-
-        # fugroots = star_product[roots, fug]
         fugroots = star_product(pos_roots, su_vars)
-
-        # result = Product[1 - fugroots[[i]]]
         measure = 1
         for fr in fugroots:
             measure *= 1 - fr
+        return SeriesResult(measure, fugacities=vars_list), vars_list
 
+    elif algebra == "SU":
+        if rank < 1:
+            raise ValueError(f"SU(N) requires N >= 1, got {rank}.")
+        su_rank = rank - 1
+        vars_list = [
+            sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(su_rank)
+        ]
+        if su_rank == 0:
+            return SeriesResult(1, fugacities=vars_list), vars_list
+
+        alg_str = f"A{su_rank}"
+        rs = RootSpace(alg_str)
+        pos_roots = rs.get_positive_roots_dynkin()
+        if slansky:
+            pos_roots = [
+                tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
+                for r in pos_roots
+            ]
+        fugroots = star_product(pos_roots, vars_list)
+        measure = 1
+        for fr in fugroots:
+            measure *= 1 - fr
         return SeriesResult(measure, fugacities=vars_list), vars_list
 
     elif algebra == "USp":
+        if rank < 0:
+            raise ValueError(f"USp requires rank >= 0, got {rank}.")
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
@@ -615,16 +732,15 @@ def haar_measure(
                 tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
                 for r in pos_roots
             ]
-
         fugroots = star_product(pos_roots, vars_list)
-
         measure = 1
         for fr in fugroots:
             measure *= 1 - fr
-
         return SeriesResult(measure, fugacities=vars_list), vars_list
 
     elif algebra == "SO":
+        if rank < 0:
+            raise ValueError(f"SO requires rank >= 0, got {rank}.")
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
@@ -640,20 +756,21 @@ def haar_measure(
                 tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
                 for r in pos_roots
             ]
-
         fugroots = star_product(pos_roots, vars_list)
-
         measure = 1
         for fr in fugroots:
             measure *= 1 - fr
-
         return SeriesResult(measure, fugacities=vars_list), vars_list
 
-    elif algebra in ("E", "F", "G"):
+    elif algebra in ("A", "B", "C", "D", "E", "F", "G"):
+        if rank < 0:
+            raise ValueError(
+                f"Cartan family {algebra!r} requires rank >= 0, got {rank}."
+            )
         vars_list = [
             sp.Symbol(f"{fugacity_prefix}_{i + 1}") for i in range(rank)
         ]
-        if rank == 0:
+        if rank == 0 or (algebra == "D" and rank == 1):
             return SeriesResult(1, fugacities=vars_list), vars_list
 
         alg_str = f"{algebra}{rank}"
@@ -664,13 +781,10 @@ def haar_measure(
                 tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
                 for r in pos_roots
             ]
-
         fugroots = star_product(pos_roots, vars_list)
-
         measure = 1
         for fr in fugroots:
             measure *= 1 - fr
-
         return SeriesResult(measure, fugacities=vars_list), vars_list
 
     raise NotImplementedError(
@@ -1740,6 +1854,44 @@ class AlgebraMatch(dict):
         """
         return self.get("candidates", [])
 
+    @property
+    def specialization_map(self) -> dict:
+        """Returns the target-to-source specialization map when present.
+
+        Returns:
+            dict: Specialization mapping from target torus fugacities to
+            source monomials (equals `inverse_map` on invertible matches).
+        """
+        return self.get("specialization_map", self.inverse_map)
+
+    def _require_invertible_torus_map(self) -> None:
+        """Validate that `self` carries an invertible continuous torus lift.
+
+        Raises:
+            ValueError: If `self` is a Z_2-graded orthosymplectic match or a
+                partially unrefined Depth-4 match without an invertible
+                source-to-target torus fugacity map.
+        """
+        if self.get("orthosymplectic", False):
+            raise ValueError(
+                f"Cannot rewrite or decompose a Z_2-graded orthosymplectic "
+                f"series into full '{self.manifest_algebra}' torus "
+                f"characters/HWGs: only a discrete Z_2 parity fugacity "
+                f"(w^2 = 1) is present rather than continuous torus "
+                f"fugacities (see match.inverse_map)."
+            )
+        if self.get("non_invertible_specialization", False) or (
+            self.get("unrefinement", False) and not self.forward_map
+        ):
+            n_src = len(self.get("source_fugacities", []))
+            r_man = rank_of(self.manifest_algebra)
+            raise ValueError(
+                f"Cannot uniquely lift partially unrefined Depth-4 series "
+                f"({n_src} active fugacities) into full "
+                f"'{self.manifest_algebra}' characters/HWGs (rank {r_man}): "
+                f"the specialization map match.inverse_map is non-invertible."
+            )
+
     def rewrite(self, series: object = None) -> object:
         """Rewrites `series` in terms of the identified root-space basis.
 
@@ -1752,10 +1904,13 @@ class AlgebraMatch(dict):
             object: Rewritten `SeriesResult` or symbolic expression.
 
         Raises:
-            ValueError: If `series` is `None` and no series is bound to `self`.
+            ValueError: If `series` is `None` and no series is bound to `self`,
+                or if `self` is a non-invertible partial specialization or
+                orthosymplectic Z_2 match.
         """
         from mqtools.hilbert_series.utils.utils import rewrite_in_fugacities
 
+        self._require_invertible_torus_map()
         tgt = self._series if series is None else series
         if tgt is None:
             raise ValueError(
@@ -1804,9 +1959,15 @@ class AlgebraMatch(dict):
         Returns:
             str: Inline LaTeX representation string.
         """
+        disp_map = self.mapping if self.mapping else self.inverse_map
         map_items = ", ".join(
             f"{sp.latex(k)} \\mapsto {sp.latex(v)}"
-            for k, v in self.mapping.items()
+            for k, v in disp_map.items()
+        )
+        map_lbl = (
+            r"\text{specialization}: "
+            if not self.mapping and self.inverse_map
+            else ""
         )
         man_str = (
             rf",\; \mathfrak{{h}}_{{\text{{manifest}}}} = "
@@ -1822,7 +1983,7 @@ class AlgebraMatch(dict):
         return (
             rf"$\text{{AlgebraMatch}}(\mathfrak{{g}} = \text{{{self.algebra}}}"
             rf"{man_str}{branch},\; \text{{depth}} = {self.depth},\; "
-            rf"\{{ {map_items} \}})$"
+            rf"{map_lbl}\{{ {map_items} \}})$"
         )
 
     def _repr_html_(self) -> str:
@@ -1831,10 +1992,11 @@ class AlgebraMatch(dict):
         Returns:
             str: HTML representation string.
         """
+        disp_map = self.mapping if self.mapping else self.inverse_map
         map_rows = "".join(
             f"<tr><td>${sp.latex(k)}$</td><td>$\\mapsto$</td>"
             f"<td>${sp.latex(v)}$</td></tr>"
-            for k, v in self.mapping.items()
+            for k, v in disp_map.items()
         )
         extra = ""
         if self.manifest_algebra != self.algebra:
@@ -1843,6 +2005,8 @@ class AlgebraMatch(dict):
             extra += f" | Branching: <code>{self['branching']}</code>"
         elif "parent" in self:
             extra += f" | Parent: <code>{self['parent']}</code>"
+        if not self.mapping and self.inverse_map:
+            extra += " | Specialization"
         return (
             "<div>"
             f"<strong>AlgebraMatch: {self.algebra}</strong> "
@@ -2620,14 +2784,14 @@ def _identify_algebra_orthosymplectic(
                 ]
             else:
                 t_vars = [sp.Symbol(f"y{i + 1}") for i in range(r_tot)]
-            sym_map = {
+            spec_map = {
                 t_vars[i]: (w_sym if s_full[i] else sp.Integer(1))
                 for i in range(r_tot)
             }
             z2_grad: tuple[int, ...] | None = tuple(s_full)
         else:
             t_vars = [w_sym]
-            sym_map = {w_sym: w_sym}
+            spec_map = {}
             z2_grad = None
 
         branch_str = f"{g_str} -> {man_str}" if man_str != g_str else g_str
@@ -2638,7 +2802,10 @@ def _identify_algebra_orthosymplectic(
                 "manifest_algebra": man_str,
                 "parent": g_str,
                 "branching": branch_str,
-                "mapping": sym_map,
+                "mapping": {},
+                "inverse_map": spec_map,
+                "specialization_map": spec_map,
+                "non_invertible_specialization": True,
                 "depth": 4 if man_str != g_str else 1,
                 "unrefinement": True,
                 "orthosymplectic": True,
@@ -2669,7 +2836,7 @@ def identify_algebra(
     expr,
     source_fugacities=None,
     target_fugacities=None,
-    depth: int = 2,
+    depth: int = 3,
     nodes=None,
     allow_inverses: bool = False,
     return_all: bool = False,
@@ -2715,8 +2882,8 @@ def identify_algebra(
             auto-detected from `expr`.
         target_fugacities (list | str, optional): Sequence of target symbolic or
             string variables (or a prefix such as `"y"`) to receive the mapped
-            simple root coordinates. Defaults to `[y_1, ..., y_k]`.
-        depth (int, optional): Search depth cutoff (1 to 4). Defaults to 2.
+            fundamental-weight coordinates. Defaults to `[y_1, ..., y_k]`.
+        depth (int, optional): Search depth cutoff (1 to 4). Defaults to 3.
         nodes (int or Quiver, optional): Quiver node count or Quiver instance
             used to physically bound maximal flavor rank and `U(1)`
             multiplicity.
@@ -2752,6 +2919,10 @@ def identify_algebra(
         classification, target coordinate mapping, and branching metadata,
         or a list of such dictionaries if `return_all=True`. Returns
         `"No match found"` (or empty list) if unmatched.
+
+    Raises:
+        TypeError: If `expr` is a dictionary, sequence, or unsupported type.
+        ValueError: If `expr` is an empty or invalid symbolic string.
     """
     from mqtools.hilbert_series.result import SeriesResult
 
@@ -2772,6 +2943,30 @@ def identify_algebra(
 
     is_osp = bool(orthosymplectic) or _is_orthosymplectic_quiver(nodes)
     raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
+
+    if isinstance(raw_expr, (dict, sp.Dict, list, tuple, set)):
+        raise TypeError(
+            f"identify_algebra expects a SymPy expression or SeriesResult, "
+            f"got {type(raw_expr).__name__}."
+        )
+    if isinstance(raw_expr, str):
+        s_expr = raw_expr.strip()
+        if not s_expr:
+            raise ValueError(
+                "Empty expression string passed to identify_algebra."
+            )
+        try:
+            raw_expr = sp.sympify(s_expr)
+        except (sp.SympifyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Invalid symbolic expression passed to identify_algebra: "
+                f"{raw_expr!r}"
+            ) from exc
+    elif not isinstance(raw_expr, (sp.Expr, int, float, np.number)):
+        raise TypeError(
+            f"identify_algebra expects a SymPy expression or SeriesResult, "
+            f"got {type(raw_expr).__name__}."
+        )
 
     t_syms = [
         s for s in getattr(raw_expr, "free_symbols", set()) if s.name == "t"
@@ -3199,9 +3394,7 @@ def identify_algebra(
     # Depth 3: Subalgebra branching isomorphisms
     depth4_queue = []
     parents = []
-    if (
-        depth >= 3 or depth >= 4 or (depth >= 2 and not successful_matches)
-    ) and (return_all or not successful_matches):
+    if depth >= 3 and (return_all or not successful_matches):
         all_parents = find_lie_algebras_by_dimension(
             d,
             target_rank=None,
@@ -3248,9 +3441,7 @@ def identify_algebra(
 
         parents.sort(key=_parent_sort_key)
 
-    if (depth >= 3 or (depth >= 2 and not successful_matches)) and (
-        return_all or not successful_matches
-    ):
+    if depth >= 3 and (return_all or not successful_matches):
         if verbose:
             print(
                 f"--- Depth 3: Testing branching subalgebras for parent "
@@ -3284,11 +3475,18 @@ def identify_algebra(
             visited = set()
 
             bfs_count = 0
-            while bfs_queue and bfs_count < 45:
+            while bfs_queue and bfs_count < 64:
                 curr_alg, p_acc, path = bfs_queue.popleft()
-                if curr_alg in visited or len(path) > 5:
+                canon_rows = []
+                for row in p_acc.tolist():
+                    nz = next((v for v in row if v != 0), 0)
+                    canon_rows.append(
+                        tuple(-v for v in row) if nz < 0 else tuple(row)
+                    )
+                visit_sig = (curr_alg, tuple(canon_rows))
+                if visit_sig in visited or len(path) > 5:
                     continue
-                visited.add(curr_alg)
+                visited.add(visit_sig)
                 bfs_count += 1
 
                 r_h = rank_of(curr_alg)
@@ -3378,7 +3576,7 @@ def identify_algebra(
                                         for m in successful_matches
                                     ):
                                         successful_matches.append(match_res)
-                                    if not return_all and depth == 3:
+                                    if not return_all and depth <= 3:
                                         return match_res
                             except (
                                 ValueError,
@@ -3618,28 +3816,81 @@ def identify_algebra(
                                     sp.Symbol(v) if isinstance(v, str) else v
                                     for v in target_fugacities[:r_tot]
                                 ]
-                                sym_map = {
-                                    target_vars_r[i]: sub_map[y_vars_cand[i]]
-                                    for i in range(r_tot)
-                                }
                             else:
-                                sym_map = sub_map
+                                target_vars_r = list(y_vars_cand)
 
+                            spec_map = {
+                                target_vars_r[i]: sub_map[y_vars_cand[i]]
+                                for i in range(r_tot)
+                            }
+                            active_target_vars = [
+                                target_vars_r[i]
+                                for i in range(r_tot)
+                                if y_vars_cand[i] in cand_syms
+                            ]
+                            active_spec_map = {
+                                v_t: spec_map[v_t]
+                                for v_t in active_target_vars
+                            }
+                            fwd_map: dict = {}
+                            if len(vars_source_found) == r_active:
+                                fwd_map = _compute_inverse_monomial_map(
+                                    active_spec_map,
+                                    active_target_vars,
+                                    vars_source_found,
+                                )
+
+                            manifest_alg_d4 = (
+                                " + ".join(
+                                    c
+                                    for c in cand_name.split(" + ")
+                                    if c != "U1"
+                                )
+                                if r_active < r_tot
+                                else cand_name
+                            )
+                            if not manifest_alg_d4:
+                                manifest_alg_d4 = cand_name
+
+                            is_non_invertible = not bool(fwd_map) or (
+                                r_active != rank_of(manifest_alg_d4)
+                            )
                             match_res = AlgebraMatch(
                                 {
-                                    "config": cand_name,
+                                    "config": (
+                                        cand_name
+                                        if is_non_invertible
+                                        else manifest_alg_d4
+                                    ),
+                                    "subalgebra": cand_name,
+                                    "manifest_algebra": (
+                                        cand_name
+                                        if is_non_invertible
+                                        else manifest_alg_d4
+                                    ),
                                     "parent": parent_name,
-                                    "mapping": sym_map,
+                                    "mapping": (
+                                        {} if is_non_invertible else fwd_map
+                                    ),
+                                    "inverse_map": spec_map,
+                                    "specialization_map": spec_map,
+                                    "non_invertible_specialization": (
+                                        is_non_invertible
+                                    ),
                                     "depth": 4,
                                     "unrefinement": True,
                                 },
                                 source_fugacities=vars_source_found,
-                                target_fugacities=list(sym_map.keys()),
+                                target_fugacities=(
+                                    target_vars_r
+                                    if is_non_invertible
+                                    else active_target_vars
+                                ),
                             )
                             if verbose:
                                 print(
                                     f"Unrefinement Match Found with "
-                                    f"{cand_name}!\nMapping: {sym_map}"
+                                    f"{cand_name}!\nSpecialization: {spec_map}"
                                 )
                             successful_matches.append(match_res)
                             matched_this_cand = True

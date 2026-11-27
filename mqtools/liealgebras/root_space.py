@@ -19,6 +19,7 @@ from .properties import (
     dual_coxeter_number,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
+    get_slansky_permutation,
     kac_marks,
     valid_affine_twists,
 )
@@ -34,22 +35,27 @@ __all__ = [
 
 
 def _coerce_root_space(
-    rs_or_str: "RootSpace | str", slansky: bool = False
+    rs_or_str: "RootSpace | str", slansky: bool | None = None
 ) -> "RootSpace":
     """Coerces an algebra string or RootSpace instance into a RootSpace.
 
     Args:
         rs_or_str (RootSpace | str): Algebra specification string or
             `RootSpace` instance.
-        slansky (bool, optional): If True, uses the Slansky numbering
-            convention when instantiating a new `RootSpace`. Defaults to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits `rs_or_str.slansky` if `rs_or_str` is a
+            `RootSpace`, else defaults to `False`. Defaults to None.
 
     Returns:
         RootSpace: Coerced `RootSpace` instance.
     """
     if isinstance(rs_or_str, RootSpace):
-        return rs_or_str
-    return RootSpace(rs_or_str, slansky=slansky)
+        if slansky is None or bool(slansky) == rs_or_str.slansky:
+            return rs_or_str
+        return RootSpace(rs_or_str.algebra, slansky=bool(slansky))
+    return RootSpace(
+        rs_or_str, slansky=bool(slansky) if slansky is not None else False
+    )
 
 
 class RootSpace:
@@ -60,7 +66,7 @@ class RootSpace:
     """
 
     def __init__(
-        self, algebra: "RootSpace | str", slansky: bool = False
+        self, algebra: "RootSpace | str", slansky: bool | None = None
     ) -> None:
         """Initializes the root space of a semi-simple Lie algebra.
 
@@ -71,8 +77,9 @@ class RootSpace:
             algebra (RootSpace | str): Simple or direct-sum Lie algebra
                 identifier (e.g., `"A2"`, `"E6"`, `"A2 + U1"`) or
                 existing `RootSpace`.
-            slansky (bool, optional): If True, permutes the Cartan matrix into
-                the Slansky convention. Defaults to False.
+            slansky (bool | None, optional): Numbering convention override.
+                When `None`, inherits `algebra.slansky` if `algebra` is a
+                `RootSpace`, else defaults to `False`. Defaults to None.
 
         Raises:
             ValueError: If `algebra` has an unsupported Lie family or rank.
@@ -80,11 +87,13 @@ class RootSpace:
         if isinstance(algebra, RootSpace):
             self.algebra = algebra.algebra
             self.algebra_id = self.algebra
-            self.slansky = slansky if slansky else algebra.slansky
+            self.slansky = (
+                algebra.slansky if slansky is None else bool(slansky)
+            )
         else:
             self.algebra = canonicalize_algebra(algebra)
             self.algebra_id = self.algebra
-            self.slansky = slansky
+            self.slansky = bool(slansky) if slansky is not None else False
 
         if " + " in self.algebra:
             components = self.algebra.split(" + ")
@@ -119,23 +128,23 @@ class RootSpace:
                 cartan = np.zeros((n, n), dtype=int)
                 np.fill_diagonal(cartan, 2)
 
-                if fam == "A":
+                if fam == "A" and n >= 1:
                     for i in range(n - 1):
                         cartan[i, i + 1] = -1
                         cartan[i + 1, i] = -1
-                elif fam == "B":
+                elif fam == "B" and n >= 2:
                     for i in range(n - 2):
                         cartan[i, i + 1] = -1
                         cartan[i + 1, i] = -1
                     cartan[n - 2, n - 1] = -2  # Node n-1 is long
                     cartan[n - 1, n - 2] = -1  # Node n is short
-                elif fam == "C":
+                elif fam == "C" and n >= 2:
                     for i in range(n - 2):
                         cartan[i, i + 1] = -1
                         cartan[i + 1, i] = -1
                     cartan[n - 2, n - 1] = -1  # Node n-1 is short
                     cartan[n - 1, n - 2] = -2  # Node n is long
-                elif fam == "D":
+                elif fam == "D" and n >= 3:
                     cartan = np.zeros((n, n), dtype=int)
                     np.fill_diagonal(cartan, 2)
                     for i in range(n - 2):
@@ -147,7 +156,7 @@ class RootSpace:
                     cartan[n - 2, n - 3] = -1
                     cartan[n - 3, n - 1] = -1
                     cartan[n - 1, n - 3] = -1
-                elif fam == "E":
+                elif fam == "E" and n in (6, 7, 8):
                     # E6, E7, E8
                     # 1 - 3 - 4 - 5 - 6 (- 7 - 8)
                     #         |
@@ -315,7 +324,7 @@ class RootSpace:
         self,
         weight: tuple[int, ...] | list[int],
         i: int,
-        slansky: bool = False,
+        slansky: bool | None = None,
     ) -> tuple[int, ...]:
         """Applies the `i`-th simple Weyl reflection to a Dynkin weight.
 
@@ -325,25 +334,46 @@ class RootSpace:
             weight (tuple[int, ...] | list[int]): Weight vector in Dynkin
                 labels.
             i (int): Zero-indexed simple root index `0 <= i < rank`.
-            slansky (bool, optional): If True, interprets input and formats
-                output in the Slansky convention. Defaults to False.
+            slansky (bool | None, optional): Convention for `weight`, root
+                index `i`, and returned tuple. When `None`, inherits
+                `self.slansky`. Defaults to None.
 
         Returns:
             tuple[int, ...]: Reflected weight vector `w - w_i A_{i,*}`
                 in Dynkin labels.
+
+        Raises:
+            ValueError: If `i` is out of `[0, rank)` or `weight` has the wrong
+                length.
         """
-        if slansky != self.slansky:
-            if slansky:
+        use_slansky = self.slansky if slansky is None else bool(slansky)
+        if not (0 <= i < self.rank):
+            raise ValueError(
+                f"Simple root index i={i} out of range for rank {self.rank} "
+                f"({self.algebra!r})."
+            )
+        if len(weight) != self.rank:
+            raise ValueError(
+                f"Expected {self.rank} Dynkin labels for {self.algebra!r}, "
+                f"got {len(weight)}: {weight!r}."
+            )
+
+        i_eff = i
+        if use_slansky != self.slansky:
+            perm = get_slansky_permutation(self.algebra)
+            if use_slansky:
                 weight = dynkin_slansky_to_bourbaki(self.algebra, weight)
+                i_eff = perm[i]
             else:
                 weight = dynkin_bourbaki_to_slansky(self.algebra, weight)
+                i_eff = perm.index(i)
 
         w = np.array(weight)
-        res = w - w[i] * self.cartan_matrix[i]
+        res = w - w[i_eff] * self.cartan_matrix[i_eff]
         res_tup = tuple(res.tolist())
 
-        if slansky != self.slansky:
-            if slansky:
+        if use_slansky != self.slansky:
+            if use_slansky:
                 res_tup = dynkin_bourbaki_to_slansky(self.algebra, res_tup)
             else:
                 res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
@@ -352,7 +382,7 @@ class RootSpace:
     def dominant_weight_system(
         self,
         highest_weight: tuple[int, ...] | list[int],
-        slansky: bool = False,
+        slansky: bool | None = None,
     ) -> list[tuple[int, ...]]:
         """Constructs system of dominant weights bounded by a highest weight.
 
@@ -361,15 +391,16 @@ class RootSpace:
         Args:
             highest_weight (tuple[int, ...] | list[int]): Dominant highest
                 weight in Dynkin labels.
-            slansky (bool, optional): If True, interprets input and formats
-                output in the Slansky convention. Defaults to False.
+            slansky (bool | None, optional): Convention for input and output
+                weights. When `None`, inherits `self.slansky`. Defaults to None.
 
         Returns:
             list[tuple[int, ...]]: Dominant weights in the weight system of
                 `highest_weight`.
         """
-        if slansky != self.slansky:
-            if slansky:
+        use_slansky = self.slansky if slansky is None else bool(slansky)
+        if use_slansky != self.slansky:
+            if use_slansky:
                 highest_weight = dynkin_slansky_to_bourbaki(
                     self.algebra, highest_weight
                 )
@@ -396,8 +427,8 @@ class RootSpace:
                     dominant_weights.add(new_w)
                     queue.append(new_w)
         res = list(dominant_weights)
-        if slansky != self.slansky:
-            if slansky:
+        if use_slansky != self.slansky:
+            if use_slansky:
                 res = [dynkin_bourbaki_to_slansky(self.algebra, w) for w in res]
             else:
                 res = [dynkin_slansky_to_bourbaki(self.algebra, w) for w in res]
@@ -407,13 +438,30 @@ class RootSpace:
         """Constructs matrix of simple roots in an orthogonal basis.
 
         Returns:
-            sp.Matrix: Matrix whose rows are the simple roots in the Euclidean
-                orthogonal basis.
+            sp.Matrix: Matrix whose rows are the simple roots (or 1D `U(1)`
+            Euclidean generators) in an orthogonal Euclidean basis, assembled
+            as a block-diagonal direct sum on composite Lie algebras.
 
         Raises:
             NotImplementedError: If the orthogonal basis is not implemented
                 for the algebra.
         """
+        if self.algebra == "A0":
+            return sp.zeros(0, 0)
+        if self.algebra == "U1":
+            return sp.Matrix([[1]])
+        if " + " in self.algebra:
+            sub_mats = [
+                RootSpace(
+                    comp, slansky=self.slansky
+                ).get_orthogonal_simple_roots()
+                for comp in self.algebra.split(" + ")
+                if comp != "A0"
+            ]
+            if not sub_mats:
+                return sp.zeros(0, 0)
+            return sp.diag(*sub_mats)
+
         n = self.rank
         alg = self.algebra[0]
 
@@ -461,7 +509,7 @@ class RootSpace:
                     ],
                 ]
             )
-        elif alg == "E":
+        elif alg == "E" and n in (6, 7, 8):
             roots = sp.zeros(n, n)
             for i in range(n - 1):
                 roots[0, i] = -sp.Rational(1, 2)
@@ -492,21 +540,23 @@ class RootSpace:
             roots = sp.Matrix([roots.row(i) for i in perm])
         return roots
 
-    def to_alpha_basis(self, weight, slansky: bool = False):
+    def to_alpha_basis(self, weight, slansky: bool | None = None):
         """Converts a weight from Dynkin basis to alpha-basis.
 
         Converts Omega-basis into a linear combination of simple roots.
 
         Args:
             weight (tuple): The weight in Dynkin labels.
-            slansky (bool): Whether the input weight and output basis use
-                Slansky numbering.
+            slansky (bool | None, optional): Whether the input weight and
+                output basis use Slansky numbering. When `None`, inherits
+                `self.slansky`. Defaults to None.
 
         Returns:
             tuple: The weight coordinates in the alpha-basis.
         """
-        if slansky != self.slansky:
-            if slansky:
+        use_slansky = self.slansky if slansky is None else bool(slansky)
+        if use_slansky != self.slansky:
+            if use_slansky:
                 weight = dynkin_slansky_to_bourbaki(self.algebra, weight)
             else:
                 weight = dynkin_bourbaki_to_slansky(self.algebra, weight)
@@ -515,26 +565,28 @@ class RootSpace:
         res = np.dot(w, self.cartan_matrix_inv)
         res_tup = tuple(res.tolist())
 
-        if slansky != self.slansky:
-            if slansky:
+        if use_slansky != self.slansky:
+            if use_slansky:
                 res_tup = dynkin_bourbaki_to_slansky(self.algebra, res_tup)
             else:
                 res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
         return res_tup
 
-    def to_omega_basis(self, root, slansky: bool = False):
+    def to_omega_basis(self, root, slansky: bool | None = None):
         """Converts a root from alpha-basis into Dynkin basis (Omega-basis).
 
         Args:
             root (tuple): The root in alpha-basis coordinates.
-            slansky (bool): Whether the input root and output labels use
-                Slansky numbering.
+            slansky (bool | None, optional): Whether the input root and output
+                labels use Slansky numbering. When `None`, inherits
+                `self.slansky`. Defaults to None.
 
         Returns:
             tuple: The root coordinates in the Dynkin basis (Omega-basis).
         """
-        if slansky != self.slansky:
-            if slansky:
+        use_slansky = self.slansky if slansky is None else bool(slansky)
+        if use_slansky != self.slansky:
+            if use_slansky:
                 root = dynkin_slansky_to_bourbaki(self.algebra, root)
             else:
                 root = dynkin_bourbaki_to_slansky(self.algebra, root)
@@ -543,8 +595,8 @@ class RootSpace:
         res = np.dot(r, self.cartan_matrix)
         res_tup = tuple(res.tolist())
 
-        if slansky != self.slansky:
-            if slansky:
+        if use_slansky != self.slansky:
+            if use_slansky:
                 res_tup = dynkin_bourbaki_to_slansky(self.algebra, res_tup)
             else:
                 res_tup = dynkin_slansky_to_bourbaki(self.algebra, res_tup)
@@ -561,11 +613,14 @@ class RootSpace:
         """
         roots = self.get_orthogonal_simple_roots()
         n = self.rank
+        if n == 0:
+            return sp.zeros(0, 0)
         coroots = sp.zeros(roots.rows, roots.cols)
         for i in range(n):
             row = roots.row(i)
             norm_sq = sum(x**2 for x in row)
-            coroots[i, :] = 2 * row / norm_sq
+            factor = 2 if self.cartan_matrix[i, i] != 0 else 1
+            coroots[i, :] = factor * row / norm_sq
         return coroots.pinv().T
 
     def get_orthogonal_positive_roots(self) -> list[tuple[sp.Expr, ...]]:
@@ -576,6 +631,8 @@ class RootSpace:
                 orthogonal basis.
         """
         pos_simple = self.get_positive_roots_simple()
+        if not pos_simple:
+            return []
         simple_ort = self.get_orthogonal_simple_roots()
         roots_ort = []
         for r in pos_simple:
@@ -1282,27 +1339,28 @@ class RootSpace:
         )
 
 
-def parse_algebra(algebra: str | RootSpace, slansky: bool = False) -> RootSpace:
+def parse_algebra(
+    algebra: str | RootSpace, slansky: bool | None = None
+) -> RootSpace:
     """Instantiate or coerce a `RootSpace` given an algebra specification.
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier (Cartan string,
             physics group string, or direct sum) or `RootSpace` instance.
-        slansky (bool, optional): If True, constructs the `RootSpace` in the
-            Slansky numbering convention. Defaults to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits `algebra.slansky` if `algebra` is a `RootSpace`,
+            else defaults to `False`. Defaults to None.
 
     Returns:
         RootSpace: Instantiated `RootSpace`.
     """
-    if isinstance(algebra, RootSpace):
-        if slansky and not algebra.slansky:
-            return RootSpace(algebra.algebra, slansky=True)
-        return algebra
-    return RootSpace(algebra, slansky=slansky)
+    return _coerce_root_space(algebra, slansky=slansky)
 
 
 def orbit(
-    root_space: RootSpace | str, weight: tuple | list, slansky: bool = False
+    root_space: RootSpace | str,
+    weight: tuple | list,
+    slansky: bool | None = None,
 ) -> list:
     """Generates the complete Weyl orbit of a weight.
 
@@ -1313,52 +1371,52 @@ def orbit(
         root_space (RootSpace | str): Target `RootSpace` or algebra string.
         weight (tuple | list): Weight vector in Dynkin labels (or
             representation label/dimension).
-        slansky (bool, optional): If True, interprets input and formats output
-            in the Slansky convention. Defaults to False.
+        slansky (bool | None, optional): Convention for input and output
+            weights. When `None`, inherits `root_space.slansky` if
+            `root_space` is a `RootSpace`, else defaults to `False`.
+            Defaults to None.
 
     Returns:
-        list: Lexicographically sorted list of weight tuples in the Weyl orbit.
+        list: Descending lexicographically sorted list of weight tuples in the
+            Weyl orbit.
+
+    Raises:
+        ValueError: If `weight` does not match the rank of `root_space`.
     """
-    root_space = _coerce_root_space(root_space, slansky=slansky)
+    use_slansky = (
+        root_space.slansky
+        if isinstance(root_space, RootSpace) and slansky is None
+        else bool(slansky)
+    )
+    rs = _coerce_root_space(root_space, slansky=use_slansky)
     if isinstance(weight, (str, int)):
         from .representations import resolve_representation
 
-        weight = resolve_representation(root_space, weight, slansky=slansky)
-    if slansky != root_space.slansky:
-        if slansky:
-            weight = dynkin_slansky_to_bourbaki(root_space.algebra, weight)
-        else:
-            weight = dynkin_bourbaki_to_slansky(root_space.algebra, weight)
-    orbit_set = {tuple(weight)}
-    queue = collections.deque([tuple(weight)])
+        weight = resolve_representation(rs, weight, slansky=use_slansky)
+    if len(weight) != rs.rank:
+        raise ValueError(
+            f"Expected {rs.rank} Dynkin labels for {rs.algebra!r}, "
+            f"got {len(weight)}: {weight!r}."
+        )
+    orbit_set = {tuple(int(x) for x in weight)}
+    queue = collections.deque(orbit_set)
 
     while queue:
         w = queue.popleft()
-        for i in range(root_space.rank):
-            if root_space.cartan_matrix[i, i] > 0 and w[i] != 0:
-                new_w = root_space.weyl_reflect(
-                    w, i, slansky=root_space.slansky
-                )
+        for i in range(rs.rank):
+            if rs.cartan_matrix[i, i] > 0 and w[i] != 0:
+                new_w = rs.weyl_reflect(w, i, slansky=rs.slansky)
                 if new_w not in orbit_set:
                     orbit_set.add(new_w)
                     queue.append(new_w)
 
-    # Sort lexicographically for deterministic output
-    res = sorted(orbit_set, reverse=True)
-    if slansky != root_space.slansky:
-        if slansky:
-            return [
-                dynkin_bourbaki_to_slansky(root_space.algebra, w) for w in res
-            ]
-        else:
-            return [
-                dynkin_slansky_to_bourbaki(root_space.algebra, w) for w in res
-            ]
-    return res
+    return sorted(orbit_set, reverse=True)
 
 
 def dim_orbit(
-    root_space: RootSpace | str, weight: tuple | list, slansky: bool = False
+    root_space: RootSpace | str,
+    weight: tuple | list,
+    slansky: bool | None = None,
 ) -> int:
     """Returns the cardinality of the Weyl orbit for a specified weight.
 
@@ -1366,64 +1424,81 @@ def dim_orbit(
         root_space (RootSpace | str): Target `RootSpace` or algebra string.
         weight (tuple | list): Weight vector in Dynkin labels (or
             representation label/dimension).
-        slansky (bool, optional): If True, interprets `weight` in the Slansky
-            convention. Defaults to False.
+        slansky (bool | None, optional): Convention for `weight`. When `None`,
+            inherits `root_space.slansky` if `root_space` is a `RootSpace`,
+            else defaults to `False`. Defaults to None.
 
     Returns:
         int: Number of distinct weights in the Weyl orbit.
     """
-    root_space = _coerce_root_space(root_space, slansky=slansky)
-    if isinstance(weight, (str, int)):
-        from .representations import resolve_representation
-
-        weight = resolve_representation(root_space, weight, slansky=slansky)
-    if slansky != root_space.slansky:
-        if slansky:
-            weight = dynkin_slansky_to_bourbaki(root_space.algebra, weight)
-        else:
-            weight = dynkin_bourbaki_to_slansky(root_space.algebra, weight)
-    return len(orbit(root_space, weight, slansky=root_space.slansky))
+    return len(orbit(root_space, weight, slansky=slansky))
 
 
 def lowest_orbit(
     root_space: RootSpace | str,
     weight: tuple | list | str | int | None = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> list:
     """Constructs Weyl orbit of highest weight of minimal representation.
 
-    When `weight` is omitted, constructs the Weyl orbit of the minimal
-    nontrivial representation (`(1, 0, ..., 0)` for `A_n, C_n, E_6, G_2`,
-    `(0, ..., 0, 1)` for `B_n, D_n, E_7, E_8, F_4` in Bourbaki ordering).
-    When `weight` is provided, delegates to `orbit(root_space, weight,
-    slansky=slansky)`.
+    When `weight` is omitted, constructs the smallest non-trivial Weyl orbit
+    (`(1, 0, ..., 0)` for `A_n, B_{n>=3}, C_n, D_{n>=4}, E_6, G_2`, `(0, 1)`
+    for `B_2`, `(1, 0)` for `D_2`, `(0, 1, 0)` for `D_3`, and `(0, ..., 0, 1)`
+    for `E_7, E_8, F_4` in Bourbaki ordering). When `weight` is provided,
+    delegates to `orbit(root_space, weight, slansky=slansky)`.
 
     Args:
         root_space (RootSpace | str): Target `RootSpace` or algebra string.
         weight (tuple | list | str | int | None, optional): Optional weight
             or representation label. Defaults to None.
-        slansky (bool, optional): If True, formats the returned orbit weights
-            in the Slansky convention. Defaults to False.
+        slansky (bool | None, optional): Convention for returned orbit weights.
+            When `None`, inherits `root_space.slansky` if `root_space` is a
+            `RootSpace`, else defaults to `False`. Defaults to None.
 
     Returns:
         list: Weyl orbit of the minimal representation highest weight (or
         specified `weight`).
+
+    Raises:
+        ValueError: If `weight` is omitted on a composite direct-sum algebra.
     """
     if isinstance(weight, bool):
         slansky = weight
         weight = None
-    root_space = _coerce_root_space(root_space, slansky=slansky)
+    use_slansky = (
+        root_space.slansky
+        if isinstance(root_space, RootSpace) and slansky is None
+        else bool(slansky)
+    )
+    rs = _coerce_root_space(root_space, slansky=use_slansky)
     if weight is not None:
-        return orbit(root_space, weight, slansky=slansky)
+        return orbit(rs, weight, slansky=use_slansky)
 
-    alg = root_space.algebra[0]
-    n = root_space.rank
+    if rs.algebra == "A0":
+        return [()]
+    if " + " in rs.algebra:
+        raise ValueError(
+            "lowest_orbit without an explicit weight requires a single "
+            f"Lie algebra factor, got composite {rs.algebra!r}."
+        )
+
+    alg = rs.algebra[0]
+    n = rs.rank
     hw = [0] * n
 
-    if alg in ["A", "C"]:
+    if alg in ("A", "C") or rs.algebra in ("G2", "U1"):
         hw[0] = 1
-    elif alg in ["B", "D"]:
-        hw[-1] = 1
+    elif alg == "B":
+        if n == 2:
+            hw[-1] = 1
+        else:
+            hw[0] = 1
+    elif alg == "D":
+        if n == 2 or n >= 4:
+            hw[0] = 1
+        else:
+            # D3 ~= A3: chiral spinor (0, 1, 0) has orbit size 4 < vector 6
+            hw[1] = 1
     elif alg == "E":
         if n == 6:
             hw[0] = 1
@@ -1433,10 +1508,8 @@ def lowest_orbit(
             hw[7] = 1
     elif alg == "F":
         hw[3] = 1
-    elif alg == "G" or root_space.algebra == "U1":
-        hw[0] = 1
 
     hw_tup = tuple(hw)
-    if slansky:
-        hw_tup = dynkin_bourbaki_to_slansky(root_space.algebra, hw_tup)
-    return orbit(root_space, hw_tup, slansky=slansky)
+    if use_slansky:
+        hw_tup = dynkin_bourbaki_to_slansky(rs.algebra, hw_tup)
+    return orbit(rs, hw_tup, slansky=use_slansky)

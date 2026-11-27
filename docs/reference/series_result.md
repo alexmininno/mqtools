@@ -20,7 +20,7 @@ class mqtools.SeriesResult(
     order: int | float | None = None,
     branch: str | None = None,
     node_fugacities: dict[int, tuple[sp.Symbol, ...]] | None = None,
-    double_charge: bool = False,
+    double_charge: bool | None = None,
     decompositions: list | dict | None = None,
     algebra: str | None = None,
 ) -> None
@@ -596,7 +596,7 @@ Resummed:  (1 + t)/(1 - t)**2
 SeriesResult.identify_algebra(
     source_fugacities: Any = None,
     target_fugacities: Any = None,
-    depth: int = 2,
+    depth: int = 3,
     nodes: Any = None,
     allow_inverses: bool = False,
     return_all: bool = False,

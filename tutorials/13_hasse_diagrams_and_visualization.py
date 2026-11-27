@@ -301,8 +301,8 @@ e6_min_orb  # noqa: B018
 # \tag{5}
 # $$
 # On $2 \cdot E_6^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 23$,
-# $\dim_{\mathbb{H}}\mathcal{M}_H = 1$), `deformation_diagram` discovers $16$
-# theories and $40$ transitions converging onto the unique infrared leaf
+# $\dim_{\mathbb{H}}\mathcal{M}_H = 1$), `deformation_diagram` discovers $9$
+# theories and $20$ transitions converging onto the unique infrared leaf
 # $\mathfrak{u}(1) = \mathfrak{u}(1)$, while `fi_only=True` restricts
 # unconstrained (`check_hb=False`) searches to finite-Dynkin FI moves.
 
@@ -327,7 +327,7 @@ print(
 )
 print(
     f"dim_CB strata: {cb_values} | T_4 depth-1 (check_hb=False): "
-    f"all={len(dd_t4_all)} vs fi_only={len(dd_t4_fi)}"
+    f"all={len(dd_t4_all)} vs finite-FI={len(dd_t4_fi)}"
 )
 dd_e6  # noqa: B018
 
