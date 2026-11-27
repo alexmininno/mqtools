@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import networkx as nx
 import numpy as np
 
-from .quiver import Quiver
+from .core import CoreQuiver
+
+
+if TYPE_CHECKING:
+    from .quiver import Quiver
 
 
 def compute_connection(quiver: Quiver) -> int:
@@ -312,9 +316,7 @@ def _canonicalize_two_node_channels(
         )
         merged[q_pair] = merged.get(q_pair, 0) + int(m_c)
     items = [
-        (m_tot, q_a, q_b)
-        for (q_a, q_b), m_tot in merged.items()
-        if m_tot > 0
+        (m_tot, q_a, q_b) for (q_a, q_b), m_tot in merged.items() if m_tot > 0
     ]
     items.sort()
     return tuple(items)
@@ -1139,10 +1141,7 @@ def _decompose_direct_product_orbits(
                 continue
             trial_seqs = [*chosen_seqs, cand_seq]
             distinct = len(
-                {
-                    tuple(s[e_idx] for s in trial_seqs)
-                    for e_idx in range(order)
-                }
+                {tuple(s[e_idx] for s in trial_seqs) for e_idx in range(order)}
             )
             if distinct == prod_ord * cand_ord:
                 chosen_seqs.append(cand_seq)
@@ -1363,11 +1362,9 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
         for b_wr in range(2, min_deg // 3 + 1):
             if min_deg % b_wr == 0:
                 a_wr = min_deg // b_wr
-                if (
-                    a_wr >= 3
-                    and order
-                    == (math.factorial(a_wr) ** b_wr) * math.factorial(b_wr)
-                ):
+                if a_wr >= 3 and order == (
+                    math.factorial(a_wr) ** b_wr
+                ) * math.factorial(b_wr):
                     return f"S{a_wr} wr S{b_wr}"
 
     return f"G(|G|={order})"
@@ -1729,8 +1726,7 @@ def _lookup_subgroup_by_alias(
             if sg.order == 4 and sg.name == "Z2 x Z2":
                 non_id = [g for g in sg if g]
                 if all(
-                    len(g) >= 2 and all(len(c) == 2 for c in g)
-                    for g in non_id
+                    len(g) >= 2 and all(len(c) == 2 for c in g) for g in non_id
                 ):
                     return sg
         return None
@@ -1760,9 +1756,7 @@ def _lookup_subgroup_by_alias(
             return None
         for sg in norm_klein:
             non_id = [g for g in sg if g]
-            if all(
-                len(g) >= 2 and all(len(c) == 2 for c in g) for g in non_id
-            ):
+            if all(len(g) >= 2 and all(len(c) == 2 for c in g) for g in non_id):
                 return sg
         return norm_klein[0]
 
@@ -2090,7 +2084,7 @@ def generate_subgroup(
                 inferred_nodes.update(c)
             norm_gens.append(norm)
 
-    if isinstance(nodes, Quiver):
+    if isinstance(nodes, CoreQuiver):
         node_list = list(nodes.graph.nodes())
     elif nodes is not None:
         node_list = [int(x) for x in nodes]
@@ -2187,12 +2181,12 @@ def find_all_subgroups(
         SubgroupList: A list of `SymmetryGroup` subgroups, sorted by their
         order (size).
     """
-    if isinstance(group, Quiver):
+    if isinstance(group, CoreQuiver):
         if nodes is None:
             nodes = list(group.graph.nodes())
         group = get_symmetries(group)
 
-    if isinstance(nodes, Quiver):
+    if isinstance(nodes, CoreQuiver):
         node_list = list(nodes.graph.nodes())
     elif nodes is not None:
         node_list = [int(x) for x in nodes]

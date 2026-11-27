@@ -466,9 +466,10 @@ def spaltenstein_dual(
     """Computes the Barbasch--Vogan / Spaltenstein dual `sigma^v`.
 
     Maps a partition `sigma` of a classical group `G` to its dual partition
-    `sigma^v` in the Langlands dual group `G^v` (or self-dual `USp'(2N)`)
-    following Section 7.1 and Appendix E.1 of Cremonesi, Ferlito, Hanany, and
-    Zaffaroni (arXiv:1410.1548):
+    `sigma^v` in the Langlands dual group `G^v` (together with the
+    orientifold-shifted map `USp'(2N) -> USp(2N)`) following Section 7.1 and
+    Appendix E.1 of Cremonesi, Ferlito, Hanany, and Zaffaroni
+    (arXiv:1410.1548):
 
     - **Type A** (`SU(N) -> SU(N)`): Young transpose `sigma^v = sigma^T`.
     - **Type B** (`SO(2N+1) -> USp(2N)`): Transpose `sigma`, subtract `1`

@@ -249,9 +249,7 @@ def _normalize_quiver_dict(
         hs_kwargs = _resolve_multi_component_hs_kwargs(comps)
     elif isinstance(comps, Sequence) and len(comps) == 1 and not raw_hs_kwargs:
         c0_kw = (
-            comps[0].get("hs_kwargs")
-            or comps[0].get("coulomb_hs_kwargs")
-            or {}
+            comps[0].get("hs_kwargs") or comps[0].get("coulomb_hs_kwargs") or {}
         )
         hs_kwargs = _clean_hs_kwargs(c0_kw)
     else:
@@ -316,11 +314,7 @@ def _coerce_series_field(
         ord_val = (
             default_order
             if default_order is not None
-            else (
-                len(coeffs) - 1
-                if double_charge
-                else (len(coeffs) - 1) // 2
-            )
+            else (len(coeffs) - 1 if double_charge else (len(coeffs) - 1) // 2)
         )
         return SeriesResult.from_dict(
             {
@@ -518,9 +512,7 @@ class QuiverRecord:
         self.paper: dict[str, Any] = dict(paper) if paper else {}
         if arxiv and "arxiv" not in self.paper:
             self.paper["arxiv"] = str(arxiv)
-        self.parameters: dict[str, Any] = (
-            dict(parameters) if parameters else {}
-        )
+        self.parameters: dict[str, Any] = dict(parameters) if parameters else {}
         self.notes: list[str] = [str(n) for n in notes] if notes else []
         self.metadata: dict[str, Any] = dict(metadata) if metadata else {}
 
@@ -556,11 +548,7 @@ class QuiverRecord:
             else (
                 coulomb_hs
                 if coulomb_hs is not None
-                else (
-                    wreathed_hs
-                    if wreathed_hs is not None
-                    else higgs_hs
-                )
+                else (wreathed_hs if wreathed_hs is not None else higgs_hs)
             )
         )
 
@@ -606,11 +594,7 @@ class QuiverRecord:
         self.order: int | float = (
             order
             if order is not None
-            else (
-                (len(self._coeffs) - 1) // 2
-                if self._coeffs
-                else 0
-            )
+            else ((len(self._coeffs) - 1) // 2 if self._coeffs else 0)
         )
 
         dc_flag = bool(self.hs_kwargs.get("double_charge", False))
@@ -1622,9 +1606,7 @@ class QuiverRecord:
             order=order,
             hs_kwargs=hs_kwargs_in if hs_kwargs_in else None,
             coulomb_hs=(
-                data.get("coulomb_hs")
-                if "hilbert_series" in data
-                else hs_clean
+                data.get("coulomb_hs") if "hilbert_series" in data else hs_clean
             ),
             higgs_hs=data.get("higgs_hs"),
             wreathed_hs=data.get("wreathed_hs"),
@@ -2250,15 +2232,12 @@ class QuiverDatabase:
                 lines.append(f"Source: {src}")
         lines.append("-" * 80)
         header = (
-            f"{'#':>4}  {'ID':<32}  {'Label':<26}  "
-            f"{'Order':>5}  {'Status':<6}"
+            f"{'#':>4}  {'ID':<32}  {'Label':<26}  {'Order':>5}  {'Status':<6}"
         )
         lines.append(header)
         lines.append("-" * 80)
         for idx, rec in enumerate(self.records[:max_rows]):
-            cid = (
-                rec.id[:30] + ".." if len(rec.id) > 32 else rec.id
-            )
+            cid = rec.id[:30] + ".." if len(rec.id) > 32 else rec.id
             lbl = rec.label or rec._format_quiver_label(rec.quiver)
             lbl_s = lbl[:24] + ".." if len(lbl) > 26 else lbl
             lines.append(
@@ -2496,9 +2475,7 @@ class QuiverDatabase:
         from .generation_worker import DatabaseGraph
         from .quiver import Quiver
 
-        obj = load(
-            path, format=format, keep_benchmark_info=keep_benchmark_info
-        )
+        obj = load(path, format=format, keep_benchmark_info=keep_benchmark_info)
         if isinstance(obj, QuiverDatabase):
             return obj
         if isinstance(obj, QuiverRecord):
@@ -2631,8 +2608,7 @@ class QuiverDatabase:
             writer.writerow(
                 {
                     "id": rec.id,
-                    "label": rec.label
-                    or rec._format_quiver_label(rec.quiver),
+                    "label": rec.label or rec._format_quiver_label(rec.quiver),
                     "arxiv": rec.arxiv,
                     "title": rec.paper.get("title", ""),
                     "year": rec.paper.get("year", ""),
@@ -2697,8 +2673,7 @@ class QuiverDatabase:
             rows.append(
                 {
                     "id": rec.id,
-                    "label": rec.label
-                    or rec._format_quiver_label(rec.quiver),
+                    "label": rec.label or rec._format_quiver_label(rec.quiver),
                     "arxiv": rec.arxiv,
                     "title": rec.paper.get("title", ""),
                     "year": rec.paper.get("year"),
@@ -2776,9 +2751,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     if isinstance(obj, SubQuiver):
         return {
             "__mqtools_type__": "SubQuiver",
-            "parent_quiver": _encode_mqtools_value(
-                obj.quiver, compact=compact
-            ),
+            "parent_quiver": _encode_mqtools_value(obj.quiver, compact=compact),
             "node_indices": [int(x) for x in obj.node_indices],
             "mapping": (
                 {str(k): int(v) for k, v in obj.mapping.items()}
@@ -2811,9 +2784,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "algebra": str(obj.algebra),
             "global_form": obj.global_form,
             "discrete_theta": obj.discrete_theta,
-            "epsilon": (
-                int(obj.epsilon) if obj.epsilon is not None else None
-            ),
+            "epsilon": (int(obj.epsilon) if obj.epsilon is not None else None),
         }
     if isinstance(obj, EdgeList):
         return {
@@ -2893,8 +2864,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
                 for u, v, attrs in obj.graph.edges(data=True)
             ],
             "hash_map": {
-                str(h): [int(i) for i in ids]
-                for h, ids in obj.hash_map.items()
+                str(h): [int(i) for i in ids] for h, ids in obj.hash_map.items()
             },
         }
     if isinstance(obj, DatabaseGraph):
@@ -2918,9 +2888,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     if isinstance(obj, SubtractionMatchList):
         return {
             "__mqtools_type__": "SubtractionMatchList",
-            "items": [
-                _encode_mqtools_value(m, compact=compact) for m in obj
-            ],
+            "items": [_encode_mqtools_value(m, compact=compact) for m in obj],
         }
     if isinstance(obj, SymmetryGroup):
         return {
@@ -2964,9 +2932,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     if isinstance(obj, RepresentationList):
         return {
             "__mqtools_type__": "RepresentationList",
-            "weights": [
-                _encode_mqtools_value(w, compact=compact) for w in obj
-            ],
+            "weights": [_encode_mqtools_value(w, compact=compact) for w in obj],
             "algebra": obj.algebra,
             "target_dim": obj.target_dim,
         }
@@ -3015,9 +2981,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
         return {
             "__mqtools_type__": "NilpotentOrbitList",
             "algebra": str(obj.algebra),
-            "orbits": [
-                _encode_mqtools_value(o, compact=compact) for o in obj
-            ],
+            "orbits": [_encode_mqtools_value(o, compact=compact) for o in obj],
         }
     if isinstance(obj, LieGroupCenter):
         return {
@@ -3283,9 +3247,7 @@ def _decode_mqtools_value(
         return {
             _decode_mqtools_value(
                 k, keep_benchmark_info=keep_benchmark_info
-            ): _decode_mqtools_value(
-                v, keep_benchmark_info=keep_benchmark_info
-            )
+            ): _decode_mqtools_value(v, keep_benchmark_info=keep_benchmark_info)
             for k, v in data.get("entries", [])
         }
     if mtype == "tuple":
@@ -3467,9 +3429,7 @@ def _decode_mqtools_value(
             }
             for deg_items in data.get("coeffs", [])
         ]
-        fugs = [
-            sp.Symbol(s, positive=True) for s in data.get("fugacities", [])
-        ]
+        fugs = [sp.Symbol(s, positive=True) for s in data.get("fugacities", [])]
         return PolySeries(
             coeffs,
             int(data.get("order", max(0, len(coeffs) - 1))),
@@ -3962,9 +3922,7 @@ def save(
     raise ValueError(f"Unsupported format: {fmt!r}")
 
 
-def read_mqdb(
-    path: str | Path, *, keep_benchmark_info: bool = False
-) -> Any:
+def read_mqdb(path: str | Path, *, keep_benchmark_info: bool = False) -> Any:
     """Read a native `.mqdb` container file and hydrate all `mqtools` objects.
 
     Args:
@@ -3995,14 +3953,10 @@ def read_mqdb(
         raise ValueError(
             f"Invalid .mqdb container at {in_path}: {exc}"
         ) from exc
-    return _decode_mqtools_value(
-        data, keep_benchmark_info=keep_benchmark_info
-    )
+    return _decode_mqtools_value(data, keep_benchmark_info=keep_benchmark_info)
 
 
-def read_json(
-    path: str | Path, *, keep_benchmark_info: bool = False
-) -> Any:
+def read_json(path: str | Path, *, keep_benchmark_info: bool = False) -> Any:
     """Read a JSON file and hydrate embedded `mqtools` objects.
 
     Automatically detects `QuiverDatabase` (including legacy
@@ -4025,9 +3979,7 @@ def read_json(
     else:
         text = raw.decode("utf-8")
     data = json.loads(text)
-    return _decode_mqtools_value(
-        data, keep_benchmark_info=keep_benchmark_info
-    )
+    return _decode_mqtools_value(data, keep_benchmark_info=keep_benchmark_info)
 
 
 def read_csv(path: str | Path) -> QuiverDatabase:
@@ -4107,9 +4059,7 @@ def read_csv(path: str | Path) -> QuiverDatabase:
     )
 
 
-def to_pickle(
-    obj: Any, path: str | Path, *, compress: bool = False
-) -> Path:
+def to_pickle(obj: Any, path: str | Path, *, compress: bool = False) -> Path:
     """Serialize an `mqtools` object to a Python pickle file.
 
     Args:

@@ -366,9 +366,7 @@ def _parse_quiver_string_full(
             )
     if first_line == "Empty Quiver":
         return [], [], 0
-    m_only_fh = re.match(
-        r"^(\d+)\s+free\s+hypers?$", first_line, re.IGNORECASE
-    )
+    m_only_fh = re.match(r"^(\d+)\s+free\s+hypers?$", first_line, re.IGNORECASE)
     if m_only_fh:
         return [], [], int(m_only_fh.group(1))
 
@@ -647,9 +645,7 @@ def _try_format_framed_gauge_path(
         order = [curr]
         prev = None
         while len(order) < len(gauge_ids):
-            nbrs = [
-                nb for nb in sorted(gauge_g.neighbors(curr)) if nb != prev
-            ]
+            nbrs = [nb for nb in sorted(gauge_g.neighbors(curr)) if nb != prev]
             if not nbrs:
                 break
             prev, curr = curr, nbrs[0]
@@ -887,9 +883,7 @@ def _format_quiver_html(quiver: Any) -> str:
             f"<td style='padding:2px 8px;'>{nbrs}</td></tr>"
         )
     fh = int(getattr(quiver, "free_hypers", 0))
-    fh_html = (
-        f", + {fh} free hyper{'s' if fh != 1 else ''}" if fh > 0 else ""
-    )
+    fh_html = f", + {fh} free hyper{'s' if fh != 1 else ''}" if fh > 0 else ""
     try:
         from . import physics
 
@@ -1799,9 +1793,7 @@ def _export_quiver_tikz(
                             str(m_c)
                             if q_c == 1
                             else (
-                                f"{m_c}\\,(q={q_c})"
-                                if m_c > 1
-                                else f"q={q_c}"
+                                f"{m_c}\\,(q={q_c})" if m_c > 1 else f"q={q_c}"
                             )
                         )
                     else:

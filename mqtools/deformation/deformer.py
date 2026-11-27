@@ -1635,10 +1635,9 @@ class QuiverDeformer(BaseDeformer):
                         break
                 return
 
-            choose_pos = (
-                cur_q[pos_nodes[0]].rank * active[pos_nodes[0]]
-                <= cur_q[neg_nodes[0]].rank * (-active[neg_nodes[0]])
-            )
+            choose_pos = cur_q[pos_nodes[0]].rank * active[
+                pos_nodes[0]
+            ] <= cur_q[neg_nodes[0]].rank * (-active[neg_nodes[0]])
             src_list = pos_nodes if choose_pos else neg_nodes
             dst_list = neg_nodes if choose_pos else pos_nodes
 
@@ -2215,9 +2214,7 @@ class QuiverDeformer(BaseDeformer):
                             "sum_i N_i * zeta_i == 0."
                         )
                     for z_cand in valid_partitions:
-                        for cand in self._iter_weighted_fi_cascades(
-                            q0, z_cand
-                        ):
+                        for cand in self._iter_weighted_fi_cascades(q0, z_cand):
                             _record(cand)
                 elif not is_bal_4:
                     raise ValueError(

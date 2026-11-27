@@ -2190,9 +2190,7 @@ class AffineDiagramHomomorphism:
                         f"{sorted(charge_pairs)}."
                     )
                 w_mult = sum(c[0] for c in chans if c[0] > 0)
-                q_u, q_v = (
-                    (chans[0][1], chans[0][2]) if chans else (1, 1)
-                )
+                q_u, q_v = (chans[0][1], chans[0][2]) if chans else (1, 1)
                 c_u = w_mult * abs(q_u)
                 c_v = w_mult * abs(q_v)
                 oriented = abs(q_u) != abs(q_v)

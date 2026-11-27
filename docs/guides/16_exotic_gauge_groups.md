@@ -253,23 +253,24 @@ import mqtools as mq
 q_half = mq.Quiver(["SU(2)", "SU(2)", "[USp(4)]"], []).add_hyperedge(
     [0, 1, 2], multiplicity=1, matter="half", reps=["fundamental"] * 3
 )
-he = [{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}]
-q_tri = mq.Quiver(["U(1)", "U(1)", "[U(2)]"], [], hyperedges=he)
-kw = {"order": 3, "decoupling_node": False, "warn": False}
+he = [{"nodes": [0, 1, 2], "multiplicity": 1, "charges": [1, 1, -1]}]
+q_tri = mq.Quiver(
+    ["U(1)", "U(1)", "[U(2)]"], [(0, 2, 1), (1, 2, 1)], hyperedges=he
+)
 print("Half-trifund excess:", q_half.excess, "| status:", q_half.classification)
-print("Wreathed trifund CB:", q_tri.wreathed_hs("Z2", branch="coulomb", **kw))
-print("Wreathed trifund HB:", q_tri.wreathed_hs("Z2", branch="higgs", **kw))
+print("Wreathed trifund CB:", q_tri.wreathed_hs("Z2", branch="coulomb", order=3))
+print("Wreathed trifund HB:", q_tri.wreathed_hs("Z2", branch="higgs", order=3))
 ```
 
 ```text
 Half-trifund excess: {0: 1, 1: 1} | status: Good
-Wreathed trifund CB: 4 + 7*t + 17*t**2 + 26*t**3
-Wreathed trifund HB: 1 + 15*t + 84*t**2 + 300*t**3
+Wreathed trifund CB: 1 + t + 5*t**2 + 8*t**3
+Wreathed trifund HB: 1 + 7*t + 12*t**(3/2) + 32*t**2 + 68*t**(5/2) + 145*t**3
 ```
 
 ### 4.3 Fixed-Charge Ungauging, Magnetic Trace Constraints & Discrete Gauging
 
-Passing `ungauge_mode="fixed-charge"` enforces $\sum_{a=1}^{r_{u_0}} m_{u_0, a} = 0$ on the decoupling node while restoring $(1 - t^2) P_{\mathrm{U}(r_{u_0})}(t; m_{u_0})$, whereas `lattice_constraints` imposes linear trace conditions $\sum_k c_k \sum_a m_{u_k, a} = 0$ and `discrete_gauging` averages the monopole sum over simultaneous $\mathbb{Z}_2$ charge-conjugation or flavor-reflection automorphisms.
+Passing `ungauge_mode="fixed-charge"` enforces $0 \in m_{u_0}$ across the sorted Weyl chamber of the decoupling node while stripping the overall $\mathrm{U}(1)$ Casimir factor $(1 - t)^{-1}$, whereas `lattice_constraints` imposes linear trace conditions $\sum_k c_k \sum_a m_{u_k, a} = 0$ and `discrete_gauging` averages the monopole sum over simultaneous $\mathbb{Z}_2$ charge-conjugation or flavor-reflection automorphisms.
 
 ```python
 import mqtools as mq
@@ -291,7 +292,7 @@ print("Discrete gauging [0, 2] CB :", cb_dg)
 ```
 
 ```text
-Fixed-charge U(2)===U(2) CB: 1 + 2*t + 11*t**2 + 25*t**3
+Fixed-charge U(2)===U(2) CB: 1 + 3*t + 17*t**2 + 43*t**3
 Constrained m_0 - m_1 = 0  : 1 + t + 6*t**2 + 12*t**3
 Discrete gauging [0, 2] CB : 1 + 7*t + 44*t**2 + 148*t**3
 ```

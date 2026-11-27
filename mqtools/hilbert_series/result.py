@@ -633,6 +633,8 @@ class SeriesResult:
             symbols. Defaults to `None`.
         double_charge (bool, optional): Whether monopole R-charge exponents are
             doubled (t -> t^2). Defaults to `False`.
+        slansky (bool, optional): Whether Dynkin labels or simple-root
+            fugacities follow Slansky ordering. Defaults to `False`.
     """
 
     _op_priority = 20.0
@@ -648,6 +650,7 @@ class SeriesResult:
         double_charge: bool | None = None,
         decompositions: list | dict | None = None,
         algebra: str | None = None,
+        slansky: bool = False,
     ) -> None:
         """Initialize the `SeriesResult` wrapper.
 
@@ -665,6 +668,8 @@ class SeriesResult:
                 decompositions per t-order.
             algebra (str | None): Canonical Lie algebra identifier associated
                 with the series.
+            slansky (bool, optional): Whether Dynkin labels or simple-root
+                fugacities follow Slansky ordering. Defaults to `False`.
 
         Raises:
             TypeError: If `expr` is an unrecognized dictionary or non-symbolic
@@ -676,6 +681,7 @@ class SeriesResult:
         )
         dc_explicit = double_charge is not None
         eff_double_charge = bool(double_charge) if dc_explicit else False
+        eff_slansky = bool(slansky)
 
         if isinstance(expr, sp.Dict):
             expr = dict(expr)
@@ -708,6 +714,53 @@ class SeriesResult:
                     dc_explicit = True
                 if algebra is None and "algebra" in expr:
                     algebra = expr["algebra"]
+                if not eff_slansky and "slansky" in expr:
+                    eff_slansky = bool(expr["slansky"])
+                if (
+                    decompositions is None
+                    and "decompositions" in expr
+                    and expr["decompositions"] is not None
+                ):
+                    raw_dec = expr["decompositions"]
+                    if isinstance(raw_dec, dict):
+                        rehyd_dec: dict[Any, Any] = {}
+                        for k_str, w_val in raw_dec.items():
+                            k_rat = sp.nsimplify(k_str, rational=True)
+                            k_key = (
+                                int(k_rat)
+                                if getattr(k_rat, "is_Integer", False)
+                                else k_rat
+                            )
+                            if isinstance(w_val, dict):
+                                w_parsed = {
+                                    (
+                                        tuple(
+                                            int(x.strip())
+                                            for x in str(wk).split(",")
+                                            if x.strip()
+                                        )
+                                        if isinstance(wk, str)
+                                        else tuple(wk)
+                                    ): int(mv)
+                                    for wk, mv in w_val.items()
+                                }
+                                if algebra is not None:
+                                    from ..liealgebras.tensor_products import (
+                                        RepSum,
+                                    )
+
+                                    rehyd_dec[k_key] = RepSum(
+                                        algebra,
+                                        w_parsed,
+                                        slansky=eff_slansky,
+                                    )
+                                else:
+                                    rehyd_dec[k_key] = w_parsed
+                            else:
+                                rehyd_dec[k_key] = w_val
+                        decompositions = rehyd_dec
+                    elif isinstance(raw_dec, list):
+                        decompositions = list(raw_dec)
                 if "coefficients" in expr and expr["coefficients"] is not None:
                     expr = list(expr["coefficients"])
                 elif "hilbert_series" in expr and isinstance(
@@ -727,10 +780,20 @@ class SeriesResult:
                         )
                         loc_syms[g_name] = sp.Symbol(g_name, positive=True)
                         if isinstance(fugacities, (list, tuple)):
+                            non_ident_fugs: list[str] = []
                             for f_s in fugacities:
-                                loc_syms[str(f_s)] = sp.Symbol(
-                                    str(f_s), positive=True
-                                )
+                                f_str = str(f_s)
+                                if f_str.isidentifier():
+                                    loc_syms[f_str] = sp.Symbol(
+                                        f_str, positive=True
+                                    )
+                                else:
+                                    non_ident_fugs.append(f_str)
+                            non_ident_fugs.sort(key=len, reverse=True)
+                            for f_idx, f_str in enumerate(non_ident_fugs):
+                                ph = f"_mq_fug_{f_idx}"
+                                raw_str = raw_str.replace(f_str, ph)
+                                loc_syms[ph] = sp.Symbol(f_str)
                         expr = sp.sympify(raw_str, locals=loc_syms)
             elif all(
                 not isinstance(k, bool)
@@ -781,15 +844,17 @@ class SeriesResult:
                 decompositions = expr._decompositions
             if algebra is None:
                 algebra = expr.algebra
+            if not eff_slansky:
+                eff_slansky = getattr(expr, "slansky", False)
             expr = expr.expr
         elif isinstance(expr, (list, tuple)):
             seq = list(expr)
             if isinstance(grading_var, sp.Symbol):
                 g_sym = grading_var
             elif isinstance(grading_var, str):
-                g_sym = sp.Symbol(grading_var)
+                g_sym = sp.Symbol(grading_var, positive=True)
             else:
-                g_sym = sp.Symbol("t")
+                g_sym = sp.Symbol("t", positive=True)
             step_half = not eff_double_charge
             if (
                 step_half
@@ -878,6 +943,7 @@ class SeriesResult:
         self._double_charge_explicit: bool = dc_explicit
         self._decompositions = decompositions
         self.algebra: str | None = algebra
+        self.slansky: bool = eff_slansky
         self._asc_terms_cache: (
             list[tuple[int | sp.Rational, sp.Expr]] | None | bool
         ) = asc_cache_from_list if asc_cache_from_list is not None else False
@@ -889,6 +955,7 @@ class SeriesResult:
         grading_var: str | sp.Symbol | None = None,
         order: int | float | None = None,
         double_charge: bool = False,
+        half_steps: bool | None = None,
         **kwargs: Any,
     ) -> SeriesResult:
         """Construct a `SeriesResult` polynomial from a coefficient list.
@@ -904,19 +971,66 @@ class SeriesResult:
                 Defaults to `None` (inferred from `len(coeffs)`).
             double_charge (bool, optional): Whether exponents of `t` are
                 doubled (`t^k` instead of `t^{k/2}`). Defaults to `False`.
+            half_steps (bool | None, optional): Explicit override controlling
+                whether index `k` maps to `t^{k/2}` (`True`) or `t^k`
+                (`False`), bypassing automatic length-vs-`order` heuristics.
+                Defaults to `None`.
             **kwargs (Any): Additional metadata keyword arguments forwarded to
                 `SeriesResult`.
 
         Returns:
             SeriesResult: Symbolic polynomial series in `grading_var`.
         """
-        return cls(
-            list(coeffs),
-            grading_var=grading_var,
-            order=order,
+        if half_steps is None:
+            return cls(
+                list(coeffs),
+                grading_var=grading_var,
+                order=order,
+                double_charge=double_charge,
+                **kwargs,
+            )
+        seq = list(coeffs)
+        if isinstance(grading_var, sp.Symbol):
+            g_sym = grading_var
+        elif isinstance(grading_var, str):
+            g_sym = sp.Symbol(grading_var, positive=True)
+        else:
+            g_sym = sp.Symbol("t", positive=True)
+        step_half = bool(half_steps)
+        eff_ord = order
+        if eff_ord is None and seq:
+            max_idx = len(seq) - 1
+            eff_ord = (
+                (max_idx // 2 if max_idx % 2 == 0 else float(max_idx) / 2.0)
+                if step_half
+                else max_idx
+            )
+        asc_terms: list[tuple[int | sp.Rational, sp.Expr]] = []
+        res_terms: list[sp.Expr] = []
+        for idx, raw_c in enumerate(seq):
+            c_val = raw_c.expr if isinstance(raw_c, SeriesResult) else raw_c
+            if c_val == 0:
+                continue
+            c_sym = sp.sympify(c_val)
+            if c_sym == 0:
+                continue
+            deg: int | sp.Rational = (
+                (idx // 2 if idx % 2 == 0 else sp.Rational(idx, 2))
+                if step_half
+                else idx
+            )
+            asc_terms.append((deg, c_sym))
+            res_terms.append(c_sym * (g_sym**deg) if deg != 0 else c_sym)
+        built_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
+        out_sr = cls(
+            built_expr,
+            grading_var=g_sym,
+            order=eff_ord,
             double_charge=double_charge,
             **kwargs,
         )
+        out_sr._asc_terms_cache = asc_terms or [(0, sp.Integer(0))]
+        return out_sr
 
     def _clone(self, new_expr: Any, **overrides: Any) -> SeriesResult:
         """Construct a derived `SeriesResult` preserving metadata.
@@ -940,6 +1054,7 @@ class SeriesResult:
                 else None
             ),
             "algebra": self.algebra,
+            "slansky": self.slansky,
         }
         kwargs.update(overrides)
         return SeriesResult(new_expr, **kwargs)
@@ -1030,6 +1145,168 @@ class SeriesResult:
         }
         return raw.xreplace(rep) if rep else raw
 
+    def _binary_op(
+        self,
+        other: Any,
+        op_fn: Any,
+        *,
+        reverse: bool = False,
+        op_kind: str = "add",
+    ) -> SeriesResult:
+        """Evaluate a binary arithmetic operation with metadata propagation.
+
+        Args:
+            other (Any): Operand expression or `SeriesResult`.
+            op_fn (Callable): Two-argument arithmetic operator on `sp.Expr`.
+            reverse (bool, optional): Whether `other` is the left operand.
+                Defaults to `False`.
+            op_kind (str, optional): Operation category (`"add"`, `"mul"`, or
+                `"div"`). Defaults to `"add"`.
+
+        Returns:
+            SeriesResult: Resulting `SeriesResult` truncated to the common
+            polynomial validity order when applicable.
+
+        Raises:
+            ValueError: If two `t`-dependent `SeriesResult` operands have
+                mismatched `double_charge` conventions.
+        """
+        other_expr = self._align_expr(other)
+        is_other_sr = isinstance(other, SeriesResult)
+        self_has_t = self.expr.has(self.grading_var)
+        other_has_t = other_expr.has(self.grading_var)
+        if (
+            is_other_sr
+            and self_has_t
+            and other_has_t
+            and self.double_charge != other.double_charge
+        ):
+            raise ValueError(
+                "Cannot combine SeriesResult instances with mismatched "
+                f"double_charge ({self.double_charge} vs "
+                f"{other.double_charge})."
+            )
+
+        raw_res = (
+            op_fn(other_expr, self.expr)
+            if reverse
+            else op_fn(self.expr, other_expr)
+        )
+
+        def _min_t_deg(poly_e: sp.Expr) -> int | sp.Rational | None:
+            """Extract the minimum `t`-exponent of a non-zero polynomial.
+
+            Args:
+                poly_e (sp.Expr): Operand expression.
+
+            Returns:
+                int | sp.Rational | None: Minimum `t`-degree, or `None` if `0`.
+            """
+            if poly_e == 0:
+                return None
+            asc_p = _extract_ascending_terms(poly_e, self.grading_var)
+            if not asc_p:
+                return 0
+            return asc_p[0][0]
+
+        eff_order: int | float | None
+        if op_kind == "mul":
+            v_self = _min_t_deg(self.expr)
+            v_other = _min_t_deg(other_expr)
+            if v_self is None or v_other is None:
+                ords_m = [
+                    o
+                    for o in (
+                        self.order,
+                        other.order if is_other_sr else None,
+                    )
+                    if o is not None
+                ]
+                eff_order = min(ords_m) if ords_m else None
+            else:
+                bounds_m: list[sp.Expr] = []
+                if self.order is not None:
+                    bounds_m.append(
+                        sp.nsimplify(self.order, rational=True) + v_other
+                    )
+                if is_other_sr and other.order is not None:
+                    bounds_m.append(
+                        sp.nsimplify(other.order, rational=True) + v_self
+                    )
+                if bounds_m:
+                    min_b = min(bounds_m)
+                    eff_order = (
+                        int(min_b)
+                        if getattr(min_b, "is_Integer", False)
+                        else float(min_b)
+                    )
+                else:
+                    eff_order = None
+        elif is_other_sr:
+            if self.order is not None and other.order is not None:
+                eff_order = min(self.order, other.order)
+            elif self.order is not None:
+                eff_order = self.order
+            else:
+                eff_order = other.order
+        else:
+            eff_order = self.order
+
+        if (
+            eff_order is not None
+            and op_kind != "div"
+            and _extract_ascending_terms(raw_res, self.grading_var) is not None
+        ):
+            expanded_res = sp.expand(raw_res)
+            asc_res = _extract_ascending_terms(expanded_res, self.grading_var)
+            if asc_res is not None:
+                kept_terms = [
+                    c * (self.grading_var**d) if d != 0 else c
+                    for d, c in asc_res
+                    if float(d) <= float(eff_order) + 1e-12
+                ]
+                raw_res = (
+                    sp.expand(sp.Add(*kept_terms))
+                    if kept_terms
+                    else sp.Integer(0)
+                )
+
+        merged_nf = dict(self.node_fugacities)
+        if is_other_sr:
+            for k_n, v_n in other.node_fugacities.items():
+                if k_n not in merged_nf:
+                    merged_nf[k_n] = v_n
+
+        if is_other_sr and not self_has_t and other_has_t:
+            eff_dc = (
+                other.double_charge
+                if (
+                    other.double_charge
+                    or getattr(other, "_double_charge_explicit", False)
+                )
+                else None
+            )
+        else:
+            eff_dc = (
+                self.double_charge
+                if (
+                    self.double_charge
+                    or getattr(self, "_double_charge_explicit", False)
+                )
+                else None
+            )
+
+        is_scalar_other = not is_other_sr and isinstance(other_expr, sp.Number)
+        eff_alg = self.algebra if is_scalar_other else None
+        return self._clone(
+            raw_res,
+            order=eff_order,
+            node_fugacities=merged_nf,
+            double_charge=eff_dc,
+            algebra=eff_alg,
+            decompositions=None,
+        )
+
     def __add__(self, other: Any) -> SeriesResult:
         """Add `other` to this series.
 
@@ -1039,7 +1316,7 @@ class SeriesResult:
         Returns:
             SeriesResult: Sum wrapped in a `SeriesResult`.
         """
-        return self._clone(self.expr + self._align_expr(other))
+        return self._binary_op(other, lambda a, b: a + b)
 
     def __radd__(self, other: Any) -> SeriesResult:
         """Add this series to `other`.
@@ -1050,7 +1327,7 @@ class SeriesResult:
         Returns:
             SeriesResult: Sum wrapped in a `SeriesResult`.
         """
-        return self._clone(self._align_expr(other) + self.expr)
+        return self._binary_op(other, lambda a, b: a + b, reverse=True)
 
     def __sub__(self, other: Any) -> SeriesResult:
         """Subtract `other` from this series.
@@ -1061,7 +1338,7 @@ class SeriesResult:
         Returns:
             SeriesResult: Difference wrapped in a `SeriesResult`.
         """
-        return self._clone(self.expr - self._align_expr(other))
+        return self._binary_op(other, lambda a, b: a - b)
 
     def __rsub__(self, other: Any) -> SeriesResult:
         """Subtract this series from `other`.
@@ -1072,7 +1349,7 @@ class SeriesResult:
         Returns:
             SeriesResult: Difference wrapped in a `SeriesResult`.
         """
-        return self._clone(self._align_expr(other) - self.expr)
+        return self._binary_op(other, lambda a, b: a - b, reverse=True)
 
     def __mul__(self, other: Any) -> SeriesResult:
         """Multiply this series by `other`.
@@ -1083,7 +1360,7 @@ class SeriesResult:
         Returns:
             SeriesResult: Product wrapped in a `SeriesResult`.
         """
-        return self._clone(self.expr * self._align_expr(other))
+        return self._binary_op(other, lambda a, b: a * b, op_kind="mul")
 
     def __rmul__(self, other: Any) -> SeriesResult:
         """Multiply `other` by this series.
@@ -1094,7 +1371,9 @@ class SeriesResult:
         Returns:
             SeriesResult: Product wrapped in a `SeriesResult`.
         """
-        return self._clone(self._align_expr(other) * self.expr)
+        return self._binary_op(
+            other, lambda a, b: a * b, reverse=True, op_kind="mul"
+        )
 
     def __truediv__(self, other: Any) -> SeriesResult:
         """Divide this series by `other`.
@@ -1105,7 +1384,7 @@ class SeriesResult:
         Returns:
             SeriesResult: Quotient wrapped in a `SeriesResult`.
         """
-        return self._clone(self.expr / self._align_expr(other))
+        return self._binary_op(other, lambda a, b: a / b, op_kind="div")
 
     def __rtruediv__(self, other: Any) -> SeriesResult:
         """Divide `other` by this series.
@@ -1116,7 +1395,9 @@ class SeriesResult:
         Returns:
             SeriesResult: Quotient wrapped in a `SeriesResult`.
         """
-        return self._clone(self._align_expr(other) / self.expr)
+        return self._binary_op(
+            other, lambda a, b: a / b, reverse=True, op_kind="div"
+        )
 
     def __pow__(self, power: Any) -> SeriesResult:
         """Raise this series to `power`.
@@ -1127,7 +1408,44 @@ class SeriesResult:
         Returns:
             SeriesResult: Exponentiated series wrapped in a `SeriesResult`.
         """
-        return self._clone(self.expr ** self._align_expr(power))
+        p_expr = self._align_expr(power)
+        raw_res = self.expr**p_expr
+        eff_pow_order = self.order
+        if (
+            self.order is not None
+            and getattr(p_expr, "is_Integer", False)
+            and int(p_expr) >= 0
+            and _extract_ascending_terms(raw_res, self.grading_var) is not None
+        ):
+            p_int = int(p_expr)
+            if p_int > 0 and self.expr != 0:
+                asc_s = _extract_ascending_terms(self.expr, self.grading_var)
+                v_s = asc_s[0][0] if asc_s else 0
+                ord_p = (
+                    sp.nsimplify(self.order, rational=True) + (p_int - 1) * v_s
+                )
+                eff_pow_order = (
+                    int(ord_p)
+                    if getattr(ord_p, "is_Integer", False)
+                    else float(ord_p)
+                )
+            expanded_res = sp.expand(raw_res)
+            asc_res = _extract_ascending_terms(expanded_res, self.grading_var)
+            if asc_res is not None and eff_pow_order is not None:
+                kept_terms = [
+                    c * (self.grading_var**d) if d != 0 else c
+                    for d, c in asc_res
+                    if float(d) <= float(eff_pow_order) + 1e-12
+                ]
+                raw_res = (
+                    sp.expand(sp.Add(*kept_terms))
+                    if kept_terms
+                    else sp.Integer(0)
+                )
+        eff_alg = self.algebra if p_expr == 1 else None
+        return self._clone(
+            raw_res, order=eff_pow_order, algebra=eff_alg, decompositions=None
+        )
 
     def __neg__(self) -> SeriesResult:
         """Negate this series.
@@ -1152,11 +1470,23 @@ class SeriesResult:
             other (object): Object or expression to compare against.
 
         Returns:
-            bool: True if the underlying symbolic expressions are equal.
+            bool: True if the underlying symbolic expressions and grading
+            charge conventions are equal.
         """
         try:
             other_expr = self._align_expr(other)
         except (ValueError, TypeError, sp.SympifyError):
+            return False
+        if (
+            isinstance(other, SeriesResult)
+            and getattr(self, "_double_charge_explicit", False)
+            and getattr(other, "_double_charge_explicit", False)
+            and (
+                self.expr.has(self.grading_var)
+                or other_expr.has(self.grading_var)
+            )
+            and self.double_charge != other.double_charge
+        ):
             return False
         if self.expr == other_expr:
             return True
@@ -1168,12 +1498,27 @@ class SeriesResult:
             return False
 
     def __hash__(self) -> int:
-        """Return hash of the underlying `sympy.Expr`.
+        """Return canonical hash consistent with `SeriesResult.__eq__`.
 
         Returns:
-            int: Hash value of `self.expr`.
+            int: Canonical hash value of the symbol-normalized canceled
+            rational form of `self.expr`.
         """
-        return hash(self.expr)
+        rep_pos = {
+            s: sp.Symbol(
+                re.sub(r"^([a-zA-Z]+)_(\d+)$", r"\1\2", s.name),
+                positive=True,
+            )
+            for s in self.expr.free_symbols
+            if isinstance(s, sp.Symbol)
+        }
+        norm_expr = self.expr.xreplace(rep_pos) if rep_pos else self.expr
+        try:
+            num, den = sp.fraction(sp.cancel(norm_expr))
+            canon = sp.expand(num) / sp.expand(den)
+        except (ValueError, TypeError, sp.SympifyError):
+            canon = sp.expand(norm_expr)
+        return hash(canon)
 
     def __bool__(self) -> bool:
         """Return `True` if the underlying expression is non-zero.
@@ -1196,16 +1541,45 @@ class SeriesResult:
 
         Returns:
             sp.Expr | int | list: Coefficient c_k(z) at t^k.
+
+        Raises:
+            ValueError: If `degree` is a slice with zero step.
         """
         if isinstance(degree, slice):
-            start = 0 if degree.start is None else int(degree.start)
-            stop = (
-                (int(self.order) + 1 if self.order is not None else 11)
-                if degree.stop is None
-                else int(degree.stop)
+            if degree.step is not None:
+                step_rat = sp.nsimplify(degree.step, rational=True)
+                if step_rat == 0:
+                    raise ValueError("slice step cannot be zero")
+            else:
+                s_terms = _extract_ascending_terms(self, self.grading_var)
+                has_frac = bool(
+                    s_terms
+                    and any(
+                        isinstance(d, sp.Rational) and d.q != 1
+                        for d, _ in s_terms
+                    )
+                )
+                step_rat = sp.Rational(1, 2) if has_frac else sp.Integer(1)
+            start_rat = (
+                sp.Integer(0)
+                if degree.start is None
+                else sp.nsimplify(degree.start, rational=True)
             )
-            step = 1 if degree.step is None else int(degree.step)
-            return [self[k] for k in range(start, stop, step)]
+            if degree.stop is None:
+                ord_lim = (
+                    sp.nsimplify(self.order, rational=True)
+                    if self.order is not None
+                    else sp.Integer(10)
+                )
+                stop_rat = ord_lim + step_rat
+            else:
+                stop_rat = sp.nsimplify(degree.stop, rational=True)
+            out_slice: list[Any] = []
+            cur_deg = start_rat
+            while cur_deg < stop_rat if step_rat > 0 else cur_deg > stop_rat:
+                out_slice.append(self[cur_deg])
+                cur_deg += step_rat
+            return out_slice
 
         deg_rat = (
             sp.Rational(str(degree))
@@ -1244,9 +1618,7 @@ class SeriesResult:
             t_exp = sp.nsimplify(p_dict.get(self.grading_var, 0), rational=True)
             if t_exp == deg_rat:
                 rest_factors = [
-                    b**e
-                    for b, e in p_dict.items()
-                    if b != self.grading_var
+                    b**e for b, e in p_dict.items() if b != self.grading_var
                 ]
                 acc_terms.append(
                     sp.Mul(*rest_factors) if rest_factors else sp.Integer(1)
@@ -1431,18 +1803,27 @@ class SeriesResult:
                 out[deg] = c
         return out
 
-    def to_list(self, order: int | float | None = None) -> list[Any]:
+    def to_list(
+        self,
+        order: int | float | None = None,
+        half_steps: bool | None = None,
+    ) -> list[Any]:
         """Return the dense list of expansion coefficients up to `order`.
 
         Args:
             order (int | float | None, optional): Maximum degree in
                 `self.grading_var`. Defaults to `self.order` (or maximum
                 degree in the polynomial).
+            half_steps (bool | None, optional): Explicit override controlling
+                whether coefficients are sampled on half-integer steps
+                `0, 1/2, 1, ...` (`True`) or integer steps `0, 1, 2, ...`
+                (`False`). When `None`, half-integer steps are used iff any
+                non-zero half-integer term is present. Defaults to `None`.
 
         Returns:
             list[Any]: List of coefficients `[c_0, c_1, ..., c_order]` (or in
-            half-integer steps `0, 1/2, 1, ...` if half-integer powers are
-            present).
+            half-integer steps `0, 1/2, 1, ...` when `half_steps` is `True` or
+            auto-detected).
         """
         terms = _extract_ascending_terms(self.expr, self.grading_var)
         if terms is None:
@@ -1465,11 +1846,17 @@ class SeriesResult:
                 else (max((d for d, _ in terms), default=0) if terms else 0)
             )
         )
-        has_half = bool(
-            terms
-            and any(isinstance(d, sp.Rational) and d.q == 2 for d, _ in terms)
+        use_half = (
+            bool(
+                terms
+                and any(
+                    isinstance(d, sp.Rational) and d.q == 2 for d, _ in terms
+                )
+            )
+            if half_steps is None
+            else bool(half_steps)
         )
-        if has_half:
+        if use_half:
             max_2x = int(round(2 * float(max_deg)))
             return [self[sp.Rational(k, 2)] for k in range(max_2x + 1)]
         return [self[k] for k in range(int(max_deg) + 1)]
@@ -1587,7 +1974,7 @@ class SeriesResult:
                 with contextlib.suppress(Exception):
                     from ..liealgebras.tensor_products import RepSum
 
-                    rs_helper = RepSum(self.algebra)
+                    rs_helper = RepSum(self.algebra, slansky=self.slansky)
             for s in self.expr.free_symbols:
                 if s != self.grading_var:
                     m_chi_alg = re.fullmatch(
@@ -1606,7 +1993,9 @@ class SeriesResult:
                         else:
                             from ..liealgebras import weyl_dimension
 
-                            sub_map[s] = weyl_dimension(fac_alg, w_tuple)
+                            sub_map[s] = weyl_dimension(
+                                fac_alg, w_tuple, slansky=self.slansky
+                            )
                     elif m_chi and rs_helper is not None:
                         w_tuple = tuple(
                             int(x.strip())
@@ -1740,9 +2129,9 @@ class SeriesResult:
         from .utils.plethystics import pl
 
         eff_order = (
-            int(order)
+            order
             if order is not None
-            else (int(self.order) if self.order is not None else 10)
+            else (self.order if self.order is not None else 10)
         )
         return pl(
             self,
@@ -1800,9 +2189,9 @@ class SeriesResult:
         from .utils.plethystics import pe
 
         eff_order = (
-            int(order)
+            order
             if order is not None
-            else (int(self.order) if self.order is not None else 10)
+            else (self.order if self.order is not None else 10)
         )
         return pe(
             self,
@@ -1843,9 +2232,9 @@ class SeriesResult:
         from .utils.plethystics import pef
 
         eff_order = (
-            int(order)
+            order
             if order is not None
-            else (int(self.order) if self.order is not None else 10)
+            else (self.order if self.order is not None else 10)
         )
         return pef(
             self,
@@ -1886,9 +2275,9 @@ class SeriesResult:
         from .utils.plethystics import plf
 
         eff_order = (
-            int(order)
+            order
             if order is not None
-            else (int(self.order) if self.order is not None else 10)
+            else (self.order if self.order is not None else 10)
         )
         return plf(
             self,
@@ -1902,7 +2291,7 @@ class SeriesResult:
     def resum(
         self,
         grading_var: str | sp.Symbol | None = None,
-        order: int | None = None,
+        order: int | float | None = None,
         max_denom_power: int = 50,
     ) -> SeriesResult | None:
         """Reconstruct the closed rational generating function.
@@ -1910,7 +2299,7 @@ class SeriesResult:
         Args:
             grading_var (str | sp.Symbol | None, optional): Grading variable.
                 Defaults to `self.grading_var`.
-            order (int | None, optional): Truncation order. Defaults to
+            order (int | float | None, optional): Truncation order. Defaults to
                 `self.order`.
             max_denom_power (int, optional): Upper bound on denominator exponent
                 sum. Defaults to `50`.
@@ -1927,11 +2316,7 @@ class SeriesResult:
             if grading_var is None
             else _resolve_grading_var(self.expr, grading_var)
         )
-        eff_order = (
-            int(order)
-            if order is not None
-            else (int(self.order) if self.order is not None else None)
-        )
+        eff_order = order if order is not None else self.order
         return resum_hilbert_series(
             self,
             grading_var=g_var,
@@ -1944,6 +2329,7 @@ class SeriesResult:
         fugacity_map: Any,
         fugacities: Any = None,
         target_fugacities: Any = None,
+        slansky: bool = False,
     ) -> SeriesResult:
         """Rewrite the series in a new fugacity map or simple-root basis.
 
@@ -1958,6 +2344,9 @@ class SeriesResult:
             target_fugacities (Sequence[sp.Symbol | str] | None, optional):
                 Target simple-root fugacities when `fugacity_map` is an
                 algebra string. Defaults to `None`.
+            slansky (bool, optional): If `True`, matches against the Slansky
+                simple-root ordering when `fugacity_map` is an algebra string.
+                Defaults to `False`.
 
         Returns:
             SeriesResult: Rewritten series.
@@ -1969,6 +2358,7 @@ class SeriesResult:
             fugacity_map,
             fugacities=fugacities,
             target_fugacities=target_fugacities,
+            slansky=slansky,
         )
 
     @property
@@ -2098,7 +2488,7 @@ class SeriesResult:
             if not already_y and fugacities is None:
                 with contextlib.suppress(ValueError, TypeError, KeyError):
                     work_sr = work_sr.rewrite_in_fugacities(
-                        algebra, fugacities=fugacities
+                        algebra, fugacities=fugacities, slansky=slansky
                     )
 
         if as_list:
@@ -2149,7 +2539,7 @@ class SeriesResult:
                 decomp_dict[k_key] = (
                     order_item
                     if isinstance(order_item, RepSum)
-                    else RepSum(rs_obj, order_item)
+                    else RepSum(rs_obj, order_item, slansky=slansky)
                 )
                 term_k = sp.Integer(0)
                 for weight, mult in order_item.items():
@@ -2181,10 +2571,12 @@ class SeriesResult:
                     if isinstance(order_item, (int, sp.Integer))
                     else order_item
                 )
-                decomp_dict[k_key] = RepSum(rs_obj, {zero_hw: m_val})
+                decomp_dict[k_key] = RepSum(
+                    rs_obj, {zero_hw: m_val}, slansky=slansky
+                )
                 sym_series += order_item * (g_var**k_key)
             else:
-                decomp_dict[k_key] = RepSum(rs_obj, {})
+                decomp_dict[k_key] = RepSum(rs_obj, {}, slansky=slansky)
 
         return self._clone(
             sym_series,
@@ -2192,6 +2584,7 @@ class SeriesResult:
             decompositions=decomp_dict,
             algebra=canon_alg,
             order=work_sr.order,
+            slansky=bool(slansky),
         )
 
     decompose_characters = decompose
@@ -2204,7 +2597,7 @@ class SeriesResult:
         hw_fugacities: Any = "m",
         fugacities: Any = None,
         grading_var: str | sp.Symbol | None = None,
-        slansky: bool = False,
+        slansky: bool | None = None,
         order: int | float | None = None,
         max_t: int | float | None = None,
         max_order: int | float | None = None,
@@ -2224,8 +2617,8 @@ class SeriesResult:
                 (auto-detected).
             grading_var (str | sp.Symbol | None, optional): Grading variable.
                 Defaults to `self.grading_var`.
-            slansky (bool, optional): If `True`, uses Slansky Dynkin label
-                ordering. Defaults to `False`.
+            slansky (bool | None, optional): If `True`, uses Slansky Dynkin
+                label ordering. Defaults to `None` (inheriting `self.slansky`).
             order (int | float | None, optional): Optional truncation degree
                 in `grading_var`. Defaults to `None`.
             max_t (int | float | None, optional): Alias for `order`. Defaults
@@ -2251,22 +2644,21 @@ class SeriesResult:
         )
         work_sr = self.truncate(eff_ord) if eff_ord is not None else self
         eff_alg = algebra if algebra is not None else work_sr.algebra
-        source = (
-            work_sr._decompositions
-            if (
-                work_sr._decompositions is not None
-                and algebra is None
-                and eff_ord is None
-            )
-            else work_sr
+        eff_slansky = work_sr.slansky if slansky is None else bool(slansky)
+        use_precomp = (
+            work_sr._decompositions is not None
+            and algebra is None
+            and eff_ord is None
+            and eff_slansky == work_sr.slansky
         )
+        source = work_sr._decompositions if use_precomp else work_sr
         return highest_weight_generating_function(
             source,
             hw_fugacities=hw_fugacities,
             grading_var=g_var,
             algebra=eff_alg,
             fugacities=fugacities,
-            slansky=slansky,
+            slansky=eff_slansky,
         )
 
     def to_hs(
@@ -2275,10 +2667,11 @@ class SeriesResult:
         hw_fugacities: Any = "m",
         fugacities: Any = None,
         grading_var: str | sp.Symbol | None = None,
-        order: int | None = None,
-        max_t: int | None = None,
-        max_order: int | None = None,
+        order: int | float | None = None,
+        max_t: int | float | None = None,
+        max_order: int | float | None = None,
         as_list: bool = False,
+        slansky: bool | None = None,
     ) -> SeriesResult | list:
         """Invert an HWG `SeriesResult` back to a refined Hilbert series.
 
@@ -2291,14 +2684,17 @@ class SeriesResult:
                 Target character fugacities. Defaults to `None`.
             grading_var (str | sp.Symbol | None, optional): Grading variable.
                 Defaults to `self.grading_var`.
-            order (int | None, optional): Expansion truncation order. Defaults
-                to `self.order` or `10`.
-            max_t (int | None, optional): Alias for `order`. Defaults to
-                `None`.
-            max_order (int | None, optional): Alias for `order`. Defaults to
-                `None`.
+            order (int | float | None, optional): Expansion truncation order.
+                Defaults to `self.order` or `10`.
+            max_t (int | float | None, optional): Alias for `order`. Defaults
+                to `None`.
+            max_order (int | float | None, optional): Alias for `order`.
+                Defaults to `None`.
             as_list (bool, optional): If `True`, returns the coefficient list.
                 Defaults to `False`.
+            slansky (bool | None, optional): Whether highest-weight exponents
+                use Slansky Dynkin ordering. Defaults to `None` (inheriting
+                `self.slansky`).
 
         Returns:
             SeriesResult | list: Reconstructed refined Hilbert series.
@@ -2329,7 +2725,7 @@ class SeriesResult:
                 else (
                     max_order
                     if max_order is not None
-                    else (int(self.order) if self.order is not None else 10)
+                    else (self.order if self.order is not None else 10)
                 )
             )
         )
@@ -2339,8 +2735,9 @@ class SeriesResult:
             hw_fugacities=hw_fugacities,
             fugacities=fugacities,
             grading_var=grading_var,
-            order=int(eff_ord),
+            order=eff_ord,
             as_list=as_list,
+            slansky=slansky,
         )
 
     def identify_algebra(
@@ -2800,6 +3197,24 @@ class SeriesResult:
             out["double_charge"] = True
         if self.algebra is not None:
             out["algebra"] = self.algebra
+        if self.slansky:
+            out["slansky"] = True
+        if self._decompositions is not None:
+            from .utils.hwg import _flatten_tuple
+
+            if isinstance(self._decompositions, dict):
+                ser_dec: dict[str, Any] = {}
+                for k_d, v_d in self._decompositions.items():
+                    if isinstance(v_d, dict):
+                        ser_dec[str(k_d)] = {
+                            ",".join(str(x) for x in _flatten_tuple(wk)): int(
+                                mv
+                            )
+                            for wk, mv in v_d.items()
+                        }
+                    else:
+                        ser_dec[str(k_d)] = v_d
+                out["decompositions"] = ser_dec
         return out
 
     @classmethod

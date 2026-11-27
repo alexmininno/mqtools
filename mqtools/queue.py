@@ -10,6 +10,7 @@ import os
 import pickle
 import shutil
 import tempfile
+from pathlib import Path
 from typing import Any
 
 
@@ -66,14 +67,23 @@ class DiskQueue:
             self.directory, f"queue_next_n{N}_hb{hb}.pkl"
         )
 
-        self.current_file: Any = None
-        self.next_file: Any = None
+        self._write_buf: list[Any] = []
+        self._read_offset: int = 0
+        self._has_current: bool = False
+        Path(self.next_file_path).write_bytes(b"")
 
         self.current_count = 0
         self.next_count = 0
 
-        # Long-lived stream managed by the DiskQueue lifecycle.
-        self.next_file = open(self.next_file_path, "wb")  # noqa: SIM115
+    def _flush_next(self) -> None:
+        """Flush buffered `next`-layer items to `self.next_file_path`."""
+        if not self._write_buf:
+            return
+        os.makedirs(self.directory, exist_ok=True)
+        with Path(self.next_file_path).open("ab") as fh:
+            for obj in self._write_buf:
+                pickle.dump(obj, fh)
+        self._write_buf.clear()
 
     @property
     def n_val(self) -> int:
@@ -102,12 +112,10 @@ class DiskQueue:
         Args:
             item (Any): Picklable quiver or state tuple to enqueue.
         """
-        if self.next_file is None:
-            os.makedirs(self.directory, exist_ok=True)
-            self.next_file = open(self.next_file_path, "ab")  # noqa: SIM115
-
-        pickle.dump(item, self.next_file)
+        self._write_buf.append(item)
         self.next_count += 1
+        if len(self._write_buf) >= 512:
+            self._flush_next()
 
     def fetch_batch(self, batch_size: int) -> list[Any]:
         """Deserialize up to `batch_size` items from the `current` layer.
@@ -119,16 +127,20 @@ class DiskQueue:
             list[Any]: Deserialized items from the active frontier layer
             (fewer than `batch_size` when EOF is reached).
         """
-        if self.current_file is None:
+        if not self._has_current or not os.path.exists(self.current_file_path):
             return []
 
         batch: list[Any] = []
-        try:
+        with Path(self.current_file_path).open("rb") as fh:
+            fh.seek(self._read_offset)
             for _ in range(batch_size):
-                item = pickle.load(self.current_file)
+                try:
+                    item = pickle.load(fh)
+                except EOFError:
+                    # Concatenated pickle stream reached end-of-file
+                    break
                 batch.append(item)
-        except EOFError:
-            pass
+            self._read_offset = fh.tell()
 
         self.current_count = max(0, self.current_count - len(batch))
         return batch
@@ -136,20 +148,16 @@ class DiskQueue:
     def swap_layers(self) -> bool:
         """Rotate `next` into `current` to begin the next BFS layer.
 
-        Closes open stream handles, removes the consumed `current` file,
-        renames `next` to `current`, and opens `current` for reading.
+        Flushes buffered items, removes the consumed `current` file, renames
+        `next` to `current`, and resets the read offset for the new frontier.
 
         Returns:
             bool: `True` if the new `current` frontier is non-empty; `False`
             when no items were enqueued for the next layer.
         """
-        if self.current_file is not None:
-            self.current_file.close()
-            self.current_file = None
-
-        if self.next_file is not None:
-            self.next_file.close()
-            self.next_file = None
+        self._flush_next()
+        self._has_current = False
+        self._read_offset = 0
 
         if self.next_count == 0:
             self.current_count = 0
@@ -161,23 +169,20 @@ class DiskQueue:
         if os.path.exists(self.next_file_path):
             os.rename(self.next_file_path, self.current_file_path)
 
-        self.current_file = open(self.current_file_path, "rb")  # noqa: SIM115
+        self._has_current = True
         self.current_count = self.next_count
         self.next_count = 0
         return True
 
     def cleanup(self) -> None:
-        """Close open handles and remove temporary queue files.
+        """Clear buffers and remove temporary queue files.
 
         When the queue allocated a self-managed temporary directory
         (`directory=None`), the temporary directory itself is also removed.
         """
-        if self.current_file is not None:
-            self.current_file.close()
-            self.current_file = None
-        if self.next_file is not None:
-            self.next_file.close()
-            self.next_file = None
+        self._write_buf.clear()
+        self._has_current = False
+        self._read_offset = 0
 
         self.current_count = 0
         self.next_count = 0

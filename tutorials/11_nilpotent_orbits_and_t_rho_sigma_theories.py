@@ -218,25 +218,28 @@ min_so8  # noqa: B018
 # ## 6. Barbasch--Vogan--Spaltenstein Duality and Lusztig Special Orbits
 #
 # Barbasch--Vogan--Spaltenstein duality $d_{\mathrm{BV}} :
-# \mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$ maps orbits of
-# $\mathfrak{g}$ onto *special* orbits of the Langlands dual algebra
-# $\mathfrak{g}^\vee$ (including the self-dual orientifold algebra
-# $\mathrm{USp}'(2n)$) according to
+# \mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$ maps classical
+# orbits of $\mathfrak{g}$ onto *special* orbits of the Langlands dual Lie
+# algebra $\mathfrak{g}^\vee$ according to
 # $$
 # \begin{aligned}
 # A_{N-1} \to A_{N-1}&:\quad \sigma^\vee = \sigma^T \, , &
 # D_n \to D_n&:\quad \sigma^\vee = (\sigma^T)_D \, , \\
 # B_n \to C_n&:\quad \sigma^\vee = \bigl((\sigma^T)^-\bigr)_C \, , &
-# C_n \to B_n&:\quad \sigma^\vee = \bigl((\sigma \sqcup \{1\})^T\bigr)_B \, , \\
-# \mathrm{USp}'(2n) \to \mathrm{USp}'(2n)&:\quad
-# \sigma^\vee = \Bigl(\bigl((\sigma \sqcup \{1\})_B\bigr)^T{}^{\,-}\Bigr)_C \, ,
+# C_n \to B_n&:\quad \sigma^\vee = \bigl((\sigma \sqcup \{1\})^T\bigr)_B \, ,
 # \end{aligned}
 # \tag{5}
 # $$
 # where $\nu^-$ decrements the smallest positive part of $\nu$ by $1$. Because
-# $d_{\mathrm{BV}}^3 = d_{\mathrm{BV}}$, non-special orbits collide under
-# $d_{\mathrm{BV}}$ and an orbit is special if and only if
-# $(\sigma^\vee)^\vee = \sigma$.
+# $d_{\mathrm{BV}}^3 = d_{\mathrm{BV}}$ across these four Lie-algebra pairs
+# (and across Bala--Carter tables on $G_2, F_4, E_{6,7,8}$), non-special orbits
+# collide under $d_{\mathrm{BV}}$ and an orbit is special if and only if
+# $(\sigma^\vee)^\vee = \sigma$. Separately, passing `"USp_prime"` evaluates
+# the orientifold-shifted map $\mathrm{USp}'(2n) \to \mathrm{USp}(2n)$ sending
+# $\sigma \mapsto d_{B \to C}\bigl((\sigma \sqcup \{1\})_B\bigr) =
+# \bigl(((\sigma \sqcup \{1\})_B)^T{}^{\,-}\bigr)_C$ for the Slodowy slice
+# $\overline{\mathcal{O}}_{\tilde{\sigma}^\vee}(\mathfrak{usp}_{2n})$ of
+# $T_\rho^\sigma[\mathrm{USp}'(2n)]$.
 
 # %%
 for p in parts_usp4:
@@ -443,12 +446,12 @@ q_so6_e = mqtools.t_so_even([1, 1, 1, 1, 1, 1], [3, 1, 1, 1])
 q_so6_m = mqtools.t_so_even([3, 1, 1, 1], [1, 1, 1, 1, 1, 1])
 
 cb_so6_int = q_so6_e.coulomb_hs(order=4, half_integer=False)
-cb_so6_spin = q_so6_e.coulomb_hs(order=4, half_integer=True)
+cb_so6_spin = q_t_so6.coulomb_hs(order=3, half_integer=True)
 hb_so6_m = q_so6_m.higgs_hs(order=4)
 
 print("CB(T^[3,1^3][SO(6)], SO lattice)  :", cb_so6_int)
 print("HB(T_[3,1^3][SO(6)])              :", hb_so6_m)
-print("CB(T^[3,1^3][SO(6)], Spin lattice):", cb_so6_spin)
+print("CB(T[SO(6)], Spin lattice)        :", cb_so6_spin)
 print("SO-lattice exact mirror match     :", cb_so6_int == hb_so6_m)
 
 mqtools.plot_quivers(

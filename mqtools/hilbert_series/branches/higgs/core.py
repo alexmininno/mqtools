@@ -15,6 +15,7 @@ from mqtools.hilbert_series.branches.coulomb.evaluation import (
     _normalize_discrete_gauging,
 )
 from mqtools.hilbert_series.result import SeriesResult
+from mqtools.hilbert_series.utils.utils import _with_quiver_hs_kwargs
 from mqtools.physics import _diagnose_higgs_branch
 from mqtools.utils import _emit_user_warning
 
@@ -25,6 +26,25 @@ if TYPE_CHECKING:
     from mqtools.quiver import Quiver
 
 
+_HIGGS_EXCLUDED_HS_KWARGS: frozenset[str] = frozenset(
+    {
+        "branch",
+        "max_flux",
+        "dp_width_threshold",
+        "dp_state_threshold",
+        "num_cpus",
+        "force_dfs",
+        "half_integer",
+        "parity",
+        "discrete_theta",
+    }
+)
+
+
+@_with_quiver_hs_kwargs(
+    excluded_keys=_HIGGS_EXCLUDED_HS_KWARGS,
+    coerce_int_order=True,
+)
 def hilbert_series_higgs_branch(
     quiver: Quiver,
     order: int = 10,
@@ -114,46 +134,8 @@ def hilbert_series_higgs_branch(
         list | SeriesResult | None: The evaluated Higgs branch Hilbert series,
         or `None` when the quiver is non-Lagrangian or not completely Higgsed.
     """
-    q_hs_kwargs = getattr(quiver, "hs_kwargs", None) or (
-        quiver.graph.graph.get("hs_kwargs")
-        if hasattr(quiver, "graph") and hasattr(quiver.graph, "graph")
-        else None
-    )
-    if isinstance(q_hs_kwargs, dict) and q_hs_kwargs:
-        if refined is None and q_hs_kwargs.get("refined") is not None:
-            refined = q_hs_kwargs["refined"]
-        if unrefine_nodes is None and "unrefine_nodes" in q_hs_kwargs:
-            unrefine_nodes = q_hs_kwargs["unrefine_nodes"]
-        if fugacities is None and "fugacities" in q_hs_kwargs:
-            fugacities = q_hs_kwargs["fugacities"]
-        if group is None and "group" in q_hs_kwargs:
-            group = q_hs_kwargs["group"]
-        if subgroup is None and "subgroup" in q_hs_kwargs:
-            subgroup = q_hs_kwargs["subgroup"]
-        if generators is None and "generators" in q_hs_kwargs:
-            generators = q_hs_kwargs["generators"]
-        if wreathed is False and q_hs_kwargs.get("wreathed") is not None:
-            wreathed = q_hs_kwargs["wreathed"]
-        if decoupling_node is None and "decoupling_node" in q_hs_kwargs:
-            decoupling_node = q_hs_kwargs["decoupling_node"]
-        if not double_charge and q_hs_kwargs.get("double_charge"):
-            double_charge = bool(q_hs_kwargs["double_charge"])
-        if not slansky and q_hs_kwargs.get("slansky"):
-            slansky = bool(q_hs_kwargs["slansky"])
-        if ungauge_mode == "standard" and "ungauge_mode" in q_hs_kwargs:
-            ungauge_mode = str(q_hs_kwargs["ungauge_mode"])
-        if lattice_constraints is None and "lattice_constraints" in q_hs_kwargs:
-            lattice_constraints = q_hs_kwargs["lattice_constraints"]
-        if discrete_gauging is None and "discrete_gauging" in q_hs_kwargs:
-            discrete_gauging = q_hs_kwargs["discrete_gauging"]
     if refined is None:
         refined = False
-
-    hb_val, hb_reason = _diagnose_higgs_branch(quiver)
-    if hb_val is None:
-        if hb_reason is not None:
-            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
-        return None
 
     if subgroup is not None and group is None:
         group = subgroup
@@ -188,6 +170,16 @@ def hilbert_series_higgs_branch(
     work_q, cc_gens, _flavor_refs, _has_dg = _normalize_discrete_gauging(
         quiver, discrete_gauging
     )
+    hb_val, hb_reason = _diagnose_higgs_branch(
+        work_q,
+        decoupling_node=decoupling_node,
+        ungauge_mode=ungauge_mode,
+        lattice_constraints=lattice_constraints,
+    )
+    if hb_val is None:
+        if hb_reason is not None:
+            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
+        return None
     cc_subsets = _expand_z2_generators(cc_gens)
 
     return _evaluate_hs_higgs(
@@ -210,6 +202,10 @@ def hilbert_series_higgs_branch(
     )
 
 
+@_with_quiver_hs_kwargs(
+    excluded_keys=_HIGGS_EXCLUDED_HS_KWARGS | {"wreathed"},
+    coerce_int_order=True,
+)
 def hilbert_series_higgs_branch_wreathed(
     quiver: Quiver,
     order: int = 10,
@@ -303,48 +299,22 @@ def hilbert_series_higgs_branch_wreathed(
         list | SeriesResult | None: The wreathed Higgs branch Hilbert series,
         or `None` when the quiver is non-Lagrangian or not completely Higgsed.
     """
-    q_hs_kwargs = getattr(quiver, "hs_kwargs", None) or (
-        quiver.graph.graph.get("hs_kwargs")
-        if hasattr(quiver, "graph") and hasattr(quiver.graph, "graph")
-        else None
-    )
-    if isinstance(q_hs_kwargs, dict) and q_hs_kwargs:
-        if refined is None and q_hs_kwargs.get("refined") is not None:
-            refined = q_hs_kwargs["refined"]
-        if unrefine_nodes is None and "unrefine_nodes" in q_hs_kwargs:
-            unrefine_nodes = q_hs_kwargs["unrefine_nodes"]
-        if fugacities is None and "fugacities" in q_hs_kwargs:
-            fugacities = q_hs_kwargs["fugacities"]
-        if group is None and "group" in q_hs_kwargs:
-            group = q_hs_kwargs["group"]
-        if subgroup is None and "subgroup" in q_hs_kwargs:
-            subgroup = q_hs_kwargs["subgroup"]
-        if generators is None and "generators" in q_hs_kwargs:
-            generators = q_hs_kwargs["generators"]
-        if decoupling_node is None and "decoupling_node" in q_hs_kwargs:
-            decoupling_node = q_hs_kwargs["decoupling_node"]
-        if not double_charge and q_hs_kwargs.get("double_charge"):
-            double_charge = bool(q_hs_kwargs["double_charge"])
-        if not slansky and q_hs_kwargs.get("slansky"):
-            slansky = bool(q_hs_kwargs["slansky"])
-        if ungauge_mode == "standard" and "ungauge_mode" in q_hs_kwargs:
-            ungauge_mode = str(q_hs_kwargs["ungauge_mode"])
-        if lattice_constraints is None and "lattice_constraints" in q_hs_kwargs:
-            lattice_constraints = q_hs_kwargs["lattice_constraints"]
-        if discrete_gauging is None and "discrete_gauging" in q_hs_kwargs:
-            discrete_gauging = q_hs_kwargs["discrete_gauging"]
     if refined is None:
         refined = False
-
-    hb_val, hb_reason = _diagnose_higgs_branch(quiver)
-    if hb_val is None:
-        if hb_reason is not None:
-            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
-        return None
 
     work_q, cc_gens, _flavor_refs, _has_dg = _normalize_discrete_gauging(
         quiver, discrete_gauging
     )
+    hb_val, hb_reason = _diagnose_higgs_branch(
+        work_q,
+        decoupling_node=decoupling_node,
+        ungauge_mode=ungauge_mode,
+        lattice_constraints=lattice_constraints,
+    )
+    if hb_val is None:
+        if hb_reason is not None:
+            _emit_user_warning(hb_reason, warn=warn, stacklevel=2)
+        return None
     cc_subsets = _expand_z2_generators(cc_gens)
 
     if subgroup is not None and group is None:

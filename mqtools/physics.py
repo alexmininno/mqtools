@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from collections.abc import Sequence
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -475,11 +476,7 @@ def _node_rep_dim_and_index(
             return 0, 0, 0
         dim_a = n_val * (n_val - 1) // 2
         ab_s = 2 * int(q) if (alg == "U" and not node_data.is_flavor) else 0
-        idx_a = (
-            abs_q * (n_val - 1)
-            if alg == "U"
-            else abs_q * max(0, n_val - 2)
-        )
+        idx_a = abs_q * (n_val - 1) if alg == "U" else abs_q * max(0, n_val - 2)
         return dim_a, idx_a, ab_s
 
     if r_clean == "symmetric":
@@ -591,7 +588,8 @@ def _compute_gauge_lacing_ratios(
             ):
                 if mult_s > 0 and (
                     (isinstance(w, tuple) and abs(q_s) > 1)
-                    or rep_s in (
+                    or rep_s
+                    in (
                         "fundamental",
                         "antifundamental",
                         "antisymmetric",
@@ -752,11 +750,7 @@ def _compute_gauge_lacing_ratios(
             r_idx = 0
             for c_idx in range(m_sub):
                 piv = next(
-                    (
-                        i
-                        for i in range(r_idx, len(rows))
-                        if rows[i][c_idx] != 0
-                    ),
+                    (i for i in range(r_idx, len(rows)) if rows[i][c_idx] != 0),
                     None,
                 )
                 if piv is None:
@@ -1172,9 +1166,7 @@ def _self_dual_node_fs(node_data: Any) -> tuple[int, bool]:
     return 0, False
 
 
-def _hyperedge_leg_fs_indicator(
-    node_data: Any, rep: str | None, q: int
-) -> int:
+def _hyperedge_leg_fs_indicator(node_data: Any, rep: str | None, q: int) -> int:
     """Return the Frobenius--Schur indicator (`-1`, `0`, `+1`) of a leg.
 
     Args:
@@ -1190,7 +1182,13 @@ def _hyperedge_leg_fs_indicator(
     return _leg_frobenius_schur(node_data, rep, q)
 
 
-def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
+def _diagnose_higgs_branch(
+    quiver: Quiver,
+    *,
+    decoupling_node: int | bool | None = None,
+    ungauge_mode: str = "standard",
+    lattice_constraints: Sequence[dict[str, Any]] | None = None,
+) -> tuple[int | None, str | None]:
     """Evaluate Lagrangian Higgs branch dimension or return a failure reason.
 
     Checks that every non-unit hypermultiplet charge sits exclusively on an
@@ -1198,10 +1196,18 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
     3d N=4 Lagrangian hypermultiplet representation), that every non-decoupled
     rank-1 abelian gauge node couples to at least one charged hypermultiplet,
     and that complete Higgsing yields a non-negative quaternionic dimension
-    `n_H - n_V >= 0` (including overall `U(1)` decoupling when applicable).
+    `n_H - n_V >= 0` (including overall `U(1)` decoupling and optional linear
+    determinant `lattice_constraints` when applicable).
 
     Args:
         quiver (Quiver): The quiver object to diagnose.
+        decoupling_node (int | bool | None, optional): Explicit decoupling node
+            selector or boolean toggle. Defaults to `None`.
+        ungauge_mode (str, optional): Overall `U(1)` ungauging scheme
+            (`"standard"` or `"fixed-charge"`). Defaults to `"standard"`.
+        lattice_constraints (Sequence[dict[str, Any]] | None, optional):
+            Linear determinant constraints on `U(N)` gauge factors. Defaults
+            to `None`.
 
     Returns:
         tuple[int | None, str | None]: Pair `(dim_hb_value, failure_reason)`,
@@ -1297,7 +1303,83 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                     )
 
     n_dec_u1, dec_comps = _count_decoupled_u1(quiver)
-    dim_h = float(n_dec_u1)
+    eff_u1_reduction = n_dec_u1
+    constrained_u1_support: set[int] = set()
+    explicit_dec_set: set[int] = set()
+    mode_norm = (
+        str(ungauge_mode or "standard").strip().lower().replace("_", "-")
+    )
+    if decoupling_node is False:
+        eff_u1_reduction = 0
+    elif lattice_constraints or (
+        mode_norm == "fixed-charge"
+        and decoupling_node is not None
+        and decoupling_node is not False
+    ):
+        from .hilbert_series.branches.coulomb.evaluation import (
+            _normalize_lattice_constraints,
+        )
+
+        norm_c = _normalize_lattice_constraints(quiver, lattice_constraints)
+        c_nodes = {u for w in norm_c for u in w}
+        constrained_u1_support.update(c_nodes)
+        u_gauge = [
+            idx_g
+            for idx_g in sorted(quiver.graph.nodes())
+            if not quiver.graph.nodes[idx_g]["data"].is_flavor
+            and quiver.graph.nodes[idx_g]["data"].algebra == "U"
+        ]
+        if (
+            isinstance(decoupling_node, int)
+            and not isinstance(decoupling_node, bool)
+            and decoupling_node in u_gauge
+        ):
+            if mode_norm == "fixed-charge" or any(
+                decoupling_node in c for c in dec_comps
+            ):
+                explicit_dec_set.add(decoupling_node)
+            for comp in dec_comps:
+                if decoupling_node not in comp and not (set(comp) & c_nodes):
+                    for u_c in comp:
+                        if u_c in u_gauge:
+                            explicit_dec_set.add(u_c)
+                            break
+        elif decoupling_node is True and mode_norm == "fixed-charge":
+            if dec_comps:
+                for comp in dec_comps:
+                    if not (set(comp) & c_nodes):
+                        for u_c in comp:
+                            if u_c in u_gauge:
+                                explicit_dec_set.add(u_c)
+                                break
+            elif u_gauge:
+                explicit_dec_set.add(u_gauge[0])
+        else:
+            for comp in dec_comps:
+                if not (set(comp) & c_nodes):
+                    for u_c in comp:
+                        if u_c in u_gauge:
+                            explicit_dec_set.add(u_c)
+                            break
+
+        rem_u = [u for u in u_gauge if u not in explicit_dec_set]
+        c_rank = 0
+        if norm_c and rem_u:
+            import sympy as sp
+
+            c_mat = sp.Matrix(
+                [
+                    [
+                        w.get(u, 0) * int(quiver.graph.nodes[u]["data"].N)
+                        for u in rem_u
+                    ]
+                    for w in norm_c
+                ]
+            )
+            c_rank = int(c_mat.rank())
+        eff_u1_reduction = len(explicit_dec_set) + c_rank
+
+    dim_h = float(eff_u1_reduction)
 
     for u, v, data in quiver.graph.edges(data=True):
         if u != v:
@@ -1484,8 +1566,10 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
 
     uncharged_ab = abelian_gauge_nodes - abelian_charged
     if uncharged_ab:
-        decoupled_ab: set[int] = set()
-        if dec_comps:
+        decoupled_ab: set[int] = set(explicit_dec_set) | (
+            constrained_u1_support & uncharged_ab
+        )
+        if dec_comps and decoupling_node is not False:
             from .hilbert_series.branches.coulomb.utils import (
                 _select_auto_decoupling_node_for_component,
             )
@@ -1520,6 +1604,31 @@ def _diagnose_higgs_branch(quiver: Quiver) -> tuple[int | None, str | None]:
                 "hypermultiplets, so the gauge group is not completely "
                 "Higgsed."
             )
+
+    if len(abelian_gauge_nodes) >= 2 and _has_uncharged_abelian_gauge_kernel(
+        quiver,
+        allow_decoupled_u1=(decoupling_node is not False),
+        extra_fixed_nodes=explicit_dec_set,
+        extra_constraints=(
+            norm_c
+            if (
+                decoupling_node is not False
+                and (
+                    lattice_constraints
+                    or (
+                        mode_norm == "fixed-charge"
+                        and decoupling_node is not None
+                    )
+                )
+            )
+            else None
+        ),
+    ):
+        return None, (
+            "Higgs branch is not computable from the quiver: an abelian "
+            "gauge subgroup is uncharged under all hypermultiplets, so the "
+            "gauge group is not completely Higgsed."
+        )
 
     val += int(getattr(quiver, "free_hypers", 0))
     return val, None
@@ -1722,21 +1831,29 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
                         rep_s,
                         _,
                     ) in _unpack_self_loop_channels(w_s, nd_u.algebra):
-                        if (
-                            rep_s
-                            in ("determinant", "fundamental", "antifundamental")
-                            or (rep_s is None and abs(q_s) > 1)
-                        ):
+                        if rep_s in (
+                            "determinant",
+                            "fundamental",
+                            "antifundamental",
+                        ) or (rep_s is None and abs(q_s) > 1):
                             total_2x += mult_s * abs(q_s) * nu_val * lu
                         elif rep_s == "antisymmetric":
-                            total_2x += mult_s * abs(q_s) * (
-                                nu_val * (nu_val - 1) * lu
-                                + nu_val * (nd_u.N - nu_val) * lu
+                            total_2x += (
+                                mult_s
+                                * abs(q_s)
+                                * (
+                                    nu_val * (nu_val - 1) * lu
+                                    + nu_val * (nd_u.N - nu_val) * lu
+                                )
                             )
                         elif rep_s == "symmetric":
-                            total_2x += mult_s * abs(q_s) * (
-                                nu_val * (nu_val + 1) * lu
-                                + nu_val * (nd_u.N - nu_val) * lu
+                            total_2x += (
+                                mult_s
+                                * abs(q_s)
+                                * (
+                                    nu_val * (nu_val + 1) * lu
+                                    + nu_val * (nd_u.N - nu_val) * lu
+                                )
                             )
                         else:
                             total_2x += (
@@ -1883,6 +2000,170 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
     return False
 
 
+def _has_uncharged_abelian_gauge_kernel(
+    quiver: Quiver,
+    *,
+    allow_decoupled_u1: bool = True,
+    extra_fixed_nodes: set[int] | None = None,
+    extra_constraints: list[dict[int, int]] | None = None,
+) -> bool:
+    """Return True if a rank-1 abelian gauge subgroup has zero matter charges.
+
+    Checks whether the linear charge matrix acting on rank-1 abelian gauge
+    nodes (`U(1)` and `SO(2)` / `O(2)` / `Spin(2)` / `Pin±(2)`) across all
+    active 2-node edges, self-loops, and multi-node hyperedges has nullity
+    strictly exceeding the number of decoupled overall `U(1)` components
+    supported entirely on those abelian nodes.
+
+    Args:
+        quiver (Quiver): Quiver object to inspect.
+        allow_decoupled_u1 (bool, optional): Subtract legitimate unframed
+            decoupled `U(1)` components supported on the abelian gauge nodes.
+            Defaults to `True`.
+        extra_fixed_nodes (set[int] | None, optional): Additional abelian gauge
+            nodes fixed by explicit `decoupling_node` / `fixed-charge`.
+            Defaults to `None`.
+        extra_constraints (list[dict[int, int]] | None, optional): Normalized
+            linear `lattice_constraints` rows `{node_id: coeff}`. Defaults to
+            `None`.
+
+    Returns:
+        bool: `True` if a non-trivial uncharged abelian gauge direction
+        persists, `False` otherwise.
+    """
+    abelian_list = [
+        i
+        for i in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[i]["data"].is_flavor
+        and quiver.graph.nodes[i]["data"].rank == 1
+        and quiver.graph.nodes[i]["data"].N > 0
+        and quiver.graph.nodes[i]["data"].algebra in ("U", "SO")
+    ]
+    n_ab = len(abelian_list)
+    if n_ab == 0:
+        return False
+    ab_idx = {u: idx for idx, u in enumerate(abelian_list)}
+    ab_set = set(abelian_list)
+    rows: list[list[int]] = []
+
+    def _pin_node(u_pin: int, q_val: int = 1) -> None:
+        """Append a single-node charge row `q_val * m_{u_pin} = 0`.
+
+        Args:
+            u_pin (int): Abelian gauge node index in `abelian_list`.
+            q_val (int, optional): Non-zero integer charge coefficient.
+                Defaults to `1`.
+        """
+        if q_val != 0 and u_pin in ab_idx:
+            row = [0] * n_ab
+            row[ab_idx[u_pin]] = int(q_val)
+            rows.append(row)
+
+    for u, v, data in quiver.graph.edges(data=True):
+        nd_u = quiver.graph.nodes[u]["data"]
+        nd_v = quiver.graph.nodes[v]["data"]
+        w = data.get("weight", 1)
+        if u == v:
+            if u not in ab_set:
+                continue
+            for mult_s, q_s, rep_s, _ in _unpack_self_loop_channels(
+                w, nd_u.algebra
+            ):
+                if mult_s <= 0 or q_s == 0:
+                    continue
+                if (
+                    rep_s
+                    in (
+                        "fundamental",
+                        "antifundamental",
+                        "determinant",
+                        "symmetric",
+                    )
+                    or (rep_s is None and abs(q_s) > 1)
+                ):
+                    _pin_node(u, q_s)
+        elif nd_u.N > 0 and nd_v.N > 0:
+            if u not in ab_set and v not in ab_set:
+                continue
+            for mult_e, q_u, q_v in _unpack_edge_channels(
+                w, u, v, nd_u.is_flavor, nd_v.is_flavor
+            ):
+                if mult_e <= 0:
+                    continue
+                if u in ab_set and v in ab_set:
+                    if nd_u.algebra == "SO" or nd_v.algebra == "SO":
+                        _pin_node(u, q_u)
+                        _pin_node(v, q_v)
+                    else:
+                        row = [0] * n_ab
+                        row[ab_idx[u]] += int(q_u)
+                        row[ab_idx[v]] -= int(q_v)
+                        if any(row):
+                            rows.append(row)
+                elif u in ab_set:
+                    _pin_node(u, q_u)
+                else:
+                    _pin_node(v, q_v)
+
+    for he in _get_quiver_hyperedges(quiver):
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
+        he_nodes = he["nodes"]
+        if any(quiver.graph.nodes[u_a]["data"].N <= 0 for u_a in he_nodes):
+            continue
+        he_charges = he["charges"]
+        he_reps = he["reps"]
+        has_so_leg = False
+        u1_row = [0] * n_ab
+        for a, u_a in enumerate(he_nodes):
+            if u_a not in ab_set:
+                continue
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            q_a = int(he_charges[a])
+            rep_a = _SELF_LOOP_REP_ALIASES.get(
+                str(he_reps[a] or "fundamental").strip().lower(), "fundamental"
+            )
+            if q_a == 0 or rep_a in ("adjoint", "antisymmetric"):
+                continue
+            if nd_a.algebra == "SO":
+                has_so_leg = True
+                _pin_node(u_a, q_a)
+            else:
+                s_q = (
+                    -q_a
+                    if rep_a == "antifundamental"
+                    else (2 * q_a if rep_a == "symmetric" else q_a)
+                )
+                u1_row[ab_idx[u_a]] += s_q
+        if not has_so_leg and any(u1_row):
+            rows.append(u1_row)
+
+    fixed_set = set(extra_fixed_nodes or ())
+    if allow_decoupled_u1 and not fixed_set and not extra_constraints:
+        _, dec_comps = _count_decoupled_u1(quiver)
+        n_legit = sum(1 for comp in dec_comps if set(comp).issubset(ab_set))
+    else:
+        for u_f in fixed_set:
+            _pin_node(u_f, 1)
+        if extra_constraints:
+            for w_c in extra_constraints:
+                if all(u_c in ab_set for u_c in w_c if w_c[u_c] != 0):
+                    row_c = [0] * n_ab
+                    for u_c, val_c in w_c.items():
+                        if u_c in ab_idx:
+                            row_c[ab_idx[u_c]] += int(val_c)
+                    if any(row_c):
+                        rows.append(row_c)
+        n_legit = 0
+
+    if not rows:
+        return n_ab > n_legit
+    import sympy as sp
+
+    rk = int(sp.Matrix(rows).rank())
+    return (n_ab - rk) > n_legit
+
+
 def _has_collective_zero_monopole(quiver: Quiver) -> bool:
     """Detect gauge-nontrivial `2*Delta <= 0` block monopoles on balanced U(N).
 
@@ -1890,7 +2171,9 @@ def _has_collective_zero_monopole(quiver: Quiver) -> bool:
     components (such as `(2)@` or `k * g^(1)` for `k >= 2`) where all local
     node excesses satisfy `e_i >= 0` (`classify_quiver == 'Good'`), yet a
     proper block monopole `(L_u^{N_u / g}, 0^{N_u - N_u / g})` (`g >= 2`) has
-    `2*Delta <= 0` even after decoupling the overall center-of-mass `U(1)`.
+    `2*Delta <= 0` even after decoupling the overall center-of-mass `U(1)`, as
+    well as abelian gauge subsectors carrying a non-trivial uncharged `Delta=0`
+    monopole kernel.
 
     Args:
         quiver (Quiver): Quiver object to inspect.
@@ -1899,6 +2182,8 @@ def _has_collective_zero_monopole(quiver: Quiver) -> bool:
         bool: `True` if a gauge-nontrivial `2*Delta <= 0` block monopole is
         present, `False` otherwise.
     """
+    if _has_uncharged_abelian_gauge_kernel(quiver, allow_decoupled_u1=True):
+        return True
     _, signed_int_lacing, components = _compute_gauge_lacing_ratios(quiver)
     if not components:
         return False
@@ -1944,17 +2229,19 @@ def classify_quiver(quiver: Quiver) -> str:
 
     Classes:
         - `'Good'`: All gauge nodes satisfy e_i >= 0 (or e_i >= -0.5 for
-          `Spin(2)` / `Pin±(2)`) and no collective or adjoint-unitary
-          center-of-mass monopole hits 2*Delta == 1.
+          `Spin(2)` / `Pin±(2)`), no abelian gauge subgroup is uncharged, and
+          no collective or adjoint-unitary center-of-mass monopole hits
+          2*Delta == 1.
         - `'Ugly'`: No gauge node is bad, and either at least one `U(N)`
           gauge node has e_i == -1, at least one `SU(N)`, `SO(N)`, or
           `USp(2r)` gauge node has -1 < e_i < 0 (or -1 < e_i < -0.5 for
           `Spin(2)` / `Pin±(2)`), or a center-of-mass unitary monopole
           operator has 2*Delta == 1 (Delta == 1/2 free hypermultiplet).
         - `'Bad'`: At least one `U(N)` gauge node has e_i < -1, at least one
-          `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, or at
-          least one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`)
-          has e_i < 0.
+          `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, at least
+          one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`) has
+          e_i < 0, or a non-decoupled abelian gauge subgroup is completely
+          uncharged (`Delta == 0` flat monopole direction).
 
     Args:
         quiver (Quiver): The quiver object to classify.
@@ -1992,6 +2279,8 @@ def classify_quiver(quiver: Quiver) -> str:
                 if exc == -1:
                     has_ugly = True
 
+    if _has_uncharged_abelian_gauge_kernel(quiver, allow_decoupled_u1=True):
+        return "Bad"
     if has_ugly or _has_collective_ugly_monopole(quiver):
         return "Ugly"
     return "Good"

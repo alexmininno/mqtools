@@ -629,7 +629,8 @@ class QuotientQuivers:
                     if q.get_wl_hash(include_rebalancing=True) == target_h:
                         return q
             except ValueError:
-                pass
+                # Unparseable quotient token falls through to KeyError below
+                target_h = None
             raise KeyError(
                 f"Template {index!r} not found in filtered "
                 f"QuotientQuivers catalog."

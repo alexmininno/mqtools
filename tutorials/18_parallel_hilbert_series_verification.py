@@ -343,7 +343,7 @@ hs_tw_last_4  # noqa: B018
 #
 # Multi-core flux partitioning respects spinor sublattice parities on
 # $\mathrm{Spin}(N)$, rank-two `@asym1@sym1` hypermultiplets, fixed-charge
-# trace restrictions $\sum_a m_{u_0, a} = 0$, linear `lattice_constraints`, and
+# Cartan restrictions $0 \in m_{u_0}$, linear `lattice_constraints`, and
 # $\mathbb{Z}_2$ outer-automorphism `discrete_gauging`,
 # $$
 # \sum_k c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \qquad
@@ -385,7 +385,11 @@ for lbl, q_ex, kw in [
         q_ex.coulomb_hs(**kw, num_cpus=NUM_CPUS),
     )
 
-dg_kw = {"action": "mirror magnetic gauging", "nodes": [0, 2]}
+dg_kw = {
+    "action": "mirror magnetic gauging",
+    "flavour_node": 4,
+    "half_hyper_count": 2,
+}
 hs_tso6_1 = q_tso6.coulomb_hs(
     order=3, half_integer=True, discrete_gauging=dg_kw, num_cpus=1
 )
@@ -418,9 +422,9 @@ q_g2_fl = mq.Quiver("G2 - [USp(8)]")
 q_g2_sym = mq.Quiver("G2 - [USp(10)] - G2")
 q_o2p_sym = mq.Quiver("(O+(2)) - (USp(2))([SO(2)]) - (O+(2))")
 q_tri_sym = mq.Quiver(
-    ["U(1)", "U(1)", "[1]"],
-    [],
-    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}],
+    ["U(1)", "U(1)", "[U(2)]"],
+    [(0, 2, 1), (1, 2, 1)],
+    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 1, "charges": [1, 1, -1]}],
 )
 
 _record_pair(
@@ -440,17 +444,11 @@ _record_pair(
     q_o2p_sym.wreathed_hs("Z2", branch="coulomb", order=3, num_cpus=1),
     q_o2p_sym.wreathed_hs("Z2", branch="coulomb", order=3, num_cpus=NUM_CPUS),
 )
-tri_kw = {
-    "branch": "coulomb",
-    "order": 3,
-    "decoupling_node": False,
-    "warn": False,
-}
 _record_pair(
     sec_8,
     "Trifundamental Z2",
-    q_tri_sym.wreathed_hs("Z2", **tri_kw, num_cpus=1),
-    q_tri_sym.wreathed_hs("Z2", **tri_kw, num_cpus=NUM_CPUS),
+    q_tri_sym.wreathed_hs("Z2", branch="coulomb", order=3, num_cpus=1),
+    q_tri_sym.wreathed_hs("Z2", branch="coulomb", order=3, num_cpus=NUM_CPUS),
 )
 
 print(

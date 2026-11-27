@@ -200,9 +200,7 @@ def _resolve_algebra_family_and_rank(
     if " + " in can:
         parts = [p.strip() for p in can.split(" + ") if p.strip()]
         non_u1 = [p for p in parts if p != "U1"]
-        if len(non_u1) > 1 or (
-            len(non_u1) == 1 and parts != [non_u1[0], "U1"]
-        ):
+        if len(non_u1) > 1 or (len(non_u1) == 1 and parts != [non_u1[0], "U1"]):
             raise ValueError(
                 f"Composite direct-sum algebra {algebra!r} ({can!r}) does not "
                 "have a single simple Dynkin highest weight."
@@ -479,18 +477,24 @@ class ResPoly:
         Returns:
             Any: Converted SymPy polynomial expression or scalar constant.
         """
+        from fractions import Fraction
+
         import sympy as sp
 
         expr = 0
         for k, v in self.data_dict.items():
-            term = v
+            term: Any = v
             if isinstance(term, complex) and abs(term.imag) < 1e-10:
                 term = term.real
-            if isinstance(term, float):
+            if isinstance(term, int):
+                term = sp.Integer(term)
+            elif isinstance(term, Fraction):
+                term = sp.Rational(term.numerator, term.denominator)
+            elif isinstance(term, float):
                 if abs(term - round(term)) < 1e-9:
-                    term = int(round(term))
+                    term = sp.Integer(int(round(term)))
                 else:
-                    term = sp.nsimplify(term, rational=True)
+                    term = sp.nsimplify(term, rational=True, tolerance=1e-9)
             for i, var in enumerate(self.fugacities):
                 if k[i] != 0:
                     term *= var ** int(k[i])

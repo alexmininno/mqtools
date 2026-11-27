@@ -148,7 +148,7 @@ class DatabaseGraph(nx.DiGraph):
                 and attrs["free_hypers"]
             ):
                 q.free_hypers = int(attrs["free_hypers"])
-            return q  # type: ignore[return-value]
+            return q
         adj = attrs["adj"]
         nodes_spec = attrs.get("node_labels") or attrs["ranks"]
         q = Quiver.from_adjacency(adj, nodes_spec)

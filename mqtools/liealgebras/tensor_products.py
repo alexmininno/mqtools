@@ -854,16 +854,17 @@ class RepSum(dict):
             m_int = int(m)
             if m_int == 0:
                 continue
-            if isinstance(w, tuple) and w and all(
-                isinstance(x, tuple) for x in w
+            if (
+                isinstance(w, tuple)
+                and w
+                and all(isinstance(x, tuple) for x in w)
             ):
                 flat = tuple(int(v) for chunk in w for v in chunk)
             else:
                 flat = tuple(int(v) for v in w)
             if rs is not None and rs.slansky and rs.algebra not in ("U1", "A0"):
                 flat = tuple(
-                    int(v)
-                    for v in dynkin_slansky_to_bourbaki(rs.algebra, flat)
+                    int(v) for v in dynkin_slansky_to_bourbaki(rs.algebra, flat)
                 )
             out[flat] = out.get(flat, 0) + m_int
         return {k: v for k, v in out.items() if v != 0}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import sys
 from typing import Any
 
@@ -124,34 +125,118 @@ def interactive_spine_plot(
     root = roots[0]
 
     expected_sequence: list[str] = []
+    target_jump_edge: tuple[int, int] | None = None
+    is_main_kp_spine = False
+
+    def _match_step_label(
+        edge_data: dict[str, Any],
+        raw_exp: str,
+        stripped_exp: str,
+        *,
+        allow_stripped: bool,
+        is_target_jump: bool,
+    ) -> tuple[str, str] | None:
+        """Resolve `(chosen_label, style)` for a candidate spine edge step.
+
+        Args:
+            edge_data (dict[str, Any]): Edge attribute dictionary on
+                `hasse_diagram.graph`.
+            raw_exp (str): Normalized expected label preserving `"^(1)"`.
+            stripped_exp (str): Normalized expected label without `"^(1)"`.
+            allow_stripped (bool): Whether `"^(1)"`-stripped fallback is
+                active.
+            is_target_jump (bool): Whether this edge matches the spine's
+                designated quotient jump `(u_jump, v_jump)`.
+
+        Returns:
+            tuple[str, str] | None: `(canonical_label, "solid" | "dashed")` or
+            `None` if the edge does not match.
+        """
+        kp_list = list(edge_data.get("kp_types") or [])
+        q_list = list(edge_data.get("quotient_types") or [])
+        all_list = list(edge_data.get("types") or [])
+
+        def _norm(s: str) -> str:
+            """Normalize a transition label token for comparison.
+
+            Args:
+                s (str): Raw transition label string.
+
+            Returns:
+                str: Lowercased, underscore-stripped label token.
+            """
+            return (
+                s.lower().replace("_", "").replace("^(1)", "")
+                if allow_stripped
+                else s.lower().replace("_", "")
+            )
+
+        target_tok = stripped_exp if allow_stripped else raw_exp
+
+        if is_main_kp_spine:
+            pools: list[tuple[list[str], str]] = [
+                (kp_list or all_list, "solid")
+            ]
+        elif is_target_jump:
+            pools = [(q_list, "dashed"), (kp_list, "solid")]
+        else:
+            pools = [(kp_list, "solid"), (q_list, "dashed")]
+
+        for cand_list, mode_style in pools:
+            for lbl in cand_list:
+                if _norm(lbl) == target_tok:
+                    return lbl, mode_style
+
+        fallback_style = (
+            "dashed" if edge_data.get("style") == "dashed" else "solid"
+        )
+        for lbl in all_list:
+            if _norm(lbl) == target_tok:
+                return lbl, fallback_style
+        return None
 
     def find_path(
         current_node: int,
         sequence_idx: int,
         current_path_nodes: list[int],
-        current_path_edges: list[tuple[int, int]],
-    ) -> tuple[list[int] | None, list[tuple[int, int]] | None]:
+        current_path_steps: list[tuple[int, int, str, str]],
+        *,
+        require_jump: bool,
+    ) -> tuple[list[int] | None, list[tuple[int, int, str, str]] | None]:
         """Trace a physical transition sequence through the Hasse diagram.
 
         Traverses the directed edges of the moduli-space DAG, matching edge
         transition labels against `expected_sequence` (preserving affine
         `"^(1)"` suffixes before falling back to stripped labels) to
-        reconstruct the ordered spine.
+        reconstruct the ordered spine together with per-edge transition labels
+        and styles.
 
         Args:
             current_node (int): Current diagram node ID in the DFS traversal.
             sequence_idx (int): Current index in `expected_sequence`.
             current_path_nodes (list[int]): Accumulated node IDs along the
                 path.
-            current_path_edges (list[tuple[int, int]]): Accumulated directed
-                edges along the path.
+            current_path_steps (list[tuple[int, int, str, str]]): Accumulated
+                `(u, v, label, style)` steps along the path.
+            require_jump (bool): If `True` and `target_jump_edge` is set,
+                require the completed path to traverse `target_jump_edge`.
 
         Returns:
-            tuple[list[int] | None, list[tuple[int, int]] | None]: Matched
-            `(path_nodes, path_edges)` or `(None, None)` if no path matches.
+            tuple[list[int] | None, list[tuple[int, int, str, str]] | None]:
+            Matched `(path_nodes, path_steps)` or `(None, None)` if no path
+            matches.
         """
         if sequence_idx == len(expected_sequence):
-            return current_path_nodes, current_path_edges
+            if (
+                require_jump
+                and target_jump_edge is not None
+                and not any(
+                    (u_s, v_s) == target_jump_edge
+                    for u_s, v_s, _, _ in current_path_steps
+                )
+            ):
+                return None, None
+            return current_path_nodes, current_path_steps
 
         raw_expected = expected_sequence[sequence_idx].lower().replace("_", "")
         stripped_expected = raw_expected.replace("^(1)", "")
@@ -161,18 +246,26 @@ def interactive_spine_plot(
             edge_data = hasse_diagram.graph.get_edge_data(
                 current_node, neighbor
             )
-            exact_types = [
-                t.lower().replace("_", "") for t in edge_data.get("types", [])
-            ]
-            if raw_expected in exact_types:
-                res_nodes, res_edges = find_path(
+            hit = _match_step_label(
+                edge_data,
+                raw_expected,
+                stripped_expected,
+                allow_stripped=False,
+                is_target_jump=(current_node, neighbor) == target_jump_edge,
+            )
+            if hit is not None:
+                res_nodes, res_steps = find_path(
                     neighbor,
                     sequence_idx + 1,
                     current_path_nodes + [neighbor],
-                    current_path_edges + [(current_node, neighbor)],
+                    [
+                        *current_path_steps,
+                        (current_node, neighbor, hit[0], hit[1]),
+                    ],
+                    require_jump=require_jump,
                 )
                 if res_nodes:
-                    return res_nodes, res_edges
+                    return res_nodes, res_steps
 
         # Pass 2: fallback stripping ^(1) when raw_expected had no ^(1)
         if "^(1)" not in raw_expected:
@@ -180,28 +273,47 @@ def interactive_spine_plot(
                 edge_data = hasse_diagram.graph.get_edge_data(
                     current_node, neighbor
                 )
-                stripped_types = [
-                    t.lower().replace("_", "").replace("^(1)", "")
-                    for t in edge_data.get("types", [])
-                ]
-                if stripped_expected in stripped_types:
-                    res_nodes, res_edges = find_path(
+                hit = _match_step_label(
+                    edge_data,
+                    raw_expected,
+                    stripped_expected,
+                    allow_stripped=True,
+                    is_target_jump=(current_node, neighbor) == target_jump_edge,
+                )
+                if hit is not None:
+                    res_nodes, res_steps = find_path(
                         neighbor,
                         sequence_idx + 1,
                         current_path_nodes + [neighbor],
-                        current_path_edges + [(current_node, neighbor)],
+                        [
+                            *current_path_steps,
+                            (current_node, neighbor, hit[0], hit[1]),
+                        ],
+                        require_jump=require_jump,
                     )
                     if res_nodes:
-                        return res_nodes, res_edges
+                        return res_nodes, res_steps
         return None, None
 
     pruned_diagrams: list[tuple[str, HasseDiagram]] = []
+    jump_re = re.compile(r"^Quotient Jump:\s*.+?\s*\(Q(\d+)\s*->\s*Q(\d+)\)$")
     for selected_name in selected_names:
         expected_sequence = spines[selected_name]
+        is_main_kp_spine = selected_name == "Main KP Branch"
+        m_jump = jump_re.match(selected_name)
+        target_jump_edge = (
+            (int(m_jump.group(1)), int(m_jump.group(2))) if m_jump else None
+        )
         print(f"\nExtracting spine: {selected_name}")
-        path_nodes, path_edges = find_path(root, 0, [root], [])
+        path_nodes, path_steps = find_path(
+            root, 0, [root], [], require_jump=target_jump_edge is not None
+        )
+        if not path_nodes and target_jump_edge is not None:
+            path_nodes, path_steps = find_path(
+                root, 0, [root], [], require_jump=False
+            )
 
-        if not path_nodes:
+        if not path_nodes or path_steps is None:
             print(f"Debug: expected_sequence = {expected_sequence}")
             print(
                 f"Debug: root = {root}, out_edges = "
@@ -210,7 +322,19 @@ def interactive_spine_plot(
             print("Error: Could not reconstruct the path in the diagram.")
             continue
 
+        path_edges = [(u_s, v_s) for u_s, v_s, _, _ in path_steps]
         pruned_graph = hasse_diagram.graph.edge_subgraph(path_edges).copy()
+        for u_s, v_s, chosen_lbl, step_style in path_steps:
+            e_attr = pruned_graph.edges[u_s, v_s]
+            e_attr["types"] = [chosen_lbl]
+            e_attr["style"] = step_style
+            if step_style == "dashed":
+                e_attr["quotient_types"] = [chosen_lbl]
+                e_attr["kp_types"] = []
+            else:
+                e_attr["kp_types"] = [chosen_lbl]
+                e_attr["quotient_types"] = []
+
         pruned_diagram = copy.copy(hasse_diagram)
         pruned_diagram.graph = pruned_graph
         pruned_diagram.theory_store = _TheoryStore(

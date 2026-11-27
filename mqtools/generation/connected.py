@@ -699,9 +699,7 @@ def _expand_single_parent_nb(
 
     # Maximum new incident simple edges allowed by max_loops:
     # child_loops = cur_loops + deg_new - 1 <= max_loops
-    max_new_deg = (
-        (max_loops - cur_loops + 1) if max_loops >= 0 else k_prev
-    )
+    max_new_deg = (max_loops - cur_loops + 1) if max_loops >= 0 else k_prev
     if max_new_deg <= 0:
         return out
 
@@ -917,9 +915,7 @@ def _check_collective_ugly_unitary_nb(
                         if flavors[nb] != 0:
                             tot_one += w_e * ranks[nb]
                         elif in_comp[nb] and u < nb:
-                            tot_one += w_e * (
-                                (ranks[nb] - 1) + (ranks[u] - 1)
-                            )
+                            tot_one += w_e * ((ranks[nb] - 1) + (ranks[u] - 1))
                 if tot_one == 1:
                     return True
 
@@ -1364,9 +1360,7 @@ def _enumerate_configs_for_topology_nb(
             w = int(adj[d, nb])
             if w > 0 and flavors[nb] == 0:
                 new_max_nb = (
-                    assigned_nf[nb]
-                    + w * r_val
-                    + (rem_max_nf[nb] - w * ub_d)
+                    assigned_nf[nb] + w * r_val + (rem_max_nf[nb] - w * ub_d)
                 )
                 if new_max_nb < 2 * ranks[nb] + e_min:
                     fc_ok = False
@@ -1475,9 +1469,7 @@ def _generate_multigraph_states(
         rem_steps = n_nodes - 1 - k_prev
         for p_adj, p_gens, p_ngens, p_loops, p_wsum in layer:
             # Remaining `rem_steps` vertices require at least `rem_steps` weight
-            step_tot_cap = (
-                (eff_max_tot - rem_steps) if eff_max_tot >= 0 else -1
-            )
+            step_tot_cap = (eff_max_tot - rem_steps) if eff_max_tot >= 0 else -1
             if eff_max_tot >= 0 and p_wsum > step_tot_cap:
                 continue
             children = _expand_single_parent_nb(
@@ -1934,9 +1926,7 @@ class ConnectedQuiverDatabase:
                 f"{hb_s:>6}  {spec['classification']:<6} {q_str}"
             )
         if len(specs) > max_rows:
-            lines.append(
-                f"... ({len(specs) - max_rows} more quivers omitted)"
-            )
+            lines.append(f"... ({len(specs) - max_rows} more quivers omitted)")
         return "\n".join(lines)
 
     def _repr_html_(self) -> str:

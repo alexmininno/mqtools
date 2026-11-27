@@ -148,7 +148,7 @@ def highest_weight_generating_function(
     grading_var: str | sp.Symbol | None = None,
     algebra: Any = None,
     fugacities: Any = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
     order: int | float | None = None,
     max_t: int | float | None = None,
     max_order: int | float | None = None,
@@ -185,8 +185,10 @@ def highest_weight_generating_function(
         fugacities (Sequence[sp.Symbol | str] | str | None, optional): Source
             character fugacities used when decomposing a symbolic `series`.
             Defaults to `None` (auto-detected).
-        slansky (bool, optional): If `True`, uses Slansky Dynkin label
-            ordering during character decomposition. Defaults to `False`.
+        slansky (bool | None, optional): If `True`, uses Slansky Dynkin label
+            ordering during character decomposition. Defaults to `None`
+            (inheriting `series.slansky` when `series` is a `SeriesResult`,
+            otherwise `False`).
         order (int | float | None, optional): Optional maximum `t`-degree to
             include in the HWG polynomial. Defaults to `None`.
         max_t (int | float | None, optional): Alias for `order`. Defaults to
@@ -222,6 +224,12 @@ def highest_weight_generating_function(
     if algebra is None and isinstance(series, SeriesResult):
         algebra = series.algebra
 
+    eff_slansky = (
+        (series.slansky if isinstance(series, SeriesResult) else False)
+        if slansky is None
+        else bool(slansky)
+    )
+
     canon_alg = (
         canonicalize_algebra(algebra) if isinstance(algebra, str) else None
     )
@@ -239,7 +247,7 @@ def highest_weight_generating_function(
 
     deg_pairs: list[tuple[Any, Any]] = []
     if isinstance(series, SeriesResult):
-        if series._decompositions is not None:
+        if series._decompositions is not None and eff_slansky == series.slansky:
             lim_sym = (
                 sp.nsimplify(eff_limit, rational=True)
                 if eff_limit is not None
@@ -255,7 +263,7 @@ def highest_weight_generating_function(
                 algebra,
                 fugacities=fugacities,
                 grading_var=g_var,
-                slansky=slansky,
+                slansky=eff_slansky,
                 order=eff_limit,
                 as_list=False,
             )
@@ -282,7 +290,7 @@ def highest_weight_generating_function(
             fugacities=fugacities,
             algebra=algebra,
             grading_var=g_var,
-            slansky=slansky,
+            slansky=eff_slansky,
             order=eff_limit,
             _return_deg_pairs=True,
         )
@@ -365,12 +373,17 @@ def highest_weight_generating_function(
 
             hwg_poly += sp.expand(term * (g_var**k_deg))
 
-    eff_out_order = (
-        int(eff_limit)
+    raw_out_order = (
+        eff_limit
         if eff_limit is not None
         else order_meta
         if order_meta is not None
         else max(0, len(deg_pairs) - 1)
+    )
+    eff_out_order = (
+        int(raw_out_order)
+        if isinstance(raw_out_order, float) and raw_out_order.is_integer()
+        else raw_out_order
     )
     double_charge_meta = (
         series.double_charge if isinstance(series, SeriesResult) else False
@@ -382,6 +395,7 @@ def highest_weight_generating_function(
         order=eff_out_order,
         algebra=canon_alg,
         double_charge=double_charge_meta,
+        slansky=eff_slansky,
     )
 
 
@@ -391,10 +405,11 @@ def hwg_to_hs(
     hw_fugacities: Any = "m",
     fugacities: Any = None,
     grading_var: str | sp.Symbol | None = None,
-    order: int | None = None,
+    order: int | float | None = None,
     as_list: bool = False,
-    max_t: int | None = None,
-    max_order: int | None = None,
+    max_t: int | float | None = None,
+    max_order: int | float | None = None,
+    slansky: bool | None = None,
 ) -> SeriesResult | list:
     """Invert an HWG function to reconstruct the refined Hilbert series.
 
@@ -419,13 +434,18 @@ def hwg_to_hs(
             to `None` (generating `z1, ..., zr`).
         grading_var (str | sp.Symbol | None, optional): Grading variable `t`.
             Defaults to `None` (auto-detected).
-        order (int | None, optional): Series expansion order when `expr` is a
-            rational function. Defaults to `10` (or `expr.order`).
+        order (int | float | None, optional): Series expansion order when
+            `expr` is a rational function or truncated polynomial. Defaults to
+            `10` (or `expr.order`).
         as_list (bool, optional): If `True`, returns the list of coefficient
             polynomials by order. Defaults to `False`.
-        max_t (int | None, optional): Alias for `order`. Defaults to `None`.
-        max_order (int | None, optional): Alias for `order`. Defaults to
+        max_t (int | float | None, optional): Alias for `order`. Defaults to
             `None`.
+        max_order (int | float | None, optional): Alias for `order`. Defaults
+            to `None`.
+        slansky (bool | None, optional): Whether highest-weight exponents use
+            Slansky Dynkin ordering. When `None`, inherits `expr.slansky` if
+            `expr` is a `SeriesResult`, else `False`. Defaults to `None`.
 
     Returns:
         SeriesResult | list[sp.Expr]: Reconstructed refined Hilbert series.
@@ -434,11 +454,19 @@ def hwg_to_hs(
         ValueError: If `algebra` is not specified and cannot be inferred from
             `expr`.
     """
+    from mqtools.hilbert_series.result import _taylor_expand_rational
     from mqtools.liealgebras.characters import (
         RootSpace,
         canonicalize_algebra,
         irrep_character,
     )
+
+    eff_slansky = (
+        (expr.slansky if isinstance(expr, SeriesResult) else False)
+        if slansky is None
+        else bool(slansky)
+    )
+    dc_meta = expr.double_charge if isinstance(expr, SeriesResult) else False
 
     if isinstance(expr, str):
         raw_expr: Any = sp.sympify(expr)
@@ -598,7 +626,9 @@ def hwg_to_hs(
                 v_sub = fugs[var_idx : var_idx + r]
 
                 if r > 0:
-                    char_val *= irrep_character(alg, w_sub, v_sub).expr
+                    char_val *= irrep_character(
+                        alg, w_sub, v_sub, slansky=eff_slansky
+                    ).expr
                 else:
                     char_val *= 1
 
@@ -624,14 +654,16 @@ def hwg_to_hs(
             fugacities=fugs,
             order=max(0, len(coeffs) - 1),
             algebra=canon_alg,
+            double_charge=dc_meta,
+            slansky=eff_slansky,
         )
 
     if raw_expr.has(g_var):
         asc = _extract_ascending_terms(raw_expr, g_var)
         if asc is None:
-            series_expansion = sp.series(
-                raw_expr, g_var, 0, int(eff_order) + 1
-            ).removeO()
+            series_expansion = _taylor_expand_rational(
+                raw_expr, g_var, order=eff_order
+            )
         else:
             series_expansion = raw_expr
     else:
@@ -640,21 +672,57 @@ def hwg_to_hs(
     series_expansion = sp.expand(series_expansion)
     asc = _extract_ascending_terms(series_expansion, g_var)
 
-    if asc is not None and not as_list:
+    if asc is not None:
         lim_sym = sp.nsimplify(eff_order, rational=True)
+        asc_lim = [(d, c) for d, c in asc if d <= lim_sym]
+        if as_list:
+            has_half = any(
+                isinstance(d, sp.Rational) and d.q == 2 for d, _ in asc_lim
+            )
+            if has_half:
+                max_2x = (
+                    int(round(2 * float(eff_order)))
+                    if (
+                        order is not None
+                        or max_t is not None
+                        or max_order is not None
+                    )
+                    else max(
+                        (int(2 * d) for d, _ in asc_lim if d >= 0), default=0
+                    )
+                )
+                cmap_2x = {int(2 * d): c for d, c in asc_lim}
+                return [
+                    _replace_in_poly(cmap_2x.get(k, sp.Integer(0)))
+                    for k in range(max_2x + 1)
+                ]
+            max_d = max((int(d) for d, _ in asc_lim if d >= 0), default=0)
+            cmap = {int(d): c for d, c in asc_lim}
+            return [
+                _replace_in_poly(cmap.get(k, sp.Integer(0)))
+                for k in range(max_d + 1)
+            ]
+
         total = sp.Integer(0)
-        max_seen = 0
-        for deg_val, coeff_expr in asc:
-            if deg_val <= lim_sym:
-                total += _replace_in_poly(coeff_expr) * (g_var**deg_val)
-                if int(deg_val) > max_seen:
-                    max_seen = int(deg_val)
+        max_seen_rat: Any = sp.Integer(0)
+        for deg_val, coeff_expr in asc_lim:
+            total += _replace_in_poly(coeff_expr) * (g_var**deg_val)
+            if deg_val > max_seen_rat:
+                max_seen_rat = deg_val
+        is_int_max = getattr(
+            max_seen_rat, "is_Integer", isinstance(max_seen_rat, int)
+        )
+        out_ord: int | float = (
+            int(max_seen_rat) if is_int_max else float(max_seen_rat)
+        )
         return SeriesResult(
             total,
             grading_var=g_var,
             fugacities=fugs,
-            order=max_seen,
+            order=out_ord,
             algebra=canon_alg,
+            double_charge=dc_meta,
+            slansky=eff_slansky,
         )
 
     if series_expansion.has(g_var):
@@ -686,4 +754,6 @@ def hwg_to_hs(
         fugacities=fugs,
         order=max_deg,
         algebra=canon_alg,
+        double_charge=dc_meta,
+        slansky=eff_slansky,
     )

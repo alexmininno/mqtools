@@ -214,11 +214,7 @@ def _validate_dominant_dynkin_tuple(
                 )
             return tuple(flat_comp)
         if alg_str is not None and len(seq) == 1:
-            seq = (
-                seq[0].tolist()
-                if isinstance(seq[0], np.ndarray)
-                else seq[0]
-            )
+            seq = seq[0].tolist() if isinstance(seq[0], np.ndarray) else seq[0]
 
     alg_suffix = f" for {alg_str}" if alg_str else ""
     parsed: list[int] = []
@@ -964,9 +960,7 @@ class Representation:
                 rs_slansky = bool(getattr(highest_weight, "_slansky", False))
             else:
                 rs_slansky = False
-            self.root_space = _coerce_root_space(
-                root_space, slansky=rs_slansky
-            )
+            self.root_space = _coerce_root_space(root_space, slansky=rs_slansky)
             input_slansky = rs_slansky
 
         resolved_name = ""
@@ -997,9 +991,7 @@ class Representation:
         ):
             in_slansky = input_slansky
             hw_obj = resolve_representation(
-                root_space
-                if isinstance(root_space, str)
-                else self.root_space,
+                root_space if isinstance(root_space, str) else self.root_space,
                 highest_weight,
                 slansky=in_slansky,
             )
@@ -1499,19 +1491,11 @@ class Representation:
         )
         if use_slansky != self.root_space.slansky:
             if use_slansky:
-                w1_t = dynkin_slansky_to_bourbaki(
-                    self.root_space.algebra, w1_t
-                )
-                w2_t = dynkin_slansky_to_bourbaki(
-                    self.root_space.algebra, w2_t
-                )
+                w1_t = dynkin_slansky_to_bourbaki(self.root_space.algebra, w1_t)
+                w2_t = dynkin_slansky_to_bourbaki(self.root_space.algebra, w2_t)
             else:
-                w1_t = dynkin_bourbaki_to_slansky(
-                    self.root_space.algebra, w1_t
-                )
-                w2_t = dynkin_bourbaki_to_slansky(
-                    self.root_space.algebra, w2_t
-                )
+                w1_t = dynkin_bourbaki_to_slansky(self.root_space.algebra, w1_t)
+                w2_t = dynkin_bourbaki_to_slansky(self.root_space.algebra, w2_t)
         v1 = np.array(w1_t, dtype=float)
         v2 = np.array(w2_t, dtype=float)
         return float(np.dot(v1, np.dot(self.G, v2)))
@@ -1550,19 +1534,11 @@ class Representation:
             return sp.Rational(0)
         if use_slansky != self.root_space.slansky:
             if use_slansky:
-                w1_t = dynkin_slansky_to_bourbaki(
-                    self.root_space.algebra, w1_t
-                )
-                w2_t = dynkin_slansky_to_bourbaki(
-                    self.root_space.algebra, w2_t
-                )
+                w1_t = dynkin_slansky_to_bourbaki(self.root_space.algebra, w1_t)
+                w2_t = dynkin_slansky_to_bourbaki(self.root_space.algebra, w2_t)
             else:
-                w1_t = dynkin_bourbaki_to_slansky(
-                    self.root_space.algebra, w1_t
-                )
-                w2_t = dynkin_bourbaki_to_slansky(
-                    self.root_space.algebra, w2_t
-                )
+                w1_t = dynkin_bourbaki_to_slansky(self.root_space.algebra, w1_t)
+                w2_t = dynkin_bourbaki_to_slansky(self.root_space.algebra, w2_t)
         v1 = sp.Matrix(w1_t).T
         v2 = sp.Matrix(w2_t)
         return (v1 * self.G_sp * v2)[0, 0]
@@ -1595,13 +1571,9 @@ class Representation:
         )
         if use_slansky != self.root_space.slansky:
             if use_slansky:
-                curr = dynkin_slansky_to_bourbaki(
-                    self.root_space.algebra, curr
-                )
+                curr = dynkin_slansky_to_bourbaki(self.root_space.algebra, curr)
             else:
-                curr = dynkin_bourbaki_to_slansky(
-                    self.root_space.algebra, curr
-                )
+                curr = dynkin_bourbaki_to_slansky(self.root_space.algebra, curr)
         curr = tuple(curr)
         while not all(
             curr[i] >= 0
@@ -3224,9 +3196,7 @@ def resolve_representation(
                 raise ValueError(
                     f"Cannot resolve U(1) charge specification {spec!r}."
                 ) from err
-        raise ValueError(
-            f"Cannot resolve U(1) charge specification {spec!r}."
-        )
+        raise ValueError(f"Cannot resolve U(1) charge specification {spec!r}.")
 
     root_space = _coerce_root_space(algebra, slansky=use_slansky)
     rk = root_space.rank
@@ -3663,9 +3633,7 @@ def find_highest_weights_by_dimension(
     )
     root_space = _coerce_root_space(algebra, slansky=use_slansky)
 
-    comps_chk = [
-        c.strip() for c in root_space.algebra.split("+") if c.strip()
-    ]
+    comps_chk = [c.strip() for c in root_space.algebra.split("+") if c.strip()]
     if "U1" in comps_chk:
         raise ValueError(
             "find_highest_weights_by_dimension is only defined for semisimple "

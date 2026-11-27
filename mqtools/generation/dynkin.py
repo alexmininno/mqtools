@@ -757,7 +757,8 @@ class AffineDynkinQuivers:
                 if cand in by_name:
                     return by_name[cand]
             except ValueError:
-                pass
+                # Unparseable Dynkin token falls through to KeyError below
+                cand = None
             raise KeyError(
                 f"Template {index!r} not found in filtered "
                 f"AffineDynkinQuivers catalog."
@@ -1294,7 +1295,8 @@ class DynkinDiagram:
                 if cand in by_name:
                     return by_name[cand]
             except ValueError:
-                pass
+                # Unparseable Dynkin token falls through to KeyError below
+                cand = None
             raise KeyError(
                 f"Template {index!r} not found in filtered "
                 f"DynkinDiagram catalog."

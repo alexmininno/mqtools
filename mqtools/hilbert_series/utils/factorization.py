@@ -99,33 +99,48 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
 
 
 def _make_branch_subgraph(
-    quiver: Quiver, branch_nodes: set[int] | list[int]
+    quiver: Quiver,
+    branch_nodes: set[int] | list[int],
+    cut_nodes: set[int] | None = None,
 ) -> nx.Graph:
-    """Create a branch subgraph with filtered `hyperedges` metadata.
+    """Build a branch subgraph keeping only hyperedges internal to the branch.
 
     Args:
         quiver (Quiver): The parent quiver graph.
-        branch_nodes (set[int] | list[int]): Node indices belonging to the
-            branch.
+        branch_nodes (set[int] | list[int]): Nodes belonging to the branch
+            (including the shared cut-vertex or cut-cycle).
+        cut_nodes (set[int] | None, optional): Explicit shared articulation
+            vertices to exclude cut-localized hyperedges and anchor during
+            branch isomorphism. Defaults to `None`.
 
     Returns:
-        nx.Graph: Copied branch subgraph containing only hyperedges supported
-        inside `branch_nodes`.
+        nx.Graph: Copy of the induced subgraph with `graph["hyperedges"]`
+        restricted to hyperedges whose nodes all lie in `branch_nodes` and have
+        at least one non-cut gauge leg.
     """
     from mqtools.physics import _get_quiver_hyperedges
 
     b_set = set(branch_nodes)
     sg = quiver.graph.subgraph(branch_nodes).copy()
-    cut_nodes = {
-        u for u in b_set if quiver.graph.nodes[u].get("_is_cut_vertex", False)
-    }
+    eff_cut_nodes = (
+        (set(cut_nodes) & b_set)
+        if cut_nodes is not None
+        else {
+            u
+            for u in b_set
+            if quiver.graph.nodes[u].get("_is_cut_vertex", False)
+        }
+    )
+    for u in eff_cut_nodes:
+        sg.nodes[u]["_is_cut_vertex"] = True
+        sg.nodes[u]["_shared_cv_id"] = u
     filtered_he = []
     for he in _get_quiver_hyperedges(quiver):
         nodes_he = he.get("nodes", ())
         if not all(u_a in b_set for u_a in nodes_he):
             continue
-        if cut_nodes and all(
-            u_a in cut_nodes
+        if eff_cut_nodes and all(
+            u_a in eff_cut_nodes
             or getattr(quiver.graph.nodes[u_a].get("data"), "is_flavor", False)
             for u_a in nodes_he
         ):
@@ -136,7 +151,9 @@ def _make_branch_subgraph(
 
 
 def group_isomorphic_branches(
-    quiver: Quiver, branches: list[set[int]]
+    quiver: Quiver,
+    branches: list[set[int]],
+    cut_vertex: int | None = None,
 ) -> list[tuple[set[int], list[dict[int, int]]]]:
     """Group branches that are structurally identical (isomorphic).
 
@@ -148,6 +165,10 @@ def group_isomorphic_branches(
         quiver (Quiver): The parent quiver graph.
         branches (list[set[int]]): Branch node sets returned by
             `decompose_branches`.
+        cut_vertex (int | None, optional): Shared cut-vertex anchoring all
+            branches. When omitted, shared vertices are inferred from the
+            intersection of `branches` (when `len(branches) >= 2`) and any
+            `_is_cut_vertex` node attributes. Defaults to `None`.
 
     Returns:
         list[tuple[set[int], list[dict[int, int]]]]: List of
@@ -155,9 +176,26 @@ def group_isomorphic_branches(
     """
     from mqtools.analysis import _to_directed_charge_graph
 
+    inferred_cvs: set[int] = (
+        {int(cut_vertex)}
+        if cut_vertex is not None
+        else (
+            set.intersection(*(set(b) for b in branches))
+            if len(branches) >= 2
+            else set()
+        )
+    )
+    shared_cvs = inferred_cvs | {
+        u
+        for u in quiver.graph.nodes
+        if quiver.graph.nodes[u].get("_is_cut_vertex", False)
+    }
+
     # Create charge-oriented directed subgraphs for each branch
     branch_subgraphs = [
-        _to_directed_charge_graph(_make_branch_subgraph(quiver, b))
+        _to_directed_charge_graph(
+            _make_branch_subgraph(quiver, b, cut_nodes=shared_cvs)
+        )
         for b in branches
     ]
 
@@ -193,9 +231,14 @@ def group_isomorphic_branches(
             == n2.get("_is_gauge_fixed", False)
             and n1.get("_is_cut_vertex", False)
             == n2.get("_is_cut_vertex", False)
+            and n1.get("_shared_cv_id") == n2.get("_shared_cv_id")
             and n1.get("_is_refined", True) == n2.get("_is_refined", True)
             and n1.get("_is_half_shifted", False)
             == n2.get("_is_half_shifted", False)
+            and n1.get("_is_cc_twisted", False)
+            == n2.get("_is_cc_twisted", False)
+            and n1.get("_flavor_ref_parity", 0)
+            == n2.get("_flavor_ref_parity", 0)
             and n1.get("_ortho_parity") == n2.get("_ortho_parity")
             and n1.get("_ortho_nbr_parity") == n2.get("_ortho_nbr_parity")
         )

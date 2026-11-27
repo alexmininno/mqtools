@@ -1262,7 +1262,8 @@ def find_fugacity_mapping(
             if diff_id == 0 or sp.expand(sp.posify(diff_id)[0]) == 0:
                 return id_map
         except (TypeError, ValueError, AttributeError, ZeroDivisionError):
-            pass
+            # Symbolic cancellation failure falls through to exponent solver
+            diff_id = None
 
     def extract_exponents(
         expr: sp.Expr, fugacities: list[sp.Symbol]
@@ -1961,8 +1962,7 @@ class AlgebraMatch(dict):
         """
         disp_map = self.mapping if self.mapping else self.inverse_map
         map_items = ", ".join(
-            f"{sp.latex(k)} \\mapsto {sp.latex(v)}"
-            for k, v in disp_map.items()
+            f"{sp.latex(k)} \\mapsto {sp.latex(v)}" for k, v in disp_map.items()
         )
         map_lbl = (
             r"\text{specialization}: "
@@ -3585,7 +3585,8 @@ def identify_algebra(
                                 AttributeError,
                                 IndexError,
                             ):
-                                pass
+                                # Non-matching branch projection; try next node
+                                match_res = None
 
                 if k < r_h:
                     if depth >= 4 and len(path) <= 3:
@@ -3617,7 +3618,8 @@ def identify_algebra(
                         TypeError,
                         AttributeError,
                     ):
-                        pass
+                        # Unsupported composite branching node; skip children
+                        branchings = []
 
     # Depth 4: Partial unrefinements / fugacity identifications
     if depth >= 4 and (return_all or not successful_matches):
@@ -3704,7 +3706,7 @@ def identify_algebra(
                     TypeError,
                     AttributeError,
                 ):
-                    pass
+                    continue
 
         for g_alg, curr_alg, p_acc, _path in depth4_queue:
             r_h = rank_of(curr_alg)
@@ -3735,7 +3737,7 @@ def identify_algebra(
                 AttributeError,
                 ZeroDivisionError,
             ):
-                pass
+                continue
 
         depth4_candidates.sort(
             key=lambda item: (0 if item[2] == item[3] else 1, -len(item[1]))
@@ -3789,7 +3791,8 @@ def identify_algebra(
                             ZeroDivisionError,
                             OverflowError,
                         ):
-                            pass
+                            # Fast numeric filter overflowed; fall back to SymPy
+                            num_vals = []
 
                     sym_vals = [it[0] for it in p_items]
                     map_symbols = set().union(
@@ -3829,8 +3832,7 @@ def identify_algebra(
                                 if y_vars_cand[i] in cand_syms
                             ]
                             active_spec_map = {
-                                v_t: spec_map[v_t]
-                                for v_t in active_target_vars
+                                v_t: spec_map[v_t] for v_t in active_target_vars
                             }
                             fwd_map: dict = {}
                             if len(vars_source_found) == r_active:
@@ -3901,7 +3903,7 @@ def identify_algebra(
                         AttributeError,
                         ZeroDivisionError,
                     ):
-                        pass
+                        continue
             if (
                 not return_all
                 and matched_this_cand

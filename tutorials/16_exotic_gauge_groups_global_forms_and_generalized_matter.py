@@ -306,11 +306,11 @@ hs_hb_g2_ref  # noqa: B018
 # %% [markdown]
 # ## 8. Fixed-Charge $\mathrm{U}(1)$ Ungauging and Linear Lattice Constraints
 #
-# Setting `ungauge_mode="fixed-charge"` on a decoupling node $u_0$ keeps all
-# $r_{u_0}$ Cartan fluxes free in the Weyl chamber while enforcing vanishing
-# trace and restoring the $\mathrm{U}(1)$ Casimir factor $(1 - t^2)$. More
-# general linear determinant constraints (`arXiv:2610.37766`, Section 3.3)
-# restrict the magnetic flux lattice to the hyperplane
+# Setting `ungauge_mode="fixed-charge"` on a decoupling node $u_0$ requires
+# $0 \in m_{u_0}$ across the sorted Weyl chamber while stripping the overall
+# $\mathrm{U}(1)$ Casimir factor $(1 - t)^{-1}$. More general linear
+# determinant constraints (`arXiv:2610.37766`, Section 3.3) restrict the
+# magnetic flux lattice to the hyperplane
 # $$
 # \sum_{k} c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \tag{8}
 # $$
@@ -400,15 +400,11 @@ cb_tso6_spin = q_tso6.coulomb_hs(
 
 q_tri_sym = mq.Quiver(
     ["U(1)", "U(1)", "[U(2)]"],
-    [],
-    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}],
+    [(0, 2, 1), (1, 2, 1)],
+    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 1, "charges": [1, 1, -1]}],
 )
-cb_tri_w = q_tri_sym.wreathed_hs(
-    "Z2", branch="coulomb", order=3, decoupling_node=False, warn=False
-)
-hb_tri_w = q_tri_sym.wreathed_hs(
-    "Z2", branch="higgs", order=3, decoupling_node=False, warn=False
-)
+cb_tri_w = q_tri_sym.wreathed_hs("Z2", branch="coulomb", order=3)
+hb_tri_w = q_tri_sym.wreathed_hs("Z2", branch="higgs", order=3)
 
 print("Diagonal Z2 on SO(2)xSO(2)  :", cb_diag_c.to_list())
 print("T[SO(6)] mirror Spin gauging:", cb_tso6_spin.to_list())

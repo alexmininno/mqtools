@@ -1237,7 +1237,7 @@ class BranchingEngine:
                     special_branchings.append((canon_t, matrix_bourbaki))
             except ValueError:
                 # Skip invalid classical rank specializations
-                pass
+                continue
 
         return special_branchings
 
@@ -1859,8 +1859,6 @@ class BranchingEngine:
                             col_j : col_j + comp_r,
                         ] = np.eye(comp_r, dtype=int)
                         target_row += comp_r
-                    elif k == j:
-                        pass
 
                     origin_col += comp_r
 

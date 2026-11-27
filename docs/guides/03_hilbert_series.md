@@ -156,23 +156,23 @@ Unrefined check at O(t^1)   : 15
 
 In an unframed unitary quiver (where every vertex is a gauge node), the diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \prod_i \mathrm{U}(N_i)$ acts with zero charge on all bifundamental hypermultiplets and must be decoupled so the monopole sum converges.
 
-### 4.1 Short-Root vs. Long-Root Ungauging on $C_2^{(1)}$
+### 4.1 Long-Root vs. Short-Root Ungauging on $C_2^{(1)}$
 
-By default (`decoupling_node=None`), `mqtools` selects a gauge node of minimal rank (such as $\mathfrak{u}(1)$) and fixes its magnetic flux to zero. On non-simply-laced quivers such as affine $C_2^{(1)}$ ($\mathfrak{u}(1)_0 \Rightarrow \mathfrak{u}(2)_1 \Leftarrow \mathfrak{u}(1)_2$), ungauging a short $\mathfrak{u}(1)$ node yields $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ ($\dim_{\mathbb{C}} = 4$, adjoint dimension $10$), whereas ungauging the middle $\mathfrak{u}(2)$ node fixes one of its two fluxes to zero.
+By default (`decoupling_node=None`), `mqtools` selects a primitive long $\mathfrak{u}(N)$ node ($\lvert L_u \rvert = 1$) per unframed unitary component, preferring the optimal cut-vertex and highest rank, and fixes a Cartan flux coordinate to zero. On non-simply-laced quivers such as affine $C_2^{(1)}$ ($\mathfrak{u}(1)_0 \Rightarrow \mathfrak{u}(2)_1 \Leftarrow \mathfrak{u}(1)_2$), ungauging a long $\mathfrak{u}(1)$ node (`0` or `2`) yields $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ ($\dim_{\mathbb{C}} = 4$, adjoint dimension $10$), whereas ungauging the short middle $\mathfrak{u}(2)$ node (`1`) yields the $\mathbb{Z}_2$ quotient series.
 
 ```python
 import mqtools as mq
 
 q_c2 = mq.affine_dynkin_quiver("C2", k=1)
-hs_short = q_c2.coulomb_hs(order=3, decoupling_node=0)
-hs_long = q_c2.coulomb_hs(order=3, decoupling_node=1)
-print("Ungauge node 0 (short U(1)):", hs_short)
-print("Ungauge node 1 (long U(2)) :", hs_long)
+hs_long = q_c2.coulomb_hs(order=3, decoupling_node=0)
+hs_short = q_c2.coulomb_hs(order=3, decoupling_node=1)
+print("Ungauge node 0 (long U(1)) :", hs_long)
+print("Ungauge node 1 (short U(2)):", hs_short)
 ```
 
 ```text
-Ungauge node 0 (short U(1)): 1 + 10*t + 35*t**2 + 84*t**3
-Ungauge node 1 (long U(2)) : 1 + 6*t + 19*t**2 + 44*t**3
+Ungauge node 0 (long U(1)) : 1 + 10*t + 35*t**2 + 84*t**3
+Ungauge node 1 (short U(2)): 1 + 6*t + 19*t**2 + 44*t**3
 ```
 
 ---

@@ -89,8 +89,10 @@ D4^(1) hub & leaf decoupling match: True True
 When a gauge graph contains an articulation vertex $v_0$, `mqtools` decomposes the monopole sum over the cut-vertex flux $m_{v_0}$ into independent branch partition functions $\mathcal{Z}_b(t; m_{v_0})$ according to
 
 $$
-\mathrm{HS}_{\mathcal{C}}(Q; t) = \sum_{m_{v_0} \in \Gamma_{v_0} / \mathcal{W}_{v_0}} t^{-\Delta_{\text{vec}}(m_{v_0})}\, P_{G_{v_0}}(t; m_{v_0}) \prod_{b=1}^{B} \mathcal{Z}_b(t; m_{v_0}) \, . \tag{3}
+\mathrm{HS}_{\mathcal{C}}(Q; t) = \sum_{m_{v_0} \in \Gamma_{v_0} / \mathcal{W}_{v_0}} t^{\Delta_{\text{loc}}(v_0; m_{v_0})}\, P_{G_{v_0}}(t; m_{v_0}) \prod_{b=1}^{B} \mathcal{Z}_b(t; m_{v_0}) \, , \tag{3}
 $$
+
+where $\Delta_{\text{loc}}(v_0; m_{v_0})$ collects the vector-multiplet root contribution together with any fundamental flavor or tensor self-loop matter localized at $v_0$.
 
 ### 2.1 Cut-Vertex Parity Between Parallel DP & Parallel DFS (`force_dfs`)
 

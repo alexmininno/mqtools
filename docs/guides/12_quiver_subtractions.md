@@ -266,7 +266,7 @@ print(
 ```
 
 ```text
-Framed T[SO(8)] quotients: ['SU(2)', 'SU(3)']
+Framed T[SO(8)] quotients: ['SU(2)']
 T[SO(8)] /// SU(2): dim_CB 12 -> 9 (delta=3)
 ```
 

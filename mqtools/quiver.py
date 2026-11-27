@@ -7,6 +7,8 @@ space dimensions, balance vectors, unframing operations, and visual rendering.
 from __future__ import annotations
 
 import copy
+import functools
+import inspect
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -14,7 +16,181 @@ from typing import Any
 import networkx as nx
 
 # Re-export QuiverNode and CoreQuiver functionality
+from . import analysis, physics, plotting, utils
 from .core import CoreQuiver, QuiverNode
+
+
+def _quiver_hs_dispatch(mode: str) -> Any:
+    """Forward only caller-supplied arguments from `Quiver.*_hs` methods.
+
+    Preserves the decorated method's exact `inspect.signature` via
+    `functools.wraps` so `self.hs_kwargs` populates omitted defaults without
+    being shadowed by method-level default parameter values.
+
+    Args:
+        mode (str): Dispatch target (`"hilbert_series"`, `"coulomb_hs"`,
+            `"higgs_hs"`, or `"wreathed_hs"`).
+
+    Returns:
+        Any: Method decorator preserving `inspect.signature`.
+    """
+
+    def _decorator(fn: Any) -> Any:
+        """Wrap `Quiver` method `fn` for signature-preserving dispatch.
+
+        Args:
+            fn (Any): Public `Quiver` Hilbert series method stub.
+
+        Returns:
+            Any: Wrapped method forwarding explicit caller arguments.
+        """
+        sig = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        def _wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
+            """Bind explicit arguments on `self` and dispatch to engine.
+
+            Args:
+                self (Any): `Quiver` instance.
+                *args (Any): Positional arguments passed by the caller.
+                **kwargs (Any): Keyword arguments passed by the caller.
+
+            Returns:
+                Any: Evaluated Hilbert series or coefficient list.
+
+            Raises:
+                ValueError: If an unrecognized `branch` selector is passed to
+                    `wreathed_hs`.
+            """
+            bound = sig.bind_partial(self, *args, **kwargs)
+            call_kw = dict(bound.arguments)
+            call_kw.pop("self", None)
+            extra_kw = dict(call_kw.pop("kwargs", {}))
+            call_kw.update(extra_kw)
+
+            if mode == "hilbert_series":
+                from .hilbert_series.core import hilbert_series as _hs
+
+                return _hs(self, **call_kw)
+
+            if mode in ("coulomb_hs", "higgs_hs"):
+                if (
+                    "wreathing" in call_kw
+                    or "wreath_group" in call_kw
+                    or "subgroup" in call_kw
+                ):
+                    grp = call_kw.pop(
+                        "subgroup",
+                        call_kw.pop(
+                            "wreathing", call_kw.pop("wreath_group", None)
+                        ),
+                    )
+                    call_kw.setdefault("group", grp)
+                if mode == "coulomb_hs":
+                    from .hilbert_series.branches.coulomb import (
+                        hilbert_series_coulomb_branch,
+                    )
+
+                    return hilbert_series_coulomb_branch(self, **call_kw)
+                from .hilbert_series.branches.higgs import (
+                    hilbert_series_higgs_branch,
+                )
+
+                return hilbert_series_higgs_branch(self, **call_kw)
+
+            if (
+                "group" in call_kw
+                and isinstance(call_kw["group"], (int, float))
+                and not isinstance(call_kw["group"], bool)
+            ):
+                pos_ord = call_kw.pop("group")
+                prev_ord = call_kw.get("order")
+                call_kw["order"] = pos_ord
+                if prev_ord is not None and not (
+                    isinstance(prev_ord, (int, float)) and prev_ord == 10
+                ):
+                    call_kw["group"] = prev_ord
+
+            if "subgroup" in call_kw and call_kw.get("group") is None:
+                sub_g = call_kw.pop("subgroup")
+                if sub_g is not None:
+                    call_kw["group"] = sub_g
+            if "wreathing" in call_kw or "wreath_group" in call_kw:
+                w_kw = call_kw.pop(
+                    "wreathing", call_kw.pop("wreath_group", None)
+                )
+                if call_kw.get("group") is None:
+                    call_kw["group"] = w_kw
+
+            q_kw = getattr(self, "hs_kwargs", None) or {}
+            b_raw = call_kw.pop("branch", q_kw.get("branch", "coulomb"))
+            b_str = str(b_raw).strip().lower()
+
+            if b_str in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
+                from .hilbert_series.branches.higgs import (
+                    hilbert_series_higgs_branch_wreathed,
+                )
+
+                if "order" in call_kw and call_kw["order"] is not None:
+                    call_kw["order"] = int(call_kw["order"])
+                return hilbert_series_higgs_branch_wreathed(self, **call_kw)
+
+            if b_str in ("both", "all", "wreathed_both", "wreathed_all"):
+                from .hilbert_series.branches.coulomb import (
+                    hilbert_series_coulomb_branch_wreathed,
+                )
+                from .hilbert_series.branches.higgs import (
+                    hilbert_series_higgs_branch_wreathed,
+                )
+
+                cb_kw = {
+                    k: v
+                    for k, v in call_kw.items()
+                    if k not in ("max_terms", "verbose", "slansky")
+                }
+                hb_kw = {
+                    k: v
+                    for k, v in call_kw.items()
+                    if k
+                    not in (
+                        "max_flux",
+                        "dp_width_threshold",
+                        "dp_state_threshold",
+                        "num_cpus",
+                        "force_dfs",
+                        "half_integer",
+                        "parity",
+                        "discrete_theta",
+                    )
+                }
+                if "order" in hb_kw and hb_kw["order"] is not None:
+                    hb_kw["order"] = int(hb_kw["order"])
+                return (
+                    hilbert_series_coulomb_branch_wreathed(self, **cb_kw),
+                    hilbert_series_higgs_branch_wreathed(self, **hb_kw),
+                )
+
+            if b_str in (
+                "coulomb",
+                "cb",
+                "wreathed",
+                "wreathed_coulomb",
+                "wreathed_cb",
+            ):
+                from .hilbert_series.branches.coulomb import (
+                    hilbert_series_coulomb_branch_wreathed,
+                )
+
+                return hilbert_series_coulomb_branch_wreathed(self, **call_kw)
+
+            raise ValueError(
+                f"Unknown branch={b_raw!r} for wreathed_hs; expected "
+                "'coulomb', 'higgs', or 'both'."
+            )
+
+        return _wrapped
+
+    return _decorator
 
 
 class _CallableInt(int):
@@ -1114,7 +1290,18 @@ class Quiver(CoreQuiver):
             list[Quiver]: Connected component `Quiver` instances ordered by
             their smallest original vertex index.
         """
+        raw_empty_fhs = self.graph.graph.get("_empty_branch_free_hypers")
+        empty_fhs = (
+            [int(x) for x in raw_empty_fhs if int(x) > 0]
+            if isinstance(raw_empty_fhs, list)
+            else []
+        )
         if self.n == 0:
+            if empty_fhs:
+                return [
+                    Quiver([], graph_type=self.graph_type, free_hypers=fh)
+                    for fh in empty_fhs
+                ]
             return []
 
         aux_g = nx.Graph()
@@ -1130,7 +1317,7 @@ class Quiver(CoreQuiver):
             (sorted(comp) for comp in nx.connected_components(aux_g)),
             key=lambda c: c[0],
         )
-        if len(comps) == 1:
+        if len(comps) == 1 and not empty_fhs:
             return [self.copy()]
 
         comp_fh_map = self.graph.graph.get("_component_free_hypers")
@@ -1160,7 +1347,8 @@ class Quiver(CoreQuiver):
             if has_comp_fh:
                 c_fh = int(comp_fh_map.get(comp[0], 0))
             else:
-                c_fh = int(self.free_hypers) if comp_idx == 0 else 0
+                rem_fh = max(0, int(self.free_hypers) - sum(empty_fhs))
+                c_fh = rem_fh if comp_idx == 0 else 0
             out.append(
                 Quiver(
                     c_nodes,
@@ -1170,6 +1358,8 @@ class Quiver(CoreQuiver):
                     free_hypers=c_fh,
                 )
             )
+        for fh in empty_fhs:
+            out.append(Quiver([], graph_type=self.graph_type, free_hypers=fh))
         return out
 
     def drop_zeros(self, inplace: bool = True) -> Quiver:
@@ -1815,6 +2005,7 @@ class Quiver(CoreQuiver):
 
         return _canon_edges(self) == _canon_edges(other)
 
+    @_quiver_hs_dispatch("hilbert_series")
     def hilbert_series(
         self,
         branch: str = "coulomb",
@@ -1843,17 +2034,9 @@ class Quiver(CoreQuiver):
             Any: Evaluated Hilbert series (`SeriesResult`, `list`, `tuple`,
             or `None` with a `UserWarning` when the Higgs branch is undefined).
         """
-        from .hilbert_series.core import hilbert_series as _hs
+        return (branch, order, refined, warn, kwargs)
 
-        return _hs(
-            self,
-            branch=branch,
-            order=order,
-            refined=refined,
-            warn=warn,
-            **kwargs,
-        )
-
+    @_quiver_hs_dispatch("coulomb_hs")
     def coulomb_hs(
         self,
         order: int | float = 10,
@@ -1880,26 +2063,9 @@ class Quiver(CoreQuiver):
         Returns:
             Any: Evaluated Coulomb branch Hilbert series.
         """
-        if (
-            "wreathing" in kwargs
-            or "wreath_group" in kwargs
-            or "subgroup" in kwargs
-        ):
-            kwargs = dict(kwargs)
-            group = kwargs.pop(
-                "subgroup",
-                kwargs.pop("wreathing", kwargs.pop("wreath_group", None)),
-            )
-            kwargs.setdefault("group", group)
+        return (order, refined, warn, kwargs)
 
-        from .hilbert_series.branches.coulomb import (
-            hilbert_series_coulomb_branch,
-        )
-
-        return hilbert_series_coulomb_branch(
-            self, order=order, refined=refined, warn=warn, **kwargs
-        )
-
+    @_quiver_hs_dispatch("higgs_hs")
     def higgs_hs(
         self,
         order: int = 10,
@@ -1927,24 +2093,9 @@ class Quiver(CoreQuiver):
             `list`), or `None` (with a `UserWarning`) if the quiver is
             non-Lagrangian or not completely Higgsed.
         """
-        if (
-            "wreathing" in kwargs
-            or "wreath_group" in kwargs
-            or "subgroup" in kwargs
-        ):
-            kwargs = dict(kwargs)
-            group = kwargs.pop(
-                "subgroup",
-                kwargs.pop("wreathing", kwargs.pop("wreath_group", None)),
-            )
-            kwargs.setdefault("group", group)
+        return (order, refined, warn, kwargs)
 
-        from .hilbert_series.branches.higgs import hilbert_series_higgs_branch
-
-        return hilbert_series_higgs_branch(
-            self, order=order, refined=refined, warn=warn, **kwargs
-        )
-
+    @_quiver_hs_dispatch("wreathed_hs")
     def wreathed_hs(
         self,
         group: Any = None,
@@ -1978,92 +2129,7 @@ class Quiver(CoreQuiver):
             Any: Evaluated wreathed Hilbert series (or a 2-tuple of Coulomb
             and Higgs wreathed series when `branch="both"`).
         """
-        if isinstance(group, (int, float)) and not isinstance(group, bool):
-            order, group = (
-                group,
-                (
-                    None
-                    if isinstance(order, (int, float)) and order == 10
-                    else order
-                ),
-            )
-        if subgroup is not None and group is None:
-            group = subgroup
-        if "wreathing" in kwargs or "wreath_group" in kwargs:
-            kwargs = dict(kwargs)
-            w_kw = kwargs.pop("wreathing", kwargs.pop("wreath_group", None))
-            if group is None:
-                group = w_kw
-
-        b = branch.strip().lower()
-        if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
-            from .hilbert_series.branches.higgs import (
-                hilbert_series_higgs_branch_wreathed,
-            )
-
-            return hilbert_series_higgs_branch_wreathed(
-                self,
-                order=int(order),
-                group=group,
-                refined=refined,
-                warn=warn,
-                **kwargs,
-            )
-        if b in ("both", "all"):
-            from .hilbert_series.branches.coulomb import (
-                hilbert_series_coulomb_branch_wreathed,
-            )
-            from .hilbert_series.branches.higgs import (
-                hilbert_series_higgs_branch_wreathed,
-            )
-
-            generators = kwargs.get("generators")
-            decoupling_node = kwargs.get("decoupling_node")
-            double_charge = kwargs.get("double_charge", False)
-            unrefine_nodes = kwargs.get("unrefine_nodes")
-            fugacities = kwargs.get("fugacities")
-            as_list = kwargs.get("as_list", False)
-            max_mem_gb = kwargs.get("max_mem_gb", 0.0)
-
-            hs_cb = hilbert_series_coulomb_branch_wreathed(
-                self,
-                order=order,
-                group=group,
-                refined=refined,
-                warn=warn,
-                **kwargs,
-            )
-            hs_hb = hilbert_series_higgs_branch_wreathed(
-                self,
-                order=int(order),
-                group=group,
-                generators=generators,
-                refined=refined,
-                unrefine_nodes=unrefine_nodes,
-                fugacities=fugacities,
-                as_list=as_list,
-                decoupling_node=decoupling_node,
-                double_charge=double_charge,
-                max_mem_gb=max_mem_gb,
-                ungauge_mode=kwargs.get("ungauge_mode", "standard"),
-                lattice_constraints=kwargs.get("lattice_constraints"),
-                discrete_gauging=kwargs.get("discrete_gauging"),
-                warn=warn,
-            )
-            return (hs_cb, hs_hb)
-
-        from .hilbert_series.branches.coulomb import (
-            hilbert_series_coulomb_branch_wreathed,
-        )
-
-        return hilbert_series_coulomb_branch_wreathed(
-            self,
-            order=order,
-            group=group,
-            refined=refined,
-            warn=warn,
-            **kwargs,
-        )
+        return (group, order, refined, branch, subgroup, warn, kwargs)
 
     def hasse_diagram(self, build: bool = True, **kwargs: Any) -> Any:
         """Construct (and optionally build) the HasseDiagram of this quiver.
@@ -3244,6 +3310,3 @@ def add_matter(
         traceless=traceless,
         flavor_algebra=flavor_algebra,
     )
-
-
-from . import analysis, physics, plotting, utils  # noqa: E402

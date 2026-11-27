@@ -236,47 +236,7 @@ class HasseDiagram(BaseDiagram):
                 "allow_bad_quivers=True to build a Hasse diagram from a bad "
                 "quiver."
             )
-        has_nsl = any(
-            u != v
-            and any(
-                abs(qu) != 1 or abs(qv) != 1
-                for _, qu, qv in _unpack_edge_channels(
-                    d.get("weight", 1),
-                    u,
-                    v,
-                    root_quiver.graph.nodes[u]["data"].is_flavor,
-                    root_quiver.graph.nodes[v]["data"].is_flavor,
-                )
-            )
-            for u, v, d in root_quiver.graph.edges(data=True)
-        )
-        has_int_multiedge = any(
-            u != v
-            and isinstance(d.get("weight", 1), int)
-            and not isinstance(d.get("weight", 1), bool)
-            and d.get("weight", 1) >= 3
-            for u, v, d in root_quiver.graph.edges(data=True)
-        )
-
-        if include_kleinian is None:
-            use_kleinian = (
-                not root_is_os
-                and self.quiver.graph_type == "A"
-                and (bool(self.quiver.flavor_nodes) or has_int_multiedge)
-            )
-        else:
-            use_kleinian = bool(include_kleinian)
-
-        if (
-            algebra is None
-            and use_kleinian
-            and not root_is_os
-            and self.quiver.graph_type == "A"
-            and not has_nsl
-        ):
-            eff_kp_algebra: str | list[str] | None = ["A", "D", "E"]
-        else:
-            eff_kp_algebra = algebra
+        root_has_flavors = bool(self.quiver.flavor_nodes)
 
         if allowed_transitions is None:
             transitions = ["kraft_procesi"]
@@ -322,11 +282,53 @@ class HasseDiagram(BaseDiagram):
                 and current_id not in kp_processed
             ):
                 kp_processed.add(current_id)
+                curr_is_os = current_quiver.graph_type == "OS" or any(
+                    n.algebra in ("SO", "USp") for n in current_quiver.nodes
+                )
+                curr_has_nsl = any(
+                    u != v
+                    and any(
+                        abs(qu) != 1 or abs(qv) != 1
+                        for _, qu, qv in _unpack_edge_channels(
+                            d.get("weight", 1),
+                            u,
+                            v,
+                            current_quiver.graph.nodes[u]["data"].is_flavor,
+                            current_quiver.graph.nodes[v]["data"].is_flavor,
+                        )
+                    )
+                    for u, v, d in current_quiver.graph.edges(data=True)
+                )
+                curr_has_int_multiedge = any(
+                    u != v
+                    and isinstance(d.get("weight", 1), int)
+                    and not isinstance(d.get("weight", 1), bool)
+                    and d.get("weight", 1) >= 3
+                    for u, v, d in current_quiver.graph.edges(data=True)
+                )
+                if include_kleinian is None:
+                    curr_use_kleinian = not curr_is_os and (
+                        (current_quiver.graph_type == "A" and root_has_flavors)
+                        or curr_has_int_multiedge
+                    )
+                else:
+                    curr_use_kleinian = bool(include_kleinian)
+
+                if (
+                    algebra is None
+                    and curr_use_kleinian
+                    and not curr_is_os
+                    and not curr_has_nsl
+                ):
+                    curr_kp_algebra: str | list[str] | None = ["A", "D", "E"]
+                else:
+                    curr_kp_algebra = algebra
+
                 sub_tool = QuiverSubtraction(current_quiver)
                 for name, sub, template in sub_tool.find_subtractions(
                     rank_limit=rank_limit,
-                    algebra=eff_kp_algebra,
-                    include_kleinian=use_kleinian,
+                    algebra=curr_kp_algebra,
+                    include_kleinian=curr_use_kleinian,
                     allow_bad_quivers=allow_bad_quivers,
                 ):
                     result_quiver = sub_tool.apply_subtraction(
@@ -743,7 +745,8 @@ class HasseDiagram(BaseDiagram):
                 if path_labels:
                     spines["Main KP Branch"] = path_labels
             except nx.NetworkXUnfeasible:
-                pass
+                # Guard against non-DAG subgraphs when extracting main spine
+                longest_trunk = []
 
         # 2. Paths for each Quotient branch (dashed or dual-mode edges)
         dashed_edges = [
@@ -757,8 +760,6 @@ class HasseDiagram(BaseDiagram):
                 or d.get("types", ["Unknown"])
                 or ["Unknown"]
             )
-            branch_reachable = nx.descendants(self.graph, v) | {v}
-            branch_dag = self.graph.subgraph(branch_reachable)
 
             try:
                 try:
@@ -773,15 +774,43 @@ class HasseDiagram(BaseDiagram):
                         )
                         root_to_u_labels.append(kp_lbls[0])
                 except (nx.NetworkXNoPath, nx.NodeNotFound):
-                    root_to_u_labels = []
+                    try:
+                        path_to_u = nx.shortest_path(self.graph, main_root, u)
+                        root_to_u_labels = []
+                        for i in range(len(path_to_u) - 1):
+                            e_data = self.graph.get_edge_data(
+                                path_to_u[i], path_to_u[i + 1]
+                            )
+                            step_lbls = (
+                                e_data.get("kp_types")
+                                or e_data.get("quotient_types")
+                                or e_data.get("types", [""])
+                            )
+                            root_to_u_labels.append(step_lbls[0])
+                    except (nx.NetworkXNoPath, nx.NodeNotFound):
+                        root_to_u_labels = []
 
-                longest_path = nx.dag_longest_path(branch_dag)
+                if v in trunk_dag and trunk_dag.out_degree(v) > 0:
+                    kp_reachable = nx.descendants(trunk_dag, v) | {v}
+                    tail_dag = trunk_dag.subgraph(kp_reachable)
+                    longest_path = nx.dag_longest_path(tail_dag)
+                elif self.graph.out_degree(v) == 0:
+                    longest_path = [v]
+                else:
+                    branch_reachable = nx.descendants(self.graph, v) | {v}
+                    branch_dag = self.graph.subgraph(branch_reachable)
+                    longest_path = nx.dag_longest_path(branch_dag)
+
                 tail_labels = []
                 for i in range(len(longest_path) - 1):
                     e_data = self.graph.get_edge_data(
                         longest_path[i], longest_path[i + 1]
                     )
-                    t_lbls = e_data.get("kp_types") or e_data.get("types", [""])
+                    t_lbls = (
+                        e_data.get("kp_types")
+                        or e_data.get("quotient_types")
+                        or e_data.get("types", [""])
+                    )
                     tail_labels.append(t_lbls[0])
 
                 for branch_name in branch_types:

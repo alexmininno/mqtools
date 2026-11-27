@@ -462,18 +462,13 @@ def _draw_self_loop(
         if len(channels) == 1:
             m0, q0, r0, tr0 = channels[0]
             is_plain_default = (
-                m0 == 1
-                and abs(q0) == 1
-                and not tr0
-                and r0 is None
+                m0 == 1 and abs(q0) == 1 and not tr0 and r0 is None
             )
             if not is_plain_default:
                 if r0 is None and abs(q0) == 1:
                     w_str = str(m0)
                 elif r0 is None:
-                    w_str = (
-                        f"{m0}x({q0},{q0})" if m0 > 1 else f"{q0},{q0}"
-                    )
+                    w_str = f"{m0}x({q0},{q0})" if m0 > 1 else f"{q0},{q0}"
                 else:
                     sr0 = short_map.get(r0, r0)
                     if tr0:

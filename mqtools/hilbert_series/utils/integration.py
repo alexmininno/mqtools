@@ -19,6 +19,7 @@ import itertools
 import math
 import re
 from collections import Counter
+from operator import add, neg
 from typing import Any
 
 import sympy as sp
@@ -108,8 +109,12 @@ def _get_binary_polyhedral_classes(
         for k in range(1, n):
             theta = cmath.pi * k / n
             classes.append((2, [cmath.exp(1j * theta), cmath.exp(-1j * theta)]))
-        classes.append((n, [1j, -1j]))
-        classes.append((n, [1j, -1j]))
+        if n == 1:
+            classes.append((1, [1j, -1j]))
+            classes.append((1, [-1j, 1j]))
+        else:
+            classes.append((n, [1j, -1j]))
+            classes.append((n, [1j, -1j]))
         return classes
 
     s_up = s.upper()
@@ -230,6 +235,8 @@ def _parse_single_lie_factor(token: str) -> list[str]:
     m_u = re.fullmatch(r"[Uu]\((\d+)\)|[Uu](\d+)", t)
     if m_u:
         n = int(m_u.group(1) or m_u.group(2))
+        if n < 1:
+            raise ValueError(f"Unitary group dimension must be >= 1: {t}")
         if n == 1:
             return ["U1"]
         return [f"A{n - 1}", "U1"]
@@ -237,8 +244,12 @@ def _parse_single_lie_factor(token: str) -> list[str]:
     m_su = re.fullmatch(r"(?:SU|su|SL|sl)\(?(\d+)\)?", t)
     if m_su:
         n = int(m_su.group(1))
-        if n <= 1:
-            return ["U1"]
+        if n < 1:
+            raise ValueError(
+                f"Special unitary group dimension must be >= 1: {t}"
+            )
+        if n == 1:
+            return ["A0"]
         return [f"A{n - 1}"]
 
     m_usp = re.fullmatch(r"(?:USp|usp|USP|Sp|sp)\(?(\d+)\)?", t)
@@ -317,17 +328,42 @@ def _clean_numeric(val: Any, tol: float = 1e-9) -> sp.Expr | int:
             return int(round(fval))
         return sp.Rational(str(round(fval, 8))).limit_denominator(10000)
 
-    val_s = sp.simplify(sp.sympify(val))
-    try:
-        cval = complex(val_s.evalf())
-        if abs(cval.imag) < tol and not val_s.free_symbols:
+    def _snap_closed_scalar(expr_val: sp.Basic) -> int | sp.Rational | None:
+        """Snap a symbol-free numeric SymPy scalar to `int` or `sp.Rational`.
+
+        Args:
+            expr_val (sp.Basic): Candidate SymPy expression with no free
+                symbols.
+
+        Returns:
+            int | sp.Rational | None: Exact rounded scalar if real within `tol`,
+            otherwise `None`.
+        """
+        if expr_val.free_symbols:
+            return None
+        try:
+            cval = complex(expr_val.evalf())
+        except (TypeError, ValueError, AttributeError):
+            return None
+        if abs(cval.imag) < tol:
             if abs(cval.real - round(cval.real)) < tol:
                 return int(round(cval.real))
             return sp.Rational(str(round(cval.real, 8))).limit_denominator(
                 10000
             )
-    except (TypeError, ValueError, AttributeError):
-        pass
+        return None
+
+    val_sym = sp.sympify(val)
+    if isinstance(val_sym, sp.Basic):
+        snapped = _snap_closed_scalar(val_sym)
+        if snapped is not None:
+            return snapped
+
+    val_s = sp.simplify(val_sym)
+    if isinstance(val_s, sp.Basic):
+        snapped_s = _snap_closed_scalar(val_s)
+        if snapped_s is not None:
+            return snapped_s
     return val_s
 
 
@@ -452,6 +488,8 @@ def integrate_series(
             if `conjugacy_classes` or `irrep_chi` is malformed, or if the
             supplied fugacity count does not match the group rank.
     """
+    from ..result import _taylor_expand_rational
+
     if hasattr(series, "to_sympy") and not isinstance(
         series, (SeriesResult, sp.Expr)
     ):
@@ -465,6 +503,25 @@ def integrate_series(
             series if isinstance(series, SeriesResult) else SeriesResult(series)
         )
     g_var = _resolve_grading_var(sr, grading_var)
+    was_rational_t = (
+        sr.expr.has(g_var) and _extract_ascending_terms(sr.expr, g_var) is None
+    )
+
+    def _get_expanded_terms() -> list[tuple[Any, sp.Expr]]:
+        """Extract ascending `g_var` terms, Taylor-expanding rational inputs.
+
+        Returns:
+            list[tuple[Any, sp.Expr]]: Sorted `(degree, coeff)` pairs.
+        """
+        t_list = _extract_ascending_terms(sr.expr, g_var)
+        if t_list is None:
+            if sr.expr.has(g_var):
+                eff_o = sr.order if sr.order is not None else 10
+                exp_e = _taylor_expand_rational(sr.expr, g_var, order=eff_o)
+                t_list = _extract_ascending_terms(exp_e, g_var)
+            if t_list is None:
+                t_list = [(0, sr.expr)]
+        return t_list
 
     # Resolve integer node index in fugacities if present on SeriesResult
     if isinstance(fugacities, int) and fugacities in sr.node_fugacities:
@@ -514,9 +571,7 @@ def integrate_series(
             )
 
         total_order_group = sum(int(sz) for sz, _ in fin_classes)
-        terms = _extract_ascending_terms(sr.expr, g_var)
-        if terms is None:
-            terms = [(0, sr.expr)]
+        terms = _get_expanded_terms()
 
         rep_mode = representation.strip().lower()
         new_series_expr = sp.Integer(0)
@@ -559,7 +614,10 @@ def integrate_series(
             if avg_coeff != 0:
                 new_series_expr += avg_coeff * (g_var**deg)
 
-        return sr._clone(new_series_expr)
+        eff_clone_ord = (
+            10 if (was_rational_t and sr.order is None) else sr.order
+        )
+        return sr._clone(new_series_expr, order=eff_clone_ord)
 
     if group is None:
         raise ValueError(
@@ -573,6 +631,7 @@ def integrate_series(
     cyclic_orders = _parse_abelian_discrete(group)
     if cyclic_orders is not None:
         k_factors = len(cyclic_orders)
+        rep_mode_ab = representation.strip().lower()
         if fugacities is None:
             free_non_t = _resolve_symbol_list(sr, None, g_var)
             if len(free_non_t) == k_factors:
@@ -583,6 +642,8 @@ def integrate_series(
                 ]
                 if len(w_matches) == 1:
                     target_vars = w_matches
+                elif rep_mode_ab == "fundamental" and len(free_non_t) == 2:
+                    target_vars = free_non_t
                 else:
                     raise ValueError(
                         f"Cannot uniquely auto-detect 1 discrete fugacity from "
@@ -594,11 +655,21 @@ def integrate_series(
                     f"but found {free_non_t}. Pass 'fugacities' explicitly."
                 )
         else:
+            exp_rk_ab = (
+                None
+                if (k_factors == 1 and rep_mode_ab == "fundamental")
+                else k_factors
+            )
             target_vars = _resolve_symbol_list(
-                sr, fugacities, g_var, expected_rank=k_factors
+                sr, fugacities, g_var, expected_rank=exp_rk_ab
             )
 
-        if len(target_vars) != k_factors:
+        is_su2_fund_ab = (
+            k_factors == 1
+            and rep_mode_ab == "fundamental"
+            and len(target_vars) == 2
+        )
+        if len(target_vars) != k_factors and not is_su2_fund_ab:
             raise ValueError(
                 f"Group '{group}' has {k_factors} cyclic factors, but "
                 f"{len(target_vars)} fugacities were supplied: {target_vars}."
@@ -619,23 +690,50 @@ def integrate_series(
                     [cmath.exp(2j * cmath.pi * j / n_ord) for j in range(n_ord)]
                 )
 
-        terms = _extract_ascending_terms(sr.expr, g_var)
-        if terms is None:
-            terms = [(0, sr.expr)]
+        if irrep_chi is not None and len(irrep_chi) != total_group_size:
+            raise ValueError(
+                f"Length of irrep_chi ({len(irrep_chi)}) must match abelian "
+                f"group order ({total_group_size})."
+            )
+
+        terms = _get_expanded_terms()
 
         new_series_expr = sp.Integer(0)
         for deg, coeff in terms:
             if coeff == 0:
                 continue
             acc = sp.Integer(0)
-            for root_tuple in itertools.product(*root_grids):
-                sub_map = dict(zip(target_vars, root_tuple, strict=False))
-                acc += coeff.subs(sub_map)
+            for elem_idx, root_tuple in enumerate(
+                itertools.product(*root_grids)
+            ):
+                chi_ab = (
+                    sp.conjugate(sp.sympify(irrep_chi[elem_idx]))
+                    if irrep_chi is not None
+                    else 1
+                )
+                if is_su2_fund_ab:
+                    w_val = root_tuple[0]
+                    w_inv = (
+                        -sp.I
+                        if w_val == sp.I
+                        else sp.I
+                        if w_val == -sp.I
+                        else w_val.conjugate()
+                        if isinstance(w_val, complex)
+                        else 1 / w_val
+                    )
+                    sub_map = {target_vars[0]: w_val, target_vars[1]: w_inv}
+                else:
+                    sub_map = dict(zip(target_vars, root_tuple, strict=False))
+                acc += chi_ab * coeff.subs(sub_map)
             avg_c = _clean_numeric(acc / total_group_size)
             if avg_c != 0:
                 new_series_expr += avg_c * (g_var**deg)
 
-        return sr._clone(new_series_expr)
+        eff_clone_ord = (
+            10 if (was_rational_t and sr.order is None) else sr.order
+        )
+        return sr._clone(new_series_expr, order=eff_clone_ord)
 
     # ------------------------------------------------------------------
     # Case 1: Continuous Lie Groups / Algebras (Molien--Weyl Integral)
@@ -660,9 +758,13 @@ def integrate_series(
             f"{len(target_vars)} fugacities were provided: {target_vars}."
         )
 
-    # Build Haar measure and (if requested) N=4 vector multiplet factor
-    haar_poly = sp.Integer(1)
-    all_root_monomials: list[sp.Expr] = []
+    var_to_idx = {v: i for i, v in enumerate(target_vars)}
+    name_to_idx = {v.name: i for i, v in enumerate(target_vars)}
+    n_targets = len(target_vars)
+
+    # Build sparse Haar measure and (if requested) N=4 vector multiplet factor
+    haar_map: dict[tuple[int, ...], int] = {(0,) * n_targets: 1}
+    all_root_exps: list[tuple[int, ...]] = []
     var_offset = 0
     for f_alg, r_f in zip(factors, factor_ranks, strict=False):
         sub_vars = target_vars[var_offset : var_offset + r_f]
@@ -676,35 +778,30 @@ def integrate_series(
                 tuple(dynkin_bourbaki_to_slansky(f_alg, tuple(r)))
                 for r in pos_roots
             ]
-        neg_roots = [tuple(-x for x in r) for r in pos_roots]
         pos_monos = star_product(pos_roots, sub_vars)
-        neg_monos = star_product(neg_roots, sub_vars)
         for m_pos in pos_monos:
-            haar_poly *= 1 - m_pos
-        all_root_monomials.extend(pos_monos)
-        all_root_monomials.extend(neg_monos)
+            p_dict = m_pos.as_powers_dict()
+            r_exp = [0] * n_targets
+            for sym_b, exp_v in p_dict.items():
+                if sym_b in var_to_idx:
+                    r_exp[var_to_idx[sym_b]] += int(exp_v)
+            r_tup = tuple(r_exp)
+            neg_tup = tuple(-x for x in r_tup)
+            all_root_exps.append(r_tup)
+            all_root_exps.append(neg_tup)
+            next_haar = dict(haar_map)
+            for k_h, v_h in haar_map.items():
+                k2 = tuple(map(add, k_h, r_tup))
+                nv = next_haar.get(k2, 0) - v_h
+                if nv == 0:
+                    next_haar.pop(k2, None)
+                else:
+                    next_haar[k2] = nv
+            haar_map = next_haar
 
-    haar_poly = sp.expand(haar_poly)
-
-    max_order = sr.order
-    kernel_poly = haar_poly
-    if vector_factor:
-        p_exp = (
-            sp.Rational(str(vector_power))
-            if isinstance(vector_power, float)
-            else sp.sympify(vector_power)
-            if vector_power is not None
-            else (sp.Integer(2) if sr.double_charge else sp.Integer(1))
-        )
-        t_pow_term = g_var**p_exp
-        vec_poly = (1 - t_pow_term) ** total_rank
-        for root_mono in all_root_monomials:
-            vec_poly *= 1 - t_pow_term * root_mono
-        kernel_poly = sp.expand(haar_poly * sp.expand(vec_poly))
-
-    var_to_idx = {v: i for i, v in enumerate(target_vars)}
-    name_to_idx = {v.name: i for i, v in enumerate(target_vars)}
-    n_targets = len(target_vars)
+    max_order = (
+        10 if (was_rational_t and sr.order is None) else sr.order
+    )
 
     def _decompose_targets(
         poly_expr: sp.Expr,
@@ -758,20 +855,7 @@ def integrate_series(
                 out_map[key] = new_c
         return out_map
 
-    kernel_raw_terms = _extract_ascending_terms(kernel_poly, g_var)
-    if kernel_raw_terms is None:
-        kernel_raw_terms = [(0, kernel_poly)]
-    kernel_decomposed: list[tuple[Any, dict[tuple[int, ...], sp.Expr]]] = []
-    for k_deg, k_coeff in kernel_raw_terms:
-        if max_order is not None and float(k_deg) > float(max_order) + 1e-9:
-            continue
-        k_map = _decompose_targets(k_coeff)
-        if k_map:
-            kernel_decomposed.append((k_deg, k_map))
-
-    series_raw_terms = _extract_ascending_terms(sr.expr, g_var)
-    if series_raw_terms is None:
-        series_raw_terms = [(0, sr.expr)]
+    series_raw_terms = _get_expanded_terms()
     series_decomposed: list[tuple[Any, dict[tuple[int, ...], sp.Expr]]] = []
     for s_deg, s_coeff in series_raw_terms:
         if max_order is not None and float(s_deg) > float(max_order) + 1e-9:
@@ -780,21 +864,63 @@ def integrate_series(
         if s_map:
             series_decomposed.append((s_deg, s_map))
 
+    vec_decomposed: list[tuple[Any, dict[tuple[int, ...], int]]] = []
+    if not vector_factor:
+        vec_decomposed.append((sp.Integer(0), {(0,) * n_targets: 1}))
+    else:
+        p_exp = (
+            sp.Rational(str(vector_power))
+            if isinstance(vector_power, float)
+            else sp.sympify(vector_power)
+            if vector_power is not None
+            else (sp.Integer(2) if sr.double_charge else sp.Integer(1))
+        )
+        max_k_steps = (
+            int(math.floor(float(max_order) / float(p_exp) + 1e-9))
+            if max_order is not None
+            else total_rank + len(all_root_exps)
+        )
+        vec_maps: list[dict[tuple[int, ...], int]] = [
+            {} for _ in range(max_k_steps + 1)
+        ]
+        zero_r = (0,) * n_targets
+        vec_maps[0] = {zero_r: 1}
+        for r_tup in ([zero_r] * total_rank) + all_root_exps:
+            for k_s in range(max_k_steps, 0, -1):
+                src_m = vec_maps[k_s - 1]
+                if not src_m:
+                    continue
+                dst_m = vec_maps[k_s]
+                for k_e, v_e in src_m.items():
+                    k2 = tuple(map(add, k_e, r_tup))
+                    nv = dst_m.get(k2, 0) - v_e
+                    if nv == 0:
+                        dst_m.pop(k2, None)
+                    else:
+                        dst_m[k2] = nv
+        for k_s, v_map in enumerate(vec_maps):
+            if v_map:
+                deg_k = k_s * p_exp
+                if getattr(deg_k, "is_Integer", False):
+                    deg_k = int(deg_k)
+                vec_decomposed.append((deg_k, v_map))
+
+    neg_haar_map = {tuple(map(neg, k)): v for k, v in haar_map.items()}
     inv_by_deg: dict[Any, sp.Expr] = {}
     for s_deg, s_map in series_decomposed:
-        for k_deg, k_map in kernel_decomposed:
-            tot_deg = s_deg + k_deg
+        for v_deg, v_map in vec_decomposed:
+            tot_deg = s_deg + v_deg
             if (
                 max_order is not None
                 and float(tot_deg) > float(max_order) + 1e-9
             ):
                 continue
             pair_sum = sp.Integer(0)
-            for f_exp, k_val in k_map.items():
-                neg_f = tuple(-x for x in f_exp)
-                s_val = s_map.get(neg_f)
-                if s_val is not None:
-                    pair_sum += k_val * s_val
+            for s_exp, s_val in s_map.items():
+                for v_exp, v_val in v_map.items():
+                    h_val = neg_haar_map.get(tuple(map(add, s_exp, v_exp)))
+                    if h_val is not None:
+                        pair_sum += (h_val * v_val) * s_val
             if pair_sum != 0:
                 inv_by_deg[tot_deg] = (
                     inv_by_deg.get(tot_deg, sp.Integer(0)) + pair_sum
@@ -806,7 +932,7 @@ def integrate_series(
         if c_inv != 0:
             new_series_expr += c_inv * (g_var**deg)
 
-    return sr._clone(new_series_expr)
+    return sr._clone(new_series_expr, order=max_order)
 
 
 __all__ = ["integrate_series"]

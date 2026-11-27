@@ -23,6 +23,7 @@ class mqtools.SeriesResult(
     double_charge: bool | None = None,
     decompositions: list | dict | None = None,
     algebra: str | None = None,
+    slansky: bool = False,
 ) -> None
 ```
 
@@ -45,6 +46,7 @@ where $k \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ denotes the $\mathrm{SU}(2)_R$ spin 
 - **`double_charge`** (`bool`, default `False`): Whether exponents of `grading_var` record doubled $R$-charges $2\Delta$ rather than $\Delta$.
 - **`decompositions`** (`list | dict | None`, default `None`): Optional cached Lie algebra character decompositions (`{degree: RepSum}`) indexed by $t$-degree.
 - **`algebra`** (`str | None`, default `None`): Canonical Cartan--Killing global symmetry label (e.g., `"A2"`, `"E6 + U1"`) attached to the series.
+- **`slansky`** (`bool`, default `False`): Whether Dynkin weight labels or simple-root fugacities follow Slansky ordering rather than Bourbaki ordering.
 
 ```python
 import mqtools as mq
@@ -78,6 +80,7 @@ Fugacities: (z,) | Branch: coulomb
 | `double_charge` | `bool` | `True` when `grading_var` exponents correspond to doubled $R$-charges $2\Delta$. |
 | `decompositions` | `dict[int, Any] \| list \| None` | Cached character decompositions per $t$-degree populated by `decompose()`, or `None`. |
 | `algebra` | `str \| None` | Canonical Lie algebra string associated with the series, or `None`. |
+| `slansky` | `bool` | `True` when Dynkin labels or simple-root fugacities follow Slansky ordering. |
 | `hs[k]` | `int \| sp.Expr` | Coefficient $c_k(\mathbf{z})$ at $t^k$ for integer, float, or `sp.Rational` degree $k$ (Taylor-expanding rational functions on demand). |
 | `hs[a:b]` | `list[int \| sp.Expr]` | Dense list of integer-degree coefficients $[c_a, c_{a+1}, \dots, c_{b-1}]$. |
 | `+`, `-`, `*`, `/`, `**` | `SeriesResult` | Algebraic operations with scalars, SymPy expressions, or other `SeriesResult` objects, aligning symbol names across operands. |
@@ -114,18 +117,19 @@ SeriesResult.from_list(
     grading_var: str | sp.Symbol | None = None,
     order: int | float | None = None,
     double_charge: bool = False,
+    half_steps: bool | None = None,
     **kwargs: Any,
 ) -> SeriesResult
 ```
 
-Construct a polynomial `SeriesResult` from a dense sequence of expansion coefficients `[c_0, c_1, ...]`. When `double_charge=False` (matching the output convention of `hilbert_series_coulomb_branch(..., as_list=True)`), entry `k` is placed at half-integer step $t^{k/2}$ unless `order` is supplied with `len(coeffs) == int(order) + 1`; when `double_charge=True`, entry `k` is placed at integer power $t^k$.
+Construct a polynomial `SeriesResult` from a dense sequence of expansion coefficients `[c_0, c_1, ...]`. When `double_charge=False` (matching the output convention of `hilbert_series_coulomb_branch(..., as_list=True)`), entry `k` is placed at half-integer step $t^{k/2}$ unless `half_steps=False` is set or `order` is supplied with `len(coeffs) == int(order) + 1`; when `double_charge=True`, entry `k` is placed at integer power $t^k$.
 
 ```python
 import mqtools as mq
 
 
 sr_half = mq.SeriesResult.from_list([1, 0, 3, 0, 5])
-sr_int = mq.SeriesResult.from_list([1, 3, 5], double_charge=True)
+sr_int = mq.SeriesResult.from_list([1, 3, 5], half_steps=False)
 print("half-step:", sr_half, "| order:", sr_half.order)
 print("int-step: ", sr_int, "| equal:", sr_half == sr_int)
 ```
@@ -257,6 +261,7 @@ print(hs.coefficients())
 ```python
 SeriesResult.to_list(
     order: int | float | None = None,
+    half_steps: bool | None = None,
 ) -> list[Any]
 ```
 
@@ -538,7 +543,7 @@ SeriesResult.plf(
 ) -> SeriesResult | list
 ```
 
-Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[\text{self}]$ (the exact inverse of `pef`), recovering the underlying Grassmann-odd generator spectrum via signed Möbius inversion $\sum_{k=1}^\infty (-1)^{k-1}\frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k)$.
+Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[\text{self}]$ (the exact inverse of `pef`), recovering the underlying Grassmann-odd generator spectrum via Dirichlet inversion $\sum_{k=1}^\infty \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k)$, where $h(m) = \mu(m)$ for odd $m$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$.
 
 ```python
 import mqtools as mq
@@ -562,7 +567,7 @@ PLF: 3*t
 ```python
 SeriesResult.resum(
     grading_var: str | sp.Symbol | None = None,
-    order: int | None = None,
+    order: int | float | None = None,
     max_denom_power: int = 50,
 ) -> SeriesResult | None
 ```
@@ -634,6 +639,7 @@ SeriesResult.rewrite_in_fugacities(
     fugacity_map: Any,
     fugacities: Any = None,
     target_fugacities: Any = None,
+    slansky: bool = False,
 ) -> SeriesResult
 ```
 
@@ -736,7 +742,7 @@ SeriesResult.to_hwg(
     hw_fugacities: Any = "m",
     fugacities: Any = None,
     grading_var: str | sp.Symbol | None = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
     order: int | float | None = None,
     max_t: int | float | None = None,
     max_order: int | float | None = None,
@@ -770,10 +776,11 @@ SeriesResult.to_hs(
     hw_fugacities: Any = "m",
     fugacities: Any = None,
     grading_var: str | sp.Symbol | None = None,
-    order: int | None = None,
-    max_t: int | None = None,
-    max_order: int | None = None,
+    order: int | float | None = None,
+    max_t: int | float | None = None,
+    max_order: int | float | None = None,
     as_list: bool = False,
+    slansky: bool | None = None,
 ) -> SeriesResult | list
 ```
 

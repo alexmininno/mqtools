@@ -1274,56 +1274,59 @@ def delta_contribution(
                         total += (
                             sp.Rational(1, 2 * sc_den) * w * q_abs_s * self_sum
                         )
-                elif abs(q_self) > 1 or rep in (
+                elif (rep is None and abs(q_self) > 1) or rep in (
                     "fundamental",
                     "antifundamental",
                 ):
+                    q_abs = max(1, abs(q_self))
                     if alg_u in ("U", "SU"):
                         total += (
                             sp.Rational(1, 2)
                             * w
-                            * abs(q_self)
+                            * q_abs
                             * sum(abs(x) for x in m_u)
                         )
                     else:
-                        total += w * abs(q_self) * sum(abs(x) for x in m_u)
+                        total += w * q_abs * sum(abs(x) for x in m_u)
                 elif alg_u in ("U", "SU"):
+                    q_abs = max(1, abs(q_self))
                     if rep == "antisymmetric":
                         self_sum = sum(
                             abs(m_u[a] + m_u[b])
                             for a in range(len(m_u))
                             for b in range(a + 1, len(m_u))
                         )
-                        total += sp.Rational(1, 2) * w * self_sum
+                        total += sp.Rational(1, 2) * w * q_abs * self_sum
                     elif rep == "symmetric":
                         self_sum = sum(
                             abs(m_u[a] + m_u[b])
                             for a in range(len(m_u))
                             for b in range(a + 1, len(m_u))
                         ) + sum(abs(2 * x) for x in m_u)
-                        total += sp.Rational(1, 2) * w * self_sum
+                        total += sp.Rational(1, 2) * w * q_abs * self_sum
                     else:
                         self_sum = sum(
                             abs(m_u[a] - m_u[b])
                             for a in range(len(m_u))
                             for b in range(a + 1, len(m_u))
                         )
-                        total += w * self_sum
+                        total += w * q_abs * self_sum
                 else:
+                    q_abs = max(1, abs(q_self))
                     self_sum = sum(
                         abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b])
                         for a in range(len(m_u))
                         for b in range(a + 1, len(m_u))
                     )
-                    term = w * self_sum
+                    term = w * q_abs * self_sum
                     if alg_u == "USp" and rep in ("adjoint", "symmetric"):
-                        term += 2 * w * sum(abs(x) for x in m_u)
+                        term += 2 * w * q_abs * sum(abs(x) for x in m_u)
                     elif alg_u == "SO" and rep == "symmetric":
-                        term += 2 * w * sum(abs(x) for x in m_u)
+                        term += 2 * w * q_abs * sum(abs(x) for x in m_u)
                         if eps_u == 1:
-                            term += w * sum(abs(x) for x in m_u)
+                            term += w * q_abs * sum(abs(x) for x in m_u)
                     elif eps_u == 1:
-                        term += w * sum(abs(x) for x in m_u)
+                        term += w * q_abs * sum(abs(x) for x in m_u)
                     total += term
 
     # Hyperedges
@@ -2197,7 +2200,7 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                         term1_l_2x += mult * 2 * q_abs * term2_2x
                 elif rep == "determinant":
                     term1_l_2x += 2 * mult * abs(q_self * sum(m_vec))
-                elif abs(q_self) > 1 or rep in (
+                elif (rep is None and abs(q_self) > 1) or rep in (
                     "fundamental",
                     "antifundamental",
                 ):
@@ -2207,29 +2210,35 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                         2 * mult * q_abs * factor_f * sum(abs(x) for x in m_vec)
                     )
                 elif alg in ("U", "SU") and rep == "antisymmetric":
+                    q_abs = max(1, abs(q_self))
                     asym_sum = sum(
                         abs(m_vec[a] + m_vec[b])
                         for a in range(len(m_vec))
                         for b in range(a + 1, len(m_vec))
                     )
-                    term1_l_2x += 2 * mult * asym_sum
+                    term1_l_2x += 2 * mult * q_abs * asym_sum
                 elif alg in ("U", "SU") and rep == "symmetric":
+                    q_abs = max(1, abs(q_self))
                     sym_sum = sum(
                         abs(m_vec[a] + m_vec[b])
                         for a in range(len(m_vec))
                         for b in range(a + 1, len(m_vec))
                     ) + sum(abs(2 * x) for x in m_vec)
-                    term1_l_2x += 2 * mult * sym_sum
+                    term1_l_2x += 2 * mult * q_abs * sym_sum
                 elif alg == "SO" and rep == "symmetric":
+                    q_abs = max(1, abs(q_self))
                     term1_l_2x += (
                         mult
                         * 2
+                        * q_abs
                         * (mixed_2x + 2 * sum(abs(2 * x) for x in m_vec))
                     )
                 elif alg == "USp" and rep in ("adjoint", "symmetric"):
-                    term1_l_2x += mult * 2 * term2_2x
+                    q_abs = max(1, abs(q_self))
+                    term1_l_2x += mult * 2 * q_abs * term2_2x
                 else:
-                    term1_l_2x += mult * 2 * mixed_2x
+                    q_abs = max(1, abs(q_self))
+                    term1_l_2x += mult * 2 * q_abs * mixed_2x
         else:
             other_n = n2 if n1 == node_idx else n1
             flavor_n = (
@@ -2383,10 +2392,8 @@ def _resolve_per_node_max_flux(
     base_order = (
         order if isinstance(order, int) else int(math.ceil(float(order)))
     )
-    is_fixed_charge = str(ungauge_mode).strip().lower() in (
-        "fixed-charge",
-        "fixed_charge",
-    )
+    um_norm = str(ungauge_mode or "standard").strip().lower().replace("_", "-")
+    is_fixed_charge = um_norm == "fixed-charge"
     base_flux = (
         2 * base_order if (quality == "Ugly" or is_fixed_charge) else base_order
     )
@@ -2418,22 +2425,25 @@ def _resolve_per_node_max_flux(
             ),
             default=0,
         )
-        comp_has_multi_he = any(
-            sum(1 for u_a in he.get("nodes", ()) if u_a in comp_set) >= 2
-            for he in hyperedges
+        max_he_gauge_legs = max(
+            (
+                sum(1 for u_a in he.get("nodes", ()) if u_a in comp_set)
+                for he in hyperedges
+                if int(he.get("multiplicity", 1)) > 0
+            ),
+            default=0,
         )
+        comp_base = base_flux
         if not comp_has_flavor and max_su_n >= 3:
             comp_base = max(
-                base_flux,
+                comp_base,
                 (2 * base_flux * (max_su_n - 1) + max_su_n - 1) // max_su_n,
             )
-        elif not comp_has_flavor and comp_has_multi_he:
+        if max_he_gauge_legs >= 2:
             comp_base = max(
-                base_flux,
-                int(math.ceil(1.5 * base_flux)),
+                comp_base,
+                2 * max_he_gauge_legs * base_flux,
             )
-        else:
-            comp_base = base_flux
 
         for u in comp:
             node_d = quiver.graph.nodes[u]["data"]
@@ -3048,16 +3058,17 @@ def _resolve_half_integer_coset(
         | dict[int, int | bool]
         | None
     ),
+    cc_nodes: set[int] | frozenset[int] | None = None,
 ) -> set[int]:
     """Resolve the Dirac-admissible Z_2 half-integer magnetic flux coset.
 
     Determines the set of gauge node indices `u` whose magnetic fluxes take
     half-integer values `m_u in (Z + 1/2)^{r_u}` in the shifted topological
-    sector. Nodes `u` with `SO(2r+1)`, `SU(2k+1)`, odd-charge self-loops, or
-    odd charge `q_u` on a gauge-gauge bond `(u, v)` whose opposite charge
-    `q_v` is even are pinned to integer flux `s_u = 0`, and integer-flux
-    pinning propagates across all odd-odd (`(q_u % 2, q_v % 2) == (1, 1)`)
-    gauge-gauge bonds.
+    sector. Nodes `u` with `SO(2r+1)`, `SU(2k+1)`, odd `4 * Delta_loc`, odd
+    `[SO(2k+1)]` flavor pairings, or odd charge `q_u` on a gauge-gauge bond
+    `(u, v)` whose opposite charge `q_v` is even are pinned to integer flux
+    `s_u = 0`, and integer-flux pinning propagates across all odd-odd
+    (`(q_u % 2, q_v % 2) == (1, 1)`) gauge-gauge bonds and hyperedges.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -3067,12 +3078,22 @@ def _resolve_half_integer_coset(
             present without `SO(2r+1)` gauge nodes; `True` starts from all
             gauge nodes; a sequence, set, or `{node_id: phase}` mapping
             starts from the specified subset of gauge nodes.
+        cc_nodes (set[int] | frozenset[int] | None, optional): Gauge nodes
+            twisted by `Z_2` charge conjugation where the shifted coset is
+            forbidden (`SO(2r)` and odd-rank `U(2k+1)`/`SU(2k+1)`). Defaults
+            to `None`.
 
     Returns:
         set[int]: Dirac-admissible subset of gauge node indices shifted by
         `1/2`.
+
+    Raises:
+        ValueError: If `half_integer` explicitly forces a shifted sector that
+            violates Dirac quantization or produces quarter-integer `Delta`
+            (`4 * Delta` odd).
     """
     from mqtools.physics import (
+        _get_quiver_hyperedges,
         _unpack_edge_channels,
         _unpack_self_loop_channels,
     )
@@ -3086,6 +3107,7 @@ def _resolve_half_integer_coset(
     if half_integer is False or not gauge_set:
         return set()
 
+    explicit_mask = False
     if half_integer is None:
         has_ortho = any(
             getattr(quiver.graph.nodes[n]["data"], "algebra", "U")
@@ -3108,6 +3130,12 @@ def _resolve_half_integer_coset(
     elif half_integer is True:
         candidates = set(gauge_set)
     elif isinstance(half_integer, dict):
+        explicit_mask = True
+        for u_raw in half_integer:
+            if int(u_raw) not in gauge_set:
+                raise ValueError(
+                    f"half_integer references non-gauge node {u_raw}."
+                )
         candidates = {
             int(u)
             for u, val in half_integer.items()
@@ -3119,19 +3147,51 @@ def _resolve_half_integer_coset(
             )
         }
     else:
+        explicit_mask = True
+        for u_raw in half_integer:
+            if int(u_raw) not in gauge_set:
+                raise ValueError(
+                    f"half_integer references non-gauge node {u_raw}."
+                )
         candidates = {int(u) for u in half_integer if int(u) in gauge_set}
 
     if not candidates:
         return set()
 
+    flavor_map = {
+        n: 0
+        for n, d in quiver.graph.nodes(data=True)
+        if getattr(d.get("data"), "is_flavor", False)
+    }
+    cc_set = set(cc_nodes) if cc_nodes else set()
     pinned_zero: set[int] = set(gauge_set - candidates)
+
     for u in gauge_nodes:
         nd = quiver.graph.nodes[u]["data"]
         alg = getattr(nd, "algebra", "U")
+        gf = getattr(nd, "global_form", None)
         n_val = getattr(nd, "N", 2 * nd.rank)
-        if alg in _EXCEPTIONAL_ALGEBRAS or (
-            alg in ("SO", "SU") and n_val % 2 == 1
+        if (
+            alg in _EXCEPTIONAL_ALGEBRAS
+            or (alg in ("SO", "SU") and n_val % 2 == 1)
+            or gf in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
         ):
+            pinned_zero.add(u)
+            continue
+        if u in cc_set and (
+            alg in ("SO", "O") or (alg in ("U", "SU") and n_val % 2 == 1)
+        ):
+            pinned_zero.add(u)
+            continue
+        flux_len = n_val if alg == "SU" else nd.rank
+        try:
+            d4_loc = local_monopole_dim_2x(
+                quiver, u, (1,) * flux_len, flavor_map
+            )
+        except ValueError:
+            pinned_zero.add(u)
+            continue
+        if d4_loc % 2 != 0:
             pinned_zero.add(u)
 
     odd_odd_adj: dict[int, set[int]] = defaultdict(set)
@@ -3151,9 +3211,11 @@ def _resolve_half_integer_coset(
                         if rep == "determinant":
                             if (abs(q_self) * n_u) % 2 == 1:
                                 pinned_zero.add(u)
-                        elif rep in ("antisymmetric", "symmetric"):
-                            pass
-                        elif abs(q_self) > 1 and abs(q_self) % 2 == 1:
+                        elif (
+                            rep not in ("antisymmetric", "symmetric", "adjoint")
+                            and abs(q_self) > 1
+                            and abs(q_self) % 2 == 1
+                        ):
                             pinned_zero.add(u)
         elif u in gauge_set and v in gauge_set:
             for mult, q_u, q_v in _unpack_edge_channels(w, u, v, False, False):
@@ -3167,6 +3229,19 @@ def _resolve_half_integer_coset(
                 elif pu == 1 and pv == 1:
                     odd_odd_adj[u].add(v)
                     odd_odd_adj[v].add(u)
+        else:
+            g_node = u if u in gauge_set else v
+            f_node = v if u in gauge_set else u
+            if g_node in gauge_set and f_node in flavor_map:
+                f_nd = quiver.graph.nodes[f_node]["data"]
+                f_alg = getattr(f_nd, "algebra", "U")
+                f_n = getattr(f_nd, "N", 2 * f_nd.rank)
+                if f_alg in ("SO", "O") and f_n % 2 == 1:
+                    for mult, q_g, _ in _unpack_edge_channels(
+                        w, g_node, f_node, False, True
+                    ):
+                        if mult > 0 and abs(q_g) % 2 == 1:
+                            pinned_zero.add(g_node)
 
     queue = list(pinned_zero)
     while queue:
@@ -3175,8 +3250,6 @@ def _resolve_half_integer_coset(
             if nb not in pinned_zero:
                 pinned_zero.add(nb)
                 queue.append(nb)
-
-    from mqtools.physics import _get_quiver_hyperedges
 
     hyperedges = _get_quiver_hyperedges(quiver)
     if hyperedges:
@@ -3191,9 +3264,21 @@ def _resolve_half_integer_coset(
                 charges_he = he.get("charges", (1,) * len(nodes_he))
                 reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
                 odd_active_legs: list[int] = []
+                odd_pinned_or_so_flav = False
                 for u_a, q_a, rep_a in zip(
                     nodes_he, charges_he, reps_he, strict=False
                 ):
+                    if u_a in flavor_map:
+                        f_nd = quiver.graph.nodes[u_a]["data"]
+                        f_alg = getattr(f_nd, "algebra", "U")
+                        f_n = getattr(f_nd, "N", 2 * f_nd.rank)
+                        if (
+                            f_alg in ("SO", "O")
+                            and f_n % 2 == 1
+                            and abs(int(q_a)) % 2 == 1
+                        ):
+                            odd_pinned_or_so_flav = True
+                        continue
                     if u_a not in active:
                         continue
                     nd_a = quiver.graph.nodes[u_a]["data"]
@@ -3206,17 +3291,66 @@ def _resolve_half_integer_coset(
                         p_a = 0
                     if p_a == 1:
                         odd_active_legs.append(u_a)
-                if len(odd_active_legs) % 2 == 1:
-                    for u_pin in odd_active_legs:
-                        if u_pin not in pinned_zero:
-                            pinned_zero.add(u_pin)
-                            q_pin = [u_pin]
-                            while q_pin:
-                                c_p = q_pin.pop()
-                                for nb in odd_odd_adj.get(c_p, ()):
-                                    if nb not in pinned_zero:
-                                        pinned_zero.add(nb)
-                                        q_pin.append(nb)
-                            changed = True
+                active_g = [u_a for u_a in nodes_he if u_a in active]
+                odd_d4_he = False
+                if len(active_g) >= 2 and all(
+                    u_a in active or u_a in flavor_map for u_a in nodes_he
+                ):
+                    m_test = {
+                        u_a: (1,)
+                        * (
+                            getattr(
+                                quiver.graph.nodes[u_a]["data"],
+                                "N",
+                                quiver.graph.nodes[u_a]["data"].rank + 1,
+                            )
+                            if getattr(
+                                quiver.graph.nodes[u_a]["data"], "algebra", "U"
+                            )
+                            == "SU"
+                            else quiver.graph.nodes[u_a]["data"].rank
+                        )
+                        for u_a in set(active_g)
+                    }
+                    if (
+                        _hyperedge_d2_contribution_2x(
+                            he, m_test, quiver, flavor_map
+                        )
+                        % 2
+                        != 0
+                    ):
+                        odd_d4_he = True
+                pin_targets = (
+                    active_g
+                    if (odd_d4_he or odd_pinned_or_so_flav)
+                    else (
+                        odd_active_legs if len(odd_active_legs) % 2 == 1 else []
+                    )
+                )
+                for u_pin in pin_targets:
+                    if u_pin not in pinned_zero:
+                        pinned_zero.add(u_pin)
+                        q_pin = [u_pin]
+                        while q_pin:
+                            c_p = q_pin.pop()
+                            for nb in odd_odd_adj.get(c_p, ()):
+                                if nb not in pinned_zero:
+                                    pinned_zero.add(nb)
+                                    q_pin.append(nb)
+                        changed = True
 
-    return gauge_set - pinned_zero
+    res_mask = gauge_set - pinned_zero
+    if explicit_mask and res_mask != candidates:
+        rejected = sorted(candidates - res_mask)
+        raise ValueError(
+            f"Half-integer magnetic flux coset is inadmissible on requested "
+            f"gauge node(s) {rejected}: violates Dirac quantization or "
+            f"produces quarter-integer conformal dimension (odd 4*Delta)."
+        )
+    if half_integer is True and not res_mask and not cc_set:
+        raise ValueError(
+            "Half-integer magnetic flux coset (half_integer=True) is "
+            "inadmissible on this quiver: all gauge nodes are pinned to "
+            "integer fluxes by Dirac quantization or odd 4*Delta."
+        )
+    return res_mask

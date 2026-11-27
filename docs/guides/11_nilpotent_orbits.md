@@ -39,7 +39,7 @@ principal : [4]          dim_C=12 dim_H=6 dynkin=[2, 2, 2]
 
 ### 1.2 Bala--Carter Lookup, Dimension Filtering & Closure Order
 
-Individual orbits are retrieved by classical partition or Bala--Carter string via [`mq.get_nilpotent_orbit`](../reference/nilpotent_orbits.md#mqtools.get_nilpotent_orbit) (backed by [`mq.EXCEPTIONAL_ORBITS`](../reference/nilpotent_orbits.md#mqtools.EXCEPTIONAL_ORBITS)), whereas [`mq.identify_nilpotent_orbit`](../reference/nilpotent_orbits.md#mqtools.identify_nilpotent_orbit) filters orbits matching a target complex dimension $\dim_{\mathbb{C}} \mathcal{O}$. Each [`NilpotentOrbit`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbit) records its reductive centralizer `.centralizer` of dimension $\dim \mathfrak{g} - \dim_{\mathbb{C}} \mathcal{O}$, evenness `.is_even` ($d_i \in \{0, 2\}$), Lusztig specialness `.is_special`, and Zariski closure containment `.dominates(other)`.
+Individual orbits are retrieved by classical partition or Bala--Carter string via [`mq.get_nilpotent_orbit`](../reference/nilpotent_orbits.md#mqtools.get_nilpotent_orbit) (backed by [`mq.EXCEPTIONAL_ORBITS`](../reference/nilpotent_orbits.md#mqtools.EXCEPTIONAL_ORBITS)), whereas [`mq.identify_nilpotent_orbit`](../reference/nilpotent_orbits.md#mqtools.identify_nilpotent_orbit) filters orbits matching a target complex dimension $\dim_{\mathbb{C}} \mathcal{O}$. Each [`NilpotentOrbit`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbit) records the maximal reductive subalgebra `.centralizer` ($\mathfrak{f} \subseteq \mathfrak{g}^e$) together with the full Lie centralizer dimension `.centralizer_dim` ($\dim \mathfrak{g}^e = \dim \mathfrak{g} - \dim_{\mathbb{C}} \mathcal{O} = \dim \mathfrak{f} + \dim \mathfrak{u}_e$), evenness `.is_even` ($d_i \in \{0, 2\}$), Lusztig specialness `.is_special`, and Zariski closure containment `.dominates(other)`.
 
 ```python
 import mqtools as mq
@@ -49,8 +49,8 @@ e6_48 = mq.identify_nilpotent_orbit("E6", 48)
 orb_2a2 = mq.get_nilpotent_orbit("E6", "2A2")
 orb_min = mq.nilpotent_orbits("E6").minimal
 print(
-    f"A3 [3, 1]: centralizer={orb_sub.centralizer} "
-    f"(dim={orb_sub.centralizer_dim}), even={orb_sub.is_even}"
+    f"A3 [3, 1]: reductive_f={orb_sub.centralizer}, "
+    f"dim(g^e)={orb_sub.centralizer_dim}, even={orb_sub.is_even}"
 )
 print("E6 dim_C=48 orbits:", e6_48.labels)
 print(
@@ -59,7 +59,7 @@ print(
 ```
 
 ```text
-A3 [3, 1]: centralizer=U1 (dim=5), even=True
+A3 [3, 1]: reductive_f=U1, dim(g^e)=5, even=True
 E6 dim_C=48 orbits: ['2A2']
 E6 2A2: special=True, dominates A1=True
 ```

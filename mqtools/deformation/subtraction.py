@@ -14,7 +14,7 @@ import networkx as nx
 from ..liealgebras.properties import canonicalize_algebra
 from ..physics import _compute_gauge_lacing_ratios
 from ..quiver import Quiver, QuiverNode
-from ..utils import sort_algebra_labels
+from ..utils import _emit_user_warning, sort_algebra_labels
 from .base import (
     BaseDeformer,
     SubtractionMatch,
@@ -242,14 +242,14 @@ class QuiverSubtraction(BaseDeformer):
                                     if q_data.rank < t_data.rank:
                                         valid_ranks = False
                                         break
-                                    if (
-                                        q_data.algebra == "SO"
-                                        and getattr(q_data, "epsilon", 0) == 1
-                                        and q_data.rank == t_data.rank
-                                    ):
-                                        valid_ranks = False
-                                        break
-                                    signature.append((q_idx, t_data.rank))
+                                    signature.append(
+                                        (
+                                            q_idx,
+                                            t_data.N
+                                            if t_is_os
+                                            else t_data.rank,
+                                        )
+                                    )
 
                                 if valid_ranks:
                                     sig_key = (name, tuple(sorted(signature)))
@@ -382,8 +382,9 @@ class QuiverSubtraction(BaseDeformer):
         For unitary graphs, attaches a long-root U(1) gauge node with directed
         non-simply-laced charges `(diff, 1, k_i)` toward shorter surviving
         nodes (`k_i > 1`). For orthosymplectic (OS) quivers, inserts a
-        `C_1 ~= USp(2)` gauge node (`weight = 2 * diff` on surviving `USp`
-        nodes and `weight = diff` on surviving `SO` nodes).
+        `C_1 ~= USp(2)` gauge node (`weight = diff` in half-hypermultiplets on
+        surviving `SO` and even-deficit `USp` nodes, rounding odd `diff` on
+        `USp` spectators up to `diff + 1` with an `MqtoolsWarning`).
 
         Args:
             quiver (Quiver): The active quiver undergoing subtraction.
@@ -429,7 +430,16 @@ class QuiverSubtraction(BaseDeformer):
                 diff = diffs[i]
                 if diff > 0:
                     i_alg = quiver.graph.nodes[i]["data"].algebra
-                    edge_w = 2 * diff if i_alg == "USp" else diff
+                    edge_w = diff
+                    if i_alg == "USp" and diff % 2 != 0:
+                        edge_w = diff + 1
+                        _emit_user_warning(
+                            f"Orthosymplectic USp(2) rebalancing found an "
+                            f"odd half-hypermultiplet deficit diff={diff} on "
+                            f"surviving USp node {i}; rounding weight up to "
+                            f"{edge_w} to form an integer full hypermultiplet.",
+                            warn=self.warn,
+                        )
                     quiver.add_edge(i, rebalance_idx, edge_w)
             return
 
@@ -614,10 +624,18 @@ class QuiverSubtraction(BaseDeformer):
         } or None
         result = copy.deepcopy(self.quiver)
 
-        # 1. Rank Subtraction
+        # 1. Rank / Defining-Dimension Subtraction
         for q_idx, t_idx in node_map.items():
-            t_rank = template.graph.nodes[t_idx]["data"].rank
-            result.graph.nodes[q_idx]["data"].rank -= t_rank
+            q_node = result.graph.nodes[q_idx]["data"]
+            t_node = template.graph.nodes[t_idx]["data"]
+            if q_node.algebra in ("SO", "USp"):
+                new_n = q_node.N - t_node.N
+                if new_n == 0:
+                    q_node.global_form = None
+                    q_node.discrete_theta = None
+                q_node.N = new_n
+            else:
+                q_node.rank -= t_node.rank
 
         # 2. Identify remaining nodes (non-flavor)
         remaining_nodes = [

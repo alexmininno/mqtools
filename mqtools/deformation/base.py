@@ -44,18 +44,32 @@ def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
     edges: list[tuple[int, int, Any]] = []
     hyperedges: list[dict[str, Any]] = []
     comp_fh_map: dict[int, int] = {}
+    empty_branch_fhs: list[int] = []
     total_free_hypers = 0
     offset = 0
     for br in branches:
         br_fh = int(getattr(br, "free_hypers", 0))
         total_free_hypers += br_fh
-        if br.n > 0:
+        nested_empty = br.graph.graph.get("_empty_branch_free_hypers")
+        nested_empty_list = (
+            [int(x) for x in nested_empty if int(x) > 0]
+            if isinstance(nested_empty, list)
+            else []
+        )
+        if br.n == 0:
+            if nested_empty_list:
+                empty_branch_fhs.extend(nested_empty_list)
+            elif br_fh > 0:
+                empty_branch_fhs.append(br_fh)
+        else:
+            if nested_empty_list:
+                empty_branch_fhs.extend(nested_empty_list)
             sub_map = br.graph.graph.get("_component_free_hypers")
             if isinstance(sub_map, dict):
                 for orig_root, fh_val in sub_map.items():
                     comp_fh_map[offset + int(orig_root)] = int(fh_val)
             else:
-                comp_fh_map[offset] = br_fh
+                comp_fh_map[offset] = br_fh - sum(nested_empty_list)
         for idx in range(br.n):
             nodes.append(copy.deepcopy(br.graph.nodes[idx]["data"]))
         for u, v, d in br.graph.edges(data=True):
@@ -75,6 +89,8 @@ def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
     )
     if comp_fh_map:
         packed.graph.graph["_component_free_hypers"] = comp_fh_map
+    if empty_branch_fhs:
+        packed.graph.graph["_empty_branch_free_hypers"] = empty_branch_fhs
     return packed
 
 
@@ -632,7 +648,7 @@ class SubtractionMatchList(list):
 
     def __getitem__(
         self,
-        key: int | slice | str,  # type: ignore[override]
+        key: int | slice | str,
     ) -> SubtractionMatch | SubtractionMatchList:
         """Index by integer, slice, or transition slice/algebra name.
 
@@ -852,8 +868,7 @@ class BaseDeformer:
         if isinstance(unit_ranks, str):
             if unit_ranks.strip().lower() != "both":
                 raise ValueError(
-                    "unit_ranks must be a bool or 'both', got "
-                    f"{unit_ranks!r}."
+                    f"unit_ranks must be a bool or 'both', got {unit_ranks!r}."
                 )
             unit_mode = "both"
         else:
@@ -868,14 +883,19 @@ class BaseDeformer:
                 if not templates:
                     return []
                 if isinstance(templates[0], str):
-                    algebra = list(templates)  # type: ignore[arg-type]
+                    algebra = [str(t) for t in templates]
                 elif isinstance(templates[0], Quiver):
                     return [
                         (f"custom_{idx}", q)
-                        for idx, q in enumerate(templates)  # type: ignore[arg-type]
+                        for idx, q in enumerate(templates)
+                        if isinstance(q, Quiver)
                     ]
                 else:
-                    return list(templates)  # type: ignore[arg-type]
+                    return [
+                        (str(pair[0]), pair[1])
+                        for pair in templates
+                        if isinstance(pair, tuple) and len(pair) == 2
+                    ]
 
         def _fetch_finite(
             limit_val: int, alg_filter: str | list[str] | None

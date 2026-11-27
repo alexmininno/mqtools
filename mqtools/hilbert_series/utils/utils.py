@@ -8,6 +8,8 @@ resumming truncated Hilbert series into palindromic rational functions.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import math
 import re
 from collections.abc import Generator
@@ -24,6 +26,118 @@ from mqtools.hilbert_series.result import (
     _resolve_symbol_list,
     _taylor_expand_rational,
 )
+
+
+_WREATHING_KW_KEYS: frozenset[str] = frozenset(
+    {"wreathed", "group", "subgroup", "generators", "wreathing", "wreath_group"}
+)
+
+
+def _extract_quiver_hs_kwargs(quiver: Any) -> dict[str, Any]:
+    """Extract default `hs_kwargs` dictionary from `quiver` if present.
+
+    Args:
+        quiver (Any): Quiver instance or graph namespace.
+
+    Returns:
+        dict[str, Any]: Shallow copy of `quiver.hs_kwargs` or empty dict.
+    """
+    q_kw = getattr(quiver, "hs_kwargs", None) or (
+        quiver.graph.graph.get("hs_kwargs")
+        if hasattr(quiver, "graph") and hasattr(quiver.graph, "graph")
+        else None
+    )
+    return dict(q_kw) if isinstance(q_kw, dict) and q_kw else {}
+
+
+def _with_quiver_hs_kwargs(
+    excluded_keys: frozenset[str] = frozenset(),
+    coerce_int_order: bool = False,
+) -> Any:
+    """Populate `quiver.hs_kwargs` only for arguments omitted by the caller.
+
+    Preserves the wrapped function's exact `inspect.signature` via
+    `functools.wraps` while binding `quiver.hs_kwargs` prior to signature
+    default application.
+
+    Args:
+        excluded_keys (frozenset[str], optional): Keys from `quiver.hs_kwargs`
+            excluded from injection into the wrapped function. Defaults to
+            `frozenset()`.
+        coerce_int_order (bool, optional): Whether injected float `order`
+            values should be cast to `int`. Defaults to `False`.
+
+    Returns:
+        Any: Function decorator preserving `inspect.signature`.
+    """
+
+    def _decorator(fn: Any) -> Any:
+        """Wrap `fn` to merge omitted `quiver.hs_kwargs` entries.
+
+        Args:
+            fn (Any): Target Hilbert series callable.
+
+        Returns:
+            Any: Wrapped callable with `inspect.signature` preserved.
+        """
+        sig = inspect.signature(fn)
+        var_kw_name: str | None = None
+        for p_name, param in sig.parameters.items():
+            if param.kind == inspect.Parameter.VAR_KEYWORD:
+                var_kw_name = p_name
+                break
+
+        @functools.wraps(fn)
+        def _wrapped(*args: Any, **kwargs: Any) -> Any:
+            """Bind explicit arguments and populate missing `quiver.hs_kwargs`.
+
+            Args:
+                *args (Any): Positional arguments forwarded to `fn`.
+                **kwargs (Any): Keyword arguments forwarded to `fn`.
+
+            Returns:
+                Any: Result of invoking `fn` with merged defaults.
+            """
+            bound = sig.bind_partial(*args, **kwargs)
+            quiver = bound.arguments.get("quiver")
+            q_kw = _extract_quiver_hs_kwargs(quiver)
+            if q_kw:
+                explicit_disable_wreath = (
+                    bound.arguments.get("wreathed") is False
+                    or bound.arguments.get("group") is False
+                    or bound.arguments.get("subgroup") is False
+                )
+                for k, v in q_kw.items():
+                    if k in excluded_keys:
+                        continue
+                    if explicit_disable_wreath and k in _WREATHING_KW_KEYS:
+                        continue
+                    val = (
+                        int(v)
+                        if (
+                            coerce_int_order
+                            and k == "order"
+                            and isinstance(v, (int, float))
+                            and not isinstance(v, bool)
+                        )
+                        else v
+                    )
+                    if (
+                        k in sig.parameters
+                        and sig.parameters[k].kind
+                        != inspect.Parameter.VAR_KEYWORD
+                    ):
+                        if k not in bound.arguments:
+                            bound.arguments[k] = val
+                    elif var_kw_name is not None:
+                        kw_map = bound.arguments.setdefault(var_kw_name, {})
+                        if k not in kw_map:
+                            kw_map[k] = val
+            return fn(*bound.args, **bound.kwargs)
+
+        return _wrapped
+
+    return _decorator
 
 
 def _algebra_total_rank(algebra: Any) -> int | None:
@@ -155,11 +269,7 @@ def _strip_and_count_free_hypers(
 
     asc = _extract_ascending_terms(sr, g_var)
     max_deg = int(max((d for d, _ in asc), default=0)) if asc else 0
-    ord_meta = (
-        int(sr.order * (2 if sr.double_charge else 1))
-        if sr.order is not None
-        else 0
-    )
+    ord_meta = int(sr.order) if sr.order is not None else 0
     eff_ord: int | float = max(max_deg, ord_meta) or 6
 
     if c0 == 1:
@@ -220,11 +330,7 @@ def _restore_unrefined_free_hypers(
         (sp.Integer(0), rew_int.expr)
     ]
     max_deg = int(max((d for d, _ in asc_int), default=0))
-    ord_meta = (
-        int(rew_int.order * (2 if rew_int.double_charge else 1))
-        if rew_int.order is not None
-        else 0
-    )
+    ord_meta = int(rew_int.order) if rew_int.order is not None else 0
     eff_ord: int | float = max(max_deg, ord_meta) or 6
 
     if is_pl:
@@ -271,6 +377,7 @@ def rewrite_in_fugacities(
     fugacity_map: Any,
     fugacities: Any = None,
     target_fugacities: Any = None,
+    slansky: bool = False,
 ) -> Any:
     """Rewrite a series in new fugacities via a substitution map or algebra.
 
@@ -293,6 +400,9 @@ def rewrite_in_fugacities(
         target_fugacities (Sequence[sp.Symbol | str] | None, optional): Target
             simple-root fugacity variables when `fugacity_map` is an algebra
             string. Defaults to `None`.
+        slansky (bool, optional): If `True`, matches against the Slansky
+            simple-root ordering when `fugacity_map` is an algebra string.
+            Defaults to `False`.
 
     Returns:
         SeriesResult | list: The rewritten series in the same container format
@@ -461,7 +571,9 @@ def rewrite_in_fugacities(
             ]
         )
 
-        target_adj = adjoint_character(resolved_algebra, tgt_fugs)
+        target_adj = adjoint_character(
+            resolved_algebra, tgt_fugs, slansky=slansky
+        )
         found_map = find_fugacity_mapping(
             sp.sympify(adj_coeff),
             src_fugs,
@@ -586,13 +698,17 @@ def rewrite_in_fugacities(
         return [_sub_and_powsimp(c) for c in raw_series]
 
     rewritten = _sub_and_powsimp(raw_series)
+    eff_slansky = bool(slansky or (series.slansky if is_sr else False))
     if is_sr:
         out_sr = series._clone(
             rewritten,
             algebra=resolved_algebra or series.algebra,
+            slansky=eff_slansky,
         )
     else:
-        out_sr = SeriesResult(rewritten, algebra=resolved_algebra)
+        out_sr = SeriesResult(
+            rewritten, algebra=resolved_algebra, slansky=eff_slansky
+        )
     if n_free_hypers != 0 and free_half_deg is not None:
         out_sr = _restore_unrefined_free_hypers(
             out_sr, n_free_hypers, free_half_deg, is_pl=is_pl_free
@@ -796,6 +912,19 @@ def decompose_series_characters(
                 return [
                     _decompose(coeff_map.get(k, sp.Integer(0)))
                     for k in range(max_deg + 1)
+                ]
+            if all(getattr(2 * d, "is_integer", False) for d, _ in asc):
+                max_2x = (
+                    int(round(2 * float(eff_limit)))
+                    if eff_limit is not None
+                    else max(
+                        (int(2 * d) for d, _ in asc if d >= 0), default=0
+                    )
+                )
+                coeff_map_2x = {int(2 * d): c for d, c in asc}
+                return [
+                    _decompose(coeff_map_2x.get(k, sp.Integer(0)))
+                    for k in range(max_2x + 1)
                 ]
             return [_decompose(c) for _, c in asc]
 

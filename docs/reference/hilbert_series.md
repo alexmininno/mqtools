@@ -117,6 +117,8 @@ PolySeries.pe(
 
 PolySeries.pl(
     order: int | None = None,
+    *,
+    warn: bool = True,
 ) -> PolySeries
 
 PolySeries.pef(
@@ -125,6 +127,8 @@ PolySeries.pef(
 
 PolySeries.plf(
     order: int | None = None,
+    *,
+    warn: bool = True,
 ) -> PolySeries
 
 PolySeries.integrate_vars(
@@ -593,7 +597,7 @@ Z2-wreathed HB:       1 + t**2 + 2*t**4
 mqtools.pe(
     expr: Any,
     variables: Any = None,
-    order: int | None = None,
+    order: int | float | None = None,
     as_list: bool = False,
     fugacities: Any = None,
     degree: int | float | None = None,
@@ -632,7 +636,7 @@ List mode PE: [1, 3, 5]
 mqtools.pl(
     expr: Any,
     variables: Any = None,
-    order: int | None = None,
+    order: int | float | None = None,
     as_list: bool = False,
     fugacities: Any = None,
     *,
@@ -666,7 +670,7 @@ PL: t + 2*t**(3/2) - t**3
 mqtools.pef(
     expr: Any,
     variables: Any = None,
-    order: int | None = None,
+    order: int | float | None = None,
     as_list: bool = False,
     fugacities: Any = None,
     degree: int | float | None = None,
@@ -698,7 +702,7 @@ Unrefined Lambda^*(C^3): 1 + 3*t + 3*t**2 + t**3
 mqtools.plf(
     expr: Any,
     variables: Any = None,
-    order: int | None = None,
+    order: int | float | None = None,
     as_list: bool = False,
     fugacities: Any = None,
     *,
@@ -706,7 +710,7 @@ mqtools.plf(
 ) -> Any
 ```
 
-Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[g] = \sum_{k=1}^\infty (-1)^{k-1}\frac{\mu(k)}{k}\log g(t^k; \mathbf{z}^k)$ satisfying $\mathrm{PLF}[\mathrm{PEF}[f]] = f$ on a `SeriesResult`, `sp.Expr`, string, coefficient `list`, or `PolySeries`.
+Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[g] = \sum_{k=1}^\infty \frac{h(k)}{k}\log g(t^k; \mathbf{z}^k)$ satisfying $\mathrm{PLF}[\mathrm{PEF}[f]] = f$ on a `SeriesResult`, `sp.Expr`, string, coefficient `list`, or `PolySeries`, where $h = \tilde{g}^{-1}$ is the Dirichlet inverse of $\tilde{g}(k) = (-1)^{k-1}$ ($h(m) = \mu(m)$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$ and odd $m$).
 
 ```python
 import mqtools as mq
@@ -1068,6 +1072,7 @@ Cut vertex: 0 | Branches: [[0, 1], [0, 2], [0, 3]]
 mqtools.group_isomorphic_branches(
     quiver: Quiver,
     branches: list[set[int]],
+    cut_vertex: int | None = None,
 ) -> list[tuple[set[int], list[dict[int, int]]]]
 ```
 
@@ -1326,6 +1331,7 @@ mqtools.rewrite_in_fugacities(
     fugacity_map: Any,
     fugacities: Any = None,
     target_fugacities: Any = None,
+    slansky: bool = False,
 ) -> Any
 ```
 
@@ -1392,7 +1398,7 @@ mqtools.highest_weight_generating_function(
     grading_var: str | sp.Symbol | None = None,
     algebra: Any = None,
     fugacities: Any = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
     order: int | float | None = None,
     max_t: int | float | None = None,
     max_order: int | float | None = None,
@@ -1430,10 +1436,11 @@ mqtools.hwg_to_hs(
     hw_fugacities: Any = "m",
     fugacities: Any = None,
     grading_var: str | sp.Symbol | None = None,
-    order: int | None = None,
+    order: int | float | None = None,
     as_list: bool = False,
-    max_t: int | None = None,
-    max_order: int | None = None,
+    max_t: int | float | None = None,
+    max_order: int | float | None = None,
+    slansky: bool | None = None,
 ) -> SeriesResult | list
 ```
 

@@ -45,35 +45,31 @@ def _normalize_central_node_type(central_node_type: str) -> str:
         or re.match(r"^(?:U|SU|SL)\(\d+\)$", compact)
     ):
         return "U"
-    if (
-        compact
-        in (
-            "SO_EVEN",
-            "SO",
-            "D",
-            "SO(2N)",
-            "O",
-            "O+",
-            "O-",
-            "SPIN",
-            "PIN",
-            "PIN+",
-            "PIN-",
-            "O_EVEN",
-            "O+_EVEN",
-            "O-_EVEN",
-            "SPIN_EVEN",
-            "PIN+_EVEN",
-            "PIN-_EVEN",
-            "O(2N)",
-            "O+(2N)",
-            "O-(2N)",
-            "SPIN(2N)",
-            "PIN+(2N)",
-            "PIN-(2N)",
-        )
-        or re.match(r"^D_?\d+$", compact)
-    ):
+    if compact in (
+        "SO_EVEN",
+        "SO",
+        "D",
+        "SO(2N)",
+        "O",
+        "O+",
+        "O-",
+        "SPIN",
+        "PIN",
+        "PIN+",
+        "PIN-",
+        "O_EVEN",
+        "O+_EVEN",
+        "O-_EVEN",
+        "SPIN_EVEN",
+        "PIN+_EVEN",
+        "PIN-_EVEN",
+        "O(2N)",
+        "O+(2N)",
+        "O-(2N)",
+        "SPIN(2N)",
+        "PIN+(2N)",
+        "PIN-(2N)",
+    ) or re.match(r"^D_?\d+$", compact):
         return "SO_even"
     if compact in ("USP_PRIME", "C_PRIME", "USP'", "SP'") or re.match(
         r"^(?:USP_PRIME|C_PRIME|USP'|SP')\(\d+\)$", compact
@@ -85,27 +81,23 @@ def _normalize_central_node_type(central_node_type: str) -> str:
         or re.match(r"^(?:USP|SP)\(\d+\)$", compact)
     ):
         return "USp"
-    if (
-        compact
-        in (
-            "SO_ODD",
-            "B",
-            "SO(2N+1)",
-            "O_ODD",
-            "O+_ODD",
-            "O-_ODD",
-            "SPIN_ODD",
-            "PIN+_ODD",
-            "PIN-_ODD",
-            "O(2N+1)",
-            "O+(2N+1)",
-            "O-(2N+1)",
-            "SPIN(2N+1)",
-            "PIN+(2N+1)",
-            "PIN-(2N+1)",
-        )
-        or re.match(r"^B_?\d+$", compact)
-    ):
+    if compact in (
+        "SO_ODD",
+        "B",
+        "SO(2N+1)",
+        "O_ODD",
+        "O+_ODD",
+        "O-_ODD",
+        "SPIN_ODD",
+        "PIN+_ODD",
+        "PIN-_ODD",
+        "O(2N+1)",
+        "O+(2N+1)",
+        "O-(2N+1)",
+        "SPIN(2N+1)",
+        "PIN+(2N+1)",
+        "PIN-(2N+1)",
+    ) or re.match(r"^B_?\d+$", compact):
         return "SO_odd"
     m_ortho = re.match(r"^(?:SO|SPIN|O[+-]?|PIN[+-]?)\((\d+)\)$", compact)
     if m_ortho:
@@ -137,9 +129,7 @@ def _parse_central_node_metadata(
         "PIN-": "Pin-",
     }
     inferred_gf: str | None = None
-    for prefix, canon_gf in sorted(
-        gf_map.items(), key=lambda kv: -len(kv[0])
-    ):
+    for prefix, canon_gf in sorted(gf_map.items(), key=lambda kv: -len(kv[0])):
         if (
             compact == prefix
             or compact.startswith(prefix + "(")
@@ -321,8 +311,7 @@ class TRhoSigmaMerger:
 
         if central_key == "U":
             if (
-                ortho_global_form is not None
-                or flavor_global_form is not None
+                ortho_global_form is not None or flavor_global_form is not None
             ) and part_items:
                 raise ValueError(
                     "ortho_global_form and flavor_global_form are only "

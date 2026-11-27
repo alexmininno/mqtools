@@ -87,9 +87,7 @@ class RootSpace:
         if isinstance(algebra, RootSpace):
             self.algebra = algebra.algebra
             self.algebra_id = self.algebra
-            self.slansky = (
-                algebra.slansky if slansky is None else bool(slansky)
-            )
+            self.slansky = algebra.slansky if slansky is None else bool(slansky)
         else:
             self.algebra = canonicalize_algebra(algebra)
             self.algebra_id = self.algebra

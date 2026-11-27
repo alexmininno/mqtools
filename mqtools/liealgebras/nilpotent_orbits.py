@@ -239,33 +239,217 @@ def _classical_centralizer(canon_algebra: str, partition: list[int]) -> str:
 
 
 _NON_SPECIAL_EXCEPTIONAL_ORBITS: dict[str, set[str]] = {
-    "G2": {"~A1"},
-    "F4": {"~A1", "A2+~A1", "~A2+A1", "C3(a1)"},
-    "E6": {"3A1", "2A2+A1", "A3+A1"},
+    "G2": {"A1", "~A1"},
+    "F4": {"A1", "A2+~A1", "B2", "~A2+A1", "C3(a1)"},
+    "E6": {"3A1", "2A2+A1", "A3+A1", "A5"},
     "E7": {
+        "(3A1)'",
         "4A1",
-        "A2+2A1",
         "2A2+A1",
         "(A3+A1)'",
-        "D4(a1)+A1",
-        "A3+A2",
+        "A3+2A1",
+        "D4+A1",
+        "(A5)'",
         "A5+A1",
+        "D6(a2)",
+        "D6",
     },
     "E8": {
+        "3A1",
         "4A1",
-        "A2+2A1",
         "A2+3A1",
         "2A2+A1",
+        "A3+A1",
         "2A2+2A1",
-        "D4(a1)+A1",
+        "A3+2A1",
         "A3+A2+A1",
+        "D4+A1",
         "2A3",
-        "A4+A2+A1",
+        "A5",
         "A4+A3",
+        "A5+A1",
         "D5(a1)+A2",
+        "D6(a2)",
         "E6(a3)+A1",
         "E7(a5)",
+        "D5+A1",
+        "D6",
         "A7",
+        "E6+A1",
+        "E7(a2)",
+        "D7",
+        "E7",
+    },
+}
+
+
+_EXCEPTIONAL_SPALTENSTEIN_DUALS: dict[str, dict[str, str]] = {
+    "G2": {
+        "0": "G2",
+        "A1": "G2(a1)",
+        "~A1": "G2(a1)",
+        "G2(a1)": "G2(a1)",
+        "G2": "0",
+    },
+    "F4": {
+        "0": "F4",
+        "A1": "F4(a1)",
+        "~A1": "F4(a1)",
+        "A1+~A1": "F4(a2)",
+        "A2": "B3",
+        "~A2": "C3",
+        "A2+~A1": "F4(a3)",
+        "B2": "F4(a3)",
+        "~A2+A1": "F4(a3)",
+        "C3(a1)": "F4(a3)",
+        "F4(a3)": "F4(a3)",
+        "B3": "A2",
+        "C3": "~A2",
+        "F4(a2)": "A1+~A1",
+        "F4(a1)": "~A1",
+        "F4": "0",
+    },
+    "E6": {
+        "0": "E6",
+        "A1": "E6(a1)",
+        "2A1": "D5",
+        "3A1": "E6(a3)",
+        "A2": "E6(a3)",
+        "A2+A1": "D5(a1)",
+        "2A2": "D4",
+        "A2+2A1": "A4+A1",
+        "A3": "A4",
+        "2A2+A1": "D4(a1)",
+        "A3+A1": "D4(a1)",
+        "D4(a1)": "D4(a1)",
+        "A4": "A3",
+        "D4": "2A2",
+        "A4+A1": "A2+2A1",
+        "D5(a1)": "A2+A1",
+        "A5": "A2",
+        "E6(a3)": "A2",
+        "D5": "2A1",
+        "E6(a1)": "A1",
+        "E6": "0",
+    },
+    "E7": {
+        "0": "E7",
+        "A1": "E7(a1)",
+        "2A1": "E7(a2)",
+        "(3A1)''": "E6",
+        "(3A1)'": "E7(a3)",
+        "A2": "E7(a3)",
+        "4A1": "E6(a1)",
+        "A2+A1": "E6(a1)",
+        "A2+2A1": "E7(a4)",
+        "A3": "D6(a1)",
+        "2A2": "D5+A1",
+        "A2+3A1": "A6",
+        "(A3+A1)''": "D5",
+        "2A2+A1": "E7(a5)",
+        "(A3+A1)'": "E7(a5)",
+        "D4(a1)": "E7(a5)",
+        "A3+2A1": "E6(a3)",
+        "D4": "(A5)''",
+        "D4(a1)+A1": "E6(a3)",
+        "A3+A2": "D5(a1)+A1",
+        "A4": "D5(a1)",
+        "A3+A2+A1": "A4+A2",
+        "(A5)''": "D4",
+        "D4+A1": "A4",
+        "A4+A1": "A4+A1",
+        "D5(a1)": "A4",
+        "A4+A2": "A3+A2+A1",
+        "(A5)'": "D4(a1)+A1",
+        "A5+A1": "D4(a1)",
+        "D5(a1)+A1": "A3+A2",
+        "D6(a2)": "D4(a1)",
+        "E6(a3)": "D4(a1)+A1",
+        "D5": "(A3+A1)''",
+        "E7(a5)": "D4(a1)",
+        "A6": "A2+3A1",
+        "D5+A1": "2A2",
+        "D6(a1)": "A3",
+        "E7(a4)": "A2+2A1",
+        "D6": "A2",
+        "E6(a1)": "A2+A1",
+        "E6": "(3A1)''",
+        "E7(a3)": "A2",
+        "E7(a2)": "2A1",
+        "E7(a1)": "A1",
+        "E7": "0",
+    },
+    "E8": {
+        "0": "E8",
+        "A1": "E8(a1)",
+        "2A1": "E8(a2)",
+        "3A1": "E8(a3)",
+        "A2": "E8(a3)",
+        "4A1": "E8(a4)",
+        "A2+A1": "E8(a4)",
+        "A2+2A1": "E8(b4)",
+        "A3": "E7(a1)",
+        "A2+3A1": "E8(a5)",
+        "2A2": "E8(a5)",
+        "2A2+A1": "E8(b5)",
+        "A3+A1": "E8(b5)",
+        "D4(a1)": "E8(b5)",
+        "D4": "E6",
+        "2A2+2A1": "E8(a6)",
+        "A3+2A1": "E8(a6)",
+        "D4(a1)+A1": "E8(a6)",
+        "A3+A2": "D7(a1)",
+        "A4": "E7(a3)",
+        "A3+A2+A1": "E8(b6)",
+        "D4+A1": "E6(a1)",
+        "D4(a1)+A2": "E8(b6)",
+        "A4+A1": "E6(a1)+A1",
+        "2A3": "D7(a2)",
+        "D5(a1)": "E6(a1)",
+        "A4+2A1": "D7(a2)",
+        "A4+A2": "D5+A2",
+        "A5": "D6(a1)",
+        "D5(a1)+A1": "E7(a4)",
+        "A4+A2+A1": "A6+A1",
+        "D4+A2": "A6",
+        "E6(a3)": "D6(a1)",
+        "D5": "D5",
+        "A4+A3": "E8(a7)",
+        "A5+A1": "E8(a7)",
+        "D5(a1)+A2": "E8(a7)",
+        "D6(a2)": "E8(a7)",
+        "E6(a3)+A1": "E8(a7)",
+        "E7(a5)": "E8(a7)",
+        "D5+A1": "E6(a3)",
+        "D6(a1)": "E6(a3)",
+        "A6": "D4+A2",
+        "D5+A2": "A4+A2",
+        "E6(a1)": "D5(a1)",
+        "A6+A1": "A4+A2+A1",
+        "D6": "A4",
+        "E6": "D4",
+        "D7(a2)": "A4+2A1",
+        "E7(a4)": "D5(a1)+A1",
+        "E6(a1)+A1": "A4+A1",
+        "D7(a1)": "A3+A2",
+        "A7": "D4(a1)+A2",
+        "E7(a3)": "A4",
+        "D7": "2A2",
+        "E6+A1": "D4(a1)",
+        "E7(a2)": "D4(a1)",
+        "E8(a7)": "E8(a7)",
+        "E7(a1)": "A3",
+        "E8(b6)": "D4(a1)+A2",
+        "E7": "A2",
+        "E8(a6)": "D4(a1)+A1",
+        "E8(b5)": "D4(a1)",
+        "E8(a5)": "2A2",
+        "E8(b4)": "A2+2A1",
+        "E8(a4)": "A2+A1",
+        "E8(a3)": "A2",
+        "E8(a2)": "2A1",
+        "E8(a1)": "A1",
+        "E8": "0",
     },
 }
 
@@ -301,12 +485,12 @@ EXCEPTIONAL_ORBITS: dict[str, dict[str, dict[str, object]]] = {
     "F4": {
         "0": {"dim": 0, "d": [0, 0, 0, 0], "f": "F4"},
         "A1": {"dim": 16, "d": [1, 0, 0, 0], "f": "C3"},
-        "~A1": {"dim": 22, "d": [0, 0, 0, 1], "f": "A1+A1"},
-        "A1+~A1": {"dim": 28, "d": [0, 1, 0, 0], "f": "A1"},
+        "~A1": {"dim": 22, "d": [0, 0, 0, 1], "f": "A3"},
+        "A1+~A1": {"dim": 28, "d": [0, 1, 0, 0], "f": "A1+A1"},
         "A2": {"dim": 30, "d": [2, 0, 0, 0], "f": "A2"},
         "~A2": {"dim": 30, "d": [0, 0, 0, 2], "f": "G2"},
         "A2+~A1": {"dim": 34, "d": [0, 0, 1, 0], "f": "A1"},
-        "B2": {"dim": 36, "d": [2, 0, 0, 1], "f": "A1"},
+        "B2": {"dim": 36, "d": [2, 0, 0, 1], "f": "A1+A1"},
         "~A2+A1": {"dim": 36, "d": [0, 1, 0, 1], "f": "A1"},
         "C3(a1)": {"dim": 38, "d": [1, 0, 1, 0], "f": "A1"},
         "F4(a3)": {"dim": 40, "d": [0, 2, 0, 0], "f": "-"},
@@ -319,23 +503,23 @@ EXCEPTIONAL_ORBITS: dict[str, dict[str, dict[str, object]]] = {
     "E6": {
         "0": {"dim": 0, "d": [0, 0, 0, 0, 0, 0], "f": "E6"},
         "A1": {"dim": 22, "d": [0, 1, 0, 0, 0, 0], "f": "A5"},
-        "2A1": {"dim": 32, "d": [1, 0, 0, 0, 0, 1], "f": "A3+A1"},
-        "3A1": {"dim": 40, "d": [0, 0, 0, 1, 0, 0], "f": "A1+A1"},
+        "2A1": {"dim": 32, "d": [1, 0, 0, 0, 0, 1], "f": "B3+U1"},
+        "3A1": {"dim": 40, "d": [0, 0, 0, 1, 0, 0], "f": "A2+A1"},
         "A2": {"dim": 42, "d": [0, 2, 0, 0, 0, 0], "f": "A2+A2"},
         "A2+A1": {"dim": 46, "d": [1, 1, 0, 0, 0, 1], "f": "A2+U1"},
         "2A2": {"dim": 48, "d": [2, 0, 0, 0, 0, 2], "f": "G2"},
         "A2+2A1": {"dim": 50, "d": [0, 0, 1, 0, 1, 0], "f": "A1+U1"},
         "A3": {"dim": 52, "d": [1, 2, 0, 0, 0, 1], "f": "B2+U1"},
-        "2A2+A1": {"dim": 54, "d": [1, 0, 0, 1, 0, 1], "f": "U1"},
+        "2A2+A1": {"dim": 54, "d": [1, 0, 0, 1, 0, 1], "f": "A1"},
         "A3+A1": {"dim": 56, "d": [0, 1, 1, 0, 1, 0], "f": "A1+U1"},
         "D4(a1)": {"dim": 58, "d": [0, 0, 0, 2, 0, 0], "f": "U1+U1"},
         "A4": {"dim": 60, "d": [2, 2, 0, 0, 0, 2], "f": "A1+U1"},
         "D4": {"dim": 60, "d": [0, 2, 0, 2, 0, 0], "f": "A2"},
         "A4+A1": {"dim": 62, "d": [1, 1, 1, 0, 1, 1], "f": "U1"},
-        "D5(a1)": {"dim": 64, "d": [2, 1, 1, 0, 1, 2], "f": "U1"},
-        "A5": {"dim": 64, "d": [1, 2, 1, 0, 1, 1], "f": "A1"},
+        "D5(a1)": {"dim": 64, "d": [1, 2, 1, 0, 1, 1], "f": "U1"},
+        "A5": {"dim": 64, "d": [2, 1, 1, 0, 1, 2], "f": "A1"},
         "E6(a3)": {"dim": 66, "d": [2, 0, 0, 2, 0, 2], "f": "-"},
-        "D5": {"dim": 68, "d": [2, 2, 0, 2, 0, 2], "f": "A1"},
+        "D5": {"dim": 68, "d": [2, 2, 0, 2, 0, 2], "f": "U1"},
         "E6(a1)": {"dim": 70, "d": [2, 2, 2, 0, 2, 2], "f": "-"},
         "E6": {"dim": 72, "d": [2, 2, 2, 2, 2, 2], "f": "-"},
     },
@@ -599,7 +783,6 @@ _EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
         ("E8(a4)", "E8(b4)"),
         ("E8(b4)", "E7(a1)"),
         ("E8(b4)", "E8(a5)"),
-        ("E7(a1)", "D7"),
         ("E7(a1)", "E8(b5)"),
         ("E8(a5)", "D7"),
         ("E8(a5)", "E8(b5)"),
@@ -615,7 +798,6 @@ _EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
         ("E6+A1", "E6"),
         ("E6+A1", "E7(a3)"),
         ("E6+A1", "E8(b6)"),
-        ("E7(a3)", "A7"),
         ("E7(a3)", "D6"),
         ("E7(a3)", "E6(a1)+A1"),
         ("E8(b6)", "A7"),
@@ -628,7 +810,6 @@ _EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
         ("E6", "E6(a1)"),
         ("D5+A2", "A6+A1"),
         ("D5+A2", "E7(a4)"),
-        ("E6(a1)", "A6+A1"),
         ("E6(a1)", "E7(a4)"),
         ("A6+A1", "A6"),
         ("E7(a4)", "A6"),
@@ -656,7 +837,6 @@ _EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
         ("D5", "E6(a3)"),
         ("D4+A2", "A4+A2+A1"),
         ("D4+A2", "D5(a1)+A1"),
-        ("E6(a3)", "A4+A2+A1"),
         ("E6(a3)", "A5"),
         ("E6(a3)", "D5(a1)+A1"),
         ("A4+A2+A1", "A4+A2"),
@@ -666,7 +846,6 @@ _EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
         ("A4+A2", "A4+2A1"),
         ("A4+2A1", "2A3"),
         ("A4+2A1", "A4+A1"),
-        ("D5(a1)", "2A3"),
         ("D5(a1)", "A4+A1"),
         ("D5(a1)", "D4+A1"),
         ("2A3", "D4(a1)+A2"),
@@ -1017,22 +1196,28 @@ class NilpotentOrbit:
 
         Maps a classical orbit of `g` (`A_r`, `B_r`, `C_r`, or `D_r`) to its
         special dual orbit in the Langlands dual Lie algebra `g^v` (`A_r`,
-        `C_r`, `B_r`, or `D_r`). On very-even orbits of `D_{2k}`, preserves
-        spinor labels (`I -> I`, `II -> II`) when `2k` is divisible by `4`
-        and exchanges them (`I <-> II`) when `2k == 2 (mod 4)`.
+        `C_r`, `B_r`, or `D_r`), and maps an exceptional orbit of `G2`, `F4`,
+        `E6`, `E7`, or `E8` to its Bala--Carter Spaltenstein dual orbit. On
+        very-even orbits of `D_{2k}`, preserves spinor labels (`I -> I`,
+        `II -> II`) when `2k` is divisible by `4` and exchanges them
+        (`I <-> II`) when `2k == 2 (mod 4)`.
 
         Returns:
             NilpotentOrbit: Spaltenstein dual nilpotent orbit in `g^v`.
 
         Raises:
-            ValueError: If called on an exceptional orbit without a classical
-                partition representation.
+            ValueError: If `self.algebra` or `self.label` has no tabulated
+                Spaltenstein dual.
         """
         if self.partition is None:
-            raise ValueError(
-                f"Partition-based spaltenstein_dual() is defined for "
-                f"classical Lie algebras; got exceptional orbit "
-                f"{self.label!r} of {self.algebra}."
+            dual_table = _EXCEPTIONAL_SPALTENSTEIN_DUALS.get(self.algebra)
+            if dual_table is None or self.label not in dual_table:
+                raise ValueError(
+                    f"No tabulated Spaltenstein dual for exceptional orbit "
+                    f"{self.label!r} of {self.algebra}."
+                )
+            return NilpotentOrbitCatalog.get_orbit(
+                self.algebra, dual_table[self.label]
             )
         from ..generation.t_rho_sigma import spaltenstein_dual as _sp_dual
 
@@ -1398,7 +1583,7 @@ class NilpotentOrbitList(list):
                 f"Nilpotent orbit partition {target} not found in "
                 f"{self.algebra or 'NilpotentOrbitList'}."
             )
-        return super().__getitem__(key)  # type: ignore[index]
+        return super().__getitem__(key)
 
     def __contains__(self, item: object) -> bool:
         """Check whether an orbit, Bala-Carter label, or partition is present.
@@ -1814,7 +1999,7 @@ class NilpotentOrbitCatalog:
         """
         return {
             alg: {
-                label: int(info["dim"])  # type: ignore[arg-type]
+                label: int(str(info["dim"]))
                 for label, info in orbits.items()
                 if label != "0"
             }
@@ -1895,8 +2080,12 @@ class NilpotentOrbitCatalog:
                     return NilpotentOrbit(
                         algebra=canon,
                         label=label,
-                        dim=int(info["dim"]),  # type: ignore[arg-type]
-                        weighted_dynkin=list(info["d"]),  # type: ignore[arg-type]
+                        dim=int(str(info["dim"])),
+                        weighted_dynkin=[
+                            int(x)
+                            for x in info["d"]
+                            if isinstance(info["d"], (list, tuple))
+                        ],
                         centralizer=str(info["f"]),
                     )
             raise KeyError(
@@ -1952,8 +2141,12 @@ class NilpotentOrbitCatalog:
                     NilpotentOrbit(
                         algebra=canon,
                         label=label,
-                        dim=int(info["dim"]),  # type: ignore[arg-type]
-                        weighted_dynkin=list(info["d"]),  # type: ignore[arg-type]
+                        dim=int(str(info["dim"])),
+                        weighted_dynkin=[
+                            int(x)
+                            for x in info["d"]
+                            if isinstance(info["d"], (list, tuple))
+                        ],
                         centralizer=str(info["f"]),
                     )
                     for label, info in orbits.items()
@@ -2162,9 +2355,7 @@ class NilpotentOrbitCatalog:
         return out
 
 
-def _sl_cover_slice(
-    p_top: Sequence[int], p_bot: Sequence[int]
-) -> str | None:
+def _sl_cover_slice(p_top: Sequence[int], p_bot: Sequence[int]) -> str | None:
     """Compute the Kraft--Procesi slice label for a `sl_N` covering relation.
 
     By the Brylawski / Kraft--Procesi minimal degeneration theorem, a covering

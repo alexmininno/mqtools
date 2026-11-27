@@ -517,9 +517,7 @@ class QuiverNode:
         exc_alg = match.group("exc")
         if exc_alg is not None:
             exc_gf = "Ad" if match.group("exc_gf") is not None else None
-            return cls(
-                algebra=exc_alg, is_flavor=is_flavor, global_form=exc_gf
-            )
+            return cls(algebra=exc_alg, is_flavor=is_flavor, global_form=exc_gf)
 
         alg = match.group("alg")
         dim_n = int(match.group("N"))
@@ -710,8 +708,6 @@ class QuiverNode:
         if self.excess_number is not None and other.excess_number is not None:
             return self.excess_number == other.excess_number
         return True
-
-    __hash__ = None  # type: ignore[assignment]
 
 
 class EdgeList(list):
@@ -1049,9 +1045,7 @@ def _leg_frobenius_schur(
         if rep_norm in ("adjoint", "symmetric", "antisymmetric"):
             return 1
 
-    raise ValueError(
-        f"Unsupported representation {rep!r} on algebra {alg!r}."
-    )
+    raise ValueError(f"Unsupported representation {rep!r} on algebra {alg!r}.")
 
 
 class CoreQuiver:
@@ -1886,8 +1880,7 @@ class CoreQuiver:
                 if (
                     nd.is_rebalancing
                     or (
-                        nd.discrete_theta is not None
-                        and nd.global_form is None
+                        nd.discrete_theta is not None and nd.global_form is None
                     )
                 )
                 else nd.label
@@ -1962,7 +1955,7 @@ class CoreQuiver:
         }
 
     @property
-    def N_dict(self) -> dict[int, int]:  # noqa: N802
+    def N_dict(self) -> dict[int, int]:
         """Return mapping of node indices to defining dimensions `N`.
 
         Returns:

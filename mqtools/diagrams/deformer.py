@@ -110,8 +110,9 @@ class DeformerDiagram(BaseDiagram):
                 unit_ranks = self._build_kwargs["unit_ranks"]
 
         self._reset_state()
-        root_id = self._add_quiver_node(self.quiver)
-        target_hb = _dim_hb(self.quiver, warn=False)
+        root_quiver = self.quiver._prepare_for_deformation()
+        root_id = self._add_quiver_node(root_quiver)
+        target_hb = _dim_hb(root_quiver, warn=False)
 
         queue = [(root_id, 0)]
         processed = set()

@@ -22,12 +22,14 @@ from .branches.higgs.core import (
     hilbert_series_higgs_branch_wreathed,
 )
 from .result import SeriesResult
+from .utils.utils import _with_quiver_hs_kwargs
 
 
 if TYPE_CHECKING:
     from ...quiver import Quiver
 
 
+@_with_quiver_hs_kwargs()
 def hilbert_series(
     quiver: Quiver,
     branch: str = "coulomb",
@@ -171,45 +173,6 @@ def hilbert_series(
     Raises:
         ValueError: If `branch` is not a recognized branch selector.
     """
-    q_hs_kw = getattr(quiver, "hs_kwargs", None) or (
-        quiver.graph.graph.get("hs_kwargs")
-        if hasattr(quiver, "graph") and hasattr(quiver.graph, "graph")
-        else None
-    )
-    if isinstance(q_hs_kw, dict) and q_hs_kw:
-        if branch == "coulomb" and "branch" in q_hs_kw:
-            branch = str(q_hs_kw["branch"])
-        if refined is None and q_hs_kw.get("refined") is not None:
-            refined = q_hs_kw["refined"]
-        if unrefine_nodes is None and "unrefine_nodes" in q_hs_kw:
-            unrefine_nodes = q_hs_kw["unrefine_nodes"]
-        if fugacities is None and "fugacities" in q_hs_kw:
-            fugacities = q_hs_kw["fugacities"]
-        if group is None and "group" in q_hs_kw:
-            group = q_hs_kw["group"]
-        if subgroup is None and "subgroup" in q_hs_kw:
-            subgroup = q_hs_kw["subgroup"]
-        if generators is None and "generators" in q_hs_kw:
-            generators = q_hs_kw["generators"]
-        if wreathed is False and q_hs_kw.get("wreathed") is not None:
-            wreathed = q_hs_kw["wreathed"]
-        if max_flux is None and "max_flux" in q_hs_kw:
-            max_flux = q_hs_kw["max_flux"]
-        if decoupling_node is None and "decoupling_node" in q_hs_kw:
-            decoupling_node = q_hs_kw["decoupling_node"]
-        if not double_charge and q_hs_kw.get("double_charge"):
-            double_charge = bool(q_hs_kw["double_charge"])
-        if not slansky and q_hs_kw.get("slansky"):
-            slansky = bool(q_hs_kw["slansky"])
-        if ungauge_mode == "standard" and "ungauge_mode" in q_hs_kw:
-            ungauge_mode = str(q_hs_kw["ungauge_mode"])
-        if lattice_constraints is None and "lattice_constraints" in q_hs_kw:
-            lattice_constraints = q_hs_kw["lattice_constraints"]
-        if discrete_gauging is None and "discrete_gauging" in q_hs_kw:
-            discrete_gauging = q_hs_kw["discrete_gauging"]
-        if "half_integer" in q_hs_kw and "half_integer" not in kwargs:
-            kwargs = dict(kwargs)
-            kwargs["half_integer"] = q_hs_kw["half_integer"]
     if refined is None:
         refined = False
 

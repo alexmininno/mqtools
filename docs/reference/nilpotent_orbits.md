@@ -77,7 +77,7 @@ NilpotentOrbit.spaltenstein_dual() -> NilpotentOrbit
 NilpotentOrbit.dominates(other: NilpotentOrbit) -> bool
 ```
 
-Evaluate the Jacobson--Morozov $\mathfrak{sl}(2)$-triple embedding $\varphi_e : \mathfrak{sl}(2) \hookrightarrow \mathfrak{g}$, representation branching into [`RepSum`](lie_algebras.md#mqtools.RepSum) summands, Spaltenstein duality into $\mathfrak{g}^\vee$, and Zariski closure containment $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$ (including $D_{2m}$ very-even spinor parity and Lawther--Spaltenstein closure posets across $G_2, F_4, E_6, E_7, E_8$). Under $\mathfrak{g} \downarrow \mathfrak{sl}(2)_e = \bigoplus_k V_{j_k}$, the complex orbit dimension satisfies
+Evaluate the Jacobson--Morozov $\mathfrak{sl}(2)$-triple embedding $\varphi_e : \mathfrak{sl}(2) \hookrightarrow \mathfrak{g}$, representation branching into [`RepSum`](lie_algebras.md#mqtools.RepSum) summands, Barbasch--Vogan--Spaltenstein duality into $\mathfrak{g}^\vee$ (across both classical partitions and exceptional Bala--Carter tables on $G_2, F_4, E_6, E_7, E_8$), and Zariski closure containment $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$ (including $D_{2m}$ very-even spinor parity and Lawther--Spaltenstein closure posets across $G_2, F_4, E_6, E_7, E_8$). Under $\mathfrak{g} \downarrow \mathfrak{sl}(2)_e = \bigoplus_k V_{j_k}$, the complex orbit dimension satisfies
 
 $$
 \dim_{\mathbb{C}}\mathcal{O}_e = \dim\mathfrak{g} - \dim\mathfrak{c}_{\mathfrak{g}}(e)\,,
@@ -726,12 +726,12 @@ mqtools.spaltenstein_dual(
 ) -> list[int]
 ```
 
-Evaluate the Barbasch--Vogan--Spaltenstein order-reversing map $d_{\mathrm{BV}} : \mathcal{P}_{\mathcal{X}}(N) \to \mathcal{P}_{\mathcal{X}^\vee}(N^\vee)$ from admissible partitions of $\mathfrak{g}$ to special partitions of the Langlands dual algebra $\mathfrak{g}^\vee$ ($A_{N-1} \leftrightarrow A_{N-1}$, $B_N \to C_N$, $C_N \to B_N$, $D_N \leftrightarrow D_N$).
+Evaluate the Barbasch--Vogan--Spaltenstein order-reversing map $d_{\mathrm{BV}} : \mathcal{P}_{\mathcal{X}}(N) \to \mathcal{P}_{\mathcal{X}^\vee}(N^\vee)$ from admissible partitions of $\mathfrak{g}$ to special partitions of the Langlands dual algebra $\mathfrak{g}^\vee$ ($A_{N-1} \leftrightarrow A_{N-1}$, $B_N \to C_N$, $C_N \to B_N$, $D_N \leftrightarrow D_N$), together with the orientifold-shifted map $\mathrm{USp}'(2N) \to \mathrm{USp}(2N)$ sending $\sigma \mapsto d_{B \to C}((\sigma \sqcup \{1\})_B)$ when `algebra="USp_prime"`.
 
 #### Parameters
 
 - **`partition`** (`list[int] | tuple[int, ...]`): Admissible partition of `algebra`.
-- **`algebra`** (`str`, default `"A"`): Source classical algebra (`"A"`, `"B"`, `"C"`, `"D"`, or ranked/group aliases).
+- **`algebra`** (`str`, default `"A"`): Source classical algebra (`"A"`, `"B"`, `"C"`, `"D"`, `"USp_prime"`, or ranked/group aliases).
 
 #### Returns
 
@@ -865,10 +865,10 @@ mqtools.t_rho_sigma(
 ) -> Quiver
 ```
 
-Unified Gaiotto--Witten linear quiver builder constructing the 3d $\mathcal{N}=4$ theory $T_\rho^\sigma[G]$ across all five classical families (`"SU"`, `"SO_even"`, `"SO_odd"`, `"USp"`, and `"USp_prime"`), dispatching to [`t_su`](#mqtools.t_su), [`t_so_even`](#mqtools.t_so_even), [`t_so_odd`](#mqtools.t_so_odd), [`t_usp`](#mqtools.t_usp), or [`t_usp_prime`](#mqtools.t_usp_prime). For a `"Good"` theory, its Higgs and Coulomb branches realize Slodowy slice intersections inside nilpotent orbit closures of $\mathfrak{g}^\vee$ and $\mathfrak{g}$,
+Unified Gaiotto--Witten linear quiver builder constructing the 3d $\mathcal{N}=4$ theory $T_\rho^\sigma[G]$ across all five classical families (`"SU"`, `"SO_even"`, `"SO_odd"`, `"USp"`, and `"USp_prime"`), dispatching to [`t_su`](#mqtools.t_su), [`t_so_even`](#mqtools.t_so_even), [`t_so_odd`](#mqtools.t_so_odd), [`t_usp`](#mqtools.t_usp), or [`t_usp_prime`](#mqtools.t_usp_prime). For a `"Good"` theory, its Higgs and Coulomb branches realize Slodowy slice intersections inside nilpotent orbit closures of $\mathfrak{g}$ and $\mathfrak{g}^\vee$,
 
 $$
-\mathcal{M}_H\bigl(T_\rho^\sigma[G]\bigr) = \overline{\mathcal{O}}_{d_{\mathrm{BV}}(\sigma)} \cap \mathcal{S}_\rho \subset \mathfrak{g}^\vee\,, \qquad \mathcal{M}_C\bigl(T_\rho^\sigma[G]\bigr) = \overline{\mathcal{O}}_{d_{\mathrm{BV}}(\rho)} \cap \mathcal{S}_\sigma \subset \mathfrak{g}\,,
+\mathcal{M}_H\bigl(T_\rho^\sigma[G]\bigr) = \overline{\mathcal{O}}_{d_{\mathrm{BV}}(\rho)} \cap \mathcal{S}_\sigma \subset \mathfrak{g}\,, \qquad \mathcal{M}_C\bigl(T_\rho^\sigma[G]\bigr) = \overline{\mathcal{O}}_{d_{\mathrm{BV}}(\sigma)} \cap \mathcal{S}_\rho \subset \mathfrak{g}^\vee\,,
 $$
 
 provided that orthogonal gauge nodes carry `ortho_global_form="O+"` (Variant I) on orthosymplectic families when full $\mathrm{O}(k)$ discrete projections are required on $\mathcal{M}_H$.
