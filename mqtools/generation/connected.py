@@ -1012,7 +1012,9 @@ def _enumerate_configs_for_topology_nb(
         with_flavors (bool): Whether flavor assignments are allowed.
         canonical_flavors (bool): If `True` (with `with_flavors`), restricts
             flavor vertices to degree-1, weight-1 leaves with at most one
-            flavor vertex per gauge node.
+            flavor vertex per gauge node. If `False`, also admits bridging
+            flavor vertices of degree `>= 2` on connected gauge subgraphs while
+            still unifying degree-1 flavor leaves and twin flavor vertices.
         include_ugly (bool): Whether to retain `'Ugly'` quivers alongside
             `'Good'` quivers.
         exclude_scaled_affine (bool): Whether to exclude scaled affine Dynkin
@@ -1057,7 +1059,7 @@ def _enumerate_configs_for_topology_nb(
             if canonical_flavors:
                 can_be_flavor[u] = d_s == 1 and d_w == 1
             else:
-                can_be_flavor[u] = True
+                can_be_flavor[u] = (d_s == 1 and d_w == 1) or (d_s >= 2)
 
     # AC-3 fixed-point rank upper-bound tightening:
     # Vertices that cannot be flavors MUST satisfy 2*r_u + e_min <= sum A_uv U_v
@@ -1124,9 +1126,11 @@ def _enumerate_configs_for_topology_nb(
                 s_rem += int(adj[u, v]) * ub[v]
         rem_max_nf[u] = s_rem
 
-    # For canonical_flavors: count how many flavor leaves attach to gauge node g
+    # Count how many degree-1 flavor leaves attach to each gauge node g
     attached_flavors = np.zeros(n, dtype=np.int32)
     placed = np.zeros(n, dtype=np.bool_)
+    g_vis = np.zeros(n, dtype=np.bool_)
+    g_q = np.empty(n, dtype=np.int32)
 
     d = 0
     idx_stack[0] = 0
@@ -1171,6 +1175,34 @@ def _enumerate_configs_for_topology_nb(
                         a_g, b_g = b_g, a_g % b_g
                     g_r = a_g
                 if g_r > 1:
+                    d -= 1
+                    continue
+
+            if (not canonical_flavors) and has_fl and gauge_cnt_stack[n] >= 2:
+                start_g = -1
+                for u in range(n):
+                    if flavors[u] == 0:
+                        start_g = u
+                        break
+                for u in range(n):
+                    g_vis[u] = False
+                g_vis[start_g] = True
+                g_q[0] = start_g
+                gh = 0
+                gt = 1
+                while gh < gt:
+                    ug = g_q[gh]
+                    gh += 1
+                    for vg in range(n):
+                        if (
+                            adj[ug, vg] > 0
+                            and flavors[vg] == 0
+                            and not g_vis[vg]
+                        ):
+                            g_vis[vg] = True
+                            g_q[gt] = vg
+                            gt += 1
+                if gt != gauge_cnt_stack[n]:
                     d -= 1
                     continue
 
@@ -1255,7 +1287,7 @@ def _enumerate_configs_for_topology_nb(
                 if w > 0:
                     assigned_nf[nb] -= w * r_prev
                     rem_max_nf[nb] += w * ub_d_prev
-            if canonical_flavors and flavors[d] != 0:
+            if flavors[d] != 0:
                 nb_g = only_nb[d]
                 if nb_g >= 0:
                     attached_flavors[nb_g] -= 1
@@ -1277,7 +1309,7 @@ def _enumerate_configs_for_topology_nb(
         r_val = code >> 1
         f_val = code & 1
 
-        # Flavor independent-set & canonical-flavor check against v < d
+        # Flavor independent-set, leaf-unification, & twin-flavor checks
         if f_val != 0:
             adj_fl = False
             for nb in range(d):
@@ -1286,11 +1318,25 @@ def _enumerate_configs_for_topology_nb(
                     break
             if adj_fl:
                 continue
-            if canonical_flavors:
-                nb_g = only_nb[d]
-                if nb_g >= 0 and attached_flavors[nb_g] >= 1:
+            nb_g = only_nb[d]
+            if nb_g >= 0:
+                if attached_flavors[nb_g] >= 1:
                     continue
-                if nb_g >= 0 and nb_g < d and flavors[nb_g] != 0:
+                if nb_g < d and flavors[nb_g] != 0:
+                    continue
+            elif not canonical_flavors:
+                dup_fl = False
+                for u_fl in range(d):
+                    if flavors[u_fl] != 0:
+                        same_nb = True
+                        for x in range(n):
+                            if adj[d, x] != adj[u_fl, x]:
+                                same_nb = False
+                                break
+                        if same_nb:
+                            dup_fl = True
+                            break
+                if dup_fl:
                     continue
 
         # If d is gauge, check its own upper bound using assigned + remaining
@@ -1337,7 +1383,7 @@ def _enumerate_configs_for_topology_nb(
             if w > 0:
                 assigned_nf[nb] += w * r_val
                 rem_max_nf[nb] -= w * ub_d
-        if canonical_flavors and f_val != 0:
+        if f_val != 0:
             nb_g = only_nb[d]
             if nb_g >= 0:
                 attached_flavors[nb_g] += 1
@@ -1528,7 +1574,7 @@ class ConnectedQuiverDatabase:
         max_edges: int = 1,
         *,
         with_flavors: bool = False,
-        canonical_flavors: bool = False,
+        canonical_flavors: bool = True,
         include_ugly: bool = False,
         exclude_scaled_affine: bool = True,
         max_loops: int | None = None,
@@ -1548,13 +1594,17 @@ class ConnectedQuiverDatabase:
             max_edges (int, optional): Maximum integer edge multiplicity
                 `w_max >= 1` per edge. Defaults to `1`.
             with_flavors (bool, optional): If `True`, enumerates mixed gauge
-                and flavor node assignments with no adjacent flavor nodes and
-                at least one gauge node. Defaults to `False`.
-            canonical_flavors (bool, optional): If `True` (when
-                `with_flavors=True`), restricts flavor nodes to degree-1,
-                unit-weight leaves with at most one flavor node attached to any
-                gauge node, eliminating redundant split-flavor and bridge-flavor
-                presentations. Defaults to `False`.
+                and flavor node assignments with no adjacent flavor nodes,
+                connected gauge subgraphs, and unified degree-1 flavor leaves.
+                Defaults to `False`.
+            canonical_flavors (bool, optional): If `True` (default when
+                `with_flavors=True`), restricts every flavor node to a
+                degree-1, unit-weight leaf with at most one flavor node
+                attached to any gauge node. If `False`, also admits bridging
+                flavor vertices of degree `>= 2` while still forbidding
+                multi-edge or multi-leaf flavors on a single gauge node, twin
+                flavor vertices, and disconnected gauge subgraphs. Defaults to
+                `True`.
             include_ugly (bool, optional): If `True`, retains both `'Good'` and
                 `'Ugly'` quivers; if `False`, retains only `'Good'` quivers.
                 Defaults to `False`.
@@ -1966,8 +2016,10 @@ class ConnectedQuiverDatabase:
         extras = []
         if self.with_flavors:
             extras.append("with_flavors=True")
-        if self.canonical_flavors:
-            extras.append("canonical_flavors=True")
+            if not self.canonical_flavors:
+                extras.append("canonical_flavors=False")
+        elif not self.canonical_flavors:
+            extras.append("canonical_flavors=False")
         if self.include_ugly:
             extras.append("include_ugly=True")
         if self.max_loops is not None:
@@ -1986,7 +2038,7 @@ def connected_quiver_database(
     max_edges: int = 1,
     *,
     with_flavors: bool = False,
-    canonical_flavors: bool = False,
+    canonical_flavors: bool = True,
     include_ugly: bool = False,
     exclude_scaled_affine: bool = True,
     max_loops: int | None = None,
@@ -2006,12 +2058,16 @@ def connected_quiver_database(
         max_edges (int, optional): Maximum integer edge multiplicity
             `w_max >= 1` per edge. Defaults to `1`.
         with_flavors (bool, optional): If `True`, enumerates mixed gauge and
-            flavor node assignments with no adjacent flavor nodes and at least
-            one gauge node. Defaults to `False`.
-        canonical_flavors (bool, optional): If `True` (when
-            `with_flavors=True`), restricts flavor nodes to degree-1,
-            unit-weight leaves with at most one flavor node per gauge node.
-            Defaults to `False`.
+            flavor node assignments with no adjacent flavor nodes, connected
+            gauge subgraphs, and unified degree-1 flavor leaves. Defaults to
+            `False`.
+        canonical_flavors (bool, optional): If `True` (default when
+            `with_flavors=True`), restricts every flavor node to a degree-1,
+            unit-weight leaf with at most one flavor node per gauge node. If
+            `False`, also admits bridging flavor vertices of degree `>= 2`
+            while still forbidding multi-edge or multi-leaf flavors on a single
+            gauge node, twin flavor vertices, and disconnected gauge subgraphs.
+            Defaults to `True`.
         include_ugly (bool, optional): If `True`, retains both `'Good'` and
             `'Ugly'` quivers. Defaults to `False`.
         exclude_scaled_affine (bool, optional): If `True`, excludes scaled

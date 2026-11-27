@@ -3750,7 +3750,7 @@ def _decode_mqtools_value(
             max_rank=int(data["max_rank"]),
             max_edges=int(data.get("max_edges", 1)),
             with_flavors=bool(data.get("with_flavors", False)),
-            canonical_flavors=bool(data.get("canonical_flavors", False)),
+            canonical_flavors=bool(data.get("canonical_flavors", True)),
             include_ugly=bool(data.get("include_ugly", False)),
             exclude_scaled_affine=bool(data.get("exclude_scaled_affine", True)),
             max_loops=data.get("max_loops"),

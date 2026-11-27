@@ -452,7 +452,7 @@ class mqtools.ConnectedQuiverDatabase(
     max_edges: int = 1,
     *,
     with_flavors: bool = False,
-    canonical_flavors: bool = False,
+    canonical_flavors: bool = True,
     include_ugly: bool = False,
     exclude_scaled_affine: bool = True,
     max_loops: int | None = None,
@@ -474,8 +474,8 @@ Exposes `.count()`, `.iter_quivers()`, `.iter_specs()`, `.to_quivers()`, `.to_sp
 - **`n_nodes`** (`int`): Number of unitary gauge nodes.
 - **`max_rank`** (`int`): Maximum rank $\max_i N_i$ assigned to any gauge node.
 - **`max_edges`** (`int`, default `1`): Maximum bifundamental edge multiplicity between distinct gauge nodes.
-- **`with_flavors`** (`bool`, default `False`): Enumerate admissible fundamental flavor attachments (`canonical_flavors=True` merges flavors into a single $\mathrm{U}(F_i)$ node per gauge vertex).
-- **`canonical_flavors`** (`bool`, default `False`): Canonicalize flavor framing when `with_flavors=True`.
+- **`with_flavors`** (`bool`, default `False`): Enumerate admissible fundamental flavor attachments with no adjacent flavor nodes and connected gauge subgraphs.
+- **`canonical_flavors`** (`bool`, default `True`): Restrict every flavor node to a degree-$1$, unit-weight leaf with at most one $\mathrm{U}(F_i)$ flavor node per gauge vertex when `with_flavors=True` (`False` also admits bridging flavor vertices of degree $\ge 2$ while still unifying degree-$1$ flavor leaves and twin flavor vertices).
 - **`include_ugly`** (`bool`, default `False`): Retain `"Ugly"` quivers alongside `"Good"` quivers.
 - **`exclude_scaled_affine`** (`bool`, default `True`): Exclude rank-scaled affine Dynkin quivers ($k \ge 2$).
 - **`max_loops`**, **`max_total_edges`** (`int | None`, default `None`): Optional adjoint self-loop and total-edge bounds.
@@ -506,7 +506,7 @@ mqtools.connected_quiver_database(
     max_edges: int = 1,
     *,
     with_flavors: bool = False,
-    canonical_flavors: bool = False,
+    canonical_flavors: bool = True,
     include_ugly: bool = False,
     exclude_scaled_affine: bool = True,
     max_loops: int | None = None,
