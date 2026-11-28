@@ -1797,8 +1797,6 @@ class SeriesResult:
                 continue
             if not as_sympy and c.is_Integer:
                 out[deg] = int(c)
-            elif not as_sympy and c.is_Rational and not c.is_Integer:
-                out[deg] = float(c)
             else:
                 out[deg] = c
         return out
@@ -1971,7 +1969,9 @@ class SeriesResult:
         if not targets and not subs:
             rs_helper = None
             if self.algebra is not None:
-                with contextlib.suppress(Exception):
+                # Pure abelian ("U1") or trivial ("A0") algebras are not
+                # semi-simple RepSum roots and fall back to setting chi -> 1.
+                with contextlib.suppress(ValueError, KeyError):
                     from ..liealgebras.tensor_products import RepSum
 
                     rs_helper = RepSum(self.algebra, slansky=self.slansky)
@@ -2909,8 +2909,10 @@ class SeriesResult:
             else:
                 series_for_orth = work_self
 
-            if use_pl and work_self[0] == 1:
-                pl_tmp = work_self.pl(order=max(int(sp.ceiling(deg)), 2))
+            if use_pl and work_self[0] != 0:
+                pl_tmp = work_self.pl(
+                    order=max(int(sp.ceiling(deg)), 2), warn=warn
+                )
                 if is_osp:
                     pl_tmp = omega_z2_replace(pl_tmp)
                 adj_poly = pl_tmp[deg]
@@ -3019,8 +3021,8 @@ class SeriesResult:
         (`"U1"`, `"SU2"`, `"A2"`, `"C2"`, `"SO(4)"`), root-of-unity
         averaging over abelian discrete groups (`"Z2"`, `"Z3"`,
         `"Z2 x Z2"`), and Molien averaging over non-abelian finite subgroups
-        Gamma subset G_F (`"BDn"`/`"Dn"`, `"2T"`, `"2O"`, `"2I"`,
-        or user-supplied `conjugacy_classes`).
+        Gamma subset G_F (`"BDn"`/`"Dic_n"`, `"2T"`, `"2O"`, `"2I"`, `"Sn"`,
+        `"Altn"`, or user-supplied `conjugacy_classes`).
 
         Args:
             group (str): Group or Lie algebra identifier.

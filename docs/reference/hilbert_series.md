@@ -38,7 +38,7 @@ Dictionary-backed sparse multivariate Laurent polynomial power series $\sum_{n=0
 - **`coeffs`** (`list[dict[tuple[int, ...], float | int | complex]]`): Dense list of length `order + 1` whose `n`-th dictionary stores exponent-to-coefficient entries at $t^n$.
 - **`order`** (`int`): Truncation degree in the grading variable $t$ (also exposed via the `max_order` property).
 - **`min_free_gb`** (`float`, default `0.0`): Minimum free system RAM threshold in gigabytes enforced by `check_memory()` (`0.0` disables the RAM floor).
-- **`max_terms`** (`int`, default `10000000`): Maximum total monomial count across `coeffs` before raising `MemoryError`.
+- **`max_terms`** (`int`, default `10000000`): Maximum total monomial count in `coeffs` before raising `MemoryError`.
 - **`fugacities`** (`list[sp.Symbol] | None`, default `None`): Optional symbol list labeling the coordinates of the exponent tuples.
 - **`max_mem_gb`** (`float`, default `0.0`): Maximum process/delta memory allocation cap in gigabytes enforced by `check_memory()` (`0.0` disables the allocation cap).
 
@@ -321,30 +321,36 @@ mqtools.hilbert_series(
     ungauge_mode: str = "standard",
     lattice_constraints: Sequence[dict] | None = None,
     discrete_gauging: dict | Sequence[dict] | None = None,
+    half_integer: bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None = None,
     warn: bool = True,
     **kwargs: Any,
 ) -> list | SeriesResult | tuple | None
 ```
 
-Unified multi-branch entry point dispatching to standard or discrete-wreathed Coulomb-branch and Higgs-branch evaluators for a $3\text{d}\ \mathcal{N}=4$ quiver $Q$, merging any default options stored in `quiver.hs_kwargs`.
+Unified multi-branch entry point dispatching to standard or discrete-wreathed Coulomb-branch and Higgs-branch evaluators for a $3\text{d}\ \mathcal{N}=4$ quiver $Q$, merging any default options stored in `quiver.hs_kwargs` while partitioning Coulomb-specific (`half_integer`, `max_flux`, `dp_width_threshold`, `dp_state_threshold`, `num_cpus`, `force_dfs`) and Higgs-specific (`max_terms`, `verbose`, `slansky`) keyword arguments when `branch="both"`.
 
 #### Parameters
 
 - **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance.
 - **`branch`** (`str`, default `"coulomb"`): Branch selector: `"coulomb"` (`"cb"`), `"wreathed_coulomb"` (`"wreathed_cb"`), `"higgs"` (`"hb"`), `"wreathed_higgs"` (`"wreathed_hb"`), or `"both"` (`"all"`, `"wreathed_both"`).
 - **`order`** (`int | float | None`, default `10`): Maximum truncation degree in $t$.
-- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Retain topological fugacities $z_i$ (Coulomb) or flavor fugacities (Higgs) across all nodes (`True`) or a subset of node indices.
+- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Retain topological fugacities $z_i$ (Coulomb) or flavor fugacities (Higgs) on all nodes (`True`) or a subset of node indices (`None` defaults to `False` unless `fugacities` is supplied).
 - **`as_list`** (`bool`, default `False`): Return a dense coefficient list rather than a [`SeriesResult`](series_result.md#mqtools.SeriesResult).
 - **`group`**, **`subgroup`**, **`generators`**, **`wreathed`**: Wreathing subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ specification (isomorphism label, permutation list, `SymmetryGroup`, or generator cycles).
 - **`max_flux`** (`int | dict[int, int] | None`, default `None`): Uniform magnetic flux bound, per-node `{node_id: M_i}` dictionary, or `None` for lacing-scaled bounds on the Coulomb branch.
 - **`decoupling_node`** (`int | bool | None`, default `None`): Gauge node index where an overall $\mathrm{U}(1)$ factor is decoupled in unframed unitary quivers (`False` disables decoupling).
 - **`double_charge`** (`bool`, default `False`): Rescale grading exponents $t \mapsto t^2$ so half-integer conformal dimensions become integers.
-- **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`force_dfs`**, **`max_terms`**: Maximum process/delta memory allocation cap (`max_mem_gb`, with `0.0` disabling the cap), cutwidth, state-count, and monomial bounds governing Coulomb DP/DFS routing and Higgs `PolySeries` accumulation.
-- **`num_cpus`** (`int`, default `1`): Number of in-process Numba worker threads (`numba.prange`) used for parallel Coulomb-branch evaluation (see [18. Parallel Hilbert Series Verification](../guides/18_parallel_hilbert_series.md)).
+- **`max_mem_gb`** (`float`, default `0.0`): Explicit process/delta memory allocation cap in gigabytes (`<= 0.0` disables hard `MemoryError` enforcement, while Coulomb DP still applies an internal `3.5 GB` soft DP-to-DFS fallback ceiling).
+- **`dp_width_threshold`** (`int`, default `5`): Maximum active-frontier cutwidth allowed before Coulomb routing switches from DP to DFS.
+- **`dp_state_threshold`** (`int`, default `1000000`): Maximum active-frontier Weyl-box state count allowed before Coulomb routing switches from DP to DFS.
+- **`num_cpus`** (`int`, default `1`): Number of in-process Numba worker threads (`numba.prange`) used for parallel Coulomb-branch evaluation; Higgs-branch evaluation runs single-threaded (see [18. Parallel Hilbert Series Verification](../guides/18_parallel_hilbert_series.md)).
+- **`force_dfs`** (`bool`, default `False`): Bypass leaf-peeled DP and force Depth-First Search on the Coulomb branch.
+- **`max_terms`** (`int`, default `10000000`): Maximum active monomial count per `PolySeries` accumulator on the Higgs branch before raising `MemoryError`.
 - **`verbose`** (`bool`, default `False`): Print intermediate variable-elimination progress on the Higgs branch.
 - **`slansky`** (`bool`, default `False`): Use Slansky Dynkin label ordering on Higgs-branch flavor characters.
 - **`unrefine_nodes`** (`Sequence[int] | int | None`, default `None`): Node indices excluded from fugacity refinement.
 - **`fugacities`** (`dict | Sequence | None`, default `None`): Custom `{node_id: symbol}` mapping or symbol sequence.
+- **`half_integer`** (`bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None`, default `None`): Shifted half-integer magnetic flux coset control $(\mathbb{Z} + \tfrac{1}{2})^r$ on the Coulomb branch (`None` auto-enables Dirac-admissible half-integer cosets on orthosymplectic quivers).
 - **`ungauge_mode`** (`str`, default `"standard"`): Overall $\mathrm{U}(1)$ gauge-fixing scheme (`"standard"` or `"fixed-charge"`).
 - **`lattice_constraints`**, **`discrete_gauging`**: Optional magnetic trace/determinant constraints and $\mathbb{Z}_2$ charge-conjugation or $\mathrm{O}(1)$ parity gauging specifications.
 - **`warn`** (`bool`, default `True`): Emit diagnostic [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices for ugly/bad balance or incomplete Higgsing.
@@ -415,7 +421,36 @@ $$
 \mathrm{HS}_{\mathcal{C}}(Q; t, \mathbf{z}) = \sum_{\mathbf{m} \in \Lambda_w^\vee / \mathcal{W}} t^{\Delta(\mathbf{m})} \mathbf{z}^{\mathbf{J}(\mathbf{m})} P_G(\mathbf{m}; t) \, ,
 $$
 
-factorizing tree and star quivers across cut-vertices, routing each biconnected block between leaf-peeled Dynamic Programming and branch-and-bound Depth-First Search, and summing Dirac-admissible half-integer flux cosets on orthosymplectic quivers (`half_integer`). For the untwisted affine $\widehat{A}_2$ quiver with an overall $\mathrm{U}(1)$ decoupled at node $0$, the Coulomb branch is $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ of dimension $\dim_{\mathbb{C}} = 4$ with spin-$1$ character $\mathbf{8}$ of $\mathfrak{su}_3$.
+factorizing tree and star quivers along cut-vertices, routing each biconnected unrefined block between leaf-peeled Dynamic Programming and branch-and-bound Depth-First Search (while routing `refined` evaluations through DFS), and summing Dirac-admissible half-integer flux cosets on orthosymplectic quivers (`half_integer`). On orthosymplectic quivers with `refined=True`, the half-integer magnetic coset is weighted by the discrete $\mathbb{Z}_2$ fugacity `w` ($w^2 = 1$); on mixed orthosymplectic-unitary quivers, an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notes that refinement is evaluated only via `w` without continuous unitary `z_i` fugacities. For the untwisted affine $\widehat{A}_2$ quiver with an overall $\mathrm{U}(1)$ decoupled at node $0$, the Coulomb branch is $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ of dimension $\dim_{\mathbb{C}} = 4$ with spin-$1$ character $\mathbf{8}$ of $\mathfrak{su}_3$.
+
+#### Parameters
+
+- **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance (inheriting defaults from `quiver.hs_kwargs`).
+- **`order`** (`int | float | None`, default `10`): Maximum conformal-dimension truncation order $N$ in $t$ (expanding up to $t^{2N}$ when `double_charge=True`).
+- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Enable topological fugacities (`z0, z1, ...` on unitary quivers, or discrete $\mathbb{Z}_2$ fugacity `w` on orthosymplectic quivers) on all or selected gauge nodes; active refinement routes biconnected blocks to the multivariate DFS engine.
+- **`as_list`** (`bool`, default `False`): Return the half-step coefficient list `[c_0, c_{1/2}, ..., c_order]` rather than a [`SeriesResult`](series_result.md#mqtools.SeriesResult).
+- **`max_flux`** (`int | dict[int, int] | None`, default `None`): Global magnetic flux cutoff, per-node `{node_id: M_i}` overrides, or `None` for automatic lacing- and chamber-calibrated bounds.
+- **`decoupling_node`** (`int | bool | None`, default `None`): Unitary gauge node index used to decouple an overall $\mathrm{U}(1)$ (`None`/`True` selects an optimal long node; `False` disables decoupling).
+- **`double_charge`** (`bool`, default `False`): Grade by integer $R$-charge $t^{2\Delta}$ rather than conformal dimension $t^{\Delta}$.
+- **`max_mem_gb`** (`float`, default `0.0`): Explicit process/table RAM limit in gigabytes (`<= 0.0` disables hard `MemoryError` caps, while flat-slab DP still falls back softly to DFS when estimated table memory exceeds `3.5 GB`).
+- **`dp_width_threshold`** (`int`, default `5`): Maximum peeled-core active-frontier cutwidth for DP before routing to DFS.
+- **`dp_state_threshold`** (`int`, default `1000000`): Maximum peeled-core Weyl-box state count for DP before routing to DFS.
+- **`num_cpus`** (`int`, default `1`): Number of in-process Numba threads (`numba.prange`) used for Coulomb-branch DP and DFS kernels.
+- **`force_dfs`** (`bool`, default `False`): Force Depth-First Search even when `estimate_hs_complexity` selects DP.
+- **`unrefine_nodes`**, **`fugacities`**: Node indices to specialize to $1$, or custom `{node_id: expr}` / sequence fugacity overrides.
+- **`half_integer`** (`bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None`, default `None`): Include shifted $(\mathbb{Z} + \tfrac{1}{2})^r$ magnetic flux cosets globally (`True`/`False`), on listed node indices, or via per-node `{node_id: flag}` dictionary (`None` auto-detects Dirac-admissible orthosymplectic cosets).
+- **`group`**, **`subgroup`**, **`generators`**, **`wreathed`**: Optional wreathing forwarding parameters delegating to `hilbert_series_coulomb_branch_wreathed`.
+- **`ungauge_mode`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Gauge-fixing scheme (`"standard"` or `"fixed-charge"`), linear determinant constraints, $\mathbb{Z}_2$ discrete gauging, and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) toggle.
+
+#### Returns
+
+- **`list | SeriesResult`**: Truncated Coulomb-branch Hilbert series (`SeriesResult` by default, or `list[int]` when `as_list=True`).
+
+#### Raises
+
+- **`TypeError`**: If `quiver`, `order`, `max_mem_gb`, or `num_cpus` has an invalid type.
+- **`ValueError`**: If `order < 0`, `num_cpus < 1`, `decoupling_node` or `ungauge_mode` is invalid, or Dirac quantization is violated (such as fundamental $\mathbf{27}$/$\mathbf{56}$ matter on `E6_Ad`/`E7_Ad`).
+- **`MemoryError`**: If `max_mem_gb > 0` and DP/DFS allocation exceeds `max_mem_gb`.
 
 ```python
 import mqtools as mq
@@ -466,7 +501,25 @@ mqtools.hilbert_series_coulomb_branch_wreathed(
 ) -> list | SeriesResult
 ```
 
-Evaluate the wreathed Coulomb-branch Hilbert series $\mathrm{HS}_{\mathcal{C}}(Q \rtimes \Gamma; t, \mathbf{z})$ by averaging over the $\gamma$-fixed magnetic coweight sublattices $(\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma$ across conjugacy classes of $\Gamma \subseteq \mathrm{Aut}(Q)$. Folding two outer $\mathrm{U}(1)$ legs of the $\widehat{D}_4$ affine star quiver under $\Gamma = \mathbb{Z}_2$ reduces the spin-$1$ adjoint dimension from $\dim \mathfrak{so}_8 = 28$ to $\dim \mathfrak{so}_7 = 21$, matching $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_7)$.
+Evaluate the wreathed Coulomb-branch Hilbert series $\mathrm{HS}_{\mathcal{C}}(Q \rtimes \Gamma; t, \mathbf{z})$ by averaging over the $\gamma$-fixed magnetic coweight sublattices $(\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma$ over conjugacy classes of $\Gamma \subseteq \mathrm{Aut}(Q)$. Folding two outer $\mathrm{U}(1)$ legs of the $\widehat{D}_4$ affine star quiver under $\Gamma = \mathbb{Z}_2$ reduces the spin-$1$ adjoint dimension from $\dim \mathfrak{so}_8 = 28$ to $\dim \mathfrak{so}_7 = 21$, matching $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_7)$.
+
+#### Parameters
+
+- **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance.
+- **`order`**, **`refined`**, **`as_list`**, **`double_charge`**: Truncation order, orbit-folded topological refinement (`z_u -> z_{min(O)}` or orthosymplectic $\mathbb{Z}_2$ fugacity `w`), dense list output, and doubled $R$-charge grading.
+- **`group`**, **`subgroup`**, **`generators`**: Wreathing subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ name (`"S2"`, `"double_transposition"`, `"Z3"`, `"S3"`, `"full"`), `SymmetryGroup`, or disjoint-cycle generator list (defaulting to the full automorphism group when omitted).
+- **`max_flux`**, **`decoupling_node`**, **`ungauge_mode`**, **`half_integer`**: Magnetic flux bounds, $\Gamma$-invariant $\mathrm{U}(1)$ decoupling node, ungauging mode, and shifted $(\mathbb{Z} + \tfrac{1}{2})^r$ coset specification.
+- **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`num_cpus`**, **`force_dfs`**: Memory cap (`<= 0.0` disables hard `MemoryError` while keeping the `3.5 GB` soft DP-to-DFS fallback), DP cutwidth/state thresholds, Coulomb-only Numba thread count (`num_cpus >= 1`), and explicit DFS override.
+- **`unrefine_nodes`**, **`fugacities`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Fugacity specializations, linear determinant constraints, simultaneous $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging, and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) control.
+
+#### Returns
+
+- **`list | SeriesResult`**: $\Gamma$-averaged wreathed Coulomb-branch Hilbert series.
+
+#### Raises
+
+- **`ValueError`**: If `subgroup`/`generators` do not define a valid automorphism subgroup of `quiver`, or `order` / `num_cpus` is out of range.
+- **`MemoryError`**: If `max_mem_gb > 0` and twisted-sector evaluation exceeds `max_mem_gb`.
 
 ```python
 import mqtools as mq
@@ -524,7 +577,7 @@ $$
 \mathrm{HS}_{\mathcal{H}}(Q; t, \mathbf{f}) = \oint_{\lvert x_a \rvert = 1} d\mu_G(\mathbf{x})\, \mathrm{PE}\!\left[\chi_{\text{hyper}}(\mathbf{x}, \mathbf{f})\, t^{1/2} - \chi_{\mathrm{adj}(G)}(\mathbf{x})\, t\right] ,
 $$
 
-eliminating gauge torus variables by greedy minimum-degree variable elimination on `PolySeries` accumulators (returning `None` with an `MqtoolsWarning` if $Q$ is non-Lagrangian or incompletely Higgsed). For $\mathrm{U}(1)$ SQED with $3$ flavors (`1-[3]`), the Higgs branch is $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ with $\mathrm{HS}_{\mathcal{H}}(t) = 1 + 8t + 27t^2 + 64t^3 + \mathcal{O}(t^4)$.
+eliminating gauge torus variables by greedy minimum-degree variable elimination on `PolySeries` accumulators (inheriting default `max_mem_gb`, `max_terms`, and `verbose` values from `quiver.hs_kwargs`, and returning `None` with an `MqtoolsWarning` if $Q$ is non-Lagrangian or incompletely Higgsed). Whenever `quiver.free_hypers = k_free > 0`, the $2 k_{\text{free}}$ decoupled complex half-hypermultiplets contribute the unrefined factor $(1 - t^{1/2})^{-2 k_{\text{free}}}$ (or $(1 - t)^{-2 k_{\text{free}}}$ when `double_charge=True`) even when `refined=True`, avoiding extra $\mathrm{USp}(2 k_{\text{free}})$ fugacities that would overload the refined flavor fugacity tuple of the interacting quiver. For $\mathrm{U}(1)$ SQED with $3$ flavors (`1-[3]`), the Higgs branch is $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ with $\mathrm{HS}_{\mathcal{H}}(t) = 1 + 8t + 27t^2 + 64t^3 + \mathcal{O}(t^4)$.
 
 ```python
 import mqtools as mq
@@ -572,7 +625,7 @@ mqtools.hilbert_series_higgs_branch_wreathed(
 ) -> list | SeriesResult | None
 ```
 
-Evaluate the wreathed Higgs-branch Hilbert series $\mathrm{HS}_{\mathcal{H}}(Q \rtimes \Gamma; t, \mathbf{f})$ over the disconnected gauge group $G \rtimes \Gamma$ by folding each $\gamma$-cycle $c$ of length $L_c$ into a diagonal gauge factor with $F$-term denominator at $t^{L_c}$ and averaging the twisted Weyl integrals across $\Gamma$ (defaulting to the full `quiver.get_symmetries()` group when `group` and `generators` are `None`).
+Evaluate the wreathed Higgs-branch Hilbert series $\mathrm{HS}_{\mathcal{H}}(Q \rtimes \Gamma; t, \mathbf{f})$ over the disconnected gauge group $G \rtimes \Gamma$ by folding each $\gamma$-cycle $c$ of length $L_c$ into a diagonal gauge factor with $F$-term numerator at $t^{L_c}$ and hypermultiplet orbit denominator at $t^{L_{\mathcal{O}}/2}$ (or $t^{2 L_c}$ and $t^{L_{\mathcal{O}}}$ when `double_charge=True`) and averaging the twisted Weyl integrals over $\Gamma$ (defaulting to the full `quiver.get_symmetries()` group when `group` and `generators` are `None`, inheriting `max_mem_gb`, `max_terms`, and `verbose` from `quiver.hs_kwargs`, and multiplying any `quiver.free_hypers = k_free > 0` sector by the unrefined factor $(1 - t^{1/2})^{-2 k_{\text{free}}}$ without adding extra $\mathrm{USp}(2 k_{\text{free}})$ fugacities).
 
 ```python
 import mqtools as mq
@@ -717,7 +770,7 @@ mqtools.plf(
 ) -> Any
 ```
 
-Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[g] = \sum_{k=1}^\infty \frac{h(k)}{k}\log g(t^k; \mathbf{z}^k)$ satisfying $\mathrm{PLF}[\mathrm{PEF}[f]] = f$ on a `SeriesResult`, `sp.Expr`, string, coefficient `list`, or `PolySeries`, where $h = \tilde{g}^{-1}$ is the Dirichlet inverse of $\tilde{g}(k) = (-1)^{k-1}$ ($h(m) = \mu(m)$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$ and odd $m$).
+Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[g] = \sum_{k=1}^\infty \frac{h(k)}{k}\log g(t^k; \mathbf{z}^k)$ satisfying $\mathrm{PLF}[\mathrm{PEF}[f]] = f$ on a `SeriesResult`, `sp.Expr`, string, coefficient `list`, or `PolySeries`, where $h = \tilde{g}^{-1}$ is the Dirichlet inverse of $\tilde{g}(k) = (-1)^{k-1}$ ($h(m) = \mu(m)$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$ and odd $m$). Raises `ValueError` if the constant term vanishes ($c_0 = 0$) and emits an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) when normalizing $c_0 \neq 1$ (`warn=True`, suppressible via `warn=False`).
 
 ```python
 import mqtools as mq
@@ -776,10 +829,15 @@ Resummed C^2/Z_3: (1 + t**(3/2))/((1 - t)*(1 - t**(3/2)))
 mqtools.generate_fluxes(
     rank: int,
     max_flux: int,
-) -> itertools.combinations_with_replacement[tuple[int, ...]]
+    *,
+    algebra: str = "U",
+    N: int | None = None,
+    global_form: str | None = None,
+    half_integer: bool = False,
+) -> Iterator[tuple[int | sp.Rational, ...]]
 ```
 
-Return an iterator over dominant Weyl-ordered GNO magnetic flux tuples $\mathbf{m} = (m_1, m_2, \dots, m_{\text{rank}})$ satisfying $m_1 \ge m_2 \ge \dots \ge m_{\text{rank}}$ and $\lvert m_a \rvert \le \text{max\_flux}$ for a unitary $\mathrm{U}(\text{rank})$ gauge node (yielding $\binom{2\,\text{max\_flux} + \text{rank}}{\text{rank}}$ tuples).
+Return an iterator over dominant Weyl-ordered GNO magnetic flux tuples $\mathbf{m} = (m_1, \dots, m_{\text{rank}})$ bounded by $\text{max\_flux}$. For default unitary calls (`algebra="U"`, `global_form=None`, `half_integer=False`), returns a zero-allocation `itertools.combinations_with_replacement` iterator over $m_1 \ge m_2 \ge \dots \ge m_{\text{rank}}$ with $\lvert m_a \rvert \le \text{max\_flux}$ (containing $\binom{2\,\text{max\_flux} + \text{rank}}{\text{rank}}$ tuples); for non-default `algebra` (`"SU"`, `"SO"`, `"USp"`, `"G2"`..`"E8"`, or physics strings such as `"SO(4)"` and `"Spin(5)"`), `global_form` (`"Spin"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`), or `half_integer=True`, delegates to the exact Weyl-chamber lattice generator (returning `sp.Rational(k, 2)` tuples on shifted half-integer cosets).
 
 ```python
 import mqtools as mq
@@ -832,13 +890,19 @@ print("2*Delta_loc(node 0, m=(1,)):", d0, "| 2*Delta_loc(node 1, m=(1,0)):", d1)
 
 ```python
 mqtools.mixing_dim_2x(
-    m_u: Sequence[int] | int,
-    m_v: Sequence[int] | int,
+    m_u: Quiver | Sequence[int | float | sp.Rational] | int,
+    m_v: Sequence[int | float | sp.Rational] | int,
     edge_weight: Any = 1,
+    *extra_args: Any,
+    u_algebra: str = "U",
+    v_algebra: str = "U",
+    u_n: int | None = None,
+    v_n: int | None = None,
+    **kwargs: Any,
 ) -> int
 ```
 
-Compute the integer doubled bifundamental hypermultiplet conformal dimension $2\Delta_{\text{mix}}(u, v; \mathbf{m}_u, \mathbf{m}_v) = w \sum_{a, b} \lvert q_u m_{u,a} - q_v m_{v,b} \rvert$ across an edge of integer multiplicity or charge tuple `edge_weight` (`w`, `(q_u, q_v)`, or `(w, q_u, q_v)`).
+Compute the integer doubled bifundamental hypermultiplet conformal dimension $2\Delta_{\text{mix}}(u, v; \mathbf{m}_u, \mathbf{m}_v)$ on an edge connecting gauge nodes $u$ and $v$. Accepts either `(m_u, m_v, edge_weight=1, *, u_algebra="U", v_algebra="U", u_N=None, v_N=None)` (where `edge_weight` may be `w`, `(q_u, q_v)`, or `(w, q_u, q_v)`) or the quiver-aware form `mixing_dim_2x(quiver, u, v, m_u, m_v[, edge_weight])` reading endpoint algebras, defining dimensions, and edge multiplicities from `quiver` for unitary, orthosymplectic (including the $1/2$ half-hypermultiplet factor on self-conjugate pairs), and exceptional gauge nodes.
 
 ```python
 import mqtools as mq
@@ -868,7 +932,7 @@ mqtools.delta_contribution(
 ) -> int | float | sp.Rational | SeriesResult
 ```
 
-Evaluate the total monopole conformal dimension $\Delta(\mathbf{m})$ across `quiver` for a node-to-flux mapping `m_map` (filling missing nodes with zero flux), returning the numeric dimension when `as_exponent=True` or `grading_var=None`, and the symbolic monomial $t^{\Delta(\mathbf{m})}$ wrapped in [`SeriesResult`](series_result.md#mqtools.SeriesResult) when `grading_var` is provided with `as_exponent=False`.
+Evaluate the total monopole conformal dimension $\Delta(\mathbf{m})$ over `quiver` for a node-to-flux mapping `m_map` (filling missing nodes with zero flux), returning the numeric dimension when `as_exponent=True` or `grading_var=None`, and the symbolic monomial $t^{\Delta(\mathbf{m})}$ wrapped in [`SeriesResult`](series_result.md#mqtools.SeriesResult) when `grading_var` is provided with `as_exponent=False`.
 
 ```python
 import mqtools as mq
@@ -901,7 +965,7 @@ mqtools.prefactor(
 ) -> SeriesResult
 ```
 
-Compute the classical Casimir dressing factor $P_G(\mathbf{m}; t) = \prod_a (1 - t^{d_a})^{-1}$ of the residual gauge stabilizer $H(\mathbf{m}) \subseteq G$ as a rational [`SeriesResult`](series_result.md#mqtools.SeriesResult) across classical (`"U"`, `"SU"`, `"USp"`, `"SO"`, `"O"`), spin/pin (`global_form` in `{"Spin", "O", "O+", "O-", "Pin+", "Pin-"}` with parity `parity_eta`), and exceptional (`"G2"`..`"E8"`) gauge groups.
+Compute the classical Casimir dressing factor $P_G(\mathbf{m}; t) = \prod_a (1 - t^{d_a})^{-1}$ of the residual gauge stabilizer $H(\mathbf{m}) \subseteq G$ as a rational [`SeriesResult`](series_result.md#mqtools.SeriesResult) for classical (`"U"`, `"SU"`, `"USp"`, `"SO"`, `"O"`), spin/pin (`global_form` in `{"Spin", "O", "O+", "O-", "Pin+", "Pin-"}` with parity `parity_eta`), and exceptional (`"G2"`..`"E8"`, including `"Ad"` on `E6`/`E7`) gauge groups.
 
 ```python
 import mqtools as mq
@@ -967,10 +1031,31 @@ mqtools.estimate_hs_complexity(
     dp_width_threshold: int = 5,
     dp_state_threshold: int = 1000000,
     order: int | float = 10,
+    refined: bool | Sequence[int] | set[int] | None = False,
 ) -> bool
 ```
 
-Inspect the active-frontier cutwidth, Weyl-box state count, and 64-bit packed key width after bottom-up degree-$1$ leaf peeling across both standard edges and multi-node hyperedges on `quiver`, resolving `max_flux=None` via `order` and `quiver.classify_quiver()` and returning `True` when Coulomb-branch routing selects Depth-First Search (DFS) and `False` when it selects Dynamic Programming (DP).
+Inspect the active-frontier cutwidth, Weyl-box state count, and 62-bit packed key width after bottom-up degree-$1$ leaf peeling on `quiver`, resolving `max_flux=None` via `order` and `quiver.classify_quiver()` and returning `True` when Coulomb-branch routing selects Depth-First Search (DFS) and `False` when it selects Dynamic Programming (DP). Returns `True` whenever `force_dfs=True`, `refined` is active (`True` or a non-empty node collection), or multi-gauge hyperedges ($p \ge 3$ gauge endpoints) are present; note that `coulomb_hs` first decomposes cut-vertex quivers via `decompose_branches` before applying this routing predicate to each biconnected block.
+
+#### Parameters
+
+- **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance (also available as `quiver.estimate_hs_complexity(...)`).
+- **`max_flux`** (`int | dict[int, int] | None`, default `None`): Global or per-node magnetic flux cutoff (`None` infers per-node bounds from `order`).
+- **`force_dfs`** (`bool`, default `False`): Return `True` unconditionally when set.
+- **`decoupling_node`** (`int | bool | None`, default `None`): Gauge node index decoupled in unframed unitary components (`False` disables decoupling).
+- **`dp_width_threshold`** (`int`, default `5`): Maximum active-frontier cutwidth for DP (`False`).
+- **`dp_state_threshold`** (`int`, default `1000000`): Maximum active-frontier Weyl-box state count for DP (`False`).
+- **`order`** (`int | float`, default `10`): Truncation order used to resolve `max_flux=None`.
+- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `False`): Whether topological refinement is active (`True` or non-empty node subset routes to DFS).
+
+#### Returns
+
+- **`bool`**: `True` if solver routing selects DFS; `False` if it selects leaf-peeled DP.
+
+#### Raises
+
+- **`TypeError`**: If `quiver` is not a `Quiver` or numeric bounds have invalid types.
+- **`ValueError`**: If `order < 0`, `max_flux < 0`, or `decoupling_node` is out of range.
 
 ```python
 import mqtools as mq
@@ -1208,7 +1293,7 @@ mqtools.get_dynkin(
 ) -> list[int]
 ```
 
-Return the highest-weight Dynkin label list `[a_1, ..., a_r]` for `irrep` (`"fundamental"`, `"antifundamental"`, or `"adjoint"`) of `(algebra, rank)` in Bourbaki (`slansky=False`) or Slansky (`slansky=True`) node numbering, where `rank` denotes the defining dimension $N$ for two-argument `"U"` and `"SU"` calls, the Cartan rank $r$ for two-argument `"A"`..`"G"` / `"SO"` / `"USp"` calls, or the `irrep` selector when `algebra` is a complete string (`"SU(N)"`, `"SO(M)"`, `"O+(M)"`, `"Pin+(M)"`, `"USp(2n)"`, `"E6"`); raises `ValueError` for unsupported `(algebra, rank, irrep)` combinations.
+Return the highest-weight Dynkin label list `[a_1, ..., a_r]` for `irrep` (`"fundamental"` / `"fund"`, `"antifundamental"` / `"antifund"`, `"adjoint"` / `"adj"`, or `"trivial"` / `"singlet"` returning `[0, ..., 0]`) of `(algebra, rank)` in Bourbaki (`slansky=False`) or Slansky (`slansky=True`) node numbering, where `rank` denotes the defining dimension $N$ for two-argument `"U"` and `"SU"` calls, the Cartan rank $r$ for two-argument `"A"`..`"G"` / `"SO"` / `"USp"` calls, or the `irrep` selector when `algebra` is a complete string (`"SU(N)"`, `"SO(M)"`, `"O+(M)"`, `"Pin+(M)"`, `"USp(2n)"`, `"E6"`); raises `ValueError` for unsupported `(algebra, rank, irrep)` combinations.
 
 ```python
 import mqtools as mq
@@ -1243,7 +1328,7 @@ mqtools.higgs_bifundamental_character(
 ) -> SeriesResult
 ```
 
-Evaluate the full hypermultiplet character $\chi_{R_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{\bar{R}_v}^{\mathfrak{g}_v}(\mathbf{v}) + \chi_{\bar{R}_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{R_v}^{\mathfrak{g}_v}(\mathbf{v})$ as a [`SeriesResult`](series_result.md#mqtools.SeriesResult), supporting the 6-argument form `(u_alg, u_hw, v_alg, v_hw, u_fugs, v_fugs)`, the 4-argument shorthand `(u_alg, v_alg, u_fugs, v_fugs)` with fundamental endpoints, and unrefined `1` specializations; raises `ValueError` when `v_algebra` is omitted.
+Evaluate the full hypermultiplet character $\chi_{R_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{\bar{R}_v}^{\mathfrak{g}_v}(\mathbf{v}) + \chi_{\bar{R}_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{R_v}^{\mathfrak{g}_v}(\mathbf{v})$ as a [`SeriesResult`](series_result.md#mqtools.SeriesResult), supporting the 6-argument form `(u_alg, u_hw, v_alg, v_hw, u_fugs, v_fugs)`, the 4-argument shorthand `(u_alg, v_alg, u_fugs, v_fugs)` with fundamental endpoints, the 2-argument shorthand `(u_alg, v_alg)` (assigning default fugacity prefixes `"u"` and `"v"`), and unrefined `1` specializations; raises `ValueError` when `v_algebra` is omitted.
 
 ```python
 import mqtools as mq

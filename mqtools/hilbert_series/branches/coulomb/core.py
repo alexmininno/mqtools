@@ -701,7 +701,17 @@ def _average_over_dg_elements(
 
 
 @_with_quiver_hs_kwargs(
-    excluded_keys=frozenset({"branch", "max_terms", "verbose", "slansky"})
+    excluded_keys=frozenset(
+        {
+            "branch",
+            "max_terms",
+            "verbose",
+            "slansky",
+            "parity",
+            "discrete_theta",
+            "flavor_reflection",
+        }
+    )
 )
 def hilbert_series_coulomb_branch(
     quiver: Quiver,
@@ -750,10 +760,12 @@ def hilbert_series_coulomb_branch(
         quiver (Quiver): The quiver diagram object.
         order (int | float | None): The maximum order of the t expansion.
             Defaults to 10.
-        refined (bool | Sequence[int] | set[int]): If True, retains global
-            symmetry fugacities (topological fugacities) for all unitary gauge
-            nodes. If a sequence or set of node indices is given, refines only
-            those nodes. Defaults to False.
+        refined (bool | Sequence[int] | set[int] | None, optional): If True,
+            retains global symmetry fugacities (topological fugacities) for all
+            unitary gauge nodes (or the discrete `Z_2` fugacity `w` on
+            orthosymplectic quivers). If a sequence or set of node indices is
+            given, refines only those nodes. Defaults to `None` (inherits
+            `quiver.hs_kwargs.get("refined", False)`).
         as_list (bool): If True, returns a list of coefficients. If False,
             returns a `SeriesResult` object. Defaults to False.
         max_flux (int | dict[int, int] | None, optional): Uniform magnetic
@@ -763,8 +775,9 @@ def hilbert_series_coulomb_branch(
             boolean selector for decoupling an overall `U(1)` gauge factor.
             When `None` or `True`, selects a long `U(N)` node preferring the
             optimal cut-vertex. Defaults to `None`.
-        double_charge (bool, optional): Whether magnetic monopole charges are
-            doubled in orthosymplectic quivers. Defaults to False.
+        double_charge (bool, optional): If True, rescales the R-charge
+            grading `t -> t^2` so half-integer conformal dimensions map to
+            integer powers. Defaults to False.
         max_mem_gb (float): Maximum memory in GB allowed for the DP state
             space (0.0 disables the cap). Defaults to 0.0.
         dp_width_threshold (int): Max dependency width before switching to DFS.
@@ -1468,7 +1481,16 @@ def _hilbert_series_coulomb_branch_impl(
 
 @_with_quiver_hs_kwargs(
     excluded_keys=frozenset(
-        {"branch", "wreathed", "max_terms", "verbose", "slansky"}
+        {
+            "branch",
+            "wreathed",
+            "max_terms",
+            "verbose",
+            "slansky",
+            "parity",
+            "discrete_theta",
+            "flavor_reflection",
+        }
     )
 )
 def hilbert_series_coulomb_branch_wreathed(
@@ -1513,9 +1535,10 @@ def hilbert_series_coulomb_branch_wreathed(
         quiver (Quiver): The quiver diagram object.
         order (int | float | None): The maximum order of the t expansion.
             Defaults to 10.
-        refined (bool | Sequence[int] | set[int]): If True, retains global
-            symmetry fugacities. If a sequence or set of node indices is
-            provided, refines only those nodes. Defaults to False.
+        refined (bool | Sequence[int] | set[int] | None, optional): If True,
+            retains global symmetry fugacities. If a sequence or set of node
+            indices is provided, refines only those nodes. Defaults to `None`
+            (inherits `quiver.hs_kwargs.get("refined", False)`).
         as_list (bool): If True, returns a list of coefficients. If False,
             returns a `SeriesResult` object. Defaults to False.
         group (str | list | None, optional): Explicit group elements
@@ -1530,8 +1553,9 @@ def hilbert_series_coulomb_branch_wreathed(
         decoupling_node (int | bool | None, optional): Gauge node index or
             boolean selector for decoupling an overall `U(1)` gauge factor.
             Defaults to `None`.
-        double_charge (bool, optional): Whether magnetic monopole charges are
-            doubled in orthosymplectic quivers. Defaults to False.
+        double_charge (bool, optional): If True, rescales the R-charge
+            grading `t -> t^2` so half-integer conformal dimensions map to
+            integer powers. Defaults to False.
         max_mem_gb (float): Maximum memory in GB allowed for the DP state
             space (0.0 disables the cap). Defaults to 0.0.
         dp_width_threshold (int): Max dependency width before switching to DFS.

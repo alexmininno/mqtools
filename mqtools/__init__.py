@@ -149,6 +149,9 @@ from .hilbert_series import (
     unrefine,
 )
 from .io import (
+    MQDB_FORMAT_VERSION,
+    MQDB_MAGIC,
+    MQDB_SCHEMA,
     QuiverDatabase,
     QuiverRecord,
     convert_database,
@@ -302,6 +305,9 @@ __all__ = [
     "KacAutomorphism",
     "LieGroupCenter",
     "LiftingObstruction",
+    "MQDB_FORMAT_VERSION",
+    "MQDB_MAGIC",
+    "MQDB_SCHEMA",
     "MqtoolsWarning",
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",

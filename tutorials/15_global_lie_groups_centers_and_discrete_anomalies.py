@@ -20,7 +20,7 @@
 # $Q^\vee = \bigoplus_{j=1}^r \mathbb{Z}\alpha_j^\vee$. In the Bourbaki pairing
 # $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$ with $\alpha_j^\vee =
 # \sum_{i=1}^r A_{ij}\omega_i^\vee$, the integer Smith normal form
-# $U A V = S = \mathrm{diag}(d_1, \dots, d_r)$ yields
+# $U A V = S = \mathrm{diag}(d_1, \dots, d_r)$ gives
 # $$
 # Z(\widetilde{G}) \cong P^\vee / Q^\vee \cong \mathbb{Z}^r / A\mathbb{Z}^r
 # \cong \bigoplus_{d_q > 1} \mathbb{Z}_{d_q} \, , \tag{1}
@@ -183,7 +183,7 @@ diag_grp  # noqa: B018
 # \Omega_G = \bigl\{\omega \in \Omega(\mathfrak{g}) :
 # z_\omega \in Z_{\text{quot}}\bigr\} \, . \tag{4}
 # $$
-# Across $\mathrm{Spin}(8)$, $\mathrm{SO}(8)$, and $\mathrm{PSO}(8)$, each
+# Among $\mathrm{Spin}(8)$, $\mathrm{SO}(8)$, and $\mathrm{PSO}(8)$, each
 # global form carries $4$ conjugacy classes of exact order-$2$ elements in $G$
 # ($3$, $1$, and $0$ central involutions plus $1$, $3$, and $4$
 # adjoint-faithful involutions selected via `adjoint_faithful=True`).
@@ -225,7 +225,7 @@ mq.lie_group("PSO(8)")  # noqa: B018
 # $\widetilde{\eta}(1) = \exp(2\pi i c / N) \in \widetilde{G}$ produces a
 # central defect $[c] = \widetilde{\eta}(1)^N \in Z_{\text{quot}}$ whose coset
 # modulo center shifts $\widetilde{\eta}(1) \mapsto \widetilde{\eta}(1) z$
-# evaluates to
+# is given by
 # $$
 # \varphi^* \widetilde{w}_2 = \bigl[[c]\bigr] \in
 # H^2\bigl(B\mathbb{Z}_N, Z_{\text{quot}}\bigr) \cong
@@ -371,7 +371,7 @@ obs_comp_anom  # noqa: B018
 # ## 10. Partial $\mathbb{Z}_2$ Quotients on Magnetic Cocharacter Lattices
 #
 # In $3\mathrm{d}\ \mathcal{N}=4$ magnetic quivers, gauging a diagonal central
-# $\mathbb{Z}_2$ subgroup across a subset $\mathcal{S} \subset
+# $\mathbb{Z}_2$ subgroup on a subset $\mathcal{S} \subset
 # V^{\text{gauge}}$ adjoins the half-integer magnetic flux coset to the integer
 # cocharacter lattice,
 # $$

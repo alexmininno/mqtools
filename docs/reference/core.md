@@ -90,7 +90,7 @@ print(
 class mqtools.EdgeList(iterable=())
 ```
 
-Callable `list` subclass returned by `CoreQuiver.edges` and `Quiver.edges`. Iterating over an `EdgeList` yields canonical undirected 2-node triples `(u, v, weight)` (with $u \le v$) followed by any multi-node hyperedge 5-tuples `((u_1, ..., u_p), multiplicity, charges, matter, reps)`. Calling `edges(data=False)` or `edges(data=True)` emulates `networkx.Graph.edges` over the 2-node edges, returning `(u, v)` pairs or `(u, v, {"weight": w})` triples.
+Callable `list` subclass returned by `CoreQuiver.edges` and `Quiver.edges`. Iterating over an `EdgeList` produces canonical undirected 2-node triples `(u, v, weight)` (with $u \le v$) followed by any multi-node hyperedge 5-tuples `((u_1, ..., u_p), multiplicity, charges, matter, reps)`. Calling `edges(data=False)` or `edges(data=True)` emulates `networkx.Graph.edges` over the 2-node edges, returning `(u, v)` pairs or `(u, v, {"weight": w})` triples.
 
 ```python
 import mqtools as mq
@@ -120,7 +120,7 @@ class mqtools.CoreQuiver(
 )
 ```
 
-Base graph-theoretic quiver container backed by `self.graph` (`networkx.Graph`). Manages vertex storage (`graph.nodes[i]["data"]`), multi-channel edge and self-loop merging, multi-node hyperedge normalization (`add_edge`, `add_hyperedge`, `add_matter`), adjacency matrices (`adjacency_matrix`, `get_adj_matrix`), dictionary round-tripping (`to_dict`, `from_dict`), deep copying (`copy`), and zero-dimension vertex pruning (`drop_zeros`). Inherited by [`Quiver`](quiver.md#mqtools.Quiver).
+Base graph-theoretic quiver container backed by `self.graph` (`networkx.Graph`). Manages vertex storage and mutation (`graph.nodes[i]["data"]`, `add_node`, `remove_node`), multi-channel edge and self-loop merging, multi-node hyperedge normalization (`add_edge`, `add_hyperedge`, `add_matter`), adjacency matrices (`adjacency_matrix`, `get_adj_matrix`), dictionary round-tripping (`to_dict`, `from_dict`), deep copying (`copy`), and zero-dimension vertex pruning (`drop_zeros`). Inherited by [`Quiver`](quiver.md#mqtools.Quiver).
 
 ```python
 import mqtools as mq
@@ -258,7 +258,7 @@ mqtools.star_quiver(
 ) -> Quiver
 ```
 
-Build a star-shaped magnetic quiver by gauging the common flavor symmetry across a sequence of $T_{\rho^{(a)}}[G]$ partitions or tail `Quiver` instances. Supports `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"` (`"C"`), `"SO_odd"` (`"B"`), `"USp_prime"`, and explicit global-form tokens (`"Spin"`, `"O+"`, `"O-"`). Raises `ValueError` if partition sums across tails disagree.
+Build a star-shaped magnetic quiver by gauging the common flavor symmetry over a sequence of $T_{\rho^{(a)}}[G]$ partitions or tail `Quiver` instances. Supports `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"` (`"C"`), `"SO_odd"` (`"B"`), `"USp_prime"`, and explicit global-form tokens (`"Spin"`, `"O+"`, `"O-"`). Raises `ValueError` if partition sums among tails disagree.
 
 ```python
 import mqtools as mq
@@ -283,7 +283,7 @@ n: 7 center: U(4) dims: (14, 0)
 mqtools.compute_excess(quiver: Quiver) -> dict[int, int | float]
 ```
 
-Evaluate and store `node.excess_number = e_v` across all gauge vertices of `quiver` (setting `None` on flavor vertices) and return `{gauge_node_id: e_v}`. Handles unitary, special-unitary, orthosymplectic, and exceptional gauge algebras together with non-simply-laced bonds, self-loop channels, and hyperedges.
+Evaluate and store `node.excess_number = e_v` on all gauge vertices of `quiver` (setting `None` on flavor vertices) and return `{gauge_node_id: e_v}`. Handles unitary, special-unitary, orthosymplectic, and exceptional gauge algebras together with non-simply-laced bonds, self-loop channels, and hyperedges.
 
 ```python
 import mqtools as mq
@@ -541,7 +541,7 @@ True False
 mqtools.is_scaled_affine(quiver: Quiver) -> bool
 ```
 
-Check whether $\gcd_{v \in V}(N_v) > 1$ and normalizing all node ranks by that common divisor yields an untwisted affine Dynkin quiver $\mathfrak{g}^{(1)}$.
+Check whether $\gcd_{v \in V}(N_v) > 1$ and normalizing all node ranks by that common divisor gives an untwisted affine Dynkin quiver $\mathfrak{g}^{(1)}$.
 
 ```python
 import mqtools as mq
@@ -620,10 +620,11 @@ mqtools.get_quiver_id(
     quiver: Quiver,
     *,
     include_rebalancing: bool = False,
+    include_free_hypers: bool = True,
 ) -> str
 ```
 
-Compute the canonical Weisfeiler--Lehman identifier used to index quivers in `DatabaseGraph` and catalog deduplication (`include_rebalancing=False` by default so transient rebalancing flags do not split isomorphic quivers).
+Compute the canonical Weisfeiler--Lehman identifier used to index quivers in `DatabaseGraph` and catalog deduplication (`include_rebalancing=False` by default so transient rebalancing flags do not split isomorphic quivers, and `include_free_hypers=True` by default to distinguish theories differing in decoupled singlet count).
 
 ```python
 import mqtools as mq
@@ -679,7 +680,7 @@ class mqtools.SymmetryGroup(
 )
 ```
 
-`list` subclass representing a finite permutation group of quiver automorphisms stored as lists of disjoint cycle tuples (`[]` for the identity element). Exposes properties `order` ($\lvert G\rvert$), `name` / `group_name` (`"1"`, `"Z2"`, `"Z3"`, `"Z2 x Z2"`, `"S3"`, `"D4"`, `"A4"`, `"S4"`, etc.), `is_trivial`, `fixed_nodes`, and `legs`, together with methods `cycle_strings()`, `to_dicts(nodes=None)`, `subgroups(nodes=None)`, `summary()`, and `save(path, format=None, **kwargs)`.
+`list` subclass representing a finite permutation group of quiver automorphisms stored as lists of disjoint cycle tuples (`[]` for the identity element). Exposes properties `order` ($\lvert G\rvert$), `name` / `group_name` (`"1"`, `"Z2"`, `"Z3"`, `"Z2 x Z2"`, `"S3"`, `"D4"`, `"A4"`, `"S4"`, etc.), `is_trivial`, `fixed_nodes`, and `legs`, together with methods `cycle_strings()`, `to_dicts(nodes=None)`, `subgroups(nodes=None)`, `is_normal_in(ambient)`, `summary()`, and `save(path, format=None, **kwargs)`.
 
 ```python
 import mqtools as mq
@@ -835,7 +836,7 @@ mqtools.plot_quiver(
 ) -> Figure | None
 ```
 
-Render a single `Quiver` (or linear quiver string) with NetworkX and Matplotlib. Supports `"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or coordinate-dict layouts; `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, or `"cluster"` node labels; and `xcolor`, HTML hex, or RGB `node_color` specifications.
+Plot a single `Quiver` (or linear quiver string) with NetworkX and Matplotlib. Supports `"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or coordinate-dict layouts; `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, or `"count"` node labels; and `xcolor`, HTML hex, or RGB `node_color` specifications. Multi-node `hyperedges` are drawn with a central black hub dot connected to each incident vertex by solid spokes (`-`) for `matter="full"` and dashed spokes (`--`) for `matter="half"` (annotating `multiplicity` beside the hub when `multiplicity > 1`). Non-simply-laced 2-node edges are drawn as undirected segments labeled `(q_u, q_v)` ordered by ascending vertex index $u < v$; use `label="index"` or `label="count"` when a layout places vertex $u$ to the right of $v$.
 
 ```python
 import matplotlib.pyplot as plt
@@ -886,7 +887,7 @@ mqtools.plot_quivers(
 ) -> Figure | None
 ```
 
-Render a multi-panel Matplotlib subplot grid from a sequence or `{panel_title: quiver}` mapping, attaching a shared figure-level legend when multiple Lie algebra families appear across panels.
+Plot a multi-panel Matplotlib subplot grid from a sequence or `{panel_title: quiver}` mapping (supporting all eight `label` modes `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, and `"count"`, or a per-panel sequence), attaching a shared figure-level legend when multiple Lie algebra families appear in the panels.
 
 ```python
 import matplotlib.pyplot as plt
@@ -929,7 +930,7 @@ mqtools.to_tikz(
 ) -> str
 ```
 
-Export a `Quiver`, linear quiver string, `HasseDiagram`, or `DeformerDiagram` to a LaTeX `\begin{tikzpicture}...\end{tikzpicture}` code block (`style` in `{"hanany-witten", "minimal", "colored"}`), saving to `filename` if given.
+Export a `Quiver`, linear quiver string, `HasseDiagram`, or `DeformerDiagram` to a LaTeX `\begin{tikzpicture}...\end{tikzpicture}` code block (`style` in `{"hanany-witten", "minimal", "colored"}`; default node fills use `"red"` for `SO`, `"blue"` for `USp`, and `"green!35"` for exceptional `G2`..`E8` nodes), saving to `filename` if given.
 
 ```python
 import mqtools as mq
@@ -981,7 +982,7 @@ mqtools.symbols(
 ) -> Any
 ```
 
-Instantiate SymPy `Symbol` instances with `positive=True` by default, matching the real positivity domain $t, z_i, x_i \in \mathbb{R}_{>0}$ assumed across plethystic and Weyl character evaluations.
+Instantiate SymPy `Symbol` instances with `positive=True` by default, matching the real positivity domain $t, z_i, x_i \in \mathbb{R}_{>0}$ assumed in plethystic and Weyl character evaluations.
 
 ```python
 import mqtools as mq
@@ -1102,6 +1103,72 @@ muted state: False | restored state: True
 
 ## 8. Universal `.mqdb` Serialization & `QuiverDatabase` I/O
 
+<a id="mqtools.MQDB_MAGIC"></a>
+
+### `MQDB_MAGIC`
+
+```python
+mqtools.MQDB_MAGIC: bytes = b"MQDB\x01\n"
+```
+
+6-byte binary magic header (`b"MQDB\x01\n"`) prepended to gzip-compressed `.mqdb` container payloads so [`load`](#mqtools.load) and [`read_mqdb`](#mqtools.read_mqdb) distinguish native `.mqdb` archives from plain gzip or JSON streams.
+
+```python
+import mqtools as mq
+
+print(mq.MQDB_MAGIC, len(mq.MQDB_MAGIC))
+```
+
+```text
+b'MQDB\x01\n' 6
+```
+
+---
+
+<a id="mqtools.MQDB_FORMAT_VERSION"></a>
+
+### `MQDB_FORMAT_VERSION`
+
+```python
+mqtools.MQDB_FORMAT_VERSION: str = "2.0"
+```
+
+Envelope format version string (`"2.0"`) written into the top-level `"format_version"` header of `.mqdb` containers and serialized [`QuiverDatabase`](#mqtools.QuiverDatabase) JSON payloads.
+
+```python
+import mqtools as mq
+
+print(mq.MQDB_FORMAT_VERSION)
+```
+
+```text
+2.0
+```
+
+---
+
+<a id="mqtools.MQDB_SCHEMA"></a>
+
+### `MQDB_SCHEMA`
+
+```python
+mqtools.MQDB_SCHEMA: str = "mqtools_database"
+```
+
+Top-level schema identifier (`"mqtools_database"`) stored in the `"schema"` field of serialized [`QuiverDatabase`](#mqtools.QuiverDatabase) envelopes.
+
+```python
+import mqtools as mq
+
+print(mq.MQDB_SCHEMA)
+```
+
+```text
+mqtools_database
+```
+
+---
+
 <a id="QuiverRecord"></a><a id="mqtools.QuiverRecord"></a>
 
 ### `QuiverRecord`
@@ -1170,7 +1237,7 @@ class mqtools.QuiverDatabase(
 )
 ```
 
-Indexed collection of [`QuiverRecord`](#mqtools.QuiverRecord) entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:5]`, `db["sqed_2"]`), `add(...)`, predicate and metadata filtering (`db.filter(predicate=..., arxiv=..., category=..., algebra=..., has_flavor=...)`), deduplication (`db.unique(by="quiver" | "coefficients" | "hs")`), `summary(max_rows=25)`, and multi-format export (`save`, `load`, `to_mqdb`, `to_json`, `to_csv`, `to_pickle`, `to_dataframe`). Calling `db.to_dataframe()` requires the optional `pandas` dependency (`pip install mqtools[dataframe]` or `pip install pandas`).
+Indexed collection of [`QuiverRecord`](#mqtools.QuiverRecord) entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:5]`, `db["sqed_2"]`), `add(...)`, predicate and metadata filtering (`db.filter(predicate=..., arxiv=..., category=..., algebra=..., has_flavor=...)`), deduplication (`db.unique(by="quiver" | "coefficients" | "hs")`, which collapses duplicate entries to the highest-order representative and records `"occurrence_count"`, `"occurrence_ids"`, and `"occurrences"` with source `"id"`, `"arxiv"`, and `"paper"` dicts in `record.metadata`), `summary(max_rows=25)`, and multi-format export (`save`, `load`, `to_mqdb`, `to_json`, `to_csv`, `to_pickle`, `to_dataframe`). When `keep_benchmark_info=False` (default), internal benchmark comparison fields (`elapsed_ms`, `matches_database_v1`, `mismatch_detail`, `literature_coefficients`, `supported_quivers`, etc.) are stripped on hydration; pass `keep_benchmark_info=True` to retain them.
 
 ```python
 import mqtools as mq
@@ -1202,6 +1269,33 @@ print(
 ids: ['A1', 'T_SU3'] | A1 HS: 1 + 3*t + 5*t**2 | minimal: 1
 ```
 
+<a id="mqtools.QuiverDatabase.to_dataframe"></a>
+
+#### Tabular Export via `QuiverDatabase.to_dataframe`
+
+```python
+QuiverDatabase.to_dataframe() -> Any
+```
+
+Convert the database into a `pandas.DataFrame` with one row per [`QuiverRecord`](#mqtools.QuiverRecord) and columns `id`, `label`, `arxiv`, `title`, `year`, `category`, `order`, `status`, `elapsed_seconds`, `coefficients`, `hs_kwargs`, `parameters`, `quiver`, and `hilbert_series` (keeping live `Quiver` and `SeriesResult` objects in the last two columns). Requires the optional `pandas` dependency (`pip install mqtools[dataframe]` or `pip install pandas`), raising `ImportError` when `pandas` is not installed.
+
+```python
+import importlib.util
+import mqtools as mq
+
+db = mq.QuiverDatabase([mq.QuiverRecord(id="sqed", quiver=mq.Quiver("(1)-[2]"))])
+rows = (
+    len(db.to_dataframe())
+    if importlib.util.find_spec("pandas") is not None
+    else len(db.to_records())
+)
+print("Tabular row count:", rows)
+```
+
+```text
+Tabular row count: 1
+```
+
 ---
 
 <a id="save--load"></a><a id="mqtools.save"></a>
@@ -1220,7 +1314,7 @@ mqtools.save(
 ) -> Path
 ```
 
-Serialize any `mqtools` object (`QuiverDatabase`, `QuiverRecord`, `Quiver`, `SeriesResult`, `SymmetryGroup`, `SubgroupList`, `RootSpace`, `Representation`, `RepSum`, `AlgebraMatch`, `KacAutomorphism`, `GlobalLieGroup`, `LiftingObstruction`, `NilpotentOrbit`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, or nested Python containers) to `.mqdb` (compressed binary container starting with `b"MQDB\x01\n"`), `.json`, `.csv`, or `.pkl`, returning the saved `Path`.
+Serialize any `mqtools` object (`QuiverDatabase`, `QuiverRecord`, `Quiver`, `SeriesResult`, `SymmetryGroup`, `SubgroupList`, `RootSpace`, `Representation`, `RepSum`, `AlgebraMatch`, `KacAutomorphism`, `GlobalLieGroup`, `LiftingObstruction`, `NilpotentOrbit`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, catalog descriptors, or nested Python containers) to `.mqdb` (compressed binary container starting with [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC)), `.json` / `.json.gz` (transparently gzip-compressed when `path` ends with `.json.gz`), `.csv`, or `.pkl` / `.pkl.gz`, returning the saved `Path`.
 
 ```python
 import mqtools as mq
@@ -1254,7 +1348,7 @@ mqtools.load(
 ) -> Any
 ```
 
-Load a `.mqdb`, `.json`, `.csv`, or `.pkl` / `.pkl.gz` file from `path` (auto-detecting the `MQDB` binary magic header or file extension when `format` is `None`) and hydrate all embedded `__mqtools_type__` descriptors back into live `mqtools` objects without executing untrusted code on `.mqdb` / `.json` inputs.
+Load a `.mqdb`, `.json` / `.json.gz`, `.csv`, or `.pkl` / `.pkl.gz` file from `path` (auto-detecting [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC), gzip headers, or file extension when `format` is `None`) and hydrate all embedded `__mqtools_type__` descriptors back into live `mqtools` objects without executing untrusted code on `.mqdb` / `.json` inputs. Pass `keep_benchmark_info=True` to retain legacy benchmark fields (`elapsed_ms`, `matches_database_v1`, etc.) on hydrated `QuiverDatabase` records.
 
 ```python
 import mqtools as mq
@@ -1282,7 +1376,7 @@ mqtools.read_mqdb(
 ) -> Any
 ```
 
-Read a native `.mqdb` container file (verifying its `b"MQDB\x01\n"` header and decompressing its gzipped JSON payload) and hydrate the stored `QuiverDatabase` or `mqtools` object.
+Read a native `.mqdb` container file (verifying its [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC) header and decompressing its gzipped JSON payload) and hydrate the stored `QuiverDatabase` or `mqtools` object (`keep_benchmark_info=True` preserves legacy benchmark verification metadata).
 
 ```python
 import mqtools as mq
@@ -1313,7 +1407,7 @@ mqtools.read_json(
 ) -> Any
 ```
 
-Read a UTF-8 JSON file from `path` and hydrate a `QuiverDatabase`, `QuiverRecord`, `Quiver`, `SeriesResult`, or nested container carrying `__mqtools_type__` tags.
+Read a plain `.json` or gzip-compressed `.json.gz` UTF-8 JSON file from `path` and hydrate a `QuiverDatabase`, `QuiverRecord`, `Quiver`, `SeriesResult`, or nested container carrying `__mqtools_type__` tags (`keep_benchmark_info=True` retains legacy benchmark verification fields).
 
 ```python
 import mqtools as mq
@@ -1426,7 +1520,7 @@ mqtools.convert_database(
 ) -> Path
 ```
 
-Convert an `mqtools` database or serialized object from `source_path` to `target_path` across `.mqdb`, `.json`, `.csv`, and `.pkl` formats in a single call, returning `Path(target_path)`.
+Convert an `mqtools` database or serialized object from `source_path` to `target_path` between `.mqdb`, `.json` / `.json.gz`, `.csv`, and `.pkl` / `.pkl.gz` formats in a single call (`keep_benchmark_info=True` retains legacy benchmark verification fields), returning `Path(target_path)`.
 
 ```python
 import mqtools as mq

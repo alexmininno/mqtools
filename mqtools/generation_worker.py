@@ -55,7 +55,12 @@ def _validate_target_hb(hb_val: object, param_name: str = "hb") -> int:
     return hb_val
 
 
-def get_quiver_id(quiver: Quiver, *, include_rebalancing: bool = False) -> str:
+def get_quiver_id(
+    quiver: Quiver,
+    *,
+    include_rebalancing: bool = False,
+    include_free_hypers: bool = True,
+) -> str:
     """Compute a canonical Weisfeiler--Lehman hash identifier for `quiver`.
 
     Ignores transient `is_rebalancing` markers by default so physically
@@ -65,11 +70,16 @@ def get_quiver_id(quiver: Quiver, *, include_rebalancing: bool = False) -> str:
         quiver (Quiver): Quiver graph to hash.
         include_rebalancing (bool, optional): If `True`, distinguishes nodes
             marked with `is_rebalancing=True`. Defaults to `False`.
+        include_free_hypers (bool, optional): If `True`, incorporates non-zero
+            `quiver.free_hypers` into the hash. Defaults to `True`.
 
     Returns:
         str: Hexadecimal Weisfeiler--Lehman graph hash.
     """
-    return quiver.get_wl_hash(include_rebalancing=include_rebalancing)
+    return quiver.get_wl_hash(
+        include_rebalancing=include_rebalancing,
+        include_free_hypers=include_free_hypers,
+    )
 
 
 class DatabaseGraph(nx.DiGraph):
@@ -619,6 +629,7 @@ def load_visited_ids(filename: str) -> set[str]:
             try:
                 data = json.load(f)
             except json.JSONDecodeError:
+                # Empty or truncated checkpoint file has no committed node IDs
                 return set()
         if not isinstance(data, Mapping):
             raise ValueError(

@@ -1075,12 +1075,12 @@ class BranchingEngine:
     """Computes maximal subalgebras and corresponding projection matrices.
 
     Evaluates maximal regular and special subalgebras `h subset g` and their
-    projection matrices `P`. The projection matrix `P` maps the weight space of
-    the origin algebra `g` to the target subalgebra `h`. For a given
-    representation `R_g` with highest weight `Lambda_g`, the branching rule
-    decomposes `R_g = sum(R_h)`, where the target highest weights `Lambda_h`
-    are given by evaluating `Lambda_h = P * Lambda_g` and recursively
-    subtracting simple roots of `h`.
+    projection matrices `P`. The projection matrix `P` maps every weight `mu_g`
+    in the full weight system `Omega_g(Lambda_g)` of a parent representation
+    `R_g` onto `P * mu_g` in the weight lattice of `h`, and the branching
+    multiplicities `R_g = sum(m_h * R_h)` are obtained by iteratively peeling
+    full subalgebra weight systems `Omega_h(Lambda_h)` from the projected
+    weight multiset.
 
     This class supports exhaustive classification of both regular maximal
     subalgebras (via extended Dynkin diagram folding and node deletion) and
@@ -1230,14 +1230,22 @@ class BranchingEngine:
             cache_path = os.path.join(
                 os.path.dirname(__file__), "special_embeddings.json"
             )
+            err_detail: str | None = None
             try:
                 with open(cache_path) as f:
-                    BranchingEngine._dict_specials_cache = json.load(f)
-            except FileNotFoundError:
+                    loaded_specials = json.load(f)
+                if isinstance(loaded_specials, dict):
+                    BranchingEngine._dict_specials_cache = loaded_specials
+                else:
+                    err_detail = "expected JSON object"
+            except (OSError, ValueError) as exc:
+                err_detail = str(exc)
+            if err_detail is not None:
                 _emit_user_warning(
                     (
-                        f"special_embeddings.json not found at {cache_path}. "
-                        "Special embeddings will not be available."
+                        f"Unable to read special_embeddings.json at "
+                        f"{cache_path} ({err_detail}). Special embeddings "
+                        "will not be available."
                     ),
                     stacklevel=2,
                 )
@@ -1275,7 +1283,9 @@ class BranchingEngine:
                     seen_specials.add(sig)
                     special_branchings.append((canon_t, matrix_bourbaki))
             except ValueError:
-                # Skip invalid classical rank specializations
+                # Parameterized classical subalgebra rank falls below the
+                # valid Cartan rank threshold (e.g., B_r with r < 2 or D_r
+                # with r < 2); skip that specialization.
                 continue
 
         return special_branchings
@@ -1684,16 +1694,27 @@ class BranchingEngine:
                 os.path.dirname(__file__), "branching_cache.json"
             )
             if os.path.exists(cache_file):
+                err_detail: str | None = None
                 try:
                     with open(cache_file) as f:
-                        BranchingEngine._branching_cache = json.load(f)
-                except (
-                    OSError,
-                    json.JSONDecodeError,
-                    KeyError,
-                    TypeError,
-                    ValueError,
-                ):
+                        loaded_cache = json.load(f)
+                    if isinstance(loaded_cache, dict):
+                        BranchingEngine._branching_cache = loaded_cache
+                    else:
+                        err_detail = "expected JSON object"
+                except (OSError, ValueError) as exc:
+                    err_detail = str(exc)
+                if err_detail is not None:
+                    from ..utils import _emit_user_warning
+
+                    # Corrupt or unreadable cache file: warn and fall back to
+                    # dynamic Borel-de Siebenthal / special subalgebra search.
+                    _emit_user_warning(
+                        f"Corrupt or unreadable branching_cache.json at "
+                        f"{cache_file} ({err_detail}); falling back to "
+                        "dynamic subalgebra discovery.",
+                        stacklevel=2,
+                    )
                     BranchingEngine._branching_cache = {}
             else:
                 BranchingEngine._branching_cache = {}
@@ -2751,7 +2772,7 @@ def get_subalgebras(
     for target, _, _ in entries:
         if target not in seen:
             seen.append(target)
-    return seen
+    return sorted(seen)
 
 
 __all__ = [

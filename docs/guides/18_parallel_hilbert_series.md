@@ -12,10 +12,10 @@ $$
 \mathrm{HS}_{\mathcal{C}}(Q; t, \mathbf{z}) = \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G} t^{\Delta(\mathbf{m})}\, P_G(t; \mathbf{m})\, \mathbf{z}^{\mathbf{J}(\mathbf{m})} \, . \tag{1}
 $$
 
-When `num_cpus > 1`, `mqtools` parallelizes `(1)` across three coordinated invariants:
+When `num_cpus > 1`, `mqtools` parallelizes `(1)` through three coordinated invariants:
 
-- **Parallel Dynamic Programming (`_dp_core_engine_parallel_numba`)**: Phase 1 partitions each parent flux lattice $\Gamma_v$ across `numba.prange` threads during degree-$1$ leaf peeling, while Phase 2 partitions active-frontier transitions $\lvert \mathcal{S}_{i-1} \rvert \times \lvert \Gamma_i \rvert$ into thread-local contiguous flat slabs reduced via exact $1$-limb or $4$-limb base-$2^{26}$ carry propagation.
-- **Parallel Depth-First Search (`compute_dfs_parallel_*`)**: When the top two gauge nodes provide fewer than $\max(16, 8 \times \texttt{num\_cpus})$ flux pairs (such as when node $0$ is gauge-fixed to $\lvert \Gamma_0 \rvert = 1$), tasks decompose across three flux levels $(f_0, f_1, f_2)$ into $\min(N_{\text{tasks}}, 4 \times \texttt{num\_cpus})$ pre-allocated worker buckets.
+- **Parallel Dynamic Programming (`_dp_core_engine_parallel_numba`)**: Phase 1 partitions each parent flux lattice $\Gamma_v$ over `numba.prange` threads during degree-$1$ leaf peeling, while Phase 2 partitions active-frontier transitions $\lvert \mathcal{S}_{i-1} \rvert \times \lvert \Gamma_i \rvert$ into thread-local contiguous flat slabs reduced via exact $1$-limb or $4$-limb base-$2^{26}$ carry propagation.
+- **Parallel Depth-First Search (`compute_dfs_parallel_*`)**: When the top two gauge nodes provide fewer than $\max(16, 8 \times \texttt{num\_cpus})$ flux pairs (such as when node $0$ is gauge-fixed to $\lvert \Gamma_0 \rvert = 1$), tasks decompose over three flux levels $(f_0, f_1, f_2)$ into $\min(N_{\text{tasks}}, 4 \times \texttt{num\_cpus})$ pre-allocated worker buckets.
 - **Root-Level $\mathfrak{u}(1)$ Decoupling Invariant**: Cut-vertex subtrees (`is_branch_eval=True`) accumulate integer $2\Delta$ degree keys without local fugacity shifts, applying the global lacing-weight substitution
 
 $$
@@ -26,7 +26,7 @@ once at the root after all branches recombine.
 
 ### 1.1 Solver Routing & Thread-Pool Dispatch (`estimate_hs_complexity` & `num_cpus`)
 
-[`estimate_hs_complexity`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) inspects elimination treewidth (`dp_width_threshold`) and state-space cardinality (`dp_state_threshold`) to select between DP (`False`) and DFS (`True`), while `num_cpus > 1` produces exact [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) parity with single-threaded execution.
+[`estimate_hs_complexity`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) returns `True` (DFS) when `force_dfs=True`, when topological refinement is active (`refined=True` or a node subset), or when multi-gauge hyperedges are present, and otherwise inspects elimination cutwidth (`dp_width_threshold`), Weyl-box state cardinality (`dp_state_threshold`), and 62-bit packed key width on the leaf-peeled core (whereas `coulomb_hs` first decomposes cut-vertex quivers via [`decompose_branches`](../reference/hilbert_series.md#mqtools.decompose_branches) before routing each biconnected branch). Passing `max_mem_gb > 0` enforces a hard `MemoryError` ceiling, while default `max_mem_gb <= 0` disables hard memory exceptions and retains an internal `3.5 GB` soft DP-to-DFS fallback ceiling on flat-slab DP tables; `num_cpus > 1` applies only to Coulomb-branch evaluations (Higgs-branch Molien--Weyl residue elimination runs single-threaded) and reproduces `num_cpus=1` term for term.
 
 ```python
 import mqtools as mq
@@ -163,7 +163,7 @@ $$
 
 ### 3.1 Parallel Wreathing Across Automorphism Subgroups ($\Gamma \subseteq \mathrm{Aut}(Q)$)
 
-Evaluating `(4)` on $D_4^{(1)}$ with `num_cpus=4` across $\Gamma \in \{1, \mathbb{Z}_2, S_3, S_4\}$ preserves the folded representation characters of $\mathfrak{so}(8)$, $\mathfrak{so}(7)$, $\mathfrak{g}_2$, and their higher-order Casimir invariants.
+Evaluating `(4)` on $D_4^{(1)}$ with `num_cpus=4` over $\Gamma \in \{1, \mathbb{Z}_2, S_3, S_4\}$ preserves the folded representation characters of $\mathfrak{so}(8)$, $\mathfrak{so}(7)$, $\mathfrak{g}_2$, and their higher-order Casimir invariants.
 
 ```python
 import mqtools as mq

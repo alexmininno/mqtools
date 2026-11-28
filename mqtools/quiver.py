@@ -11,14 +11,19 @@ import functools
 import inspect
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, Self
 
 import networkx as nx
 import numpy as np
 
 # Re-export QuiverNode and CoreQuiver functionality
 from . import analysis, physics, plotting, utils
-from .core import CoreQuiver, QuiverNode, _remap_hs_kwargs
+from .core import (
+    CoreQuiver,
+    QuiverNode,
+    _remap_hs_kwargs,
+    _require_int_not_bool,
+)
 
 
 def _quiver_hs_dispatch(mode: str) -> Any:
@@ -258,10 +263,18 @@ class Quiver(CoreQuiver):
                 unchanged. Defaults to 0.
 
         Raises:
+            TypeError: If `free_hypers` is a boolean or non-integer, or if a
+                node or edge specification has an unsupported type.
             ValueError: If `node_list` is a string while `edges_list` is also
-                supplied, if a quiver string or edge specification is invalid,
-                or if `strict=True` fails on underbalanced nodes.
+                supplied, if `free_hypers < 0`, if a quiver string or edge
+                specification is invalid, or if `strict=True` fails on
+                underbalanced nodes.
         """
+        fh_explicit = _require_int_not_bool(free_hypers, "free_hypers")
+        if fh_explicit < 0:
+            raise ValueError(
+                f"free_hypers must be non-negative, got {free_hypers}"
+            )
         if isinstance(node_list, str):
             if edges_list is not None:
                 raise ValueError(
@@ -273,10 +286,11 @@ class Quiver(CoreQuiver):
             )
             node_list = parsed_nodes
             edges_list = parsed_edges
-            if parsed_fh > 0:
-                free_hypers = int(free_hypers) + parsed_fh
-        elif edges_list is None and not isinstance(node_list, dict):
-            edges_list = []
+            free_hypers = fh_explicit + parsed_fh
+        else:
+            free_hypers = fh_explicit
+            if edges_list is None and not isinstance(node_list, dict):
+                edges_list = []
 
         super().__init__(
             node_list,
@@ -302,6 +316,60 @@ class Quiver(CoreQuiver):
         q_int.free_hypers = 0
         q_int.graph.graph.pop("_component_free_hypers", None)
         return q_int
+
+    def add_node(
+        self, node_spec: QuiverNode | int | str | dict[str, Any]
+    ) -> int:
+        """Append a gauge or flavor node and refresh excess and connectivity.
+
+        Inserts `node_spec` at the next contiguous integer vertex index
+        (`max(self.graph.nodes()) + 1` when non-empty, else `0`), recomputes
+        node excess numbers and connected-component cluster assignments, and
+        returns the new vertex identifier.
+
+        Args:
+            node_spec (QuiverNode | int | str | dict[str, Any]): `QuiverNode`
+                instance, integer Cartan rank `r` for a `U(r)` gauge node,
+                node string parsed via `QuiverNode.from_str`, or `QuiverNode`
+                keyword dictionary.
+
+        Returns:
+            int: Newly assigned integer vertex identifier.
+        """
+        new_id = super().add_node(node_spec)
+        self.compute_excess()
+        self.compute_connection()
+        return new_id
+
+    def remove_node(
+        self,
+        node_id: int,
+        *,
+        reindex: bool = True,
+        inplace: bool = True,
+    ) -> Self:
+        """Remove a vertex, update hyperedges/options, and refresh invariants.
+
+        Prunes `node_id` together with all incident 2-node edges, self-loops,
+        and multi-node `hyperedges`, compacts (when `reindex=True`) or filters
+        (when `reindex=False`) node-indexed `hs_kwargs` entries, and refreshes
+        `compute_excess()` and `compute_connection()`.
+
+        Args:
+            node_id (int): Target integer vertex index to remove.
+            reindex (bool, optional): If `True`, relabel surviving vertices to
+                `0..n-1` in sorted order. Defaults to `True`.
+            inplace (bool, optional): If `True`, mutate `self` in place and
+                return `self`; otherwise return a modified copy. Defaults to
+                `True`.
+
+        Returns:
+            Self: Modified quiver with updated excess and connectivity.
+        """
+        target = super().remove_node(node_id, reindex=reindex, inplace=inplace)
+        target.compute_excess()
+        target.compute_connection()
+        return target
 
     def add_edge(
         self,
@@ -441,32 +509,70 @@ class Quiver(CoreQuiver):
 
     @classmethod
     def from_string(
-        cls, spec: str, strict: bool = False, graph_type: str = "A"
+        cls,
+        spec: str,
+        strict: bool = False,
+        graph_type: str = "A",
+        *,
+        hyperedges: Sequence[Any] | None = None,
+        hs_kwargs: dict[str, Any] | None = None,
+        free_hypers: int = 0,
     ) -> Quiver:
-        """Construct a linear Quiver from a concise string notation.
+        """Construct a Quiver from a concise ASCII string notation.
 
-        Supports gauge nodes `(2)`, `(U(2))`, `(SU(3))`, `(SO(5))`,
-        `(USp(4))`, flavor nodes `[3]`, `[U(3)]`, `[SO(8)]`, self-loops
-        `@` or `@m`, and edge connectors `-` (single), `=` (double),
-        `===` (triple), `=m=` (multiplicity m), and `~2~` (charge-2
-        hypermultiplet).
+        Supports:
+        * Gauge nodes `(2)`, `(U(2))`, `(SU(3))`, orthogonal/Pin global forms
+          `(SO(5))`, `(Spin(7))`, `(O(2))`, `(O+(4))`, `(O-(4))`, `(Pin+(4))`,
+          `(Pin-(6))`, symplectic `(USp(4))`, and exceptional `(G2)`, `(F4)`,
+          `(E6)`, `(E6_Ad)`, `(E7)`, `(E7_Ad)`, `(E8)`.
+        * Standalone flavor nodes `[3]`, `[U(3)]`, `[SO(8)]`, `[E6_Ad]` and
+          inline flavor attachments `([M])` such as `(2)([3])` or
+          `(USp(2))([SO(4)])`.
+        * Self-loops `@`, `@m`, and representation/traceless/charged suffixes
+          `@adj`, `@asym`, `@sym`, `@det`, `@tradj`, `@(q=2)`.
+        * Edge connectors `-` (single), `=` (double), `===` (triple), `=m=`
+          (multiplicity `m`), and non-simply-laced bonds `~k~`, `<=k=`,
+          `=k=>`, `=(q_u,q_v)=`, `=mx(q_u,q_v)=`, or `=... + ...=`.
+        * Decoupled singlet suffixes `+ k free hypers` (summed with any
+          explicit `free_hypers` keyword argument).
 
         Args:
-            spec (str): Linear quiver specification string.
+            spec (str): Quiver specification string.
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
             graph_type (str): Quiver family label. Defaults to `"A"`.
+            hyperedges (Sequence[Any] | None, optional): Additional multi-node
+                hyperedge specifications merged onto the parsed quiver.
+                Defaults to None.
+            hs_kwargs (dict[str, Any] | None, optional): Default keyword
+                arguments forwarded to Hilbert series evaluators. Defaults to
+                None.
+            free_hypers (int, optional): Additional decoupled free
+                hypermultiplets (`>= 0`) added to any `+ k free` count parsed
+                from `spec`. Defaults to 0.
 
         Returns:
             Quiver: Constructed quiver instance.
+
+        Raises:
+            TypeError: If `free_hypers` is a boolean or non-integer.
+            ValueError: If `free_hypers < 0`, `spec` is malformed, or
+                `strict=True` fails on underbalanced gauge nodes.
         """
+        fh_explicit = _require_int_not_bool(free_hypers, "free_hypers")
+        if fh_explicit < 0:
+            raise ValueError(
+                f"free_hypers must be non-negative, got {free_hypers}"
+            )
         nodes, edges, parsed_fh = utils._parse_quiver_string_full(spec)
         return cls(
             nodes,
             edges,
             strict=strict,
             graph_type=graph_type,
-            free_hypers=parsed_fh,
+            hyperedges=hyperedges,
+            hs_kwargs=hs_kwargs,
+            free_hypers=fh_explicit + parsed_fh,
         )
 
     @classmethod
@@ -477,6 +583,10 @@ class Quiver(CoreQuiver):
         edges: list[int | tuple[int, int]] | None = None,
         strict: bool = False,
         graph_type: str = "A",
+        *,
+        hyperedges: Sequence[Any] | None = None,
+        hs_kwargs: dict[str, Any] | None = None,
+        free_hypers: int = 0,
     ) -> Quiver:
         """Construct a linear chain quiver with optional flavors and weights.
 
@@ -492,6 +602,13 @@ class Quiver(CoreQuiver):
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
             graph_type (str): Quiver family label. Defaults to `"A"`.
+            hyperedges (Sequence[Any] | None, optional): Optional multi-node
+                hyperedge specifications. Defaults to None.
+            hs_kwargs (dict[str, Any] | None, optional): Default keyword
+                arguments forwarded to Hilbert series evaluators. Defaults to
+                None.
+            free_hypers (int, optional): Number of decoupled gauge-singlet free
+                hypermultiplets (`>= 0`). Defaults to 0.
 
         Returns:
             Quiver: Constructed linear quiver.
@@ -499,8 +616,8 @@ class Quiver(CoreQuiver):
         Raises:
             TypeError: If `nodes` is a string/bytes or a node/flavor entry has
                 an unsupported type (such as `bool` or `float`).
-            ValueError: If `edges` length does not match `len(nodes) - 1`
-                or a flavor attachment index is out of range.
+            ValueError: If `edges` length does not match `len(nodes) - 1`, a
+                flavor attachment index is out of range, or `free_hypers < 0`.
         """
         if isinstance(nodes, (str, bytes)):
             raise TypeError(
@@ -546,7 +663,15 @@ class Quiver(CoreQuiver):
                     node_list.append(fnode)
                     edge_list.append((spine_idx, f_idx, 1))
 
-        return cls(node_list, edge_list, strict=strict, graph_type=graph_type)
+        return cls(
+            node_list,
+            edge_list,
+            strict=strict,
+            graph_type=graph_type,
+            hyperedges=hyperedges,
+            hs_kwargs=hs_kwargs,
+            free_hypers=free_hypers,
+        )
 
     @classmethod
     def star(
@@ -555,6 +680,10 @@ class Quiver(CoreQuiver):
         legs: list[list[int | str | QuiverNode | dict]],
         strict: bool = False,
         graph_type: str = "A",
+        *,
+        hyperedges: Sequence[Any] | None = None,
+        hs_kwargs: dict[str, Any] | None = None,
+        free_hypers: int = 0,
     ) -> Quiver:
         """Construct a star-shaped quiver with a central node and outward legs.
 
@@ -567,6 +696,13 @@ class Quiver(CoreQuiver):
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
             graph_type (str): Quiver family label. Defaults to `"A"`.
+            hyperedges (Sequence[Any] | None, optional): Optional multi-node
+                hyperedge specifications. Defaults to None.
+            hs_kwargs (dict[str, Any] | None, optional): Default keyword
+                arguments forwarded to Hilbert series evaluators. Defaults to
+                None.
+            free_hypers (int, optional): Number of decoupled gauge-singlet free
+                hypermultiplets (`>= 0`). Defaults to 0.
 
         Returns:
             Quiver: Constructed star-shaped quiver.
@@ -580,7 +716,15 @@ class Quiver(CoreQuiver):
                 node_list.append(item)
                 edge_list.append((prev_idx, cur_idx, 1))
                 prev_idx = cur_idx
-        return cls(node_list, edge_list, strict=strict, graph_type=graph_type)
+        return cls(
+            node_list,
+            edge_list,
+            strict=strict,
+            graph_type=graph_type,
+            hyperedges=hyperedges,
+            hs_kwargs=hs_kwargs,
+            free_hypers=free_hypers,
+        )
 
     @classmethod
     def affine(
@@ -631,7 +775,7 @@ class Quiver(CoreQuiver):
     def from_dynkin(
         cls,
         algebra: str,
-        affine: bool = True,
+        affine: bool = False,
         k: int = 1,
         *,
         n: int | None = None,
@@ -639,13 +783,19 @@ class Quiver(CoreQuiver):
     ) -> Quiver:
         """Construct a quiver from a finite or affine Dynkin diagram.
 
+        Matches `mqtools.dynkin_quiver` by constructing the finite Dynkin
+        quiver by default (`affine=False`), while `affine=True`, an explicit
+        `"^(1)"` suffix (e.g. `"E6^(1)"`), or `Quiver.affine(algebra)`
+        constructs the untwisted affine Dynkin quiver.
+
         Args:
             algebra (str): Lie algebra or group label such as `"A3"`,
-                `"D4"`, `"E6"`, or `"SU(4)"`.
-            affine (bool): If True, construct the affine Dynkin quiver; if
-                False, construct the finite Dynkin quiver (with dual Kac
-                comarks by default, or unit ranks when `unit_ranks=True`).
-                Defaults to True.
+                `"D4"`, `"E6"`, `"E6^(1)"`, or `"SU(4)"`.
+            affine (bool): If True (or if `algebra` contains `"^(1)"`),
+                construct the untwisted affine Dynkin quiver; if False,
+                construct the finite Dynkin quiver (with dual Kac comarks by
+                default, or unit ranks when `unit_ranks=True`). Defaults to
+                False.
             k (int): Rank scaling factor. Defaults to 1.
             n (int | None): Optional Cartan rank when `algebra` is a series
                 letter. Defaults to None.
@@ -658,8 +808,11 @@ class Quiver(CoreQuiver):
         """
         from .generation.dynkin import dynkin_quiver
 
+        eff_affine = affine or (
+            isinstance(algebra, str) and "^(1)" in algebra
+        )
         return dynkin_quiver(
-            algebra, n=n, affine=affine, k=k, unit_ranks=unit_ranks
+            algebra, n=n, affine=eff_affine, k=k, unit_ranks=unit_ranks
         )
 
     @classmethod
@@ -669,6 +822,10 @@ class Quiver(CoreQuiver):
         nodes: list[QuiverNode | int | str | dict[str, Any]],
         strict: bool = False,
         graph_type: str = "A",
+        *,
+        hyperedges: Sequence[Any] | None = None,
+        hs_kwargs: dict[str, Any] | None = None,
+        free_hypers: int = 0,
     ) -> Quiver:
         """Construct a Quiver from a 2D adjacency matrix and a node list.
 
@@ -685,14 +842,21 @@ class Quiver(CoreQuiver):
             strict (bool): If True, raises on underbalanced gauge nodes.
                 Defaults to False.
             graph_type (str): Quiver family label. Defaults to `"A"`.
+            hyperedges (Sequence[Any] | None, optional): Optional multi-node
+                hyperedge specifications. Defaults to None.
+            hs_kwargs (dict[str, Any] | None, optional): Default keyword
+                arguments forwarded to Hilbert series evaluators. Defaults to
+                None.
+            free_hypers (int, optional): Number of decoupled gauge-singlet free
+                hypermultiplets (`>= 0`). Defaults to 0.
 
         Returns:
             Quiver: Constructed Quiver instance.
 
         Raises:
             ValueError: If `adj_matrix` is not a square `len(nodes) x
-                len(nodes)` matrix or `strict=True` fails on underbalanced
-                nodes.
+                len(nodes)` matrix, `free_hypers < 0`, or `strict=True` fails
+                on underbalanced nodes.
         """
         import math
 
@@ -761,7 +925,15 @@ class Quiver(CoreQuiver):
                             edges.append((i, j, (g, w_ij // g, w_ji // g)))
                     elif w_ij > 0 or w_ji > 0:
                         edges.append((i, j, max(w_ij, w_ji)))
-        return cls(node_seq, edges, strict=strict, graph_type=graph_type)
+        return cls(
+            node_seq,
+            edges,
+            strict=strict,
+            graph_type=graph_type,
+            hyperedges=hyperedges,
+            hs_kwargs=hs_kwargs,
+            free_hypers=free_hypers,
+        )
 
     @classmethod
     def t_rho_sigma(
@@ -791,8 +963,9 @@ class Quiver(CoreQuiver):
                 `"SO_odd"`/`"B"`, `"USp_prime"`, or explicit group
                 labels such as `"SU(4)"`). Defaults to `"SU"`.
             n (int | None): Optional group parameter N (or 2N / 2N+1).
-            framed (bool): If True, retains flavor nodes; if False, unframes
-                the resulting quiver. Defaults to True.
+            framed (bool): If True, retains flavor nodes; if False (supported
+                only for unitary `"SU"` quivers), unframes the resulting
+                quiver. Defaults to True.
             ortho_global_form: Global group form for orthogonal gauge nodes on
                 orthosymplectic families (`None` / `"SO"` default, `"O+"` for
                 Variant (I), or a per-node sequence/mapping). Defaults to
@@ -833,8 +1006,9 @@ class Quiver(CoreQuiver):
             rho (list[int] | int): Partition rho of N, or integer N.
             sigma (list[int] | None): Partition sigma of N. Defaults to
                 `[1^N]` when omitted.
-            _sigma (list[int] | None): Positional alias for `sigma` when
-                `rho` is a legacy algebra label.
+            _sigma (list[int] | None): Optional third positional argument for
+                sigma in the legacy (N, rho, sigma) calling convention when the
+                first argument is an integer N.
             n (int | None): Optional explicit N validation parameter.
 
         Returns:
@@ -866,8 +1040,9 @@ class Quiver(CoreQuiver):
                 2n.
             sigma (list[int] | None): D-partition sigma of 2n. Defaults to
                 `[1^(2n)]` when omitted.
-            _sigma (list[int] | None): Positional alias for `sigma` when
-                `rho` is a legacy algebra label.
+            _sigma (list[int] | None): Optional third positional argument for
+                sigma in the legacy (N, rho, sigma) calling convention when the
+                first argument is an integer N.
             n (int | None): Optional explicit 2n validation parameter.
             ortho_global_form: Global group form for orthogonal gauge nodes.
                 Defaults to `None`.
@@ -910,8 +1085,9 @@ class Quiver(CoreQuiver):
                 2n (or 2n + 1).
             sigma (list[int] | None): C-partition sigma of 2n. Defaults to
                 `[1^(2n)]` when omitted.
-            _sigma (list[int] | None): Positional alias for `sigma` when
-                `rho` is a legacy algebra label.
+            _sigma (list[int] | None): Optional third positional argument for
+                sigma in the legacy (N, rho, sigma) calling convention when the
+                first argument is an integer N.
             n (int | None): Optional explicit rank validation parameter.
             ortho_global_form: Global group form for orthogonal gauge nodes.
                 Defaults to `None`.
@@ -954,8 +1130,9 @@ class Quiver(CoreQuiver):
                 2n + 1 (or 2n).
             sigma (list[int] | None): B-partition sigma of 2n + 1. Defaults
                 to `[1^(2n+1)]` when omitted.
-            _sigma (list[int] | None): Positional alias for `sigma` when
-                `rho` is a legacy algebra label.
+            _sigma (list[int] | None): Optional third positional argument for
+                sigma in the legacy (N, rho, sigma) calling convention when the
+                first argument is an integer N.
             n (int | None): Optional explicit rank validation parameter.
             ortho_global_form: Global group form for orthogonal gauge nodes.
                 Defaults to `None`.
@@ -998,8 +1175,9 @@ class Quiver(CoreQuiver):
                 2n.
             sigma (list[int] | None): C-partition sigma of 2n. Defaults to
                 `[1^(2n)]` when omitted.
-            _sigma (list[int] | None): Positional alias for `sigma` when
-                `rho` is a legacy algebra label.
+            _sigma (list[int] | None): Optional third positional argument for
+                sigma in the legacy (N, rho, sigma) calling convention when the
+                first argument is an integer N.
             n (int | None): Optional explicit 2n validation parameter.
             ortho_global_form: Global group form for orthogonal gauge nodes.
                 Defaults to `None`.
@@ -1110,10 +1288,10 @@ class Quiver(CoreQuiver):
 
     @property
     def is_good(self) -> bool:
-        """Checks whether all gauge nodes have excess >= 0.
+        """Checks whether the quiver classification is 'Good'.
 
         Returns:
-            bool: True if all gauge nodes have excess >= 0.
+            bool: True if `self.classify_quiver() == 'Good'`, False otherwise.
         """
         return self.classify_quiver() == "Good"
 
@@ -1239,6 +1417,29 @@ class Quiver(CoreQuiver):
         """
         return self.excess
 
+    @property
+    def ncc(self) -> int:
+        """Return the number of connected components in the quiver.
+
+        Accounts for both 2-node edges and multi-node hyperedges.
+
+        Returns:
+            int: Total number of connected components.
+        """
+        cached = self.__dict__.get("_ncc")
+        if cached is None:
+            return self.compute_connection()
+        return int(cached)
+
+    @ncc.setter
+    def ncc(self, value: int) -> None:
+        """Store the precomputed number of connected components.
+
+        Args:
+            value (int): Non-negative connected component count.
+        """
+        self.__dict__["_ncc"] = int(value)
+
     def compute_connection(self) -> int:
         """Assigns cluster IDs to connected components of the quiver graph.
 
@@ -1356,7 +1557,10 @@ class Quiver(CoreQuiver):
         return out
 
     def drop_zeros(self, inplace: bool = True) -> Quiver:
-        """Remove nodes with rank 0 and re-index the graph.
+        """Remove nodes with defining dimension N == 0 and re-index the graph.
+
+        Orthogonal `SO(1)` / `O+(1)` nodes carry Cartan `rank == 0` with
+        defining dimension `N == 1` and are retained.
 
         Args:
             inplace (bool): If True, mutate `self` in place and return
@@ -1658,23 +1862,128 @@ class Quiver(CoreQuiver):
         """Checks if quiver is a non-trivially scaled affine Dynkin diagram.
 
         Returns:
-            bool: True if all gauge nodes are balanced (e_i = 0) with gcd of
-                ranks greater than 1.
+            bool: True if `gcd` of node dimensions is greater than 1 and
+            normalizing ranks by that common divisor matches an untwisted
+            affine Dynkin template.
         """
         return analysis.is_scaled_affine(self)
 
     def is_e_shaped(self, algebra: str) -> bool:
-        """Checks if quiver matches specified E-series leg structure.
+        """Checks if quiver matches the finite E-series Dynkin leg structure.
 
         Args:
             algebra (str): Target E-series identifier (`"E6"`, `"E7"`, or
                 `"E8"`).
 
         Returns:
-            bool: True if the quiver leg lengths match the affine E_n
-                topology.
+            bool: True if the quiver leg lengths match the finite E_n
+            topology (`[1, 2, 2]`, `[1, 2, 3]`, or `[1, 2, 4]`).
         """
         return analysis.is_e_shaped(self, algebra)
+
+    def find_cut_vertices(self) -> set[int]:
+        """Find all gauge articulation points (cut vertices) of the quiver.
+
+        Returns:
+            set[int]: Gauge node indices acting as articulation points.
+        """
+        from .hilbert_series.utils import factorization
+
+        return factorization.find_cut_vertices(self)
+
+    def get_best_cut_vertex(self) -> int | None:
+        """Identify the gauge articulation point maximizing branch count.
+
+        Returns:
+            int | None: Optimal cut-vertex node index, or `None` if no gauge
+            articulation point exists.
+        """
+        from .hilbert_series.utils import factorization
+
+        return factorization.get_best_cut_vertex(self)
+
+    def decompose_branches(self, cut_vertex: int) -> list[set[int]]:
+        """Decompose `cut_vertex`'s gauge component into branch node sets.
+
+        Args:
+            cut_vertex (int): Articulation gauge node index.
+
+        Returns:
+            list[set[int]]: Node index sets for each branch sharing
+            `cut_vertex`.
+        """
+        from .hilbert_series.utils import factorization
+
+        return factorization.decompose_branches(self, cut_vertex)
+
+    def group_isomorphic_branches(
+        self,
+        branches: list[set[int]],
+        cut_vertex: int | None = None,
+    ) -> list[tuple[set[int], list[dict[int, int]]]]:
+        """Group structurally isomorphic branches sharing a cut vertex.
+
+        Args:
+            branches (list[set[int]]): Branch node sets returned by
+                `decompose_branches`.
+            cut_vertex (int | None, optional): Optional shared cut-vertex
+                anchor. Defaults to `None`.
+
+        Returns:
+            list[tuple[set[int], list[dict[int, int]]]]: Representative branch
+            sets paired with node isomorphism mappings.
+        """
+        from .hilbert_series.utils import factorization
+
+        return factorization.group_isomorphic_branches(
+            self, branches, cut_vertex=cut_vertex
+        )
+
+    def estimate_hs_complexity(
+        self,
+        max_flux: int | dict[int, int] | None = None,
+        force_dfs: bool = False,
+        decoupling_node: int | bool | None = None,
+        dp_width_threshold: int = 5,
+        dp_state_threshold: int = 1000000,
+        order: int | float = 10,
+        **kwargs: Any,
+    ) -> bool:
+        """Estimate whether Coulomb-branch routing selects DFS over DP.
+
+        Args:
+            max_flux (int | dict[int, int] | None, optional): Per-node flux
+                cutoff or `{node_id: bound}` mapping. Defaults to `None`.
+            force_dfs (bool, optional): If `True`, forces DFS routing.
+                Defaults to `False`.
+            decoupling_node (int | bool | None, optional): Gauge node index or
+                flag for overall `U(1)` decoupling. Defaults to `None`.
+            dp_width_threshold (int, optional): Maximum frontier cutwidth
+                before switching to DFS. Defaults to `5`.
+            dp_state_threshold (int, optional): Maximum unpruned state estimate
+                before switching to DFS. Defaults to `1000000`.
+            order (int | float, optional): Truncation degree in `t` used when
+                `max_flux` is `None`. Defaults to `10`.
+            **kwargs (Any): Additional keyword options forwarded to
+                `mqtools.estimate_hs_complexity`.
+
+        Returns:
+            bool: `True` if routing selects DFS, `False` if routing selects DP.
+        """
+        from .hilbert_series.branches.coulomb.utils import (
+            estimate_hs_complexity as _estimate_hs_complexity,
+        )
+
+        return _estimate_hs_complexity(
+            self,
+            max_flux=max_flux,
+            force_dfs=force_dfs,
+            decoupling_node=decoupling_node,
+            dp_width_threshold=dp_width_threshold,
+            dp_state_threshold=dp_state_threshold,
+            order=order,
+            **kwargs,
+        )
 
     def get_generating_partitions(self) -> list[list[int]]:
         """Recovers the partitions rho that generate the tails (legs).
@@ -1853,14 +2162,22 @@ class Quiver(CoreQuiver):
         """
         return self.get_subgroups()
 
-    def get_symmetries(self) -> analysis.SymmetryGroup:
+    def get_symmetries(
+        self, include_rebalancing: bool = True
+    ) -> analysis.SymmetryGroup:
         """Computes the structural automorphism group of the quiver.
+
+        Args:
+            include_rebalancing (bool, optional): Whether automorphisms must
+                preserve `is_rebalancing`. Defaults to `True`.
 
         Returns:
             SymmetryGroup: Automorphism group permutations in disjoint cycle
             notation.
         """
-        return analysis.get_symmetries(self)
+        return analysis.get_symmetries(
+            self, include_rebalancing=include_rebalancing
+        )
 
     @property
     def symmetries(self) -> analysis.SymmetryGroup:
@@ -2113,8 +2430,10 @@ class Quiver(CoreQuiver):
                 maximum degree in t when passed positionally as an integer or
                 float). Defaults to None (full automorphism group).
             order (int | float): Maximum degree in t. Defaults to 10.
-            refined (bool): If True, retain global symmetry fugacities.
-                Defaults to False.
+            refined (bool | Sequence[int] | set[int] | None): If True (or a
+                collection of node indices), retain global symmetry fugacities.
+                When `None`, inherits from
+                `self.hs_kwargs.get("refined", False)`. Defaults to None.
             branch (str): Target moduli space branch (`"coulomb"`,
                 `"higgs"`, or `"both"`). Defaults to `"coulomb"`.
             subgroup (Any): Alias for `group` specifying the discrete symmetry
@@ -2332,6 +2651,7 @@ class Quiver(CoreQuiver):
         templates: Any = None,
         include_kleinian: bool = False,
         allow_bad_quivers: bool = False,
+        warn: bool = True,
     ) -> Any:
         """Return a `SubtractionMatchList` of valid affine subtractions.
 
@@ -2351,21 +2671,29 @@ class Quiver(CoreQuiver):
             allow_bad_quivers (bool): If False, exclude subtractions when the
                 parent or resulting child quiver is classified as `"Bad"`.
                 Defaults to False.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
         """
+        from contextlib import nullcontext
+
         from .deformation.subtraction import QuiverSubtraction
 
-        engine = QuiverSubtraction(self._prepare_for_deformation())
-        return engine.find_subtractions(
-            rank_limit=rank_limit,
-            algebra=algebra,
-            keep_connected=keep_connected,
-            templates=templates,
-            include_kleinian=include_kleinian,
-            allow_bad_quivers=allow_bad_quivers,
-        )
+        ctx = nullcontext() if warn else utils.mute_warnings()
+        with ctx:
+            engine = QuiverSubtraction(
+                self._prepare_for_deformation(), warn=warn
+            )
+            return engine.find_subtractions(
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                templates=templates,
+                include_kleinian=include_kleinian,
+                allow_bad_quivers=allow_bad_quivers,
+            )
 
     def available_deformations(
         self,
@@ -2382,6 +2710,7 @@ class Quiver(CoreQuiver):
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
         unit_ranks: bool | str = False,
+        warn: bool = True,
     ) -> Any:
         """Return a `SubtractionMatchList` of valid quiver deformations.
 
@@ -2414,27 +2743,33 @@ class Quiver(CoreQuiver):
             unit_ranks (bool | str): Controls finite non-A Dynkin template node
                 ranks (`False` for dual Kac comarks, `True` for all-unit ranks,
                 or `"both"` for their deduplicated union). Defaults to False.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
         """
+        from contextlib import nullcontext
+
         from .deformation.deformer import QuiverDeformer
 
-        engine = QuiverDeformer(self._prepare_for_deformation())
-        return engine.find_subtractions(
-            multiplicity=multiplicity,
-            rank_limit=rank_limit,
-            algebra=algebra,
-            keep_connected=keep_connected,
-            include_affine=include_affine,
-            check_hb=check_hb,
-            templates=templates,
-            fi_only=fi_only,
-            freeze_rebalancing=freeze_rebalancing,
-            allow_bad_quivers=allow_bad_quivers,
-            allow_bad_leaves=allow_bad_leaves,
-            unit_ranks=unit_ranks,
-        )
+        ctx = nullcontext() if warn else utils.mute_warnings()
+        with ctx:
+            engine = QuiverDeformer(self._prepare_for_deformation(), warn=warn)
+            return engine.find_subtractions(
+                multiplicity=multiplicity,
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                include_affine=include_affine,
+                check_hb=check_hb,
+                templates=templates,
+                fi_only=fi_only,
+                freeze_rebalancing=freeze_rebalancing,
+                allow_bad_quivers=allow_bad_quivers,
+                allow_bad_leaves=allow_bad_leaves,
+                unit_ranks=unit_ranks,
+            )
 
     @staticmethod
     def _classify_quotient_token(token: str) -> str:
@@ -2462,6 +2797,7 @@ class Quiver(CoreQuiver):
         keep_connected: bool = False,
         *,
         algebra: str | list[str] | None = None,
+        warn: bool = True,
     ) -> Any:
         """Return a `SubtractionMatchList` of quotient subtractions.
 
@@ -2482,10 +2818,14 @@ class Quiver(CoreQuiver):
             algebra (str | list[str] | None): Optional algebra family filter
                 (e.g. `"SU"`, `"USp"`, `"SO"`, or `["SU", "USp", "SO"]`).
                 Defaults to None.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
         """
+        from contextlib import nullcontext
+
         from .deformation.base import SubtractionMatchList
         from .deformation.quotient import (
             ClassicalQuotientSubtraction,
@@ -2493,135 +2833,143 @@ class Quiver(CoreQuiver):
             UnitaryQuotientSubtraction,
         )
 
-        prepared = self._prepare_for_deformation()
-        is_os = prepared.graph_type == "OS" or any(
-            n.algebra in ("SO", "USp") for n in prepared.nodes
-        )
+        ctx = nullcontext() if warn else utils.mute_warnings()
+        with ctx:
+            prepared = self._prepare_for_deformation()
+            is_os = prepared.graph_type == "OS" or any(
+                n.algebra in ("SO", "USp") for n in prepared.nodes
+            )
 
-        def make_engine(fam: str) -> Any:
-            """Instantiate the quotient subtraction engine for family `fam`.
+            def make_engine(fam: str) -> Any:
+                """Instantiate the quotient subtraction engine for family `fam`.
 
-            Args:
-                fam (str): Quotient family token (`"SU"`, `"USp"`, `"SO"`, or
-                    `"OS"`).
+                Args:
+                    fam (str): Quotient family token (`"SU"`, `"USp"`, `"SO"`,
+                        or `"OS"`).
 
-            Returns:
-                Any: Configured `BaseQuotientSubtraction` subclass instance.
-            """
-            if is_os or fam == "OS":
-                return OrthosymplecticQuotientSubtraction(prepared)
-            if fam == "USp":
-                return ClassicalQuotientSubtraction(
-                    prepared, subtraction_type="USp"
+                Returns:
+                    Any: Configured `BaseQuotientSubtraction` subclass instance.
+                """
+                if is_os or fam == "OS":
+                    return OrthosymplecticQuotientSubtraction(
+                        prepared, warn=warn
+                    )
+                if fam == "USp":
+                    eng_usp = ClassicalQuotientSubtraction(
+                        prepared, subtraction_type="USp"
+                    )
+                    eng_usp.warn = warn
+                    return eng_usp
+                if fam == "SO":
+                    eng_so = ClassicalQuotientSubtraction(
+                        prepared, subtraction_type="SO"
+                    )
+                    eng_so.warn = warn
+                    return eng_so
+                return UnitaryQuotientSubtraction(prepared, warn=warn)
+
+            if is_os:
+                return make_engine("OS").find_subtractions(
+                    templates=templates,
+                    keep_connected=keep_connected,
+                    rank_limit=rank_limit,
+                    algebra=algebra,
                 )
-            if fam == "SO":
-                return ClassicalQuotientSubtraction(
-                    prepared, subtraction_type="SO"
+
+            if isinstance(templates, str):
+                fam = self._classify_quotient_token(templates)
+                return make_engine(fam).find_subtractions(
+                    templates=templates,
+                    keep_connected=keep_connected,
+                    rank_limit=rank_limit,
                 )
-            return UnitaryQuotientSubtraction(prepared)
 
-        if is_os:
-            return make_engine("OS").find_subtractions(
-                templates=templates,
-                keep_connected=keep_connected,
-                rank_limit=rank_limit,
-                algebra=algebra,
-            )
-
-        if isinstance(templates, str):
-            fam = self._classify_quotient_token(templates)
-            return make_engine(fam).find_subtractions(
-                templates=templates,
-                keep_connected=keep_connected,
-                rank_limit=rank_limit,
-            )
-
-        if isinstance(templates, list) and templates:
-            combined: list[Any] = []
-            if isinstance(templates[0], str):
-                grouped_str: dict[str, list[str]] = {}
-                for tok in templates:
-                    fam = self._classify_quotient_token(tok)
-                    grouped_str.setdefault(fam, []).append(tok)
-                for fam, toks in grouped_str.items():
-                    combined.extend(
-                        make_engine(fam).find_subtractions(
-                            templates=toks,
-                            keep_connected=keep_connected,
-                            rank_limit=rank_limit,
+            if isinstance(templates, list) and templates:
+                combined: list[Any] = []
+                if isinstance(templates[0], str):
+                    grouped_str: dict[str, list[str]] = {}
+                    for tok in templates:
+                        fam = self._classify_quotient_token(tok)
+                        grouped_str.setdefault(fam, []).append(tok)
+                    for fam, toks in grouped_str.items():
+                        combined.extend(
+                            make_engine(fam).find_subtractions(
+                                templates=toks,
+                                keep_connected=keep_connected,
+                                rank_limit=rank_limit,
+                            )
                         )
-                    )
-                return SubtractionMatchList(combined)
-            if isinstance(templates[0], tuple):
-                grouped_pairs: dict[str, list[tuple[str, Quiver]]] = {}
-                for name, tmpl in templates:
-                    t_os = tmpl.graph_type == "OS" or any(
-                        n.algebra in ("SO", "USp") for n in tmpl.nodes
-                    )
-                    fam = (
-                        "OS"
-                        if t_os
-                        else self._classify_quotient_token(str(name))
-                    )
-                    grouped_pairs.setdefault(fam, []).append((name, tmpl))
-                for fam, pairs in grouped_pairs.items():
-                    combined.extend(
-                        make_engine(fam).find_subtractions(
-                            templates=pairs,
-                            keep_connected=keep_connected,
-                            rank_limit=rank_limit,
+                    return SubtractionMatchList(combined)
+                if isinstance(templates[0], tuple):
+                    grouped_pairs: dict[str, list[tuple[str, Quiver]]] = {}
+                    for name, tmpl in templates:
+                        t_os = tmpl.graph_type == "OS" or any(
+                            n.algebra in ("SO", "USp") for n in tmpl.nodes
                         )
-                    )
-                return SubtractionMatchList(combined)
+                        fam = (
+                            "OS"
+                            if t_os
+                            else self._classify_quotient_token(str(name))
+                        )
+                        grouped_pairs.setdefault(fam, []).append((name, tmpl))
+                    for fam, pairs in grouped_pairs.items():
+                        combined.extend(
+                            make_engine(fam).find_subtractions(
+                                templates=pairs,
+                                keep_connected=keep_connected,
+                                rank_limit=rank_limit,
+                            )
+                        )
+                    return SubtractionMatchList(combined)
 
-        if isinstance(templates, Quiver):
-            t_os = templates.graph_type == "OS" or any(
-                n.algebra in ("SO", "USp") for n in templates.nodes
-            )
-            if t_os:
-                fam = "OS"
-            elif isinstance(algebra, str):
+            if isinstance(templates, Quiver):
+                t_os = templates.graph_type == "OS" or any(
+                    n.algebra in ("SO", "USp") for n in templates.nodes
+                )
+                if t_os:
+                    fam = "OS"
+                elif isinstance(algebra, str):
+                    fam = self._classify_quotient_token(algebra)
+                else:
+                    fam = "SU"
+                return make_engine(fam).find_subtractions(
+                    templates=templates,
+                    keep_connected=keep_connected,
+                    rank_limit=rank_limit,
+                )
+
+            if isinstance(algebra, str):
                 fam = self._classify_quotient_token(algebra)
-            else:
-                fam = "SU"
-            return make_engine(fam).find_subtractions(
-                templates=templates,
-                keep_connected=keep_connected,
-                rank_limit=rank_limit,
-            )
+                return make_engine(fam).find_subtractions(
+                    templates=None,
+                    keep_connected=keep_connected,
+                    rank_limit=rank_limit,
+                    algebra=algebra,
+                )
 
-        if isinstance(algebra, str):
-            fam = self._classify_quotient_token(algebra)
-            return make_engine(fam).find_subtractions(
-                templates=None,
+            if isinstance(algebra, list) and algebra:
+                combined_alg: list[Any] = []
+                grouped_alg: dict[str, list[str]] = {}
+                for tok in algebra:
+                    fam = self._classify_quotient_token(tok)
+                    grouped_alg.setdefault(fam, []).append(tok)
+                for fam, toks in grouped_alg.items():
+                    combined_alg.extend(
+                        make_engine(fam).find_subtractions(
+                            templates=None,
+                            keep_connected=keep_connected,
+                            rank_limit=rank_limit,
+                            algebra=toks,
+                        )
+                    )
+                return SubtractionMatchList(combined_alg)
+
+            return make_engine("SU").find_subtractions(
+                templates=templates,
                 keep_connected=keep_connected,
                 rank_limit=rank_limit,
                 algebra=algebra,
             )
-
-        if isinstance(algebra, list) and algebra:
-            combined_alg: list[Any] = []
-            grouped_alg: dict[str, list[str]] = {}
-            for tok in algebra:
-                fam = self._classify_quotient_token(tok)
-                grouped_alg.setdefault(fam, []).append(tok)
-            for fam, toks in grouped_alg.items():
-                combined_alg.extend(
-                    make_engine(fam).find_subtractions(
-                        templates=None,
-                        keep_connected=keep_connected,
-                        rank_limit=rank_limit,
-                        algebra=toks,
-                    )
-                )
-            return SubtractionMatchList(combined_alg)
-
-        return make_engine("SU").find_subtractions(
-            templates=templates,
-            keep_connected=keep_connected,
-            rank_limit=rank_limit,
-            algebra=algebra,
-        )
 
     def subquivers(
         self,
@@ -2844,61 +3192,65 @@ class Quiver(CoreQuiver):
             `target` or `fi_nodes` is provided, or list of
             `(algebra_name, multiplicity, deformed_quiver)` triples otherwise.
         """
+        from contextlib import nullcontext
+
         from .deformation.deformer import QuiverDeformer
 
-        prepared, idx_map = self._prepare_for_deformation_with_map()
-        remapped_map, remapped_fi, remapped_target = (
-            self._remap_deformation_indices(
-                idx_map, mapping=mapping, fi_nodes=fi_nodes, target=target
+        ctx = nullcontext() if warn else utils.mute_warnings()
+        with ctx:
+            prepared, idx_map = self._prepare_for_deformation_with_map()
+            remapped_map, remapped_fi, remapped_target = (
+                self._remap_deformation_indices(
+                    idx_map, mapping=mapping, fi_nodes=fi_nodes, target=target
+                )
             )
-        )
-        engine = QuiverDeformer(prepared, warn=warn)
-        if remapped_fi is not None:
-            return engine.deform_fi(
-                remapped_fi,
-                check_hb=check_hb,
-                freeze_rebalancing=freeze_rebalancing,
-                allow_bad_quivers=allow_bad_quivers,
-                allow_bad_leaves=allow_bad_leaves,
-                return_all=return_all,
+            engine = QuiverDeformer(prepared, warn=warn)
+            if remapped_fi is not None:
+                return engine.deform_fi(
+                    remapped_fi,
+                    check_hb=check_hb,
+                    freeze_rebalancing=freeze_rebalancing,
+                    allow_bad_quivers=allow_bad_quivers,
+                    allow_bad_leaves=allow_bad_leaves,
+                    return_all=return_all,
+                )
+            eff_target = (
+                remapped_target if remapped_target is not None else template
             )
-        eff_target = (
-            remapped_target if remapped_target is not None else template
-        )
-        if eff_target is not None:
-            return engine.apply_subtraction(
-                eff_target,
-                template=template if remapped_target is not None else None,
-                multiplicity=multiplicity,
-                check_hb=check_hb,
-                mapping=remapped_map,
-                fi_only=fi_only,
-                freeze_rebalancing=freeze_rebalancing,
-                allow_bad_quivers=allow_bad_quivers,
-                allow_bad_leaves=allow_bad_leaves,
-                unit_ranks=unit_ranks,
-                rank_limit=rank_limit,
-                keep_connected=keep_connected,
-                include_affine=include_affine,
-                warn=warn,
-            )
-        return [
-            (m.name, m.multiplicity, m.apply())
-            for m in engine.find_subtractions(
-                multiplicity=multiplicity,
-                rank_limit=rank_limit,
-                algebra=algebra,
-                keep_connected=keep_connected,
-                include_affine=include_affine,
-                check_hb=check_hb,
-                templates=templates,
-                fi_only=fi_only,
-                freeze_rebalancing=freeze_rebalancing,
-                allow_bad_quivers=allow_bad_quivers,
-                allow_bad_leaves=allow_bad_leaves,
-                unit_ranks=unit_ranks,
-            )
-        ]
+            if eff_target is not None:
+                return engine.apply_subtraction(
+                    eff_target,
+                    template=template if remapped_target is not None else None,
+                    multiplicity=multiplicity,
+                    check_hb=check_hb,
+                    mapping=remapped_map,
+                    fi_only=fi_only,
+                    freeze_rebalancing=freeze_rebalancing,
+                    allow_bad_quivers=allow_bad_quivers,
+                    allow_bad_leaves=allow_bad_leaves,
+                    unit_ranks=unit_ranks,
+                    rank_limit=rank_limit,
+                    keep_connected=keep_connected,
+                    include_affine=include_affine,
+                    warn=warn,
+                )
+            return [
+                (m.name, m.multiplicity, m.apply())
+                for m in engine.find_subtractions(
+                    multiplicity=multiplicity,
+                    rank_limit=rank_limit,
+                    algebra=algebra,
+                    keep_connected=keep_connected,
+                    include_affine=include_affine,
+                    check_hb=check_hb,
+                    templates=templates,
+                    fi_only=fi_only,
+                    freeze_rebalancing=freeze_rebalancing,
+                    allow_bad_quivers=allow_bad_quivers,
+                    allow_bad_leaves=allow_bad_leaves,
+                    unit_ranks=unit_ranks,
+                )
+            ]
 
     def quotient(
         self,
@@ -3100,16 +3452,18 @@ class Quiver(CoreQuiver):
                 TikZ snippet. Defaults to None.
             node_color (Any, optional): Custom node fill color specification
                 (single color, per-node sequence, or dictionary keyed by node
-                ID, algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
-                `"gauge"`, `"flavor"`). Supports `xcolor` base and `dvipsnames`
+                ID, algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`,
+                `"F4"`, `"E6"`, `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or
+                `"default"` / `"all"`). Supports `xcolor` base and `dvipsnames`
                 names, `"color1!p[!color2]"` mixes, HTML hex codes
                 (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in
                 `[0, 255]`, and normalized float RGB triples `(r, g, b)` in
                 `[0.0, 1.0]`. Base `xcolor` names/mixes emit `fill=<name>`
                 directly, whereas HTML, RGB, and `dvipsnames` colors emit
                 scoped `\definecolor` declarations inside the `tikzpicture`
-                environment. Defaults to None (opaque `"red"` for `SO` and
-                opaque `"blue"` for `USp`).
+                environment. Defaults to None (opaque `"red"` for `SO`, opaque
+                `"blue"` for `USp`, and `"green!35"` for exceptional `G2`..`E8`
+                nodes).
 
         Returns:
             str: LaTeX `tikzpicture` environment string.

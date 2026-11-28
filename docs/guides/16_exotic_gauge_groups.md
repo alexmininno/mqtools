@@ -83,7 +83,7 @@ $$
 
 ### 2.1 Coulomb-Branch Monopole Series Across $G_2, F_4, E_6, E_7, E_8$
 
-On the Coulomb branch, `Quiver.coulomb_hs` sums dominant coweights $m$ over the fundamental Weyl chamber of the coroot lattice using exact root pairings $\langle \alpha, m \rangle$, minimal representation weights $\langle w, m \rangle$, and Weyl stabilizer Casimir factors $P_{\mathfrak{g}}(t; m)$ across balanced (`excess = 0`) and overbalanced (`excess > 0`) exceptional theories.
+On the Coulomb branch, `Quiver.coulomb_hs` sums dominant coweights $m$ over the fundamental Weyl chamber of the coroot lattice using exact root pairings $\langle \alpha, m \rangle$, minimal representation weights $\langle w, m \rangle$, and Weyl stabilizer Casimir factors $P_{\mathfrak{g}}(t; m)$ for balanced (`excess = 0`) and overbalanced (`excess > 0`) exceptional theories. For $\mathfrak{e}_6$ and $\mathfrak{e}_7$, passing `global_form="Ad"` or the string tokens `"E6_Ad"` ($E_6/\mathbb{Z}_3$) and `"E7_Ad"` ($E_7/\mathbb{Z}_2$) enlarges the magnetic lattice to the full coweight lattice $P^\vee(\mathfrak{g})$ while enforcing Dirac quantization (rejecting non-zero center-charge fundamental $\mathbf{27}$ or $\mathbf{56}$ matter with `ValueError` and admitting center-neutral `@adj` multiplets such as `"(E6_Ad)@2"` and `"(E7_Ad)@2"`).
 
 ```python
 import mqtools as mq
@@ -159,7 +159,7 @@ $$
 
 ### 3.1 Antisymmetric & Determinant Matter via `add_matter` and `@` String Tokens
 
-Calling `q.add_matter(0, rep=...)` or [`mq.add_matter`](../reference/core.md#mqtools.add_matter) merges single-node matter channels into a tuple weight on the self-loop `(0, 0)` and matches chained string qualifiers such as `"(2)@asym@det-[4]"` across excess diagnostics and both moduli-space branches.
+Calling `q.add_matter(0, rep=...)` or [`mq.add_matter`](../reference/core.md#mqtools.add_matter) merges single-node matter channels into a tuple weight on the self-loop `(0, 0)` and matches chained string qualifiers such as `"(2)@asym@det-[4]"` in excess diagnostics and both moduli-space branches.
 
 ```python
 import mqtools as mq
@@ -181,27 +181,36 @@ CB HS (order=3): 1 + t + 5*t**2 + 8*t**3
 HB HS (order=4): 1 + 19*t + 24*t**(3/2) + 173*t**2 + 328*t**(5/2) + 1162*t**3 + 2312*t**(7/2) + 6130*t**4
 ```
 
-### 3.2 Symmetric & Traceless Symmetric Tensor Loops
+### 3.2 Symmetric & Traceless Rank-2 Tensor Loops
 
-Passing `rep="symmetric"` attaches rank-2 symmetric hypermultiplets $\mathrm{Sym}^2 V$ to unitary, special unitary, or orthogonal gauge nodes, with `traceless=True` removing the gauge-singlet trace mode before computing node excess and Hilbert series.
+Passing `traceless=True` to `add_matter` strips the gauge-singlet trace mode from `rep="symmetric"` on $\mathrm{SO}(N)$, `rep="antisymmetric"` on $\mathrm{USp}(2n)$, and `rep="adjoint"` on $\mathrm{U}(N)$ (whereas $\mathrm{Sym}^2(\mathbf{N})$ on $\mathrm{SU}(N)$ is already irreducible). On `(SO(3))-[USp(4)]` with one symmetric loop, setting `traceless=True` removes the gauge-neutral scalar trace at $t^{1/2}$, lowering $\dim_{\mathbb{H}}\mathcal{M}_H$ from $9$ to $8$.
 
 ```python
 import mqtools as mq
 
-q_su2 = mq.Quiver("(SU(2))").add_matter(
+q_so3_full = mq.Quiver("(SO(3))-[USp(4)]").add_matter(
+    0, rep="symmetric", count=1, traceless=False
+)
+q_so3_tr = mq.Quiver("(SO(3))-[USp(4)]").add_matter(
     0, rep="symmetric", count=1, traceless=True
 )
-q_su2.add_matter(0, rep="fundamental", count=2)
-q_so3 = mq.Quiver("(SO(3))-[USp(4)]").add_matter(0, rep="symmetric", count=1)
 print(
-    "SU(2) loop:", q_su2.graph.edges[0, 0]["weight"], "| excess:", q_su2.excess
+    "Full Sym^2(SO(3))     : dim_HB =",
+    q_so3_full.dim_hb,
+    "| HB =",
+    q_so3_full.higgs_hs(order=2),
 )
-print("SO(3) loop:", q_so3.excess, "| CB HS:", q_so3.coulomb_hs(order=4))
+print(
+    "Traceless Sym^2(SO(3)): dim_HB =",
+    q_so3_tr.dim_hb,
+    "| HB =",
+    q_so3_tr.higgs_hs(order=2),
+)
 ```
 
 ```text
-SU(2) loop: (1, 1, 'symmetric', True) | excess: {0: 3}
-SO(3) loop: {0: 5} | CB HS: 1 + t**2 + 2*t**4
+Full Sym^2(SO(3))     : dim_HB = 9 | HB = 1 + 2*t**(1/2) + 16*t + 58*t**(3/2) + 261*t**2
+Traceless Sym^2(SO(3)): dim_HB = 8 | HB = 1 + 13*t + 28*t**(3/2) + 161*t**2
 ```
 
 ---
@@ -245,7 +254,7 @@ Matches SO(2)-SO(2) : True
 
 ### 4.2 Multi-Node Hyperedges (`add_hyperedge` & `hyperedges`)
 
-`Quiver.add_hyperedge` and the `hyperedges=[...]` constructor keyword attach $p$-uniform hypermultiplets (`matter="full"`) or half-hypermultiplets (`matter="half"`) across $p \ge 3$ gauge and flavor nodes, supporting balance diagnostics as well as Coulomb, Higgs, and wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) evaluations.
+`Quiver.add_hyperedge` and the `hyperedges=[...]` constructor keyword attach $p$-uniform hypermultiplets (`matter="full"`) or half-hypermultiplets (`matter="half"`) on $p \ge 3$ gauge and flavor nodes, supporting balance diagnostics as well as Coulomb, Higgs, and wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) evaluations.
 
 ```python
 import mqtools as mq
@@ -270,7 +279,7 @@ Wreathed trifund HB: 1 + 7*t + 12*t**(3/2) + 32*t**2 + 68*t**(5/2) + 145*t**3
 
 ### 4.3 Fixed-Charge Ungauging, Magnetic Trace Constraints & Discrete Gauging
 
-Passing `ungauge_mode="fixed-charge"` enforces $0 \in m_{u_0}$ across the sorted Weyl chamber of the decoupling node while stripping the overall $\mathrm{U}(1)$ Casimir factor $(1 - t)^{-1}$, whereas `lattice_constraints` imposes linear trace conditions $\sum_k c_k \sum_a m_{u_k, a} = 0$ and `discrete_gauging` averages the monopole sum over simultaneous $\mathbb{Z}_2$ charge-conjugation or flavor-reflection automorphisms.
+Passing `ungauge_mode="fixed-charge"` enforces $0 \in m_{u_0}$ in the sorted Weyl chamber of the decoupling node while stripping the overall $\mathrm{U}(1)$ Casimir factor $(1 - t)^{-1}$, whereas `lattice_constraints` imposes linear trace conditions $\sum_k c_k \sum_a m_{u_k, a} = 0$ and `discrete_gauging` averages the monopole sum over simultaneous $\mathbb{Z}_2$ charge-conjugation or flavor-reflection automorphisms.
 
 ```python
 import mqtools as mq

@@ -63,10 +63,14 @@ q_pin4_plus  # noqa: B018
 # \tag{2}
 # $$
 # setting the good-theory flavor thresholds $N_f^{\text{good}} = \{4, 3, 4, 3,
-# 2\}$ across $(\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7,
+# 2\}$ for $(\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7,
 # \mathfrak{e}_8)$ (with half-hypermultiplets counted for pseudo-real
 # $\mathbf{56}$ of $\mathfrak{e}_7$ and symplectic framings of
-# $\mathfrak{g}_2$).
+# $\mathfrak{g}_2$). For $\mathfrak{e}_6$ and $\mathfrak{e}_7$, `"E6_Ad"`
+# ($E_6/\mathbb{Z}_3$) and `"E7_Ad"` ($E_7/\mathbb{Z}_2$, `global_form="Ad"`)
+# sum over the full coweight lattice $P^\vee(\mathfrak{g})$ and enforce Dirac
+# quantization by rejecting fundamental $\mathbf{27}$ or $\mathbf{56}$ edges
+# while admitting center-neutral `@adj` matter (`"(E6_Ad)@2"`).
 
 # %%
 exc_quivers = {
@@ -84,6 +88,11 @@ for name, q_exc in exc_quivers.items():
         f"excess={nd0.excess_number:+d} ({q_exc.classification}) | "
         f"CB={q_exc.dim_cb}, HB={q_exc.dim_hb}"
     )
+q_e6_ad = mq.Quiver.from_string("(E6_Ad)@2")
+print(
+    f"Adjoint global form: {q_e6_ad.nodes[0].label} "
+    f"(form={q_e6_ad[0].global_form})"
+)
 
 mq.plot_quivers(
     {
@@ -114,8 +123,10 @@ exc_quivers["E6-[U(4)]"]  # noqa: B018
 # $$
 # e_{\mathrm{U}(N)} = n_{\text{fund}} + n_{\text{asym}}(N - 2) - 2N \, , \tag{3}
 # $$
-# while `traceless=True` removes the singlet trace from symmetric tensors on
-# $\mathrm{SU}(N)$ or $\mathrm{SO}(N)$ nodes.
+# while `traceless=True` removes the singlet trace mode from `rep="symmetric"`
+# on $\mathrm{SO}(N)$, `rep="antisymmetric"` on $\mathrm{USp}(2n)$, and
+# `rep="adjoint"` on $\mathrm{U}(N)$ (whereas $\mathrm{Sym}^2(\mathbf{N})$ on
+# $\mathrm{SU}(N)$ is already irreducible).
 
 # %%
 q_matter = mq.Quiver("(2)")
@@ -129,17 +140,19 @@ cb_m2 = q_matter_str.coulomb_hs(order=3, decoupling_node=False)
 hb_m1 = q_matter.higgs_hs(order=4, refined=False)
 hb_m2 = q_matter_str.higgs_hs(order=4, refined=False)
 
-q_su2_tr = mq.Quiver("(SU(2))").add_matter(
+q_so3_sym = mq.Quiver("(SO(3))-[USp(4)]").add_matter(
+    0, rep="symmetric", count=1, traceless=False
+)
+q_so3_tr = mq.Quiver("(SO(3))-[USp(4)]").add_matter(
     0, rep="symmetric", count=1, traceless=True
 )
-q_su2_tr.add_matter(0, rep="fundamental", count=2)
-q_so3_sym = mq.Quiver("(SO(3))-[USp(4)]").add_matter(0, rep="symmetric")
 
 print(f"DSL excess match : {q_matter.excess} == {q_matter_str.excess}")
 print(f"CB/HB DSL parity : CB={cb_m1 == cb_m2}, HB={hb_m1 == hb_m2}")
 print(
-    f"SU(2) tr-sym loop: {q_su2_tr.graph.edges[0, 0]['weight']} | "
-    f"SO(3)+sym excess={q_so3_sym.nodes[0].excess_number}"
+    f"SO(3) Sym^2 full vs traceless HB: dim={q_so3_sym.dim_hb} "
+    f"({q_so3_sym.higgs_hs(order=2)}) vs dim={q_so3_tr.dim_hb} "
+    f"({q_so3_tr.higgs_hs(order=2)})"
 )
 q_matter  # noqa: B018
 
@@ -239,7 +252,7 @@ hs_cb_spin3  # noqa: B018
 # ## 6. Disconnected Orthogonal/Pin Global Forms and Discrete Theta Angles
 #
 # Gauging $\mathbb{Z}_2^C$ on an orthogonal node (`arXiv:2505.03875`) folds the
-# Coulomb-branch Casimir dressing factor across connected and improper root
+# Coulomb-branch Casimir dressing factor over connected and improper root
 # systems while weighting each monopole sector by the discrete-theta sign
 # $$
 # \varepsilon_{\eta}(m) = (-1)^{\eta_{\text{eff}} \sum_{a=1}^{r} m_a} \, ,
@@ -307,7 +320,7 @@ hs_hb_g2_ref  # noqa: B018
 # ## 8. Fixed-Charge $\mathrm{U}(1)$ Ungauging and Linear Lattice Constraints
 #
 # Setting `ungauge_mode="fixed-charge"` on a decoupling node $u_0$ requires
-# $0 \in m_{u_0}$ across the sorted Weyl chamber while stripping the overall
+# $0 \in m_{u_0}$ in the sorted Weyl chamber while stripping the overall
 # $\mathrm{U}(1)$ Casimir factor $(1 - t)^{-1}$. More general linear
 # determinant constraints (`arXiv:2610.37766`, Section 3.3) restrict the
 # magnetic flux lattice to the hyperplane

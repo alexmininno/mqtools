@@ -2397,27 +2397,53 @@ def index_of(
         hasattr(root_space, "root_space")
         and isinstance(root_space, dict)
         and highest_weight is None
+    ) or (
+        hasattr(highest_weight, "root_space")
+        and isinstance(highest_weight, dict)
     ):
-        rs_sum = root_space.root_space
-        if rs_sum is None:
-            raise ValueError(
-                "Cannot evaluate index_of on a RepSum without a root_space."
+        if highest_weight is None:
+            rep_sum_obj = root_space
+            rs_sum = rep_sum_obj.root_space
+            if rs_sum is None:
+                raise ValueError(
+                    "Cannot evaluate index_of on a RepSum without a "
+                    "root_space."
+                )
+        else:
+            rep_sum_obj = highest_weight
+            rs_target = _coerce_root_space(root_space, slansky=slansky)
+            if (
+                rep_sum_obj.root_space is not None
+                and rep_sum_obj.root_space.algebra != rs_target.algebra
+            ):
+                raise ValueError(
+                    f"RepSum algebra {rep_sum_obj.root_space.algebra!r} does "
+                    f"not match target {rs_target.algebra!r}."
+                )
+            rs_sum = (
+                rep_sum_obj.root_space
+                if rep_sum_obj.root_space is not None and slansky is None
+                else rs_target
             )
-        if not root_space:
-            zero_pf = index_of(
+        if not rep_sum_obj:
+            return index_of(
                 rs_sum,
                 (0,) * rs_sum.rank,
                 slansky=rs_sum.slansky,
                 per_factor=per_factor,
             )
-            return zero_pf
         acc_pf: list[int] | None = None
         acc_scalar = 0
-        for w_item, mult_item in root_space.items():
+        w_sl = (
+            rep_sum_obj.root_space.slansky
+            if rep_sum_obj.root_space is not None
+            else rs_sum.slansky
+        )
+        for w_item, mult_item in rep_sum_obj.items():
             term_idx = index_of(
                 rs_sum,
                 w_item,
-                slansky=rs_sum.slansky,
+                slansky=w_sl,
                 per_factor=per_factor,
             )
             if per_factor:

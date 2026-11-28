@@ -10,7 +10,7 @@ Hilbert series can be evaluated either through top-level functions ([`hilbert_se
 
 ### 1.1 Evaluating Coulomb and Higgs Series on $T[\mathrm{SU}(3)]$
 
-For the self-mirror linear quiver $T[\mathrm{SU}(3)]: \mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, the Coulomb and Higgs branches are both isomorphic to the maximal nilpotent orbit closure $\overline{\mathcal{O}}_{[3]} \subset \mathfrak{sl}_3^*$, yielding identical unrefined Hilbert series.
+For the self-mirror linear quiver $T[\mathrm{SU}(3)]: \mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, the Coulomb and Higgs branches are both isomorphic to the maximal nilpotent orbit closure $\overline{\mathcal{O}}_{[3]} \subset \mathfrak{sl}_3^*$ and share the same unrefined Hilbert series.
 
 ```python
 import mqtools as mq
@@ -59,7 +59,7 @@ Every [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) store
 | `hs.expr` | `sympy.Expr` | Underlying symbolic polynomial or rational function |
 | `hs.grading_var` | `sympy.Symbol` | $R$-charge grading variable ($t$) |
 | `hs.order` | `int \| None` | Truncation order $N$ in $t$ |
-| `hs.branch` | `str \| None` | `"coulomb"` or `"higgs"` |
+| `hs.branch` | `str \| None` | `"coulomb"`, `"higgs"`, `"wreathed_coulomb"`, or `"wreathed_higgs"` |
 | `hs.double_charge` | `bool` | Whether exponents use doubled $R$-charge ($t^{2\Delta}$) |
 | `hs.fugacities` | `tuple[Symbol, ...]` | Active topological or flavor fugacities |
 | `hs.node_fugacities` | `dict[int, tuple]` | Mapping from quiver node IDs to assigned fugacity symbols |
@@ -132,7 +132,7 @@ SU(3) Cartan adjoint at O(t^1): x1/x3 + x1/x2 + x2/x3 + 2 + x3/x2 + x2/x1 + x3/x
 
 ### 3.3 Higgs Branch Flavor Fugacities
 
-On the Higgs branch, setting `refined=True` introduces fundamental Cartan fugacities on all flavor nodes, tracking both non-abelian $\mathrm{SU}(N_{f,k})$ and relative baryonic $\mathrm{U}(1)$ charges across split flavor nodes.
+On the Higgs branch, setting `refined=True` introduces fundamental Cartan fugacities on all flavor nodes, tracking both non-abelian $\mathrm{SU}(N_{f,k})$ and relative baryonic $\mathrm{U}(1)$ charges on split flavor nodes. When a unitary flavor node `[N_f]` couples only to a pseudoreal `SU(2)` gauge node, its fundamental hypermultiplets enhance to $\mathrm{SO}(2 N_f)$ half-hypermultiplets parameterized by `(yf{k}_1, ..., yf{k}_{N_f})`. On non-Lagrangian or incompletely Higgsed quivers, `higgs_hs` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`; when `q.free_hypers = k_free > 0`, the $2 k_{\text{free}}$ decoupled complex half-hypermultiplets contribute the unrefined factor $(1 - t^{1/2})^{-2 k_{\text{free}}}$ (or $(1 - t)^{-2 k_{\text{free}}}$ when `double_charge=True`) even under `refined=True`, avoiding extra $\mathrm{USp}(2 k_{\text{free}})$ fugacities that would overload the flavor fugacity tuple of the interacting quiver.
 
 ![Split-Flavor SQED(4) and Affine A2 Necklace](../assets/images/split_flavor_sqed4.png)
 
@@ -158,7 +158,7 @@ In an unframed unitary quiver (where every vertex is a gauge node), the diagonal
 
 ### 4.1 Long-Root vs. Short-Root Ungauging on $C_2^{(1)}$
 
-By default (`decoupling_node=None`), `mqtools` selects a primitive long $\mathfrak{u}(N)$ node ($\lvert L_u \rvert = 1$) per unframed unitary component, preferring the optimal cut-vertex and highest rank, and fixes a Cartan flux coordinate to zero. On non-simply-laced quivers such as affine $C_2^{(1)}$ ($\mathfrak{u}(1)_0 \Rightarrow \mathfrak{u}(2)_1 \Leftarrow \mathfrak{u}(1)_2$), ungauging a long $\mathfrak{u}(1)$ node (`0` or `2`) yields $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ ($\dim_{\mathbb{C}} = 4$, adjoint dimension $10$), whereas ungauging the short middle $\mathfrak{u}(2)$ node (`1`) yields the $\mathbb{Z}_2$ quotient series.
+By default (`decoupling_node=None`), `mqtools` selects a primitive long $\mathfrak{u}(N)$ node ($\lvert L_u \rvert = 1$) per unframed unitary component, preferring the optimal cut-vertex and highest rank, and fixes a Cartan flux coordinate to zero. On non-simply-laced quivers such as affine $C_2^{(1)}$ ($\mathfrak{u}(1)_0 \Rightarrow \mathfrak{u}(2)_1 \Leftarrow \mathfrak{u}(1)_2$), ungauging a long $\mathfrak{u}(1)$ node (`0` or `2`) gives $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ ($\dim_{\mathbb{C}} = 4$, adjoint dimension $10$), whereas ungauging the short middle $\mathfrak{u}(2)$ node (`1`) gives the $\mathbb{Z}_2$ quotient series.
 
 ```python
 import mqtools as mq
@@ -206,7 +206,7 @@ SQED(3) doubled (t^2Delta): 1 + t**2 + 2*t**3 + t**4 + 2*t**5 + 3*t**6
 
 ### 5.2 Shifted Half-Integer Magnetic Cosets (`half_integer`)
 
-On quivers whose orthosymplectic gauge nodes admit shifted magnetic weight cosets $\mathbf{m} \in (\mathbb{Z} + \frac{1}{2})^r$ (such as $\mathrm{SO}(2) - [\mathrm{USp}(4)]$, `arXiv:2007.04667`), `half_integer=True` (default) sums over both the integer lattice and the half-integer coset, whereas `half_integer=False` restricts the sum to $\mathbf{m} \in \mathbb{Z}^r$.
+On quivers whose orthosymplectic gauge nodes admit shifted magnetic weight cosets $\mathbf{m} \in (\mathbb{Z} + \frac{1}{2})^r$ (such as $\mathrm{SO}(2) - [\mathrm{USp}(4)]$, `arXiv:2007.04667`), `half_integer=True` (or default `None`) sums over both the integer lattice and the half-integer coset, whereas `half_integer=False` restricts the sum to $\mathbf{m} \in \mathbb{Z}^r$. When `refined=True`, the half-integer coset carries the discrete $\mathbb{Z}_2$ magnetic-parity fugacity `w` ($w^2 = 1$, reduced in algebraic products via [`omega_z2_replace`](../reference/hilbert_series.md#mqtools.omega_z2_replace)); on mixed orthosymplectic-unitary quivers, `coulomb_hs` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) noting that refinement is evaluated only via `w` without continuous unitary `z_i` fugacities.
 
 ```python
 import mqtools as mq
@@ -353,7 +353,7 @@ Mathematica: 1 + (z[0] + 1 + z[0]^(-1))*t + (z[0]^2 + z[0] + 1 + z[0]^(-1) + z[0
 
 ### 8.1 Thread-Parallel Coulomb-Branch Evaluation
 
-Passing `num_cpus > 1` to [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed), `q.coulomb_hs()`, or `q.wreathed_hs()` parallelizes Coulomb-branch monopole evaluation across `num_cpus` in-process Numba worker threads (`numba.prange`), covering both Dynamic Programming (DP) and Depth-First Search (DFS) across full quivers and cut-vertex branches (see [Guide 18: Parallel Hilbert Series Verification](18_parallel_hilbert_series.md)).
+Passing `num_cpus > 1` to [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed), `q.coulomb_hs()`, or `q.wreathed_hs()` parallelizes Coulomb-branch monopole evaluation over `num_cpus` in-process Numba worker threads (`numba.prange`), covering both Dynamic Programming (DP) and Depth-First Search (DFS) on full quivers and cut-vertex branches (see [Guide 18: Parallel Hilbert Series Verification](18_parallel_hilbert_series.md)).
 
 ```python
 import mqtools as mq

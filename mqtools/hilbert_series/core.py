@@ -57,6 +57,14 @@ def hilbert_series(
     ungauge_mode: str = "standard",
     lattice_constraints: Sequence[dict] | None = None,
     discrete_gauging: dict | Sequence[dict] | None = None,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+        | None
+    ) = None,
     warn: bool = True,
     **kwargs,
 ) -> list | SeriesResult | tuple | None:
@@ -70,7 +78,7 @@ def hilbert_series(
        When `wreathed=False`, `group=None`, and `generators=None`, evaluates
        the standard monopole formula:
 
-           HS_C(t, z) = sum_m t^(2 Delta(m)) z^(J(m)) P_G(m; t)
+           HS_C(t, z) = sum_m t^(Delta(m)) z^(J(m)) P_G(t; m)
 
        via `hilbert_series_coulomb_branch`. When `wreathed`, `group`,
        `generators`, or `branch="wreathed_coulomb"` is supplied, evaluates
@@ -95,10 +103,11 @@ def hilbert_series(
             `"wreathed_both"`). Case-insensitive. Defaults to `"coulomb"`.
         order (int | float | None, optional): Maximum truncation degree in the
             grading variable `t`. Defaults to 10.
-        refined (bool | Sequence[int] | set[int], optional): If True, retains
-            topological fugacities `z_i` on the Coulomb branch or flavor
-            fugacities on the Higgs branch. If a sequence or set of node
-            indices is passed, refines only those nodes. Defaults to False.
+        refined (bool | Sequence[int] | set[int] | None, optional): If True,
+            retains topological fugacities `z_i` on the Coulomb branch or
+            flavor fugacities on the Higgs branch. If a sequence or set of
+            node indices is passed, refines only those nodes. Defaults to
+            `None` (inherits `quiver.hs_kwargs.get("refined", False)`).
         as_list (bool, optional): If True, returns the expansion coefficients
             as a dense list instead of a `SeriesResult`. Defaults to False.
         group (str | list | bool | None, optional): Discrete wreathing group
@@ -158,6 +167,10 @@ def hilbert_series(
             group gauging specification(s) on the Coulomb branch (cyclic
             magnetic lattice extension `Z_q` or charge conjugation `Z_2`).
             Defaults to `None`.
+        half_integer (bool | Sequence[int] | set[int] | dict | None, optional):
+            Half-integer magnetic flux coset specification on the Coulomb
+            branch (`True`, `False`, `None`, or a Dirac-admissible subset or
+            `{node_id: phase}` mapping). Defaults to `None`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
             (`UserWarning`) notices when encountering non-Lagrangian edges,
             incomplete Higgsing, or mixed orthosymplectic-unitary refinement.
@@ -235,6 +248,32 @@ def hilbert_series(
     )
     eff_group = None if group is True else group
 
+    cb_only_keys = {
+        "half_integer",
+        "max_flux",
+        "dp_width_threshold",
+        "dp_state_threshold",
+        "num_cpus",
+        "force_dfs",
+    }
+    hb_only_or_meta_keys = {
+        "max_terms",
+        "verbose",
+        "slansky",
+        "parity",
+        "discrete_theta",
+        "flavor_reflection",
+    }
+    cb_kwargs = {
+        k: v for k, v in kwargs.items() if k not in hb_only_or_meta_keys
+    }
+    hb_excluded = cb_only_keys | {
+        "parity",
+        "discrete_theta",
+        "flavor_reflection",
+    }
+    hb_kwargs = {k: v for k, v in kwargs.items() if k not in hb_excluded}
+
     hs_cb = None
     if b in (
         "coulomb",
@@ -265,11 +304,12 @@ def hilbert_series(
                 force_dfs=force_dfs,
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
+                half_integer=half_integer,
                 ungauge_mode=ungauge_mode,
                 lattice_constraints=lattice_constraints,
                 discrete_gauging=discrete_gauging,
                 warn=warn,
-                **kwargs,
+                **cb_kwargs,
             )
         else:
             hs_cb = hilbert_series_coulomb_branch(
@@ -287,11 +327,12 @@ def hilbert_series(
                 force_dfs=force_dfs,
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
+                half_integer=half_integer,
                 ungauge_mode=ungauge_mode,
                 lattice_constraints=lattice_constraints,
                 discrete_gauging=discrete_gauging,
                 warn=warn,
-                **kwargs,
+                **cb_kwargs,
             )
         if b in (
             "coulomb",
@@ -303,11 +344,6 @@ def hilbert_series(
             return hs_cb
 
     higgs_order = int(order)
-    hb_kwargs = {
-        k: v
-        for k, v in kwargs.items()
-        if k not in ("half_integer", "parity", "discrete_theta")
-    }
     if is_wreathed:
         hs_hb = hilbert_series_higgs_branch_wreathed(
             quiver,
@@ -370,7 +406,7 @@ class _CallableHilbertSeriesModule(types.ModuleType):
             **kwargs (Any): Keyword arguments forwarded to `hilbert_series`.
 
         Returns:
-            list | sp.Expr | tuple: Output of `hilbert_series`.
+            list | SeriesResult | tuple | None: Output of `hilbert_series`.
         """
         return hilbert_series(*args, **kwargs)
 

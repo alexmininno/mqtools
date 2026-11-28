@@ -238,7 +238,7 @@ SeriesResult.coefficients(
 ) -> dict[int | sp.Rational, Any]
 ```
 
-Return an ordered dictionary `{degree: coeff}` mapping each non-zero integer or half-integer exponent of `self.grading_var` up to `order` (defaulting to `self.order` or `10` for rational functions) to its scalar or Laurent-polynomial coefficient. Scalar integer coefficients are cast to Python `int` when `as_sympy=False` and kept as `sp.Integer` / `sp.Rational` when `as_sympy=True`.
+Return an ordered dictionary `{degree: coeff}` mapping each non-zero integer or half-integer exponent of `self.grading_var` up to `order` (defaulting to `self.order` or `10` for rational functions) to its scalar or Laurent-polynomial coefficient. Scalar integer coefficients are cast to Python `int` when `as_sympy=False` and kept as `sp.Integer` when `as_sympy=True`, while non-integer rational scalars remain exact `sp.Rational` instances in both modes.
 
 ```python
 import mqtools as mq
@@ -448,7 +448,7 @@ $$
 \mathrm{PL}[f](t; \mathbf{z}) = \sum_{k=1}^\infty \frac{\mu(k)}{k} \log f(t^k; \mathbf{z}^k) \, .
 $$
 
-For $T[\mathrm{SU}(3)]$, $\mathrm{PL}[\mathrm{HS}(t)] = 8t - t^2 - t^3$ exposes the $8$ adjoint $\mathfrak{su}_3$ generators minus the quadratic and cubic Casimir relations cutting out $\mathcal{N}(\mathfrak{sl}_3)$.
+For $T[\mathrm{SU}(3)]$, $\mathrm{PL}[\mathrm{HS}(t)] = 8t - t^2 - t^3$ exposes the $8$ adjoint $\mathfrak{su}_3$ generators minus the quadratic and cubic Casimir relations cutting out $\mathcal{N}(\mathfrak{sl}_3)$. Raises `ValueError` if the constant term vanishes ($c_0 = 0$) and emits an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) when normalizing $c_0 \neq 1$ (`warn=True`, suppressible via `warn=False`).
 
 ```python
 import mqtools as mq
@@ -543,7 +543,7 @@ SeriesResult.plf(
 ) -> SeriesResult | list
 ```
 
-Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[\text{self}]$ (the exact inverse of `pef`), recovering the underlying Grassmann-odd generator spectrum via Dirichlet inversion $\sum_{k=1}^\infty \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k)$, where $h(m) = \mu(m)$ for odd $m$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$.
+Evaluate the fermionic Plethystic Logarithm $\mathrm{PLF}[\text{self}]$ (the exact inverse of `pef`), recovering the underlying Grassmann-odd generator spectrum via Dirichlet inversion $\sum_{k=1}^\infty \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k)$, where $h(m) = \mu(m)$ for odd $m$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$. Raises `ValueError` if the constant term vanishes ($c_0 = 0$) and emits an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) when normalizing $c_0 \neq 1$ (`warn=True`, suppressible via `warn=False`).
 
 ```python
 import mqtools as mq

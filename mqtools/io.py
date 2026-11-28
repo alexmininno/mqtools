@@ -391,7 +391,8 @@ def _reconstruct_star_quiver_from_partitions(
     for ctype in candidates:
         try:
             q = star_quiver(parts_list, central_node_type=ctype)
-        except (ValueError, TypeError, KeyError, RuntimeError):
+        except ValueError:
+            # Candidate central hub algebra conflicts with partition parity/sum
             continue
         if fallback_q is None:
             fallback_q = q
@@ -399,7 +400,7 @@ def _reconstruct_star_quiver_from_partitions(
         hb_ok = dim_hb is None or q.dim_hb == dim_hb
         if cb_ok and hb_ok:
             return q
-    return fallback_q if fallback_q is not None else Quiver()
+    return fallback_q if fallback_q is not None else Quiver([])
 
 
 class QuiverRecord:
@@ -632,6 +633,7 @@ class QuiverRecord:
                 try:
                     self._coeffs = [int(x) for x in raw_c]
                 except (TypeError, ValueError):
+                    # Symbolic/non-integer entries hydrate via SeriesResult
                     self._coeffs = None
             if order is None and hs_d.get("order") is not None:
                 order = hs_d["order"]
@@ -946,6 +948,7 @@ class QuiverRecord:
                 try:
                     self._coeffs = [int(x) for x in raw_c]
                 except (TypeError, ValueError):
+                    # Symbolic/non-integer entries hydrate via SeriesResult
                     self._coeffs = None
         elif isinstance(value, Sequence) and not isinstance(
             value, (str, bytes)
@@ -2505,7 +2508,10 @@ class QuiverDatabase:
         When `by="quiver"`, records whose quivers are graph-isomorphic
         (including rebalancing flags and `free_hypers`) and share identical
         normalized `hs_kwargs` are collapsed to the highest-order
-        representative, recording source IDs in `record.metadata`.
+        representative. Whenever two or more records collapse into a single
+        entry, `"occurrence_count"`, `"occurrence_ids"`, and `"occurrences"`
+        (`[{"id": r.id, "arxiv": r.arxiv, "paper": ...}, ...]`) are recorded
+        in `record.metadata`.
 
         Args:
             by (str, optional): Deduplication key (`"quiver"`,
@@ -2574,6 +2580,14 @@ class QuiverDatabase:
                 rep_dict["metadata"] = dict(best.metadata)
                 rep_dict["metadata"]["occurrence_count"] = len(recs)
                 rep_dict["metadata"]["occurrence_ids"] = [r.id for r in recs]
+                rep_dict["metadata"]["occurrences"] = [
+                    {
+                        "id": r.id,
+                        "arxiv": r.arxiv,
+                        "paper": dict(r.paper) if r.paper else None,
+                    }
+                    for r in recs
+                ]
             deduped.append(QuiverRecord.from_dict(rep_dict))
 
         meta = dict(self.metadata)
@@ -2936,7 +2950,12 @@ class QuiverDatabase:
             return text
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(text, encoding="utf-8")
+        if out_path.name.lower().endswith(".gz"):
+            out_path.write_bytes(
+                gzip.compress(text.encode("utf-8"), compresslevel=6, mtime=0)
+            )
+        else:
+            out_path.write_text(text, encoding="utf-8")
         return out_path
 
     def to_csv(self, path: str | Path | None = None) -> str | Path:
@@ -3454,6 +3473,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "max_cb": obj.max_cb,
             "algebra": obj.algebra,
             "unique": bool(obj.unique),
+            "k": int(obj.k),
         }
         if isinstance(obj, DynkinDiagram):
             payload_dyn["unit_ranks"] = bool(obj.unit_ranks)
@@ -3469,6 +3489,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "algebra": obj.algebra,
             "orthosymplectic": bool(obj.orthosymplectic),
             "unique": bool(obj.unique),
+            "k": int(obj.k),
         }
     if isinstance(obj, ConnectedQuiverDatabase):
         return {
@@ -4102,6 +4123,7 @@ def _decode_mqtools_value(
                 algebra=data.get("algebra"),
                 unique=bool(data.get("unique", True)),
                 unit_ranks=bool(data.get("unit_ranks", False)),
+                k=int(data.get("k", 1)),
             )
         return AffineDynkinQuivers(
             rank_limit=data.get("rank_limit"),
@@ -4111,6 +4133,7 @@ def _decode_mqtools_value(
             max_cb=data.get("max_cb"),
             algebra=data.get("algebra"),
             unique=bool(data.get("unique", True)),
+            k=int(data.get("k", 1)),
         )
     if mtype == "QuotientQuivers":
         return QuotientQuivers(
@@ -4122,6 +4145,7 @@ def _decode_mqtools_value(
             algebra=data.get("algebra"),
             orthosymplectic=bool(data.get("orthosymplectic", False)),
             unique=bool(data.get("unique", True)),
+            k=int(data.get("k", 1)),
         )
     if mtype == "ConnectedQuiverDatabase":
         return ConnectedQuiverDatabase(
@@ -4486,6 +4510,7 @@ def read_csv(path: str | Path) -> QuiverDatabase:
                     try:
                         paper["year"] = int(row["year"])
                     except ValueError:
+                        # Non-integer year labels (e.g. '2024a') stay strings
                         paper["year"] = row["year"]
 
             raw_order = row.get("order", "")
@@ -4495,6 +4520,7 @@ def read_csv(path: str | Path) -> QuiverDatabase:
                     f_ord = float(raw_order)
                     order_val = int(f_ord) if f_ord.is_integer() else f_ord
                 except ValueError:
+                    # Non-numeric order cell falls back to coefficient length
                     order_val = None
 
             raw_el = row.get("elapsed_seconds", "")

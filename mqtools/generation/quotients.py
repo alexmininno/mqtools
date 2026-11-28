@@ -6,6 +6,8 @@ encoding isolated singularity transitions along the Coulomb branch.
 
 import re
 from collections.abc import Generator
+from pathlib import Path
+from typing import Any
 
 from ..core import QuiverNode
 from ..physics import dim_hb as _dim_hb
@@ -13,7 +15,9 @@ from ..quiver import Quiver
 from .dynkin import (
     _format_catalog_html,
     _format_catalog_summary,
+    _scale_quiver_ranks,
     _validate_catalog_init_args,
+    _validate_positive_k,
 )
 
 
@@ -38,14 +42,16 @@ class QuotientQuivers:
         unique: bool = True,
         *,
         rank_algebra: int | None = None,
+        k: int = 1,
     ):
         """Initialize a filterable catalog of quotient quiver templates.
 
         Args:
             rank_limit (int | None, optional): Maximum Cartan rank of classical
                 templates when `orthosymplectic=False`. Defaults to `10`.
-            min_hb (int | None, optional): Minimum quaternionic Higgs branch
-                dimension filter. Defaults to `None`.
+            min_hb (int | str | list[str] | None, optional): Minimum
+                quaternionic Higgs branch dimension filter (or positional
+                shorthand for `algebra`). Defaults to `None`.
             max_hb (int | None, optional): Maximum quaternionic Higgs branch
                 dimension filter. Defaults to `None`.
             min_cb (int | None, optional): Minimum quaternionic Coulomb branch
@@ -61,8 +67,13 @@ class QuotientQuivers:
                 orthosymplectic quotient templates (`SU(2)`, `SU(3)`, `G2`,
                 `SO(7)`). Defaults to `False`.
             unique (bool, optional): If `True`, deduplicates isomorphic
-                templates by Weisfeiler--Lehman hash. Defaults to `True`.
+                templates within each quotient engine family (`(family,
+                wl_hash)`), keeping distinct classical families such as
+                `USp(2n)` and `SO(2n+1)` separate even though both use the
+                linear chain `U(1)-...-U(2n)`. Defaults to `True`.
             rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
+            k (int, optional): Positive integer rank scaling multiplier applied
+                to all template nodes. Defaults to `1`.
         """
         (
             self.rank_limit,
@@ -71,6 +82,7 @@ class QuotientQuivers:
             self.min_cb,
             self.max_cb,
             self.algebra,
+            self.k,
         ) = _validate_catalog_init_args(
             rank_limit,
             rank_algebra,
@@ -80,6 +92,7 @@ class QuotientQuivers:
             max_cb,
             algebra,
             default_rank=10,
+            k=k,
         )
         self.orthosymplectic = bool(orthosymplectic)
         self.unique = bool(unique)
@@ -487,6 +500,8 @@ class QuotientQuivers:
         rank_limit: int = 10,
         algebra: str | list[str] | None = None,
         orthosymplectic: bool = False,
+        *,
+        k: int = 1,
     ) -> list[tuple[str, Quiver]]:
         """Return `(name, template_quiver)` pairs up to `rank_limit`.
 
@@ -500,10 +515,13 @@ class QuotientQuivers:
             orthosymplectic (bool, optional): If `True`, returns the
                 orthosymplectic quotient templates (`SU(2)`, `SU(3)`, `G2`,
                 `SO(7)`). Defaults to `False`.
+            k (int, optional): Positive integer rank scaling multiplier applied
+                to all template nodes. Defaults to `1`.
 
         Returns:
             list[tuple[str, Quiver]]: List of `(name, quiver)` pairs.
         """
+        eff_k = _validate_positive_k(k)
         if orthosymplectic:
             os_groups = ["SU(2)", "SU(3)", "G2", "SO(7)"]
             if algebra is not None:
@@ -512,15 +530,21 @@ class QuotientQuivers:
                     cls.get(a, orthosymplectic=True).get_wl_hash() for a in algs
                 }
                 return [
-                    (g, cls.get_orthosymplectic(g))
+                    (g, _scale_quiver_ranks(cls.get_orthosymplectic(g), eff_k))
                     for g in os_groups
                     if cls.get_orthosymplectic(g).get_wl_hash() in allowed
                 ]
-            return [(g, cls.get_orthosymplectic(g)) for g in os_groups]
+            return [
+                (g, _scale_quiver_ranks(cls.get_orthosymplectic(g), eff_k))
+                for g in os_groups
+            ]
 
         if algebra is None:
             return [
-                (f"SU({r + 1})", cls.get_su_n(r + 1))
+                (
+                    f"SU({r + 1})",
+                    _scale_quiver_ranks(cls.get_su_n(r + 1), eff_k),
+                )
                 for r in range(1, rank_limit + 1)
             ]
 
@@ -530,29 +554,48 @@ class QuotientQuivers:
             upper = a.strip().upper()
             if upper in ("A", "SU", "SL"):
                 for r in range(1, rank_limit + 1):
-                    templates.append((f"SU({r + 1})", cls.get_su_n(r + 1)))
+                    templates.append((
+                        f"SU({r + 1})",
+                        _scale_quiver_ranks(cls.get_su_n(r + 1), eff_k),
+                    ))
             elif upper in ("C", "USP", "SP"):
                 for r in range(1, rank_limit + 1):
-                    templates.append((f"USp({2 * r})", cls.get_usp_2n(r)))
+                    templates.append((
+                        f"USp({2 * r})",
+                        _scale_quiver_ranks(cls.get_usp_2n(r), eff_k),
+                    ))
             elif upper in ("D", "SO_EVEN", "SO_2N", "SO(2N)"):
                 for r in range(1, rank_limit + 1):
-                    templates.append((f"SO({2 * r})", cls.get_so_2n(r)))
+                    templates.append((
+                        f"SO({2 * r})",
+                        _scale_quiver_ranks(cls.get_so_2n(r), eff_k),
+                    ))
             elif upper in ("B", "SO_ODD", "SO_2N_PLUS_1", "SO(2N+1)"):
                 for r in range(1, rank_limit + 1):
-                    templates.append(
-                        (f"SO({2 * r + 1})", cls.get_so_2n_plus_1(r))
-                    )
+                    templates.append((
+                        f"SO({2 * r + 1})",
+                        _scale_quiver_ranks(cls.get_so_2n_plus_1(r), eff_k),
+                    ))
             elif upper in ("SO", "O"):
                 for r in range(1, rank_limit + 1):
-                    templates.append((f"SO({2 * r})", cls.get_so_2n(r)))
-                    templates.append(
-                        (f"SO({2 * r + 1})", cls.get_so_2n_plus_1(r))
-                    )
+                    templates.append((
+                        f"SO({2 * r})",
+                        _scale_quiver_ranks(cls.get_so_2n(r), eff_k),
+                    ))
+                    templates.append((
+                        f"SO({2 * r + 1})",
+                        _scale_quiver_ranks(cls.get_so_2n_plus_1(r), eff_k),
+                    ))
             elif upper in ("G", "G2", "G_2"):
                 if rank_limit >= 2 or upper != "G":
-                    templates.append(("G2", cls.get_orthosymplectic("G2")))
+                    templates.append((
+                        "G2",
+                        _scale_quiver_ranks(
+                            cls.get_orthosymplectic("G2"), eff_k
+                        ),
+                    ))
             else:
-                templates.append((a.strip(), cls.get(a)))
+                templates.append((a.strip(), cls.get(a, k=eff_k)))
         return templates
 
     def _iter_named(self) -> Generator[tuple[str, Quiver]]:
@@ -569,6 +612,7 @@ class QuotientQuivers:
             rank_limit=self.rank_limit,
             algebra=eff_alg,
             orthosymplectic=self.orthosymplectic,
+            k=self.k,
         )
         seen_hashes: set[tuple[str, str]] | None = (
             set() if self.unique else None
@@ -674,7 +718,7 @@ class QuotientQuivers:
                 return by_name[key]
             try:
                 target_h = self.get(
-                    key, orthosymplectic=self.orthosymplectic
+                    key, orthosymplectic=self.orthosymplectic, k=self.k
                 ).get_wl_hash(include_rebalancing=True)
                 for _, q in entries:
                     if q.get_wl_hash(include_rebalancing=True) == target_h:
@@ -688,13 +732,37 @@ class QuotientQuivers:
             )
         return self.to_list()[index]
 
-    def summary(self) -> str:
+    def summary(self, max_rows: int | None = None) -> str:
         """Return a tabular plain-text summary of matching quotient quivers.
+
+        Args:
+            max_rows (int | None, optional): Maximum rows displayed before
+                truncation (`None` displays all rows). Defaults to `None`.
 
         Returns:
             str: Formatted ASCII table of catalog entries.
         """
-        return _format_catalog_summary(repr(self), self.items())
+        return _format_catalog_summary(repr(self), self.items(), max_rows)
+
+    def save(
+        self, path: str | Path, format: str | None = None, **kwargs: Any
+    ) -> Path:
+        """Save this `QuotientQuivers` descriptor to disk.
+
+        Args:
+            path (str | Path): Destination filesystem path (`.mqdb`, `.json`,
+                or `.pkl`).
+            format (str | None, optional): Explicit serialization format
+                override. Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from ..io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
 
     def _repr_html_(self) -> str:
         """Return an HTML table summary for Jupyter notebook display.
@@ -710,10 +778,12 @@ class QuotientQuivers:
         Returns:
             str: String representation of `QuotientQuivers`.
         """
+        k_str = f", k={self.k}" if self.k != 1 else ""
         return (
             f"QuotientQuivers(rank_limit={self.rank_limit}, "
             f"algebra={self.algebra!r}, "
-            f"orthosymplectic={self.orthosymplectic}, unique={self.unique})"
+            f"orthosymplectic={self.orthosymplectic}, "
+            f"unique={self.unique}{k_str})"
         )
 
 
@@ -750,7 +820,7 @@ def quotient_quiver(
 
 def quotient_quivers(
     rank_limit: int | None = None,
-    min_hb: int | None = None,
+    min_hb: int | str | list[str] | None = None,
     max_hb: int | None = None,
     min_cb: int | None = None,
     max_cb: int | None = None,
@@ -759,14 +829,16 @@ def quotient_quivers(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    k: int = 1,
 ) -> QuotientQuivers:
     """Create a filterable, sliceable catalog of quotient quiver templates.
 
     Args:
         rank_limit (int | None, optional): Maximum Cartan rank of classical
             templates when `orthosymplectic=False`. Defaults to `10`.
-        min_hb (int | None, optional): Minimum quaternionic Higgs branch
-            dimension filter. Defaults to `None`.
+        min_hb (int | str | list[str] | None, optional): Minimum quaternionic
+            Higgs branch dimension filter (or positional shorthand for
+            `algebra`). Defaults to `None`.
         max_hb (int | None, optional): Maximum quaternionic Higgs branch
             dimension filter. Defaults to `None`.
         min_cb (int | None, optional): Minimum quaternionic Coulomb branch
@@ -778,9 +850,13 @@ def quotient_quivers(
         orthosymplectic (bool, optional): If `True`, enumerates
             orthosymplectic quotient templates (`SU(2)`, `SU(3)`, `G2`,
             `SO(7)`). Defaults to `False`.
-        unique (bool, optional): If `True`, deduplicates isomorphic templates.
-            Defaults to `True`.
+        unique (bool, optional): If `True`, deduplicates isomorphic templates
+            within each quotient engine family (`(family, wl_hash)`), keeping
+            distinct classical families such as `USp(2n)` and `SO(2n+1)`
+            separate. Defaults to `True`.
         rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
+        k (int, optional): Positive integer rank scaling multiplier applied to
+            all template nodes. Defaults to `1`.
 
     Returns:
         QuotientQuivers: Iterable and sliceable catalog of quotient quivers.
@@ -795,4 +871,5 @@ def quotient_quivers(
         orthosymplectic=orthosymplectic,
         unique=unique,
         rank_algebra=rank_algebra,
+        k=k,
     )

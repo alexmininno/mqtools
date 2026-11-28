@@ -836,8 +836,8 @@ def _warn_quiver_quality(
                     warn=warn,
                     stacklevel=stacklevel,
                 )
-    except (AttributeError, KeyError, ValueError, TypeError):
-        # Lightweight mock/partial graph objects without full Quiver metadata
+    except AttributeError:
+        # Lightweight mock/partial graph objects without classify_quiver()
         return quality
     return quality
 
@@ -4211,10 +4211,11 @@ def _evaluate_hs_twisted_element(
 
     quality = "Good"
     if not is_branch_eval and not isinstance(max_flux, int):
-        with contextlib.suppress(
-            AttributeError, KeyError, ValueError, TypeError
-        ):
+        try:
             quality = quiver.classify_quiver()
+        except AttributeError:
+            # Lightweight mock/partial graph objects without classify_quiver()
+            quality = "Good"
     max_flux_map = _resolve_per_node_max_flux(
         quiver, order, max_flux, quality, ungauge_mode=ungauge_mode
     )

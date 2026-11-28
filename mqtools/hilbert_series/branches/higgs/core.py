@@ -255,16 +255,17 @@ def hilbert_series_higgs_branch_wreathed(
 
         HS[H(Q) / Gamma](t; f) = (1 / |Gamma|) sum_{gamma in Gamma}
             int_{T_{G^gamma}} dmu_{G^gamma}(x)
-            det_{g_C}(1 - t^2 P(gamma) rho_adj(x))
-            / det_{R_hyper}(1 - t P(gamma) rho_hyper(x, f))
+            det_{g_C}(1 - t P(gamma) rho_adj(x))
+            / det_{R_hyper}(1 - t^(1/2) P(gamma) rho_hyper(x, f))
 
     For each permutation `gamma in Gamma`, gauge nodes in a cycle `c` of
     length `L_c = |c|` collapse to a single diagonal gauge subgroup `G_{u_0}`
-    with F-term denominator graded at `t^(2 L_c)`, while each directed edge
-    or hyperedge orbit `O` of length `L_O` contributes via its cycle-holonomy
-    character at `t^(L_O)`. If the quiver contains a non-Lagrangian
-    non-simply-laced bond or is not completely Higgsed, emits a `UserWarning`
-    and returns `None`.
+    with F-term numerator graded at `t^(L_c)`, while each directed edge or
+    hyperedge orbit `O` of length `L_O` contributes to the hypermultiplet
+    denominator via its cycle-holonomy character at `t^(L_O / 2)` (with
+    `double_charge=True` rescaling `t^(1/2) -> t`). If the quiver contains a
+    non-Lagrangian non-simply-laced bond or is not completely Higgsed, emits a
+    `UserWarning` and returns `None`.
 
     Args:
         quiver (Quiver): The quiver diagram `Q`.

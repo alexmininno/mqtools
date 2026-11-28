@@ -390,6 +390,10 @@ def _laurent_expr_to_dict(
     Returns:
         dict[tuple[int, ...], Any]: Mapping from exponent tuples to cleaned
             numerical or symbolic coefficients.
+
+    Raises:
+        ValueError: If `expr` contains a non-finite scalar coefficient such as
+            `oo`, `-oo`, `zoo`, or `nan`.
     """
     raw = expr.expr if hasattr(expr, "expr") else sp.sympify(expr)
     expanded = sp.expand(raw)
@@ -423,7 +427,16 @@ def _laurent_expr_to_dict(
                 rem_factors.append(factor)
         eff_coeff = coeff * sp.Mul(*rem_factors) if rem_factors else coeff
         if not eff_coeff.free_symbols:
-            with contextlib.suppress(TypeError, ValueError):
+            if getattr(eff_coeff, "is_finite", True) is False or eff_coeff.has(
+                sp.oo, -sp.oo, sp.zoo, sp.nan
+            ):
+                raise ValueError(
+                    f"Non-finite scalar coefficient {eff_coeff!r} is not "
+                    "valid in a Laurent polynomial."
+                )
+            # Exact symbolic expressions that cannot be evaluated as complex
+            # floats raise TypeError and remain exact SymPy expressions.
+            with contextlib.suppress(TypeError):
                 eff_coeff = _clean_scalar_coeff(complex(eff_coeff))
         key = tuple(exps)
         prev = data_dict.get(key, 0)

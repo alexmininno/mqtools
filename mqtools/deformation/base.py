@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Generator, Iterable, Sequence
+from collections.abc import Generator, Iterable, Mapping, Sequence
 from typing import Any
 
 import networkx as nx
 
+from ..core import _NODE_INDEXED_HS_DICT_KEYS, _remap_hs_kwargs
 from ..generation.dynkin import AffineDynkinQuivers, DynkinDiagram
 from ..liealgebras.properties import canonicalize_algebra
 from ..physics import _get_quiver_hyperedges
@@ -21,6 +22,137 @@ from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
 from ..utils import sort_algebra_labels
 from .subquiver import SubQuiver
+
+
+def _merge_disjoint_branch_hs_kwargs(
+    branches: Sequence[Quiver],
+    offsets: Sequence[int],
+) -> dict[str, Any]:
+    """Merge component `hs_kwargs` across disjoint-union branch quivers.
+
+    Args:
+        branches (Sequence[Quiver]): Branch quivers being packed.
+        offsets (Sequence[int]): Starting vertex index offset of each branch.
+
+    Returns:
+        dict[str, Any]: Unified `hs_kwargs` for the packed disjoint quiver.
+    """
+    if not any(br.hs_kwargs for br in branches):
+        return {}
+
+    from ..hilbert_series.branches.coulomb.utils import (
+        _resolve_half_integer_coset,
+        _select_auto_decoupling_node,
+    )
+
+    non_empty = [
+        (br, off)
+        for br, off in zip(branches, offsets, strict=False)
+        if br.n > 0
+    ]
+    merged: dict[str, Any] = {}
+
+    for br, off in zip(branches, offsets, strict=False):
+        if not br.hs_kwargs:
+            continue
+        node_map = {idx: off + idx for idx in range(br.n)}
+        remapped = _remap_hs_kwargs(br.hs_kwargs, node_map)
+        for k, v in remapped.items():
+            if k in (
+                "decoupling_node",
+                "half_integer",
+                "group",
+                "subgroup",
+                "generators",
+                "wreathed",
+            ):
+                continue
+            if (
+                k in _NODE_INDEXED_HS_DICT_KEYS
+                and isinstance(v, Mapping)
+                and isinstance(merged.get(k), Mapping)
+            ):
+                sub_d = dict(merged[k])
+                sub_d.update(v)
+                merged[k] = sub_d
+            elif (
+                k in ("unrefine_nodes", "lattice_constraints")
+                and isinstance(v, list)
+                and isinstance(merged.get(k), list)
+            ):
+                merged[k] = list(merged[k]) + list(v)
+            else:
+                merged[k] = copy.deepcopy(v)
+
+    if non_empty and any(
+        "decoupling_node" in br.hs_kwargs for br, _ in non_empty
+    ):
+        decs = [br.hs_kwargs.get("decoupling_node") for br, _ in non_empty]
+        if all(d is False for d in decs):
+            merged["decoupling_node"] = False
+        elif all(d is True for d in decs):
+            merged["decoupling_node"] = True
+        elif not all(d is None for d in decs):
+            dec_nodes: list[int] = []
+            for (br, off), d in zip(non_empty, decs, strict=False):
+                if d is False:
+                    continue
+                if isinstance(d, int) and not isinstance(d, bool):
+                    dec_nodes.append(off + int(d))
+                elif isinstance(d, (list, tuple, set, frozenset)):
+                    dec_nodes.extend(
+                        off + int(u)
+                        for u in d
+                        if isinstance(u, int) and not isinstance(u, bool)
+                    )
+                else:
+                    auto_dn = _select_auto_decoupling_node(br)
+                    if isinstance(auto_dn, int) and not isinstance(
+                        auto_dn, bool
+                    ):
+                        dec_nodes.append(off + int(auto_dn))
+            merged["decoupling_node"] = dec_nodes if dec_nodes else False
+
+    if non_empty and any(
+        "half_integer" in br.hs_kwargs for br, _ in non_empty
+    ):
+        raw_his = [
+            br.hs_kwargs.get("half_integer", False) for br, _ in non_empty
+        ]
+        if all(isinstance(h, Mapping) for h in raw_his if h is not False):
+            hi_map: dict[Any, Any] = {}
+            for br, off in non_empty:
+                h_v = br.hs_kwargs.get("half_integer")
+                if isinstance(h_v, Mapping):
+                    node_map = {idx: off + idx for idx in range(br.n)}
+                    rem_hi = _remap_hs_kwargs(
+                        {"half_integer": h_v}, node_map
+                    ).get("half_integer")
+                    if isinstance(rem_hi, Mapping):
+                        hi_map.update(rem_hi)
+            if hi_map:
+                merged["half_integer"] = hi_map
+        elif all(h is False for h in raw_his):
+            merged["half_integer"] = False
+        elif all(h is True for h in raw_his):
+            merged["half_integer"] = True
+        else:
+            hi_nodes: list[int] = []
+            for (br, off), h in zip(non_empty, raw_his, strict=False):
+                if h is False or h is None:
+                    continue
+                if isinstance(h, (list, tuple, set, frozenset)):
+                    hi_nodes.extend(
+                        off + int(u)
+                        for u in h
+                        if isinstance(u, int) and not isinstance(u, bool)
+                    )
+                else:
+                    shifted = _resolve_half_integer_coset(br, h)
+                    hi_nodes.extend(off + int(u) for u in sorted(shifted))
+            merged["half_integer"] = hi_nodes if hi_nodes else False
+
+    return merged
 
 
 def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
@@ -50,9 +182,11 @@ def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
     hyperedges: list[dict[str, Any]] = []
     comp_fh_map: dict[int, int] = {}
     empty_branch_fhs: list[int] = []
+    branch_offsets: list[int] = []
     total_free_hypers = 0
     offset = 0
     for br in branches:
+        branch_offsets.append(offset)
         br_fh = int(getattr(br, "free_hypers", 0))
         total_free_hypers += br_fh
         nested_empty = br.graph.graph.get("_empty_branch_free_hypers")
@@ -85,12 +219,14 @@ def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
             he_cp["nodes"] = tuple(n_id + offset for n_id in he["nodes"])
             hyperedges.append(he_cp)
         offset += br.n
+    merged_hs_kw = _merge_disjoint_branch_hs_kwargs(branches, branch_offsets)
     packed = branches[0].__class__(
         nodes,
         edges,
         graph_type=branches[0].graph_type,
         hyperedges=hyperedges or None,
         free_hypers=total_free_hypers,
+        hs_kwargs=merged_hs_kw or None,
     )
     if comp_fh_map:
         packed.graph.graph["_component_free_hypers"] = comp_fh_map
@@ -740,11 +876,7 @@ class SubtractionMatchList(list):
                 non_aff = [
                     m for m in matched if not m.name.strip().endswith("^(1)")
                 ]
-                items = (
-                    non_aff
-                    if non_aff
-                    else [m for m in matched if m.mode != "deform"]
-                )
+                items = non_aff if non_aff else matched
         return SubtractionMatchList(items)
 
     def apply_all(self, **kwargs: Any) -> list[Quiver]:
@@ -1135,13 +1267,7 @@ class BaseDeformer:
             )
 
         leaf_nodes = [
-            n
-            for n in g.nodes()
-            if n in gauge_nodes
-            and (
-                gauge_deg(n) == 1
-                or (len(gauge_nodes) == 1 and gauge_deg(n) == 0)
-            )
+            n for n in g.nodes() if n in gauge_nodes and gauge_deg(n) in (0, 1)
         ]
 
         for leaf in leaf_nodes:

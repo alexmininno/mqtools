@@ -100,7 +100,7 @@ mqtools.subquivers(
 ) -> list[SubQuiver]
 ```
 
-Enumerate induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver`, either at a fixed vertex cardinality `k` (connected or disconnected) or across a connected size interval `[min_nodes, max_nodes]`.
+Enumerate induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver`, either at a fixed vertex cardinality `k` (connected or disconnected) or over a connected size interval `[min_nodes, max_nodes]`.
 
 #### Parameters
 
@@ -263,7 +263,7 @@ class mqtools.QuiverSubtraction(
 )
 ```
 
-Kraft--Procesi Coulomb-branch quiver subtraction engine identifying minimal affine Dynkin subquivers $\tilde{\mathsf{Q}}_{\mathfrak{g}^{(1)}} \subset \mathsf{Q}$ (plus optional two-node multi-edge Kleinian slices $A_{k-1}$), subtracting node ranks rank-by-rank, and attaching a rebalancing gauge node ($\mathrm{U}(1)$ on unitary quivers, $C_1 \cong \mathrm{USp}(2)$ on orthosymplectic quivers) so gauge-node excesses $e_i = N_{f,i} - 2N_{c,i}$ are preserved. Across an affine $\mathfrak{g}^{(1)}$ subtraction, the Coulomb branch quaternionic dimension drops by the minimal nilpotent orbit dimension of $\mathfrak{g}$,
+Kraft--Procesi Coulomb-branch quiver subtraction engine identifying minimal affine Dynkin subquivers $\tilde{\mathsf{Q}}_{\mathfrak{g}^{(1)}} \subset \mathsf{Q}$ (plus optional two-node multi-edge Kleinian slices $A_{k-1}$), subtracting node ranks rank-by-rank, and attaching a rebalancing gauge node ($\mathrm{U}(1)$ on unitary quivers, $C_1 \cong \mathrm{USp}(2)$ on orthosymplectic quivers) so gauge-node excesses $e_i = N_{f,i} - 2N_{c,i}$ are preserved. Under an affine $\mathfrak{g}^{(1)}$ subtraction, the Coulomb branch quaternionic dimension drops by the minimal nilpotent orbit dimension of $\mathfrak{g}$,
 
 $$
 \Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim_{\mathbb{H}}\overline{\mathcal{O}}_{\min}(\mathfrak{g}) = h^\vee(\mathfrak{g}) - 1\,.
@@ -353,7 +353,7 @@ QuiverDeformer.deform_fi_branches(
 ) -> list[Quiver]
 ```
 
-Turn on generic Fayet--Iliopoulos parameters $\zeta_i$ across two or more unitary gauge nodes satisfying the overall $\mathrm{U}(1)$ decoupling constraint
+Turn on generic Fayet--Iliopoulos parameters $\zeta_i$ on two or more unitary gauge nodes satisfying the overall $\mathrm{U}(1)$ decoupling constraint
 
 $$
 \sum_{i \in I_{\mathrm{FI}}} N_i\,\zeta_i = 0\,,
@@ -394,7 +394,7 @@ class mqtools.BaseQuotientSubtraction(
 )
 ```
 
-Base engine implementing the External Leg Rule, Junction Rule, and Union Rule for hyperkähler quotient subtractions $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along external legs of `quiver`. Exposes `.find_subtractions(templates=None, keep_connected=False, rank_limit=10, algebra=None)`, `.apply_branches(...)`, and `.apply_subtraction(..., return_all=False)`.
+Abstract base engine implementing the External Leg Rule, Junction Rule, and Union Rule for hyperkähler quotient subtractions $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along external legs of `quiver`. Exposes `.find_subtractions(templates=None, keep_connected=False, rank_limit=10, algebra=None)`, `.apply_branches(...)`, and `.apply_subtraction(..., return_all=False)`; note that `_rebalance` is an abstract hook on `BaseQuotientSubtraction`, so `.apply()` / `.apply_subtraction()` must be invoked through concrete subclasses ([`UnitaryQuotientSubtraction`](#mqtools.UnitaryQuotientSubtraction), [`ClassicalQuotientSubtraction`](#mqtools.ClassicalQuotientSubtraction), or [`OrthosymplecticQuotientSubtraction`](#mqtools.OrthosymplecticQuotientSubtraction)).
 
 #### Parameters
 
@@ -468,7 +468,7 @@ Subclass of [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) implem
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent unitary magnetic quiver.
-- **`target_graph_type`** (`str | None`, default `None`): Optional output graph type override (`None` preserves unitary / non-simply-laced edge conventions).
+- **`target_graph_type`** (`str | None`, default `None`): Optional output graph type override (`None` defaults to `"D"` when `subtraction_type == "USp"` and `"C"` when `subtraction_type == "SO"`).
 - **`subtraction_type`** (`str`, default `"SO"`): Classical quotient family (`"SO"` or `"USp"`).
 
 ```python
@@ -542,6 +542,7 @@ mqtools.available_subtractions(
     templates: Any = None,
     include_kleinian: bool = False,
     allow_bad_quivers: bool = False,
+    warn: bool = True,
 ) -> SubtractionMatchList
 ```
 
@@ -549,13 +550,14 @@ Return all valid affine Kraft--Procesi Coulomb-branch subtractions on `quiver` a
 
 #### Parameters
 
-- **`quiver`** (`Quiver | str`): Unframed parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
+- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) (framed unitary quivers are unframed automatically via Crawley--Boevey) or linear quiver string.
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank of affine templates (`max(10, quiver.n)` when `None`).
 - **`algebra`** (`str | list[str] | None`, default `None`): Optional Cartan family or slice filter (such as `"A"`, `"E"`, or `"E6^(1)"`).
 - **`keep_connected`** (`bool`, default `False`): If `True`, retain only transitions whose residual quiver is connected.
 - **`templates`** (`Any`, default `None`): Optional custom template `Quiver` or list of `(name, Quiver)` pairs.
 - **`include_kleinian`** (`bool`, default `False`): If `True`, include two-node multi-edge Kleinian slices $A_{k-1}$ ($\mathrm{U}(1) \stackrel{k}{=}\!=\!=\! \mathrm{U}(1)$ for $k \ge 3$).
 - **`allow_bad_quivers`** (`bool`, default `False`): If `False`, reject transitions on or into `"Bad"` quivers.
+- **`warn`** (`bool`, default `True`): Whether to emit diagnostic [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 #### Returns
 
@@ -599,7 +601,7 @@ Execute a single targeted affine Kraft--Procesi subtraction on `quiver` (returni
 
 #### Parameters
 
-- **`quiver`** (`Quiver | str`): Unframed parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
+- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) (framed unitary quivers are unframed via Crawley--Boevey) or linear quiver string.
 - **`target`** (`str | int | Quiver | SubtractionMatch | dict | None`, default `None`): Slice name (such as `"A3^(1)"` or `"E6"`), match index, template `Quiver`, mapping `dict`, or `SubtractionMatch`.
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank of affine templates.
 - **`algebra`** (`str | list[str] | None`, default `None`): Optional Cartan family filter when `target` is `None`.
@@ -648,6 +650,7 @@ mqtools.available_deformations(
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
     unit_ranks: bool | str = False,
+    warn: bool = True,
 ) -> SubtractionMatchList
 ```
 
@@ -668,6 +671,7 @@ Enumerate all valid Higgs-branch-preserving ($\Delta\dim_{\mathbb{H}}\mathcal{M}
 - **`allow_bad_quivers`** (`bool`, default `False`): When `check_hb=True`, whether to process `"Bad"` parent quivers.
 - **`allow_bad_leaves`** (`bool`, default `False`): When `check_hb=True`, whether to retain `"Bad"` daughter quivers.
 - **`unit_ranks`** (`bool | str`, default `False`): Finite non-$A$ Dynkin rank convention (`False` for dual Kac comarks, `True` for unit ranks, `"both"` for their union).
+- **`warn`** (`bool`, default `True`): Whether to emit diagnostic [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 #### Returns
 
@@ -764,6 +768,7 @@ mqtools.available_quotients(
     keep_connected: bool = False,
     *,
     algebra: str | list[str] | None = None,
+    warn: bool = True,
 ) -> SubtractionMatchList
 ```
 
@@ -776,6 +781,7 @@ Enumerate all valid hyperkähler quotient subtractions on `quiver`, dispatching 
 - **`rank_limit`** (`int`, default `10`): Maximum template rank when `templates` is `None`.
 - **`keep_connected`** (`bool`, default `False`): If `True`, retain only connected quotient results.
 - **`algebra`** (`str | list[str] | None`, default `None`): Optional family filter (`"SU"`, `"SO"`, `"USp"`, or a list thereof).
+- **`warn`** (`bool`, default `True`): Whether to emit diagnostic [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 #### Returns
 

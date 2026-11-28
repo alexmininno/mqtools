@@ -7,7 +7,7 @@
 # `mq.hilbert_series_coulomb_branch`,
 # `mq.hilbert_series_coulomb_branch_wreathed`, `Quiver.coulomb_hs`, or
 # `Quiver.wreathed_hs` configures the in-process Numba thread pool and
-# partitions magnetic flux lattices across `num_cpus` worker threads with
+# partitions magnetic flux lattices over `num_cpus` worker threads with
 # thread-local accumulation slabs and carry-propagated multi-limb reduction.
 #
 # ## 1. Thread-Pool Architecture and Unified Coulomb/Higgs Dispatchers
@@ -77,7 +77,7 @@ hs_f4_4  # noqa: B018
 # z_u^{-r_u / r_{\text{dec}}} \, , \tag{2}
 # $$
 # preserving full and partial fugacity refinements (`refined=True`,
-# `refined=[0]`, `unrefine_nodes`) across both simply-laced $A_2^{(1)}$ and
+# `refined=[0]`, `unrefine_nodes`) for both simply-laced $A_2^{(1)}$ and
 # non-simply-laced $C_2^{(1)}$.
 
 # %%
@@ -136,7 +136,7 @@ hs_a2_ref_4  # noqa: B018
 # $$
 # controlled by `half_integer=True` and `double_charge=True`, while
 # non-simply-laced bonds such as $\mathrm{USp}(2) \Rightarrow \mathrm{SO}(2)$
-# and $G_2^{(1)}$ support per-node `max_flux` truncations across worker threads.
+# and $G_2^{(1)}$ support per-node `max_flux` truncations on worker threads.
 
 # %%
 sec_3 = "3. Half-Integer & OS/NSL"
@@ -301,7 +301,7 @@ hs_d4_s4_ref_4  # noqa: B018
 # \mathrm{Aut}(\widetilde{D}_{\mathfrak{g}})\;}\;
 # \mathfrak{g}^\Gamma = \mathfrak{g}_0 \, , \tag{6}
 # $$
-# which we verify across $A_3^{(1)}$, $D_4^{(1)}$, $E_6^{(1)}$, and the
+# which we verify on $A_3^{(1)}$, $D_4^{(1)}$, $E_6^{(1)}$, and the
 # orthosymplectic $E_6$ star quiver.
 
 # %%
@@ -349,7 +349,7 @@ hs_tw_last_4  # noqa: B018
 # \sum_k c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \qquad
 # m_u \longmapsto -m_u \, . \tag{7}
 # $$
-# Below we compare `num_cpus=1` and `num_cpus=4` across each constrained domain,
+# Below we compare `num_cpus=1` and `num_cpus=4` in each constrained domain,
 # including mirror magnetic gauging on $T[\mathrm{SO}(6)]$.
 
 # %%
@@ -460,7 +460,7 @@ hs_g2_w_4  # noqa: B018
 # %% [markdown]
 # ## 9. Affine Dynkin Catalogs and Unitary/Orthosymplectic $E_{6,7,8}$ Stars
 #
-# Across untwisted affine Dynkin quivers $Q(\mathfrak{g}^{(1)})$ and three-leg
+# For untwisted affine Dynkin quivers $Q(\mathfrak{g}^{(1)})$ and three-leg
 # unitary or orthosymplectic star realizations of
 # $\overline{\mathcal{O}}_{\min}(E_{6,7,8})$, multi-core Coulomb evaluation
 # reproduces the exact adjoint dimension at degree $t^1$,
@@ -512,7 +512,7 @@ hs_e8_star_4  # noqa: B018
 # %% [markdown]
 # ## 10. Aggregate Coincidence Summary Across Parallel Engine Stages
 #
-# Summing over all nine solver stages yields the total benchmark count
+# Summing over all nine solver stages gives the total benchmark count
 # $$
 # N_{\text{total}} = \sum_{s=1}^{9} N_s \, , \tag{10}
 # $$

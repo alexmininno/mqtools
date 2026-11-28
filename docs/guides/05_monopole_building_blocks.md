@@ -36,15 +36,13 @@ SU(2) traceless (max_flux=2): [(2, -2), (1, -1), (0, 0)]
 
 ### 1.2 Symplectic and Orthogonal Weyl Chambers
 
-For symplectic $\mathrm{USp}(2r)$ and odd orthogonal $\mathrm{SO}(2r+1)$, Weyl reflections flip individual signs so the chamber satisfies $m_1 \ge \dots \ge m_r \ge 0$, whereas for even orthogonal $\mathrm{SO}(2r)$ only even-number sign flips belong to $\mathcal{W}_{\mathrm{SO}(2r)}$, leaving $m_1 \ge \dots \ge m_{r-1} \ge \lvert m_r \rvert \ge 0$.
+For symplectic $\mathrm{USp}(2r)$ and odd orthogonal $\mathrm{SO}(2r+1)$, Weyl reflections flip individual signs so the chamber satisfies $m_1 \ge \dots \ge m_r \ge 0$, whereas for even orthogonal $\mathrm{SO}(2r)$ only even-number sign flips belong to $\mathcal{W}_{\mathrm{SO}(2r)}$, leaving $m_1 \ge \dots \ge m_{r-1} \ge \lvert m_r \rvert \ge 0$. Passing keyword arguments `algebra`, `N`, `global_form`, or `half_integer=True` to [`generate_fluxes`](../reference/hilbert_series.md#mqtools.generate_fluxes) enumerates these non-unitary and shifted half-integer Weyl chambers without post-filtering.
 
 ```python
 import mqtools as mq
 
-fluxes_usp4 = [m for m in mq.generate_fluxes(rank=2, max_flux=1) if m[-1] >= 0]
-fluxes_so4 = [
-    m for m in mq.generate_fluxes(rank=2, max_flux=1) if m[-2] >= abs(m[-1])
-]
+fluxes_usp4 = list(mq.generate_fluxes(rank=2, max_flux=1, algebra="USp", N=4))
+fluxes_so4 = list(mq.generate_fluxes(rank=2, max_flux=1, algebra="SO", N=4))
 print("USp(4) / SO(5) chamber (M=1):", fluxes_usp4)
 print("SO(4) chamber (M=1)         :", fluxes_so4)
 ```
@@ -66,11 +64,13 @@ $$
 
 ### 2.1 Node-Local and Bifundamental Mixing Dimensions (`local_monopole_dim_2x`, `mixing_dim_2x`)
 
-[`local_monopole_dim_2x(quiver, node_idx, m_vec)`](../reference/hilbert_series.md#mqtools.local_monopole_dim_2x) combines attached flavor hypermultiplets, self-loop matter, and the vector-multiplet root contribution $-2 \sum_{\alpha \in \Phi^+_u} \lvert \alpha(\mathbf{m}_u) \rvert$, while [`mixing_dim_2x(m_u, m_v, edge_weight=1)`](../reference/hilbert_series.md#mqtools.mixing_dim_2x) evaluates the bifundamental term
+[`local_monopole_dim_2x(quiver, node_idx, m_vec)`](../reference/hilbert_series.md#mqtools.local_monopole_dim_2x) combines attached flavor hypermultiplets, self-loop matter, and the vector-multiplet root contribution $-2 \sum_{\alpha \in \Phi^+_u} \lvert \alpha(\mathbf{m}_u) \rvert$, while [`mixing_dim_2x`](../reference/hilbert_series.md#mqtools.mixing_dim_2x) evaluates the unitary bifundamental term
 
 $$
-2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) = w \sum_{a, b} \lvert q_u m_{u,a} - q_v m_{v,b} \rvert \, . \tag{3}
+2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) = w \sum_{a, b} \lvert q_u m_{u,a} - q_v m_{v,b} \rvert \, , \tag{3}
 $$
+
+and also accepts `mixing_dim_2x(quiver, u, v, m_u, m_v)` (or `u_algebra`, `v_algebra`, `u_N`, `v_N` keywords) so `(2)` holds on orthosymplectic half-hypermultiplet and exceptional edges as well.
 
 ```python
 import mqtools as mq
@@ -79,19 +79,21 @@ q_tsu3 = mq.Quiver("1-2-[3]")
 d2_loc_0 = mq.local_monopole_dim_2x(q_tsu3, 0, (1,))
 d2_loc_1 = mq.local_monopole_dim_2x(q_tsu3, 1, (2, -1))
 d2_mix_01 = mq.mixing_dim_2x((1,), (2, -1), edge_weight=1)
+q_osp = mq.Quiver("(SO(4))-(USp(2))-[SO(6)]")
+d2_mix_osp = mq.mixing_dim_2x(q_osp, 0, 1, (1, 0), (1,))
 print(
     f"2*Delta_loc(0) = {d2_loc_0}, 2*Delta_loc(1) = {d2_loc_1}, "
-    f"2*Delta_mix(0,1) = {d2_mix_01}"
+    f"2*Delta_mix(0,1) = {d2_mix_01}, OSP mix = {d2_mix_osp}"
 )
 ```
 
 ```text
-2*Delta_loc(0) = 0, 2*Delta_loc(1) = 3, 2*Delta_mix(0,1) = 3
+2*Delta_loc(0) = 0, 2*Delta_loc(1) = 3, 2*Delta_mix(0,1) = 3, OSP mix = 4
 ```
 
-### 2.2 Total Conformal Dimension Across the Quiver (`delta_contribution`)
+### 2.2 Total Conformal Dimension Over the Quiver (`delta_contribution`)
 
-[`delta_contribution(quiver, m_map, grading_var=None)`](../reference/hilbert_series.md#mqtools.delta_contribution) sums `(2)` across the entire quiver for a flux dictionary `{node_id: flux_tuple}`, returning either the exact conformal dimension $\Delta(\mathbf{m}) = (0 + 3 + 3)/2 = 3$ or a [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) monomial $t^{\Delta(\mathbf{m})}$ when `grading_var="t"`.
+[`delta_contribution(quiver, m_map, grading_var=None)`](../reference/hilbert_series.md#mqtools.delta_contribution) sums `(2)` over the entire quiver for a flux dictionary `{node_id: flux_tuple}`, returning either the exact conformal dimension $\Delta(\mathbf{m}) = (0 + 3 + 3)/2 = 3$ or a [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) monomial $t^{\Delta(\mathbf{m})}$ when `grading_var="t"`.
 
 ```python
 import mqtools as mq
@@ -186,7 +188,7 @@ $$
 
 ### 4.1 Solver Routing Diagnostics (`estimate_hs_complexity` and `find_cut_vertices`)
 
-[`estimate_hs_complexity(quiver, max_flux=10)`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) returns `False` when the solver selects leaf-peeling Dynamic Programming (DP) and `True` when it selects Depth-First Search (DFS); both engines execute in parallel across `num_cpus` worker threads when `num_cpus > 1` (see [Guide 18](18_parallel_hilbert_series.md)). [`find_cut_vertices(quiver)`](../reference/hilbert_series.md#mqtools.find_cut_vertices) lists all articulation gauge vertices, and [`get_best_cut_vertex(quiver)`](../reference/hilbert_series.md#mqtools.get_best_cut_vertex) selects the hub maximizing branch multiplicity.
+[`estimate_hs_complexity(quiver, max_flux=10)`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) returns `False` when the solver selects leaf-peeling Dynamic Programming (DP) and `True` when it selects Depth-First Search (DFS); both engines execute in parallel over `num_cpus` worker threads when `num_cpus > 1` (see [Guide 18](18_parallel_hilbert_series.md)). [`find_cut_vertices(quiver)`](../reference/hilbert_series.md#mqtools.find_cut_vertices) lists all articulation gauge vertices, and [`get_best_cut_vertex(quiver)`](../reference/hilbert_series.md#mqtools.get_best_cut_vertex) selects the hub maximizing branch multiplicity.
 
 ```python
 import mqtools as mq

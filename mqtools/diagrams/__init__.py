@@ -87,7 +87,7 @@ def deformer_diagram(
             lazy construction. Defaults to `True`.
         **kwargs (Any): Keyword arguments forwarded to `DeformerDiagram.build`
             (e.g. `rank_limit`, `algebra`, `max_depth`, `include_affine`,
-            `fi_only`, `check_hb`).
+            `fi_only`, `check_hb`, `unit_ranks`).
 
     Returns:
         DeformerDiagram: Constructed deformation diagram container.

@@ -283,22 +283,28 @@ hs_manual_ref  # noqa: B018
 # %% [markdown]
 # ## 6. Solver Routing Between Frontier DP and Parallel DFS
 #
-# Before evaluating a monopole sum, `estimate_hs_complexity(quiver,
-# max_flux=..., force_dfs=..., dp_width_threshold=5,
-# dp_state_threshold=1000000)` peels degree-$1$ leaves and inspects the cyclic
-# core's active frontier cutwidth $w_{\text{core}}$, state count
-# $N_{\text{states}}$, and packed bit width $B_{\text{frontier}}$ according to
+# Before evaluating a monopole sum, `coulomb_hs` decomposes tree or star
+# quivers along cut-vertices (`decompose_branches`) and routes each biconnected
+# block independently. On any block (or whole quiver),
+# `estimate_hs_complexity(quiver, max_flux=..., force_dfs=...,
+# dp_width_threshold=5, dp_state_threshold=1000000, refined=False)` returns
+# `True` (DFS) when `force_dfs=True`, when `refined` is active, or
+# when multi-gauge hyperedges ($p \ge 3$ gauge nodes) are present, and
+# otherwise peels degree-$1$ leaves to inspect the cyclic core's cutwidth
+# $w_{\text{core}}$, Weyl-box state count $N_{\text{states}}$, and packed bit
+# width $B_{\text{frontier}}$ according to
 # $$
 # \text{route}(\mathcal{Q}) =
 # \begin{cases}
 # \text{DFS (}\texttt{True}\text{)} \, , &
-# \text{if } \texttt{force\_dfs} \lor (w_{\text{core}} > w_{\max})
+# \text{if } \texttt{force\_dfs} \lor \texttt{refined}
+# \lor (w_{\text{core}} > w_{\max})
 # \lor (N_{\text{states}} > N_{\max}) \lor (B_{\text{frontier}} > 62) \, , \\
 # \text{DP (}\texttt{False}\text{)} \, , & \text{otherwise} \, ,
 # \end{cases} \tag{7}
 # $$
 # where both the frontier transfer-matrix DP engine and the fallback DFS engine
-# parallelize across `num_cpus` threads via `numba.prange`.
+# parallelize over `num_cpus` threads via `numba.prange`.
 
 # %%
 q_e6 = affine_dynkin_quiver("E6")
@@ -310,6 +316,10 @@ q_grid = Quiver(
 routing_examples = [
     ("T[SU(3)], max_flux=4", estimate_hs_complexity(q_tsu3, max_flux=4)),
     ("Affine E6^(1), max_flux=10", estimate_hs_complexity(q_e6, max_flux=10)),
+    (
+        "Affine E6^(1), refined=True",
+        estimate_hs_complexity(q_e6, max_flux=3, refined=True),
+    ),
     (
         "Affine E6^(1), force_dfs=True",
         estimate_hs_complexity(q_e6, max_flux=3, force_dfs=True),

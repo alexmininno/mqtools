@@ -1785,8 +1785,7 @@ class PolySeries:
             raise MemoryError(
                 f"PolySeries hard cap exceeded "
                 f"({total} > {self.max_terms} terms). "
-                "Raise max_terms or reduce order.",
-                total,
+                "Raise max_terms or reduce order."
             )
 
         if self.max_mem_gb > 0:
@@ -1801,8 +1800,7 @@ class PolySeries:
                     f"PolySeries exceeded max_mem_gb cap "
                     f"({used_gb:.4f} GB > {self.max_mem_gb} GB). "
                     "Increase max_mem_gb or reduce order (set max_mem_gb=0.0 "
-                    "to disable).",
-                    used_gb,
+                    "to disable)."
                 )
 
         if self.min_free_gb > 0:
@@ -1812,8 +1810,7 @@ class PolySeries:
                     f"PolySeries aborted: available system RAM "
                     f"({free_gb:.2f} GB) is below min_free_gb "
                     f"({self.min_free_gb} GB). Close other apps or lower "
-                    "min_free_gb (set to 0.0 to disable).",
-                    free_gb,
+                    "min_free_gb (set to 0.0 to disable)."
                 )
 
     def prune_tol(self, tol: float = 1e-12) -> None:
@@ -2275,6 +2272,9 @@ class PolySeries:
                 break
 
         zero_key = tuple([0] * num_vars)
+        # Crossover heuristic: direct factor multiplication/division takes
+        # O(order * sum|m|) dictionary updates, beating the O(order^2 * |S|)
+        # scaled Newton--Girard divisor convolution below ~2000 linear factors.
         if all_int and sum(abs(m) for _, _, m in int_terms) <= 2000:
             a_coeffs: list[dict[tuple[int, ...], Any]] = [
                 {} for _ in range(order + 1)

@@ -1908,6 +1908,7 @@ def _eliminate_gauge_vars(
     gauge_vars: list[sp.Symbol],
     var_to_idx: dict[sp.Symbol, int],
     var_moduli: dict[int, int] | None = None,
+    verbose: bool = False,
 ) -> list[PolySeries]:
     """Eliminate gauge fugacities greedily by minimal coupling degree.
 
@@ -1920,12 +1921,16 @@ def _eliminate_gauge_vars(
             `{axis_idx: d_mod}` for discrete `Z_{d_mod}` torsion variables
             retaining exponents divisible by `d_mod` instead of strictly `0`.
             Defaults to `None`.
+        verbose (bool, optional): If `True`, print each eliminated variable,
+            merged factor count, and resulting active monomial count. Defaults
+            to `False`.
 
     Returns:
         list[PolySeries]: Remaining factors after projecting all gauge
         fugacities onto their zero-charge (or `0 mod d_mod`) sectors.
     """
     mod_map = var_moduli or {}
+    idx_to_var = {idx: sym for sym, idx in var_to_idx.items()}
     rem_indices = [var_to_idx[v] for v in gauge_vars if v in var_to_idx]
     rem_set = set(rem_indices)
 
@@ -2018,7 +2023,20 @@ def _eliminate_gauge_vars(
                 merged.check_memory()
             else:
                 merged = merged.integrate_vars([best_vi])
+            if verbose:
+                v_lbl = idx_to_var.get(best_vi, best_vi)
+                n_monos = sum(len(c) for c in merged.coeffs)
+                print(
+                    f"  Eliminated {v_lbl}: merged {len(active_tagged)} "
+                    f"factor(s), {n_monos} active monomial(s)."
+                )
             keep_tagged.append((_factor_active_gauge(merged), merged))
+        elif verbose:
+            v_lbl = idx_to_var.get(best_vi, best_vi)
+            print(
+                f"  Eliminated {v_lbl}: merged 0 factor(s), "
+                "0 active monomial(s)."
+            )
 
         tagged = keep_tagged
 
@@ -3478,7 +3496,11 @@ def _evaluate_hs_higgs(
 
         # 3. Variable Elimination (DP)
         factors = _eliminate_gauge_vars(
-            factors, gauge_vars, var_to_idx, var_moduli=var_moduli_idx
+            factors,
+            gauge_vars,
+            var_to_idx,
+            var_moduli=var_moduli_idx,
+            verbose=verbose,
         )
 
         if factors:
@@ -3598,6 +3620,7 @@ def _evaluate_hs_higgs_twisted_element(
     lattice_constraints: Sequence[dict[str, Any]] | None = None,
     cc_set: set[int] | None = None,
     *,
+    verbose: bool = False,
     _folded_flavor_reps: set[int] | None = None,
     _cycle_comp_sector: dict[tuple[int, ...], int] | None = None,
     _cycle_cc_unitary: set[tuple[int, ...]] | None = None,
@@ -3613,9 +3636,10 @@ def _evaluate_hs_higgs_twisted_element(
     Decomposes `gamma` into disjoint gauge vertex cycles
     `c in C_gauge(gamma)` with monodromy fugacities `Z_c in T_{H_c}` and
     Haar measure `dmu_{H_c}(Z_c)`, scales vector multiplet F-term
-    numerators by `t^2 |-> t^(2|c|)`, and evaluates directed
+    numerators by `t |-> t^|c|`, and evaluates directed
     half-hypermultiplet edge and hyperedge orbits of length `L` with
-    `t |-> t^L` and fugacity powers `Z_{c_u}^(L/|c_u|), Z_{c_v}^(L/|c_v|)`.
+    `t^(1/2) |-> t^(L/2)` (represented internally on the `u = t^(1/2)` grid)
+    and fugacity powers `Z_{c_u}^(L/|c_u|), Z_{c_v}^(L/|c_v|)`.
 
     Args:
         quiver (Quiver): The quiver gauge theory.
@@ -3647,6 +3671,8 @@ def _evaluate_hs_higgs_twisted_element(
         cc_set (set[int] | None, optional): Gauge nodes carrying a discrete
             `Z_2` charge-conjugation twist alongside `element`. Defaults to
             `None`.
+        verbose (bool, optional): If `True`, print variable-elimination
+            progress. Defaults to `False`.
         _folded_flavor_reps (set[int] | None, optional): Canonical global
             flavor orbit representatives folded from `U(N_f)` to `SO(N_f)`.
             Defaults to `None`.
@@ -5564,7 +5590,11 @@ def _evaluate_hs_higgs_twisted_element(
 
     # 4. Variable Elimination (DP)
     factors = _eliminate_gauge_vars(
-        factors, gauge_vars, var_to_idx, var_moduli=var_moduli_idx
+        factors,
+        gauge_vars,
+        var_to_idx,
+        var_moduli=var_moduli_idx,
+        verbose=verbose,
     )
 
     if factors:
@@ -5722,7 +5752,10 @@ def _average_twisted_hs_higgs(
     `G_tilde = G |><| Gamma`:
 
         HS_H^Gamma(t) = (1 / |Gamma|) sum_{g in Gamma} int_{T_G^g} dmu_{G^g}(Z)
-                        det_Adj(1 - t^2 Ad(Z g)) / det_R(1 - t rho(Z g))
+                        det_Adj(1 - t Ad(Z g)) / det_R(1 - t^(1/2) rho(Z g))
+
+    under default `double_charge=False` (with `double_charge=True` rescaling
+    `t^(1/2) -> t`).
 
     Args:
         quiver (Quiver): The quiver gauge theory.
@@ -5899,15 +5932,24 @@ def _average_twisted_hs_higgs(
         fallback = (
             cv
             if cv in fixed_unitary
-            else (fixed_unitary[0] if fixed_unitary else cv)
+            else (fixed_unitary[0] if fixed_unitary else None)
         )
-        _emit_user_warning(
-            f"Decoupling node {decoupling_node} breaks the symmetry of the "
-            f"wreathed group. Defaulting to decoupling at the pivotal node "
-            f"{fallback}.",
-            warn=warn,
-            stacklevel=3,
-        )
+        if fallback is None:
+            _emit_user_warning(
+                f"Decoupling node {decoupling_node} breaks the symmetry of "
+                "the wreathed group. Defaulting to automatic cycle-level "
+                "U(1) decoupling.",
+                warn=warn,
+                stacklevel=3,
+            )
+        else:
+            _emit_user_warning(
+                f"Decoupling node {decoupling_node} breaks the symmetry of "
+                f"the wreathed group. Defaulting to decoupling at the "
+                f"pivotal node {fallback}.",
+                warn=warn,
+                stacklevel=3,
+            )
         eff_decouple = fallback
     elif eff_decouple is True and ungauge_mode == "fixed-charge":
         if fixed_unitary:
@@ -6033,6 +6075,7 @@ def _average_twisted_hs_higgs(
                             ungauge_mode=ungauge_mode,
                             lattice_constraints=lattice_constraints,
                             cc_set=cc_s,
+                            verbose=verbose,
                             _folded_flavor_reps=folded_flavor_reps,
                             _edge_sign_set=es_fset,
                         )

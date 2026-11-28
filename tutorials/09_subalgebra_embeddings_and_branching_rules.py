@@ -181,7 +181,7 @@ ba  # noqa: B018
 # %% [markdown]
 # ## 5. Classical Tensor-Product Special Families
 #
-# Beyond sporadic exceptional embeddings, classical Lie algebras host infinite
+# Beyond sporadic exceptional embeddings, classical Lie algebras have infinite
 # families of maximal $S$-subalgebras induced by tensor-product factorizations
 # $\mathbb{C}^{mn} \cong \mathbb{C}^m \otimes \mathbb{C}^n$. Under
 # $\mathfrak{su}(mn) \supset \mathfrak{su}(m) \oplus \mathfrak{su}(n)$, the
@@ -283,7 +283,7 @@ chain_step3  # noqa: B018
 # multi-step chains connect the same endpoints: a direct call
 # `rep_27.branch_to("SU(3) + SU(2)")` selects the shortest two-step route
 # $\mathfrak{e}_6 \to \mathfrak{su}(6) \oplus \mathfrak{su}(2) \to
-# \mathfrak{su}(3) \oplus \mathfrak{su}(2)$, which yields $(\mathbf{6},
+# \mathfrak{su}(3) \oplus \mathfrak{su}(2)$, which gives $(\mathbf{6},
 # \mathbf{2})$ doublets distinct from the three-step Georgi--Glashow route
 # routed through $\mathfrak{so}(10) \to \mathfrak{su}(5)$.
 
@@ -304,7 +304,7 @@ e6_to_su5  # noqa: B018
 #
 # Passing an explicit ordered list of intermediate subalgebras to
 # `Representation.plot_branching` (or `mqtools.plot_branching`) locks in the
-# desired physical symmetry-breaking pathway and renders a layered directed
+# desired physical symmetry-breaking pathway and draws a layered directed
 # genealogy graph showing how each intermediate multiplet splits at subsequent
 # stages.
 

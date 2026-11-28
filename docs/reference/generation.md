@@ -21,12 +21,13 @@ class mqtools.DynkinDiagram(
     *,
     rank_algebra: int | None = None,
     unit_ranks: bool = False,
+    k: int = 1,
 )
 ```
 
-Filterable, sliceable catalog and factory of finite Dynkin quivers $\mathsf{Q}_{\mathfrak{g}}$ across $A_n, B_n, C_n, D_n, E_6, E_7, E_8, F_4, G_2$, where node ranks default to dual Kac comarks $a_i^\vee$ (or all-unit $\mathrm{U}(1)$ ranks when `unit_ranks=True`).
+Filterable, sliceable catalog and factory of finite Dynkin quivers $\mathsf{Q}_{\mathfrak{g}}$ for $A_n, B_n, C_n, D_n, E_6, E_7, E_8, F_4, G_2$, where node ranks default to dual Kac comarks $a_i^\vee$ (or all-unit $\mathrm{U}(1)$ ranks when `unit_ranks=True`), optionally scaled by `k`.
 
-Key methods and properties include `.get(algebra, n=None, k=1, unit_ranks=False)`, `.get_an`..`.get_g2`, `.get_templates(rank_limit=8, algebra=None, unit_ranks=False)`, `.names`, `.items()`, `.to_list()`, `.count()`, `.summary()`, and string/integer lookup `cat["E6"]` or `cat[0]`.
+Key methods and properties include `.get(algebra, n=None, k=1, unit_ranks=False)`, `.get_an`..`.get_g2`, `.get_templates(rank_limit=8, algebra=None, unit_ranks=False, k=1)`, `.names`, `.items()`, `.to_list()`, `.count()`, `.summary(max_rows=None)`, `.save(path, format=None)`, and string/integer lookup `cat["E6"]` or `cat[0]`.
 
 #### Parameters
 
@@ -35,7 +36,8 @@ Key methods and properties include `.get(algebra, n=None, k=1, unit_ranks=False)
 - **`algebra`** (`str | list[str] | None`, default `None`): Cartan series or ranked label filter (such as `"A"` or `["D", "E"]`).
 - **`unique`** (`bool`, default `True`): Deduplicate low-rank Cartan isomorphisms (such as $B_1 \cong C_1 \cong A_1$, $D_3 \cong A_3$).
 - **`rank_algebra`** (`int | None`, default `None`): Legacy alias for `rank_limit`.
-- **`unit_ranks`** (`bool`, default `False`): If `True`, assign rank $1$ to all gauge nodes on non-$A$ templates.
+- **`unit_ranks`** (`bool`, default `False`): If `True`, assign rank $1$ (scaled by `k`) to all gauge nodes on non-$A$ templates.
+- **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all template node ranks.
 
 ```python
 import mqtools as mq
@@ -57,7 +59,7 @@ print(cat.names, "G2 nodes:", [str(n) for n in q_g2.nodes])
 ```python
 mqtools.dynkin_quivers(
     rank_limit: int | None = None,
-    min_hb: int | None = None,
+    min_hb: int | str | list[str] | None = None,
     max_hb: int | None = None,
     min_cb: int | None = None,
     max_cb: int | None = None,
@@ -66,6 +68,7 @@ mqtools.dynkin_quivers(
     *,
     rank_algebra: int | None = None,
     unit_ranks: bool = False,
+    k: int = 1,
 ) -> DynkinDiagram
 ```
 
@@ -73,7 +76,7 @@ Construct a filterable [`DynkinDiagram`](#mqtools.DynkinDiagram) catalog of fini
 
 #### Parameters
 
-- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`unique`**, **`rank_algebra`**, **`unit_ranks`**: Forwarded to [`DynkinDiagram`](#mqtools.DynkinDiagram).
+- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`unique`**, **`rank_algebra`**, **`unit_ranks`**, **`k`**: Forwarded to [`DynkinDiagram`](#mqtools.DynkinDiagram).
 
 #### Returns
 
@@ -98,7 +101,7 @@ print(cat.names, "D4 ranks:", [n.rank for n in cat["D4"].nodes])
 ```python
 class mqtools.AffineDynkinQuivers(
     rank_limit: int | None = None,
-    min_hb: int | None = None,
+    min_hb: int | str | list[str] | None = None,
     max_hb: int | None = None,
     min_cb: int | None = None,
     max_cb: int | None = None,
@@ -106,20 +109,22 @@ class mqtools.AffineDynkinQuivers(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    k: int = 1,
 )
 ```
 
-Catalog and factory of untwisted affine Dynkin quivers $\mathsf{Q}_{\mathfrak{g}^{(1)}}$ whose gauge node ranks match the Kac comarks $(a_0^\vee, a_1^\vee, \dots, a_r^\vee)$ and whose unframed Coulomb branch realizes the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
+Catalog and factory of untwisted affine Dynkin quivers $\mathsf{Q}_{\mathfrak{g}^{(1)}}$ whose gauge node ranks match the dual Kac comarks $(a_0^\vee, a_1^\vee, \dots, a_r^\vee)$ (scaled by `k`) and whose unframed $k = 1$ Coulomb branch realizes the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
 
-Exposes `.get(algebra, n=None, k=1)`, `.get_an`..`.get_g2`, `.get_templates(rank_limit=8, algebra=None)`, `.names`, `.items()`, `.to_list()`, `.count()`, and `.summary()`.
+Exposes `.get(algebra, n=None, k=1)`, `.get_an`..`.get_g2`, `.get_templates(rank_limit=8, algebra=None, k=1)`, `.names`, `.items()`, `.to_list()`, `.count()`, `.summary(max_rows=None)`, and `.save(path, format=None)`.
 
 #### Parameters
 
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank $r$ (`8` when `None`).
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional branch dimension filters.
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional branch dimension filters (`min_hb` also accepts an algebra filter string/list for positional shorthand).
 - **`algebra`** (`str | list[str] | None`, default `None`): Optional Cartan series or ranked algebra filter.
 - **`unique`** (`bool`, default `True`): Deduplicate low-rank Cartan coincidences.
 - **`rank_algebra`** (`int | None`, default `None`): Legacy alias for `rank_limit`.
+- **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all dual Kac comarks.
 
 ```python
 import mqtools as mq
@@ -141,7 +146,7 @@ print(aff.names, "E6^(1) unframed dim_CB:", q_e6.dim_cb)
 ```python
 mqtools.affine_dynkin_quivers(
     rank_limit: int | None = None,
-    min_hb: int | None = None,
+    min_hb: int | str | list[str] | None = None,
     max_hb: int | None = None,
     min_cb: int | None = None,
     max_cb: int | None = None,
@@ -149,6 +154,7 @@ mqtools.affine_dynkin_quivers(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    k: int = 1,
 ) -> AffineDynkinQuivers
 ```
 
@@ -156,7 +162,7 @@ Construct a filterable [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers) cat
 
 #### Parameters
 
-- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`unique`**, **`rank_algebra`**: Forwarded to [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers).
+- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`unique`**, **`rank_algebra`**, **`k`**: Forwarded to [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers).
 
 #### Returns
 
@@ -190,21 +196,23 @@ class mqtools.QuotientQuivers(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    k: int = 1,
 )
 ```
 
 Catalog and factory of unframed linear quotient quiver templates used in unitary, classical, and orthosymplectic hyperkähler quotient subtractions ($\mathrm{SU}(n)$, $\mathrm{SO}(2n)$, $\mathrm{SO}(2n+1)$, $\mathrm{USp}(2n)$, and orthosymplectic $\mathrm{SU}(2)$, $\mathrm{SU}(3)$, $G_2$, $\mathrm{SO}(7)$).
 
-Exposes `.get(algebra, n=None, orthosymplectic=False, k=1)`, `.get_su_n(n)`, `.get_so_2n(n)`, `.get_so_2n_plus_1(n)`, `.get_usp_2n(n)`, `.get_orthosymplectic(group)`, `.get_templates(...)`, `.names`, `.items()`, `.to_list()`, `.count()`, and `.summary()`.
+Exposes `.get(algebra, n=None, orthosymplectic=False, k=1)`, `.get_su_n(n)`, `.get_so_2n(n)`, `.get_so_2n_plus_1(n)`, `.get_usp_2n(n)`, `.get_orthosymplectic(group)`, `.get_templates(..., k=1)`, `.names`, `.items()`, `.to_list()`, `.count()`, `.summary(max_rows=None)`, and `.save(path, format=None)`.
 
 #### Parameters
 
 - **`rank_limit`** (`int | None`, default `None`): Maximum template Cartan rank (`10` when `None`).
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional branch dimension bounds.
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional branch dimension bounds (`min_hb` also accepts an algebra filter string/list for positional shorthand).
 - **`algebra`** (`str | list[str] | None`, default `None`): Quotient family filter (`"SU"`, `"SO"`, `"USp"`, etc.).
 - **`orthosymplectic`** (`bool`, default `False`): If `True`, catalog alternating $\mathrm{SO}/\mathrm{USp}$ quotient templates.
-- **`unique`** (`bool`, default `True`): Deduplicate isomorphic templates.
+- **`unique`** (`bool`, default `True`): Deduplicate isomorphic templates within each quotient engine family (`(family, wl_hash)`), keeping `USp(2n)` and `SO(2n+1)` templates distinct even though both share the linear chain `U(1)-...-U(2n)`.
 - **`rank_algebra`** (`int | None`, default `None`): Legacy alias for `rank_limit`.
+- **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all template nodes.
 
 ```python
 import mqtools as mq
@@ -226,7 +234,7 @@ Unitary: ['SU(2)', 'SU(3)', 'SU(4)'] OS: ['SU(2)', 'SU(3)', 'G2', 'SO(7)']
 ```python
 mqtools.quotient_quivers(
     rank_limit: int | None = None,
-    min_hb: int | None = None,
+    min_hb: int | str | list[str] | None = None,
     max_hb: int | None = None,
     min_cb: int | None = None,
     max_cb: int | None = None,
@@ -235,6 +243,7 @@ mqtools.quotient_quivers(
     unique: bool = True,
     *,
     rank_algebra: int | None = None,
+    k: int = 1,
 ) -> QuotientQuivers
 ```
 
@@ -242,7 +251,7 @@ Construct a filterable [`QuotientQuivers`](#mqtools.QuotientQuivers) catalog of 
 
 #### Parameters
 
-- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`orthosymplectic`**, **`unique`**, **`rank_algebra`**: Forwarded to [`QuotientQuivers`](#mqtools.QuotientQuivers).
+- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`orthosymplectic`**, **`unique`**, **`rank_algebra`**, **`k`**: Forwarded to [`QuotientQuivers`](#mqtools.QuotientQuivers).
 
 #### Returns
 
@@ -281,7 +290,7 @@ Construct a single unframed quotient template [`Quiver`](quiver.md#mqtools.Quive
 - **`algebra`** (`str | tuple[str, int]`): Group or Cartan identifier (`"SU(3)"`, `"A2"`, `"SO(4)"`, `"USp(4)"`, `"G2"`, or `("SU", 3)`).
 - **`n`** (`int | None`, default `None`): Optional group parameter when `algebra` is a bare family name (`"SU"`, `"SO"`, `"USp"`).
 - **`orthosymplectic`** (`bool`, default `False`): If `True`, build the alternating $\mathrm{SO}/\mathrm{USp}$ quotient template.
-- **`k`** (`int`, default `1`): Positive integer rank multiplier applied across all template nodes.
+- **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all template nodes.
 
 #### Returns
 
@@ -376,7 +385,7 @@ TRhoSigmaMerger.merge(
 ) -> Quiver
 ```
 
-Gauge the common flavor node across a sequence of partitions $\rho^{(1)}, \dots, \rho^{(k)}$ or pre-built tail [`Quiver`](quiver.md#mqtools.Quiver) instances across unitary (`"U"`) and orthosymplectic (`"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or explicit global-form tokens such as `"Spin(8)"` / `"O+(6)"`, whose defining dimension is validated against the partition flavor dimension) central nodes, preserving [`QuiverNode`](core.md#mqtools.QuiverNode) global forms, discrete theta angles, self-loops, `hyperedges`, `free_hypers`, and compatible `hs_kwargs` dictionaries across pre-built `Quiver` legs.
+Gauge the common flavor node over a sequence of partitions $\rho^{(1)}, \dots, \rho^{(k)}$ or pre-built tail [`Quiver`](quiver.md#mqtools.Quiver) instances for unitary (`"U"`) and orthosymplectic (`"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or explicit global-form tokens such as `"Spin(8)"` / `"O+(6)"`, whose defining dimension is validated against the partition flavor dimension) central nodes, preserving [`QuiverNode`](core.md#mqtools.QuiverNode) global forms, discrete theta angles, self-loops, `hyperedges`, `free_hypers`, and compatible `hs_kwargs` dictionaries on pre-built `Quiver` legs (trivial $[N]$ punctures with $0$ gauge tail nodes contribute zero hypermultiplets and are skipped). Legacy low-level tuple helpers `mqtools.generation.t_*_ranks` are deprecated (`DeprecationWarning`) in favor of `t_su`, `t_so_even`, `t_so_odd`, `t_usp`, `t_usp_prime`, and `t_rho_sigma`.
 
 ```python
 import mqtools as mq
@@ -569,7 +578,7 @@ class mqtools.StarQuiverDatabase(
 
 Generator enumerating 3d $\mathcal{N}=4$ Class $\mathcal{S}$ genus-$0$, $k$-punctured star-shaped magnetic quivers obtained by merging $k$ non-trivial $T_{\rho^{(a)}}[G]$ tails at a central gauge node of parameter `N`.
 
-Exposes `.count()`, `.iter_quivers()`, `.iter_partitions()`, `.to_quivers()`, `.to_partitions()`, `.to_list()`, `.generate(as_quivers=None)`, and `.summary()`.
+Exposes `.count()`, `.iter_quivers()`, `.iter_partitions()`, `.to_quivers()`, `.to_partitions()`, `.to_list()`, `.generate(as_quivers=None)`, `.summary(max_rows=None)`, and `.save(path, format=None)`.
 
 #### Parameters
 
@@ -663,7 +672,7 @@ class mqtools.E7QuiverDatabase(
 )
 ```
 
-Specialized 3-tail star quiver database enumerating $E_7$-family magnetic quivers whose three $T_\rho[G]$ legs generalize the affine $E_7^{(1)}$ leg pattern at higher rank `N`.
+Specialized 3-tail star quiver database enumerating $E_7$-family magnetic quivers whose three $T_\rho[G]$ legs have gauge leg lengths `(1, >= 3, >= 3)` on unitary hubs (`central_node_type="U"`) and `(2, >= 4, >= 4)` on orthosymplectic hubs (`central_node_type != "U"`). Inherited `.summary(max_rows=None)` and `.save(path, format=None)` methods match [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 #### Parameters
 
@@ -748,7 +757,7 @@ class mqtools.E8QuiverDatabase(
 )
 ```
 
-Specialized 3-tail star quiver database enumerating $E_8$-family magnetic quivers whose three $T_\rho[G]$ legs generalize the affine $E_8^{(1)}$ leg pattern at higher rank `N`.
+Specialized 3-tail star quiver database enumerating $E_8$-family magnetic quivers whose three $T_\rho[G]$ legs have gauge leg lengths `(1, 2, >= 5)` on unitary hubs (`central_node_type="U"`) and `(1, >= 6, >= 6)` on orthosymplectic hubs (`central_node_type != "U"`). Inherited `.summary(max_rows=None)` and `.save(path, format=None)` methods match [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 #### Parameters
 
@@ -1117,7 +1126,7 @@ mqtools.run_bfs_pipeline(
 ) -> DatabaseGraph
 ```
 
-Execute an out-of-core layer-wise BFS quiver deformation pipeline coupling [`DiskQueue`](#mqtools.DiskQueue) frontier rotation with [`expand_batch`](#mqtools.expand_batch) (in-process when `workers == 1`, or across a process/thread pool when `workers > 1`) to map all `"Good"` star-shaped quivers reachable from `seeds` via direct deformations and non-star tunnels up to `max_tunnel_depth`.
+Execute an out-of-core layer-wise BFS quiver deformation pipeline coupling [`DiskQueue`](#mqtools.DiskQueue) frontier rotation with [`expand_batch`](#mqtools.expand_batch) (in-process when `workers == 1`, or over a process/thread pool when `workers > 1`) to map all `"Good"` star-shaped quivers reachable from `seeds` via direct deformations and non-star tunnels up to `max_tunnel_depth`.
 
 #### Parameters
 

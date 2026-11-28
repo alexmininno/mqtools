@@ -6,11 +6,55 @@ over valid topological embeddings of Dynkin diagrams inside parent quivers.
 
 import copy
 from collections.abc import Generator
+from typing import Any
 
 import networkx as nx
 
+from ..core import _remap_hs_kwargs
 from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver, QuiverNode
+
+
+def _extract_subquiver_hs_kwargs(
+    quiver: Quiver,
+    node_map: dict[int, int],
+) -> dict[str, Any]:
+    """Remap parent `hs_kwargs` onto an induced subquiver vertex numbering.
+
+    Args:
+        quiver (Quiver): Parent quiver instance.
+        node_map (dict[int, int]): Mapping `{parent_idx: local_idx}` for
+            vertices in the subquiver.
+
+    Returns:
+        dict[str, Any]: Remapped `hs_kwargs` dictionary for the subquiver.
+    """
+    if not quiver.hs_kwargs:
+        return {}
+    remapped = _remap_hs_kwargs(quiver.hs_kwargs, node_map)
+    if len(node_map) < quiver.n:
+        for whole_key in ("group", "subgroup", "generators", "wreathed"):
+            remapped.pop(whole_key, None)
+        if str(remapped.get("branch", "")).startswith("wreathed"):
+            remapped.pop("branch", None)
+    hi_val = remapped.get("half_integer")
+    if isinstance(hi_val, (list, tuple, set, frozenset)):
+        mapped_hi = [
+            node_map[int(u)]
+            for u in hi_val
+            if isinstance(u, int)
+            and not isinstance(u, bool)
+            and int(u) in node_map
+        ]
+        if mapped_hi:
+            remapped["half_integer"] = (
+                type(hi_val)(mapped_hi)
+                if isinstance(hi_val, (tuple, set, frozenset))
+                else mapped_hi
+            )
+        else:
+            remapped["half_integer"] = False
+    return remapped
 
 
 class SubQuiver(Quiver):
@@ -125,7 +169,17 @@ class SubQuiver(Quiver):
                     )
                 )
 
-        super().__init__(new_nodes, new_edges, graph_type=quiver.graph_type)
+        sub_fh = (
+            quiver.free_hypers if len(sorted_indices) == quiver.n else 0
+        )
+        sub_hs_kw = _extract_subquiver_hs_kwargs(quiver, self.parent_to_local)
+        super().__init__(
+            new_nodes,
+            new_edges,
+            graph_type=quiver.graph_type,
+            free_hypers=sub_fh,
+            hs_kwargs=sub_hs_kw or None,
+        )
         induced_hes = []
         for he in quiver.hyperedges:
             if all(u in self.parent_to_local for u in he["nodes"]):
@@ -195,7 +249,19 @@ class SubQuiver(Quiver):
                 u_lo, u_hi = (u, v) if u <= v else (v, u)
                 weight = data.get("weight", 1)
                 new_edges.append((mapping[u_lo], mapping[u_hi], weight))
-        out = Quiver(new_nodes, new_edges, graph_type=self.quiver.graph_type)
+        sub_fh = (
+            self.quiver.free_hypers
+            if len(sorted_indices) == self.quiver.n
+            else 0
+        )
+        sub_hs_kw = _extract_subquiver_hs_kwargs(self.quiver, mapping)
+        out = Quiver(
+            new_nodes,
+            new_edges,
+            graph_type=self.quiver.graph_type,
+            free_hypers=sub_fh,
+            hs_kwargs=sub_hs_kw or None,
+        )
         induced_hes = []
         for he in self.quiver.hyperedges:
             if all(u in mapping for u in he["nodes"]):

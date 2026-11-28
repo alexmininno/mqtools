@@ -47,29 +47,32 @@ class RepSum(dict):
     character evaluation, and rich notebook formatting.
     """
 
-    def __init__(self, root_space=None, *args, **kwargs):
+    def __init__(
+        self,
+        root_space: Any = None,
+        *args: Any,
+        slansky: bool | None = None,
+        **kwargs: Any,
+    ) -> None:
         """Initializes the formal representation sum over a root space.
 
         Args:
             root_space (RootSpace | str | dict | None): Root space instance,
                 algebra string, or mapping dictionary `{weight: mult}`.
-            *args: Positional arguments forwarded to `dict.__init__`.
-            **kwargs: Keyword arguments forwarded to `dict.__init__` (plus
-                optional `slansky: bool` when `root_space` is an algebra string
-                or `RootSpace`).
+            *args (Any): Positional arguments forwarded to `dict.__init__`.
+            slansky (bool | None, optional): Numbering convention override when
+                configuring `self.root_space`. When `None`, inherits from a
+                bound `RootSpace` or `RepSum` (defaulting to `False` for plain
+                strings). Defaults to None.
+            **kwargs (Any): Keyword arguments forwarded to `dict.__init__`.
         """
         super().__init__()
         if isinstance(root_space, dict):
             in_rs = getattr(root_space, "root_space", None)
-            slansky_kw = (
-                kwargs.pop("slansky", None)
-                if isinstance(kwargs.get("slansky"), bool) and in_rs is not None
-                else None
-            )
             self.root_space = (
-                RootSpace(in_rs.algebra, slansky=bool(slansky_kw))
-                if slansky_kw is not None and in_rs is not None
-                else in_rs
+                RootSpace(in_rs, slansky=slansky)
+                if in_rs is not None
+                else None
             )
             for k, v in root_space.items():
                 self[k] = v
@@ -78,22 +81,8 @@ class RepSum(dict):
                 for k, v in temp.items():
                     self[k] = v
         else:
-            slansky_kw = (
-                kwargs.pop("slansky", None)
-                if isinstance(kwargs.get("slansky"), bool)
-                or kwargs.get("slansky") is None
-                and "slansky" in kwargs
-                else None
-            )
-            if isinstance(root_space, str):
-                self.root_space = RootSpace(
-                    root_space,
-                    slansky=(
-                        bool(slansky_kw) if slansky_kw is not None else False
-                    ),
-                )
-            elif isinstance(root_space, RootSpace):
-                self.root_space = RootSpace(root_space, slansky=slansky_kw)
+            if isinstance(root_space, (str, RootSpace)):
+                self.root_space = RootSpace(root_space, slansky=slansky)
             else:
                 self.root_space = root_space
             if args or kwargs:
@@ -338,14 +327,15 @@ class RepSum(dict):
             try:
                 return super().__contains__(key)
             except TypeError:
+                # Unhashable objects fail dict.__contains__ and cannot be keys.
                 return False
         try:
             ckey = self._coerce_key(key)
             return super().__contains__(ckey)
         except (TypeError, ValueError):
-            # Non-integer/malformed weight sequences raise ValueError/TypeError
-            # in _coerce_key, and unhashable objects raise TypeError in dict;
-            # both indicate that `key` is not a member of this RepSum.
+            # Non-integer sequences fail int(x) coercion in _coerce_key and
+            # unhashable objects fail dict.__contains__, safely indicating key
+            # absence in `in`.
             return False
 
     def get(self, key: Any, default: Any = None) -> Any:
@@ -363,6 +353,7 @@ class RepSum(dict):
                 if super().__contains__(key):
                     return super().__getitem__(key)
             except TypeError:
+                # Unhashable objects fail dict.__contains__ and cannot be keys.
                 return default
             return default
         try:
@@ -370,8 +361,9 @@ class RepSum(dict):
             if super().__contains__(ckey):
                 return super().__getitem__(ckey)
         except (TypeError, ValueError):
-            # Malformed weight tuples fail coercion and unhashable keys fail
-            # dict lookup; return `default` cleanly without propagating.
+            # Non-integer sequences fail int(x) coercion in _coerce_key and
+            # unhashable objects fail dict.__contains__, safely indicating key
+            # absence in `.get()`.
             return default
         return default
 

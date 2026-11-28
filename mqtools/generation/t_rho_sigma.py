@@ -1712,8 +1712,8 @@ def t_rho_sigma(
             `2N+1`). When `rho` is omitted, constructs `T[G]` with trivial
             partitions. Defaults to `None`.
         framed (bool, optional): If `True`, retains flavor framing nodes; if
-            `False`, returns the unframed quiver via `Quiver.unframe`.
-            Defaults to `True`.
+            `False` (supported only for unitary `"SU"` quivers), returns the
+            unframed quiver via `Quiver.unframe`. Defaults to `True`.
         ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
             for orthogonal gauge nodes on orthosymplectic families (`None` /
             `"SO"` default, `"O+"` for Variant (I), or a per-node
@@ -1740,6 +1740,12 @@ def t_rho_sigma(
             )
         q = t_su(arg_rho, sigma, n=eff_kw_n)
     else:
+        if not framed:
+            raise ValueError(
+                "framed=False is only supported for unitary T_rho^sigma['SU'] "
+                "quivers, since orthosymplectic flavor framing cannot be "
+                "absorbed into an overall U(1)."
+            )
         dispatch = {
             "SO_even": t_so_even,
             "USp": t_usp,

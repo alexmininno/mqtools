@@ -4,13 +4,13 @@
 # # Tutorial 19: Universal `.mqdb` Serialization and `QuiverDatabase` Workflows
 #
 # Persisting magnetic quivers, refined Hilbert series, Hasse diagrams, and
-# Lie-theoretic invariants across sessions requires a lossless container format.
-# `mqtools` provides a compressed binary `.mqdb` format and JSON/CSV/Pickle
-# serializers that tag and reconstruct live Python objects, preserve per-quiver
-# `hs_kwargs` evaluation defaults, and index multi-branch `QuiverDatabase`
-# catalogs.
+# Lie-theoretic invariants between sessions requires a lossless container
+# format. `mqtools` provides a compressed binary `.mqdb` format and
+# JSON/CSV/Pickle serializers that tag and reconstruct live Python objects,
+# preserve per-quiver `hs_kwargs` evaluation defaults, and index multi-branch
+# `QuiverDatabase` catalogs.
 #
-# ## 1. Universal `hs_kwargs` Inheritance Across Moduli Space Branches
+# ## 1. Universal `hs_kwargs` Inheritance on Moduli Space Branches
 #
 # Any `Quiver` instance can bind default Hilbert-series evaluation options in
 # `quiver.hs_kwargs` (`refined`, `group`, `subgroup`, `half_integer`,
@@ -26,6 +26,7 @@
 
 # %%
 import gzip
+import importlib.util
 import json
 import tempfile
 from pathlib import Path
@@ -53,8 +54,10 @@ cb_ref  # noqa: B018
 # %% [markdown]
 # ## 2. Binary `.mqdb` Envelope Structure and Wreathed `Quiver` Round-Trips
 #
-# Every `.mqdb` file begins with the 6-byte magic header `b"MQDB\x01\n"`
-# followed by a gzip-compressed UTF-8 JSON payload,
+# Every `.mqdb` file begins with the 6-byte magic header `mq.MQDB_MAGIC`
+# (`b"MQDB\x01\n"`) followed by a gzip-compressed UTF-8 JSON payload tagged
+# with `mq.MQDB_FORMAT_VERSION` (`"2.0"`, plus `mq.MQDB_SCHEMA` on
+# `QuiverDatabase` archives),
 # $$
 # \texttt{.mqdb} \;=\;
 # \underbrace{\texttt{MQDB\textbackslash x01\textbackslash n}}_{\text{header}}
@@ -62,7 +65,7 @@ cb_ref  # noqa: B018
 # \texttt{\_\_mqtools\_type\_\_}\bigr)\Bigr) \, . \tag{2}
 # $$
 # Saving a `Quiver` with `hs_kwargs={"group": "S2"}` via `q.save(...)` and
-# reloading it via `mq.load(...)` preserves its wreathing configuration across
+# reloading it via `mq.load(...)` preserves its wreathing configuration in
 # subsequent `wreathed_hs` calls.
 
 # %%
@@ -75,14 +78,18 @@ with tempfile.TemporaryDirectory() as tmp_s:
     q_wr_path = Path(tmp_s) / "q_wreathed.mqdb"
     q_wr.save(q_wr_path)
     raw_bytes = q_wr_path.read_bytes()
-    magic_hdr = raw_bytes[:6]
-    envelope = json.loads(gzip.decompress(raw_bytes[6:]).decode("utf-8"))
+    hdr_len = len(mq.MQDB_MAGIC)
+    magic_hdr = raw_bytes[:hdr_len]
+    envelope = json.loads(gzip.decompress(raw_bytes[hdr_len:]).decode("utf-8"))
     q_wr_loaded = mq.load(q_wr_path)
 
+db_schema = mq.QuiverDatabase([q_wr]).to_dict()["schema"]
 hs_wr_hb = q_wr_loaded.wreathed_hs(branch="higgs", order=3)
 print(
-    f"Magic header={magic_hdr!r} | format_version={envelope['format_version']} "
-    f"| loaded hs_kwargs={q_wr_loaded.hs_kwargs}"
+    f"Magic ok={magic_hdr == mq.MQDB_MAGIC} | "
+    f"db_schema={db_schema == mq.MQDB_SCHEMA} | "
+    f"version={envelope['format_version'] == mq.MQDB_FORMAT_VERSION} | "
+    f"loaded hs_kwargs={q_wr_loaded.hs_kwargs}"
 )
 print("Wreathed Higgs HS :", hs_wr_hb)
 q_wr_loaded  # noqa: B018
@@ -232,8 +239,9 @@ db  # noqa: B018
 # A `QuiverDatabase` supports integer, slice, and string-ID indexing
 # (`db["tsu3"]`), multi-criteria queries via `db.filter(algebra=...,
 # category=..., predicate=...)`, topological plus `hs_kwargs` deduplication via
-# `db.unique(by="quiver")`, and on-demand Hilbert-series recomputation from any
-# `QuiverRecord` via `rec.compute_hs(...)`.
+# `db.unique(by="quiver")` (recording `"occurrence_count"`, `"occurrence_ids"`,
+# and `"occurrences"` in `record.metadata`), and on-demand Hilbert-series
+# recomputation from any `QuiverRecord` via `rec.compute_hs(...)`.
 
 # %%
 rec_tsu3 = db["tsu3"]
@@ -241,48 +249,65 @@ hs_tsu3_hb2 = rec_tsu3.compute_hs(order=2, branch="higgs")
 orth_sub = db.filter(algebra="SO")
 wr_sub = db.filter(category="wreathed_affine")
 
-db_with_dup = mq.QuiverDatabase(list(db) + [rec_tsu3])
+rec_tsu3_dup = mq.QuiverRecord(
+    id="tsu3_dup",
+    quiver=rec_tsu3.quiver,
+    arxiv="1309.2657",
+)
+db_with_dup = mq.QuiverDatabase([*db, rec_tsu3_dup])
 db_dedup = db_with_dup.unique(by="quiver")
 
 print("Recomputed T[SU(3)] Higgs HS (ord=2):", hs_tsu3_hb2)
 print(
     f"Filter algebra='SO': {len(orth_sub)} | "
     f"category='wreathed_affine': {len(wr_sub)} | "
-    f"deduplicated {len(db_with_dup)} -> {len(db_dedup)}"
+    f"deduplicated {len(db_with_dup)} -> {len(db_dedup)} | "
+    f"occurrences={len(db_dedup['tsu3'].metadata['occurrences'])}"
 )
 hs_tsu3_hb2  # noqa: B018
 
 # %% [markdown]
-# ## 7. Cross-Format Database Conversion (`.mqdb`, `.json`, `.csv`, `.pkl`)
+# ## 7. Cross-Format Conversion, `.json.gz` / `.pkl.gz`, and `to_dataframe()`
 #
 # `mq.convert_database(source, target)` transcodes databases between compressed
-# `.mqdb`, human-readable `.json`, flat `.csv` summaries, and Python `.pkl`
-# archives, while `mq.load` and `mq.read_csv` restore `QuiverDatabase`
-# instances from any format.
+# `.mqdb`, human-readable `.json` (and transparent gzip `.json.gz`), flat `.csv`
+# summaries, and Python `.pkl` / `.pkl.gz` archives, while `keep_benchmark_info`
+# controls whether internal verification keys (`elapsed_ms`,
+# `matches_database_v1`) are retained and `db.to_dataframe()` builds a
+# `pandas.DataFrame` when `mqtools[dataframe]` is installed.
 
 # %%
 with tempfile.TemporaryDirectory() as tmp_c:
     db_mqdb = Path(tmp_c) / "catalog.mqdb"
     db_json = Path(tmp_c) / "catalog.json"
+    db_jgz = Path(tmp_c) / "catalog.json.gz"
     db_csv = Path(tmp_c) / "catalog.csv"
-    db_pkl = Path(tmp_c) / "catalog.pkl"
+    db_pkl = Path(tmp_c) / "catalog.pkl.gz"
 
     db.save(db_mqdb)
     mq.convert_database(db_mqdb, db_json)
-    mq.convert_database(db_json, db_csv)
-    db.to_pickle(db_pkl)
+    mq.save(db, db_jgz)
+    mq.convert_database(db_jgz, db_csv)
+    db.to_pickle(db_pkl, compress=True)
 
     sizes = (
         db_mqdb.stat().st_size,
         db_json.stat().st_size,
-        db_csv.stat().st_size,
+        db_jgz.stat().st_size,
     )
     db_reloaded = mq.load(db_mqdb)
+    db_from_jgz = mq.read_json(db_jgz, keep_benchmark_info=False)
     db_from_csv = mq.read_csv(db_csv)
 
+table_rows = (
+    len(db_reloaded.to_dataframe())
+    if importlib.util.find_spec("pandas") is not None
+    else len(db_reloaded.to_records())
+)
 print(
-    f"Reloaded records={len(db_reloaded)} (CSV={len(db_from_csv)}) | "
-    f"compressed .mqdb < .json: {sizes[0] < sizes[1]}"
+    f"Reloaded={len(db_reloaded)} (json.gz={len(db_from_jgz)}, "
+    f"CSV={len(db_from_csv)}, rows={table_rows}) | "
+    f".json.gz < .json: {sizes[2] < sizes[1]}"
 )
 print(
     "Hydrated T[SU(3)] fields:",

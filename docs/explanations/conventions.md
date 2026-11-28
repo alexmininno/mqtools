@@ -1,6 +1,6 @@
 # Lie Algebra, Dynkin Ordering & Grading Conventions
 
-Computational reproducibility across representation theory, nilpotent orbit geometry, and Hilbert series evaluation requires fixing unambiguous conventions for Cartan matrices, simple-root numbering, Kac marks, and conformal-dimension gradings. This page records the conventions enforced throughout `mqtools`.
+Computational reproducibility in representation theory, nilpotent orbit geometry, and Hilbert series evaluation requires fixing unambiguous conventions for Cartan matrices, simple-root numbering, Kac marks, and conformal-dimension gradings. This page records the conventions enforced throughout `mqtools`.
 
 ---
 
@@ -12,10 +12,10 @@ $$
 A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle = \frac{2(\alpha_i, \alpha_j)}{(\alpha_j, \alpha_j)}, \qquad \alpha_j^\vee = \frac{2\alpha_j}{(\alpha_j, \alpha_j)}. \tag{1}
 $$
 
-Two standard bilinear-form normalizations appear across representation and root-system routines:
+Two standard bilinear-form normalizations appear in representation and root-system routines:
 
 - **Short-root normalization** $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$: used by `RootSpace.D_int` and `casimir_invariant` when constructing the integer-symmetrized weight metric $G = A^{-1} D_{\text{int}}$.
-- **Long-root normalization** $(\alpha_{\text{long}}, \alpha_{\text{long}}) = 2$: used by `index_of` (so the integer Dynkin index satisfies $l(\text{adj}) = 2h^\vee$ across all simple series) and by 2D Euclidean root/weight plots (`plot_roots`, `plot_weights`).
+- **Long-root normalization** $(\alpha_{\text{long}}, \alpha_{\text{long}}) = 2$: used by `index_of` (so the integer Dynkin index satisfies $l(\text{adj}) = 2h^\vee$ for all simple series) and by 2D Euclidean root/weight plots (`plot_roots`, `plot_weights`).
 
 Under $(1)$, row $i$ of $A$ encodes the expansion of simple root $\alpha_i$ in the basis of fundamental weights $\varpi_1, \dots, \varpi_r$ as
 
@@ -106,7 +106,7 @@ $$
 
 Because the root sum is always an integer while the hypermultiplet weight sum carries a prefactor of $\frac{1}{2}$, $\Delta(\mathbf{m})$ is an integer ($\Delta(\mathbf{m}) \in \mathbb{Z}_{\ge 0}$) whenever $\sum_{i,w} |w(\mathbf{m})|$ is even---for instance, in balanced ADE quiver theories, pure orthosymplectic chains with even flavor ranks, and $T_\rho^\sigma[G]$ theories---whereas half-integer dimensions $\Delta(\mathbf{m}) \in \mathbb{Z} + \frac{1}{2}$ arise when odd-charged hypermultiplets are present (such as $\mathrm{SQED}(N_f)$ for odd $N_f$, ugly quivers with $\Delta(\mathbf{m}) = 1/2$ free hypermultiplets, or half-integer shifted magnetic flux cosets).
 
-Two grading conventions and a magnetic-lattice coset switch are supported across `mqtools`:
+Two grading conventions and a magnetic-lattice coset switch are supported in `mqtools`:
 
 1. **Conformal dimension grading (`double_charge=False`, default)**:
    The fugacity $t$ grades the conformal dimension $\Delta = J_{C/H}$ as follows:
@@ -117,7 +117,7 @@ Two grading conventions and a magnetic-lattice coset switch are supported across
 
    In this default grading, $\mathfrak{g}_F$ moment-map generators (spin-1 currents on $\mathcal{M}_C$ or meson bilinears $Q\tilde{Q}$ on $\mathcal{M}_H$) appear at linear order $t^1$, while free half-hypermultiplets and odd-flux monopoles with half-integer $\Delta$ appear with fractional powers $t^{1/2}, t^{3/2}, \dots$.
 2. **Doubled R-charge grading (`double_charge=True`)**:
-   Replacing $t \mapsto t^2$ grades operators by the integer $\mathrm{SU}(2)_{C/H}$ weight $2\Delta = 2J_{C/H} \in \mathbb{Z}_{\ge 0}$, yielding
+   Replacing $t \mapsto t^2$ grades operators by the integer $\mathrm{SU}(2)_{C/H}$ weight $2\Delta = 2J_{C/H} \in \mathbb{Z}_{\ge 0}$, giving
 
    $$
    \mathrm{HS}_{\text{doubled}}(t) = \sum_{\Delta \ge 0} \dim(\mathcal{H}_\Delta)\,t^{2\Delta}, \tag{7}

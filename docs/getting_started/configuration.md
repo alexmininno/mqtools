@@ -26,7 +26,7 @@ print(
 mqtools v0.8.0 | T[SU(2)] dim_CB: 1 | E6 rank: 6
 ```
 
-All `237` public Python symbols (`51` classes, comprising `50` domain classes plus `MqtoolsWarning`, `185` functions, and `EXCEPTIONAL_ORBITS`) together with all public methods and properties of the `50` domain classes are cataloged in [`docs/llms.txt`](../llms.txt).
+All `240` public Python symbols (`51` classes, comprising `50` domain classes plus `MqtoolsWarning`, `185` functions, and `4` constants: `EXCEPTIONAL_ORBITS`, `MQDB_FORMAT_VERSION`, `MQDB_MAGIC`, and `MQDB_SCHEMA`) together with all public methods and properties of the `50` domain classes are cataloged in [`docs/llms.txt`](../llms.txt).
 
 ---
 
@@ -65,7 +65,7 @@ Range slice: (x0, x1, x2)
 
 ## 3. Terminal & Jupyter Rich Display Protocols
 
-Core `mqtools` domain objects implement complementary display methods so that terminal scripts receive compact ASCII summaries while Jupyter notebooks render structured HTML tables or typeset LaTeX equations:
+Core `mqtools` domain objects implement complementary display methods so that terminal scripts receive compact ASCII summaries while Jupyter notebooks format structured HTML tables or typeset LaTeX equations:
 
 | Class | `repr(obj)` | `str(obj)` / `print(obj)` | Jupyter Rich Display |
 | :--- | :--- | :--- | :--- |
@@ -95,12 +95,12 @@ dim_CB = 3 | dim_HB = 3 | balance = Good (excess: {0:0, 1:0})
 
 ---
 
-## 4. Headless & Interactive Matplotlib Rendering
+## 4. Headless & Interactive Matplotlib Plotting
 
 Plotting functions such as `mq.plot_quiver`, `mq.plot_quivers`, `RootSpace.plot_roots`, `Representation.plot_weights`, and `HasseDiagram.plot` accept three output-control parameters:
 
 - `show` (`bool`, default `True`): Calls `plt.show()` when a standalone figure is created (`ax=None`). Under a non-interactive file backend (`MPLBACKEND=Agg`, `pdf`, `svg`), `mqtools` suppresses Matplotlib's non-interactive backend warning and closes the figure handle to prevent memory leaks during batch generation.
-- `filename` / `save_to` (`str | None`, default `None`): Saves the rendered figure to disk (supporting `.png`, `.pdf`, and `.svg`) with `bbox_inches="tight"` at resolution `dpi` (default `300`).
+- `filename` / `save_to` (`str | None`, default `None`): Saves the generated figure to disk (supporting `.png`, `.pdf`, and `.svg`) with `bbox_inches="tight"` at resolution `dpi` (default `300`).
 - `return_fig` (`bool`, default `False`): Returns the `matplotlib.figure.Figure` object for further customization.
 
 ```python
@@ -130,7 +130,7 @@ Figure: Figure | axes: 1
 
 Physical evaluators in `mqtools` validate whether a requested quantity is well-defined before returning a result. For example:
 
-- Evaluating the Higgs branch dimension `dim_hb(q)` or Hilbert series `hilbert_series_higgs_branch(q)` on a non-simply-laced quiver with non-unit charge attached to a non-abelian gauge node (such as $G_2^{(1)}$ or $F_4^{(1)}$), or on a quiver where naive complete Higgsing yields $n_H - n_V < 0$, returns `None` and emits an `MqtoolsWarning` explaining the physical obstruction.
+- Evaluating the Higgs branch dimension `dim_hb(q)` or Hilbert series `hilbert_series_higgs_branch(q)` on a non-simply-laced quiver with non-unit charge attached to a non-abelian gauge node (such as $G_2^{(1)}$ or $F_4^{(1)}$), or on a quiver where naive complete Higgsing gives $n_H - n_V < 0$, returns `None` and emits an `MqtoolsWarning` explaining the physical obstruction.
 - Evaluating a Coulomb branch Hilbert series on an `'Ugly'` ($\Delta_{\min} = 1/2$) or `'Bad'` ($\Delta_{\min} \le 0$) quiver emits an `MqtoolsWarning` noting the presence of free or non-conformal monopole operators.
 
 `MqtoolsWarning` is a subclass of Python's built-in `UserWarning` and can be controlled at three granularity levels without affecting return values (`None`, `SeriesResult`, etc.) or masking warnings from external libraries:

@@ -50,6 +50,7 @@ def _kleinian_matches_algebra(rk: int, algebra: str | list[str] | None) -> bool:
             if canonicalize_algebra(s) == target:
                 return True
         except ValueError:
+            # Custom non-Cartan slice tokens fail canonicalize_algebra
             continue
     return False
 

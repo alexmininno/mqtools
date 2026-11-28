@@ -82,7 +82,7 @@ mq.plot_dynkins(
 # %% [markdown]
 # ## 2. Coxeter Numbers, Physics Aliases, and Bourbaki Versus Slansky Indexing
 #
-# Summing the untwisted Kac marks and dual comarks yields the Coxeter number
+# Summing the untwisted Kac marks and dual comarks gives the Coxeter number
 # $h(\mathfrak{g})$ and dual Coxeter number $h^\vee(\mathfrak{g})$,
 # $$
 # h(\mathfrak{g}) = \sum_{i=0}^r a_i \, , \qquad
@@ -205,8 +205,9 @@ sym_a5_tw2  # noqa: B018
 # Under $\sigma$, $\mathfrak{g} = \bigoplus_{k=0}^{N-1} \mathfrak{g}_k$ splits
 # into $e^{2\pi i k / N}$ eigenspaces whose invariant subalgebra
 # $\mathfrak{g}^\sigma = \mathfrak{g}_0$ is obtained by deleting active nodes
-# $s_i > 0$ from $\mathfrak{g}^{(\ell)}$ (plus $m - |\mathcal{I}_0|$ abelian
-# $\mathfrak{u}(1)$ generators when $\ell = 1$). On $E_6$, this yields all four
+# $s_i > 0$ from $\mathfrak{g}^{(\ell)}$ (plus $m - |\mathcal{I}_0| =
+# |\{i : s_i > 0\}| - 1$ abelian $\mathfrak{u}(1)$ generators). On $E_6$, this
+# gives all four
 # compact symmetric-space involutions, while `faithful_only=False` appends the
 # trivial $\mathbb{Z}_2 \to 1$ morphism $\mathbf{s} = (2, 0, 0, 0, 0, 0, 0)$.
 
@@ -395,7 +396,7 @@ hom_e6  # noqa: B018
 # $$
 # Aligning quiver vertex indices to extended Cartan labels via
 # `hom.align_quiver(q_aff)` confirms exact agreement between (6) and the
-# wreathed monopole formula across all subgroup classes of $E_6^{(1)}$ (`S3`)
+# wreathed monopole formula for all subgroup classes of $E_6^{(1)}$ (`S3`)
 # and $D_5^{(1)}$ (`D4`).
 
 # %%

@@ -31,6 +31,8 @@ from .root_space import RootSpace
 
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from .anomalies import LiftingObstruction
     from .automorphisms import KacAutomorphism
 
@@ -369,9 +371,10 @@ class LieGroupCenter:
         self.rank: int = self.root_space.rank
         self._cartan: np.ndarray = self.root_space.cartan_matrix.copy()
 
-        u_mat, u_inv, s_mat, _ = _smith_normal_form_rect(self._cartan)
+        u_mat, u_inv, s_mat, v_mat = _smith_normal_form_rect(self._cartan)
         self._u: np.ndarray = u_mat
         self._u_inv: np.ndarray = u_inv
+        self._v: np.ndarray = v_mat
         self._diag: tuple[int, ...] = tuple(
             int(s_mat[i, i]) for i in range(self.rank)
         )
@@ -755,14 +758,13 @@ class LieGroupCenter:
             w_tup = tuple(converted)
 
         c_rep = np.array(self.coweight_representative(target), dtype=int)
-        # Solve A @ m_rat = c_rep via Smith form A = U^-1 S V^-1:
+        # Solve A @ m_rat = c_rep via cached Smith form A = U^-1 S V^-1:
         # w^T A^-1 c_rep = (w^T V) S^-1 (U c_rep).
-        _, _, s_mat, v_mat = _smith_normal_form_rect(self._cartan)
-        w_v = np.array(w_tup, dtype=int) @ v_mat
+        w_v = np.array(w_tup, dtype=int) @ self._v
         u_c = self._u @ c_rep
         total = Fraction(0, 1)
         for i in range(self.rank):
-            total += Fraction(int(w_v[i]) * int(u_c[i]), int(s_mat[i, i]))
+            total += Fraction(int(w_v[i]) * int(u_c[i]), self._diag[i])
         return total - math.floor(total)
 
     def generate_subgroup(
@@ -877,6 +879,69 @@ class LieGroupCenter:
             f"<td style='padding:2px 8px'>{self.elements}</td></tr>"
             "</table></div>"
         )
+
+    def in_bourbaki(self) -> LieGroupCenter:
+        """Return an equivalent `LieGroupCenter` in Bourbaki coweight order.
+
+        Returns:
+            LieGroupCenter: Instance with `slansky=False`.
+        """
+        if not self.slansky:
+            return self
+        return LieGroupCenter(self.algebra, slansky=False)
+
+    def in_slansky(self) -> LieGroupCenter:
+        """Return an equivalent `LieGroupCenter` in Slansky coweight order.
+
+        Returns:
+            LieGroupCenter: Instance with `slansky=True`.
+        """
+        if self.slansky:
+            return self
+        return LieGroupCenter(self.algebra, slansky=True)
+
+    def __eq__(self, other: object) -> bool:
+        """Compare two `LieGroupCenter` instances by canonical algebra.
+
+        Args:
+            other (object): Object to compare against.
+
+        Returns:
+            bool: True if both describe the center of the same Lie algebra.
+        """
+        if not isinstance(other, LieGroupCenter):
+            return False
+        return self.algebra == other.algebra
+
+    def __hash__(self) -> int:
+        """Return hash consistent with `__eq__`.
+
+        Returns:
+            int: Hash of `self.algebra`.
+        """
+        return hash(self.algebra)
+
+    def save(
+        self,
+        path: str | Path,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Path:
+        """Save this `LieGroupCenter` to disk in `.mqdb`, `.json`, or `.pkl`.
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
 
     def __repr__(self) -> str:
         """Return string representation of `LieGroupCenter`.
@@ -1620,7 +1685,7 @@ class GlobalLieGroup:
             slansky=use_sl,
         )
 
-    def _to_bourbaki(self) -> GlobalLieGroup:
+    def in_bourbaki(self) -> GlobalLieGroup:
         """Return an equivalent `GlobalLieGroup` in Bourbaki coweight order.
 
         Returns:
@@ -1628,18 +1693,25 @@ class GlobalLieGroup:
         """
         if not self.slansky:
             return self
-        cnt_b = LieGroupCenter(self.algebra, slansky=False)
-        quot_b = [
-            cnt_b.project_coweight(
-                self._convert_coweight_slansky(
-                    self.universal_cover_center.coweight_representative(z),
-                    from_slansky=True,
-                    to_slansky=False,
-                )
-            )
-            for z in self.quotient_subgroup
-        ]
-        return GlobalLieGroup(self.algebra, quot_b, slansky=False)
+        return GlobalLieGroup(self, slansky=False)
+
+    def in_slansky(self) -> GlobalLieGroup:
+        """Return an equivalent `GlobalLieGroup` in Slansky coweight order.
+
+        Returns:
+            GlobalLieGroup: Instance with `slansky=True`.
+        """
+        if self.slansky:
+            return self
+        return GlobalLieGroup(self, slansky=True)
+
+    def _to_bourbaki(self) -> GlobalLieGroup:
+        """Return an equivalent `GlobalLieGroup` in Bourbaki coweight order.
+
+        Returns:
+            GlobalLieGroup: Instance with `slansky=False`.
+        """
+        return self.in_bourbaki()
 
     def __eq__(self, other: object) -> bool:
         """Compare two `GlobalLieGroup` instances by algebra and quotient.
@@ -1924,10 +1996,10 @@ class GlobalLieGroup:
 
     def save(
         self,
-        path: Any,
+        path: str | Path,
         format: str | None = None,
         **kwargs: Any,
-    ) -> Any:
+    ) -> Path:
         """Save this `GlobalLieGroup` to disk in `.mqdb`, `.json`, or `.pkl`.
 
         Args:

@@ -774,6 +774,7 @@ class HasseDiagram(BaseDiagram):
                         )
                         root_to_u_labels.append(kp_lbls[0])
                 except (nx.NetworkXNoPath, nx.NodeNotFound):
+                    # Node u is reached via an earlier quotient jump, not KP
                     try:
                         path_to_u = nx.shortest_path(self.graph, main_root, u)
                         root_to_u_labels = []
@@ -788,6 +789,7 @@ class HasseDiagram(BaseDiagram):
                             )
                             root_to_u_labels.append(step_lbls[0])
                     except (nx.NetworkXNoPath, nx.NodeNotFound):
+                        # Disconnected node u has no path from main_root
                         root_to_u_labels = []
 
                 if v in trunk_dag and trunk_dag.out_degree(v) > 0:
@@ -817,6 +819,7 @@ class HasseDiagram(BaseDiagram):
                     key = f"Quotient Jump: {branch_name} (Q{u} -> Q{v})"
                     spines[key] = root_to_u_labels + [branch_name] + tail_labels
             except nx.NetworkXUnfeasible:
+                # Skip spine extraction if cyclic transitions violate DAG order
                 continue
 
         return spines

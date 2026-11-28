@@ -7,7 +7,7 @@
 # V_{\text{flavor}}, E)$ represents gauge algebras as circular vertices, flavor
 # symmetries as square framing boxes, and bifundamental or higher-charge matter
 # as weighted edges and self-loops. Beyond individual quiver layouts and
-# publication TikZ exports, `mqtools` constructs and renders two distinct
+# publication TikZ exports, `mqtools` constructs and plots two distinct
 # directed acyclic graphs from a parent quiver $Q_0$: `HasseDiagram` stratifies
 # the Coulomb-branch symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q_0)$
 # of a fixed theory, whereas `DeformerDiagram` maps out Higgs-branch-preserving
@@ -175,7 +175,7 @@ os_chain  # noqa: B018
 # \dim_{\mathbb{H}}\overline{\mathcal{O}}_{[6]} = 15 \, , \qquad
 # \bigl|\mathcal{P}(6)\bigr| = 11 \, , \tag{2}
 # $$
-# exhibiting incomparable diamond bifurcations at $\dim_{\mathbb{H}} = 12$
+# with incomparable diamond bifurcations at $\dim_{\mathbb{H}} = 12$
 # ($[4, 1^2]$ versus $[3, 3]$) and $\dim_{\mathbb{H}} = 9$ ($[3, 1^3]$ versus
 # $[2^3]$).
 
@@ -293,7 +293,7 @@ e6_min_orb  # noqa: B018
 #
 # Unlike `HasseDiagram`, `q.deformation_diagram(...)` (`DeformerDiagram`) maps
 # single-step scaled Dynkin deformations $Q \to Q'$ governed by `QuiverDeformer`
-# across connected `"Good"` non-scaled-affine daughters satisfying
+# over connected `"Good"` non-scaled-affine daughters satisfying
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_H(Q') = \dim_{\mathbb{H}}\mathcal{M}_H(Q_0) \, ,
 # \qquad

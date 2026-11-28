@@ -209,7 +209,11 @@ def _resolve_dynkin_input(
                 f"Explicit twist={twist} conflicts with "
                 f"KacAutomorphism.twist={algebra.twist}."
             )
-        use_slansky = algebra.slansky if slansky is None else bool(slansky)
+        use_slansky = (
+            False
+            if algebra.twist > 1
+            else (algebra.slansky if slansky is None else bool(slansky))
+        )
         kac_w = algebra.kac_labels
         if use_slansky != algebra.slansky and algebra.twist == 1:
             fin_conv = (
@@ -224,7 +228,11 @@ def _resolve_dynkin_input(
 
     if isinstance(algebra, Representation):
         rs = algebra.root_space
-        use_slansky = rs.slansky if slansky is None else bool(slansky)
+        use_slansky = (
+            False
+            if (is_affine and eff_twist > 1)
+            else (rs.slansky if slansky is None else bool(slansky))
+        )
         hw = tuple(int(v) for v in algebra.highest_weight)
         if use_slansky != rs.slansky:
             hw = (
@@ -253,7 +261,11 @@ def _resolve_dynkin_input(
                 "plot_dynkin(algebra, weights=...) instead."
             )
         hw_sl = bool(getattr(algebra, "_slansky", False))
-        use_slansky = hw_sl if slansky is None else bool(slansky)
+        use_slansky = (
+            False
+            if (is_affine and eff_twist > 1)
+            else (hw_sl if slansky is None else bool(slansky))
+        )
         hw = _flatten_weight_if_nested(algebra)
         if use_slansky != hw_sl:
             hw = (
@@ -278,7 +290,11 @@ def _resolve_dynkin_input(
         )
 
     if isinstance(algebra, NilpotentOrbit):
-        use_slansky = bool(slansky) if slansky is not None else False
+        use_slansky = (
+            False
+            if (is_affine and eff_twist > 1)
+            else (bool(slansky) if slansky is not None else False)
+        )
         w_dyn = tuple(
             int(v) for v in algebra.weighted_dynkin_diagram(slansky=use_slansky)
         )
@@ -294,7 +310,11 @@ def _resolve_dynkin_input(
         )
 
     if isinstance(algebra, RootSpace):
-        use_slansky = algebra.slansky if slansky is None else bool(slansky)
+        use_slansky = (
+            False
+            if (is_affine and eff_twist > 1)
+            else (algebra.slansky if slansky is None else bool(slansky))
+        )
         eff_w = tuple(int(v) for v in weights) if weights is not None else None
         return (
             algebra.algebra,

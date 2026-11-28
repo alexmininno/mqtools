@@ -1,6 +1,6 @@
 # 07. Wreathing & Discrete Quotients
 
-When a [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$ exhibits a diagram automorphism group $\mathrm{Aut}(Q)$, gauging any subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ defines a wreathed quiver gauge theory with semidirect-product gauge group $\left(\prod_{i} G_i\right) \rtimes \Gamma$. `mqtools` evaluates wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions on both the Coulomb branch (via the Bourget--Grimminger--Hanany--Kalveks--Sperling--Zhong fixed-point monopole formula) and the Higgs branch (via twisted Molien--Weyl contour integrals over folded cycle orbits).
+When a [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$ has a diagram automorphism group $\mathrm{Aut}(Q)$, gauging any subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ defines a wreathed quiver gauge theory with semidirect-product gauge group $\left(\prod_{i} G_i\right) \rtimes \Gamma$. `mqtools` evaluates wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions on both the Coulomb branch (via the Bourget--Grimminger--Hanany--Kalveks--Sperling--Zhong fixed-point monopole formula) and the Higgs branch (via twisted Molien--Weyl contour integrals over folded cycle orbits); for node-internal `discrete_gauging` ($\mathbb{Z}_2^{\mathcal{C}}$ charge conjugation and flavor reflections) and linear determinant `lattice_constraints`, see [Guide 16](16_exotic_gauge_groups.md).
 
 ---
 
@@ -58,10 +58,12 @@ Total Z2 subgroups in Aut(D4^(1)): 9
 For a subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, the wreathed Coulomb branch Hilbert series averages over the $\gamma$-fixed magnetic flux sublattices $(\Lambda_w^\vee)^\gamma$ according to
 
 $$
-\mathrm{HS}_{\mathcal{C}}\!\big(Q \rtimes \Gamma;\, t, \mathbf{z}\big) = \frac{1}{\lvert \Gamma \rvert} \sum_{\gamma \in \Gamma} \sum_{\mathbf{m} \in (\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma} P_{G}^{(\gamma)}(\mathbf{m}; t)\, t^{\Delta(\mathbf{m})} \prod_{i} z_i^{\sum_a m_{i,a}} \, . \tag{1}
+\mathrm{HS}_{\mathcal{C}}\!\big(Q \rtimes \Gamma;\, t, \mathbf{z}\big) = \frac{1}{\lvert \Gamma \rvert} \sum_{\gamma \in \Gamma} \sum_{\mathbf{m} \in (\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma} t^{\Delta(\mathbf{m})} \prod_{c \in \mathcal{C}_{\text{gauge}}(\gamma)} (-1)^{\delta_{L_c, 2}\, w_{\text{cut}}(c)\sum_a m_{c,a}}\, P_{G_c}\!\big(\mathbf{m}_c; t^{L_c}\big)\, z_{\min(c)}^{L_c \sum_a m_{c,a}} \, , \tag{1}
 $$
 
-### 2.1 Equivalence Across the Four Wreathing Dispatchers
+where $L_c = \lvert c \rvert$ is the length of the gauge vertex cycle $c$ and $w_{\text{cut}}(c) = \sum_{\{u, v\} \subset c,\, \gamma(u)=v} w_{uv}\,\lvert q_u \rvert$ counts intra-orbit edges transposed inside a $2$-cycle $c$.
+
+### 2.1 Equivalence Among the Four Wreathing Dispatchers
 
 Wreathed evaluations can be invoked through [`Quiver`](../reference/quiver.md#mqtools.Quiver) methods (`q.wreathed_hs`, `q.coulomb_hs(..., wreathed=True)`, `q.higgs_hs(..., wreathed=True)`) or top-level functions ([`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed), and [`hilbert_series_higgs_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch_wreathed)), all returning identical [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) instances.
 
@@ -111,7 +113,7 @@ Double transposition (0 1)(3 4): 1 + 16*t + 160*t**2
 
 ### 3.1 Affine $\hat{E}_6$ Under $\{1, S_2, \mathbb{Z}_3, S_3\}$
 
-On the affine $\hat{E}_6$ star quiver—whose unwreathed Coulomb branch is $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{e}_6)$ of complex dimension $22$ with $78 = \dim \mathfrak{e}_6$ generators at $\mathcal{O}(t)$—the central $\mathfrak{u}(3)$ node (`#2`) is fixed by all permutations of the three length-$2$ legs, reducing the spin-$1$ dimension along $78 \to 52 \to 30 \to 28$ across $\{1, S_2, \mathbb{Z}_3, S_3\}$.
+On the affine $\hat{E}_6$ star quiver—whose unwreathed Coulomb branch is $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{e}_6)$ of complex dimension $22$ with $78 = \dim \mathfrak{e}_6$ generators at $\mathcal{O}(t)$—the central $\mathfrak{u}(3)$ node (`#2`) is fixed by all permutations of the three length-$2$ legs, reducing the spin-$1$ dimension along $78 \to 52 \to 30 \to 28$ for $\{1, S_2, \mathbb{Z}_3, S_3\}$.
 
 ```python
 import mqtools as mq
@@ -231,9 +233,11 @@ $$
 \mathcal{M}_H(Q_\Gamma \rtimes H) = \big(\mathbb{C}^2 / \Gamma\big) / H \cong \mathbb{C}^2 / (\Gamma \rtimes H) \, . \tag{2}
 $$
 
+In each $\gamma$-twisted Higgs sector, gauge cycles $c$ enter the $F$-term numerator at $t^{\lvert c \rvert}$, whereas each matter edge orbit $\mathcal{O}$ enters the hypermultiplet denominator at $t^{\ell_{\mathcal{O}}/2}$, with $\ell_{\mathcal{O}} = \ell_{\text{undir}}$ for orientation-preserving undirected edge orbits and $\ell_{\mathcal{O}} = 2\ell_{\text{undir}}$ when $\gamma^{\ell_{\text{undir}}}$ flips an undirected edge's endpoints (`u <-> v`, squaring to a $2\ell_{\text{undir}}$-cycle on the chiral half-hypermultiplets $(Q, \tilde{Q})$). Passing `discrete_gauging` alongside `wreathed_hs` averages over the combined semidirect product $G \rtimes (\mathbb{Z}_2^{\mathcal{C}} \rtimes \Gamma)$ (see [Guide 16](16_exotic_gauge_groups.md)).
+
 ### 5.1 Folding $\hat{E}_6$ to the $E_7$ Kleinian Singularity ($\mathrm{BT} \rtimes \mathbb{Z}_2 \cong \mathrm{BO}$)
 
-The affine $\hat{E}_6$ quiver has Higgs branch $\mathcal{M}_H(\hat{E}_6) = \mathbb{C}^2 / \mathrm{BT}$ ($\lvert \mathrm{BT} \rvert = 24$). Wreathing its Higgs branch by the $\mathbb{Z}_2$ leg swap `"S2"` extends $\mathrm{BT}$ to the binary octahedral group $\mathrm{BO} = \mathrm{BT} \rtimes \mathbb{Z}_2$ of order $48$, yielding the $E_7$ Kleinian singularity $\mathbb{C}^2 / \mathrm{BO}$.
+The affine $\hat{E}_6$ quiver has Higgs branch $\mathcal{M}_H(\hat{E}_6) = \mathbb{C}^2 / \mathrm{BT}$ ($\lvert \mathrm{BT} \rvert = 24$). Wreathing its Higgs branch by the $\mathbb{Z}_2$ leg swap `"S2"` extends $\mathrm{BT}$ to the binary octahedral group $\mathrm{BO} = \mathrm{BT} \rtimes \mathbb{Z}_2$ of order $48$, giving the $E_7$ Kleinian singularity $\mathbb{C}^2 / \mathrm{BO}$.
 
 ```python
 import mqtools as mq

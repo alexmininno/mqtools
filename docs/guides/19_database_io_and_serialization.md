@@ -1,12 +1,12 @@
 # 19. Universal `.mqdb` Serialization & `QuiverDatabase` Workflows
 
-`mqtools` serializes and reconstructs arbitrary [`Quiver`](../reference/quiver.md#mqtools.Quiver), [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult), diagram, Lie-algebraic, and catalog objects across `.mqdb`, `.json`, `.csv`, and `.pkl` files, while [`QuiverRecord`](../reference/core.md#mqtools.QuiverRecord) and [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) manage multi-branch moduli-space catalogs and literature provenance (see [`tutorials/19_database_io_and_serialization.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/19_database_io_and_serialization.py)).
+`mqtools` serializes and reconstructs arbitrary [`Quiver`](../reference/quiver.md#mqtools.Quiver), [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult), diagram, Lie-algebraic, and catalog objects in `.mqdb`, `.json` / `.json.gz`, `.csv`, and `.pkl` / `.pkl.gz` files, while [`QuiverRecord`](../reference/core.md#mqtools.QuiverRecord) and [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) manage multi-branch moduli-space catalogs and literature provenance (see [`tutorials/19_database_io_and_serialization.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/19_database_io_and_serialization.py)).
 
 ---
 
 ## 1. Universal `hs_kwargs` & the `.mqdb` Container Format
 
-The native binary `.mqdb` container begins with the $6$-byte magic header `b"MQDB\x01\n"` followed by a level-6 gzip-compressed UTF-8 JSON envelope (`"format_version": "2.0"`, `"mqtools_version"`), achieving $5\times\text{--}12\times$ smaller file sizes than pretty-printed JSON without arbitrary `pickle` code execution. Every [`Quiver`](../reference/quiver.md#mqtools.Quiver) (and [`CoreQuiver`](../reference/core.md#mqtools.CoreQuiver)) also stores a persistent `hs_kwargs` dictionary (`refined`, `unrefine_nodes`, `fugacities`, `group`, `subgroup`, `generators`, `wreathed`, `max_flux`, `decoupling_node`, `double_charge`, `half_integer`, `ungauge_mode`, `lattice_constraints`, `discrete_gauging`, `slansky`), merged with call-site arguments according to
+The native binary `.mqdb` container begins with the $6$-byte magic header [`mq.MQDB_MAGIC`](../reference/core.md#mqtools.MQDB_MAGIC) (`b"MQDB\x01\n"`) followed by a level-6 gzip-compressed UTF-8 JSON envelope tagged with [`mq.MQDB_FORMAT_VERSION`](../reference/core.md#mqtools.MQDB_FORMAT_VERSION) (`"2.0"`), [`mq.MQDB_SCHEMA`](../reference/core.md#mqtools.MQDB_SCHEMA) (`"mqtools_database"` on `QuiverDatabase` archives), and `"mqtools_version"`, achieving $5\times\text{--}12\times$ smaller file sizes than pretty-printed JSON without arbitrary `pickle` code execution. Every [`Quiver`](../reference/quiver.md#mqtools.Quiver) (and [`CoreQuiver`](../reference/core.md#mqtools.CoreQuiver)) also stores a persistent `hs_kwargs` dictionary (`refined`, `unrefine_nodes`, `fugacities`, `group`, `subgroup`, `generators`, `wreathed`, `max_flux`, `decoupling_node`, `double_charge`, `half_integer`, `ungauge_mode`, `lattice_constraints`, `discrete_gauging`, `slansky`), merged with call-site arguments according to
 
 $$
 \text{effective\_kwargs} = \texttt{quiver.hs\_kwargs} \cup \texttt{call\_kwargs} \, , \tag{1}
@@ -35,11 +35,12 @@ Refined Higgs HS  : 1 + (yf1_1**2 + 1 + yf1_1**(-2))*t + (yf1_1**4 + yf1_1**2 + 
 Unrefined override: 1 + 3*t + 5*t**2
 ```
 
-### 1.2 Persisting Wreathed `hs_kwargs` Across `.mqdb` Save & Load
+### 1.2 Persisting Wreathed `hs_kwargs` with `.mqdb` Save & Load
 
-Saving a [`Quiver`](../reference/quiver.md#mqtools.Quiver) with `q.save("q_wreathed.mqdb")` writes the `b"MQDB\x01\n"` binary container and preserves `hs_kwargs` upon hydration with [`load`](../reference/core.md#mqtools.load), so subsequent calls to `wreathed_hs` inherit the wreathing subgroup without repeating `group="S2"`.
+Saving a [`Quiver`](../reference/quiver.md#mqtools.Quiver) with `q.save(...)` writes the [`mq.MQDB_MAGIC`](../reference/core.md#mqtools.MQDB_MAGIC) (`b"MQDB\x01\n"`) binary container and preserves `hs_kwargs` upon hydration with [`load`](../reference/core.md#mqtools.load), so subsequent calls to `wreathed_hs` inherit the wreathing subgroup without repeating `group="S2"`.
 
 ```python
+import tempfile
 from pathlib import Path
 import mqtools as mq
 
@@ -48,15 +49,17 @@ q_wr = mq.Quiver(
     [(0, 1, 1), (0, 2, 1)],
     hs_kwargs={"group": "S2"},
 )
-q_wr.save("q_wreathed.mqdb")
-magic = Path("q_wreathed.mqdb").read_bytes()[:6]
-q_loaded = mq.load("q_wreathed.mqdb")
-print("Magic header    :", magic, "| hs_kwargs:", q_loaded.hs_kwargs)
+with tempfile.TemporaryDirectory() as tmpdir:
+    out_p = Path(tmpdir) / "q_wreathed.mqdb"
+    q_wr.save(out_p)
+    magic = out_p.read_bytes()[: len(mq.MQDB_MAGIC)]
+    q_loaded = mq.load(out_p)
+print("Magic matches   :", magic == mq.MQDB_MAGIC, "| hs_kwargs:", q_loaded.hs_kwargs)
 print("Wreathed Higgs  :", q_loaded.wreathed_hs(branch="higgs", order=3))
 ```
 
 ```text
-Magic header    : b'MQDB\x01\n' | hs_kwargs: {'group': 'S2'}
+Magic matches   : True | hs_kwargs: {'group': 'S2'}
 Wreathed Higgs  : 1 + t + 3*t**2 + 3*t**3
 ```
 
@@ -170,9 +173,9 @@ QuiverDatabase (3 records)
    2  so4_usp4                          SO(4)-[USp(4)]                  2  OK
 ```
 
-### 3.2 Filtering, Deduplicating & Re-Evaluating `QuiverRecord` Entries
+### 3.2 Filtering, Deduplicating (`occurrences`) & Benchmark Metadata Controls
 
-Records support string `id` lookup (`db["tsu3"]`), on-demand branch evaluation via `rec.compute_hs(...)`, metadata queries via `db.filter(...)`, and isomorphism-aware deduplication via `db.unique(by="quiver")`, which keeps isomorphic graphs distinct whenever their bound `hs_kwargs` differ.
+Records support string `id` lookup (`db["tsu3"]`), on-demand branch evaluation via `rec.compute_hs(...)`, metadata queries via `db.filter(...)`, and isomorphism-aware deduplication via `db.unique(by="quiver")`. Whenever duplicate entries collapse, `db.unique()` records `"occurrence_count"`, `"occurrence_ids"`, and `"occurrences"` (`[{"id": ..., "arxiv": ..., "paper": ...}, ...]`) in `record.metadata`. During ingestion, `keep_benchmark_info=False` (default on `load`, `read_mqdb`, `read_json`, and `QuiverDatabase`) strips internal benchmark clutter keys (`elapsed_ms`, `matches_database_v1`, `literature_coefficients`), whereas `keep_benchmark_info=True` retains them.
 
 ```python
 import mqtools as mq
@@ -180,42 +183,52 @@ import mqtools as mq
 db = mq.QuiverDatabase()
 q1 = mq.Quiver("SO(4)-[USp(4)]", hs_kwargs={"half_integer": False})
 q2 = mq.Quiver("SO(4)-[USp(4)]", hs_kwargs={"half_integer": True})
-db.add(mq.t_su(3), id="tsu3", algebra="A2", category="nilpotent_orbit")
+db.add(mq.t_su(3), id="tsu3", arxiv="1106.4030", algebra="A2", category="nilpotent_orbit")
 db.add(q1, id="so4_int", algebra="SO")
 db.add(q2, id="so4_spin", algebra="SO")
-db.add(mq.t_su(3), id="tsu3_dup", algebra="A2", category="nilpotent_orbit")
+db.add(mq.t_su(3), id="tsu3_dup", arxiv="1309.2657", algebra="A2", category="nilpotent_orbit")
+dedup = db.unique(by="quiver")
 print("Recomputed T[SU(3)] HB:", db["tsu3"].compute_hs(order=2, branch="higgs"))
-print("SO filter count       :", len(db.filter(algebra="SO")))
-print("Unique by quiver+kw   :", db.unique(by="quiver").ids())
+print("Unique by quiver+kw   :", dedup.ids())
+print("Collapsed occurrences :", dedup["tsu3"].metadata["occurrences"])
 ```
 
 ```text
 Recomputed T[SU(3)] HB: 1 + 8*t + 35*t**2
-SO filter count       : 2
 Unique by quiver+kw   : ['tsu3', 'so4_int', 'so4_spin']
+Collapsed occurrences : [{'id': 'tsu3', 'arxiv': '1106.4030', 'paper': {'arxiv': '1106.4030'}}, {'id': 'tsu3_dup', 'arxiv': '1309.2657', 'paper': {'arxiv': '1309.2657'}}]
 ```
 
-### 3.3 Lossless Format Conversion Across `.mqdb`, `.json`, `.csv` & `.pkl`
+### 3.3 Lossless Format Conversion, `.json.gz` / `.pkl.gz` & `to_dataframe()`
 
-[`convert_database`](../reference/core.md#mqtools.convert_database) and [`read_csv`](../reference/core.md#mqtools.read_csv) convert a [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) across `.mqdb`, `.json`, `.csv`, and `.pkl` formats, pairing human-readable flat CSV summary columns with `record_json` and `db_metadata_json` columns so [`Quiver`](../reference/quiver.md#mqtools.Quiver) topologies, multi-branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions, diagrams, and catalog metadata round-trip without loss.
+[`convert_database`](../reference/core.md#mqtools.convert_database), [`save`](../reference/core.md#mqtools.save), [`load`](../reference/core.md#mqtools.load), [`read_json`](../reference/core.md#mqtools.read_json), and [`read_csv`](../reference/core.md#mqtools.read_csv) convert a [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) between `.mqdb`, `.json` (including transparent gzip `.json.gz`), `.csv`, and `.pkl` / `.pkl.gz` formats, while [`db.to_dataframe()`](../reference/core.md#mqtools.QuiverDatabase.to_dataframe) materializes a `pandas.DataFrame` when the optional `mqtools[dataframe]` (`pandas`) extra is installed.
 
 ```python
+import importlib.util
+import tempfile
+from pathlib import Path
 import mqtools as mq
 
 db = mq.QuiverDatabase()
 q_tsu3 = mq.t_su(3)
 db.add(q_tsu3, id="tsu3", coulomb_hs=q_tsu3.coulomb_hs(3), order=3)
-db.save("catalog.mqdb")
-mq.convert_database("catalog.mqdb", "catalog.json")
-mq.convert_database("catalog.json", "catalog.csv")
-db_csv = mq.read_csv("catalog.csv")
-print("CSV round-trip records:", len(db_csv), "| IDs:", db_csv.ids())
-print("Hydrated Coulomb HS   :", db_csv["tsu3"].coulomb_hs)
+with tempfile.TemporaryDirectory() as tmpdir:
+    p_mqdb = Path(tmpdir) / "catalog.mqdb"
+    p_jgz = Path(tmpdir) / "catalog.json.gz"
+    p_csv = Path(tmpdir) / "catalog.csv"
+    db.save(p_mqdb)
+    mq.save(db, p_jgz)
+    mq.convert_database(p_jgz, p_csv)
+    db_csv = mq.read_csv(p_csv)
+    gz_ok = p_jgz.read_bytes()[:2] == b"\x1f\x8b"
+row_cnt = len(db.to_dataframe()) if importlib.util.find_spec("pandas") else len(db.to_records())
+print("Gzip JSON + CSV round-trip:", gz_ok, "| IDs:", db_csv.ids(), "| rows:", row_cnt)
+print("Hydrated Coulomb HS       :", db_csv["tsu3"].coulomb_hs)
 ```
 
 ```text
-CSV round-trip records: 1 | IDs: ['tsu3']
-Hydrated Coulomb HS   : 1 + 8*t + 35*t**2 + 111*t**3
+Gzip JSON + CSV round-trip: True | IDs: ['tsu3'] | rows: 1
+Hydrated Coulomb HS       : 1 + 8*t + 35*t**2 + 111*t**3
 ```
 
 ---

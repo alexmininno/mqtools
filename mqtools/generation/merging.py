@@ -14,6 +14,7 @@ from ..quiver import Quiver, QuiverNode
 from .t_rho_sigma import (
     OrthoGlobalFormSpec,
     _expand_ortho_gf_schedule,
+    _validate_partition,
     t_so_even,
     t_so_odd,
     t_su,
@@ -387,6 +388,13 @@ class TRhoSigmaMerger:
             "SO_odd": t_so_odd,
             "USp_prime": t_usp_prime,
         }
+        part_alg_map = {
+            "U": "A",
+            "SO_even": "D",
+            "USp": "B",
+            "SO_odd": "C",
+            "USp_prime": "C",
+        }
         flavor_alg = flavor_alg_map[central_key]
         tail_func = tail_func_map[central_key]
 
@@ -550,6 +558,14 @@ class TRhoSigmaMerger:
 
             if getattr(sub_q, "graph_type", "A") == "OS":
                 has_os_subquiver = True
+
+            if not is_prebuilt_q and sub_q.n == 0:
+                _validate_partition(
+                    [int(x) for x in item],
+                    algebra=part_alg_map[central_key],
+                    name="rho",
+                )
+                continue
 
             sub_node_ids = sorted(sub_q.graph.nodes())
             flavor_node_ids = [

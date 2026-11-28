@@ -1,7 +1,10 @@
-"""General utility routines for sorting and formatting algebra labels.
+"""Symbolic, DSL parsing, color/TikZ export, and warning utilities.
 
-Provides canonical sorting functions for classical and exceptional Lie algebra
-series according to standard classification precedence.
+Provides SymPy variable constructors (`symbols`, `var`), Cartan algebra label
+sorting (`sort_algebra_labels`) and partition transposition (`dual_partition`),
+quiver string DSL parsing and ASCII/HTML/LaTeX/TikZ formatters (`to_tikz`,
+`tikz_preamble`), `xcolor`/RGB color normalization, and `MqtoolsWarning`
+diagnostic controls (`set_warnings`, `mute_warnings`).
 """
 
 import contextvars
@@ -594,20 +597,28 @@ def _format_quiver_repr(quiver: Any) -> str:
             edge_tokens.append(f"{u}-{v}" if w == 1 else f"{u}-{v}({w})")
     edges_str = ", ".join(edge_tokens)
     fh = int(getattr(quiver, "free_hypers", 0))
-    fh_part = f"free_hypers={fh}, " if fh > 0 else ""
-    try:
-        from . import physics
-
-        dim_c = int(quiver.dim_cb)
-        dim_h = physics.dim_hb(quiver, warn=False)
-        balance = quiver.classify_quiver()
-        return (
-            f"Quiver(nodes=[{node_str}], edges=[{edges_str}], {fh_part}"
-            f"dim_cb={dim_c}, dim_hb={dim_h}, balance={balance!r})"
-        )
-    except (ValueError, TypeError, AttributeError):
+    if not hasattr(quiver, "dim_cb"):
         fh_tail = f", free_hypers={fh}" if fh > 0 else ""
-        return f"Quiver(nodes=[{node_str}], edges=[{edges_str}]{fh_tail})"
+        return (
+            f"{type(quiver).__name__}("
+            f"nodes=[{node_str}], edges=[{edges_str}]{fh_tail})"
+        )
+    from . import physics
+
+    fh_part = f"free_hypers={fh}, " if fh > 0 else ""
+    dim_c = int(quiver.dim_cb)
+    balance = quiver.classify_quiver()
+    try:
+        dim_h_val: Any = physics.dim_hb(quiver, warn=False)
+    except ValueError:
+        # Witten-anomalous orthosymplectic quivers with an odd number of
+        # half-hypermultiplets raise ValueError in physics.dim_hb; report
+        # 'anomalous' while keeping dim_cb and balance intact.
+        dim_h_val = "anomalous"
+    return (
+        f"Quiver(nodes=[{node_str}], edges=[{edges_str}], {fh_part}"
+        f"dim_cb={dim_c}, dim_hb={dim_h_val!r}, balance={balance!r})"
+    )
 
 
 def _try_format_framed_gauge_path(
@@ -822,20 +833,26 @@ def _format_quiver_str(quiver: Any) -> str:
         noun = "free hyper" if fh == 1 else "free hypers"
         diagram_line = f"{diagram_line} + {fh} {noun}"
 
-    exc_str = ", ".join(f"{i}:{e}" for i, e in quiver.excess.items())
-    try:
-        from . import physics
+    if not hasattr(quiver, "dim_cb"):
+        return diagram_line
 
-        dim_c = int(quiver.dim_cb)
+    from . import physics
+
+    exc_str = ", ".join(f"{i}:{e}" for i, e in quiver.excess.items())
+    dim_c = int(quiver.dim_cb)
+    bal = quiver.classify_quiver()
+    try:
         dim_h = physics.dim_hb(quiver, warn=False)
         dim_h_str = "N/A" if dim_h is None else str(dim_h)
-        bal = quiver.classify_quiver()
-        meta = (
-            f"dim_CB = {dim_c} | dim_HB = {dim_h_str} | "
-            f"balance = {bal} (excess: {{{exc_str}}})"
-        )
-    except (ValueError, TypeError, AttributeError):
-        meta = f"excess: {{{exc_str}}}"
+    except ValueError:
+        # Witten-anomalous orthosymplectic quivers with an odd number of
+        # half-hypermultiplets raise ValueError in physics.dim_hb; display
+        # 'anomalous' while preserving dim_CB, balance, and node excesses.
+        dim_h_str = "anomalous"
+    meta = (
+        f"dim_CB = {dim_c} | dim_HB = {dim_h_str} | "
+        f"balance = {bal} (excess: {{{exc_str}}})"
+    )
 
     return f"{diagram_line}\n{meta}"
 
@@ -1143,24 +1160,28 @@ def _format_quiver_html(quiver: Any) -> str:
         )
     fh = int(getattr(quiver, "free_hypers", 0))
     fh_html = f", + {fh} free hyper{'s' if fh != 1 else ''}" if fh > 0 else ""
-    try:
-        from . import physics
-
+    if not hasattr(quiver, "dim_cb"):
+        header = (
+            f"<div><strong>{type(quiver).__name__}</strong> ({quiver.n} nodes, "
+            f"{len(quiver.edges)} edges{fh_html})</div>"
+        )
+    else:
         dim_c = int(quiver.dim_cb)
-        dim_h = physics.dim_hb(quiver, warn=False)
-        dim_h_str = "N/A" if dim_h is None else str(dim_h)
         bal = quiver.classify_quiver()
+        try:
+            dim_h = physics.dim_hb(quiver, warn=False)
+            dim_h_str = "N/A" if dim_h is None else str(dim_h)
+        except ValueError:
+            # Witten-anomalous half-hypermultiplet counts raise ValueError in
+            # physics.dim_hb; display dim_HB = anomalous while preserving
+            # dim_CB and balance in notebook HTML summaries.
+            dim_h_str = "anomalous"
         header = (
             f"<div><strong>Quiver</strong> ({quiver.n} nodes, "
             f"{len(quiver.edges)} edges{fh_html}) &mdash; "
             f"<code>dim_CB = {dim_c}</code>, "
             f"<code>dim_HB = {dim_h_str}</code>, "
             f"balance: <strong>{bal}</strong></div>"
-        )
-    except (ValueError, TypeError, AttributeError):
-        header = (
-            f"<div><strong>Quiver</strong> ({quiver.n} nodes, "
-            f"{len(quiver.edges)} edges{fh_html})</div>"
         )
 
     table = (
@@ -1817,7 +1838,10 @@ def _normalize_color_dict_key(key: Any) -> int | str:
 
     Args:
         key (Any): Integer node index or string selector (`"U"`, `"SU"`,
-            `"U/SU"`, `"SO"`, `"USp"`, `"gauge"`, `"flavor"`, `"default"`).
+            `"U/SU"`, `"SO"`, `"O"`, `"O+"`, `"O-"`, `"Spin"`, `"Pin"`,
+            `"Pin+"`, `"Pin-"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`, `"E6_Ad"`,
+            `"E7"`, `"E7_Ad"`, `"Ad"`, `"E8"`, `"gauge"`, `"flavor"`,
+            `"default"`, or `"all"`).
 
     Returns:
         int | str: Normalized integer node index or canonical selector tag.
@@ -1834,8 +1858,10 @@ def _normalize_color_dict_key(key: Any) -> int | str:
             return norm
         raise ValueError(
             f"Unrecognized node_color dictionary key {key!r}. Expected an "
-            "integer node index or one of 'U', 'SU', 'U/SU', 'SO', 'USp', "
-            "'gauge', 'flavor', 'default'."
+            "integer node index or one of 'U', 'SU', 'U/SU', 'SO', 'O', "
+            "'O+', 'O-', 'Spin', 'Pin', 'Pin+', 'Pin-', 'USp', 'G2', 'F4', "
+            "'E6', 'E6_Ad', 'E7', 'E7_Ad', 'Ad', 'E8', 'gauge', 'flavor', "
+            "'default', or 'all'."
         )
     raise TypeError(
         f"Unsupported node_color dictionary key {key!r}; expected int or str."
@@ -1963,16 +1989,17 @@ def _export_quiver_tikz(
             `None`.
         node_color (Any, optional): Custom node fill color specification
             (uniform color, per-node sequence, or dictionary keyed by node ID,
-            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
-            `"gauge"`, `"flavor"`). Accepts `xcolor` base and `dvipsnames`
-            names, `"color1!p[!color2]"` mixes, HTML hex strings
-            (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in `[0, 255]`,
-            or normalized float RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base
-            `xcolor` names/mixes emit `fill=<name>` directly; HTML, RGB, and
+            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`,
+            `"E6"`, `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or `"default"`
+            / `"all"`). Accepts `xcolor` base and `dvipsnames` names,
+            `"color1!p[!color2]"` mixes, HTML hex strings (`"#RRGGBB"`), 8-bit
+            integer RGB triples `(R, G, B)` in `[0, 255]`, or normalized float
+            RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base `xcolor`
+            names/mixes emit `fill=<name>` directly; HTML, RGB, and
             `dvipsnames` specs emit scoped `\definecolor` declarations inside
             the `tikzpicture` environment. Defaults to `None` (opaque `"red"`
-            for `SO`, opaque `"blue"` for `USp`, and `"white"` or `"cyan!15"`
-            for `U`/`SU`).
+            for `SO`, opaque `"blue"` for `USp`, `"green!35"` for exceptional
+            `G2`..`E8` nodes, and `"white"` or `"cyan!15"` for `U`/`SU`).
 
     Returns:
         str: Complete TikZ `tikzpicture` source block.
@@ -2233,15 +2260,17 @@ def to_tikz(
             Defaults to None.
         node_color (Any, optional): Custom node fill color specification
             (single color, per-node sequence, or dictionary keyed by node ID,
-            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
-            `"gauge"`, `"flavor"`). Supports `xcolor` base and `dvipsnames`
-            names, `"color1!p[!color2]"` mixes, HTML hex codes (`"#RRGGBB"`),
-            8-bit integer RGB triples `(R, G, B)` in `[0, 255]`, and normalized
-            float RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base `xcolor`
+            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`,
+            `"E6"`, `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or `"default"`
+            / `"all"`). Supports `xcolor` base and `dvipsnames` names,
+            `"color1!p[!color2]"` mixes, HTML hex codes (`"#RRGGBB"`), 8-bit
+            integer RGB triples `(R, G, B)` in `[0, 255]`, and normalized float
+            RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base `xcolor`
             names/mixes emit `fill=<name>` directly, whereas HTML, RGB, and
             `dvipsnames` colors emit scoped `\definecolor` lines inside the
-            `tikzpicture` block. Defaults to None (opaque `"red"` for `SO` and
-            opaque `"blue"` for `USp`).
+            `tikzpicture` block. Defaults to None (opaque `"red"` for `SO`,
+            opaque `"blue"` for `USp`, and `"green!35"` for exceptional
+            `G2`..`E8` nodes).
 
     Returns:
         str: Complete TikZ `tikzpicture` source string.

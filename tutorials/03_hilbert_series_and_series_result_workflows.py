@@ -166,10 +166,14 @@ hs_c_full  # noqa: B018
 #
 # On the Higgs branch, each unitary flavor vertex $f \in V_F$ of rank $N_f$
 # introduces $\mathfrak{su}(N_f)$ Cartan fugacities `yf{f}_1, ...` together
-# with a baryonic $\mathfrak{u}(1)$ fugacity `xf{f}`. Splitting $N_f = 4$
-# abelian SQED into `[2]_0 - 1_1 - [2]_2`, passing `refined=[0]`,
-# `unrefine_nodes=[2]`, or `fugacities={0: ("a", "b"), 2: 1}` refines only the
-# left flavor sector prior to Molien--Weyl integration.
+# with a baryonic $\mathfrak{u}(1)$ fugacity `xf{f}` (whereas a `[N_f]` flavor
+# node attached to a pseudoreal `SU(2)` gauge node enhances to $\mathrm{SO}(2
+# N_f)$ half-hypermultiplets with fugacities `yf{f}_1, ..., yf{f}_{N_f}`, and
+# non-Lagrangian or incompletely Higgsed quivers emit an `MqtoolsWarning` and
+# return `None`). Splitting $N_f = 4$ abelian SQED into `[2]_0 - 1_1 - [2]_2`,
+# passing `refined=[0]`, `unrefine_nodes=[2]`, or
+# `fugacities={0: ("a", "b"), 2: 1}` refines only the left flavor sector prior
+# to Molien--Weyl integration.
 
 # %%
 q_sqed4 = Quiver("[2] - 1 - [2]")

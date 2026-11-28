@@ -6,7 +6,7 @@ $$
 \dim_{\mathbb{C}} \mathcal{O} = \dim \mathfrak{g} - \dim \mathfrak{g}_0 - \dim \mathfrak{g}_1 \, , \qquad \dim_{\mathbb{H}} \overline{\mathcal{O}} = \frac{1}{2} \dim_{\mathbb{C}} \mathcal{O} \, . \tag{1}
 $$
 
-`mqtools` provides complete catalogs of classical and Bala--Carter exceptional nilpotent orbits, partition collapse and Barbasch--Vogan--Spaltenstein duality engines, and builders returning [`Quiver`](../reference/quiver.md#mqtools.Quiver) instances whose Hilbert series evaluate to [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) objects across unitary and orthosymplectic $T_\rho^\sigma[G]$ families.
+`mqtools` provides complete catalogs of classical and Bala--Carter exceptional nilpotent orbits, partition collapse and Barbasch--Vogan--Spaltenstein duality engines, and builders returning [`Quiver`](../reference/quiver.md#mqtools.Quiver) instances whose Hilbert series return [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) objects for unitary and orthosymplectic $T_\rho^\sigma[G]$ families.
 
 ---
 
@@ -231,22 +231,30 @@ T_rho^sigma[SO(7)] : (SO(1)) - (USp(2)) - (SO(3)) - (USp(4))([SO(1)]) - (SO(4))(
 T_rho^sigma[USp(4)]: (SO(2)) - (USp(2))([SO(2)]) - (SO(2)) (dim_CB=3, dim_HB=1)
 ```
 
-### 4.3 Variant (I) $\mathrm{O}^+$ vs. Variant (II) $\mathrm{SO}$ Orthogonal Global Forms
+### 4.3 Variant (I) $\mathrm{O}^+$ vs. Variant (II) $\mathrm{SO}$ & Parity-Scheduled Orthogonal Forms
 
-Every orthosymplectic $T_\rho^\sigma[G]$ builder accepts `ortho_global_form` (and `flavor_global_form`) to select the global gauge group on orthogonal nodes (`arXiv:1410.1548`):
+Every orthosymplectic $T_\rho^\sigma[G]$ builder accepts `ortho_global_form` and `flavor_global_form` to select global group forms on orthogonal gauge and flavor nodes (`arXiv:1410.1548`):
 
 - **Variant (II) (`ortho_global_form="SO"` or `None`, default)**: Assigns connected $\mathrm{SO}(N)$ gauge groups, retaining odd-degree Pfaffian Casimirs and odd-sum magnetic flux sectors.
-- **Variant (I) (`ortho_global_form="O+"`, or a per-node sequence/mapping)**: Assigns $\mathrm{O}^+(N) = \mathrm{SO}(N) \rtimes \mathbb{Z}_2^{\mathcal{C}}$ gauge groups, projecting out odd-degree orthogonal Casimirs and odd topological monopole sectors. On $T_{[1^7]}^{[2, 2, 2]}[\mathrm{USp}(6)]$, Variant (II) enhances the $\mathcal{O}(t^1)$ Coulomb global symmetry to $\dim \mathfrak{so}(7) = 21$, whereas Variant (I) leaves only the $\dim \mathfrak{so}(3) = 3$ currents of the flavor node.
+- **Variant (I) (`ortho_global_form="O+"`)**: Assigns $\mathrm{O}^+(N) = \mathrm{SO}(N) \rtimes \mathbb{Z}_2^{\mathcal{C}}$ gauge groups, projecting out odd-degree orthogonal Casimirs and odd topological monopole sectors. On $T_{[1^7]}^{[2, 2, 2]}[\mathrm{USp}(6)]$, Variant (II) enhances the $\mathcal{O}(t^1)$ Coulomb global symmetry to $\dim \mathfrak{so}(7) = 21$, whereas Variant (I) leaves only the $\dim \mathfrak{so}(3) = 3$ currents of the flavor node.
+- **Parity-conditional & per-node schedules (`"odd_O+"`, `"odd_O-"`, `"even_O+"`, `"even_O-"`, sequences, or mappings)**: Both `ortho_global_form` and `flavor_global_form` accept parity-conditional shorthands (applying $\mathrm{O}^\pm$ only to odd-$N$ or even-$N$ orthogonal slots while keeping remaining slots connected $\mathrm{SO}$) as well as per-node lists or index mappings.
 
 ```python
 import mqtools as mq
 
 q_var2 = mq.t_usp([1] * 7, [2, 2, 2], ortho_global_form="SO")
 q_var1 = mq.t_usp([1] * 7, [2, 2, 2], ortho_global_form="O+")
+q_sched = mq.t_usp(
+    [1] * 7,
+    [2, 2, 2],
+    ortho_global_form="odd_O+",
+    flavor_global_form="O+",
+)
 print("Variant (II) SO:", str(q_var2).splitlines()[0])
 print("  CB HS:", q_var2.coulomb_hs(order=2))
 print("Variant (I)  O+:", str(q_var1).splitlines()[0])
 print("  CB HS:", q_var1.coulomb_hs(order=2))
+print("Parity odd_O+  :", str(q_sched).splitlines()[0])
 ```
 
 ```text
@@ -254,4 +262,5 @@ Variant (II) SO: (SO(2)) - (USp(2)) - (SO(4)) - (USp(4))([SO(3)]) - (SO(3))
   CB HS: 1 + 21*t + 230*t**2
 Variant (I)  O+: (O+(2)) - (USp(2)) - (O+(4)) - (USp(4))([SO(3)]) - (O+(3))
   CB HS: 1 + 3*t + 44*t**2
+Parity odd_O+  : (SO(2)) - (USp(2)) - (SO(4)) - (USp(4))([O+(3)]) - (O+(3))
 ```

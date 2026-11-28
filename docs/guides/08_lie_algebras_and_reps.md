@@ -123,7 +123,7 @@ F4^(1): h = 12, h^v =  9 | marks = (1, 2, 3, 4, 2), comarks = (1, 2, 3, 2, 1)
 G2^(1): h =  6, h^v =  4 | marks = (1, 3, 2), comarks = (1, 1, 2)
 ```
 
-[`plot_dynkin`](../reference/lie_algebras.md#mqtools.plot_dynkin) and [`plot_dynkins`](../reference/lie_algebras.md#mqtools.plot_dynkins) render finite and affine Dynkin diagrams annotated with Bourbaki or Slansky indices, highest-weight Dynkin labels, or Kac marks:
+[`plot_dynkin`](../reference/lie_algebras.md#mqtools.plot_dynkin) and [`plot_dynkins`](../reference/lie_algebras.md#mqtools.plot_dynkins) draw finite and affine Dynkin diagrams annotated with Bourbaki or Slansky indices, highest-weight Dynkin labels, or Kac marks:
 
 ![Finite and Affine Dynkin Diagrams](../assets/images/finite_and_affine_dynkin_diagrams.png)
 
@@ -200,7 +200,7 @@ $$
 
 ### 4.1 Dominant Weight Multiplicities & Orbit Sizes
 
-On the $14$-dimensional adjoint representation of $G_2$, summing the orbit sizes weighted by Freudenthal multiplicities yields $6 \times 1 + 6 \times 1 + 1 \times 2 = 14$, accounting for the $6$ long roots, $6$ short roots, and $r = 2$ Cartan generators of $\mathfrak{g}_2$.
+On the $14$-dimensional adjoint representation of $G_2$, summing the orbit sizes weighted by Freudenthal multiplicities gives $6 \times 1 + 6 \times 1 + 1 \times 2 = 14$, accounting for the $6$ long roots, $6$ short roots, and $r = 2$ Cartan generators of $\mathfrak{g}_2$.
 
 ```python
 import mqtools as mq
@@ -242,7 +242,7 @@ G2 (1, 0) Weyl orbit: [(2, -1), (1, 0), (1, -1), (-1, 1), (-1, 0), (-2, 1)]
 Reflect (-2, 1) to dominant: (1, 0) | full weights count: 7
 ```
 
-Root systems and Freudenthal weight diagrams can be rendered in 2D Euclidean or Steinberg Coxeter-plane coordinates using [`plot_roots`](../reference/lie_algebras.md#mqtools.plot_roots) and [`plot_weights`](../reference/lie_algebras.md#mqtools.plot_weights):
+Root systems and Freudenthal weight diagrams can be plotted in 2D Euclidean or Steinberg Coxeter-plane coordinates using [`plot_roots`](../reference/lie_algebras.md#mqtools.plot_roots) and [`plot_weights`](../reference/lie_algebras.md#mqtools.plot_weights):
 
 ![G2 and E8 Root and Weight Systems](../assets/images/g2_e8_root_and_weight_systems.png)
 

@@ -17,7 +17,7 @@ class mqtools.BaseDiagram(
 ) -> None
 ```
 
-Base directed acyclic graph (DAG) container shared by [`HasseDiagram`](#mqtools.HasseDiagram) and [`DeformerDiagram`](#mqtools.DeformerDiagram), managing integer node IDs (`0`, `1`, ...), Weisfeiler--Lehman deduplicated theory storage, Matplotlib hierarchical/dimension layouts, theory galleries, `.mqdb`/`.json`/`.pkl` persistence, and LaTeX TikZ export.
+Base directed acyclic graph (DAG) container shared by [`HasseDiagram`](#mqtools.HasseDiagram) and [`DeformerDiagram`](#mqtools.DeformerDiagram), managing integer node IDs (`0`, `1`, ...), Weisfeiler--Lehman deduplicated theory storage, six Matplotlib and TikZ layout modes (`"hierarchical"`, `"dimension"`, `"dim_cb"`, `"dim_hb"`, `"circular"`, and `"spring"`), theory galleries, `.mqdb`/`.json`/`.pkl` persistence, and LaTeX TikZ export.
 
 Key attributes and indexing operations on `BaseDiagram` subclasses:
 
@@ -113,7 +113,7 @@ HasseDiagram.summary() -> str
 
 Populate and analyze the Coulomb-branch stratification poset:
 
-- **`build(...)`**: Enumerate Kraft--Procesi transitions and optional `quotients` (such as `"SU(2)"` or `True`), raising `ValueError` on `"Bad"` root quivers unless `allow_bad_quivers=True`.
+- **`build(...)`**: Enumerate Kraft--Procesi transitions and optional `quotients` (such as `"SU(2)"` or `True`; when `quotients=True` is passed without an explicit template list, automatic quotient template search is capped at rank `min(rank_limit, 4)`, or `4` when `rank_limit=None`, and `include_kleinian=None` auto-enables two-node multi-edge $A_{k-1}$ slices on framed unitary quivers or quivers with integer multi-edges $w \ge 3$), raising `ValueError` on `"Bad"` root quivers unless `allow_bad_quivers=True`.
 - **`get_spines()`**: Extract maximal root-to-sink transition chains keyed by `"Main KP Branch"` and any quotient branch labels.
 - **`get_minimal_theories()`**: Return node IDs of IR sink theories with out-degree $0$.
 - **`identify_nilpotent_orbit(algebra, check_poset=True, warn=True)`**: Match $\dim_{\mathbb{C}}\mathcal{O} = 2\dim_{\mathbb{H}}\mathcal{M}_C(\mathsf{Q}_0)$ in `algebra` and disambiguate equidimensional orbits via dimension-graded closure-poset isomorphism when `check_poset=True`.
@@ -188,7 +188,7 @@ HasseDiagram.save(
 ) -> Any
 ```
 
-Render Matplotlib stratification figures (`layout="dimension"` or `"hierarchical"`, optional `draw_quivers=True`), subplot galleries of distinct leaf theories, standalone `\begin{tikzpicture} ... \end{tikzpicture}` code (also accessible via `.to_latex(...)` and [`mqtools.to_tikz`](core.md#mqtools.to_tikz)), or `.mqdb`/`.json`/`.pkl` archives.
+Generate Matplotlib stratification figures (`layout` in `"hierarchical"`, `"dimension"`, `"dim_cb"`, `"dim_hb"`, `"circular"`, or `"spring"`, optional `draw_quivers=True`), subplot galleries of distinct leaf theories, standalone `\begin{tikzpicture} ... \end{tikzpicture}` code (also accessible via `.to_latex(...)` and [`mqtools.to_tikz`](core.md#mqtools.to_tikz)), or `.mqdb`/`.json`/`.pkl` archives.
 
 ```python
 import mqtools as mq
@@ -331,7 +331,7 @@ Functional alias for [`deformer_diagram`](#mqtools.deformer_diagram) constructin
 
 - **`quiver`** (`Quiver | str`): Root UV [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
 - **`build`** (`bool`, default `True`): If `True`, populate the diagram before returning.
-- **`**kwargs`** (`Any`): Keyword options forwarded to `DeformerDiagram.build`.
+- **`**kwargs`** (`Any`): Keyword options forwarded to `DeformerDiagram.build` (`rank_limit`, `algebra`, `max_depth`, `include_affine`, `fi_only`, `check_hb`, `unit_ranks`).
 
 #### Returns
 
@@ -402,16 +402,16 @@ mqtools.interactive_spine_plot(
 ) -> Any
 ```
 
-Extract one or more maximal totally ordered transition chains (spines) from `hasse_diagram` via depth-first path reconstruction and render the pruned sub-diagram(s) with Matplotlib. Passing an integer or string `spine_choice` runs non-interactively without prompting `sys.stdin`.
+Extract one or more maximal totally ordered transition chains (spines) from `hasse_diagram` via depth-first path reconstruction and plot the pruned sub-diagram(s) with Matplotlib. Passing an integer or string `spine_choice` runs non-interactively without prompting `sys.stdin`.
 
 #### Parameters
 
 - **`hasse_diagram`** ([`HasseDiagram`](#mqtools.HasseDiagram)): Stratification diagram (built on demand if unbuilt).
 - **`filename`** (`str | None`, default `None`): Optional output image path (`".png"`, `".pdf"`, `".svg"`).
 - **`spine_choice`** (`int | str | None`, default `None`): Non-interactive spine selector (`0` or `1..N`, `"longest"` / `"main"`, `"all"`, or exact spine key; prompts only when `None` and `sys.stdin.isatty()` is `True`).
-- **`side_by_side`** (`bool`, default `False`): When `spine_choice="all"`, render all spines as side-by-side panels in a single figure.
+- **`side_by_side`** (`bool`, default `False`): When `spine_choice="all"`, draw all spines as side-by-side panels in a single figure.
 - **`save_to`** (`str | None`, default `None`): Alias for `filename`.
-- **`**kwargs`** (`Any`): Rendering options forwarded to `HasseDiagram.plot` (`layout`, `draw_quivers`, `quiver_size`, `figsize`, `dpi`, `show`, `return_fig`).
+- **`**kwargs`** (`Any`): Plotting options forwarded to `HasseDiagram.plot` (`layout`, `draw_quivers`, `quiver_size`, `figsize`, `dpi`, `show`, `return_fig`).
 
 #### Returns
 

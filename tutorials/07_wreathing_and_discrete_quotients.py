@@ -170,22 +170,25 @@ hs_1a  # noqa: B018
 # cycles $c = (v_1, \dots, v_{L_c})$ of length $L_c = |c|$. A magnetic flux
 # $\mathbf{m} = \{\mathbf{m}_v\}$ contributes to the $\gamma$-twisted sector
 # when $\mathbf{m}_{v_1} = \dots = \mathbf{m}_{v_{L_c}} \equiv \mathbf{m}_c$ on
-# every cycle $c$, rescaling each Casimir factor by $t \mapsto t^{L_c}$:
+# every cycle $c$, rescaling each Casimir factor by $t \mapsto t^{L_c}$ with a
+# $2$-cycle transposition sign from $w_{\text{cut}}(c)$ intra-orbit edges:
 # $$
 # \mathrm{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right](t, \mathbf{z}) =
 # \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
 # \sum_{\mathbf{m} \in \Gamma_{\text{GNO}}^\gamma / \mathcal{W}^\gamma}
 # t^{\Delta(\mathbf{m})}
 # \prod_{c \in \mathcal{O}_V(\gamma)}
+# (-1)^{\delta_{L_c, 2}\, w_{\text{cut}}(c)\sum_a m_{c,a}}\,
 # z_{\min(c)}^{L_c \sum_a m_{c,a}}\,
 # P_{G_c}(\mathbf{m}_c; t^{L_c}) \, . \tag{4}
 # $$
-# Wreathing $\overline{\mathcal{O}}_{\min}(E_6) = \mathcal{C}(E_6^{(1)})$ across
+# Wreathing $\overline{\mathcal{O}}_{\min}(E_6) = \mathcal{C}(E_6^{(1)})$ over
 # `"1"`, `"S2"`, `"Z3"`, and `"S3"` projects the spin-$1$ moment-map generators
 # from $78 = \dim \mathfrak{e}_6$ to $52 = \dim \mathfrak{f}_4$, $30$, and
 # $28 = \dim \mathfrak{so}(8)$, distinguishing discrete wreathing from
 # non-simply-laced quiver folding through higher-spin singlets (see Table 1 of
-# [arXiv:2005.05273](https://arxiv.org/abs/2005.05273)).
+# [arXiv:2005.05273](https://arxiv.org/abs/2005.05273); for node-internal
+# `discrete_gauging` and `lattice_constraints`, see Tutorial 16).
 
 # %%
 hs_e6_s3 = None
@@ -267,7 +270,7 @@ sgs_d4  # noqa: B018
 # R_{\mathcal{O}} = \sum_{u \in \mathcal{O}} r_u \, . \tag{6}
 # $$
 # On affine $D_4^{(1)}$, calling `.identify_algebra()` on the refined series
-# recovers the triality folding chain $D_4 \to B_3 \to G_2$ across `"1"`,
+# recovers the triality folding chain $D_4 \to B_3 \to G_2$ for `"1"`,
 # `"S2"`, `"Z3"`, and `"S3"`.
 
 # %%

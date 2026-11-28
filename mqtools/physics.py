@@ -169,7 +169,7 @@ def _unpack_self_loop_weight(
         return sum(c[0] for c in channels), q0, _check_rep(rep0), tr0
     if isinstance(w, dict):
         mult = int(w.get("weight", w.get("multiplicity", w.get("mult", 1))))
-        q_self = int(w.get("q", 1))
+        q_self = int(w.get("q", w.get("charge", 1)))
         rep = _check_rep(_normalize_self_loop_rep(w.get("rep", w.get("kind"))))
         traceless = bool(w.get("traceless", False))
         return mult, q_self, rep, traceless
@@ -587,7 +587,7 @@ def _compute_gauge_lacing_ratios(
                 w, nu.algebra
             ):
                 if mult_s > 0 and (
-                    (isinstance(w, tuple) and abs(q_s) > 1)
+                    abs(q_s) > 1
                     or rep_s
                     in (
                         "fundamental",
@@ -1251,16 +1251,20 @@ def _diagnose_higgs_branch(
                     )
                 ):
                     abelian_charged.add(u)
-                if node_u.N > 0 and isinstance(w, tuple):
-                    if rep_u == "determinant":
-                        if q_u == 0:
-                            return None, (
-                                "Higgs branch is not computable from the "
-                                f"quiver: determinant self-loop on node {u} "
-                                f"({node_u.label}) carries charge q=0."
-                            )
-                    elif q_u <= 0 or (
-                        abs(q_u) != 1 and not _is_u1_or_trivial_node(node_u)
+                if node_u.N > 0:
+                    if q_u == 0:
+                        det_prefix = (
+                            "determinant " if rep_u == "determinant" else ""
+                        )
+                        return None, (
+                            "Higgs branch is not computable from the quiver: "
+                            f"{det_prefix}self-loop on node {u} "
+                            f"({node_u.label}) carries zero charge q=0."
+                        )
+                    if (
+                        rep_u != "determinant"
+                        and abs(q_u) != 1
+                        and not _is_u1_or_trivial_node(node_u)
                     ):
                         return None, (
                             "Higgs branch is not computable from the quiver: "
@@ -2010,10 +2014,10 @@ def _has_uncharged_abelian_gauge_kernel(
     """Return True if a rank-1 abelian gauge subgroup has zero matter charges.
 
     Checks whether the linear charge matrix acting on rank-1 abelian gauge
-    nodes (`U(1)` and `SO(2)` / `O(2)` / `Spin(2)` / `Pin±(2)`) across all
-    active 2-node edges, self-loops, and multi-node hyperedges has nullity
-    strictly exceeding the number of decoupled overall `U(1)` components
-    supported entirely on those abelian nodes.
+    nodes (`U(1)` and `SO(2)` / `O(2)` / `Spin(2)` / `Pin+(2)` / `Pin-(2)`)
+    across all active 2-node edges, self-loops, and multi-node hyperedges has
+    nullity strictly exceeding the number of decoupled overall `U(1)`
+    components supported entirely on those abelian nodes.
 
     Args:
         quiver (Quiver): Quiver object to inspect.
@@ -2229,14 +2233,15 @@ def classify_quiver(quiver: Quiver) -> str:
 
     Classes:
         - `'Good'`: All gauge nodes satisfy e_i >= 0 (or e_i >= -0.5 for
-          `Spin(2)` / `Pin±(2)`), no abelian gauge subgroup is uncharged, and
-          no collective or adjoint-unitary center-of-mass monopole hits
-          2*Delta == 1.
+          `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), no abelian gauge subgroup is
+          uncharged, and no collective or adjoint-unitary center-of-mass
+          monopole hits 2*Delta == 1.
         - `'Ugly'`: No gauge node is bad, and either at least one `U(N)`
           gauge node has e_i == -1, at least one `SU(N)`, `SO(N)`, or
           `USp(2r)` gauge node has -1 < e_i < 0 (or -1 < e_i < -0.5 for
-          `Spin(2)` / `Pin±(2)`), or a center-of-mass unitary monopole
-          operator has 2*Delta == 1 (Delta == 1/2 free hypermultiplet).
+          `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), or a center-of-mass unitary
+          monopole operator has 2*Delta == 1 (Delta == 1/2 free
+          hypermultiplet).
         - `'Bad'`: At least one `U(N)` gauge node has e_i < -1, at least one
           `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, at least
           one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`) has

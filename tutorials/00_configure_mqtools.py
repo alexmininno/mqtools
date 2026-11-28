@@ -8,7 +8,7 @@
 # graded by global and topological symmetries. Every tutorial in `tutorials/`
 # is distributed in two synchronized formats: a percent-delimited Python script
 # (`# %%`) for terminal execution or IDE cell stepping, and an executed Jupyter
-# notebook (`.ipynb`) storing rendered HTML diagnostic tables, inline quiver
+# notebook (`.ipynb`) storing formatted HTML diagnostic tables, inline quiver
 # figures, and ascending-degree MathJax series.
 #
 # ## 1. Installing `mqtools` and Registering the Jupyter Kernel
@@ -81,11 +81,13 @@ print(f"Dev extra dependencies  : {', '.join(dev_reqs)}")
 # %% [markdown]
 # ## 2. Flat Root Namespace Hoisting and Thematic Entry Points
 #
-# `mqtools/__init__.py` hoists all public classes, functions, constants, and
-# warning categories into `mq.__all__`. Scripts and notebooks never need to
-# import internal submodule paths or bring in `sympy`, `networkx`, or
-# `matplotlib` to construct quivers, evaluate Hilbert series, or plot diagrams.
-# Across the package, typical moduli-space workflows compose four layers,
+# `mqtools/__init__.py` hoists all `240` public symbols (`51` classes, `185`
+# functions, and `4` constants: `EXCEPTIONAL_ORBITS`, `MQDB_FORMAT_VERSION`,
+# `MQDB_MAGIC`, and `MQDB_SCHEMA`) into `mq.__all__`. Scripts and notebooks
+# never need to import internal submodule paths or bring in `sympy`,
+# `networkx`, or `matplotlib` to construct quivers, evaluate Hilbert series, or
+# plot diagrams. Throughout the package, typical moduli-space workflows compose
+# four layers,
 # $$
 # \texttt{Quiver / Catalog} \;\longrightarrow\;
 # \texttt{SeriesResult (CB / HB)} \;\longrightarrow\;
@@ -123,7 +125,14 @@ role_samples = {
     "algebras": ("RootSpace", "Representation", "decompose_product"),
     "orbits": ("nilpotent_orbits", "get_nilpotent_orbit", "spaltenstein_dual"),
     "flows": ("QuiverSubtraction", "QuiverDeformer", "HasseDiagram"),
-    "export": ("to_latex", "to_mathematica", "to_tikz", "save", "load"),
+    "export": (
+        "to_latex",
+        "to_mathematica",
+        "to_tikz",
+        "save",
+        "load",
+        "MQDB_MAGIC",
+    ),
 }
 
 print(
@@ -199,13 +208,13 @@ hs_tsu3_ref  # noqa: B018
 # ## 5. Node and Quiver Console Summaries vs. Rich HTML Diagnostics
 #
 # Graph building blocks separate lightweight token formatting from rich
-# notebook rendering:
+# notebook display:
 # - **`QuiverNode`**: `str(nd)` returns compact labels such as `"SO(5)"`,
 #   `repr(nd)` prints the constructor attributes, and `nd.latex` returns the
 #   LaTeX string `"\mathrm{SO}(5)"` for plot and TikZ labels.
 # - **`Quiver`**: `repr(q)` prints a one-line descriptor, `str(q)` and
 #   `q.summary()` format ASCII topology and Gaiotto--Witten balance tables,
-#   `q.plot(...)` renders a Matplotlib quiver diagram, and leaving `q` as the
+#   `q.plot(...)` draws a Matplotlib quiver diagram, and leaving `q` as the
 #   final cell expression invokes `Quiver._repr_html_()` in Jupyter.
 
 # %%
@@ -223,7 +232,7 @@ q_tsu3  # noqa: B018
 # SymPy formats multivariate polynomials in descending degree order by default,
 # which places high-order truncation terms ahead of low-lying chiral-ring
 # generators. `SeriesResult` overrides `str`, `repr`, `to_latex`,
-# `to_mathematica`, and Jupyter MathJax rendering (`_repr_latex_()`) so every
+# `to_mathematica`, and Jupyter MathJax typesetting (`_repr_latex_()`) so every
 # expansion appears in ascending powers of $t$,
 # $$
 # \mathrm{HS}_{\mathcal{C}}\bigl(T[\mathrm{SU}(3)]; t\bigr)
@@ -249,9 +258,9 @@ hs_tsu3  # noqa: B018
 #
 # Lie-algebraic containers (`RootSpace`, `HighestWeight`, `Representation`, and
 # `RepSum`) pair Slansky dimension labels and Bourbaki Dynkin coordinates in
-# terminal output with rendered MathJax and HTML tables in Jupyter. On
+# terminal output with typeset MathJax and HTML tables in Jupyter. On
 # $\mathfrak{su}(3)$, decomposing the fundamental--antifundamental tensor
-# product via Klimyk's formula yields
+# product via Klimyk's formula gives
 # $$
 # \mathbf{3} \otimes \overline{\mathbf{3}} = \mathbf{8} \oplus \mathbf{1} \,,
 # \qquad [1, 0] \otimes [0, 1] = [1, 1] \oplus [0, 0] \,, \tag{4}

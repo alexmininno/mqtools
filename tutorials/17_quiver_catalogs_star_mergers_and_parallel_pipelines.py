@@ -22,7 +22,7 @@
 # \, , \qquad \dim_{\mathbb{H}} \mathcal{M}_C(Q(\mathfrak{g}^{(1)}))
 # = \sum_{i=0}^{r} a_i^\vee - 1 = h^\vee(\mathfrak{g}) - 1 \, . \tag{1}
 # $$
-# Across all seven Cartan--Killing families, every gauge node in
+# Over all seven Cartan--Killing families, every gauge node in
 # $Q(\mathfrak{g}^{(1)})$ has zero excess ($e_i = 0$) and its Coulomb branch
 # realizes the minimal nilpotent orbit closure
 # $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ with $t^1$ coefficient
@@ -142,7 +142,7 @@ fin_cat  # noqa: B018
 #
 # Non-Lagrangian non-simply-laced affine quivers such as $B_r^{(1)}$,
 # $F_4^{(1)}$, and $G_2^{(1)}$ have no quiver-computable Higgs branch, so
-# `dim_hb` evaluates to `None` and `min_hb` / `max_hb` bounds exclude them from
+# `dim_hb` returns `None` and `min_hb` / `max_hb` bounds exclude them from
 # filtered `AffineDynkinQuivers` views. When exporting mixed catalogs that
 # combine simply-laced and non-simply-laced entries, `with mq.mute_warnings():`
 # records `None` fields without emitting diagnostic warnings.
@@ -178,11 +178,11 @@ for row in ef_db_rows:
 aff_cat  # noqa: B018
 
 # %% [markdown]
-# ## 5. Class-$\mathcal{S}$ Star-Shaped Quiver Mergers Across Central Hubs
+# ## 5. Class-$\mathcal{S}$ Star-Shaped Quiver Mergers for Classical Hubs
 #
 # Compactifying a $6\text{d}\;\mathcal{N}=(2,0)$ theory on a $k$-punctured
-# sphere yields a $4\text{d}\;\mathcal{N}=2$ class-$\mathcal{S}$ theory whose
-# $3\text{d}$ mirror glues $k$ Gaiotto--Witten legs $T_{\rho_a}[G^\vee]$ across
+# sphere produces a $4\text{d}\;\mathcal{N}=2$ class-$\mathcal{S}$ theory whose
+# $3\text{d}$ mirror glues $k$ Gaiotto--Witten legs $T_{\rho_a}[G^\vee]$ at
 # a central gauge group $G_{\text{hub}}$,
 # $$
 # Q_{\text{star}}\!\left(\rho_1, \dots, \rho_k;\, G_{\text{hub}}\right)
@@ -203,7 +203,9 @@ aff_cat  # noqa: B018
 # Chacaltana--Distler $D_n$ punctures realize $\overline{\mathcal{O}}_{\min}(
 # E_{6,7,8})$ as orthosymplectic stars centered on $\mathrm{USp}(4)$,
 # $\mathrm{SO}(6)$, and $\mathrm{SO}(8)$, matching the unitary Coulomb
-# dimensions $(11, 17, 29)$ and $t^1$ adjoint dimensions $(78, 133, 248)$.
+# dimensions $(11, 17, 29)$ and $t^1$ adjoint dimensions $(78, 133, 248)$,
+# while `central_global_form` and `central_discrete_theta` select disconnected
+# orthogonal or Pin hub variants.
 
 # %%
 star_u_e6 = mq.star_quiver([[1, 1, 1], [1, 1, 1], [1, 1, 1]], "U")
@@ -221,6 +223,18 @@ star_so_odd = mq.TRhoSigmaMerger.merge(
 )
 star_usp_prime = mq.star_quiver(
     [[2, 2, 2], [2, 2, 2], [2, 2, 2]], central_node_type="USp_prime"
+)
+star_o6_theta = mq.star_quiver(
+    [[1] * 6, [1] * 6, [3, 1, 1, 1]],
+    central_node_type="SO_even",
+    ortho_global_form="O+",
+    central_global_form="O",
+    central_discrete_theta="+",
+)
+print(
+    f"O+(6) hub: label={star_o6_theta.nodes[0].label}, "
+    f"theta={star_o6_theta.nodes[0].discrete_theta}, "
+    f"dim_CB={star_o6_theta.dim_cb}"
 )
 
 hub_cases = [
@@ -318,7 +332,7 @@ conn_n8  # noqa: B018
 # %% [markdown]
 # ## 8. Canonical Weisfeiler--Lehman Hashing and Out-of-Core `DiskQueue`
 #
-# Deduplicating quiver states across breadth-first deformation layers modulo
+# Deduplicating quiver states over breadth-first deformation layers modulo
 # transient rebalancing markers relies on the canonical Weisfeiler--Lehman
 # identifier
 # $$
@@ -367,7 +381,7 @@ seed_e7_n5  # noqa: B018
 # `mq.process_hb_seeds` expands seed quivers and writes a node-link JSON
 # `DatabaseGraph` file. `mq.load_visited_ids`, `mq.load_database_graph`, and
 # `mq.save_database_graph` query visited WL hashes and persist transition graphs
-# across restarts.
+# between restarts.
 
 # %%
 with tempfile.TemporaryDirectory() as tmp_hb_dir:
@@ -449,7 +463,7 @@ manual_db  # noqa: B018
 # %% [markdown]
 # ## 11. Parallel `run_bfs_pipeline` (`d_max = 0` vs. `d_max = 1`)
 #
-# `mq.run_bfs_pipeline` automates the out-of-core layer-wise search across
+# `mq.run_bfs_pipeline` automates the out-of-core layer-wise search over
 # `workers` parallel executors. Contrasting `max_tunnel_depth=0` against
 # `max_tunnel_depth=1` on `seed_e7_n5` shows that forbidding non-star
 # intermediates severs three composite transitions and misses half of the

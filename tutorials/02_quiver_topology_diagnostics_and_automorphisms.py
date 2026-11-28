@@ -176,8 +176,8 @@ q_su3_inst1  # noqa: B018
 # = n_H(\mathcal{Q}) - n_V(\mathcal{Q})
 # + n_{\text{decouple}} + h_{\text{free}} \,, \tag{3}
 # $$
-# where `q.dim_cb` and `q.dim_hb` behave as Python integers (`int(q.dim_cb)`)
-# while remaining callable as zero-argument methods (`q.dim_cb()`).
+# where `q.dim_cb` and `q.dim_hb` give `@property` integer access matching
+# `mq.dim_cb(q)` and `mq.dim_hb(q)`.
 
 # %%
 q_e6_u_framed = q_e6_u.frame(6, inplace=False)
@@ -198,8 +198,8 @@ for label, q in (
     ("k=2 SU(4) ADHM 2@ - [4]", q_adhm),
 ):
     print(
-        f"{label:<31} | dim_cb={mq.dim_cb(q):2d} (meth={q.dim_cb():2d}) | "
-        f"dim_hb={mq.dim_hb(q):2d}"
+        f"{label:<31} | dim_cb={mq.dim_cb(q):2d} (prop={q.dim_cb:2d}) | "
+        f"dim_hb={mq.dim_hb(q):2d} (prop={q.dim_hb:2d})"
     )
 
 plot_quivers(

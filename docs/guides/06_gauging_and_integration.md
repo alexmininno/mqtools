@@ -142,7 +142,7 @@ $$
 
 ### 3.1 Unrefined Molien--Weyl Integration with F-Term Subtraction
 
-Setting `vector_factor=True` and `vector_power=2` in [`SeriesResult.integrate`](../reference/series_result.md#mqtools.SeriesResult) multiplies the integrand by the $F$-term denominator $\mathrm{PE}[-\chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^2]$; on $\mathrm{SU}(2) - [4]$ ($\overline{\mathcal{O}}_{\text{min}}(\mathfrak{so}_8)$), manual integration matches `Quiver.higgs_hs(order=3, double_charge=True)`.
+When `vector_power=None` (default), [`SeriesResult.integrate`](../reference/series_result.md#mqtools.SeriesResult) with `vector_factor=True` auto-detects the $F$-term exponent from `series.double_charge` (`1` when `double_charge=False`, `2` when `double_charge=True`). Because standalone `chi_hyp.pe(order=6)` constructs a series with `double_charge=False` in which half-hypermultiplets sit at $t^1$, passing an explicit `vector_power=2` inserts $\mathrm{PE}[-\chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^2]$ and matches `Quiver.higgs_hs(order=3, double_charge=True)` on $\mathrm{SU}(2) - [4]$ ($\overline{\mathcal{O}}_{\text{min}}(\mathfrak{so}_8)$).
 
 ```python
 import mqtools as mq
@@ -258,22 +258,24 @@ $$
 
 | `group` string | Finite Subgroup $\Gamma \subset \mathrm{SU}(2)$ | Order $\lvert \Gamma \rvert$ | McKay Singularity $\mathbb{C}^2/\Gamma$ |
 | :--- | :--- | :---: | :---: |
-| `"Zn"` (e.g., `"Z3"`) | Cyclic $\mathbb{Z}_n$ (`representation="torus"` on $z_1 + z_1^{-1}$) | $n$ | $A_{n-1}$ |
+| `"Zn"` (e.g., `"Z3"`) | Cyclic $\mathbb{Z}_n$ ($z_1 \mapsto \omega^k$ on $z_1 + z_1^{-1}$) | $n$ | $A_{n-1}$ |
 | `"BDn"` (e.g., `"BD2"`) | Binary dihedral $\mathrm{BD}_n = \mathrm{Dic}_n$ | $4n$ | $D_{n+2}$ |
 | `"BT"` | Binary tetrahedral $2T$ | $24$ | $E_6$ |
 | `"BO"` | Binary octahedral $2O$ | $48$ | $E_7$ |
 | `"BI"` | Binary icosahedral $2I$ | $120$ | $E_8$ |
 
+For non-abelian binary polyhedral groups (`"BDn"`, `"BT"`, `"BO"`, `"BI"`) acting on a single $\mathrm{SU}(2)$ fugacity $z_1$, `representation="fundamental"` sets $z_1 = \lambda_1$ so the doublet character $z_1 + z_1^{-1} = \lambda_1 + \lambda_2$ evaluates $\operatorname{tr}_{\mathbf{2}}(g)$, whereas `representation="torus"` sets $z_1 = \lambda_1 / \lambda_2 = \lambda_1^2$ for center-invariant adjoint/root characters such as $z_1 + 1 + z_1^{-1}$ (factoring through $\Gamma / \{\pm I\} \subset \mathrm{SO}(3)$). On abelian `"Zn"` and `"Z2 x Z2"`, `representation` has no effect because $z_1$ maps to the cyclic eigenvalue $\omega^k$.
+
 ### 5.1 Cyclic & Binary Dihedral Quotients ($A_{n-1}$ and $D_{n+2}$)
 
-Averaging $\mathbb{C}^2$ over $\mathbb{Z}_3$ (`representation="torus"`) and $\mathrm{BD}_2 = Q_8$ (`representation="fundamental"`) produces the Kleinian complete intersections $A_2$ ($uv = w^3$, with generators at $t^2, t^3, t^3$ and relation at $t^6$) and $D_4$ ($x^2 + y^2 z + z^3 = 0$, with generators at $t^4, t^4, t^6$ and relation at $t^{12}$).
+Averaging $\mathbb{C}^2$ over $\mathbb{Z}_3$ on $z_1 + z_1^{-1}$ and over $\mathrm{BD}_2 = Q_8$ (`representation="fundamental"`) produces the Kleinian complete intersections $A_2$ ($uv = w^3$, with generators at $t^2, t^3, t^3$ and relation at $t^6$) and $D_4$ ($x^2 + y^2 z + z^3 = 0$, with generators at $t^4, t^4, t^6$ and relation at $t^{12}$).
 
 ```python
 import mqtools as mq
 
 c2_cartan = mq.pe("(z_1 + 1/z_1) * t", order=12)
 c2_fund = mq.pe("(z_1 + z_2) * t", order=12)
-hs_a2 = c2_cartan.integrate("Z3", fugacities="z_1", representation="torus")
+hs_a2 = c2_cartan.integrate("Z3", fugacities="z_1")
 hs_d4 = c2_fund.integrate(
     "BD2", fugacities="z_1, z_2", representation="fundamental"
 )

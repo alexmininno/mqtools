@@ -864,7 +864,7 @@ class RootSpace:
                 weights. If `None`, inherits `self.slansky`. Defaults to None.
 
         Returns:
-            list: Lexicographically sorted list of weight tuples in the orbit.
+            list: Weight tuples in the orbit in descending lexicographic order.
         """
         use_slansky = self.slansky if slansky is None else slansky
         return orbit(self, weight, slansky=use_slansky)
@@ -903,7 +903,8 @@ class RootSpace:
                 weights. If `None`, inherits `self.slansky`. Defaults to None.
 
         Returns:
-            list: Weyl orbit of the minimal representation or specified weight.
+            list: Weight tuples of the minimal (or specified) Weyl orbit in
+            descending lexicographic order.
         """
         use_slansky = self.slansky if slansky is None else slansky
         return lowest_orbit(self, weight=weight, slansky=use_slansky)
@@ -1480,8 +1481,7 @@ def orbit(
             Defaults to None.
 
     Returns:
-        list: Descending lexicographically sorted list of weight tuples in the
-            Weyl orbit.
+        list: Orbit weight tuples in descending lexicographic order.
 
     Raises:
         ValueError: If `weight` does not match the rank of `root_space`.

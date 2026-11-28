@@ -8,6 +8,8 @@ import html
 import itertools
 import re
 from collections.abc import Generator
+from pathlib import Path
+from typing import Any
 
 from ..core import QuiverNode
 from ..physics import dim_hb as _dim_hb
@@ -16,6 +18,7 @@ from .merging import TRhoSigmaMerger, _parse_central_hub_spec
 from .t_rho_sigma import (
     OrthoGlobalFormSpec,
     _expand_ortho_gf_schedule,
+    _normalize_partition_algebra,
     is_partition,
 )
 
@@ -25,30 +28,78 @@ def _resolve_partitions_spec(n: int | str, algebra: str) -> tuple[int, str]:
 
     Args:
         n (int | str): Integer size to partition, or group/Cartan label such
-            as `"SU(4)"`, `"SO(6)"`, `"USp(4)"`, `"B2"`, or `"D4"`.
+            as `"U(4)"`, `"SU(4)"`, `"SO(6)"`, `"USp(4)"`, `"B2"`, or `"D4"`.
         algebra (str): Classical partition constraint family.
 
     Returns:
         tuple[int, str]: Resolved `(target_n, family_code)` pair.
 
     Raises:
-        ValueError: If a string specification cannot be parsed into a valid
-            classical partition target.
+        ValueError: If a specification cannot be parsed into a valid classical
+            partition target or violates parity / semisimplicity rules.
     """
     if isinstance(n, int) and not isinstance(n, bool):
-        return n, algebra
+        if not isinstance(algebra, str) or not algebra.strip():
+            raise ValueError(f"Invalid algebra specification: {algebra!r}.")
+        alg_compact = re.sub(r"[\s_]+", "", algebra.strip()).upper()
+        if any(ch.isdigit() for ch in alg_compact) and "2N" not in alg_compact:
+            exp_n, fam = _resolve_partitions_spec(algebra, "A")
+            if exp_n != n:
+                raise ValueError(
+                    f"Partition size n={n} conflicts with algebra={algebra!r} "
+                    f"(expected N={exp_n})."
+                )
+        else:
+            fam = _normalize_partition_algebra(algebra, total=n)
+        if fam == "B":
+            if n < 3 or n % 2 != 1:
+                raise ValueError(
+                    "Odd orthogonal ('B' / 'SO_odd') partitions require odd "
+                    f"n >= 3, got n={n}."
+                )
+        elif fam in ("C", "C_PRIME"):
+            if n < 2 or n % 2 != 0:
+                raise ValueError(
+                    "Symplectic ('C' / 'USp') partitions require positive "
+                    f"even n >= 2, got n={n}."
+                )
+        elif fam == "D":
+            if n < 4 or n % 2 != 0:
+                raise ValueError(
+                    "Even orthogonal ('D' / 'SO_even') partitions require "
+                    f"even n >= 4 (SO(2) is abelian), got n={n}."
+                )
+        elif n < 0:
+            raise ValueError(
+                f"Partition size n must be non-negative, got n={n}."
+            )
+        return n, ("C" if fam == "C_PRIME" else fam)
     if not isinstance(n, str):
         raise ValueError(
             f"Expected integer n or classical group/Cartan string, got {n!r}."
         )
 
     compact = re.sub(r"[\s_]+", "", n).upper()
+    m_u = re.match(r"^U\((\d+)\)$", compact)
+    if m_u:
+        val = int(m_u.group(1))
+        if val < 1:
+            raise ValueError(f"Unitary group {n!r} requires N >= 1.")
+        return val, "A"
     m_su = re.match(r"^(?:SU|SL)\((\d+)\)$", compact)
     if m_su:
-        return int(m_su.group(1)), "A"
+        val = int(m_su.group(1))
+        if val < 2:
+            raise ValueError(f"Special unitary group {n!r} requires N >= 2.")
+        return val, "A"
     m_so = re.match(r"^S?O\((\d+)\)$", compact)
     if m_so:
         val = int(m_so.group(1))
+        if val < 3:
+            raise ValueError(
+                f"Orthogonal group {n!r} requires N >= 3 "
+                "(SO(1) is trivial and SO(2) is abelian)."
+            )
         return val, ("B" if val % 2 == 1 else "D")
     m_sp = re.match(
         r"^(?:USP|SP)(?:PRIME|')?\((\d+)\)$",
@@ -56,14 +107,22 @@ def _resolve_partitions_spec(n: int | str, algebra: str) -> tuple[int, str]:
     )
     if m_sp:
         val = int(m_sp.group(1))
-        if val % 2 != 0:
+        if val < 2 or val % 2 != 0:
             raise ValueError(
-                f"Symplectic group {n!r} requires an even dimension 2N."
+                f"Symplectic group {n!r} requires a positive even "
+                "dimension 2N >= 2."
             )
         return val, "C"
     m_cartan = re.match(r"^([ABCD])(\d+)$", compact)
     if m_cartan:
         fam, rk = m_cartan.group(1), int(m_cartan.group(2))
+        if rk < 1:
+            raise ValueError(f"Cartan rank in {n!r} must be >= 1.")
+        if fam == "D" and rk < 2:
+            raise ValueError(
+                f"Even orthogonal algebra {n!r} requires rank >= 2 "
+                "('D1' ~ so(2) is abelian)."
+            )
         if fam == "A":
             return rk + 1, "A"
         if fam == "B":
@@ -310,7 +369,11 @@ class StarQuiverDatabase:
             algebra = "A"
             part_n = N
 
-        raw_partitions = get_partitions(part_n, algebra=algebra)
+        raw_partitions = (
+            [[1, 1]]
+            if (algebra == "D" and part_n == 2)
+            else get_partitions(part_n, algebra=algebra)
+        )
         self._metrics_cache: dict[tuple[int, ...], tuple[int, int, int]] = {}
         self._leg_lengths: dict[tuple[int, ...], int] = {}
 
@@ -566,7 +629,7 @@ class StarQuiverDatabase:
         return self.to_quivers() if use_quivers else self.to_partitions()
 
     def __iter__(self) -> Generator[Quiver | list[list[int]]]:
-        """Iterate over all 'Good' star-shaped quivers (or partition configs).
+        """Iterate over all admissible star-shaped quivers (or configs).
 
         Yields:
             Quiver | list[list[int]]: Merged `Quiver` objects when
@@ -579,7 +642,7 @@ class StarQuiverDatabase:
             yield from self.iter_partitions()
 
     def count(self) -> int:
-        """Return the total number of Good quivers in this database.
+        """Return the total number of admissible quivers in this database.
 
         Returns:
             int: Total count of admissible star-shaped quivers.
@@ -616,26 +679,67 @@ class StarQuiverDatabase:
         """
         return self.to_list()[index]
 
-    def summary(self) -> str:
+    def summary(self, max_rows: int | None = None) -> str:
         """Return a tabular plain-text summary of matching star quivers.
+
+        Args:
+            max_rows (int | None, optional): Maximum rows displayed before
+                truncation (`None` displays all rows). Defaults to `None`.
 
         Returns:
             str: Formatted ASCII table of generated star quivers.
+
+        Raises:
+            TypeError: If `max_rows` is not an integer or `None`.
+            ValueError: If `max_rows < 0`.
         """
+        if max_rows is not None:
+            if isinstance(max_rows, bool) or not isinstance(max_rows, int):
+                raise TypeError(
+                    "max_rows must be an integer >= 0 or None, "
+                    f"got {type(max_rows).__name__}: {max_rows!r}."
+                )
+            if max_rows < 0:
+                raise ValueError(f"max_rows must be >= 0, got {max_rows}.")
         entries = list(self._iter_configs_and_quivers())
+        shown = entries if max_rows is None else entries[:max_rows]
         lines = [
             f"{self!r} ({len(entries)} quivers)",
             f"{'#':>3}  {'Nodes':>5} {'dim_CB':>6} {'dim_HB':>6}  "
             f"{'Partitions'}",
             "-" * 68,
         ]
-        for idx, (parts, q) in enumerate(entries):
+        for idx, (parts, q) in enumerate(shown):
             hb_val = _dim_hb(q, warn=False)
             hb_str = "N/A" if hb_val is None else str(hb_val)
             lines.append(
                 f"{idx:>3}  {q.n:>5} {q.dim_cb:>6} {hb_str:>6}  {parts}"
             )
+        if max_rows is not None and len(entries) > max_rows:
+            lines.append(
+                f"... ({len(entries) - max_rows} more quivers omitted)"
+            )
         return "\n".join(lines)
+
+    def save(
+        self, path: str | Path, format: str | None = None, **kwargs: Any
+    ) -> Path:
+        """Save this star quiver database descriptor to disk.
+
+        Args:
+            path (str | Path): Destination filesystem path (`.mqdb`, `.json`,
+                or `.pkl`).
+            format (str | None, optional): Explicit serialization format
+                override. Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from ..io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
 
     def _repr_html_(self) -> str:
         """Return an HTML table summary for Jupyter notebook display.
@@ -721,8 +825,9 @@ class E8QuiverDatabase(StarQuiverDatabase):
 
         For unitary hubs (`central_node_type="U"`), enforces `k = 3` tails with
         gauge leg lengths `(1, 2, >= 5)` generalizing `E_8^(1)`. For
-        orthosymplectic hubs (`"SO_even"`), enforces `k = 3` tails with gauge
-        leg lengths `(1, >= 6, >= 6)` matching the orthosymplectic `E_8`
+        orthosymplectic hubs (`central_node_type != "U"`, such as `"SO_even"`,
+        `"USp"`, `"SO_odd"`, or `"USp_prime"`), enforces `k = 3` tails with
+        gauge leg lengths `(1, >= 6, >= 6)` matching the orthosymplectic `E_8`
         class-S family.
 
         Args:
@@ -851,10 +956,11 @@ class E7QuiverDatabase(StarQuiverDatabase):
         """Initialize the E_7 star quiver database for central dimension `N`.
 
         For unitary hubs (`central_node_type="U"`), enforces `k = 3` tails with
-        gauge leg lengths `(1, >= 3, >= 3)` generalizing `E_7^(1)`. For even
-        orthogonal hubs (`"SO_even"`), enforces `k = 3` tails with gauge leg
-        lengths `(2, >= 4, >= 4)` matching the orthosymplectic `E_7` class-S
-        family.
+        gauge leg lengths `(1, >= 3, >= 3)` generalizing `E_7^(1)`. For
+        orthosymplectic hubs (`central_node_type != "U"`, such as `"SO_even"`,
+        `"USp"`, `"SO_odd"`, or `"USp_prime"`), enforces `k = 3` tails with
+        gauge leg lengths `(2, >= 4, >= 4)` matching the orthosymplectic `E_7`
+        class-S family.
 
         Args:
             N (int): Defining dimension of the central gauge node.
@@ -901,8 +1007,8 @@ class E7QuiverDatabase(StarQuiverDatabase):
             central_discrete_theta=central_discrete_theta,
         )
 
-        short_len = 2 if self.central_node_type == "SO_even" else 1
-        long_min = 4 if self.central_node_type == "SO_even" else 3
+        short_len = 1 if self.central_node_type == "U" else 2
+        long_min = 3 if self.central_node_type == "U" else 4
         self.s1 = [
             p
             for p in self.partitions

@@ -264,7 +264,7 @@ dim_CB = 2 | dim_HB = 4 | balance = Good (excess: {0:2})
 
 ### 5.2 Multi-Node Trifundamental Hyperedges (`add_hyperedge`)
 
-For matter transforming in a tensor product $\bigotimes_{a=1}^k R_a(G_{v_a})$ across three or more nodes (such as trifundamental half-hypermultiplets in $4\text{d}\ \mathcal{N}=2$ Class $\mathcal{S}$ Sicilian fixtures), `Quiver.add_hyperedge` registers the multi-node representation on `q.hyperedges`.
+For matter transforming in a tensor product $\bigotimes_{a=1}^k R_a(G_{v_a})$ over three or more nodes (such as trifundamental half-hypermultiplets in $4\text{d}\ \mathcal{N}=2$ Class $\mathcal{S}$ Sicilian fixtures), `Quiver.add_hyperedge` registers the multi-node representation on `q.hyperedges`.
 
 ```python
 import mqtools as mq
@@ -329,7 +329,7 @@ Before pruning: 5 nodes | After drop_zeros: Quiver(nodes=[0:U(1), 1:U(2), 2:[U(3
 
 ### 7.1 Matplotlib Rendering (`plot_quiver` and `plot_quivers`)
 
-`mq.plot_quiver` renders a single quiver and `mq.plot_quivers` renders a multi-panel grid. Key visual controls include:
+`mq.plot_quiver` draws a single quiver and `mq.plot_quivers` arranges a multi-panel grid. Key visual controls include:
 
 - **`label`**: `"N"` (defining dimension, default), `"rank"` (Cartan rank), `"algebra"` (full label such as `U(2)` or `SO(8)`), `"index"` (`#0: U(2)`), `"excess"` (two-line label with $e_i$), `"excess_number"`, or `"cluster"`.
 - **`layout`**: `"auto"` (linear horizontal backbone for chains, Kamada--Kawai for branched or cyclic graphs), `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or a `{node_id: (x, y)}` coordinate dictionary.

@@ -79,24 +79,35 @@ $$
 
 ### 2.1 Gluing $T_\rho[G]$ Legs via `star_quiver` & `TRhoSigmaMerger`
 
-[`star_quiver`](../reference/core.md#mqtools.star_quiver) and [`TRhoSigmaMerger`](../reference/generation.md#mqtools.TRhoSigmaMerger) glue arbitrary unitary or orthosymplectic $T_\rho[G]$ legs along their shared flavor node while recording `generating_partitions` on the resulting star quiver. For $N = 3$ with three maximal punctures $[1^3]$ and $N = 4$ with punctures $([1^4], [1^4], [2^2])$, `(2)` gives $e_{\text{center}} = 0$, reproducing the balanced affine $E_6^{(1)}$ and $E_7^{(1)}$ quivers.
+[`star_quiver`](../reference/core.md#mqtools.star_quiver) and [`TRhoSigmaMerger`](../reference/generation.md#mqtools.TRhoSigmaMerger) glue arbitrary unitary or orthosymplectic $T_\rho[G]$ legs (or pre-built framed [`Quiver`](../reference/quiver.md#mqtools.Quiver) tails) along their shared flavor node while recording `generating_partitions` on the resulting star quiver. For $N = 3$ with three maximal punctures $[1^3]$ and $N = 4$ with punctures $([1^4], [1^4], [2^2])$, `(2)` gives $e_{\text{center}} = 0$, reproducing the balanced affine $E_6^{(1)}$ and $E_7^{(1)}$ quivers; on orthosymplectic hubs (`"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`), `ortho_global_form`, `central_global_form`, and `central_discrete_theta` select the global gauge group and discrete theta angle on the legs and central hub.
 
 ```python
 import mqtools as mq
 
 q_e6_star = mq.star_quiver([[1, 1, 1], [1, 1, 1], [1, 1, 1]])
 q_e7_star = mq.TRhoSigmaMerger.merge([[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]])
+q_os_star = mq.star_quiver(
+    [[1] * 6, [1] * 6, [3, 1, 1, 1]],
+    central_node_type="SO_even",
+    ortho_global_form="O+",
+    central_global_form="O",
+    central_discrete_theta="+",
+)
 print(
     f"SU(3) star: nodes={q_e6_star.n}, dim_CB={q_e6_star.dim_cb}, dim_HB={q_e6_star.dim_hb}, legs={q_e6_star.generating_partitions}"
 )
 print(
     f"SU(4) star: nodes={q_e7_star.n}, dim_CB={q_e7_star.dim_cb}, status={q_e7_star.classification}"
 )
+print(
+    f"O+(6) star: nodes={q_os_star.n}, dim_CB={q_os_star.dim_cb}, hub={q_os_star.nodes[0].label}, theta={q_os_star.nodes[0].discrete_theta}"
+)
 ```
 
 ```text
 SU(3) star: nodes=7, dim_CB=11, dim_HB=1, legs=[[1, 1, 1], [1, 1, 1], [1, 1, 1]]
 SU(4) star: nodes=8, dim_CB=17, status=Good
+O+(6) star: nodes=11, dim_CB=17, hub=O+(6), theta=+
 ```
 
 ### 2.2 Enumerating Star & Exceptional Families (`star_quiver_database`, `e7_quiver_database`, `e8_quiver_database`)

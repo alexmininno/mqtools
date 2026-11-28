@@ -1143,7 +1143,7 @@ def character_decomposition(
         if not dom_ws:
             break
 
-        # O(N) Highest Weight Search
+        # O(|dom_ws| * r^2) Highest Weight Search
         def get_level(
             weight: tuple[int | sp.Rational, ...],
         ) -> tuple[float, float, tuple[float, ...]]:
@@ -1202,7 +1202,7 @@ def character_decomposition(
         c_val = chars.get(w_tuple, 0) + coef
         chars[w_tuple] = int(c_val) if isinstance(c_val, sp.Integer) else c_val
 
-        # O(1) Dictionary Subtraction
+        # O(|Omega(highest_w)|) Hash-Table Weight Subtraction
         for weight, mult in _composite_weight_system(
             rs, highest_w, slansky=slansky
         ):
@@ -3145,7 +3145,8 @@ def identify_algebra(
             for v in vars_source_found:
                 d_val = limit(d_val, v, 1)
         d = int(round(float(d_val)))
-    except (TypeError, ValueError, AttributeError, ZeroDivisionError):
+    except (TypeError, ValueError, ZeroDivisionError):
+        # Unresolved extra symbolic parameters or pole at fugacities -> 1.
         d = 0
 
     if d <= 0:
@@ -3388,14 +3389,9 @@ def identify_algebra(
                     for mv in rep_sum.values()
                 ):
                     return False
-            except (
-                ValueError,
-                TypeError,
-                KeyError,
-                AttributeError,
-                IndexError,
-                ZeroDivisionError,
-            ):
+            except (ValueError, ZeroDivisionError):
+                # Candidate fugacity map fails higher-order Weyl character
+                # integrality/positivity or hits a substitution pole.
                 return False
         return True
 
@@ -3457,13 +3453,8 @@ def identify_algebra(
                             successful_matches.append(match_res)
                             if not return_all:
                                 return match_res
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    AttributeError,
-                    IndexError,
-                ) as e:
+                except (ValueError, ZeroDivisionError) as e:
+                    # Incompatible root-lattice rank or singular monomial map.
                     if verbose:
                         print(f"    Error testing {cand}: {e}")
 
@@ -3534,13 +3525,8 @@ def identify_algebra(
                             successful_matches.append(match_res)
                             if not return_all:
                                 return match_res
-                except (
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                    AttributeError,
-                    IndexError,
-                ) as e:
+                except (ValueError, ZeroDivisionError) as e:
+                    # Incompatible root-lattice rank or singular monomial map.
                     if verbose:
                         print(f"    Error testing {cand}: {e}")
 
@@ -3615,13 +3601,10 @@ def identify_algebra(
             x_vars_g = [sp.Symbol(f"x{i + 1}") for i in range(r_g)]
             try:
                 c_g = adjoint_character(g_alg, x_vars_g).expr
-            except (
-                ValueError,
-                KeyError,
-                IndexError,
-                TypeError,
-                AttributeError,
-            ):
+            except ValueError as exc:
+                # Degenerate or unsupported candidate parent specification.
+                if verbose:
+                    print(f"    Skipping parent {g_alg}: {exc}")
                 continue
 
             bfs_queue = deque([(g_alg, np.eye(r_g, dtype=int), [g_alg])])
@@ -3661,20 +3644,22 @@ def identify_algebra(
 
                     try:
                         c_h = sp.expand(c_g.subs(rules))
-                    except (
-                        TypeError,
-                        ValueError,
-                        AttributeError,
-                        ZeroDivisionError,
-                    ):
+                    except (ValueError, ZeroDivisionError) as exc:
+                        # Singular monomial specialization along projection.
+                        if verbose:
+                            print(
+                                f"    Skipping singular projection to "
+                                f"{curr_alg}: {exc}"
+                            )
                         continue
 
                     active_y = [v for v in y_vars_h if v in c_h.free_symbols]
                     if len(active_y) == k:
-                        # Pre-check term count
+                        # Pre-check term count: projected monomials may merge or
+                        # cancel, but cannot exceed the active character terms.
                         n_terms_poly = len(expr.args) if expr.is_Add else 1
                         n_terms_ch = len(c_h.args) if c_h.is_Add else 1
-                        if abs(n_terms_poly - n_terms_ch) <= 2:
+                        if n_terms_poly <= n_terms_ch:
                             try:
                                 mapping = find_fugacity_mapping(
                                     expr, vars_source_found, c_h, active_y
@@ -3731,15 +3716,13 @@ def identify_algebra(
                                         successful_matches.append(match_res)
                                     if not return_all and depth <= 3:
                                         return match_res
-                            except (
-                                ValueError,
-                                TypeError,
-                                KeyError,
-                                AttributeError,
-                                IndexError,
-                            ):
-                                # Non-matching branch projection; try next node
-                                match_res = None
+                            except (ValueError, ZeroDivisionError) as exc:
+                                # Incompatible root-lattice rank or singular
+                                # monomial map on this branch node.
+                                if verbose:
+                                    print(
+                                        f"    Skipping branch {curr_alg}: {exc}"
+                                    )
 
                 if k < r_h:
                     if depth >= 4 and len(path) <= 3:
@@ -3764,15 +3747,13 @@ def identify_algebra(
                                 bfs_queue.append(
                                     (child_alg, p_new, path + [child_alg])
                                 )
-                    except (
-                        ValueError,
-                        KeyError,
-                        IndexError,
-                        TypeError,
-                        AttributeError,
-                    ):
-                        # Unsupported composite branching node; skip children
-                        branchings = []
+                    except ValueError as exc:
+                        # Degenerate or unsupported subalgebra factor rank;
+                        # skip expanding children of this BFS node.
+                        if verbose:
+                            print(
+                                f"    Skipping children of {curr_alg}: {exc}"
+                            )
 
     # Depth 4: Partial unrefinements / fugacity identifications
     if depth >= 4 and (return_all or not successful_matches):
@@ -3829,7 +3810,8 @@ def identify_algebra(
         }
         try:
             n_poly = float(expr.subs(prime_map))
-        except (TypeError, ValueError, AttributeError, ZeroDivisionError):
+        except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+            # Extra symbolic parameters or poles prevent scalar float64 check.
             n_poly = None
 
         pool_simple_num = [
@@ -3852,13 +3834,10 @@ def identify_algebra(
                 try:
                     c_g = adjoint_character(g_alg, y_vars_g).expr
                     depth4_candidates.append((c_g, y_vars_g, g_alg, g_alg))
-                except (
-                    ValueError,
-                    KeyError,
-                    IndexError,
-                    TypeError,
-                    AttributeError,
-                ):
+                except ValueError as exc:
+                    # Degenerate or unsupported candidate parent specification.
+                    if verbose:
+                        print(f"    Skipping Depth 4 parent {g_alg}: {exc}")
                     continue
 
         for g_alg, curr_alg, p_acc, _path in depth4_queue:
@@ -3882,14 +3861,13 @@ def identify_algebra(
                     rules[x_vars_g[i]] = term
                 c_h = sp.expand(c_g.subs(rules))
                 depth4_candidates.append((c_h, y_vars_h, curr_alg, g_alg))
-            except (
-                ValueError,
-                KeyError,
-                IndexError,
-                TypeError,
-                AttributeError,
-                ZeroDivisionError,
-            ):
+            except (ValueError, ZeroDivisionError) as exc:
+                # Singular monomial projection or invalid parent rank.
+                if verbose:
+                    print(
+                        f"    Skipping Depth 4 branch {curr_alg} from "
+                        f"{g_alg}: {exc}"
+                    )
                 continue
 
         depth4_candidates.sort(
@@ -3919,13 +3897,8 @@ def identify_algebra(
 
             try:
                 f_num = sp.lambdify(active_y, c_cand, "math")
-            except (
-                TypeError,
-                ValueError,
-                AttributeError,
-                NameError,
-                SyntaxError,
-            ):
+            except (TypeError, ValueError, NameError, SyntaxError):
+                # Non-lambdifiable symbolic atoms; fall back to SymPy check.
                 f_num = None
 
             matched_this_cand = False
@@ -4053,12 +4026,13 @@ def identify_algebra(
                             successful_matches.append(match_res)
                             matched_this_cand = True
                             break
-                    except (
-                        TypeError,
-                        ValueError,
-                        AttributeError,
-                        ZeroDivisionError,
-                    ):
+                    except (ValueError, ZeroDivisionError) as exc:
+                        # Singular monomial specialization at 0; skip tuple.
+                        if verbose:
+                            print(
+                                f"    Skipping singular specialization on "
+                                f"{cand_name}: {exc}"
+                            )
                         continue
             if (
                 not return_all

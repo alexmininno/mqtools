@@ -320,12 +320,18 @@ def _group_isomorphic_branches_graph(
                 and d2 is None
                 and n1.get("hyperedge_spec") == n2.get("hyperedge_spec")
             )
+        gf_norm = {"O": "O+", "Pin": "Pin+"}
+        gf1 = gf_norm.get(
+            getattr(d1, "global_form", None), getattr(d1, "global_form", None)
+        )
+        gf2 = gf_norm.get(
+            getattr(d2, "global_form", None), getattr(d2, "global_form", None)
+        )
         match_base = (
             d1.rank == d2.rank
             and getattr(d1, "N", d1.rank) == getattr(d2, "N", d2.rank)
             and getattr(d1, "algebra", "U") == getattr(d2, "algebra", "U")
-            and getattr(d1, "global_form", None)
-            == getattr(d2, "global_form", None)
+            and gf1 == gf2
             and getattr(d1, "is_flavor", False)
             == getattr(d2, "is_flavor", False)
             and n1.get("_is_gauge_fixed", False)

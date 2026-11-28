@@ -575,6 +575,7 @@ class BaseDiagram:
             try:
                 pos = nx.spring_layout(self.graph, seed=42)
             except ImportError:
+                # Fall back to circular layout when SciPy is not installed
                 pos = nx.circular_layout(self.graph)
         else:
             raise ValueError(
@@ -972,11 +973,14 @@ class BaseDiagram:
                     sorted(n for n in active_nodes if dims[n] == d_val)
                 )
         elif layout in ("circular", "spring"):
-            raw = (
-                nx.circular_layout(self.graph)
-                if layout == "circular"
-                else nx.spring_layout(self.graph, seed=42)
-            )
+            if layout == "circular":
+                raw = nx.circular_layout(self.graph)
+            else:
+                try:
+                    raw = nx.spring_layout(self.graph, seed=42)
+                except ImportError:
+                    # Fall back to circular layout when SciPy is not installed
+                    raw = nx.circular_layout(self.graph)
             return {
                 nid: (
                     round(float(raw[nid][0]) * scale * 2.0, 3),

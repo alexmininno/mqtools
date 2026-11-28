@@ -153,6 +153,25 @@ PE[(z + 1/z)*t^2] up to t^4: 1 + (z + 1/z)*t**2 + (z**2 + 1 + z**(-2))*t**4
 Dense PE[2*t^2] list       : [1, 0, 0, 0, 2, 0, 0, 0, 3]
 ```
 
+### 3.3 Sparse `PolySeries` Kernel & Normalization Diagnostics ($c_0 \neq 1$)
+
+High-multiplicity Laurent plethystics and Higgs-branch variable elimination run on [`PolySeries`](../reference/hilbert_series.md#mqtools.PolySeries), which stores degree-indexed exponent dictionaries and converts back to [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) via `.to_sympy()`. Calling `pl` or `plf` (on either `SeriesResult` or `PolySeries`) raises `ValueError` when the constant term vanishes ($c_0 = 0$) and emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) before normalizing $g(t, \mathbf{z}) / c_0$ whenever $c_0 \neq 1$; pass `warn=False` to silence that normalization notice in automated pipelines.
+
+```python
+import mqtools as mq
+
+z = mq.symbols("z")
+ps = mq.PolySeries.from_sympy(z + 1 / z, [z], t_power=1, order=2).pe()
+sr = ps.to_sympy()
+print("PolySeries -> SeriesResult:", sr)
+print("Normalized PL (c_0 = 2)   :", (2 * sr).pl(warn=False))
+```
+
+```text
+PolySeries -> SeriesResult: 1 + (z + 1/z)*t + (z**2 + 1 + z**(-2))*t**2
+Normalized PL (c_0 = 2)   : (z + 1/z)*t
+```
+
 ---
 
 ## 4. Palindromic Rational Resummation

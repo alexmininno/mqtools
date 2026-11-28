@@ -62,7 +62,7 @@ sm_space  # noqa: B018
 # Instantiating a `RootSpace` via `mqtools.parse_algebra` exposes the exact
 # Cartan matrix, positive root system $\Delta^+$, Euclidean orthogonal root
 # coordinates, and fundamental-weight metric $G$. Two node-ordering conventions
-# appear across grand unified model building and representation tables: Bourbaki
+# appear in grand unified model building and representation tables: Bourbaki
 # numbering (used by default throughout `mqtools`) and Slansky numbering. They
 # agree on $\mathfrak{a}_n$, $\mathfrak{b}_n$, $\mathfrak{c}_n$,
 # $\mathfrak{d}_n$, and $\mathfrak{f}_4$, whereas on $\mathfrak{e}_6$,
@@ -190,7 +190,7 @@ mqtools.plot_dynkins(
 # symmetric and $a_i = a_i^\vee$ ($h = h^\vee$). On non-simply-laced algebras
 # ($\mathfrak{b}_n$, $\mathfrak{c}_n$, $\mathfrak{f}_4$, $\mathfrak{g}_2$),
 # short-root Kac marks exceed their dual comarks by the squared root-length
-# ratio, yielding $h > h^\vee$. Passing `slansky=[...]` and `marks="comarks"` to
+# ratio, giving $h > h^\vee$. Passing `slansky=[...]` and `marks="comarks"` to
 # `plot_dynkins` compares Bourbaki against Slansky node indices on
 # $\mathfrak{e}_6^{(1)}, \mathfrak{e}_7^{(1)}, \mathfrak{e}_8^{(1)},
 # \mathfrak{g}_2^{(1)}$ and displays the dual comarks $a_i^\vee$ that set the
@@ -270,7 +270,7 @@ mqtools.plot_roots(
 # $\Lambda = (\lambda_1, \dots, \lambda_r) \in \mathbb{Z}_{\ge 0}^r$. Writing
 # $\rho = \sum_{i=1}^r \omega_i = (1, 1, \dots, 1)$ for the Weyl vector, its
 # dimension, quadratic Casimir eigenvalue $C_2(\Lambda)$, and long-root
-# normalized Dynkin index $l(\Lambda)$ evaluate to
+# normalized Dynkin index $l(\Lambda)$ are given by
 # $$
 # \dim R_\Lambda = \prod_{\alpha \in \Delta^+}
 # \frac{(\Lambda + \rho, \alpha)}{(\rho, \alpha)} \, , \qquad
@@ -315,7 +315,7 @@ rep_27  # noqa: B018
 # gauge groups) classes according to the Frobenius--Schur indicator, whereas
 # complex representations carry $\iota(\Lambda) = 0$. Given a target dimension,
 # `find_highest_weights_by_dimension` returns a `RepresentationList` of bound
-# `HighestWeight` instances, and `plot_dynkins` renders representations by
+# `HighestWeight` instances, and `plot_dynkins` draws representations by
 # placing $\lambda_i$ outside each Dynkin node.
 
 # %%
@@ -413,7 +413,7 @@ g2_adj.plot_weights(
 # Tensor products $R_\Lambda \otimes R_{\Lambda'}$ decompose into irreducible
 # summands via the Racah--Speiser and Brauer--Klimyk formula: shifting each
 # weight $\mu \in \Pi(\Lambda)$ by $\Lambda' + \rho$ and reflecting into the
-# dominant chamber via $w \in W(\mathfrak{g})$ yields
+# dominant chamber via $w \in W(\mathfrak{g})$ gives
 # $$
 # R_\Lambda \otimes R_{\Lambda'} = \sum_{\mu \in \Pi(\Lambda)}
 # m_\Lambda(\mu)\,\det(w)\, R_{w(\mu + \Lambda' + \rho) - \rho} \, ,

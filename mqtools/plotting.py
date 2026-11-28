@@ -842,7 +842,12 @@ def plot_quiver(
     labels remain legible without edge bleed-through. Custom fills can be
     supplied via `node_color` using `xcolor` names/mixes, HTML hex codes, 8-bit
     integer RGB triples `(R, G, B)` in `[0, 255]`, or normalized float RGB
-    triples `(r, g, b)` in `[0.0, 1.0]`.
+    triples `(r, g, b)` in `[0.0, 1.0]`. Multi-node `hyperedges` are drawn via
+    a central hub dot connected to each incident vertex with solid lines
+    (`"-"`) when `matter="full"` and dashed lines (`"--"`) when
+    `matter="half"`. Non-simply-laced 2-node edges are drawn as undirected
+    segments labeled `(q_u, q_v)` in ascending vertex-index order `u < v`
+    (combine with `label="index"` or `label="count"` to inspect endpoint IDs).
 
     Args:
         quiver (Quiver | str): Quiver instance or linear quiver string to
@@ -856,8 +861,10 @@ def plot_quiver(
         label (str): Node label mode: `"N"` (defining dimension, e.g. `8` for
             `SO(8)`), `"rank"` (Cartan rank, e.g. `4` for `SO(8)`),
             `"algebra"` (e.g. `U(2)`), `"index"` (e.g. `#0: U(2)`), `"excess"`
-            (two-line algebra and `e=...` balance), `"excess_number"`,
-            `"cluster"`, or `"count"`. Defaults to `"N"`.
+            (two-line algebra and `e=...` balance), `"excess_number"` (bare
+            excess value on gauge nodes and `[N]` on flavor nodes),
+            `"cluster"` (connected-component ID), or `"count"` (integer vertex
+            index `0..n-1`). Defaults to `"N"`.
         show_legend (bool | None, optional): Whether to display a legend for
             algebra colors and gauge/flavor shapes. When None, automatically
             enables the legend on standalone plots containing multiple algebra

@@ -1169,7 +1169,7 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
 
     Returns:
         str: Isomorphism class label (e.g. `"1"`, `"Z2"`, `"S3"`, `"D4"`,
-        `"S5"`, `"S3 x Z2"`).
+        `"S5"`, `"S3 x Z3"`, `"S4 x Z2"`).
     """
     order = len(elements)
     if order == 0:

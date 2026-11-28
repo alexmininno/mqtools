@@ -61,7 +61,7 @@ orbs_su4  # noqa: B018
 # ## 2. Closed-Form Classical Dimensions and Inverse Dimension Lookups
 #
 # Expressing a classical partition $\lambda$ through its conjugate (transpose)
-# partition $\lambda^T$ yields closed-form complex orbit dimensions across
+# partition $\lambda^T$ gives closed-form complex orbit dimensions for
 # $\mathfrak{sl}_N$, $\mathfrak{so}_N$, and $\mathfrak{usp}_{2n}$:
 # $$
 # \begin{aligned}
@@ -106,7 +106,7 @@ d4_dim20  # noqa: B018
 # in the dominant Weyl chamber fixes the weighted Dynkin diagram
 # $d_i = \alpha_i(h) \in \{0, 1, 2\}$. In $\mathfrak{d}_4$, the
 # $\dim_{\mathbb{C}} = 20$ triality triplet `[5, 1, 1, 1]`, `[4, 4]^I`, and
-# `[4, 4]^II` permutes `[2, 2, 0, 0]` across the three outer prongs of the
+# `[4, 4]^II` permutes `[2, 2, 0, 0]` over the three outer prongs of the
 # $D_4$ diagram, while `weighted_dynkin_diagram(slansky=True)` translates
 # exceptional characteristics between Bourbaki and Slansky node conventions.
 
@@ -231,8 +231,8 @@ min_so8  # noqa: B018
 # \tag{5}
 # $$
 # where $\nu^-$ decrements the smallest positive part of $\nu$ by $1$. Because
-# $d_{\mathrm{BV}}^3 = d_{\mathrm{BV}}$ across these four Lie-algebra pairs
-# (and across Bala--Carter tables on $G_2, F_4, E_{6,7,8}$), non-special orbits
+# $d_{\mathrm{BV}}^3 = d_{\mathrm{BV}}$ for all four Lie-algebra pairs
+# (and in Bala--Carter tables on $G_2, F_4, E_{6,7,8}$), non-special orbits
 # collide under $d_{\mathrm{BV}}$ and an orbit is special if and only if
 # $(\sigma^\vee)^\vee = \sigma$. Separately, passing `"USp_prime"` evaluates
 # the orientifold-shifted map $\mathrm{USp}'(2n) \to \mathrm{USp}(2n)$ sending
@@ -281,7 +281,7 @@ dual_so8_44i  # noqa: B018
 # $$
 # Every non-empty $T_\rho^\sigma[\mathrm{SU}(N)]$ quiver is Gaiotto--Witten
 # `"Good"` ($e_j = \rho_j - \rho_{j+1} \ge 0$), while $s$-rule-violating pairs
-# return an empty quiver and boundary $N_1 = 0$ slots drop out to yield compact
+# return an empty quiver and boundary $N_1 = 0$ slots drop out to give compact
 # self-mirror chains such as $T_{[2,1,1]}^{[2,2]}[\mathrm{SU}(4)] \simeq
 # \mathrm{SQED}_2$.
 
@@ -469,7 +469,7 @@ cb_so6_int  # noqa: B018
 # %% [markdown]
 # ## 11. Langlands-Dual $\mathrm{SO}(5)$ and $\mathrm{USp}(4)$ Mirror Pairs
 #
-# Across the non-simply-laced Langlands pair $\mathrm{SO}(5) \leftrightarrow
+# For the non-simply-laced Langlands pair $\mathrm{SO}(5) \leftrightarrow
 # \mathrm{USp}(4)$, both branches of $T_{[2,2]}^{[1^5]}[\mathrm{SO}(5)]$ and
 # $T_{[1^5]}^{[2,2]}[\mathrm{USp}(4)]$ are `"Good"`, allowing a two-way Hilbert
 # series comparison on the integer magnetic lattice alongside the regular

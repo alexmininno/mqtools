@@ -10,7 +10,7 @@ import functools
 import itertools
 import math
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from fractions import Fraction
 from typing import Any
 
@@ -1450,66 +1450,346 @@ def delta_contribution(
     return total
 
 
+def _normalize_flux_primitive_algebra(
+    algebra: str,
+    N: int | None = None,
+    global_form: str | None = None,
+    rank: int | None = None,
+) -> tuple[str, int | None, str | None, int | None]:
+    """Normalize `(algebra, N, global_form, rank)` for monopole primitives.
+
+    Args:
+        algebra (str): Gauge algebra or group token (`"U"`, `"SU"`, `"SO"`,
+            `"USp"`, `"Spin"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"G2"`,
+            `"F4"`, `"E6"`, `"E6_Ad"`, `"E7"`, `"E7_Ad"`, `"E8"`, or a node
+            string such as `"SO(5)"`).
+        N (int | None, optional): Defining dimension `N`. Defaults to `None`.
+        global_form (str | None, optional): Global form override. Defaults to
+            `None`.
+        rank (int | None, optional): Cartan rank hint. Defaults to `None`.
+
+    Returns:
+        tuple[str, int | None, str | None, int | None]: Canonical
+        `(alg, eff_N, eff_gf, eff_rank)`.
+    """
+    raw = str(algebra).strip()
+    eff_n = int(N) if N is not None else None
+    eff_gf = global_form
+    eff_rk = int(rank) if rank is not None else None
+
+    if "(" in raw:
+        from mqtools.utils import parse_node_str
+
+        parsed = parse_node_str(raw)
+        alg_norm = parsed.algebra
+        if eff_n is None:
+            eff_n = parsed.N
+        if eff_gf is None:
+            eff_gf = parsed.global_form
+        if eff_rk is None:
+            eff_rk = parsed.rank
+    elif raw in ("E6_Ad", "E7_Ad"):
+        alg_norm = raw[:2]
+        if eff_gf is None:
+            eff_gf = "Ad"
+    elif raw == "Spin":
+        alg_norm = "SO"
+        if eff_gf is None:
+            eff_gf = "Spin"
+    elif raw in ("O", "O+", "O-", "Pin", "Pin+", "Pin-"):
+        alg_norm = "SO"
+        if eff_gf is None:
+            eff_gf = "O+" if raw == "O" else ("Pin+" if raw == "Pin" else raw)
+    else:
+        up = raw.upper()
+        if up in ("U", "SU", "SO", "G2", "F4", "E6", "E7", "E8"):
+            alg_norm = up
+        elif up in ("USP", "SP"):
+            alg_norm = "USp"
+        else:
+            alg_norm = raw
+
+    if eff_gf == "O":
+        eff_gf = "O+"
+    elif eff_gf == "Pin":
+        eff_gf = "Pin+"
+    return alg_norm, eff_n, eff_gf, eff_rk
+
+
 def generate_fluxes(
-    rank: int, max_flux: int
-) -> itertools.combinations_with_replacement[tuple[int, ...]]:
-    """Generate Weyl-ordered flux vectors `m_1 >= m_2 >= ... >= m_N`.
+    rank: int,
+    max_flux: int,
+    *,
+    algebra: str = "U",
+    N: int | None = None,
+    global_form: str | None = None,
+    half_integer: bool = False,
+) -> Iterator[tuple[int | sp.Rational, ...]]:
+    """Generate dominant Weyl-chamber magnetic flux tuples `m`.
 
-    Generates vectors satisfying `|m_i| <= max_flux`.
+    When called with default keyword arguments (`algebra="U"`,
+    `global_form=None`, `half_integer=False`, `N=None`), returns a lazy
+    `itertools.combinations_with_replacement` iterator over non-increasing
+    integer tuples `m_1 >= m_2 >= ... >= m_rank` with `|m_i| <= max_flux`.
+    For general classical, spin/pin, and exceptional gauge groups (or shifted
+    half-integer cosets `half_integer=True`), delegates to
+    `_generate_weyl_chamber_fluxes`.
 
     Args:
-        rank (int): Gauge rank `N` (number of flux components).
+        rank (int): Cartan rank `r` (number of flux components, or `N - 1` for
+            `SU(N)` when `N` is omitted).
         max_flux (int): Maximum absolute flux value `max_flux`.
+        algebra (str, optional): Gauge algebra or group identifier (`"U"`,
+            `"SU"`, `"SO"`, `"USp"`, `"Spin"`, `"O+"`, `"O-"`, `"Pin+"`,
+            `"Pin-"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`). Defaults to
+            `"U"`.
+        N (int | None, optional): Defining dimension `N` (disambiguating
+            `SO(2r)` vs `SO(2r+1)` and setting `SU(N)` tuple length). Defaults
+            to `None`.
+        global_form (str | None, optional): Global group form (`"Spin"`,
+            `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, or `None`). Defaults
+            to `None`.
+        half_integer (bool, optional): If `True`, enumerates the shifted
+            half-integer coset `(Z + 1/2)^r` as exact `sp.Rational` tuples.
+            Defaults to `False`.
 
     Returns:
-        itertools.combinations_with_replacement[tuple[int, ...]]: Iterator of
-        Weyl-ordered flux tuples.
+        Iterator[tuple[int | sp.Rational, ...]]: Iterator of dominant
+        Weyl-chamber magnetic flux tuples.
     """
-    rev_range = range(max_flux, -max_flux - 1, -1)
-    return itertools.combinations_with_replacement(rev_range, rank)
+    if (
+        algebra == "U"
+        and N is None
+        and global_form is None
+        and not half_integer
+    ):
+        rev_range = range(max_flux, -max_flux - 1, -1)
+        return itertools.combinations_with_replacement(rev_range, rank)
+
+    alg_norm, eff_n, eff_gf, eff_rk = _normalize_flux_primitive_algebra(
+        algebra, N=N, global_form=global_form, rank=rank
+    )
+    rk_val = eff_rk if eff_rk is not None else int(rank)
+    if alg_norm == "SU":
+        flux_len = (
+            eff_n if eff_n is not None else (rk_val + 1 if rk_val >= 1 else 0)
+        )
+    else:
+        flux_len = rk_val
+    n_val = (
+        eff_n
+        if eff_n is not None
+        else (2 * flux_len if alg_norm == "SO" else None)
+    )
+    raw_tuples = _generate_weyl_chamber_fluxes(
+        algebra=alg_norm,
+        flux_len=flux_len,
+        mf_u=max_flux,
+        half_integer=half_integer,
+        n_val=n_val,
+        global_form=eff_gf,
+    )
+    if half_integer:
+        return iter(
+            tuple(sp.Rational(x, 2) for x in tup) for tup in raw_tuples
+        )
+    return iter(raw_tuples)
 
 
-def mixing_dim_2x(m_u, m_v, edge_weight=1):
-    """Computes 2x rescaled mixing dimension from a bifundamental hyper.
+def mixing_dim_2x(
+    m_u: Any,
+    m_v: Any,
+    edge_weight: Any = 1,
+    *extra_args: Any,
+    u_algebra: str = "U",
+    v_algebra: str = "U",
+    u_n: int | None = None,
+    v_n: int | None = None,
+    **kwargs: Any,
+) -> int | sp.Rational:
+    """Compute the `2x` rescaled hypermultiplet mixing dimension on an edge.
 
-    Evaluates the interaction term between adjacent gauge nodes `u` and `v`
-    parameterized by their respective magnetic flux vectors `m_u` and `m_v`,
-    scaled by the link multiplicity or charge pair (`edge_weight`).
+    Supports two calling conventions:
+    1. `mixing_dim_2x(m_u, m_v, edge_weight=1, *, u_algebra="U",
+       v_algebra="U", u_N=None, v_N=None)` for standalone magnetic flux tuples
+       `m_u`, `m_v` across unitary, orthosymplectic, or exceptional endpoints.
+    2. `mixing_dim_2x(quiver, u, v, m_u, m_v[, edge_weight])` reading endpoint
+       algebras, `SO(2r+1)` parities, flavor flags, and edge multiplicity/charge
+       directly from `quiver`.
 
     Args:
-        m_u: Tuple of integers (or scalar int) representing the magnetic flux
-            at node u.
-        m_v: Tuple of integers (or scalar int) representing the magnetic flux
-            at node v.
-        edge_weight: Integer specifying the multiplicity between u and v, or
-            tuple `(q_u, q_v)` / `(multiplicity, q_u, q_v)` specifying
-            node charges. Defaults to 1.
+        m_u (Any): Magnetic flux tuple/scalar at node `u`, or a `Quiver`
+            instance when using the 5-argument `(quiver, u, v, m_u, m_v)` form.
+        m_v (Any): Magnetic flux tuple/scalar at node `v`, or source node index
+            `u` in the `Quiver` form.
+        edge_weight (Any, optional): Edge multiplicity `w` or charge tuple
+            `(q_u, q_v)` / `(w, q_u, q_v)`, or target node index `v` in the
+            `Quiver` form. Defaults to `1`.
+        *extra_args (Any): Remaining positional `(m_u, m_v[, edge_weight])`
+            arguments when `m_u` is a `Quiver`.
+        u_algebra (str, optional): Endpoint algebra at `u` in standalone mode.
+            Defaults to `"U"`.
+        v_algebra (str, optional): Endpoint algebra at `v` in standalone mode.
+            Defaults to `"U"`.
+        u_n (int | None, optional): Defining dimension `N_u` at `u` (also
+            accepted via keyword `u_N`). Defaults to `None`.
+        v_n (int | None, optional): Defining dimension `N_v` at `v` (also
+            accepted via keyword `v_N`). Defaults to `None`.
+        **kwargs (Any): Optional uppercase aliases `u_N` and `v_N` for `u_n`
+            and `v_n`.
 
     Returns:
-        Integer representing the rescaled mixing dimension.
+        int | sp.Rational: Doubled edge hypermultiplet conformal dimension
+        `2 * Delta_mix(u, v; m_u, m_v)`.
+
+    Raises:
+        TypeError: If unexpected positional or keyword arguments are passed, or
+            if boolean values are supplied in place of magnetic fluxes.
     """
+    from mqtools.core import CoreQuiver
     from mqtools.physics import _unpack_edge_channels
 
-    m_u_tup = (
-        (int(m_u),)
-        if isinstance(m_u, (int, np.integer))
-        else tuple(int(x) for x in m_u)
-    )
-    m_v_tup = (
-        (int(m_v),)
-        if isinstance(m_v, (int, np.integer))
-        else tuple(int(x) for x in m_v)
-    )
-    total_mix = 0
-    for mult, q_u, q_v in _unpack_edge_channels(
-        edge_weight, 0, 1, False, False
-    ):
-        pair_sum = sum(
-            abs(q_u * val_u - q_v * val_v)
-            for val_u in m_u_tup
-            for val_v in m_v_tup
+    eff_u_n = kwargs.pop("u_N", u_n)
+    eff_v_n = kwargs.pop("v_N", v_n)
+    if kwargs:
+        bad_kw = next(iter(kwargs))
+        raise TypeError(
+            f"mixing_dim_2x() got an unexpected keyword argument {bad_kw!r}"
         )
-        total_mix += mult * pair_sum
+
+    def _coerce_mix_flux(
+        raw_f: Any, exp_len: int | None = None
+    ) -> tuple[Any, ...]:
+        """Normalize scalar or sequence flux `raw_f` into a numeric tuple.
+
+        Args:
+            raw_f (Any): Scalar integer/rational or sequence of flux entries.
+            exp_len (int | None, optional): Expected length when `raw_f == 0`.
+
+        Returns:
+            tuple[Any, ...]: Exact `int` or `sp.Rational` flux tuple.
+
+        Raises:
+            TypeError: If `raw_f` or any sequence entry is a `bool`.
+        """
+        if isinstance(raw_f, bool):
+            raise TypeError("Flux value must not be a bool.")
+        if isinstance(raw_f, (int, np.integer)):
+            v_i = int(raw_f)
+            if v_i == 0 and exp_len is not None:
+                return (0,) * exp_len
+            return (v_i,)
+        if isinstance(raw_f, (float, sp.Basic)):
+            r_v = sp.nsimplify(raw_f, rational=True)
+            v_c = int(r_v) if getattr(r_v, "is_Integer", False) else r_v
+            if v_c == 0 and exp_len is not None:
+                return (0,) * exp_len
+            return (v_c,)
+        out_l: list[Any] = []
+        for item in raw_f:
+            if isinstance(item, bool):
+                raise TypeError("Flux sequence entries must not be bool.")
+            if isinstance(item, (int, np.integer)):
+                out_l.append(int(item))
+            else:
+                r_i = sp.nsimplify(item, rational=True)
+                out_l.append(
+                    int(r_i) if getattr(r_i, "is_Integer", False) else r_i
+                )
+        return tuple(out_l)
+
+    if isinstance(m_u, CoreQuiver) or hasattr(m_u, "graph"):
+        quiver_obj = m_u
+        if len(extra_args) not in (2, 3):
+            raise TypeError(
+                "Quiver form expects mixing_dim_2x(quiver, u, v, m_u, m_v"
+                "[, edge_weight])."
+            )
+        u_idx = int(m_v)
+        v_idx = int(edge_weight)
+        flux_u_raw = extra_args[0]
+        flux_v_raw = extra_args[1]
+        if len(extra_args) == 3:
+            eff_weight = extra_args[2]
+        elif u_idx != v_idx and quiver_obj.graph.has_edge(u_idx, v_idx):
+            eff_weight = quiver_obj.graph.edges[u_idx, v_idx].get("weight", 1)
+        else:
+            return 0
+        nd_u = quiver_obj.graph.nodes[u_idx]["data"]
+        nd_v = quiver_obj.graph.nodes[v_idx]["data"]
+        alg_u = nd_u.algebra
+        alg_v = nd_v.algebra
+        eps_u = 1 if getattr(nd_u, "epsilon", 0) == 1 else 0
+        eps_v = 1 if getattr(nd_v, "epsilon", 0) == 1 else 0
+        is_flav_u = bool(getattr(nd_u, "is_flavor", False))
+        is_flav_v = bool(getattr(nd_v, "is_flavor", False))
+        len_u = nd_u.N if alg_u == "SU" else nd_u.rank
+        len_v = nd_v.N if alg_v == "SU" else nd_v.rank
+        m_u_tup = _coerce_mix_flux(flux_u_raw, exp_len=len_u)
+        m_v_tup = _coerce_mix_flux(flux_v_raw, exp_len=len_v)
+    else:
+        if extra_args:
+            raise TypeError(
+                f"mixing_dim_2x() received unexpected positional arguments "
+                f"{extra_args!r}."
+            )
+        u_idx, v_idx = 0, 1
+        eff_weight = edge_weight
+        is_flav_u, is_flav_v = False, False
+        alg_u, eff_un, _, _ = _normalize_flux_primitive_algebra(
+            u_algebra, N=eff_u_n
+        )
+        alg_v, eff_vn, _, _ = _normalize_flux_primitive_algebra(
+            v_algebra, N=eff_v_n
+        )
+        eps_u = (
+            1
+            if (alg_u == "SO" and eff_un is not None and eff_un % 2 == 1)
+            else 0
+        )
+        eps_v = (
+            1
+            if (alg_v == "SO" and eff_vn is not None and eff_vn % 2 == 1)
+            else 0
+        )
+        m_u_tup = _coerce_mix_flux(m_u)
+        m_v_tup = _coerce_mix_flux(m_v)
+
+    w_u = (
+        _exceptional_flux_row_exact(alg_u, m_u_tup)
+        if alg_u in _EXCEPTIONAL_ALGEBRAS
+        else m_u_tup
+    )
+    w_v = (
+        _exceptional_flux_row_exact(alg_v, m_v_tup)
+        if alg_v in _EXCEPTIONAL_ALGEBRAS
+        else m_v_tup
+    )
+
+    total_mix: Any = 0
+    for mult, q_u, q_v in _unpack_edge_channels(
+        eff_weight, u_idx, v_idx, is_flav_u, is_flav_v
+    ):
+        if alg_u in ("U", "SU", "E6") and alg_v in ("U", "SU", "E6"):
+            pair_sum = sum(abs(q_u * x - q_v * y) for x in w_u for y in w_v)
+            total_mix += mult * pair_sum
+        else:
+            pair_sum = sum(
+                abs(q_u * x - q_v * y) + abs(q_u * x + q_v * y)
+                for x in w_u
+                for y in w_v
+            )
+            term = mult * pair_sum
+            if eps_u == 1:
+                term += mult * sum(abs(q_v * y) for y in w_v)
+            if eps_v == 1:
+                term += mult * sum(abs(q_u * x) for x in w_u)
+            total_mix += term
+
+    if isinstance(total_mix, sp.Rational) and total_mix.q == 1:
+        return int(total_mix)
+    if isinstance(total_mix, (int, np.integer)):
+        return int(total_mix)
     return total_mix
 
 
@@ -2850,34 +3130,54 @@ def estimate_hs_complexity(
     dp_width_threshold: int = 5,
     dp_state_threshold: int = 1000000,
     order: int | float = 10,
+    refined: bool | Sequence[int] | set[int] | None = False,
 ) -> bool:
-    """Estimate whether unpruned Coulomb-branch routing selects DFS over DP.
+    """Estimate whether Coulomb-branch routing bypasses flat-slab DP for DFS.
 
-    Evaluates the active-frontier cutwidth, unpruned Weyl-box state estimate,
-    and 64-bit packed key width after bottom-up degree-1 leaf peeling. Both
-    the DP and DFS Numba kernels support multi-threaded execution via
-    `num_cpus > 1`.
+    Mirrors the single-block routing decision in `coulomb_hs`: returns `True`
+    immediately when `force_dfs` is `True`, when `refined` activates fugacity
+    refinement (which always dispatches to the hash-table DFS kernels), or when
+    `quiver` contains any multi-gauge hyperedge (which routes to hyperedge
+    DFS). Otherwise evaluates bottom-up degree-1 leaf peeling and calls
+    `_should_use_dfs_from_active` to check packed 62-bit frontier width,
+    peeled-parent transfer size, optimal core cutwidth (`dp_width_threshold`),
+    and worst-case active frontier states (`dp_state_threshold`). Note that
+    `coulomb_hs` decomposes `quiver` at cut-vertices (`get_best_cut_vertex`)
+    before routing each biconnected branch independently.
 
     Args:
         quiver (Quiver): The quiver graph representation.
-        max_flux (int | dict[int, int] | None): Maximum monopole flux per
-            gauge node, `{node_idx: bound}` mapping, or `None` for automatic
-            lacing- and quality-scaled bounds. Defaults to `None`.
-        force_dfs (bool): If True, forces depth-first search summation.
-            Defaults to False.
-        decoupling_node (int | bool | None): Gauge node index or flag for
-            decoupling the overall `U(1)` factor. Defaults to None.
-        dp_width_threshold (int): Maximum cutwidth before switching to DFS.
-            Defaults to 5.
-        dp_state_threshold (int): Maximum state count before switching to DFS.
-            Defaults to 1000000.
-        order (int | float): Series truncation order in `t` used for automatic
-            `max_flux` resolution when `max_flux` is `None`. Defaults to 10.
+        max_flux (int | dict[int, int] | None, optional): Maximum monopole flux
+            per gauge node, `{node_idx: bound}` mapping, or `None` for
+            automatic lacing- and quality-scaled bounds. Defaults to `None`.
+        force_dfs (bool, optional): If `True`, forces depth-first search
+            summation. Defaults to `False`.
+        decoupling_node (int | bool | None, optional): Gauge node index or flag
+            for decoupling the overall `U(1)` factor. Defaults to `None`.
+        dp_width_threshold (int, optional): Maximum active-frontier cutwidth
+            before bypassing flat-slab DP. Defaults to `5`.
+        dp_state_threshold (int, optional): Maximum active-frontier state count
+            before bypassing flat-slab DP. Defaults to `1000000`.
+        order (int | float, optional): Series truncation order in `t` used for
+            automatic `max_flux` resolution when `max_flux` is `None`. Defaults
+            to `10`.
+        refined (bool | Sequence[int] | set[int] | None, optional): Refinement
+            selector (`True`, `False`, `None` inheriting `quiver.hs_kwargs`, or
+            a collection of gauge node indices). Active refinement always
+            routes to DFS (`True`). Defaults to `False`.
 
     Returns:
-        bool: `True` if routing selects DFS, `False` if routing selects DP.
+        bool: `True` if routing bypasses flat-slab DP (selecting DFS or
+        conditioned DP), `False` if routing selects flat-slab DP.
     """
-    from mqtools.hilbert_series.utils.utils import _validate_hs_order
+    from mqtools.hilbert_series.branches.coulomb.evaluation import (
+        _compute_optimal_core_order,
+        _should_use_dfs_from_active,
+    )
+    from mqtools.hilbert_series.utils.utils import (
+        _extract_quiver_hs_kwargs,
+        _validate_hs_order,
+    )
     from mqtools.physics import _get_quiver_hyperedges
 
     order = _validate_hs_order(order)
@@ -2891,6 +3191,33 @@ def estimate_hs_complexity(
         if not node_data.is_flavor:
             gauge_nodes.append(idx)
 
+    num_nodes = len(gauge_nodes)
+    if num_nodes == 0:
+        return False
+
+    gauge_set = set(gauge_nodes)
+    eff_refined = (
+        _extract_quiver_hs_kwargs(quiver).get("refined", False)
+        if refined is None
+        else refined
+    )
+    if eff_refined is True:
+        return True
+    if (
+        isinstance(eff_refined, (Sequence, set, frozenset))
+        and not isinstance(eff_refined, (str, bytes))
+        and any(int(u) in gauge_set for u in eff_refined)
+    ):
+        return True
+
+    hyperedges = _get_quiver_hyperedges(quiver)
+    for he in hyperedges:
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
+        he_g = [u_a for u_a in he.get("nodes", ()) if u_a in gauge_set]
+        if len(he_g) >= 2:
+            return True
+
     if decoupling_node is None:
         from mqtools.physics import _has_decoupled_u1
 
@@ -2902,22 +3229,11 @@ def estimate_hs_complexity(
     elif decoupling_node is True:
         decoupling_node = _select_auto_decoupling_node(quiver)
 
-    num_nodes = len(gauge_nodes)
-    if num_nodes == 0:
-        return False
-
-    gauge_set = set(gauge_nodes)
     edge_pairs = [
         (u, v)
         for u, v in quiver.graph.edges()
         if u in gauge_set and v in gauge_set and u != v
     ]
-    for he in _get_quiver_hyperedges(quiver):
-        he_g = [u_a for u_a in he.get("nodes", ()) if u_a in gauge_set]
-        for idx_a in range(len(he_g)):
-            for idx_b in range(idx_a + 1, len(he_g)):
-                if he_g[idx_a] != he_g[idx_b]:
-                    edge_pairs.append((he_g[idx_a], he_g[idx_b]))
 
     ranks_map = {u: quiver.graph.nodes[u]["data"].rank for u in gauge_nodes}
     root_cand = (
@@ -2974,49 +3290,55 @@ def estimate_hs_complexity(
         num_fluxes.append(nf)
         bits_arr.append(int(np.ceil(np.log2(max(nf + 1, 2)))))
 
-    edge_u, edge_v, edge_w = [], [], []
+    edge_u, edge_v = [], []
     processed = set()
     for u, v in edge_pairs:
         edge = (u, v) if u < v else (v, u)
         if edge not in processed:
             processed.add(edge)
-            w = (
-                quiver.graph.edges[u, v].get("weight", 1)
-                if quiver.graph.has_edge(u, v)
-                else 1
-            )
             edge_u.append(gauge_nodes.index(u))
             edge_v.append(gauge_nodes.index(v))
-            edge_w.append(w)
 
-    max_width = 1 if (num_peeled > 0 and num_nodes > 1) else 0
-    max_frontier_bits = 0
-    for i in range(num_peeled, num_nodes):
-        width = 0
-        step_bits = 0
-        for j in range(num_peeled, i + 1):
-            has_future = False
-            for u_idx, v_idx, _ in zip(edge_u, edge_v, edge_w, strict=False):
-                if (u_idx == j and v_idx > i) or (v_idx == j and u_idx > i):
-                    has_future = True
-                    break
-            if has_future:
-                width += 1
-                step_bits += bits_arr[j]
-        max_width = max(max_width, width)
-        max_frontier_bits = max(max_frontier_bits, step_bits)
+    edge_u_arr = np.array(edge_u, dtype=np.int32)
+    edge_v_arr = np.array(edge_v, dtype=np.int32)
+    nf_arr = np.array(num_fluxes, dtype=np.int64)
+    bits_np = np.array(bits_arr, dtype=np.int32)
 
-    avg_fluxes = sum(num_fluxes) / num_nodes if num_nodes > 0 else 0
-    expected_states = avg_fluxes**max_width
+    peel_parent = np.full(num_nodes, -1, dtype=np.int32)
+    for v_idx in range(num_peeled):
+        for u_e, v_e in zip(edge_u, edge_v, strict=False):
+            if u_e == v_idx and v_e > v_idx:
+                peel_parent[v_idx] = v_e
+                break
+            if v_e == v_idx and u_e > v_idx:
+                peel_parent[v_idx] = u_e
+                break
 
-    use_dfs = (expected_states > dp_state_threshold) or (
-        max_width > dp_width_threshold
+    _, max_width, max_frontier_bits, max_active_states = (
+        _compute_optimal_core_order(
+            num_nodes=num_nodes,
+            num_peeled=num_peeled,
+            active_nf=nf_arr,
+            bits_arr=bits_np,
+            edge_u=edge_u_arr,
+            edge_v=edge_v_arr,
+        )
     )
-
-    if use_dfs:
-        return True
-
-    return max_frontier_bits > 62
+    return _should_use_dfs_from_active(
+        num_nodes=num_nodes,
+        num_peeled=num_peeled,
+        peel_parent=peel_parent,
+        num_fluxes=nf_arr,
+        active_nf=nf_arr,
+        edge_u=edge_u_arr,
+        edge_v=edge_v_arr,
+        max_frontier_bits=max_frontier_bits,
+        force_dfs=force_dfs,
+        dp_width_threshold=dp_width_threshold,
+        dp_state_threshold=dp_state_threshold,
+        max_width=max_width,
+        max_active_states=max_active_states,
+    )
 
 
 def _get_vector_dim_2x(
@@ -3305,6 +3627,10 @@ def _resolve_half_integer_coset(
                             if (abs(q_self) * n_u) % 2 == 1:
                                 pinned_zero.add(u)
                         elif (
+                            # Rank-2 tensor weights m_a + m_b (and adjoint
+                            # differences m_a - m_b) remain integral on
+                            # (Z + 1/2)^N because 1/2 + 1/2 = 1 in Z; only odd
+                            # fundamental charges |q_self| > 1 pin u to Z^N.
                             rep not in ("antisymmetric", "symmetric", "adjoint")
                             and abs(q_self) > 1
                             and abs(q_self) % 2 == 1

@@ -41,6 +41,8 @@ D4^(3) | marks a=(1, 2, 1) | comarks a^v=(1, 2, 3)
 E6^(2) | marks a=(1, 2, 3, 2, 1) | comarks a^v=(1, 2, 3, 4, 2)
 ```
 
+Throughout `mqtools`, node $0$ of $\mathfrak{g}^{(\ell)}$ is normalized with $a_0 = 1$ so that deleting node $0$ gives the outer fixed-point subalgebra $\mathfrak{g}^\vartheta$. On $A_{2k}^{(2)}$ ($k \ge 1$), this convention sets $a = (1, 2, \dots, 2)$ and $a^\vee = (2, \dots, 2, 1)$ ($a_0 = 1, a_0^\vee = 2$, $\mathfrak{g}^\vartheta = B_k$), following Kac Chapter 8 Theorem 8.6 and reversing nodes $0 \leftrightarrow k$ relative to Kac Chapter 4 Table Aff 2 (where $a_0 = 2, a_0^\vee = 1$ and deleting node $0$ gives $C_k$).
+
 ### 1.2 Generalized Twisted Affine Cartan Matrices
 
 [`RootSpace.affine_cartan_matrix`](../reference/lie_algebras.md#mqtools.RootSpace.affine_cartan_matrix) constructs $A^{(\ell)}$ for any admissible twist $\ell$, allowing direct verification of the null-root and dual-comark relations `(1)` on $E_6^{(2)}$.

@@ -102,7 +102,7 @@ q_tsu3  # noqa: B018
 
 # %%
 hs_c2z3 = q_u1_nf3.coulomb_hs(order=4, double_charge=True)
-pl_c2z3 = hs_c2z3.pl(order=8)
+pl_c2z3 = hs_c2z3.pl()
 pe_c2z3 = pl_c2z3.pe(order=8)
 
 hs_tsu3_6 = q_tsu3.coulomb_hs(order=6)

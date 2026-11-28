@@ -40,6 +40,8 @@ from .root_space import RootSpace
 
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from .anomalies import LiftingObstruction
 
 
@@ -914,6 +916,28 @@ class KacAutomorphism:
             f"<td style='padding:2px 8px'>{self.grading_dimensions}</td></tr>"
             "</table></div>"
         )
+
+    def save(
+        self,
+        path: str | Path,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Path:
+        """Save this `KacAutomorphism` to disk (`.mqdb`, `.json`, or `.pkl`).
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
 
 
 def _simple_inner_diagram_dicts(
@@ -3043,6 +3067,28 @@ class AffineDiagramHomomorphism:
             f"dim={self.dimension}, group={self.group.name!r}, "
             f"order={self.group.order})"
         )
+
+    def save(
+        self,
+        path: str | Path,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Path:
+        """Save this `AffineDiagramHomomorphism` to disk (`.mqdb` or `.json`).
+
+        Args:
+            path (str | Path): Destination filesystem path.
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.save`.
+
+        Returns:
+            Path: Resolved output filesystem path.
+        """
+        from mqtools.io import save as _save_mqtools
+
+        return _save_mqtools(self, path, format=format, **kwargs)
 
 
 def canonical_automorphism_lift(

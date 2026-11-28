@@ -2037,11 +2037,12 @@ class NilpotentOrbitCatalog:
 
     @staticmethod
     def get_exceptional_orbits() -> dict[str, dict[str, int]]:
-        """Returns mapping of exceptional algebra to label and dimension.
+        """Return exceptional orbit `{label: dim}` tables, excluding `'0'`.
 
         Returns:
             dict[str, dict[str, int]]: Nested dictionary mapping exceptional
-                algebra identifiers to `{label: dim}` pairs.
+                algebra identifiers to non-trivial `{label: dim}` pairs,
+                excluding the trivial `'0'` orbit.
         """
         return {
             alg: {

@@ -71,30 +71,29 @@ def _parse_abelian_discrete(group_str: str) -> list[int] | None:
 def _get_binary_polyhedral_classes(
     group_str: str,
 ) -> list[tuple[int, list[complex]]] | None:
-    """Return conjugacy classes `(|C|, [lambda_1, lambda_2])` for Gamma.
+    """Return conjugacy classes `(|C|, [lambda_1, ...])` for finite Gamma.
 
     Supports:
-    - Binary dihedral / dicyclic groups `"BDn"`, `"BD_n"`, `"Dn"`,
-      `"D_n"`, `"Dic_n"` of order 4n (n >= 2). Note that `"D2"` and
-      `"D3"` are only treated as binary dihedral when prefixed with `"BD"`
-      or `"Dic"`, or when `conjugacy_classes` context is finite; for
-      unambiguous Lie algebra vs. finite group parsing, `"BDn"` is always
-      binary dihedral, and `"Dn"` is Lie algebra so(2n) unless prefixed
-      with `"BD"` or `"Dic"`.
+    - Binary dihedral / dicyclic groups `"BDn"`, `"BD_n"`, `"Dic_n"` of order
+      `4n` (`n >= 1`). Note that `"Dn"` is always parsed as the continuous Lie
+      algebra `so(2n)`, never as a finite group.
     - Binary tetrahedral group `"2T"` / `"BT"` (order 24, E_6).
     - Binary octahedral group `"2O"` / `"BO"` (order 48, E_7).
     - Binary icosahedral group `"2I"` / `"BI"` (order 120, E_8).
+    - Symmetric permutation groups `"Sn"` / `"Sym_n"` (order `n!`, `n >= 1`)
+      and alternating permutation groups `"Altn"` (order `n! / 2`, `n >= 1`).
 
     Args:
         group_str (str): Finite group identifier.
 
     Returns:
         list[tuple[int, list[complex]]] | None: Conjugacy classes as
-        `(size, [eig1, eig2])` tuples, or `None` if not a built-in binary
-        polyhedral group.
+        `(size, eigenvalues)` tuples, or `None` if not a built-in finite
+        group.
 
     Raises:
-        ValueError: If a binary dihedral index n < 1 is specified.
+        ValueError: If a binary dihedral or permutation index `n < 1` is
+            specified.
     """
     s = group_str.strip()
     m_bd = re.fullmatch(r"(?:BD|bd|Dic|dic)_?(\d+)", s)
@@ -321,12 +320,12 @@ def _clean_numeric(val: Any, tol: float = 1e-9) -> sp.Expr | int:
         real_v = val.real
         if abs(real_v - round(real_v)) < tol:
             return int(round(real_v))
-        return sp.Rational(str(round(real_v, 8))).limit_denominator(10000)
+        return sp.Rational(real_v).limit_denominator(10**9)
     if isinstance(val, (float, sp.Float)):
         fval = float(val)
         if abs(fval - round(fval)) < tol:
             return int(round(fval))
-        return sp.Rational(str(round(fval, 8))).limit_denominator(10000)
+        return sp.Rational(fval).limit_denominator(10**9)
 
     def _snap_closed_scalar(expr_val: sp.Basic) -> int | sp.Rational | None:
         """Snap a symbol-free numeric SymPy scalar to `int` or `sp.Rational`.
@@ -344,13 +343,13 @@ def _clean_numeric(val: Any, tol: float = 1e-9) -> sp.Expr | int:
         try:
             cval = complex(expr_val.evalf())
         except (TypeError, ValueError, AttributeError):
+            # Non-numeric or unevaluated symbolic expressions cannot be cast
+            # to a complex float and are returned unchanged as symbolic terms.
             return None
         if abs(cval.imag) < tol:
             if abs(cval.real - round(cval.real)) < tol:
                 return int(round(cval.real))
-            return sp.Rational(str(round(cval.real, 8))).limit_denominator(
-                10000
-            )
+            return sp.Rational(cval.real).limit_denominator(10**9)
         return None
 
     val_sym = sp.sympify(val)
@@ -574,6 +573,11 @@ def integrate_series(
         terms = _get_expanded_terms()
 
         rep_mode = representation.strip().lower()
+        if rep_mode not in ("fundamental", "torus"):
+            raise ValueError(
+                f"Unsupported representation={representation!r}; expected "
+                "'fundamental' or 'torus'."
+            )
         new_series_expr = sp.Integer(0)
 
         for deg, coeff in terms:
@@ -592,10 +596,12 @@ def integrate_series(
                         sub_map[v] = lam
                 elif len(target_vars) == n_eigs - 1:
                     if rep_mode == "torus":
+                        # Simple-root torus basis: z_k = lambda_k / lambda_{k+1}
                         for k_i, v in enumerate(target_vars):
                             sub_map[v] = eigs[k_i] / eigs[k_i + 1]
                     else:
-                        # Dynkin simple-root basis: z_k = prod_{j=1}^k lambda_j
+                        # Fundamental-weight (Dynkin) basis:
+                        # z_k = prod_{j=1}^k lambda_j
                         prod_val: Any = 1
                         for k_i, v in enumerate(target_vars):
                             prod_val = prod_val * eigs[k_i]

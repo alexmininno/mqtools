@@ -9,7 +9,7 @@ $$
 $$
 
 by subtracting minimal untwisted affine Dynkin and Kleinian slices (`QuiverSubtraction`, solid edges) together with optional hyperkähler quotient leg templates (`quotients=...`, dashed edges). Moving down a `HasseDiagram` reduces $\dim_{\mathbb{H}}\mathcal{M}_C$ while changing $\dim_{\mathbb{H}}\mathcal{M}_H$ in general.
-2. **Relevant Mass / FI RG Flow DAG Between Distinct Theories --- [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram)** (constructed via [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram)): Applies single-step scaled finite and affine Dynkin template subtractions $m \cdot T$ rebalanced with $\mathfrak{u}(m)$ (`QuiverDeformer`) over connected, `"Good"`, non-scaled-affine daughter quivers while enforcing $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$ (`check_hb=True`), mapping out renormalization-group flows between *distinct* SCFTs.
+2. **Relevant Mass / FI RG Flow DAG Between Distinct Theories --- [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram)** (constructed via [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram), including optional `unit_ranks` finite template selection): Applies single-step scaled finite and affine Dynkin template subtractions $m \cdot T$ rebalanced with $\mathfrak{u}(m)$ (`QuiverDeformer`) over connected, `"Good"`, non-scaled-affine daughter quivers while enforcing $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$ (`check_hb=True`), mapping out renormalization-group flows between *distinct* SCFTs.
 
 ---
 
@@ -68,7 +68,8 @@ Depth-2 T[SU(4)] truncation: theories=3, minimal_ids=[2]
 
 > **Scope & Heuristics (`HasseDiagram`)**:
 >
-> - **Auto-detection of two-node Kleinian slices (`include_kleinian`)**: In `HasseDiagram.build(..., include_kleinian=None)`, two-node multi-edge Kleinian surface slices $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$) are enabled whenever the input unitary quiver is framed or contains integer multi-edges ($w \ge 2$), while retaining non-simply-laced affine slices whenever non-simply-laced bonds are present.
+> - **Auto-detection of two-node Kleinian slices (`include_kleinian`)**: In `HasseDiagram.build(..., include_kleinian=None)`, two-node multi-edge Kleinian surface slices $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$) are enabled whenever the input unitary quiver is framed or contains integer multi-edges ($w \ge 3$, since $w = 2$ is already covered by $A_1^{(1)}$), while retaining non-simply-laced affine slices whenever non-simply-laced bonds are present.
+> - **Default rank cap for `quotients=True`**: When `quotients=True` is passed without an explicit template list, `HasseDiagram.build` caps automatic quotient template enumeration at Cartan rank `min(rank_limit, 4)` (`4` when `rank_limit=None`); pass an explicit `quotients` template list or `quotient_quivers(...)` catalog to probe higher-rank leg quotients.
 > - **Missing features**: `HasseDiagram` relies on undecorated single-node rebalancing (`QuiverSubtraction`); it does not yet implement decorated quiver subtraction (`arXiv:2202.01218`, `arXiv:2209.15016`) or the convex-polytope decay and fission algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`).
 
 ---
@@ -106,7 +107,7 @@ Equidimensional A7 (dim_C=42): ['[4, 2, 1, 1]'] vs ['[3, 3, 2]']
 
 ### 2.2 Mass & FI RG Flow DAGs (`DeformerDiagram`)
 
-For mass and Fayet--Iliopoulos RG flows between distinct theories, [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) builds the [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) DAG of connected, `"Good"`, non-scaled-affine daughter quivers conserving $\dim_{\mathbb{H}}\mathcal{M}_H$ across every node.
+For mass and Fayet--Iliopoulos RG flows between distinct theories, [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) (alias [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram), accepting `unit_ranks=False | True | "both"`) builds the [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) DAG of connected, `"Good"`, non-scaled-affine daughter quivers conserving $\dim_{\mathbb{H}}\mathcal{M}_H$ on every node.
 
 ```python
 import mqtools as mq
@@ -132,8 +133,8 @@ Minimal IR sinks: [4] | conserved dim_HB=[1]
 > **Heuristics & Diagnostic Warnings (`identify_nilpotent_orbit` and `DeformerDiagram`)**:
 >
 > - **Poset-aware nilpotent orbit matching (`check_poset=True` & `MqtoolsWarning`)**: `hd.identify_nilpotent_orbit(algebra, check_poset=True)` first matches the root complex dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ against `NilpotentOrbitCatalog` and, whenever multiple equidimensional orbits exist in `algebra` (e.g., `[4, 2, 1, 1]` vs. `[3, 3, 2]` in $\mathfrak{sl}_8$, `[5, 2, 2, 1, 1]` vs. `[4, 3, 3, 1]` in $\mathfrak{sl}_{11}$, or `D5(a1)` vs. `A5` in $E_6$), disambiguates them via dimension-graded KP closure poset (and closed-form $A_r$ slice-label) isomorphism against `NilpotentOrbitCatalog.closure_hasse_diagram`. An [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) is emitted only if `check_poset=False`, if the computed diagram is trivial, or if multiple equidimensional orbits share isomorphic closure posets (such as `[4, 1, 1]` and `[3, 3]` in $\mathfrak{sl}_6$, or $D_{2m}$ spinor pairs).
-> - **Parallel KP & quotient transitions (`style="both"`)**: When both a Kraft--Procesi slice and a hyperkähler quotient transition connect the same parent and daughter theory `(u, v)`, `HasseDiagram` records `style="both"` with separate `kp_types` and `quotient_types` lists, includes the edge in both KP and quotient spines, and renders parallel curved solid and dashed arrows in `.plot()` and `.to_tikz()`.
-> - **Single-step template search in `DeformerDiagram`**: `DeformerDiagram` (and the parallel out-of-core worker [`mq.run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline)) explores *single-step* scaled finite and affine template subtractions $m \cdot T$ rebalanced with $\mathfrak{u}(m)$ that preserve `dim_hb` (`check_hb=True`) and yield connected, `"Good"`, non-scaled-affine infrared quivers. It does not execute the multi-step frozen-rebalancing cascades of `deform_fi(..., fi_nodes=[...])` (whose intermediate steps shift `dim_hb` before the final step). During automated diagram construction, internal `MqtoolsWarning` diagnostics from non-divisible candidate excesses or negative `dim_hb` on intermediate subquivers are muted via `mute_warnings()`.
+> - **Parallel KP & quotient transitions (`style="both"`)**: When both a Kraft--Procesi slice and a hyperkähler quotient transition connect the same parent and daughter theory `(u, v)`, `HasseDiagram` records `style="both"` with separate `kp_types` and `quotient_types` lists, includes the edge in both KP and quotient spines, and draws parallel curved solid and dashed arrows in `.plot()` and `.to_tikz()`.
+> - **Single-step template search in `DeformerDiagram`**: `DeformerDiagram` (and the parallel out-of-core worker [`mq.run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline)) explores *single-step* scaled finite and affine template subtractions $m \cdot T$ rebalanced with $\mathfrak{u}(m)$ that preserve `dim_hb` (`check_hb=True`) and produce connected, `"Good"`, non-scaled-affine infrared quivers. It does not execute the multi-step frozen-rebalancing cascades of `deform_fi(..., fi_nodes=[...])` (whose intermediate steps shift `dim_hb` before the final step). During automated diagram construction, internal `MqtoolsWarning` diagnostics from non-divisible candidate excesses or negative `dim_hb` on intermediate subquivers are muted via `mute_warnings()`.
 
 ---
 
@@ -164,9 +165,9 @@ E6^(1) + SU(2) HasseDiagram: theories=4, edges=4
   Q3 -> Q1: slices=A5^(1) (solid)
 ```
 
-### 3.2 Headless Matplotlib Rendering & Standalone TikZ Export
+### 3.2 Headless Matplotlib Plotting, Layout Modes & Standalone TikZ Export
 
-Both [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) expose `.plot(...)`, `.plot_theory_gallery(...)`, `.plot_spines(...)` ([`mq.interactive_spine_plot`](../reference/diagrams.md#mqtools.interactive_spine_plot)), and `.to_tikz(...)` ([`mq.to_tikz`](../reference/core.md#mqtools.to_tikz)) for Matplotlib figure inspection and publication-ready LaTeX TikZ export.
+Both [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) inherit six `layout` modes from [`BaseDiagram`](../reference/diagrams.md#mqtools.BaseDiagram) (`"hierarchical"`, `"dimension"` / `"dim_cb"`, `"dim_hb"`, `"circular"`, and `"spring"`) and expose `.plot(...)`, `.plot_theory_gallery(...)`, `.plot_spines(...)` ([`mq.interactive_spine_plot`](../reference/diagrams.md#mqtools.interactive_spine_plot)), and `.to_tikz(...)` ([`mq.to_tikz`](../reference/core.md#mqtools.to_tikz)) for Matplotlib figure inspection and publication-ready LaTeX TikZ export.
 
 ```python
 import matplotlib.pyplot as plt

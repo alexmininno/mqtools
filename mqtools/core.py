@@ -10,7 +10,7 @@ import copy
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Self
 
 import networkx as nx
 import numpy as np
@@ -1296,11 +1296,12 @@ def _normalize_hyperedge_spec(
     Returns:
         dict[str, Any] | None: Canonicalized hyperedge dictionary with keys
         `"nodes"`, `"multiplicity"`, `"charges"`, `"matter"`, and `"reps"`,
-        or `None` when multiplicity is non-positive.
+        or `None` when multiplicity is zero.
 
     Raises:
-        ValueError: If fewer than 2 nodes are provided or leg attribute lengths
-            do not match `len(nodes)`.
+        TypeError: If `multiplicity` is a boolean or non-integer.
+        ValueError: If fewer than 2 nodes are provided, `multiplicity < 0`, or
+            leg attribute lengths do not match `len(nodes)`.
     """
     raw_nodes: Any = None
     raw_mult: Any = multiplicity
@@ -1366,8 +1367,18 @@ def _normalize_hyperedge_spec(
             f"Hyperedge requires at least 2 nodes, got {p}: {nodes_list!r}"
         )
 
-    mult_val = 1 if raw_mult is None else int(raw_mult)
-    if mult_val <= 0:
+    mult_val = (
+        1
+        if raw_mult is None
+        else _require_int_not_bool(raw_mult, "multiplicity")
+    )
+    if mult_val < 0:
+        raise ValueError(
+            f"Hyperedge multiplicity must be non-negative, got {raw_mult!r}."
+        )
+    if mult_val == 0:
+        # Zero multiplicity represents an absent hyperedge (e.g. from
+        # template subtraction remainders) and is treated as a no-op.
         return None
 
     if raw_charges is None:
@@ -1723,10 +1734,17 @@ class CoreQuiver:
             for m_e, q_u, q_v in _unpack_edge_channels(
                 weight, u, v, is_u_f, is_v_f
             ):
+                if m_e < 0:
+                    raise ValueError(
+                        "Edge channel multiplicity must be non-negative, "
+                        f"got {m_e}."
+                    )
                 q_lo, q_hi = (q_u, q_v) if u < v else (q_v, q_u)
                 raw_ch.append((m_e, q_lo, q_hi))
             merged_ch: dict[tuple[int, int], int] = {}
             for m_e, q_lo, q_hi in raw_ch:
+                # Zero-multiplicity channels represent absent links (e.g. from
+                # adjacency matrices or subtraction remainders) and are skipped.
                 if m_e > 0:
                     key_e = (q_lo, q_hi)
                     merged_ch[key_e] = merged_ch.get(key_e, 0) + m_e
@@ -1756,7 +1774,14 @@ class CoreQuiver:
                     int(weight[1]),
                     int(weight[2]),
                 )
-                if m_e <= 0:
+                if m_e < 0:
+                    raise ValueError(
+                        "Edge channel multiplicity must be non-negative, "
+                        f"got {m_e}."
+                    )
+                if m_e == 0:
+                    # Zero multiplicity represents an absent edge (e.g. from
+                    # adjacency matrices or subtraction remainders).
                     return
                 if q0 < 0:
                     weight = (m_e, -q0, -q1)
@@ -1764,8 +1789,25 @@ class CoreQuiver:
                 q0, q1 = int(weight[0]), int(weight[1])
                 if q0 < 0:
                     weight = (-q0, -q1)
-        if isinstance(weight, tuple) or weight > 0:
             self.graph.add_edge(u, v, weight=weight)
+            return
+
+        if isinstance(weight, bool) or not isinstance(
+            weight, (int, float, np.integer, np.floating)
+        ):
+            raise TypeError(
+                "Edge weight must be numeric or a charge tuple, "
+                f"got {weight!r}."
+            )
+        if weight < 0:
+            raise ValueError(
+                f"Edge multiplicity must be non-negative, got {weight!r}."
+            )
+        if weight == 0:
+            # Zero multiplicity denotes an absent edge (e.g. from adjacency
+            # matrices or template subtraction remainders) and is a no-op.
+            return
+        self.graph.add_edge(u, v, weight=weight)
 
     def add_edge(
         self,
@@ -1828,6 +1870,10 @@ class CoreQuiver:
                     f"got {weight!r}."
                 )
             m = int(weight)
+            if m < 0:
+                raise ValueError(
+                    f"Edge multiplicity must be non-negative, got {weight!r}."
+                )
             u, v = int(u_or_spec), int(v_or_mult)
             if matter is not None and (
                 (not isinstance(matter, bool) and isinstance(matter, int))
@@ -2104,6 +2150,8 @@ class CoreQuiver:
 
         Raises:
             KeyError: If `u` is not a node in `self.graph`.
+            ValueError: If a self-loop channel has negative multiplicity or
+                zero charge.
         """
         if u not in self.graph:
             raise KeyError(f"Self-loop references unknown node index {u}.")
@@ -2114,9 +2162,18 @@ class CoreQuiver:
         if self.graph.has_edge(u, u):
             old_w = self.graph.edges[u, u].get("weight", 1)
             raw_channels.extend(_unpack_self_loop_channels(old_w, u_alg))
-        raw_channels.extend(_unpack_self_loop_channels(weight, u_alg))
+        for m_new, q_new, rep_new, tr_new in _unpack_self_loop_channels(
+            weight, u_alg
+        ):
+            if m_new < 0:
+                raise ValueError(
+                    "Self-loop multiplicity must be non-negative, "
+                    f"got {m_new}."
+                )
+            raw_channels.append((m_new, q_new, rep_new, tr_new))
         merged_self: dict[tuple[int, str | None, bool], int] = {}
         for m_c, q_c, rep_c, tr_c in raw_channels:
+            # Zero-multiplicity self-loop channels denote absent loops (no-op).
             if m_c > 0:
                 if q_c == 0:
                     raise ValueError(
@@ -2547,16 +2604,130 @@ class CoreQuiver:
                 )
         return adj.tolist()
 
-    def copy(self) -> CoreQuiver:
+    def add_node(
+        self, node_spec: QuiverNode | int | str | dict[str, Any]
+    ) -> int:
+        """Append a single gauge or flavor node to the quiver graph.
+
+        Inserts the new node at the next contiguous integer vertex index
+        (`max(self.graph.nodes()) + 1` when non-empty, else `0`).
+
+        Args:
+            node_spec (QuiverNode | int | str | dict[str, Any]): `QuiverNode`
+                instance (copied before insertion), non-negative integer Cartan
+                rank `r` for a `U(r)` gauge node, concise node string parsed
+                via `QuiverNode.from_str`, or `QuiverNode` keyword dictionary.
+
+        Returns:
+            int: Newly assigned integer vertex identifier.
+
+        Raises:
+            TypeError: If `node_spec` is a boolean or unsupported type.
+        """
+        if isinstance(node_spec, QuiverNode):
+            qnode = copy.copy(node_spec)
+        elif isinstance(node_spec, (int, np.integer)) and not isinstance(
+            node_spec, bool
+        ):
+            qnode = QuiverNode(rank=int(node_spec))
+        elif isinstance(node_spec, str):
+            qnode = QuiverNode.from_str(node_spec)
+        elif isinstance(node_spec, dict):
+            qnode = QuiverNode(**node_spec)
+        else:
+            raise TypeError(f"Unsupported node specification: {node_spec!r}")
+        new_id = max(self.graph.nodes()) + 1 if self.graph.nodes() else 0
+        self.graph.add_node(int(new_id), data=qnode)
+        return int(new_id)
+
+    def remove_node(
+        self,
+        node_id: int,
+        *,
+        reindex: bool = True,
+        inplace: bool = True,
+    ) -> Self:
+        """Remove a vertex and prune incident edges, hyperedges, and options.
+
+        Deletes `node_id` from `self.graph` (or a copy when `inplace=False`),
+        pruning all incident 2-node edges, self-loops, and multi-node
+        `hyperedges` referencing `node_id`. When `reindex=True`, compacts
+        surviving vertex IDs to `0..n-1` in ascending order and remaps
+        surviving `hyperedges` and `hs_kwargs`; when `reindex=False`, drops
+        `node_id` from node-indexed `hs_kwargs` entries without shifting
+        surviving vertex IDs.
+
+        Args:
+            node_id (int): Target integer vertex index to remove.
+            reindex (bool, optional): If `True`, relabel surviving vertices to
+                `0..n-1`. Defaults to `True`.
+            inplace (bool, optional): If `True`, mutate `self` in place and
+                return `self`; otherwise return a modified copy. Defaults to
+                `True`.
+
+        Returns:
+            Self: Modified quiver instance.
+
+        Raises:
+            TypeError: If `node_id` is a boolean or non-integer.
+            KeyError: If `node_id` is not present in `self.graph`.
+        """
+        nid = _require_int_not_bool(node_id, "node_id")
+        target = self if inplace else self.copy()
+        if nid not in target.graph:
+            raise KeyError(f"Node index {nid} not found in quiver.")
+
+        old_hyperedges = list(target.graph.graph.get("hyperedges", []))
+        old_hs_kw = target.graph.graph.get("hs_kwargs")
+        old_comp_fh = target.graph.graph.get("_component_free_hypers")
+        target.graph.remove_node(nid)
+
+        surviving = sorted(target.graph.nodes())
+        if reindex:
+            mapping = {
+                old_idx: new_idx for new_idx, old_idx in enumerate(surviving)
+            }
+            target.graph = nx.relabel_nodes(target.graph, mapping)
+        else:
+            mapping = {old_idx: old_idx for old_idx in surviving}
+
+        if old_hs_kw:
+            target.graph.graph["hs_kwargs"] = _remap_hs_kwargs(
+                old_hs_kw, mapping
+            )
+        if isinstance(old_comp_fh, dict):
+            rem_comp_fh = {
+                mapping[k]: v for k, v in old_comp_fh.items() if k in mapping
+            }
+            if rem_comp_fh:
+                target.graph.graph["_component_free_hypers"] = rem_comp_fh
+            else:
+                target.graph.graph.pop("_component_free_hypers", None)
+
+        new_hyperedges: list[dict[str, Any]] = []
+        for he in old_hyperedges:
+            if all(u in mapping for u in he.get("nodes", ())):
+                relabeled = dict(he)
+                relabeled["nodes"] = tuple(mapping[u] for u in he["nodes"])
+                norm_he = _normalize_hyperedge_spec(relabeled)
+                if norm_he is not None:
+                    new_hyperedges.append(norm_he)
+        target.graph.graph["hyperedges"] = new_hyperedges
+        return target
+
+    def copy(self) -> Self:
         """Return a deep copy of the quiver.
 
         Returns:
-            CoreQuiver: Deep copy of this quiver instance.
+            Self: Deep copy of this quiver instance.
         """
         return copy.deepcopy(self)
 
-    def drop_zeros(self, inplace: bool = True) -> CoreQuiver:
-        """Remove nodes with rank 0 (or N == 0) and re-index remaining nodes.
+    def drop_zeros(self, inplace: bool = True) -> Self:
+        """Remove nodes with defining dimension N == 0 and re-index the graph.
+
+        Orthogonal `SO(1)` / `O+(1)` nodes carry Cartan `rank == 0` with
+        defining dimension `N == 1` and are retained.
 
         Args:
             inplace (bool): If True, mutate this quiver in place and return
@@ -2564,7 +2735,7 @@ class CoreQuiver:
                 `self`. Defaults to True.
 
         Returns:
-            CoreQuiver: The pruned quiver instance.
+            Self: The pruned quiver instance.
         """
         target = self if inplace else self.copy()
         nodes_to_remove = [

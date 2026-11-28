@@ -84,6 +84,7 @@ def available_subtractions(
     templates: Any = None,
     include_kleinian: bool = False,
     allow_bad_quivers: bool = False,
+    warn: bool = True,
 ) -> SubtractionMatchList:
     """Return all valid affine Kraft--Procesi subtractions on `quiver`.
 
@@ -104,6 +105,8 @@ def available_subtractions(
         allow_bad_quivers (bool): If `False`, exclude subtractions when the
             parent or resulting child quiver is classified as `"Bad"`. Defaults
             to `False`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            (`UserWarning`) notices. Defaults to `True`.
 
     Returns:
         SubtractionMatchList: List of valid `SubtractionMatch` transitions.
@@ -116,6 +119,7 @@ def available_subtractions(
         templates=templates,
         include_kleinian=include_kleinian,
         allow_bad_quivers=allow_bad_quivers,
+        warn=warn,
     )
 
 
@@ -200,6 +204,7 @@ def available_deformations(
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
     unit_ranks: bool | str = False,
+    warn: bool = True,
 ) -> SubtractionMatchList:
     """Return all valid Higgs-branch-preserving deformations on `quiver`.
 
@@ -232,6 +237,8 @@ def available_deformations(
         unit_ranks (bool | str): Controls finite non-A Dynkin template node
             ranks (`False` for dual Kac comarks, `True` for all-unit ranks, or
             `"both"` for their deduplicated union). Defaults to `False`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            (`UserWarning`) notices. Defaults to `True`.
 
     Returns:
         SubtractionMatchList: List of valid 5-tuple `SubtractionMatch` items.
@@ -250,6 +257,7 @@ def available_deformations(
         allow_bad_quivers=allow_bad_quivers,
         allow_bad_leaves=allow_bad_leaves,
         unit_ranks=unit_ranks,
+        warn=warn,
     )
 
 
@@ -365,6 +373,7 @@ def available_quotients(
     keep_connected: bool = False,
     *,
     algebra: str | list[str] | None = None,
+    warn: bool = True,
 ) -> SubtractionMatchList:
     """Return all valid hyper-Kahler quotient subtractions on `quiver`.
 
@@ -385,6 +394,8 @@ def available_quotients(
         algebra (str | list[str] | None): Optional algebra family filter (e.g.
             `"SU"`, `"USp"`, `"SO"`, or `["SU", "USp", "SO"]`). Defaults to
             `None`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            (`UserWarning`) notices. Defaults to `True`.
 
     Returns:
         SubtractionMatchList: List of valid `SubtractionMatch` items.
@@ -395,6 +406,7 @@ def available_quotients(
         rank_limit=rank_limit,
         keep_connected=keep_connected,
         algebra=algebra,
+        warn=warn,
     )
 
 
