@@ -31,6 +31,8 @@ from .numba_compute import (
     _compute_peeled_bounds_numba,
     _DPSoftMemoryLimitError,
     _mixing_dim_2x_py,
+    compute_conditioned_dp_numba,
+    compute_conditioned_dp_numba_branch,
     compute_dfs_numba,
     compute_dfs_numba_branch,
     compute_dfs_parallel_numba,
@@ -503,15 +505,16 @@ def _should_use_dfs_from_active(
     max_width: int | None = None,
     max_active_states: int | None = None,
 ) -> bool:
-    """Decide DP vs. DFS routing from conformal-dimension-pruned flux counts.
+    """Decide whether to bypass flat-slab DP in favor of conditioned DP or DFS.
 
-    Routes to DFS whenever `force_dfs` is True, packed frontier keys exceed
+    Returns `True` whenever `force_dfs` is True, packed frontier keys exceed
     62 bits, any peeled parent's dense transfer table exceeds
     `dp_state_threshold`, active core cutwidth exceeds `dp_width_threshold`,
-    or an explicit non-default `dp_state_threshold` is exceeded. Under the
-    default `dp_state_threshold == 1000000`, Phase-2 flat-slab DP runs up to
-    the per-worker soft memory ceiling and falls back to pruned DFS only if
-    the live reachable state table exceeds that budget.
+    or worst-case active frontier states exceed `dp_state_threshold`. When
+    `force_dfs` is False, callers route `True` cases first to cycle-cutset
+    conditioned forest DP (`compute_conditioned_dp_numba` /
+    `compute_conditioned_dp_numba_branch`) and fall back to pruned DFS only if
+    conditioned DP exceeds its soft memory ceiling.
 
     Args:
         num_nodes (int): Number of gauge nodes in the quiver or branch.
@@ -523,8 +526,10 @@ def _should_use_dfs_from_active(
         edge_v (np.ndarray): Target gauge node indices for each edge.
         max_frontier_bits (int): Peak bit width of packed DP frontier keys.
         force_dfs (bool): Whether DFS is explicitly forced.
-        dp_width_threshold (int): Maximum frontier cutwidth before DFS.
-        dp_state_threshold (int): Maximum DP state count before DFS.
+        dp_width_threshold (int): Maximum frontier cutwidth before bypassing
+            flat-slab DP.
+        dp_state_threshold (int): Maximum flat-slab DP state count before
+            dispatching to conditioned DP / DFS.
         keep_node_flux (int, optional): Retained cut-vertex index in branch
             mode. Defaults to `-1`.
         is_branch (bool, optional): Whether evaluating a cut-vertex branch.
@@ -536,7 +541,8 @@ def _should_use_dfs_from_active(
             `None`.
 
     Returns:
-        bool: `True` to dispatch to DFS, `False` to dispatch to DP.
+        bool: `True` to bypass flat-slab DP (into conditioned DP or DFS),
+        `False` to dispatch to flat-slab DP.
     """
     if force_dfs or max_frontier_bits > 62:
         return True
@@ -575,9 +581,7 @@ def _should_use_dfs_from_active(
     if max_width > dp_width_threshold:
         return True
 
-    return (
-        dp_state_threshold != 1000000 and max_active_states > dp_state_threshold
-    )
+    return max_active_states > dp_state_threshold
 
 
 def _select_effective_cpus(num_cpus: int, active_nf: np.ndarray) -> int:
@@ -3071,6 +3075,31 @@ def _evaluate_hs_coulomb(
                 )
             except _DPSoftMemoryLimitError:
                 use_dfs = True
+        if use_dfs and not force_dfs:
+            with contextlib.suppress(_DPSoftMemoryLimitError):
+                return compute_conditioned_dp_numba_branch(
+                    num_nodes,
+                    order_2x,
+                    ranks,
+                    num_fluxes,
+                    flux_arr,
+                    dim2_arr,
+                    coeff_arr,
+                    edge_u,
+                    edge_v,
+                    edge_w,
+                    edge_t,
+                    offset,
+                    is_doubled,
+                    max_mem_gb,
+                    keep_node_flux=keep_node_flux,
+                    max_cv_shift=max_cv_shift,
+                    num_cpus=eff_cpus,
+                    cv_shifts=cv_shifts,
+                    pot_hi=pot_hi,
+                    pot_lo=pot_lo,
+                    soft_mem_gb=soft_mem_gb,
+                )
         if eff_cpus > 1:
             return compute_dfs_parallel_numba_branch(
                 num_nodes,
@@ -3206,6 +3235,31 @@ def _evaluate_hs_coulomb(
                         core_order=core_order,
                         soft_mem_gb=soft_mem_gb,
                     )
+                except _DPSoftMemoryLimitError:
+                    use_dfs = True
+            if use_dfs and not force_dfs:
+                try:
+                    total_res = compute_conditioned_dp_numba(
+                        num_nodes,
+                        order_2x,
+                        ranks,
+                        num_fluxes,
+                        flux_arr,
+                        dim2_arr,
+                        coeff_arr,
+                        edge_u,
+                        edge_v,
+                        edge_w,
+                        edge_t,
+                        offset,
+                        is_doubled,
+                        max_mem_gb,
+                        num_cpus=eff_cpus,
+                        pot_hi=pot_hi,
+                        pot_lo=pot_lo,
+                        soft_mem_gb=soft_mem_gb,
+                    )
+                    use_dfs = False
                 except _DPSoftMemoryLimitError:
                     use_dfs = True
             if use_dfs:
@@ -6106,6 +6160,36 @@ def _evaluate_hs_twisted_element(
                         )
                     except _DPSoftMemoryLimitError:
                         use_dfs = True
+                if use_dfs and not force_dfs:
+                    try:
+                        valid_keys, valid_arrays = (
+                            compute_conditioned_dp_numba_branch(
+                                num_cycles,
+                                order_2x,
+                                ranks,
+                                num_fluxes,
+                                flux_arr,
+                                dim2_arr,
+                                coeff_arr,
+                                edge_u,
+                                edge_v,
+                                edge_w,
+                                edge_t,
+                                offset,
+                                is_doubled,
+                                max_mem_gb,
+                                keep_node_flux=keep_idx,
+                                max_cv_shift=max_cv_shift,
+                                num_cpus=eff_cpus,
+                                cv_shifts=cv_shifts,
+                                pot_hi=pot_hi,
+                                pot_lo=pot_lo,
+                                soft_mem_gb=soft_mem_gb,
+                            )
+                        )
+                        use_dfs = False
+                    except _DPSoftMemoryLimitError:
+                        use_dfs = True
                 if use_dfs:
                     if eff_cpus > 1:
                         valid_keys, valid_arrays = (
@@ -6238,6 +6322,31 @@ def _evaluate_hs_twisted_element(
                         core_order=core_order,
                         soft_mem_gb=soft_mem_gb,
                     )
+                except _DPSoftMemoryLimitError:
+                    use_dfs = True
+            if use_dfs and not force_dfs:
+                try:
+                    total_res = compute_conditioned_dp_numba(
+                        num_cycles,
+                        order_2x,
+                        ranks,
+                        num_fluxes,
+                        flux_arr,
+                        dim2_arr,
+                        coeff_arr,
+                        edge_u,
+                        edge_v,
+                        edge_w,
+                        edge_t,
+                        offset,
+                        is_doubled,
+                        max_mem_gb,
+                        num_cpus=eff_cpus,
+                        pot_hi=pot_hi,
+                        pot_lo=pot_lo,
+                        soft_mem_gb=soft_mem_gb,
+                    )
+                    use_dfs = False
                 except _DPSoftMemoryLimitError:
                     use_dfs = True
             if use_dfs:

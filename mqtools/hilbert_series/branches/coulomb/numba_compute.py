@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import math
 from collections.abc import Iterator
+from typing import Any
 
 import numba
 import numpy as np
@@ -255,6 +256,37 @@ def mixing_dim_2x_numba(
     return np.int64(edge_weight) * pair_sum
 
 
+@njit(inline="always")
+def _unitary_median_sum_numba(m_row: np.ndarray, r: int) -> np.int64:
+    """Compute `sum_{a=0..floor(r/2)-1} (m_sorted[r-1-a] - m_sorted[a])`.
+
+    Provides the exact `min_{y in R} sum_{i=0..r-1} |m_row[i] - y|` lower
+    bound for arbitrary (possibly unsorted) integer flux vectors `m_row`.
+
+    Args:
+        m_row (np.ndarray): Flux vector slice of length `>= r`.
+        r (int): Number of active Cartan components.
+
+    Returns:
+        np.int64: Non-negative paired extremal difference sum.
+    """
+    if r <= 1:
+        return np.int64(0)
+    buf = np.empty(r, dtype=np.int64)
+    for i in range(r):
+        v = np.int64(m_row[i])
+        j = i - 1
+        while j >= 0 and buf[j] > v:
+            buf[j + 1] = buf[j]
+            j -= 1
+        buf[j + 1] = v
+    acc = np.int64(0)
+    half_r = r >> 1
+    for a in range(half_r):
+        acc += buf[r - 1 - a] - buf[a]
+    return acc
+
+
 @njit(cache=True)
 def _compute_edge_potentials_numba(
     num_nodes: int,
@@ -337,6 +369,7 @@ def _compute_edge_potentials_numba(
             if hi != skip_node:
                 denom_hi = np.int64(r_hi) << h_shift
                 scale_hi = w * np.int64(r_lo) * q_hi
+                use_med_hi = r_hi >= 2 and (r_lo == 1 or lo == skip_node)
                 nf_hi = int(num_fluxes[hi])
                 for f_h in range(nf_hi):
                     if shifted_dim2[hi, f_h] >= inf_thr:
@@ -349,11 +382,18 @@ def _compute_edge_potentials_numba(
                             diff = ma - np.int64(m_h[b])
                             r_sum += diff if diff >= 0 else -diff
                     p_val = np.int64((scale_hi * r_sum) // denom_hi)
+                    if use_med_hi:
+                        p_med = (
+                            scale_hi * _unitary_median_sum_numba(m_h, r_hi)
+                        ) >> h_shift
+                        if p_med > p_val:
+                            p_val = p_med
                     pot_hi[e_idx, f_h] = p_val
                     shifted_dim2[hi, f_h] += p_val
             if lo != skip_node:
                 denom_lo = np.int64(r_lo) << h_shift
                 scale_lo = w * np.int64(r_hi) * q_lo
+                use_med_lo = r_lo >= 2 and (r_hi == 1 or hi == skip_node)
                 nf_lo = int(num_fluxes[lo])
                 for f_l in range(nf_lo):
                     if shifted_dim2[lo, f_l] >= inf_thr:
@@ -366,6 +406,12 @@ def _compute_edge_potentials_numba(
                             diff = ma - np.int64(m_l[b])
                             r_sum += diff if diff >= 0 else -diff
                     p_val = np.int64((scale_lo * r_sum) // denom_lo)
+                    if use_med_lo:
+                        p_med = (
+                            scale_lo * _unitary_median_sum_numba(m_l, r_lo)
+                        ) >> h_shift
+                        if p_med > p_val:
+                            p_val = p_med
                     pot_lo[e_idx, f_l] = p_val
                     shifted_dim2[lo, f_l] += p_val
         else:
@@ -6866,7 +6912,78 @@ def _dfs_bigint_fallback(
     if hard_bytes_dfs > 0 and base_dfs_bytes > hard_bytes_dfs:
         raise MemoryError("DFS buffers exceeded memory limit")
 
-    hi_neighbors: list[list[tuple[int, int, int, int, int]]] = [
+    dfs_order_py: list[int] = []
+    n_core_py = num_nodes - int(num_peeled)
+    if n_core_py > 0:
+        act_cnt_py = [
+            sum(1 for x in coeff_last_nz[i] if x >= 0) for i in range(num_nodes)
+        ]
+        deg_core_py = [0] * num_nodes
+        for e_idx in range(len(edge_u)):
+            ue = int(edge_u[e_idx])
+            ve = int(edge_v[e_idx])
+            if (
+                ue != ve
+                and int(edge_w[e_idx]) > 0
+                and ue >= int(num_peeled)
+                and ve >= int(num_peeled)
+            ):
+                deg_core_py[ue] += 1
+                deg_core_py[ve] += 1
+        placed_py = [False] * num_nodes
+        for s_py in range(n_core_py):
+            if (
+                s_py == 0
+                and is_branch
+                and int(num_peeled) <= keep_node_flux < num_nodes
+            ):
+                best_u = keep_node_flux
+            elif s_py == 0:
+                best_u = min(
+                    range(int(num_peeled), num_nodes),
+                    key=lambda u: (
+                        act_cnt_py[u],
+                        -int(core_node_min[u]),
+                        -deg_core_py[u],
+                        -u,
+                    ),
+                )
+            else:
+                best_u = -1
+                best_key: tuple[int, int, int, int, int] | None = None
+                for u in range(int(num_peeled), num_nodes):
+                    if placed_py[u]:
+                        continue
+                    b_deg = 0
+                    for e_idx in range(len(edge_u)):
+                        ue = int(edge_u[e_idx])
+                        ve = int(edge_v[e_idx])
+                        if int(edge_w[e_idx]) <= 0 or ue == ve:
+                            continue
+                        if (ue == u and placed_py[ve]) or (
+                            ve == u and placed_py[ue]
+                        ):
+                            b_deg += 1
+                    cand_k = (
+                        1 if b_deg > 0 else 0,
+                        b_deg,
+                        -act_cnt_py[u],
+                        int(core_node_min[u]),
+                        u,
+                    )
+                    if best_key is None or cand_k > best_key:
+                        best_key = cand_k
+                        best_u = u
+            placed_py[best_u] = True
+            dfs_order_py.append(best_u)
+    for v_p in range(int(num_peeled) - 1, -1, -1):
+        dfs_order_py.append(v_p)
+
+    step_of_py = [0] * num_nodes
+    for s_py, u_py in enumerate(dfs_order_py):
+        step_of_py[u_py] = s_py
+
+    prev_neighbors: list[list[tuple[int, int, int, int, int, int]]] = [
         [] for _ in range(num_nodes)
     ]
     for e_idx in range(len(edge_u)):
@@ -6874,10 +6991,16 @@ def _dfs_bigint_fallback(
         v = int(edge_v[e_idx])
         w = int(edge_w[e_idx])
         et = int(edge_t_64[e_idx])
-        if u > v:
-            hi_neighbors[v].append((e_idx, u, int(ranks[u]), w, et))
-        elif v > u:
-            hi_neighbors[u].append((e_idx, v, int(ranks[v]), w, et))
+        if u == v or w <= 0:
+            continue
+        if step_of_py[u] < step_of_py[v]:
+            prev_neighbors[v].append(
+                (e_idx, u, int(ranks[u]), w, et, 1 if v > u else 0)
+            )
+        else:
+            prev_neighbors[u].append(
+                (e_idx, v, int(ranks[v]), w, et, 1 if u > v else 0)
+            )
 
     net_flux_tbl: list[list[int]] = []
     w_sh_list: list[int] = []
@@ -7006,15 +7129,15 @@ def _dfs_bigint_fallback(
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order_py[step]] + 1
             continue
 
-        node_idx = num_nodes - 1 - step
+        node_idx = dfs_order_py[step]
         if f_idx >= int(num_fluxes[node_idx]):
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order_py[step]] + 1
             continue
 
         last_c = coeff_last_nz[node_idx][f_idx]
@@ -7048,23 +7171,40 @@ def _dfs_bigint_fallback(
 
         extra_dim = int(dim2_64[node_idx, f_idx])
         ri = int(ranks[node_idx])
-        for e_id, other, r_o, w_e, et in hi_neighbors[node_idx]:
+        for e_id, other, r_o, w_e, et, self_hi in prev_neighbors[node_idx]:
             f_other = flux_indices[other]
-            extra_dim += (
-                (
-                    _mixing_dim_2x_py(
-                        flux_arr[other, f_other],
-                        flux_arr[node_idx, f_idx],
-                        w_e,
-                        r_o,
-                        ri,
-                        et,
+            if self_hi == 1:
+                extra_dim += (
+                    (
+                        _mixing_dim_2x_py(
+                            flux_arr[node_idx, f_idx],
+                            flux_arr[other, f_other],
+                            w_e,
+                            ri,
+                            r_o,
+                            et,
+                        )
+                        >> half_integer
                     )
-                    >> half_integer
+                    - int(pot_hi_arr[e_id, f_idx])
+                    - int(pot_lo_arr[e_id, f_other])
                 )
-                - int(pot_hi_arr[e_id, f_other])
-                - int(pot_lo_arr[e_id, f_idx])
-            )
+            else:
+                extra_dim += (
+                    (
+                        _mixing_dim_2x_py(
+                            flux_arr[other, f_other],
+                            flux_arr[node_idx, f_idx],
+                            w_e,
+                            r_o,
+                            ri,
+                            et,
+                        )
+                        >> half_integer
+                    )
+                    - int(pot_hi_arr[e_id, f_other])
+                    - int(pot_lo_arr[e_id, f_idx])
+                )
 
         acc_dim = dim_stack[step] + extra_dim
         if acc_dim + rem_next > lim_2x:
@@ -7523,6 +7663,4047 @@ def compute_dp_numba(
     return res_obj
 
 
+@njit(cache=True)
+def _build_dfs_step_plan_numba(
+    num_nodes: int,
+    num_peeled: int,
+    coeff_last_nz: np.ndarray,
+    core_node_min: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    keep_node_flux: int,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
+    """Build a connected anchor-first DFS node order and CSR backward edges.
+
+    Orders unpeeled core nodes starting from `keep_node_flux` (in branch mode)
+    or the core node with minimum active flux count (e.g. flavor-anchored or
+    gauge-fixed nodes), then greedily selects connected core neighbors
+    maximizing edges into already-placed nodes so hypermultiplet pruning
+    activates at shallow depth. Appends degree-1 peeled nodes `num_peeled - 1
+    .. 0` afterward so `peel_parent[v]` is always assigned before `v`.
+
+    Args:
+        num_nodes (int): Total number of gauge nodes.
+        num_peeled (int): Number of degree-1 peeled prefix nodes.
+        coeff_last_nz (np.ndarray): Last active Casimir degree per `(node, f)`.
+        core_node_min (np.ndarray): Minimum subtree-shifted core dimensions.
+        edge_u (np.ndarray): Edge source node indices.
+        edge_v (np.ndarray): Edge target node indices.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Packed 64-bit edge descriptors.
+        keep_node_flux (int): Retained cut-vertex index, or `-1`.
+
+    Returns:
+        tuple: `(dfs_order, step_e_start, step_e_end, step_e_id, step_e_other,
+        step_e_w, step_e_t, step_e_self_hi)`.
+    """
+    dfs_order = np.empty(max(1, num_nodes), dtype=np.int32)
+    num_edges = len(edge_u)
+    n_core = num_nodes - num_peeled
+    max_nf = coeff_last_nz.shape[1] if num_nodes > 0 else 0
+
+    if n_core > 0:
+        act_cnt = np.zeros(num_nodes, dtype=np.int32)
+        deg_core = np.zeros(num_nodes, dtype=np.int32)
+        for i in range(num_peeled, num_nodes):
+            c = np.int32(0)
+            for f_i in range(max_nf):
+                if coeff_last_nz[i, f_i] >= 0:
+                    c += 1
+            act_cnt[i] = c
+        for e_idx in range(num_edges):
+            ue = int(edge_u[e_idx])
+            ve = int(edge_v[e_idx])
+            if (
+                ue != ve
+                and edge_w[e_idx] > 0
+                and ue >= num_peeled
+                and ve >= num_peeled
+            ):
+                deg_core[ue] += 1
+                deg_core[ve] += 1
+
+        placed = np.zeros(num_nodes, dtype=np.int8)
+        for s in range(n_core):
+            best_u = -1
+            if s == 0 and num_peeled <= keep_node_flux < num_nodes:
+                best_u = keep_node_flux
+            elif s == 0:
+                best_act = np.int32(0x7FFFFFFF)
+                best_cmin = np.int64(-1) << np.int64(60)
+                best_deg = np.int32(-1)
+                for u in range(num_peeled, num_nodes):
+                    au = act_cnt[u]
+                    cm = core_node_min[u]
+                    dg = deg_core[u]
+                    if (
+                        best_u == -1
+                        or au < best_act
+                        or (au == best_act and cm > best_cmin)
+                        or (
+                            au == best_act
+                            and cm == best_cmin
+                            and dg > best_deg
+                        )
+                        or (
+                            au == best_act
+                            and cm == best_cmin
+                            and dg == best_deg
+                            and u > best_u
+                        )
+                    ):
+                        best_u = u
+                        best_act = au
+                        best_cmin = cm
+                        best_deg = dg
+            else:
+                best_conn = np.int32(-1)
+                best_bdeg = np.int32(-1)
+                best_act = np.int32(0x7FFFFFFF)
+                best_cmin = np.int64(-1) << np.int64(60)
+                for u in range(num_peeled, num_nodes):
+                    if placed[u] != 0:
+                        continue
+                    bdeg = np.int32(0)
+                    for e_idx in range(num_edges):
+                        if edge_w[e_idx] <= 0:
+                            continue
+                        ue = int(edge_u[e_idx])
+                        ve = int(edge_v[e_idx])
+                        if ue == ve:
+                            continue
+                        if (ue == u and placed[ve] != 0) or (
+                            ve == u and placed[ue] != 0
+                        ):
+                            bdeg += 1
+                    conn = np.int32(1 if bdeg > 0 else 0)
+                    au = act_cnt[u]
+                    cm = core_node_min[u]
+                    if (
+                        best_u == -1
+                        or conn > best_conn
+                        or (conn == best_conn and bdeg > best_bdeg)
+                        or (
+                            conn == best_conn
+                            and bdeg == best_bdeg
+                            and au < best_act
+                        )
+                        or (
+                            conn == best_conn
+                            and bdeg == best_bdeg
+                            and au == best_act
+                            and cm > best_cmin
+                        )
+                        or (
+                            conn == best_conn
+                            and bdeg == best_bdeg
+                            and au == best_act
+                            and cm == best_cmin
+                            and u > best_u
+                        )
+                    ):
+                        best_u = u
+                        best_conn = conn
+                        best_bdeg = bdeg
+                        best_act = au
+                        best_cmin = cm
+            placed[best_u] = 1
+            dfs_order[s] = best_u
+
+    for k in range(num_peeled):
+        dfs_order[n_core + k] = num_peeled - 1 - k
+
+    step_of = np.zeros(max(1, num_nodes), dtype=np.int32)
+    for s in range(num_nodes):
+        step_of[dfs_order[s]] = s
+
+    counts = np.zeros(max(1, num_nodes), dtype=np.int32)
+    total_valid_e = 0
+    for e_idx in range(num_edges):
+        u = int(edge_u[e_idx])
+        v = int(edge_v[e_idx])
+        if u == v or edge_w[e_idx] <= 0:
+            continue
+        su = step_of[u]
+        sv = step_of[v]
+        s_hi = sv if su < sv else su
+        counts[s_hi] += 1
+        total_valid_e += 1
+
+    step_e_start = np.zeros(max(1, num_nodes), dtype=np.int32)
+    step_e_end = np.zeros(max(1, num_nodes), dtype=np.int32)
+    cur = np.int32(0)
+    for s in range(num_nodes):
+        step_e_start[s] = cur
+        cur += counts[s]
+        step_e_end[s] = cur
+
+    alloc_e = max(1, total_valid_e)
+    step_e_id = np.empty(alloc_e, dtype=np.int32)
+    step_e_other = np.empty(alloc_e, dtype=np.int32)
+    step_e_w = np.empty(alloc_e, dtype=np.int32)
+    step_e_t = np.empty(alloc_e, dtype=np.int64)
+    step_e_self_hi = np.empty(alloc_e, dtype=np.int8)
+    write_ptr = step_e_start.copy()
+
+    for e_idx in range(num_edges):
+        u = int(edge_u[e_idx])
+        v = int(edge_v[e_idx])
+        w = np.int32(edge_w[e_idx])
+        if u == v or w <= 0:
+            continue
+        su = step_of[u]
+        sv = step_of[v]
+        if su < sv:
+            s_hi = sv
+            node_s = v
+            other = u
+        else:
+            s_hi = su
+            node_s = u
+            other = v
+        pos = write_ptr[s_hi]
+        write_ptr[s_hi] = pos + 1
+        step_e_id[pos] = e_idx
+        step_e_other[pos] = other
+        step_e_w[pos] = w
+        step_e_t[pos] = np.int64(edge_t[e_idx])
+        step_e_self_hi[pos] = np.int8(1 if node_s > other else 0)
+
+    return (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    )
+
+
+@njit(inline="always")
+def _eval_dfs_step_edges_numba(
+    step: int,
+    node_idx: int,
+    f_idx: int,
+    ri: int,
+    flux_indices: np.ndarray,
+    ranks: np.ndarray,
+    flux_arr: np.ndarray,
+    half_integer: int,
+    pot_hi: np.ndarray,
+    pot_lo: np.ndarray,
+    step_e_start: np.ndarray,
+    step_e_end: np.ndarray,
+    step_e_id: np.ndarray,
+    step_e_other: np.ndarray,
+    step_e_w: np.ndarray,
+    step_e_t: np.ndarray,
+    step_e_self_hi: np.ndarray,
+) -> np.int64:
+    """Accumulate potential-shifted hypermultiplet dimensions at DFS `step`.
+
+    Args:
+        step (int): Current DFS recursion depth (`0 .. num_nodes - 1`).
+        node_idx (int): Global gauge node index placed at `step`.
+        f_idx (int): Selected monopole flux index on `node_idx`.
+        ri (int): Gauge rank of `node_idx`.
+        flux_indices (np.ndarray): Active flux index chosen per placed node.
+        ranks (np.ndarray): Gauge ranks per node.
+        flux_arr (np.ndarray): Padded Weyl-chamber monopole fluxes.
+        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        pot_hi (np.ndarray): Upper-endpoint edge potentials `(E, max_nf)`.
+        pot_lo (np.ndarray): Lower-endpoint edge potentials `(E, max_nf)`.
+        step_e_start (np.ndarray): CSR start offsets of backward edges per step.
+        step_e_end (np.ndarray): CSR end offsets of backward edges per step.
+        step_e_id (np.ndarray): Original edge indices in CSR order.
+        step_e_other (np.ndarray): Already-placed neighbor node indices.
+        step_e_w (np.ndarray): Edge multiplicities in CSR order.
+        step_e_t (np.ndarray): Packed edge type bitmasks in CSR order.
+        step_e_self_hi (np.ndarray): `1` if `node_idx > other`, else `0`.
+
+    Returns:
+        np.int64: Sum of non-negative potential-shifted backward edge degrees.
+    """
+    acc = np.int64(0)
+    for ptr in range(step_e_start[step], step_e_end[step]):
+        e_id = step_e_id[ptr]
+        other = step_e_other[ptr]
+        f_other = flux_indices[other]
+        w = step_e_w[ptr]
+        et = step_e_t[ptr]
+        if step_e_self_hi[ptr] == 1:
+            acc += (
+                (
+                    mixing_dim_2x_numba(
+                        flux_arr[node_idx, f_idx],
+                        flux_arr[other, f_other],
+                        w,
+                        ri,
+                        ranks[other],
+                        et,
+                    )
+                    >> half_integer
+                )
+                - pot_hi[e_id, f_idx]
+                - pot_lo[e_id, f_other]
+            )
+        else:
+            acc += (
+                (
+                    mixing_dim_2x_numba(
+                        flux_arr[other, f_other],
+                        flux_arr[node_idx, f_idx],
+                        w,
+                        ranks[other],
+                        ri,
+                        et,
+                    )
+                    >> half_integer
+                )
+                - pot_hi[e_id, f_other]
+                - pot_lo[e_id, f_idx]
+            )
+    return acc
+
+
+@njit(cache=True)
+def _build_parallel_dfs_top_tasks_numba(
+    num_nodes: int,
+    num_fluxes: np.ndarray,
+    coeff_last_nz: np.ndarray,
+    dfs_order: np.ndarray,
+    num_cpus: int,
+) -> tuple[
+    int,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.int64,
+    np.int64,
+    np.int64,
+    np.int64,
+    np.int64,
+    int,
+]:
+    """Filter active fluxes at the top 1..3 DFS levels for `prange` sharding.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver or branch.
+        num_fluxes (np.ndarray): Total flux count per gauge node.
+        coeff_last_nz (np.ndarray): Last non-zero polynomial index per flux.
+        dfs_order (np.ndarray): Connected anchor-first DFS node permutation.
+        num_cpus (int): Requested parallel worker thread count.
+
+    Returns:
+        tuple: `(top_levels, valid_f0, valid_f1, valid_f2, n0, n1, n2, n12,
+        total_tasks, num_workers)` for top-level `prange` task distribution.
+    """
+    node0 = dfs_order[0]
+    valid_f0 = np.empty(max(1, int(num_fluxes[node0])), dtype=np.int32)
+    n0 = np.int64(0)
+    for f0 in range(num_fluxes[node0]):
+        if coeff_last_nz[node0, f0] >= 0:
+            valid_f0[n0] = f0
+            n0 += 1
+
+    valid_f1 = np.zeros(1, dtype=np.int32)
+    valid_f2 = np.zeros(1, dtype=np.int32)
+    if n0 == 0:
+        return (
+            1,
+            valid_f0,
+            valid_f1,
+            valid_f2,
+            np.int64(0),
+            np.int64(1),
+            np.int64(1),
+            np.int64(1),
+            np.int64(0),
+            1,
+        )
+
+    if num_nodes > 1:
+        node1 = dfs_order[1]
+        valid_f1 = np.empty(max(1, int(num_fluxes[node1])), dtype=np.int32)
+        n1 = np.int64(0)
+        for f1 in range(num_fluxes[node1]):
+            if coeff_last_nz[node1, f1] >= 0:
+                valid_f1[n1] = f1
+                n1 += 1
+        if n1 == 0:
+            return (
+                2,
+                valid_f0,
+                valid_f1,
+                valid_f2,
+                n0,
+                np.int64(0),
+                np.int64(1),
+                np.int64(0),
+                np.int64(0),
+                1,
+            )
+    else:
+        n1 = np.int64(1)
+
+    use_3 = num_nodes > 2 and (n0 * n1 < max(16, 8 * int(num_cpus)))
+    if use_3:
+        node2 = dfs_order[2]
+        valid_f2 = np.empty(max(1, int(num_fluxes[node2])), dtype=np.int32)
+        n2 = np.int64(0)
+        for f2 in range(num_fluxes[node2]):
+            if coeff_last_nz[node2, f2] >= 0:
+                valid_f2[n2] = f2
+                n2 += 1
+        if n2 == 0:
+            return (
+                3,
+                valid_f0,
+                valid_f1,
+                valid_f2,
+                n0,
+                n1,
+                np.int64(0),
+                np.int64(0),
+                np.int64(0),
+                1,
+            )
+        top_levels = 3
+    else:
+        n2 = np.int64(1)
+        top_levels = 2 if num_nodes > 1 else 1
+
+    n12 = n1 * n2
+    total_tasks = n0 * n12
+    num_workers = min(int(total_tasks), max(1, 4 * int(num_cpus)))
+    if num_workers < 1:
+        num_workers = 1
+    return (
+        top_levels,
+        valid_f0,
+        valid_f1,
+        valid_f2,
+        n0,
+        n1,
+        n2,
+        n12,
+        total_tasks,
+        num_workers,
+    )
+
+
+@njit(cache=True)
+def _extract_peeled_core_tables_numba(
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+    max_mem_gb: float,
+    soft_mem_gb: float,
+    keep_node_flux: int,
+    is_branch: bool,
+    max_cv_shift: int,
+    cv_shifts: np.ndarray,
+    pot_hi: np.ndarray,
+    pot_lo: np.ndarray,
+) -> tuple[
+    bool,
+    int,
+    int,
+    int,
+    int,
+    int,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
+    """Run Phase-1 leaf peeling and extract degree-sorted core flux tables.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver or branch.
+        order_2x (int): Target expansion order in `2 * Delta` units.
+        ranks (np.ndarray): Gauge ranks per node.
+        num_fluxes (np.ndarray): Flux counts per node.
+        flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
+        dim2_arr (np.ndarray): Potential-shifted local dimensions `(N, max_nf)`.
+        coeff_arr (np.ndarray): Casimir prefactor polynomials.
+        edge_u (np.ndarray): Source gauge node indices per edge.
+        edge_v (np.ndarray): Target gauge node indices per edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Packed edge matter representation bitmasks.
+        offset (int): Negative-degree buffer offset.
+        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        max_mem_gb (float): Hard memory ceiling in GiB (`<= 0` disables).
+        soft_mem_gb (float): Soft memory ceiling in GiB (`<= 0` disables).
+        keep_node_flux (int): Retained cut-vertex index in branch mode (`-1`
+            otherwise).
+        is_branch (bool): `True` when evaluating a cut-vertex branch.
+        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
+        cv_shifts (np.ndarray): Per-flux cut-vertex shifts on `keep_node_flux`.
+        pot_hi (np.ndarray): Upper-endpoint edge potentials `(E, max_nf)`.
+        pot_lo (np.ndarray): Lower-endpoint edge potentials `(E, max_nf)`.
+
+    Returns:
+        tuple: `(tree_done, status, num_peeled, dp_offset, wlen, arr_size,
+        tree_keys, tree_vals, core_nodes, core_nf, core_orig_f, core_bdeg,
+        core_span, core_poly)`. `status` is `0` (ok), `1` (soft memory cap),
+        `2` (hard memory cap), or `3` (`int64` overflow).
+    """
+    lim60 = np.int64(1) << np.int64(60)
+    if is_branch and keep_node_flux == -1 and num_nodes > 0:
+        keep_node_flux = num_nodes - 1
+
+    eff_order_2x = order_2x + max_cv_shift if is_branch else order_2x
+    coeff_width = coeff_arr.shape[2]
+    num_edges = len(edge_u)
+
+    dummy_1d_32 = np.zeros(1, dtype=np.int32)
+    dummy_2d_32 = np.zeros((1, 1), dtype=np.int32)
+    dummy_2d_64 = np.zeros((1, 1), dtype=np.int64)
+    dummy_3d_64 = np.zeros((1, 1, 1), dtype=np.int64)
+
+    if num_nodes == 0:
+        arr_size_0 = max(eff_order_2x + offset + 201, coeff_width)
+        out_k = np.zeros(1, dtype=np.int64)
+        if is_branch:
+            out_v = np.zeros((1, arr_size_0), dtype=np.int64)
+            out_v[0, offset] = 1
+        else:
+            out_v = np.zeros((1, order_2x + 1), dtype=np.int64)
+            out_v[0, 0] = 1
+        return (
+            True,
+            0,
+            0,
+            8,
+            16,
+            arr_size_0,
+            out_k,
+            out_v,
+            dummy_1d_32,
+            dummy_1d_32,
+            dummy_2d_32,
+            dummy_2d_64,
+            dummy_2d_32,
+            dummy_3d_64,
+        )
+
+    (
+        _is_peeled,
+        peel_parent,
+        num_peeled,
+        sub_min,
+        edge_sub_min,
+        out_min,
+        min_tot,
+        _core_node_min,
+    ) = _compute_peeled_bounds_numba(
+        num_nodes,
+        order_2x,
+        ranks,
+        num_fluxes,
+        flux_arr,
+        dim2_arr,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        half_integer,
+        keep_node_flux,
+        is_branch,
+        max_cv_shift,
+        cv_shifts,
+        pot_hi,
+        pot_lo,
+    )
+
+    max_nf = dim2_arr.shape[1]
+    coeff_last_nz = np.full((num_nodes, max_nf), -1, dtype=np.int32)
+    node_min_d2 = np.zeros(num_nodes, dtype=np.int64)
+    for i in range(num_nodes):
+        nf_i = num_fluxes[i]
+        min_d = np.int64(0)
+        for f_idx in range(nf_i):
+            d2 = np.int64(dim2_arr[i, f_idx])
+            if d2 < min_d:
+                min_d = d2
+            mt = min_tot[i, f_idx]
+            if mt > order_2x:
+                coeff_last_nz[i, f_idx] = -1
+                continue
+            max_c_idx = min(int(order_2x - mt), coeff_width - 1)
+            last_c = np.int32(-1)
+            for e2 in range(max_c_idx, -1, -1):
+                cv_e = coeff_arr[i, f_idx, e2]
+                if cv_e != 0:
+                    if cv_e >= lim60 or cv_e <= -lim60:
+                        return (
+                            False,
+                            3,
+                            num_peeled,
+                            0,
+                            0,
+                            0,
+                            np.zeros(1, dtype=np.int64),
+                            dummy_2d_64,
+                            dummy_1d_32,
+                            dummy_1d_32,
+                            dummy_2d_32,
+                            dummy_2d_64,
+                            dummy_2d_32,
+                            dummy_3d_64,
+                        )
+                    if last_c < 0:
+                        last_c = np.int32(e2)
+            coeff_last_nz[i, f_idx] = last_c
+        node_min_d2[i] = min_d
+
+    min_rem_d2 = np.int64(0)
+    for i in range(num_nodes):
+        min_rem_d2 += node_min_d2[i]
+    arr_size = max(eff_order_2x + offset - int(min_rem_d2) + 201, coeff_width)
+
+    needs_s = np.zeros(num_nodes, dtype=np.int8)
+    for v in range(num_peeled):
+        p_v = peel_parent[v]
+        if p_v >= 0:
+            needs_s[p_v] = 1
+
+    hard_bytes = (
+        np.int64(max_mem_gb * 1073741824.0)
+        if max_mem_gb > 0.0
+        else np.int64(-1)
+    )
+    soft_bytes = (
+        np.int64(soft_mem_gb * 1073741824.0)
+        if (max_mem_gb <= 0.0 and soft_mem_gb > 0.0)
+        else np.int64(-1)
+    )
+    p1_bytes = (
+        np.int64(flux_arr.size) * np.int64(4)
+        + np.int64(dim2_arr.size) * np.int64(8)
+        + np.int64(coeff_arr.size) * np.int64(8)
+    )
+    for i in range(num_nodes):
+        if needs_s[i] == 1:
+            p1_bytes += np.int64(num_fluxes[i]) * np.int64(arr_size * 8 + 8)
+    if num_peeled > 0:
+        p1_bytes += np.int64(2 * arr_size + offset) * np.int64(8)
+    if hard_bytes > 0 and p1_bytes > hard_bytes:
+        return (
+            False,
+            2,
+            num_peeled,
+            0,
+            0,
+            arr_size,
+            np.zeros(1, dtype=np.int64),
+            dummy_2d_64,
+            dummy_1d_32,
+            dummy_1d_32,
+            dummy_2d_32,
+            dummy_2d_64,
+            dummy_2d_32,
+            dummy_3d_64,
+        )
+    if soft_bytes > 0 and p1_bytes > soft_bytes:
+        return (
+            False,
+            1,
+            num_peeled,
+            0,
+            0,
+            arr_size,
+            np.zeros(1, dtype=np.int64),
+            dummy_2d_64,
+            dummy_1d_32,
+            dummy_1d_32,
+            dummy_2d_32,
+            dummy_2d_64,
+            dummy_2d_32,
+            dummy_3d_64,
+        )
+
+    s_list = List()
+    s_first_list = List()
+    s_last_list = List()
+    for i in range(num_nodes):
+        if needs_s[i] == 1:
+            nf_i = num_fluxes[i]
+            s_mat = np.zeros((nf_i, arr_size), dtype=np.int64)
+            sf_arr = np.full(nf_i, arr_size, dtype=np.int32)
+            sl_arr = np.full(nf_i, -1, dtype=np.int32)
+            for f_idx in range(nf_i):
+                d2 = dim2_arr[i, f_idx]
+                last_c = coeff_last_nz[i, f_idx]
+                if min_tot[i, f_idx] <= order_2x and last_c >= 0:
+                    for e2 in range(last_c + 1):
+                        c = coeff_arr[i, f_idx, e2]
+                        if c != 0:
+                            idx = int(offset + d2 + e2)
+                            if 0 <= idx < arr_size:
+                                s_mat[f_idx, idx] = c
+                                if idx < sf_arr[f_idx]:
+                                    sf_arr[f_idx] = idx
+                                if idx > sl_arr[f_idx]:
+                                    sl_arr[f_idx] = idx
+            s_list.append(s_mat)
+            s_first_list.append(sf_arr)
+            s_last_list.append(sl_arr)
+        else:
+            s_list.append(np.zeros((1, 1), dtype=np.int64))
+            s_first_list.append(np.zeros(1, dtype=np.int32))
+            s_last_list.append(np.full(1, -1, dtype=np.int32))
+
+    if num_peeled > 0:
+        rem_sub = sub_min.copy()
+        m_buf_size = arr_size + offset
+        m_buf = np.zeros(m_buf_size, dtype=np.int64)
+        new_su_row = np.zeros(arr_size, dtype=np.int64)
+        vu_edge_idx = np.empty(max(1, num_edges), dtype=np.int32)
+        vu_edge_w = np.empty(max(1, num_edges), dtype=np.int32)
+        vu_edge_t = np.empty(max(1, num_edges), dtype=np.int64)
+
+        for v in range(num_peeled):
+            u = peel_parent[v]
+            nf_v = num_fluxes[v]
+            nf_u = num_fluxes[u]
+            rank_v = np.int32(ranks[v])
+            rank_u = np.int32(ranks[u])
+            n_vu_edges = 0
+            for e_idx in range(num_edges):
+                eu = edge_u[e_idx]
+                ev = edge_v[e_idx]
+                if (eu == v and ev == u) or (eu == u and ev == v):
+                    vu_edge_idx[n_vu_edges] = e_idx
+                    vu_edge_w[n_vu_edges] = edge_w[e_idx]
+                    vu_edge_t[n_vu_edges] = np.int64(edge_t[e_idx])
+                    n_vu_edges += 1
+
+            s_u = s_list[u]
+            sf_u = s_first_list[u]
+            sl_u = s_last_list[u]
+            s_v_mat = s_list[v]
+            sf_v_arr = s_first_list[v]
+            sl_v_arr = s_last_list[v]
+            v_needs_s = needs_s[v] == 1
+
+            valid_fv = np.empty(max(1, nf_v), dtype=np.int32)
+            n_valid_fv = 0
+            if v_needs_s:
+                for f_v in range(nf_v):
+                    if sf_v_arr[f_v] <= sl_v_arr[f_v]:
+                        valid_fv[n_valid_fv] = f_v
+                        n_valid_fv += 1
+            else:
+                for f_v in range(nf_v):
+                    if (
+                        min_tot[v, f_v] <= order_2x
+                        and coeff_last_nz[v, f_v] >= 0
+                    ):
+                        valid_fv[n_valid_fv] = f_v
+                        n_valid_fv += 1
+
+            for f_u in range(nf_u):
+                rem_sub[u, f_u] -= edge_sub_min[v, f_u]
+                u_first = sf_u[f_u]
+                u_last = sl_u[f_u]
+                if u_first > u_last or min_tot[u, f_u] > order_2x:
+                    continue
+                max_u_idx = min(
+                    arr_size - 1,
+                    int(
+                        offset
+                        + order_2x
+                        - out_min[u, f_u]
+                        - rem_sub[u, f_u]
+                    ),
+                )
+                max_m_shift = max_u_idx - u_first
+                m_first = m_buf_size
+                m_last = -1
+
+                if not v_needs_s:
+                    for idx_fv in range(n_valid_fv):
+                        f_v = valid_fv[idx_fv]
+                        mix_dim = np.int64(0)
+                        for k_e in range(n_vu_edges):
+                            e_id = vu_edge_idx[k_e]
+                            mix_dim += (
+                                (
+                                    mixing_dim_2x_numba(
+                                        flux_arr[u, f_u],
+                                        flux_arr[v, f_v],
+                                        vu_edge_w[k_e],
+                                        rank_u,
+                                        rank_v,
+                                        vu_edge_t[k_e],
+                                    )
+                                    >> half_integer
+                                )
+                                - pot_hi[e_id, f_u]
+                                - pot_lo[e_id, f_v]
+                            )
+                        tot_shift = np.int64(dim2_arr[v, f_v]) + mix_dim
+                        if tot_shift > max_m_shift:
+                            continue
+                        last_c = coeff_last_nz[v, f_v]
+                        lim_e2 = min(last_c, int(max_m_shift - tot_shift))
+                        base_m = int(offset + tot_shift)
+                        for e2 in range(lim_e2 + 1):
+                            c2 = coeff_arr[v, f_v, e2]
+                            if c2 != 0:
+                                m_idx = base_m + e2
+                                if 0 <= m_idx < m_buf_size:
+                                    nv_m, ov_m = _add_int64_checked(
+                                        m_buf[m_idx], c2
+                                    )
+                                    if ov_m or nv_m >= lim60 or nv_m <= -lim60:
+                                        return (
+                                            False,
+                                            3,
+                                            num_peeled,
+                                            0,
+                                            0,
+                                            arr_size,
+                                            np.zeros(1, dtype=np.int64),
+                                            dummy_2d_64,
+                                            dummy_1d_32,
+                                            dummy_1d_32,
+                                            dummy_2d_32,
+                                            dummy_2d_64,
+                                            dummy_2d_32,
+                                            dummy_3d_64,
+                                        )
+                                    m_buf[m_idx] = nv_m
+                                    if m_idx < m_first:
+                                        m_first = m_idx
+                                    if m_idx > m_last:
+                                        m_last = m_idx
+                else:
+                    for idx_fv in range(n_valid_fv):
+                        f_v = valid_fv[idx_fv]
+                        vf = sf_v_arr[f_v]
+                        vl = sl_v_arr[f_v]
+                        mix_dim = np.int64(0)
+                        for k_e in range(n_vu_edges):
+                            e_id = vu_edge_idx[k_e]
+                            mix_dim += (
+                                (
+                                    mixing_dim_2x_numba(
+                                        flux_arr[u, f_u],
+                                        flux_arr[v, f_v],
+                                        vu_edge_w[k_e],
+                                        rank_u,
+                                        rank_v,
+                                        vu_edge_t[k_e],
+                                    )
+                                    >> half_integer
+                                )
+                                - pot_hi[e_id, f_u]
+                                - pot_lo[e_id, f_v]
+                            )
+                        if (vf - offset) + mix_dim > max_m_shift:
+                            continue
+                        lim_e1 = min(vl, int(offset + max_m_shift - mix_dim))
+                        for e1 in range(vf, lim_e1 + 1):
+                            c1 = s_v_mat[f_v, e1]
+                            if c1 != 0:
+                                m_idx = int(e1 + mix_dim)
+                                if 0 <= m_idx < m_buf_size:
+                                    nv_m, ov_m = _add_int64_checked(
+                                        m_buf[m_idx], c1
+                                    )
+                                    if ov_m or nv_m >= lim60 or nv_m <= -lim60:
+                                        return (
+                                            False,
+                                            3,
+                                            num_peeled,
+                                            0,
+                                            0,
+                                            arr_size,
+                                            np.zeros(1, dtype=np.int64),
+                                            dummy_2d_64,
+                                            dummy_1d_32,
+                                            dummy_1d_32,
+                                            dummy_2d_32,
+                                            dummy_2d_64,
+                                            dummy_2d_32,
+                                            dummy_3d_64,
+                                        )
+                                    m_buf[m_idx] = nv_m
+                                    if m_idx < m_first:
+                                        m_first = m_idx
+                                    if m_idx > m_last:
+                                        m_last = m_idx
+
+                if m_first > m_last:
+                    for e_u in range(u_first, u_last + 1):
+                        s_u[f_u, e_u] = 0
+                    sf_u[f_u] = arr_size
+                    sl_u[f_u] = -1
+                    continue
+
+                new_first = arr_size
+                new_last = -1
+                for e_u in range(u_first, u_last + 1):
+                    cu = s_u[f_u, e_u]
+                    if cu == 0:
+                        continue
+                    lim_m = min(m_last, offset + max_u_idx - e_u)
+                    for m_idx in range(m_first, lim_m + 1):
+                        cm = m_buf[m_idx]
+                        if cm != 0:
+                            dst = e_u + m_idx - offset
+                            if 0 <= dst <= max_u_idx:
+                                nv_c, ov_c = _mul_add_int64_checked(
+                                    new_su_row[dst], cu, cm
+                                )
+                                if ov_c or nv_c >= lim60 or nv_c <= -lim60:
+                                    return (
+                                        False,
+                                        3,
+                                        num_peeled,
+                                        0,
+                                        0,
+                                        arr_size,
+                                        np.zeros(1, dtype=np.int64),
+                                        dummy_2d_64,
+                                        dummy_1d_32,
+                                        dummy_1d_32,
+                                        dummy_2d_32,
+                                        dummy_2d_64,
+                                        dummy_2d_32,
+                                        dummy_3d_64,
+                                    )
+                                new_su_row[dst] = nv_c
+                                if dst < new_first:
+                                    new_first = dst
+                                if dst > new_last:
+                                    new_last = dst
+
+                for m_idx in range(m_first, m_last + 1):
+                    m_buf[m_idx] = 0
+                for e_u in range(u_first, u_last + 1):
+                    s_u[f_u, e_u] = 0
+
+                act_first = arr_size
+                act_last = -1
+                if new_first <= new_last:
+                    for dst in range(new_first, new_last + 1):
+                        v_out = new_su_row[dst]
+                        new_su_row[dst] = 0
+                        s_u[f_u, dst] = v_out
+                        if v_out != 0:
+                            if dst < act_first:
+                                act_first = dst
+                            if dst > act_last:
+                                act_last = dst
+                sf_u[f_u] = act_first
+                sl_u[f_u] = act_last
+
+            if v_needs_s:
+                s_list[v] = np.zeros((1, 1), dtype=np.int64)
+                s_first_list[v] = np.zeros(1, dtype=np.int32)
+                s_last_list[v] = np.full(1, -1, dtype=np.int32)
+
+    if num_peeled == num_nodes - 1 and needs_s[num_nodes - 1] == 1:
+        root = num_nodes - 1
+        s_root = s_list[root]
+        nf_root = num_fluxes[root]
+        if is_branch:
+            out_keys = np.arange(nf_root, dtype=np.int64)
+            return (
+                True,
+                0,
+                num_peeled,
+                8,
+                16,
+                arr_size,
+                out_keys,
+                s_root,
+                dummy_1d_32,
+                dummy_1d_32,
+                dummy_2d_32,
+                dummy_2d_64,
+                dummy_2d_32,
+                dummy_3d_64,
+            )
+        out_len = order_2x + 1
+        tot_res = np.zeros((1, out_len), dtype=np.int64)
+        for f_r in range(nf_root):
+            for e in range(out_len):
+                if e + offset < arr_size:
+                    nv_t, ov_t = _add_int64_checked(
+                        tot_res[0, e], s_root[f_r, e + offset]
+                    )
+                    if ov_t:
+                        return (
+                            False,
+                            3,
+                            num_peeled,
+                            0,
+                            0,
+                            arr_size,
+                            np.zeros(1, dtype=np.int64),
+                            dummy_2d_64,
+                            dummy_1d_32,
+                            dummy_1d_32,
+                            dummy_2d_32,
+                            dummy_2d_64,
+                            dummy_2d_32,
+                            dummy_3d_64,
+                        )
+                    tot_res[0, e] = nv_t
+        return (
+            True,
+            0,
+            num_peeled,
+            8,
+            16,
+            arr_size,
+            np.zeros(1, dtype=np.int64),
+            tot_res,
+            dummy_1d_32,
+            dummy_1d_32,
+            dummy_2d_32,
+            dummy_2d_64,
+            dummy_2d_32,
+            dummy_3d_64,
+        )
+
+    n_core = num_nodes - num_peeled
+    core_nodes = np.arange(num_peeled, num_nodes, dtype=np.int32)
+    core_nf = np.zeros(n_core, dtype=np.int32)
+    neg_sum = np.int64(0)
+    max_core_nf = 0
+
+    for c_i in range(n_core):
+        nd_i = int(core_nodes[c_i])
+        nf_i = int(num_fluxes[nd_i])
+        cnt = np.int32(0)
+        found_act = False
+        min_si = np.int64(0)
+        if needs_s[nd_i] == 1:
+            sf_arr = s_first_list[nd_i]
+            sl_arr = s_last_list[nd_i]
+            for f_i in range(nf_i):
+                if sf_arr[f_i] <= sl_arr[f_i]:
+                    cnt += 1
+                    deg_i = np.int64(sf_arr[f_i] - offset)
+                    if not found_act or deg_i < min_si:
+                        min_si = deg_i
+                        found_act = True
+        else:
+            for f_i in range(nf_i):
+                if coeff_last_nz[nd_i, f_i] >= 0:
+                    cnt += 1
+                    deg_i = np.int64(dim2_arr[nd_i, f_i])
+                    if not found_act or deg_i < min_si:
+                        min_si = deg_i
+                        found_act = True
+        if cnt == 0:
+            if is_branch:
+                return (
+                    True,
+                    0,
+                    num_peeled,
+                    8,
+                    16,
+                    arr_size,
+                    np.zeros(0, dtype=np.int64),
+                    np.zeros((0, arr_size), dtype=np.int64),
+                    dummy_1d_32,
+                    dummy_1d_32,
+                    dummy_2d_32,
+                    dummy_2d_64,
+                    dummy_2d_32,
+                    dummy_3d_64,
+                )
+            return (
+                True,
+                0,
+                num_peeled,
+                8,
+                16,
+                arr_size,
+                np.zeros(1, dtype=np.int64),
+                np.zeros((1, order_2x + 1), dtype=np.int64),
+                dummy_1d_32,
+                dummy_1d_32,
+                dummy_2d_32,
+                dummy_2d_64,
+                dummy_2d_32,
+                dummy_3d_64,
+            )
+        core_nf[c_i] = cnt
+        if cnt > max_core_nf:
+            max_core_nf = int(cnt)
+        if min_si < 0:
+            neg_sum += min_si
+
+    dp_offset = max(8, -int(neg_sum) + 4)
+    wlen = int(eff_order_2x) + dp_offset - 2 * int(neg_sum) + 4
+
+    max_span = 1
+    for c_i in range(n_core):
+        nd_i = int(core_nodes[c_i])
+        nf_i = int(num_fluxes[nd_i])
+        if needs_s[nd_i] == 1:
+            sf_arr = s_first_list[nd_i]
+            sl_arr = s_last_list[nd_i]
+            for f_i in range(nf_i):
+                if sf_arr[f_i] <= sl_arr[f_i]:
+                    sp_i = min(int(sl_arr[f_i] - sf_arr[f_i] + 1), wlen)
+                    if sp_i > max_span:
+                        max_span = sp_i
+        else:
+            for f_i in range(nf_i):
+                last_c = int(coeff_last_nz[nd_i, f_i])
+                if last_c >= 0:
+                    first_c = 0
+                    for e2 in range(last_c + 1):
+                        if coeff_arr[nd_i, f_i, e2] != 0:
+                            first_c = e2
+                            break
+                    sp_i = min(last_c - first_c + 1, wlen)
+                    if sp_i > max_span:
+                        max_span = sp_i
+
+    core_orig_f = np.zeros((n_core, max_core_nf), dtype=np.int32)
+    core_bdeg = np.zeros((n_core, max_core_nf), dtype=np.int64)
+    core_span = np.zeros((n_core, max_core_nf), dtype=np.int32)
+    core_poly = np.zeros((n_core, max_core_nf, max_span), dtype=np.int64)
+
+    raw_orig = np.empty(max_core_nf, dtype=np.int32)
+    raw_bdeg = np.empty(max_core_nf, dtype=np.int64)
+    raw_span = np.empty(max_core_nf, dtype=np.int32)
+    raw_fc = np.empty(max_core_nf, dtype=np.int32)
+
+    for c_i in range(n_core):
+        nd_i = int(core_nodes[c_i])
+        nf_i = int(num_fluxes[nd_i])
+        k_cnt = 0
+        if needs_s[nd_i] == 1:
+            sf_arr = s_first_list[nd_i]
+            sl_arr = s_last_list[nd_i]
+            for f_i in range(nf_i):
+                sf = int(sf_arr[f_i])
+                sl = int(sl_arr[f_i])
+                if sf <= sl:
+                    sp_i = min(sl - sf + 1, max_span)
+                    if sp_i > 0:
+                        raw_orig[k_cnt] = f_i
+                        raw_bdeg[k_cnt] = np.int64(sf - offset)
+                        raw_span[k_cnt] = sp_i
+                        raw_fc[k_cnt] = sf
+                        k_cnt += 1
+        else:
+            for f_i in range(nf_i):
+                last_c = int(coeff_last_nz[nd_i, f_i])
+                if last_c >= 0:
+                    first_c = -1
+                    for e2 in range(last_c + 1):
+                        if coeff_arr[nd_i, f_i, e2] != 0:
+                            first_c = e2
+                            break
+                    if first_c >= 0:
+                        sp_i = min(last_c - first_c + 1, max_span)
+                        if sp_i > 0:
+                            raw_orig[k_cnt] = f_i
+                            raw_bdeg[k_cnt] = np.int64(
+                                dim2_arr[nd_i, f_i]
+                            ) + np.int64(first_c)
+                            raw_span[k_cnt] = sp_i
+                            raw_fc[k_cnt] = first_c
+                            k_cnt += 1
+
+        core_nf[c_i] = k_cnt
+        ord_idx = np.argsort(raw_bdeg[:k_cnt])
+        s_mat_i = s_list[nd_i]
+        has_s_i = needs_s[nd_i] == 1
+        for r_out in range(k_cnt):
+            sk = int(ord_idx[r_out])
+            orig_f = int(raw_orig[sk])
+            sp_i = int(raw_span[sk])
+            fc = int(raw_fc[sk])
+            core_orig_f[c_i, r_out] = orig_f
+            core_bdeg[c_i, r_out] = raw_bdeg[sk]
+            core_span[c_i, r_out] = sp_i
+            if has_s_i:
+                for e2 in range(sp_i):
+                    core_poly[c_i, r_out, e2] = s_mat_i[orig_f, fc + e2]
+            else:
+                for e2 in range(sp_i):
+                    core_poly[c_i, r_out, e2] = coeff_arr[nd_i, orig_f, fc + e2]
+
+    return (
+        False,
+        0,
+        num_peeled,
+        dp_offset,
+        wlen,
+        arr_size,
+        np.zeros(1, dtype=np.int64),
+        dummy_2d_64,
+        core_nodes,
+        core_nf,
+        core_orig_f,
+        core_bdeg,
+        core_span,
+        core_poly,
+    )
+
+
+def _build_conditioned_cutset_plan(
+    core_nodes: np.ndarray,
+    core_nf: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    keep_node_flux: int,
+    is_branch: bool,
+) -> dict[str, Any]:
+    """Select an optimal feedback vertex cutset `C` and orient forest `G - C`.
+
+    Finds an inclusion-minimal `C` (avoiding `keep_node_flux` in branch mode)
+    such that `H = G - C` is an acyclic forest minimizing total conditioned
+    forest work, orders `C` along connected low-flux anchors, decomposes `H`
+    into rooted tree components, and prebuilds CSR edge arrays for `@njit`.
+
+    Args:
+        core_nodes (np.ndarray): Global node indices of the 2-core vertices.
+        core_nf (np.ndarray): Active flux counts per 2-core vertex.
+        edge_u (np.ndarray): Source gauge node indices per edge.
+        edge_v (np.ndarray): Target gauge node indices per edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Packed edge matter representation bitmasks.
+        keep_node_flux (int): Retained cut-vertex index in branch mode.
+        is_branch (bool): `True` when evaluating a cut-vertex branch.
+
+    Returns:
+        dict[str, Any]: Prebuilt cutset/forest CSR plan dictionary for Numba.
+    """
+    n_core = len(core_nodes)
+    glob_to_core = {int(core_nodes[i]): i for i in range(n_core)}
+    keep_c = (
+        glob_to_core.get(int(keep_node_flux), -1)
+        if (is_branch and keep_node_flux >= 0)
+        else -1
+    )
+
+    adj_mask = [0] * n_core
+    for e_idx in range(len(edge_u)):
+        if int(edge_w[e_idx]) <= 0:
+            continue
+        gu = int(edge_u[e_idx])
+        gv = int(edge_v[e_idx])
+        if gu != gv and gu in glob_to_core and gv in glob_to_core:
+            cu = glob_to_core[gu]
+            cv = glob_to_core[gv]
+            adj_mask[cu] |= 1 << cv
+            adj_mask[cv] |= 1 << cu
+
+    def _is_forest_mask(h_mask: int) -> bool:
+        """Check whether the induced subgraph on bitmask `h_mask` is acyclic.
+
+        Args:
+            h_mask (int): Bitmask of selected 2-core vertices.
+
+        Returns:
+            bool: `True` if the induced subgraph has no cycles, else `False`.
+        """
+        rem = h_mask
+        while rem:
+            leaf_found = 0
+            m_it = rem
+            while m_it:
+                lsb = m_it & -m_it
+                u = lsb.bit_length() - 1
+                m_it ^= lsb
+                if (adj_mask[u] & rem).bit_count() <= 1:
+                    leaf_found |= lsb
+            if leaf_found == 0:
+                return False
+            rem ^= leaf_found
+        return True
+
+    full_mask = (1 << n_core) - 1
+    nf_list = [max(1, int(core_nf[i])) for i in range(n_core)]
+
+    def _forest_work(h_mask: int) -> int:
+        """Estimate pairwise tree-peeling work on acyclic bitmask `h_mask`.
+
+        Args:
+            h_mask (int): Bitmask of residual forest vertices.
+
+        Returns:
+            int: Estimated pairwise flux operation count across `h_mask`.
+        """
+        work = 0
+        rem = h_mask
+        while rem:
+            lsb = rem & -rem
+            start_u = lsb.bit_length() - 1
+            comp_mask = lsb
+            queue = [start_u]
+            rem ^= lsb
+            while queue:
+                curr = queue.pop()
+                nbrs = adj_mask[curr] & rem
+                while nbrs:
+                    nb_lsb = nbrs & -nbrs
+                    nb_u = nb_lsb.bit_length() - 1
+                    nbrs ^= nb_lsb
+                    rem ^= nb_lsb
+                    comp_mask |= nb_lsb
+                    queue.append(nb_u)
+                    work += nf_list[curr] * nf_list[nb_u]
+            if keep_c >= 0 and ((comp_mask >> keep_c) & 1):
+                root_u = keep_c
+            else:
+                root_u = max(
+                    range(n_core),
+                    key=lambda u: (
+                        nf_list[u] if ((comp_mask >> u) & 1) else -1,
+                        (adj_mask[u] & comp_mask).bit_count(),
+                        u,
+                    ),
+                )
+            work += nf_list[root_u]
+        return max(1, work)
+
+    elig = [u for u in range(n_core) if u != keep_c]
+    best_c_mask = 0
+    if _is_forest_mask(full_mask):
+        best_c_mask = 0
+    elif len(elig) <= 15:
+        best_cost: tuple[int, int, int] | None = None
+        n_elig = len(elig)
+        for sub in range(1, 1 << n_elig):
+            c_mask = 0
+            pi_c = 1
+            m_it = sub
+            while m_it:
+                lsb = m_it & -m_it
+                idx_e = lsb.bit_length() - 1
+                m_it ^= lsb
+                u_c = elig[idx_e]
+                c_mask |= 1 << u_c
+                pi_c *= nf_list[u_c]
+            if best_cost is not None and pi_c >= best_cost[0]:
+                continue
+            h_mask = full_mask ^ c_mask
+            if not _is_forest_mask(h_mask):
+                continue
+            is_minimal = True
+            mc_chk = c_mask
+            while mc_chk:
+                b_chk = mc_chk & -mc_chk
+                mc_chk ^= b_chk
+                if _is_forest_mask(h_mask | b_chk):
+                    is_minimal = False
+                    break
+            if not is_minimal:
+                continue
+            ch_work = 0
+            mc_it = c_mask
+            while mc_it:
+                b_c = mc_it & -mc_it
+                mc_it ^= b_c
+                u_c = b_c.bit_length() - 1
+                nb_h = adj_mask[u_c] & h_mask
+                while nb_h:
+                    b_h = nb_h & -nb_h
+                    nb_h ^= b_h
+                    ch_work += nf_list[b_h.bit_length() - 1]
+            cand_cost = (
+                pi_c * (_forest_work(h_mask) + ch_work),
+                c_mask.bit_count(),
+                pi_c,
+            )
+            if best_cost is None or cand_cost < best_cost:
+                best_cost = cand_cost
+                best_c_mask = c_mask
+    else:
+        cur_h = full_mask
+        while not _is_forest_mask(cur_h):
+            rem = cur_h
+            while rem:
+                leaf_bits = 0
+                m_it = rem
+                while m_it:
+                    lsb = m_it & -m_it
+                    u = lsb.bit_length() - 1
+                    m_it ^= lsb
+                    if (adj_mask[u] & rem).bit_count() <= 1:
+                        leaf_bits |= lsb
+                if leaf_bits == 0:
+                    break
+                rem ^= leaf_bits
+            pick = min(
+                (
+                    u
+                    for u in range(n_core)
+                    if ((rem >> u) & 1) and u != keep_c
+                ),
+                key=lambda u: (
+                    nf_list[u] / max(1, (adj_mask[u] & rem).bit_count()),
+                    nf_list[u],
+                    u,
+                ),
+            )
+            best_c_mask |= 1 << pick
+            cur_h ^= 1 << pick
+        mc_pr = best_c_mask
+        while mc_pr:
+            b_pr = mc_pr & -mc_pr
+            mc_pr ^= b_pr
+            if _is_forest_mask(cur_h | b_pr):
+                best_c_mask ^= b_pr
+                cur_h |= b_pr
+
+    raw_c = [u for u in range(n_core) if (best_c_mask >> u) & 1]
+    h_mask_final = full_mask ^ best_c_mask
+    ordered_c: list[int] = []
+    placed_c_mask = 0
+    touched_h_mask = 0
+    rem_c = set(raw_c)
+    while rem_c:
+        if not ordered_c:
+            nxt_c = min(
+                rem_c,
+                key=lambda u: (nf_list[u], -adj_mask[u].bit_count(), u),
+            )
+        else:
+            nxt_c = max(
+                rem_c,
+                key=lambda u: (
+                    1 if (adj_mask[u] & placed_c_mask) else 0,
+                    (adj_mask[u] & placed_c_mask).bit_count(),
+                    (adj_mask[u] & touched_h_mask).bit_count(),
+                    -nf_list[u],
+                    adj_mask[u].bit_count(),
+                    -u,
+                ),
+            )
+        ordered_c.append(nxt_c)
+        rem_c.remove(nxt_c)
+        placed_c_mask |= 1 << nxt_c
+        touched_h_mask |= adj_mask[nxt_c] & h_mask_final
+
+    # Decompose H into connected tree components
+    raw_comps: list[tuple[bool, int, int, list[int], list[tuple[int, int]]]] = (
+        []
+    )
+    rem_h = h_mask_final
+    while rem_h:
+        lsb = rem_h & -rem_h
+        start_u = lsb.bit_length() - 1
+        comp_nodes: list[int] = [start_u]
+        comp_mask = lsb
+        rem_h ^= lsb
+        q_bfs = [start_u]
+        while q_bfs:
+            curr = q_bfs.pop(0)
+            nbrs = adj_mask[curr] & rem_h
+            while nbrs:
+                nb_lsb = nbrs & -nbrs
+                nb_u = nb_lsb.bit_length() - 1
+                nbrs ^= nb_lsb
+                rem_h ^= nb_lsb
+                comp_mask |= nb_lsb
+                comp_nodes.append(nb_u)
+                q_bfs.append(nb_u)
+        has_keep = keep_c >= 0 and ((comp_mask >> keep_c) & 1) != 0
+        if has_keep:
+            root_c = keep_c
+        else:
+            root_c = max(
+                comp_nodes,
+                key=lambda u: (
+                    nf_list[u],
+                    (adj_mask[u] & comp_mask).bit_count(),
+                    u,
+                ),
+            )
+        bfs_tree = [root_c]
+        parent_map = {root_c: -1}
+        children_map: dict[int, list[int]] = {root_c: []}
+        vis_mask = 1 << root_c
+        idx_q = 0
+        while idx_q < len(bfs_tree):
+            curr = bfs_tree[idx_q]
+            idx_q += 1
+            nbrs = adj_mask[curr] & comp_mask & ~vis_mask
+            while nbrs:
+                nb_lsb = nbrs & -nbrs
+                nb_u = nb_lsb.bit_length() - 1
+                nbrs ^= nb_lsb
+                vis_mask |= nb_lsb
+                parent_map[nb_u] = curr
+                children_map[nb_u] = []
+                children_map[curr].append(nb_u)
+                bfs_tree.append(nb_u)
+        sub_nf_map = {u: nf_list[u] for u in bfs_tree}
+        for child_c in reversed(bfs_tree[1:]):
+            sub_nf_map[parent_map[child_c]] += sub_nf_map[child_c]
+        for u in bfs_tree:
+            children_map[u].sort(
+                key=lambda ch: (sub_nf_map[ch], nf_list[ch], ch)
+            )
+        ordered_tree: list[int] = []
+        peel_pairs: list[tuple[int, int]] = []
+        dfs_stk: list[tuple[int, int]] = [(root_c, 0)]
+        while dfs_stk:
+            u_cur, st_cur = dfs_stk.pop()
+            if st_cur == 0:
+                ordered_tree.append(u_cur)
+                dfs_stk.append((u_cur, 1))
+                for ch_c in reversed(children_map[u_cur]):
+                    dfs_stk.append((ch_c, 0))
+            elif parent_map[u_cur] >= 0:
+                peel_pairs.append((u_cur, parent_map[u_cur]))
+        comp_weight = sum(nf_list[u] for u in comp_nodes)
+        raw_comps.append(
+            (has_keep, comp_weight, root_c, ordered_tree, peel_pairs)
+        )
+
+    raw_comps.sort(key=lambda item: (1 if item[0] else 0, item[1], item[2]))
+
+    h_list: list[int] = []
+    for _, _, _, bfs_nodes, _ in raw_comps:
+        h_list.extend(bfs_nodes)
+    core_to_h = {c_u: idx_h for idx_h, c_u in enumerate(h_list)}
+    core_to_cut = {c_u: idx_d for idx_d, c_u in enumerate(ordered_c)}
+
+    k_cut = len(ordered_c)
+    m_h = len(h_list)
+    keep_h = core_to_h[keep_c] if (keep_c >= 0 and keep_c in core_to_h) else -1
+
+    pair_edges: dict[tuple[int, int], list[tuple[int, int, int]]] = {}
+    for e_idx in range(len(edge_u)):
+        w = int(edge_w[e_idx])
+        if w <= 0:
+            continue
+        gu = int(edge_u[e_idx])
+        gv = int(edge_v[e_idx])
+        if gu == gv or gu not in glob_to_core or gv not in glob_to_core:
+            continue
+        key = (gu, gv) if gu < gv else (gv, gu)
+        pair_edges.setdefault(key, []).append(
+            (e_idx, w, int(edge_t[e_idx]))
+        )
+
+    # 1. C-to-C backward edges
+    cc_e_start = np.zeros(max(1, k_cut), dtype=np.int32)
+    cc_e_end = np.zeros(max(1, k_cut), dtype=np.int32)
+    cc_id_l: list[int] = []
+    cc_prev_l: list[int] = []
+    cc_w_l: list[int] = []
+    cc_t_l: list[int] = []
+    cc_hi_l: list[int] = []
+    for d in range(k_cut):
+        cc_e_start[d] = len(cc_id_l)
+        gd = int(core_nodes[ordered_c[d]])
+        for d_prev in range(d):
+            gp = int(core_nodes[ordered_c[d_prev]])
+            key = (gd, gp) if gd < gp else (gp, gd)
+            for e_id, w, et in pair_edges.get(key, ()):
+                cc_id_l.append(e_id)
+                cc_prev_l.append(d_prev)
+                cc_w_l.append(w)
+                cc_t_l.append(et)
+                cc_hi_l.append(1 if gd > gp else 0)
+        cc_e_end[d] = len(cc_id_l)
+
+    # 2. C-to-H edges sorted by ascending active_nf[u_h] for fast pruning
+    ch_nbr_start = np.zeros(max(1, k_cut), dtype=np.int32)
+    ch_nbr_end = np.zeros(max(1, k_cut), dtype=np.int32)
+    ch_nbr_uh_l: list[int] = []
+    ch_e_start_l: list[int] = []
+    ch_e_end_l: list[int] = []
+    ch_id_l: list[int] = []
+    ch_w_l: list[int] = []
+    ch_t_l: list[int] = []
+    ch_c_hi_l: list[int] = []
+    for d in range(k_cut):
+        ch_nbr_start[d] = len(ch_nbr_uh_l)
+        c_u = ordered_c[d]
+        gd = int(core_nodes[c_u])
+        nbr_hs = [
+            core_to_h[h_c]
+            for h_c in h_list
+            if ((adj_mask[c_u] >> h_c) & 1) != 0
+        ]
+        nbr_hs.sort(key=lambda uh: (nf_list[h_list[uh]], uh))
+        for uh in nbr_hs:
+            gh = int(core_nodes[h_list[uh]])
+            key = (gd, gh) if gd < gh else (gh, gd)
+            chans = pair_edges.get(key, [])
+            if not chans:
+                continue
+            ch_nbr_uh_l.append(uh)
+            ch_e_start_l.append(len(ch_id_l))
+            for e_id, w, et in chans:
+                ch_id_l.append(e_id)
+                ch_w_l.append(w)
+                ch_t_l.append(et)
+                ch_c_hi_l.append(1 if gd > gh else 0)
+            ch_e_end_l.append(len(ch_id_l))
+        ch_nbr_end[d] = len(ch_nbr_uh_l)
+
+    # 3. H forest components and leaf-peeling edges
+    n_comp = len(raw_comps)
+    comp_root_h = np.zeros(max(1, n_comp), dtype=np.int32)
+    comp_peel_start = np.zeros(max(1, n_comp), dtype=np.int32)
+    comp_peel_end = np.zeros(max(1, n_comp), dtype=np.int32)
+    hh_child_l: list[int] = []
+    hh_parent_l: list[int] = []
+    hh_e_start_l: list[int] = []
+    hh_e_end_l: list[int] = []
+    hh_id_l: list[int] = []
+    hh_w_l: list[int] = []
+    hh_t_l: list[int] = []
+    hh_par_hi_l: list[int] = []
+    has_child_h = np.zeros(max(1, m_h), dtype=np.int8)
+
+    for j, (_, _, root_c, _, peel_pairs) in enumerate(raw_comps):
+        comp_root_h[j] = core_to_h[root_c]
+        comp_peel_start[j] = len(hh_child_l)
+        for child_c, par_c in peel_pairs:
+            ch_h = core_to_h[child_c]
+            pa_h = core_to_h[par_c]
+            has_child_h[pa_h] = 1
+            gc = int(core_nodes[child_c])
+            gp = int(core_nodes[par_c])
+            key = (gc, gp) if gc < gp else (gp, gc)
+            hh_child_l.append(ch_h)
+            hh_parent_l.append(pa_h)
+            hh_e_start_l.append(len(hh_id_l))
+            for e_id, w, et in pair_edges.get(key, ()):
+                hh_id_l.append(e_id)
+                hh_w_l.append(w)
+                hh_t_l.append(et)
+                hh_par_hi_l.append(1 if gp > gc else 0)
+            hh_e_end_l.append(len(hh_id_l))
+        comp_peel_end[j] = len(hh_child_l)
+
+    internal_slot_h = np.full(max(1, m_h), -1, dtype=np.int32)
+    n_int_h = 0
+    for uh in range(m_h):
+        if has_child_h[uh] == 1:
+            internal_slot_h[uh] = n_int_h
+            n_int_h += 1
+
+    def _i32(vals: list[int]) -> np.ndarray:
+        """Pack `vals` into a non-empty `int32` NumPy array.
+
+        Args:
+            vals (list[int]): Integer values to pack.
+
+        Returns:
+            np.ndarray: 1D `int32` array (length `>= 1`).
+        """
+        return (
+            np.array(vals, dtype=np.int32)
+            if vals
+            else np.zeros(1, dtype=np.int32)
+        )
+
+    def _i64(vals: list[int]) -> np.ndarray:
+        """Pack `vals` into a non-empty `int64` NumPy array.
+
+        Args:
+            vals (list[int]): Integer values to pack.
+
+        Returns:
+            np.ndarray: 1D `int64` array (length `>= 1`).
+        """
+        return (
+            np.array(vals, dtype=np.int64)
+            if vals
+            else np.zeros(1, dtype=np.int64)
+        )
+
+    def _i8(vals: list[int]) -> np.ndarray:
+        """Pack `vals` into a non-empty `int8` NumPy array.
+
+        Args:
+            vals (list[int]): Integer values to pack.
+
+        Returns:
+            np.ndarray: 1D `int8` array (length `>= 1`).
+        """
+        return (
+            np.array(vals, dtype=np.int8)
+            if vals
+            else np.zeros(1, dtype=np.int8)
+        )
+
+    return {
+        "k_cut": k_cut,
+        "m_h": m_h,
+        "keep_h": keep_h,
+        "n_comp": n_comp,
+        "n_int_h": n_int_h,
+        "n_peel_h": len(hh_child_l),
+        "c_idx_arr": _i32(ordered_c),
+        "h_idx_arr": _i32(h_list),
+        "cc_e_start": cc_e_start,
+        "cc_e_end": cc_e_end,
+        "cc_e_id": _i32(cc_id_l),
+        "cc_e_prev": _i32(cc_prev_l),
+        "cc_e_w": _i32(cc_w_l),
+        "cc_e_t": _i64(cc_t_l),
+        "cc_e_self_hi": _i8(cc_hi_l),
+        "ch_nbr_start": ch_nbr_start,
+        "ch_nbr_end": ch_nbr_end,
+        "ch_nbr_uh": _i32(ch_nbr_uh_l),
+        "ch_e_start": _i32(ch_e_start_l),
+        "ch_e_end": _i32(ch_e_end_l),
+        "ch_e_id": _i32(ch_id_l),
+        "ch_e_w": _i32(ch_w_l),
+        "ch_e_t": _i64(ch_t_l),
+        "ch_e_c_hi": _i8(ch_c_hi_l),
+        "internal_slot_h": internal_slot_h,
+        "comp_root_h": comp_root_h,
+        "comp_peel_start": comp_peel_start,
+        "comp_peel_end": comp_peel_end,
+        "hh_peel_child": _i32(hh_child_l),
+        "hh_peel_parent": _i32(hh_parent_l),
+        "hh_e_start": _i32(hh_e_start_l),
+        "hh_e_end": _i32(hh_e_end_l),
+        "hh_e_id": _i32(hh_id_l),
+        "hh_e_w": _i32(hh_w_l),
+        "hh_e_t": _i64(hh_t_l),
+        "hh_e_par_hi": _i8(hh_par_hi_l),
+        "core_to_cut": core_to_cut,
+    }
+
+
+@njit(cache=True)
+def _sort_active_h_row_numba(
+    idx_row: np.ndarray,
+    bdeg_row: np.ndarray,
+    fsub_row: np.ndarray,
+    n: int,
+) -> None:
+    """Sort active H-vertex arrays in-place by ascending `bdeg + fsub`.
+
+    Args:
+        idx_row (np.ndarray): Active core flux index row `(max_core_nf,)`.
+        bdeg_row (np.ndarray): Active base degree row `(max_core_nf,)`.
+        fsub_row (np.ndarray): Accumulated child-subtree minimum degree row.
+        n (int): Number of active entries at the front of each row.
+    """
+    if n <= 1:
+        return
+    already = True
+    prev_k = bdeg_row[0] + fsub_row[0]
+    for i in range(1, n):
+        cur_k = bdeg_row[i] + fsub_row[i]
+        if cur_k < prev_k:
+            already = False
+            break
+        prev_k = cur_k
+    if already:
+        return
+    gaps = (701, 301, 132, 57, 23, 10, 4, 1)
+    gap = 1
+    while gap < n // 3:
+        gap = gap * 3 + 1
+    while gap > 701:
+        for i in range(gap, n):
+            ti = idx_row[i]
+            tb = bdeg_row[i]
+            tf = fsub_row[i]
+            tk = tb + tf
+            j = i
+            while j >= gap and (bdeg_row[j - gap] + fsub_row[j - gap]) > tk:
+                idx_row[j] = idx_row[j - gap]
+                bdeg_row[j] = bdeg_row[j - gap]
+                fsub_row[j] = fsub_row[j - gap]
+                j -= gap
+            idx_row[j] = ti
+            bdeg_row[j] = tb
+            fsub_row[j] = tf
+        gap //= 3
+    for g in gaps:
+        if g >= n:
+            continue
+        for i in range(g, n):
+            ti = idx_row[i]
+            tb = bdeg_row[i]
+            tf = fsub_row[i]
+            tk = tb + tf
+            j = i
+            while j >= g and (bdeg_row[j - g] + fsub_row[j - g]) > tk:
+                idx_row[j] = idx_row[j - g]
+                bdeg_row[j] = bdeg_row[j - g]
+                fsub_row[j] = fsub_row[j - g]
+                j -= g
+            idx_row[j] = ti
+            bdeg_row[j] = tb
+            fsub_row[j] = tf
+
+
+@njit(cache=True)
+def _sort_v_ord_by_sf_numba(
+    sf_row: np.ndarray,
+    v_ord: np.ndarray,
+    n: int,
+) -> None:
+    """Sort `v_ord[:n]` in-place by ascending `sf_row[v_ord[i]]`.
+
+    Args:
+        sf_row (np.ndarray): First non-zero polynomial column per active flux.
+        v_ord (np.ndarray): Permutation buffer of active child indices.
+        n (int): Number of valid entries in `v_ord`.
+    """
+    if n <= 1:
+        return
+    already = True
+    prev_k = sf_row[v_ord[0]]
+    for i in range(1, n):
+        cur_k = sf_row[v_ord[i]]
+        if cur_k < prev_k:
+            already = False
+            break
+        prev_k = cur_k
+    if already:
+        return
+    gaps = (701, 301, 132, 57, 23, 10, 4, 1)
+    gap = 1
+    while gap < n // 3:
+        gap = gap * 3 + 1
+    while gap > 701:
+        for i in range(gap, n):
+            tv = v_ord[i]
+            tk = sf_row[tv]
+            j = i
+            while j >= gap and sf_row[v_ord[j - gap]] > tk:
+                v_ord[j] = v_ord[j - gap]
+                j -= gap
+            v_ord[j] = tv
+        gap //= 3
+    for g in gaps:
+        if g >= n:
+            continue
+        for i in range(g, n):
+            tv = v_ord[i]
+            tk = sf_row[tv]
+            j = i
+            while j >= g and sf_row[v_ord[j - g]] > tk:
+                v_ord[j] = v_ord[j - g]
+                j -= g
+            v_ord[j] = tv
+
+
+@njit(cache=True)
+def _conditioned_forest_dp_worker_numba(
+    w_id: int,
+    n_workers: int,
+    order_2x: int,
+    eff_order_2x: int,
+    offset: int,
+    dp_offset: int,
+    wlen: int,
+    arr_size: int,
+    half_integer: int,
+    is_branch: bool,
+    keep_h: int,
+    max_cv_shift: int,
+    cv_shifts: np.ndarray,
+    ranks: np.ndarray,
+    flux_arr: np.ndarray,
+    pot_hi: np.ndarray,
+    pot_lo: np.ndarray,
+    core_nodes: np.ndarray,
+    core_nf: np.ndarray,
+    core_orig_f: np.ndarray,
+    core_bdeg: np.ndarray,
+    core_span: np.ndarray,
+    core_poly: np.ndarray,
+    k_cut: int,
+    m_h: int,
+    n_comp: int,
+    n_int_h: int,
+    n_peel_h: int,
+    c_idx_arr: np.ndarray,
+    h_idx_arr: np.ndarray,
+    cc_e_start: np.ndarray,
+    cc_e_end: np.ndarray,
+    cc_e_id: np.ndarray,
+    cc_e_prev: np.ndarray,
+    cc_e_w: np.ndarray,
+    cc_e_t: np.ndarray,
+    cc_e_self_hi: np.ndarray,
+    ch_nbr_start: np.ndarray,
+    ch_nbr_end: np.ndarray,
+    ch_nbr_uh: np.ndarray,
+    ch_e_start: np.ndarray,
+    ch_e_end: np.ndarray,
+    ch_e_id: np.ndarray,
+    ch_e_w: np.ndarray,
+    ch_e_t: np.ndarray,
+    ch_e_c_hi: np.ndarray,
+    internal_slot_h: np.ndarray,
+    comp_root_h: np.ndarray,
+    comp_peel_start: np.ndarray,
+    comp_peel_end: np.ndarray,
+    hh_peel_child: np.ndarray,
+    hh_peel_parent: np.ndarray,
+    hh_e_start: np.ndarray,
+    hh_e_end: np.ndarray,
+    hh_e_id: np.ndarray,
+    hh_e_w: np.ndarray,
+    hh_e_t: np.ndarray,
+    hh_e_par_hi: np.ndarray,
+    out_buf: np.ndarray,
+) -> int:
+    """Evaluate a worker stride of cutset states via compressed tree peeling.
+
+    Args:
+        w_id (int): Worker index in `0 .. n_workers - 1`.
+        n_workers (int): Total parallel worker stride count.
+        order_2x (int): Target expansion order in `2 * Delta` units.
+        eff_order_2x (int): Effective shifted order bound (`order_2x + shift`).
+        offset (int): Caller degree buffer offset.
+        dp_offset (int): Internal non-negative polynomial buffer offset.
+        wlen (int): Polynomial buffer width per state.
+        arr_size (int): Branch output row width.
+        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        is_branch (bool): `True` when evaluating a cut-vertex branch.
+        keep_h (int): Index of `keep_node_flux` in `H` (`-1` if absent).
+        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
+        cv_shifts (np.ndarray): Per-flux cut-vertex shifts.
+        ranks (np.ndarray): Gauge ranks per node.
+        flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
+        pot_hi (np.ndarray): Upper-endpoint edge potentials.
+        pot_lo (np.ndarray): Lower-endpoint edge potentials.
+        core_nodes (np.ndarray): Global node indices of 2-core vertices.
+        core_nf (np.ndarray): Active flux counts per 2-core vertex.
+        core_orig_f (np.ndarray): Original flux indices for core vertices.
+        core_bdeg (np.ndarray): Base shifted degrees per core flux.
+        core_span (np.ndarray): Polynomial spans per core flux.
+        core_poly (np.ndarray): Peeled local polynomials per core flux.
+        k_cut (int): Number of cutset vertices in `C`.
+        m_h (int): Number of residual forest vertices in `H`.
+        n_comp (int): Number of tree components in `H`.
+        n_int_h (int): Number of internal (non-leaf) vertices in `H`.
+        n_peel_h (int): Number of directed child-to-parent edges in `H`.
+        c_idx_arr (np.ndarray): Core indices of cutset vertices `C`.
+        h_idx_arr (np.ndarray): Core indices of forest vertices `H`.
+        cc_e_start (np.ndarray): CSR start offsets for `C`-to-`C` edges.
+        cc_e_end (np.ndarray): CSR end offsets for `C`-to-`C` edges.
+        cc_e_id (np.ndarray): Edge IDs for `C`-to-`C` edges.
+        cc_e_prev (np.ndarray): Earlier cutset depth indices for `C`-to-`C`.
+        cc_e_w (np.ndarray): Multiplicities for `C`-to-`C` edges.
+        cc_e_t (np.ndarray): Packed type bitmasks for `C`-to-`C` edges.
+        cc_e_self_hi (np.ndarray): Endpoint orientation flags for `C`-to-`C`.
+        ch_nbr_start (np.ndarray): Start offsets of `H` neighbors per `C` depth.
+        ch_nbr_end (np.ndarray): End offsets of `H` neighbors per `C` depth.
+        ch_nbr_uh (np.ndarray): Target `H`-vertex indices for `C`-to-`H` edges.
+        ch_e_start (np.ndarray): CSR start offsets for `C`-to-`H` edge groups.
+        ch_e_end (np.ndarray): CSR end offsets for `C`-to-`H` edge groups.
+        ch_e_id (np.ndarray): Edge IDs for `C`-to-`H` edges.
+        ch_e_w (np.ndarray): Multiplicities for `C`-to-`H` edges.
+        ch_e_t (np.ndarray): Packed type bitmasks for `C`-to-`H` edges.
+        ch_e_c_hi (np.ndarray): Endpoint orientation flags for `C`-to-`H`.
+        internal_slot_h (np.ndarray): Scratch slot index per internal `H` node.
+        comp_root_h (np.ndarray): Root `H`-vertex index per tree component.
+        comp_peel_start (np.ndarray): Start peel step per tree component.
+        comp_peel_end (np.ndarray): End peel step per tree component.
+        hh_peel_child (np.ndarray): Child `H`-vertex index per peel step.
+        hh_peel_parent (np.ndarray): Parent `H`-vertex index per peel step.
+        hh_e_start (np.ndarray): CSR start offsets for `H`-to-`H` tree edges.
+        hh_e_end (np.ndarray): CSR end offsets for `H`-to-`H` tree edges.
+        hh_e_id (np.ndarray): Edge IDs for `H`-to-`H` tree edges.
+        hh_e_w (np.ndarray): Multiplicities for `H`-to-`H` tree edges.
+        hh_e_t (np.ndarray): Packed type bitmasks for `H`-to-`H` tree edges.
+        hh_e_par_hi (np.ndarray): `1` if parent > child globally, else `0`.
+        out_buf (np.ndarray): Worker output accumulator `(out_rows, out_cols)`.
+
+    Returns:
+        int: Status code (`0` on success, `3` on `int64` overflow).
+    """
+    inf_val = np.int64(1) << np.int64(58)
+    max_core_nf = core_orig_f.shape[1]
+    n_cv_shifts = len(cv_shifts)
+
+    c_rem_min = np.zeros(k_cut + 1, dtype=np.int64)
+    for d in range(k_cut - 1, -1, -1):
+        c_rem_min[d] = c_rem_min[d + 1] + core_bdeg[c_idx_arr[d], 0]
+
+    depth_slot = np.zeros((k_cut + 1, max(1, m_h)), dtype=np.int32)
+    h_edim_stack = np.zeros(
+        (k_cut + 1, max(1, m_h), max(1, max_core_nf)), dtype=np.int64
+    )
+    h_min_stack = np.zeros((k_cut + 1, max(1, m_h)), dtype=np.int64)
+    sum_h_min_stack = np.zeros(k_cut + 1, dtype=np.int64)
+    init_h_sum = np.int64(0)
+    for uh in range(m_h):
+        m0 = core_bdeg[h_idx_arr[uh], 0]
+        h_min_stack[0, uh] = m0
+        init_h_sum += m0
+    sum_h_min_stack[0] = init_h_sum
+
+    c_series = np.zeros((k_cut + 1, wlen), dtype=np.int64)
+    c_first = np.full(k_cut + 1, wlen, dtype=np.int32)
+    c_last = np.full(k_cut + 1, -1, dtype=np.int32)
+    c_series[0, dp_offset] = 1
+    c_first[0] = dp_offset
+    c_last[0] = dp_offset
+
+    cut_k_chosen = np.zeros(max(1, k_cut), dtype=np.int32)
+    cut_orig_f = np.zeros(max(1, k_cut), dtype=np.int32)
+
+    act_idx = np.empty((max(1, m_h), max(1, max_core_nf)), dtype=np.int32)
+    act_bdeg = np.empty((max(1, m_h), max(1, max_core_nf)), dtype=np.int64)
+    n_act = np.zeros(max(1, m_h), dtype=np.int32)
+    sub_h_min = np.zeros(max(1, m_h), dtype=np.int64)
+    rem_child_min = np.zeros(max(1, m_h), dtype=np.int64)
+    out_u_min = np.zeros(max(1, m_h), dtype=np.int64)
+    inited_h = np.zeros(max(1, m_h), dtype=np.int8)
+    f_sub_min = np.zeros((max(1, m_h), max(1, max_core_nf)), dtype=np.int64)
+    edge_sub_h = np.zeros(
+        (max(1, n_peel_h), max(1, max_core_nf)), dtype=np.int64
+    )
+    v_ord = np.empty(max(1, max_core_nf), dtype=np.int32)
+
+    s_h = np.zeros(
+        (max(1, n_int_h), max(1, max_core_nf), wlen), dtype=np.int64
+    )
+    sf_h = np.full((max(1, n_int_h), max(1, max_core_nf)), wlen, dtype=np.int32)
+    sl_h = np.full((max(1, n_int_h), max(1, max_core_nf)), -1, dtype=np.int32)
+
+    m_buf = np.zeros(wlen, dtype=np.int64)
+    conv_buf = np.zeros(wlen, dtype=np.int64)
+    comp_poly = np.zeros(wlen, dtype=np.int64)
+    run_poly = np.zeros(wlen, dtype=np.int64)
+    next_run = np.zeros(wlen, dtype=np.int64)
+
+    if k_cut == 0:
+        top_levels = 0
+        nf0 = np.int64(1)
+        nf1 = np.int64(1)
+        total_top = np.int64(1)
+    elif k_cut >= 2 and n_workers > 1 and core_nf[c_idx_arr[0]] < 4 * n_workers:
+        top_levels = 2
+        nf0 = np.int64(core_nf[c_idx_arr[0]])
+        nf1 = np.int64(core_nf[c_idx_arr[1]])
+        total_top = nf0 * nf1
+    else:
+        top_levels = 1
+        nf0 = np.int64(core_nf[c_idx_arr[0]])
+        nf1 = np.int64(1)
+        total_top = nf0
+
+    top_k = np.zeros(2, dtype=np.int32)
+
+    for task_id in range(w_id, int(total_top), n_workers):
+        if top_levels == 1:
+            top_k[0] = np.int32(task_id)
+        elif top_levels == 2:
+            top_k[0] = np.int32(task_id // nf1)
+            top_k[1] = np.int32(task_id % nf1)
+
+        ok_top = True
+        for d_top in range(top_levels):
+            k_c = int(top_k[d_top])
+            c_core = int(c_idx_arr[d_top])
+            if (
+                np.int64(c_first[d_top] - dp_offset)
+                + core_bdeg[c_core, k_c]
+                + c_rem_min[d_top + 1]
+                + sum_h_min_stack[d_top]
+                > eff_order_2x
+            ):
+                ok_top = False
+                break
+            c_glob = int(core_nodes[c_core])
+            orig_fc = int(core_orig_f[c_core, k_c])
+            rc = int(ranks[c_glob])
+            cc_edim = np.int64(0)
+            for ptr in range(cc_e_start[d_top], cc_e_end[d_top]):
+                e_id = cc_e_id[ptr]
+                d_prev = cc_e_prev[ptr]
+                prev_glob = int(core_nodes[c_idx_arr[d_prev]])
+                f_prev = cut_orig_f[d_prev]
+                w_e = cc_e_w[ptr]
+                et = cc_e_t[ptr]
+                if cc_e_self_hi[ptr] == 1:
+                    cc_edim += (
+                        (
+                            mixing_dim_2x_numba(
+                                flux_arr[c_glob, orig_fc],
+                                flux_arr[prev_glob, f_prev],
+                                w_e,
+                                rc,
+                                ranks[prev_glob],
+                                et,
+                            )
+                            >> half_integer
+                        )
+                        - pot_hi[e_id, orig_fc]
+                        - pot_lo[e_id, f_prev]
+                    )
+                else:
+                    cc_edim += (
+                        (
+                            mixing_dim_2x_numba(
+                                flux_arr[prev_glob, f_prev],
+                                flux_arr[c_glob, orig_fc],
+                                w_e,
+                                ranks[prev_glob],
+                                rc,
+                                et,
+                            )
+                            >> half_integer
+                        )
+                        - pot_hi[e_id, f_prev]
+                        - pot_lo[e_id, orig_fc]
+                    )
+            extra_c = core_bdeg[c_core, k_c] + cc_edim
+            min_after_d = (
+                np.int64(c_first[d_top] - dp_offset)
+                + extra_c
+                + c_rem_min[d_top + 1]
+            )
+            if min_after_d + sum_h_min_stack[d_top] > eff_order_2x:
+                ok_top = False
+                break
+
+            for uh in range(m_h):
+                depth_slot[d_top + 1, uh] = depth_slot[d_top, uh]
+                h_min_stack[d_top + 1, uh] = h_min_stack[d_top, uh]
+            cur_sum_h = sum_h_min_stack[d_top]
+            pruned_h = False
+            for p in range(ch_nbr_start[d_top], ch_nbr_end[d_top]):
+                uh = int(ch_nbr_uh[p])
+                h_core = int(h_idx_arr[uh])
+                h_glob = int(core_nodes[h_core])
+                rh = int(ranks[h_glob])
+                nf_uh = int(core_nf[h_core])
+                prev_sl = depth_slot[d_top, uh]
+                new_sl = d_top + 1
+                depth_slot[d_top + 1, uh] = new_sl
+                min_u = inf_val
+                for kf in range(nf_uh):
+                    orig_fh = int(core_orig_f[h_core, kf])
+                    ed = h_edim_stack[prev_sl, uh, kf]
+                    for ep in range(ch_e_start[p], ch_e_end[p]):
+                        e_id = ch_e_id[ep]
+                        w_e = ch_e_w[ep]
+                        et = ch_e_t[ep]
+                        if ch_e_c_hi[ep] == 1:
+                            ed += (
+                                (
+                                    mixing_dim_2x_numba(
+                                        flux_arr[c_glob, orig_fc],
+                                        flux_arr[h_glob, orig_fh],
+                                        w_e,
+                                        rc,
+                                        rh,
+                                        et,
+                                    )
+                                    >> half_integer
+                                )
+                                - pot_hi[e_id, orig_fc]
+                                - pot_lo[e_id, orig_fh]
+                            )
+                        else:
+                            ed += (
+                                (
+                                    mixing_dim_2x_numba(
+                                        flux_arr[h_glob, orig_fh],
+                                        flux_arr[c_glob, orig_fc],
+                                        w_e,
+                                        rh,
+                                        rc,
+                                        et,
+                                    )
+                                    >> half_integer
+                                )
+                                - pot_hi[e_id, orig_fh]
+                                - pot_lo[e_id, orig_fc]
+                            )
+                    h_edim_stack[new_sl, uh, kf] = ed
+                    tb = core_bdeg[h_core, kf] + ed
+                    if tb < min_u:
+                        min_u = tb
+                cur_sum_h += min_u - h_min_stack[d_top, uh]
+                h_min_stack[d_top + 1, uh] = min_u
+                if min_after_d + cur_sum_h > eff_order_2x:
+                    pruned_h = True
+                    break
+            if pruned_h:
+                ok_top = False
+                break
+            sum_h_min_stack[d_top + 1] = cur_sum_h
+
+            old_cf = c_first[d_top + 1]
+            old_cl = c_last[d_top + 1]
+            if old_cf <= old_cl:
+                c_series[d_top + 1, old_cf : old_cl + 1] = 0
+            pf = c_first[d_top]
+            pl = c_last[d_top]
+            sp_c = int(core_span[c_core, k_c])
+            max_c_col = min(
+                wlen - 1,
+                int(
+                    dp_offset
+                    + eff_order_2x
+                    - c_rem_min[d_top + 1]
+                    - cur_sum_h
+                ),
+            )
+            lim_e1 = min(pl, int(max_c_col - extra_c))
+            nf_first = np.int32(wlen)
+            nf_last = np.int32(-1)
+            for e1 in range(pf, lim_e1 + 1):
+                v1 = c_series[d_top, e1]
+                if v1 == 0:
+                    continue
+                lim_e2 = min(sp_c - 1, int(max_c_col - extra_c - e1))
+                for e2 in range(lim_e2 + 1):
+                    v2 = core_poly[c_core, k_c, e2]
+                    if v2 != 0:
+                        dst = int(e1 + extra_c + e2)
+                        if 0 <= dst < wlen:
+                            nv_s, ov_s = _mul_add_int64_checked(
+                                c_series[d_top + 1, dst], v1, v2
+                            )
+                            if ov_s:
+                                return 3
+                            c_series[d_top + 1, dst] = nv_s
+                            if dst < nf_first:
+                                nf_first = np.int32(dst)
+                            if dst > nf_last:
+                                nf_last = np.int32(dst)
+            c_first[d_top + 1] = nf_first
+            c_last[d_top + 1] = nf_last
+            if nf_first > nf_last:
+                ok_top = False
+                break
+            cut_k_chosen[d_top] = k_c
+            cut_orig_f[d_top] = orig_fc
+
+        if not ok_top:
+            continue
+
+        d = top_levels
+        k_c = 0
+        while True:
+            if d == k_cut:
+                c_min_deg = np.int64(c_first[k_cut] - dp_offset)
+                tot_h_min = sum_h_min_stack[k_cut]
+                if c_min_deg + tot_h_min <= eff_order_2x:
+                    all_nonempty = True
+                    for uh in range(m_h):
+                        sl_uh = depth_slot[k_cut, uh]
+                        h_core = int(h_idx_arr[uh])
+                        nf_uh = int(core_nf[h_core])
+                        other_h = tot_h_min - h_min_stack[k_cut, uh]
+                        allow_u = eff_order_2x - c_min_deg - other_h
+                        cnt_a = np.int32(0)
+                        is_keep_u = is_branch and uh == keep_h
+                        for kf in range(nf_uh):
+                            if sl_uh == 0 and core_bdeg[h_core, kf] > allow_u:
+                                break
+                            b_tot = (
+                                core_bdeg[h_core, kf]
+                                + h_edim_stack[sl_uh, uh, kf]
+                            )
+                            if b_tot > allow_u:
+                                continue
+                            if is_keep_u:
+                                orig_fk = int(core_orig_f[h_core, kf])
+                                sh_k = (
+                                    cv_shifts[orig_fk]
+                                    if orig_fk < n_cv_shifts
+                                    else np.int64(max_cv_shift)
+                                )
+                                if (
+                                    c_min_deg + b_tot + other_h
+                                    > np.int64(order_2x) + sh_k
+                                ):
+                                    continue
+                            act_idx[uh, cnt_a] = kf
+                            act_bdeg[uh, cnt_a] = b_tot
+                            cnt_a += 1
+                        if cnt_a == 0:
+                            all_nonempty = False
+                            break
+                        n_act[uh] = cnt_a
+
+                    if all_nonempty:
+                        run_first = int(c_first[k_cut])
+                        run_last = int(c_last[k_cut])
+                        run_poly[:wlen] = 0
+                        for idx_r in range(run_first, run_last + 1):
+                            run_poly[idx_r] = c_series[k_cut, idx_r]
+
+                        for uh in range(m_h):
+                            sub_h_min[uh] = h_min_stack[k_cut, uh]
+                            inited_h[uh] = 0
+                        for s_p in range(n_peel_h):
+                            sub_h_min[hh_peel_parent[s_p]] += sub_h_min[
+                                hh_peel_child[s_p]
+                            ]
+
+                        rem_comp_min = tot_h_min
+                        comp_zero = False
+                        for j in range(n_comp):
+                            root_h = int(comp_root_h[j])
+                            rem_comp_min -= sub_h_min[root_h]
+                            p_start = int(comp_peel_start[j])
+                            p_end = int(comp_peel_end[j])
+                            cur_run_min = np.int64(run_first - dp_offset)
+
+                            if p_start < p_end:
+                                f_sub_min[root_h, : n_act[root_h]] = 0
+                                rem_child_min[root_h] = (
+                                    sub_h_min[root_h]
+                                    - h_min_stack[k_cut, root_h]
+                                )
+                                out_u_min[root_h] = cur_run_min + rem_comp_min
+                                for s_p in range(p_start, p_end):
+                                    ch_h = int(hh_peel_child[s_p])
+                                    f_sub_min[ch_h, : n_act[ch_h]] = 0
+                                    rem_child_min[ch_h] = (
+                                        sub_h_min[ch_h]
+                                        - h_min_stack[k_cut, ch_h]
+                                    )
+                                    out_u_min[ch_h] = (
+                                        cur_run_min
+                                        + rem_comp_min
+                                        + (sub_h_min[root_h] - sub_h_min[ch_h])
+                                    )
+
+                                tree_empty = False
+                                for s_p in range(p_start, p_end):
+                                    v_h = int(hh_peel_child[s_p])
+                                    u_h = int(hh_peel_parent[s_p])
+                                    rem_child_min[u_h] -= sub_h_min[v_h]
+                                    u_core = int(h_idx_arr[u_h])
+                                    v_core = int(h_idx_arr[v_h])
+                                    u_glob = int(core_nodes[u_core])
+                                    v_glob = int(core_nodes[v_core])
+                                    ru = int(ranks[u_glob])
+                                    rv = int(ranks[v_glob])
+                                    na_u = int(n_act[u_h])
+                                    na_v = int(n_act[v_h])
+                                    if na_u == 0 or na_v == 0:
+                                        tree_empty = True
+                                        break
+                                    is_keep_u = is_branch and u_h == keep_h
+                                    rem_other_u = (
+                                        out_u_min[u_h] + rem_child_min[u_h]
+                                    )
+
+                                    max_allow_v = -inf_val
+                                    for a_u in range(na_u):
+                                        if is_keep_u:
+                                            kf_u0 = int(act_idx[u_h, a_u])
+                                            orig_fu0 = int(
+                                                core_orig_f[u_core, kf_u0]
+                                            )
+                                            sh_k0 = (
+                                                cv_shifts[orig_fu0]
+                                                if orig_fu0 < n_cv_shifts
+                                                else np.int64(max_cv_shift)
+                                            )
+                                            lim_u0 = np.int64(order_2x) + sh_k0
+                                        else:
+                                            lim_u0 = np.int64(eff_order_2x)
+                                        av_bud = (
+                                            lim_u0
+                                            - act_bdeg[u_h, a_u]
+                                            - f_sub_min[u_h, a_u]
+                                            - rem_other_u
+                                        )
+                                        if av_bud > max_allow_v:
+                                            max_allow_v = av_bud
+
+                                    write_v = np.int32(0)
+                                    for a_v in range(na_v):
+                                        if (
+                                            act_bdeg[v_h, a_v]
+                                            + f_sub_min[v_h, a_v]
+                                            <= max_allow_v
+                                        ):
+                                            if write_v != a_v:
+                                                act_idx[v_h, write_v] = (
+                                                    act_idx[v_h, a_v]
+                                                )
+                                                act_bdeg[v_h, write_v] = (
+                                                    act_bdeg[v_h, a_v]
+                                                )
+                                                f_sub_min[v_h, write_v] = (
+                                                    f_sub_min[v_h, a_v]
+                                                )
+                                            write_v += 1
+                                    if write_v == 0:
+                                        tree_empty = True
+                                        break
+                                    n_act[v_h] = write_v
+                                    na_v = int(write_v)
+                                    _sort_active_h_row_numba(
+                                        act_idx[v_h],
+                                        act_bdeg[v_h],
+                                        f_sub_min[v_h],
+                                        na_v,
+                                    )
+
+                                    ep_s = int(hh_e_start[s_p])
+                                    ep_e = int(hh_e_end[s_p])
+                                    write_u = np.int32(0)
+                                    for a_u in range(na_u):
+                                        kf_u = int(act_idx[u_h, a_u])
+                                        orig_fu = int(core_orig_f[u_core, kf_u])
+                                        if is_keep_u:
+                                            sh_k = (
+                                                cv_shifts[orig_fu]
+                                                if orig_fu < n_cv_shifts
+                                                else np.int64(max_cv_shift)
+                                            )
+                                            lim_u = np.int64(order_2x) + sh_k
+                                        else:
+                                            lim_u = np.int64(eff_order_2x)
+                                        allow_v_u = (
+                                            lim_u
+                                            - act_bdeg[u_h, a_u]
+                                            - f_sub_min[u_h, a_u]
+                                            - rem_other_u
+                                        )
+                                        best_v = allow_v_u + np.int64(1)
+                                        for a_v in range(na_v):
+                                            base_v = (
+                                                act_bdeg[v_h, a_v]
+                                                + f_sub_min[v_h, a_v]
+                                            )
+                                            if base_v >= best_v:
+                                                break
+                                            kf_v = int(act_idx[v_h, a_v])
+                                            orig_fv = int(
+                                                core_orig_f[v_core, kf_v]
+                                            )
+                                            ed = np.int64(0)
+                                            for ep in range(ep_s, ep_e):
+                                                e_id = hh_e_id[ep]
+                                                w_e = hh_e_w[ep]
+                                                et = hh_e_t[ep]
+                                                if hh_e_par_hi[ep] == 1:
+                                                    ed += (
+                                                        (
+                                                            mixing_dim_2x_numba(
+                                                                flux_arr[
+                                                                    u_glob,
+                                                                    orig_fu,
+                                                                ],
+                                                                flux_arr[
+                                                                    v_glob,
+                                                                    orig_fv,
+                                                                ],
+                                                                w_e,
+                                                                ru,
+                                                                rv,
+                                                                et,
+                                                            )
+                                                            >> half_integer
+                                                        )
+                                                        - pot_hi[e_id, orig_fu]
+                                                        - pot_lo[e_id, orig_fv]
+                                                    )
+                                                else:
+                                                    ed += (
+                                                        (
+                                                            mixing_dim_2x_numba(
+                                                                flux_arr[
+                                                                    v_glob,
+                                                                    orig_fv,
+                                                                ],
+                                                                flux_arr[
+                                                                    u_glob,
+                                                                    orig_fu,
+                                                                ],
+                                                                w_e,
+                                                                rv,
+                                                                ru,
+                                                                et,
+                                                            )
+                                                            >> half_integer
+                                                        )
+                                                        - pot_hi[e_id, orig_fv]
+                                                        - pot_lo[e_id, orig_fu]
+                                                    )
+                                            cand_v = base_v + ed
+                                            if cand_v < best_v:
+                                                best_v = cand_v
+                                        if best_v <= allow_v_u:
+                                            edge_sub_h[s_p, kf_u] = best_v
+                                            new_fsub = (
+                                                f_sub_min[u_h, a_u] + best_v
+                                            )
+                                            act_idx[u_h, write_u] = kf_u
+                                            act_bdeg[u_h, write_u] = act_bdeg[
+                                                u_h, a_u
+                                            ]
+                                            f_sub_min[u_h, write_u] = new_fsub
+                                            write_u += 1
+                                    if write_u == 0:
+                                        tree_empty = True
+                                        break
+                                    n_act[u_h] = write_u
+
+                                if tree_empty:
+                                    comp_zero = True
+                                    break
+
+                            for s_p in range(p_start, p_end):
+                                u_h = int(hh_peel_parent[s_p])
+                                if inited_h[u_h] == 0:
+                                    inited_h[u_h] = 1
+                                    slot_u = int(internal_slot_h[u_h])
+                                    u_core = int(h_idx_arr[u_h])
+                                    na_u = int(n_act[u_h])
+                                    for a_u in range(na_u):
+                                        s_h[slot_u, a_u, :wlen] = 0
+                                        kf_u = int(act_idx[u_h, a_u])
+                                        sp_u = int(core_span[u_core, kf_u])
+                                        base_u = int(
+                                            dp_offset + act_bdeg[u_h, a_u]
+                                        )
+                                        uf = wlen
+                                        ul = -1
+                                        for e2 in range(sp_u):
+                                            cv_u = core_poly[u_core, kf_u, e2]
+                                            if cv_u != 0:
+                                                col_u = base_u + e2
+                                                if 0 <= col_u < wlen:
+                                                    s_h[
+                                                        slot_u, a_u, col_u
+                                                    ] = cv_u
+                                                    if col_u < uf:
+                                                        uf = col_u
+                                                    if col_u > ul:
+                                                        ul = col_u
+                                        sf_h[slot_u, a_u] = uf
+                                        sl_h[slot_u, a_u] = ul
+
+                            for s_p in range(p_start, p_end):
+                                v_h = int(hh_peel_child[s_p])
+                                u_h = int(hh_peel_parent[s_p])
+                                slot_u = int(internal_slot_h[u_h])
+                                slot_v = int(internal_slot_h[v_h])
+                                u_core = int(h_idx_arr[u_h])
+                                v_core = int(h_idx_arr[v_h])
+                                u_glob = int(core_nodes[u_core])
+                                v_glob = int(core_nodes[v_core])
+                                ru = int(ranks[u_glob])
+                                rv = int(ranks[v_glob])
+                                na_u = int(n_act[u_h])
+                                na_v = int(n_act[v_h])
+                                is_keep_u = is_branch and u_h == keep_h
+                                ep_s = int(hh_e_start[s_p])
+                                ep_e = int(hh_e_end[s_p])
+                                cnt_vo = np.int32(0)
+                                if slot_v >= 0:
+                                    for a_v in range(na_v):
+                                        if (
+                                            sf_h[slot_v, a_v]
+                                            <= sl_h[slot_v, a_v]
+                                        ):
+                                            v_ord[cnt_vo] = a_v
+                                            cnt_vo += 1
+                                    _sort_v_ord_by_sf_numba(
+                                        sf_h[slot_v], v_ord, int(cnt_vo)
+                                    )
+
+                                for a_u in range(na_u):
+                                    kf_u = int(act_idx[u_h, a_u])
+                                    rem_sub_u = (
+                                        f_sub_min[u_h, a_u]
+                                        - edge_sub_h[s_p, kf_u]
+                                    )
+                                    f_sub_min[u_h, a_u] = rem_sub_u
+                                    uf = int(sf_h[slot_u, a_u])
+                                    ul = int(sl_h[slot_u, a_u])
+                                    if uf > ul:
+                                        continue
+                                    orig_fu = int(core_orig_f[u_core, kf_u])
+                                    if is_keep_u:
+                                        sh_k = (
+                                            cv_shifts[orig_fu]
+                                            if orig_fu < n_cv_shifts
+                                            else np.int64(max_cv_shift)
+                                        )
+                                        lim_u = np.int64(order_2x) + sh_k
+                                    else:
+                                        lim_u = np.int64(eff_order_2x)
+                                    max_u_col = min(
+                                        wlen - 1,
+                                        int(
+                                            dp_offset
+                                            + lim_u
+                                            - out_u_min[u_h]
+                                            - rem_sub_u
+                                        ),
+                                    )
+                                    if uf > max_u_col:
+                                        s_h[slot_u, a_u, uf : ul + 1] = 0
+                                        sf_h[slot_u, a_u] = wlen
+                                        sl_h[slot_u, a_u] = -1
+                                        continue
+                                    max_m_col = dp_offset + (max_u_col - uf)
+                                    mf = wlen
+                                    ml = -1
+
+                                    if slot_v < 0:
+                                        for a_v in range(na_v):
+                                            bv = act_bdeg[v_h, a_v]
+                                            if dp_offset + bv > max_m_col:
+                                                break
+                                            kf_v = int(act_idx[v_h, a_v])
+                                            orig_fv = int(
+                                                core_orig_f[v_core, kf_v]
+                                            )
+                                            ed = np.int64(0)
+                                            for ep in range(ep_s, ep_e):
+                                                e_id = hh_e_id[ep]
+                                                w_e = hh_e_w[ep]
+                                                et = hh_e_t[ep]
+                                                if hh_e_par_hi[ep] == 1:
+                                                    ed += (
+                                                        (
+                                                            mixing_dim_2x_numba(
+                                                                flux_arr[
+                                                                    u_glob,
+                                                                    orig_fu,
+                                                                ],
+                                                                flux_arr[
+                                                                    v_glob,
+                                                                    orig_fv,
+                                                                ],
+                                                                w_e,
+                                                                ru,
+                                                                rv,
+                                                                et,
+                                                            )
+                                                            >> half_integer
+                                                        )
+                                                        - pot_hi[e_id, orig_fu]
+                                                        - pot_lo[e_id, orig_fv]
+                                                    )
+                                                else:
+                                                    ed += (
+                                                        (
+                                                            mixing_dim_2x_numba(
+                                                                flux_arr[
+                                                                    v_glob,
+                                                                    orig_fv,
+                                                                ],
+                                                                flux_arr[
+                                                                    u_glob,
+                                                                    orig_fu,
+                                                                ],
+                                                                w_e,
+                                                                rv,
+                                                                ru,
+                                                                et,
+                                                            )
+                                                            >> half_integer
+                                                        )
+                                                        - pot_hi[e_id, orig_fv]
+                                                        - pot_lo[e_id, orig_fu]
+                                                    )
+                                            base_m = int(dp_offset + bv + ed)
+                                            if base_m > max_m_col:
+                                                continue
+                                            sp_v = int(core_span[v_core, kf_v])
+                                            lim_e2 = min(
+                                                sp_v - 1, max_m_col - base_m
+                                            )
+                                            for e2 in range(lim_e2 + 1):
+                                                cv_v = core_poly[
+                                                    v_core, kf_v, e2
+                                                ]
+                                                if cv_v != 0:
+                                                    mc = base_m + e2
+                                                    if 0 <= mc < wlen:
+                                                        nv_m, ov_m = (
+                                                            _add_int64_checked(
+                                                                m_buf[mc], cv_v
+                                                            )
+                                                        )
+                                                        if ov_m:
+                                                            return 3
+                                                        m_buf[mc] = nv_m
+                                                        if mc < mf:
+                                                            mf = mc
+                                                        if mc > ml:
+                                                            ml = mc
+                                    else:
+                                        for k_vo in range(cnt_vo):
+                                            a_v = int(v_ord[k_vo])
+                                            vf = int(sf_h[slot_v, a_v])
+                                            if vf > max_m_col:
+                                                break
+                                            vl = int(sl_h[slot_v, a_v])
+                                            kf_v = int(act_idx[v_h, a_v])
+                                            orig_fv = int(
+                                                core_orig_f[v_core, kf_v]
+                                            )
+                                            ed = np.int64(0)
+                                            for ep in range(ep_s, ep_e):
+                                                e_id = hh_e_id[ep]
+                                                w_e = hh_e_w[ep]
+                                                et = hh_e_t[ep]
+                                                if hh_e_par_hi[ep] == 1:
+                                                    ed += (
+                                                        (
+                                                            mixing_dim_2x_numba(
+                                                                flux_arr[
+                                                                    u_glob,
+                                                                    orig_fu,
+                                                                ],
+                                                                flux_arr[
+                                                                    v_glob,
+                                                                    orig_fv,
+                                                                ],
+                                                                w_e,
+                                                                ru,
+                                                                rv,
+                                                                et,
+                                                            )
+                                                            >> half_integer
+                                                        )
+                                                        - pot_hi[e_id, orig_fu]
+                                                        - pot_lo[e_id, orig_fv]
+                                                    )
+                                                else:
+                                                    ed += (
+                                                        (
+                                                            mixing_dim_2x_numba(
+                                                                flux_arr[
+                                                                    v_glob,
+                                                                    orig_fv,
+                                                                ],
+                                                                flux_arr[
+                                                                    u_glob,
+                                                                    orig_fu,
+                                                                ],
+                                                                w_e,
+                                                                rv,
+                                                                ru,
+                                                                et,
+                                                            )
+                                                            >> half_integer
+                                                        )
+                                                        - pot_hi[e_id, orig_fv]
+                                                        - pot_lo[e_id, orig_fu]
+                                                    )
+                                            if vf + ed > max_m_col:
+                                                continue
+                                            lim_v = min(
+                                                vl, int(max_m_col - ed)
+                                            )
+                                            for ev_c in range(vf, lim_v + 1):
+                                                cv_v = s_h[slot_v, a_v, ev_c]
+                                                if cv_v != 0:
+                                                    mc = int(ev_c + ed)
+                                                    if 0 <= mc < wlen:
+                                                        nv_m, ov_m = (
+                                                            _add_int64_checked(
+                                                                m_buf[mc], cv_v
+                                                            )
+                                                        )
+                                                        if ov_m:
+                                                            return 3
+                                                        m_buf[mc] = nv_m
+                                                        if mc < mf:
+                                                            mf = mc
+                                                        if mc > ml:
+                                                            ml = mc
+
+                                    if mf > ml:
+                                        s_h[slot_u, a_u, uf : ul + 1] = 0
+                                        sf_h[slot_u, a_u] = wlen
+                                        sl_h[slot_u, a_u] = -1
+                                        continue
+
+                                    nf_u_new = wlen
+                                    nl_u_new = -1
+                                    lim_eu = min(
+                                        ul, dp_offset + max_u_col - mf
+                                    )
+                                    for eu_c in range(uf, lim_eu + 1):
+                                        cu_v = s_h[slot_u, a_u, eu_c]
+                                        if cu_v == 0:
+                                            continue
+                                        lim_mc = min(
+                                            ml, dp_offset + max_u_col - eu_c
+                                        )
+                                        for mc in range(mf, lim_mc + 1):
+                                            cm_v = m_buf[mc]
+                                            if cm_v != 0:
+                                                dst = eu_c + mc - dp_offset
+                                                if 0 <= dst <= max_u_col:
+                                                    nv_c, ov_c = (
+                                                        _mul_add_int64_checked(
+                                                            conv_buf[dst],
+                                                            cu_v,
+                                                            cm_v,
+                                                        )
+                                                    )
+                                                    if ov_c:
+                                                        return 3
+                                                    conv_buf[dst] = nv_c
+                                                    if dst < nf_u_new:
+                                                        nf_u_new = dst
+                                                    if dst > nl_u_new:
+                                                        nl_u_new = dst
+
+                                    m_buf[mf : ml + 1] = 0
+                                    s_h[slot_u, a_u, uf : ul + 1] = 0
+                                    act_f_u = wlen
+                                    act_l_u = -1
+                                    if nf_u_new <= nl_u_new:
+                                        for dst in range(
+                                            nf_u_new, nl_u_new + 1
+                                        ):
+                                            val_d = conv_buf[dst]
+                                            conv_buf[dst] = 0
+                                            s_h[slot_u, a_u, dst] = val_d
+                                            if val_d != 0:
+                                                if dst < act_f_u:
+                                                    act_f_u = dst
+                                                if dst > act_l_u:
+                                                    act_l_u = dst
+                                    sf_h[slot_u, a_u] = act_f_u
+                                    sl_h[slot_u, a_u] = act_l_u
+
+                            slot_r = int(internal_slot_h[root_h])
+                            r_core = int(h_idx_arr[root_h])
+                            na_r = int(n_act[root_h])
+
+                            if is_branch and root_h == keep_h:
+                                for a_r in range(na_r):
+                                    kf_r = int(act_idx[root_h, a_r])
+                                    orig_fk = int(core_orig_f[r_core, kf_r])
+                                    sh_k = (
+                                        cv_shifts[orig_fk]
+                                        if orig_fk < n_cv_shifts
+                                        else np.int64(max_cv_shift)
+                                    )
+                                    max_col = min(
+                                        wlen - 1,
+                                        int(
+                                            dp_offset
+                                            + np.int64(order_2x)
+                                            + sh_k
+                                        ),
+                                    )
+                                    if slot_r < 0:
+                                        base_r = int(
+                                            dp_offset + act_bdeg[root_h, a_r]
+                                        )
+                                        sp_r = int(core_span[r_core, kf_r])
+                                        for e1 in range(
+                                            run_first, run_last + 1
+                                        ):
+                                            rv1 = run_poly[e1]
+                                            if rv1 == 0:
+                                                continue
+                                            lim_e2 = min(
+                                                sp_r - 1,
+                                                dp_offset
+                                                + max_col
+                                                - e1
+                                                - base_r,
+                                            )
+                                            for e2 in range(lim_e2 + 1):
+                                                rv2 = core_poly[
+                                                    r_core, kf_r, e2
+                                                ]
+                                                if rv2 != 0:
+                                                    dst_c = (
+                                                        e1
+                                                        + base_r
+                                                        + e2
+                                                        - 2 * dp_offset
+                                                        + offset
+                                                    )
+                                                    if 0 <= dst_c < arr_size:
+                                                        nv_o, ov_o = (
+                                                            _mul_add_int64_checked(
+                                                                out_buf[
+                                                                    orig_fk,
+                                                                    dst_c,
+                                                                ],
+                                                                rv1,
+                                                                rv2,
+                                                            )
+                                                        )
+                                                        if ov_o:
+                                                            return 3
+                                                        out_buf[
+                                                            orig_fk, dst_c
+                                                        ] = nv_o
+                                    else:
+                                        rf = int(sf_h[slot_r, a_r])
+                                        rl = int(sl_h[slot_r, a_r])
+                                        if rf > rl:
+                                            continue
+                                        for e1 in range(
+                                            run_first, run_last + 1
+                                        ):
+                                            rv1 = run_poly[e1]
+                                            if rv1 == 0:
+                                                continue
+                                            lim_r = min(
+                                                rl, dp_offset + max_col - e1
+                                            )
+                                            for e2 in range(rf, lim_r + 1):
+                                                rv2 = s_h[slot_r, a_r, e2]
+                                                if rv2 != 0:
+                                                    dst_c = (
+                                                        e1
+                                                        + e2
+                                                        - 2 * dp_offset
+                                                        + offset
+                                                    )
+                                                    if 0 <= dst_c < arr_size:
+                                                        nv_o, ov_o = (
+                                                            _mul_add_int64_checked(
+                                                                out_buf[
+                                                                    orig_fk,
+                                                                    dst_c,
+                                                                ],
+                                                                rv1,
+                                                                rv2,
+                                                            )
+                                                        )
+                                                        if ov_o:
+                                                            return 3
+                                                        out_buf[
+                                                            orig_fk, dst_c
+                                                        ] = nv_o
+                            else:
+                                max_comp_col = min(
+                                    wlen - 1,
+                                    int(
+                                        dp_offset
+                                        + eff_order_2x
+                                        - cur_run_min
+                                        - rem_comp_min
+                                    ),
+                                )
+                                cf = wlen
+                                cl = -1
+                                if slot_r < 0:
+                                    for a_r in range(na_r):
+                                        base_r = int(
+                                            dp_offset + act_bdeg[root_h, a_r]
+                                        )
+                                        if base_r > max_comp_col:
+                                            continue
+                                        kf_r = int(act_idx[root_h, a_r])
+                                        sp_r = int(core_span[r_core, kf_r])
+                                        lim_e2 = min(
+                                            sp_r - 1, max_comp_col - base_r
+                                        )
+                                        for e2 in range(lim_e2 + 1):
+                                            cv_r = core_poly[r_core, kf_r, e2]
+                                            if cv_r != 0:
+                                                cc = base_r + e2
+                                                if 0 <= cc < wlen:
+                                                    nv_cp, ov_cp = (
+                                                        _add_int64_checked(
+                                                            comp_poly[cc], cv_r
+                                                        )
+                                                    )
+                                                    if ov_cp:
+                                                        return 3
+                                                    comp_poly[cc] = nv_cp
+                                                    if cc < cf:
+                                                        cf = cc
+                                                    if cc > cl:
+                                                        cl = cc
+                                else:
+                                    for a_r in range(na_r):
+                                        rf = int(sf_h[slot_r, a_r])
+                                        rl = int(sl_h[slot_r, a_r])
+                                        if rf > rl or rf > max_comp_col:
+                                            continue
+                                        lim_r = min(rl, max_comp_col)
+                                        for cc in range(rf, lim_r + 1):
+                                            cv_r = s_h[slot_r, a_r, cc]
+                                            if cv_r != 0:
+                                                nv_cp, ov_cp = (
+                                                    _add_int64_checked(
+                                                        comp_poly[cc], cv_r
+                                                    )
+                                                )
+                                                if ov_cp:
+                                                    return 3
+                                                comp_poly[cc] = nv_cp
+                                                if cc < cf:
+                                                    cf = cc
+                                                if cc > cl:
+                                                    cl = cc
+
+                                if cf > cl:
+                                    comp_zero = True
+                                    break
+
+                                max_next_col = min(
+                                    wlen - 1,
+                                    int(
+                                        dp_offset
+                                        + eff_order_2x
+                                        - rem_comp_min
+                                    ),
+                                )
+                                nrf = wlen
+                                nrl = -1
+                                lim_e1 = min(
+                                    run_last, dp_offset + max_next_col - cf
+                                )
+                                for e1 in range(run_first, lim_e1 + 1):
+                                    rv1 = run_poly[e1]
+                                    if rv1 == 0:
+                                        continue
+                                    lim_e2 = min(
+                                        cl, dp_offset + max_next_col - e1
+                                    )
+                                    for e2 in range(cf, lim_e2 + 1):
+                                        rv2 = comp_poly[e2]
+                                        if rv2 != 0:
+                                            dst = e1 + e2 - dp_offset
+                                            if 0 <= dst <= max_next_col:
+                                                nv_nr, ov_nr = (
+                                                    _mul_add_int64_checked(
+                                                        next_run[dst], rv1, rv2
+                                                    )
+                                                )
+                                                if ov_nr:
+                                                    return 3
+                                                next_run[dst] = nv_nr
+                                                if dst < nrf:
+                                                    nrf = dst
+                                                if dst > nrl:
+                                                    nrl = dst
+                                comp_poly[cf : cl + 1] = 0
+                                run_poly[run_first : run_last + 1] = 0
+                                act_rf = wlen
+                                act_rl = -1
+                                if nrf <= nrl:
+                                    for dst in range(nrf, nrl + 1):
+                                        vr = next_run[dst]
+                                        next_run[dst] = 0
+                                        run_poly[dst] = vr
+                                        if vr != 0:
+                                            if dst < act_rf:
+                                                act_rf = dst
+                                            if dst > act_rl:
+                                                act_rl = dst
+                                run_first = act_rf
+                                run_last = act_rl
+                                if run_first > run_last:
+                                    comp_zero = True
+                                    break
+
+                        if not comp_zero and not is_branch:
+                            for e in range(order_2x + 1):
+                                col = dp_offset + e
+                                if run_first <= col <= run_last:
+                                    vr = run_poly[col]
+                                    if vr != 0:
+                                        nv_o, ov_o = _add_int64_checked(
+                                            out_buf[0, e], vr
+                                        )
+                                        if ov_o:
+                                            return 3
+                                        out_buf[0, e] = nv_o
+
+                d -= 1
+                if d < top_levels:
+                    break
+                k_c = int(cut_k_chosen[d]) + 1
+                continue
+
+            c_core = int(c_idx_arr[d])
+            if k_c >= core_nf[c_core]:
+                d -= 1
+                if d < top_levels:
+                    break
+                k_c = int(cut_k_chosen[d]) + 1
+                continue
+
+            if (
+                np.int64(c_first[d] - dp_offset)
+                + core_bdeg[c_core, k_c]
+                + c_rem_min[d + 1]
+                + sum_h_min_stack[d]
+                > eff_order_2x
+            ):
+                d -= 1
+                if d < top_levels:
+                    break
+                k_c = int(cut_k_chosen[d]) + 1
+                continue
+
+            c_glob = int(core_nodes[c_core])
+            orig_fc = int(core_orig_f[c_core, k_c])
+            rc = int(ranks[c_glob])
+            cc_edim = np.int64(0)
+            for ptr in range(cc_e_start[d], cc_e_end[d]):
+                e_id = cc_e_id[ptr]
+                d_prev = cc_e_prev[ptr]
+                prev_glob = int(core_nodes[c_idx_arr[d_prev]])
+                f_prev = cut_orig_f[d_prev]
+                w_e = cc_e_w[ptr]
+                et = cc_e_t[ptr]
+                if cc_e_self_hi[ptr] == 1:
+                    cc_edim += (
+                        (
+                            mixing_dim_2x_numba(
+                                flux_arr[c_glob, orig_fc],
+                                flux_arr[prev_glob, f_prev],
+                                w_e,
+                                rc,
+                                ranks[prev_glob],
+                                et,
+                            )
+                            >> half_integer
+                        )
+                        - pot_hi[e_id, orig_fc]
+                        - pot_lo[e_id, f_prev]
+                    )
+                else:
+                    cc_edim += (
+                        (
+                            mixing_dim_2x_numba(
+                                flux_arr[prev_glob, f_prev],
+                                flux_arr[c_glob, orig_fc],
+                                w_e,
+                                ranks[prev_glob],
+                                rc,
+                                et,
+                            )
+                            >> half_integer
+                        )
+                        - pot_hi[e_id, f_prev]
+                        - pot_lo[e_id, orig_fc]
+                    )
+            extra_c = core_bdeg[c_core, k_c] + cc_edim
+            min_after_d = (
+                np.int64(c_first[d] - dp_offset) + extra_c + c_rem_min[d + 1]
+            )
+            if min_after_d + sum_h_min_stack[d] > eff_order_2x:
+                k_c += 1
+                continue
+
+            for uh in range(m_h):
+                depth_slot[d + 1, uh] = depth_slot[d, uh]
+                h_min_stack[d + 1, uh] = h_min_stack[d, uh]
+            cur_sum_h = sum_h_min_stack[d]
+            pruned_h = False
+            for p in range(ch_nbr_start[d], ch_nbr_end[d]):
+                uh = int(ch_nbr_uh[p])
+                h_core = int(h_idx_arr[uh])
+                h_glob = int(core_nodes[h_core])
+                rh = int(ranks[h_glob])
+                nf_uh = int(core_nf[h_core])
+                prev_sl = depth_slot[d, uh]
+                new_sl = d + 1
+                depth_slot[d + 1, uh] = new_sl
+                min_u = inf_val
+                for kf in range(nf_uh):
+                    orig_fh = int(core_orig_f[h_core, kf])
+                    ed = h_edim_stack[prev_sl, uh, kf]
+                    for ep in range(ch_e_start[p], ch_e_end[p]):
+                        e_id = ch_e_id[ep]
+                        w_e = ch_e_w[ep]
+                        et = ch_e_t[ep]
+                        if ch_e_c_hi[ep] == 1:
+                            ed += (
+                                (
+                                    mixing_dim_2x_numba(
+                                        flux_arr[c_glob, orig_fc],
+                                        flux_arr[h_glob, orig_fh],
+                                        w_e,
+                                        rc,
+                                        rh,
+                                        et,
+                                    )
+                                    >> half_integer
+                                )
+                                - pot_hi[e_id, orig_fc]
+                                - pot_lo[e_id, orig_fh]
+                            )
+                        else:
+                            ed += (
+                                (
+                                    mixing_dim_2x_numba(
+                                        flux_arr[h_glob, orig_fh],
+                                        flux_arr[c_glob, orig_fc],
+                                        w_e,
+                                        rh,
+                                        rc,
+                                        et,
+                                    )
+                                    >> half_integer
+                                )
+                                - pot_hi[e_id, orig_fh]
+                                - pot_lo[e_id, orig_fc]
+                            )
+                    h_edim_stack[new_sl, uh, kf] = ed
+                    tb = core_bdeg[h_core, kf] + ed
+                    if tb < min_u:
+                        min_u = tb
+                cur_sum_h += min_u - h_min_stack[d, uh]
+                h_min_stack[d + 1, uh] = min_u
+                if min_after_d + cur_sum_h > eff_order_2x:
+                    pruned_h = True
+                    break
+            if pruned_h:
+                k_c += 1
+                continue
+            sum_h_min_stack[d + 1] = cur_sum_h
+
+            old_cf = c_first[d + 1]
+            old_cl = c_last[d + 1]
+            if old_cf <= old_cl:
+                c_series[d + 1, old_cf : old_cl + 1] = 0
+            pf = c_first[d]
+            pl = c_last[d]
+            sp_c = int(core_span[c_core, k_c])
+            max_c_col = min(
+                wlen - 1,
+                int(dp_offset + eff_order_2x - c_rem_min[d + 1] - cur_sum_h),
+            )
+            lim_e1 = min(pl, int(max_c_col - extra_c))
+            nf_first = np.int32(wlen)
+            nf_last = np.int32(-1)
+            for e1 in range(pf, lim_e1 + 1):
+                v1 = c_series[d, e1]
+                if v1 == 0:
+                    continue
+                lim_e2 = min(sp_c - 1, int(max_c_col - extra_c - e1))
+                for e2 in range(lim_e2 + 1):
+                    v2 = core_poly[c_core, k_c, e2]
+                    if v2 != 0:
+                        dst = int(e1 + extra_c + e2)
+                        if 0 <= dst < wlen:
+                            nv_s, ov_s = _mul_add_int64_checked(
+                                c_series[d + 1, dst], v1, v2
+                            )
+                            if ov_s:
+                                return 3
+                            c_series[d + 1, dst] = nv_s
+                            if dst < nf_first:
+                                nf_first = np.int32(dst)
+                            if dst > nf_last:
+                                nf_last = np.int32(dst)
+            c_first[d + 1] = nf_first
+            c_last[d + 1] = nf_last
+            if nf_first > nf_last:
+                k_c += 1
+                continue
+            cut_k_chosen[d] = k_c
+            cut_orig_f[d] = orig_fc
+            d += 1
+            k_c = 0
+
+    return 0
+
+
+@njit(parallel=True, cache=True)
+def _conditioned_forest_dp_parallel_numba(
+    n_workers: int,
+    order_2x: int,
+    eff_order_2x: int,
+    offset: int,
+    dp_offset: int,
+    wlen: int,
+    arr_size: int,
+    half_integer: int,
+    is_branch: bool,
+    keep_h: int,
+    max_cv_shift: int,
+    cv_shifts: np.ndarray,
+    ranks: np.ndarray,
+    flux_arr: np.ndarray,
+    pot_hi: np.ndarray,
+    pot_lo: np.ndarray,
+    core_nodes: np.ndarray,
+    core_nf: np.ndarray,
+    core_orig_f: np.ndarray,
+    core_bdeg: np.ndarray,
+    core_span: np.ndarray,
+    core_poly: np.ndarray,
+    k_cut: int,
+    m_h: int,
+    n_comp: int,
+    n_int_h: int,
+    n_peel_h: int,
+    c_idx_arr: np.ndarray,
+    h_idx_arr: np.ndarray,
+    cc_e_start: np.ndarray,
+    cc_e_end: np.ndarray,
+    cc_e_id: np.ndarray,
+    cc_e_prev: np.ndarray,
+    cc_e_w: np.ndarray,
+    cc_e_t: np.ndarray,
+    cc_e_self_hi: np.ndarray,
+    ch_nbr_start: np.ndarray,
+    ch_nbr_end: np.ndarray,
+    ch_nbr_uh: np.ndarray,
+    ch_e_start: np.ndarray,
+    ch_e_end: np.ndarray,
+    ch_e_id: np.ndarray,
+    ch_e_w: np.ndarray,
+    ch_e_t: np.ndarray,
+    ch_e_c_hi: np.ndarray,
+    internal_slot_h: np.ndarray,
+    comp_root_h: np.ndarray,
+    comp_peel_start: np.ndarray,
+    comp_peel_end: np.ndarray,
+    hh_peel_child: np.ndarray,
+    hh_peel_parent: np.ndarray,
+    hh_e_start: np.ndarray,
+    hh_e_end: np.ndarray,
+    hh_e_id: np.ndarray,
+    hh_e_w: np.ndarray,
+    hh_e_t: np.ndarray,
+    hh_e_par_hi: np.ndarray,
+    kf_size: int,
+) -> tuple[np.ndarray, int]:
+    """Parallel wrapper sharding cutset states across `n_workers` threads.
+
+    Args:
+        n_workers (int): Number of parallel worker threads.
+        order_2x (int): Target expansion order in `2 * Delta` units.
+        eff_order_2x (int): Effective shifted order bound.
+        offset (int): Caller degree buffer offset.
+        dp_offset (int): Internal non-negative polynomial buffer offset.
+        wlen (int): Polynomial buffer width per state.
+        arr_size (int): Branch output row width.
+        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        is_branch (bool): `True` when evaluating a cut-vertex branch.
+        keep_h (int): Index of `keep_node_flux` in `H` (`-1` if absent).
+        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
+        cv_shifts (np.ndarray): Per-flux cut-vertex shifts.
+        ranks (np.ndarray): Gauge ranks per node.
+        flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
+        pot_hi (np.ndarray): Upper-endpoint edge potentials.
+        pot_lo (np.ndarray): Lower-endpoint edge potentials.
+        core_nodes (np.ndarray): Global node indices of 2-core vertices.
+        core_nf (np.ndarray): Active flux counts per 2-core vertex.
+        core_orig_f (np.ndarray): Original flux indices for core vertices.
+        core_bdeg (np.ndarray): Base shifted degrees per core flux.
+        core_span (np.ndarray): Polynomial spans per core flux.
+        core_poly (np.ndarray): Peeled local polynomials per core flux.
+        k_cut (int): Number of cutset vertices in `C`.
+        m_h (int): Number of residual forest vertices in `H`.
+        n_comp (int): Number of tree components in `H`.
+        n_int_h (int): Number of internal vertices in `H`.
+        n_peel_h (int): Number of directed child-to-parent edges in `H`.
+        c_idx_arr (np.ndarray): Core indices of cutset vertices `C`.
+        h_idx_arr (np.ndarray): Core indices of forest vertices `H`.
+        cc_e_start (np.ndarray): CSR start offsets for `C`-to-`C` edges.
+        cc_e_end (np.ndarray): CSR end offsets for `C`-to-`C` edges.
+        cc_e_id (np.ndarray): Edge IDs for `C`-to-`C` edges.
+        cc_e_prev (np.ndarray): Earlier cutset depth indices for `C`-to-`C`.
+        cc_e_w (np.ndarray): Multiplicities for `C`-to-`C` edges.
+        cc_e_t (np.ndarray): Packed type bitmasks for `C`-to-`C` edges.
+        cc_e_self_hi (np.ndarray): Endpoint orientation flags for `C`-to-`C`.
+        ch_nbr_start (np.ndarray): Start offsets of `H` neighbors per `C` depth.
+        ch_nbr_end (np.ndarray): End offsets of `H` neighbors per `C` depth.
+        ch_nbr_uh (np.ndarray): Target `H`-vertex indices for `C`-to-`H` edges.
+        ch_e_start (np.ndarray): CSR start offsets for `C`-to-`H` edge groups.
+        ch_e_end (np.ndarray): CSR end offsets for `C`-to-`H` edge groups.
+        ch_e_id (np.ndarray): Edge IDs for `C`-to-`H` edges.
+        ch_e_w (np.ndarray): Multiplicities for `C`-to-`H` edges.
+        ch_e_t (np.ndarray): Packed type bitmasks for `C`-to-`H` edges.
+        ch_e_c_hi (np.ndarray): Endpoint orientation flags for `C`-to-`H`.
+        internal_slot_h (np.ndarray): Scratch slot index per internal `H` node.
+        comp_root_h (np.ndarray): Root `H`-vertex index per tree component.
+        comp_peel_start (np.ndarray): Start peel step per tree component.
+        comp_peel_end (np.ndarray): End peel step per tree component.
+        hh_peel_child (np.ndarray): Child `H`-vertex index per peel step.
+        hh_peel_parent (np.ndarray): Parent `H`-vertex index per peel step.
+        hh_e_start (np.ndarray): CSR start offsets for `H`-to-`H` tree edges.
+        hh_e_end (np.ndarray): CSR end offsets for `H`-to-`H` tree edges.
+        hh_e_id (np.ndarray): Edge IDs for `H`-to-`H` tree edges.
+        hh_e_w (np.ndarray): Multiplicities for `H`-to-`H` tree edges.
+        hh_e_t (np.ndarray): Packed type bitmasks for `H`-to-`H` tree edges.
+        hh_e_par_hi (np.ndarray): `1` if parent > child globally, else `0`.
+        kf_size (int): Flux count of `keep_node_flux` in branch mode.
+
+    Returns:
+        tuple[np.ndarray, int]: `(merged_output, status_code)` where
+        `status_code` is `0` on success or `3` on `int64` overflow.
+    """
+    out_rows = kf_size if is_branch else 1
+    out_cols = arr_size if is_branch else (order_2x + 1)
+    worker_out = np.zeros((n_workers, out_rows, out_cols), dtype=np.int64)
+    worker_st = np.zeros(n_workers, dtype=np.int32)
+
+    for w_id in prange(n_workers):
+        worker_st[w_id] = _conditioned_forest_dp_worker_numba(
+            w_id,
+            n_workers,
+            order_2x,
+            eff_order_2x,
+            offset,
+            dp_offset,
+            wlen,
+            arr_size,
+            half_integer,
+            is_branch,
+            keep_h,
+            max_cv_shift,
+            cv_shifts,
+            ranks,
+            flux_arr,
+            pot_hi,
+            pot_lo,
+            core_nodes,
+            core_nf,
+            core_orig_f,
+            core_bdeg,
+            core_span,
+            core_poly,
+            k_cut,
+            m_h,
+            n_comp,
+            n_int_h,
+            n_peel_h,
+            c_idx_arr,
+            h_idx_arr,
+            cc_e_start,
+            cc_e_end,
+            cc_e_id,
+            cc_e_prev,
+            cc_e_w,
+            cc_e_t,
+            cc_e_self_hi,
+            ch_nbr_start,
+            ch_nbr_end,
+            ch_nbr_uh,
+            ch_e_start,
+            ch_e_end,
+            ch_e_id,
+            ch_e_w,
+            ch_e_t,
+            ch_e_c_hi,
+            internal_slot_h,
+            comp_root_h,
+            comp_peel_start,
+            comp_peel_end,
+            hh_peel_child,
+            hh_peel_parent,
+            hh_e_start,
+            hh_e_end,
+            hh_e_id,
+            hh_e_w,
+            hh_e_t,
+            hh_e_par_hi,
+            worker_out[w_id],
+        )
+
+    for w_id in range(n_workers):
+        if worker_st[w_id] != 0:
+            return np.zeros((1, 1), dtype=np.int64), int(worker_st[w_id])
+
+    merged = np.zeros((out_rows, out_cols), dtype=np.int64)
+    for w_id in range(n_workers):
+        for r in range(out_rows):
+            for c in range(out_cols):
+                v = worker_out[w_id, r, c]
+                if v != 0:
+                    nv_m, ov_m = _add_int64_checked(merged[r, c], v)
+                    if ov_m:
+                        return merged, 3
+                    merged[r, c] = nv_m
+    return merged, 0
+
+
+def _run_conditioned_dp_common(
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+    max_mem_gb: float,
+    soft_mem_gb: float,
+    is_branch: bool,
+    keep_node_flux: int,
+    max_cv_shift: int,
+    cv_shifts: np.ndarray | None,
+    num_cpus: int,
+    pot_hi: np.ndarray | None,
+    pot_lo: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray] | np.ndarray:
+    """Shared orchestrator for cycle-cutset conditioned forest-peeling DP.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver or branch.
+        order_2x (int): Target expansion order in `2 * Delta` units.
+        ranks (np.ndarray): Gauge ranks per node.
+        num_fluxes (np.ndarray): Flux counts per node.
+        flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
+        dim2_arr (np.ndarray): Potential-shifted local dimensions `(N, max_nf)`.
+        coeff_arr (np.ndarray): Casimir prefactor polynomials.
+        edge_u (np.ndarray): Source gauge node indices per edge.
+        edge_v (np.ndarray): Target gauge node indices per edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Packed edge matter representation bitmasks.
+        offset (int): Degree buffer offset.
+        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        max_mem_gb (float): Hard memory ceiling in GiB (`<= 0` disables).
+        soft_mem_gb (float): Soft memory ceiling in GiB (`<= 0` disables).
+        is_branch (bool): `True` when evaluating a cut-vertex branch.
+        keep_node_flux (int): Retained cut-vertex index in branch mode.
+        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
+        cv_shifts (np.ndarray | None): Per-flux cut-vertex shifts.
+        num_cpus (int): Requested parallel worker thread count.
+        pot_hi (np.ndarray | None): Upper-endpoint edge potentials.
+        pot_lo (np.ndarray | None): Lower-endpoint edge potentials.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray] | np.ndarray: `(valid_keys, valid_arrays)`
+        when `is_branch` is `True`, or 1D Hilbert series array of length
+        `order_2x + 1` when `is_branch` is `False`.
+
+    Raises:
+        MemoryError: If `max_mem_gb > 0` and estimated memory exceeds budget.
+        _DPSoftMemoryLimitError: If `max_mem_gb <= 0` and `soft_mem_gb > 0`
+            soft ceiling is exceeded.
+    """
+    cv_shifts_arr = (
+        np.empty(0, dtype=np.int64)
+        if cv_shifts is None
+        else np.asarray(cv_shifts, dtype=np.int64)
+    )
+    max_nf_p = (
+        max(1, dim2_arr.shape[1])
+        if (dim2_arr.ndim == 2 and num_nodes > 0)
+        else 1
+    )
+    pot_hi_arr = (
+        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+        if pot_hi is None
+        else np.asarray(pot_hi, dtype=np.int64)
+    )
+    pot_lo_arr = (
+        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+        if pot_lo is None
+        else np.asarray(pot_lo, dtype=np.int64)
+    )
+    dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
+    edge_t_64 = np.asarray(edge_t, dtype=np.int64)
+    max_mem_gb = _validate_max_mem_gb(max_mem_gb)
+
+    if is_branch and keep_node_flux == -1 and num_nodes > 0:
+        keep_node_flux = num_nodes - 1
+
+    (
+        tree_done,
+        status,
+        _num_peeled,
+        dp_offset,
+        wlen,
+        arr_size,
+        tree_keys,
+        tree_vals,
+        core_nodes,
+        core_nf,
+        core_orig_f,
+        core_bdeg,
+        core_span,
+        core_poly,
+    ) = _extract_peeled_core_tables_numba(
+        num_nodes,
+        order_2x,
+        ranks,
+        num_fluxes,
+        flux_arr,
+        dim2_64,
+        coeff_arr,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t_64,
+        offset,
+        half_integer,
+        max_mem_gb,
+        soft_mem_gb,
+        keep_node_flux if is_branch else -1,
+        is_branch,
+        max_cv_shift if is_branch else 0,
+        cv_shifts_arr,
+        pot_hi_arr,
+        pot_lo_arr,
+    )
+    if status == 2:
+        raise MemoryError("DP states exceeded memory limit")
+    if status == 1:
+        raise _DPSoftMemoryLimitError("DP soft memory ceiling exceeded")
+    if status == 3:
+        res_fb = _dfs_bigint_fallback(
+            num_nodes,
+            order_2x,
+            ranks,
+            num_fluxes,
+            flux_arr,
+            dim2_64,
+            coeff_arr,
+            edge_u,
+            edge_v,
+            edge_w,
+            edge_t_64,
+            offset,
+            half_integer,
+            is_branch=is_branch,
+            is_refined=False,
+            keep_node_flux=keep_node_flux,
+            max_cv_shift=max_cv_shift,
+            cv_shifts=cv_shifts_arr,
+            pot_hi=pot_hi_arr,
+            pot_lo=pot_lo_arr,
+            max_mem_gb=max_mem_gb,
+        )
+        if isinstance(res_fb, tuple):
+            return res_fb
+        return np.asarray(res_fb, dtype=object)
+    if tree_done:
+        return (tree_keys, tree_vals) if is_branch else tree_vals[0]
+
+    plan = _build_conditioned_cutset_plan(
+        core_nodes=core_nodes,
+        core_nf=core_nf,
+        edge_u=edge_u,
+        edge_v=edge_v,
+        edge_w=edge_w,
+        edge_t=edge_t_64,
+        keep_node_flux=keep_node_flux,
+        is_branch=is_branch,
+    )
+    k_cut = int(plan["k_cut"])
+    m_h = int(plan["m_h"])
+    n_int_h = int(plan["n_int_h"])
+    max_core_nf = int(core_orig_f.shape[1])
+    eff_order_2x = order_2x + max_cv_shift if is_branch else order_2x
+    kf_size = int(num_fluxes[keep_node_flux]) if is_branch else 1
+
+    with _configure_numba_threads(num_cpus) as eff_cpus:
+        if eff_cpus > 1 and k_cut >= 1:
+            c0_nf = int(core_nf[plan["c_idx_arr"][0]])
+            c1_nf = (
+                int(core_nf[plan["c_idx_arr"][1]])
+                if (k_cut >= 2 and c0_nf < 4 * eff_cpus)
+                else 1
+            )
+            n_workers = max(1, min(c0_nf * c1_nf, int(eff_cpus)))
+        else:
+            n_workers = 1
+
+        out_rows = kf_size if is_branch else 1
+        out_cols = arr_size if is_branch else (order_2x + 1)
+        per_worker_bytes = (
+            (k_cut + 1) * max(1, m_h) * max(1, max_core_nf) * 8
+            + max(1, n_int_h) * max(1, max_core_nf) * wlen * 8
+            + out_rows * out_cols * 8
+        )
+        total_est_bytes = (
+            flux_arr.nbytes
+            + dim2_64.nbytes
+            + core_poly.nbytes
+            + pot_hi_arr.nbytes
+            + pot_lo_arr.nbytes
+            + n_workers * per_worker_bytes
+        )
+        hard_bytes = (
+            int(max_mem_gb * 1073741824.0) if max_mem_gb > 0.0 else -1
+        )
+        soft_bytes = (
+            int(soft_mem_gb * 1073741824.0)
+            if (max_mem_gb <= 0.0 and soft_mem_gb > 0.0)
+            else -1
+        )
+        if hard_bytes > 0 and total_est_bytes > hard_bytes:
+            raise MemoryError("DP states exceeded memory limit")
+        if soft_bytes > 0 and total_est_bytes > soft_bytes * max(1, n_workers):
+            raise _DPSoftMemoryLimitError(
+                "Conditioned DP soft memory ceiling exceeded"
+            )
+
+        if n_workers > 1:
+            out_mat, st_w = _conditioned_forest_dp_parallel_numba(
+                n_workers,
+                order_2x,
+                eff_order_2x,
+                offset,
+                dp_offset,
+                wlen,
+                arr_size,
+                half_integer,
+                is_branch,
+                int(plan["keep_h"]),
+                max_cv_shift if is_branch else 0,
+                cv_shifts_arr,
+                ranks,
+                flux_arr,
+                pot_hi_arr,
+                pot_lo_arr,
+                core_nodes,
+                core_nf,
+                core_orig_f,
+                core_bdeg,
+                core_span,
+                core_poly,
+                k_cut,
+                m_h,
+                int(plan["n_comp"]),
+                n_int_h,
+                int(plan["n_peel_h"]),
+                plan["c_idx_arr"],
+                plan["h_idx_arr"],
+                plan["cc_e_start"],
+                plan["cc_e_end"],
+                plan["cc_e_id"],
+                plan["cc_e_prev"],
+                plan["cc_e_w"],
+                plan["cc_e_t"],
+                plan["cc_e_self_hi"],
+                plan["ch_nbr_start"],
+                plan["ch_nbr_end"],
+                plan["ch_nbr_uh"],
+                plan["ch_e_start"],
+                plan["ch_e_end"],
+                plan["ch_e_id"],
+                plan["ch_e_w"],
+                plan["ch_e_t"],
+                plan["ch_e_c_hi"],
+                plan["internal_slot_h"],
+                plan["comp_root_h"],
+                plan["comp_peel_start"],
+                plan["comp_peel_end"],
+                plan["hh_peel_child"],
+                plan["hh_peel_parent"],
+                plan["hh_e_start"],
+                plan["hh_e_end"],
+                plan["hh_e_id"],
+                plan["hh_e_w"],
+                plan["hh_e_t"],
+                plan["hh_e_par_hi"],
+                kf_size,
+            )
+        else:
+            out_mat = np.zeros((out_rows, out_cols), dtype=np.int64)
+            st_w = _conditioned_forest_dp_worker_numba(
+                0,
+                1,
+                order_2x,
+                eff_order_2x,
+                offset,
+                dp_offset,
+                wlen,
+                arr_size,
+                half_integer,
+                is_branch,
+                int(plan["keep_h"]),
+                max_cv_shift if is_branch else 0,
+                cv_shifts_arr,
+                ranks,
+                flux_arr,
+                pot_hi_arr,
+                pot_lo_arr,
+                core_nodes,
+                core_nf,
+                core_orig_f,
+                core_bdeg,
+                core_span,
+                core_poly,
+                k_cut,
+                m_h,
+                int(plan["n_comp"]),
+                n_int_h,
+                int(plan["n_peel_h"]),
+                plan["c_idx_arr"],
+                plan["h_idx_arr"],
+                plan["cc_e_start"],
+                plan["cc_e_end"],
+                plan["cc_e_id"],
+                plan["cc_e_prev"],
+                plan["cc_e_w"],
+                plan["cc_e_t"],
+                plan["cc_e_self_hi"],
+                plan["ch_nbr_start"],
+                plan["ch_nbr_end"],
+                plan["ch_nbr_uh"],
+                plan["ch_e_start"],
+                plan["ch_e_end"],
+                plan["ch_e_id"],
+                plan["ch_e_w"],
+                plan["ch_e_t"],
+                plan["ch_e_c_hi"],
+                plan["internal_slot_h"],
+                plan["comp_root_h"],
+                plan["comp_peel_start"],
+                plan["comp_peel_end"],
+                plan["hh_peel_child"],
+                plan["hh_peel_parent"],
+                plan["hh_e_start"],
+                plan["hh_e_end"],
+                plan["hh_e_id"],
+                plan["hh_e_w"],
+                plan["hh_e_t"],
+                plan["hh_e_par_hi"],
+                out_mat,
+            )
+
+    if st_w == 3:
+        res_fb = _dfs_bigint_fallback(
+            num_nodes,
+            order_2x,
+            ranks,
+            num_fluxes,
+            flux_arr,
+            dim2_64,
+            coeff_arr,
+            edge_u,
+            edge_v,
+            edge_w,
+            edge_t_64,
+            offset,
+            half_integer,
+            is_branch=is_branch,
+            is_refined=False,
+            keep_node_flux=keep_node_flux,
+            max_cv_shift=max_cv_shift,
+            cv_shifts=cv_shifts_arr,
+            pot_hi=pot_hi_arr,
+            pot_lo=pot_lo_arr,
+            max_mem_gb=max_mem_gb,
+        )
+        if isinstance(res_fb, tuple):
+            return res_fb
+        return np.asarray(res_fb, dtype=object)
+
+    if is_branch:
+        out_keys = np.arange(kf_size, dtype=np.int64)
+        return out_keys, out_mat
+    return out_mat[0]
+
+
+def compute_conditioned_dp_numba_branch(
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+    max_mem_gb: float = 0.0,
+    keep_node_flux: int = -1,
+    max_cv_shift: int = 0,
+    num_cpus: int = 1,
+    cv_shifts: np.ndarray | None = None,
+    pot_hi: np.ndarray | None = None,
+    pot_lo: np.ndarray | None = None,
+    soft_mem_gb: float = 0.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Evaluate a cut-vertex branch via cycle-cutset conditioned forest DP.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the branch.
+        order_2x (int): Target expansion order in `2 * Delta` units.
+        ranks (np.ndarray): Gauge ranks per node.
+        num_fluxes (np.ndarray): Flux counts per node.
+        flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
+        dim2_arr (np.ndarray): Potential-shifted local dimensions `(N, max_nf)`.
+        coeff_arr (np.ndarray): Casimir prefactor polynomials.
+        edge_u (np.ndarray): Source gauge node indices per edge.
+        edge_v (np.ndarray): Target gauge node indices per edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Packed edge matter representation bitmasks.
+        offset (int): Degree buffer offset.
+        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        max_mem_gb (float, optional): Hard memory ceiling in GiB. Defaults to
+            `0.0`.
+        keep_node_flux (int, optional): Retained cut-vertex index. Defaults to
+            `-1`.
+        max_cv_shift (int, optional): Maximum cut-vertex degree shift. Defaults
+            to `0`.
+        num_cpus (int, optional): Parallel worker count. Defaults to `1`.
+        cv_shifts (np.ndarray | None, optional): Per-flux cut-vertex shifts.
+            Defaults to `None`.
+        pot_hi (np.ndarray | None, optional): Upper-endpoint edge potentials.
+            Defaults to `None`.
+        pot_lo (np.ndarray | None, optional): Lower-endpoint edge potentials.
+            Defaults to `None`.
+        soft_mem_gb (float, optional): Soft memory ceiling in GiB. Defaults to
+            `0.0`.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: `(valid_keys, valid_arrays)` keyed by
+        monopole index on `keep_node_flux`.
+    """
+    res = _run_conditioned_dp_common(
+        num_nodes=num_nodes,
+        order_2x=order_2x,
+        ranks=ranks,
+        num_fluxes=num_fluxes,
+        flux_arr=flux_arr,
+        dim2_arr=dim2_arr,
+        coeff_arr=coeff_arr,
+        edge_u=edge_u,
+        edge_v=edge_v,
+        edge_w=edge_w,
+        edge_t=edge_t,
+        offset=offset,
+        half_integer=half_integer,
+        max_mem_gb=max_mem_gb,
+        soft_mem_gb=soft_mem_gb,
+        is_branch=True,
+        keep_node_flux=keep_node_flux,
+        max_cv_shift=max_cv_shift,
+        cv_shifts=cv_shifts,
+        num_cpus=num_cpus,
+        pot_hi=pot_hi,
+        pot_lo=pot_lo,
+    )
+    assert isinstance(res, tuple)
+    return res
+
+
+def compute_conditioned_dp_numba(
+    num_nodes: int,
+    order_2x: int,
+    ranks: np.ndarray,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_arr: np.ndarray,
+    coeff_arr: np.ndarray,
+    edge_u: np.ndarray,
+    edge_v: np.ndarray,
+    edge_w: np.ndarray,
+    edge_t: np.ndarray,
+    offset: int,
+    half_integer: int,
+    max_mem_gb: float = 0.0,
+    num_cpus: int = 1,
+    pot_hi: np.ndarray | None = None,
+    pot_lo: np.ndarray | None = None,
+    soft_mem_gb: float = 0.0,
+) -> np.ndarray:
+    """Evaluate unrefined Coulomb HS via cycle-cutset conditioned forest DP.
+
+    Args:
+        num_nodes (int): Number of gauge nodes in the quiver.
+        order_2x (int): Target expansion order in `2 * Delta` units.
+        ranks (np.ndarray): Gauge ranks per node.
+        num_fluxes (np.ndarray): Flux counts per node.
+        flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
+        dim2_arr (np.ndarray): Potential-shifted local dimensions `(N, max_nf)`.
+        coeff_arr (np.ndarray): Casimir prefactor polynomials.
+        edge_u (np.ndarray): Source gauge node indices per edge.
+        edge_v (np.ndarray): Target gauge node indices per edge.
+        edge_w (np.ndarray): Edge multiplicities.
+        edge_t (np.ndarray): Packed edge matter representation bitmasks.
+        offset (int): Degree buffer offset.
+        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        max_mem_gb (float, optional): Hard memory ceiling in GiB. Defaults to
+            `0.0`.
+        num_cpus (int, optional): Parallel worker count. Defaults to `1`.
+        pot_hi (np.ndarray | None, optional): Upper-endpoint edge potentials.
+            Defaults to `None`.
+        pot_lo (np.ndarray | None, optional): Lower-endpoint edge potentials.
+            Defaults to `None`.
+        soft_mem_gb (float, optional): Soft memory ceiling in GiB. Defaults to
+            `0.0`.
+
+    Returns:
+        np.ndarray: 1D Hilbert series coefficient array of length
+        `order_2x + 1`.
+    """
+    res = _run_conditioned_dp_common(
+        num_nodes=num_nodes,
+        order_2x=order_2x,
+        ranks=ranks,
+        num_fluxes=num_fluxes,
+        flux_arr=flux_arr,
+        dim2_arr=dim2_arr,
+        coeff_arr=coeff_arr,
+        edge_u=edge_u,
+        edge_v=edge_v,
+        edge_w=edge_w,
+        edge_t=edge_t,
+        offset=offset,
+        half_integer=half_integer,
+        max_mem_gb=max_mem_gb,
+        soft_mem_gb=soft_mem_gb,
+        is_branch=False,
+        keep_node_flux=-1,
+        max_cv_shift=0,
+        cv_shifts=None,
+        num_cpus=num_cpus,
+        pot_hi=pot_hi,
+        pot_lo=pot_lo,
+    )
+    assert isinstance(res, np.ndarray)
+    return res
+
+
 def _check_dfs_memory_budget(
     max_mem_gb: float,
     num_nodes: int,
@@ -7773,6 +11954,27 @@ def _dfs_numba_branch_core(
     rem_stack[0] = init_rem
     n_cv_shifts = len(cv_shifts)
 
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        keep_node_flux,
+    )
+
     step = 0
     f_idx = 0
 
@@ -7791,15 +11993,15 @@ def _dfs_numba_branch_core(
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
-        node_idx = num_nodes - 1 - step
+        node_idx = dfs_order[step]
         if f_idx >= num_fluxes[node_idx]:
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
         last_c = coeff_last_nz[node_idx, f_idx]
@@ -7831,32 +12033,27 @@ def _dfs_numba_branch_core(
                 + sub_min[node_idx, f_idx]
             )
 
-        extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-        ri = ranks[node_idx]
-        for e_idx in range(len(edge_u)):
-            u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-            other = -1
-            if v == node_idx and u > node_idx:
-                other = u
-            elif u == node_idx and v > node_idx:
-                other = v
-            if other != -1:
-                f_other = flux_indices[other]
-                extra_dim += (
-                    (
-                        mixing_dim_2x_numba(
-                            flux_arr[other, f_other],
-                            flux_arr[node_idx, f_idx],
-                            w,
-                            ranks[other],
-                            ri,
-                            edge_t[e_idx],
-                        )
-                        >> half_integer
-                    )
-                    - pot_hi[e_idx, f_other]
-                    - pot_lo[e_idx, f_idx]
-                )
+        extra_dim = np.int64(
+            dim2_arr[node_idx, f_idx]
+        ) + _eval_dfs_step_edges_numba(
+            step,
+            node_idx,
+            f_idx,
+            ranks[node_idx],
+            flux_indices,
+            ranks,
+            flux_arr,
+            half_integer,
+            pot_hi,
+            pot_lo,
+            step_e_start,
+            step_e_end,
+            step_e_id,
+            step_e_other,
+            step_e_w,
+            step_e_t,
+            step_e_self_hi,
+        )
 
         acc_dim = dim_stack[step] + extra_dim
         if acc_dim + rem_next > lim_2x:
@@ -8195,32 +12392,42 @@ def _dfs_parallel_numba_branch_core(
     kf_size = num_fluxes[keep_node_flux]
     out_keys = np.arange(kf_size, dtype=np.int64)
 
-    node0 = num_nodes - 1
-    valid_f0 = np.empty(num_fluxes[node0], dtype=np.int32)
-    n0_fluxes = np.int64(0)
-    for f0_cand in range(num_fluxes[node0]):
-        if coeff_last_nz[node0, f0_cand] >= 0:
-            valid_f0[n0_fluxes] = f0_cand
-            n0_fluxes += 1
-
-    if n0_fluxes == 0:
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        keep_node_flux,
+    )
+    (
+        top_levels,
+        valid_f0,
+        valid_f1,
+        valid_f2,
+        _n0_fluxes,
+        _n1_fluxes,
+        n2_fluxes,
+        n12_fluxes,
+        total_tasks,
+        num_workers,
+    ) = _build_parallel_dfs_top_tasks_numba(
+        num_nodes, num_fluxes, coeff_last_nz, dfs_order, num_cpus
+    )
+    if total_tasks == 0:
         return out_keys, np.zeros((kf_size, series_size), dtype=np.int64), False
-
-    n1_fluxes = (
-        np.int64(num_fluxes[num_nodes - 2]) if num_nodes > 1 else np.int64(1)
-    )
-    use_3_levels = num_nodes > 2 and (
-        n0_fluxes * n1_fluxes < max(16, 8 * int(num_cpus))
-    )
-    n2_fluxes = (
-        np.int64(num_fluxes[num_nodes - 3]) if use_3_levels else np.int64(1)
-    )
-    top_levels = 3 if use_3_levels else (2 if num_nodes > 1 else 1)
-    n12_fluxes = n1_fluxes * n2_fluxes
-    total_tasks = n0_fluxes * n12_fluxes
-    num_workers = min(int(total_tasks), max(1, 4 * int(num_cpus)))
-    if num_workers < 1:
-        num_workers = 1
 
     init_rem = np.int64(0)
     for i in range(num_peeled, num_nodes):
@@ -8251,12 +12458,12 @@ def _dfs_parallel_numba_branch_core(
             idx0 = np.int32(task_idx // n12_fluxes)
             rem_12 = task_idx % n12_fluxes
             top_f[0] = valid_f0[idx0]
-            top_f[1] = np.int32(rem_12 // n2_fluxes)
-            top_f[2] = np.int32(rem_12 % n2_fluxes)
+            top_f[1] = valid_f1[rem_12 // n2_fluxes]
+            top_f[2] = valid_f2[rem_12 % n2_fluxes]
 
             ok_top = True
             for s_top in range(top_levels):
-                node_idx = num_nodes - 1 - s_top
+                node_idx = dfs_order[s_top]
                 f_idx = top_f[s_top]
                 last_c = coeff_last_nz[node_idx, f_idx]
                 if last_c < 0:
@@ -8287,32 +12494,27 @@ def _dfs_parallel_numba_branch_core(
                         + sub_min[node_idx, f_idx]
                     )
 
-                extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                ri = ranks[node_idx]
-                for e_idx in range(len(edge_u)):
-                    u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-                    other = -1
-                    if v == node_idx and u > node_idx:
-                        other = u
-                    elif u == node_idx and v > node_idx:
-                        other = v
-                    if other != -1:
-                        f_other = flux_indices[other]
-                        extra_dim += (
-                            (
-                                mixing_dim_2x_numba(
-                                    flux_arr[other, f_other],
-                                    flux_arr[node_idx, f_idx],
-                                    w,
-                                    ranks[other],
-                                    ri,
-                                    edge_t[e_idx],
-                                )
-                                >> half_integer
-                            )
-                            - pot_hi[e_idx, f_other]
-                            - pot_lo[e_idx, f_idx]
-                        )
+                extra_dim = np.int64(
+                    dim2_arr[node_idx, f_idx]
+                ) + _eval_dfs_step_edges_numba(
+                    s_top,
+                    node_idx,
+                    f_idx,
+                    ranks[node_idx],
+                    flux_indices,
+                    ranks,
+                    flux_arr,
+                    half_integer,
+                    pot_hi,
+                    pot_lo,
+                    step_e_start,
+                    step_e_end,
+                    step_e_id,
+                    step_e_other,
+                    step_e_w,
+                    step_e_t,
+                    step_e_self_hi,
+                )
 
                 acc_dim = dim_stack[s_top] + extra_dim
                 if acc_dim + rem_next > lim_2x:
@@ -8397,14 +12599,14 @@ def _dfs_parallel_numba_branch_core(
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
-                    node_idx = num_nodes - 1 - step
+                    node_idx = dfs_order[step]
                     if f_idx >= num_fluxes[node_idx]:
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
                     last_c = coeff_last_nz[node_idx, f_idx]
                     if last_c < 0:
@@ -8432,32 +12634,27 @@ def _dfs_parallel_numba_branch_core(
                             - core_node_min[node_idx]
                             + sub_min[node_idx, f_idx]
                         )
-                    extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                    ri = ranks[node_idx]
-                    for e_idx in range(len(edge_u)):
-                        u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-                        other = -1
-                        if v == node_idx and u > node_idx:
-                            other = u
-                        elif u == node_idx and v > node_idx:
-                            other = v
-                        if other != -1:
-                            f_other = flux_indices[other]
-                            extra_dim += (
-                                (
-                                    mixing_dim_2x_numba(
-                                        flux_arr[other, f_other],
-                                        flux_arr[node_idx, f_idx],
-                                        w,
-                                        ranks[other],
-                                        ri,
-                                        edge_t[e_idx],
-                                    )
-                                    >> half_integer
-                                )
-                                - pot_hi[e_idx, f_other]
-                                - pot_lo[e_idx, f_idx]
-                            )
+                    extra_dim = np.int64(
+                        dim2_arr[node_idx, f_idx]
+                    ) + _eval_dfs_step_edges_numba(
+                        step,
+                        node_idx,
+                        f_idx,
+                        ranks[node_idx],
+                        flux_indices,
+                        ranks,
+                        flux_arr,
+                        half_integer,
+                        pot_hi,
+                        pot_lo,
+                        step_e_start,
+                        step_e_end,
+                        step_e_id,
+                        step_e_other,
+                        step_e_w,
+                        step_e_t,
+                        step_e_self_hi,
+                    )
                     acc_dim = dim_stack[step] + extra_dim
                     if acc_dim + rem_next > lim_2x:
                         f_idx += 1
@@ -8817,6 +13014,27 @@ def _dfs_numba_core(
     dim_stack = np.zeros(num_nodes + 1, dtype=np.int64)
     rem_stack = np.zeros(num_nodes + 1, dtype=np.int64)
     rem_stack[0] = init_rem
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        -1,
+    )
+
     step = 0
     f_idx = 0
 
@@ -8832,15 +13050,15 @@ def _dfs_numba_core(
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
-        node_idx = num_nodes - 1 - step
+        node_idx = dfs_order[step]
         if f_idx >= num_fluxes[node_idx]:
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
         last_c = coeff_last_nz[node_idx, f_idx]
@@ -8862,32 +13080,27 @@ def _dfs_numba_core(
                 + sub_min[node_idx, f_idx]
             )
 
-        extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-        ri = ranks[node_idx]
-        for e_idx in range(len(edge_u)):
-            u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-            other = -1
-            if v == node_idx and u > node_idx:
-                other = u
-            elif u == node_idx and v > node_idx:
-                other = v
-            if other != -1:
-                f_other = flux_indices[other]
-                extra_dim += (
-                    (
-                        mixing_dim_2x_numba(
-                            flux_arr[other, f_other],
-                            flux_arr[node_idx, f_idx],
-                            w,
-                            ranks[other],
-                            ri,
-                            edge_t[e_idx],
-                        )
-                        >> half_integer
-                    )
-                    - pot_hi[e_idx, f_other]
-                    - pot_lo[e_idx, f_idx]
-                )
+        extra_dim = np.int64(
+            dim2_arr[node_idx, f_idx]
+        ) + _eval_dfs_step_edges_numba(
+            step,
+            node_idx,
+            f_idx,
+            ranks[node_idx],
+            flux_indices,
+            ranks,
+            flux_arr,
+            half_integer,
+            pot_hi,
+            pot_lo,
+            step_e_start,
+            step_e_end,
+            step_e_id,
+            step_e_other,
+            step_e_w,
+            step_e_t,
+            step_e_self_hi,
+        )
 
         acc_dim = dim_stack[step] + extra_dim
         if acc_dim + rem_next > order_2x:
@@ -9177,32 +13390,42 @@ def _dfs_parallel_numba_core(
 
     series_size = np.int64(order_2x + offset - int(min_rem_d2[0]) + 1)
 
-    node0 = num_nodes - 1
-    valid_f0 = np.empty(num_fluxes[node0], dtype=np.int32)
-    n0_fluxes = np.int64(0)
-    for f0_cand in range(num_fluxes[node0]):
-        if coeff_last_nz[node0, f0_cand] >= 0:
-            valid_f0[n0_fluxes] = f0_cand
-            n0_fluxes += 1
-
-    if n0_fluxes == 0:
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        -1,
+    )
+    (
+        top_levels,
+        valid_f0,
+        valid_f1,
+        valid_f2,
+        _n0_fluxes,
+        _n1_fluxes,
+        n2_fluxes,
+        n12_fluxes,
+        total_tasks,
+        num_workers,
+    ) = _build_parallel_dfs_top_tasks_numba(
+        num_nodes, num_fluxes, coeff_last_nz, dfs_order, num_cpus
+    )
+    if total_tasks == 0:
         return np.zeros(order_2x + 1, dtype=np.int64), False
-
-    n1_fluxes = (
-        np.int64(num_fluxes[num_nodes - 2]) if num_nodes > 1 else np.int64(1)
-    )
-    use_3_levels = num_nodes > 2 and (
-        n0_fluxes * n1_fluxes < max(16, 8 * int(num_cpus))
-    )
-    n2_fluxes = (
-        np.int64(num_fluxes[num_nodes - 3]) if use_3_levels else np.int64(1)
-    )
-    top_levels = 3 if use_3_levels else (2 if num_nodes > 1 else 1)
-    n12_fluxes = n1_fluxes * n2_fluxes
-    total_tasks = n0_fluxes * n12_fluxes
-    num_workers = min(int(total_tasks), max(1, 4 * int(num_cpus)))
-    if num_workers < 1:
-        num_workers = 1
 
     init_rem = np.int64(0)
     for i in range(num_peeled, num_nodes):
@@ -9232,12 +13455,12 @@ def _dfs_parallel_numba_core(
             idx0 = np.int32(task_idx // n12_fluxes)
             rem_12 = task_idx % n12_fluxes
             top_f[0] = valid_f0[idx0]
-            top_f[1] = np.int32(rem_12 // n2_fluxes)
-            top_f[2] = np.int32(rem_12 % n2_fluxes)
+            top_f[1] = valid_f1[rem_12 // n2_fluxes]
+            top_f[2] = valid_f2[rem_12 % n2_fluxes]
 
             ok_top = True
             for s_top in range(top_levels):
-                node_idx = num_nodes - 1 - s_top
+                node_idx = dfs_order[s_top]
                 f_idx = top_f[s_top]
                 last_c = coeff_last_nz[node_idx, f_idx]
                 if last_c < 0:
@@ -9258,32 +13481,27 @@ def _dfs_parallel_numba_core(
                         + sub_min[node_idx, f_idx]
                     )
 
-                extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                ri = ranks[node_idx]
-                for e_idx in range(len(edge_u)):
-                    u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-                    other = -1
-                    if v == node_idx and u > node_idx:
-                        other = u
-                    elif u == node_idx and v > node_idx:
-                        other = v
-                    if other != -1:
-                        f_other = flux_indices[other]
-                        extra_dim += (
-                            (
-                                mixing_dim_2x_numba(
-                                    flux_arr[other, f_other],
-                                    flux_arr[node_idx, f_idx],
-                                    w,
-                                    ranks[other],
-                                    ri,
-                                    edge_t[e_idx],
-                                )
-                                >> half_integer
-                            )
-                            - pot_hi[e_idx, f_other]
-                            - pot_lo[e_idx, f_idx]
-                        )
+                extra_dim = np.int64(
+                    dim2_arr[node_idx, f_idx]
+                ) + _eval_dfs_step_edges_numba(
+                    s_top,
+                    node_idx,
+                    f_idx,
+                    ranks[node_idx],
+                    flux_indices,
+                    ranks,
+                    flux_arr,
+                    half_integer,
+                    pot_hi,
+                    pot_lo,
+                    step_e_start,
+                    step_e_end,
+                    step_e_id,
+                    step_e_other,
+                    step_e_w,
+                    step_e_t,
+                    step_e_self_hi,
+                )
 
                 acc_dim = dim_stack[s_top] + extra_dim
                 if acc_dim + rem_next > order_2x:
@@ -9364,14 +13582,14 @@ def _dfs_parallel_numba_core(
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
-                    node_idx = num_nodes - 1 - step
+                    node_idx = dfs_order[step]
                     if f_idx >= num_fluxes[node_idx]:
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
                     last_c = coeff_last_nz[node_idx, f_idx]
                     if last_c < 0:
@@ -9390,32 +13608,27 @@ def _dfs_parallel_numba_core(
                             - core_node_min[node_idx]
                             + sub_min[node_idx, f_idx]
                         )
-                    extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                    ri = ranks[node_idx]
-                    for e_idx in range(len(edge_u)):
-                        u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-                        other = -1
-                        if v == node_idx and u > node_idx:
-                            other = u
-                        elif u == node_idx and v > node_idx:
-                            other = v
-                        if other != -1:
-                            f_other = flux_indices[other]
-                            extra_dim += (
-                                (
-                                    mixing_dim_2x_numba(
-                                        flux_arr[other, f_other],
-                                        flux_arr[node_idx, f_idx],
-                                        w,
-                                        ranks[other],
-                                        ri,
-                                        edge_t[e_idx],
-                                    )
-                                    >> half_integer
-                                )
-                                - pot_hi[e_idx, f_other]
-                                - pot_lo[e_idx, f_idx]
-                            )
+                    extra_dim = np.int64(
+                        dim2_arr[node_idx, f_idx]
+                    ) + _eval_dfs_step_edges_numba(
+                        step,
+                        node_idx,
+                        f_idx,
+                        ranks[node_idx],
+                        flux_indices,
+                        ranks,
+                        flux_arr,
+                        half_integer,
+                        pot_hi,
+                        pot_lo,
+                        step_e_start,
+                        step_e_end,
+                        step_e_id,
+                        step_e_other,
+                        step_e_w,
+                        step_e_t,
+                        step_e_self_hi,
+                    )
 
                     acc_dim = dim_stack[step] + extra_dim
                     if acc_dim + rem_next > order_2x:
@@ -9760,6 +13973,26 @@ def _dfs_refined_numba_core(
     for i in range(num_peeled, num_nodes):
         init_rem += core_node_min[i]
     rem_stack[0] = init_rem
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        -1,
+    )
     step = 0
     f_idx = 0
     entry_bytes = np.int64((order_2x + 1) * 8 + 48)
@@ -9806,15 +14039,15 @@ def _dfs_refined_numba_core(
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
-        node_idx = num_nodes - 1 - step
+        node_idx = dfs_order[step]
         if f_idx >= num_fluxes[node_idx]:
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
         last_c = coeff_last_nz[node_idx, f_idx]
@@ -9836,32 +14069,27 @@ def _dfs_refined_numba_core(
                 + sub_min[node_idx, f_idx]
             )
 
-        extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-        ri = ranks[node_idx]
-        for e_idx in range(len(edge_u)):
-            u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-            other = -1
-            if v == node_idx and u > node_idx:
-                other = u
-            elif u == node_idx and v > node_idx:
-                other = v
-            if other != -1:
-                f_other = flux_indices[other]
-                extra_dim += (
-                    (
-                        mixing_dim_2x_numba(
-                            flux_arr[other, f_other],
-                            flux_arr[node_idx, f_idx],
-                            w,
-                            ranks[other],
-                            ri,
-                            edge_t[e_idx],
-                        )
-                        >> half_integer
-                    )
-                    - pot_hi[e_idx, f_other]
-                    - pot_lo[e_idx, f_idx]
-                )
+        extra_dim = np.int64(
+            dim2_arr[node_idx, f_idx]
+        ) + _eval_dfs_step_edges_numba(
+            step,
+            node_idx,
+            f_idx,
+            ranks[node_idx],
+            flux_indices,
+            ranks,
+            flux_arr,
+            half_integer,
+            pot_hi,
+            pot_lo,
+            step_e_start,
+            step_e_end,
+            step_e_id,
+            step_e_other,
+            step_e_w,
+            step_e_t,
+            step_e_self_hi,
+        )
 
         acc_dim = dim_stack[step] + extra_dim
         if acc_dim + rem_next > order_2x:
@@ -10181,32 +14409,42 @@ def _dfs_parallel_refined_numba_core(
 
     series_size = np.int64(order_2x + offset - int(min_rem_d2[0]) + 1)
 
-    node0 = num_nodes - 1
-    valid_f0 = np.empty(num_fluxes[node0], dtype=np.int32)
-    n0_fluxes = np.int64(0)
-    for f0_cand in range(num_fluxes[node0]):
-        if coeff_last_nz[node0, f0_cand] >= 0:
-            valid_f0[n0_fluxes] = f0_cand
-            n0_fluxes += 1
-
-    if n0_fluxes == 0:
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        -1,
+    )
+    (
+        top_levels,
+        valid_f0,
+        valid_f1,
+        valid_f2,
+        _n0_fluxes,
+        _n1_fluxes,
+        n2_fluxes,
+        n12_fluxes,
+        total_tasks,
+        num_workers,
+    ) = _build_parallel_dfs_top_tasks_numba(
+        num_nodes, num_fluxes, coeff_last_nz, dfs_order, num_cpus
+    )
+    if total_tasks == 0:
         return final_res, 0
-
-    n1_fluxes = (
-        np.int64(num_fluxes[num_nodes - 2]) if num_nodes > 1 else np.int64(1)
-    )
-    use_3_levels = num_nodes > 2 and (
-        n0_fluxes * n1_fluxes < max(16, 8 * int(num_cpus))
-    )
-    n2_fluxes = (
-        np.int64(num_fluxes[num_nodes - 3]) if use_3_levels else np.int64(1)
-    )
-    top_levels = 3 if use_3_levels else (2 if num_nodes > 1 else 1)
-    n12_fluxes = n1_fluxes * n2_fluxes
-    total_tasks = n0_fluxes * n12_fluxes
-    num_workers = min(int(total_tasks), max(1, 4 * int(num_cpus)))
-    if num_workers < 1:
-        num_workers = 1
 
     init_rem = np.int64(0)
     for i in range(num_peeled, num_nodes):
@@ -10246,12 +14484,12 @@ def _dfs_parallel_refined_numba_core(
             idx0 = np.int32(task_idx // n12_fluxes)
             rem_12 = task_idx % n12_fluxes
             top_f[0] = valid_f0[idx0]
-            top_f[1] = np.int32(rem_12 // n2_fluxes)
-            top_f[2] = np.int32(rem_12 % n2_fluxes)
+            top_f[1] = valid_f1[rem_12 // n2_fluxes]
+            top_f[2] = valid_f2[rem_12 % n2_fluxes]
 
             ok_top = True
             for s_top in range(top_levels):
-                node_idx = num_nodes - 1 - s_top
+                node_idx = dfs_order[s_top]
                 f_idx = top_f[s_top]
                 last_c = coeff_last_nz[node_idx, f_idx]
                 if last_c < 0:
@@ -10272,32 +14510,27 @@ def _dfs_parallel_refined_numba_core(
                         + sub_min[node_idx, f_idx]
                     )
 
-                extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                ri = ranks[node_idx]
-                for e_idx in range(len(edge_u)):
-                    u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-                    other = -1
-                    if v == node_idx and u > node_idx:
-                        other = u
-                    elif u == node_idx and v > node_idx:
-                        other = v
-                    if other != -1:
-                        f_other = flux_indices[other]
-                        extra_dim += (
-                            (
-                                mixing_dim_2x_numba(
-                                    flux_arr[other, f_other],
-                                    flux_arr[node_idx, f_idx],
-                                    w,
-                                    ranks[other],
-                                    ri,
-                                    edge_t[e_idx],
-                                )
-                                >> half_integer
-                            )
-                            - pot_hi[e_idx, f_other]
-                            - pot_lo[e_idx, f_idx]
-                        )
+                extra_dim = np.int64(
+                    dim2_arr[node_idx, f_idx]
+                ) + _eval_dfs_step_edges_numba(
+                    s_top,
+                    node_idx,
+                    f_idx,
+                    ranks[node_idx],
+                    flux_indices,
+                    ranks,
+                    flux_arr,
+                    half_integer,
+                    pot_hi,
+                    pot_lo,
+                    step_e_start,
+                    step_e_end,
+                    step_e_id,
+                    step_e_other,
+                    step_e_w,
+                    step_e_t,
+                    step_e_self_hi,
+                )
 
                 acc_dim = dim_stack[s_top] + extra_dim
                 if acc_dim + rem_next > order_2x:
@@ -10410,15 +14643,15 @@ def _dfs_parallel_refined_numba_core(
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
 
-                    node_idx = num_nodes - 1 - step
+                    node_idx = dfs_order[step]
                     if f_idx >= num_fluxes[node_idx]:
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
 
                     last_c = coeff_last_nz[node_idx, f_idx]
@@ -10440,32 +14673,27 @@ def _dfs_parallel_refined_numba_core(
                             + sub_min[node_idx, f_idx]
                         )
 
-                    extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                    ri = ranks[node_idx]
-                    for e_idx in range(len(edge_u)):
-                        u, v, w = edge_u[e_idx], edge_v[e_idx], edge_w[e_idx]
-                        other = -1
-                        if v == node_idx and u > node_idx:
-                            other = u
-                        elif u == node_idx and v > node_idx:
-                            other = v
-                        if other != -1:
-                            f_other = flux_indices[other]
-                            extra_dim += (
-                                (
-                                    mixing_dim_2x_numba(
-                                        flux_arr[other, f_other],
-                                        flux_arr[node_idx, f_idx],
-                                        w,
-                                        ranks[other],
-                                        ri,
-                                        edge_t[e_idx],
-                                    )
-                                    >> half_integer
-                                )
-                                - pot_hi[e_idx, f_other]
-                                - pot_lo[e_idx, f_idx]
-                            )
+                    extra_dim = np.int64(
+                        dim2_arr[node_idx, f_idx]
+                    ) + _eval_dfs_step_edges_numba(
+                        step,
+                        node_idx,
+                        f_idx,
+                        ranks[node_idx],
+                        flux_indices,
+                        ranks,
+                        flux_arr,
+                        half_integer,
+                        pot_hi,
+                        pot_lo,
+                        step_e_start,
+                        step_e_end,
+                        step_e_id,
+                        step_e_other,
+                        step_e_w,
+                        step_e_t,
+                        step_e_self_hi,
+                    )
 
                     acc_dim = dim_stack[step] + extra_dim
                     if acc_dim + rem_next > order_2x:
@@ -10887,6 +15115,26 @@ def _dfs_refined_numba_branch_core(
     for i in range(num_peeled, num_nodes):
         init_rem += core_node_min[i]
     rem_stack[0] = init_rem
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        keep_node_flux,
+    )
     cur_eff_order = np.int64(eff_order_2x)
     step = 0
     f_idx = 0
@@ -10939,15 +15187,15 @@ def _dfs_refined_numba_branch_core(
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
-        node_idx = num_nodes - 1 - step
+        node_idx = dfs_order[step]
         if f_idx >= num_fluxes[node_idx]:
             step -= 1
             if step < 0:
                 break
-            f_idx = flux_indices[num_nodes - 1 - step] + 1
+            f_idx = flux_indices[dfs_order[step]] + 1
             continue
 
         last_c = coeff_last_nz[node_idx, f_idx]
@@ -10975,37 +15223,27 @@ def _dfs_refined_numba_branch_core(
                 + sub_min[node_idx, f_idx]
             )
 
-        extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-        ri = ranks[node_idx]
-        for e_idx in range(len(edge_u)):
-            u, v, w, e_tt = (
-                edge_u[e_idx],
-                edge_v[e_idx],
-                edge_w[e_idx],
-                edge_t[e_idx],
-            )
-            other = -1
-            if v == node_idx and u > node_idx:
-                other = u
-            elif u == node_idx and v > node_idx:
-                other = v
-            if other != -1:
-                f_other = flux_indices[other]
-                extra_dim += (
-                    (
-                        mixing_dim_2x_numba(
-                            flux_arr[other, f_other],
-                            flux_arr[node_idx, f_idx],
-                            w,
-                            ranks[other],
-                            ri,
-                            e_tt,
-                        )
-                        >> half_integer
-                    )
-                    - pot_hi[e_idx, f_other]
-                    - pot_lo[e_idx, f_idx]
-                )
+        extra_dim = np.int64(
+            dim2_arr[node_idx, f_idx]
+        ) + _eval_dfs_step_edges_numba(
+            step,
+            node_idx,
+            f_idx,
+            ranks[node_idx],
+            flux_indices,
+            ranks,
+            flux_arr,
+            half_integer,
+            pot_hi,
+            pot_lo,
+            step_e_start,
+            step_e_end,
+            step_e_id,
+            step_e_other,
+            step_e_w,
+            step_e_t,
+            step_e_self_hi,
+        )
 
         acc_dim = dim_stack[step] + extra_dim
         if acc_dim + rem_next > cur_eff_order:
@@ -11365,32 +15603,42 @@ def _dfs_parallel_refined_numba_branch_core(
 
     series_size = np.int64(eff_order_2x + offset - int(min_rem_d2[0]) + 1)
 
-    node0 = num_nodes - 1
-    valid_f0 = np.empty(num_fluxes[node0], dtype=np.int32)
-    n0_fluxes = np.int64(0)
-    for f0_cand in range(num_fluxes[node0]):
-        if coeff_last_nz[node0, f0_cand] >= 0:
-            valid_f0[n0_fluxes] = f0_cand
-            n0_fluxes += 1
-
-    if n0_fluxes == 0:
+    (
+        dfs_order,
+        step_e_start,
+        step_e_end,
+        step_e_id,
+        step_e_other,
+        step_e_w,
+        step_e_t,
+        step_e_self_hi,
+    ) = _build_dfs_step_plan_numba(
+        num_nodes,
+        num_peeled,
+        coeff_last_nz,
+        core_node_min,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        keep_node_flux,
+    )
+    (
+        top_levels,
+        valid_f0,
+        valid_f1,
+        valid_f2,
+        _n0_fluxes,
+        _n1_fluxes,
+        n2_fluxes,
+        n12_fluxes,
+        total_tasks,
+        num_workers,
+    ) = _build_parallel_dfs_top_tasks_numba(
+        num_nodes, num_fluxes, coeff_last_nz, dfs_order, num_cpus
+    )
+    if total_tasks == 0:
         return merged_res, 0
-
-    n1_fluxes = (
-        np.int64(num_fluxes[num_nodes - 2]) if num_nodes > 1 else np.int64(1)
-    )
-    use_3_levels = num_nodes > 2 and (
-        n0_fluxes * n1_fluxes < max(16, 8 * int(num_cpus))
-    )
-    n2_fluxes = (
-        np.int64(num_fluxes[num_nodes - 3]) if use_3_levels else np.int64(1)
-    )
-    top_levels = 3 if use_3_levels else (2 if num_nodes > 1 else 1)
-    n12_fluxes = n1_fluxes * n2_fluxes
-    total_tasks = n0_fluxes * n12_fluxes
-    num_workers = min(int(total_tasks), max(1, 4 * int(num_cpus)))
-    if num_workers < 1:
-        num_workers = 1
 
     init_rem = np.int64(0)
     for i in range(num_peeled, num_nodes):
@@ -11431,13 +15679,13 @@ def _dfs_parallel_refined_numba_branch_core(
             idx0 = np.int32(task_idx // n12_fluxes)
             rem_12 = task_idx % n12_fluxes
             top_f[0] = valid_f0[idx0]
-            top_f[1] = np.int32(rem_12 // n2_fluxes)
-            top_f[2] = np.int32(rem_12 % n2_fluxes)
+            top_f[1] = valid_f1[rem_12 // n2_fluxes]
+            top_f[2] = valid_f2[rem_12 % n2_fluxes]
             cur_eff_order = np.int64(eff_order_2x)
 
             ok_top = True
             for s_top in range(top_levels):
-                node_idx = num_nodes - 1 - s_top
+                node_idx = dfs_order[s_top]
                 f_idx = top_f[s_top]
                 last_c = coeff_last_nz[node_idx, f_idx]
                 if last_c < 0:
@@ -11466,37 +15714,27 @@ def _dfs_parallel_refined_numba_branch_core(
                         + sub_min[node_idx, f_idx]
                     )
 
-                extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                ri = ranks[node_idx]
-                for e_idx in range(len(edge_u)):
-                    u, v, w, e_tt = (
-                        edge_u[e_idx],
-                        edge_v[e_idx],
-                        edge_w[e_idx],
-                        edge_t[e_idx],
-                    )
-                    other = -1
-                    if v == node_idx and u > node_idx:
-                        other = u
-                    elif u == node_idx and v > node_idx:
-                        other = v
-                    if other != -1:
-                        f_other = flux_indices[other]
-                        extra_dim += (
-                            (
-                                mixing_dim_2x_numba(
-                                    flux_arr[other, f_other],
-                                    flux_arr[node_idx, f_idx],
-                                    w,
-                                    ranks[other],
-                                    ri,
-                                    e_tt,
-                                )
-                                >> half_integer
-                            )
-                            - pot_hi[e_idx, f_other]
-                            - pot_lo[e_idx, f_idx]
-                        )
+                extra_dim = np.int64(
+                    dim2_arr[node_idx, f_idx]
+                ) + _eval_dfs_step_edges_numba(
+                    s_top,
+                    node_idx,
+                    f_idx,
+                    ranks[node_idx],
+                    flux_indices,
+                    ranks,
+                    flux_arr,
+                    half_integer,
+                    pot_hi,
+                    pot_lo,
+                    step_e_start,
+                    step_e_end,
+                    step_e_id,
+                    step_e_other,
+                    step_e_w,
+                    step_e_t,
+                    step_e_self_hi,
+                )
 
                 acc_dim = dim_stack[s_top] + extra_dim
                 if acc_dim + rem_next > cur_eff_order:
@@ -11611,15 +15849,15 @@ def _dfs_parallel_refined_numba_branch_core(
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
 
-                    node_idx = num_nodes - 1 - step
+                    node_idx = dfs_order[step]
                     if f_idx >= num_fluxes[node_idx]:
                         step -= 1
                         if step < top_levels:
                             break
-                        f_idx = flux_indices[num_nodes - 1 - step] + 1
+                        f_idx = flux_indices[dfs_order[step]] + 1
                         continue
 
                     last_c = coeff_last_nz[node_idx, f_idx]
@@ -11649,37 +15887,27 @@ def _dfs_parallel_refined_numba_branch_core(
                             + sub_min[node_idx, f_idx]
                         )
 
-                    extra_dim = np.int64(dim2_arr[node_idx, f_idx])
-                    ri = ranks[node_idx]
-                    for e_idx in range(len(edge_u)):
-                        u, v, w, e_tt = (
-                            edge_u[e_idx],
-                            edge_v[e_idx],
-                            edge_w[e_idx],
-                            edge_t[e_idx],
-                        )
-                        other = -1
-                        if v == node_idx and u > node_idx:
-                            other = u
-                        elif u == node_idx and v > node_idx:
-                            other = v
-                        if other != -1:
-                            f_other = flux_indices[other]
-                            extra_dim += (
-                                (
-                                    mixing_dim_2x_numba(
-                                        flux_arr[other, f_other],
-                                        flux_arr[node_idx, f_idx],
-                                        w,
-                                        ranks[other],
-                                        ri,
-                                        e_tt,
-                                    )
-                                    >> half_integer
-                                )
-                                - pot_hi[e_idx, f_other]
-                                - pot_lo[e_idx, f_idx]
-                            )
+                    extra_dim = np.int64(
+                        dim2_arr[node_idx, f_idx]
+                    ) + _eval_dfs_step_edges_numba(
+                        step,
+                        node_idx,
+                        f_idx,
+                        ranks[node_idx],
+                        flux_indices,
+                        ranks,
+                        flux_arr,
+                        half_integer,
+                        pot_hi,
+                        pot_lo,
+                        step_e_start,
+                        step_e_end,
+                        step_e_id,
+                        step_e_other,
+                        step_e_w,
+                        step_e_t,
+                        step_e_self_hi,
+                    )
 
                     acc_dim = dim_stack[step] + extra_dim
                     if acc_dim + rem_next > cur_eff_order:
